@@ -1,0 +1,8 @@
+# Generated outputs and local tooling
+.venv/
+__pycache__/
+out/
+*.log
+*.mp4
+node_modules/
+.DS_Store
