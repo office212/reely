@@ -1,10 +1,11 @@
 /*!
  * engine.js — Reel core player + motion toolkit
  * ─────────────────────────────────────────────────────────────────────────────
- * A deterministic 1080×1920 vertical player: 10 scenes × 8 s. render(t) is a
- * pure function of t — no wall-clock reads and no unseeded randomness in any
- * drawing path — so a headless browser can seek to any frame and get exactly
- * the same pixels every run.
+ * A deterministic 1080×1920 vertical player. render(t) is a pure function of
+ * t — no wall-clock reads and no unseeded randomness in any drawing path — so
+ * a headless browser can seek to any frame and get exactly the same pixels
+ * every run. The format comes from the scene file: //@scenes N scenes of
+ * //@sceneDuration S seconds each (default 10 × 8 s).
  *
  * Sections
  *   1  math + easing + spring      6  typography (titles, captions)
@@ -24,9 +25,12 @@
   const Reel = (root.Reel = root.Reel || {});
   const W = 1080,
     H = 1920,
-    SCENES = 10,
-    SCENE_DUR = 8,
-    DURATION = SCENES * SCENE_DUR;
+    FORMAT = root.__VIDEO_META__ || {}, // build.py writes the scene file's //@ meta here, ahead of every script
+    SCENES = Math.max(1, Math.round(+FORMAT.scenes) || 10),
+    SCENE_DUR = +FORMAT.sceneDuration > 0 ? +FORMAT.sceneDuration : 8,
+    DURATION = Math.round(SCENES * SCENE_DUR * 1e6) / 1e6; // 9 scenes of 70/9 s are exactly 70 s
+  /** Scene index at time t. The epsilon keeps a boundary such as 6 × 70/9 inside the scene that starts there. */
+  const sceneAt = t => Math.min(SCENES - 1, Math.max(0, Math.floor(t / SCENE_DUR + 1e-9)));
 
   // ══════════════════════════ 1. math + easing ══════════════════════════════
   const PI = Math.PI,
@@ -359,6 +363,73 @@
   function parseStop(s) {
     return Array.isArray(s) ? s[1] : s;
   }
+  /** Any colour as '#rrggbb' (alpha dropped) — for libraries that want hex. */
+  const hex = c =>
+    '#' +
+    parseColor(c)
+      .slice(0, 3)
+      .map(v =>
+        Math.round(clamp(v, 0, 255))
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('');
+  /** Perceptual lightness 0 (black) … 1 (white). */
+  const lum = c => toLab(c)[0];
+  /** The same hue at a lightness of at least L (default 0.72) — a colour that still reads as light on a dark ground. */
+  const lift = (c, L = 0.72) => {
+    const v = toLab(c);
+    return v[0] >= L ? hex(c) : hex(fromLab([L, v[1] * 1.1, v[2] * 1.1, 1]));
+  };
+  /** The same hue at a lightness of at most L (default 0.45) — a colour that still reads as ink on a light ground. */
+  const sink = (c, L = 0.45) => {
+    const v = toLab(c);
+    return v[0] <= L ? hex(c) : hex(fromLab([L, v[1], v[2], 1]));
+  };
+  /**
+   * //@palette — one colour scheme for the whole video, independent of the style. build.py resolves the name
+   * (palettes.json) or the custom values into { name, paper, ink, accent, colors } and writes it into the page
+   * meta; this turns it into what styles read as Reel.palette:
+   *   paper / ink     the lightest and the darkest colour        accent   the emphasis colour
+   *   colors, list    six scheme colours                         white    a highlight a little lighter than paper
+   *   moods[m]        [top, bottom] background pair per mood     hues[m]  the colour that mood leans on
+   *   bright          the six colours lifted for dark grounds    glow[m]  hues[m], lifted the same way
+   * Reel.palette is null when the scene file sets no palette, and every style then uses its own colours.
+   */
+  function resolvePalette(p) {
+    if (!p || !p.paper || !p.ink || !Array.isArray(p.colors) || !p.colors.length) return null;
+    const mx = (a, b, k) => hex(mix(a, b, k)),
+      c = Array.from({ length: 6 }, (_, i) => hex(p.colors[i % p.colors.length])),
+      paper = hex(p.paper),
+      ink = hex(p.ink),
+      given = p.moods || {};
+    const hues = { day: c[1], warm: c[0], cool: c[3], night: c[4], soft: c[5], vivid: c[2] };
+    const moods = {
+      day: [mx(paper, c[1], 0.36), mx(paper, c[1], 0.1)],
+      warm: [mx(paper, c[0], 0.36), mx(paper, c[2], 0.24)],
+      cool: [mx(paper, c[3], 0.36), mx(paper, c[3], 0.1)],
+      night: [mx(ink, c[4], 0.3), mx(ink, '#000000', 0.3)],
+      soft: [mx(paper, c[5], 0.26), mx(paper, c[0], 0.1)],
+      vivid: [mx(c[2], paper, 0.12), mx(c[0], paper, 0.3)],
+    };
+    for (const k in moods) if (Array.isArray(given[k]) && given[k].length === 2) moods[k] = given[k].map(hex);
+    const glow = {};
+    for (const k in hues) glow[k] = lift(hues[k]);
+    return {
+      name: p.name || 'custom',
+      paper,
+      ink,
+      accent: hex(p.accent || c[0]),
+      white: hex(p.white || mix(paper, '#ffffff', 0.6)),
+      colors: c,
+      list: c.slice(),
+      bright: c.map(x => lift(x)),
+      moods,
+      hues,
+      glow,
+    };
+  }
+  const PALETTE = resolvePalette(FORMAT.palette);
 
   // ══════════════════════════ 4. canvas + sprites ═══════════════════════════
   const state = {
@@ -1150,7 +1221,15 @@
         if (rot) ctx.rotate(rot);
         if (sc !== 1) ctx.scale(sc, sc);
         ctx.globalAlpha *= alpha;
-        if (blur > 0.3) setBlur(ctx, blur);
+        if (blur > 0.3) {
+          // A filtered draw is composited through a layer the size of the clip — the whole frame unless told
+          // otherwise. Clipping to the word plus generous room for the blur gives the same pixels at a fraction of the cost.
+          const pad = size * 1.5 + blur * 3;
+          ctx.beginPath();
+          ctx.rect(-w.w / 2 - pad, -pad, w.w + 2 * pad, 2 * pad);
+          ctx.clip();
+          setBlur(ctx, blur);
+        }
         const color = w.em ? o.accent || o.color || '#111' : o.color || '#111';
         if (o.paint) o.paint(ctx, { text: w.text, x: -w.w / 2, y: 0, w: w.w, size, em: w.em, i: w.i, k, color }, t);
         else paintWord(ctx, w.text, -w.w / 2, 0, { color, stroke: o.stroke, halo: o.halo, shadow: o.shadow });
@@ -2472,8 +2551,8 @@
     if (!force && key === state.lastKey) return;
     state.lastKey = key;
     const p0 = performance.now(); // perf probe only — never feeds drawing
-    const i = Math.min(SCENES - 1, Math.floor(t / SCENE_DUR)),
-      local = t - i * SCENE_DUR,
+    const i = sceneAt(t),
+      local = Math.max(0, t - i * SCENE_DUR),
       ctx = mctx,
       cw = canvas.width,
       ch = canvas.height;
@@ -2542,7 +2621,7 @@
     state.time = t;
   }
 
-  const WARM_AT = [0.02, 1.3, 2.6, 4, 5.5, 7.2];
+  const WARM_AT = [0.02, 1.3, 2.6, 4, 5.5, 7.2].map(t => (t * SCENE_DUR) / 8); // spread over the scene, whatever its length
   /**
    * Paint one more slice of scene i's sprites ahead of time so its first
    * frames do not hitch. Touches caches only — never the visible frame.
@@ -2668,7 +2747,7 @@
     }
     render(t);
     updateUI();
-    if (!state.capture && t % SCENE_DUR > 1.4 && state.stats.frames % 18 === 0) warm(Math.floor(t / SCENE_DUR) + 1); // warm the next scene while this one is calm
+    if (!state.capture && t - sceneAt(t) * SCENE_DUR > 1.4 && state.stats.frames % 18 === 0) warm(sceneAt(t) + 1); // warm the next scene while this one is calm
   }
   function play() {
     state.preroll = false;
@@ -2788,7 +2867,7 @@
       if (state.clean) return;
       const r = wrap.getBoundingClientRect(),
         fx = (e.clientX - r.left) / r.width,
-        i = Math.floor(state.time / SCENE_DUR);
+        i = sceneAt(state.time);
       if (fx < 0.28) jump((state.time - i * SCENE_DUR < 1.2 ? Math.max(0, i - 1) : i) * SCENE_DUR);
       else if (fx > 0.72) jump(Math.min(SCENES - 1, i + 1) * SCENE_DUR);
       else toggle();
@@ -2805,7 +2884,7 @@
     });
     d.addEventListener('keydown', e => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const i = Math.floor(state.time / SCENE_DUR),
+      const i = sceneAt(state.time),
         k = e.key;
       if (k === ' ' || k === 'k') toggle();
       else if (k === 'ArrowRight') jump(e.shiftKey ? state.time + 1 : Math.min(SCENES - 1, i + 1) * SCENE_DUR);
@@ -2818,8 +2897,10 @@
         jump(state.time - 1 / 24);
       } else if (k === 'Home') jump(0);
       else if (k === 'End') jump(DURATION - 0.01);
-      else if (k >= '0' && k <= '9') jump(((+k + 9) % 10) * SCENE_DUR);
-      else if (k === 'm') {
+      else if (k >= '0' && k <= '9') {
+        const n = (+k + 9) % 10; // 1…9 are scenes 1…9, 0 is scene 10
+        if (n < SCENES) jump(n * SCENE_DUR);
+      } else if (k === 'm') {
         if (audio()) audio().toggle(state.time, state.playing);
         updateUI(true);
       } else if (k === 'f') {
@@ -2875,7 +2956,7 @@
   }
   function updateUI(force) {
     if (state.clean || !ui.fills) return;
-    const i = Math.min(SCENES - 1, Math.floor(state.time / SCENE_DUR));
+    const i = sceneAt(state.time);
     for (let j = 0; j < SCENES; j++) {
       const v = j < i ? 100 : j > i ? 0 : Math.round(((state.time - i * SCENE_DUR) / SCENE_DUR) * 200) / 2;
       if (ui.last[j] !== v) {
@@ -2914,7 +2995,7 @@
       fonts.display = stack(f.display);
       fonts.body = stack(f.body || f.display);
       beats = Reel.director
-        ? Reel.director.plan(meta.title, video.beats, { seed: Reel.seed })
+        ? Reel.director.plan(meta.title, video.beats, { seed: Reel.seed, scenes: SCENES, sceneDuration: SCENE_DUR })
         : Array.from({ length: SCENES }, (_, i) => ({ i, id: 'beat' + i, intensity: 0.5 }));
       Reel.beats = beats;
       words = normWords(video.captions);
@@ -2982,6 +3063,12 @@
     noise,
     parseColor,
     rgba,
+    hex,
+    lum,
+    lift,
+    sink,
+    palette: PALETTE,
+    makePalette: resolvePalette,
     mix,
     shade,
     mixVal,

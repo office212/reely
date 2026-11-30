@@ -124,7 +124,7 @@
    *   voice ─ hp ─ presence ─ comp ┘
    */
   function makeGraph(ctx, S, offline) {
-    const g = { ctx, offline, live: new Set() };
+    const g = { ctx, offline, live: new Set(), voices: [], cur: null };
     const G = (g.gain = v => {
       const n = ctx.createGain();
       n.gain.value = v;
@@ -144,7 +144,10 @@
       return n;
     };
     g.link = (...n) => {
-      for (let i = 0; i < n.length - 1; i++) n[i].connect(n[i + 1]);
+      for (let i = 0; i < n.length - 1; i++) {
+        n[i].connect(n[i + 1]);
+        if (g.cur && g.buses.has(n[i + 1])) g.cur.exits.push([n[i], n[i + 1]]); // where this voice joins the mix
+      }
       return n[n.length - 1];
     };
     g.track = src => {
@@ -160,6 +163,7 @@
       o.frequency.value = Math.min(f, ctx.sampleRate * 0.49);
       o.start(Math.max(0, t));
       o.stop(Math.max(0.01, end));
+      if (g.cur && end > g.cur.end) g.cur.end = end;
       return g.track(o);
     };
     const nd = noiseData(ctx.sampleRate);
@@ -176,6 +180,7 @@
       if (rate) s.playbackRate.value = rate;
       s.start(Math.max(0, t), (r ? r() : 0.3) * 1.5);
       s.stop(Math.max(0.01, end));
+      if (g.cur && end > g.cur.end) g.cur.end = end;
       return g.track(s);
     };
 
@@ -202,6 +207,7 @@
     dl.delayTime.value = S.beat * 0.75;
     g.link(g.delayIn, dl, dlp, fb, dl);
     g.link(dlp, G(0.55), g.music);
+    g.buses = new Set([g.fx, g.music, g.revIn, g.delayIn]); // every voice ends in one or more of these
     g.glue = ctx.createDynamicsCompressor();
     g.glue.threshold.value = -20;
     g.glue.knee.value = 14;
@@ -245,8 +251,7 @@
   function strip(g, o, rev, bus) {
     const a = g.gain(o.gain == null ? 1 : o.gain),
       p = g.pan(o.pan);
-    a.connect(p);
-    p.connect(bus || g.fx);
+    g.link(a, p, bus || g.fx);
     if (rev) g.link(p, g.gain(rev), g.revIn);
     a.pan = p.pan;
     return a;
@@ -828,7 +833,7 @@
       }
     }
     a.gain.setTargetAtTime(0, a0 + hold - 0.02, 0.12);
-    a.connect(g.music);
+    g.link(a, g.music);
   }
   /** Bell / pluck used by arpeggios and stingers. */
   function bell(g, t, m, gain, dur, pan, bright, rev, delay) {
@@ -990,14 +995,27 @@
   }
   /** Start one event on a graph. `when` = context time, `skip` = seconds already elapsed (seek into a sustained event). */
   function fire(g, ev, when, skip) {
-    const r = rng(seedOf(S.seed, ev.type, ev.id));
+    const r = rng(seedOf(S.seed, ev.type, ev.id)),
+      held = ev.type === 'pad' || ev.type === 'sub';
+    if (skip > 0 && !held) return; // one-shots that already started are not replayed
+    if (g.offline) g.cur = { end: when, exits: [] }; // the bounce notes where the voice plugs in and when its last source stops
     if (ev.type === 'pad') padVoice(g, ev, when, skip);
     else if (ev.type === 'sub') subVoice(g, ev, when, skip);
-    else if (skip > 0)
-      return; // one-shots that already started are not replayed
     else if (ev.type === 'arp') bell(g, when, ev.note, ev.gain, ev.dur, ev.pan, ev.bright, ev.rev, ev.delay);
     else if (ev.type === 'sting') STINGERS[ev.name](g, when, ev, r);
     else if (ev.type === 'fx') FX[ev.fx](g, when, ev, r);
+    if (g.cur) {
+      g.voices.push(g.cur);
+      g.cur = null;
+    }
+  }
+  /** Bounce only: unplug the voices that fell silent a while ago, so the renderer stops visiting their nodes. */
+  function release(g, T) {
+    g.voices = g.voices.filter(v => {
+      if (v.end + 0.3 > T) return true;
+      for (const [node, bus] of v.exits) node.disconnect(bus);
+      return false;
+    });
   }
   /** Speech regions [{t0, t1}] that drive the duck — from word timings or from the narration audio itself. */
   function speechRegions(words) {
@@ -1262,7 +1280,14 @@
   }
 
   // ══════════════════════════ offline bounce ════════════════════════════════
-  /** Render the identical timeline through the identical graph, faster than real time. */
+  /**
+   * Render the identical timeline through the identical graph, faster than real time.
+   * Voices join the graph shortly before they sound and are unplugged shortly
+   * after they fall silent, instead of all sitting in it from the first sample
+   * to the last: the renderer visits every connected node on every 128-sample
+   * block, and a few thousand idle voices made the bounce slower than the music
+   * is long. Each one still starts at its exact sample, so the audio is the same.
+   */
   async function renderOffline(o = {}) {
     const sr = o.sampleRate || 48000,
       ctx = new OfflineAudioContext(2, Math.ceil(S.duration * sr), sr),
@@ -1275,8 +1300,32 @@
     }
     scheduleDuck(g, 0, t => t, regions);
     playNarration(g, voice, S.narrationAt, 0);
-    for (const e of S.events) fire(g, e, e.t, 0);
-    return ctx.startRendering();
+    const STEP = 0.5, // the render pauses this often to take on the next voices…
+      LEAD = 0.1; // …and each is in place at least this long before its first sample
+    let next = 0,
+      failed = null;
+    const fireUntil = T => {
+      try {
+        while (next < S.events.length && S.events[next].t < T) {
+          const e = S.events[next++];
+          fire(g, e, e.t, 0);
+        }
+      } catch (err) {
+        failed = failed || err;
+      }
+    };
+    if (ctx.suspend) {
+      fireUntil(STEP + LEAD);
+      for (let T = STEP; T < S.duration - 0.01; T += STEP)
+        ctx.suspend(T).then(() => {
+          release(g, T);
+          fireUntil(T + STEP + LEAD);
+          return ctx.resume();
+        });
+    } else fireUntil(Infinity);
+    const buf = await ctx.startRendering();
+    if (failed) throw failed;
+    return buf;
   }
   function biquad(x, b0, b1, b2, a1, a2) {
     const y = new Float32Array(x.length);
@@ -1471,25 +1520,33 @@
       chs = [buf.getChannelData(0).slice(), buf.getChannelData(1).slice()];
     const raw = loudness(chs, sr),
       stats = { sampleRate: sr, duration: buf.duration, events: S.events.length, tempo: S.tempo, rawLufs: +raw.toFixed(2), gainDb: 0, limitedDb: 0 };
+    let now = raw, // loudness of chs…
+      fresh = true, // …as long as nothing has touched the samples since it was measured
+      peak = null;
     if (isFinite(raw)) {
       for (let pass = 0; pass < 3; pass++) {
         // limiting costs a little loudness; trim and repeat
-        const now = loudness(chs, sr),
-          gdb = target - now;
+        if (!fresh) now = loudness(chs, sr);
+        fresh = true;
+        const gdb = target - now;
         if (Math.abs(gdb) < 0.1 && pass) break;
         const k = dB(gdb);
         for (const x of chs) for (let i = 0; i < x.length; i++) x[i] *= k;
         stats.gainDb += gdb;
         stats.limitedDb = Math.max(stats.limitedDb, limit(chs, sr, ceiling));
+        fresh = false;
       }
-      const over = peakDb(chs) - ceiling;
+      peak = peakDb(chs);
+      const over = peak - ceiling;
       if (over > 0) {
         const k = dB(-over - 0.01);
         for (const x of chs) for (let i = 0; i < x.length; i++) x[i] *= k;
+        fresh = false;
+        peak = null;
       } // hard guarantee
     }
-    stats.lufs = +loudness(chs, sr).toFixed(2);
-    stats.truePeakDb = +peakDb(chs).toFixed(2);
+    stats.lufs = +(fresh ? now : loudness(chs, sr)).toFixed(2);
+    stats.truePeakDb = +(peak == null ? peakDb(chs) : peak).toFixed(2);
     stats.gainDb = +stats.gainDb.toFixed(2);
     stats.limitedDb = +stats.limitedDb.toFixed(2);
     S.wav = wav16(chs, sr, S.seed);

@@ -1,10 +1,14 @@
 /*!
  * director.js — Reel narrative pacing
  * ─────────────────────────────────────────────────────────────────────────────
- * Turns a topic into a 10-beat arc so a video feels directed, not assembled:
+ * Turns a topic into a beat-per-scene arc so a video feels directed, not
+ * assembled. With the default ten scenes:
  *
  *   1 hook · 2 curiosity build · 3–6 explanation (set-up, mechanism, proof,
  *   consequence) · 7 surprise turn · 8 reframe · 9 emotional payoff · 10 closer
+ *
+ * Other scene counts (//@scenes) keep the same shape: the explanation run grows
+ * or shrinks, and the hook, turn, payoff and closer always keep their places.
  *
  * Every beat carries its scene index and time window, an emotional intensity,
  * a suggested sound-effect density, a music mood shift and stinger, title and
@@ -14,13 +18,17 @@
  *
  * Browser:  Reel.director.plan(topic, overrides)
  * Shell:    node director.js "How does a seed know which way is up?"
+ *           node director.js "Why do cats purr?" --scenes 9 --scene-duration 70/9
  */
 (function (root) {
   'use strict';
   const Reel = (root.Reel = root.Reel || {});
-  const SCENES = 10,
-    SCENE_DUR = 8,
-    WORDS_PER_SECOND = 2.5;
+  const WORDS_PER_SECOND = 2.5;
+  /** Scene count and seconds per scene: an explicit option, else the engine's format, else 10 × 8 s. */
+  const formatOf = o => ({
+    n: Math.max(1, Math.round(+(o && o.scenes) || Reel.SCENES || 10)),
+    dur: +(o && o.sceneDuration) > 0 ? +o.sceneDuration : Reel.SCENE_DUR || 8,
+  });
   const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
   const smooth = k => k * k * (3 - 2 * k);
   // Self-contained seeded generator so the module also runs without the engine.
@@ -143,17 +151,87 @@
     },
   ];
 
+  /** Explanation beats that only appear when a video has more than ten scenes. */
+  const MORE = {
+    example: {
+      id: 'explain-example',
+      label: 'Explanation · example',
+      sfx: 4,
+      fx: ['pop', 'click', 'plop'],
+      brief: 'One concrete example. Turn the idea into something the viewer can picture in their own day.',
+    },
+    detail: {
+      id: 'explain-detail',
+      label: 'Explanation · detail',
+      sfx: 3,
+      fx: ['click', 'pop', 'chime'],
+      brief: 'One level deeper. Add the single detail that makes the mechanism feel complete — and only that one.',
+    },
+  };
+  // Which explanation beats a run of k scenes uses, in story order.
+  const RUNS = [
+    [],
+    ['mechanism'],
+    ['setup', 'mechanism'],
+    ['setup', 'mechanism', 'consequence'],
+    ['setup', 'mechanism', 'proof', 'consequence'],
+    ['setup', 'mechanism', 'example', 'proof', 'consequence'],
+    ['setup', 'mechanism', 'example', 'proof', 'detail', 'consequence'],
+  ];
+  const CLIMB = [0.42, 0.5, 0.57, 0.66]; // the explanation's energy, set-up → consequence
+
   /**
-   * Build the 10-beat plan for a topic.
-   *   overrides  optional: an array of 10 partial beats (null to keep the
-   *              default), or an object keyed by scene index or beat id, e.g.
-   *              { 6: { mood: 'dreamy' }, closer: { intensity: 0.6 } }
+   * The arc for n scenes. Ten scenes give ARC exactly. Fewer keep the roles a
+   * story cannot lose — hook, turn, payoff, closer — and shorten the
+   * explanation; more lengthen it. However long the explanation is, its energy
+   * climbs along the same curve toward the turn.
+   */
+  function arc(n) {
+    const core = id => ARC.find(a => a.id === id),
+      open = n >= 6 ? ['hook', 'curiosity'] : ['hook'],
+      close =
+        n >= 9
+          ? ['turn', 'reframe', 'payoff', 'closer']
+          : n >= 5
+            ? ['turn', 'payoff', 'closer']
+            : n === 4
+              ? ['payoff', 'closer']
+              : n >= 2
+                ? ['closer']
+                : [],
+      k = Math.max(0, n - open.length - close.length),
+      run = RUNS[Math.min(k, RUNS.length - 1)].slice();
+    while (run.length < k) run.splice(run.length - 1, 0, 'detail'); // every further scene goes one level deeper before the consequence
+    let details = 0;
+    const middle = run.map((name, j) => {
+      const base = MORE[name] || core('explain-' + name),
+        x = k > 1 ? (j * (CLIMB.length - 1)) / (k - 1) : 1,
+        lo = Math.min(CLIMB.length - 1, Math.floor(x)),
+        hi = Math.min(CLIMB.length - 1, lo + 1),
+        beat = Object.assign({}, base, { intensity: x === lo ? CLIMB[lo] : +(CLIMB[lo] + (CLIMB[hi] - CLIMB[lo]) * (x - lo)).toFixed(3) });
+      if (name === 'detail' && ++details > 1) {
+        beat.id += '-' + details;
+        beat.label += ' ' + details;
+      }
+      return beat;
+    });
+    return open.map(core).concat(middle, close.map(core));
+  }
+
+  /**
+   * Build the plan for a topic: one beat per scene.
+   *   overrides  optional: an array with one partial beat per scene (null to
+   *              keep the default), or an object keyed by scene index or beat
+   *              id, e.g. { 6: { mood: 'dreamy' }, closer: { intensity: 0.6 } }
+   *   opts       { seed, scenes, sceneDuration } — the format defaults to the
+   *              engine's (//@scenes, //@sceneDuration), else 10 × 8 s
    */
   function plan(topic, overrides, opts = {}) {
-    const t = String(topic || 'this idea').replace(/[?!.]+$/, ''),
+    const { n: SCENES, dur: SCENE_DUR } = formatOf(opts),
+      t = String(topic || 'this idea').replace(/[?!.]+$/, ''),
       ov = overrides || {};
     if (Array.isArray(ov) && ov.length !== SCENES) throw new Error(`beats override must list exactly ${SCENES} beats (got ${ov.length})`);
-    const beats = ARC.map((a, i) => {
+    const beats = arc(SCENES).map((a, i) => {
       const o = (Array.isArray(ov) ? ov[i] : ov[i] || ov[a.id]) || {};
       const b = Object.assign({}, a, o),
         mood = b.mood || (b.music && b.music.mood) || null;
@@ -177,13 +255,17 @@
     beats.topic = t; // without closing punctuation, so it can sit inside a sentence
     beats.title = String(topic || t).trim();
     beats.seed = opts.seed == null ? hash(t) : opts.seed;
+    beats.sceneDuration = SCENE_DUR;
     return beats;
   }
 
   /** Continuous intensity at any time T (seconds): eases between beat centres. */
   function intensity(beats, T) {
-    const x = clamp(T / SCENE_DUR - 0.5, 0, SCENES - 1),
-      i = Math.min(SCENES - 2, Math.floor(x)),
+    const n = beats.length,
+      dur = beats.sceneDuration || formatOf().dur;
+    if (n < 2) return n ? beats[0].intensity : 0.5;
+    const x = clamp(T / dur - 0.5, 0, n - 1),
+      i = Math.min(n - 2, Math.floor(x)),
       k = smooth(x - i);
     return beats[i].intensity + (beats[i + 1].intensity - beats[i].intensity) * k;
   }
@@ -197,11 +279,12 @@
   function suggestSfx(beats, palette = {}, opts = {}) {
     const r = rngOf((opts.seed || 1) ^ 0x51f15e),
       grid = opts.beat || 0.5,
+      dur = beats.sceneDuration || formatOf().dur,
       sig = palette.signature || [],
       out = [];
     for (const b of beats) {
       const slots = [];
-      for (let t = 1.4; t < SCENE_DUR - 0.6; t += grid) slots.push(Math.round(t / grid) * grid);
+      for (let t = 1.4; t < dur - 0.6; t += grid) slots.push(Math.round(t / grid) * grid);
       const pool = (b.fx || ['pop']).concat(sig.slice(0, 2));
       for (let n = 0; n < b.sfxDensity && slots.length; n++) {
         const at = slots.splice(Math.floor(r() * slots.length), 1)[0];
@@ -220,28 +303,40 @@
 
   /** The plan as a storyboard brief (markdown) — a starting point for writing a scene file. */
   function brief(beats) {
-    const bar = v => '█'.repeat(Math.round(v * 10)).padEnd(10, '░');
+    const bar = v => '█'.repeat(Math.round(v * 10)).padEnd(10, '░'),
+      sec = v => +v.toFixed(1);
     return [`# ${beats.title || beats.topic}`, '', '| # | time | beat | energy | words | sound | music |', '|---|---|---|---|---|---|---|']
       .concat(
         beats.map(
           b =>
-            `| ${b.i + 1} | ${b.t0}–${b.t1}s | ${b.label} | ${bar(b.intensity)} | ≤ ${b.words} | ${b.sfxDensity} accents${b.stinger ? ' + ' + b.stinger : ''} | ${b.music.mood || '—'} |`,
+            `| ${b.i + 1} | ${sec(b.t0)}–${sec(b.t1)}s | ${b.label} | ${bar(b.intensity)} | ≤ ${b.words} | ${b.sfxDensity} accents${b.stinger ? ' + ' + b.stinger : ''} | ${b.music.mood || '—'} |`,
         ),
       )
       .concat('', ...beats.map(b => `${b.i + 1}. **${b.label}** — ${b.brief}`))
       .join('\n');
   }
 
-  Reel.director = { ARC, plan, intensity, suggestSfx, brief, SCENES, SCENE_DUR };
+  Reel.director = { ARC, arc, plan, intensity, suggestSfx, brief, SCENES: formatOf().n, SCENE_DUR: formatOf().dur };
 
-  // Shell use: print the brief for a topic.
+  // Shell use: print the brief for a topic.  [--scenes N] [--scene-duration S | a/b] [--json]
   if (typeof module !== 'undefined' && typeof require !== 'undefined' && require.main === module) {
-    const topic =
-      process.argv
-        .slice(2)
-        .filter(a => a !== '--json')
-        .join(' ') || 'How does a seed know which way is up?';
-    const p = plan(topic);
-    console.log(process.argv.includes('--json') ? JSON.stringify(p, null, 2) : brief(p));
+    const args = process.argv.slice(2),
+      opts = {},
+      words = [];
+    let json = false;
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === '--json') json = true;
+      else if (args[i] === '--scenes') opts.scenes = +args[++i];
+      else if (args[i] === '--scene-duration' || args[i] === '--sceneDuration') {
+        const [a, b] = String(args[++i]).split('/');
+        opts.sceneDuration = b ? +a / +b : +a;
+      } else words.push(args[i]);
+    }
+    if ((opts.scenes != null && !(opts.scenes >= 1)) || (opts.sceneDuration != null && !(opts.sceneDuration > 0))) {
+      console.error('usage: node director.js "topic" [--scenes N] [--scene-duration seconds or a/b] [--json]');
+      process.exit(2);
+    }
+    const p = plan(words.join(' ') || 'How does a seed know which way is up?', null, opts);
+    console.log(json ? JSON.stringify(p, null, 2) : brief(p));
   }
 })(typeof window !== 'undefined' ? window : globalThis);

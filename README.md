@@ -17,20 +17,22 @@ with fully synthesised sound and frame-exact, reproducible rendering.
 [![License](https://img.shields.io/badge/license-MIT-6ec8ff?style=for-the-badge)](LICENSE)
 
 ![Python](https://img.shields.io/badge/python-3.9+-3776ab?style=flat-square&logo=python&logoColor=white)
-![Canvas 2D](https://img.shields.io/badge/canvas_2D-6_styles-e34f26?style=flat-square&logo=html5&logoColor=white)
+![Styles](https://img.shields.io/badge/styles-17-e34f26?style=flat-square&logo=html5&logoColor=white)
 ![Three.js](https://img.shields.io/badge/three.js-r187-000000?style=flat-square&logo=threedotjs&logoColor=white)
 ![Web Audio](https://img.shields.io/badge/web_audio-−16_LUFS-8a5cf6?style=flat-square)
 ![Runtime dependencies](https://img.shields.io/badge/player-zero_dependencies,_offline-2ea44f?style=flat-square)
 
-[Demo](#see-it) · [Quick start](#quick-start) · [Styles](#seven-styles-one-interface) · [Scene file](#the-scene-file) · [How it works](#how-it-works) · [Status](#status)
+[Demo](#see-it) · [Quick start](#quick-start) · [Styles](#seventeen-styles-one-interface) · [Scene file](#the-scene-file) · [How it works](#how-it-works) · [Status](#status)
 
 </div>
 
 <br>
 
 > [!NOTE]
-> **This is a first, early version.** The whole toolchain is here and the demo runs, but the format is
-> still rigid and rendering is slow on CPU. See [Status](#status) for exactly what works and what doesn't yet.
+> **This is an early version, now with a flexible format and 17 styles.** Any number of scenes of any
+> length, twelve named palettes, and much faster recording. Forty more styles are still to come, and
+> the two GPU styles need a real GPU for final renders. See [Status](#status) for exactly what works
+> and what doesn't yet.
 
 ## See it
 
@@ -44,9 +46,9 @@ with fully synthesised sound and frame-exact, reproducible rendering.
 
 <br>
 
-<a href="https://office212.github.io/reely/styles.png"><img src="docs/styles.png" alt="The same video rendered in all seven styles: watercolor, flat, papercut, neon, retro, glossy and three3d" width="100%"></a>
+<a href="https://office212.github.io/reely/styles.png"><img src="docs/styles.png" alt="The same video rendered in all seventeen styles" width="100%"></a>
 
-<p align="center"><sub>The same scenes, rendered by seven interchangeable style modules. Nothing in the scene file changes.</sub></p>
+<p align="center"><sub>The same scenes, rendered by seventeen interchangeable style modules. Nothing in the scene file changes.</sub></p>
 
 ## Why Reely
 
@@ -61,9 +63,11 @@ A `*.scene.js` file holds everything: titles, scenes, captions, music settings. 
 </td>
 <td width="33%" valign="top">
 
-### 🎨 Seven styles, one interface
+### 🎨 Seventeen styles, one interface
 
-`flat` `watercolor` `papercut` `neon` `retro` `glossy` `three3d`. Scenes paint through the style's own brush, so `--style neon` re-skins a whole video.
+`flat` `watercolor` `papercut` `neon` `retro` `glossy` `three3d` `blueprint` `halftone` `dotmatrix`
+`space` `chalkboard` `pixel` `woodcut` `stainedglass` `origami` `noir`, plus twelve named palettes
+(`//@palette ocean`). Scenes paint through the style's own brush, so `--style neon` re-skins a whole video.
 
 </td>
 <td width="33%" valign="top">
@@ -86,7 +90,7 @@ No samples, no audio files. Effects, generative music, stingers and narration du
 
 ### 🧭 A built-in director
 
-A 10-beat narrative arc (hook → curiosity → explanation → turn → payoff → closer) drives pacing, intensity, sound density and music mood.
+A narrative arc that adapts to the scene count (hook → curiosity → explanation → turn → payoff → closer) drives pacing, intensity, sound density and music mood.
 
 </td>
 <td valign="top">
@@ -104,18 +108,22 @@ A 10-beat narrative arc (hook → curiosity → explanation → turn → payoff 
 ```sh
 git clone https://github.com/office212/reely.git
 cd reely
+python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt        # Playwright + Pillow
 playwright install chromium            # or use any installed Chrome via --chrome
 ```
 
 ```sh
-python build.py  videos/seed.scene.js      # → out/seed/index.html   self-contained, offline player
-python sheet.py  out/seed/index.html       # → out/seed/sheet.png    QA: stills, timings, errors, determinism
-python record.py videos/seed.scene.js      # → out/seed/seed.mp4     build + capture + audio + mux
+python build.py  videos/seed.scene.js      # → out/seed/index.html        self-contained, offline player
+python sheet.py  out/seed/index.html       # → out/seed/sheet.latest.png QA: stills, timings, errors, determinism
+python record.py videos/seed.scene.js      # → out/seed/seed.mp4          build + capture + audio + mux
+python styles.py                           # → out/styles.png             contact sheet + soundness check, all 17 styles
 ```
 
 **Requirements:** Python 3.9+, a Chromium, and `ffmpeg` on the `PATH`. Node is optional; when present,
-`build.py` uses it for deeper structural checks. `build.py` alone needs nothing but Python.
+`build.py` uses it for deeper structural checks. `build.py` alone needs nothing but Python. Use a
+virtual environment: most current Linux systems mark the system Python as externally managed (PEP 668)
+and a plain `pip install` stops there.
 
 ```mermaid
 flowchart LR
@@ -139,6 +147,7 @@ flowchart LR
 | option | effect |
 |---|---|
 | `--style NAME` | override `//@style` and render the same scenes in another style |
+| `--palette NAME` | apply a named palette from `palettes.json`, or `key=value` overrides |
 | `--name NAME` | output folder name (default: the scene file name) |
 | `--out DIR` | output root (default: `./out`) |
 | `--no-validate` | skip the Node structural check |
@@ -148,13 +157,15 @@ flowchart LR
 | option | effect |
 |---|---|
 | `--scenes 3,7-8` | re-render only these scenes; other segments are reused |
-| `--workers N` | parallel browsers (default: CPU count, max 4) |
+| `--resume` | after an interruption, render only the missing segments |
+| `--workers N` | parallel browsers (default: CPUs the process may use, max 4) |
 | `--fps N` | frame rate (default 24) |
 | `--crf N` · `--preset P` | H.264 quality (defaults: 18, `medium`) |
-| `--jpeg` | capture JPEG q92 instead of PNG: faster, slightly lossy |
-| `--gpu` | render on the real GPU: much faster for `three3d`, pixels may differ slightly between machines |
+| `--capture raw` · `--capture png` · `--jpeg` | frames straight to ffmpeg (default, fastest) · screenshot to PNG · JPEG q92 |
+| `--stage3d auto` · `full` · `draft` | 3D tier for `three3d` / `space` (default: draft on CPU, full on GPU) |
+| `--gpu` | render on the real GPU: much faster for the 3D styles, pixels may differ slightly between machines |
 | `--no-audio` · `--keep-frames` | skip the soundtrack · keep the captured frames |
-| `--style` · `--name` · `--out` · `--chrome` | style override · folder name · output mp4 · browser binary |
+| `--style` · `--palette` · `--name` · `--out` · `--chrome` | style override · palette · folder name · output mp4 · browser binary |
 
 **`sheet.py <index.html>`**
 
@@ -166,23 +177,50 @@ flowchart LR
 | `--full DIR` | also save full-size PNG stills |
 | `--strict` | exit 1 when any frame is over budget |
 | `--no-verify` | skip the determinism re-check |
-| `--gpu` · `--chrome` · `--out` | time on the real GPU · browser binary · sheet path |
+| `--gpu` · `--chrome` · `--out` | time on the real GPU · browser binary · sheet path (default: `sheet.latest.png` next to the page) |
 
-**`node director.js "your topic"`** prints the 10-beat brief for a new video.
+**`styles.py`**
+
+| option | effect |
+|---|---|
+| `--styles a,b` | check only these styles (default: all 17) |
+| `--palette NAME` | render every style in this palette |
+| `--palettes all` | one style in each of the 12 palettes |
+| `--assign titles.txt` | give each video a different style; errors instead of repeating one |
+| `--scene FILE` | scene file to render (default: `videos/sky.scene.js`) |
+
+**`node director.js "your topic" --scenes 12 --scene-duration 7.5`** prints the brief for a new video, with the arc for that many scenes.
 
 </details>
 
-## Seven styles, one interface
+## Seventeen styles, one interface
 
 | style | look | renderer |
 |---|---|---|
-| `watercolor` | pigment washes on torn paper, hand-lettered titles | Canvas 2D |
-| `flat` | bright, clean vector shapes | Canvas 2D |
+| `watercolor` | wet washes and pencil on cold-pressed paper | Canvas 2D |
+| `flat` | bold flat vector, candy colours | Canvas 2D |
 | `papercut` | layered cut paper with soft shadows | Canvas 2D |
-| `neon` | synthwave grid, glow and scanlines | Canvas 2D |
-| `retro` | mid-century print, sunbursts and halftone | Canvas 2D |
-| `glossy` | candy highlights and soft gradients | Canvas 2D |
-| `three3d` | real 3D clay-like scenes | WebGL (Three.js) |
+| `neon` | synthwave: glowing tubes over a grid horizon | Canvas 2D |
+| `retro` | mid-century print: limited inks, halftone screens | Canvas 2D |
+| `glossy` | shiny moulded plastic with studio highlights | Canvas 2D |
+| `blueprint` | white line work on blue paper: grid, hatching, dimension lines | Canvas 2D |
+| `halftone` | vintage comic print: Ben-Day dots, heavy ink outlines | Canvas 2D |
+| `dotmatrix` | glowing dots on near-black: point-cloud head, depth maps, callouts | Canvas 2D |
+| `space` | cinematic space: Three.js Earth, city lights, sun flare, atmosphere | WebGL (Three.js) · GPU style |
+| `chalkboard` | chalk on a dark slate in a wooden frame | Canvas 2D |
+| `pixel` | pixel art on a 90 × 160 grid, dithered skies | Canvas 2D |
+| `woodcut` | relief print: black key block, gouge lines, earthy colour blocks | Canvas 2D |
+| `stainedglass` | leaded glass panes under a pointed arch | Canvas 2D |
+| `origami` | folded paper: creased facets, two-tone folds | Canvas 2D |
+| `noir` | black-and-white film with one red accent, grain | Canvas 2D |
+| `three3d` | real 3D stage: soft shadows, depth of field, bloom | WebGL (Three.js) · GPU style |
+
+A style decides how things are drawn; a palette decides in which colours. Twelve named palettes
+(`sunset` `ocean` `forest` `candy` `desert` `aurora` `mono` `vintage` `electric` `berry` `citrus`
+`arctic`) apply to every style with `//@palette ocean`, and `styles.py --assign titles.txt` hands a
+different style to each video and stops with an error rather than repeating one. Without a palette
+nothing changes: every style uses its own colours, pixel for pixel as before. `space` and `three3d`
+are GPU styles: on a CPU they drop to a half-resolution draft tier and say so.
 
 Every style implements the same contract, including its own character, brush, title treatment,
 transition and sound palette:
@@ -194,7 +232,7 @@ Reel.style({
   character: { draw(ctx, pose, t), poses },
   titleStyle, transition, sfxPalette,
   paint: { fill(ctx, pts, o), stroke(ctx, pts, o), dot(ctx, x, y, r, o) },
-  // optional: init(), resize(w, h), blank(ctx), contrast(scene), captionStyle, requires: ['three']
+  // optional: init(), resize(w, h), blank(ctx), contrast(scene), captionStyle, requires: ['three', 'kit'], gpu: true
 });
 ```
 
@@ -205,21 +243,25 @@ Reel.style({
 //@bg #f3ecdd                      page background
 //@ui #2b3050                      progress bar / button colour
 //@style watercolor                styles/<name>.js
+//@scenes 10                       optional — number of scenes, 3–40 (default 10)
+//@sceneDuration 8                 optional — seconds per scene, decimal or a/b (default 8)
+//@palette ocean                   optional — a named palette from palettes.json
 //@fonts default                   or: display=Rubik body=Rubik   (families from fonts/fonts.json)
 //@music mood=wonder key=D tempo=90 arp=on sub=on
 //@seed 11                         optional — changes every seeded choice
 //@narration voice.mp3             optional — embedded, level-matched, drives the duck
 
 Reel.video({
-  titles: [ /* 10 */ 'Words with *emphasis*', { text: 'Or an object', size: 124, at: 0.8 } ],
-  scenes: [ /* 10 */ {
+  titles: [ /* one per scene */ 'Words with *emphasis*', { text: 'Or an object', size: 124, at: 0.8 } ],
+  scenes: [ /* one per scene */ {
       bg: 'day',                                   // day | warm | cool | night | soft | vivid, or { mood, …overrides }
       actor: { pose: [[0, 'idle'], [2, 'wave']], x: 300, y: 1400, scale: 1, from: 'left' },   // optional, style-agnostic
       transition: { type: 'iris', duration: 1.1 }, // optional per-scene override
       setup(S) { /* once: timelines, physics, data */ return state; },
       draw(ctx, S, state) { /* pure function of S.t */ },
   } ],
-  sfx: [{ t: 9.2, fx: 'pop', pitch: 1.1, gain: 0.8, pan: -0.5 }],      // omit to let the director score it
+  sfx: [{ t: 9.2, fx: 'pop', pitch: 1.1, gain: 0.8, pan: -0.5 },       // absolute seconds…
+        { scene: 3, t: 1.2, fx: 'chime' }],                            // …or seconds into a scene. Omit sfx to let the director score it
   music: { scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise', 8: 'bloom' } },
   captions: [{ w: 'A', t0: 0.6, t1: 0.71 }, …],    // word timestamps — or Reel.cues([[t0, t1, 'phrase'], …])
   beats: { 6: { intensity: 1 } },                  // optional override of the director's arc
@@ -279,13 +321,17 @@ await Reel.audio.bounce()               // { lufs, truePeakDb, … } — WAV via
 |---|---|
 | `engine.js` | deterministic player, utility belt, typography, transitions, timeline, physics |
 | `audio.js` | master clock, scheduler, effect library, generative music, narration bus, loudness |
-| `director.js` | 10-beat narrative arc: intensity, sound density, music moods, pacing |
-| `styles/*.js` | the seven style modules |
-| `videos/seed.scene.js` | the proof video (watercolor) |
+| `director.js` | narrative arc for any scene count: intensity, sound density, music moods, pacing |
+| `styles/*.js` | the seventeen style modules (`_kit.js` is the shared kit for the ten newest) |
+| `palettes.json` | twelve named palettes; every style takes any palette |
+| `videos/seed.scene.js` | the proof video (watercolor, 10 × 8 s) |
+| `videos/leaves.scene.js` | 9 scenes × 70/9 s = 70 s (papercut) |
+| `videos/salt.scene.js` | 12 scenes × 7.5 s = 90 s (flat), scored by the director |
+| `videos/faceid.scene.js` | 5 scenes × 8 s = 40 s, written for `dotmatrix` |
 | `videos/sky.scene.js` | a style-agnostic video: `python build.py videos/sky.scene.js --style neon` |
 | `fonts/` | woff2 files + `fonts.json` manifest (all SIL OFL, licences included) |
-| `vendor/three.min.js` | Three.js r187 as one classic script (MIT), inlined only for `three3d` |
-| `build.py` · `record.py` · `sheet.py` | bundle · render to mp4 · QA |
+| `vendor/three.min.js` | Three.js r187 as one classic script (MIT), inlined only for the 3D styles |
+| `build.py` · `record.py` · `sheet.py` · `styles.py` | bundle · render to mp4 · QA · style contact sheet + soundness check |
 | `docs/` | the GitHub Pages site and the built demo |
 
 <details>
@@ -303,7 +349,7 @@ steps forward, or restores the nearest snapshot and re-steps, to exactly `floor(
 seeds its own generator from the step number. The draw pass only interpolates between the last two
 states, so nothing can drift however the playhead moves.
 
-**Canvas 2D for six styles, WebGL for one.** 2D gives exact text, blend modes that map onto print and
+**Canvas 2D for fifteen styles, WebGL for two.** 2D gives exact text, blend modes that map onto print and
 paint (multiply is subtractive pigment), and offscreen compositing. The 3D style renders through
 Three.js into its own canvas and is blitted into the same frame, so titles, captions and transitions
 are shared code.
@@ -360,17 +406,19 @@ word list, and re-run `record.py`; nothing needs re-mixing.
 
 <br>
 
-**Recording is per scene.** `record.py` captures each scene's 192 frames, encodes them to their own
-H.264 segment (temporary name, renamed on success), joins segments with the concat demuxer and muxes
-audio without re-encoding video. Scenes are captured by several browsers in parallel, and
-`--scenes 4,7` re-renders only what changed.
+**Recording is per scene.** `record.py` captures each scene's frames (192 at 24 fps for an 8 s scene),
+encodes them to their own H.264 segment (temporary name, renamed on success), joins segments with the
+concat demuxer and muxes audio without re-encoding video. Frames go from the canvas straight to
+ffmpeg (`--capture raw`, the default); `--capture png` screenshots to disk instead. Scenes are captured
+by several browsers in parallel, `--scenes 4,7` re-renders only what changed, and `--resume` renders
+only what is missing after an interruption.
 
 **The GPU is switched off on purpose.** `sheet.py` and `record.py` start Chromium with Canvas 2D
 rasterised by Skia on the CPU and WebGL by the browser's built-in SwiftShader. No GPU, driver or
 system GL is in the loop, so the same browser draws the same pixels on every run (two full recordings
 of the proof matched on all 1920 frames). Between operating systems the browser's own text rasteriser
 can still differ in sub-pixel anti-aliasing. Timings from this path are CPU timings; `--gpu` measures
-or records on a real GPU instead, which is strongly recommended for `three3d`. Both scripts print the
+or records on a real GPU instead, which is strongly recommended for `three3d` and `space`. Both scripts print the
 renderer that actually drew the frames.
 
 </details>
@@ -383,29 +431,33 @@ renderer that actually drew the frames.
 
 ## Status
 
-Verified 2026-11-29 by an independent local run (Linux, Chromium, 1.5 shared CPUs, no GPU).
+v1 was verified 2026-11-29 by a full independent local run (Linux, Chromium, 1.5 shared CPUs, no GPU).
+v2 and v3 were checked the same day with a light pass: fresh build byte-identical to the shipped page,
+`styles.py` green on all 17 styles, and the Face ID demo recorded at 40.00 s / −16.2 LUFS. The full
+record was not re-timed on this box in that pass; the numbers below for record speed are the author's
+measurements on a 2-CPU box.
 
 **Working**
 
-- ✅ **Build:** 0.37 s, byte-identical output
-- ✅ **Determinism:** scene 1 re-rendered 192/192 frames byte-identical
+- ✅ **Build:** 0.37 s, byte-identical output (v3 seed rebuild matches the shipped page)
+- ✅ **Determinism:** scene 1 re-rendered 192/192 frames byte-identical; `styles.py` verifies every style the same way
+- ✅ **Format:** any scene count and length via `//@scenes N` and `//@sceneDuration S` (leaves: 9 × 70/9 s = 70.00 s; salt: 12 × 7.5 s = 90.00 s)
+- ✅ **Record speed:** seed (80 s, 1920 frames) in 1 min 43 s on a 2-CPU box, was 5 min 51 s; audio bounce 34 s → 8 s; `--resume` and `--scenes` chunks for long runs
 - ✅ **Narration end to end:** TTS via `//@narration`; music ducks −8.5 dB, voice sits +7.2 dB above the ducked music
-- ✅ **Loudness:** −16 LUFS
-- ✅ **All seven styles** build and render with zero console errors
+- ✅ **Loudness:** −16 LUFS (−16.2 measured on the Face ID demo)
+- ✅ **All seventeen styles** build and render with zero console errors, deterministic
+- ✅ **Palettes:** twelve named palettes, every style takes any palette; without one nothing changes
 
 **Not there yet**
 
-- 📐 **The format is locked to 10 scenes × 8 s = 80 s.** `engine.js`, `build.py`, `record.py`, `sheet.py`
-  and `director.js` all hard-code it. Videos of 70–90 s with 7–13 sections need `//@scenes N` and
-  `//@sceneDuration S` meta keys threaded through.
-- 🐢 **A full record takes ~75 min on a 1.5-CPU box, not ~6 min.** The audio bounce alone takes ~6 min
-  (music only) or ~9 min (with narration), and capture runs at ~7.4 frames/min per worker. Run records
-  detached (`setsid` / `nohup`) or in `--scenes` chunks if your shell session is time-limited.
-- 🧊 **`three3d` is unusable on CPU:** ~5.1 s per frame on average (~2.7–4.3 h per video). It needs the
-  `--gpu` path proven on real hardware, or a CPU-friendly fallback.
+- 🎨 **Forty more styles are still to come.** 17 styles cover 17 videos with no repeat (15 without the
+  two GPU styles); a 30-video assignment with no repeat needs the full 50.
+- 🧊 **`three3d` and `space` are GPU styles.** On a CPU they drop to a half-resolution draft tier and say
+  so (here: three3d ~1.2 s/frame, space ~0.2 s/frame). `--gpu` is still untested on real GPU hardware.
 - 📉 **Live 60 fps at full 1080×1920 is not achieved on CPU.** 22 of 30 sampled frames run over the
   16 ms budget (warm average ~50 ms). The adaptive governor keeps live playback usable by dropping
-  resolution; recording is unaffected.
+  resolution, and the title-blur fix cut the costliest second of every scene from ~220 ms to ~40 ms
+  per frame; recording is unaffected.
 
 ## Publishing the demo
 

@@ -1,0 +1,14 @@
+{
+  "sunset":   { "about": "coral, peach and gold over plum",        "paper": "#fff3e4", "ink": "#2a1a3a", "accent": "#f25c54", "colors": ["#f25c54", "#f7996e", "#ffc857", "#8e7dbe", "#432371", "#f4a5ae"] },
+  "ocean":    { "about": "deep and shallow blues, a coral accent",  "paper": "#eef8fb", "ink": "#0b2545", "accent": "#ff7f51", "colors": ["#0077b6", "#48cae4", "#ffd166", "#2a9d8f", "#023e8a", "#90e0ef"] },
+  "forest":   { "about": "moss, fern and bark with warm amber",     "paper": "#f4f1e4", "ink": "#1f2d1f", "accent": "#d95d39", "colors": ["#3a7d44", "#8fb339", "#e9c46a", "#5b8e7d", "#254d32", "#bc6c25"] },
+  "candy":    { "about": "bubblegum pink, sky blue, lemon, grape",  "paper": "#fff5fa", "ink": "#3d2a54", "accent": "#ff4d8d", "colors": ["#ff4d8d", "#5bc0eb", "#fde74c", "#9bc53d", "#9b5de5", "#ff99c8"] },
+  "desert":   { "about": "terracotta, sand and sage",               "paper": "#fbf0dc", "ink": "#3b2a20", "accent": "#c8553d", "colors": ["#c8553d", "#e09f3e", "#f2cc8f", "#81b29a", "#6d4c3d", "#d4a373"] },
+  "aurora":   { "about": "violet and emerald with a lime glow",     "paper": "#f1f7f6", "ink": "#14213d", "accent": "#7b2cbf", "colors": ["#7b2cbf", "#06d6a0", "#c8f560", "#118ab2", "#3c096c", "#ef7bd0"] },
+  "mono":     { "about": "greys with a single red",                 "paper": "#f5f5f2", "ink": "#18181a", "accent": "#e63946", "colors": ["#3d3d42", "#8d8d94", "#e63946", "#5f6068", "#232327", "#bdbdc2"] },
+  "vintage":  { "about": "faded poster inks: rust, petrol, mustard", "paper": "#f3e9d2", "ink": "#2f2a26", "accent": "#c1440e", "colors": ["#c1440e", "#3d7d86", "#e3a72f", "#6a8d73", "#354f60", "#b56576"] },
+  "electric": { "about": "hot pink, cyan and acid yellow",          "paper": "#f4f6ff", "ink": "#0d0b2e", "accent": "#ff2e93", "colors": ["#ff2e93", "#00c2ff", "#f8f32b", "#00e5a0", "#5b2eff", "#ff8a00"] },
+  "berry":    { "about": "raspberry, plum and peach",               "paper": "#fbf1f4", "ink": "#2d1b33", "accent": "#c9184a", "colors": ["#c9184a", "#7b4b94", "#ffb5a7", "#4d908e", "#4a1942", "#ff758f"] },
+  "citrus":   { "about": "orange, lime and lemon with slate",       "paper": "#fffbe6", "ink": "#2b3a1e", "accent": "#f3722c", "colors": ["#f3722c", "#90be6d", "#f9c74f", "#43aa8b", "#577590", "#f8961e"] },
+  "arctic":   { "about": "ice blues with one warm light",           "paper": "#f3f8fc", "ink": "#1b2a41", "accent": "#3a86ff", "colors": ["#3a86ff", "#8ecae6", "#ffd6a5", "#98c1d9", "#324a5f", "#b8c0ff"] }
+}

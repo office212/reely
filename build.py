@@ -11,8 +11,13 @@ What it does
   3. base64-embeds the woff2 files, inlines engine + audio + director + style
      (+ Three.js when the style needs it) + the scene into one index.html
   4. loads the result in Node (when available) and checks the structure:
-     10 titles, 10 scenes, every sound effect and pose actually exists
+     one title and one scene per //@scenes (default 10), every sound effect
+     inside the video's length, every effect and pose actually exists
 Anything missing or malformed stops the build with a non-zero exit code.
+
+Format: //@scenes N and //@sceneDuration S set the scene count and the seconds
+per scene (default 10 and 8). S may be a decimal or a fraction, so nine scenes
+of 70/9 s make a video of exactly 70 s.
 """
 import argparse
 import base64
@@ -22,12 +27,15 @@ import re
 import shutil
 import subprocess
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 CORE = ["engine.js", "audio.js", "director.js"]
 REQUIRED = ["title", "bg", "ui", "style", "fonts", "music"]
-OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx"]
+OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "palette"]
+SPELLING = {"sceneduration": "sceneDuration"}  # keys are matched case-insensitively; this is how they are written
+SCENES_RANGE, SCENE_SECONDS_RANGE = (3, 40), (2, 60)
 MUSIC_KEYS = {"mood", "key", "scale", "tempo", "arp", "sub", "level", "lock", "progression"}
 NOTES = {"C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"}
 HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
@@ -73,6 +81,92 @@ def parse_meta(text):
     return meta
 
 
+def parse_format(meta, problems):
+    """//@scenes and //@sceneDuration -> (scene count, seconds per scene as an exact Fraction). Defaults: 10 and 8."""
+    n, dur = 10, Fraction(8)
+    if meta.get("scenes"):
+        lo, hi = SCENES_RANGE
+        if meta["scenes"].isdigit() and lo <= int(meta["scenes"]) <= hi:
+            n = int(meta["scenes"])
+        else:
+            problems.append(f"//@scenes must be a whole number from {lo} to {hi} (got {meta['scenes']!r})")
+    if meta.get("sceneduration"):
+        lo, hi = SCENE_SECONDS_RANGE
+        try:
+            dur = Fraction(meta["sceneduration"].replace(" ", ""))
+            if not lo <= dur <= hi:
+                raise ValueError
+        except (ValueError, ZeroDivisionError):
+            dur = Fraction(8)
+            problems.append(f"//@sceneDuration must be {lo}–{hi} seconds, as a number or a fraction like 70/9 (got {meta['sceneduration']!r})")
+    return n, dur
+
+
+MOOD_NAMES = ("day", "warm", "cool", "night", "soft", "vivid")
+
+
+def luma(hex_colour):
+    h = hex_colour.lstrip("#")
+    h = "".join(c * 2 for c in h) if len(h) == 3 else h
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def parse_palette(text, problems):
+    """
+    //@palette ocean                         a named palette from palettes.json
+    //@palette ocean accent=#ff0066          …with single values replaced
+    //@palette paper=#fff8ec ink=#1d1b2f accent=#e4572e colors=#e4572e,#3d7d86,#e3a72f,#6a8d73,#354f60,#b56576
+    Optional mood backgrounds, top and bottom:  day=#cfe8ef,#f4fbff  (day warm cool night soft vivid).
+    Returns { name, paper, ink, accent, colors[, moods] } or None.
+    """
+    text = (text or "").strip()
+    if not text:
+        return None
+    named = json.loads(read(ROOT / "palettes.json", "palette list"))
+    head = text.split()[0]
+    pal, name = {}, "custom"
+    if "=" not in head:
+        if head not in named:
+            problems.append(f"//@palette: no palette named {head!r} (have: {', '.join(named)}) — or give  paper=… ink=… colors=…")
+            return None
+        name, pal, text = head, dict(named[head]), text[len(head):]
+    over = parse_kv(text)
+    if text.strip() and not over:
+        problems.append(f"//@palette: cannot read {text.strip()!r} — use key=value pairs such as accent=#ff0066")
+    moods = {}
+    for k, v in over.items():
+        vals = [x.strip() for x in v.split(",") if x.strip()]
+        bad = [x for x in vals if not HEX.match(x)]
+        if bad:
+            problems.append(f"//@palette {k}: {bad[0]!r} is not a hex colour like #1a2b3c")
+        elif k in ("paper", "ink", "accent") and len(vals) == 1:
+            pal[k] = vals[0]
+        elif k == "colors" and 3 <= len(vals) <= 6:
+            pal[k] = vals
+        elif k in MOOD_NAMES and len(vals) == 2:
+            moods[k] = vals
+        elif k in ("paper", "ink", "accent"):
+            problems.append(f"//@palette {k} takes one colour")
+        elif k == "colors":
+            problems.append("//@palette colors takes 3 to 6 colours separated by commas")
+        elif k in MOOD_NAMES:
+            problems.append(f"//@palette {k} takes two colours, top and bottom: {k}=#cfe8ef,#f4fbff")
+        else:
+            problems.append(f"//@palette: unknown key {k!r} (known: paper, ink, accent, colors, {', '.join(MOOD_NAMES)})")
+    missing = [k for k in ("paper", "ink", "colors") if k not in pal]
+    if missing:
+        problems.append(f"//@palette needs {', '.join(missing)} (or start from a named palette: {', '.join(named)})")
+        return None
+    if all(HEX.match(pal[k]) for k in ("paper", "ink")) and luma(pal["paper"]) <= luma(pal["ink"]):
+        problems.append("//@palette: paper must be lighter than ink — dark styles build their own dark grounds from ink")
+    out = {"name": name if not over else (name + "+" if name != "custom" else name), "paper": pal["paper"], "ink": pal["ink"],
+           "accent": pal.get("accent", pal["colors"][0]), "colors": list(pal["colors"])}
+    if moods or pal.get("moods"):
+        out["moods"] = {**pal.get("moods", {}), **moods}
+    return out
+
+
 def parse_kv(s):
     """'mood=wonder key=D display=Caveat Brush' -> dict (values may contain spaces)."""
     return {k: v.strip() for k, v in re.findall(r"(\w+)=(.+?)(?=\s+\w+=|$)", s or "")}
@@ -83,6 +177,11 @@ def js_safe(src):
     return src.replace("</script", "<\\/script").replace("<!--", "<\\!--")
 
 
+def style_names():
+    """Every style module in styles/ (files starting with _ are shared helpers, not styles)."""
+    return sorted(p.stem for p in (ROOT / "styles").glob("*.js") if not p.stem.startswith("_"))
+
+
 def read(path, what):
     if not path.is_file():
         raise BuildError(f"missing {what}: {path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}")
@@ -91,11 +190,12 @@ def read(path, what):
 
 NODE_PROBE = r"""
 const vm = require('vm'), fs = require('fs'), path = require('path');
-const args = process.argv.slice(-2), files = JSON.parse(args[0]), styleId = args[1];   // `node -e` passes no script path
+const args = process.argv.slice(-3), files = JSON.parse(args[0]), styleId = args[1], format = JSON.parse(args[2]);   // `node -e` passes no script path
 const noop = () => {};
 const box = { console: { log: noop, warn: noop, error: noop, info: noop }, performance: { now: () => 0 }, setTimeout: noop, clearTimeout: noop,
   setInterval: noop, clearInterval: noop, requestAnimationFrame: noop, addEventListener: noop, location: { search: '', hash: '' }, navigator: { userAgent: 'node' } };
 box.window = box.self = box.globalThis = box;
+box.__VIDEO_META__ = format;   // the engine and the director size themselves from //@scenes and //@sceneDuration
 vm.createContext(box);
 const out = { errors: [] };
 for (const f of files) {
@@ -107,14 +207,14 @@ if (st) {
   const names = [];
   const walk = x => { if (!x) return; if (typeof x === 'string') names.push(x); else if (Array.isArray(x)) x.forEach(walk); else if (typeof x === 'object' && x.fx) names.push(x.fx); };
   for (const k of ['signature', 'transition', 'title', 'accent']) walk(st.sfxPalette && st.sfxPalette[k]);
-  out.style = { id: st.id, fonts: st.fonts, requires: st.requires || [], poses: Object.keys(st.character.poses), sfx: names, transition: st.transition && st.transition.type, mood: st.sfxPalette && st.sfxPalette.mood };
+  out.style = { id: st.id, fonts: st.fonts, requires: st.requires || [], gpu: !!st.gpu, poses: Object.keys(st.character.poses), sfx: names, transition: st.transition && st.transition.type, mood: st.sfxPalette && st.sfxPalette.mood };
 }
 if (v) {
   const poses = [], trans = [];
   (v.scenes || []).forEach(s => { if (!s || typeof s !== 'object') return; const p = s.actor && s.actor.pose; if (typeof p === 'string') poses.push(p); else if (Array.isArray(p)) p.forEach(q => poses.push(q[1])); if (s.transition && s.transition.type) trans.push(s.transition.type); });
   out.video = { titles: Array.isArray(v.titles) ? v.titles.length : -1, scenes: Array.isArray(v.scenes) ? v.scenes.length : -1,
     sceneTypes: (v.scenes || []).map(s => typeof s === 'function' ? 'ok' : s && typeof s === 'object' && (typeof s.draw === 'function' || s.actor || s.stage) ? 'ok' : 'bad'),
-    sfx: (v.sfx || []).map(e => ({ t: e && (e.scene != null ? e.scene * 8 + e.t : e.t), fx: e && e.fx })), captions: (v.captions || []).length, poses, trans,
+    sfx: (v.sfx || []).map(e => ({ t: e && (e.scene != null ? e.scene * format.sceneDuration + e.t : e.t), fx: e && e.fx })), captions: (v.captions || []).length, poses, trans,
     music: v.music || null, beats: Array.isArray(v.beats) ? v.beats.length : null };
 }
 out.audio = { fx: Object.keys(A.FX || {}), moods: Object.keys(A.MOODS || {}), scales: Object.keys(A.SCALES || {}), stingers: Object.keys(A.STINGERS || {}) };
@@ -124,11 +224,11 @@ process.stdout.write(JSON.stringify(out));
 """
 
 
-def node_probe(files, style_id):
+def node_probe(files, style_id, fmt):
     node = shutil.which("node")
     if not node:
         return None
-    r = subprocess.run([node, "-e", NODE_PROBE, json.dumps([str(f) for f in files]), style_id], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    r = subprocess.run([node, "-e", NODE_PROBE, json.dumps([str(f) for f in files]), style_id, json.dumps(fmt)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     if r.returncode != 0:
         raise BuildError("node validation crashed:\n" + (r.stderr.strip() or r.stdout.strip()))
     return json.loads(r.stdout)
@@ -140,7 +240,8 @@ def regex_probe(style_src):
     if not m:
         raise BuildError("style must declare  fonts: { display: '…', body: '…' }")
     req = re.search(r"requires\s*:\s*\[([^\]]*)\]", style_src)
-    return {"fonts": {"display": m.group(1), "body": m.group(2)}, "requires": re.findall(r"['\"](\w+)['\"]", req.group(1)) if req else []}
+    return {"fonts": {"display": m.group(1), "body": m.group(2)}, "requires": re.findall(r"['\"](\w+)['\"]", req.group(1)) if req else [],
+            "gpu": bool(re.search(r"^\s*gpu\s*:\s*true", style_src, re.M))}
 
 
 def font_css(families, manifest, fonts_dir):
@@ -160,13 +261,15 @@ def font_css(families, manifest, fonts_dir):
     return "\n".join(css), embedded
 
 
-def build(scene_path, style_override=None, name=None, out_dir=None, validate=True, quiet=False):
+def build(scene_path, style_override=None, name=None, out_dir=None, validate=True, quiet=False, palette_override=None):
     scene_path = Path(scene_path).resolve()
     problems = []
     scene_src = read(scene_path, "scene file")
     meta = parse_meta(scene_src)
     if style_override:
         meta["style"] = style_override
+    if palette_override is not None:
+        meta["palette"] = "" if palette_override in ("none", "off") else palette_override
 
     # ── 1. meta ────────────────────────────────────────────────────────────
     for k in REQUIRED:
@@ -177,7 +280,11 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             problems.append(f"//@{k} must be a hex colour like #1a2b3c (got {meta[k]!r})")
     for k in meta:
         if k not in REQUIRED and k not in OPTIONAL:
-            problems.append(f"unknown meta key //@{k} (known: {', '.join(REQUIRED + OPTIONAL)})")
+            problems.append(f"unknown meta key //@{k} (known: {', '.join(SPELLING.get(x, x) for x in REQUIRED + OPTIONAL)})")
+    n_scenes, scene_dur = parse_format(meta, problems)
+    total = float(n_scenes * scene_dur)
+    fmt = {"scenes": n_scenes, "sceneDuration": float(scene_dur)}
+    palette = parse_palette(meta.get("palette"), problems)
     music = parse_kv(meta.get("music", ""))
     if meta.get("music") and not music:
         problems.append("//@music needs key=value pairs, e.g.  mood=wonder key=D tempo=90 arp=on sub=on")
@@ -196,7 +303,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     style_id = meta.get("style", "")
     style_path = ROOT / "styles" / f"{style_id}.js"
     if style_id and not style_path.is_file():
-        have = ", ".join(sorted(p.stem for p in (ROOT / "styles").glob("*.js")))
+        have = ", ".join(style_names())
         problems.append(f'style "{style_id}" not found in styles/ (have: {have})')
     for f in CORE:
         if not (ROOT / f).is_file():
@@ -205,9 +312,10 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         raise BuildError(problems)
 
     # ── 2. probe the modules (fonts, dependencies, structure) ──────────────
-    files = [ROOT / f for f in CORE] + [style_path, scene_path]
     style_src = read(style_path, "style module")
-    probe = node_probe(files, style_id) if validate else None
+    kit = ROOT / "styles" / "_kit.js" if "kit" in regex_probe(style_src)["requires"] else None  # shared painters for the kit-based styles
+    files = [ROOT / f for f in CORE] + ([kit] if kit else []) + [style_path, scene_path]
+    probe = node_probe(files, style_id, dict(fmt, palette=palette) if palette else fmt) if validate else None
     if probe is None:
         info = regex_probe(style_src)
         if validate and not quiet:
@@ -221,10 +329,11 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         v = probe.get("video")
         if not v:
             raise BuildError(f"{scene_path.name} never calls Reel.video({{…}})")
-        if v["titles"] != 10:
-            problems.append(f"need exactly 10 titles, found {v['titles']}")
-        if v["scenes"] != 10:
-            problems.append(f"need exactly 10 scenes, found {v['scenes']}")
+        how = "//@scenes" if meta.get("scenes") else "the default; set //@scenes to change it"
+        if v["titles"] != n_scenes:
+            problems.append(f"need exactly {n_scenes} titles ({how}), found {v['titles']}")
+        if v["scenes"] != n_scenes:
+            problems.append(f"need exactly {n_scenes} scenes ({how}), found {v['scenes']}")
         for i, t in enumerate(v["sceneTypes"]):
             if t != "ok":
                 problems.append(f"scene {i + 1} must be a function or an object with draw/actor/stage")
@@ -232,8 +341,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         for e in v["sfx"]:
             if e["fx"] not in fx:
                 problems.append(f"sfx at t={e['t']}: unknown effect {e['fx']!r}")
-            if not isinstance(e["t"], (int, float)) or not 0 <= e["t"] < 80:
-                problems.append(f"sfx {e['fx']!r}: time {e['t']!r} is outside 0–80 s")
+            if not isinstance(e["t"], (int, float)) or not 0 <= e["t"] < total:
+                problems.append(f"sfx {e['fx']!r}: time {e['t']!r} is outside 0–{total:g} s")
         for n in info["sfx"]:
             if n not in fx:
                 problems.append(f"style sfxPalette names unknown effect {n!r}")
@@ -253,8 +362,12 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         for s in (m.get("stingers") or {}).values():
             if s not in probe["audio"]["stingers"]:
                 problems.append(f"music stinger {s!r} unknown (have: {', '.join(probe['audio']['stingers'])})")
-        if v["beats"] not in (None, 10):
-            problems.append(f"beats override must list 10 beats, found {v['beats']}")
+        for what in ("scenes", "stingers"):
+            for k in (m.get(what) or {}):
+                if not (str(k).isdigit() and int(k) < n_scenes):
+                    problems.append(f"music.{what}: scene index {k!r} is outside 0–{n_scenes - 1}")
+        if v["beats"] not in (None, n_scenes):
+            problems.append(f"beats override must list {n_scenes} beats, found {v['beats']}")
         if problems:
             raise BuildError(problems)
 
@@ -273,10 +386,14 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     # ── 4. assemble ────────────────────────────────────────────────────────
     scripts = []
     for dep in info.get("requires", []):
+        if dep == "kit":
+            continue
         vendor = ROOT / "vendor" / f"{dep}.min.js"
         scripts.append((f"vendor/{dep}.min.js", read(vendor, f"vendored dependency for style \"{style_id}\"")))
     for f in CORE:
         scripts.append((f, read(ROOT / f, "core module")))
+    if kit:
+        scripts.append(("styles/_kit.js", read(kit, "style kit")))
     scripts.append((f"styles/{style_id}.js", style_src))
     scripts.append((scene_path.name, scene_src))
 
@@ -284,6 +401,10 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     for k in ("seed", "loop", "autoplay", "outro", "sfx"):
         if meta.get(k):
             page_meta[k] = meta[k]
+    if meta.get("scenes") or meta.get("sceneduration"):  # the player, record.py and sheet.py all read the format from here
+        page_meta.update(fmt)
+    if palette:
+        page_meta["palette"] = palette
     head_js = "window.__VIDEO_META__=" + json.dumps(page_meta, ensure_ascii=False) + ";"
     if meta.get("narration"):
         nar = (scene_path.parent / meta["narration"]).resolve()
@@ -304,7 +425,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         *[f"<script>/* {n} */\n{js_safe(src)}\n</script>" for n, src in scripts],
         "<script>Reel.boot().catch(function(e){console.error('Reel boot failed: '+(e&&e.message||e))});</script>", "</body>", "</html>", ""])
 
-    name = name or re.sub(r"\.scene$", "", scene_path.stem) + (f"-{style_override}" if style_override else "")
+    name = name or re.sub(r"\.scene$", "", scene_path.stem) + (f"-{style_override}" if style_override else "") + (
+        "-" + re.sub(r"[^\w]+", "", palette["name"]) if palette and palette_override else "")
     dest = Path(out_dir or ROOT / "out").resolve() / name
     dest.mkdir(parents=True, exist_ok=True)
     out = dest / "index.html"
@@ -312,9 +434,12 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     if not quiet:
         kb = out.stat().st_size / 1024
         print(f"{tint(32, '✓')} {out}  ({kb:,.0f} KB)")
-        print(f"  style {style_id} · fonts {', '.join(embedded)} · {len(scripts)} scripts inlined"
+        print(f"  {n_scenes} scenes × {float(scene_dur):.4g} s = {total:g} s · style {style_id}{' · palette ' + palette['name'] if palette else ''} · fonts {', '.join(embedded)} · {len(scripts)} scripts inlined"
               + (" · narration embedded" if meta.get("narration") else "")
               + (" · validated in node" if probe else ""))
+        if info.get("gpu"):
+            print(f"  ! {style_id} is a GPU style: full quality needs `record.py --gpu` on a machine with a GPU. On a CPU-only machine its 3D stage\n"
+                  f"    is drawn in draft quality (half resolution) and frames take longer than in the 2D styles — see \"GPU styles\" in the README.")
     return out
 
 
@@ -322,13 +447,14 @@ def main():
     ap = argparse.ArgumentParser(description="Bundle a Reel scene file into one offline index.html")
     ap.add_argument("scene", help="path to a *.scene.js file")
     ap.add_argument("--style", help="override //@style (render the same scenes in another style)")
+    ap.add_argument("--palette", help="override //@palette: a name from palettes.json, key=value pairs, or 'none' for the style's own colours")
     ap.add_argument("--name", help="output folder name (default: scene file name)")
     ap.add_argument("--out", help="output root (default: ./out)")
     ap.add_argument("--no-validate", action="store_true", help="skip the Node structural check")
     a = ap.parse_args()
     console()
     try:
-        build(a.scene, a.style, a.name, a.out, validate=not a.no_validate)
+        build(a.scene, a.style, a.name, a.out, validate=not a.no_validate, palette_override=a.palette)
     except BuildError as e:
         die(e.args[0])
 

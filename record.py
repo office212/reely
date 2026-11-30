@@ -2,52 +2,62 @@
 """
 record.py — one command in, finished mp4 out.
 
-    python record.py videos/seed.scene.js          # build, capture, encode, mux
-    python record.py out/seed/index.html           # record an existing build
-    python record.py videos/seed.scene.js --scenes 4,7   # re-render two scenes only
+    python record.py videos/seed.scene.js                # build, capture, encode, mux
+    python record.py out/seed/index.html                 # record an existing build
+    python record.py videos/seed.scene.js --scenes 4,7   # re-render two scenes, reuse the rest
+    python record.py videos/seed.scene.js --scenes 1-5   # …or record a long video in chunks
+    python record.py videos/seed.scene.js --resume       # carry on after an interrupted run
 
 Pipeline
   1. (scene file given) build.py bundles it into out/<name>/index.html
-  2. headless Chromium opens it in capture mode; for every frame k of
-     80 s × 24 fps = 1920 it calls window.seek(k / fps) and screenshots the
-     clean 1080×1920 frame as PNG. The player is a pure function of time, so
-     scenes are captured in parallel by several browsers and still match
-     a single-pass render bit for bit.
-  3. each scene's 192 frames are encoded to their own H.264 segment
-     (libx264, High profile, yuv420p, BT.709) — written to a temporary name and
-     renamed only when ffmpeg exits 0, so a stopped run never leaves a bad file
-  4. the soundtrack is rendered by the page itself through an
-     OfflineAudioContext (same timeline as playback), normalised to −16 LUFS
-     with a −1 dBTP true-peak limit, and pulled out as WAV
-  5. segments are joined with the concat demuxer (-c copy) and the audio is
-     muxed as AAC (-c:v copy). The result is verified with ffprobe.
-Segments are kept, so --scenes re-renders only what changed.
+  2. the format comes from the page: N scenes of S seconds (//@scenes, //@sceneDuration;
+     default 10 × 8 s). Frame k of the video is the picture at exactly k / fps seconds.
+  3. headless Chromium opens the page in capture mode. For every frame it calls
+     window.seek(k / fps) and hands the finished 1080×1920 pixels of the stage canvas
+     straight to ffmpeg — lossless, no image file in between (--capture raw, the
+     default). --capture png or jpeg screenshots every frame to disk instead. The
+     player is a pure function of time, so scenes are captured in parallel by several
+     browsers and still match a single-pass render bit for bit.
+  4. each scene becomes its own H.264 segment (libx264, High profile, yuv420p, BT.709),
+     written to a temporary name and renamed only when ffmpeg exits 0, so a stopped
+     run never leaves a bad file
+  5. the soundtrack is rendered by the page itself through an OfflineAudioContext
+     (same timeline as playback), normalised to −16 LUFS with a −1 dBTP true-peak
+     limit, and pulled out as WAV
+  6. segments are joined with the concat demuxer (-c copy) and the audio is muxed as
+     AAC (-c:v copy). The result is verified with ffprobe.
+Segments are kept, so --scenes re-renders only what changed and --resume renders only
+what is missing. A long record should run detached — see "Long records" in the README.
 """
 import argparse
 import base64
+import hashlib
+import http.server
 import json
 import multiprocessing as mp
 import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
-W, H, SCENES, SCENE = 1080, 1920, 10, 8  # frame size, scene count, seconds per scene
+W, H = 1080, 1920  # frame size; scene count and length come from the page (see read_format)
 # GPU off: Canvas 2D is rasterised by Skia on the CPU and WebGL by the SwiftShader that ships inside Chromium, with fixed
 # colour and font settings. No GPU, driver or system GL is in the loop, so the same browser draws the same frame every run.
 CHROME_ARGS = ["--disable-gpu", "--enable-unsafe-swiftshader", "--force-color-profile=srgb", "--font-render-hinting=none", "--disable-lcd-text",
                "--hide-scrollbars", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--disable-background-timer-throttling",
                "--disable-renderer-backgrounding", "--allow-file-access-from-files"]
 GPU_ARGS = [a for a in CHROME_ARGS if a != "--disable-gpu"] + ["--ignore-gpu-blocklist", "--enable-gpu-rasterization"]  # --gpu: use the real one
+LONG_RECORD_MIN = 20  # above this estimate the run prints how to keep it alive
 
 
 def console():
     """UTF-8 output on every platform — a Windows pipe or log file defaults to a legacy code page."""
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
+            stream.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)  # line by line, so a detached log is live
 
 
 def tint(code, text):
@@ -58,11 +68,57 @@ def tint(code, text):
 
 RENDERER_JS = """() => { try { const gl = document.createElement('canvas').getContext('webgl'), e = gl.getExtension('WEBGL_debug_renderer_info');
   return String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (err) { return 'unknown'; } }"""
+# One scene's frames: seek, read the stage canvas, hand the pixels to the recorder. The page drives the loop itself, so
+# there is no round trip to Python per frame. A Blob body is the fast upload path in Chromium.
+CAPTURE_JS = """async ([first, count, fps, url]) => {
+  const c = document.getElementById('rl-stage'), ctx = c.getContext('2d');
+  if (c.width !== player.width || c.height !== player.height) throw new Error(`stage canvas is ${c.width}×${c.height}, expected ${player.width}×${player.height}`);
+  for (let k = 0; k < count; k++) {
+    window.seek((first + k) / fps);                       // frame-exact: time is the only input
+    const px = ctx.getImageData(0, 0, c.width, c.height).data;
+    const r = await fetch(url + '/' + k, { method: 'POST', body: new Blob([px]) });
+    if (!r.ok) throw new Error('the recorder refused frame ' + (first + k) + ': ' + (await r.text()));
+  }
+  return count;
+}"""
 
 
 def fail(msg):
     print(f"\n{tint(31, 'RECORD FAILED')}  {msg}", file=sys.stderr)
     sys.exit(2)
+
+
+def cpu_budget():
+    """CPUs this process may really use: the affinity mask, capped by a container's CPU quota (cgroup v2 or v1)."""
+    try:
+        n = float(len(os.sched_getaffinity(0)))
+    except AttributeError:  # macOS, Windows
+        n = float(os.cpu_count() or 2)
+    try:
+        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()[:2]
+        if quota != "max":
+            n = min(n, int(quota) / int(period))
+    except (OSError, ValueError):
+        try:
+            quota = int(Path("/sys/fs/cgroup/cpu/cpu.cfs_quota_us").read_text())
+            if quota > 0:
+                n = min(n, quota / int(Path("/sys/fs/cgroup/cpu/cpu.cfs_period_us").read_text()))
+        except (OSError, ValueError):
+            pass
+    return max(1.0, n)
+
+
+def read_format(html):
+    """(scene count, seconds per scene) from the meta build.py wrote into the page; 10 × 8 s when it says nothing."""
+    text = Path(html).read_text(encoding="utf-8", errors="replace")
+    at = text.find("window.__VIDEO_META__=")
+    meta = {}
+    if at >= 0:
+        try:
+            meta, _ = json.JSONDecoder().raw_decode(text, at + len("window.__VIDEO_META__="))
+        except ValueError:
+            pass
+    return int(meta.get("scenes") or 10), float(meta.get("sceneDuration") or 8)
 
 
 def launch(p, chrome=None, gpu=False):
@@ -79,13 +135,13 @@ def launch(p, chrome=None, gpu=False):
     raise RuntimeError("no usable Chromium — run `playwright install chromium` or pass --chrome /path/to/chrome\n  " + "\n  ".join(tried))
 
 
-def open_player(browser, html):
+def open_player(browser, html, stage3d="auto"):
     page = browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=1)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-    page.goto(Path(html).resolve().as_uri() + "?capture=1")
-    page.wait_for_function("window.__ready === true || !!window.__error", timeout=120_000)
+    page.goto(Path(html).resolve().as_uri() + "?capture=1" + ("" if stage3d == "auto" else f"&stage3d={stage3d}"))
+    page.wait_for_function("window.__ready === true || !!window.__error", timeout=180_000)
     err = page.evaluate("window.__error || null")
     if err:
         raise RuntimeError(f"player failed to boot: {err}")
@@ -98,26 +154,133 @@ def ffmpeg(args, what):
         raise RuntimeError(f"ffmpeg failed while {what}:\n{r.stderr.strip()[-1500:]}")
 
 
-def encode_segment(frames_dir, ext, seg, fps, crf, preset):
-    """PNG frames of one scene -> one H.264 segment. Temp name first, rename on success."""
-    tmp = seg.with_name(seg.stem + ".tmp.mp4")
-    ffmpeg(["-framerate", str(fps), "-start_number", "0", "-i", str(frames_dir / f"f_%05d.{ext}"),
-            "-vf", "scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p",
+def x264_args(fps, crf, preset):
+    """The encode every segment shares, whatever the frames arrive as: full-range RGB in, BT.709 limited-range 4:2:0 out."""
+    return ["-vf", "scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p",
             "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-crf", str(crf), "-preset", preset,
             "-g", str(fps * 4), "-bf", "2", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-            "-video_track_timescale", "24000", "-an", str(tmp)], f"encoding {seg.name}")
+            "-video_track_timescale", "24000", "-an"]
+
+
+def encode_files(frames_dir, ext, seg, fps, crf, preset):
+    """PNG or JPEG frames of one scene -> one H.264 segment. Temp name first, rename on success."""
+    tmp = seg.with_name(seg.stem + ".tmp.mp4")
+    ffmpeg(["-framerate", str(fps), "-start_number", "0", "-i", str(frames_dir / f"f_%05d.{ext}"), *x264_args(fps, crf, preset), str(tmp)], f"encoding {seg.name}")
     os.replace(tmp, seg)
 
 
+class FrameSink:
+    """A loopback endpoint the page POSTs raw RGBA frames to. Each body goes straight into the encoder's stdin, in order."""
+
+    def __init__(self, on_frame):
+        sink = self
+        self.pipe, self.next, self.error, self.on_frame = None, 0, None, on_frame
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"  # keep-alive: one connection carries the whole scene
+
+            def reply(self, code, text=""):
+                body = text.encode("utf-8")
+                self.send_response(code)
+                for k, v in (("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Methods", "POST, OPTIONS"), ("Access-Control-Allow-Headers", "*"),
+                             ("Access-Control-Allow-Private-Network", "true"), ("Content-Type", "text/plain; charset=utf-8"), ("Content-Length", str(len(body)))):
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_OPTIONS(self):
+                self.reply(204)
+
+            def do_POST(self):
+                left = int(self.headers.get("Content-Length") or 0)
+                tail = self.path.rsplit("/", 1)[-1]
+                if not tail.isdigit():  # the reachability check before the first scene
+                    self.rfile.read(left)
+                    return self.reply(200, "ok")
+                problem = sink.error
+                if not problem and (int(tail) != sink.next or left != W * H * 4):
+                    problem = sink.error = f"expected frame {sink.next} with {W * H * 4} bytes, got frame {tail} with {left}"
+                while left > 0:
+                    chunk = self.rfile.read(min(left, 1 << 20))
+                    if not chunk:
+                        problem = sink.error = "the browser closed the connection in the middle of a frame"
+                        break
+                    left -= len(chunk)
+                    if not problem:
+                        try:
+                            sink.pipe.write(chunk)
+                        except (OSError, ValueError) as e:
+                            problem = sink.error = f"the encoder stopped taking frames ({e})"
+                if problem:
+                    return self.reply(500, problem)
+                sink.next += 1
+                sink.on_frame(sink.next)
+                self.reply(204)
+
+            def log_message(self, *_):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/frame"
+
+    def begin(self, pipe):
+        self.pipe, self.next, self.error = pipe, 0, None
+
+
+def capture_raw(page, sink, first, count, seg, fps, crf, preset):
+    """One scene, lossless and file-less: canvas pixels -> loopback -> ffmpeg stdin -> H.264 segment."""
+    tmp, log = seg.with_name(seg.stem + ".tmp.mp4"), seg.with_suffix(".log")
+    with open(log, "wb") as err:
+        enc = subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}", "-framerate", str(fps), "-i", "-",
+                                *x264_args(fps, crf, preset), str(tmp)], stdin=subprocess.PIPE, stderr=err)
+        sink.begin(enc.stdin)
+        problem = None
+        try:
+            page.evaluate(CAPTURE_JS, [first, count, fps, sink.url])
+        except Exception as e:  # noqa: BLE001 - a page error or a refused frame; reported below with ffmpeg's own words
+            problem = str(e).splitlines()[0]
+        finally:
+            try:
+                enc.stdin.close()
+            except OSError:
+                pass
+            code = enc.wait()
+    detail = log.read_text(encoding="utf-8", errors="replace").strip()[-1500:]
+    log.unlink(missing_ok=True)
+    if problem or sink.error or code != 0 or sink.next != count:
+        tmp.unlink(missing_ok=True)
+        raise RuntimeError(f"{sink.error or problem or 'ffmpeg failed'} — {seg.name} stopped at frame {sink.next} of {count}" + (f"\n{detail}" if detail else ""))
+    os.replace(tmp, seg)
+
+
+def capture_files(page, work, s, first, count, seg, ext, fps, crf, preset, keep, tick):
+    """One scene the classic way: a screenshot per frame on disk, then one encode."""
+    fdir = work / f"frames_{s:02d}"
+    shutil.rmtree(fdir, ignore_errors=True)
+    fdir.mkdir(parents=True)
+    for k in range(count):
+        page.evaluate("t => window.seek(t)", (first + k) / fps)  # frame-exact: time is the only input
+        page.screenshot(path=str(fdir / f"f_{k:05d}.{ext}"), type="png" if ext == "png" else "jpeg",
+                        clip={"x": 0, "y": 0, "width": W, "height": H}, **({} if ext == "png" else {"quality": 92}))
+        tick(k + 1)
+    encode_files(fdir, ext, seg, fps, crf, preset)
+    if not keep:
+        shutil.rmtree(fdir, ignore_errors=True)
+
+
 def worker(job):
-    """One process = one browser. Captures and encodes its share of scenes (and optionally bounces the audio)."""
+    """One process = one browser. Takes scenes off the shared list until it is empty (and optionally bounces the audio first)."""
     from playwright.sync_api import sync_playwright
-    html, work, scenes, fps, ext, crf, preset, chrome, audio, keep, gpu, q = job
+    html, work, jobs, fps, mode, crf, preset, chrome, audio, keep, gpu, stage3d, lead, q = job
     work = Path(work)
     try:
         with sync_playwright() as p:
             browser = launch(p, chrome, gpu)
-            page, errors = open_player(browser, html)
+            page, errors = open_player(browser, html, stage3d)
+            if lead:  # what the style says about itself, before the first frame
+                q.put(("style", page.evaluate("(() => { const s = Reel.styles[(window.__VIDEO_META__ || {}).style] || {}; return { id: s.id, gpu: !!s.gpu, tier: s.tier || null }; })()")))
             if audio:  # the page renders its own soundtrack offline, exactly as scheduled for playback
                 t0 = time.time()
                 stats = page.evaluate("Reel.audio.bounce({ sampleRate: 48000 })")
@@ -129,25 +292,31 @@ def worker(job):
                 os.replace(tmp, work / "audio.wav")
                 stats["seconds"] = round(time.time() - t0, 1)
                 q.put(("audio", stats))
-            n = fps * SCENE
-            for s in scenes:
+            current = [0]
+            sink = FrameSink(lambda n: q.put(("tick", current[0], n)) if n % 24 == 0 else None) if mode == "raw" else None
+            if sink:  # can this browser reach the recorder at all? If not, fall back to screenshots rather than fail.
+                try:
+                    page.evaluate("url => fetch(url + '/ping', { method: 'POST', body: new Blob(['ping']) }).then(r => r.ok || Promise.reject(new Error(r.status)))", sink.url)
+                except Exception as e:  # noqa: BLE001
+                    q.put(("note", f"this browser cannot post frames to the recorder ({str(e).splitlines()[0]}); using PNG screenshots instead"))
+                    sink, mode = None, "png"
+            while True:
+                chunk = jobs.get()
+                if chunk is None:  # one of these per worker ends the list
+                    break
+                s, first, count = chunk
                 t0 = time.time()
-                fdir = work / f"frames_{s:02d}"
-                shutil.rmtree(fdir, ignore_errors=True)
-                fdir.mkdir(parents=True)
-                for k in range(n):
-                    page.evaluate("t => window.seek(t)", (s * n + k) / fps)       # frame-exact: time is the only input
-                    page.screenshot(path=str(fdir / f"f_{k:05d}.{ext}"), type="png" if ext == "png" else "jpeg",
-                                    clip={"x": 0, "y": 0, "width": W, "height": H}, **({} if ext == "png" else {"quality": 92}))
-                    if k % 48 == 47:
-                        q.put(("tick", s, k + 1))
+                current[0] = s
+                seg = work / f"seg_{s:02d}.mp4"
+                if sink:
+                    capture_raw(page, sink, first, count, seg, fps, crf, preset)
+                else:
+                    capture_files(page, work, s, first, count, seg, "jpg" if mode == "jpeg" else "png", fps, crf, preset, keep,
+                                  lambda n, s=s: q.put(("tick", s, n)) if n % 24 == 0 else None)
                 if errors:
                     raise RuntimeError(f"page error while rendering scene {s + 1}: {errors[0]}")
-                encode_segment(fdir, ext, work / f"seg_{s:02d}.mp4", fps, crf, preset)
-                if not keep:
-                    shutil.rmtree(fdir, ignore_errors=True)
                 q.put(("scene", s, round(time.time() - t0, 1)))
-            if audio:  # asked after the last frame, so the probe cannot touch a captured one
+            if lead:  # asked after the last frame, so the probe cannot touch a captured one
                 q.put(("renderer", page.evaluate(RENDERER_JS)))
             browser.close()
         q.put(("done", os.getpid()))
@@ -161,35 +330,54 @@ def probe(path):
     return json.loads(r.stdout or "{}")
 
 
-def parse_scenes(s):
+def parse_scenes(s, n_scenes):
     out = set()
-    for part in s.split(","):
-        a, _, b = part.strip().partition("-")
-        out.update(range(int(a), int(b or a) + 1))
-    bad = [x for x in out if not 1 <= x <= SCENES]
-    if bad:
-        fail(f"--scenes: {bad} out of range 1–{SCENES}")
+    try:
+        for part in s.split(","):
+            a, _, b = part.strip().partition("-")
+            out.update(range(int(a), int(b or a) + 1))
+    except ValueError:
+        fail(f"--scenes takes numbers and ranges, e.g. 3,7-8 (got {s!r})")
+    bad = [x for x in out if not 1 <= x <= n_scenes]
+    if bad or not out:
+        fail(f"--scenes: {sorted(bad) or s!r} is outside 1–{n_scenes}")
     return sorted(x - 1 for x in out)
 
 
+def minutes(seconds):
+    return f"{seconds:.0f} s" if seconds < 90 else f"{seconds / 60:.0f} min"
+
+
 def main():
+    budget = cpu_budget()
     ap = argparse.ArgumentParser(description="Render a Reel video to mp4 (frame-exact, headless)")
     ap.add_argument("input", help="a *.scene.js file (built first) or a built out/<name>/index.html")
     ap.add_argument("--out", help="output mp4 (default: out/<name>/<name>.mp4)")
     ap.add_argument("--fps", type=int, default=24)
-    ap.add_argument("--workers", type=int, default=max(1, min(4, (os.cpu_count() or 2))), help="parallel browsers (default: CPU count, max 4)")
-    ap.add_argument("--scenes", help="only re-render these scenes, e.g. 3,7-8 (other segments are reused)")
+    ap.add_argument("--workers", type=int, default=max(1, min(4, int(budget))),
+                    help=f"parallel browsers (default: one per CPU this process may use, max 4 — {max(1, min(4, int(budget)))} here)")
+    ap.add_argument("--scenes", help="render only these scenes, e.g. 3,7-8; finished segments of the other scenes are reused")
+    ap.add_argument("--resume", action="store_true", help="render only the scenes an interrupted run did not finish, then assemble")
+    ap.add_argument("--capture", choices=["raw", "png", "jpeg"], default="raw",
+                    help="raw: lossless canvas pixels piped to the encoder (default, fastest) · png: lossless screenshots on disk · jpeg: q92 screenshots")
+    ap.add_argument("--jpeg", action="store_true", help="same as --capture jpeg")
     ap.add_argument("--crf", type=int, default=18)
     ap.add_argument("--preset", default="medium")
-    ap.add_argument("--jpeg", action="store_true", help="capture JPEG q92 instead of PNG (faster, slightly lossy)")
-    ap.add_argument("--keep-frames", action="store_true")
+    ap.add_argument("--keep-frames", action="store_true", help="keep every frame as an image file (implies --capture png unless jpeg is chosen)")
     ap.add_argument("--no-audio", action="store_true")
     ap.add_argument("--style", help="(scene file input) override //@style")
+    ap.add_argument("--palette", help="(scene file input) override //@palette: a name from palettes.json, key=value pairs, or 'none'")
     ap.add_argument("--name", help="(scene file input) output folder name")
     ap.add_argument("--chrome", help="path to a Chrome/Chromium binary")
-    ap.add_argument("--gpu", action="store_true", help="render on the real GPU (much faster for the 3D style; pixels may differ slightly between machines)")
+    ap.add_argument("--gpu", action="store_true", help="render on the real GPU (needed for full-quality three3d; pixels may differ slightly between machines)")
+    ap.add_argument("--stage3d", choices=["auto", "full", "draft"], default="auto",
+                    help="three3d only — auto: full quality on a GPU, half-resolution draft on a software renderer · full / draft: force one")
     a = ap.parse_args()
     console()
+    if a.fps < 1:
+        fail("--fps must be at least 1")
+    if a.scenes and a.resume:
+        fail("use --scenes or --resume, not both")
 
     for tool in ("ffmpeg", "ffprobe"):
         if not shutil.which(tool):
@@ -197,7 +385,7 @@ def main():
     try:
         import playwright  # noqa: F401
     except ImportError:
-        fail("Playwright is missing:  pip install playwright && playwright install chromium")
+        fail("Playwright is missing:  pip install playwright && playwright install chromium   (see README: use a venv on systems with a managed Python)")
 
     src = Path(a.input)
     if not src.is_file():
@@ -206,7 +394,7 @@ def main():
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import build as builder
         try:
-            html = builder.build(src, a.style, a.name)
+            html = builder.build(src, a.style, a.name, palette_override=a.palette)
         except builder.BuildError as e:
             builder.die(e.args[0])
     else:
@@ -215,70 +403,148 @@ def main():
     out = Path(a.out).resolve() if a.out else html.parent / f"{name}.mp4"
     work = html.parent / ".record"
     work.mkdir(exist_ok=True)
-    ext = "jpg" if a.jpeg else "png"
+    mode = "jpeg" if a.jpeg else a.capture
+    if a.keep_frames and mode == "raw":
+        mode = "png"
 
-    todo = parse_scenes(a.scenes) if a.scenes else list(range(SCENES))
-    if a.scenes:
-        missing = [s + 1 for s in range(SCENES) if s not in todo and not (work / f"seg_{s:02d}.mp4").is_file()]
-        if missing:
-            fail(f"--scenes needs existing segments for the other scenes; missing {missing}. Run once without --scenes.")
-    else:
-        for f in work.glob("seg_*.mp4"):
-            f.unlink()
-
-    n_workers = max(1, min(a.workers, len(todo)))
-    total = len(todo) * a.fps * SCENE
-    print(f"recording {name}: {len(todo)} scene(s) · {total} frames @ {a.fps} fps · {W}×{H} · {n_workers} browser(s) · {ext.upper()} → libx264 crf {a.crf}")
-    t0 = time.time()
-    ctx = mp.get_context("spawn")
-    q = ctx.Queue()
-    shares = [todo[i::n_workers] for i in range(n_workers)]
-    procs = [ctx.Process(target=worker, args=((str(html), str(work), share, a.fps, ext, a.crf, a.preset, a.chrome, i == 0 and not a.no_audio, a.keep_frames, a.gpu, q),)) for i, share in enumerate(shares)]
-    for p in procs:
-        p.start()
-    done, frames, finished, audio, renderer = 0, {}, 0, None, None
+    # ── plan: scenes -> frame ranges ───────────────────────────────────────
+    n_scenes, scene_dur = read_format(html)
+    bounds = [round(k * scene_dur * a.fps) for k in range(n_scenes + 1)]  # scene k is frames bounds[k] … bounds[k+1]-1
+    total = bounds[-1]
+    seg_of = lambda s: work / f"seg_{s:02d}.mp4"  # noqa: E731
+    settings = {"fps": a.fps, "crf": a.crf, "preset": a.preset, "scenes": n_scenes, "frames": total}
+    manifest_path = work / "manifest.json"
     try:
-        while finished < len(procs):
-            try:
-                msg = q.get(timeout=1.0)
-            except Exception:  # noqa: BLE001 - queue.Empty: check the workers are still alive
-                if any(p.exitcode not in (None, 0) for p in procs):
-                    raise RuntimeError("a capture process died unexpectedly")
-                continue
-            if msg[0] == "error":
-                raise RuntimeError(msg[1])
-            if msg[0] == "done":
-                finished += 1
-            elif msg[0] == "audio":
-                audio = msg[1]
-                print(f"  ♪ audio   {audio['lufs']:.1f} LUFS · true peak {audio['truePeakDb']:.1f} dBTP · {audio['events']} events · {audio['tempo']:.0f} bpm · {audio['seconds']}s")
-            elif msg[0] == "renderer":
-                renderer = msg[1]
-            elif msg[0] == "tick":
-                frames[msg[1]] = msg[2]
-            elif msg[0] == "scene":
-                done += 1
-                frames[msg[1]] = a.fps * SCENE
-                el = time.time() - t0
-                print(f"  ✓ scene {msg[1] + 1:2d}  {msg[2]:5.1f}s   [{done}/{len(todo)}]  {sum(frames.values())}/{total} frames  {el:5.0f}s elapsed")
-    except (RuntimeError, KeyboardInterrupt) as e:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        manifest = {}
+    page_hash = hashlib.sha1(html.read_bytes()).hexdigest()
+    have = [s for s in range(n_scenes) if seg_of(s).is_file()]
+    if a.resume:
+        if not have:
+            todo = list(range(n_scenes))
+        elif manifest.get("settings") != settings or manifest.get("page") != page_hash:
+            fail("--resume: the build or the encode settings changed since those segments were recorded. Run again without --resume.")
+        else:
+            todo = [s for s in range(n_scenes) if s not in have]
+    elif a.scenes:
+        todo = parse_scenes(a.scenes, n_scenes)
+        if [s for s in have if s not in todo] and manifest.get("settings") != settings:
+            fail("--scenes: the other segments were recorded with different settings (fps, crf, preset or format). Run a full record.")
+    else:
+        todo = list(range(n_scenes))
+        for f in work.glob("seg_*"):
+            f.unlink()
+    for s in todo:
+        seg_of(s).unlink(missing_ok=True)
+    manifest_path.write_text(json.dumps({"settings": settings, "page": page_hash}), encoding="utf-8")
+    after = sorted(set(have) | set(todo))
+    complete = len(after) == n_scenes  # will every scene have a segment when this run ends?
+    wav = work / "audio.wav"
+    want_audio = not a.no_audio and complete and not (a.resume and wav.is_file() and have)
+
+    frames_todo = sum(bounds[s + 1] - bounds[s] for s in todo)
+    n_workers = max(1, min(a.workers, len(todo) or 1))
+    how = {"raw": "canvas pixels", "png": "PNG screenshots", "jpeg": "JPEG screenshots"}[mode]
+    print(f"recording {name}: {n_scenes} scenes × {scene_dur:.4g} s = {total / a.fps:.2f} s · {len(todo)} scene(s) to render · {frames_todo} frames @ {a.fps} fps · "
+          f"{W}×{H} · {n_workers} browser(s) on {budget:g} CPU(s) · {how} → libx264 crf {a.crf}")
+    t0 = time.time()
+    audio = renderer = None
+    stats = work / "audio.json"  # the measured loudness travels with audio.wav, so a resumed run can still report it
+    if not want_audio and not a.no_audio and wav.is_file() and stats.is_file():
+        try:
+            audio = json.loads(stats.read_text(encoding="utf-8"))
+        except ValueError:
+            pass
+    if todo or want_audio:
+        ctx = mp.get_context("spawn")
+        q = ctx.Queue()
+        jobs = ctx.Queue()  # scenes are handed out one at a time, so no browser idles while another still has a backlog
+        for s in todo:
+            jobs.put((s, bounds[s], bounds[s + 1] - bounds[s]))
+        for _ in range(n_workers):
+            jobs.put(None)
+        procs = [ctx.Process(target=worker, args=((str(html), str(work), jobs, a.fps, mode, a.crf, a.preset, a.chrome, i == 0 and want_audio, a.keep_frames, a.gpu, a.stage3d, i == 0, q),))
+                 for i in range(n_workers)]
         for p in procs:
-            p.terminate()
-        fail(str(e) or "interrupted")
-    for p in procs:
-        p.join()
+            p.start()
+        done, frames, finished, first_tick, last_note, advised = 0, {}, 0, None, time.time(), False
+
+        def eta():
+            got = sum(frames.values())
+            if not first_tick or got <= first_tick[1]:
+                return None
+            return (frames_todo - got) * (time.time() - first_tick[0]) / (got - first_tick[1])
+
+        try:
+            while finished < len(procs):
+                try:
+                    msg = q.get(timeout=1.0)
+                except Exception:  # noqa: BLE001 - queue.Empty: check the workers are still alive
+                    if any(p.exitcode not in (None, 0) for p in procs):
+                        raise RuntimeError("a capture process died unexpectedly")
+                    continue
+                if msg[0] == "error":
+                    raise RuntimeError(msg[1])
+                if msg[0] == "done":
+                    finished += 1
+                elif msg[0] == "note":
+                    print(f"  ! {msg[1]}")
+                elif msg[0] == "style":
+                    st = msg[1]
+                    if st.get("gpu") and st.get("tier") == "draft":
+                        print(f"  ! {st['id']} is a GPU style and this browser has no GPU: recording in draft quality (3D stage at half resolution).\n"
+                              f"    On a machine with a GPU add --gpu for full quality; --stage3d full forces full quality on the CPU, several times slower.")
+                    elif st.get("gpu") and not a.gpu:
+                        print(f"  ! {st['id']} at full quality on the CPU renderer: expect seconds per frame. --gpu uses a real GPU; --stage3d draft is several times faster.")
+                elif msg[0] == "audio":
+                    audio = msg[1]
+                    stats.write_text(json.dumps(audio), encoding="utf-8")
+                    print(f"  ♪ audio   {audio['lufs']:.1f} LUFS · true peak {audio['truePeakDb']:.1f} dBTP · {audio['events']} events · {audio['tempo']:.0f} bpm · {audio['seconds']}s")
+                elif msg[0] == "renderer":
+                    renderer = msg[1]
+                elif msg[0] in ("tick", "scene"):
+                    if msg[0] == "tick":
+                        frames[msg[1]] = msg[2]
+                    else:
+                        done += 1
+                        frames[msg[1]] = bounds[msg[1] + 1] - bounds[msg[1]]
+                    got, now = sum(frames.values()), time.time()
+                    if first_tick is None:
+                        first_tick = (now, got)
+                    left = eta()
+                    if msg[0] == "scene":
+                        print(f"  ✓ scene {msg[1] + 1:2d}  {msg[2]:6.1f}s   [{done}/{len(todo)}]  {got}/{frames_todo} frames  {now - t0:5.0f}s elapsed" + (f" · about {minutes(left)} left" if left and done < len(todo) else ""))
+                        last_note = now
+                    elif left is not None and (now - last_note > 60 or (not advised and now - first_tick[0] > 8)):
+                        print(f"  … {got}/{frames_todo} frames · {(got - first_tick[1]) / (now - first_tick[0]):.1f} frames/s · about {minutes(left)} left")
+                        last_note = now
+                    if left is not None and not advised and now - first_tick[0] > 8:
+                        advised = True
+                        if left > LONG_RECORD_MIN * 60:
+                            print(f"  ! this is a long record (about {minutes(left)}). If your shell may be closed or time out, stop now and run it detached:\n"
+                                  f"      setsid nohup {Path(sys.executable).name} record.py {a.input} > record.log 2>&1 &\n"
+                                  f"    Finished scenes are kept: after an interruption, --resume renders only what is missing.")
+        except (RuntimeError, KeyboardInterrupt) as e:
+            for p in procs:
+                p.terminate()
+            fail((str(e) or "interrupted") + f"\n  finished scenes are kept in {work} — run again with --resume to continue")
+        for p in procs:
+            p.join()
 
     # ── join + mux ─────────────────────────────────────────────────────────
-    segs = [work / f"seg_{s:02d}.mp4" for s in range(SCENES)]
-    lost = [s.name for s in segs if not s.is_file()]
+    segs = [seg_of(s) for s in range(n_scenes)]
+    lost = [i + 1 for i, s in enumerate(segs) if not s.is_file()]
     if lost:
-        fail(f"missing segments: {lost}")
+        if a.scenes:  # a chunk of a longer job: nothing to assemble yet
+            print(f"\n{tint(32, '✓')} {len(todo)} scene(s) recorded in {time.time() - t0:.0f}s · still to do: scenes {', '.join(map(str, lost))}  (--scenes … or --resume)")
+            return
+        fail(f"missing segments for scenes {lost}")
     (work / "concat.txt").write_text("".join(f"file '{s.name}'\n" for s in segs), encoding="utf-8")
     video = work / "video.mp4"
     tmp = out.with_name(out.stem + ".tmp.mp4")
     try:
         ffmpeg(["-f", "concat", "-safe", "0", "-i", str(work / "concat.txt"), "-c", "copy", str(video)], "joining segments")
-        wav = work / "audio.wav"
         if not a.no_audio and wav.is_file():
             ffmpeg(["-i", str(video), "-i", str(wav), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", str(tmp)], "muxing audio")
         else:
@@ -299,13 +565,14 @@ def main():
     print(f"  video  {v.get('codec_name')} {v.get('profile')} · {v.get('pix_fmt')} · {v.get('width')}×{v.get('height')} · {v.get('r_frame_rate')} fps · {got} frames · {dur:.2f}s")
     if au:
         print(f"  audio  {au.get('codec_name')} · {au.get('sample_rate')} Hz · {au.get('channels')} ch" + (f" · {audio['lufs']:.1f} LUFS / {audio['truePeakDb']:.1f} dBTP" if audio else ""))
-    print(f"  size   {mb:.1f} MB · rendered in {time.time() - t0:.0f}s")
+    print(f"  size   {mb:.1f} MB · recorded in {time.time() - t0:.0f}s" + (f" ({frames_todo / (time.time() - t0):.1f} frames/s overall)" if frames_todo else ""))
+    if frames_todo:
+        print("  page   no console errors, no page errors")  # any of either stops the run above
     if renderer:
         soft = "swiftshader" in renderer.lower() or "llvmpipe" in renderer.lower()
         print(f"  drawn  on {'the CPU' if soft else 'the GPU'} · {renderer}" + (" · --gpu found no usable GPU" if soft and a.gpu else ""))
-    expect = SCENES * a.fps * SCENE
-    if got != expect:
-        fail(f"frame count is {got}, expected {expect}")
+    if got != total:
+        fail(f"frame count is {got}, expected {total}")
     if not a.no_audio and not au:
         fail("the output has no audio stream")
 
