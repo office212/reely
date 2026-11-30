@@ -13,8 +13,11 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely script "…"                    just the director's brief (beats, word budgets) for a topic
 ./reely narrate videos/<name>.scene.js   narration audio + word timings → videos/<name>.narration.json
 ./reely dev videos/<name>.scene.js    live preview at http://127.0.0.1:4173 (rebuilds + refreshes on save)
+./reely preview videos/<name>.scene.js --scene 3 [--at @word]   one test frame → out/<name>/preview.png (seconds)
 ./reely check videos/<name>.scene.js  QA sheet + layout checks → out/<name>/sheet.latest.png, layout.latest.json
-./reely render videos/<name>.scene.js record out/<name>/<name>.mp4
+./reely render videos/<name>.scene.js record out/<name>/<name>.mp4 (unchanged scenes are reused; --no-cache)
+./reely qa videos/<name>.scene.js     check + every frame and the loudness of the recorded mp4 → qa.latest.json
+./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
 ```
@@ -22,7 +25,7 @@ need to write canvas code. The README has the long-form guide to the engine, the
 `/new-video "topic"` (`.claude/commands/new-video.md`) runs all of it: topic → script → narration → scenes
 from blocks → build → QA sheet → fix → record.
 
-`reely` is `reely.py`; `build` / `check` / `render` hand their options to `build.py` / `sheet.py` / `record.py`,
+`reely` is `reely.py`; `build` / `check` / `render` / `qa` hand their options to `build.py` / `sheet.py` / `record.py` / `qa.py`,
 which still work on their own. Needs Python 3.10+, Node, ffmpeg, Playwright + Pillow (`requirements.txt`).
 If Playwright's own Chromium is missing, set `REELY_CHROME=/path/to/chrome`.
 
@@ -66,6 +69,7 @@ Per scene:
 | `title` | the headline (string). Keep it to 3–6 words; it wraps to at most three lines. `''` for none. |
 | `say` | what the narrator says. Drives the scene's length, the captions and the word anchors. |
 | `block` / `blocks` | one block, or a list (give each a `slot`). See the catalog. |
+| `shot` | `//@style realistic` only: what the camera sees — a sentence or an object. See "Realistic videos". |
 | `actor` | the style's character: `pose` (name or `[[time, pose], …]` — `idle think point wow wave cheer`…), `x`, `y` (feet), `scale`, `from` (`left right bottom pop`), `enter`, `flip`, `front`. With an actor the stage is shorter (see "Layout"). Keep `y` ≈ 1390 and `scale` ≈ 0.6. |
 | `transition` | `{ type, duration }` to override the style's cut. |
 | `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
@@ -76,6 +80,27 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `mix` (`{ music, fx, voice, duckDb }`), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`.
 The older shape — a `titles: []` array beside `scenes`, `//@scenes N` + `//@sceneDuration S`, hand-written
 `draw` — still works unchanged (seed, salt, faceid, leaves are written that way).
+
+## Realistic videos
+
+`//@style realistic` renders each scene as a lit 3D **shot** (PBR materials, soft shadows, light shafts in haze,
+depth of field, motion blur, grain, slow camera moves). Everything else in this file still applies: `title`, `say`,
+word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene.js` is the example.
+
+```js
+{ bg: 'cool', title: 'A coat of *feathers*', say: 'A penguin wears more feathers than almost any other bird.',
+  shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on @feathers' }
+```
+
+- Write the shot as a sentence of names from the realistic catalog below (subject · `on` set · light · particles ·
+  camera move · size · look, plus `85mm`, `f/2`, `haze`, `through blinds`, `rack focus on @word`), or as the object
+  shown there when you need positions, several subjects or a focus track. Unknown words fail the build.
+- One subject per shot is the norm; a list of `{ object, at: [x, z], turn, scale }` makes a group.
+- Use a block scene (with a quiet shot such as `'snow, overcast, mist, drift'` behind it) for numbers and diagrams;
+  keep the subject out of scenes whose block fills the stage.
+- Look at a frame before recording: `./reely preview videos/x.scene.js --scene 3` takes a few seconds; a full
+  record on a CPU takes about an hour (`--quality draft` for a rehearsal). No `actor` in realistic videos.
+- A new subject is sculpted in `styles/_models.js` (`Reel.real.subject`), then `reely catalog --write`.
 
 ## Timing: narration first
 
@@ -183,11 +208,16 @@ checks, on each: console errors, render time, determinism, and the layout:
 | contrast | text has less than 3 : 1 contrast against the pixels behind it (measured on the rendered frame) |
 | safe zones | a title, label, figure or caption is in the top strip, the bottom strip, the button column or the side margin |
 | small text | (warning) a label under 30 px |
+| frame | a sampled frame is black, one flat colour or blown out |
 
 Every failure is one line — `✗ layout: scene 4 · t=23.24s (3.2s into the scene) · the flow label “…” overflows
 its box by 34 px on the right` — and is outlined in red on the sheet; `layout.latest.json` has them all as data.
 Exit code 1 on any layout error (in a legacy hand-drawn video the same findings are warnings).
 Always look at the sheet as well: the checks catch what is wrong, not what is dull.
+
+`reely qa` adds the recorded file: every frame of the mp4 (black, flat, blown out, a brightness jump inside a scene,
+a picture frozen for 2 s) and the loudness (−16 ± 1 LUFS, true peak ≤ −1 dBTP). Findings name the scene and the
+time; `out/<name>/qa.broken.png` shows the broken frames, `qa.latest.json` has everything as data.
 
 Raw `draw` code joins the QA by using `S.text(ctx, str, x, y, opts)` for labels and
 `S.mark('figure', x, y, w, h)` for anything important it paints.
