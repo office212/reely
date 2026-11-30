@@ -54,8 +54,8 @@
 <header>
   <h1>Reely</h1>
   <p>A toolchain for animated explainer videos. One scene file in, one finished
-  vertical video out: 1080&times;1920, ten scenes of eight seconds, seven visual
-  styles, fully synthesised sound, frame-exact rendering.</p>
+  vertical video out: 1080&times;1920, any number of scenes of any length, seventeen
+  visual styles, twelve named palettes, fully synthesised sound, frame-exact rendering.</p>
   <div class="cta">
     <a href="demo/">Watch the live demo</a>
     <a class="secondary" href="https://github.com/office212/reely">View on GitHub</a>
@@ -65,7 +65,7 @@
   <section>
     <h2>What it is</h2>
     <p>Reely is a deterministic player plus a build, QA and record pipeline. You write
-    a scene file (titles, ten scenes, sound effects, music, captions), and Reely
+    a scene file (titles, scenes of any length, sound effects, music, captions), and Reely
     renders it to a self-contained HTML player or a finished mp4. Time is the only
     input: every frame is a pure function of time, so seeking, parallel capture and
     bit-identical re-renders all work, and the soundtrack is synthesised from the
@@ -75,7 +75,7 @@
     requests, fonts embedded.</p>
   </section>
   <section>
-    <h2>Seven styles</h2>
+    <h2>Seventeen styles</h2>
     <ul class="styles">
       <li>watercolor</li>
       <li>flat</li>
@@ -84,19 +84,43 @@
       <li>retro</li>
       <li>glossy</li>
       <li>three3d</li>
+      <li>blueprint</li>
+      <li>halftone</li>
+      <li>dotmatrix</li>
+      <li>space</li>
+      <li>chalkboard</li>
+      <li>pixel</li>
+      <li>woodcut</li>
+      <li>stainedglass</li>
+      <li>origami</li>
+      <li>noir</li>
     </ul>
     <p>Each style is one module with the same interface, so any scene file can be
-    rendered in any style with a single flag.</p>
+    rendered in any style with a single flag. <code>space</code> and
+    <code>three3d</code> are GPU styles; on a CPU they drop to a half-resolution
+    draft tier.</p>
     <figure>
-      <a href="styles.png"><img src="styles.png" alt="All seven Reely styles side by side, rendering the same scene"></a>
-      <figcaption>All seven styles, same scene. Click to view full size. (<a href="styles.png">styles.png</a>)</figcaption>
+      <a href="styles.png"><img src="styles.png" alt="All seventeen Reely styles side by side, rendering the same scene"></a>
+      <figcaption>All seventeen styles, same scene. Click to view full size. (<a href="styles.png">styles.png</a>)</figcaption>
+    </figure>
+  </section>
+  <section>
+    <h2>Twelve palettes</h2>
+    <p>A style decides how things are drawn; a palette decides in which colours.
+    Any video can set one with <code>//@palette ocean</code>, and the same style
+    then renders in a completely different colour scheme. Without a palette,
+    every style uses its own colours, pixel for pixel as before.</p>
+    <figure>
+      <a href="palettes.png"><img src="palettes.png" alt="One style rendered in all twelve Reely palettes"></a>
+      <figcaption>One style, twelve palettes. Click to view full size. (<a href="palettes.png">palettes.png</a>)</figcaption>
     </figure>
   </section>
   <section>
     <h2>Build and record</h2>
-    <pre><code>python build.py  videos/seed.scene.js      # &rarr; out/seed/index.html   (self-contained, offline player)
-python sheet.py  out/seed/index.html       # &rarr; out/seed/sheet.png    (QA: stills, timings, errors, determinism)
-python record.py videos/seed.scene.js      # &rarr; out/seed/seed.mp4     (build + capture + audio + mux)</code></pre>
+    <pre><code>python build.py  videos/seed.scene.js      # &rarr; out/seed/index.html        (self-contained, offline player)
+python sheet.py  out/seed/index.html       # &rarr; out/seed/sheet.latest.png (QA: stills, timings, errors, determinism)
+python record.py videos/seed.scene.js      # &rarr; out/seed/seed.mp4          (build + capture + audio + mux)
+python styles.py                           # &rarr; out/styles.png             (contact sheet + soundness check, all 17 styles)</code></pre>
     <p>Requirements: Python 3.9+, <code>pip install -r requirements.txt</code>
     (Playwright, Pillow), a Chromium (<code>playwright install chromium</code>, or any
     installed Chrome) and <code>ffmpeg</code> on the PATH. Node is optional; when
@@ -117,13 +141,14 @@ python record.py videos/seed.scene.js      # &rarr; out/seed/seed.mp4     (build
   <section>
     <h2>Known gaps</h2>
     <ul>
-      <li>Format is locked to 10 scenes &times; 8 s = 80 s; 70&ndash;90 s videos do not fit yet.</li>
-      <li>A full record takes ~75 min on a 1.5-CPU box, not ~6 min.</li>
-      <li>three3d is unusable on CPU (~5.1 s/frame); it needs a real GPU.</li>
-      <li>Live 60 fps at full 1080&times;1920 is not achieved on CPU.</li>
+      <li>Forty more styles are still to come: 17 styles cover 17 videos with no repeat, a 30-video assignment needs the full 50.</li>
+      <li><code>three3d</code> and <code>space</code> are GPU styles; on a CPU they render in a half-resolution draft tier, and <code>--gpu</code> is still untested on real GPU hardware.</li>
+      <li>Live 60 fps at full 1080&times;1920 is not achieved on CPU; the adaptive governor keeps playback usable by dropping resolution.</li>
     </ul>
-    <p>See the <a href="https://github.com/office212/reely#known-gaps">Known gaps</a>
-    section in the README for details. These are pending, not fixed.</p>
+    <p>Fixed in v2/v3: the format is now any scene count and length (<code>//@scenes</code> /
+    <code>//@sceneDuration</code>), and recording is much faster (seed: 1 min 43 s on a
+    2-CPU box). See the <a href="https://github.com/office212/reely#status">Status</a>
+    section in the README for details.</p>
   </section>
 </main>
 <footer>
