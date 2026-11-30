@@ -46,6 +46,7 @@ SPELLING = {"sceneduration": "sceneDuration"}  # keys are matched case-insensiti
 SCENES_RANGE, SCENE_SECONDS_RANGE = (3, 40), (2, 60)
 MUSIC_KEYS = {"mood", "key", "scale", "tempo", "arp", "sub", "level", "lock", "progression", "file"}
 MANIFEST_FORMAT = "reely-narration/1"
+STYLE_HELPERS = {"kit", "models"}  # `requires` entries that are shared modules in styles/_<name>.js, not vendored libraries
 NOTES = {"C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"}
 HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 MIME = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".webm": "audio/webm", ".flac": "audio/flac"}
@@ -223,10 +224,10 @@ if (v) {
   (v.scenes || []).forEach(s => { if (!s || typeof s !== 'object') return; const p = s.actor && s.actor.pose; if (typeof p === 'string') poses.push(p); else if (Array.isArray(p)) p.forEach(q => poses.push(q[1])); if (s.transition && s.transition.type) trans.push(s.transition.type); });
   const starts = R.SCENE_STARTS || [], when = e => { try { return e.scene != null ? starts[e.scene] + R.timeOf(e.scene, e.at != null ? e.at : e.t) : e.t; } catch (err) { return null; } };
   out.video = { titles: Array.isArray(v.titles) ? v.titles.length : -1, scenes: Array.isArray(v.scenes) ? v.scenes.length : -1,
-    sceneTypes: (v.scenes || []).map(s => typeof s === 'function' ? 'ok' : s && typeof s === 'object' && (typeof s.draw === 'function' || s.actor || s.stage || Array.isArray(s.blocks)) ? 'ok' : 'bad'),
+    sceneTypes: (v.scenes || []).map(s => typeof s === 'function' ? 'ok' : s && typeof s === 'object' && (typeof s.draw === 'function' || s.actor || s.stage || s.shot || Array.isArray(s.blocks)) ? 'ok' : 'bad'),
     sfx: (v.sfx || []).map(e => ({ t: e && when(e), fx: e && e.fx })), captions: (v.captions || []).length, poses, trans,
     say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null),
-    blocks: R.blocks ? R.blocks.validate(v) : [],
+    blocks: (R.blocks ? R.blocks.validate(v) : []).concat(st && typeof st.validate === 'function' ? st.validate(v) : []),
     music: v.music || null, beats: Array.isArray(v.beats) ? v.beats.length : null };
 }
 out.audio = { fx: Object.keys(A.FX || {}), moods: Object.keys(A.MOODS || {}), scales: Object.keys(A.SCALES || {}), stingers: Object.keys(A.STINGERS || {}) };
@@ -412,8 +413,10 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
 
     # ── 2. probe the modules (fonts, dependencies, structure) ──────────────
     style_src = read(style_path, "style module")
-    kit = ROOT / "styles" / "_kit.js" if "kit" in regex_probe(style_src)["requires"] else None  # shared painters for the kit-based styles
-    files = [ROOT / f for f in CORE] + ([kit] if kit else []) + [style_path, scene_path]
+    needs = regex_probe(style_src)["requires"]
+    kit = ROOT / "styles" / "_kit.js" if "kit" in needs else None  # shared painters for the kit-based styles
+    helpers = [ROOT / "styles" / f"_{dep}.js" for dep in needs if dep in STYLE_HELPERS and dep != "kit"]  # e.g. the realistic object library
+    files = [ROOT / f for f in CORE] + ([kit] if kit else []) + helpers + [style_path, scene_path]
     probe = node_probe(files, style_id, dict(fmt, palette=palette) if palette else fmt) if validate else None
     if probe is None:
         info = regex_probe(style_src)
@@ -445,7 +448,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             problems.append(f"need exactly {n_scenes} scenes ({how}), found {v['scenes']}")
         for i, t in enumerate(v["sceneTypes"]):
             if t != "ok":
-                problems.append(f"scene {i + 1} must be a function or an object with draw/actor/stage")
+                problems.append(f"scene {i + 1} must be a function or an object with draw/actor/stage/shot/blocks")
         fx = set(probe["audio"]["fx"])
         for e in v["sfx"]:
             if e["fx"] not in fx:
@@ -495,7 +498,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     # ── 4. assemble ────────────────────────────────────────────────────────
     scripts = []
     for dep in info.get("requires", []):
-        if dep == "kit":
+        if dep in STYLE_HELPERS:
             continue
         vendor = ROOT / "vendor" / f"{dep}.min.js"
         scripts.append((f"vendor/{dep}.min.js", read(vendor, f"vendored dependency for style \"{style_id}\"")))
@@ -503,6 +506,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         scripts.append((f, read(ROOT / f, "core module")))
     if kit:
         scripts.append(("styles/_kit.js", read(kit, "style kit")))
+    for h in helpers:
+        scripts.append((f"styles/{h.name}", read(h, "style helper")))
     scripts.append((f"styles/{style_id}.js", style_src))
     scripts.append((scene_path.name, scene_src))
 

@@ -108,16 +108,21 @@ def cpu_budget():
     return max(1.0, n)
 
 
-def read_format(html):
-    """(scene count, start time of every scene plus the end) from the meta build.py wrote into the page; 10 × 8 s when it says nothing."""
+def read_meta(html):
+    """The meta build.py wrote into the page (title, style, format, …); {} when there is none."""
     text = Path(html).read_text(encoding="utf-8", errors="replace")
     at = text.find("window.__VIDEO_META__=")
-    meta = {}
     if at >= 0:
         try:
-            meta, _ = json.JSONDecoder().raw_decode(text, at + len("window.__VIDEO_META__="))
+            return json.JSONDecoder().raw_decode(text, at + len("window.__VIDEO_META__="))[0]
         except ValueError:
             pass
+    return {}
+
+
+def read_format(html):
+    """(scene count, start time of every scene plus the end) from the meta build.py wrote into the page; 10 × 8 s when it says nothing."""
+    meta = read_meta(html)
     n, dur = int(meta.get("scenes") or 10), float(meta.get("sceneDuration") or 8)
     durs = meta.get("sceneDurations")
     if isinstance(durs, list) and len(durs) == n:  # narration-timed: every scene has its own length
@@ -378,8 +383,9 @@ def main():
     ap.add_argument("--name", help="(scene file input) output folder name")
     ap.add_argument("--chrome", help="path to a Chrome/Chromium binary")
     ap.add_argument("--gpu", action="store_true", help="render on the real GPU (needed for full-quality three3d; pixels may differ slightly between machines)")
-    ap.add_argument("--stage3d", choices=["auto", "full", "draft"], default="auto",
-                    help="three3d only — auto: full quality on a GPU, half-resolution draft on a software renderer · full / draft: force one")
+    ap.add_argument("--stage3d", "--quality", dest="stage3d", choices=["auto", "ultra", "full", "draft", "preview"], default="auto",
+                    help="3D styles — auto: full quality (three3d on a CPU: half-resolution draft) · realistic: ultra (1080p shading, 4 shutter samples), "
+                         "full (80 %%, 3 samples: the default), draft (60 %%, 2), preview (50 %%, 1)")
     a = ap.parse_args()
     console()
     if a.fps < 1:
@@ -417,6 +423,8 @@ def main():
 
     # ── plan: scenes -> frame ranges ───────────────────────────────────────
     n_scenes, starts = read_format(html)
+    if a.stage3d == "auto" and read_meta(html).get("style") == "realistic":
+        a.stage3d = "full"  # a recording is the finished picture, also on a machine without a GPU
     bounds = [round(t * a.fps) for t in starts]  # scene k is frames bounds[k] … bounds[k+1]-1
     lengths = [starts[k + 1] - starts[k] for k in range(n_scenes)]
     shape = f"{n_scenes} scenes × {lengths[0]:.4g} s" if max(lengths) - min(lengths) < 1e-6 else f"{n_scenes} scenes, {min(lengths):.3g}–{max(lengths):.3g} s each"

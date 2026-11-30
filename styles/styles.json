@@ -15,5 +15,6 @@
   "woodcut":      { "look": "relief print: black key block, gouge lines, earthy colour blocks", "ground": "light", "character": "Burl", "topics": ["history", "ancient", "medieval", "wood", "mountain", "myth", "legend", "old", "sailor", "ship"] },
   "stainedglass": { "look": "leaded glass panes under a pointed arch, daylight moving across", "ground": "dark", "character": "Lumen", "topics": ["light", "colour", "color", "rainbow", "glass", "eye", "eyes", "see", "vision", "cathedral"] },
   "origami":      { "look": "folded paper: creased facets, two-tone folds, floating shadows", "ground": "light", "character": "Ori", "topics": ["paper", "fold", "shape", "geometry", "bird", "crane", "japan", "triangle"] },
+  "realistic":    { "look": "the realistic render mode: lit 3D shots through a lens — soft shadows, light in haze, depth of field, motion blur, film grain", "ground": "dark", "character": "Lumen", "gpu": true, "topics": ["animal", "animals", "penguin", "wildlife", "nature", "documentary", "body", "anatomy", "brain", "eye", "hand", "human", "snow", "arctic", "antarctica", "desert", "cinematic", "real"] },
   "noir":         { "look": "black-and-white film with one red accent: blinds, skyline, grain", "ground": "dark", "character": "Sam", "topics": ["mystery", "crime", "detective", "secret", "spy", "sleep", "dream", "fear", "lie", "memory", "brain"] }
 }

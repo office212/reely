@@ -1,0 +1,1210 @@
+/*!
+ * styles/realistic.js — the realistic render mode (Three.js, embedded, no network)
+ * ─────────────────────────────────────────────────────────────────────────────
+ * A scene is a *shot*: subjects on a set, lit by a rig, seen through a lens.
+ *
+ *   shot: { subject: 'penguin', set: 'snow', light: 'dawn', particles: 'snow',
+ *           camera: 'push-in', focus: [['@start', 'background'], ['@feathers', 'subject']] }
+ *
+ *   materials   physically based (GGX, clear coat, sheen) with procedural surface detail: bump, roughness and
+ *               albedo variation from 3D noise, a wrap + back-scatter term for skin / snow / wax, snow glitter
+ *   light       a shadow-casting key, a rim, sky fill, image-based reflections from the same procedural sky;
+ *               soft shadows; light made visible in the air by ray-marching haze against the key's depth map
+ *   lens        focal length and f-stop: depth of field from a real circle of confusion (bokeh that keeps
+ *               highlights, foreground blur that covers what is behind it), focus that can follow a subject
+ *               or rack on a word; bloom, halation, vignette, a touch of chromatic fringe
+ *   time        every frame is the average of several moments inside the shutter (180°) — motion blur and
+ *               anti-aliasing from the same samples; film grain that follows the exposure
+ *   camera      slow moves: push-in, pull-out, drift, orbit, rise, descend, tilt-up, static, handheld
+ *   colour      scene-referred HDR → ACES → a grade per light rig (white balance, split-tone, contrast)
+ *
+ * Everything is a pure function of scene time, so a frame is the same pixels on every run.
+ * Titles, captions and blocks are drawn on top by the engine exactly as in the other styles.
+ * Subjects, sets, light rigs, particles and camera moves live in Reel.real (styles/_models.js adds the
+ * organic library: eye, brain, hand, face, animals). `reely real` prints the catalog.
+ *
+ * Quality tiers (?stage3d=…, record.py / sheet.py --stage3d):
+ *   full     1080×1920, 4 shutter samples        the recording
+ *   draft    60 % resolution, 2 samples          the live player and the QA sheet on a CPU
+ *   preview  50 % resolution, 1 sample           `reely preview`
+ */
+(function (R) {
+  'use strict';
+  const { W, H, PI, TAU, clamp, lerp, ease, E, prog, rng, makeCanvas, grad, shapes, trace, spline, bbox, noise } = R;
+  let T3 = null,
+    G = null; // THREE namespace + GL state, created in init()
+
+  // ── the registry: everything a shot can name ─────────────────────────────
+  const REAL = (R.real = R.real || {});
+  for (const k of ['subjects', 'sets', 'lights', 'particles', 'moves', 'looks']) REAL[k] = REAL[k] || {};
+  REAL.subject = REAL.subject || ((name, def) => ((REAL.subjects[name] = Object.assign({ name }, def)), def));
+
+  const PAL = { ink: '#ffffff', paper: '#0d0f14', white: '#ffffff', accent: '#ffc46b', amber: '#ffc46b', ice: '#8fd3ff', coral: '#ff7d6b', moss: '#8ad6a0', lilac: '#b9a4ff', rose: '#ff9ec4' };
+  PAL.list = [PAL.amber, PAL.ice, PAL.coral, PAL.moss, PAL.lilac, PAL.rose];
+  if (R.palette) {
+    // //@palette colours the overlays (blocks, title accent); the world keeps physical colours
+    Object.assign(PAL, { accent: R.palette.accent });
+    PAL.list = R.palette.colors.slice();
+  }
+
+  // ── light rigs ───────────────────────────────────────────────────────────
+  // sun: [azimuth°, elevation°] — azimuth 0 is behind the camera, 90 from the right, 180 straight into the lens.
+  // prettier-ignore
+  Object.assign(REAL.lights, {
+    day:      { about: 'clear midday sun, blue sky',                 sun: [50, 52],   key: '#fff1dc', keyI: 3.6, zen: '#2f6fd0', hor: '#b9d6f2', gnd: '#8c8f96', amb: 1.0,  rim: 0.5, haze: 0.25, exp: 0.9,  bloom: 0.5,  wb: [1, 1, 1],          shadow: '#0a1830', high: '#fff6e8', contrast: 1.06, sat: 1.05 },
+    dawn:     { about: 'low pink-gold sun, long shadows, cold air',  sun: [138, 9],   key: '#ffc79c', keyI: 3.8, zen: '#3b5a9a', hor: '#f4c9b6', gnd: '#7b879c', amb: 0.85, rim: 1.0, haze: 0.7,  exp: 1.0,  bloom: 0.8,  wb: [1.02, 1, 1.04],    shadow: '#0b2238', high: '#ffe2c4', contrast: 1.08, sat: 1.06 },
+    golden:   { about: 'golden hour: warm backlight and haze',       sun: [150, 14],  key: '#ffa64d', keyI: 4.6, zen: '#5a7fc0', hor: '#ffd9a0', gnd: '#9a8468', amb: 0.8,  rim: 1.2, haze: 0.85, exp: 1.0,  bloom: 0.9,  wb: [1.05, 1, 0.94],    shadow: '#13233a', high: '#ffe7b8', contrast: 1.1,  sat: 1.1 },
+    overcast: { about: 'soft cool daylight, almost no shadows',      sun: [40, 60],   key: '#e6eef8', keyI: 1.6, zen: '#8fa3b8', hor: '#d5dee8', gnd: '#8b939c', amb: 1.5,  rim: 0.3, haze: 0.5,  exp: 0.95, bloom: 0.4,  wb: [0.97, 1, 1.05],    shadow: '#0e1c2a', high: '#eef4ff', contrast: 1.02, sat: 0.92 },
+    night:    { about: 'moonlight: blue key, deep shadows, stars',   sun: [125, 34],  key: '#9db8ff', keyI: 2.0, zen: '#03050f', hor: '#16224a', gnd: '#0a0d18', amb: 0.45, rim: 0.9, haze: 0.45, exp: 1.1,  bloom: 0.9,  wb: [0.92, 1, 1.12],    shadow: '#040a1c', high: '#cfdcff', contrast: 1.12, sat: 0.9,  stars: 1 },
+    studio:   { about: 'dark studio: a large soft key and a rim',    sun: [42, 44],   key: '#fff4e6', keyI: 3.2, zen: '#0e1014', hor: '#1c1f27', gnd: '#101216', amb: 0.55, rim: 1.3, haze: 0.2,  exp: 1.0,  bloom: 0.6,  wb: [1, 1, 1],          shadow: '#070b14', high: '#fff3e4', contrast: 1.08, sat: 1.0,  softbox: 1 },
+    dramatic: { about: 'one hard side light out of darkness',        sun: [100, 30],  key: '#ffd9b0', keyI: 5.0, zen: '#020203', hor: '#0b0c10', gnd: '#050506', amb: 0.16, rim: 1.6, haze: 0.6,  exp: 1.0,  bloom: 1.0,  wb: [1.03, 1, 0.96],    shadow: '#03060c', high: '#ffe6c8', contrast: 1.16, sat: 0.96, softbox: 1 },
+    lab:      { about: 'clean cool light for science close-ups',     sun: [35, 55],   key: '#eaf6ff', keyI: 3.0, zen: '#10202c', hor: '#27414f', gnd: '#152028', amb: 0.9,  rim: 1.1, haze: 0.3,  exp: 1.0,  bloom: 0.7,  wb: [0.96, 1, 1.06],    shadow: '#04121c', high: '#e6faff', contrast: 1.06, sat: 0.98, softbox: 1 },
+  });
+  const MOOD_LIGHT = { day: 'day', warm: 'golden', cool: 'overcast', night: 'night', soft: 'studio', vivid: 'dramatic' };
+
+  // ── looks: a grade on top of the rig's own ───────────────────────────────
+  // prettier-ignore
+  Object.assign(REAL.looks, {
+    natural:       { about: 'the light rig as it is' },
+    'teal-orange': { about: 'cold shadows, warm highlights',        shadow: '#00303a', high: '#ffd9a8', sat: 1.1, contrast: 1.1 },
+    bleach:        { about: 'low saturation, hard contrast',        sat: 0.6, contrast: 1.22 },
+    warm:          { about: 'amber cast, soft contrast',            wb: [1.08, 1, 0.9], contrast: 0.98 },
+    cold:          { about: 'blue cast',                            wb: [0.9, 1, 1.12] },
+    mono:          { about: 'black and white',                      sat: 0, contrast: 1.15 },
+  });
+
+  // ── shaders ──────────────────────────────────────────────────────────────
+  const NOISE = `
+    float h13(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+    float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(mix(h13(i), h13(i + vec3(1,0,0)), f.x), mix(h13(i + vec3(0,1,0)), h13(i + vec3(1,1,0)), f.x), f.y),
+                 mix(mix(h13(i + vec3(0,0,1)), h13(i + vec3(1,0,1)), f.x), mix(h13(i + vec3(0,1,1)), h13(i + vec3(1,1,1)), f.x), f.y), f.z); }
+    float fbm(vec3 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 3; i++){ s += a * vn(p); p = p * 2.03 + 17.1; a *= 0.5; } return s / 0.875; }`;
+  // Surface detail comes from one fetch of a small tiling 3D texture: .r is three octaves of noise, .g two finer ones.
+  // (Computing the same from hashes, or from one fetch per octave, more than doubles the cost of every lit pixel.)
+  const NOISE_TEX = `uniform highp sampler3D tNoise;
+    float h13(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }`;
+  const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  const FRAG = {
+    sky: `uniform vec3 uZen, uHor, uGnd, uSunDir, uSunCol; uniform float uDisc, uStars, uCloud; varying vec3 vDir; ${NOISE}
+      void main(){ vec3 d = normalize(vDir); float h = d.y;
+        vec3 c = mix(uHor, uZen, pow(smoothstep(0.0, 1.0, max(h, 0.0)), 0.5));
+        c = mix(c, uGnd, smoothstep(0.0, -0.22, h));
+        float s = max(dot(d, uSunDir), 0.0);
+        c += uSunCol * (pow(s, 5.0) * 0.1 + pow(s, 48.0) * 0.45);
+        if (uCloud > 0.0 && h > 0.0) { float cl = fbm(vec3(d.xz / (h + 0.22) * 1.2, 3.0)); c = mix(c, mix(uHor, vec3(1.0), 0.45) + uSunCol * 0.25 * pow(s, 3.0), smoothstep(0.52, 0.82, cl) * uCloud * smoothstep(0.0, 0.2, h)); }
+        c += uSunCol * smoothstep(0.99955, 0.9997, s) * 30.0 * uDisc;
+        if (uStars > 0.0) { vec3 sc = d * 190.0, id = floor(sc); float tw = h13(id); c += uStars * step(0.9965, tw) * smoothstep(0.32, 0.05, length(fract(sc) - 0.5)) * smoothstep(0.02, 0.3, h) * (0.5 + 2.5 * h13(id + 3.0)); }
+        gl_FragColor = vec4(c, 1.0); }`,
+    // Add one shutter sample into the accumulation target.
+    acc: 'uniform sampler2D tColor; uniform float uW; varying vec2 vUv; void main(){ gl_FragColor = vec4(min(texture2D(tColor, vUv).rgb, vec3(64.0)) * uW, uW); }',
+    // Light in the air: march the view ray through height fog, test every step against the key light's depth map.
+    vol: `uniform sampler2D tDepth, tLight; uniform mat4 uInvVP, uLightVP; uniform vec3 uCam, uSunDir, uSunCol, uAmb; uniform float uDensity, uFalloff, uG, uMaxDist, uSeed; varying vec2 vUv; ${NOISE}
+      void main(){ float z = texture2D(tDepth, vUv).x; vec4 wp = uInvVP * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); wp /= wp.w;
+        vec3 rd = wp.xyz - uCam; float dist = min(length(rd), uMaxDist); rd = normalize(rd);
+        float dt = dist / float(VSTEPS), j = h12(gl_FragCoord.xy + uSeed);
+        float cosT = dot(rd, uSunDir), g = uG, phase = (1.0 - g * g) / (12.566 * pow(1.0 + g * g - 2.0 * g * cosT, 1.5));
+        vec3 acc = vec3(0.0); float tr = 1.0;
+        for (int i = 0; i < VSTEPS; i++){ vec3 p = uCam + rd * (float(i) + j) * dt; float dens = uDensity * exp(-max(p.y, 0.0) * uFalloff);
+          vec4 lp = uLightVP * vec4(p, 1.0); vec3 l = lp.xyz * 0.5 + 0.5; float lit = 1.0;
+          if (l.x > 0.0 && l.x < 1.0 && l.y > 0.0 && l.y < 1.0 && l.z < 1.0) lit = step(l.z - 0.003, texture2D(tLight, l.xy).x);
+          float e = exp(-dens * dt); acc += tr * (uSunCol * lit * phase + uAmb) * (1.0 - e); tr *= e; }
+        gl_FragColor = vec4(acc, tr); }`,
+    blur4: `uniform sampler2D tColor; uniform vec2 uDir; varying vec2 vUv;
+      void main(){ vec4 c = texture2D(tColor, vUv) * 0.2270270270;
+        c += (texture2D(tColor, vUv + uDir * 1.3846153846) + texture2D(tColor, vUv - uDir * 1.3846153846)) * 0.3162162162;
+        c += (texture2D(tColor, vUv + uDir * 3.2307692308) + texture2D(tColor, vUv - uDir * 3.2307692308)) * 0.0702702703;
+        gl_FragColor = c; }`,
+    // Depth of field 1/2: half-resolution colour with the signed circle of confusion in alpha (−1 near … +1 far).
+    pre: `uniform sampler2D tColor, tDepth; uniform vec2 uTexel; uniform float uNear, uFar, uFocus, uK, uMaxCoc; varying vec2 vUv;
+      float viewZ(float d){ float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
+      void main(){ vec3 c = (texture2D(tColor, vUv + uTexel * vec2(-0.5, -0.5)).rgb + texture2D(tColor, vUv + uTexel * vec2(0.5, -0.5)).rgb + texture2D(tColor, vUv + uTexel * vec2(-0.5, 0.5)).rgb + texture2D(tColor, vUv + uTexel * vec2(0.5, 0.5)).rgb) * 0.25;
+        float d = viewZ(texture2D(tDepth, vUv).x); gl_FragColor = vec4(min(c, vec3(32.0)), clamp(uK * (d - uFocus) / d, -uMaxCoc, uMaxCoc) / uMaxCoc); }`,
+    // Depth of field 2/2: gather on a golden-angle disc. A sample counts when its own blur disc reaches this pixel;
+    // a blurry background never bleeds over something sharper in front of it; bright samples weigh more (bokeh).
+    dof: `uniform sampler2D tPre; uniform vec2 uTexel; uniform float uMaxCoc, uBokeh; varying vec2 vUv;
+      void main(){ vec4 c0 = texture2D(tPre, vUv); float r0 = abs(c0.a) * uMaxCoc; vec3 acc = c0.rgb; float ws = 1.0, near = max(-c0.a, 0.0);
+        for (int i = 1; i <= DTAPS; i++){ float fi = float(i), rr = sqrt(fi / float(DTAPS)) * uMaxCoc; vec2 o = vec2(cos(fi * 2.39996), sin(fi * 2.39996)) * rr * uTexel;
+          vec4 s = texture2D(tPre, vUv + o); float rs = abs(s.a) * uMaxCoc, w = smoothstep(rr - 1.0, rr + 1.0, rs);
+          if (s.a > c0.a + 0.04) w *= smoothstep(rr - 1.0, rr + 1.0, r0);
+          near = max(near, -s.a * w); w *= 1.0 + dot(s.rgb, vec3(0.33)) * uBokeh; acc += s.rgb * w; ws += w; }
+        gl_FragColor = vec4(acc / ws, max(abs(c0.a), near)); }`,
+    bright: `uniform sampler2D tColor; uniform vec2 uTexel; uniform float uThreshold; varying vec2 vUv;
+      void main(){ vec3 c = (texture2D(tColor, vUv + uTexel * vec2(-1.0, -1.0)).rgb + texture2D(tColor, vUv + uTexel * vec2(1.0, -1.0)).rgb + texture2D(tColor, vUv + uTexel * vec2(-1.0, 1.0)).rgb + texture2D(tColor, vUv + uTexel * vec2(1.0, 1.0)).rgb) * 0.25;
+        c = min(c, vec3(48.0)); float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(uThreshold, uThreshold + 0.8, l), 1.0); }`,
+    // The lens and the film: fringe, depth of field, haze, bloom, halation, vignette → ACES → grade → sRGB → grain.
+    final: `uniform sampler2D tColor, tDof, tVol, tB1, tB2, tB3; uniform float uBloom, uHalation, uVignette, uGrain, uSeed, uFringe, uExposure, uContrast, uSat, uAspect; uniform vec3 uWB, uShadow, uHigh; varying vec2 vUv; ${NOISE}
+      vec3 aces(vec3 v){ const mat3 m1 = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+        const mat3 m2 = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+        v = m1 * v; vec3 a = v * (v + 0.0245786) - 0.000090537, b = v * (0.983729 * v + 0.4329510) + 0.238081; return clamp(m2 * (a / b), 0.0, 1.0); }
+      vec3 lens(vec2 uv){ vec4 d = texture2D(tDof, uv); return mix(texture2D(tColor, uv).rgb, d.rgb, smoothstep(0.035, 0.2, d.a)); }
+      void main(){ vec2 cc = vUv - 0.5; float r2 = dot(cc * vec2(uAspect, 1.0), cc * vec2(uAspect, 1.0)); vec2 f = cc * r2 * uFringe;
+        vec3 col = vec3(lens(vUv + f).r, lens(vUv).g, lens(vUv - f).b);
+        vec4 vol = texture2D(tVol, vUv); col = col * vol.a + vol.rgb;
+        vec3 b3 = texture2D(tB3, vUv).rgb; col += (texture2D(tB1, vUv).rgb * 0.5 + texture2D(tB2, vUv).rgb * 0.38 + b3 * 0.32) * uBloom;
+        col += vec3(1.0, 0.22, 0.06) * dot(b3, vec3(0.33)) * uHalation;
+        col *= uWB * (1.0 - uVignette * smoothstep(0.04, 0.42, r2));
+        col = aces(col * uExposure / 0.6);
+        float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        col = mix(vec3(l), col, uSat); col += uShadow * (1.0 - l) * (1.0 - l) * 0.22; col *= mix(vec3(1.0), uHigh, smoothstep(0.25, 0.95, l));
+        col = mix(col * 12.92, 1.055 * pow(max(col, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, col));
+        col = (col - 0.5) * uContrast + 0.5;
+        float gl = clamp(dot(col, vec3(0.3333)), 0.0, 1.0), gr = (vn(vec3(gl_FragCoord.xy / 1.7, uSeed)) - 0.5) * 1.5 + (h12(gl_FragCoord.xy + uSeed * 7.31) - 0.5) * 0.7;
+        col += gr * uGrain * (1.0 - 0.6 * (2.0 * gl - 1.0) * (2.0 * gl - 1.0)) * vec3(1.0, 0.96, 1.05);
+        gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0); }`,
+    // GPU particles: the position is a pure function of the per-particle seed and uTime. Out of focus they grow into
+    // bokeh discs (same circle of confusion as the lens); `uShadowed` hides the ones the key light does not reach.
+    pv: `attribute vec4 aSeed; uniform float uTime, uPx, uFocus, uCocK, uMaxCoc, uSway, uTwinkle, uSizeMin, uSizeMax, uShadowed, uAlpha; uniform vec3 uBox, uOrigin, uVel; uniform sampler2D tLight; uniform mat4 uLightVP;
+      varying float vA; varying float vSoft;
+      void main(){ vec3 p = position * uBox + uVel * uTime * (0.6 + aSeed.w * 0.8);
+        p.x += sin(uTime * (0.3 + aSeed.x) + aSeed.y * 6.2832) * uSway; p.z += cos(uTime * (0.25 + aSeed.z * 0.8) + aSeed.x * 6.2832) * uSway;
+        p.y += sin(uTime * (0.2 + aSeed.y * 0.4) + aSeed.z * 6.2832) * uSway * 0.5;
+        vec3 q = mod(p, uBox); p = q - uBox * 0.5 + uOrigin;
+        vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float d = max(-mv.z, 0.01);
+        float size = mix(uSizeMin, uSizeMax, aSeed.x * aSeed.x) * uPx / d, coc = min(abs(uCocK * (d - uFocus) / d), uMaxCoc) * 2.0, s2 = max(size + coc, 1.0);
+        gl_PointSize = s2; vSoft = clamp(coc / max(size, 0.5) - 0.5, 0.0, 1.0);
+        vA = uAlpha * min(1.0, (size * size + 1.0) / (s2 * s2) * 1.6) * smoothstep(0.25, 0.9, d) * smoothstep(0.0, 0.08, q.y / uBox.y) * smoothstep(1.0, 0.92, q.y / uBox.y);
+        vA *= mix(1.0, 0.25 + 0.75 * abs(sin(uTime * (0.8 + aSeed.y * 2.4) + aSeed.z * 6.2832)), uTwinkle);
+        if (uShadowed > 0.0) { vec4 lp = uLightVP * vec4(p, 1.0); vec3 l = lp.xyz * 0.5 + 0.5; float lit = 1.0;
+          if (l.x > 0.0 && l.x < 1.0 && l.y > 0.0 && l.y < 1.0 && l.z < 1.0) lit = step(l.z - 0.003, texture2D(tLight, l.xy).x);
+          vA *= mix(1.0, 0.06 + 0.94 * lit, uShadowed); } }`,
+    pf: `uniform vec3 uColor; varying float vA; varying float vSoft;
+      void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float soft = smoothstep(1.0, 0.0, d); float a = mix(soft * soft, smoothstep(1.0, 0.82, d), vSoft);
+        gl_FragColor = vec4(uColor, a * vA); }`,
+  };
+
+  // ── materials ────────────────────────────────────────────────────────────
+  // One MeshPhysicalMaterial, extended once: 3D-noise bump / roughness / albedo variation in object space (so it
+  // sticks to a turning subject), a wrap + back-scatter term for the key light, and glitter.
+  // prettier-ignore
+  const MATS = {
+    matte:   { roughness: 0.85 },
+    plastic: { roughness: 0.35, clearcoat: 0.4, clearcoatRoughness: 0.2 },
+    metal:   { roughness: 0.28, metalness: 1, bump: 0.004, scale: 40, roughVar: 0.25 },
+    rock:    { color: '#77736c', roughness: 0.92, bump: 0.06, scale: 3.2, vary: 0.5, roughVar: 0.3 },
+    snow:    { color: '#f4f8ff', roughness: 0.82, bump: 0.02, scale: 5, vary: 0.08, sss: 0.55, sssCol: '#9fd0ff', sparkle: 1 },
+    ice:     { color: '#cfe9f7', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.08, bump: 0.01, scale: 2.2, vary: 0.25, roughVar: 0.3, sss: 0.7, sssCol: '#6fd0ff', ior: 1.31 },
+    sand:    { color: '#d9b88a', roughness: 0.95, bump: 0.012, scale: 30, vary: 0.18, sparkle: 0.15 },
+    water:   { color: '#0c2f40', roughness: 0.06, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.03, bump: 0.05, scale: 0.9, ior: 1.33 },
+    skin:    { color: '#d9a184', roughness: 0.52, bump: 0.002, scale: 60, vary: 0.1, roughVar: 0.3, sss: 0.5, sssCol: '#ff5a3a', sheen: 0.25, sheenColor: '#ffd0c0', sheenRoughness: 0.6, clearcoat: 0.08, clearcoatRoughness: 0.5 },
+    feather: { color: '#17191f', roughness: 0.6, bump: 0.006, scale: 46, vary: 0.25, roughVar: 0.3, sheen: 1, sheenColor: '#aab4d0', sheenRoughness: 0.42 },
+    fur:     { color: '#8a6a4a', roughness: 0.9, bump: 0.012, scale: 70, vary: 0.4, sheen: 1, sheenColor: '#e8d0b0', sheenRoughness: 0.7, sss: 0.3, sssCol: '#ffb070' },
+    wet:     { color: '#d8a0a0', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.12, bump: 0.004, scale: 34, vary: 0.2, sss: 0.6, sssCol: '#ff3b2a' },
+    cornea:  { color: '#ffffff', roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.05, ior: 1.38 },
+    horn:    { color: '#e08a2a', roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.25, bump: 0.003, scale: 30, vary: 0.2 },
+    leaf:    { color: '#3f7a3a', roughness: 0.55, bump: 0.004, scale: 25, vary: 0.3, sss: 0.7, sssCol: '#b6ff5a', side: 2 },
+    glow:    { color: '#000000', emissive: '#ffffff', emissiveIntensity: 4, roughness: 1 },
+  };
+  const INJECT_KEYS = ['bump', 'scale', 'vary', 'roughVar', 'sss', 'sssCol', 'sparkle', 'world', 'env'];
+  const PHYSICAL = ['clearcoat', 'sheen', 'ior', 'transmission', 'iridescence'];
+  /** A material by kind with overrides: mat('skin', { color: '#8d5a3c' }). Cached; vertexColors when asked. */
+  function mat(kind, over) {
+    const o = Object.assign({}, MATS[kind] || MATS.matte, over),
+      key = kind + JSON.stringify(over || {});
+    let m = G.mats.get(key);
+    if (m) return m;
+    const std = {};
+    for (const k in o) if (!INJECT_KEYS.includes(k)) std[k] = o[k];
+    for (const k of ['color', 'emissive', 'sheenColor']) if (std[k] != null) std[k] = new T3.Color(std[k]);
+    if (std.side === 2) std.side = T3.DoubleSide;
+    // The physical lobes (clear coat, sheen) and image-based reflections cost about as much again as the base
+    // material, so only the materials that show them pay for them: a snowfield is lit by the sun and the sky alone.
+    const physical = PHYSICAL.some(k => std[k]);
+    m = physical ? new T3.MeshPhysicalMaterial(std) : new T3.MeshStandardMaterial(std);
+    m.userData.env = o.env == null ? physical || (o.metalness || 0) > 0.5 || (o.roughness == null ? 1 : o.roughness) < 0.5 : !!o.env;
+    const u = {
+      uBump: { value: o.bump || 0 },
+      uScale: { value: o.scale || 1 },
+      uVar: { value: o.vary || 0 },
+      uRoughVar: { value: o.roughVar || 0 },
+      uSSS: { value: o.sss || 0 },
+      uSSSCol: { value: new T3.Color(o.sssCol || '#ffffff') },
+      uSparkle: { value: o.sparkle || 0 },
+      uRWorld: { value: o.world ? 1 : 0 },
+      uKeyDir: G.uKeyDir,
+      uKeyCol: G.uKeyCol,
+      tNoise: G.uNoise,
+    };
+    const flags = (o.bump || o.vary || o.roughVar ? '#define R_NOISE\n' : '') + (o.bump ? '#define R_BUMP\n' : '') + (o.sss ? '#define R_SSS\n' : '') + (o.sparkle ? '#define R_SPARKLE\n' : '');
+    if (flags) m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader =
+        'varying vec3 vRP; uniform float uRWorld;\n' +
+        sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRP = uRWorld > 0.5 ? (modelMatrix * vec4(position, 1.0)).xyz : position;');
+      sh.fragmentShader =
+        `${flags}varying vec3 vRP; uniform float uBump, uScale, uVar, uRoughVar, uSSS, uSparkle; uniform vec3 uSSSCol, uKeyDir, uKeyCol; ${NOISE_TEX}\n` +
+        sh.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            #ifdef R_NOISE
+              vec2 rN = texture(tNoise, vRP * uScale * 0.25).rg; diffuseColor.rgb *= 1.0 + uVar * (rN.x - 0.5) * 2.0;
+            #endif`,
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+            #ifdef R_NOISE
+              roughnessFactor = clamp(roughnessFactor + uRoughVar * (rN.y - 0.5), 0.045, 1.0);
+            #endif`,
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            `#include <normal_fragment_maps>
+            #ifdef R_BUMP
+            { float hh = rN.x * 0.7 + rN.y * 0.3; vec3 sp = -vViewPosition, dp1 = dFdx(sp), dp2 = dFdy(sp); float dhx = dFdx(hh), dhy = dFdy(hh);
+              vec3 r1 = cross(dp2, normal), r2 = cross(normal, dp1); float det = dot(dp1, r1); normal = normalize(abs(det) * normal - uBump * sign(det) * (dhx * r1 + dhy * r2)); }
+            #endif`,
+          )
+          .replace(
+            '#include <lights_fragment_end>',
+            `#include <lights_fragment_end>
+            #ifdef R_SSS
+            { float ndl = dot(normal, uKeyDir), wrap = max(0.0, (ndl + uSSS) / (1.0 + uSSS)) - max(0.0, ndl);
+              float back = pow(max(0.0, dot(-geometryViewDir, uKeyDir)), 3.0) * (1.0 - abs(dot(normal, geometryViewDir)));
+              reflectedLight.directDiffuse += uKeyCol * uSSSCol * diffuseColor.rgb * (wrap * 0.55 + back * uSSS * 0.7) * RECIPROCAL_PI; }
+            #endif
+            #ifdef R_SPARKLE
+            { vec2 gl2 = texture(tNoise, vRP * 9.7 + 0.37).rg; float tw = smoothstep(0.73, 0.8, gl2.y) * smoothstep(0.5, 0.62, gl2.x);
+              totalEmissiveRadiance += uKeyCol * uSparkle * tw * pow(max(0.0, sin(dot(geometryViewDir, vec3(37.0, 51.0, 43.0)) + gl2.x * 300.0)), 4.0) * 1.6 * max(dot(normal, uKeyDir), 0.0); }
+            #endif`,
+          );
+    };
+    m.customProgramCacheKey = () => 'reely-real:' + flags;
+    m.envMapIntensity = 1;
+    G.mats.set(key, m);
+    return m;
+  }
+
+  // ── sets: the ground and the far distance ────────────────────────────────
+  const mesh = (geo, material, o = {}) => {
+    const m = new T3.Mesh(geo, material);
+    m.castShadow = o.cast !== false;
+    m.receiveShadow = o.receive !== false;
+    if (o.at) m.position.fromArray(o.at);
+    if (o.rot) m.rotation.fromArray(o.rot);
+    if (o.scale) typeof o.scale === 'number' ? m.scale.setScalar(o.scale) : m.scale.fromArray(o.scale);
+    return m;
+  };
+  /** A large ground plane; height(x, z) displaces it (drifts, dunes, swell). */
+  function terrain(material, height, size = 90, seg = 150) {
+    const g = new T3.PlaneGeometry(size, size, seg, seg);
+    g.rotateX(-PI / 2);
+    if (height) {
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), p.getZ(i)));
+      g.computeVertexNormals();
+    }
+    return mesh(g, material, { cast: false });
+  }
+  /** Rounded boulders / ice blocks / dunes scattered behind the subject, out of focus. */
+  function scatter(grp, seed, n, make, o = {}) {
+    const r = rng(seed);
+    for (let i = 0; i < n; i++) {
+      const a = r.range(-1.25, 1.25),
+        d = r.range(o.near || 9, o.far || 38),
+        s = r.range(o.min || 0.6, o.max || 2.6) * (0.5 + d / 24);
+      const m = make(r, s);
+      m.position.set(Math.sin(a) * d, (o.sink == null ? -0.25 : o.sink) * s, -Math.cos(a) * d + 2);
+      m.rotation.y = r.range(0, TAU);
+      grp.add(m);
+    }
+  }
+  /** Smooth normals for a triangle soup: corners that started at the same place (keys[i]) share one normal. */
+  function smoothNormals(g, keys) {
+    const p = g.attributes.position,
+      acc = new Map(),
+      a = new T3.Vector3(),
+      b = new T3.Vector3(),
+      c = new T3.Vector3(),
+      nrm = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i += 3) {
+      a.fromBufferAttribute(p, i);
+      b.fromBufferAttribute(p, i + 1).sub(a);
+      c.fromBufferAttribute(p, i + 2).sub(a);
+      b.cross(c);
+      for (let k = 0; k < 3; k++) {
+        const v = acc.get(keys[i + k]);
+        if (v) v.add(b);
+        else acc.set(keys[i + k], b.clone());
+      }
+    }
+    for (let i = 0; i < p.count; i++) {
+      const v = acc.get(keys[i]).clone().normalize();
+      nrm[i * 3] = v.x;
+      nrm[i * 3 + 1] = v.y;
+      nrm[i * 3 + 2] = v.z;
+    }
+    g.setAttribute('normal', new T3.BufferAttribute(nrm, 3));
+  }
+  function lump(material, r, s, squash = 0.6) {
+    const g = new T3.IcosahedronGeometry(1, 3),
+      p = g.attributes.position,
+      sd = Math.floor(r() * 9999),
+      key = [];
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i),
+        y = p.getY(i),
+        z = p.getZ(i),
+        k = 0.72 + noise.fbm3(x * 1.3 + 9, y * 1.3 + 5, z * 1.3, { seed: sd }) * 0.6;
+      key.push(Math.round(x * 1e4) + ',' + Math.round(y * 1e4) + ',' + Math.round(z * 1e4));
+      p.setXYZ(i, x * k, y * k * squash, z * k);
+    }
+    smoothNormals(g, key);
+    return mesh(g, material, { scale: s });
+  }
+  // prettier-ignore
+  Object.assign(REAL.sets, {
+    studio: { about: 'a seamless dark studio floor that fades into the backdrop', fog: 0.012, build(grp) {
+      grp.add(terrain(mat('matte', { color: '#3a3d45', roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.4, world: 1, bump: 0.003, scale: 3, roughVar: 0.2 }), null, 160, 1)); } },
+    void: { about: 'no ground: the subject floats in dark haze', fog: 0.02, floating: true, build() {} },
+    snow: { about: 'a snowfield with drifts and far hills', fog: 0.014, build(grp, seed) {
+      const h = (x, z) => (noise.fbm2(x * 0.07 + 40, z * 0.07 + 11, { seed }) - 0.5) * 1.5 * clamp((Math.hypot(x, z) - 2.2) / 7) + (noise.fbm2(x * 0.9, z * 0.9, { seed: seed + 3 }) - 0.5) * 0.05;
+      grp.add(terrain(mat('snow', { world: 1 }), h, 110, 190));
+      scatter(grp, seed + 1, 8, (r, s) => lump(mat('snow', { world: 1 }), r, s * 2.2, 0.3), { near: 26, far: 60, min: 1.5, max: 3.4, sink: -0.1 }); } },
+    ice: { about: 'polished sea ice with broken blocks behind', fog: 0.012, build(grp, seed) {
+      grp.add(terrain(mat('ice', { world: 1, roughness: 0.2, bump: 0.006, scale: 1.4 }), null, 160, 1));
+      scatter(grp, seed + 1, 12, (r, s) => lump(mat('ice', { world: 1 }), r, s, 0.9), { near: 8, far: 40 }); } },
+    sand: { about: 'desert dunes', fog: 0.009, build(grp, seed) {
+      const h = (x, z) => (noise.fbm2(x * 0.045 + 7, z * 0.045 + 3, { seed, octaves: 3 }) - 0.5) * 3.4 * clamp((Math.hypot(x, z) - 2.5) / 9) + Math.sin(x * 1.7 + noise.n2(x * 0.2, z * 0.2, seed) * 6) * 0.018;
+      grp.add(terrain(mat('sand', { world: 1 }), h, 120, 190)); } },
+    rock: { about: 'a dark stony plain with boulders', fog: 0.012, build(grp, seed) {
+      const h = (x, z) => (noise.fbm2(x * 0.25, z * 0.25, { seed }) - 0.5) * 0.35 * clamp((Math.hypot(x, z) - 1.6) / 3);
+      grp.add(terrain(mat('rock', { world: 1, color: '#5d5a55', scale: 1.6 }), h, 110, 170));
+      scatter(grp, seed + 1, 16, (r, s) => lump(mat('rock'), r, s, 0.75), { near: 5, far: 36, min: 0.4, max: 2.4 }); } },
+    water: { about: 'open water to the horizon, slow swell', fog: 0.01, animate(grp, t) { grp.children[0].position.x = (t * 0.25) % 8; }, build(grp) {
+      grp.add(terrain(mat('water', { world: 1 }), null, 400, 1)); } },
+  });
+
+  // ── built-in subjects (the organic library is styles/_models.js) ─────────
+  // prettier-ignore
+  {
+    REAL.subject('sphere',  { about: 'a polished ball',                 height: 1.6, build: ({ T3, mat, o }) => ({ root: mesh(new T3.SphereGeometry(0.8, 96, 64), mat(o.material || 'plastic', { color: o.color || '#c8452e' }), { at: [0, 0.8, 0] }) }) });
+    REAL.subject('cube',    { about: 'a rounded block',                 height: 1.5, build: ({ T3, mat, o }) => ({ root: mesh(new T3.BoxGeometry(1.5, 1.5, 1.5, 4, 4, 4), mat(o.material || 'plastic', { color: o.color || '#2e7fc8' }), { at: [0, 0.75, 0], rot: [0, 0.6, 0] }) }) });
+    REAL.subject('boulder', { about: 'a weathered rock',                height: 1.4, build: ({ mat, rng }) => { const m = lump(mat('rock'), rng, 1.05, 0.72); m.position.y = 0.62; return { root: m }; } });
+    REAL.subject('iceberg', { about: 'a block of blue ice',             height: 1.6, build: ({ mat, rng }) => { const m = lump(mat('ice'), rng, 1.1, 0.95); m.position.y = 0.72; return { root: m }; } });
+    REAL.subject('orb',     { about: 'a glowing sphere (a light source)', height: 1.2, floating: true, build: ({ T3, mat, o }) => ({ root: mesh(new T3.SphereGeometry(0.5, 48, 32), mat('glow', { emissive: o.color || '#ffd9a0', emissiveIntensity: 6 }), { at: [0, 1.2, 0], cast: false }) }) });
+  }
+
+  // ── particles ────────────────────────────────────────────────────────────
+  // prettier-ignore
+  Object.assign(REAL.particles, {
+    snow:   { about: 'falling snow, big soft flakes near the lens',  n: 1800, box: [22, 12, 26], vel: [0.35, -1.1, 0.1], sway: 0.35, size: [0.018, 0.05],  color: 'lit',  alpha: 0.95 },
+    dust:   { about: 'motes that only show inside the light',        n: 1500, box: [16, 9, 18],  vel: [0.03, 0.02, 0],   sway: 0.5,  size: [0.008, 0.022], color: 'key',  alpha: 0.9, add: true, shadowed: 1, twinkle: 0.5 },
+    light:  { about: 'slow drifting points of light (bokeh)',        n: 260,  box: [20, 11, 24], vel: [0, 0.05, 0],      sway: 0.7,  size: [0.02, 0.06],   color: 'warm', alpha: 0.85, add: true, twinkle: 0.8 },
+    mist:   { about: 'low drifting fog banks',                       n: 90,   box: [34, 2.2, 30], vel: [0.25, 0, 0.04],  sway: 0.4,  size: [3.2, 7.5],     color: 'fog',  alpha: 0.07 },
+    rain:   { about: 'fine fast rain',                               n: 2600, box: [18, 12, 20], vel: [0.6, -9, 0],      sway: 0.02, size: [0.008, 0.016], color: 'lit',  alpha: 0.5 },
+    embers: { about: 'rising sparks',                                n: 320,  box: [9, 9, 9],    vel: [0.1, 0.7, 0],     sway: 0.5,  size: [0.012, 0.035], color: '#ff8a3a', alpha: 1, add: true, twinkle: 1 },
+    spores: { about: 'floating pollen / plankton, close to the lens', n: 420, box: [10, 7, 10],  vel: [0.02, 0.03, 0.01], sway: 0.6, size: [0.012, 0.03],  color: 'lit',  alpha: 0.7 },
+  });
+  function particleCloud(def, seed) {
+    const n = def.n,
+      pos = new Float32Array(n * 3),
+      sd = new Float32Array(n * 4),
+      r = rng(seed);
+    for (let i = 0; i < n * 3; i++) pos[i] = r();
+    for (let i = 0; i < n * 4; i++) sd[i] = r();
+    const g = new T3.BufferGeometry();
+    g.setAttribute('position', new T3.BufferAttribute(pos, 3));
+    g.setAttribute('aSeed', new T3.BufferAttribute(sd, 4));
+    const U = v => ({ value: v });
+    const p = new T3.Points(
+      g,
+      new T3.ShaderMaterial({
+        uniforms: {
+          uTime: U(0), uPx: U(1000), uFocus: U(5), uCocK: U(0), uMaxCoc: U(20), uSway: U(def.sway), uTwinkle: U(def.twinkle || 0), uSizeMin: U(def.size[0]), uSizeMax: U(def.size[1]),
+          uShadowed: U(def.shadowed || 0), uAlpha: U(def.alpha), uBox: U(new T3.Vector3().fromArray(def.box)), uOrigin: U(new T3.Vector3(0, def.box[1] / 2 - 0.2, -2)), uVel: U(new T3.Vector3().fromArray(def.vel)),
+          tLight: U(null), uLightVP: G.uLightVP, uColor: U(new T3.Color('#ffffff')),
+        }, // prettier-ignore
+        vertexShader: FRAG.pv,
+        fragmentShader: FRAG.pf,
+        transparent: true,
+        depthWrite: false,
+        blending: def.add ? T3.AdditiveBlending : T3.NormalBlending,
+      }),
+    );
+    p.frustumCulled = false;
+    p.userData.def = def;
+    return p;
+  }
+
+  // ── camera moves ─────────────────────────────────────────────────────────
+  // A move maps u (0 → 1 across the scene) to offsets from the base framing: dist ×, azimuth °, height ×, look-at lift.
+  // prettier-ignore
+  Object.assign(REAL.moves, {
+    'push-in':  { about: 'slowly closer',                       f: u => ({ dist: lerp(1.22, 0.86, u), az: lerp(-3, 2, u) }) },
+    'pull-out': { about: 'slowly back, revealing the place',    f: u => ({ dist: lerp(0.84, 1.3, u), az: lerp(2, -3, u) }) },
+    drift:      { about: 'a sideways glide (parallax)',         f: u => ({ az: lerp(-9, 9, u), dist: lerp(1.04, 0.98, u) }) },
+    orbit:      { about: 'a slow quarter-circle around',        f: u => ({ az: lerp(-26, 26, u) }) },
+    rise:       { about: 'crane up from ground level',          f: u => ({ h: lerp(0.18, 1.5, u), dist: lerp(0.95, 1.08, u) }) },
+    descend:    { about: 'crane down to eye level',             f: u => ({ h: lerp(2.1, 0.75, u), dist: lerp(1.15, 0.95, u) }) },
+    'tilt-up':  { about: 'from the ground up to the subject',   f: u => ({ look: lerp(-0.55, 0.05, ease.ioSine(u)), dist: 1.02 }) },
+    static:     { about: 'locked off; only the air moves',      f: () => ({}) },
+    handheld:   { about: 'a breathing handheld frame',          f: u => ({ dist: lerp(1.02, 0.97, u) }), shake: 1 },
+  });
+  const SIZES = { wide: 0.2, full: 0.33, medium: 0.48, close: 0.8, macro: 1.45 }; // the subject's share of the frame height
+  const HEIGHTS = { low: 0.16, eye: 0.82, high: 1.7, top: 3.2 }; // camera height × subject height
+
+  /** The shot of scene S, normalised once: subjects, set, light, particles, camera, focus track. */
+  function shotOf(S) {
+    if (G.shots[S.i]) return G.shots[S.i];
+    const raw = S.def.shot || null,
+      d = (typeof raw === 'string' ? REAL.parse(raw).shot : raw) || {},
+      mood = (S.def.bg && S.def.bg.mood) || S.def.bg || 'day';
+    const one = s => (typeof s === 'string' ? { object: s } : Object.assign({}, s));
+    const subjects = (d.subject == null ? [] : Array.isArray(d.subject) ? d.subject : [d.subject]).map(one);
+    for (const s of subjects) if (!REAL.subjects[s.object]) throw new Error(`scene ${S.i + 1}: shot names the subject "${s.object}", which is not in the library (have: ${Object.keys(REAL.subjects).join(', ')})`);
+    const cam = typeof d.camera === 'string' ? { move: d.camera } : Object.assign({}, d.camera),
+      part = d.particles == null ? (raw ? [] : ['light']) : (Array.isArray(d.particles) ? d.particles : [d.particles]).filter(Boolean).map(p => (typeof p === 'string' ? { type: p } : p)),
+      names = { light: d.light || MOOD_LIGHT[mood] || 'day', set: d.set || (raw ? 'studio' : 'studio'), move: cam.move || (raw ? 'push-in' : 'drift'), look: d.look || 'natural' };
+    for (const [what, table] of [['light', 'lights'], ['set', 'sets'], ['move', 'moves'], ['look', 'looks']])
+      if (!REAL[table][names[what]]) throw new Error(`scene ${S.i + 1}: shot ${what === 'move' ? 'camera' : what} "${names[what]}" is unknown (have: ${Object.keys(REAL[table]).join(', ')})`); // prettier-ignore
+    const particles = part.map(p => (typeof p === 'string' ? { type: p } : p));
+    for (const p of particles) if (!REAL.particles[p.type]) throw new Error(`scene ${S.i + 1}: shot particles "${p.type}" is unknown (have: ${Object.keys(REAL.particles).join(', ')})`);
+    const size = cam.size == null ? (raw ? 'medium' : 'wide') : cam.size,
+      frac = v => (typeof v === 'number' ? v : SIZES[v] || SIZES.full);
+    // focus: a target, or a track of [time | '@word', target] — every change is a rack centred on its time
+    const ft = d.focus == null ? [[0, raw && subjects.length ? 'subject' : 'near']] : Array.isArray(d.focus) && Array.isArray(d.focus[0]) ? d.focus.map(([t, v]) => [S.at(t), v]) : [[0, d.focus]];
+    ft.sort((a, b) => a[0] - b[0]);
+    return (G.shots[S.i] = {
+      raw: !!raw,
+      subjects,
+      L: Object.assign({}, REAL.lights[names.light], REAL.looks[names.look], d.grade),
+      lightName: names.light,
+      setName: names.set,
+      set: REAL.sets[names.set],
+      move: REAL.moves[names.move],
+      particles,
+      lens: cam.lens || (raw ? 85 : 50),
+      fstop: cam.fstop || (raw ? 2.8 : 1.4),
+      size: Array.isArray(size) ? size.map(frac) : [frac(size), frac(size)],
+      angle: cam.angle || 0,
+      height: cam.height == null ? 'eye' : cam.height,
+      amount: cam.amount == null ? 1 : cam.amount,
+      rack: cam.rack || 0.9,
+      focus: ft,
+      haze: d.haze,
+      gobo: d.gobo || null,
+      exposure: d.exposure || 0,
+    });
+  }
+
+  // ── world building (once per scene, on first use) ────────────────────────
+  function skyMaterial() {
+    const U = v => ({ value: v });
+    return new T3.ShaderMaterial({
+      side: T3.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: { uZen: U(new T3.Color()), uHor: U(new T3.Color()), uGnd: U(new T3.Color()), uSunDir: U(new T3.Vector3(0, 1, 0)), uSunCol: U(new T3.Color()), uDisc: U(1), uStars: U(0), uCloud: U(0) },
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: FRAG.sky,
+    });
+  }
+  const sunDir = L => {
+    const az = (L.sun[0] * PI) / 180,
+      el = (L.sun[1] * PI) / 180;
+    return new T3.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)); // az 0 → +z (behind the camera)
+  };
+  function setSky(m, L, disc) {
+    const u = m.uniforms;
+    u.uZen.value.set(L.zen);
+    u.uHor.value.set(L.hor);
+    u.uGnd.value.set(L.gnd);
+    u.uSunDir.value.copy(sunDir(L));
+    u.uSunCol.value.set(L.key).multiplyScalar(L.softbox ? 0.25 : 1);
+    u.uDisc.value = disc && !L.softbox ? 1 : 0;
+    u.uStars.value = L.stars || 0;
+    u.uCloud.value = L.cloud == null ? (L.softbox ? 0 : 0.5) : L.cloud;
+  }
+  /** Image-based light for a rig: the same sky, plus soft boxes for the studio rigs. Cached per rig. */
+  function envFor(name, L) {
+    if (G.envs[name]) return G.envs[name];
+    const sc = new T3.Scene(),
+      m = skyMaterial();
+    setSky(m, L, false);
+    sc.add(new T3.Mesh(new T3.SphereGeometry(50, 32, 16), m));
+    if (L.softbox) {
+      const sd = sunDir(L),
+        box = (dir, size, i, col) => {
+          const b = new T3.Mesh(new T3.PlaneGeometry(size, size), new T3.MeshBasicMaterial({ color: new T3.Color(col).multiplyScalar(i), side: T3.DoubleSide }));
+          b.position.copy(dir).multiplyScalar(20);
+          b.lookAt(0, 0, 0);
+          sc.add(b);
+        };
+      box(sd, 16, 7, L.key);
+      box(new T3.Vector3(-sd.x, 0.5, -Math.abs(sd.z) - 0.6).normalize(), 10, 3.5 * L.rim, L.hor === '#0b0c10' ? '#8fb0ff' : '#cfe0ff');
+    }
+    const rt = G.pmrem.fromScene(sc, 0.02, 0.1, 100, { size: 128 });
+    return (G.envs[name] = rt.texture);
+  }
+  /** Off-screen shapes between the key light and the subject: their shadows are what the haze shows as shafts. */
+  function gobo(kind, dir) {
+    const g = new T3.Group(),
+      m = new T3.MeshBasicMaterial({ color: 0x000000, colorWrite: false, depthWrite: false }); // seen only by the shadow and light-depth passes
+    const bar = (x, y, w, h) => {
+      const b = new T3.Mesh(new T3.BoxGeometry(w, h, 0.05), m);
+      b.position.set(x, y, 0);
+      b.castShadow = true;
+      g.add(b);
+    };
+    if (kind === 'blinds') for (let i = -9; i <= 9; i++) bar(0, i * 0.62, 16, 0.4);
+    else if (kind === 'window') {
+      for (let i = -2; i <= 2; i++) bar(i * 2.2, 0, 0.5, 9);
+      for (let i = -2; i <= 2; i++) bar(0, i * 2.2, 11, 0.5);
+      bar(-9, 0, 6, 16), bar(9, 0, 6, 16), bar(0, 9.5, 24, 6), bar(0, -9.5, 24, 6);
+    } else {
+      const r = rng(77); // 'leaves': a canopy of blobs
+      for (let i = 0; i < 70; i++) bar(r.range(-8, 8), r.range(-8, 8), r.range(0.5, 2.2), r.range(0.5, 2.2));
+    }
+    g.position.copy(dir).multiplyScalar(11).add(new T3.Vector3(0, 1, 0));
+    g.lookAt(0, 1, 0);
+    return g;
+  }
+  function worldFor(S) {
+    if (G.worlds[S.i]) return G.worlds[S.i];
+    const sh = shotOf(S),
+      grp = new T3.Group(),
+      seed = S.seed('real') >>> 0,
+      w = { grp, sh, parts: [], subs: [], center: new T3.Vector3(0, 0.8, 0), height: 1.6, floating: !!sh.set.floating };
+    sh.set.build(grp, seed % 100000);
+    let top = 0;
+    sh.subjects.forEach((s, n) => {
+      const def = REAL.subjects[s.object],
+        key = s.object + JSON.stringify(s.options || {}),
+        ctx = { T3, mat, mesh, lump, rng: rng(seed + n * 31), o: s.options || s, noise, R, real: REAL },
+        made = def.build(ctx),
+        holder = new T3.Group(),
+        at = s.at || [sh.subjects.length > 1 ? (n - (sh.subjects.length - 1) / 2) * 1.9 : 0, 0, 0],
+        k = (s.scale || 1) * (def.scale || 1);
+      holder.add(made.root);
+      holder.position.set(at[0], at.length > 2 ? at[1] : 0, at[at.length > 2 ? 2 : 1] || 0);
+      if (def.floating || w.floating) holder.position.y += w.floating && !def.floating ? 0.35 : 0;
+      holder.scale.setScalar(k);
+      holder.rotation.y = (((s.turn == null ? def.turn || 0 : s.turn)) * PI) / 180;
+      holder.traverse(o => {
+        if (o.isMesh && o.userData.cast !== false && o.material && !o.material.transparent) o.castShadow = true;
+        if (o.isMesh) o.receiveShadow = true;
+      });
+      grp.add(holder);
+      const h = (def.height || 1.6) * k;
+      w.subs.push({ def, made, holder, spec: s, key, height: h, base: holder.position.clone(), turn: holder.rotation.y, focus: new T3.Vector3(...(def.focus || [0, (def.height || 1.6) * 0.62, 0])).multiplyScalar(k) });
+      top = Math.max(top, h);
+    });
+    if (w.subs.length) {
+      const c = new T3.Vector3();
+      w.subs.forEach(s => c.add(s.base));
+      c.multiplyScalar(1 / w.subs.length);
+      w.height = top;
+      w.width = w.subs.length > 1 ? Math.abs(w.subs[w.subs.length - 1].base.x - w.subs[0].base.x) + top * 0.8 : top * 0.8;
+      w.center.set(c.x, c.y + top * 0.5, c.z);
+      w.aim = w.subs[0].focus.clone().add(w.subs[0].base); // where the lens looks: the first subject's point of interest
+      if (w.subs.length > 1) w.aim.x = c.x;
+    } else w.aim = w.center.clone();
+    sh.particles.forEach((p, n) => {
+      const def = Object.assign({}, REAL.particles[p.type], p.amount != null ? { n: Math.round(REAL.particles[p.type].n * p.amount) } : null),
+        cloud = particleCloud(def, seed + 500 + n);
+      grp.add(cloud);
+      w.parts.push(cloud);
+    });
+    if (sh.gobo) grp.add((w.gobo = gobo(sh.gobo, sunDir(sh.L))));
+    // everything that must not write depth: particles, glass, and the gobo (which only the light may see)
+    w.soft = [];
+    w.envMats = [];
+    grp.traverse(o => {
+      if (o.isMesh && o.material && o.material.userData.env && !w.envMats.includes(o.material)) {
+        w.envMats.push(o.material);
+        o.material.envMap = envFor(sh.lightName, sh.L); // set before the first compile
+      }
+      if (o.isPoints || (o.isMesh && o.material && (o.material.transparent || o.material.depthWrite === false))) w.soft.push(o);
+    });
+    grp.visible = false;
+    G.scene.add(grp);
+    return (G.worlds[S.i] = w);
+  }
+
+  // ── camera + focus at a moment ───────────────────────────────────────────
+  const _v = () => new T3.Vector3();
+  function camState(S, w, t) {
+    const sh = w.sh,
+      u0 = clamp(t / (S.dur + 1)),
+      u = lerp(u0, ease.ioSine(u0), 0.35), // a slow move never quite stops
+      m = sh.move.f(lerp(0.5, u, sh.amount)),
+      fov = 2 * Math.atan(18 / sh.lens), // the 36 mm side of the sensor is vertical
+      frac = lerp(sh.size[0], sh.size[1], u),
+      span = Math.max(w.height, (w.width || 0) * (H / W) * 0.9),
+      dist = (span / frac / (2 * Math.tan(fov / 2))) * (m.dist || 1),
+      az = ((sh.angle + (m.az || 0)) * PI) / 180,
+      hk = typeof sh.height === 'number' ? sh.height : HEIGHTS[sh.height] || HEIGHTS.eye,
+      aim = w.aim.clone();
+    aim.y += (m.look || 0) * w.height;
+    const pos = _v().set(aim.x + Math.sin(az) * dist, w.floating ? aim.y + (hk - 0.82) * w.height * 0.6 : Math.max(0.12, (m.h == null ? hk : m.h) * w.height), aim.z + Math.cos(az) * dist);
+    // the air moves: a little organic drift, more when handheld
+    const k = (sh.move.shake ? 0.02 : 0.004) * dist,
+      sd = S.i * 13;
+    pos.x += noise.wob(t, sd + 1, sh.move.shake ? 0.9 : 0.25) * k;
+    pos.y += noise.wob(t, sd + 2, sh.move.shake ? 1.1 : 0.3) * k * 0.7;
+    aim.x += noise.wob(t, sd + 3, sh.move.shake ? 0.8 : 0.2) * k * 0.6;
+    aim.y += noise.wob(t, sd + 4, sh.move.shake ? 1.0 : 0.22) * k * 0.5;
+    return { pos, aim, fov: (fov * 180) / PI, dist };
+  }
+  function focusDist(w, c, target) {
+    if (typeof target === 'number' && target < w.subs.length && Number.isInteger(target)) return c.pos.distanceTo(w.subs[target].focus.clone().add(w.subs[target].holder.position));
+    if (typeof target === 'number') return target;
+    if (Array.isArray(target)) return c.pos.distanceTo(_v().fromArray(target));
+    if (target === 'background' || target === 'far') return c.dist * 4 + 12;
+    if (target === 'foreground' || target === 'near') return Math.max(0.5, c.dist * 0.3);
+    return c.pos.distanceTo(w.aim);
+  }
+  /** Focus distance at t: racks between the track's targets, eased, centred on each change (interpolated in 1/d — how a lens moves). */
+  function focusAt(w, c, t) {
+    const tr = w.sh.focus;
+    let inv = 1 / focusDist(w, c, tr[0][1]);
+    for (let i = 1; i < tr.length; i++) inv = lerp(inv, 1 / focusDist(w, c, tr[i][1]), ease.ioCubic(prog(t, tr[i][0] - w.sh.rack * 0.5, tr[i][0] + w.sh.rack * 0.5)));
+    return 1 / inv;
+  }
+
+  // ── renderer + post chain ────────────────────────────────────────────────
+  // prettier-ignore
+  const TIERS = {
+    ultra:   { scale: 1,    sub: 4, taps: 44, vsteps: 26, out: 1 },
+    full:    { scale: 0.8,  sub: 3, taps: 40, vsteps: 24, out: 1 },
+    draft:   { scale: 0.6,  sub: 2, taps: 30, vsteps: 18 },
+    preview: { scale: 0.5,  sub: 1, taps: 24, vsteps: 14 },
+  };
+  const JITTER = { 1: [[0, 0]], 2: [[-0.25, -0.25], [0.25, 0.25]], 3: [[-0.33, -0.19], [0.33, -0.14], [0, 0.33]], 4: [[-0.375, -0.125], [0.125, -0.375], [0.375, 0.125], [-0.125, 0.375]] }; // prettier-ignore
+  function init() {
+    T3 = window.THREE;
+    if (!T3) throw new Error('realistic style needs THREE (build.py inlines vendor/three.min.js)');
+    const canvas = makeCanvas(W, H, true),
+      renderer = new T3.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(1);
+    renderer.toneMapping = T3.NoToneMapping; // tone mapping, grade and colour space are the last pass of the post chain
+    renderer.outputColorSpace = T3.LinearSRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T3.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    const gl = renderer.getContext(),
+      dbg = gl.getExtension('WEBGL_debug_renderer_info'),
+      gpuName = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)),
+      asked = (/[?#&]stage3d=(ultra|full|draft|preview)\b/.exec(window.location.search + window.location.hash) || [])[1],
+      tier = asked || (/swiftshader|llvmpipe|softpipe|software/i.test(gpuName) ? 'draft' : 'full');
+    Object.assign(R.styles.realistic, { tier, renderer: gpuName }); // record.py and sheet.py report these
+    const scene = new T3.Scene(),
+      camera = new T3.PerspectiveCamera(30, W / H, 0.1, 400),
+      U = v => ({ value: v });
+    scene.fog = new T3.FogExp2('#000000', 0.01);
+    const sky = new T3.Mesh(new T3.SphereGeometry(300, 32, 16), skyMaterial());
+    sky.renderOrder = -10;
+    sky.frustumCulled = false;
+    scene.add(sky);
+    const hemi = new T3.HemisphereLight('#ffffff', '#888888', 1),
+      key = new T3.DirectionalLight('#ffffff', 3),
+      rim = new T3.DirectionalLight('#ffffff', 1);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 0.025;
+    scene.add(hemi, key, key.target, rim, rim.target);
+    const tri = new T3.BufferGeometry();
+    tri.setAttribute('position', new T3.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    tri.setAttribute('uv', new T3.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
+    const quad = new T3.Mesh(tri),
+      qs = new T3.Scene(),
+      Q = TIERS[tier],
+      sm = (frag, u, extra) => new T3.ShaderMaterial(Object.assign({ uniforms: u, vertexShader: VERT, fragmentShader: frag, depthTest: false, depthWrite: false }, extra));
+    quad.frustumCulled = false;
+    qs.add(quad);
+    G = {
+      canvas, renderer, scene, camera, sky, hemi, key, rim, quad, qs, tier, Q, w: 0, h: 0,
+      qc: new T3.OrthographicCamera(-1, 1, 1, -1, 0, 1),
+      pmrem: new T3.PMREMGenerator(renderer),
+      mats: new Map(), envs: {}, worlds: [], shots: [],
+      uKeyDir: U(new T3.Vector3(0, 1, 0)), uKeyCol: U(new T3.Color()), uLightVP: U(new T3.Matrix4()), uNoise: U(noiseTexture()),
+      lightCam: new T3.OrthographicCamera(-9, 9, 9, -9, 0.5, 60),
+      lightRT: new T3.WebGLRenderTarget(768, 768, { depthBuffer: true, depthTexture: new T3.DepthTexture(768, 768) }),
+      depthOnly: new T3.MeshBasicMaterial({ colorWrite: false }),
+      mAcc: sm(FRAG.acc, { tColor: U(null), uW: U(1) }, { blending: T3.CustomBlending, blendSrc: T3.OneFactor, blendDst: T3.OneFactor, blendEquation: T3.AddEquation, blendSrcAlpha: T3.OneFactor, blendDstAlpha: T3.OneFactor, transparent: true }),
+      mVol: sm(`#define VSTEPS ${Q.vsteps}\n` + FRAG.vol, { tDepth: U(null), tLight: U(null), uInvVP: U(new T3.Matrix4()), uLightVP: U(new T3.Matrix4()), uCam: U(new T3.Vector3()), uSunDir: U(new T3.Vector3()), uSunCol: U(new T3.Color()), uAmb: U(new T3.Color()), uDensity: U(0.02), uFalloff: U(0.25), uG: U(0.6), uMaxDist: U(45), uSeed: U(0) }),
+      mBlur: sm(FRAG.blur4, { tColor: U(null), uDir: U(new T3.Vector2()) }),
+      mPre: sm(FRAG.pre, { tColor: U(null), tDepth: U(null), uTexel: U(new T3.Vector2()), uNear: U(0.1), uFar: U(400), uFocus: U(5), uK: U(1), uMaxCoc: U(20) }),
+      mDof: sm(`#define DTAPS ${Q.taps}\n` + FRAG.dof, { tPre: U(null), uTexel: U(new T3.Vector2()), uMaxCoc: U(20), uBokeh: U(0.6) }),
+      mBright: sm(FRAG.bright, { tColor: U(null), uTexel: U(new T3.Vector2()), uThreshold: U(1.1) }),
+      mFinal: sm(FRAG.final, { tColor: U(null), tDof: U(null), tVol: U(null), tB1: U(null), tB2: U(null), tB3: U(null), uBloom: U(0.6), uHalation: U(0.25), uVignette: U(0.5), uGrain: U(0.034), uSeed: U(0), uFringe: U(0.006), uExposure: U(1), uContrast: U(1), uSat: U(1), uAspect: U(W / H), uWB: U(new T3.Vector3(1, 1, 1)), uShadow: U(new T3.Color()), uHigh: U(new T3.Color()) }),
+    }; // prettier-ignore
+    resize(W, H);
+  }
+  /** A 48³ tiling noise volume (half float, trilinear). .r: octaves of 4, 8 and 16 cycles; .g: 12 and 24 cycles. */
+  function noiseTexture() {
+    const n = 48,
+      data = new Uint16Array(n * n * n * 2),
+      lat = (cells, seed) => {
+        // tiling value noise on a `cells`³ lattice
+        const v = new Float32Array(cells * cells * cells),
+          r = rng(seed);
+        for (let i = 0; i < v.length; i++) v[i] = r();
+        const s3 = f => f * f * (3 - 2 * f);
+        return (x, y, z) => {
+          const fx = x * cells, fy = y * cells, fz = z * cells, x0 = Math.floor(fx) % cells, y0 = Math.floor(fy) % cells, z0 = Math.floor(fz) % cells,
+            x1 = (x0 + 1) % cells, y1 = (y0 + 1) % cells, z1 = (z0 + 1) % cells, u = s3(fx - Math.floor(fx)), w = s3(fy - Math.floor(fy)), q = s3(fz - Math.floor(fz)),
+            at = (a, b, c) => v[(c * cells + b) * cells + a]; // prettier-ignore
+          return lerp(lerp(lerp(at(x0, y0, z0), at(x1, y0, z0), u), lerp(at(x0, y1, z0), at(x1, y1, z0), u), w), lerp(lerp(at(x0, y0, z1), at(x1, y0, z1), u), lerp(at(x0, y1, z1), at(x1, y1, z1), u), w), q);
+        };
+      },
+      a = lat(4, 11), b = lat(8, 12), c = lat(16, 13), d = lat(12, 14), e = lat(24, 15); // prettier-ignore
+    let i = 0;
+    for (let z = 0; z < n; z++)
+      for (let y = 0; y < n; y++)
+        for (let x = 0; x < n; x++) {
+          const X = x / n, Y = y / n, Z = z / n; // prettier-ignore
+          data[i++] = T3.DataUtils.toHalfFloat((a(X, Y, Z) * 0.5 + b(X, Y, Z) * 0.3 + c(X, Y, Z) * 0.2));
+          data[i++] = T3.DataUtils.toHalfFloat(d(X, Y, Z) * 0.6 + e(X, Y, Z) * 0.4);
+        }
+    const t = new T3.Data3DTexture(data, n, n, n);
+    t.format = T3.RGFormat;
+    t.type = T3.HalfFloatType;
+    t.minFilter = t.magFilter = T3.LinearFilter;
+    t.wrapS = t.wrapT = t.wrapR = T3.RepeatWrapping;
+    t.needsUpdate = true;
+    return t;
+  }
+  function resize(w, h) {
+    if (!G) return;
+    const k = G.Q.scale,
+      ow = w,
+      oh = h;
+    w = Math.max(2, Math.round(w * k));
+    h = Math.max(2, Math.round(h * k));
+    if (G.w === w && G.h === h) return;
+    G.w = w;
+    G.h = h;
+    // The scene is shaded at the tier's resolution; in the recording tiers the last pass (lens, grade, grain) runs at
+    // the output size, so the grain and the vignette are as fine as the frame.
+    G.renderer.setSize(G.Q.out ? ow : w, G.Q.out ? oh : h, false);
+    const names = ['main', 'acc', 'pre', 'dof', 'vol', 'volB', 'b1', 'b1b', 'b2', 'b2b', 'b3', 'b3b'];
+    for (const n of names) if (G[n]) G[n].dispose();
+    const rt = (rw, rh, o) => new T3.WebGLRenderTarget(rw, rh, Object.assign({ type: T3.HalfFloatType, minFilter: T3.LinearFilter, magFilter: T3.LinearFilter, depthBuffer: false }, o)),
+      q = d => [Math.max(2, Math.round(w / d)), Math.max(2, Math.round(h / d))];
+    G.main = rt(w, h, { depthBuffer: true, depthTexture: new T3.DepthTexture(w, h) });
+    G.acc = rt(w, h);
+    G.pre = rt(...q(2));
+    G.dof = rt(...q(2));
+    G.vol = rt(...q(4));
+    G.volB = rt(...q(4));
+    for (const [n, d] of [['b1', 4], ['b2', 8], ['b3', 16]]) {
+      G[n] = rt(...q(d));
+      G[n + 'b'] = rt(...q(d));
+    } // prettier-ignore
+  }
+  function pass(material, target) {
+    G.quad.material = material;
+    G.renderer.setRenderTarget(target);
+    G.renderer.render(G.qs, G.qc);
+  }
+
+  /** Put the world of scene S into its state at scene time t (camera, subjects, particles). */
+  function pose(S, w, t) {
+    const c = camState(S, w, t),
+      cam = G.camera;
+    cam.fov = c.fov;
+    cam.position.copy(c.pos);
+    cam.lookAt(c.aim);
+    cam.updateMatrixWorld();
+    G.sky.position.copy(cam.position);
+    for (const s of w.subs) {
+      const sp = s.spec;
+      s.holder.rotation.y = s.turn + ((sp.spin || 0) * t * PI) / 180;
+      s.holder.position.y = s.base.y + (s.def.floating || w.floating ? Math.sin(t * 0.7 + s.base.x) * 0.035 * s.height : 0);
+      if (s.made.update) s.made.update(t, { S, cam, aim: c.aim, R });
+    }
+    if (w.sh.set.animate) w.sh.set.animate(w.grp, t);
+    return c;
+  }
+  const px = new Uint8Array(4);
+  let last = 0;
+  /** Profiling (Reel.real.prof = {}): finish the queued GL work and book the time since the last mark under `name`. */
+  function mark(name) {
+    if (!REAL.prof) return;
+    const gl = G.renderer.getContext();
+    G.renderer.setRenderTarget(null);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const now = performance.now();
+    if (name) REAL.prof[name] = (REAL.prof[name] || 0) + now - last;
+    last = now;
+  }
+  /** Render scene S at scene time t through the whole chain, onto G.canvas. */
+  function renderShot(S, t) {
+    const w = worldFor(S),
+      sh = w.sh,
+      L = sh.L,
+      rn = G.renderer,
+      cam = G.camera,
+      Q = G.Q;
+    for (const o of G.worlds) if (o) o.grp.visible = o === w;
+    // light rig
+    const sd = sunDir(L);
+    setSky(G.sky.material, L, true);
+    const env = envFor(sh.lightName, L);
+    for (const m of w.envMats) {
+      m.envMap = env;
+      m.envMapIntensity = L.softbox ? 0.9 : 0.55 * L.amb;
+    }
+    G.scene.fog.color.set(L.hor).multiplyScalar(L.softbox ? 0.6 : 0.85);
+    G.scene.fog.density = sh.set.fog * (0.25 + 0.6 * (sh.haze == null ? L.haze : sh.haze));
+    G.hemi.color.set(L.zen).lerp(new T3.Color(L.hor), 0.35);
+    G.hemi.groundColor.set(L.gnd);
+    G.hemi.intensity = L.amb * (L.softbox ? 0.35 : 0.9);
+    const c0 = pose(S, w, t),
+      aim = c0.aim,
+      reach = Math.max(6, w.height * 3.2);
+    G.key.color.set(L.key);
+    G.key.intensity = L.keyI;
+    G.key.position.copy(aim).addScaledVector(sd, 30);
+    G.key.target.position.copy(aim);
+    G.key.shadow.radius = L.softbox ? 9 : lerp(7, 3, clamp(L.sun[1] / 60));
+    Object.assign(G.key.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 70 });
+    G.key.shadow.camera.updateProjectionMatrix();
+    G.rim.color.set(L.softbox ? '#cfe0ff' : L.hor);
+    G.rim.intensity = L.rim * 1.6;
+    G.rim.position.copy(aim).add(_v().set(-sd.x * 8, 5, -Math.abs(sd.z) * 8 - 6));
+    G.rim.target.position.copy(aim);
+    G.uKeyCol.value.set(L.key).multiplyScalar(L.keyI);
+    // the key light's own depth map, for the haze and the dust
+    const lc = G.lightCam;
+    Object.assign(lc, { left: -reach * 1.6, right: reach * 1.6, top: reach * 1.6, bottom: -reach * 1.6 });
+    lc.position.copy(aim).addScaledVector(sd, 30);
+    lc.lookAt(aim);
+    lc.updateProjectionMatrix();
+    lc.updateMatrixWorld();
+    G.uLightVP.value.multiplyMatrices(lc.projectionMatrix, lc.matrixWorldInverse);
+    G.sky.visible = false;
+    for (const o of w.soft) o.visible = !!w.gobo && o.parent === w.gobo; // three tests visible === false: it must be a boolean
+    mark();
+    G.scene.overrideMaterial = G.depthOnly;
+    rn.shadowMap.needsUpdate = true; // the shadow map is drawn with this pass: the only one in which the gobo is visible
+    rn.setRenderTarget(G.lightRT);
+    rn.clear();
+    rn.render(G.scene, lc);
+    G.scene.overrideMaterial = null;
+    G.sky.visible = true;
+    for (const o of w.soft) o.visible = true;
+    mark('lightDepth');
+    // lens
+    const focus = focusAt(w, c0, t),
+      f = sh.lens,
+      cocMm = (f * f) / (sh.fstop * Math.max(1, focus * 1000 - f)), // blur circle on the sensor for a point at infinity
+      cocPx = (cocMm / 36) * G.h, // …in pixels of the frame
+      maxCoc = 22 * (G.h / H); // radius, in half-resolution pixels
+    const fogCol = new T3.Color(L.hor).multiplyScalar(0.5 * L.amb),
+      partCol = { lit: new T3.Color(L.key).multiplyScalar(0.55).add(new T3.Color(L.hor).multiplyScalar(0.5)), key: new T3.Color(L.key).multiplyScalar(1.4), warm: new T3.Color('#ffd9a0').lerp(new T3.Color(L.key), 0.5).multiplyScalar(1.6), fog: new T3.Color(L.hor).lerp(new T3.Color('#ffffff'), 0.3) };
+    for (const p of w.parts) {
+      const u = p.material.uniforms,
+        col = p.userData.def.color;
+      u.uPx.value = G.h / (2 * Math.tan((c0.fov * PI) / 360));
+      u.uFocus.value = focus;
+      u.uCocK.value = cocPx * 0.5;
+      u.uMaxCoc.value = maxCoc * 2;
+      u.tLight.value = G.lightRT.depthTexture;
+      u.uColor.value.copy(partCol[col] || new T3.Color(col));
+      u.uOrigin.value.set(aim.x, p.userData.def.box[1] / 2 - 0.3, aim.z + c0.dist * 0.35);
+    }
+    // 1 the shutter: several moments, each a sub-pixel apart, averaged
+    const N = Q.sub,
+      shutter = 0.5 / 24;
+    for (let k = 0; k < N; k++) {
+      const tk = N > 1 ? t + ((k + 0.5) / N - 0.5) * shutter : t;
+      if (N > 1) pose(S, w, tk);
+      for (const p of w.parts) p.material.uniforms.uTime.value = tk + S.i * 7.7;
+      G.uKeyDir.value.copy(sd).transformDirection(cam.matrixWorldInverse);
+      cam.setViewOffset(G.w, G.h, JITTER[N][k][0], JITTER[N][k][1], G.w, G.h);
+      cam.updateProjectionMatrix();
+      rn.setRenderTarget(G.main);
+      rn.setClearColor(0x000000, 1);
+      rn.clear();
+      // depth first: afterwards every pixel is shaded exactly once, however many hills and rocks overlap behind it
+      for (const o of w.soft) o.visible = false;
+      G.sky.visible = false;
+      G.scene.overrideMaterial = G.depthOnly;
+      rn.render(G.scene, cam);
+      G.scene.overrideMaterial = null;
+      G.sky.visible = true;
+      for (const o of w.soft) o.visible = true;
+      mark('depth');
+      rn.autoClear = false;
+      rn.render(G.scene, cam);
+      rn.autoClear = true;
+      mark('scene');
+      if (N > 1) {
+        G.mAcc.uniforms.tColor.value = G.main.texture;
+        G.mAcc.uniforms.uW.value = 1 / N;
+        G.quad.material = G.mAcc;
+        rn.setRenderTarget(G.acc);
+        if (k === 0) {
+          rn.setClearColor(0x000000, 0);
+          rn.clear();
+        }
+        rn.autoClear = false;
+        rn.render(G.qs, G.qc);
+        rn.autoClear = true;
+        mark('accumulate');
+      }
+    }
+    const src = N > 1 ? G.acc : G.main;
+    cam.clearViewOffset();
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    // 2 light in the air
+    const v = G.mVol.uniforms,
+      haze = sh.haze == null ? L.haze : sh.haze;
+    v.tDepth.value = G.main.depthTexture;
+    v.tLight.value = G.lightRT.depthTexture;
+    v.uInvVP.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
+    v.uLightVP.value.copy(G.uLightVP.value);
+    v.uCam.value.copy(cam.position);
+    v.uSunDir.value.copy(sd);
+    v.uSunCol.value.set(L.key).multiplyScalar(L.keyI * 1.3);
+    v.uAmb.value.copy(fogCol).multiplyScalar(0.12);
+    v.uDensity.value = 0.016 * haze;
+    v.uFalloff.value = w.floating ? 0.02 : 0.22;
+    v.uMaxDist.value = Math.max(30, c0.dist * 4);
+    v.uSeed.value = (Math.round(t * 24) % 64) * 3.7 + S.i;
+    pass(G.mVol, G.vol);
+    const blur = (src2, tmp, dst, spread = 1) => {
+      const bu = G.mBlur.uniforms;
+      bu.tColor.value = src2.texture;
+      bu.uDir.value.set(spread / tmp.width, 0);
+      pass(G.mBlur, tmp);
+      bu.tColor.value = tmp.texture;
+      bu.uDir.value.set(0, spread / dst.height);
+      pass(G.mBlur, dst);
+    };
+    blur(G.vol, G.volB, G.vol);
+    mark('haze');
+    // 3 depth of field
+    const pu = G.mPre.uniforms;
+    pu.tColor.value = src.texture;
+    pu.tDepth.value = G.main.depthTexture;
+    pu.uTexel.value.set(1 / G.w, 1 / G.h);
+    pu.uNear.value = cam.near;
+    pu.uFar.value = cam.far;
+    pu.uFocus.value = focus;
+    pu.uK.value = cocPx * 0.25; // diameter → radius, full → half resolution
+    pu.uMaxCoc.value = maxCoc;
+    pass(G.mPre, G.pre);
+    const du = G.mDof.uniforms;
+    du.tPre.value = G.pre.texture;
+    du.uTexel.value.set(1 / G.pre.width, 1 / G.pre.height);
+    du.uMaxCoc.value = maxCoc;
+    pass(G.mDof, G.dof);
+    mark('dof');
+    // 4 bloom
+    G.mBright.uniforms.tColor.value = src.texture;
+    G.mBright.uniforms.uTexel.value.set(1 / G.w, 1 / G.h);
+    pass(G.mBright, G.b1);
+    blur(G.b1, G.b1b, G.b1);
+    blur(G.b1, G.b2b, G.b2);
+    blur(G.b2, G.b3b, G.b3);
+    mark('bloom');
+    // 5 lens + film → the canvas
+    const fu = G.mFinal.uniforms;
+    fu.tColor.value = src.texture;
+    fu.tDof.value = G.dof.texture;
+    fu.tVol.value = G.vol.texture;
+    fu.tB1.value = G.b1.texture;
+    fu.tB2.value = G.b2.texture;
+    fu.tB3.value = G.b3.texture;
+    fu.uBloom.value = L.bloom;
+    fu.uExposure.value = L.exp * Math.pow(2, sh.exposure);
+    fu.uContrast.value = L.contrast || 1;
+    fu.uSat.value = L.sat == null ? 1 : L.sat;
+    fu.uWB.value.fromArray(L.wb || [1, 1, 1]);
+    fu.uShadow.value.set(L.shadow || '#000000');
+    fu.uHigh.value.set(L.high || '#ffffff');
+    fu.uSeed.value = (Math.round(t * 24) % 997) + S.i * 37;
+    pass(G.mFinal, null);
+    mark('lens');
+  }
+
+  // ── 2D overlay paint: frosted, softly shadowed shapes over the picture ───
+  function fill(ctx, P, o = {}) {
+    const g = o.grow == null ? 1 : clamp(o.grow);
+    if (g <= 0 || P.length < 3) return;
+    const b = bbox(P),
+      cx = o.cx == null ? b[0] + b[2] / 2 : o.cx,
+      cy = o.cy == null ? b[1] + b[3] / 2 : o.cy,
+      k = g < 1 ? ease.outCubic(g) : 1,
+      color = o.color || PAL.amber;
+    ctx.save();
+    ctx.globalAlpha *= (o.alpha == null ? 1 : clamp(o.alpha)) * clamp(g * 3);
+    if (k !== 1) {
+      ctx.translate(cx, cy);
+      ctx.scale(k, k);
+      ctx.translate(-cx, -cy);
+    }
+    if (o.shadow !== false) R.shadow(ctx, 'rgba(0,0,0,.45)', 30, 0, 14);
+    ctx.fillStyle = grad.linear(ctx, b[0], b[1], b[0], b[1] + b[3], [R.shade(color, 0.16), color, R.shade(color, -0.22)]);
+    trace(ctx, P, true, o.smooth);
+    ctx.fill();
+    R.noShadow(ctx);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255,255,255,.4)';
+    ctx.stroke();
+    ctx.restore();
+  }
+  function stroke(ctx, P, o = {}) {
+    const k = o.progress == null ? 1 : clamp(o.progress);
+    if (k <= 0 || P.length < 2) return;
+    const d = spline.sample(P, !!o.closed, 8),
+      part = k < 1 ? spline.trim(d, 0, k) : d;
+    if (part.length < 2) return;
+    ctx.save();
+    ctx.globalAlpha *= o.alpha == null ? 1 : clamp(o.alpha);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.lineWidth = o.pencil ? 3 : o.width || 10;
+    ctx.save();
+    ctx.translate(0, 5);
+    ctx.strokeStyle = 'rgba(0,0,0,.4)';
+    trace(ctx, part, false);
+    ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = o.color || '#ffffff';
+    trace(ctx, part, false);
+    ctx.stroke();
+    ctx.restore();
+  }
+  function dot(ctx, x, y, r, o = {}) {
+    if (r <= 0) return;
+    const color = o.color || PAL.amber;
+    ctx.save();
+    ctx.globalAlpha *= o.alpha == null ? 1 : clamp(o.alpha);
+    if (r > 8) {
+      ctx.fillStyle = 'rgba(0,0,0,.32)';
+      shapes.circle(ctx, x, y + r * 0.2, r * 1.03);
+      ctx.fill();
+    }
+    ctx.fillStyle = grad.radial(ctx, x, y, 0, r, [R.shade(color, 0.45), color, R.shade(color, -0.3)], x - r * 0.35, y - r * 0.4);
+    shapes.circle(ctx, x, y, r);
+    ctx.fill();
+    ctx.restore();
+  }
+  const POSES = {};
+  for (const k of Object.keys(R.POSES)) POSES[k] = {};
+
+  R.style({
+    id: 'realistic',
+    requires: ['three'],
+    gpu: true, // a real GPU renders it live; on a CPU the tiers above keep previews quick and `record.py` still renders at full quality
+    palette: PAL,
+    fonts: { display: 'Playfair Display', body: 'Space Grotesk' },
+    tiers: TIERS,
+    contrast: () => '#ffffff',
+    init,
+    resize,
+    /** The shot is the background: render it, then put it on the 2D frame. */
+    background(ctx, S, t) {
+      renderShot(S, t);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(G.canvas, 0, 0, W, H);
+      if (S.blocks || !S.def.shot) {
+        // diagrams need a calm ground: darken the stage a little behind them
+        ctx.fillStyle = 'rgba(6,8,14,.34)';
+        ctx.fillRect(0, 0, W, H);
+      }
+    },
+    blank(ctx) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+    },
+    /** Grain, vignette and bloom live in the lens pass; nothing to add in 2D. */
+    texture() {},
+    /** Scrims so the title and the captions read over any shot. */
+    decorate(ctx) {
+      ctx.fillStyle = grad.linear(ctx, 0, 0, 0, 640, ['rgba(0,0,0,.62)', 'rgba(0,0,0,.3)', 'rgba(0,0,0,0)']);
+      ctx.fillRect(0, 0, W, 640);
+      ctx.fillStyle = grad.linear(ctx, 0, 1300, 0, H, ['rgba(0,0,0,0)', 'rgba(0,0,0,.5)']);
+      ctx.fillRect(0, 1300, W, H - 1300);
+    },
+    /** There is no cartoon host here: the subject of the shot is the character. S.char() draws a small light. */
+    character: {
+      name: 'Lumen',
+      poses: POSES,
+      inStage: true,
+      draw(ctx, pose, t) {
+        const r = 70 + Math.sin(t * 1.6) * 5;
+        ctx.fillStyle = grad.radial(ctx, 0, -200, 0, r * 2.4, ['rgba(255,236,200,.95)', 'rgba(255,196,107,.35)', 'rgba(255,196,107,0)']);
+        shapes.circle(ctx, 0, -200, r * 2.4);
+        ctx.fill();
+      },
+    },
+    titleStyle: {
+      font: 'display',
+      weight: 700,
+      size: 92,
+      lineHeight: 1.1,
+      tracking: 0,
+      effect: 'rise',
+      stagger: 0.08,
+      dur: 0.8,
+      color: '#ffffff',
+      accent: PAL.accent,
+      y: 330,
+      maxWidth: 900,
+      paint(ctx, w) {
+        ctx.save();
+        R.shadow(ctx, 'rgba(0,0,0,.55)', 24, 0, 4);
+        ctx.fillStyle = w.em ? PAL.accent : '#ffffff';
+        ctx.fillText(w.text, w.x, w.y);
+        ctx.restore();
+      },
+    },
+    captionStyle: { chip: 'rgba(8,10,14,.72)', color: '#ffffff', highlight: PAL.accent, activeColor: '#101216' },
+    transition: { type: 'dissolve', duration: 0.9, ease: 'ioSine' },
+    sfxPalette: {
+      signature: ['swell', 'glassPing', 'boom'],
+      transition: { fx: 'swell', gain: 0.5 },
+      title: { fx: 'glassPing', gain: 0.25 },
+      accent: { fx: 'boom', gain: 0.5 },
+      reverb: { size: 3.2, wet: 0.3 },
+      tone: 0.9,
+      mood: 'wonder',
+    },
+    paint: { fill, stroke, dot },
+    /** Build-time checks of every shot (names and word anchors), run by build.py in Node. */
+    validate(video) {
+      const problems = [];
+      (video.scenes || []).forEach((sc, i) => {
+        let d = sc && sc.shot;
+        if (!d) return;
+        const where = `scene ${i + 1} shot`;
+        if (typeof d === 'string') {
+          const p = REAL.parse(d);
+          if (p.unknown.length) problems.push(`${where}: did not understand ${p.unknown.map(w => JSON.stringify(w)).join(', ')} in ${JSON.stringify(d)} — see \`reely real\` for the words a shot knows`);
+          d = p.shot;
+        }
+        const
+          has = (table, v, what) => v == null || REAL[table][v] || problems.push(`${where}: ${what} "${v}" is unknown (have: ${Object.keys(REAL[table]).join(', ')})`);
+        for (const s of d.subject == null ? [] : Array.isArray(d.subject) ? d.subject : [d.subject]) has('subjects', typeof s === 'string' ? s : s && s.object, 'subject');
+        has('sets', d.set, 'set');
+        has('lights', d.light, 'light');
+        has('looks', d.look, 'look');
+        has('moves', typeof d.camera === 'string' ? d.camera : d.camera && d.camera.move, 'camera move');
+        for (const p of d.particles == null ? [] : Array.isArray(d.particles) ? d.particles : [d.particles]) has('particles', typeof p === 'string' ? p : p && p.type, 'particles');
+        if (d.gobo && !['blinds', 'window', 'leaves'].includes(d.gobo)) problems.push(`${where}: gobo must be blinds, window or leaves`);
+        if (Array.isArray(d.focus) && Array.isArray(d.focus[0]))
+          for (const [t] of d.focus) {
+            try {
+              R.timeOf(i, t);
+            } catch (e) {
+              problems.push(`${where}.focus: ${e.message.replace(/^scene \d+: /, '')}`);
+            }
+          }
+      });
+      return problems;
+    },
+  });
+  REAL.TIERS = TIERS;
+  REAL.gl = () => G; // the live GL state, for tools and tests
+  REAL.SIZES = SIZES;
+  REAL.MATS = MATS;
+})(window.Reel);
