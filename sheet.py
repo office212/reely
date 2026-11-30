@@ -17,11 +17,23 @@ For every timestamp it
   · re-visits the frames in a different order and compares pixel hashes, so a
     non-deterministic scene is caught here, not in the final render
   · collects console errors, warnings and uncaught page errors
+  · checks the layout of every sampled frame (see LAYOUT below): text that does not
+    fit its box or the frame, a title on top of a figure, captions over content,
+    labels on top of each other, text with too little contrast, and anything inside
+    the strips TikTok / Reels / Shorts cover with their own UI. Each failure names
+    the scene, the time and what is wrong, and is outlined in red on the sheet.
 and writes one labelled contact sheet. The default timestamps are four per
 scene: mid-transition, while the title animates, early and late. The sheet is
 written next to the page as sheet.latest.png (a shipped sheet.png is never
 overwritten) unless --out says otherwise. Exit code 1 on page errors or a
-determinism failure (and on budget overruns with --strict).
+determinism failure (and on budget overruns with --strict), and on layout errors in
+a video that uses the safe layout (blocks / narration manifest). Older hand-drawn
+videos get the same findings as warnings.
+
+LAYOUT  The title, the captions and every block report the rectangles they occupy
+(player.layout(t)); raw draw code can join in with S.text(...) and S.mark(...).
+Contrast is measured on the rendered pixels (WCAG ratio, threshold 3 : 1 — all video
+text is large). The full report is also written next to the sheet as layout.latest.json.
 """
 import argparse
 import io
@@ -52,7 +64,7 @@ GPU_ARGS = [a for a in CHROME_ARGS if a != "--disable-gpu"] + ["--ignore-gpu-blo
 
 
 def read_format(html):
-    """(scene count, seconds per scene) from the meta build.py wrote into the page; 10 × 8 s when it says nothing."""
+    """(scene count, start time of every scene plus the end) from the meta build.py wrote into the page; 10 × 8 s when it says nothing."""
     text = Path(html).read_text(encoding="utf-8", errors="replace")
     at = text.find("window.__VIDEO_META__=")
     meta = {}
@@ -61,7 +73,138 @@ def read_format(html):
             meta, _ = json.JSONDecoder().raw_decode(text, at + len("window.__VIDEO_META__="))
         except ValueError:
             pass
-    return int(meta.get("scenes") or 10), float(meta.get("sceneDuration") or 8)
+    n, dur = int(meta.get("scenes") or 10), float(meta.get("sceneDuration") or 8)
+    durs = meta.get("sceneDurations")
+    if isinstance(durs, list) and len(durs) == n:  # narration-timed: every scene has its own length
+        starts = [0.0]
+        for d in durs:
+            starts.append(round(starts[-1] + float(d), 6))
+        return n, starts
+    return n, [k * dur for k in range(n)] + [round(n * dur, 6)]
+
+
+def chrome_candidates():
+    """Browsers to try after Playwright's own: $REELY_CHROME, the system ones, and a pre-installed Playwright browser."""
+    import os
+    found = [os.environ.get("REELY_CHROME")] + [shutil.which(x) for x in ("google-chrome", "chromium", "chromium-browser", "chrome")]
+    found += [str(x) for x in (Path("/opt/pw-browsers/chromium"),) if x.exists()]
+    return [x for x in found if x]
+
+
+# ── layout QA ──────────────────────────────────────────────────────────────
+MIN_CONTRAST = 3.0  # WCAG ratio for large text
+MIN_TEXT_PX = 30
+# Draw the frame, collect what reported a box, and measure the contrast of every piece of text on the real pixels.
+LAYOUT_JS = """t => {
+  const L = player.layout(t), c = document.getElementById('rl-stage'), ctx = c.getContext('2d'), k = c.width / player.width;
+  const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const lum = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  for (const it of L.items) {
+    if (it.kind !== 'text' && it.kind !== 'title') continue;
+    const x = Math.max(0, Math.floor(it.x * k)), y = Math.max(0, Math.floor(it.y * k)),
+      w = Math.min(c.width - x, Math.ceil(it.w * k)), h = Math.min(c.height - y, Math.ceil(it.h * k));
+    if (w < 4 || h < 4) continue;
+    const d = ctx.getImageData(x, y, w, h).data, ls = [];
+    if (it.kind === 'text' && it.color && !it.plate) {
+      // known ink colour: compare it with the pixels around the glyphs that are clearly not ink
+      const r0 = parseInt(it.color.slice(1, 3), 16), g0 = parseInt(it.color.slice(3, 5), 16), b0 = parseInt(it.color.slice(5, 7), 16);
+      let ink = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const dist = Math.abs(d[i] - r0) + Math.abs(d[i + 1] - g0) + Math.abs(d[i + 2] - b0);
+        if (dist < 60) ink++; else if (dist > 150) ls.push(lum(d[i], d[i + 1], d[i + 2]));
+      }
+      if (ls.length < 40) continue;
+      ls.sort((a, b) => a - b);
+      it.ink = ink / (d.length / 4);
+      it.contrast = +ratio(lum(r0, g0, b0), ls[ls.length >> 1]).toFixed(2);
+    } else {
+      // styled lettering (title, chip): the lightest and darkest tenth of the box must differ enough to read
+      for (let i = 0; i < d.length; i += 4) ls.push(lum(d[i], d[i + 1], d[i + 2]));
+      ls.sort((a, b) => a - b);
+      it.contrast = +ratio(ls[Math.floor(ls.length * 0.03)], ls[Math.floor(ls.length * 0.97)]).toFixed(2);
+    }
+  }
+  return L;
+}"""
+
+
+def overlap(a, b, tol=6):
+    """Overlap of two boxes in px (width, height) beyond a tolerance, or None."""
+    w = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
+    h = min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"])
+    return (w, h) if w > tol and h > tol else None
+
+
+def layout_findings(L, t, title_at=1.6):
+    """Everything wrong with the layout of one frame: [(key, level, message, box)]."""
+    out, z = [], L["zones"]
+    items = [it for it in L["items"] if it["w"] > 0 and it["h"] > 0]
+    name = lambda it: {"title": "the title", "caption": "the captions", "figure": f"the {it.get('block') or 'scene'} figure"}.get(it["kind"]) or f"the {it.get('block') or 'scene'} label “{it.get('text', '')[:40]}”"  # noqa: E731
+    texts = [it for it in items if it["kind"] == "text"]
+    content = [it for it in items if it["kind"] in ("text", "figure")]
+    titles = [it for it in items if it["kind"] == "title"]
+    caps = [it for it in items if it["kind"] == "caption"]
+
+    def add(key, msg, box, level="error"):
+        out.append((key, level, msg, box))
+
+    for it in texts:
+        if it.get("overflow"):
+            add(("fit", it.get("text")), f"{name(it)} does not fit: still {it['w']:.0f} px wide at its smallest size ({it['size']:.0f} px) — shorten the text or give it fewer words", it)
+        box = it.get("box")
+        if box:
+            over = {"left": box["x"] - it["x"], "right": it["x"] + it["w"] - box["x"] - box["w"], "top": box["y"] - it["y"], "bottom": it["y"] + it["h"] - box["y"] - box["h"]}
+            side = max(over, key=over.get)
+            if over[side] > 4:
+                add(("box", it.get("text")), f"{name(it)} overflows its box by {over[side]:.0f} px on the {side}", it)
+        if it.get("size", 99) < MIN_TEXT_PX:
+            add(("small", it.get("text")), f"{name(it)} is only {it['size']:.0f} px tall — too small to read on a phone (minimum {MIN_TEXT_PX})", it, "warning")
+    for it in content + titles + caps:
+        f = z["frame"]
+        if it["x"] < f["x"] - 2 or it["y"] < f["y"] - 2 or it["x"] + it["w"] > f["w"] + 2 or it["y"] + it["h"] > f["h"] + 2:
+            add(("frame", it["kind"], it.get("text")), f"{name(it)} runs outside the {f['w']}×{f['h']} frame (x {it['x']:.0f}…{it['x'] + it['w']:.0f}, y {it['y']:.0f}…{it['y'] + it['h']:.0f})", it)
+    for ti in titles:
+        for it in content:
+            o = overlap(ti, it)
+            if o:
+                add(("title", it["kind"], it.get("text"), it.get("block")), f"the title collides with {name(it)} ({o[0]:.0f}×{o[1]:.0f} px overlap) — shorten the title or move the block down", it)
+    for cp in caps:
+        for it in content:
+            o = overlap(cp, it)
+            if o:
+                add(("caption", it["kind"], it.get("text"), it.get("block")), f"the captions cover {name(it)} ({o[0]:.0f}×{o[1]:.0f} px overlap)", it)
+    for ac in [it for it in items if it["kind"] == "actor"]:
+        for it in texts:
+            o = overlap(ac, it, 20)
+            if o:
+                add(("actor", it.get("text")), f"the actor stands on {name(it)} ({o[0]:.0f}×{o[1]:.0f} px overlap) — move the actor (x / y / scale) or the block", it)
+    plain = [it for it in texts if not it.get("plate")]
+    for i, a in enumerate(plain):
+        for b in plain[i + 1:]:
+            o = overlap(a, b)
+            if o:
+                add(("labels", a.get("text"), b.get("text")), f"{name(a)} and {name(b)} overlap ({o[0]:.0f}×{o[1]:.0f} px)", a)
+    for it in texts + titles:
+        c = it.get("contrast")
+        if c is not None and c < MIN_CONTRAST and it.get("settled", True) and not (it["kind"] == "title" and L["local"] < title_at):  # judged once it has finished appearing
+            add(("contrast", it["kind"], it.get("text")), f"{name(it)} has a contrast of {c:.1f} : 1 against what is behind it (minimum {MIN_CONTRAST:g} : 1)", it)
+    s, r = z["safe"], z["right"]
+    for it in content + titles + caps:
+        where = None
+        if it["y"] < s["y"] - 2:
+            where = f"the top strip the apps cover (above y {s['y']}; it starts at y {it['y']:.0f})"
+        elif it["y"] + it["h"] > s["y"] + s["h"] + 2:
+            where = f"the bottom strip the apps cover (below y {s['y'] + s['h']}; it ends at y {it['y'] + it['h']:.0f})"
+        elif it["x"] + it["w"] > r["x"] + 2 and it["y"] + it["h"] > r["y"] + 2 and it["kind"] != "figure":
+            where = f"the button column on the lower right (x > {r['x']} below y {r['y']}; it reaches x {it['x'] + it['w']:.0f})"
+        elif it["x"] < s["x"] - 2 or it["x"] + it["w"] > s["x"] + s["w"] + 2:
+            where = f"the side margin (keep x within {s['x']}…{s['x'] + s['w']})"
+        if where:
+            add(("safe", it["kind"], it.get("text"), it.get("block")), f"{name(it)} is inside {where}", it, "error" if L["safe"] else "warning")
+    if not L["safe"]:
+        out = [(k, "warning", m, b) for k, _, m, b in out]
+    return out
 
 
 def launch(p, chrome=None, gpu=False):
@@ -70,7 +213,7 @@ def launch(p, chrome=None, gpu=False):
     tried = []
     if chrome:
         return p.chromium.launch(executable_path=chrome, headless=True, args=args)
-    for kw in ({}, {"channel": "chrome"}, *({"executable_path": x} for x in filter(None, map(shutil.which, ["google-chrome", "chromium", "chromium-browser", "chrome"])))):
+    for kw in ({}, {"channel": "chrome"}, *({"executable_path": x} for x in chrome_candidates())):
         try:
             return p.chromium.launch(headless=True, args=args, **kw)
         except Exception as e:  # noqa: BLE001 - try the next candidate
@@ -131,6 +274,8 @@ def main():
     ap.add_argument("--full", help="also save full-size PNG stills into this folder")
     ap.add_argument("--no-verify", action="store_true", help="skip the determinism re-check")
     ap.add_argument("--strict", action="store_true", help="exit 1 when any frame is over budget at full resolution")
+    ap.add_argument("--no-layout", action="store_true", help="skip the layout checks")
+    ap.add_argument("--layout-strict", action="store_true", help="layout warnings fail the run too")
     ap.add_argument("--chrome", help="path to a Chrome/Chromium binary")
     ap.add_argument("--gpu", action="store_true", help="time frames on the real GPU instead of the deterministic CPU rasteriser")
     ap.add_argument("--stage3d", choices=["auto", "full", "draft"], default="auto", help="three3d only — see record.py --help")
@@ -151,9 +296,13 @@ def main():
             html = builder.build(html, a.style, palette_override=a.palette)
         except builder.BuildError as e:
             builder.die(e.args[0])
-    n_scenes, scene_dur = read_format(html)
-    duration = round(n_scenes * scene_dur, 6)
-    scene_of = lambda t: min(n_scenes - 1, int(t / scene_dur + 1e-9)) + 1  # noqa: E731
+    n_scenes, starts = read_format(html)
+    duration = starts[-1]
+    lengths = [starts[k + 1] - starts[k] for k in range(n_scenes)]
+    even = max(lengths) - min(lengths) < 1e-6
+    scene_dur = lengths[0]
+    shape = f"{n_scenes} scenes × {scene_dur:.4g} s" if even else f"{n_scenes} scenes, {min(lengths):.3g}–{max(lengths):.3g} s each"
+    scene_of = lambda t: max(k for k in range(n_scenes) if t + 1e-9 >= starts[k]) + 1  # noqa: E731
     default_set = not (a.times or a.every)
     if a.times:
         try:
@@ -163,7 +312,7 @@ def main():
     elif a.every:
         times = [round(i * a.every, 3) for i in range(int(duration / a.every))] if a.every > 0 else []
     else:  # every scene: mid-transition, while the title animates, early and late
-        times = [round(s * scene_dur + o, 2) for s in range(n_scenes) for o in sorted({0.5, min(1.5, scene_dur * 0.3), scene_dur * 0.375, scene_dur * 0.825})]
+        times = [round(starts[s] + o, 2) for s in range(n_scenes) for o in sorted({0.5, min(1.5, lengths[s] * 0.3), lengths[s] * 0.375, lengths[s] * 0.825})]
     times = [min(max(t, 0.0), duration - 1e-3) for t in times]
     if not times:
         sys.exit(f"no timestamps to check — pass --times 0.5,4,12.3 or --every with a step between 0 and {duration:g} seconds")
@@ -173,7 +322,8 @@ def main():
         full.mkdir(parents=True, exist_ok=True)
     live = not a.no_live and a.bench > 0
 
-    log, rows, thumbs = [], [], []
+    log, rows, thumbs, findings = [], [], [], {}
+    check_layout = not a.no_layout
     th = round(a.thumb * H / W)
     t0 = time.time()
     with sync_playwright() as p:
@@ -188,9 +338,23 @@ def main():
             if full:
                 (full / f"t{t:06.2f}.png").write_bytes(png)
             thumbs.append(Image.open(io.BytesIO(png)).convert("RGB").resize((a.thumb, th), Image.LANCZOS))
-            rows.append({"t": t, **b})
+            rows.append({"t": t, **b, "bad": []})
+            if check_layout:
+                L = page.evaluate(LAYOUT_JS, t)
+                for key, level, msg, box in layout_findings(L, t):
+                    f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
+                    f["frames"] += 1
+                    if level == "error":
+                        rows[-1]["bad"].append(box)
             flag = "  OVER BUDGET" if b["warm"] > BUDGET_MS else ""
             print(f"  t={t:6.2f}s  scene {scene_of(t):2d}  cold {b['cold']:7.1f} ms   warm {b['warm']:6.1f} ms  (max {b['max']:6.1f}){flag}")
+        if check_layout:  # two more looks per scene that need no thumbnail: everything on screen, and the last moment
+            for s in range(n_scenes):
+                for t in (round(starts[s] + lengths[s] * 0.6, 2), round(starts[s + 1] - 0.25, 2)):
+                    L = page.evaluate(LAYOUT_JS, t)
+                    for key, level, msg, box in layout_findings(L, t):
+                        f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
+                        f["frames"] += 1
         mismatches = []
         if not a.no_verify:  # same frames, two different visiting orders → hashes must agree
             back = {t: page.evaluate(HASH_JS, t) for t in reversed(times)}
@@ -215,11 +379,14 @@ def main():
     avg, worst = sum(warm) / len(warm), max(warm)
     over = [r for r in rows if r["warm"] > BUDGET_MS]
     d.text((pad, 16), f"{title}", font=f_big, fill=(245, 245, 250))
-    d.text((pad, 56), f"style {info['id']} · {n_scenes} scenes × {scene_dur:.4g} s · {len(rows)} frames · avg {avg:.1f} ms · worst {worst:.1f} ms · budget {BUDGET_MS:.0f} ms"
+    d.text((pad, 56), f"style {info['id']} · {shape} · {len(rows)} frames · avg {avg:.1f} ms · worst {worst:.1f} ms · budget {BUDGET_MS:.0f} ms"
            + ("" if a.no_verify else f" · deterministic: {'NO' if mismatches else 'yes'}"), font=f_lab, fill=(170, 175, 190))
     for i, (im, r) in enumerate(zip(thumbs, rows)):
         x, y = pad + (i % cols) * (a.thumb + pad), head + (i // cols) * (th + lab + pad)
         sheet.paste(im, (x, y))
+        for b in r["bad"]:  # layout errors, outlined where they are
+            k = a.thumb / W
+            d.rectangle([x + b["x"] * k - 2, y + b["y"] * k - 2, x + (b["x"] + b["w"]) * k + 2, y + (b["y"] + b["h"]) * k + 2], outline=(255, 60, 60), width=3)
         hot = r["warm"] > BUDGET_MS
         d.rectangle([x, y + th, x + a.thumb, y + th + lab], fill=(92, 34, 34) if hot else (38, 40, 52))
         d.text((x + 8, y + th + 9), f"{r['t']:.2f}s  S{scene_of(r['t'])}", font=f_lab, fill=(240, 240, 245))
@@ -231,7 +398,7 @@ def main():
     # ── report ─────────────────────────────────────────────────────────────
     soft = "swiftshader" in renderer.lower() or "llvmpipe" in renderer.lower()
     print(f"\ncontact sheet  {out}  ({sheet.width}×{sheet.height})")
-    print(f"format         {n_scenes} scenes × {scene_dur:.4g} s = {duration:g} s")
+    print(f"format         {shape} = {duration:g} s")
     print(f"render time    avg {avg:.1f} ms · worst {worst:.1f} ms · cold worst {max(r['cold'] for r in rows):.0f} ms · {len(rows) - len(over)} of {len(rows)} frames inside {BUDGET_MS:.0f} ms"
           f"   (full resolution, {W}×{H}: what record.py captures)")
     if live:
@@ -254,7 +421,21 @@ def main():
         print(f"  {'✗' if kind != 'warning' else '!'} {kind}: {text}")
     if not log:
         print("  ✓ no console errors or warnings")
-    sys.exit(1 if errors or mismatches or (a.strict and over) else 0)
+    layout_errors = []
+    if check_layout:
+        found = sorted(findings.values(), key=lambda f: (f["level"] != "error", f["scene"], f["t"]))
+        layout_errors = [f for f in found if f["level"] == "error" or a.layout_strict]
+        for f in found:
+            print(f"  {'✗' if f in layout_errors else '!'} layout: scene {f['scene']} · t={f['t']:.2f}s ({f['local']:.1f}s into the scene) · {f['message']}"
+                  + (f" · in {f['frames']} sampled frames" if f["frames"] > 1 else ""))
+        if not found:
+            print("  ✓ layout: text fits, nothing collides, contrast is fine, and the app-covered strips are clear")
+        elif not layout_errors:
+            print(f"  ! layout: {len(found)} warning(s) — this video does not use the safe layout, so they do not fail the check")
+        report = out.parent / "layout.latest.json"
+        report.write_text(json.dumps({"video": str(html), "errors": len([f for f in found if f["level"] == "error"]), "findings": found}, indent=1, ensure_ascii=False), encoding="utf-8")
+        print(f"layout report  {report}  ({len([f for f in found if f['level'] == 'error'])} errors, {len([f for f in found if f['level'] != 'error'])} warnings)")
+    sys.exit(1 if errors or mismatches or (a.strict and over) or layout_errors else 0)
 
 
 if __name__ == "__main__":

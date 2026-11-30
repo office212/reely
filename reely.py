@@ -1,0 +1,575 @@
+#!/usr/bin/env python3
+"""
+reely — one command line for the whole pipeline.
+
+    reely new ice --topic "Why does ice float?"      scaffold videos/ice.scene.js from the director's arc
+    reely script "Why does ice float?"               print the director's brief (beats, word budgets) for a topic
+    reely narrate videos/ice.scene.js                record the narration, write the manifest (audio + word timings)
+    reely dev videos/ice.scene.js                    live preview: rebuilds and refreshes when a file changes
+    reely check videos/ice.scene.js                  QA sheet + layout checks (exit 1 on any error)
+    reely render videos/ice.scene.js                 record the mp4
+    reely build videos/ice.scene.js | --all          bundle one video, or every video in videos/
+    reely catalog [--write | --check]                the block and object catalog (generated from the code)
+
+build / check / render pass every other option straight to build.py / sheet.py / record.py, which keep working
+on their own. The usual loop for a new video:  new → write the scenes → narrate → dev → check → render.
+"""
+import argparse
+import hashlib
+import http.server
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import wave
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+import build as builder  # noqa: E402
+
+MIN_SCENE, MAX_SCENE = 3.5, 60.0
+STOP = re.compile(r"[.,!?;:…—–]$")
+
+
+def say(msg=""):
+    print(msg, flush=True)
+
+
+def fail(msg):
+    print(f"\n{builder.tint(31, 'REELY')}  {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def run_tool(script, args):
+    """Hand over to one of the classic scripts with the same interpreter; its exit code is ours."""
+    sys.exit(subprocess.call([sys.executable, str(ROOT / script), *args]))
+
+
+# ══════════════════════════ narrate ═════════════════════════════════════════
+def word_weights(words):
+    """Relative spoken length of each word — the same rule as Reel.cues in engine.js (letters, plus a breath after punctuation)."""
+    return [max(2, len(re.sub(r"[^\w]", "", w))) + (2.5 if STOP.search(w) else 0) for w in words]
+
+
+def spread(words, t0, t1):
+    """Word timings [[w, t0, t1], …] inside a measured span of speech."""
+    wt = word_weights(words)
+    total, t, out = sum(wt), t0, []
+    for w, k in zip(words, wt):
+        d = (t1 - t0) * k / total
+        pause = d * 2.5 / k if STOP.search(w) else 0
+        out.append([w, round(t, 3), round(t + d - pause, 3)])
+        t += d
+    return out
+
+
+def read_wav(path):
+    """(mono float samples, sample rate) of a 16-bit PCM WAV."""
+    with wave.open(str(path), "rb") as w:
+        n, ch, sr, width = w.getnframes(), w.getnchannels(), w.getframerate(), w.getsampwidth()
+        raw = w.readframes(n)
+    if width != 2:
+        fail(f"{path.name}: expected 16-bit PCM audio from the voice (got {width * 8}-bit)")
+    data = struct.unpack(f"<{n * ch}h", raw)
+    return [sum(data[i:i + ch]) / ch / 32768.0 for i in range(0, len(data), ch)], sr
+
+
+def trim(samples, sr, floor=0.012):
+    """Cut the silence off both ends (keeping 10 ms of air)."""
+    a, b, pad = 0, len(samples), int(sr * 0.01)
+    while a < b and abs(samples[a]) < floor:
+        a += 1
+    while b > a and abs(samples[b - 1]) < floor:
+        b -= 1
+    return samples[max(0, a - pad):min(len(samples), b + pad)]
+
+
+def voice_command(a):
+    """The command that speaks one chunk of text into a WAV file: ({text}, {out}) → argv."""
+    if a.tts_cmd:
+        return lambda text, out: [x.replace("{text}", text).replace("{out}", str(out)) for x in __import__("shlex").split(a.tts_cmd)], f"custom: {a.tts_cmd}"
+    exe = shutil.which("espeak-ng") or shutil.which("espeak")
+    if not exe:
+        fail("no voice found. Install espeak-ng for a draft voice, pass your own with\n"
+             "    --tts-cmd 'my-tts --text {text} --out {out}'      (must write a WAV file)\n"
+             "bring a finished recording with --audio voice.mp3 --words words.json, or use --estimate for timings without audio.")
+    return lambda text, out: [exe, "-v", a.voice, "-s", str(a.rate), "-w", str(out), text], f"{Path(exe).name} {a.voice} {a.rate} wpm"
+
+
+def chunks_of(text, by_phrase):
+    """Split a scene's text where the voice breathes. Returns [(words, gap after in seconds)]."""
+    words, out, cur = text.split(), [], []
+    for w in words:
+        cur.append(w)
+        end = re.search(r"[.!?…]$", w)
+        if end or (by_phrase and STOP.search(w)):
+            out.append((cur, 0.34 if end else 0.2))
+            cur = []
+    if cur:
+        out.append((cur, 0.3))
+    return out
+
+
+def narrate_tts(scenes, a, work):
+    """Speak every scene chunk by chunk, measure each chunk, and lay the audio out on the video's timeline."""
+    cmd, label = voice_command(a)
+    sr_out, track, t, out = 44100, [], 0.0, []
+    for i, text in enumerate(scenes):
+        t0 = t
+        t += a.lead
+        words = []
+        for j, (ws, gap) in enumerate(chunks_of(text, not a.tts_cmd)):
+            wav = work / f"s{i:02d}_{j:02d}.wav"
+            r = subprocess.run(cmd(" ".join(ws), wav), capture_output=True, text=True)
+            if r.returncode != 0 or not wav.is_file():
+                fail(f"the voice command failed on scene {i + 1}: {(r.stderr or r.stdout).strip()[-400:]}")
+            pcm = work / f"s{i:02d}_{j:02d}.pcm.wav"  # whatever the voice wrote → 44.1 kHz mono 16-bit
+            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(wav), "-ac", "1", "-ar", str(sr_out), "-c:a", "pcm_s16le", str(pcm)], check=True)
+            samples = trim(read_wav(pcm)[0], sr_out)
+            at = len(track)
+            want = round(t * sr_out)
+            track.extend([0.0] * (want - at))
+            track.extend(samples)
+            dur = len(samples) / sr_out
+            words += spread(ws, t, t + dur)
+            t += dur + gap
+        t = t - gap + a.tail  # the last gap is the tail
+        d = max(MIN_SCENE, round(t - t0 + 0.004, 2))
+        t = round(t0 + d, 6)
+        out.append({"text": text, "duration": d, "words": words})
+    track.extend([0.0] * (round(t * sr_out) - len(track)))
+    wav = work / "narration.wav"
+    with wave.open(str(wav), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr_out)
+        w.writeframes(struct.pack(f"<{len(track)}h", *(max(-32767, min(32767, round(s * 32767))) for s in track)))
+    return out, wav, label
+
+
+def narrate_estimate(scenes, a):
+    """No audio: time the words at a reading pace. The video gets real per-scene durations and word anchors; a voice can replace it later."""
+    t, out = 0.0, []
+    per_weight = 60.0 / (a.rate * 4.4)  # calibrated against a real voice: an average English word weighs ≈ 4.4 (letters + its share of the pauses)
+    for text in scenes:
+        t0 = t
+        ws = text.split()
+        speech = sum(word_weights(ws)) * per_weight
+        words = spread(ws, t0 + a.lead, t0 + a.lead + speech)
+        d = max(MIN_SCENE, round(a.lead + speech + a.tail, 2))
+        t = round(t0 + d, 6)
+        out.append({"text": text, "duration": d, "words": words})
+    return out, None, f"estimate {a.rate} wpm (no audio)"
+
+
+def norm(w):
+    return re.sub(r"[^\w]", "", str(w).lower())
+
+
+def narrate_external(scenes, a):
+    """A finished recording plus its word timestamps (Whisper, ElevenLabs, …): cut it into scenes at the sentence boundaries."""
+    try:
+        raw = json.loads(Path(a.words).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        fail(f"--words: cannot read {a.words}: {e}")
+    raw = raw.get("words", raw.get("segments", raw)) if isinstance(raw, dict) else raw
+    if raw and isinstance(raw[0], dict) and "words" in raw[0]:  # Whisper segments → flat word list
+        raw = [w for seg in raw for w in seg["words"]]
+    timed = []
+    for x in raw:
+        w, t0, t1 = (x[0], x[1], x[2]) if isinstance(x, list) else (x.get("word", x.get("w", x.get("text"))), x.get("start", x.get("t0")), x.get("end", x.get("t1")))
+        if norm(w):
+            timed.append((str(w).strip(), float(t0), float(t1)))
+    out, k, t0 = [], 0, 0.0
+    for i, text in enumerate(scenes):
+        ws = [w for w in text.split() if norm(w)]
+        got = timed[k:k + len(ws)]
+        bad = next((n for n, (w, g) in enumerate(zip(ws, got)) if norm(w) != norm(g[0])), None)
+        if len(got) < len(ws) or bad is not None:
+            n = len(got) if bad is None else bad
+            fail(f"--words does not match the script in scene {i + 1} at word {n + 1}: the script says {ws[n] if n < len(ws) else '(end)'!r}, "
+                 f"the recording says {got[n][0] if n < len(got) else '(nothing)'!r}. Re-align the recording or fix the `say` text.")
+        k += len(ws)
+        nxt = timed[k][1] if k < len(timed) else None
+        end = got[-1][2] + a.tail if nxt is None else max(got[-1][2] + 0.1, nxt - a.lead)
+        d = round(end - t0, 2)
+        out.append({"text": text, "duration": d, "words": [[w, round(g[1], 3), round(g[2], 3)] for w, g in zip(text.split(), got)]})
+        t0 = round(t0 + d, 6)
+    if k < len(timed):
+        fail(f"--words has {len(timed) - k} more words than the script (first extra: {timed[k][0]!r})")
+    return out, Path(a.audio), f"recording {Path(a.audio).name}"
+
+
+def cmd_narrate(a):
+    scene = Path(a.scene).resolve()
+    if not scene.is_file():
+        fail(f"not found: {a.scene}")
+    try:
+        script = builder.read_script(scene)
+    except builder.BuildError as e:
+        fail(str(e.args[0]))
+    scenes = [builder.tidy(s) for s in script["say"]]
+    missing = [i + 1 for i, s in enumerate(scenes) if not s]
+    if missing:
+        fail(f"every scene needs narration text: add  say: '…'  to scene(s) {', '.join(map(str, missing))} of {scene.name}")
+    stem = re.sub(r"\.scene$", "", scene.stem)
+    manifest_path = scene.parent / f"{stem}.narration.json"
+    old = None
+    if manifest_path.is_file():
+        try:
+            old = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except ValueError:
+            pass
+    if bool(a.audio) != bool(a.words):
+        fail("--audio and --words go together: the recording and its word timestamps")
+    with tempfile.TemporaryDirectory(prefix="reely-narrate-") as tmp:
+        work = Path(tmp)
+        if a.audio:
+            if not Path(a.audio).is_file():
+                fail(f"not found: {a.audio}")
+            out, src, label = narrate_external(scenes, a)
+        elif a.estimate:
+            out, src, label = narrate_estimate(scenes, a)
+        else:
+            if not shutil.which("ffmpeg"):
+                fail("ffmpeg is needed to assemble the narration audio")
+            out, src, label = narrate_tts(scenes, a, work)
+        audio_name = sha = None
+        if src:
+            ext = src.suffix.lower() if a.audio else ".mp3"
+            audio_name = f"{stem}.narration{ext}"
+            dest = scene.parent / audio_name
+            if a.audio:
+                if src.resolve() != dest.resolve():
+                    shutil.copyfile(src, dest)
+            else:  # mono speech: 96 kb/s mp3 is transparent and keeps the built page small
+                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-c:a", "libmp3lame", "-b:a", "96k", "-ac", "1", str(dest)], check=True)
+            sha = hashlib.sha256(dest.read_bytes()).hexdigest()
+            for stale in scene.parent.glob(f"{stem}.narration.*"):
+                if stale.name not in (audio_name, manifest_path.name):
+                    stale.unlink()
+    for i, sc in enumerate(out):
+        if not MIN_SCENE <= sc["duration"] <= MAX_SCENE:
+            fail(f"scene {i + 1} would last {sc['duration']} s — a scene must last {MIN_SCENE}–{MAX_SCENE:g} s. Split or merge its sentence.")
+    starts, t = [], 0.0
+    for sc in out:
+        starts.append(round(t, 6))
+        t += sc["duration"]
+    manifest = {
+        "format": builder.MANIFEST_FORMAT,
+        "revision": (old or {}).get("revision", 0) + 1,
+        "voice": label,
+        "audio": audio_name,
+        "audioSha256": sha,
+        "lead": a.lead,
+        "tail": a.tail,
+        "duration": round(t, 3),
+        "scenes": [{"text": sc["text"], "start": s, "duration": sc["duration"], "words": sc["words"]} for s, sc in zip(starts, out)],
+    }
+    same = old and {k: v for k, v in old.items() if k != "revision"} == {k: v for k, v in manifest.items() if k != "revision"}
+    if same:
+        say(f"{builder.tint(32, '✓')} {manifest_path.name} is already up to date (revision {old['revision']}, {old['duration']} s) — nothing changed")
+        return
+    lines = ["{"] + [f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}," for k, v in manifest.items() if k != "scenes"] + ['  "scenes": [']
+    lines += [("    " + json.dumps(sc, ensure_ascii=False) + ("," if i < len(out) - 1 else "")) for i, sc in enumerate(manifest["scenes"])]
+    manifest_path.write_text("\n".join(lines + ["  ]", "}"]) + "\n", encoding="utf-8")
+    say(f"{builder.tint(32, '✓')} {manifest_path.relative_to(Path.cwd()) if manifest_path.is_relative_to(Path.cwd()) else manifest_path}  (revision {manifest['revision']})")
+    say(f"  voice  {label}" + (f" → {audio_name}" if audio_name else ""))
+    say(f"  total  {manifest['duration']} s in {len(out)} scenes" + ("" if 70 <= t <= 90 else "   ! outside the 70–90 s a Short should run"))
+    prev = (old or {}).get("scenes") or []
+    for i, sc in enumerate(manifest["scenes"]):
+        was = prev[i]["duration"] if i < len(prev) else None
+        delta = "" if was is None or abs(was - sc["duration"]) < 0.005 else f"   (was {was} s)"
+        say(f"  {i + 1:2d}. {sc['start']:6.2f} s  {sc['duration']:5.2f} s  {len(sc['words']):2d} words  {sc['text'][:64]}{delta}")
+    meta = builder.parse_meta(scene.read_text(encoding="utf-8"))
+    if meta.get("narration") != manifest_path.name:
+        say(f"\n  ! add this line to the meta block of {scene.name}:   //@narration {manifest_path.name}")
+    if old:
+        say("  this replaces the previous timings — commit the manifest and the audio together so the change is visible")
+
+
+# ══════════════════════════ new + script ════════════════════════════════════
+def director(topic, scenes):
+    node = shutil.which("node")
+    if not node:
+        fail("node is needed for the director")
+    r = subprocess.run([node, str(ROOT / "director.js"), topic, "--scenes", str(scenes), "--json"], capture_output=True, text=True, encoding="utf-8")
+    if r.returncode != 0:
+        fail(r.stderr.strip())
+    return json.loads(r.stdout)
+
+
+def pick_style(topic):
+    """The style whose topic keywords match best (2D styles only), else flat."""
+    hints = json.loads((ROOT / "styles" / "styles.json").read_text(encoding="utf-8"))
+    words = set(re.findall(r"[a-z]+", topic.lower()))
+    words |= {w[:-1] for w in words if w.endswith("s")}
+    best = max(hints, key=lambda s: (len(words & set(hints[s].get("topics", []))) if not hints[s].get("gpu") else -1))
+    return best if words & set(hints[best].get("topics", [])) else "flat"
+
+
+SKELETON = {
+    "hook": "{ type: 'figure', object: 'question', label: 'the question in two words' }",
+    "curiosity": "{ type: 'comparison', left: { object: 'sun', label: 'what we expect' }, right: { object: 'moon', label: 'what happens' } }",
+    "turn": "{ type: 'counter', to: 100, suffix: '%', label: 'the surprising number' }",
+    "payoff": "{ type: 'timeline', events: [{ when: 'before', label: 'what it was' }, { when: 'after', label: 'what it is' }] }",
+    "closer": "{ type: 'figure', object: 'star', label: 'the takeaway' }",
+}
+MIDDLE = [
+    "{ type: 'flow', steps: [{ label: 'first this' }, { label: 'then this' }, { label: 'so this' }] }",
+    "{ type: 'zoom', object: 'globe', detail: { object: 'molecule', count: 5, arrange: 'scatter' }, label: 'what is inside' }",
+    "{ type: 'graph', data: [{ label: 'a', value: 1 }, { label: 'b', value: 3 }], highlight: 1 }",
+    "{ type: 'cutaway', layers: [{ label: 'top layer' }, { label: 'middle layer' }, { label: 'bottom layer' }] }",
+]
+
+
+def cmd_new(a):
+    name = re.sub(r"[^\w-]+", "-", a.name.lower()).strip("-")
+    path = ROOT / "videos" / f"{name}.scene.js"
+    if path.exists() and not a.force:
+        fail(f"{path.relative_to(ROOT)} already exists (use --force to overwrite)")
+    topic = a.topic or name.replace("-", " ")
+    beats = director(topic, a.scenes)
+    style = a.style or pick_style(topic)
+    palettes = list(json.loads((ROOT / "palettes.json").read_text(encoding="utf-8")))
+    palette = a.palette or palettes[sum(map(ord, name)) % len(palettes)]
+    moods = ["day", "soft", "cool", "day", "warm", "vivid", "cool", "day", "soft", "night"]
+    scenes, mid = [], 0
+    for b in beats:
+        block = SKELETON.get(b["id"])
+        if not block:
+            block = MIDDLE[mid % len(MIDDLE)]
+            mid += 1
+        scenes.append(
+            f"      // {b['i'] + 1}. {b['label']} — {b['brief']}\n"
+            f"      //    about {b['words']} words · energy {b['intensity']:.1f}\n"
+            f"      {{\n        bg: '{moods[b['i'] % len(moods)]}',\n        title: 'Scene {b['i'] + 1} *title*',\n"
+            f"        say: 'Write the narration for scene {b['i'] + 1} here.',\n        block: {block},\n      }},")
+    title = topic[0].upper() + topic[1:]
+    path.write_text(f"""//@title {title}
+//@bg #10131f
+//@ui #ffffff
+//@style {style}
+//@palette {palette}
+//@fonts default
+//@music mood=playful key=G tempo=110 arp=on sub=on
+//@narration {name}.narration.json
+//
+// Scaffolded by `reely new`. Every scene is { '{' } bg, title, say, block { '}' }:
+//   title  the words on screen (*emphasis* between asterisks)
+//   say    the narration — `reely narrate` turns it into audio + word timings, and each scene lasts as long as its sentence
+//   block  what the scene shows — see the block catalog in CLAUDE.md. Times accept word anchors: at: '@word'
+// Loop:  reely narrate videos/{name}.scene.js  →  reely dev …  →  reely check …  →  reely render …
+(function () {{
+  'use strict';
+  Reel.video({{
+    scenes: [
+{chr(10).join(scenes)}
+    ],
+  }});
+}})();
+""".replace("{ '{' }", "{").replace("{ '}' }", "}"), encoding="utf-8")
+    say(f"{builder.tint(32, '✓')} {path.relative_to(ROOT)}  ·  style {style} · palette {palette} · {len(beats)} scenes")
+    say(f"  next: write each scene's title / say / block, then   reely narrate videos/{name}.scene.js")
+
+
+def cmd_script(a):
+    args = [a.topic, "--scenes", str(a.scenes)] + (["--json"] if a.json else [])
+    sys.exit(subprocess.call([shutil.which("node") or "node", str(ROOT / "director.js"), *args]))
+
+
+# ══════════════════════════ dev ═════════════════════════════════════════════
+RELOAD_JS = """<script>(function(){var v=null,box=null;function show(msg){if(!box){box=document.createElement('pre');box.style.cssText='position:fixed;left:0;right:0;bottom:0;margin:0;padding:18px 22px;background:#2a1215;color:#ffb4a8;font:14px/1.5 ui-monospace,monospace;white-space:pre-wrap;z-index:999;max-height:60%;overflow:auto';document.body.appendChild(box);}box.textContent=msg;box.style.display=msg?'block':'none';}
+try{var t=+sessionStorage.getItem('reely:t');if(t>0)addEventListener('reel:ready',function(){player.jump(Math.min(t,player.duration-0.05));});}catch(e){}
+setInterval(function(){fetch('/__reely').then(function(r){return r.json()}).then(function(s){show(s.error||'');if(v===null)v=s.version;else if(s.version!==v&&!s.error){try{sessionStorage.setItem('reely:t',String(window.player?player.time:0));}catch(e){}location.reload();}}).catch(function(){});},250);})();</script>"""
+
+
+def cmd_dev(a):
+    scene = Path(a.scene).resolve()
+    if not scene.is_file():
+        fail(f"not found: {a.scene}")
+    state = {"version": 0, "error": "", "html": None}
+
+    def watched():
+        files = [scene, ROOT / "palettes.json", *(ROOT / f for f in builder.CORE), *sorted((ROOT / "styles").glob("*.js")), *sorted(scene.parent.glob(re.sub(r"\.scene$", "", scene.stem) + ".narration.*"))]
+        return {str(f): f.stat().st_mtime_ns for f in files if f.is_file()}
+
+    def rebuild():
+        t0 = time.time()
+        try:
+            state["html"] = builder.build(scene, a.style, palette_override=a.palette, quiet=True)
+            state["error"] = ""
+            say(f"  {builder.tint(32, '✓')} built in {time.time() - t0:.2f}s  {time.strftime('%H:%M:%S')}")
+        except builder.BuildError as e:
+            probs = e.args[0] if isinstance(e.args[0], list) else [str(e.args[0])]
+            state["error"] = "BUILD FAILED\n" + "\n".join("  ✗ " + p for p in probs)
+            say("  " + builder.tint(31, state["error"]))
+        state["version"] += 1
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path.startswith("/__reely"):
+                body, kind = json.dumps({"version": state["version"], "error": state["error"]}).encode(), "application/json"
+            elif state["html"] and Path(state["html"]).is_file():
+                body, kind = Path(state["html"]).read_text(encoding="utf-8").replace("</body>", RELOAD_JS + "</body>").encode(), "text/html; charset=utf-8"
+            else:
+                body, kind = f"<body style='background:#1b1b22;color:#ff8a80;font:16px monospace;white-space:pre-wrap;padding:32px'>{state['error']}{RELOAD_JS}</body>".encode(), "text/html; charset=utf-8"
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_):
+            pass
+
+    rebuild()
+    server = http.server.ThreadingHTTPServer((a.host, a.port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    say(f"reely dev  http://{a.host}:{server.server_address[1]}/   watching {scene.name}, its narration, the engine and the styles — Ctrl-C to stop")
+    seen = watched()
+    try:
+        while True:
+            time.sleep(0.15)
+            now = watched()
+            if now != seen:
+                seen = now
+                rebuild()
+            if a.once:
+                break
+    except KeyboardInterrupt:
+        pass
+    server.shutdown()
+
+
+# ══════════════════════════ catalog ═════════════════════════════════════════
+CATALOG_JS = r"""
+const vm = require('vm'), fs = require('fs');
+const files = JSON.parse(process.argv[process.argv.length - 1]), noop = () => {};
+const box = { console: { log: noop, warn: noop, error: noop, info: noop }, performance: { now: () => 0 }, setTimeout: noop, clearTimeout: noop, setInterval: noop,
+  clearInterval: noop, requestAnimationFrame: noop, addEventListener: noop, location: { search: '', hash: '' }, navigator: { userAgent: 'node' } };
+box.window = box.self = box.globalThis = box; box.__VIDEO_META__ = {};
+vm.createContext(box);
+for (const f of files) vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f });
+process.stdout.write(JSON.stringify({ blocks: box.Reel.blocks.catalog(), objects: box.Reel.objects.catalog(), zones: box.Reel.ZONES }));
+"""
+MARK = ("<!-- catalog:start (generated by `reely catalog --write` — do not edit by hand) -->", "<!-- catalog:end -->")
+
+
+def catalog_md():
+    r = subprocess.run([shutil.which("node") or "node", "-e", CATALOG_JS, json.dumps([str(ROOT / f) for f in builder.CORE])], capture_output=True, text=True, encoding="utf-8")
+    if r.returncode != 0:
+        fail("could not read the catalog:\n" + r.stderr.strip())
+    c = json.loads(r.stdout)
+    out = ["### Block catalog", "", "Use a block as `block: { type: '…', … }` on a scene (or `blocks: [ … ]` for several, each with a `slot`).",
+           "Shared parameters of every block: `at` (start: seconds or a word anchor like `'@word'`, default 1.0), `stagger`", "(seconds between items), `title` (a small heading), `slot` (`full` `top` `bottom` `left` `right`) or `box` (`{ x, y, w, h }`).", ""]
+    for b in c["blocks"]:
+        out += [f"#### `{b['name']}`", "", b["about"], "", "| parameter | |", "|---|---|"]
+        out += [f"| `{k}` | {v.replace('|', '\\|')} |" for k, v in b["params"].items()]
+        out += ["", "```js", b["example"], "```", ""]
+    out += ["### Object catalog", "", "Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).",
+            "Every object is drawn with the active style's brushes and takes its colours from the active palette.", "", "| object | what it is |", "|---|---|"]
+    out += [f"| `{o['name']}` | {o['about']}{' *(parametric)*' if o['parametric'] else ''} |" for o in c["objects"]]
+    return "\n".join(out) + "\n"
+
+
+def cmd_catalog(a):
+    md = catalog_md()
+    doc = ROOT / "CLAUDE.md"
+    if not (a.write or a.check):
+        say(md)
+        return
+    text = doc.read_text(encoding="utf-8") if doc.is_file() else ""
+    if MARK[0] not in text or MARK[1] not in text:
+        fail(f"CLAUDE.md has no catalog markers ({MARK[0]} … {MARK[1]})")
+    head, rest = text.split(MARK[0], 1)
+    new = head + MARK[0] + "\n" + md + MARK[1] + rest.split(MARK[1], 1)[1]
+    if a.check:
+        if new != text:
+            fail("the catalog in CLAUDE.md is out of date — run `reely catalog --write` and commit the result")
+        say(f"{builder.tint(32, '✓')} the catalog in CLAUDE.md matches blocks.js and objects.js")
+    else:
+        doc.write_text(new, encoding="utf-8")
+        say(f"{builder.tint(32, '✓')} CLAUDE.md catalog updated")
+
+
+# ══════════════════════════ build ═══════════════════════════════════════════
+def cmd_build(a, rest):
+    if not a.all:
+        if not a.scene:
+            fail("give a scene file, or --all")
+        run_tool("build.py", [a.scene, *rest])
+    bad = 0
+    for scene in sorted((ROOT / "videos").glob("*.scene.js")):
+        try:
+            builder.build(scene, quiet=True)
+            say(f"  {builder.tint(32, '✓')} {scene.name}")
+        except builder.BuildError as e:
+            bad += 1
+            say(f"  {builder.tint(31, '✗')} {scene.name}")
+            for p in e.args[0] if isinstance(e.args[0], list) else [e.args[0]]:
+                say(f"      {p}")
+    say(f"\n{'every video builds' if not bad else f'{bad} video(s) failed to build'}")
+    sys.exit(1 if bad else 0)
+
+
+def main():
+    builder.console()
+    ap = argparse.ArgumentParser(prog="reely", description="Reely: scaffold, narrate, preview, check and render a video", formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("new", help="scaffold a video from the director's arc")
+    p.add_argument("name", help="short file name, e.g. ice → videos/ice.scene.js")
+    p.add_argument("--topic", help="the question the video answers (default: the name)")
+    p.add_argument("--scenes", type=int, default=10)
+    p.add_argument("--style")
+    p.add_argument("--palette")
+    p.add_argument("--force", action="store_true")
+    p = sub.add_parser("script", help="print the director's brief for a topic")
+    p.add_argument("topic")
+    p.add_argument("--scenes", type=int, default=10)
+    p.add_argument("--json", action="store_true")
+    p = sub.add_parser("narrate", help="record the narration and write the manifest (audio + word timings)")
+    p.add_argument("scene")
+    p.add_argument("--estimate", action="store_true", help="no audio: time the words at a reading pace")
+    p.add_argument("--audio", help="a finished recording (with --words)")
+    p.add_argument("--words", help="word timestamps of the recording: JSON list of {word,start,end} (Whisper, ElevenLabs) or [word,t0,t1]")
+    p.add_argument("--tts-cmd", help="your own voice: a command with {text} and {out} that writes a WAV file")
+    p.add_argument("--voice", default="en-us", help="espeak-ng voice (default en-us)")
+    p.add_argument("--rate", type=int, default=155, help="words per minute (default 155)")
+    p.add_argument("--lead", type=float, default=0.9, help="seconds of picture before the first word of a scene (default 0.9: the transition)")
+    p.add_argument("--tail", type=float, default=0.7, help="seconds after the last word of a scene (default 0.7)")
+    p = sub.add_parser("dev", help="live preview: rebuild and refresh on every change")
+    p.add_argument("scene")
+    p.add_argument("--port", type=int, default=4173)
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--style")
+    p.add_argument("--palette")
+    p.add_argument("--once", action="store_true", help=argparse.SUPPRESS)
+    p = sub.add_parser("catalog", help="print the block and object catalog; --write puts it into CLAUDE.md")
+    p.add_argument("--write", action="store_true")
+    p.add_argument("--check", action="store_true")
+    p = sub.add_parser("build", help="bundle a scene file (build.py), or --all", add_help=False)
+    p.add_argument("scene", nargs="?")
+    p.add_argument("--all", action="store_true")
+    sub.add_parser("check", help="QA sheet + layout checks (sheet.py --layout-strict)", add_help=False)
+    sub.add_parser("render", help="record the mp4 (record.py)", add_help=False)
+    if len(sys.argv) > 1 and sys.argv[1] == "check":
+        run_tool("sheet.py", sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == "render":
+        run_tool("record.py", sys.argv[2:])
+    a, rest = ap.parse_known_args()
+    if a.cmd != "build" and rest:
+        ap.error("unrecognised arguments: " + " ".join(rest))
+    {"new": cmd_new, "script": cmd_script, "narrate": cmd_narrate, "dev": cmd_dev, "catalog": cmd_catalog}.get(a.cmd, lambda x: cmd_build(x, rest))(a)
+
+
+if __name__ == "__main__":
+    main()

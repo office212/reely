@@ -109,7 +109,7 @@ def cpu_budget():
 
 
 def read_format(html):
-    """(scene count, seconds per scene) from the meta build.py wrote into the page; 10 × 8 s when it says nothing."""
+    """(scene count, start time of every scene plus the end) from the meta build.py wrote into the page; 10 × 8 s when it says nothing."""
     text = Path(html).read_text(encoding="utf-8", errors="replace")
     at = text.find("window.__VIDEO_META__=")
     meta = {}
@@ -118,7 +118,14 @@ def read_format(html):
             meta, _ = json.JSONDecoder().raw_decode(text, at + len("window.__VIDEO_META__="))
         except ValueError:
             pass
-    return int(meta.get("scenes") or 10), float(meta.get("sceneDuration") or 8)
+    n, dur = int(meta.get("scenes") or 10), float(meta.get("sceneDuration") or 8)
+    durs = meta.get("sceneDurations")
+    if isinstance(durs, list) and len(durs) == n:  # narration-timed: every scene has its own length
+        starts = [0.0]
+        for d in durs:
+            starts.append(round(starts[-1] + float(d), 6))
+        return n, starts
+    return n, [k * dur for k in range(n + 1)]
 
 
 def launch(p, chrome=None, gpu=False):
@@ -127,7 +134,8 @@ def launch(p, chrome=None, gpu=False):
     if chrome:
         return p.chromium.launch(executable_path=chrome, headless=True, args=args)
     tried = []
-    for kw in ({}, {"channel": "chrome"}, *({"executable_path": x} for x in filter(None, map(shutil.which, ["google-chrome", "chromium", "chromium-browser", "chrome"])))):
+    found = [os.environ.get("REELY_CHROME")] + [shutil.which(x) for x in ("google-chrome", "chromium", "chromium-browser", "chrome")] + ["/opt/pw-browsers/chromium" if Path("/opt/pw-browsers/chromium").exists() else None]
+    for kw in ({}, {"channel": "chrome"}, *({"executable_path": x} for x in found if x)):
         try:
             return p.chromium.launch(headless=True, args=args, **kw)
         except Exception as e:  # noqa: BLE001 - try the next candidate
@@ -408,11 +416,13 @@ def main():
         mode = "png"
 
     # ── plan: scenes -> frame ranges ───────────────────────────────────────
-    n_scenes, scene_dur = read_format(html)
-    bounds = [round(k * scene_dur * a.fps) for k in range(n_scenes + 1)]  # scene k is frames bounds[k] … bounds[k+1]-1
+    n_scenes, starts = read_format(html)
+    bounds = [round(t * a.fps) for t in starts]  # scene k is frames bounds[k] … bounds[k+1]-1
+    lengths = [starts[k + 1] - starts[k] for k in range(n_scenes)]
+    shape = f"{n_scenes} scenes × {lengths[0]:.4g} s" if max(lengths) - min(lengths) < 1e-6 else f"{n_scenes} scenes, {min(lengths):.3g}–{max(lengths):.3g} s each"
     total = bounds[-1]
     seg_of = lambda s: work / f"seg_{s:02d}.mp4"  # noqa: E731
-    settings = {"fps": a.fps, "crf": a.crf, "preset": a.preset, "scenes": n_scenes, "frames": total}
+    settings = {"fps": a.fps, "crf": a.crf, "preset": a.preset, "scenes": n_scenes, "frames": total, "bounds": bounds}
     manifest_path = work / "manifest.json"
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -446,7 +456,7 @@ def main():
     frames_todo = sum(bounds[s + 1] - bounds[s] for s in todo)
     n_workers = max(1, min(a.workers, len(todo) or 1))
     how = {"raw": "canvas pixels", "png": "PNG screenshots", "jpeg": "JPEG screenshots"}[mode]
-    print(f"recording {name}: {n_scenes} scenes × {scene_dur:.4g} s = {total / a.fps:.2f} s · {len(todo)} scene(s) to render · {frames_todo} frames @ {a.fps} fps · "
+    print(f"recording {name}: {shape} = {total / a.fps:.2f} s · {len(todo)} scene(s) to render · {frames_todo} frames @ {a.fps} fps · "
           f"{W}×{H} · {n_workers} browser(s) on {budget:g} CPU(s) · {how} → libx264 crf {a.crf}")
     t0 = time.time()
     audio = renderer = None

@@ -35,7 +35,7 @@ from PIL import Image, ImageDraw  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 W, H = qa.W, qa.H
-DEFAULT_TIMES = "3.2,21,52.5"  # sky.scene.js: the title scene, a diagram scene, a night scene with the character
+DEFAULT_TIMES = "5.4,43.9,74.6"  # sky.scene.js: the title scene, a diagram scene (graph block), a night scene with the character
 
 
 def palette_names():

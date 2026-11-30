@@ -231,6 +231,25 @@ Exit code 1 if any style fails to build, logs an error or is not deterministic.
 
 </details>
 
+## The authoring layer: videos from blocks
+
+A video no longer has to be hand-written canvas code. Each scene is a title, a narration sentence and a **block**
+(`comparison`, `cutaway`, `flow`, `counter`, `timeline`, `zoom`, `graph`, `figure`) drawn through the active style,
+with **library objects** (sun, tree, phone, globe, drop…) that take on the style's look. Scenes last as long as
+their sentence, events are anchored to spoken words (`at: '@molecules'`), and `reely check` verifies the layout.
+
+```bash
+./reely new ice --topic "Why does ice float?"   # scaffold videos/ice.scene.js from the director's arc
+./reely narrate videos/ice.scene.js             # narration audio + word timings -> ice.narration.json
+./reely dev videos/ice.scene.js                 # live preview: rebuilds and refreshes on save
+./reely check videos/ice.scene.js               # QA sheet + layout checks
+./reely render videos/ice.scene.js              # out/ice/ice.mp4
+```
+
+[`CLAUDE.md`](CLAUDE.md) is the reference: the scene format, the block and object catalogs, word anchors, the
+narration manifest and the layout checks. `videos/sky.scene.js` and `videos/ice.scene.js` are built this way.
+Everything below (the classic scene file, `build.py`, `sheet.py`, `record.py`) keeps working unchanged.
+
 ## Make your first video
 
 From a topic to a finished mp4 in five steps.
@@ -457,7 +476,7 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `//@sceneDuration` | | seconds per scene, 2 to 60, as a number or an exact fraction like `70/9` (default 8) |
 | `//@palette` | | a named palette, a name plus overrides, or full `key=value` pairs |
 | `//@seed` | | a number; changes every seeded choice in the video |
-| `//@narration` | | an audio file next to the scene file (`.mp3` `.wav` `.m4a` `.ogg` `.webm` `.flac`); it is embedded in the page, level-matched, and drives the ducking |
+| `//@narration` | | a narration manifest `<name>.narration.json` written by `reely narrate` (audio + word timings: per-scene durations, captions and word anchors — see CLAUDE.md), or simply an audio file next to the scene file (`.mp3` `.wav` `.m4a` `.ogg` `.webm` `.flac`); it is embedded in the page, level-matched, and drives the ducking |
 | `//@sfx` | | `off` stops the director from scoring sound effects automatically |
 | `//@loop` | | `on` or `off`: restart when the video ends |
 | `//@autoplay` | | `on` or `off`: start playing on load (default on) |
@@ -468,6 +487,7 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | option | value |
 |---|---|
 | `mood` | `dreamy` `playful` `tense` `wonder` `calm` |
+| `file` | a music file next to the scene file (`file=track.mp3`): mixed in place of the generative score, level-matched, looped if short and ducked under the narration |
 | `key` | a note name: `C` `C#` `Db` `D` … `B` |
 | `scale` | `major` `minor` `dorian` `lydian` `mixolydian` `phrygian` `harmonic` |
 | `tempo` | 40 to 200 bpm |
@@ -569,7 +589,8 @@ Reel.director.plan(topic, overrides)        // the same plan, in the browser
 | file | video | format | style | shows |
 |---|---|---|---|---|
 | `videos/seed.scene.js` | How Does a Seed Know Which Way Is Up? | 10 × 8 s = 80 s | `watercolor` | the proof video and the [live demo](https://office212.github.io/reely/demo/) |
-| `videos/sky.scene.js` | Why is the sky blue? | 10 × 8 s = 80 s | any | style-agnostic scenes: the file `styles.py` renders in all 17 styles |
+| `videos/sky.scene.js` | Why is the sky blue? | 10 scenes, narration-timed ≈ 76 s | any | built with blocks only; style-agnostic: the file `styles.py` renders in all 17 styles |
+| `videos/ice.scene.js` | Why Does Ice Float? | 10 scenes, narration-timed ≈ 73 s | `flat` + `arctic` | built with blocks only, narrated, every event anchored to a word |
 | `videos/leaves.scene.js` | Why Do Leaves Change Colour? | 9 × 70/9 s = 70 s | `papercut` | a fractional scene length; timing read from the engine |
 | `videos/salt.scene.js` | Why Is the Ocean Salty? | 12 × 7.5 s = 90 s | `flat` | a long format, sound scored entirely by the director |
 | `videos/faceid.scene.js` | How Does a Phone See Your Face in the Dark? | 5 × 8 s = 40 s | `dotmatrix` | a short format written for one style's own helpers |

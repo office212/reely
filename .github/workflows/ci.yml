@@ -1,0 +1,51 @@
+name: CI
+
+# The guardrail for work that lands through pull requests: every video must build, every style must render
+# without errors and deterministically, the two block-built videos must pass the layout QA, and the catalog
+# in CLAUDE.md must match the code.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install Python packages and Chromium
+        run: |
+          pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Build every video
+        run: python reely.py build --all
+      - name: Catalog in CLAUDE.md matches the code
+        run: python reely.py catalog --check
+      - name: Every style renders (styles.py)
+        run: python styles.py --workers 2
+      - name: Layout QA of the block-built videos
+        run: |
+          python reely.py check videos/sky.scene.js --no-live --bench 1
+          python reely.py check videos/ice.scene.js --no-live --bench 1
+      - name: Keep the sheets
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-sheets
+          if-no-files-found: ignore
+          path: |
+            out/styles.png
+            out/*/sheet.latest.png
+            out/*/layout.latest.json
