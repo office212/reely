@@ -216,7 +216,7 @@ Exit code 1 on any layout error (in a legacy hand-drawn video the same findings 
 Always look at the sheet as well: the checks catch what is wrong, not what is dull.
 
 `reely qa` adds the recorded file: every frame of the mp4 (black, flat, blown out, a brightness jump inside a scene,
-a picture frozen for 2 s) and the loudness (−16 ± 1 LUFS, true peak ≤ −1 dBTP). Findings name the scene and the
+a picture frozen for 2 s) and the loudness (−16 ± 1 LUFS; mix true peak ≤ −1 dBTP, encoded audio below full scale). Findings name the scene and the
 time; `out/<name>/qa.broken.png` shows the broken frames, `qa.latest.json` has everything as data.
 
 Raw `draw` code joins the QA by using `S.text(ctx, str, x, y, opts)` for labels and

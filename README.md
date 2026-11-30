@@ -948,7 +948,7 @@ How to read it:
 | black / flat / blown out | a frame of the mp4 is (almost) black outside the first and last half second, is one flat colour, or is clipped white |
 | jump | the brightness jumps from one frame to the next in the middle of a scene |
 | frozen (warning) | the picture does not change for 2 s or more |
-| loudness | integrated loudness outside −16 ± 1 LUFS, or a true peak above −1 dBTP (EBU R128, measured on the file with ffmpeg) |
+| loudness | integrated loudness outside −16 ± 1 LUFS (EBU R128, measured on the file with ffmpeg); a mix whose true peak is above −1 dBTP; encoded audio that reaches full scale (AAC overshoots the mix by a few tenths of a dB — a warning from −0.4 dBTP) |
 | silence (warning) | 2 s or more of silence |
 
 Every finding names the scene and the time. The broken frames are put side by side in

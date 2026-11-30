@@ -41,7 +41,7 @@ Work through the pipeline in order. Do not skip a step, and do not stop before t
 7. **Record.** `./reely render videos/<name>.scene.js`. Confirm the summary: 1080×1920, the expected duration,
    an audio stream near −16 LUFS, no page errors.
 8. **QA the file.** `./reely qa videos/<name>.scene.js --no-sheet`. It must end with `QA passed`: no black, flat
-   or blown-out frame, no brightness jump inside a scene, loudness at −16 ± 1 LUFS with a true peak ≤ −1 dBTP.
+   or blown-out frame, no brightness jump inside a scene, loudness at −16 ± 1 LUFS with the mix's true peak ≤ −1 dBTP.
 
 Report back: the mp4 path, duration, the style and palette, which blocks each scene uses, and anything you had to
 work around (a missing object, a block that could not express an idea) — those are the tooling's next to-dos.

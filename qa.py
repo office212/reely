@@ -16,7 +16,8 @@ What it checks
              blown out   most of the frame is clipped white
              jump        the brightness jumps from one frame to the next in the middle of a scene
              frozen      the picture does not change for 2 s or more (warning: a held frame can be meant)
-  loudness integrated loudness −16 LUFS ± 1, true peak ≤ −1 dBTP (EBU R128, measured on the file), no long silence
+  loudness integrated loudness −16 LUFS ± 1 (EBU R128, measured on the file); true peak of the mix ≤ −1 dBTP and the
+           encoded audio below full scale (AAC overshoots the mix by a few tenths of a dB); no long silence
 Every finding is one line with the scene and the time. The broken frames are put on one strip
 (out/<name>/qa.broken.png) and everything is written to out/<name>/qa.latest.json.
 Exit code 1 when anything is an error.
@@ -168,8 +169,21 @@ def check_video(mp4, html=None):
         else:
             if abs(lufs - TARGET_LUFS) > LUFS_TOL:
                 add("error", "loudness", f"integrated loudness is {lufs:.1f} LUFS — the target is {TARGET_LUFS:.0f} ± {LUFS_TOL:.0f} (Shorts, Reels and TikTok turn other levels up or down)")
-            if tp is not None and tp > MAX_TP + 0.1:
-                add("error", "loudness", f"true peak is {tp:.1f} dBTP — it must stay at or under {MAX_TP:.0f} dBTP or the upload's re-encode can clip")
+            # The mix is limited to −1 dBTP before it is encoded; AAC then overshoots by a few tenths of a dB — that is
+            # what the headroom is for. So the encoded file must not reach full scale, and the mix itself is held to −1.
+            if tp is not None and tp > -0.1:
+                add("error", "loudness", f"true peak of the encoded audio is {tp:.1f} dBTP — it clips; the mix must leave headroom ({MAX_TP:.0f} dBTP)")
+            elif tp is not None and tp > MAX_TP + 0.6:
+                add("warning", "loudness", f"true peak of the encoded audio is {tp:.1f} dBTP — more than the usual codec overshoot above {MAX_TP:.0f} dBTP")
+        mix = Path(mp4).parent / ".record" / "audio.json"  # what record.py measured on the mix before encoding
+        if mix.is_file():
+            try:
+                m = json.loads(mix.read_text(encoding="utf-8"))
+                facts.update(mix_lufs=m.get("lufs"), mix_true_peak=m.get("truePeakDb"))
+                if m.get("truePeakDb") is not None and m["truePeakDb"] > MAX_TP + 0.05:
+                    add("error", "loudness", f"true peak of the mix is {m['truePeakDb']:.1f} dBTP — it must stay at or under {MAX_TP:.0f} dBTP")
+            except ValueError:
+                pass
         for a, b in silences:
             if a > 0.5:
                 add("warning", "audio", f"{b - a:.1f} s of silence ({a:.2f}–{b:.2f} s)", round(a, 3), where(a))
@@ -239,7 +253,9 @@ def main():
             print(f"  broken frames  {strip}")
         if facts.get("lufs") is not None:
             ok = not any(f["kind"] == "loudness" for f in findings)
-            print(f"  {'✓' if ok else '✗'} loudness  {facts['lufs']:.1f} LUFS integrated · true peak {facts['true_peak']:.1f} dBTP   (target {TARGET_LUFS:.0f} ± {LUFS_TOL:.0f} LUFS, ≤ {MAX_TP:.0f} dBTP)")
+            ok = not any(f["kind"] == "loudness" and f["level"] == "error" for f in findings)
+            mixed = f" · mix before encoding {facts['mix_true_peak']:.1f} dBTP" if facts.get("mix_true_peak") is not None else ""
+            print(f"  {'✓' if ok else '✗'} loudness  {facts['lufs']:.1f} LUFS integrated · true peak {facts['true_peak']:.1f} dBTP{mixed}   (target {TARGET_LUFS:.0f} ± {LUFS_TOL:.0f} LUFS; mix ≤ {MAX_TP:.0f} dBTP)")
         report["video"] = {"ok": not errors, "file": str(mp4), **facts, "findings": findings}
         failed |= bool(errors)
     out = (html.parent if html.parent.is_dir() else mp4.parent) / "qa.latest.json"
