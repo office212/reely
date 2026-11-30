@@ -248,6 +248,24 @@ SCALE_JS = """s => { const c = document.getElementById('rl-stage'), st = Reel.st
 STYLE_JS = "(() => { const s = Reel.styles[(window.__VIDEO_META__ || {}).style] || {}; return { id: s.id || '', gpu: !!s.gpu, tier: s.tier || null }; })()"
 
 
+def frame_finding(im, t, duration):
+    """A sampled frame that cannot be right: black, one flat colour, or blown out. None when it looks like a picture."""
+    g = im.convert("L").resize((90, 160))
+    hist = g.histogram()
+    n = sum(hist)
+    mean = sum(i * c for i, c in enumerate(hist)) / n
+    lo = next(i for i, c in enumerate(hist) if c)
+    hi = next(i for i in range(255, -1, -1) if hist[i])
+    edge = t < 0.6 or t > duration - 0.6  # the intro and the fade-out may be dark
+    if mean < 6 and not edge:
+        return "the frame is black"
+    if hi - lo < 10 and not edge:
+        return "the frame is one flat colour (nothing was drawn)"
+    if sum(hist[246:]) > 0.97 * n:
+        return "the frame is blown out to white"
+    return None
+
+
 def font(size):
     """A system sans for the labels: Linux, Windows and macOS names in turn, then Pillow's built-in face."""
     for name in ("DejaVuSans-Bold.ttf", "DejaVuSans.ttf", "LiberationSans-Bold.ttf", "arialbd.ttf", "arial.ttf", "segoeui.ttf", "Arial Bold.ttf", "Arial.ttf", "Helvetica.ttc"):
@@ -278,7 +296,7 @@ def main():
     ap.add_argument("--layout-strict", action="store_true", help="layout warnings fail the run too")
     ap.add_argument("--chrome", help="path to a Chrome/Chromium binary")
     ap.add_argument("--gpu", action="store_true", help="time frames on the real GPU instead of the deterministic CPU rasteriser")
-    ap.add_argument("--stage3d", choices=["auto", "full", "draft"], default="auto", help="three3d only — see record.py --help")
+    ap.add_argument("--stage3d", "--quality", dest="stage3d", choices=["auto", "ultra", "full", "draft", "preview"], default="auto", help="3D styles — see record.py --help (default on a CPU: draft)")
     ap.add_argument("--style", help="(scene file input) override //@style")
     ap.add_argument("--palette", help="(scene file input) override //@palette: a name from palettes.json, key=value pairs, or 'none'")
     a = ap.parse_args()
@@ -322,7 +340,7 @@ def main():
         full.mkdir(parents=True, exist_ok=True)
     live = not a.no_live and a.bench > 0
 
-    log, rows, thumbs, findings = [], [], [], {}
+    log, rows, thumbs, findings, broken = [], [], [], {}, []
     check_layout = not a.no_layout
     th = round(a.thumb * H / W)
     t0 = time.time()
@@ -331,14 +349,22 @@ def main():
         page = open_player(browser, html, log, a.stage3d)
         title = page.evaluate("(window.__VIDEO_META__ || {}).title || document.title")
         info = page.evaluate(STYLE_JS)
+        soft3d = info["gpu"] and not a.gpu  # a WebGL style on the CPU rasteriser: a frame takes about a second, so time fewer of them
+        if soft3d:
+            a.bench, live = min(a.bench, 1), False
         for t in times:
             b = page.evaluate(BENCH_JS, [t, a.bench])
             page.evaluate("t => window.seek(t)", t)
             png = page.screenshot(type="png", clip={"x": 0, "y": 0, "width": W, "height": H})
             if full:
                 (full / f"t{t:06.2f}.png").write_bytes(png)
-            thumbs.append(Image.open(io.BytesIO(png)).convert("RGB").resize((a.thumb, th), Image.LANCZOS))
+            shot = Image.open(io.BytesIO(png)).convert("RGB")
+            thumbs.append(shot.resize((a.thumb, th), Image.LANCZOS))
             rows.append({"t": t, **b, "bad": []})
+            wrong = frame_finding(shot, t, duration)
+            if wrong:
+                broken.append((t, wrong))
+                rows[-1]["bad"].append({"x": 0, "y": 0, "w": W, "h": H})
             if check_layout:
                 L = page.evaluate(LAYOUT_JS, t)
                 for key, level, msg, box in layout_findings(L, t):
@@ -410,10 +436,17 @@ def main():
         print("               " + ("--gpu was requested, but this browser found no usable GPU" if a.gpu else "this is the recording path; pass --gpu to time the same frames on a real GPU"))
     if info["gpu"]:
         print(f"               {info['id']} is a GPU style: " + ("3D stage in draft quality (half resolution) because the renderer is software" if info["tier"] == "draft" else "3D stage at full quality"))
+    if info["gpu"] and soft:
+        over = []  # a 3D style on a software renderer is not a live player: the budget is for a real GPU (--gpu)
+        print(f"  ! render time: {info['id']} is a 3D style drawn on the CPU here — the 16 ms budget applies to a machine with a GPU (--gpu)")
     for r in over:
         print(f"  ⚠ budget: t={r['t']:.2f}s renders in {r['warm']:.1f} ms (> {BUDGET_MS:.0f} ms)" + (f" · {r['live']:.1f} ms at the live floor" if live else ""))
-    if not over:
+    if not over and not (info["gpu"] and soft):
         print(f"  ✓ every sampled frame is inside the {BUDGET_MS:.0f} ms budget")
+    for t, wrong in broken:
+        print(f"  ✗ frame: scene {scene_of(t)} · t={t:.2f}s · {wrong}")
+    if not broken:
+        print("  ✓ frames: no sampled frame is black, flat or blown out")
     if not a.no_verify:
         print("  ✓ deterministic: identical pixels regardless of seek order" if not mismatches else f"  ✗ NOT deterministic at t={mismatches}")
     errors = [m for m in log if m[0] in ("error", "pageerror")]
@@ -433,9 +466,10 @@ def main():
         elif not layout_errors:
             print(f"  ! layout: {len(found)} warning(s) — this video does not use the safe layout, so they do not fail the check")
         report = out.parent / "layout.latest.json"
-        report.write_text(json.dumps({"video": str(html), "errors": len([f for f in found if f["level"] == "error"]), "findings": found}, indent=1, ensure_ascii=False), encoding="utf-8")
+        report.write_text(json.dumps({"video": str(html), "errors": len([f for f in found if f["level"] == "error"]), "findings": found,
+                                      "brokenFrames": [{"t": t, "scene": scene_of(t), "message": m} for t, m in broken]}, indent=1, ensure_ascii=False), encoding="utf-8")
         print(f"layout report  {report}  ({len([f for f in found if f['level'] == 'error'])} errors, {len([f for f in found if f['level'] != 'error'])} warnings)")
-    sys.exit(1 if errors or mismatches or (a.strict and over) or layout_errors else 0)
+    sys.exit(1 if errors or mismatches or (a.strict and over) or layout_errors or broken else 0)
 
 
 if __name__ == "__main__":

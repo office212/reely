@@ -9,7 +9,8 @@ reely — one command line for the whole pipeline.
     reely preview videos/ice.scene.js --scene 3      one test frame as a PNG, in a few seconds
     reely real                                       what a realistic shot can name: subjects, sets, lights, camera moves
     reely check videos/ice.scene.js                  QA sheet + layout checks (exit 1 on any error)
-    reely render videos/ice.scene.js                 record the mp4
+    reely render videos/ice.scene.js                 record the mp4 (unchanged scenes are reused)
+    reely qa videos/ice.scene.js                     automatic QA: sheet + layout, broken frames and loudness of the mp4
     reely build videos/ice.scene.js | --all          bundle one video, or every video in videos/
     reely catalog [--write | --check]                the block and object catalog (generated from the code)
 
@@ -693,10 +694,13 @@ def main():
     p.add_argument("--all", action="store_true")
     sub.add_parser("check", help="QA sheet + layout checks (sheet.py --layout-strict)", add_help=False)
     sub.add_parser("render", help="record the mp4 (record.py)", add_help=False)
+    sub.add_parser("qa", help="automatic QA: sheet + layout, then every frame and the loudness of the recorded mp4 (qa.py)", add_help=False)
     if len(sys.argv) > 1 and sys.argv[1] == "check":
         run_tool("sheet.py", sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "render":
         run_tool("record.py", sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == "qa":
+        run_tool("qa.py", sys.argv[2:])
     a, rest = ap.parse_known_args()
     if a.cmd != "build" and rest:
         ap.error("unrecognised arguments: " + " ".join(rest))

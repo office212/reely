@@ -62,7 +62,7 @@
         bg: 'warm',
         title: 'Warm *inside*',
         say: 'Inside the huddle it can reach thirty-seven degrees, warmer than a summer day.',
-        shot: { subject: huddle, set: 'snow', light: 'golden', camera: { move: 'static', size: 'wide', lens: 35 }, focus: 'foreground' },
+        shot: { subject: huddle, set: 'snow', light: 'night', particles: 'snow', camera: { move: 'static', size: 'wide', lens: 35 }, focus: 'foreground' },
         block: { type: 'comparison', left: { value: '−60°', big: true, label: 'outside', note: 'the wind' }, right: { value: '+37°', big: true, label: 'inside', note: 'the huddle', at: '@thirty-seven' }, highlight: 'right' },
       },
       {

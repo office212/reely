@@ -1104,11 +1104,27 @@
     /** The shot is the background: render it, then put it on the 2D frame. */
     background(ctx, S, t) {
       renderShot(S, t);
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(G.canvas, 0, 0, W, H);
+      // The finished pixels are read back and handed over through a 2D canvas, scaled with plain bilinear filtering:
+      // 2D → 2D is exactly repeatable, which the browser's high-quality resampling is not (±1 in a few dozen pixels).
+      const gl = G.renderer.getContext(),
+        cw = G.canvas.width,
+        ch = G.canvas.height;
+      if (!G.copy || G.copy.width !== cw || G.copy.height !== ch) {
+        G.copy = makeCanvas(cw, ch, true);
+        G.copyCtx = G.copy.getContext('2d');
+        G.image = G.copyCtx.createImageData(cw, ch);
+      }
+      G.renderer.setRenderTarget(null);
+      gl.readPixels(0, 0, cw, ch, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(G.image.data.buffer));
+      G.copyCtx.putImageData(G.image, 0, 0);
+      ctx.save();
+      ctx.translate(0, H); // GL rows run bottom-up
+      ctx.scale(1, -1);
+      ctx.drawImage(G.copy, 0, 0, W, H);
+      ctx.restore();
       if (S.blocks || !S.def.shot) {
         // diagrams need a calm ground: darken the stage a little behind them
-        ctx.fillStyle = 'rgba(6,8,14,.34)';
+        ctx.fillStyle = 'rgba(6,8,14,.42)';
         ctx.fillRect(0, 0, W, H);
       }
     },

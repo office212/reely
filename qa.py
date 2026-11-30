@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""
+qa.py — the automatic QA of a video, in one command.
+
+    python qa.py videos/ice.scene.js            # sheet + layout checks, then the recorded mp4: frames and loudness
+    python qa.py videos/ice.scene.js --render   # record it first when out/<name>/<name>.mp4 is missing or older than the build
+    python qa.py out/ice/ice.mp4                # only the recorded file
+
+What it checks
+  page     (scene file given) sheet.py: the contact sheet, console errors, determinism, the layout and overflow
+           checks, and a look at every sampled frame — out/<name>/sheet.latest.png, layout.latest.json
+  file     1080×1920, the frame rate, the frame count against the build's length, an audio stream
+  frames   every frame of the mp4 is measured (ffmpeg signalstats on a small copy):
+             black       the frame is (almost) black outside the first and last half second
+             flat        one flat colour: nothing was drawn
+             blown out   most of the frame is clipped white
+             jump        the brightness jumps from one frame to the next in the middle of a scene
+             frozen      the picture does not change for 2 s or more (warning: a held frame can be meant)
+  loudness integrated loudness −16 LUFS ± 1, true peak ≤ −1 dBTP (EBU R128, measured on the file), no long silence
+Every finding is one line with the scene and the time. The broken frames are put on one strip
+(out/<name>/qa.broken.png) and everything is written to out/<name>/qa.latest.json.
+Exit code 1 when anything is an error.
+"""
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+W, H = 1080, 1920
+TARGET_LUFS, LUFS_TOL, MAX_TP = -16.0, 1.0, -1.0
+EDGE = 0.6  # seconds at both ends of the video where black is expected (intro, fade-out)
+
+
+def tint(code, text):
+    return f"\033[{code}m{text}\033[0m" if sys.stdout.isatty() else text
+
+
+def run(cmd):
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def probe(mp4):
+    r = run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate,nb_frames,sample_rate,channels:format=duration,size", "-of", "json", str(mp4)])
+    return json.loads(r.stdout or "{}")
+
+
+def frame_stats(mp4):
+    """Per frame: (average, lowest, highest luma 0…255) on a quarter-size copy, plus ffmpeg's own black and freeze detection."""
+    r = run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(mp4), "-an", "-vf",
+             "scale=270:480:flags=area,format=gray,signalstats,metadata=print:file=-,freezedetect=n=0.0015:d=2", "-f", "null", "-"])
+    frames, cur = [], None
+    for line in r.stdout.splitlines():
+        if line.startswith("frame:"):  # metadata=print starts every frame with this line
+            cur = {}
+            frames.append(cur)
+            continue
+        m = re.match(r"lavfi\.signalstats\.(YAVG|YMIN|YMAX|YLOW|YHIGH)=([\d.]+)", line)
+        if m and cur is not None:
+            cur[m.group(1)] = float(m.group(2))
+    frames = [f for f in frames if len(f) == 5]
+    freezes = [(float(a), float(b)) for a, b in zip(re.findall(r"freeze_start: ([\d.]+)", r.stderr), re.findall(r"freeze_end: ([\d.]+)", r.stderr))]
+    tail = re.findall(r"freeze_start: ([\d.]+)", r.stderr)[len(freezes):]
+    return frames, freezes, [float(x) for x in tail]
+
+
+def loudness(mp4):
+    """(integrated LUFS, true peak dBTP, [silences ≥ 2 s]) measured on the file's audio."""
+    r = run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(mp4), "-vn", "-af", "ebur128=peak=true,silencedetect=n=-55dB:d=2", "-f", "null", "-"])
+    summary = r.stderr[r.stderr.rfind("Summary:"):]
+    i = re.search(r"I:\s+(-?[\d.]+) LUFS", summary)
+    tp = re.search(r"Peak:\s+(-?[\d.]+) dBFS", summary)
+    sil = [(float(a), float(b)) for a, b in re.findall(r"silence_end: ([\d.]+) \| silence_duration: ([\d.]+)", r.stderr)]
+    return (float(i.group(1)) if i else None), (float(tp.group(1)) if tp else None), [(end - d, end) for end, d in sil]
+
+
+def read_meta(html):
+    text = Path(html).read_text(encoding="utf-8", errors="replace")
+    at = text.find("window.__VIDEO_META__=")
+    if at < 0:
+        return {}
+    try:
+        return json.JSONDecoder().raw_decode(text, at + len("window.__VIDEO_META__="))[0]
+    except ValueError:
+        return {}
+
+
+def scene_starts(meta):
+    n, dur = int(meta.get("scenes") or 10), float(meta.get("sceneDuration") or 8)
+    durs = meta.get("sceneDurations")
+    if isinstance(durs, list) and len(durs) == n:
+        out = [0.0]
+        for d in durs:
+            out.append(round(out[-1] + float(d), 6))
+        return out
+    return [k * dur for k in range(n + 1)]
+
+
+def check_video(mp4, html=None):
+    """All findings about the recorded file: [{level, kind, scene, t, message}], plus the measurements."""
+    findings, facts = [], {}
+    add = lambda level, kind, msg, t=None, scene=None: findings.append({"level": level, "kind": kind, "scene": scene, "t": t, "message": msg})  # noqa: E731
+    info = probe(mp4)
+    v = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), None)
+    au = next((s for s in info.get("streams", []) if s.get("codec_type") == "audio"), None)
+    if not v:
+        add("error", "file", "no video stream")
+        return findings, facts
+    num, den = (v.get("r_frame_rate") or "24/1").split("/")
+    fps = float(num) / float(den or 1)
+    dur = float(info.get("format", {}).get("duration") or 0)
+    facts.update(width=v.get("width"), height=v.get("height"), fps=fps, duration=dur, frames=int(v.get("nb_frames") or 0))
+    if (v.get("width"), v.get("height")) != (W, H):
+        add("error", "file", f"the picture is {v.get('width')}×{v.get('height')}, expected {W}×{H}")
+    starts = scene_starts(read_meta(html)) if html and Path(html).is_file() else None
+    if starts and abs(dur - starts[-1]) > 0.1:
+        add("error", "file", f"the file lasts {dur:.2f} s but the build is {starts[-1]:.2f} s long — record it again")
+        starts = None  # the file is not this build: scene numbers would mislead
+    where = lambda t: (max(k for k in range(len(starts) - 1) if t + 1e-6 >= starts[k]) + 1) if starts else None  # noqa: E731
+    near_cut = lambda t: starts is not None and min(abs(t - s) for s in starts) < 1.0  # noqa: E731
+
+    # ── frames ─────────────────────────────────────────────────────────────
+    frames, freezes, open_freeze = frame_stats(mp4)
+    facts["measured_frames"] = len(frames)
+    if facts["frames"] and len(frames) != facts["frames"]:
+        add("error", "file", f"{len(frames)} frames could be decoded of {facts['frames']}")
+    broken, runs = [], {}
+    for k, f in enumerate(frames):
+        t = k / fps
+        edge = t < EDGE or t > dur - EDGE
+        kind = None
+        if f["YAVG"] < 6 and not edge:
+            kind = "black"
+        elif f["YHIGH"] - f["YLOW"] < 3 and f["YMAX"] - f["YMIN"] < 12 and not edge:
+            kind = "flat"
+        elif f["YLOW"] > 245:
+            kind = "blown out"
+        elif k and abs(f["YAVG"] - frames[k - 1]["YAVG"]) > 45 and not near_cut(t) and not edge:
+            kind = "jump"
+        if kind:
+            broken.append((k, kind))
+            last = runs.get(kind)
+            if last and last[-1][1] == k - 1:
+                last[-1][1] = k
+            else:
+                runs.setdefault(kind, []).append([k, k])
+    said = {"black": "the frame is black", "flat": "the frame is one flat colour (nothing was drawn)", "blown out": "the frame is blown out to white",
+            "jump": "the brightness jumps from one frame to the next in the middle of a scene"}
+    for kind, spans in runs.items():
+        for a, b in spans:
+            t = a / fps
+            add("error", kind, said[kind] + (f" — {b - a + 1} frames, {t:.2f}–{(b + 1) / fps:.2f} s" if b > a else f" — frame {a}"), round(t, 3), where(t))
+    for a, b in freezes + [(x, dur) for x in open_freeze]:
+        if b - a >= 2 and a < dur - EDGE:
+            add("warning", "frozen", f"the picture does not change for {b - a:.1f} s ({a:.2f}–{b:.2f} s)", round(a, 3), where(a))
+    facts["broken_frames"] = [{"frame": k, "t": round(k / fps, 3), "kind": kind} for k, kind in broken]
+
+    # ── loudness ───────────────────────────────────────────────────────────
+    if not au:
+        add("error", "audio", "the file has no audio stream")
+    else:
+        lufs, tp, silences = loudness(mp4)
+        facts.update(lufs=lufs, true_peak=tp)
+        if lufs is None:
+            add("error", "loudness", "the loudness could not be measured")
+        else:
+            if abs(lufs - TARGET_LUFS) > LUFS_TOL:
+                add("error", "loudness", f"integrated loudness is {lufs:.1f} LUFS — the target is {TARGET_LUFS:.0f} ± {LUFS_TOL:.0f} (Shorts, Reels and TikTok turn other levels up or down)")
+            if tp is not None and tp > MAX_TP + 0.1:
+                add("error", "loudness", f"true peak is {tp:.1f} dBTP — it must stay at or under {MAX_TP:.0f} dBTP or the upload's re-encode can clip")
+        for a, b in silences:
+            if a > 0.5:
+                add("warning", "audio", f"{b - a:.1f} s of silence ({a:.2f}–{b:.2f} s)", round(a, 3), where(a))
+    return findings, facts
+
+
+def broken_strip(mp4, broken, out, fps):
+    """The broken frames (at most 12, one per run) side by side, for a human to look at."""
+    picks, last = [], -99
+    for f in broken:
+        if f["frame"] - last > 1:
+            picks.append(f)
+        last = f["frame"]
+    picks = picks[:12]
+    if not picks:
+        return None
+    sel = "+".join(f"eq(n\\,{f['frame']})" for f in picks)
+    r = run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(mp4), "-vf", f"select='{sel}',scale=270:480,tile={len(picks)}x1", "-frames:v", "1", str(out)])
+    return out if r.returncode == 0 else None
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Automatic QA: contact sheet, layout and overflow checks, broken frames, loudness")
+    ap.add_argument("input", help="a *.scene.js file, a built index.html, or a recorded .mp4")
+    ap.add_argument("--render", action="store_true", help="(scene file) record the mp4 first when it is missing or older than the scene file")
+    ap.add_argument("--no-sheet", action="store_true", help="skip the page checks (contact sheet, layout) and look at the recorded file only")
+    ap.add_argument("--mp4", help="the recorded file (default: out/<name>/<name>.mp4)")
+    a, rest = ap.parse_known_args()  # anything else goes to sheet.py (and record.py with --render)
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
+    src = Path(a.input)
+    if not src.is_file():
+        sys.exit(f"not found: {src}")
+    report = {"input": str(src), "page": None, "video": None}
+    failed = False
+    if src.suffix == ".mp4":
+        mp4, html = src, src.parent / "index.html"
+    else:
+        name = re.sub(r"\.scene$", "", src.stem) if src.suffix == ".js" else src.parent.name
+        html = ROOT / "out" / name / "index.html" if src.suffix == ".js" else src.resolve()
+        mp4 = Path(a.mp4) if a.mp4 else html.parent / f"{name}.mp4"
+        if not a.no_sheet:
+            print(tint(1, "── page: contact sheet, layout, sampled frames ──"))
+            code = subprocess.call([sys.executable, str(ROOT / "sheet.py"), str(src), "--layout-strict", *rest])
+            report["page"] = {"ok": code == 0, "sheet": str(html.parent / "sheet.latest.png"), "layout": str(html.parent / "layout.latest.json")}
+            failed |= code != 0
+        if a.render and src.suffix == ".js" and (not mp4.is_file() or mp4.stat().st_mtime < src.stat().st_mtime):
+            print(tint(1, "\n── recording ──"))
+            if subprocess.call([sys.executable, str(ROOT / "record.py"), str(src), "--out", str(mp4)]) != 0:
+                sys.exit(1)
+    print(tint(1, "\n── recorded file: frames and loudness ──"))
+    if not mp4.is_file():
+        print(f"  ! {mp4} does not exist yet — record it (`reely render {src}`), or add --render, to check the frames and the loudness")
+        report["video"] = {"ok": None, "missing": str(mp4)}
+    else:
+        findings, facts = check_video(mp4, html)
+        errors = [f for f in findings if f["level"] == "error"]
+        for f in findings:
+            at = (f"scene {f['scene']} · " if f["scene"] else "") + (f"t={f['t']:.2f}s · " if f["t"] is not None else "")
+            print(f"  {'✗' if f['level'] == 'error' else '!'} {f['kind']}: {at}{f['message']}")
+        strip = broken_strip(mp4, facts.get("broken_frames") or [], mp4.parent / "qa.broken.png", facts.get("fps") or 24)
+        print(f"  file      {mp4}  ·  {facts.get('width')}×{facts.get('height')} · {facts.get('fps', 0):g} fps · {facts.get('duration', 0):.2f} s · {facts.get('measured_frames', 0)} frames measured")
+        if not any(f["kind"] in ("black", "flat", "blown out", "jump") for f in findings):
+            print("  ✓ frames    none is black, flat, blown out or out of step with its neighbours")
+        elif strip:
+            print(f"  broken frames  {strip}")
+        if facts.get("lufs") is not None:
+            ok = not any(f["kind"] == "loudness" for f in findings)
+            print(f"  {'✓' if ok else '✗'} loudness  {facts['lufs']:.1f} LUFS integrated · true peak {facts['true_peak']:.1f} dBTP   (target {TARGET_LUFS:.0f} ± {LUFS_TOL:.0f} LUFS, ≤ {MAX_TP:.0f} dBTP)")
+        report["video"] = {"ok": not errors, "file": str(mp4), **facts, "findings": findings}
+        failed |= bool(errors)
+    out = (html.parent if html.parent.is_dir() else mp4.parent) / "qa.latest.json"
+    out.write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
+    print(f"\nqa report  {out}")
+    print(tint(31, "QA FAILED") if failed else tint(32, "QA passed") + ("" if report["video"] and report["video"].get("ok") is not None else " (page only — the recorded file was not checked)"))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
