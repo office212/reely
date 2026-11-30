@@ -29,9 +29,8 @@ with fully synthesised sound and frame-exact, reproducible rendering.
 <br>
 
 > [!NOTE]
-> **This is a first, early version.** The engine, the sound, the seven styles and the build / record / QA
-> scripts are here and the demo runs, but parts of the repo are still on their way.
-> See [Status](#status) for exactly what works and what doesn't yet.
+> **This is a first, early version.** The whole toolchain is here and the demo runs, but the format is
+> still rigid and rendering is slow on CPU. See [Status](#status) for exactly what works and what doesn't yet.
 
 ## See it
 
@@ -117,11 +116,6 @@ python record.py videos/seed.scene.js      # → out/seed/seed.mp4     build + c
 
 **Requirements:** Python 3.9+, a Chromium, and `ffmpeg` on the `PATH`. Node is optional; when present,
 `build.py` uses it for deeper structural checks. `build.py` alone needs nothing but Python.
-
-> [!IMPORTANT]
-> The scene files (`videos/`), the font files (`fonts/`) and Three.js (`vendor/`) are **not in the repository
-> yet**, so these commands won't run from a fresh clone until they land. The
-> [live demo](https://office212.github.io/reely/demo/) is the already-built result.
 
 ```mermaid
 flowchart LR
@@ -287,6 +281,10 @@ await Reel.audio.bounce()               // { lufs, truePeakDb, … } — WAV via
 | `audio.js` | master clock, scheduler, effect library, generative music, narration bus, loudness |
 | `director.js` | 10-beat narrative arc: intensity, sound density, music moods, pacing |
 | `styles/*.js` | the seven style modules |
+| `videos/seed.scene.js` | the proof video (watercolor) |
+| `videos/sky.scene.js` | a style-agnostic video: `python build.py videos/sky.scene.js --style neon` |
+| `fonts/` | woff2 files + `fonts.json` manifest (all SIL OFL, licences included) |
+| `vendor/three.min.js` | Three.js r187 as one classic script (MIT), inlined only for `three3d` |
 | `build.py` · `record.py` · `sheet.py` | bundle · render to mp4 · QA |
 | `docs/` | the GitHub Pages site and the built demo |
 
@@ -397,8 +395,6 @@ Verified 2026-11-29 by an independent local run (Linux, Chromium, 1.5 shared CPU
 
 **Not there yet**
 
-- 📦 **The repo is incomplete.** `videos/` (scene files), `fonts/` (woff2 + `fonts.json`) and
-  `vendor/three.min.js` are not committed yet, so the toolchain can't build from a fresh clone.
 - 📐 **The format is locked to 10 scenes × 8 s = 80 s.** `engine.js`, `build.py`, `record.py`, `sheet.py`
   and `director.js` all hard-code it. Videos of 70–90 s with 7–13 sections need `//@scenes N` and
   `//@sceneDuration S` meta keys threaded through.
