@@ -6,6 +6,8 @@ reely — one command line for the whole pipeline.
     reely script "Why does ice float?"               print the director's brief (beats, word budgets) for a topic
     reely narrate videos/ice.scene.js                record the narration, write the manifest (audio + word timings)
     reely dev videos/ice.scene.js                    live preview: rebuilds and refreshes when a file changes
+    reely preview videos/ice.scene.js --scene 3      one test frame as a PNG, in a few seconds
+    reely real                                       what a realistic shot can name: subjects, sets, lights, camera moves
     reely check videos/ice.scene.js                  QA sheet + layout checks (exit 1 on any error)
     reely render videos/ice.scene.js                 record the mp4
     reely build videos/ice.scene.js | --all          bundle one video, or every video in videos/
@@ -330,6 +332,16 @@ MIDDLE = [
 ]
 
 
+SHOTS = [  # starting points for a realistic video: replace the subject, keep the grammar
+    "penguin on snow at dawn, snow falling, slow push-in",
+    "penguin on snow, day, drift, close",
+    "eye, void, studio, macro, static",
+    "brain, void, lab, dust, orbit",
+    "hand, void, studio, drift",
+    "bear on ice, overcast, mist, pull-out",
+]
+
+
 def cmd_new(a):
     name = re.sub(r"[^\w-]+", "-", a.name.lower()).strip("-")
     path = ROOT / "videos" / f"{name}.scene.js"
@@ -340,6 +352,8 @@ def cmd_new(a):
     style = a.style or pick_style(topic)
     palettes = list(json.loads((ROOT / "palettes.json").read_text(encoding="utf-8")))
     palette = a.palette or palettes[sum(map(ord, name)) % len(palettes)]
+    if style == "realistic" and not a.palette:
+        palette = ""  # the world keeps its physical colours; a palette would only tint the overlays
     moods = ["day", "soft", "cool", "day", "warm", "vivid", "cool", "day", "soft", "night"]
     scenes, mid = [], 0
     for b in beats:
@@ -347,17 +361,21 @@ def cmd_new(a):
         if not block:
             block = MIDDLE[mid % len(MIDDLE)]
             mid += 1
+        show = f"block: {block}"
+        if style == "realistic":  # a shot per scene; every third scene keeps a diagram on top of a quiet backdrop
+            shot = SHOTS[b["i"] % len(SHOTS)]
+            show = f"shot: '{shot}'" if b["i"] % 3 != 1 else f"shot: 'snow, overcast, mist, drift',\n        block: {block}"
         scenes.append(
             f"      // {b['i'] + 1}. {b['label']} — {b['brief']}\n"
             f"      //    about {b['words']} words · energy {b['intensity']:.1f}\n"
             f"      {{\n        bg: '{moods[b['i'] % len(moods)]}',\n        title: 'Scene {b['i'] + 1} *title*',\n"
-            f"        say: 'Write the narration for scene {b['i'] + 1} here.',\n        block: {block},\n      }},")
+            f"        say: 'Write the narration for scene {b['i'] + 1} here.',\n        {show},\n      }},")
     title = topic[0].upper() + topic[1:]
     path.write_text(f"""//@title {title}
 //@bg #10131f
 //@ui #ffffff
 //@style {style}
-//@palette {palette}
+{"//@palette " + palette if palette else "//"}
 //@fonts default
 //@music mood=playful key=G tempo=110 arp=on sub=on
 //@narration {name}.narration.json
@@ -366,6 +384,7 @@ def cmd_new(a):
 //   title  the words on screen (*emphasis* between asterisks)
 //   say    the narration — `reely narrate` turns it into audio + word timings, and each scene lasts as long as its sentence
 //   block  what the scene shows — see the block catalog in CLAUDE.md. Times accept word anchors: at: '@word'
+//   shot   (//@style realistic) a subject on a set, a light, a lens — `reely real` lists the words a shot knows
 // Loop:  reely narrate videos/{name}.scene.js  →  reely dev …  →  reely check …  →  reely render …
 (function () {{
   'use strict';
@@ -376,7 +395,7 @@ def cmd_new(a):
   }});
 }})();
 """.replace("{ '{' }", "{").replace("{ '}' }", "}"), encoding="utf-8")
-    say(f"{builder.tint(32, '✓')} {path.relative_to(ROOT)}  ·  style {style} · palette {palette} · {len(beats)} scenes")
+    say(f"{builder.tint(32, '✓')} {path.relative_to(ROOT)}  ·  style {style}{' · palette ' + palette if palette else ''} · {len(beats)} scenes")
     say(f"  next: write each scene's title / say / block, then   reely narrate videos/{name}.scene.js")
 
 
@@ -450,6 +469,67 @@ def cmd_dev(a):
     server.shutdown()
 
 
+# ══════════════════════════ preview ═════════════════════════════════════════
+def cmd_preview(a):
+    """One frame, fast: build, open the page directly on that frame, save a PNG. No QA, no audio, no second frame."""
+    t0 = time.time()
+    scene = Path(a.scene)
+    if not scene.is_file():
+        fail(f"not found: {a.scene}")
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        fail("Playwright is missing:  pip install playwright && playwright install chromium")
+    import record
+    try:
+        html = builder.build(scene, a.style, palette_override=a.palette, quiet=True, validate=not a.no_validate) if scene.suffix == ".js" else scene.resolve()
+    except builder.BuildError as e:
+        builder.die(e.args[0])
+    t_build = time.time() - t0
+    n, starts = record.read_format(html)
+    if a.scene_no is not None and not 1 <= a.scene_no <= n:
+        fail(f"--scene must be 1–{n}")
+    at = a.at
+    if a.scene_no is not None:  # inside a scene: seconds from its start, a word anchor, or (default) 60 % in — everything is on screen by then
+        local = at if at is not None else f"{(starts[a.scene_no] - starts[a.scene_no - 1]) * 0.6:.3f}"
+        frame = f"{a.scene_no}:{local}"
+    else:
+        try:
+            frame = f"{min(max(float(at if at is not None else starts[0] + (starts[1] - starts[0]) * 0.6), 0.0), starts[-1] - 0.01):.3f}"
+        except ValueError:
+            fail(f"--at {at!r}: give seconds, or use --scene N with a word anchor such as --at @word")
+    out = Path(a.out) if a.out else html.parent / "preview.png"
+    from urllib.parse import quote
+    url = html.as_uri() + f"?capture=1&stage3d={a.quality}&frame={quote(frame, safe=':@.')}"
+    errors = []
+    with sync_playwright() as p:
+        browser = record.launch(p, a.chrome, a.gpu)
+        t_launch = time.time() - t0 - t_build
+        page = browser.new_page(viewport={"width": record.W, "height": record.H}, device_scale_factor=1)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.goto(url)
+        page.wait_for_function("window.__ready === true || !!window.__error", timeout=180_000)
+        err = page.evaluate("window.__error || null")
+        if err:
+            fail("the player failed to boot:\n" + str(err).splitlines()[0])
+        info = page.evaluate("({ t: player.time, scene: Reel.sceneAt(player.time) + 1, local: player.time - player.sceneStarts[Reel.sceneAt(player.time)], style: (window.__VIDEO_META__ || {}).style, tier: (Reel.styles[(window.__VIDEO_META__ || {}).style] || {}).tier || null })")
+        t_frame = time.time() - t0 - t_build - t_launch
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if out.suffix.lower() in (".jpg", ".jpeg"):
+            page.screenshot(path=str(out), type="jpeg", quality=92, clip={"x": 0, "y": 0, "width": record.W, "height": record.H})
+        else:
+            page.screenshot(path=str(out), type="png", clip={"x": 0, "y": 0, "width": record.W, "height": record.H})
+        browser.close()
+    total = time.time() - t0
+    say(f"{builder.tint(32, '✓')} {out}  ·  scene {info['scene']} at {info['local']:.2f} s (t = {info['t']:.2f} s) · style {info['style']}" + (f" · {info['tier']} quality" if info["tier"] else ""))
+    say(f"  {total:.1f} s  =  build {t_build:.1f} · browser {t_launch:.1f} · boot + frame {t_frame:.1f} · save {total - t_build - t_launch - t_frame:.1f}")
+    for e in errors:
+        say(f"  ✗ {e}")
+    if errors:
+        sys.exit(1)
+
+
 # ══════════════════════════ catalog ═════════════════════════════════════════
 CATALOG_JS = r"""
 const vm = require('vm'), fs = require('fs');
@@ -459,16 +539,45 @@ const box = { console: { log: noop, warn: noop, error: noop, info: noop }, perfo
 box.window = box.self = box.globalThis = box; box.__VIDEO_META__ = {};
 vm.createContext(box);
 for (const f of files) vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f });
-process.stdout.write(JSON.stringify({ blocks: box.Reel.blocks.catalog(), objects: box.Reel.objects.catalog(), zones: box.Reel.ZONES }));
+const real = box.Reel.real || {}, list = t => Object.entries(real[t] || {}).map(([name, d]) => ({ name, about: d.about || '' }));
+process.stdout.write(JSON.stringify({ blocks: box.Reel.blocks.catalog(), objects: box.Reel.objects.catalog(), zones: box.Reel.ZONES,
+  real: { subjects: list('subjects'), sets: list('sets'), lights: list('lights'), particles: list('particles'), moves: list('moves'), looks: list('looks'),
+    sizes: Object.keys(real.SIZES || {}), tiers: real.TIERS || {} } }));
 """
+REAL_FILES = ["styles/_models.js", "styles/realistic.js"]  # the realistic render mode registers its subjects, sets, lights… in Reel.real
 MARK = ("<!-- catalog:start (generated by `reely catalog --write` — do not edit by hand) -->", "<!-- catalog:end -->")
 
 
-def catalog_md():
-    r = subprocess.run([shutil.which("node") or "node", "-e", CATALOG_JS, json.dumps([str(ROOT / f) for f in builder.CORE])], capture_output=True, text=True, encoding="utf-8")
+def read_catalog():
+    r = subprocess.run([shutil.which("node") or "node", "-e", CATALOG_JS, json.dumps([str(ROOT / f) for f in builder.CORE + REAL_FILES])], capture_output=True, text=True, encoding="utf-8")
     if r.returncode != 0:
         fail("could not read the catalog:\n" + r.stderr.strip())
-    c = json.loads(r.stdout)
+    return json.loads(r.stdout)
+
+
+def real_md(real):
+    """The realistic render mode's vocabulary: everything a `shot` can name."""
+    out = ["### Realistic catalog (`//@style realistic`)", "",
+           "A scene of a realistic video is a `shot` — as an object, or as a sentence built from the names below:", "",
+           "```js", "shot: { subject: 'penguin', set: 'snow', light: 'dawn', particles: 'snow', camera: { move: 'push-in', size: 'close' }, focus: [['@start', 'background'], ['@feathers', 'subject']] }",
+           "shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on @feathers'", "```", ""]
+    for key, title, lead in (("subjects", "subject", "what is in front of the lens — one name, an object `{ object, at: [x, z], scale, turn, spin, options }`, or a list of them"),
+                             ("sets", "set", "the ground and the distance"), ("lights", "light", "the light rig (default: from the scene's `bg` mood)"),
+                             ("particles", "particles", "what is in the air — one name or a list"), ("moves", "camera.move", "how the camera moves, slowly, across the whole scene"),
+                             ("looks", "look", "a colour grade on top of the light rig's own")):
+        out += [f"| `{title}` | {lead} |", "|---|---|"] + [f"| `{x['name']}` | {x['about']} |" for x in real[key]] + [""]
+    out += ["| other keys | |", "|---|---|",
+            f"| `camera.size` | how much of the frame the subject fills: {', '.join('`' + x + '`' for x in real['sizes'])} — or `[from, to]` |",
+            "| `camera.lens`, `camera.fstop` | focal length in mm (default 85) and aperture (default 4): a longer lens and a lower f-stop blur the background more |",
+            "| `camera.angle`, `camera.height` | where the camera stands: degrees around the subject, and `low` `eye` `high` `top` |",
+            "| `focus` | `'subject'` `'background'` `'foreground'`, a subject's index, or a track `[[time or '@word', target], …]` — every change is a rack focus |",
+            "| `haze`, `gobo` | 0…1 of light-catching haze, and `blinds` `window` `leaves` between the key light and the subject (light shafts) |",
+            "| `exposure` | stops, ±  |", ""]
+    return out
+
+
+def catalog_md():
+    c = read_catalog()
     out = ["### Block catalog", "", "Use a block as `block: { type: '…', … }` on a scene (or `blocks: [ … ]` for several, each with a `slot`).",
            "Shared parameters of every block: `at` (start: seconds or a word anchor like `'@word'`, default 1.0), `stagger`", "(seconds between items), `title` (a small heading), `slot` (`full` `top` `bottom` `left` `right`) or `box` (`{ x, y, w, h }`).", ""]
     for b in c["blocks"]:
@@ -478,7 +587,17 @@ def catalog_md():
     out += ["### Object catalog", "", "Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).",
             "Every object is drawn with the active style's brushes and takes its colours from the active palette.", "", "| object | what it is |", "|---|---|"]
     out += [f"| `{o['name']}` | {o['about']}{' *(parametric)*' if o['parametric'] else ''} |" for o in c["objects"]]
-    return "\n".join(out) + "\n"
+    out += [""] + real_md(c["real"])
+    return "\n".join(out).rstrip("\n") + "\n"
+
+
+def cmd_real(a):
+    """Print what a realistic shot can name."""
+    real = read_catalog()["real"]
+    if a.json:
+        say(json.dumps(real, indent=1))
+        return
+    say("\n".join(real_md(real)))
 
 
 def cmd_catalog(a):
@@ -553,9 +672,22 @@ def main():
     p.add_argument("--style")
     p.add_argument("--palette")
     p.add_argument("--once", action="store_true", help=argparse.SUPPRESS)
+    p = sub.add_parser("preview", help="render one test frame to out/<name>/preview.png (a few seconds)")
+    p.add_argument("scene", help="a *.scene.js file (or a built index.html)")
+    p.add_argument("--scene", dest="scene_no", type=int, help="the scene to look at (1-based); default frame: 60 %% into it")
+    p.add_argument("--at", help="seconds on the video's timeline — or, with --scene, seconds into that scene or a word anchor ('@feathers')")
+    p.add_argument("--quality", choices=["preview", "draft", "full", "ultra"], default="preview", help="3D styles: preview (default, fastest) … ultra; 2D styles are always full quality")
+    p.add_argument("--out", help="image path (.png or .jpg; default out/<name>/preview.png)")
+    p.add_argument("--style")
+    p.add_argument("--palette")
+    p.add_argument("--no-validate", action="store_true", help="skip the Node structural check of the build (saves a moment)")
+    p.add_argument("--chrome")
+    p.add_argument("--gpu", action="store_true")
     p = sub.add_parser("catalog", help="print the block and object catalog; --write puts it into CLAUDE.md")
     p.add_argument("--write", action="store_true")
     p.add_argument("--check", action="store_true")
+    p = sub.add_parser("real", help="the realistic render mode's catalog: subjects, sets, lights, particles, camera moves, looks")
+    p.add_argument("--json", action="store_true")
     p = sub.add_parser("build", help="bundle a scene file (build.py), or --all", add_help=False)
     p.add_argument("scene", nargs="?")
     p.add_argument("--all", action="store_true")
@@ -568,7 +700,7 @@ def main():
     a, rest = ap.parse_known_args()
     if a.cmd != "build" and rest:
         ap.error("unrecognised arguments: " + " ".join(rest))
-    {"new": cmd_new, "script": cmd_script, "narrate": cmd_narrate, "dev": cmd_dev, "catalog": cmd_catalog}.get(a.cmd, lambda x: cmd_build(x, rest))(a)
+    {"new": cmd_new, "script": cmd_script, "narrate": cmd_narrate, "dev": cmd_dev, "catalog": cmd_catalog, "real": cmd_real, "preview": cmd_preview}.get(a.cmd, lambda x: cmd_build(x, rest))(a)
 
 
 if __name__ == "__main__":

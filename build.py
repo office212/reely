@@ -559,7 +559,10 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
               + (" · narration embedded" if meta.get("narration") and (nar_audio or not narr) else " · narration timings only (no audio)" if narr else "")
               + (" · music file embedded" if music.get("file") else "")
               + (" · validated in node" if probe else ""))
-        if info.get("gpu"):
+        if style_id == "realistic":
+            print("  ! realistic renders lit 3D shots. Without a GPU the player and the QA sheet use the draft tier; `reely render` records at full quality\n"
+                  "    on the CPU at a second or two per frame (`--gpu` uses a real GPU, `--quality draft` is about three times faster). `reely preview` shows one frame.")
+        elif info.get("gpu"):
             print(f"  ! {style_id} is a GPU style: full quality needs `record.py --gpu` on a machine with a GPU. On a CPU-only machine its 3D stage\n"
                   f"    is drawn in draft quality (half resolution) and frames take longer than in the 2D styles — see \"GPU styles\" in the README.")
     return out

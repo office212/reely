@@ -477,7 +477,7 @@
       move: REAL.moves[names.move],
       particles,
       lens: cam.lens || (raw ? 85 : 50),
-      fstop: cam.fstop || (raw ? 2.8 : 1.4),
+      fstop: cam.fstop || (raw ? 4 : 1.4),
       size: Array.isArray(size) ? size.map(frac) : [frac(size), frac(size)],
       angle: cam.angle || 0,
       height: cam.height == null ? 'eye' : cam.height,
@@ -1093,7 +1093,7 @@
 
   R.style({
     id: 'realistic',
-    requires: ['three'],
+    requires: ['three', 'models'],
     gpu: true, // a real GPU renders it live; on a CPU the tiers above keep previews quick and `record.py` still renders at full quality
     palette: PAL,
     fonts: { display: 'Playfair Display', body: 'Space Grotesk' },

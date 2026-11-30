@@ -407,4 +407,90 @@ Every object is drawn with the active style's brushes and takes its colours from
 | `question` | a question mark |
 | `check` | a tick |
 | `cross` | an X |
+
+### Realistic catalog (`//@style realistic`)
+
+A scene of a realistic video is a `shot` — as an object, or as a sentence built from the names below:
+
+```js
+shot: { subject: 'penguin', set: 'snow', light: 'dawn', particles: 'snow', camera: { move: 'push-in', size: 'close' }, focus: [['@start', 'background'], ['@feathers', 'subject']] }
+shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on @feathers'
+```
+
+| `subject` | what is in front of the lens — one name, an object `{ object, at: [x, z], scale, turn, spin, options }`, or a list of them |
+|---|---|
+| `eye` | a human eye up close: wet sclera, fibrous iris under a clear cornea; the pupil breathes. options: { color } |
+| `brain` | a human brain: two folded hemispheres, cerebellum and stem; it turns slowly |
+| `hand` | an open human hand, palm to the camera. options: { color } for the skin tone |
+| `face` | a human head and shoulders, sculpted like a portrait bust, with living eyes. options: { color, eyes, hair } |
+| `penguin` | an emperor penguin standing: black back, white front, gold at the neck; it shifts its weight and blinks |
+| `bear` | a polar bear on all fours, heavy and soft-furred; it breathes and looks around |
+| `fish` | a reef fish swimming in place: orange with white bands. options: { color } |
+| `bird` | a small songbird (a robin): round body, red breast; it cocks its head |
+| `sphere` | a polished ball |
+| `cube` | a rounded block |
+| `boulder` | a weathered rock |
+| `iceberg` | a block of blue ice |
+| `orb` | a glowing sphere (a light source) |
+
+| `set` | the ground and the distance |
+|---|---|
+| `studio` | a seamless dark studio floor that fades into the backdrop |
+| `void` | no ground: the subject floats in dark haze |
+| `snow` | a snowfield with drifts and far hills |
+| `ice` | polished sea ice with broken blocks behind |
+| `sand` | desert dunes |
+| `rock` | a dark stony plain with boulders |
+| `water` | open water to the horizon, slow swell |
+
+| `light` | the light rig (default: from the scene's `bg` mood) |
+|---|---|
+| `day` | clear midday sun, blue sky |
+| `dawn` | low pink-gold sun, long shadows, cold air |
+| `golden` | golden hour: warm backlight and haze |
+| `overcast` | soft cool daylight, almost no shadows |
+| `night` | moonlight: blue key, deep shadows, stars |
+| `studio` | dark studio: a large soft key and a rim |
+| `dramatic` | one hard side light out of darkness |
+| `lab` | clean cool light for science close-ups |
+
+| `particles` | what is in the air — one name or a list |
+|---|---|
+| `snow` | falling snow, big soft flakes near the lens |
+| `dust` | motes that only show inside the light |
+| `light` | slow drifting points of light (bokeh) |
+| `mist` | low drifting fog banks |
+| `rain` | fine fast rain |
+| `embers` | rising sparks |
+| `spores` | floating pollen / plankton, close to the lens |
+
+| `camera.move` | how the camera moves, slowly, across the whole scene |
+|---|---|
+| `push-in` | slowly closer |
+| `pull-out` | slowly back, revealing the place |
+| `drift` | a sideways glide (parallax) |
+| `orbit` | a slow quarter-circle around |
+| `rise` | crane up from ground level |
+| `descend` | crane down to eye level |
+| `tilt-up` | from the ground up to the subject |
+| `static` | locked off; only the air moves |
+| `handheld` | a breathing handheld frame |
+
+| `look` | a colour grade on top of the light rig's own |
+|---|---|
+| `natural` | the light rig as it is |
+| `teal-orange` | cold shadows, warm highlights |
+| `bleach` | low saturation, hard contrast |
+| `warm` | amber cast, soft contrast |
+| `cold` | blue cast |
+| `mono` | black and white |
+
+| other keys | |
+|---|---|
+| `camera.size` | how much of the frame the subject fills: `wide`, `full`, `medium`, `close`, `macro` — or `[from, to]` |
+| `camera.lens`, `camera.fstop` | focal length in mm (default 85) and aperture (default 4): a longer lens and a lower f-stop blur the background more |
+| `camera.angle`, `camera.height` | where the camera stands: degrees around the subject, and `low` `eye` `high` `top` |
+| `focus` | `'subject'` `'background'` `'foreground'`, a subject's index, or a track `[[time or '@word', target], …]` — every change is a rack focus |
+| `haze`, `gobo` | 0…1 of light-catching haze, and `blinds` `window` `leaves` between the key light and the subject (light shafts) |
+| `exposure` | stops, ±  |
 <!-- catalog:end -->
