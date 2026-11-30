@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400" role="img" aria-label="Reely — one scene file in, one finished vertical video out">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14151d"/>
+      <stop offset="1" stop-color="#1d1f2c"/>
+    </linearGradient>
+    <linearGradient id="word" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffd166"/>
+      <stop offset=".5" stop-color="#ff6b8b"/>
+      <stop offset="1" stop-color="#6ec8ff"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffd166"/>
+      <stop offset="1" stop-color="#ff6b8b"/>
+    </linearGradient>
+    <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9cfe0"/><stop offset=".55" stop-color="#cfe0d2"/><stop offset=".56" stop-color="#6b5a3c"/><stop offset="1" stop-color="#4a3421"/></linearGradient>
+    <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd8f7"/><stop offset=".72" stop-color="#dff3ff"/><stop offset=".73" stop-color="#4fd58d"/><stop offset="1" stop-color="#35b877"/></linearGradient>
+    <linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9dfe4"/><stop offset=".6" stop-color="#8fc7b4"/><stop offset=".61" stop-color="#4f9c86"/><stop offset="1" stop-color="#3a7f6d"/></linearGradient>
+    <linearGradient id="g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0a2e"/><stop offset=".68" stop-color="#2a1a6e"/><stop offset=".69" stop-color="#07101f"/><stop offset="1" stop-color="#03060d"/></linearGradient>
+    <linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3d6ae"/><stop offset=".7" stop-color="#d9c99b"/><stop offset=".71" stop-color="#3f8a6c"/><stop offset="1" stop-color="#357a5f"/></linearGradient>
+    <linearGradient id="g6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc4f5"/><stop offset=".74" stop-color="#e2f4ff"/><stop offset=".75" stop-color="#4a9be0"/><stop offset="1" stop-color="#2b6fb8"/></linearGradient>
+    <linearGradient id="g7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8f9bb5"/><stop offset=".7" stop-color="#dfe3ee"/><stop offset=".71" stop-color="#eef0f6"/><stop offset="1" stop-color="#c9cedd"/></linearGradient>
+    <clipPath id="card"><rect width="62" height="110" rx="9"/></clipPath>
+    <style>
+      .t{font-family:ui-rounded,"SF Pro Rounded","Segoe UI","Helvetica Neue",Arial,sans-serif}
+      .card{animation:bob 5s ease-in-out infinite}
+      .c2{animation-delay:-.7s}.c3{animation-delay:-1.4s}.c4{animation-delay:-2.1s}.c5{animation-delay:-2.8s}.c6{animation-delay:-3.5s}.c7{animation-delay:-4.2s}
+      @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+      .fill{animation:run 8s linear infinite;transform-origin:320px 0}
+      @keyframes run{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+      .tw{animation:tw 3s ease-in-out infinite}.tw2{animation-delay:-1s}.tw3{animation-delay:-2s}
+      @keyframes tw{0%,100%{opacity:.15}50%{opacity:.9}}
+      @media (prefers-reduced-motion:reduce){.card,.fill,.tw{animation:none}}
+    </style>
+  </defs>
+
+  <rect width="1280" height="400" rx="22" fill="url(#bg)"/>
+  <g fill="#fff">
+    <circle class="tw" cx="96" cy="70" r="2"/><circle class="tw tw2" cx="210" cy="300" r="1.6"/>
+    <circle class="tw tw3" cx="1180" cy="84" r="2"/><circle class="tw" cx="1090" cy="318" r="1.6"/>
+    <circle class="tw tw2" cx="1010" cy="52" r="1.4"/><circle class="tw tw3" cx="150" cy="180" r="1.4"/>
+    <circle class="tw tw2" cx="1210" cy="210" r="1.5"/><circle class="tw" cx="300" cy="46" r="1.3"/>
+  </g>
+
+  <text class="t" x="640" y="128" text-anchor="middle" font-size="96" font-weight="800" letter-spacing="-2" fill="url(#word)">Reely</text>
+  <text class="t" x="640" y="170" text-anchor="middle" font-size="23" font-weight="500" fill="#c9cce0">One scene file in. One finished vertical video out.</text>
+
+  <!-- seven styles -->
+  <g transform="translate(378 200)">
+    <g class="card"><g clip-path="url(#card)"><rect width="62" height="110" fill="url(#g1)"/><circle cx="43" cy="24" r="8" fill="#f1cf5b"/><path d="M31 52c5 6 5 13 0 16-5-3-5-10 0-16z" fill="#e8766b"/></g></g>
+    <g transform="translate(77 0)"><g class="card c2"><g clip-path="url(#card)"><rect width="62" height="110" fill="url(#g2)"/><circle cx="43" cy="24" r="8" fill="#ffb629"/><rect x="24" y="52" width="14" height="18" rx="6" fill="#f2587a"/></g></g></g>
+    <g transform="translate(154 0)"><g class="card c3"><g clip-path="url(#card)"><rect width="62" height="110" fill="url(#g3)"/><circle cx="43" cy="24" r="8" fill="#f2a52b"/><ellipse cx="31" cy="60" rx="8" ry="10" fill="#1f8a7d"/><ellipse cx="31" cy="63" rx="4.5" ry="6" fill="#fff"/></g></g></g>
+    <g transform="translate(231 0)"><g class="card c4"><g clip-path="url(#card)"><rect width="62" height="110" fill="url(#g4)"/><circle cx="31" cy="75" r="20" fill="#ff5fd2" opacity=".85"/><rect y="75" width="62" height="35" fill="#050912"/><path d="M0 84h62M0 94h62M0 104h62M31 75v35M12 75L0 110M50 75l12 35" stroke="#28e0ff" stroke-width=".8" opacity=".8"/><circle cx="43" cy="22" r="6" fill="#fff6c4"/></g></g></g>
+    <g transform="translate(308 0)"><g class="card c5"><g clip-path="url(#card)"><rect width="62" height="110" fill="url(#g5)"/><circle cx="40" cy="28" r="12" fill="#c98a1e"/><circle cx="46" cy="33" r="7" fill="#a85f14"/><circle cx="28" cy="60" r="6" fill="#e3a53b"/><path d="M22 66h12l3 12H19z" fill="#3f8a6c"/></g></g></g>
+    <g transform="translate(385 0)"><g class="card c6"><g clip-path="url(#card)"><rect width="62" height="110" fill="url(#g6)"/><circle cx="43" cy="24" r="8" fill="#f6c21c"/><circle cx="40" cy="21" r="3" fill="#fff" opacity=".7"/><path d="M31 50c7 8 7 17 0 21-7-4-7-13 0-21z" fill="#e23f86"/></g></g></g>
+    <g transform="translate(462 0)"><g class="card c7"><g clip-path="url(#card)"><rect width="62" height="110" fill="url(#g7)"/><circle cx="43" cy="24" r="8" fill="#e8b21a"/><rect x="23" y="50" width="16" height="22" rx="8" fill="#fff"/><rect x="26" y="55" width="10" height="5" rx="2.5" fill="#4bb7c9"/><rect x="0" y="34" width="14" height="30" fill="#e77fa0" opacity=".8"/></g></g></g>
+  </g>
+
+  <!-- timeline -->
+  <g transform="translate(0 348)">
+    <rect x="320" y="0" width="640" height="6" rx="3" fill="#2c2f42"/>
+    <rect class="fill" x="320" y="0" width="640" height="6" rx="3" fill="url(#bar)"/>
+    <g fill="#14151d"><rect x="383" width="2" height="6"/><rect x="447" width="2" height="6"/><rect x="511" width="2" height="6"/><rect x="575" width="2" height="6"/><rect x="639" width="2" height="6"/><rect x="703" width="2" height="6"/><rect x="767" width="2" height="6"/><rect x="831" width="2" height="6"/><rect x="895" width="2" height="6"/></g>
+    <text class="t" x="640" y="30" text-anchor="middle" font-size="14" font-weight="600" letter-spacing="2.5" fill="#7f84a3">1080 × 1920 · 10 SCENES · 7 STYLES · SYNTHESISED SOUND · FRAME-EXACT</text>
+  </g>
+</svg>

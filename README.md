@@ -1,99 +1,299 @@
-# Reely — a toolchain for animated explainer videos
+<div align="center">
 
-One scene file in, one finished vertical video out. 1080×1920, ten scenes of eight
-seconds, seven visual styles, fully synthesised sound, frame-exact rendering.
+<img src="docs/banner.svg" alt="Reely — one scene file in, one finished vertical video out" width="100%">
 
-## Live demo
+<br>
 
-This repo is published with GitHub Pages (from `/docs` on `main`).
+**A toolchain for animated explainer videos.**<br>
+Write one scene file. Get a self-contained player, a QA sheet and a finished `1080×1920` mp4,<br>
+with fully synthesised sound and frame-exact, reproducible rendering.
 
-- Live demo (the proof video, playable in the browser, works offline):
-  https://office212.github.io/reely/demo/
-- All seven styles, side by side: `docs/styles.png`
-  (https://office212.github.io/reely/styles.png)
-- QA sheet for the proof video: `docs/sheet.png`
-  (https://office212.github.io/reely/sheet.png)
-- Repo: https://github.com/office212/reely
+<br>
 
-### Pushing changes
+[![Live demo](https://img.shields.io/badge/▶_live_demo-ff6b8b?style=for-the-badge)](https://office212.github.io/reely/demo/)
+&nbsp;
+[![Status](https://img.shields.io/badge/status-early_preview-ffd166?style=for-the-badge)](#status)
+&nbsp;
+[![License](https://img.shields.io/badge/license-MIT-6ec8ff?style=for-the-badge)](LICENSE)
+
+![Python](https://img.shields.io/badge/python-3.9+-3776ab?style=flat-square&logo=python&logoColor=white)
+![Canvas 2D](https://img.shields.io/badge/canvas_2D-6_styles-e34f26?style=flat-square&logo=html5&logoColor=white)
+![Three.js](https://img.shields.io/badge/three.js-r187-000000?style=flat-square&logo=threedotjs&logoColor=white)
+![Web Audio](https://img.shields.io/badge/web_audio-−16_LUFS-8a5cf6?style=flat-square)
+![Runtime dependencies](https://img.shields.io/badge/player-zero_dependencies,_offline-2ea44f?style=flat-square)
+
+[Demo](#see-it) · [Quick start](#quick-start) · [Styles](#seven-styles-one-interface) · [Scene file](#the-scene-file) · [How it works](#how-it-works) · [Status](#status)
+
+</div>
+
+<br>
+
+> [!NOTE]
+> **This is a first, early version.** The engine, the sound, the seven styles and the build / record / QA
+> scripts are here and the demo runs, but parts of the repo are still on their way.
+> See [Status](#status) for exactly what works and what doesn't yet.
+
+## See it
+
+<div align="center">
+
+### [▶ Play the proof video in your browser](https://office212.github.io/reely/demo/)
+
+*“How Does a Seed Know Which Way Is Up?”* · 80 seconds · watercolor · one HTML file, works offline
+
+</div>
+
+<br>
+
+<a href="https://office212.github.io/reely/styles.png"><img src="docs/styles.png" alt="The same video rendered in all seven styles: watercolor, flat, papercut, neon, retro, glossy and three3d" width="100%"></a>
+
+<p align="center"><sub>The same scenes, rendered by seven interchangeable style modules. Nothing in the scene file changes.</sub></p>
+
+## Why Reely
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+### 🎬 One file in, one video out
+
+A `*.scene.js` file holds everything: titles, scenes, captions, music settings. `build.py` turns it into a single offline `index.html`; `record.py` turns that into an mp4.
+
+</td>
+<td width="33%" valign="top">
+
+### 🎨 Seven styles, one interface
+
+`flat` `watercolor` `papercut` `neon` `retro` `glossy` `three3d`. Scenes paint through the style's own brush, so `--style neon` re-skins a whole video.
+
+</td>
+<td width="33%" valign="top">
+
+### 🔊 Sound from nothing
+
+No samples, no audio files. Effects, generative music, stingers and narration ducking are synthesised, then mastered to −16 LUFS / −1 dBTP.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🎯 Frame-exact
+
+`render(t)` is a pure function of time. Seek anywhere, render in any order, capture in parallel: the pixels come out byte-identical.
+
+</td>
+<td valign="top">
+
+### 🧭 A built-in director
+
+A 10-beat narrative arc (hook → curiosity → explanation → turn → payoff → closer) drives pacing, intensity, sound density and music mood.
+
+</td>
+<td valign="top">
+
+### 🔬 QA you can look at
+
+`sheet.py` renders a contact sheet with stills, per-frame timings, console errors and a determinism re-check.
+
+</td>
+</tr>
+</table>
+
+## Quick start
 
 ```sh
 git clone https://github.com/office212/reely.git
 cd reely
-# edit files, then:
-git add -A
-git commit -m "Describe the change"
-git push
+pip install -r requirements.txt        # Playwright + Pillow
+playwright install chromium            # or use any installed Chrome via --chrome
 ```
 
-Every push to `main` rebuilds the Pages site automatically. The demo at `/demo/`
-is a static copy of the built player (`out/seed/index.html`); after changing the
-player or a scene file, rebuild with `python build.py videos/seed.scene.js` and
-copy the fresh `out/seed/index.html` to `docs/demo/index.html` before pushing.
-Generated build outputs (`out/`, `*.mp4`, `*.log`) are gitignored and never
-committed.
-
-## Known gaps
-
-Verified 2026-11-29 by an independent local run (Linux, Chromium, 1.5 shared
-CPUs, no GPU). These are pending, not fixed:
-
-1. **Format is locked to 10 scenes x 8 s = 80 s.** `engine.js`, `build.py`,
-   `record.py`, `sheet.py` and `director.js` all hard-code it. Videos of
-   70-90 s with 7-13 sections do not fit yet; the format needs
-   `//@scenes N` and `//@sceneDuration S` meta keys threaded through.
-2. **A full record takes ~75 min on a 1.5-CPU box, not ~6 min.** The audio
-   bounce alone takes ~6 min (music-only) / ~9 min (with narration), and
-   frame capture runs at ~7.4 frames/min/worker. Records must run detached
-   (`setsid`/`nohup`) or in `--scenes` chunks, because a single shell
-   session here is killed at ~30-34 min.
-3. **three3d is unusable on CPU.** Measured ~5.1 s/frame average
-   (~2.7-4.3 h per video). It needs the `--gpu` path proven on real hardware
-   or a CPU-friendly fallback.
-4. **Live 60 fps at full 1080x1920 is not achieved on CPU.** 22 of 30 sampled
-   frames run over the 16 ms budget (avg warm ~50 ms). The adaptive governor
-   keeps live playback usable by dropping resolution; recording is unaffected.
-
-What already works: the build (0.37 s, byte-identical output), determinism
-(scene 1 re-rendered 192/192 frames byte-identical), narration end to end
-(TTS via `//@narration`, music ducks -8.5 dB, voice +7.2 dB above the ducked
-music), loudness (-16 LUFS), and all seven styles building and rendering
-with zero console errors.
-
-## License
-
-This toolchain is licensed under the MIT License (see `LICENSE`). Bundled components are licensed separately: the fonts in `fonts/` are all SIL
-OFL (licences in `fonts/licenses/`), and Three.js in `vendor/` is MIT
-(`vendor/LICENSE-three.txt`).
-
-```
-python build.py  videos/seed.scene.js      # → out/seed/index.html   (self-contained, offline player)
-python sheet.py  out/seed/index.html       # → out/seed/sheet.png    (QA: stills, timings, errors, determinism)
-python record.py videos/seed.scene.js      # → out/seed/seed.mp4     (build + capture + audio + mux)
+```sh
+python build.py  videos/seed.scene.js      # → out/seed/index.html   self-contained, offline player
+python sheet.py  out/seed/index.html       # → out/seed/sheet.png    QA: stills, timings, errors, determinism
+python record.py videos/seed.scene.js      # → out/seed/seed.mp4     build + capture + audio + mux
 ```
 
-Requirements: Python 3.9+, `pip install -r requirements.txt` (Playwright, Pillow), a Chromium
-(`playwright install chromium`, or any installed Chrome) and `ffmpeg` on the PATH. Node is optional;
-when present `build.py` uses it for deeper checks. `build.py` alone needs nothing but Python.
+**Requirements:** Python 3.9+, a Chromium, and `ffmpeg` on the `PATH`. Node is optional; when present,
+`build.py` uses it for deeper structural checks. `build.py` alone needs nothing but Python.
 
-The package ships with the proof already built: open `out/seed/index.html` in any browser (it works
-offline), and see `out/seed/sheet.png` for its QA sheet and `out/styles.png` for all seven styles.
+> [!IMPORTANT]
+> The scene files (`videos/`), the font files (`fonts/`) and Three.js (`vendor/`) are **not in the repository
+> yet**, so these commands won't run from a fresh clone until they land. The
+> [live demo](https://office212.github.io/reely/demo/) is the already-built result.
 
-## Files
+```mermaid
+flowchart LR
+    S["📝 seed.scene.js"] --> B["build.py"]
+    E["engine · audio · director<br>style · fonts"] --> B
+    B --> H["📦 index.html<br><sub>one file, offline</sub>"]
+    H --> Q["sheet.py"] --> P["🔬 sheet.png"]
+    H --> R["record.py"]
+    R --> F["frames<br><sub>parallel browsers</sub>"] --> M["ffmpeg"]
+    R --> A["audio bounce<br><sub>−16 LUFS</sub>"] --> M
+    M --> V["🎞️ seed.mp4"]
+```
+
+<details>
+<summary><b>Command-line options</b></summary>
+
+<br>
+
+**`build.py <scene.js>`**
+
+| option | effect |
+|---|---|
+| `--style NAME` | override `//@style` and render the same scenes in another style |
+| `--name NAME` | output folder name (default: the scene file name) |
+| `--out DIR` | output root (default: `./out`) |
+| `--no-validate` | skip the Node structural check |
+
+**`record.py <scene.js | index.html>`**
+
+| option | effect |
+|---|---|
+| `--scenes 3,7-8` | re-render only these scenes; other segments are reused |
+| `--workers N` | parallel browsers (default: CPU count, max 4) |
+| `--fps N` | frame rate (default 24) |
+| `--crf N` · `--preset P` | H.264 quality (defaults: 18, `medium`) |
+| `--jpeg` | capture JPEG q92 instead of PNG: faster, slightly lossy |
+| `--gpu` | render on the real GPU: much faster for `three3d`, pixels may differ slightly between machines |
+| `--no-audio` · `--keep-frames` | skip the soundtrack · keep the captured frames |
+| `--style` · `--name` · `--out` · `--chrome` | style override · folder name · output mp4 · browser binary |
+
+**`sheet.py <index.html>`**
+
+| option | effect |
+|---|---|
+| `--times 1,2.5,9` · `--every N` | pick timestamps, or one frame every N seconds |
+| `--cols N` · `--thumb PX` | sheet layout (defaults: 6 columns, 270 px thumbnails) |
+| `--bench N` | warm frames timed per timestamp (default 6) |
+| `--full DIR` | also save full-size PNG stills |
+| `--strict` | exit 1 when any frame is over budget |
+| `--no-verify` | skip the determinism re-check |
+| `--gpu` · `--chrome` · `--out` | time on the real GPU · browser binary · sheet path |
+
+**`node director.js "your topic"`** prints the 10-beat brief for a new video.
+
+</details>
+
+## Seven styles, one interface
+
+| style | look | renderer |
+|---|---|---|
+| `watercolor` | pigment washes on torn paper, hand-lettered titles | Canvas 2D |
+| `flat` | bright, clean vector shapes | Canvas 2D |
+| `papercut` | layered cut paper with soft shadows | Canvas 2D |
+| `neon` | synthwave grid, glow and scanlines | Canvas 2D |
+| `retro` | mid-century print, sunbursts and halftone | Canvas 2D |
+| `glossy` | candy highlights and soft gradients | Canvas 2D |
+| `three3d` | real 3D clay-like scenes | WebGL (Three.js) |
+
+Every style implements the same contract, including its own character, brush, title treatment,
+transition and sound palette:
+
+```js
+Reel.style({
+  id, palette, fonts: { display, body },
+  background(ctx, scene, t), texture(ctx, t), decorate(ctx, scene, t),
+  character: { draw(ctx, pose, t), poses },
+  titleStyle, transition, sfxPalette,
+  paint: { fill(ctx, pts, o), stroke(ctx, pts, o), dot(ctx, x, y, r, o) },
+  // optional: init(), resize(w, h), blank(ctx), contrast(scene), captionStyle, requires: ['three']
+});
+```
+
+## The scene file
+
+```js
+//@title How Does a Seed Know Which Way Is Up?
+//@bg #f3ecdd                      page background
+//@ui #2b3050                      progress bar / button colour
+//@style watercolor                styles/<name>.js
+//@fonts default                   or: display=Rubik body=Rubik   (families from fonts/fonts.json)
+//@music mood=wonder key=D tempo=90 arp=on sub=on
+//@seed 11                         optional — changes every seeded choice
+//@narration voice.mp3             optional — embedded, level-matched, drives the duck
+
+Reel.video({
+  titles: [ /* 10 */ 'Words with *emphasis*', { text: 'Or an object', size: 124, at: 0.8 } ],
+  scenes: [ /* 10 */ {
+      bg: 'day',                                   // day | warm | cool | night | soft | vivid, or { mood, …overrides }
+      actor: { pose: [[0, 'idle'], [2, 'wave']], x: 300, y: 1400, scale: 1, from: 'left' },   // optional, style-agnostic
+      transition: { type: 'iris', duration: 1.1 }, // optional per-scene override
+      setup(S) { /* once: timelines, physics, data */ return state; },
+      draw(ctx, S, state) { /* pure function of S.t */ },
+  } ],
+  sfx: [{ t: 9.2, fx: 'pop', pitch: 1.1, gain: 0.8, pan: -0.5 }],      // omit to let the director score it
+  music: { scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise', 8: 'bloom' } },
+  captions: [{ w: 'A', t0: 0.6, t1: 0.71 }, …],    // word timestamps — or Reel.cues([[t0, t1, 'phrase'], …])
+  beats: { 6: { intensity: 1 } },                  // optional override of the director's arc
+  mix: { music: 0.42, fx: 1.5, voice: 1, duckDb: 9 },
+});
+```
+
+Inside `draw`, the scene context `S` gives you:
+
+| | |
+|---|---|
+| **time** | `S.t` (scene-local seconds) · `S.T` (global) · `S.seg(a, b, ease)` · `S.vis(a, b)` · `S.keys([...])` · `S.tl` (timeline) |
+| **randomness** | `S.rng(name)`: seeded, re-created per frame |
+| **simulation** | `S.world(opts)`: fixed-step physics |
+| **drawing** | `S.paint.fill / stroke / dot` (the style's native brush) · `S.char(ctx, pose, x, y, scale)` · `S.still(ctx, key, readyAt, draw)` |
+| **context** | `S.ink` · `S.pal` · `S.beat` |
+
+<details>
+<summary><b>Vocabulary: poses, effects, moods, stingers, transitions</b></summary>
+
+<br>
+
+| | |
+|---|---|
+| **Poses** | `idle` `wave` `point` `think` `wow` `cheer` `sleepy` |
+| **Effects** | `whoosh` `pop` `plop` `chime` `sparkle` `thud` `rumble` `riser` `downriser` `click` `boing` `splash` `zap` `heartbeat` `shutter` |
+| **Signature sets** | `brushDab` `brushSweep` `waterDrip` · `paperRustle` `paperTear` · `neonBuzz` `neonFlick` · `crackle` · `bloop` `slide` · `squeak` `shine` · `boom` `swell` `glassPing` |
+| **Moods** | `dreamy` `playful` `tense` `wonder` `calm` |
+| **Stingers** | `rise` `hit` `bloom` `resolve` `question` `sparkle` |
+| **Transitions** | `wipe` `iris` `dissolve` `brush` `tear` |
+
+</details>
+
+## The player
+
+The built `index.html` is a complete player: no server, no network, no dependencies.
+
+| key | action | | key | action |
+|---|---|---|---|---|
+| <kbd>Space</kbd> | play / pause | | <kbd>0</kbd>–<kbd>9</kbd> | jump to a scene |
+| <kbd>←</kbd> <kbd>→</kbd> | previous / next scene | | <kbd>M</kbd> | sound |
+| <kbd>Shift</kbd>+<kbd>←</kbd> <kbd>→</kbd> | one second | | <kbd>F</kbd> | fullscreen |
+| <kbd>,</kbd> <kbd>.</kbd> | one frame | | <kbd>D</kbd> | HUD: render time, resolution scale |
+
+On touch screens: tap the left or right third to step scenes, the middle to pause.
+
+```js
+window.seek(12.5)                       // clean, UI-free frame; resolves when presented
+window.player                           // { seek, play, pause, render, time, duration, scenes, sceneDuration, width, height }
+postMessage({ type: 'seek', time: 12.5 }, '*')
+await Reel.audio.bounce()               // { lufs, truePeakDb, … } — WAV via Reel.audio.wavChunk(i, size)
+```
+
+## How it works
 
 | file | role |
 |---|---|
 | `engine.js` | deterministic player, utility belt, typography, transitions, timeline, physics |
 | `audio.js` | master clock, scheduler, effect library, generative music, narration bus, loudness |
 | `director.js` | 10-beat narrative arc: intensity, sound density, music moods, pacing |
-| `styles/*.js` | `flat` `watercolor` `papercut` `neon` `retro` `glossy` `three3d` — one interface |
-| `videos/seed.scene.js` | the proof video (watercolor) |
-| `videos/sky.scene.js` | a style-agnostic video: `python build.py videos/sky.scene.js --style neon` |
-| `build.py` `record.py` `sheet.py` | bundle · render to mp4 · QA |
-| `fonts/` | woff2 files + `fonts.json` manifest (all SIL OFL, licences included) |
-| `vendor/three.min.js` | Three.js r187 as one classic script (MIT), inlined only for `three3d` |
+| `styles/*.js` | the seven style modules |
+| `build.py` · `record.py` · `sheet.py` | bundle · render to mp4 · QA |
+| `docs/` | the GitHub Pages site and the built demo |
 
-## Architecture decisions
+<details>
+<summary><b>🎞️ Picture: determinism, physics, performance, transitions</b></summary>
+
+<br>
 
 **Time is the only input.** `render(t)` reads no clock and keeps no animation state. Scenes are
 functions of scene-local time; every random number comes from a seeded generator re-created per frame
@@ -127,6 +327,13 @@ seeked frames are always redrawn at full resolution, and capture mode never uses
 the incoming one is drawn offscreen and cut by an animated alpha mask. The brush transition is an
 arrival-time field (when does paint reach each pixel), thresholded per frame.
 
+</details>
+
+<details>
+<summary><b>🔊 Sound: one timeline, one clock, measured loudness</b></summary>
+
+<br>
+
 **The audio timeline is data.** Effects, pad chords, arpeggio notes, sub and stingers live in one
 sorted event list. The live look-ahead scheduler and the `OfflineAudioContext` bounce read the same
 list through the same graph, so the recorded soundtrack is the mix you hear in the player.
@@ -144,87 +351,85 @@ It is look-ahead, identical live and offline, and survives seeking.
 (−1 dBTP). The live graph is trimmed by the same measurement and protected by a limiter and an
 oversampled soft clipper.
 
+Until a narration file exists, captions come from `Reel.cues()` estimates and the mix is already
+ducked under them. Drop the recording in with `//@narration`, replace `captions` with the aligner's
+word list, and re-run `record.py`; nothing needs re-mixing.
+
+</details>
+
+<details>
+<summary><b>📼 Recording: per scene, in parallel, reproducible</b></summary>
+
+<br>
+
 **Recording is per scene.** `record.py` captures each scene's 192 frames, encodes them to their own
 H.264 segment (temporary name, renamed on success), joins segments with the concat demuxer and muxes
 audio without re-encoding video. Scenes are captured by several browsers in parallel, and
 `--scenes 4,7` re-renders only what changed.
 
-## Scene file
+**The GPU is switched off on purpose.** `sheet.py` and `record.py` start Chromium with Canvas 2D
+rasterised by Skia on the CPU and WebGL by the browser's built-in SwiftShader. No GPU, driver or
+system GL is in the loop, so the same browser draws the same pixels on every run (two full recordings
+of the proof matched on all 1920 frames). Between operating systems the browser's own text rasteriser
+can still differ in sub-pixel anti-aliasing. Timings from this path are CPU timings; `--gpu` measures
+or records on a real GPU instead, which is strongly recommended for `three3d`. Both scripts print the
+renderer that actually drew the frames.
 
-```js
-//@title How Does a Seed Know Which Way Is Up?
-//@bg #f3ecdd                      page background
-//@ui #2b3050                      progress bar / button colour
-//@style watercolor                styles/<name>.js
-//@fonts default                   or: display=Rubik body=Rubik   (families from fonts/fonts.json)
-//@music mood=wonder key=D tempo=90 arp=on sub=on
-//@seed 11                         optional — changes every seeded choice
-//@narration voice.mp3             optional — embedded, level-matched, drives the duck
+</details>
 
-Reel.video({
-  titles: [ /* 10 */ 'Words with *emphasis*', { text: 'Or an object', size: 124, at: 0.8 } ],
-  scenes: [ /* 10 */ {
-      bg: 'day',                                   // day | warm | cool | night | soft | vivid, or { mood, …overrides }
-      actor: { pose: [[0, 'idle'], [2, 'wave']], x: 300, y: 1400, scale: 1, from: 'left' },   // optional, style-agnostic
-      transition: { type: 'iris', duration: 1.1 }, // optional per-scene override
-      setup(S) { /* once: timelines, physics, data */ return state; },
-      draw(ctx, S, state) { /* pure function of S.t */ },
-  } ],
-  sfx: [{ t: 9.2, fx: 'pop', pitch: 1.1, gain: 0.8, pan: -0.5 }],      // omit to let the director score it
-  music: { scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise', 8: 'bloom' } },
-  captions: [{ w: 'A', t0: 0.6, t1: 0.71 }, …],    // word timestamps — or Reel.cues([[t0, t1, 'phrase'], …])
-  beats: { 6: { intensity: 1 } },                  // optional override of the director's arc
-  mix: { music: 0.42, fx: 1.5, voice: 1, duckDb: 9 },
-});
+### The QA sheet
+
+<a href="https://office212.github.io/reely/sheet.png"><img src="docs/sheet.png" alt="QA contact sheet for the proof video: 30 stills with per-frame render timings" width="100%"></a>
+
+<p align="center"><sub><code>sheet.py</code> output for the proof video: three stills per scene, render time per frame (green is within the 16 ms budget), and the determinism verdict in the header.</sub></p>
+
+## Status
+
+Verified 2026-11-29 by an independent local run (Linux, Chromium, 1.5 shared CPUs, no GPU).
+
+**Working**
+
+- ✅ **Build:** 0.37 s, byte-identical output
+- ✅ **Determinism:** scene 1 re-rendered 192/192 frames byte-identical
+- ✅ **Narration end to end:** TTS via `//@narration`; music ducks −8.5 dB, voice sits +7.2 dB above the ducked music
+- ✅ **Loudness:** −16 LUFS
+- ✅ **All seven styles** build and render with zero console errors
+
+**Not there yet**
+
+- 📦 **The repo is incomplete.** `videos/` (scene files), `fonts/` (woff2 + `fonts.json`) and
+  `vendor/three.min.js` are not committed yet, so the toolchain can't build from a fresh clone.
+- 📐 **The format is locked to 10 scenes × 8 s = 80 s.** `engine.js`, `build.py`, `record.py`, `sheet.py`
+  and `director.js` all hard-code it. Videos of 70–90 s with 7–13 sections need `//@scenes N` and
+  `//@sceneDuration S` meta keys threaded through.
+- 🐢 **A full record takes ~75 min on a 1.5-CPU box, not ~6 min.** The audio bounce alone takes ~6 min
+  (music only) or ~9 min (with narration), and capture runs at ~7.4 frames/min per worker. Run records
+  detached (`setsid` / `nohup`) or in `--scenes` chunks if your shell session is time-limited.
+- 🧊 **`three3d` is unusable on CPU:** ~5.1 s per frame on average (~2.7–4.3 h per video). It needs the
+  `--gpu` path proven on real hardware, or a CPU-friendly fallback.
+- 📉 **Live 60 fps at full 1080×1920 is not achieved on CPU.** 22 of 30 sampled frames run over the
+  16 ms budget (warm average ~50 ms). The adaptive governor keeps live playback usable by dropping
+  resolution; recording is unaffected.
+
+## Publishing the demo
+
+The site is served by GitHub Pages from `/docs` on `main`, and every push to `main` rebuilds it.
+The demo at `/demo/` is a static copy of the built player, so after changing the player or a scene file:
+
+```sh
+python build.py videos/seed.scene.js
+cp out/seed/index.html docs/demo/index.html
+git add -A && git commit -m "Rebuild demo" && git push
 ```
 
-Inside `draw` the scene context `S` gives you: `S.t` (local seconds), `S.T` (global), `S.seg(a, b, ease)`,
-`S.vis(a, b)`, `S.keys([...])`, `S.rng(name)`, `S.tl` (timeline), `S.world(opts)` (physics),
-`S.paint.fill / stroke / dot` (the style's native brush), `S.char(ctx, pose, x, y, scale)`,
-`S.still(ctx, key, readyAt, draw)`, `S.ink`, `S.pal`, `S.beat`.
+Build outputs (`out/`, `*.mp4`, `*.log`) are gitignored and never committed.
 
-Poses every character understands: `idle wave point think wow cheer sleepy`.
+## License
 
-Effects: `whoosh pop plop chime sparkle thud rumble riser downriser click boing splash zap heartbeat shutter`
-plus signature sets `brushDab brushSweep waterDrip · paperRustle paperTear · neonBuzz neonFlick · crackle ·
-bloop slide · squeak shine · boom swell glassPing`. Moods: `dreamy playful tense wonder calm`.
-Stingers: `rise hit bloom resolve question sparkle`. Transitions: `wipe iris dissolve brush tear`.
+[MIT](LICENSE). Bundled components keep their own licences: the fonts in `fonts/` are all SIL OFL
+(licences in `fonts/licenses/`), and Three.js in `vendor/` is MIT (`vendor/LICENSE-three.txt`).
 
-## Style interface
-
-```js
-Reel.style({
-  id, palette, fonts: { display, body },
-  background(ctx, scene, t), texture(ctx, t), decorate(ctx, scene, t),
-  character: { draw(ctx, pose, t), poses },
-  titleStyle, transition, sfxPalette,
-  paint: { fill(ctx, pts, o), stroke(ctx, pts, o), dot(ctx, x, y, r, o) },
-  // optional: init(), resize(w, h), blank(ctx), contrast(scene), captionStyle, requires: ['three']
-});
-```
-
-## Player
-
-Space play/pause · ←/→ scene · Shift+←/→ one second · , / . one frame · 0–9 jump · M sound ·
-F fullscreen · D HUD (render time, resolution scale). Tap left / right thirds to step scenes, middle to pause.
-
-```js
-window.seek(12.5)                       // clean, UI-free frame; resolves when presented
-window.player                           // { seek, play, pause, render, time, duration, scenes, sceneDuration, width, height }
-postMessage({ type: 'seek', time: 12.5 }, '*')
-await Reel.audio.bounce()               // { lufs, truePeakDb, … } — WAV via Reel.audio.wavChunk(i, size)
-```
-
-## Notes
-
-- `sheet.py` and `record.py` start Chromium with the GPU switched off: Canvas 2D is rasterised by
-  Skia on the CPU and WebGL by the SwiftShader built into the browser. No GPU, driver or system GL is
-  in the loop, so the same browser draws the same pixels on every run (two full recordings of the
-  proof matched on all 1920 frames). Between operating systems the browser's own text rasteriser can
-  still differ in sub-pixel anti-aliasing. Timings from this path are CPU timings; `--gpu` measures
-  or records on a real GPU instead — strongly recommended for `three3d`, which takes seconds per
-  frame in software. Both scripts print the renderer that actually drew the frames.
-- Until a narration file exists, captions come from `Reel.cues()` estimates and the mix is already
-  ducked under them. Drop the recording in with `//@narration`, replace `captions` with the aligner's
-  word list, and re-run `record.py` — nothing needs re-mixing.
-- `node director.js "your topic"` prints the 10-beat brief for a new video.
+<div align="center">
+<br>
+<sub>Built with Canvas 2D, Web Audio and a stubborn insistence that <code>render(t)</code> stays pure.</sub>
+</div>
