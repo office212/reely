@@ -1,0 +1,438 @@
+/*!
+ * styles/neon.js — glowing line-art on dark
+ * ─────────────────────────────────────────────────────────────────────────────
+ *   tubes    every line is drawn four times with additive blending: a wide
+ *            faint halo, a mid glow, the coloured tube, and a white-hot core.
+ *   bloom    multi-pass: the finished frame is copied down to 1/4, squared
+ *            (a soft bright-pass), halved twice more, and all three levels are
+ *            added back — small, medium and wide glow.
+ *   flicker  tubes dip for a frame now and then, driven by seeded noise.
+ *   trails   two lights run round the frame edge dragging tapered tails.
+ * Character: Volt, a hovering line-art robot.
+ */
+(function (R) {
+  'use strict';
+  const { W, H, PI, TAU, clamp, ease, noise, sprite, makeCanvas, grad, rgba, pts, shapes, trace, spline, bbox } = R;
+
+  const PAL = {
+    ink: '#eaf6ff',
+    paper: '#0b0d1f',
+    white: '#ffffff',
+    accent: '#ff3df0',
+    magenta: '#ff3df0',
+    cyan: '#22e3ff',
+    lime: '#b6ff3d',
+    yellow: '#ffe53d',
+    orange: '#ff7a3d',
+    violet: '#8a5cff',
+  };
+  PAL.list = [PAL.cyan, PAL.magenta, PAL.yellow, PAL.lime, PAL.orange, PAL.violet];
+  // Every mood is dark; they differ in the colour of the horizon and the grid.
+  // prettier-ignore
+  const MOODS = {
+    day:   { sky: ['#0a1030', '#131a52', '#1b2a78'], glow: '#22e3ff', grid: '#22e3ff', sun: ['#ffe53d', '#ff3df0'] },
+    warm:  { sky: ['#1a0a26', '#3a1040', '#6a1a48'], glow: '#ff7a3d', grid: '#ff3df0', sun: ['#ffe53d', '#ff7a3d'] },
+    cool:  { sky: ['#041a26', '#07304a', '#0b4a66'], glow: '#22e3ff', grid: '#b6ff3d', sun: ['#b6ff3d', '#22e3ff'] },
+    night: { sky: ['#05060f', '#0b0d1f', '#141838'], glow: '#8a5cff', grid: '#8a5cff', sun: ['#eaf6ff', '#8a5cff'] },
+    soft:  { sky: ['#120a2e', '#2a1458', '#472080'], glow: '#ff3df0', grid: '#8a5cff', sun: ['#ffd1f7', '#8a5cff'] },
+    vivid: { sky: ['#20062c', '#56105a', '#a01868'], glow: '#ffe53d', grid: '#ff3df0', sun: ['#ffe53d', '#ff3df0'] },
+  };
+  const cur = { M: MOODS.day },
+    HORIZON = 1330;
+
+  // ── glow primitives ──────────────────────────────────────────────────────
+  /** Stroke the current path as a neon tube. path(ctx) must (re)build the path. */
+  function tube(ctx, path, color, width, alpha = 1) {
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [w, a] of [
+      [width * 3.6, 0.09],
+      [width * 2, 0.2],
+      [width, 0.78],
+    ]) {
+      ctx.lineWidth = w;
+      ctx.strokeStyle = rgba(color, a * alpha);
+      path(ctx);
+      ctx.stroke();
+    }
+    ctx.lineWidth = Math.max(1.4, width * 0.34);
+    ctx.strokeStyle = rgba('#ffffff', 0.9 * alpha);
+    path(ctx);
+    ctx.stroke();
+  }
+  function glowDot(ctx, x, y, r, color, alpha = 1) {
+    const s = sprite('neon:dot:' + color, 128, 128, c => {
+      c.fillStyle = grad.radial(c, 64, 64, 0, 64, [
+        [0, '#ffffff'],
+        [0.16, '#ffffff'],
+        [0.3, color],
+        [0.55, rgba(color, 0.3)],
+        [1, rgba(color, 0)],
+      ]);
+      c.fillRect(0, 0, 128, 128);
+    });
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha *= alpha;
+    ctx.drawImage(s, x - r * 2.6, y - r * 2.6, r * 5.2, r * 5.2);
+    ctx.restore();
+  }
+  /** paint.fill — a tinted pane of glass with a neon outline. */
+  function fill(ctx, P, o = {}) {
+    const g = o.grow == null ? 1 : clamp(o.grow);
+    if (g <= 0 || P.length < 3) return;
+    const b = bbox(P),
+      cx = o.cx == null ? b[0] + b[2] / 2 : o.cx,
+      cy = o.cy == null ? b[1] + b[3] / 2 : o.cy,
+      k = g < 1 ? ease.outBack(g) : 1,
+      color = o.color || PAL.cyan,
+      a = (o.alpha == null ? 1 : clamp(o.alpha)) * clamp(g * 3);
+    ctx.save();
+    if (k !== 1) {
+      ctx.translate(cx, cy);
+      ctx.scale(k, k);
+      ctx.translate(-cx, -cy);
+    }
+    ctx.fillStyle = rgba(color, 0.16 * a);
+    trace(ctx, P, true, o.smooth);
+    ctx.fill();
+    tube(ctx, c => trace(c, P, true, o.smooth), color, o.line || 6, a);
+    ctx.restore();
+  }
+  /** paint.stroke — a neon tube along a path; progress 0..1 lights it up end to end. */
+  function stroke(ctx, P, o = {}) {
+    const k = o.progress == null ? 1 : clamp(o.progress);
+    if (k <= 0 || P.length < 2) return;
+    const d = spline.sample(P, !!o.closed, 8),
+      part = k < 1 ? spline.trim(d, 0, k) : d;
+    if (part.length < 2) return;
+    ctx.save();
+    const w = o.pencil ? 2.5 : Math.max(3, (o.width || 14) * 0.5);
+    tube(ctx, c => trace(c, part, false), o.color || PAL.cyan, w, o.alpha == null ? 1 : clamp(o.alpha));
+    if (k < 1) {
+      const h = part[part.length - 1];
+      glowDot(ctx, h[0], h[1], w * 1.6, o.color || PAL.cyan);
+    } // the lit end leads
+    ctx.restore();
+  }
+  function dot(ctx, x, y, r, o = {}) {
+    if (r > 0) glowDot(ctx, x, y, r * 0.72, o.color || PAL.cyan, o.alpha == null ? 1 : clamp(o.alpha));
+  }
+
+  // ── Volt ─────────────────────────────────────────────────────────────────
+  const POSES = R.POSES,
+    GEO = { sx: 78, sy: -128, upper: 60, lower: 54 };
+  function drawVolt(ctx, pose, t) {
+    const g = R.rig(POSES, pose, t, GEO),
+      p = g.p,
+      hover = 26 + Math.sin(t * 2.1) * 7,
+      fl = noise.n1(t * 11, 3) > 0.14 ? 1 : 0.45; // a tube that dips now and then
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = grad.radial(ctx, 0, 6, 0, 120, [rgba(PAL.cyan, 0.3), rgba(PAL.cyan, 0)]);
+    ctx.save();
+    ctx.scale(1, 0.22);
+    ctx.beginPath();
+    ctx.arc(0, 30, 120 * (1 - g.lift / 300), 0, TAU);
+    ctx.fill();
+    ctx.restore(); // pool of light on the floor
+    ctx.translate(0, -g.lift - hover);
+    ctx.rotate(g.tilt);
+    ctx.scale(1 + g.squash, 1 - g.squash);
+    const C = PAL.cyan,
+      Mg = PAL.magenta;
+    for (const s of [-1, 1])
+      tube(
+        ctx,
+        c => {
+          c.beginPath();
+          c.moveTo(s * 30, -44);
+          c.lineTo(s * 34, -8);
+          c.lineTo(s * 26, 10 + Math.sin(t * 20 + s) * 4);
+        },
+        PAL.orange,
+        4,
+        0.8,
+      ); // thrusters
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = 'rgba(7,9,26,.82)'; // dark glass behind the tubes, so Volt reads against bright backgrounds
+    shapes.roundRect(ctx, -66, -150, 132, 108, 30);
+    ctx.fill();
+    shapes.roundRect(ctx, -102, -330, 204, 166, 54);
+    ctx.fill();
+    tube(ctx, c => shapes.roundRect(c, -66, -150, 132, 108, 30), C, 5, fl); // body
+    tube(ctx, c => shapes.roundRect(c, -102, -330, 204, 166, 54), C, 6, fl); // head
+    for (const s of [-1, 1])
+      tube(
+        ctx,
+        c => {
+          c.beginPath();
+          c.moveTo(s * 86, -316);
+          c.lineTo(s * 104, -372);
+          c.lineTo(s * 48, -330);
+        },
+        Mg,
+        4.5,
+      ); // ears
+    const ax = g.sway * 70;
+    tube(
+      ctx,
+      c => {
+        c.beginPath();
+        c.moveTo(0, -330);
+        c.quadraticCurveTo(ax * 0.5, -372, ax, -398);
+      },
+      C,
+      3.5,
+    );
+    glowDot(ctx, ax, -404, 12, PAL.yellow, 0.7 + 0.3 * Math.sin(t * 6));
+    for (const a of g.arms) {
+      tube(
+        ctx,
+        c => {
+          c.beginPath();
+          c.moveTo(a.sx, a.sy);
+          c.lineTo(a.ex, a.ey);
+          c.lineTo(a.hx, a.hy);
+        },
+        Mg,
+        5,
+      );
+      tube(ctx, c => shapes.circle(c, a.hx, a.hy, 13), Mg, 4);
+    }
+    tube(ctx, c => shapes.heart(c, 0, -98, 16), PAL.lime, 3, 0.6 + 0.4 * Math.sin(t * 4)); // chest light
+    ctx.globalAlpha *= fl;
+    R.face(ctx, g, { x: 0, y: -262, eye: 44, size: 1.5, ink: rgba(C, 0.35), white: 'rgba(0,0,0,0)', line: 13, mouthY: 32 }); // glow pass
+    R.face(ctx, g, { x: 0, y: -262, eye: 44, size: 1.5, ink: '#eaffff', white: 'rgba(0,0,0,0)', line: 4.5, mouthY: 32 }); // core
+    ctx.restore();
+  }
+
+  // Bloom buffers (1/4, 1/8, 1/16 of the frame).
+  const B = [
+    [270, 480],
+    [135, 240],
+    [68, 120],
+  ].map(([w, h]) => ({ w, h, c: null, x: null }));
+  function bloomBuf(i) {
+    const b = B[i];
+    if (!b.c) {
+      b.c = makeCanvas(b.w, b.h);
+      b.x = b.c.getContext('2d');
+    }
+    return b;
+  }
+
+  R.style({
+    id: 'neon',
+    palette: PAL,
+    fonts: { display: 'Orbitron', body: 'Space Grotesk' },
+    moods: MOODS,
+    contrast: () => PAL.ink,
+
+    /** Night sky, a slotted sun on the horizon and a perspective grid rolling toward the camera. */
+    background(ctx, S) {
+      const def = S.def.bg,
+        M = (cur.M = Object.assign({}, MOODS[(def && def.mood) || def] || MOODS.day, def && typeof def === 'object' ? def : null)),
+        T = S.T;
+      // Everything that never moves — sky, stars, sun, horizon glow, the grid's vanishing lines — is one cached plate.
+      ctx.drawImage(
+        sprite(`neon:plate:${S.i}:${M.sky.join()}:${M.grid}`, W, H, c => {
+          const r = S.rng('bg');
+          c.fillStyle = grad.linear(c, 0, 0, 0, HORIZON, M.sky);
+          c.fillRect(0, 0, W, HORIZON);
+          for (let i = 0; i < 80; i++) {
+            const x = r() * W,
+              y = r() * (HORIZON - 80),
+              sz = r.range(1, 3.2);
+            c.fillStyle = rgba('#ffffff', r.range(0.25, 0.8));
+            c.fillRect(x, y, sz, sz);
+          }
+          const sun = makeCanvas(520, 520),
+            sc = sun.getContext('2d'); // synthwave sun: gradient disc cut by widening slots
+          sc.fillStyle = grad.linear(sc, 0, 0, 0, 520, M.sun);
+          sc.beginPath();
+          sc.arc(260, 260, 250, 0, TAU);
+          sc.fill();
+          sc.globalCompositeOperation = 'destination-out';
+          for (let i = 0; i < 9; i++) sc.fillRect(0, 250 + i * 30, 520, 4 + i * 2.6);
+          c.save();
+          c.beginPath();
+          c.rect(0, 0, W, HORIZON);
+          c.clip();
+          c.globalAlpha = 0.72;
+          c.drawImage(sun, 540 - 300, HORIZON - 420, 600, 600);
+          c.restore();
+          c.fillStyle = '#05060f';
+          c.fillRect(0, HORIZON, W, H - HORIZON);
+          c.globalCompositeOperation = 'lighter';
+          c.fillStyle = grad.radial(c, 540, HORIZON, 0, 760, [rgba(M.glow, 0.42), rgba(M.glow, 0.1), rgba(M.glow, 0)]);
+          c.save();
+          c.translate(540, HORIZON);
+          c.scale(1, 0.34);
+          c.translate(-540, -HORIZON);
+          c.fillRect(-300, HORIZON - 800, W + 600, 1600);
+          c.restore();
+          c.strokeStyle = rgba(M.grid, 0.34);
+          c.lineWidth = 2;
+          c.beginPath();
+          for (let j = -9; j <= 9; j++) {
+            c.moveTo(540 + j * 26, HORIZON);
+            c.lineTo(540 + j * 330, H + 20);
+          }
+          c.stroke();
+        }),
+        0,
+        0,
+        W,
+        H,
+      );
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const ph = (T * 0.35) % 1; // the rungs of the grid roll toward the camera
+      for (let k = 0; k < 12; k++) {
+        const z = (k + ph) / 12,
+          y = HORIZON + (H - HORIZON) * Math.pow(z, 2.3);
+        ctx.strokeStyle = rgba(M.grid, 0.12 + 0.5 * z);
+        ctx.lineWidth = 1 + 2.4 * z;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    },
+
+    /**
+     * Multi-pass bloom over the finished frame, then scanlines and a vignette.
+     * Down: frame → 1/4 (squared = soft bright-pass) → 1/8 → 1/16.
+     * Up:   1/16 is added into 1/8, that into 1/4, and one additive blit puts
+     *       the combined glow back on the frame.
+     */
+    texture(ctx, t) {
+      const b1 = bloomBuf(0),
+        b2 = bloomBuf(1),
+        b3 = bloomBuf(2),
+        fl = 0.93 + 0.07 * noise.n1(t * 14, 5);
+      b1.x.globalAlpha = 1;
+      b1.x.globalCompositeOperation = 'copy';
+      b1.x.imageSmoothingQuality = 'medium';
+      b1.x.drawImage(ctx.canvas, 0, 0, b1.w, b1.h);
+      b1.x.globalCompositeOperation = 'multiply';
+      b1.x.drawImage(b1.c, 0, 0);
+      b2.x.globalAlpha = 1;
+      b2.x.globalCompositeOperation = 'copy';
+      b2.x.drawImage(b1.c, 0, 0, b2.w, b2.h);
+      b3.x.globalCompositeOperation = 'copy';
+      b3.x.drawImage(b2.c, 0, 0, b3.w, b3.h);
+      b2.x.globalCompositeOperation = 'lighter';
+      b2.x.globalAlpha = 0.9;
+      b2.x.drawImage(b3.c, 0, 0, b2.w, b2.h);
+      b1.x.globalCompositeOperation = 'lighter';
+      b1.x.globalAlpha = 0.9;
+      b1.x.drawImage(b2.c, 0, 0, b1.w, b1.h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'low';
+      ctx.globalAlpha = 0.5 * fl;
+      ctx.drawImage(b1.c, 0, 0, W, H);
+      ctx.restore();
+      ctx.drawImage(
+        sprite('neon:overlay', W, H, (c, w, h) => {
+          c.fillStyle = 'rgba(0,0,0,.16)';
+          for (let y = 0; y < h; y += 4) c.fillRect(0, y, w, 1.4); // scanlines
+          c.fillStyle = grad.radial(c, w / 2, h / 2, h * 0.3, h * 0.62, ['rgba(0,0,0,0)', 'rgba(0,0,0,.55)']);
+          c.fillRect(0, 0, w, h);
+        }),
+        0,
+        0,
+        W,
+        H,
+      );
+    },
+
+    /** Two lights circling the frame edge with tapered trails. */
+    decorate(ctx, S) {
+      if (S.def.decor === false) return;
+      const T = S.T;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 2; i++) {
+        const col = i ? PAL.magenta : PAL.cyan,
+          sp = 0.42 + i * 0.11,
+          pos = tt => {
+            const a = tt * sp + i * PI;
+            return [540 + Math.cos(a) * 505 * (1 + 0.03 * Math.sin(a * 3)), 960 + Math.sin(a) * 900];
+          };
+        for (let k = 26; k >= 1; k--) {
+          const a = pos(T - k * 0.03),
+            b = pos(T - (k - 1) * 0.03),
+            u = 1 - k / 26;
+          ctx.strokeStyle = rgba(col, 0.55 * u * u);
+          ctx.lineWidth = 2 + 9 * u;
+          ctx.beginPath();
+          ctx.moveTo(a[0], a[1]);
+          ctx.lineTo(b[0], b[1]);
+          ctx.stroke();
+        }
+        const h = pos(T);
+        glowDot(ctx, h[0], h[1], 9, col);
+      }
+      ctx.restore();
+    },
+
+    character: { name: 'Volt', draw: drawVolt, poses: POSES },
+
+    titleStyle: {
+      font: 'display',
+      weight: 700,
+      size: 80,
+      lineHeight: 1.24,
+      tracking: 0.03,
+      effect: 'blur',
+      stagger: 0.1,
+      dur: 0.6,
+      color: PAL.ink,
+      accent: PAL.accent,
+      y: 330,
+      maxWidth: 900,
+      /** A sign: coloured tube glow around a white-hot letter, with the odd flicker. */
+      paint(ctx, w, t) {
+        const col = w.em ? PAL.magenta : PAL.cyan,
+          fl = noise.n1(t * 9 + w.i * 7.3, 2) > 0.1 ? 1 : 0.5;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineJoin = 'round';
+        for (const [lw, a] of [
+          [w.size * 0.2, 0.06],
+          [w.size * 0.09, 0.16],
+        ]) {
+          ctx.lineWidth = lw;
+          ctx.strokeStyle = rgba(col, a * fl);
+          ctx.strokeText(w.text, w.x, w.y);
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.lineWidth = w.size * 0.07;
+        ctx.strokeStyle = rgba(col, 0.95 * fl);
+        ctx.strokeText(w.text, w.x, w.y); // the coloured tube
+        ctx.fillStyle = rgba('#ffffff', fl);
+        ctx.fillText(w.text, w.x, w.y); // white-hot centre
+      },
+    },
+    captionStyle: { chip: 'rgba(8,10,28,.88)', color: PAL.ink, highlight: PAL.magenta, activeColor: '#ffffff' },
+
+    transition: { type: 'iris', duration: 0.85, ease: 'ioCubic', feather: 30, ring: PAL.cyan, ringWidth: 9, ringGlow: 34 },
+
+    sfxPalette: {
+      signature: ['neonBuzz', 'zap', 'neonFlick'],
+      transition: { fx: 'neonBuzz', gain: 0.6 },
+      title: { fx: 'neonFlick', gain: 0.4 },
+      accent: { fx: 'zap', gain: 0.5 },
+      reverb: { size: 2.2, wet: 0.24 },
+      tone: 2,
+      mood: 'wonder',
+    },
+
+    paint: { fill, stroke, dot, tube, glowDot },
+  });
+})(window.Reel);

@@ -1,0 +1,375 @@
+/*!
+ * styles/glossy.js — shiny 2D characters, squash and stretch, specular highlights
+ * ─────────────────────────────────────────────────────────────────────────────
+ * Every shape is lit from the upper left: a body gradient, a dark inner rim,
+ * bounce light from below, a broad soft specular and one sharp hot-spot, plus
+ * a soft drop shadow — baked into a cached sprite. Motion exaggerates: forms
+ * squash on the way down, stretch on the way up, and wobble as they settle.
+ * Character: Jelly.
+ */
+(function (R) {
+  'use strict';
+  const { W, H, PI, TAU, clamp, ease, sprite, grad, rgba, shade, pts, shapes, trace, spline, bbox, ptsKey } = R;
+
+  const PAL = {
+    ink: '#22243a',
+    paper: '#eef3ff',
+    white: '#ffffff',
+    accent: '#ff4f8b',
+    pink: '#ff4f8b',
+    blue: '#3b82f6',
+    aqua: '#22d3ee',
+    lime: '#84cc16',
+    yellow: '#facc15',
+    orange: '#fb923c',
+    purple: '#a855f7',
+  };
+  PAL.list = [PAL.blue, PAL.pink, PAL.yellow, PAL.lime, PAL.purple, PAL.orange];
+  // prettier-ignore
+  const MOODS = {
+    day:   { sky: ['#6fcbff', '#c9efff', '#f2fbff'], floor: '#4fb7f5' },
+    warm:  { sky: ['#ff9d6b', '#ffd0a1', '#fff3dd'], floor: '#ff8a5c' },
+    cool:  { sky: ['#5fe0c9', '#bdf5e9', '#effffb'], floor: '#35cdb4' },
+    night: { sky: ['#15173f', '#2b2670', '#4a37a0'], floor: '#2a2470', dark: true },
+    soft:  { sky: ['#ffb1d3', '#ecd9ff', '#f8f1ff'], floor: '#f48fc0' },
+    vivid: { sky: ['#ff62b6', '#ff9d6b', '#ffd86e'], floor: '#ff4f8b' },
+  };
+  const cur = { dark: false, M: MOODS.day };
+
+  /** A lit, glossy version of polygon P as a cached sprite. */
+  function gloss(P, color, o = {}) {
+    const [bx, by, bw, bh] = bbox(P),
+      size = Math.sqrt(bw * bh) || 1,
+      m = 46,
+      res = o.res || clamp(820 / Math.max(bw, bh), 0.5, 1);
+    const img = sprite(o.key || `gl:${ptsKey(P)}:${color}:${o.smooth ? 1 : 0}`, (bw + 2 * m) * res, (bh + 2 * m) * res, c => {
+      c.__scale = res;
+      c.scale(res, res);
+      c.translate(m - bx, m - by);
+      const path = () => trace(c, P, true, o.smooth);
+      c.save();
+      R.shadow(c, 'rgba(18,22,60,.3)', 22, 0, 14);
+      c.fillStyle = color;
+      path();
+      c.fill();
+      c.restore();
+      c.fillStyle = grad.linear(c, bx, by, bx + bw * 0.35, by + bh, [shade(color, 0.36), color, shade(color, -0.32)]);
+      path();
+      c.fill();
+      c.save();
+      path();
+      c.clip();
+      c.lineWidth = size * 0.09;
+      c.strokeStyle = rgba(shade(color, -0.5), 0.42);
+      path();
+      c.stroke(); // dark inner rim
+      c.fillStyle = grad.radial(c, bx + bw * 0.64, by + bh * 0.88, 0, size * 0.5, [rgba(shade(color, 0.55), 0.55), rgba(color, 0)]);
+      c.fillRect(bx, by, bw, bh); // bounce light
+      c.fillStyle = grad.radial(c, bx + bw * 0.32, by + bh * 0.2, 0, size * 0.52, ['rgba(255,255,255,.72)', 'rgba(255,255,255,0)']);
+      c.fillRect(bx, by, bw, bh); // broad specular
+      c.fillStyle = 'rgba(255,255,255,.94)';
+      c.beginPath();
+      c.ellipse(bx + bw * 0.3, by + bh * 0.17, size * 0.11, size * 0.052, -0.55, 0, TAU);
+      c.fill(); // hot-spot
+      c.beginPath();
+      c.arc(bx + bw * 0.44, by + bh * 0.12, size * 0.022, 0, TAU);
+      c.fill();
+      c.restore();
+    });
+    return { img, x: bx - m, y: by - m, w: bw + 2 * m, h: bh + 2 * m };
+  }
+  /** paint.fill — glossy form; grow 0..1 inflates it with an elastic pop. */
+  function fill(ctx, P, o = {}) {
+    const g = o.grow == null ? 1 : clamp(o.grow);
+    if (g <= 0 || P.length < 3) return;
+    const s = gloss(P, o.color || PAL.blue, o),
+      k = g < 1 ? ease.outElastic(g) : 1,
+      cx = s.x + s.w / 2,
+      cy = s.y + s.h / 2;
+    ctx.save();
+    ctx.globalAlpha *= (o.alpha == null ? 1 : clamp(o.alpha)) * clamp(g * 4);
+    if (k !== 1) {
+      ctx.translate(cx, cy);
+      ctx.scale(k, 2 - k > 0.2 ? 2 - k : 0.2);
+      ctx.translate(-cx, -cy);
+    } // overshoot wide, undershoot tall
+    ctx.drawImage(s.img, s.x, s.y, s.w, s.h);
+    ctx.restore();
+  }
+  /** paint.stroke — a glossy tube: shadow, body, shade line and a highlight line. */
+  function stroke(ctx, P, o = {}) {
+    const k = o.progress == null ? 1 : clamp(o.progress);
+    if (k <= 0 || P.length < 2) return;
+    const d = spline.sample(P, !!o.closed, 8),
+      part = k < 1 ? spline.trim(d, 0, k) : d,
+      w = o.pencil ? 4 : o.width || 14,
+      color = o.color || (cur.dark ? PAL.white : PAL.ink);
+    if (part.length < 2) return;
+    const line = (dx, dy, lw, col) => {
+      ctx.save();
+      ctx.translate(dx, dy);
+      ctx.lineWidth = lw;
+      ctx.strokeStyle = col;
+      trace(ctx, part, false);
+      ctx.stroke();
+      ctx.restore();
+    };
+    ctx.save();
+    ctx.globalAlpha *= o.alpha == null ? 1 : clamp(o.alpha);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    line(0, w * 0.45, w, 'rgba(18,22,60,.2)');
+    line(0, 0, w, shade(color, -0.3));
+    line(-w * 0.06, -w * 0.08, w * 0.76, color);
+    if (w > 7) line(-w * 0.16, -w * 0.22, w * 0.22, 'rgba(255,255,255,.75)');
+    ctx.restore();
+  }
+  const balls = new Map();
+  function dot(ctx, x, y, r, o = {}) {
+    if (r <= 0) return;
+    let P = balls.get(64);
+    if (!P) balls.set(64, (P = pts.circle(0, 0, 64, 40)));
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(r / 64, r / 64);
+    fill(ctx, P, Object.assign({}, o, { key: 'gl:ball:' + (o.color || PAL.blue), grow: 1 }));
+    ctx.restore();
+  }
+
+  // ── Jelly ────────────────────────────────────────────────────────────────
+  const POSES = R.POSES,
+    GEO = { sx: 98, sy: -176, upper: 56, lower: 50 };
+  const BODY = pts.drop(0, -165, 112, 1.22, 48, 1.1),
+    ARM = pts.capsule(0, 0, 100, 0, 21, 10),
+    FOOT = pts.ellipse(0, 0, 36, 18, 20);
+  function eye(ctx, x, y, r, look, mode) {
+    if (mode === 'happy' || mode === 'closed') {
+      ctx.strokeStyle = PAL.ink;
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      if (mode === 'happy') ctx.arc(x, y + 6, r * 0.6, PI * 1.12, PI * 1.88);
+      else ctx.arc(x, y - 8, r * 0.6, PI * 0.14, PI * 0.86);
+      ctx.stroke();
+      return;
+    }
+    const k = mode === 'wide' ? 1.18 : 1;
+    ctx.fillStyle = grad.radial(ctx, x, y, r * 0.2, r * k, ['#ffffff', '#ffffff', '#cdd6f2'], x - r * 0.3, y - r * 0.3);
+    shapes.circle(ctx, x, y, r * k);
+    ctx.fill();
+    const ix = x + look[0] * r * 0.26,
+      iy = y + look[1] * r * 0.22;
+    ctx.fillStyle = grad.radial(ctx, ix, iy, 0, r * 0.56, ['#1b1d33', '#2c3a8c', '#3b82f6']);
+    shapes.circle(ctx, ix, iy, r * 0.56);
+    ctx.fill();
+    ctx.fillStyle = '#10121f';
+    shapes.circle(ctx, ix, iy, r * 0.28);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    shapes.circle(ctx, ix - r * 0.2, iy - r * 0.22, r * 0.17);
+    ctx.fill();
+    shapes.circle(ctx, ix + r * 0.18, iy + r * 0.16, r * 0.07);
+    ctx.fill(); // catch-lights
+  }
+  function drawJelly(ctx, pose, t) {
+    const g = R.rig(POSES, pose, t, GEO),
+      p = g.p;
+    // squash and stretch: breathing ×3, a jelly wobble, a stretch through every pose change, and a squash on each landing
+    const sq = g.squash * 3 + Math.sin(t * 4.3) * 0.016 - (p._blend || 0) * 0.09;
+    ctx.fillStyle = 'rgba(18,22,60,.22)';
+    ctx.beginPath();
+    ctx.ellipse(0, 10, 122 * (1 + sq) * (1 - g.lift / 250), 17, 0, 0, TAU);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(0, -g.lift * 1.4);
+    ctx.rotate(g.tilt);
+    ctx.scale(1 + sq, 1 - sq);
+    const part = (P, color, key, x, y, rot, sx) => {
+      ctx.save();
+      ctx.translate(x, y);
+      if (rot) ctx.rotate(rot);
+      if (sx) ctx.scale(sx, 1);
+      fill(ctx, P, { color, key: 'gl:jelly:' + key, smooth: false });
+      ctx.restore();
+    };
+    for (const s of [-1, 1]) part(FOOT, PAL.purple, 'foot', s * 52, -8);
+    const a0 = g.arms[0],
+      a1 = g.arms[1];
+    part(ARM, '#e03578', 'arm', a0.sx, a0.sy, Math.atan2(a0.hy - a0.sy, a0.hx - a0.sx), Math.hypot(a0.hx - a0.sx, a0.hy - a0.sy) / 100);
+    part(BODY, PAL.pink, 'body', 0, 0);
+    part(ARM, '#e03578', 'arm', a1.sx, a1.sy, Math.atan2(a1.hy - a1.sy, a1.hx - a1.sx), Math.hypot(a1.hx - a1.sx, a1.hy - a1.sy) / 100);
+    ctx.fillStyle = rgba('#ff9ec4', 0.5 + p.blush * 0.4);
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(s * 72, -142, 22, 14, 0, 0, TAU);
+      ctx.fill();
+    }
+    for (const s of [-1, 1]) eye(ctx, s * 40, -186, 31, [p.lookX, p.lookY], g.eyes);
+    R.face(ctx, g, { x: 0, y: -186, size: 1.25, ink: '#3a1030', white: '#fff', tongue: '#ff9ec4', mouthY: 44, eyes: false });
+    ctx.restore();
+  }
+  const bokeh = () =>
+    sprite('gl:bokeh', 200, 200, c => {
+      c.fillStyle = grad.radial(c, 100, 100, 0, 100, [
+        [0, 'rgba(255,255,255,.5)'],
+        [0.78, 'rgba(255,255,255,.62)'],
+        [0.9, 'rgba(255,255,255,.9)'],
+        [1, 'rgba(255,255,255,0)'],
+      ]);
+      c.fillRect(0, 0, 200, 200);
+    });
+
+  R.style({
+    id: 'glossy',
+    palette: PAL,
+    fonts: { display: 'Baloo 2', body: 'Nunito' },
+    moods: MOODS,
+    contrast: () => (cur.dark ? PAL.white : PAL.ink),
+
+    /** Studio backdrop: gradient sweep, light rays, drifting bokeh and a polished floor. */
+    background(ctx, S) {
+      const def = S.def.bg,
+        M = (cur.M = Object.assign({}, MOODS[(def && def.mood) || def] || MOODS.day, def && typeof def === 'object' ? def : null)),
+        T = S.T,
+        r = S.rng('bg');
+      cur.dark = !!M.dark;
+      ctx.drawImage(
+        sprite(`gl:plate:${M.sky.join()}`, W, H, (c, w, h) => {
+          c.fillStyle = grad.linear(c, 0, 0, 0, h, M.sky);
+          c.fillRect(0, 0, w, h);
+          c.fillStyle = 'rgba(255,255,255,.07)'; // rays from the key light
+          for (let i = 0; i < 5; i++) {
+            c.beginPath();
+            c.moveTo(-40, -40);
+            c.lineTo(w * (0.25 + i * 0.22), h);
+            c.lineTo(w * (0.34 + i * 0.22), h);
+            c.closePath();
+            c.fill();
+          }
+          c.fillStyle = grad.linear(c, 0, h * 0.74, 0, h, [M.floor, shade(M.floor, -0.3)]);
+          c.beginPath();
+          c.ellipse(w / 2, h * 1.08, w * 0.98, h * 0.34, 0, 0, TAU);
+          c.fill();
+          c.fillStyle = grad.linear(c, 0, h * 0.74, 0, h * 0.86, ['rgba(255,255,255,.5)', 'rgba(255,255,255,0)']);
+          c.beginPath();
+          c.ellipse(w / 2, h * 1.08, w * 0.98, h * 0.34, 0, 0, TAU);
+          c.fill();
+        }),
+        0,
+        0,
+        W,
+        H,
+      );
+      ctx.save();
+      ctx.globalCompositeOperation = M.dark ? 'lighter' : 'soft-light';
+      const b = bokeh();
+      for (let i = 0; i < 9; i++) {
+        const x = r.range(0, W),
+          y = r.range(200, 1300),
+          s = r.range(90, 260),
+          ph = r() * TAU;
+        ctx.globalAlpha = r.range(0.18, 0.5) * (M.dark ? 0.35 : 1);
+        ctx.drawImage(b, x + Math.sin(T * 0.25 + ph) * 40 - s / 2, y + Math.cos(T * 0.2 + ph) * 30 - s / 2, s, s);
+      }
+      ctx.restore();
+    },
+
+    /** A specular sweep crosses the frame every five seconds; soft vignette. */
+    texture(ctx, t) {
+      const u = (t % 5) / 1.1;
+      if (u < 1) {
+        const x = -500 + u * (W + 1000);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.1 * Math.sin(u * PI);
+        ctx.transform(1, 0, -0.45, 1, 0, 0);
+        ctx.fillStyle = grad.linear(ctx, x, 0, x + 300, 0, ['rgba(255,255,255,0)', '#ffffff', 'rgba(255,255,255,0)']);
+        ctx.fillRect(x, 0, 300 + H * 0.5, H);
+        ctx.restore();
+      }
+      ctx.drawImage(
+        sprite('gl:vignette', W / 4, H / 4, (c, w, h) => {
+          c.fillStyle = grad.radial(c, w / 2, h / 2, h * 0.34, h * 0.64, ['rgba(20,24,70,0)', 'rgba(20,24,70,.3)']);
+          c.fillRect(0, 0, w, h);
+        }),
+        0,
+        0,
+        W,
+        H,
+      );
+    },
+
+    /** Glints that twinkle around the edges. */
+    decorate(ctx, S, t) {
+      if (S.def.decor === false) return;
+      const r = S.rng('glints'),
+        T = S.T;
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 10; i++) {
+        const x = r() < 0.5 ? r.range(60, 250) : r.range(830, 1020),
+          y = r.range(520, 1450),
+          ph = r() * TAU,
+          size = r.range(12, 30),
+          k = Math.max(0, Math.sin(T * 2.2 + ph)) * clamp(t - 0.6);
+        if (k < 0.05) continue;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(T * 0.6 + ph);
+        ctx.globalAlpha = k * 0.9;
+        trace(ctx, pts.sparkle(0, 0, size * k, 6, 32), true);
+        ctx.fill();
+        ctx.restore();
+      }
+    },
+
+    character: { name: 'Jelly', draw: drawJelly, poses: POSES },
+
+    titleStyle: {
+      font: 'display',
+      weight: 800,
+      size: 112,
+      lineHeight: 1.02,
+      effect: 'pop',
+      stagger: 0.07,
+      dur: 0.7,
+      color: PAL.blue,
+      accent: PAL.accent,
+      y: 330,
+      maxWidth: 900,
+      /** Candy lettering: split gradient with a bright top half, dark outline, soft shadow. */
+      paint(ctx, w) {
+        const c = w.em ? PAL.accent : cur.dark ? '#7dd3fc' : PAL.blue,
+          g = ctx.createLinearGradient(0, w.y - w.size * 0.44, 0, w.y + w.size * 0.4);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.47, shade(c, 0.42));
+        g.addColorStop(0.5, c);
+        g.addColorStop(1, shade(c, -0.32));
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = w.size * 0.15;
+        ctx.save();
+        ctx.translate(0, w.size * 0.07);
+        ctx.strokeStyle = 'rgba(18,22,60,.3)';
+        ctx.strokeText(w.text, w.x, w.y);
+        ctx.restore();
+        ctx.strokeStyle = shade(c, -0.6);
+        ctx.strokeText(w.text, w.x, w.y);
+        ctx.fillStyle = g;
+        ctx.fillText(w.text, w.x, w.y);
+      },
+    },
+    captionStyle: { chip: 'rgba(24,26,56,.9)', color: PAL.white, highlight: PAL.yellow, activeColor: PAL.ink },
+
+    transition: { type: 'iris', duration: 0.85, ease: 'ioCubic', feather: 8, ring: 'rgba(255,255,255,.92)', ringWidth: 20 },
+
+    sfxPalette: {
+      signature: ['squeak', 'shine', 'pop'],
+      transition: { fx: 'shine', gain: 0.7 },
+      title: { fx: 'pop', gain: 0.4 },
+      accent: { fx: 'squeak', gain: 0.5 },
+      reverb: { size: 1.3, wet: 0.18 },
+      tone: 1.5,
+      mood: 'playful',
+    },
+
+    paint: { fill, stroke, dot, gloss },
+  });
+})(window.Reel);
