@@ -61,6 +61,6 @@
     <rect x="320" y="0" width="640" height="6" rx="3" fill="#2c2f42"/>
     <rect class="fill" x="320" y="0" width="640" height="6" rx="3" fill="url(#bar)"/>
     <g fill="#14151d"><rect x="383" width="2" height="6"/><rect x="447" width="2" height="6"/><rect x="511" width="2" height="6"/><rect x="575" width="2" height="6"/><rect x="639" width="2" height="6"/><rect x="703" width="2" height="6"/><rect x="767" width="2" height="6"/><rect x="831" width="2" height="6"/><rect x="895" width="2" height="6"/></g>
-    <text class="t" x="640" y="30" text-anchor="middle" font-size="14" font-weight="600" letter-spacing="2.5" fill="#7f84a3">1080 × 1920 · 10 SCENES · 7 STYLES · SYNTHESISED SOUND · FRAME-EXACT</text>
+    <text class="t" x="640" y="30" text-anchor="middle" font-size="14" font-weight="600" letter-spacing="2.5" fill="#7f84a3">1080 × 1920 · 17 STYLES · 12 PALETTES · SYNTHESISED SOUND · FRAME-EXACT</text>
   </g>
 </svg>

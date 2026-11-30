@@ -22,9 +22,35 @@ with fully synthesised sound and frame-exact, reproducible rendering.
 ![Web Audio](https://img.shields.io/badge/web_audio-−16_LUFS-8a5cf6?style=flat-square)
 ![Runtime dependencies](https://img.shields.io/badge/player-zero_dependencies,_offline-2ea44f?style=flat-square)
 
-[Demo](#see-it) · [Quick start](#quick-start) · [Styles](#seventeen-styles-one-interface) · [Scene file](#the-scene-file) · [How it works](#how-it-works) · [Status](#status)
+[Demo](#see-it) · [Quick start](#quick-start) · [First video](#make-your-first-video) · [Styles](#seventeen-styles-one-interface) · [Palettes](#twelve-palettes) · [Scene file](#the-scene-file) · [How it works](#how-it-works) · [Status](#status)
 
 </div>
+
+<details>
+<summary><b>Full contents</b></summary>
+
+<br>
+
+- [See it](#see-it)
+- [Why Reely](#why-reely)
+- [Quick start](#quick-start) (install, the four commands, every command-line option)
+- [Make your first video](#make-your-first-video) (from a topic to an mp4, step by step)
+- [Seventeen styles, one interface](#seventeen-styles-one-interface)
+  - [Twelve palettes](#twelve-palettes)
+  - [A different style for every video](#a-different-style-for-every-video)
+  - [Writing a new style](#writing-a-new-style)
+- [The scene file](#the-scene-file) (meta keys, the scene context, vocabulary, fonts)
+- [The director](#the-director) (how the arc adapts to the scene count)
+- [The example videos](#the-example-videos)
+- [The player](#the-player)
+- [Recording](#recording) (capture modes, long records, the 3D tiers)
+- [How it works](#how-it-works) (files and architecture decisions)
+- [Status](#status)
+- [Troubleshooting](#troubleshooting)
+- [Publishing the demo](#publishing-the-demo)
+- [License](#license)
+
+</details>
 
 <br>
 
@@ -48,7 +74,7 @@ with fully synthesised sound and frame-exact, reproducible rendering.
 
 <a href="https://office212.github.io/reely/styles.png"><img src="docs/styles.png" alt="The same video rendered in all seventeen styles" width="100%"></a>
 
-<p align="center"><sub>The same scenes, rendered by seventeen interchangeable style modules. Nothing in the scene file changes.</sub></p>
+<p align="center"><sub><code>styles.py</code> output: the same three moments of <code>videos/sky.scene.js</code>, drawn by seventeen interchangeable style modules. Nothing in the scene file changes. Each tile shows the measured CPU render time per frame.</sub></p>
 
 ## Why Reely
 
@@ -147,7 +173,7 @@ flowchart LR
 | option | effect |
 |---|---|
 | `--style NAME` | override `//@style` and render the same scenes in another style |
-| `--palette NAME` | apply a named palette from `palettes.json`, or `key=value` overrides |
+| `--palette NAME` | apply a named palette from `palettes.json`, `key=value` overrides, or `none` for the style's own colours |
 | `--name NAME` | output folder name (default: the scene file name) |
 | `--out DIR` | output root (default: `./out`) |
 | `--no-validate` | skip the Node structural check |
@@ -162,65 +188,200 @@ flowchart LR
 | `--fps N` | frame rate (default 24) |
 | `--crf N` · `--preset P` | H.264 quality (defaults: 18, `medium`) |
 | `--capture raw` · `--capture png` · `--jpeg` | frames straight to ffmpeg (default, fastest) · screenshot to PNG · JPEG q92 |
-| `--stage3d auto` · `full` · `draft` | 3D tier for `three3d` / `space` (default: draft on CPU, full on GPU) |
+| `--stage3d auto` · `full` · `draft` | 3D tier for the GPU styles (default `auto`: full quality on a GPU, half-resolution draft on a software renderer) |
 | `--gpu` | render on the real GPU: much faster for the 3D styles, pixels may differ slightly between machines |
-| `--no-audio` · `--keep-frames` | skip the soundtrack · keep the captured frames |
+| `--no-audio` · `--keep-frames` | skip the soundtrack · keep every frame as an image file (implies `--capture png` unless JPEG is chosen) |
 | `--style` · `--palette` · `--name` · `--out` · `--chrome` | style override · palette · folder name · output mp4 · browser binary |
 
-**`sheet.py <index.html>`**
+**`sheet.py <index.html | scene.js>`** (a scene file is built first, like `record.py`)
 
 | option | effect |
 |---|---|
-| `--times 1,2.5,9` · `--every N` | pick timestamps, or one frame every N seconds |
-| `--cols N` · `--thumb PX` | sheet layout (defaults: 6 columns, 270 px thumbnails) |
+| `--times 1,2.5,9` · `--every N` | pick timestamps, or one frame every N seconds (default: four per scene: mid-transition, while the title animates, early, late) |
+| `--cols N` · `--thumb PX` | sheet layout (defaults: 8 columns for the default set, so two scenes per row, else 6; 270 px thumbnails) |
 | `--bench N` | warm frames timed per timestamp (default 6) |
+| `--no-live` | skip the half-resolution timings (where the live player's governor settles) |
 | `--full DIR` | also save full-size PNG stills |
-| `--strict` | exit 1 when any frame is over budget |
+| `--strict` | exit 1 when any frame is over budget at full resolution |
 | `--no-verify` | skip the determinism re-check |
+| `--stage3d auto` · `full` · `draft` | 3D tier, as in `record.py` |
+| `--style` · `--palette` | (scene file input) style and palette overrides |
 | `--gpu` · `--chrome` · `--out` | time on the real GPU · browser binary · sheet path (default: `sheet.latest.png` next to the page) |
+
+Exit code 1 on page errors or a determinism failure, and on budget overruns with `--strict`.
 
 **`styles.py`**
 
 | option | effect |
 |---|---|
 | `--styles a,b` | check only these styles (default: all 17) |
-| `--palette NAME` | render every style in this palette |
-| `--palettes all` | one style in each of the 12 palettes |
-| `--assign titles.txt` | give each video a different style; errors instead of repeating one |
-| `--scene FILE` | scene file to render (default: `videos/sky.scene.js`) |
+| `--palette NAME` | render every style in this palette (a name, or `key=value` pairs) |
+| `--style NAME --palettes all` | one style in each palette (or a comma-separated list of palettes) → `out/palettes-<style>.png` |
+| `--assign titles.txt` | one video title per line: print a different style for each; stops with an error instead of repeating one |
+| `--with-palettes` | with `--assign`: also suggest a palette per video, cycling through `palettes.json` |
+| `--scene FILE` | scene file to render (default: `videos/sky.scene.js`, which is style-agnostic) |
+| `--times 3.2,21,52.5` | timestamps to render (those are the defaults) |
+| `--cols N` · `--thumb PX` | sheet layout (defaults: 4 styles per row, 216 px thumbnails) |
+| `--workers N` | parallel browsers (default 2) |
+| `--gpu` · `--chrome` · `--out` | render on the real GPU · browser binary · sheet path (default: `out/styles.png`) |
+
+Exit code 1 if any style fails to build, logs an error or is not deterministic.
 
 **`node director.js "your topic" --scenes 12 --scene-duration 7.5`** prints the brief for a new video, with the arc for that many scenes.
 
 </details>
 
+## Make your first video
+
+From a topic to a finished mp4 in five steps.
+
+**1. Ask the director for a brief.** It lays out the arc for your format: what each scene has to
+achieve, how many words of narration fit, and how the sound should move.
+
+```sh
+node director.js "Why do cats purr?" --scenes 5
+```
+
+```
+| # | time   | beat                    | energy     | words | sound             | music  |
+|---|--------|-------------------------|------------|-------|-------------------|--------|
+| 1 | 0–8s   | Hook                    | ███████░░░ | ≤ 14  | 5 accents + rise  | —      |
+| 2 | 8–16s  | Explanation · mechanism | █████░░░░░ | ≤ 15  | 4 accents         | —      |
+| 3 | 16–24s | Surprise turn           | ██████████ | ≤ 13  | 6 accents + hit   | tense  |
+| 4 | 24–32s | Emotional payoff        | █████████░ | ≤ 13  | 4 accents + bloom | wonder |
+| 5 | 32–40s | Memorable closer        | ████░░░░░░ | ≤ 15  | 2 accents + resolve | calm |
+```
+
+**2. Write the scene file.** Copy the closest example from `videos/` (`sky.scene.js` is the
+style-agnostic one) to `videos/cats.scene.js`, set the `//@` lines at the top, then write one title
+and one `draw` function per scene. See [The scene file](#the-scene-file).
+
+**3. Build and watch.** The build takes well under a second, so keep it in your edit loop.
+
+```sh
+python build.py videos/cats.scene.js       # → out/cats/index.html, open it in any browser
+```
+
+A mistake stops the build with a plain message and a non-zero exit code: an unknown `//@` key, a
+colour that isn't hex, a font that isn't in `fonts/fonts.json`, a title count that doesn't match
+`//@scenes`, a sound effect or pose that doesn't exist.
+
+**4. Run the QA sheet.** One image shows four moments of every scene, what each frame cost to render,
+any console errors, and whether the video is deterministic.
+
+```sh
+python sheet.py videos/cats.scene.js       # → out/cats/sheet.latest.png
+```
+
+**5. Record.**
+
+```sh
+python record.py videos/cats.scene.js      # → out/cats/cats.mp4
+```
+
+Try other looks without touching the scenes: `--style papercut`, `--palette ocean`, or both. Changed
+one scene afterwards? `python record.py videos/cats.scene.js --scenes 3` re-renders only that one.
+
 ## Seventeen styles, one interface
 
-| style | look | renderer |
-|---|---|---|
-| `watercolor` | wet washes and pencil on cold-pressed paper | Canvas 2D |
-| `flat` | bold flat vector, candy colours | Canvas 2D |
-| `papercut` | layered cut paper with soft shadows | Canvas 2D |
-| `neon` | synthwave: glowing tubes over a grid horizon | Canvas 2D |
-| `retro` | mid-century print: limited inks, halftone screens | Canvas 2D |
-| `glossy` | shiny moulded plastic with studio highlights | Canvas 2D |
-| `blueprint` | white line work on blue paper: grid, hatching, dimension lines | Canvas 2D |
-| `halftone` | vintage comic print: Ben-Day dots, heavy ink outlines | Canvas 2D |
-| `dotmatrix` | glowing dots on near-black: point-cloud head, depth maps, callouts | Canvas 2D |
-| `space` | cinematic space: Three.js Earth, city lights, sun flare, atmosphere | WebGL (Three.js) · GPU style |
-| `chalkboard` | chalk on a dark slate in a wooden frame | Canvas 2D |
-| `pixel` | pixel art on a 90 × 160 grid, dithered skies | Canvas 2D |
-| `woodcut` | relief print: black key block, gouge lines, earthy colour blocks | Canvas 2D |
-| `stainedglass` | leaded glass panes under a pointed arch | Canvas 2D |
-| `origami` | folded paper: creased facets, two-tone folds | Canvas 2D |
-| `noir` | black-and-white film with one red accent, grain | Canvas 2D |
-| `three3d` | real 3D stage: soft shadows, depth of field, bloom | WebGL (Three.js) · GPU style |
+| style | look | character | ground | renderer |
+|---|---|---|---|---|
+| `flat` | bold flat vector, candy colours, springy motion | Bobo | light | Canvas 2D |
+| `watercolor` | wet washes and pencil on cold-pressed paper | Pip | light | Canvas 2D |
+| `papercut` | layered cut paper with soft shadows | Piper | light | Canvas 2D |
+| `neon` | synthwave: glowing tubes over a grid horizon | Volt | dark | Canvas 2D |
+| `retro` | mid-century print: limited inks, halftone screens, misregistration | Dot | light | Canvas 2D |
+| `glossy` | shiny moulded plastic with studio highlights | Jelly | light | Canvas 2D |
+| `three3d` | real 3D stage: soft shadows, depth of field, bloom | Orbi | light | WebGL (Three.js) · GPU style |
+| `blueprint` | white line work on blue paper: grid, hatching, dimension lines | Tee | dark | Canvas 2D |
+| `halftone` | vintage comic print: Ben-Day dots, heavy ink outlines | Zap | light | Canvas 2D |
+| `dotmatrix` | glowing dots on near-black: point-cloud head, depth maps, callouts, serif titles | Iris | dark | Canvas 2D |
+| `space` | cinematic space: a Three.js Earth with city lights, sun flare, atmosphere, field lines | Nova | dark | WebGL (Three.js) · GPU style |
+| `chalkboard` | chalk on a dark slate in a wooden frame | Dusty | dark | Canvas 2D |
+| `pixel` | pixel art on a 90 × 160 grid, dithered skies | Bit | light | Canvas 2D |
+| `woodcut` | relief print: black key block, gouge lines, earthy colour blocks | Burl | light | Canvas 2D |
+| `stainedglass` | leaded glass panes under a pointed arch, daylight moving across | Lumen | dark | Canvas 2D |
+| `origami` | folded paper: creased facets, two-tone folds, floating shadows | Ori | light | Canvas 2D |
+| `noir` | black-and-white film with one red accent: blinds, skyline, grain | Sam | dark | Canvas 2D |
 
-A style decides how things are drawn; a palette decides in which colours. Twelve named palettes
-(`sunset` `ocean` `forest` `candy` `desert` `aurora` `mono` `vintage` `electric` `berry` `citrus`
-`arctic`) apply to every style with `//@palette ocean`, and `styles.py --assign titles.txt` hands a
-different style to each video and stops with an error rather than repeating one. Without a palette
-nothing changes: every style uses its own colours, pixel for pixel as before. `space` and `three3d`
-are GPU styles: on a CPU they drop to a half-resolution draft tier and say so.
+Every style brings its own mascot, and every mascot understands the same seven poses, so
+`actor: { pose: [[0, 'idle'], [2, 'wave']] }` works whichever style draws it. `space` and `three3d`
+are GPU styles: on a CPU they drop to a half-resolution draft tier and say so (see
+[The 3D tiers](#the-3d-tiers)). `dotmatrix` adds four drawing helpers of its own for scenes written
+for it: `head`, `projector`, `depthMap` and `callout`. The look, mascot name and topic keywords of
+each style live in `styles/styles.json`.
+
+### Twelve palettes
+
+A style decides *how* things are drawn; a palette decides *in which colours*. Any style takes any
+palette, and without one nothing changes: every style uses its own colours, pixel for pixel as before.
+
+<a href="https://office212.github.io/reely/palettes.png"><img src="docs/palettes.png" alt="The flat style in its own colours and in each of the twelve named palettes" width="100%"></a>
+
+<p align="center"><sub><code>python styles.py --style flat --palettes all</code>: one style, its own colours first, then the twelve palettes.</sub></p>
+
+| palette | colours | | palette | colours |
+|---|---|---|---|---|
+| `sunset` | coral, peach and gold over plum | | `mono` | greys with a single red |
+| `ocean` | deep and shallow blues, a coral accent | | `vintage` | faded poster inks: rust, petrol, mustard |
+| `forest` | moss, fern and bark with warm amber | | `electric` | hot pink, cyan and acid yellow |
+| `candy` | bubblegum pink, sky blue, lemon, grape | | `berry` | raspberry, plum and peach |
+| `desert` | terracotta, sand and sage | | `citrus` | orange, lime and lemon with slate |
+| `aurora` | violet and emerald with a lime glow | | `arctic` | ice blues with one warm light |
+
+A palette is five things: `paper`, `ink`, `accent` and a list of six `colors` (see `palettes.json`).
+Set it in the scene file or on the command line:
+
+```js
+//@palette ocean                         a named palette
+//@palette ocean accent=#ff0066          …with single values replaced
+//@palette paper=#fff8ec ink=#1d1b2f accent=#e4572e colors=#e4572e,#3d7d86,#e3a72f,#6a8d73,#354f60,#b56576
+```
+
+```sh
+python build.py videos/sky.scene.js --style origami --palette aurora
+python build.py videos/sky.scene.js --palette none          # ignore the file's //@palette
+```
+
+To add a palette, add an entry to `palettes.json`; it is available to every style at once.
+
+### A different style for every video
+
+For a series, `styles.py --assign` reads a text file with one video title per line (lines starting
+with `#` are skipped) and hands each title its own style:
+
+```sh
+python styles.py --assign titles.txt --with-palettes
+```
+
+- **First by topic.** Each style lists topic keywords in `styles/styles.json` (`space`: earth, moon,
+  orbit, gravity…; `chalkboard`: math, numbers, physics…; `noir`: mystery, sleep, memory, brain…).
+  A title whose words match gets that style. Plurals are folded, so *leaves* matches *leaf*.
+- **Then spread evenly.** Titles with no match are spread over the remaining 2D styles. A GPU style
+  is only ever given on a topic match.
+- **Never twice.** With more titles than styles it stops with an error rather than repeating one.
+- `--with-palettes` also suggests a palette per video, cycling through `palettes.json`.
+
+### Writing a new style
+
+Add `styles/<name>.js` that calls `Reel.style({...})` with the contract below, then add its entry to
+`styles/styles.json`. A style that lists `requires: ['kit']` gets `styles/_kit.js` inlined ahead of it:
+shared brushes, textures and a mascot builder that the ten newest styles are built on.
+
+| kit | what it gives a style |
+|---|---|
+| **colour** | `K.palette(own)` (the video's `//@palette` if it has one, else the style's own) · `K.mood(S, P)` · `K.gray` `K.duo` `K.lift` `K.sink` `K.tint` `K.snap` |
+| **geometry** | `K.wobble` (hand-drawn outlines) · `K.along` (points along a path) · `K.box` · `K.path` · `K.line` · `K.ticks` |
+| **brushes** | `K.brushes(impl)` builds the `paint.fill / stroke / dot` trio from one implementation |
+| **texture** | `K.tile` · `K.pattern` · `K.patFill` · `K.lines` · `K.dots` · `K.speckle` · `K.wash` · `K.vignette` · `K.grain` · `K.plate` |
+| **character** | `K.BODIES` and `K.mascot(spec)`: builds a style's mascot from a short description |
+
+Everything in the kit is a pure function of its arguments, so a style built on it stays frame-exact.
+Check a new style the way the others are checked:
+
+```sh
+python styles.py --styles <name>            # builds it, renders it twice, compares pixels, reports errors
+```
 
 Every style implements the same contract, including its own character, brush, title treatment,
 transition and sound palette:
@@ -279,6 +440,67 @@ Inside `draw`, the scene context `S` gives you:
 | **drawing** | `S.paint.fill / stroke / dot` (the style's native brush) · `S.char(ctx, pose, x, y, scale)` · `S.still(ctx, key, readyAt, draw)` |
 | **context** | `S.ink` · `S.pal` · `S.beat` |
 
+### Meta keys
+
+The `//@key value` lines in the leading comment block configure the whole video. `build.py` validates
+every one; an unknown key or a bad value stops the build. Keys are matched case-insensitively.
+
+| key | required | value |
+|---|---|---|
+| `//@title` | yes | the video title |
+| `//@bg` | yes | page background behind the stage, hex (`#f3ecdd` or `#fff`) |
+| `//@ui` | yes | progress bar and button colour, hex |
+| `//@style` | yes | a style name: the file `styles/<name>.js` |
+| `//@fonts` | yes | `default` for the style's own fonts, or `display=Rubik body=Rubik` |
+| `//@music` | yes | `key=value` pairs, see below |
+| `//@scenes` | | number of scenes, a whole number from 3 to 40 (default 10) |
+| `//@sceneDuration` | | seconds per scene, 2 to 60, as a number or an exact fraction like `70/9` (default 8) |
+| `//@palette` | | a named palette, a name plus overrides, or full `key=value` pairs |
+| `//@seed` | | a number; changes every seeded choice in the video |
+| `//@narration` | | an audio file next to the scene file (`.mp3` `.wav` `.m4a` `.ogg` `.webm` `.flac`); it is embedded in the page, level-matched, and drives the ducking |
+| `//@sfx` | | `off` stops the director from scoring sound effects automatically |
+| `//@loop` | | `on` or `off`: restart when the video ends |
+| `//@autoplay` | | `on` or `off`: start playing on load (default on) |
+| `//@outro` | | length of the fade at the very end, in seconds (default 0.45) |
+
+**`//@music` options**
+
+| option | value |
+|---|---|
+| `mood` | `dreamy` `playful` `tense` `wonder` `calm` |
+| `key` | a note name: `C` `C#` `Db` `D` … `B` |
+| `scale` | `major` `minor` `dorian` `lydian` `mixolydian` `phrygian` `harmonic` |
+| `tempo` | 40 to 200 bpm |
+| `arp` · `sub` | `on` or `off`: the arpeggio and the sub bass |
+| `lock` | `on` (default) nudges the tempo so every scene is a whole number of bars and every cut lands on a bar line; `off` keeps the tempo exactly as written |
+| `level` · `progression` | music level and chord progression overrides |
+
+The total length is simply scenes × duration: `//@scenes 9` with `//@sceneDuration 70/9` is exactly
+70.00 s, and the fraction is kept exact so the last frame lands where it should. A scene file that
+reads its timing from the engine (`R.SCENE_DUR`) can be re-timed by changing only those two lines.
+
+<details>
+<summary><b>Fonts: 29 bundled families</b></summary>
+
+<br>
+
+Every font is a `woff2` file in `fonts/`, listed in `fonts/fonts.json`, licensed under SIL OFL (each
+licence is in `fonts/licenses/`) and base64-embedded into the page at build time, which is why the
+player works offline. Only the families a video actually uses are embedded.
+
+| | families |
+|---|---|
+| **Hand-drawn** | Caveat Brush · Amatic SC · Playpen Sans · Architects Daughter · Patrick Hand · Fredericka the Great |
+| **Rounded and friendly** | Nunito · Fredoka · Baloo 2 · Varela Round · Comic Neue · Rubik |
+| **Display** | Bebas Neue · Bangers · Alfa Slab One · Abril Fatface · Josefin Sans |
+| **Serif** | DM Serif Display · Playfair Display · Cormorant Garamond · IM Fell English · Cinzel · Cinzel Decorative |
+| **Tech and pixel** | Orbitron · Space Grotesk · JetBrains Mono · Pixelify Sans · Silkscreen · Special Elite |
+
+Use any of them with `//@fonts display=Bangers body=Nunito`. Fredoka, Rubik, Amatic SC and
+Varela Round also ship a Hebrew subset. To add a family, drop its `woff2` files into `fonts/` and add an entry to `fonts.json`.
+
+</details>
+
 <details>
 <summary><b>Vocabulary: poses, effects, moods, stingers, transitions</b></summary>
 
@@ -294,6 +516,63 @@ Inside `draw`, the scene context `S` gives you:
 | **Transitions** | `wipe` `iris` `dissolve` `brush` `tear` |
 
 </details>
+
+## The director
+
+`director.js` turns a topic and a format into a plan, so a video feels directed rather than assembled.
+Every beat carries its time window, an emotional intensity, a suggested number of sound accents, a
+music mood shift and stinger, title and transition pacing, a narration word budget (2.5 words per
+second) and a one-line brief of what the scene has to achieve. The engine reads the plan for pacing;
+the sound engine reads it for mood, filter brightness, arpeggio density and automatic sound design.
+
+The ten-scene arc is the reference:
+
+| # | beat | energy | what it has to do |
+|---|---|---|---|
+| 1 | **Hook** | ███████░░░ | the question or image that is impossible to scroll past; motion inside the first second |
+| 2 | **Curiosity build** | █████░░░░░ | widen the gap: promise an answer, don't give it yet |
+| 3 | **Explanation · set-up** | ████░░░░░░ | the first plain fact, with nothing else competing for the eye |
+| 4 | **Explanation · mechanism** | █████░░░░░ | how it works, one moving part at a time |
+| 5 | **Explanation · proof** | ██████░░░░ | show it happening: a demonstration the viewer can see |
+| 6 | **Explanation · consequence** | ███████░░░ | the pieces click together; energy climbs toward the turn |
+| 7 | **Surprise turn** | ██████████ | break the pattern: palette, sound and pace change at once (music turns `tense`, stinger `hit`) |
+| 8 | **Reframe** | ██████░░░░ | resolve the surprise into a deeper understanding |
+| 9 | **Emotional payoff** | █████████░ | zoom out: why it matters (music turns `wonder`, stinger `bloom`) |
+| 10 | **Memorable closer** | ████░░░░░░ | one line worth repeating, then stillness (music turns `calm`, stinger `resolve`) |
+
+Other scene counts keep the roles a story cannot lose and stretch or shrink the explanation:
+
+| scenes | arc |
+|---|---|
+| 3 | hook · mechanism · closer |
+| 4 | hook · mechanism · payoff · closer |
+| 5 | hook · mechanism · turn · payoff · closer |
+| 6–8 | hook · curiosity · 1–3 explanation beats · turn · payoff · closer |
+| 9 | hook · curiosity · 3 explanation beats · turn · reframe · payoff · closer |
+| 10 | the full arc above |
+| 11+ | the explanation grows: first an *example* beat, then *detail* beats, one level deeper each |
+
+However long the explanation is, its energy climbs along the same curve toward the turn. Anything the
+director decides can be overridden per scene in the scene file (`beats`, `music.scenes`,
+`music.stingers`, or an explicit `sfx` list).
+
+```sh
+node director.js "Why do cats purr?" --scenes 9 --scene-duration 70/9     # prints the brief as Markdown
+```
+
+```js
+Reel.director.plan(topic, overrides)        // the same plan, in the browser
+```
+
+## The example videos
+
+| file | video | format | style | shows |
+|---|---|---|---|---|
+| `videos/seed.scene.js` | How Does a Seed Know Which Way Is Up? | 10 × 8 s = 80 s | `watercolor` | the proof video and the [live demo](https://office212.github.io/reely/demo/) |
+| `videos/sky.scene.js` | Why is the sky blue? | 10 × 8 s = 80 s | any | style-agnostic scenes: the file `styles.py` renders in all 17 styles |
+| `videos/leaves.scene.js` | Why Do Leaves Change Colour? | 9 × 70/9 s = 70 s | `papercut` | a fractional scene length; timing read from the engine |
+| `videos/salt.scene.js` | Why Is the Ocean Salty? | 12 × 7.5 s = 90 s | `flat` | a long format, sound scored entirely by the director |
+| `videos/faceid.scene.js` | How Does a Phone See Your Face in the Dark? | 5 × 8 s = 40 s | `dotmatrix` | a short format written for one style's own helpers |
 
 ## The player
 
@@ -314,6 +593,65 @@ window.player                           // { seek, play, pause, render, time, du
 postMessage({ type: 'seek', time: 12.5 }, '*')
 await Reel.audio.bounce()               // { lufs, truePeakDb, … } — WAV via Reel.audio.wavChunk(i, size)
 ```
+
+## Recording
+
+`record.py` takes a scene file (it builds first) or a built page and produces the mp4:
+
+1. **The format comes from the page:** N scenes of S seconds. Frame *k* of the video is the picture at
+   exactly *k* / fps seconds.
+2. **Capture.** Headless Chromium opens the page in capture mode and calls `window.seek(k / fps)` for
+   every frame. Because the player is a pure function of time, several browsers capture different
+   scenes in parallel and still match a single-pass render bit for bit.
+3. **Encode.** Each scene becomes its own H.264 segment (libx264, High profile, yuv420p, BT.709),
+   written under a temporary name and renamed only when ffmpeg exits cleanly, so a stopped run never
+   leaves a bad file.
+4. **Sound.** The page renders its own soundtrack through an `OfflineAudioContext` (the same timeline
+   as playback), normalised to −16 LUFS with a −1 dBTP true-peak limit.
+5. **Assemble.** Segments are joined with the concat demuxer and the audio is muxed as AAC, both
+   without re-encoding the video. The result is verified with `ffprobe`.
+
+| capture mode | how | when |
+|---|---|---|
+| `--capture raw` (default) | lossless canvas pixels piped straight to the encoder, no image files | always, unless you need the frames |
+| `--capture png` | lossless screenshots on disk | to inspect or keep frames (`--keep-frames`) |
+| `--capture jpeg` / `--jpeg` | q92 screenshots | smaller frames on disk, slightly lossy |
+
+`--workers` defaults to one browser per CPU the process may really use (the affinity mask, capped by
+a container's CPU quota), at most 4.
+
+### Long records
+
+Segments are kept between runs, which makes a long record safe to interrupt and cheap to repeat:
+
+```sh
+python record.py videos/salt.scene.js --scenes 1-6     # record a long video in chunks…
+python record.py videos/salt.scene.js --scenes 7-12    # …the finished segments are reused
+python record.py videos/salt.scene.js --resume         # after an interruption: only what is missing
+python record.py videos/salt.scene.js --scenes 4,7     # after an edit: only what changed
+```
+
+`--scenes` and `--resume` cannot be combined. While it runs, `record.py` prints frames per second and
+the time left. When it estimates more than 20 minutes it tells you to run detached, so a closed or
+timed-out shell doesn't take the record with it:
+
+```sh
+setsid nohup python record.py videos/salt.scene.js > record.log 2>&1 &
+tail -f record.log                                      # the log is written line by line
+```
+
+### The 3D tiers
+
+`three3d` and `space` render through Three.js and come in two tiers:
+
+| tier | what it is | chosen when |
+|---|---|---|
+| **full** | full resolution, multisampled | the browser has a real GPU (`--gpu`) |
+| **draft** | the 3D stage at half resolution, no multisampling; several times faster | the browser is on a software renderer (the default, deterministic path) |
+
+`--stage3d auto` (the default) picks by renderer and prints which one it chose; `--stage3d full` or
+`draft` forces one. Full quality on the CPU renderer works, but expect seconds per frame. Titles,
+captions and transitions are 2D and stay sharp in both tiers.
 
 ## How it works
 
@@ -427,7 +765,18 @@ renderer that actually drew the frames.
 
 <a href="https://office212.github.io/reely/sheet.png"><img src="docs/sheet.png" alt="QA contact sheet for the proof video: 30 stills with per-frame render timings" width="100%"></a>
 
-<p align="center"><sub><code>sheet.py</code> output for the proof video: three stills per scene, render time per frame (green is within the 16 ms budget), and the determinism verdict in the header.</sub></p>
+<p align="center"><sub><code>sheet.py</code> output for the proof video: four stills per scene (mid-transition, title animating, early, late), render time per frame (green is within the 16 ms budget), and the format, timings and determinism verdict in the header.</sub></p>
+
+How to read it:
+
+- **Each row is two scenes.** The label under a still is its timestamp, its scene, and the warm render time.
+- **Green or red** is the 16 ms budget for 60 fps live playback. Red does not affect a recording, which
+  takes as long as each frame needs; it tells you where the live player will lower its resolution.
+- **The first still of a scene is usually the slowest:** two scenes are on screen during a transition.
+- **`deterministic: yes`** means the frames were visited again in a different order and every pixel
+  hash matched. A scene that reads a clock or an unseeded random number is caught here, not in the
+  final render.
+- The sheet is written as `sheet.latest.png`, so a shipped `sheet.png` is never overwritten.
 
 ## Status
 
@@ -458,6 +807,23 @@ measurements on a 2-CPU box.
   16 ms budget (warm average ~50 ms). The adaptive governor keeps live playback usable by dropping
   resolution, and the title-blur fix cut the costliest second of every scene from ~220 ms to ~40 ms
   per frame; recording is unaffected.
+
+## Troubleshooting
+
+| symptom | cause and fix |
+|---|---|
+| `pip install` stops with *externally-managed-environment* | the system Python is protected (PEP 668): use the virtual environment from [Quick start](#quick-start) |
+| `BUILD FAILED` with a list | every problem is listed at once: fix the named `//@` key, colour, font, sound effect or pose and rebuild |
+| *node not found — structural validation skipped* | not an error: meta, fonts and files were still checked. Install Node for the deeper check of titles, scenes, effects and poses |
+| the browser can't be found | run `playwright install chromium`, or point `--chrome` at any installed Chrome or Chromium |
+| `ffmpeg` not found | `record.py` needs `ffmpeg` (and `ffprobe`) on the `PATH`; `build.py`, `sheet.py` and `styles.py` do not |
+| a record was interrupted | nothing is lost: run the same command with `--resume` |
+| the record is very slow | check the first lines of output for the worker count and renderer; a GPU style on CPU should say *draft*. Record in `--scenes` chunks, detached |
+| *recording in draft quality* | a GPU style on a software renderer: add `--gpu` on a machine with a GPU, or `--stage3d full` to force full quality on the CPU |
+| `deterministic: no` on the sheet | a scene uses `Math.random()`, `Date.now()` or state kept between frames: use `S.rng(name)` and make `draw` a function of `S.t` only |
+| no sound in the player | browsers block audio until the first click or key press; press <kbd>M</kbd> or tap the stage |
+| playback looks soft | the adaptive governor lowered the resolution to hold the frame rate; pause to see the full-resolution frame, or set `Reel.config.adaptive = false` |
+| pixels differ between two machines | expected across operating systems (text anti-aliasing) and with `--gpu`; on one machine with the default CPU path they are identical |
 
 ## Publishing the demo
 
