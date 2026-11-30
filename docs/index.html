@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reely — a toolchain for animated explainer videos</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #1c2333; background: #f7f5ef; line-height: 1.6;
+  }
+  header {
+    background: #232946; color: #fff; padding: 64px 24px 56px; text-align: center;
+  }
+  header h1 { margin: 0 0 8px; font-size: 44px; letter-spacing: -0.5px; }
+  header p { margin: 0 auto; max-width: 640px; font-size: 18px; color: #d9dcf0; }
+  .cta { margin-top: 28px; }
+  .cta a {
+    display: inline-block; background: #e8a13a; color: #232946; font-weight: 700;
+    text-decoration: none; padding: 12px 26px; border-radius: 8px; font-size: 17px;
+  }
+  .cta a.secondary { background: transparent; color: #fff; border: 2px solid #fff; margin-left: 12px; }
+  main { max-width: 880px; margin: 0 auto; padding: 40px 24px 64px; }
+  section { margin-bottom: 48px; }
+  h2 { font-size: 26px; margin: 0 0 12px; color: #232946; }
+  p { margin: 0 0 14px; }
+  code {
+    background: #ece9df; padding: 2px 6px; border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px;
+  }
+  pre {
+    background: #232946; color: #eef0ff; padding: 18px 20px; border-radius: 10px;
+    overflow-x: auto; font-size: 14px; line-height: 1.55;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  pre code { background: none; padding: 0; color: inherit; }
+  .styles { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; }
+  .styles li {
+    background: #fff; border: 1px solid #ddd8c8; border-radius: 20px;
+    padding: 6px 14px; font-weight: 600; font-size: 14px;
+  }
+  figure { margin: 0 0 14px; }
+  figure img { width: 100%; height: auto; border-radius: 10px; border: 1px solid #ddd8c8; display: block; }
+  figcaption { font-size: 13px; color: #6b7280; margin-top: 6px; }
+  ul { margin: 0 0 14px; padding-left: 22px; }
+  li { margin-bottom: 6px; }
+  a { color: #1d4ed8; }
+  footer { text-align: center; color: #6b7280; font-size: 13px; padding: 0 24px 40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Reely</h1>
+  <p>A toolchain for animated explainer videos. One scene file in, one finished
+  vertical video out: 1080&times;1920, ten scenes of eight seconds, seven visual
+  styles, fully synthesised sound, frame-exact rendering.</p>
+  <div class="cta">
+    <a href="demo/">Watch the live demo</a>
+    <a class="secondary" href="https://github.com/office212/reely">View on GitHub</a>
+  </div>
+</header>
+<main>
+  <section>
+    <h2>What it is</h2>
+    <p>Reely is a deterministic player plus a build, QA and record pipeline. You write
+    a scene file (titles, ten scenes, sound effects, music, captions), and Reely
+    renders it to a self-contained HTML player or a finished mp4. Time is the only
+    input: every frame is a pure function of time, so seeking, parallel capture and
+    bit-identical re-renders all work, and the soundtrack is synthesised from the
+    same event list the live player hears.</p>
+    <p>The proof video, <em>How Does a Seed Know Which Way Is Up?</em>, is built in
+    and playable in the demo above. It runs entirely offline: no CDN, no external
+    requests, fonts embedded.</p>
+  </section>
+  <section>
+    <h2>Seven styles</h2>
+    <ul class="styles">
+      <li>watercolor</li>
+      <li>flat</li>
+      <li>papercut</li>
+      <li>neon</li>
+      <li>retro</li>
+      <li>glossy</li>
+      <li>three3d</li>
+    </ul>
+    <p>Each style is one module with the same interface, so any scene file can be
+    rendered in any style with a single flag.</p>
+    <figure>
+      <a href="styles.png"><img src="styles.png" alt="All seven Reely styles side by side, rendering the same scene"></a>
+      <figcaption>All seven styles, same scene. Click to view full size. (<a href="styles.png">styles.png</a>)</figcaption>
+    </figure>
+  </section>
+  <section>
+    <h2>Build and record</h2>
+    <pre><code>python build.py  videos/seed.scene.js      # &rarr; out/seed/index.html   (self-contained, offline player)
+python sheet.py  out/seed/index.html       # &rarr; out/seed/sheet.png    (QA: stills, timings, errors, determinism)
+python record.py videos/seed.scene.js      # &rarr; out/seed/seed.mp4     (build + capture + audio + mux)</code></pre>
+    <p>Requirements: Python 3.9+, <code>pip install -r requirements.txt</code>
+    (Playwright, Pillow), a Chromium (<code>playwright install chromium</code>, or any
+    installed Chrome) and <code>ffmpeg</code> on the PATH. Node is optional; when
+    present <code>build.py</code> uses it for deeper checks.
+    <code>build.py</code> alone needs nothing but Python.</p>
+  </section>
+  <section>
+    <h2>QA sheet</h2>
+    <p><code>sheet.py</code> renders stills across the whole video, checks render
+    timings, reports console errors, and verifies determinism by rendering frames in
+    two different orders and comparing pixel hashes. The sheet below is the QA
+    output for the proof video.</p>
+    <figure>
+      <a href="sheet.png"><img src="sheet.png" alt="QA contact sheet for the proof video"></a>
+      <figcaption>QA sheet for the proof video. Click to view full size. (<a href="sheet.png">sheet.png</a>)</figcaption>
+    </figure>
+  </section>
+  <section>
+    <h2>Known gaps</h2>
+    <ul>
+      <li>Format is locked to 10 scenes &times; 8 s = 80 s; 70&ndash;90 s videos do not fit yet.</li>
+      <li>A full record takes ~75 min on a 1.5-CPU box, not ~6 min.</li>
+      <li>three3d is unusable on CPU (~5.1 s/frame); it needs a real GPU.</li>
+      <li>Live 60 fps at full 1080&times;1920 is not achieved on CPU.</li>
+    </ul>
+    <p>See the <a href="https://github.com/office212/reely#known-gaps">Known gaps</a>
+    section in the README for details. These are pending, not fixed.</p>
+  </section>
+</main>
+<footer>
+  Reely &middot; <a href="https://github.com/office212/reely">office212/reely</a>
+  &middot; Fonts are SIL OFL, Three.js is MIT.
+</footer>
+</body>
+</html>
