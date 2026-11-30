@@ -838,6 +838,11 @@ git add -A && git commit -m "Rebuild demo" && git push
 
 Build outputs (`out/`, `*.mp4`, `*.log`) are gitignored and never committed.
 
+The landing page (`docs/index.html`) has a style and palette explorer that reads its frames from
+`docs/img/`: one three-frame strip per style and per palette, cut from `styles.py` sheets rendered
+with `--thumb 432 --cols 4`. After adding a style or a palette, re-render those sheets, cut the new
+strip, and add its entry to the `STYLES` or `PALETTES` list at the bottom of the page.
+
 ## License
 
 [MIT](LICENSE). Bundled components keep their own licences: the fonts in `fonts/` are all SIL OFL

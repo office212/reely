@@ -3,157 +3,593 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reely — a toolchain for animated explainer videos</title>
+<title>Reely — animated explainer videos from one scene file</title>
+<meta name="description" content="Reely turns one scene file into a finished vertical explainer video: 17 visual styles, 12 palettes, fully synthesised sound, frame-exact rendering.">
+<meta name="theme-color" content="#12131a">
+<meta property="og:title" content="Reely — animated explainer videos from one scene file">
+<meta property="og:description" content="One scene file in, one finished vertical video out. 17 styles, 12 palettes, synthesised sound, frame-exact rendering.">
+<meta property="og:image" content="https://office212.github.io/reely/styles.png">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd166'/%3E%3Cstop offset='.55' stop-color='%23ff6b8b'/%3E%3Cstop offset='1' stop-color='%236ec8ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='7' y='2' width='18' height='28' rx='5' fill='url(%23g)'/%3E%3Cpath d='M13 11l8 5-8 5z' fill='%2312131a'/%3E%3C/svg%3E">
 <style>
-  :root { color-scheme: light; }
+  :root {
+    color-scheme: dark;
+    --bg: #12131a;
+    --bg-2: #171923;
+    --surface: #1c1e2b;
+    --surface-2: #232638;
+    --line: #2c3046;
+    --text: #eceef8;
+    --muted: #a3a9c6;
+    --dim: #747a99;
+    --gold: #ffd166;
+    --pink: #ff6b8b;
+    --blue: #6ec8ff;
+    --green: #7be0a4;
+    --grad: linear-gradient(90deg, var(--gold), var(--pink) 55%, var(--blue));
+    --sans: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --wrap: 1120px;
+  }
   * { box-sizing: border-box; }
-  body {
-    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    color: #1c2333; background: #f7f5ef; line-height: 1.6;
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 17px; line-height: 1.6; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  a { color: var(--blue); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  a:hover { color: #a5ddff; }
+  img { max-width: 100%; height: auto; display: block; }
+  code, pre, kbd { font-family: var(--mono); }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 6px; }
+  .wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 24px; }
+  .skip { position: absolute; left: -999px; }
+  .skip:focus { left: 16px; top: 12px; z-index: 100; background: var(--gold); color: #12131a; padding: 8px 14px; border-radius: 8px; }
+
+  /* ── nav ─────────────────────────────────────────────── */
+  .nav { position: sticky; top: 0; z-index: 50; background: rgba(18, 19, 26, .82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(255, 255, 255, .06); }
+  .nav .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
+  .brand { font-weight: 800; font-size: 22px; letter-spacing: -.5px; text-decoration: none; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .nav nav { display: flex; gap: 22px; margin-left: auto; align-items: center; }
+  .nav nav a { color: var(--muted); text-decoration: none; font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .nav nav a:hover { color: var(--text); }
+  .nav nav a.gh { color: var(--text); border: 1px solid var(--line); padding: 6px 14px; border-radius: 999px; }
+  .nav nav a.gh:hover { border-color: var(--muted); }
+  @media (max-width: 760px) { .nav nav a:not(.gh) { display: none; } }
+
+  /* ── hero ────────────────────────────────────────────── */
+  .hero { position: relative; padding: 72px 0 56px; }
+  .hero::before { content: ""; position: absolute; inset: -60px 0 0; pointer-events: none;
+    background: radial-gradient(600px 420px at 78% 42%, rgba(255, 107, 139, .16), transparent 70%), radial-gradient(520px 380px at 12% 8%, rgba(110, 200, 255, .12), transparent 70%), radial-gradient(420px 320px at 60% 96%, rgba(255, 209, 102, .09), transparent 70%); }
+  .hero .wrap { position: relative; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 56px; align-items: center; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--gold); border: 1px solid rgba(255, 209, 102, .3); background: rgba(255, 209, 102, .07); padding: 5px 12px; border-radius: 999px; }
+  .eyebrow i { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
+  h1 { font-size: clamp(38px, 5.2vw, 60px); line-height: 1.02; letter-spacing: -.035em; margin: 22px 0 20px; font-weight: 800; text-wrap: balance; }
+  h1 span { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { font-size: clamp(18px, 2vw, 21px); color: var(--muted); max-width: 34em; margin: 0 0 30px; }
+  .lede b { color: var(--text); font-weight: 600; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; font-weight: 700; font-size: 16px; padding: 13px 22px; border-radius: 12px; border: 1px solid transparent; transition: transform .15s, border-color .15s, background .15s; }
+  .btn:hover { transform: translateY(-1px); }
+  .btn.primary { background: var(--grad); color: #16121c; }
+  .btn.primary:hover { color: #16121c; }
+  .btn.ghost { color: var(--text); border-color: var(--line); background: rgba(255, 255, 255, .03); }
+  .btn.ghost:hover { border-color: var(--muted); color: var(--text); }
+  .stats { display: grid; grid-template-columns: repeat(5, auto); gap: 8px 30px; margin: 44px 0 0; padding: 0; justify-content: start; }
+  .stats { align-items: start; } .stats div { display: flex; flex-direction: column; } .stats dd { order: -1; }
+  .stats dt { font-size: 13px; color: var(--dim); font-weight: 600; }
+  .stats dd { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
+
+  .phone { justify-self: center; width: min(330px, 78vw); }
+  .phone .shell { position: relative; aspect-ratio: 9 / 16; border-radius: 34px; padding: 9px; background: linear-gradient(160deg, #3a3e58, #1b1d2a 45%, #2b2e44); box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 255, 255, .06), 0 0 120px -20px rgba(255, 107, 139, .28); }
+  .phone iframe { width: 100%; height: 100%; border: 0; border-radius: 26px; background: #f3ecdd; display: block; }
+  .phone p { text-align: center; font-size: 13.5px; color: var(--dim); margin: 16px 0 0; }
+  .phone p a { color: var(--muted); }
+  @media (max-width: 900px) {
+    .hero { padding-top: 44px; }
+    .hero .wrap { grid-template-columns: 1fr; gap: 44px; }
+    .stats { grid-template-columns: repeat(3, auto); }
   }
-  header {
-    background: #232946; color: #fff; padding: 64px 24px 56px; text-align: center;
-  }
-  header h1 { margin: 0 0 8px; font-size: 44px; letter-spacing: -0.5px; }
-  header p { margin: 0 auto; max-width: 640px; font-size: 18px; color: #d9dcf0; }
-  .cta { margin-top: 28px; }
-  .cta a {
-    display: inline-block; background: #e8a13a; color: #232946; font-weight: 700;
-    text-decoration: none; padding: 12px 26px; border-radius: 8px; font-size: 17px;
-  }
-  .cta a.secondary { background: transparent; color: #fff; border: 2px solid #fff; margin-left: 12px; }
-  main { max-width: 880px; margin: 0 auto; padding: 40px 24px 64px; }
-  section { margin-bottom: 48px; }
-  h2 { font-size: 26px; margin: 0 0 12px; color: #232946; }
-  p { margin: 0 0 14px; }
-  code {
-    background: #ece9df; padding: 2px 6px; border-radius: 4px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px;
-  }
-  pre {
-    background: #232946; color: #eef0ff; padding: 18px 20px; border-radius: 10px;
-    overflow-x: auto; font-size: 14px; line-height: 1.55;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  }
-  pre code { background: none; padding: 0; color: inherit; }
-  .styles { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; }
-  .styles li {
-    background: #fff; border: 1px solid #ddd8c8; border-radius: 20px;
-    padding: 6px 14px; font-weight: 600; font-size: 14px;
-  }
-  figure { margin: 0 0 14px; }
-  figure img { width: 100%; height: auto; border-radius: 10px; border: 1px solid #ddd8c8; display: block; }
-  figcaption { font-size: 13px; color: #6b7280; margin-top: 6px; }
-  ul { margin: 0 0 14px; padding-left: 22px; }
-  li { margin-bottom: 6px; }
-  a { color: #1d4ed8; }
-  footer { text-align: center; color: #6b7280; font-size: 13px; padding: 0 24px 40px; }
+
+  /* ── sections ────────────────────────────────────────── */
+  section { padding: 76px 0; }
+  section.alt { background: var(--bg-2); border-block: 1px solid rgba(255, 255, 255, .05); }
+  .kicker { font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--pink); margin: 0 0 10px; }
+  h2 { font-size: clamp(30px, 4vw, 44px); line-height: 1.1; letter-spacing: -.028em; margin: 0 0 16px; font-weight: 800; }
+  .sub { color: var(--muted); max-width: 44em; margin: 0 0 36px; font-size: 18px; }
+  .sub code, li code, p code, td code { background: var(--surface-2); padding: 2px 7px; border-radius: 6px; font-size: .86em; color: #dfe3f7; }
+
+  /* pipeline */
+  .pipe { display: grid; grid-template-columns: minmax(0, 1.25fr) auto minmax(0, 1fr); gap: 22px; align-items: center; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+  .file { overflow: hidden; }
+  .file header { display: flex; align-items: center; gap: 8px; padding: 11px 16px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 13px; color: var(--muted); }
+  .file header i { width: 10px; height: 10px; border-radius: 50%; background: #3a3e58; }
+  .file header span { margin-left: 6px; }
+  pre { margin: 0; padding: 18px 20px; overflow-x: auto; font-size: 13.5px; line-height: 1.65; color: #d7dbf0; tab-size: 2; }
+  pre .c { color: #6e7596; } pre .k { color: var(--gold); } pre .s { color: var(--green); } pre .f { color: var(--blue); } pre .p { color: var(--pink); }
+  .arrow { color: var(--dim); font-size: 30px; line-height: 1; }
+  .outs { display: grid; gap: 12px; }
+  .out { padding: 16px 18px; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: center; }
+  .out .ico { grid-row: span 2; width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center; font-size: 20px; background: var(--surface-2); }
+  .out b { font-family: var(--mono); font-size: 14px; }
+  .out b small { color: var(--dim); font-weight: 400; font-family: var(--sans); font-size: 13px; margin-left: 6px; }
+  .out span { color: var(--muted); font-size: 14.5px; line-height: 1.45; }
+  @media (max-width: 900px) { .pipe { grid-template-columns: minmax(0, 1fr); } .arrow { transform: rotate(90deg); justify-self: center; } }
+
+  /* explorers */
+  .explorer { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 28px; align-items: start; }
+  .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .chips button { width: 100%; text-align: left; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: border-color .12s, color .12s, background .12s; }
+  .chips button:hover { color: var(--text); border-color: #454a69; }
+  .chips button[aria-pressed="true"] { color: #16121c; background: var(--gold); border-color: var(--gold); }
+  .chips .sw { display: inline-flex; flex: none; border-radius: 5px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }
+  .chips .sw i { width: 7px; height: 16px; display: block; }
+  .chips .gpu { margin-left: auto; font-size: 10px; font-weight: 800; letter-spacing: .06em; opacity: .7; }
+  .stage { padding: 18px; min-width: 0; }
+  .frames { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .frames div { aspect-ratio: 9 / 16; border-radius: 12px; background-color: var(--surface-2); background-size: 300% 100%; background-repeat: no-repeat; box-shadow: 0 0 0 1px rgba(255, 255, 255, .06); transition: opacity .18s; }
+  .frames div:nth-child(1) { background-position: 0 0; } .frames div:nth-child(2) { background-position: 50% 0; } .frames div:nth-child(3) { background-position: 100% 0; }
+  .frames.loading div { opacity: .35; }
+  .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin: 18px 4px 2px; }
+  .meta h3 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-family: var(--mono); font-weight: 700; }
+  .meta p { margin: 0; color: var(--muted); flex: 1 1 320px; font-size: 16px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 4px 0; padding: 0; list-style: none; }
+  .tags li { font-size: 13px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; }
+  .tags li b { color: var(--text); font-weight: 700; }
+  .cmd { margin: 14px 4px 0; font-family: var(--mono); font-size: 13.5px; color: #d7dbf0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; overflow-x: auto; white-space: nowrap; }
+  .cmd .c { color: #6e7596; }
+  .note { color: var(--dim); font-size: 14.5px; margin: 22px 0 0; }
+  @media (max-width: 900px) { .explorer { grid-template-columns: minmax(0, 1fr); } .chips { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); } .stage { padding: 12px; } .frames { gap: 7px; } }
+
+  /* features */
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .feat { padding: 24px; }
+  .feat .n { font-family: var(--mono); font-size: 13px; color: var(--pink); font-weight: 700; }
+  .feat h3 { margin: 8px 0 8px; font-size: 20px; letter-spacing: -.015em; }
+  .feat p { margin: 0; color: var(--muted); font-size: 15.5px; }
+  @media (max-width: 900px) { .grid3 { grid-template-columns: 1fr; } }
+
+  /* director */
+  .arc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+  .beats { list-style: none; margin: 0; padding: 22px 24px; display: grid; gap: 9px; counter-reset: b; }
+  .beats li { counter-increment: b; display: grid; grid-template-columns: 22px 148px 1fr; gap: 10px; align-items: center; font-size: 14.5px; color: var(--muted); }
+  .beats li::before { content: counter(b); font-family: var(--mono); font-size: 12.5px; color: var(--dim); text-align: right; }
+  .beats .bar { height: 12px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+  .beats .bar i { display: block; height: 100%; width: calc(var(--v) * 100%); border-radius: 6px; background: linear-gradient(90deg, #4a5080, #7d86c9); }
+  .beats li.hot { color: var(--text); font-weight: 700; }
+  .beats li.hot .bar i { background: var(--grad); }
+  .arc ul.plain { margin: 0; padding-left: 20px; color: var(--muted); }
+  .arc ul.plain li { margin-bottom: 8px; }
+  .arc ul.plain b { color: var(--text); }
+  @media (max-width: 900px) { .arc { grid-template-columns: minmax(0, 1fr); } .beats { padding: 18px 16px; } .beats li { grid-template-columns: 18px 124px 1fr; font-size: 13.5px; } }
+
+  /* qa sheet */
+  .sheet { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+  .sheet figure { margin: 0; }
+  .sheet .shot { display: block; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); max-height: 520px; position: relative; }
+  .sheet .shot::after { content: "Open the full sheet ↗"; position: absolute; inset: auto 0 0 0; padding: 60px 16px 14px; text-align: center; font-size: 14px; font-weight: 700; color: var(--text); background: linear-gradient(transparent, rgba(18, 19, 26, .95)); }
+  .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+  .checks li { display: grid; grid-template-columns: 26px 1fr; gap: 12px; color: var(--muted); font-size: 16px; }
+  .checks li::before { content: "✓"; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 800; color: #12131a; background: var(--green); }
+  .checks b { color: var(--text); }
+  @media (max-width: 900px) { .sheet { grid-template-columns: minmax(0, 1fr); } }
+
+  /* quick start */
+  .steps { display: grid; gap: 14px; counter-reset: s; }
+  .step { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: stretch; overflow: hidden; }
+  .step .what { padding: 18px 20px; border-right: 1px solid var(--line); }
+  .step .what b { display: block; font-size: 16.5px; }
+  .step .what b::before { counter-increment: s; content: counter(s); display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 9px; border-radius: 50%; background: var(--surface-2); color: var(--gold); font-size: 12.5px; font-family: var(--mono); }
+  .step .what span { color: var(--dim); font-size: 14px; }
+  .step .run { position: relative; display: flex; align-items: center; background: var(--bg); min-width: 0; }
+  .step pre { flex: 1; padding: 16px 64px 16px 20px; }
+  .copy { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font: inherit; font-size: 12.5px; font-weight: 700; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+  .copy:hover { color: var(--text); border-color: var(--muted); }
+  .copy.ok { color: var(--green); border-color: var(--green); }
+  @media (max-width: 760px) { .step { grid-template-columns: minmax(0, 1fr); } .step .what { border-right: 0; border-bottom: 1px solid var(--line); padding: 14px 16px; } }
+
+  /* status */
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .status { padding: 24px 26px; }
+  .status h3 { margin: 0 0 14px; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+  .status h3 i { width: 10px; height: 10px; border-radius: 50%; }
+  .status.ok h3 i { background: var(--green); } .status.todo h3 i { background: var(--gold); }
+  .status ul { margin: 0; padding-left: 20px; color: var(--muted); font-size: 15.5px; }
+  .status li { margin-bottom: 9px; }
+  .status li b { color: var(--text); font-weight: 600; }
+  @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+
+  footer { border-top: 1px solid rgba(255, 255, 255, .06); padding: 34px 0 48px; color: var(--dim); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; }
+  footer .brand { font-size: 18px; }
+  footer a { color: var(--muted); }
+  footer span { margin-left: auto; }
+  @media (max-width: 760px) { footer span { margin-left: 0; } }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>Reely</h1>
-  <p>A toolchain for animated explainer videos. One scene file in, one finished
-  vertical video out: 1080&times;1920, any number of scenes of any length, seventeen
-  visual styles, twelve named palettes, fully synthesised sound, frame-exact rendering.</p>
-  <div class="cta">
-    <a href="demo/">Watch the live demo</a>
-    <a class="secondary" href="https://github.com/office212/reely">View on GitHub</a>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top">Reely</a>
+    <nav aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#styles">Styles</a>
+      <a href="#palettes">Palettes</a>
+      <a href="#director">Director</a>
+      <a href="#start">Quick start</a>
+      <a class="gh" href="https://github.com/office212/reely">GitHub</a>
+    </nav>
+  </div>
+</div>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow"><i></i>Early preview · v3</span>
+      <h1>One scene file in.<br><span>One finished video out.</span></h1>
+      <p class="lede">Reely is a toolchain for animated explainer videos. Write the scenes once and get a
+      self-contained player, a QA sheet and a <b>1080×1920 mp4</b>, with fully synthesised sound and
+      frame-exact, reproducible rendering.</p>
+      <div class="cta">
+        <a class="btn primary" href="demo/">▶ Watch the demo full screen</a>
+        <a class="btn ghost" href="https://github.com/office212/reely">View on GitHub</a>
+      </div>
+      <dl class="stats">
+        <div><dt>visual styles</dt><dd>17</dd></div>
+        <div><dt>palettes</dt><dd>12</dd></div>
+        <div><dt>scenes per video</dt><dd>3–40</dd></div>
+        <div><dt>bundled fonts</dt><dd>29</dd></div>
+        <div><dt>audio files needed</dt><dd>0</dd></div>
+      </dl>
+    </div>
+    <div class="phone">
+      <div class="shell">
+        <iframe id="demo" src="demo/" title="Live Reely player: How Does a Seed Know Which Way Is Up?" allow="autoplay; fullscreen" loading="eager"></iframe>
+      </div>
+      <p>This is the real player, running live. Tap it for sound · <a href="demo/">open full screen</a></p>
+    </div>
   </div>
 </header>
-<main>
-  <section>
-    <h2>What it is</h2>
-    <p>Reely is a deterministic player plus a build, QA and record pipeline. You write
-    a scene file (titles, scenes of any length, sound effects, music, captions), and Reely
-    renders it to a self-contained HTML player or a finished mp4. Time is the only
-    input: every frame is a pure function of time, so seeking, parallel capture and
-    bit-identical re-renders all work, and the soundtrack is synthesised from the
-    same event list the live player hears.</p>
-    <p>The proof video, <em>How Does a Seed Know Which Way Is Up?</em>, is built in
-    and playable in the demo above. It runs entirely offline: no CDN, no external
-    requests, fonts embedded.</p>
-  </section>
-  <section>
-    <h2>Seventeen styles</h2>
-    <ul class="styles">
-      <li>watercolor</li>
-      <li>flat</li>
-      <li>papercut</li>
-      <li>neon</li>
-      <li>retro</li>
-      <li>glossy</li>
-      <li>three3d</li>
-      <li>blueprint</li>
-      <li>halftone</li>
-      <li>dotmatrix</li>
-      <li>space</li>
-      <li>chalkboard</li>
-      <li>pixel</li>
-      <li>woodcut</li>
-      <li>stainedglass</li>
-      <li>origami</li>
-      <li>noir</li>
-    </ul>
-    <p>Each style is one module with the same interface, so any scene file can be
-    rendered in any style with a single flag. <code>space</code> and
-    <code>three3d</code> are GPU styles; on a CPU they drop to a half-resolution
-    draft tier.</p>
-    <figure>
-      <a href="styles.png"><img src="styles.png" alt="All seventeen Reely styles side by side, rendering the same scene"></a>
-      <figcaption>All seventeen styles, same scene. Click to view full size. (<a href="styles.png">styles.png</a>)</figcaption>
-    </figure>
-  </section>
-  <section>
-    <h2>Twelve palettes</h2>
-    <p>A style decides how things are drawn; a palette decides in which colours.
-    Any video can set one with <code>//@palette ocean</code>, and the same style
-    then renders in a completely different colour scheme. Without a palette,
-    every style uses its own colours, pixel for pixel as before.</p>
-    <figure>
-      <a href="palettes.png"><img src="palettes.png" alt="One style rendered in all twelve Reely palettes"></a>
-      <figcaption>One style, twelve palettes. Click to view full size. (<a href="palettes.png">palettes.png</a>)</figcaption>
-    </figure>
-  </section>
-  <section>
-    <h2>Build and record</h2>
-    <pre><code>python build.py  videos/seed.scene.js      # &rarr; out/seed/index.html        (self-contained, offline player)
-python sheet.py  out/seed/index.html       # &rarr; out/seed/sheet.latest.png (QA: stills, timings, errors, determinism)
-python record.py videos/seed.scene.js      # &rarr; out/seed/seed.mp4          (build + capture + audio + mux)
-python styles.py                           # &rarr; out/styles.png             (contact sheet + soundness check, all 17 styles)</code></pre>
-    <p>Requirements: Python 3.9+, <code>pip install -r requirements.txt</code>
-    (Playwright, Pillow), a Chromium (<code>playwright install chromium</code>, or any
-    installed Chrome) and <code>ffmpeg</code> on the PATH. Node is optional; when
-    present <code>build.py</code> uses it for deeper checks.
-    <code>build.py</code> alone needs nothing but Python.</p>
-  </section>
-  <section>
-    <h2>QA sheet</h2>
-    <p><code>sheet.py</code> renders stills across the whole video, checks render
-    timings, reports console errors, and verifies determinism by rendering frames in
-    two different orders and comparing pixel hashes. The sheet below is the QA
-    output for the proof video.</p>
-    <figure>
-      <a href="sheet.png"><img src="sheet.png" alt="QA contact sheet for the proof video"></a>
-      <figcaption>QA sheet for the proof video. Click to view full size. (<a href="sheet.png">sheet.png</a>)</figcaption>
-    </figure>
-  </section>
-  <section>
-    <h2>Known gaps</h2>
-    <ul>
-      <li>Forty more styles are still to come: 17 styles cover 17 videos with no repeat, a 30-video assignment needs the full 50.</li>
-      <li><code>three3d</code> and <code>space</code> are GPU styles; on a CPU they render in a half-resolution draft tier, and <code>--gpu</code> is still untested on real GPU hardware.</li>
-      <li>Live 60 fps at full 1080&times;1920 is not achieved on CPU; the adaptive governor keeps playback usable by dropping resolution.</li>
-    </ul>
-    <p>Fixed in v2/v3: the format is now any scene count and length (<code>//@scenes</code> /
-    <code>//@sceneDuration</code>), and recording is much faster (seed: 1 min 43 s on a
-    2-CPU box). See the <a href="https://github.com/office212/reely#status">Status</a>
-    section in the README for details.</p>
-  </section>
+
+<main id="main">
+
+<section class="alt" id="how">
+  <div class="wrap">
+    <p class="kicker">How it works</p>
+    <h2>A video is a text file</h2>
+    <p class="sub">A scene file holds everything: titles, scenes, captions and music settings. Three small
+    Python scripts turn it into a player, a QA sheet and a finished video.</p>
+    <div class="pipe">
+      <div class="card file">
+        <header><i></i><i></i><i></i><span>videos/seed.scene.js</span></header>
+<pre><span class="c">//@title  How Does a Seed Know Which Way Is Up?</span>
+<span class="c">//@style  watercolor</span>
+<span class="c">//@scenes 10</span>
+<span class="c">//@music  mood=wonder key=D tempo=90</span>
+
+<span class="f">Reel.video</span>({
+  <span class="k">titles</span>: [<span class="s">'How does a seed know which way is *up?*'</span>, …],
+  <span class="k">scenes</span>: [{
+    <span class="k">bg</span>: <span class="s">'day'</span>,
+    <span class="k">actor</span>: { <span class="k">pose</span>: [[<span class="p">0</span>, <span class="s">'idle'</span>], [<span class="p">2</span>, <span class="s">'wave'</span>]] },
+    <span class="f">draw</span>(ctx, S) { <span class="c">/* a pure function of S.t */</span> },
+  }, …],
+});</pre>
+      </div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="outs">
+        <div class="card out"><div class="ico" aria-hidden="true">📦</div><b>index.html <small>build.py</small></b><span>A complete player in one file. No server, no network, fonts embedded.</span></div>
+        <div class="card out"><div class="ico" aria-hidden="true">🔬</div><b>sheet.png <small>sheet.py</small></b><span>Stills, render timings, console errors and a determinism check.</span></div>
+        <div class="card out"><div class="ico" aria-hidden="true">🎞️</div><b>video.mp4 <small>record.py</small></b><span>H.264, captured in parallel, sound mastered to −16 LUFS.</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="styles">
+  <div class="wrap">
+    <p class="kicker">Seventeen styles</p>
+    <h2>Same scenes, a completely different film</h2>
+    <p class="sub">Every style is one module with the same interface: its own brush, mascot, title treatment,
+    transition and sound palette. Pick one below. The three frames are the same moments of the same
+    scene file, and nothing in that file changes.</p>
+    <div class="explorer" data-kind="style">
+      <ul class="chips" aria-label="Styles"></ul>
+      <div class="card stage">
+        <div class="frames" role="img"></div>
+        <div class="meta"><h3></h3><p></p></div>
+        <ul class="tags"></ul>
+        <div class="cmd"></div>
+      </div>
+    </div>
+    <p class="note">Rendered by <code>styles.py</code>, which also checks every style for console errors and for
+    identical pixels on a second pass. <a href="styles.png">See all seventeen on one sheet</a>.</p>
+  </div>
+</section>
+
+<section class="alt" id="palettes">
+  <div class="wrap">
+    <p class="kicker">Twelve palettes</p>
+    <h2>A style decides how. A palette decides in which colours.</h2>
+    <p class="sub">Any style takes any palette, with one line in the scene file or one flag on the command
+    line. Without a palette nothing changes: every style keeps its own colours, pixel for pixel.</p>
+    <div class="explorer" data-kind="palette">
+      <ul class="chips" aria-label="Palettes"></ul>
+      <div class="card stage">
+        <div class="frames" role="img"></div>
+        <div class="meta"><h3></h3><p></p></div>
+        <ul class="tags"></ul>
+        <div class="cmd"></div>
+      </div>
+    </div>
+    <p class="note">Shown on the <code>flat</code> style. <a href="palettes.png">See all twelve on one sheet</a>.</p>
+  </div>
+</section>
+
+<section id="why">
+  <div class="wrap">
+    <p class="kicker">Under the hood</p>
+    <h2>Time is the only input</h2>
+    <p class="sub">Every frame is a pure function of time. That one rule is what makes seeking, parallel
+    capture and bit-identical re-renders possible.</p>
+    <div class="grid3">
+      <div class="card feat"><span class="n">01</span><h3>Frame-exact</h3><p>No clock, no animation state, seeded randomness. Render frames in any order, on several browsers at once: the pixels match byte for byte.</p></div>
+      <div class="card feat"><span class="n">02</span><h3>Sound from nothing</h3><p>Effects, generative music, stingers and narration ducking are all synthesised. The recorded soundtrack is the same event list the live player hears.</p></div>
+      <div class="card feat"><span class="n">03</span><h3>Measured loudness</h3><p>The mix is measured with ITU-R BS.1770 gating, normalised to −16 LUFS and limited to −1 dBTP true peak.</p></div>
+      <div class="card feat"><span class="n">04</span><h3>Any format</h3><p>From 3 to 40 scenes of 2 to 60 seconds each, including exact fractions like <code>70/9</code>. Two lines re-time a whole video.</p></div>
+      <div class="card feat"><span class="n">05</span><h3>Record in pieces</h3><p>Each scene is its own video segment. Re-render only the scene you changed, or resume an interrupted record where it stopped.</p></div>
+      <div class="card feat"><span class="n">06</span><h3>Works offline</h3><p>The built player is a single HTML file with fonts embedded. No CDN, no external requests, no dependencies.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="director">
+  <div class="wrap">
+    <p class="kicker">A built-in director</p>
+    <h2>Directed, not assembled</h2>
+    <p class="sub">Give <code>director.js</code> a topic and a scene count and it returns a narrative arc: what each
+    scene has to achieve, how much narration fits, and how the energy, sound and music should move.</p>
+    <div class="arc">
+      <ol class="card beats" aria-label="Emotional energy of the ten-scene arc">
+        <li style="--v:.74"><span>Hook</span><span class="bar"><i></i></span></li>
+        <li style="--v:.5"><span>Curiosity build</span><span class="bar"><i></i></span></li>
+        <li style="--v:.42"><span>Set-up</span><span class="bar"><i></i></span></li>
+        <li style="--v:.5"><span>Mechanism</span><span class="bar"><i></i></span></li>
+        <li style="--v:.57"><span>Proof</span><span class="bar"><i></i></span></li>
+        <li style="--v:.66"><span>Consequence</span><span class="bar"><i></i></span></li>
+        <li class="hot" style="--v:.96"><span>Surprise turn</span><span class="bar"><i></i></span></li>
+        <li style="--v:.6"><span>Reframe</span><span class="bar"><i></i></span></li>
+        <li class="hot" style="--v:.86"><span>Emotional payoff</span><span class="bar"><i></i></span></li>
+        <li style="--v:.44"><span>Memorable closer</span><span class="bar"><i></i></span></li>
+      </ol>
+      <ul class="plain">
+        <li><b>The arc adapts to the length.</b> Short videos keep the roles a story cannot lose (hook, turn, payoff, closer) and shorten the explanation. Long ones add example and detail beats.</li>
+        <li><b>Sound follows the story.</b> The turn shifts the music to tense with a hit; the payoff opens it up to wonder; the closer resolves to calm.</li>
+        <li><b>It writes the brief.</b> Each beat comes with a narration word budget and one line on what the scene must do.</li>
+        <li><b>You stay in charge.</b> Anything it decides can be overridden per scene in the scene file.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="qa">
+  <div class="wrap">
+    <p class="kicker">QA you can look at</p>
+    <h2>One image tells you if the video is sound</h2>
+    <div class="sheet">
+      <figure>
+        <a class="shot" href="sheet.png"><img src="img/sheet.webp" width="1200" height="1457" loading="lazy" alt="QA contact sheet for the proof video: four stills per scene with render timings"></a>
+      </figure>
+      <ul class="checks">
+        <li><span><b>Four stills of every scene:</b> mid-transition, while the title animates, early and late.</span></li>
+        <li><span><b>What every frame cost.</b> Green is inside the 16 ms budget for 60 fps live playback.</span></li>
+        <li><span><b>Determinism, verified.</b> Frames are rendered again in a different order and the pixel hashes compared.</span></li>
+        <li><span><b>Errors surfaced.</b> Console errors, warnings and page errors fail the run.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="start">
+  <div class="wrap">
+    <p class="kicker">Quick start</p>
+    <h2>From clone to mp4</h2>
+    <p class="sub">You need Python 3.9+, a Chromium and <code>ffmpeg</code>. Node is optional and adds deeper
+    build checks. <code>build.py</code> on its own needs nothing but Python.</p>
+    <div class="steps">
+      <div class="card step"><div class="what"><b>Install</b><span>Playwright and Pillow, in a virtual environment</span></div><div class="run"><pre>git clone https://github.com/office212/reely.git &amp;&amp; cd reely
+python3 -m venv .venv &amp;&amp; . .venv/bin/activate
+pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></div></div>
+      <div class="card step"><div class="what"><b>Build</b><span>→ out/seed/index.html</span></div><div class="run"><pre>python build.py videos/seed.scene.js</pre></div></div>
+      <div class="card step"><div class="what"><b>Check</b><span>→ out/seed/sheet.latest.png</span></div><div class="run"><pre>python sheet.py out/seed/index.html</pre></div></div>
+      <div class="card step"><div class="what"><b>Record</b><span>→ out/seed/seed.mp4</span></div><div class="run"><pre>python record.py videos/seed.scene.js</pre></div></div>
+      <div class="card step"><div class="what"><b>Restyle</b><span>the same scenes, another look</span></div><div class="run"><pre>python build.py videos/sky.scene.js --style origami --palette aurora</pre></div></div>
+    </div>
+    <p class="note">The <a href="https://github.com/office212/reely#readme">README</a> has the full guide: every command-line
+    option, the scene file reference, and how to write a new style.</p>
+  </div>
+</section>
+
+<section id="status">
+  <div class="wrap">
+    <p class="kicker">Status</p>
+    <h2>Honest about where it is</h2>
+    <p class="sub">Reely is an early version. This is what has been verified, and what has not.</p>
+    <div class="cols">
+      <div class="card status ok">
+        <h3><i></i>Working</h3>
+        <ul>
+          <li><b>All seventeen styles</b> build and render with zero console errors, deterministically.</li>
+          <li><b>Any format:</b> scene count and length set by <code>//@scenes</code> and <code>//@sceneDuration</code>.</li>
+          <li><b>Fast records:</b> the 80 s proof video in 1 min 43 s on a 2-CPU box.</li>
+          <li><b>Narration end to end,</b> with the music ducked under the voice.</li>
+          <li><b>Loudness</b> at −16 LUFS.</li>
+          <li><b>Twelve palettes</b> that work on every style.</li>
+        </ul>
+      </div>
+      <div class="card status todo">
+        <h3><i></i>Not there yet</h3>
+        <ul>
+          <li><b>More styles are planned.</b> Seventeen cover seventeen videos with no repeat; the goal is fifty.</li>
+          <li><b><code>three3d</code> and <code>space</code> are GPU styles.</b> On a CPU they render in a half-resolution draft tier, and <code>--gpu</code> is still untested on real GPU hardware.</li>
+          <li><b>Live 60 fps at full 1080×1920 is not reached on CPU.</b> The player lowers its resolution to stay smooth; recordings are unaffected.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="note">Details and measurements are in the <a href="https://github.com/office212/reely#status">Status section of the README</a>.</p>
+  </div>
+</section>
+
 </main>
+
 <footer>
-  Reely &middot; <a href="https://github.com/office212/reely">office212/reely</a>
-  &middot; Fonts are SIL OFL, Three.js is MIT.
+  <div class="wrap">
+    <a class="brand" href="#top">Reely</a>
+    <a href="https://github.com/office212/reely">office212/reely</a>
+    <a href="demo/">Live demo</a>
+    <a href="https://github.com/office212/reely/blob/main/LICENSE">MIT licence</a>
+    <span>Fonts are SIL OFL · Three.js is MIT</span>
+  </div>
 </footer>
+
+<script>
+(() => {
+  'use strict';
+  const STYLES = [
+    ['flat', 'Bold flat vector, candy colours, springy motion.', 'Bobo', 'light', 0],
+    ['watercolor', 'Wet washes and pencil on cold-pressed paper.', 'Pip', 'light', 0],
+    ['papercut', 'Layered cut paper with soft shadows.', 'Piper', 'light', 0],
+    ['neon', 'Synthwave: glowing tubes over a grid horizon.', 'Volt', 'dark', 0],
+    ['retro', 'Mid-century print: limited inks, halftone screens, misregistration.', 'Dot', 'light', 0],
+    ['glossy', 'Shiny moulded plastic with studio highlights.', 'Jelly', 'light', 0],
+    ['three3d', 'A real 3D stage: soft shadows, depth of field, bloom.', 'Orbi', 'light', 1],
+    ['blueprint', 'White line work on blue paper: grid, hatching, dimension lines.', 'Tee', 'dark', 0],
+    ['halftone', 'Vintage comic print: Ben-Day dots, heavy ink outlines.', 'Zap', 'light', 0],
+    ['dotmatrix', 'Glowing dots on near-black: point clouds, depth maps, serif titles.', 'Iris', 'dark', 0],
+    ['space', 'Cinematic space: a 3D Earth with city lights, sun flare and atmosphere.', 'Nova', 'dark', 1],
+    ['chalkboard', 'Chalk on a dark slate in a wooden frame.', 'Dusty', 'dark', 0],
+    ['pixel', 'Pixel art on a 90 × 160 grid, dithered skies.', 'Bit', 'light', 0],
+    ['woodcut', 'Relief print: black key block, gouge lines, earthy colour blocks.', 'Burl', 'light', 0],
+    ['stainedglass', 'Leaded glass panes under a pointed arch, daylight moving across.', 'Lumen', 'dark', 0],
+    ['origami', 'Folded paper: creased facets, two-tone folds, floating shadows.', 'Ori', 'light', 0],
+    ['noir', 'Black-and-white film with one red accent: blinds, skyline, grain.', 'Sam', 'dark', 0],
+  ];
+  const PALETTES = [
+    ['none', "The style's own colours. This is what you get without a palette.", []],
+    ['sunset', 'Coral, peach and gold over plum.', ['#f25c54', '#ffc857', '#8e7dbe', '#432371']],
+    ['ocean', 'Deep and shallow blues, a coral accent.', ['#0077b6', '#48cae4', '#ffd166', '#ff7f51']],
+    ['forest', 'Moss, fern and bark with warm amber.', ['#3a7d44', '#8fb339', '#e9c46a', '#d95d39']],
+    ['candy', 'Bubblegum pink, sky blue, lemon, grape.', ['#ff4d8d', '#5bc0eb', '#fde74c', '#9b5de5']],
+    ['desert', 'Terracotta, sand and sage.', ['#c8553d', '#e09f3e', '#f2cc8f', '#81b29a']],
+    ['aurora', 'Violet and emerald with a lime glow.', ['#7b2cbf', '#06d6a0', '#c8f560', '#118ab2']],
+    ['mono', 'Greys with a single red.', ['#3d3d42', '#8d8d94', '#bdbdc2', '#e63946']],
+    ['vintage', 'Faded poster inks: rust, petrol, mustard.', ['#c1440e', '#3d7d86', '#e3a72f', '#6a8d73']],
+    ['electric', 'Hot pink, cyan and acid yellow.', ['#ff2e93', '#00c2ff', '#f8f32b', '#5b2eff']],
+    ['berry', 'Raspberry, plum and peach.', ['#c9184a', '#7b4b94', '#ffb5a7', '#4d908e']],
+    ['citrus', 'Orange, lime and lemon with slate.', ['#f3722c', '#90be6d', '#f9c74f', '#577590']],
+    ['arctic', 'Ice blues with one warm light.', ['#3a86ff', '#8ecae6', '#ffd6a5', '#324a5f']],
+  ];
+  const el = (tag, props = {}, kids = []) => {
+    const n = Object.assign(document.createElement(tag), props);
+    kids.forEach(k => n.append(k));
+    return n;
+  };
+
+  function explorer(root, items, view) {
+    const chips = root.querySelector('.chips'),
+      frames = root.querySelector('.frames'),
+      h3 = root.querySelector('.meta h3'),
+      p = root.querySelector('.meta p'),
+      tags = root.querySelector('.tags'),
+      cmd = root.querySelector('.cmd');
+    for (let i = 0; i < 3; i++) frames.append(el('div'));
+    let token = 0;
+    const buttons = items.map((item, i) => {
+      const v = view(item),
+        b = el('button', { type: 'button' });
+      b.setAttribute('aria-pressed', 'false');
+      (v.chip || []).forEach(n => b.append(n));
+      b.append(v.name);
+      if (v.badge) b.append(el('span', { className: 'gpu', textContent: v.badge }));
+      b.addEventListener('click', () => show(i));
+      b.addEventListener('pointerenter', () => { new Image().src = v.img; }, { once: true });
+      chips.append(el('li', {}, [b]));
+      return b;
+    });
+    function show(i) {
+      const v = view(items[i]),
+        mine = ++token;
+      buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
+      h3.textContent = v.name;
+      p.textContent = v.about;
+      tags.replaceChildren(...v.tags.map(([k, val]) => el('li', {}, [k + ' ', el('b', { textContent: val })])));
+      cmd.replaceChildren(...v.cmd);
+      frames.setAttribute('aria-label', v.alt);
+      frames.classList.add('loading');
+      const img = new Image();
+      img.onload = img.onerror = () => {
+        if (mine !== token) return;
+        [...frames.children].forEach(d => (d.style.backgroundImage = `url("${v.img}")`));
+        frames.classList.remove('loading');
+      };
+      img.src = v.img;
+    }
+    show(0);
+  }
+
+  const c = t => el('span', { className: 'c', textContent: t });
+  explorer(document.querySelector('[data-kind="style"]'), STYLES, ([id, look, mascot, ground, gpu]) => ({
+    name: id,
+    about: look,
+    badge: gpu ? 'GPU' : '',
+    img: `img/style-${id}.webp`,
+    alt: `Three frames of the same video in the ${id} style`,
+    tags: [['mascot', mascot], ['ground', ground], ['renderer', gpu ? 'WebGL · Three.js' : 'Canvas 2D']],
+    cmd: [`python build.py videos/sky.scene.js --style ${id}`],
+  }));
+  explorer(document.querySelector('[data-kind="palette"]'), PALETTES, ([id, about, colors]) => ({
+    name: id === 'none' ? 'no palette' : id,
+    about,
+    chip: colors.length ? [el('span', { className: 'sw' }, colors.map(col => { const i = el('i'); i.style.background = col; return i; }))] : [],
+    img: `img/palette-${id}.webp`,
+    alt: id === 'none' ? 'Three frames of the flat style in its own colours' : `Three frames of the flat style in the ${id} palette`,
+    tags: id === 'none' ? [['colours', "the style's own"]] : [['in the scene file', `//@palette ${id}`]],
+    cmd: id === 'none' ? ['python build.py videos/sky.scene.js --style flat'] : [`python build.py videos/sky.scene.js --style flat --palette ${id}`],
+  }));
+
+  // copy buttons on the quick-start commands
+  document.querySelectorAll('.step .run').forEach(run => {
+    if (!navigator.clipboard) return;
+    const b = el('button', { type: 'button', className: 'copy', textContent: 'Copy' });
+    b.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(run.querySelector('pre').textContent.trim());
+        b.textContent = 'Copied';
+        b.classList.add('ok');
+        setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('ok'); }, 1400);
+      } catch (e) { /* clipboard blocked: leave the text selectable */ }
+    });
+    run.append(b);
+  });
+
+  // the live player: don't keep rendering when it is scrolled out of view
+  const frame = document.getElementById('demo');
+  const player = () => { try { return frame.contentWindow.player || null; } catch (e) { return null; } };
+  let pausedByUs = false;
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      const p = player();
+      if (!p) return;
+      if (!entry.isIntersecting) {
+        if (p.playing) { p.pause(); pausedByUs = true; }
+      } else if (pausedByUs) {
+        p.play();
+        pausedByUs = false;
+      }
+    }, { threshold: 0.1 }).observe(frame);
+  }
+})();
+</script>
 </body>
 </html>
