@@ -26,8 +26,13 @@ Pipeline
      limit, and pulled out as WAV
   6. segments are joined with the concat demuxer (-c copy) and the audio is muxed as
      AAC (-c:v copy). The result is verified with ffprobe.
-Segments are kept, so --scenes re-renders only what changed and --resume renders only
-what is missing. A long record should run detached — see "Long records" in the README.
+Segments are kept and every scene has a fingerprint (its own definition, its timing and
+words, the scene before it, the engine, the style, the encode settings), so a second run
+renders only the scenes that changed and reuses the rest (--no-cache renders them all;
+--scenes and --resume still pick scenes by hand). Scenes are handed to one browser per
+CPU, longest first, and the run ends with the render time of every scene
+(out/<name>/render.latest.json has it as data). A long record should run detached — see
+"Long records" in the README.
 """
 import argparse
 import base64
@@ -51,6 +56,7 @@ CHROME_ARGS = ["--disable-gpu", "--enable-unsafe-swiftshader", "--force-color-pr
                "--disable-renderer-backgrounding", "--allow-file-access-from-files"]
 GPU_ARGS = [a for a in CHROME_ARGS if a != "--disable-gpu"] + ["--ignore-gpu-blocklist", "--enable-gpu-rasterization"]  # --gpu: use the real one
 LONG_RECORD_MIN = 20  # above this estimate the run prints how to keep it alive
+SOFT3D_WORKERS = 2  # browsers for a WebGL style on a software renderer: its rasteriser is multi-threaded already (measured, see README)
 
 
 def console():
@@ -83,9 +89,57 @@ CAPTURE_JS = """async ([first, count, fps, url]) => {
 }"""
 
 
+# What a scene's pixels depend on, as text (functions by their source): the scene itself, its title, its length, where it
+# starts, its words, its beat — and the same of the scene before it, which is still on screen during the transition.
+FINGERPRINT_JS = """() => {
+  const v = Reel._video, n = Reel.SCENES, code = [];
+  const ser = (x, i) => JSON.stringify(x === undefined ? null : x, (k, val) => { if (typeof val === 'function') { code[i] = true; return 'fn:' + val.toString(); } return val; });
+  const one = i => [ser(v.scenes[i], i), ser(v.titles[i], i), Reel.SCENE_DURS[i], ser(Reel.sceneWords(i).map(w => [w.w, w.t0, w.t1]), i), ser(Reel.beats[i], i)];
+  const scenes = [];
+  for (let i = 0; i < n; i++)
+    scenes.push(JSON.stringify([one(i), Reel.SCENE_STARTS[i], i ? one(i - 1) : null, i === n - 1 ? Reel.DURATION : null,
+      ser(v.captions || null, i), ser(v.captionStyle || null, i), v.captions === false, v.layout || null]));
+  return { scenes, code: scenes.map((_, i) => !!(code[i] || code[i - 1])) };
+}"""
+
+
 def fail(msg):
     print(f"\n{tint(31, 'RECORD FAILED')}  {msg}", file=sys.stderr)
     sys.exit(2)
+
+
+def page_scripts(html):
+    """(everything every scene shares, the scene file) as text, from the scripts build.py inlined into the page."""
+    import re
+    text = Path(html).read_text(encoding="utf-8", errors="replace")
+    scripts = re.findall(r"<script>/\* (.*?) \*/\n(.*?)\n</script>", text, flags=re.S)
+    meta = read_meta(html)
+    shared = json.dumps({k: meta.get(k) for k in ("title", "bg", "ui", "style", "fonts", "palette", "seed", "outro")}, sort_keys=True)
+    if not scripts:
+        return shared + hashlib.sha1(text.encode("utf-8")).hexdigest(), ""
+    return shared + "".join(hashlib.sha1(src.encode("utf-8")).hexdigest() for _, src in scripts[:-1]), scripts[-1][1]
+
+
+def scene_keys(html, settings, frames, chrome, gpu, stage3d):
+    """
+    One fingerprint per scene: equal fingerprints mean equal frames. A scene written as data (title, say, block, shot)
+    depends on its own definition only; a scene with code in it (draw, setup) also depends on the whole scene file,
+    because its functions may call helpers defined anywhere in it.
+    """
+    from playwright.sync_api import sync_playwright
+    shared, scene_src = page_scripts(html)
+    with sync_playwright() as p:
+        browser = launch(p, chrome, gpu)
+        page = browser.new_page(viewport={"width": 320, "height": 568}, device_scale_factor=1)
+        page.goto(Path(html).resolve().as_uri() + "?capture=1&stage3d=preview&frame=0")
+        page.wait_for_function("window.__ready === true || !!window.__error", timeout=180_000)
+        err = page.evaluate("window.__error || null")
+        if err:
+            raise RuntimeError(f"player failed to boot: {err}")
+        fp = page.evaluate(FINGERPRINT_JS)
+        browser.close()
+    base = shared + json.dumps(settings, sort_keys=True) + f"{W}x{H}|{stage3d}|{int(bool(gpu))}"
+    return [hashlib.sha1((base + f"|{n}|" + sc + (scene_src if code else "")).encode("utf-8")).hexdigest() for sc, code, n in zip(fp["scenes"], fp["code"], frames)]
 
 
 def cpu_budget():
@@ -367,8 +421,10 @@ def main():
     ap.add_argument("input", help="a *.scene.js file (built first) or a built out/<name>/index.html")
     ap.add_argument("--out", help="output mp4 (default: out/<name>/<name>.mp4)")
     ap.add_argument("--fps", type=int, default=24)
-    ap.add_argument("--workers", type=int, default=max(1, min(4, int(budget))),
-                    help=f"parallel browsers (default: one per CPU this process may use, max 4 — {max(1, min(4, int(budget)))} here)")
+    ap.add_argument("--workers", type=int,
+                    help=f"parallel browsers (default: one per CPU this process may use — {max(1, int(budget))} here; a 3D style drawn on the CPU "
+                         f"already uses every core from one browser, so it gets {SOFT3D_WORKERS})")
+    ap.add_argument("--no-cache", action="store_true", help="render every scene, also the ones whose fingerprint has not changed since the last record")
     ap.add_argument("--scenes", help="render only these scenes, e.g. 3,7-8; finished segments of the other scenes are reused")
     ap.add_argument("--resume", action="store_true", help="render only the scenes an interrupted run did not finish, then assemble")
     ap.add_argument("--capture", choices=["raw", "png", "jpeg"], default="raw",
@@ -438,6 +494,15 @@ def main():
         manifest = {}
     page_hash = hashlib.sha1(html.read_bytes()).hexdigest()
     have = [s for s in range(n_scenes) if seg_of(s).is_file()]
+    meta = read_meta(html)
+    key_settings = {"fps": a.fps, "crf": a.crf, "preset": a.preset}
+    keys, reused = None, []
+    if not a.no_cache:  # what does each scene look like now? (one quick page load)
+        try:
+            keys = scene_keys(html, key_settings, [bounds[k + 1] - bounds[k] for k in range(n_scenes)], a.chrome, a.gpu, a.stage3d)
+        except Exception as e:  # noqa: BLE001 - no fingerprints, no reuse: render everything
+            print(f"  ! could not fingerprint the scenes ({str(e).splitlines()[0]}); rendering all of them")
+    old_keys = manifest.get("keys") or {}
     if a.resume:
         if not have:
             todo = list(range(n_scenes))
@@ -449,23 +514,35 @@ def main():
         todo = parse_scenes(a.scenes, n_scenes)
         if [s for s in have if s not in todo] and manifest.get("settings") != settings:
             fail("--scenes: the other segments were recorded with different settings (fps, crf, preset or format). Run a full record.")
-    else:
-        todo = list(range(n_scenes))
+    else:  # the default: render what changed since the segments on disk were recorded, reuse what did not
+        reused = [s for s in have if keys and old_keys.get(str(s)) == keys[s]]
+        todo = [s for s in range(n_scenes) if s not in reused]
         for f in work.glob("seg_*"):
-            f.unlink()
+            if f.suffix != ".mp4" or f.stem.endswith(".tmp") or int(f.stem.split("_")[1]) not in reused:
+                f.unlink()
     for s in todo:
         seg_of(s).unlink(missing_ok=True)
-    manifest_path.write_text(json.dumps({"settings": settings, "page": page_hash}), encoding="utf-8")
+    kept = {str(s): old_keys[str(s)] for s in range(n_scenes) if s not in todo and str(s) in old_keys}  # fingerprints of the segments that stay
+
+    def save_manifest():
+        manifest_path.write_text(json.dumps({"settings": settings, "page": page_hash, "keys": kept}), encoding="utf-8")
+
+    save_manifest()
     after = sorted(set(have) | set(todo))
     complete = len(after) == n_scenes  # will every scene have a segment when this run ends?
     wav = work / "audio.wav"
     want_audio = not a.no_audio and complete and not (a.resume and wav.is_file() and have)
 
     frames_todo = sum(bounds[s + 1] - bounds[s] for s in todo)
-    n_workers = max(1, min(a.workers, len(todo) or 1))
+    todo.sort(key=lambda s: -(bounds[s + 1] - bounds[s]))  # longest scene first, so the browsers finish together
+    soft3d = meta.get("style") in ("realistic", "three3d", "space") and not a.gpu
+    n_workers = max(1, min(a.workers or (SOFT3D_WORKERS if soft3d else int(budget)), len(todo) or 1))
+    took = {}  # scene -> seconds
     how = {"raw": "canvas pixels", "png": "PNG screenshots", "jpeg": "JPEG screenshots"}[mode]
     print(f"recording {name}: {shape} = {total / a.fps:.2f} s · {len(todo)} scene(s) to render · {frames_todo} frames @ {a.fps} fps · "
           f"{W}×{H} · {n_workers} browser(s) on {budget:g} CPU(s) · {how} → libx264 crf {a.crf}")
+    if reused:
+        print(f"  ↺ {len(reused)} scene(s) unchanged since the last record — reused: {', '.join(str(s + 1) for s in reused)}   (--no-cache renders them again)")
     t0 = time.time()
     audio = renderer = None
     stats = work / "audio.json"  # the measured loudness travels with audio.wav, so a resumed run can still report it
@@ -527,6 +604,10 @@ def main():
                     else:
                         done += 1
                         frames[msg[1]] = bounds[msg[1] + 1] - bounds[msg[1]]
+                        took[msg[1]] = msg[2]
+                        if keys:  # the segment is on disk and complete: from now on it can be reused
+                            kept[str(msg[1])] = keys[msg[1]]
+                            save_manifest()
                     got, now = sum(frames.values()), time.time()
                     if first_tick is None:
                         first_tick = (now, got)
@@ -589,6 +670,22 @@ def main():
     if renderer:
         soft = "swiftshader" in renderer.lower() or "llvmpipe" in renderer.lower()
         print(f"  drawn  on {'the CPU' if soft else 'the GPU'} · {renderer}" + (" · --gpu found no usable GPU" if soft and a.gpu else ""))
+    # ── render time per scene ──────────────────────────────────────────────
+    report = {"video": name, "fps": a.fps, "workers": n_workers, "quality": a.stage3d, "renderer": renderer, "seconds": round(time.time() - t0, 1), "scenes": []}
+    if took or reused:
+        print("  scenes " + ("" if n_workers == 1 else f"(wall time inside one of {n_workers} parallel browsers)"))
+    for sc in range(n_scenes):
+        n = bounds[sc + 1] - bounds[sc]
+        row = {"scene": sc + 1, "frames": n, "seconds": took.get(sc), "cached": sc not in took}
+        report["scenes"].append(row)
+        if sc in took:
+            print(f"    {sc + 1:2d}  {n:4d} frames  {took[sc]:7.1f} s  {took[sc] * 1000 / max(1, n):7.0f} ms/frame")
+        elif took or reused:
+            print(f"    {sc + 1:2d}  {n:4d} frames        —  reused")
+    if took:
+        slow = max(took, key=lambda k: took[k] / max(1, bounds[k + 1] - bounds[k]))
+        print(f"    slowest: scene {slow + 1} at {took[slow] * 1000 / max(1, bounds[slow + 1] - bounds[slow]):.0f} ms/frame")
+    (html.parent / "render.latest.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     if got != total:
         fail(f"frame count is {got}, expected {total}")
     if not a.no_audio and not au:
