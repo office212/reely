@@ -662,6 +662,7 @@
       sa = st.actor,
       show = sa !== false && (A || sa);
     G.orbi.root.visible = !!show;
+    if (!show) G.orbi.root.position.set(0, 0, 0); // no actor: the focus below must not depend on where the last drawn scene left it
     if (show) {
       const at = (sa && sa.at) || [A && A.x != null ? ((A.x - 540) / 540) * 1.5 : 0, 0, 0],
         enter = A && A.enter != null ? A.enter : 0.3,

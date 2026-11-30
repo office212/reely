@@ -908,7 +908,7 @@
     const chordAt = [];
     for (let b = 0; b < bars; b++) {
       const t = b * bar,
-        i = Math.min(S.scenes - 1, Math.floor(t / S.sceneDur + 1e-6)),
+        i = S.sceneAt(t),
         M = S.sceneMusic[i],
         I = S.intensity[i],
         sc = SCALES[M.scale],
@@ -987,7 +987,7 @@
     }
     for (const k in S.stingers) {
       const i = +k,
-        t = i * S.sceneDur + 0.03,
+        t = S.starts[i] + 0.03,
         c = chordAt.filter(x => x.t <= t + 1e-3).pop() || chordAt[0];
       if (STINGERS[S.stingers[k]] && i < S.scenes) ev.push({ type: 'sting', name: S.stingers[k], t, notes: c.notes, gain: 0.8 });
     }
@@ -1092,6 +1092,27 @@
     g.track(s);
   }
 
+  /**
+   * A music file (//@music file=track.mp3) instead of the generative score: level-matched to about −20 LUFS, looped
+   * when it is shorter than the video, and fed into the same duck as the generated music, so narration still wins.
+   */
+  function playTrack(g, buf, when, skip) {
+    if (!buf) return;
+    const s = g.ctx.createBufferSource();
+    s.buffer = buf;
+    s.loop = buf.duration < S.duration;
+    if (buf.trackTrim == null) {
+      const chs = [];
+      for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) chs.push(buf.getChannelData(c));
+      const l = loudness(chs.length === 1 ? [chs[0], chs[0]] : chs, buf.sampleRate) - (chs.length === 1 ? 3.01 : 0);
+      buf.trackTrim = isFinite(l) ? dB(clamp(-20 - l, -20, 20)) : 1;
+    }
+    g.link(s, g.gain(buf.trackTrim * (S.mix.music / 0.42)), g.duck);
+    const at = Math.max(0, skip);
+    s.start(Math.max(0, when), s.loop ? at % buf.duration : Math.min(at, buf.duration));
+    g.track(s);
+  }
+
   /** Called by the engine at boot. Composes the whole session as data; no AudioContext yet. */
   function init(o) {
     const meta = o.meta || {},
@@ -1109,19 +1130,31 @@
       seed: o.seed,
       duration: o.duration,
       sceneDur: sd,
-      scenes: Math.round(o.duration / sd),
+      scenes: o.beats.length || Math.round(o.duration / sd),
       tempo,
       beat: 60 / tempo,
       key: NOTE[vm.key || mm.key || 'C'] || 0,
       palette: pal,
       words: o.words || [],
       narration: root.__NARRATION__ || null,
+      track: root.__MUSIC__ || null, // a music file replaces the generative score
+      trackBuffer: null,
       narrationAt: +(o.video.narrationAt || 0),
       capture: !!o.capture,
       mix: Object.assign({ music: 0.42, fx: 1.5, voice: 1, master: 1, duckDb: 9 }, o.video.mix),
       normGain: 1,
       voiceBuffer: null,
     });
+    // Scene start times: the engine's own list when scenes have different lengths (narration-driven timing).
+    S.starts = Array.isArray(o.sceneStarts) ? o.sceneStarts : Array.from({ length: S.scenes + 1 }, (_, i) => i * sd);
+    const uniform = S.starts.every((v, i) => Math.abs(v - i * sd) < 1e-6);
+    S.sceneAt = uniform
+      ? t => Math.min(S.scenes - 1, Math.floor(t / sd + 1e-6))
+      : t => {
+          let i = 0;
+          while (i < S.scenes - 1 && t + 1e-6 >= S.starts[i + 1]) i++;
+          return i;
+        };
     S.intensity = o.beats.map(b => (b.intensity == null ? 0.5 : b.intensity));
     S.sceneMusic = o.beats.map((b, i) => {
       const ov = (vm.scenes && vm.scenes[i]) || {},
@@ -1134,16 +1167,16 @@
       return M;
     });
     S.stingers = Object.assign({}, ...o.beats.map((b, i) => (b.stinger ? { [i]: b.stinger } : {})), vm.stingers);
-    const ev = compose();
+    const ev = S.track ? [] : compose();
     const auto = meta.sfx !== 'off' && o.video.autoSfx !== false;
     for (const e of o.video.sfx || [])
-      ev.push({ type: 'fx', fx: e.fx, t: e.scene != null ? e.scene * sd + e.t : e.t, pitch: e.pitch, gain: e.gain, pan: e.pan });
+      ev.push({ type: 'fx', fx: e.fx, t: e.scene != null ? S.starts[e.scene] + e.t : e.t, pitch: e.pitch, gain: e.gain, pan: e.pan });
     if (auto) {
       for (let i = 0; i < S.scenes; i++) {
         // the style's own sound for every cut and title
         if (pal.transition && (i > 0 || o.style.transition.intro !== false))
-          ev.push(Object.assign({ type: 'fx', t: i * sd + 0.02, pan: i % 2 ? 0.2 : -0.2 }, pal.transition));
-        if (pal.title && o.video.titles[i]) ev.push(Object.assign({ type: 'fx', t: i * sd + 0.58, pitch: 1 + (i % 3) * 0.08 }, pal.title));
+          ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.02, pan: i % 2 ? 0.2 : -0.2 }, pal.transition));
+        if (pal.title && o.video.titles[i]) ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.58, pitch: 1 + (i % 3) * 0.08 }, pal.title));
       }
       if (!o.video.sfx && Reel.director && Reel.director.suggestSfx)
         for (const e of Reel.director.suggestSfx(o.beats, pal, { seed: o.seed, beat: S.beat })) ev.push(Object.assign({ type: 'fx' }, e));
@@ -1183,6 +1216,13 @@
     if (!AC) return false;
     live.ctx = new AC({ latencyHint: 'interactive' });
     live.g = makeGraph(live.ctx, S, false);
+    if (S.track)
+      decodeDataUrl(live.ctx, S.track)
+        .then(b => {
+          S.trackBuffer = b;
+          if (live.playing) playTrack(live.g, b, live.ctx.currentTime, time());
+        })
+        .catch(() => {});
     if (S.narration)
       decodeDataUrl(live.ctx, S.narration)
         .then(b => {
@@ -1229,6 +1269,7 @@
     } // rejoin sustained notes
     scheduleDuck(g, T, toCtx);
     playNarration(g, S.voiceBuffer, live.c0 + Math.max(0, S.narrationAt - T), T - S.narrationAt);
+    playTrack(g, S.trackBuffer, live.c0, T);
     g.out.gain.cancelScheduledValues(0);
     g.out.gain.setTargetAtTime(live.muted ? 0 : 1, live.c0 - 0.02, 0.012);
     schedulerTick();
@@ -1300,6 +1341,7 @@
     }
     scheduleDuck(g, 0, t => t, regions);
     playNarration(g, voice, S.narrationAt, 0);
+    if (S.track) playTrack(g, await decodeDataUrl(ctx, S.track), 0, 0);
     const STEP = 0.5, // the render pauses this often to take on the next voices…
       LEAD = 0.1; // …and each is in place at least this long before its first sample
     let next = 0,

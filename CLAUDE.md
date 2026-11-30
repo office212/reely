@@ -1,0 +1,410 @@
+# Reely — working notes for agents
+
+Reely turns one scene file into a 1080×1920 vertical video (Shorts / Reels / TikTok, English, 70–90 s).
+`render(t)` is a pure function of time: the same build always gives the same pixels and the same audio.
+
+A video is **data**: ten or so scenes, each with a title, a narration sentence and a block. You should not
+need to write canvas code. The README has the long-form guide to the engine, the styles and recording.
+
+## The pipeline
+
+```
+./reely new <name> --topic "…"        scaffold videos/<name>.scene.js from the director's arc
+./reely script "…"                    just the director's brief (beats, word budgets) for a topic
+./reely narrate videos/<name>.scene.js   narration audio + word timings → videos/<name>.narration.json
+./reely dev videos/<name>.scene.js    live preview at http://127.0.0.1:4173 (rebuilds + refreshes on save)
+./reely check videos/<name>.scene.js  QA sheet + layout checks → out/<name>/sheet.latest.png, layout.latest.json
+./reely render videos/<name>.scene.js record out/<name>/<name>.mp4
+./reely build videos/<name>.scene.js | --all     bundle only (under a second)
+./reely catalog [--write | --check]   the block / object catalog below, generated from the code
+```
+
+`/new-video "topic"` (`.claude/commands/new-video.md`) runs all of it: topic → script → narration → scenes
+from blocks → build → QA sheet → fix → record.
+
+`reely` is `reely.py`; `build` / `check` / `render` hand their options to `build.py` / `sheet.py` / `record.py`,
+which still work on their own. Needs Python 3.10+, Node, ffmpeg, Playwright + Pillow (`requirements.txt`).
+If Playwright's own Chromium is missing, set `REELY_CHROME=/path/to/chrome`.
+
+**Rules of the road:** work on a branch and open a PR — never push to `main`. CI (`.github/workflows/ci.yml`)
+builds every video, runs `styles.py` on all styles, runs the layout QA on the block-built videos and checks
+this file's catalog. Do not change the look of the existing styles or palettes. English only, 1080×1920 only.
+
+## A scene file
+
+```js
+//@title Why Does Ice Float?          required
+//@bg #0d1b2a                         required — page colour behind the stage (hex)
+//@ui #ffffff                         required — progress bar / caption highlight (hex)
+//@style flat                         required — one of styles/*.js
+//@palette arctic                     optional — a name from palettes.json (or key=value pairs)
+//@fonts default                      required — or display=Rubik body=Rubik
+//@music mood=wonder key=D tempo=96 arp=on sub=on      required (see "Music")
+//@narration ice.narration.json       the narration manifest (see below)
+(function () {
+  'use strict';
+  Reel.video({
+    scenes: [
+      {
+        bg: 'day',                                   // day | warm | cool | night | soft | vivid
+        title: 'Why does ice *float?*',              // on-screen words; *emphasis* between asterisks
+        say: 'Ice is just solid water. So why does it float?',   // the narration for this scene
+        actor: { pose: [[0, 'idle'], ['@why', 'think']], x: 220, y: 1390, scale: 0.6, from: 'left' },   // optional
+        block: { type: 'figure', object: 'ice', label: 'solid water', badge: '?', badgeAt: '@why', at: '@ice' },
+      },
+      // …one object per scene
+    ],
+  });
+})();
+```
+
+Per scene:
+
+| key | |
+|---|---|
+| `bg` | background mood. Styles draw their own world for each. |
+| `title` | the headline (string). Keep it to 3–6 words; it wraps to at most three lines. `''` for none. |
+| `say` | what the narrator says. Drives the scene's length, the captions and the word anchors. |
+| `block` / `blocks` | one block, or a list (give each a `slot`). See the catalog. |
+| `actor` | the style's character: `pose` (name or `[[time, pose], …]` — `idle think point wow wave cheer`…), `x`, `y` (feet), `scale`, `from` (`left right bottom pop`), `enter`, `flip`, `front`. With an actor the stage is shorter (see "Layout"). Keep `y` ≈ 1390 and `scale` ≈ 0.6. |
+| `transition` | `{ type, duration }` to override the style's cut. |
+| `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
+| `setup(S)` | once per scene; its return value is passed to `draw` as the third argument. |
+
+Video-level keys next to `scenes`: `sfx` (omit it and the director scores the video automatically),
+`music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' } }`), `beats` (override the director's arc),
+`mix` (`{ music, fx, voice, duckDb }`), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`.
+The older shape — a `titles: []` array beside `scenes`, `//@scenes N` + `//@sceneDuration S`, hand-written
+`draw` — still works unchanged (seed, salt, faceid, leaves are written that way).
+
+## Timing: narration first
+
+Scenes are not equal length. Each scene lasts as long as its sentence takes to say, plus a lead (0.9 s, the
+transition) and a tail (0.7 s). The timings live in the narration manifest; nothing in a scene file should be
+tuned to a stopwatch.
+
+**Word anchors.** Wherever a time is expected (`at`, `zoomAt`, `badgeAt`, `highlightAt`, an item's `at`, an actor
+pose time, `actor.enter`, `S.seg(a, b)`, `S.at(x)`, an sfx `at`) you can write a string instead of seconds:
+
+| anchor | means (scene-local) |
+|---|---|
+| `'@gravity'` | when the word "gravity" starts in this scene's `say` |
+| `'@gravity#2'` | its second occurrence |
+| `'@tiny molecules'` | when that phrase starts |
+| `'@gravity.end'` | when the word (or phrase) ends |
+| `'@gravity+0.4'`, `'@gravity-0.3'` | with an offset in seconds |
+| `'@start'`, `'@end'`, `'@end-1'` | the scene's first / last instant |
+
+Matching ignores case and punctuation. An anchor that names a word the scene does not say **fails the build**
+with the scene, the anchor and the sentence — so re-recording the narration can move an event but never lose it.
+Tip: lead a visual slightly (`'@word-0.3'`) so it is on screen as the word lands.
+
+Sound effects can be anchored too: `sfx: [{ scene: 3, at: '@bounce', fx: 'pop' }]` (`scene` is 0-based).
+
+### Narration manifest
+
+`videos/<name>.narration.json`, written by `reely narrate`, stored next to the scene file together with the
+audio it describes. Commit both. Format `reely-narration/1`:
+
+```json
+{
+  "format": "reely-narration/1",
+  "revision": 2,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "ice.narration.mp3",
+  "audioSha256": "9f2c…",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 73.26,
+  "scenes": [
+    {"text": "Ice is just solid water. So why does it float on top of the water it came from?", "start": 0.0, "duration": 6.89,
+     "words": [["Ice", 0.9, 1.089], ["is", 1.134, 1.229], …]}
+  ]
+}
+```
+
+| field | |
+|---|---|
+| `revision` | counts every re-record; `reely narrate` prints which scene durations changed |
+| `voice` | how the audio was made (for the record) |
+| `audio`, `audioSha256` | the audio file beside the manifest and its hash; `null` when the timings are estimated (`--estimate`) |
+| `lead`, `tail` | seconds of picture before the first / after the last word of each scene |
+| `scenes[i].text` | the sentence the timings belong to — must equal the scene's `say` |
+| `scenes[i].start`, `.duration` | where the scene sits on the video's timeline (seconds). Durations must be 3.5–60 s |
+| `scenes[i].words` | `[word, t0, t1]` in seconds **on the video's timeline** (the audio file starts at 0) |
+
+The contract:
+
+- A rebuild reads the manifest and nothing else: same manifest → same durations, same captions, same anchors.
+- `build.py` refuses to build when a scene's `say` differs from the manifest's `text`, when the audio file's
+  hash differs, or when the scene count differs. The fix is always the explicit step `reely narrate`.
+- A re-record is a visible change: a new `revision`, a diff in the manifest, a new audio file, and a table of
+  the durations that moved.
+
+Ways to narrate:
+
+| command | result |
+|---|---|
+| `reely narrate x.scene.js` | espeak-ng speaks each phrase, each phrase is measured, audio is assembled (draft voice) |
+| `… --tts-cmd 'my-tts --text {text} --out {out}'` | your own voice engine, one call per sentence (must write a WAV) |
+| `… --audio voice.mp3 --words words.json` | a finished recording + word timestamps (Whisper / ElevenLabs JSON: `[{word,start,end}]`); scenes are cut at the sentence gaps |
+| `… --estimate` | no audio: words timed at a reading pace (`--rate`), for drafts and silent videos |
+
+Options: `--rate` (words per minute, default 155), `--lead`, `--tail`, `--voice`.
+
+## Layout
+
+The frame is 1080×1920. `Reel.ZONES`:
+
+| zone | rectangle | |
+|---|---|---|
+| `safe` | x 40–1040, y 200–1520 | outside it the apps draw their own UI |
+| `right` | x > 960 for y 1000–1520 | the like / comment / share column: no text here |
+| `title` | y ≈ 215–500 | the headline |
+| `stage` | x 120–960, y 540–1330 | where blocks draw (`S.stage`) |
+| `stageActor` | x 120–960, y 540–1100 | the stage when the scene has an actor (the actor stands below it) |
+| `captions` | chip bottom at y 1510 | word-by-word captions from the manifest |
+
+Videos with `say` / blocks use this "safe" layout automatically (captions sit above the bottom strip).
+
+### Layout QA — `reely check`
+
+`sheet.py` samples four frames per scene for the contact sheet (plus two more per scene for layout only) and
+checks, on each: console errors, render time, determinism, and the layout:
+
+| check | fails when |
+|---|---|
+| fit | a label is still too wide / has too many lines at its smallest size |
+| box | a label leaves the rectangle its block gave it, or anything leaves the frame |
+| title | the title overlaps a block's figure or label |
+| captions | the caption chip overlaps a figure or label |
+| labels | two labels overlap each other |
+| actor | the actor stands on a label |
+| contrast | text has less than 3 : 1 contrast against the pixels behind it (measured on the rendered frame) |
+| safe zones | a title, label, figure or caption is in the top strip, the bottom strip, the button column or the side margin |
+| small text | (warning) a label under 30 px |
+
+Every failure is one line — `✗ layout: scene 4 · t=23.24s (3.2s into the scene) · the flow label “…” overflows
+its box by 34 px on the right` — and is outlined in red on the sheet; `layout.latest.json` has them all as data.
+Exit code 1 on any layout error (in a legacy hand-drawn video the same findings are warnings).
+Always look at the sheet as well: the checks catch what is wrong, not what is dull.
+
+Raw `draw` code joins the QA by using `S.text(ctx, str, x, y, opts)` for labels and
+`S.mark('figure', x, y, w, h)` for anything important it paints.
+
+## Engine API (for the escape hatch)
+
+Inside `draw(ctx, S)`; everything must be a pure function of `S.t`.
+
+| | |
+|---|---|
+| time | `S.t` scene-local seconds · `S.T` global · `S.dur` this scene's length · `S.p` 0…1 · `S.at('@word')` · `S.seg(a, b, ease)` 0…1 between two times/anchors · `S.vis(a, b)` · `S.keys([[t, v, ease], …])` · `S.spring(at)` · `S.words` |
+| drawing | `S.paint.fill(ctx, points, { color, grow, alpha, seed })` · `S.paint.stroke(ctx, points, { color, width, progress })` · `S.paint.dot(ctx, x, y, r, { color })` — the style's own brushes |
+| library | `S.obj(ctx, 'sun', x, y, size, { k, colors, rot, flip, params })` · `S.text(ctx, 'label', x, y, { size, align, maxWidth, maxLines, k, plate, color })` · `Reel.blocks.arrow(ctx, S, x0, y0, x1, y1, k)` |
+| layout | `S.stage` `{ x, y, w, h }` · `Reel.ZONES` · `S.W`, `S.H` · `S.mark(kind, x, y, w, h)` |
+| colour | `S.pal.list[0…5]`, `S.pal.accent`, `S.pal.white` (the active palette) · `S.ink` (always readable on the scene's background) · `Reel.blocks.color(S, role)` · `Reel.mix`, `Reel.shade`, `Reel.rgba` |
+| shapes | `Reel.pts.circle / rect / roundRect / arc / wave / star / arrow / drop / cloud / moon / …` return point lists for `S.paint` |
+| motion | `Reel.ease.*`, `Reel.lerp`, `Reel.clamp`, `Reel.spring`, `Reel.noise.wob(t, seed)` |
+| random | `S.rng(name)` — seeded, same sequence every frame. Never `Math.random()` or `Date.now()`. |
+| character | `S.char(ctx, pose, x, y, scale)` |
+
+New block: `Reel.blocks.define(name, { about, params, example, check(spec, fail), draw(ctx, S, spec, box, T) })`
+in `blocks.js` — use `Reel.blocks.text` for every label so the QA sees it — then `reely catalog --write`.
+New object: `Reel.objects.define(name, { about, natural, parts })` in `objects.js` (parts are SVG path data in a
+100×100 box), or `Reel.objects.fromSVG(name, '<svg …>')`.
+
+## Music
+
+`//@music mood=wonder key=D tempo=96 arp=on sub=on` — generative score (`mood`: dreamy playful tense wonder calm).
+
+`//@music mood=wonder file=track.mp3` — use a music file instead (mp3 wav m4a ogg webm flac, next to the scene
+file). It is embedded in the build, level-matched (≈ −20 LUFS), looped if shorter than the video, and ducked
+under the narration exactly like the generated music; sound effects still play. Without `file=` the generative
+music is used. `mood` is still required: it picks the style of the automatic sound effects.
+
+The final mix is normalised to −16 LUFS / −1 dBTP by `record.py`.
+
+<!-- catalog:start (generated by `reely catalog --write` — do not edit by hand) -->
+### Block catalog
+
+Use a block as `block: { type: '…', … }` on a scene (or `blocks: [ … ]` for several, each with a `slot`).
+Shared parameters of every block: `at` (start: seconds or a word anchor like `'@word'`, default 1.0), `stagger`
+(seconds between items), `title` (a small heading), `slot` (`full` `top` `bottom` `left` `right`) or `box` (`{ x, y, w, h }`).
+
+#### `figure`
+
+One hero object in the middle of the stage, with an optional label, note and badge (for example a "?").
+
+| parameter | |
+|---|---|
+| `object` | name of a library object (or `draw(ctx, S, box, k)` for a custom picture) |
+| `label` | text under the object |
+| `note` | smaller second line |
+| `badge` | short text in a chip at the object's upper right ("?", "!", "×40") |
+| `badgeAt` | when the badge pops (default: 0.8 s after the block) |
+| `size` | edge of the object in px (default: as large as the stage allows, max 520) |
+| `params` | parameters of a parametric object |
+| `colors` | slot overrides, e.g. { a: 2 } |
+| `color` | colour of the plain disc when no object is given |
+
+```js
+{ type: 'figure', object: 'sun', label: 'white light', badge: '?', at: '@sunlight' }
+```
+
+#### `comparison`
+
+Side-by-side A vs B: two columns, each with a picture, a label, an optional value and note, and a divider between them.
+
+| parameter | |
+|---|---|
+| `left` | { label, object \| value+big \| draw, value, note, color, at, params, colors } — the left side |
+| `right` | the same, for the right side |
+| `vs` | text of the chip on the divider (default "vs"; "" hides it) |
+| `highlight` | 'left' \| 'right' — underline the winner |
+| `highlightAt` | when the underline is drawn (default: 1.2 s after the second side) |
+
+```js
+{ type: 'comparison', left: { object: 'wave', params: { cycles: 2.5 }, label: 'red', note: 'long waves' }, right: { object: 'wave', params: { cycles: 7 }, label: 'blue', note: 'short waves', at: '@blue' }, highlight: 'right' }
+```
+
+#### `cutaway`
+
+A cross-section: stacked layers (or concentric rings) revealed one by one, each with a leader line and a label beside it.
+
+| parameter | |
+|---|---|
+| `layers` | 2–6 of { label, note, color, size (relative thickness, default 1), object (an icon drawn inside a band), at } — top to bottom, or outside to inside for rings |
+| `shape` | 'bands' (default: a block cut through its layers) \| 'rings' (a ball cut through its centre) |
+| `side` | 'right' (default) \| 'left' — where the labels go |
+
+```js
+{ type: 'cutaway', layers: [{ label: 'ice', note: '0 °C', color: 'white' }, { label: 'cold water', color: 5, object: 'fish' }, { label: '4 °C water', color: 4, size: 1.4 }] }
+```
+
+#### `flow`
+
+Numbered steps joined by arrows — top to bottom (default) or left to right for up to three short steps.
+
+| parameter | |
+|---|---|
+| `steps` | 2–5 of { label, object (an icon instead of the numbered disc), color, at, params, colors } |
+| `direction` | 'down' (default) \| 'right' (max 3 steps, labels under the nodes) |
+| `numbered` | false hides the numbers |
+
+```js
+{ type: 'flow', steps: [{ label: 'Sunlight enters the air' }, { label: 'Blue scatters sideways', at: '@blue' }, { label: 'Red keeps going', at: '@red' }] }
+```
+
+#### `counter`
+
+A big number that counts up or down to its value, with a unit and a label under it and an optional icon above.
+
+| parameter | |
+|---|---|
+| `to` | the final value (required) |
+| `from` | the starting value (default 0) |
+| `dur` | seconds the count takes (default 1.6) |
+| `decimals` | digits after the point (default 0) |
+| `prefix` | text glued before the number ("$", "×") |
+| `suffix` | text glued after it ("%", "×", "°C") |
+| `unit` | a word or two under the number ("million km") |
+| `label` | what the number means, under the unit |
+| `object` | a library object above the number |
+| `color` | colour of the number (default: the readable ink) |
+
+```js
+{ type: 'counter', to: 38, suffix: '×', unit: 'more air', label: 'at sunset than at noon', object: 'sun', at: '@thirty' }
+```
+
+#### `timeline`
+
+Events along a line that draws itself: a date or time on one side, what happened on the other.
+
+| parameter | |
+|---|---|
+| `events` | 2–5 of { when (short: "1969", "noon"), label, object (an icon instead of the dot), color, at } |
+| `direction` | 'down' (default) \| 'right' (max 4 events, `when` above the line, label below) |
+
+```js
+{ type: 'timeline', events: [{ when: 'sunrise', label: 'red sky' }, { when: 'noon', label: 'blue sky', at: '@noon' }, { when: 'sunset', label: 'red again', at: '@sunset' }] }
+```
+
+#### `zoom`
+
+Zoom into a detail: a source picture with a marked spot, and a large lens that opens from that spot to show what is inside.
+
+| parameter | |
+|---|---|
+| `object` | the source: a library object (or `draw`) |
+| `target` | [u, v] — the spot on the source, 0…1 across and down (default [0.5, 0.5]) |
+| `detail` | { object, count (default 1), arrange: single \| ring \| hex \| grid \| scatter, drift: true (the pieces jiggle), params, colors } or { draw(ctx, S, box, k) } — what the lens shows |
+| `label` | text under the lens |
+| `sourceLabel` | text beside the source |
+| `zoomAt` | when the lens opens (default: 0.9 s after the block) |
+| `lens` | colour of the lens disc (default 'white') |
+
+```js
+{ type: 'zoom', object: 'cloud', target: [0.6, 0.5], detail: { object: 'molecule', count: 7, arrange: 'scatter', drift: true }, label: 'tiny molecules', zoomAt: '@molecules' }
+```
+
+#### `graph`
+
+An animated chart: bars that grow one after another, or a line that draws itself through its points.
+
+| parameter | |
+|---|---|
+| `kind` | 'bar' (default) \| 'line' |
+| `data` | 2–8 of { label, value, color, at } — one bar or one point each |
+| `unit` | text glued after every value label ("×", "%", " °C") |
+| `decimals` | digits after the point in value labels (default: 0, or 1 when a value is not whole) |
+| `max` | top of the scale (default: the largest value) |
+| `min` | bottom of the scale (default 0; line charts default to just under the smallest value) |
+| `highlight` | index of the bar / point to emphasise in the accent colour |
+| `values` | line charts: 'all' \| 'ends' (default) \| 'none' — which points get a value label (the highlight always does) |
+| `axis` | a caption under the chart ("temperature →") |
+
+```js
+{ type: 'graph', data: [{ label: 'red', value: 1 }, { label: 'green', value: 3 }, { label: 'blue', value: 4.9, at: '@blue' }], unit: '×', highlight: 2 }
+```
+
+### Object catalog
+
+Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).
+Every object is drawn with the active style's brushes and takes its colours from the active palette.
+
+| object | what it is |
+|---|---|
+| `sun` | a disc with twelve rays |
+| `moon` | a crescent |
+| `star` | a five-pointed star |
+| `cloud` | a puffy cloud |
+| `tree` | a round-crowned tree on a trunk |
+| `leaf` | a single leaf with a midrib |
+| `seed` | a seed with a sprout |
+| `drop` | a water drop |
+| `flame` | a flame |
+| `phone` | a smartphone |
+| `arrow` | a block arrow pointing right (rotate with opts.rot) |
+| `person` | a simple standing figure |
+| `house` | a house with a door |
+| `globe` | the Earth: ocean disc with two land masses |
+| `mountain` | a mountain with a snow cap |
+| `fish` | a fish facing right |
+| `snowflake` | a six-armed ice crystal |
+| `ice` | an ice cube |
+| `thermometer` | a thermometer |
+| `bolt` | a lightning bolt |
+| `heart` | a heart |
+| `bulb` | a light bulb |
+| `eye` | an eye |
+| `magnifier` | a magnifying glass |
+| `prism` | a glass prism (triangle) |
+| `rainbow` | six concentric arcs in the spectrum colours (literal colours: a rainbow is a rainbow in every palette) |
+| `spectrum` | a fan of six coloured rays leaving a point on the left (literal spectrum colours) |
+| `wave` | a sine wave — params: { cycles: 3, amp: 22 }. Short blue waves: cycles 7; long red waves: cycles 2.5 *(parametric)* |
+| `molecule` | a water molecule: one large atom, two small ones |
+| `hexagon` | an open six-sided ring with an atom on every corner (an ice crystal cell) |
+| `question` | a question mark |
+| `check` | a tick |
+| `cross` | an X |
+<!-- catalog:end -->

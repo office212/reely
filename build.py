@@ -18,9 +18,17 @@ Anything missing or malformed stops the build with a non-zero exit code.
 Format: //@scenes N and //@sceneDuration S set the scene count and the seconds
 per scene (default 10 and 8). S may be a decimal or a fraction, so nine scenes
 of 70/9 s make a video of exactly 70 s.
+
+Narration-driven timing: //@narration <name>.narration.json points at a narration
+manifest (written by `reely narrate`): the audio file, the text of every scene and
+the time of every word. Each scene then lasts as long as its sentence, captions come
+from the manifest, and events can be anchored to words ('@gravity'). The build
+refuses a manifest whose text or audio no longer matches, so a re-record is always
+an explicit step. See "Narration manifest" in CLAUDE.md.
 """
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -31,12 +39,13 @@ from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-CORE = ["engine.js", "audio.js", "director.js"]
+CORE = ["engine.js", "audio.js", "director.js", "objects.js", "blocks.js"]
 REQUIRED = ["title", "bg", "ui", "style", "fonts", "music"]
 OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "palette"]
 SPELLING = {"sceneduration": "sceneDuration"}  # keys are matched case-insensitively; this is how they are written
 SCENES_RANGE, SCENE_SECONDS_RANGE = (3, 40), (2, 60)
-MUSIC_KEYS = {"mood", "key", "scale", "tempo", "arp", "sub", "level", "lock", "progression"}
+MUSIC_KEYS = {"mood", "key", "scale", "tempo", "arp", "sub", "level", "lock", "progression", "file"}
+MANIFEST_FORMAT = "reely-narration/1"
 NOTES = {"C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"}
 HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 MIME = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".webm": "audio/webm", ".flac": "audio/flac"}
@@ -212,9 +221,12 @@ if (st) {
 if (v) {
   const poses = [], trans = [];
   (v.scenes || []).forEach(s => { if (!s || typeof s !== 'object') return; const p = s.actor && s.actor.pose; if (typeof p === 'string') poses.push(p); else if (Array.isArray(p)) p.forEach(q => poses.push(q[1])); if (s.transition && s.transition.type) trans.push(s.transition.type); });
+  const starts = R.SCENE_STARTS || [], when = e => { try { return e.scene != null ? starts[e.scene] + R.timeOf(e.scene, e.at != null ? e.at : e.t) : e.t; } catch (err) { return null; } };
   out.video = { titles: Array.isArray(v.titles) ? v.titles.length : -1, scenes: Array.isArray(v.scenes) ? v.scenes.length : -1,
-    sceneTypes: (v.scenes || []).map(s => typeof s === 'function' ? 'ok' : s && typeof s === 'object' && (typeof s.draw === 'function' || s.actor || s.stage) ? 'ok' : 'bad'),
-    sfx: (v.sfx || []).map(e => ({ t: e && (e.scene != null ? e.scene * format.sceneDuration + e.t : e.t), fx: e && e.fx })), captions: (v.captions || []).length, poses, trans,
+    sceneTypes: (v.scenes || []).map(s => typeof s === 'function' ? 'ok' : s && typeof s === 'object' && (typeof s.draw === 'function' || s.actor || s.stage || Array.isArray(s.blocks)) ? 'ok' : 'bad'),
+    sfx: (v.sfx || []).map(e => ({ t: e && when(e), fx: e && e.fx })), captions: (v.captions || []).length, poses, trans,
+    say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null),
+    blocks: R.blocks ? R.blocks.validate(v) : [],
     music: v.music || null, beats: Array.isArray(v.beats) ? v.beats.length : null };
 }
 out.audio = { fx: Object.keys(A.FX || {}), moods: Object.keys(A.MOODS || {}), scales: Object.keys(A.SCALES || {}), stingers: Object.keys(A.STINGERS || {}) };
@@ -232,6 +244,74 @@ def node_probe(files, style_id, fmt):
     if r.returncode != 0:
         raise BuildError("node validation crashed:\n" + (r.stderr.strip() or r.stdout.strip()))
     return json.loads(r.stdout)
+
+
+SCRIPT_PROBE = r"""
+const vm = require('vm'), fs = require('fs');
+const files = JSON.parse(process.argv[process.argv.length - 1]), noop = () => {};
+const box = { console: { log: noop, warn: noop, error: noop, info: noop }, performance: { now: () => 0 }, setTimeout: noop, clearTimeout: noop, setInterval: noop,
+  clearInterval: noop, requestAnimationFrame: noop, addEventListener: noop, location: { search: '', hash: '' }, navigator: { userAgent: 'node' } };
+box.window = box.self = box.globalThis = box; box.__VIDEO_META__ = {};
+vm.createContext(box);
+for (const f of files) vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f });
+const v = (box.Reel || {})._video || {};
+process.stdout.write(JSON.stringify({ titles: (v.titles || []).map(t => (t && t.text) || t || ''), say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null) }));
+"""
+
+
+def read_script(scene_path):
+    """The narration script of a scene file: one `say` string (or None) per scene, read by running the file in Node."""
+    node = shutil.which("node")
+    if not node:
+        raise BuildError("node is needed to read the narration script from a scene file")
+    files = [str(ROOT / f) for f in CORE] + [str(Path(scene_path).resolve())]
+    r = subprocess.run([node, "-e", SCRIPT_PROBE, json.dumps(files)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    if r.returncode != 0:
+        raise BuildError("could not read the scene file:\n" + (r.stderr.strip().splitlines() or ["node failed"])[-1])
+    return json.loads(r.stdout)
+
+
+def tidy(text):
+    """Narration text as compared between the scene file and the manifest: whitespace does not count."""
+    return " ".join(str(text or "").split())
+
+
+def load_manifest(path, problems):
+    """
+    A narration manifest (see CLAUDE.md): returns (manifest, audio path or None). Checks its shape, that the audio file is
+    the one it was made from (sha256) and that every scene has sane timings. Problems are appended; None on a fatal one.
+    """
+    try:
+        m = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        problems.append(f"//@narration: cannot read {path.name}: {e}")
+        return None, None
+    if m.get("format") != MANIFEST_FORMAT or not isinstance(m.get("scenes"), list) or not m["scenes"]:
+        problems.append(f"//@narration: {path.name} is not a narration manifest (format {MANIFEST_FORMAT!r} with a scenes list) — write one with `reely narrate`")
+        return None, None
+    audio = None
+    if m.get("audio"):
+        audio = (path.parent / m["audio"]).resolve()
+        if not audio.is_file():
+            problems.append(f"//@narration: the manifest names {m['audio']}, which is missing next to it — restore the file or run `reely narrate` again")
+        elif MIME.get(audio.suffix.lower()) is None:
+            problems.append(f"//@narration: unsupported audio type {audio.suffix} (use {', '.join(MIME)})")
+        elif m.get("audioSha256") and hashlib.sha256(audio.read_bytes()).hexdigest() != m["audioSha256"]:
+            problems.append(f"//@narration: {m['audio']} is not the recording {path.name} was timed against (sha256 differs). "
+                            f"A new recording needs new word timings — run `reely narrate` again")
+    lo, hi = SCENE_SECONDS_RANGE
+    t = 0.0
+    for i, sc in enumerate(m["scenes"]):
+        d = sc.get("duration")
+        if not isinstance(d, (int, float)) or not lo <= d <= hi:
+            problems.append(f"//@narration: scene {i + 1} lasts {d!r} s — every scene must last {lo}–{hi} s (split or merge its sentence)")
+            continue
+        for w in sc.get("words") or []:
+            if not (isinstance(w, list) and len(w) == 3 and t - 1e-6 <= w[1] <= w[2] <= t + d + 1e-6):
+                problems.append(f"//@narration: scene {i + 1} has a word outside its own time window: {w!r}")
+                break
+        t += d
+    return m, audio
 
 
 def regex_probe(style_src):
@@ -284,6 +364,19 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     n_scenes, scene_dur = parse_format(meta, problems)
     total = float(n_scenes * scene_dur)
     fmt = {"scenes": n_scenes, "sceneDuration": float(scene_dur)}
+    narr = nar_audio = None
+    if meta.get("narration", "").lower().endswith(".json"):  # a narration manifest: per-scene durations and word timings
+        narr, nar_audio = load_manifest((scene_path.parent / meta["narration"]).resolve(), problems)
+        if narr:
+            if meta.get("sceneduration"):
+                problems.append("//@sceneDuration and a narration manifest cannot both set the timing — remove //@sceneDuration (each scene lasts as long as its sentence)")
+            if meta.get("scenes") and n_scenes != len(narr["scenes"]):
+                problems.append(f"//@scenes says {n_scenes} but the narration manifest has {len(narr['scenes'])} scenes — run `reely narrate` again")
+            n_scenes = len(narr["scenes"])
+            durs = [float(sc.get("duration") or 0) for sc in narr["scenes"]]
+            total = round(sum(durs), 6)
+            fmt = {"scenes": n_scenes, "sceneDurations": durs,
+                   "narration": {"scenes": [{"duration": d, "words": sc.get("words") or []} for d, sc in zip(durs, narr["scenes"])]}}
     palette = parse_palette(meta.get("palette"), problems)
     music = parse_kv(meta.get("music", ""))
     if meta.get("music") and not music:
@@ -293,6 +386,12 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             problems.append(f"//@music: unknown option {k!r} (known: {', '.join(sorted(MUSIC_KEYS))})")
         if k == "key" and v not in NOTES:
             problems.append(f"//@music key={v!r} is not a note name")
+        if k == "file":
+            track = (scene_path.parent / v).resolve()
+            if not track.is_file():
+                problems.append(f"//@music file={v!r} not found next to the scene file")
+            elif MIME.get(track.suffix.lower()) is None:
+                problems.append(f"//@music file: unsupported audio type {track.suffix} (use {', '.join(MIME)})")
         if k == "tempo" and not (v.replace('.', '', 1).isdigit() and 40 <= float(v) <= 200):
             problems.append(f"//@music tempo={v!r} must be 40–200")
         if k in ("arp", "sub", "lock") and v not in ("on", "off"):
@@ -329,7 +428,17 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         v = probe.get("video")
         if not v:
             raise BuildError(f"{scene_path.name} never calls Reel.video({{…}})")
-        how = "//@scenes" if meta.get("scenes") else "the default; set //@scenes to change it"
+        how = "the narration manifest" if narr else "//@scenes" if meta.get("scenes") else "the default; set //@scenes to change it"
+        problems.extend(v.get("blocks") or [])
+        said = [x for x in v.get("say") or [] if x is not None]
+        if said and not narr:
+            problems.append("the scenes have narration text (`say`) but there is no narration manifest — run `reely narrate " + scene_path.name
+                            + "` and set  //@narration " + re.sub(r"\.scene$", "", scene_path.stem) + ".narration.json")
+        if narr and len(v.get("say") or []) == n_scenes:
+            for i, (txt, sc) in enumerate(zip(v["say"], narr["scenes"])):
+                if tidy(txt) != tidy(sc.get("text")):
+                    problems.append(f"scene {i + 1}: the narration text changed since the manifest was written (scene file: {tidy(txt)!r} · manifest: {tidy(sc.get('text'))!r}) "
+                                    f"— run `reely narrate {scene_path.name}` to re-record it")
         if v["titles"] != n_scenes:
             problems.append(f"need exactly {n_scenes} titles ({how}), found {v['titles']}")
         if v["scenes"] != n_scenes:
@@ -401,12 +510,18 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     for k in ("seed", "loop", "autoplay", "outro", "sfx"):
         if meta.get(k):
             page_meta[k] = meta[k]
-    if meta.get("scenes") or meta.get("sceneduration"):  # the player, record.py and sheet.py all read the format from here
+    if meta.get("scenes") or meta.get("sceneduration") or narr:  # the player, record.py and sheet.py all read the format from here
         page_meta.update(fmt)
     if palette:
         page_meta["palette"] = palette
     head_js = "window.__VIDEO_META__=" + json.dumps(page_meta, ensure_ascii=False) + ";"
-    if meta.get("narration"):
+    if music.get("file"):
+        track = (scene_path.parent / music["file"]).resolve()
+        head_js += "window.__MUSIC__=" + json.dumps(f"data:{MIME[track.suffix.lower()]};base64," + base64.b64encode(track.read_bytes()).decode("ascii")) + ";"
+    if narr:
+        if nar_audio:
+            head_js += "window.__NARRATION__=" + json.dumps(f"data:{MIME[nar_audio.suffix.lower()]};base64," + base64.b64encode(nar_audio.read_bytes()).decode("ascii")) + ";"
+    elif meta.get("narration"):
         nar = (scene_path.parent / meta["narration"]).resolve()
         if not nar.is_file():
             raise BuildError(f"//@narration file not found: {nar}")
@@ -434,8 +549,10 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     if not quiet:
         kb = out.stat().st_size / 1024
         print(f"{tint(32, '✓')} {out}  ({kb:,.0f} KB)")
-        print(f"  {n_scenes} scenes × {float(scene_dur):.4g} s = {total:g} s · style {style_id}{' · palette ' + palette['name'] if palette else ''} · fonts {', '.join(embedded)} · {len(scripts)} scripts inlined"
-              + (" · narration embedded" if meta.get("narration") else "")
+        shape = f"{n_scenes} scenes, {min(durs):.3g}–{max(durs):.3g} s each (narration-timed) = {total:g} s" if narr else f"{n_scenes} scenes × {float(scene_dur):.4g} s = {total:g} s"
+        print(f"  {shape} · style {style_id}{' · palette ' + palette['name'] if palette else ''} · fonts {', '.join(embedded)} · {len(scripts)} scripts inlined"
+              + (" · narration embedded" if meta.get("narration") and (nar_audio or not narr) else " · narration timings only (no audio)" if narr else "")
+              + (" · music file embedded" if music.get("file") else "")
               + (" · validated in node" if probe else ""))
         if info.get("gpu"):
             print(f"  ! {style_id} is a GPU style: full quality needs `record.py --gpu` on a machine with a GPU. On a CPU-only machine its 3D stage\n"

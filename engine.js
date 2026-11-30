@@ -28,9 +28,38 @@
     FORMAT = root.__VIDEO_META__ || {}, // build.py writes the scene file's //@ meta here, ahead of every script
     SCENES = Math.max(1, Math.round(+FORMAT.scenes) || 10),
     SCENE_DUR = +FORMAT.sceneDuration > 0 ? +FORMAT.sceneDuration : 8,
-    DURATION = Math.round(SCENES * SCENE_DUR * 1e6) / 1e6; // 9 scenes of 70/9 s are exactly 70 s
+    // Narration-driven timing: a narration manifest (//@narration x.narration.json) gives every scene its own length.
+    // build.py writes its timing part into the page meta as narration: { scenes: [{ duration, words: [[w, t0, t1], …] }] }.
+    NARRATION = FORMAT.narration && Array.isArray(FORMAT.narration.scenes) ? FORMAT.narration : null,
+    GIVEN = NARRATION ? NARRATION.scenes.map(s => +s.duration) : Array.isArray(FORMAT.sceneDurations) ? FORMAT.sceneDurations.map(Number) : null,
+    VARIABLE = !!(GIVEN && GIVEN.length === SCENES && GIVEN.every(d => d > 0)),
+    DURS = VARIABLE ? GIVEN : Array.from({ length: SCENES }, () => SCENE_DUR),
+    STARTS = VARIABLE
+      ? DURS.reduce((a, d, i) => (a.push(Math.round((a[i] + d) * 1e6) / 1e6), a), [0])
+      : Array.from({ length: SCENES + 1 }, (_, i) => i * SCENE_DUR), // the uniform grid keeps its exact historic arithmetic
+    DURATION = VARIABLE ? STARTS[SCENES] : Math.round(SCENES * SCENE_DUR * 1e6) / 1e6; // 9 scenes of 70/9 s are exactly 70 s
   /** Scene index at time t. The epsilon keeps a boundary such as 6 × 70/9 inside the scene that starts there. */
-  const sceneAt = t => Math.min(SCENES - 1, Math.max(0, Math.floor(t / SCENE_DUR + 1e-9)));
+  const sceneAt = VARIABLE
+    ? t => {
+        let i = 0;
+        while (i < SCENES - 1 && t + 1e-9 >= STARTS[i + 1]) i++;
+        return i;
+      }
+    : t => Math.min(SCENES - 1, Math.max(0, Math.floor(t / SCENE_DUR + 1e-9)));
+  /**
+   * Layout zones of the 1080×1920 frame (px). `safe` is what TikTok / Reels / Shorts leave uncovered: their UI hides
+   * the top strip, the bottom strip and a column of buttons on the lower right. Blocks draw inside `stage`; with an
+   * actor on screen the stage ends higher (`stageActor`). sheet.py's layout QA checks every frame against these.
+   */
+  const ZONES = {
+    frame: { x: 0, y: 0, w: W, h: H },
+    safe: { x: 40, y: 200, w: 1000, h: 1320 }, // y 200 … 1520
+    right: { x: 960, y: 1000, w: 120, h: 520 }, // the like / comment / share column
+    title: { x: 90, y: 215, w: 900, h: 285 },
+    stage: { x: 120, y: 540, w: 840, h: 790 }, // y 540 … 1330
+    stageActor: { x: 120, y: 540, w: 840, h: 560 }, // y 540 … 1100, the actor stands below
+    captions: { x: 90, y: 1340, w: 900, h: 175 }, // the caption chip's bottom edge sits at y 1510
+  };
 
   // ══════════════════════════ 1. math + easing ══════════════════════════════
   const PI = Math.PI,
@@ -461,7 +490,7 @@
   // Regeneration is deterministic, so eviction never changes a frame.
   const sprites = new Map();
   let spritePx = 0;
-  const config = { spriteBudget: 48e6, adaptive: true, width: W, height: H, scenes: SCENES, sceneDuration: SCENE_DUR, duration: DURATION };
+  const config = { spriteBudget: 48e6, adaptive: true, width: W, height: H, scenes: SCENES, sceneDuration: SCENE_DUR, sceneDurations: DURS, sceneStarts: STARTS, duration: DURATION };
   function sprite(key, w, h, draw, dom) {
     let s = sprites.get(key);
     if (s) {
@@ -1331,7 +1360,9 @@
       bw = L.width + padX * 2,
       bh = L.height + padY * 2;
     ctx.save();
-    ctx.translate(o.x == null ? W / 2 : o.x, o.y == null ? 1590 : o.y);
+    const cx = o.x == null ? W / 2 : o.x,
+      cy = o.bottom != null ? o.bottom - bh / 2 : o.y == null ? 1590 : o.y; // o.bottom pins the chip's lower edge (safe layout)
+    ctx.translate(cx, cy);
     ctx.globalAlpha *= clamp(kin * 1.5) * kout;
     const sc = lerp(0.88, 1, kin);
     ctx.scale(sc, sc);
@@ -1371,6 +1402,7 @@
         ctx.fillText(w.text, w.x, w.y + s * 0.03);
       }
     ctx.restore();
+    return { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh, text: ch.text, alpha: clamp(kin * 1.5) * kout };
   }
   const type = { layout: layoutText, title: drawTitle, captions: drawCaptions, paintWord, measure, fonts, cues, words: normWords };
 
@@ -2328,9 +2360,75 @@
   };
   /** Register the video (called once by the scene file). */
   Reel.video = def => {
+    // Authoring shorthand: a scene may carry its own `title` string and a single `block`; both are folded into the
+    // classic shape (video.titles[], scene.blocks[]) here, so everything downstream sees one format.
+    if (def && Array.isArray(def.scenes)) {
+      const titles = Array.isArray(def.titles) ? def.titles.slice() : [];
+      def.scenes.forEach((s, i) => {
+        if (!s || typeof s !== 'object') return;
+        if (typeof s.title === 'string') {
+          if (titles[i] == null) titles[i] = s.title;
+          s.title = undefined;
+        } else if (s.title && s.title.text != null && titles[i] == null) titles[i] = s.title;
+        if (s.block && !s.blocks) s.blocks = [s.block];
+      });
+      if (!Array.isArray(def.titles)) for (let i = 0; i < def.scenes.length; i++) if (titles[i] == null) titles[i] = '';
+      def.titles = titles;
+    }
     Reel._video = def;
     return def;
   };
+
+  // ── narration timing: words per scene and word anchors ───────────────────
+  const normWord = w =>
+    String(w)
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]/gu, '');
+  /** The words spoken in scene i, in scene-local seconds: [{ w, key, t0, t1 }]. Empty without a narration manifest. */
+  const sceneWords = i => {
+    const sc = NARRATION && NARRATION.scenes[i];
+    if (!sc) return [];
+    if (!sc._w) sc._w = normWords(sc.words).map(x => ({ w: x.w, key: normWord(x.w), t0: +(x.t0 - STARTS[i]).toFixed(3), t1: +(x.t1 - STARTS[i]).toFixed(3) }));
+    return sc._w;
+  };
+  /**
+   * A time inside scene i, in scene-local seconds. Numbers pass through. Strings anchor to the narration:
+   *   '@gravity'        when the word "gravity" starts          '@gravity#2'   its second occurrence
+   *   '@tiny molecules' when the phrase starts                  '@gravity+0.4' / '@gravity-0.2'   with an offset
+   *   '@start' '@end'   the scene's first and last instant      '@gravity.end' when the word (or phrase) ends
+   * An anchor that names a word the scene never says throws — a re-recorded narration cannot silently drop an event.
+   */
+  function timeOf(i, spec) {
+    if (typeof spec === 'number') return spec;
+    if (spec == null) return 0;
+    const str = String(spec).trim();
+    if (str[0] !== '@') {
+      if (isFinite(+str)) return +str;
+      throw new Error(`scene ${i + 1}: cannot read the time ${JSON.stringify(spec)} — use seconds or a word anchor such as '@gravity'`);
+    }
+    const m = str.slice(1).match(/^(.*?)(\.end)?(?:#(\d+))?\s*(?:([+-])\s*(\d*\.?\d+))?$/),
+      phrase = m[1].trim(),
+      off = m[5] ? (m[4] === '-' ? -1 : 1) * +m[5] : 0;
+    if (phrase === 'start') return off;
+    if (phrase === 'end') return DURS[i] + off;
+    const ws = sceneWords(i),
+      want = phrase.split(/\s+/).map(normWord).filter(Boolean);
+    if (!NARRATION) throw new Error(`scene ${i + 1}: the word anchor ${JSON.stringify(spec)} needs a narration manifest — run \`reely narrate\` and set //@narration`);
+    let nth = +m[3] || 1;
+    for (let a = 0; want.length && a + want.length <= ws.length; a++)
+      if (want.every((k, j) => ws[a + j].key === k) && --nth === 0) return +((m[2] ? ws[a + want.length - 1].t1 : ws[a].t0) + off).toFixed(3);
+    throw new Error(`scene ${i + 1}: the word anchor ${JSON.stringify(spec)} matches nothing in its narration "${ws.map(x => x.w).join(' ')}"`);
+  }
+  /** Layout QA: while `on`, the title, the captions and every block report the boxes they occupy in the current frame. */
+  const qa = {
+    on: false,
+    mute: false,
+    items: [],
+    add(it) {
+      if (qa.on && !qa.mute) qa.items.push(it);
+    },
+  };
+  let safeLayout = false;
 
   function fail(msg) {
     state.errors.push(msg);
@@ -2353,7 +2451,9 @@
       t: 0,
       T: 0,
       p: 0,
-      dur: SCENE_DUR,
+      dur: DURS[i],
+      start: STARTS[i],
+      blocks: def.blocks || null,
       W,
       H,
       cx: W / 2,
@@ -2378,15 +2478,35 @@
       get ink() {
         return style.contrast ? style.contrast(S) : style.palette.ink;
       },
+      /** Where blocks draw: the frame between the title and the captions (shorter when an actor stands below). */
+      get stage() {
+        return def.stage || (def.actor && !style.character.inStage ? ZONES.stageActor : ZONES.stage);
+      },
+      /** The words this scene says, scene-local: [{ w, t0, t1 }]. */
+      get words() {
+        return sceneWords(i);
+      },
+      /** Scene-local seconds for a number or a word anchor ('@gravity', '@gravity+0.3', '@end-1'). Cached. */
+      at(spec) {
+        if (typeof spec === 'number') return spec;
+        let v = S._at.get(spec);
+        if (v === undefined) S._at.set(spec, (v = timeOf(i, spec)));
+        return v;
+      },
+      _at: new Map(),
+      /** Style-aware label / QA mark / library object — see blocks.js and objects.js. */
+      text: (ctx, str, x, y, o) => Reel.blocks.text(ctx, S, str, x, y, o),
+      mark: (kind, x, y, w, h, extra) => qa.add(Object.assign({ kind, x, y, w, h, scene: i }, extra)),
+      obj: (ctx, name, x, y, size, o) => Reel.objects.draw(ctx, S, name, x, y, size, o),
       /** Fresh seeded generator — same sequence every frame. */
       rng: name => rng(seedOf(Reel.seed, i, name == null ? '' : name)),
       seed: name => seedOf(Reel.seed, i, name == null ? '' : name),
-      /** Eased 0..1 between two scene-local times. */
-      seg: (a, b, e) => E(e)(prog(S.t, a, b)),
+      /** Eased 0..1 between two scene-local times (seconds or word anchors). */
+      seg: (a, b, e) => E(e)(prog(S.t, S.at(a), S.at(b))),
       /** 0→1→0 visibility window with soft edges. */
-      vis: (a, b, f = 0.35) => Math.min(smooth(prog(S.t, a, a + f)), 1 - smooth(prog(S.t, b - f, b))),
+      vis: (a, b, f = 0.35) => Math.min(smooth(prog(S.t, S.at(a), S.at(a) + f)), 1 - smooth(prog(S.t, S.at(b) - f, S.at(b)))),
       keys: frames => keys(S.t, frames),
-      spring: (at, o) => spring(S.t - at, o),
+      spring: (at, o) => spring(S.t - S.at(at), o),
       world(o = {}) {
         const w = new World(Object.assign({ seed: seedOf(Reel.seed, i, 'world', S.worlds.length) }, o));
         S.worlds.push(w);
@@ -2416,8 +2536,8 @@
             c => {
               const t = S.t,
                 T = S.T;
-              S.t = SCENE_DUR;
-              S.T = (i + 1) * SCENE_DUR;
+              S.t = DURS[i];
+              S.T = STARTS[i + 1];
               S.tl.apply(S.t);
               c.__scale = 1;
               c.save();
@@ -2447,6 +2567,11 @@
         ctx.restore();
       },
     };
+    if (def.actor) {
+      // Word anchors in the actor's timing become plain seconds here, in place: styles that stage the actor themselves read def.actor.
+      if (Array.isArray(def.actor.pose)) def.actor.pose = def.actor.pose.map(([t, p]) => [S.at(t), p]).sort((a, b) => a[0] - b[0]);
+      if (def.actor.enter != null) def.actor.enter = S.at(def.actor.enter);
+    }
     return S;
   }
   function drawActor(ctx, S) {
@@ -2463,6 +2588,7 @@
     else if (from === 'pop') sc *= Math.max(0.001, k);
     else y += (1 - k) * 720;
     S.char(ctx, a.pose || 'idle', x, y, sc, { flip: a.flip });
+    if (k >= 1) qa.add({ kind: 'actor', scene: S.i, x: x - 135 * sc, y: y - 350 * sc, w: 270 * sc, h: 350 * sc }); // roughly where the character stands
   }
   function titleOf(S) {
     const raw = video.titles[S.i];
@@ -2474,8 +2600,8 @@
   function renderScene(ctx, i, local) {
     const S = scenes[i];
     S.t = local;
-    S.T = i * SCENE_DUR + local;
-    S.p = clamp(local / SCENE_DUR);
+    S.T = STARTS[i] + local;
+    S.p = clamp(local / DURS[i]);
     if (!S.ready) {
       S.ready = true;
       if (S.def.setup) S.state = S.def.setup(S) || {};
@@ -2490,6 +2616,11 @@
     if (actor && !S.def.actor.front) {
       ctx.save();
       drawActor(ctx, S);
+      ctx.restore();
+    }
+    if (S.blocks && Reel.blocks) {
+      ctx.save();
+      Reel.blocks.render(ctx, S);
       ctx.restore();
     }
     if (S.def.draw) {
@@ -2508,8 +2639,10 @@
     const ti = titleOf(S);
     if (ti) {
       ctx.save();
-      drawTitle(ctx, ti.text, local, ti);
+      const L = drawTitle(ctx, ti.text, local, ti);
       ctx.restore();
+      if (qa.on && L && local >= (ti.at == null ? 0.4 : ti.at) && !(ti.out != null && local > ti.out))
+        qa.add({ kind: 'title', scene: i, text: String(ti.text).replace(/\*/g, ''), x: (ti.x == null ? W / 2 : ti.x) - L.width / 2, y: (ti.y == null ? 330 : ti.y) - L.height / 2, w: L.width, h: L.height, size: L.size });
     }
     ctx.restore();
   }
@@ -2552,7 +2685,7 @@
     state.lastKey = key;
     const p0 = performance.now(); // perf probe only — never feeds drawing
     const i = sceneAt(t),
-      local = Math.max(0, t - i * SCENE_DUR),
+      local = Math.max(0, t - STARTS[i]),
       ctx = mctx,
       cw = canvas.width,
       ch = canvas.height;
@@ -2563,8 +2696,11 @@
     const tr = transitionFor(i);
     if (local < tr.duration && (i > 0 || tr.intro)) {
       // outgoing scene straight onto the frame, incoming scene offscreen, then the mask
-      if (i > 0) renderScene(ctx, i - 1, SCENE_DUR + local);
-      else if (style.blank) {
+      if (i > 0) {
+        qa.mute = true; // the outgoing scene is on its way out: layout QA judges the scene that owns this frame
+        renderScene(ctx, i - 1, DURS[i - 1] + local);
+        qa.mute = false;
+      } else if (style.blank) {
         ctx.save();
         style.blank(ctx, scenes[0]);
         ctx.restore();
@@ -2602,8 +2738,9 @@
     ctx.restore();
     if (words && words.length) {
       ctx.save();
-      drawCaptions(ctx, words, t, Object.assign({ highlight: meta.ui }, style.captionStyle, video.captionStyle));
+      const box = drawCaptions(ctx, words, t, Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, video.captionStyle));
       ctx.restore();
+      if (box && box.alpha > 0.5) qa.add(Object.assign({ kind: 'caption', scene: i }, box));
     }
     const fade = prog(t, DURATION - (meta.outro == null ? 0.45 : +meta.outro), DURATION);
     if (fade > 0) {
@@ -2621,7 +2758,7 @@
     state.time = t;
   }
 
-  const WARM_AT = [0.02, 1.3, 2.6, 4, 5.5, 7.2].map(t => (t * SCENE_DUR) / 8); // spread over the scene, whatever its length
+  const WARM_AT = [0.02, 1.3, 2.6, 4, 5.5, 7.2]; // of an 8 s scene — scaled to the scene's own length
   /**
    * Paint one more slice of scene i's sprites ahead of time so its first
    * frames do not hitch. Touches caches only — never the visible frame.
@@ -2634,7 +2771,7 @@
         fn = transitions[tr.type];
       if (fn && fn.prepare) fn.prepare(seedOf(Reel.seed, 'tr', i), tr);
     }
-    renderScene(buffer(1), i, WARM_AT[S.warmed || 0]);
+    renderScene(buffer(1), i, (WARM_AT[S.warmed || 0] * DURS[i]) / 8);
     S.warmed = (S.warmed || 0) + 1;
     return true;
   }
@@ -2747,7 +2884,7 @@
     }
     render(t);
     updateUI();
-    if (!state.capture && t - sceneAt(t) * SCENE_DUR > 1.4 && state.stats.frames % 18 === 0) warm(sceneAt(t) + 1); // warm the next scene while this one is calm
+    if (!state.capture && t - STARTS[sceneAt(t)] > 1.4 && state.stats.frames % 18 === 0) warm(sceneAt(t) + 1); // warm the next scene while this one is calm
   }
   function play() {
     state.preroll = false;
@@ -2868,8 +3005,8 @@
       const r = wrap.getBoundingClientRect(),
         fx = (e.clientX - r.left) / r.width,
         i = sceneAt(state.time);
-      if (fx < 0.28) jump((state.time - i * SCENE_DUR < 1.2 ? Math.max(0, i - 1) : i) * SCENE_DUR);
-      else if (fx > 0.72) jump(Math.min(SCENES - 1, i + 1) * SCENE_DUR);
+      if (fx < 0.28) jump(STARTS[state.time - STARTS[i] < 1.2 ? Math.max(0, i - 1) : i]);
+      else if (fx > 0.72) jump(STARTS[Math.min(SCENES - 1, i + 1)]);
       else toggle();
     });
     ui.bar.addEventListener('click', e => {
@@ -2887,8 +3024,8 @@
       const i = sceneAt(state.time),
         k = e.key;
       if (k === ' ' || k === 'k') toggle();
-      else if (k === 'ArrowRight') jump(e.shiftKey ? state.time + 1 : Math.min(SCENES - 1, i + 1) * SCENE_DUR);
-      else if (k === 'ArrowLeft') jump(e.shiftKey ? state.time - 1 : Math.max(0, state.time - i * SCENE_DUR < 1.2 ? i - 1 : i) * SCENE_DUR);
+      else if (k === 'ArrowRight') jump(e.shiftKey ? state.time + 1 : STARTS[Math.min(SCENES - 1, i + 1)]);
+      else if (k === 'ArrowLeft') jump(e.shiftKey ? state.time - 1 : STARTS[Math.max(0, state.time - STARTS[i] < 1.2 ? i - 1 : i)]);
       else if (k === '.') {
         pause();
         jump(state.time + 1 / 24);
@@ -2899,7 +3036,7 @@
       else if (k === 'End') jump(DURATION - 0.01);
       else if (k >= '0' && k <= '9') {
         const n = (+k + 9) % 10; // 1…9 are scenes 1…9, 0 is scene 10
-        if (n < SCENES) jump(n * SCENE_DUR);
+        if (n < SCENES) jump(STARTS[n]);
       } else if (k === 'm') {
         if (audio()) audio().toggle(state.time, state.playing);
         updateUI(true);
@@ -2958,7 +3095,7 @@
     if (state.clean || !ui.fills) return;
     const i = sceneAt(state.time);
     for (let j = 0; j < SCENES; j++) {
-      const v = j < i ? 100 : j > i ? 0 : Math.round(((state.time - i * SCENE_DUR) / SCENE_DUR) * 200) / 2;
+      const v = j < i ? 100 : j > i ? 0 : Math.round(((state.time - STARTS[i]) / DURS[i]) * 200) / 2;
       if (ui.last[j] !== v) {
         ui.last[j] = v;
         ui.fills[j].style.width = v + '%';
@@ -2995,12 +3132,17 @@
       fonts.display = stack(f.display);
       fonts.body = stack(f.body || f.display);
       beats = Reel.director
-        ? Reel.director.plan(meta.title, video.beats, { seed: Reel.seed, scenes: SCENES, sceneDuration: SCENE_DUR })
+        ? Reel.director.plan(meta.title, video.beats, { seed: Reel.seed, scenes: SCENES, sceneDuration: SCENE_DUR, durations: VARIABLE ? DURS : null })
         : Array.from({ length: SCENES }, (_, i) => ({ i, id: 'beat' + i, intensity: 0.5 }));
       Reel.beats = beats;
-      words = normWords(video.captions);
+      // Captions: the scene file's own list, else the words of the narration manifest (video.captions: false turns them off).
+      words = normWords(video.captions || (video.captions !== false && NARRATION ? NARRATION.scenes.flatMap(s => s.words || []) : null));
+      safeLayout = video.layout ? video.layout === 'safe' : video.scenes.some(s => s && typeof s === 'object' && (s.blocks || s.say != null));
+      Reel.safeLayout = safeLayout;
       mount();
       scenes = video.scenes.map(makeScene);
+      // Sound effects may be placed by word: { scene: 3, at: '@bounce', fx: 'pop' } → an absolute time, once, here.
+      if (Array.isArray(video.sfx)) video.sfx = video.sfx.map(e => (e && e.scene != null ? Object.assign({}, e, { t: STARTS[e.scene] + timeOf(e.scene, e.at != null ? e.at : e.t), scene: null }) : e));
       // Fonts must be resolved before the first frame or text metrics would differ between runs.
       if (document.fonts && document.fonts.load) {
         const fams = [...new Set([f.display, f.body].filter(Boolean))];
@@ -3009,7 +3151,7 @@
       }
       if (style.init) await style.init({ W, H, meta, seed: Reel.seed });
       if (audio())
-        audio().init({ meta, style, video, beats, duration: DURATION, sceneDuration: SCENE_DUR, words, seed: Reel.seed, capture: state.capture });
+        audio().init({ meta, style, video, beats, duration: DURATION, sceneDuration: SCENE_DUR, sceneStarts: STARTS, words, seed: Reel.seed, capture: state.capture });
       state.ready = true;
       if (state.capture) setClean(true);
       fit();
@@ -3042,7 +3184,14 @@
     H,
     SCENES,
     SCENE_DUR,
+    SCENE_DURS: DURS,
+    SCENE_STARTS: STARTS,
     DURATION,
+    ZONES,
+    qa,
+    timeOf,
+    sceneWords,
+    sceneAt,
     config,
     state,
     PI,
@@ -3133,8 +3282,22 @@
     get beats() {
       return beats;
     },
+    /** Layout QA: draw the frame at t and return what the title, captions and blocks reported (see sheet.py). */
+    layout(t) {
+      qa.items = [];
+      qa.on = true;
+      try {
+        render(t, true);
+      } finally {
+        qa.on = false;
+      }
+      const i = sceneAt(clamp(+t || 0, 0, DURATION));
+      return { scene: i, local: +(clamp(+t || 0, 0, DURATION) - STARTS[i]).toFixed(3), safe: safeLayout, zones: ZONES, items: qa.items };
+    },
     duration: DURATION,
     sceneDuration: SCENE_DUR,
+    sceneDurations: DURS,
+    sceneStarts: STARTS,
     width: W,
     height: H,
   };

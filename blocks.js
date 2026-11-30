@@ -1,0 +1,726 @@
+/*!
+ * blocks.js — Reel block library
+ * ─────────────────────────────────────────────────────────────────────────────
+ * The patterns explanation scenes repeat, as parameterised blocks. A scene
+ * names a block instead of hand-writing canvas code:
+ *
+ *   { bg: 'day', title: 'Blue light *scatters* most', say: 'Blue light scatters five times more than red.',
+ *     block: { type: 'graph', data: [{ label: 'red', value: 1 }, { label: 'blue', value: 4.9 }], unit: '×', at: '@scatters' } }
+ *
+ * Every block draws through the active style's brushes (S.paint) and the
+ * object library (objects.js), takes its colours from the active palette, lays
+ * itself out inside the scene's stage (S.stage — the frame between the title
+ * and the captions, clear of the areas TikTok / Reels cover) and reports its
+ * boxes to the layout QA. `draw(ctx, S)` on the scene remains the escape hatch
+ * and runs after the blocks.
+ *
+ * Shared parameters (every block)
+ *   at        when it starts: seconds into the scene, or a word anchor such as '@scatters' (default 1.0)
+ *   stagger   seconds between its items when they carry no `at` of their own
+ *   title     a small heading above the block
+ *   slot      which part of the stage it takes: 'full' (default) | 'top' | 'bottom' | 'left' | 'right'
+ *   box       { x, y, w, h } — an explicit rectangle instead of a slot
+ * Items (steps, events, sides, layers, data points) accept `at` too, so each one can land on its own word.
+ * Colours: a palette list index 0…5, 'accent', 'ink', 'white', or a literal '#rrggbb'.
+ *
+ * The catalog in CLAUDE.md is generated from the definitions below:  reely catalog
+ */
+(function (root) {
+  'use strict';
+  const R = (root.Reel = root.Reel || {});
+  const { clamp, lerp, ease, pts, PI, TAU } = R;
+  const types = {};
+  const PLATE = 'rgba(22,24,36,.88)',
+    PLATE_INK = '#ffffff';
+
+  // ── shared helpers ───────────────────────────────────────────────────────
+  /** A palette colour by role: index, 'accent' | 'ink' | 'white', a literal, or (undefined) the i-th list colour. */
+  function color(S, c, i = 0) {
+    const pal = S.pal || {},
+      list = pal.list || pal.colors || ['#888888'];
+    if (c == null) return list[i % list.length];
+    if (typeof c === 'number') return list[c % list.length];
+    if (c === 'ink') return S.ink;
+    if (c === 'white') return pal.white || '#ffffff';
+    if (c === 'accent') return pal.accent || list[0];
+    return c;
+  }
+  /** 0…1 progress of an entrance that starts at t0 (scene-local seconds). */
+  const pop = (S, t0, dur = 0.5) => clamp((S.t - t0) / dur);
+  /** Start time of every item: its own `at`, else the block's start plus a stagger that fits the scene. */
+  function itemTimes(S, spec, items, T) {
+    const n = items.length,
+      step = spec.stagger != null ? +spec.stagger : clamp((S.dur - T - 1.6) / Math.max(1, n), 0.25, 0.8);
+    let auto = 0;
+    return items.map(it => (it && it.at != null ? S.at(it.at) : T + step * auto++));
+  }
+  function slotBox(st, slot) {
+    const g = 30;
+    if (slot === 'top') return { x: st.x, y: st.y, w: st.w, h: (st.h - g) / 2 };
+    if (slot === 'bottom') return { x: st.x, y: st.y + (st.h + g) / 2, w: st.w, h: (st.h - g) / 2 };
+    if (slot === 'left') return { x: st.x, y: st.y, w: (st.w - g) / 2, h: st.h };
+    if (slot === 'right') return { x: st.x + (st.w + g) / 2, y: st.y, w: (st.w - g) / 2, h: st.h };
+    return { x: st.x, y: st.y, w: st.w, h: st.h };
+  }
+  const fmt = (v, decimals = 0) => {
+    const s = Math.abs(v).toFixed(decimals),
+      [a, b] = s.split('.');
+    return (v < 0 ? '−' : '') + a.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (b ? '.' + b : '');
+  };
+
+  /**
+   * A label. Fits itself to maxWidth / maxLines (shrinking down to minSize), pops in with o.k, and reports its box
+   * to the layout QA. Colour defaults to S.ink — the colour the style guarantees to read on the scene background.
+   *   o.size 48 · o.font 'display'|'body' · o.weight 700 · o.align 'center'|'left'|'right' · o.color · o.maxWidth
+   *   o.maxLines 2 · o.minSize · o.k 0…1 · o.plate true: a dark chip behind the text (always readable) · o.box: the
+   *   rectangle the text must stay inside (QA) · *emphasis* words take o.accent
+   */
+  function text(ctx, S, str, x, y, o = {}) {
+    str = String(str == null ? '' : str);
+    const k = o.k == null ? 1 : clamp(o.k),
+      size = o.size || 48,
+      maxWidth = o.maxWidth || 800,
+      maxLines = o.maxLines || 2,
+      align = o.align || 'center';
+    const L = R.type.layout(ctx, str, {
+      font: o.font || 'display',
+      weight: o.weight || 700,
+      size,
+      maxWidth,
+      maxLines,
+      minSize: o.minSize || Math.max(30, size * 0.62),
+      lineHeight: o.lineHeight || 1.14,
+      align,
+    });
+    const px = o.plate ? L.size * 0.42 : 0,
+      py = o.plate ? L.size * 0.2 : 0,
+      left = align === 'center' ? x - L.width / 2 : align === 'right' ? x - L.width : x,
+      bx = { x: left - px, y: y - L.height / 2 - py, w: L.width + 2 * px, h: L.height + 2 * py };
+    if (k <= 0 || !str) return bx;
+    const col = o.plate ? PLATE_INK : o.color || S.ink;
+    R.qa.add({
+      kind: 'text',
+      scene: S.i,
+      text: str.replace(/\*/g, ''),
+      x: bx.x,
+      y: bx.y,
+      w: bx.w,
+      h: bx.h,
+      size: +L.size.toFixed(1),
+      color: R.hex(col),
+      plate: !!o.plate,
+      settled: k >= 1 && o.alpha == null,
+      overflow: L.width > maxWidth + 1 || L.lines.length > maxLines,
+      box: o.box || null,
+      block: o.block || null,
+    });
+    ctx.save();
+    ctx.translate(x, y);
+    if (k < 1) {
+      const s = lerp(0.72, 1, ease.outBack(k));
+      ctx.scale(s, s);
+      ctx.globalAlpha *= clamp(k * 2.2);
+    }
+    if (o.alpha != null) ctx.globalAlpha *= clamp(o.alpha);
+    if (o.plate) {
+      R.shapes.roundRect(ctx, bx.x - x, bx.y - y, bx.w, bx.h, Math.min(bx.h / 2, L.size * 0.5));
+      ctx.fillStyle = PLATE;
+      ctx.fill();
+    }
+    ctx.font = L.font;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.direction = 'ltr';
+    for (const ln of L.lines)
+      for (const w of ln.words) {
+        ctx.fillStyle = w.em ? (o.plate ? '#ffd84d' : o.accent || col) : col;
+        ctx.fillText(w.text, w.x, w.y + L.size * 0.03);
+      }
+    ctx.restore();
+    return bx;
+  }
+  /** Tell the layout QA that something important is drawn in this rectangle. */
+  const fig = (S, x, y, w, h, block) => R.qa.add({ kind: 'figure', scene: S.i, x, y, w, h, block: block || null });
+  /** Draw-on arrow from a to b through the style's stroke brush. */
+  function arrow(ctx, S, x0, y0, x1, y1, k, o = {}) {
+    if (k <= 0) return;
+    const w = o.width || 10;
+    S.paint.stroke(ctx, [[x0, y0], [x1, y1]], { color: o.color || S.ink, width: w, progress: clamp(k * 1.3), seed: o.seed });
+    const a = Math.atan2(y1 - y0, x1 - x0),
+      h = (o.head || 26) * clamp((k - 0.7) / 0.3);
+    if (h > 0)
+      for (const s of [-1, 1])
+        S.paint.stroke(ctx, [[x1, y1], [x1 - Math.cos(a + s * 0.55) * h, y1 - Math.sin(a + s * 0.55) * h]], { color: o.color || S.ink, width: w, seed: (o.seed || 0) + 9 + s });
+  }
+  /**
+   * The picture of one item: a library object, a big value, a custom draw(ctx, S, box, k), or a plain disc.
+   * Returns the box it used.
+   */
+  function figure(ctx, S, it, cx, cy, size, k, i, block) {
+    const box = { x: cx - size / 2, y: cy - size / 2, w: size, h: size };
+    if (k <= 0) return box;
+    if (typeof it.draw === 'function') {
+      ctx.save();
+      it.draw(ctx, S, box, k);
+      ctx.restore();
+    } else if (it.object) S.obj(ctx, it.object, cx, cy, size * (it.scale || 1), { k, params: it.params, colors: it.colors, rot: it.rot, flip: it.flip, seed: i });
+    else if (it.value != null && it.big) text(ctx, S, it.value, cx, cy, { size: size * 0.5, maxWidth: size * 1.3, maxLines: 1, k, color: color(S, it.color, i), block });
+    else S.paint.dot(ctx, cx, cy, size * 0.36 * (k < 1 ? ease.outBack(k) : 1), { color: color(S, it.color, i), seed: i });
+    fig(S, box.x, box.y, box.w, box.h, block);
+    return box;
+  }
+  /** Optional heading; returns the box left for the block itself. */
+  function heading(ctx, S, spec, box, T) {
+    if (!spec.title) return box;
+    text(ctx, S, spec.title, box.x + box.w / 2, box.y + 34, { size: 56, maxWidth: box.w, maxLines: 1, k: pop(S, T - 0.25), box, block: spec.type, accent: color(S, 'accent') });
+    return { x: box.x, y: box.y + 96, w: box.w, h: box.h - 96 };
+  }
+
+  // ── registry ─────────────────────────────────────────────────────────────
+  /**
+   * Register a block type.
+   *   def.about     one line: what it draws
+   *   def.params    { name: 'description' } for the catalog
+   *   def.example   a spec literal as a string, for the catalog
+   *   def.check     (spec, fail) → call fail('message') for every problem (build-time validation)
+   *   def.draw      (ctx, S, spec, box, T) — T is the block's start time in scene-local seconds
+   */
+  function define(name, def) {
+    types[name] = Object.assign({ name }, def);
+    return def;
+  }
+  function render(ctx, S) {
+    for (const spec of S.blocks) {
+      const def = types[spec.type];
+      if (!def) throw new Error(`scene ${S.i + 1}: unknown block type "${spec.type}" (have: ${Object.keys(types).join(', ')})`);
+      const box = spec.box || slotBox(S.stage, spec.slot),
+        T = S.at(spec.at == null ? 1.0 : spec.at);
+      R.qa.add({ kind: 'block', scene: S.i, block: spec.type, x: box.x, y: box.y, w: box.w, h: box.h });
+      if (S.t < T - 0.3) continue;
+      ctx.save();
+      def.draw(ctx, S, spec, heading(ctx, S, spec, box, T), T);
+      ctx.restore();
+    }
+  }
+  /** Build-time validation of every block in a video: types, required parameters, object names, word anchors. */
+  function validate(video) {
+    const problems = [];
+    (video.scenes || []).forEach((sc, i) => {
+      if (!sc || typeof sc !== 'object') return;
+      const where = `scene ${i + 1}`;
+      const anchors = (o, path) => {
+        if (!o || typeof o !== 'object') return;
+        for (const key of Object.keys(o)) {
+          const v = o[key];
+          if (/^(at|.+At|enter)$/.test(key) && typeof v === 'string') {
+            try {
+              R.timeOf(i, v);
+            } catch (e) {
+              problems.push(`${path}.${key}: ${e.message.replace(/^scene \d+: /, '')}`);
+            }
+          } else if (key === 'object' && typeof v === 'string' && !R.objects.has(v)) problems.push(`${path}: no object "${v}" in the library (have: ${R.objects.names().join(', ')})`);
+          else if (Array.isArray(v)) v.forEach((x, n) => anchors(x, `${path}.${key}[${n}]`));
+          else if (v && typeof v === 'object') anchors(v, `${path}.${key}`);
+        }
+      };
+      (sc.blocks || []).forEach((spec, n) => {
+        const path = `${where} block ${n + 1} (${spec && spec.type})`,
+          def = spec && types[spec.type];
+        if (!def) return problems.push(`${where}: unknown block type "${spec && spec.type}" (have: ${Object.keys(types).join(', ')})`);
+        if (spec.slot && !['full', 'top', 'bottom', 'left', 'right'].includes(spec.slot)) problems.push(`${path}: slot must be full, top, bottom, left or right`);
+        if (def.check) def.check(spec, m => problems.push(`${path}: ${m}`));
+        anchors(spec, path);
+      });
+      if (sc.actor) {
+        anchors({ enter: sc.actor.enter }, `${where} actor`);
+        if (Array.isArray(sc.actor.pose))
+          sc.actor.pose.forEach(([t]) => {
+            try {
+              R.timeOf(i, t);
+            } catch (e) {
+              problems.push(`${where} actor.pose: ${e.message.replace(/^scene \d+: /, '')}`);
+            }
+          });
+      }
+    });
+    (video.sfx || []).forEach((e, n) => {
+      if (e && e.scene != null && e.at != null)
+        try {
+          R.timeOf(e.scene, e.at);
+        } catch (err) {
+          problems.push(`sfx[${n}]: ${err.message}`);
+        }
+    });
+    return problems;
+  }
+  const need = (spec, fail, key, min, max) => {
+    const v = spec[key];
+    if (!Array.isArray(v) || v.length < min || v.length > max) fail(`\`${key}\` must list ${min === max ? min : min + '–' + max} items (got ${Array.isArray(v) ? v.length : typeof v})`);
+    return Array.isArray(v) ? v : [];
+  };
+
+  // ── figure ───────────────────────────────────────────────────────────────
+  define('figure', {
+    about: 'One hero object in the middle of the stage, with an optional label, note and badge (for example a "?").',
+    params: {
+      object: 'name of a library object (or `draw(ctx, S, box, k)` for a custom picture)',
+      label: 'text under the object',
+      note: 'smaller second line',
+      badge: 'short text in a chip at the object\'s upper right ("?", "!", "×40")',
+      badgeAt: 'when the badge pops (default: 0.8 s after the block)',
+      size: 'edge of the object in px (default: as large as the stage allows, max 520)',
+      params: 'parameters of a parametric object', colors: 'slot overrides, e.g. { a: 2 }', color: 'colour of the plain disc when no object is given',
+    },
+    example: "{ type: 'figure', object: 'sun', label: 'white light', badge: '?', at: '@sunlight' }",
+    check(spec, fail) {
+      if (!spec.object && typeof spec.draw !== 'function') fail('needs `object` (a library object) or `draw`');
+    },
+    draw(ctx, S, spec, box, T) {
+      const textH = (spec.label ? 100 : 0) + (spec.note ? 70 : 0),
+        size = Math.min(spec.size || 560, box.w * 0.8, box.h - textH - 20),
+        cx = box.x + box.w / 2,
+        cy = box.y + (box.h - textH) / 2;
+      figure(ctx, S, spec, cx, cy, size, pop(S, T, 0.7), 0, 'figure');
+      let y = cy + size / 2 + 58;
+      if (spec.label) {
+        text(ctx, S, spec.label, cx, y, { size: 74, maxWidth: box.w, maxLines: 1, k: pop(S, T + 0.35), box, block: 'figure', accent: color(S, 'accent') });
+        y += 80;
+      }
+      if (spec.note) text(ctx, S, spec.note, cx, y, { size: 50, font: 'body', maxWidth: box.w, k: pop(S, T + 0.6), box, block: 'figure' });
+      if (spec.badge != null) text(ctx, S, spec.badge, cx + size * 0.4, Math.max(box.y + Math.max(56, size * 0.22) * 0.8, cy - size * 0.36), { size: Math.max(56, size * 0.22), maxWidth: size, maxLines: 1, plate: true, k: pop(S, spec.badgeAt != null ? S.at(spec.badgeAt) : T + 0.8), box, block: 'figure' });
+    },
+  });
+
+  // ── comparison ───────────────────────────────────────────────────────────
+  define('comparison', {
+    about: 'Side-by-side A vs B: two columns, each with a picture, a label, an optional value and note, and a divider between them.',
+    params: {
+      left: '{ label, object | value+big | draw, value, note, color, at, params, colors } — the left side',
+      right: 'the same, for the right side',
+      vs: 'text of the chip on the divider (default "vs"; "" hides it)',
+      highlight: "'left' | 'right' — underline the winner",
+      highlightAt: 'when the underline is drawn (default: 1.2 s after the second side)',
+    },
+    example: "{ type: 'comparison', left: { object: 'wave', params: { cycles: 2.5 }, label: 'red', note: 'long waves' }, right: { object: 'wave', params: { cycles: 7 }, label: 'blue', note: 'short waves', at: '@blue' }, highlight: 'right' }",
+    check(spec, fail) {
+      for (const side of ['left', 'right']) if (!spec[side] || spec[side].label == null) fail(`\`${side}\` needs at least a label`);
+    },
+    draw(ctx, S, spec, box, T) {
+      const sides = [spec.left, spec.right],
+        times = itemTimes(S, spec, sides, T),
+        gap = 40,
+        cw = (box.w - gap) / 2,
+        anyValue = sides.some(s => s.value != null && !s.big),
+        anyNote = sides.some(s => s.note),
+        textH = 100 + (anyValue ? 96 : 0) + (anyNote ? 120 : 0),
+        size = Math.min(cw * 0.92, box.h - textH - 10),
+        top = box.y + Math.max(0, (box.h - textH - size) / 2);
+      sides.forEach((s, i) => {
+        const cx = box.x + cw / 2 + i * (cw + gap),
+          col = { x: box.x + i * (cw + gap), y: box.y, w: cw, h: box.h },
+          t0 = times[i];
+        figure(ctx, S, s, cx, top + size / 2, size, pop(S, t0, 0.6), i, 'comparison');
+        let y = top + size + 54;
+        if (s.value != null && !s.big) {
+          text(ctx, S, s.value, cx, y + 4, { size: 84, maxWidth: cw, maxLines: 1, k: pop(S, t0 + 0.2), color: S.ink, box: col, block: 'comparison' });
+          y += 96;
+        }
+        const lb = text(ctx, S, s.label, cx, y, { size: 66, maxWidth: cw, maxLines: 1, k: pop(S, t0 + 0.3), box: col, block: 'comparison' });
+        if (spec.highlight === (i ? 'right' : 'left')) {
+          const th = spec.highlightAt != null ? S.at(spec.highlightAt) : Math.max(...times) + 1.2;
+          S.paint.stroke(ctx, [[lb.x - 6, lb.y + lb.h + 8], [lb.x + lb.w + 6, lb.y + lb.h + 8]], { color: color(S, 'accent'), width: 10, progress: pop(S, th, 0.45), seed: 31 });
+        }
+        if (s.note) text(ctx, S, s.note, cx, y + 88, { size: 48, font: 'body', maxWidth: cw, maxLines: 2, k: pop(S, t0 + 0.5), box: col, block: 'comparison' });
+      });
+      const mx = box.x + box.w / 2,
+        kd = pop(S, T - 0.2, 0.6);
+      S.paint.stroke(ctx, [[mx, top], [mx, top + size]], { color: S.ink, width: 5, alpha: 0.35, progress: kd, seed: 5 });
+      if (spec.vs !== '') text(ctx, S, spec.vs || 'vs', mx, top + size / 2, { size: 46, maxLines: 1, plate: true, k: pop(S, times[1] - 0.1), block: 'comparison' });
+    },
+  });
+
+  // ── cutaway ──────────────────────────────────────────────────────────────
+  define('cutaway', {
+    about: 'A cross-section: stacked layers (or concentric rings) revealed one by one, each with a leader line and a label beside it.',
+    params: {
+      layers: '2–6 of { label, note, color, size (relative thickness, default 1), object (an icon drawn inside a band), at } — top to bottom, or outside to inside for rings',
+      shape: "'bands' (default: a block cut through its layers) | 'rings' (a ball cut through its centre)",
+      side: "'right' (default) | 'left' — where the labels go",
+    },
+    example: "{ type: 'cutaway', layers: [{ label: 'ice', note: '0 °C', color: 'white' }, { label: 'cold water', color: 5, object: 'fish' }, { label: '4 °C water', color: 4, size: 1.4 }] }",
+    check(spec, fail) {
+      need(spec, fail, 'layers', 2, 6).forEach((l, i) => l && l.label == null && fail(`layers[${i}] needs a label`));
+      if (spec.shape && !['bands', 'rings'].includes(spec.shape)) fail("shape must be 'bands' or 'rings'");
+    },
+    draw(ctx, S, spec, box, T) {
+      const L = spec.layers,
+        times = itemTimes(S, spec, L, T),
+        left = spec.side === 'left',
+        fw = box.w * 0.46,
+        fx = left ? box.x + box.w - fw : box.x,
+        lw = box.w - fw - 70,
+        lx = left ? box.x + lw : box.x + fw + 70,
+        total = L.reduce((s, l) => s + (l.size || 1), 0),
+        rings = spec.shape === 'rings';
+      fig(S, fx, box.y, fw, box.h, 'cutaway');
+      const R0 = Math.min(fw, box.h) / 2,
+        ccx = fx + fw / 2,
+        ccy = box.y + box.h / 2;
+      let acc = 0;
+      L.forEach((l, i) => {
+        const k = pop(S, times[i], 0.55),
+          a0 = acc / total,
+          a1 = (acc + (l.size || 1)) / total;
+        acc += l.size || 1;
+        const rowY = box.y + ((i + 0.5) / L.length) * box.h;
+        let ax, ay; // where the leader touches the layer
+        if (rings) {
+          const r = R0 * (1 - a0);
+          if (k > 0) S.paint.dot(ctx, ccx, ccy, r * (k < 1 ? ease.outBack(k) : 1), { color: color(S, l.color, i), seed: i });
+          const rm = R0 * (1 - (a0 + a1) / 2) * (i === L.length - 1 ? 0.3 : 1),
+            ang = lerp(-0.9, 0.9, L.length > 1 ? i / (L.length - 1) : 0.5);
+          ax = ccx + (left ? -1 : 1) * Math.cos(ang) * rm;
+          ay = ccy + Math.sin(ang) * rm;
+        } else {
+          const y0 = box.y + a0 * box.h,
+            h = (a1 - a0) * box.h;
+          S.paint.fill(ctx, pts.rect(fx, y0, fw, h + 1), { color: color(S, l.color, i), grow: k, seed: i, shadow: false });
+          if (l.object) S.obj(ctx, l.object, fx + fw * (l.x == null ? 0.5 : l.x), y0 + h / 2, Math.min(h * 0.8, fw * 0.5), { k: pop(S, times[i] + 0.35), params: l.params, colors: l.colors, seed: i });
+          ax = left ? fx : fx + fw;
+          ay = y0 + h / 2;
+        }
+        const kx = pop(S, times[i] + 0.2, 0.4),
+          ex = left ? lx - 14 : lx - 14;
+        S.paint.stroke(ctx, left ? [[ax, ay], [lx + 14, rowY]] : [[ax, ay], [ex, rowY]], { color: S.ink, width: 5, progress: kx, seed: 20 + i });
+        const tx = left ? lx : lx,
+          col = { x: left ? box.x : lx, y: box.y, w: lw, h: box.h };
+        text(ctx, S, l.label, tx, rowY - (l.note ? 26 : 0), { size: 54, align: left ? 'right' : 'left', maxWidth: lw, maxLines: l.note ? 1 : 2, k: pop(S, times[i] + 0.3), box: col, block: 'cutaway' });
+        if (l.note) text(ctx, S, l.note, tx, rowY + 34, { size: 42, font: 'body', align: left ? 'right' : 'left', maxWidth: lw, maxLines: 1, k: pop(S, times[i] + 0.45), box: col, block: 'cutaway' });
+      });
+    },
+  });
+
+  // ── flow ─────────────────────────────────────────────────────────────────
+  define('flow', {
+    about: 'Numbered steps joined by arrows — top to bottom (default) or left to right for up to three short steps.',
+    params: {
+      steps: '2–5 of { label, object (an icon instead of the numbered disc), color, at, params, colors }',
+      direction: "'down' (default) | 'right' (max 3 steps, labels under the nodes)",
+      numbered: 'false hides the numbers',
+    },
+    example: "{ type: 'flow', steps: [{ label: 'Sunlight enters the air' }, { label: 'Blue scatters sideways', at: '@blue' }, { label: 'Red keeps going', at: '@red' }] }",
+    check(spec, fail) {
+      const st = need(spec, fail, 'steps', 2, spec.direction === 'right' ? 3 : 5);
+      st.forEach((s, i) => s && s.label == null && fail(`steps[${i}] needs a label`));
+      if (spec.direction && !['down', 'right'].includes(spec.direction)) fail("direction must be 'down' or 'right'");
+    },
+    draw(ctx, S, spec, box, T) {
+      const st = spec.steps,
+        n = st.length,
+        times = itemTimes(S, spec, st, T),
+        across = spec.direction === 'right';
+      const node = across ? Math.min(260, (box.w / n) * 0.78, box.h - 190) : Math.min(190, (box.h / n) * 0.7),
+        cell = across ? box.w / n : box.h / n;
+      st.forEach((s, i) => {
+        const k = pop(S, times[i], 0.5),
+          cx = across ? box.x + cell * (i + 0.5) : box.x + node / 2 + 6,
+          cy = across ? box.y + Math.max(node / 2 + 10, (box.h - 150) / 2) : box.y + cell * (i + 0.5);
+        if (i > 0) {
+          const ka = pop(S, times[i] - 0.35, 0.4),
+            g = node / 2 + 14;
+          if (across) arrow(ctx, S, cx - cell + g, cy, cx - g, cy, ka, { seed: i });
+          else arrow(ctx, S, cx, cy - cell + g, cx, cy - g, ka, { seed: i });
+        }
+        if (s.object || typeof s.draw === 'function') figure(ctx, S, s, cx, cy, node, k, i, 'flow');
+        else {
+          S.paint.dot(ctx, cx, cy, (node / 2) * (k < 1 ? ease.outBack(k) : 1), { color: color(S, s.color, i), seed: i });
+          fig(S, cx - node / 2, cy - node / 2, node, node, 'flow');
+        }
+        if (spec.numbered !== false) {
+          const big = !(s.object || s.draw);
+          text(ctx, S, String(i + 1), big ? cx : cx - node * 0.42, big ? cy : cy - node * 0.42, { size: big ? node * 0.42 : 44, maxLines: 1, plate: true, k: pop(S, times[i] + 0.1), block: 'flow' });
+        }
+        if (across) text(ctx, S, s.label, cx, cy + node / 2 + 74, { size: 48, maxWidth: cell - 24, maxLines: 3, k: pop(S, times[i] + 0.25), box: { x: cx - cell / 2, y: box.y, w: cell, h: box.h }, block: 'flow', accent: color(S, 'accent') });
+        else {
+          const tx = box.x + node + 44;
+          text(ctx, S, s.label, tx, cy, { size: 60, align: 'left', maxWidth: box.x + box.w - tx, maxLines: 2, k: pop(S, times[i] + 0.25), box, block: 'flow', accent: color(S, 'accent') });
+        }
+      });
+    },
+  });
+
+  // ── counter ──────────────────────────────────────────────────────────────
+  define('counter', {
+    about: 'A big number that counts up or down to its value, with a unit and a label under it and an optional icon above.',
+    params: {
+      to: 'the final value (required)',
+      from: 'the starting value (default 0)',
+      dur: 'seconds the count takes (default 1.6)',
+      decimals: 'digits after the point (default 0)',
+      prefix: 'text glued before the number ("$", "×")', suffix: 'text glued after it ("%", "×", "°C")',
+      unit: 'a word or two under the number ("million km")',
+      label: 'what the number means, under the unit',
+      object: 'a library object above the number', color: 'colour of the number (default: the readable ink)',
+    },
+    example: "{ type: 'counter', to: 38, suffix: '×', unit: 'more air', label: 'at sunset than at noon', object: 'sun', at: '@thirty' }",
+    check(spec, fail) {
+      if (!isFinite(+spec.to)) fail('`to` must be a number');
+      if (spec.from != null && !isFinite(+spec.from)) fail('`from` must be a number');
+    },
+    draw(ctx, S, spec, box, T) {
+      const d = spec.decimals || 0,
+        str = v => (spec.prefix || '') + fmt(v, d) + (spec.suffix || ''),
+        k = pop(S, T, spec.dur || 1.6),
+        v = lerp(+spec.from || 0, +spec.to, ease.outCubic(k)),
+        cx = box.x + box.w / 2,
+        iconH = spec.object ? Math.min(240, box.h * 0.3) : 0,
+        numH = Math.min(300, box.h * 0.4),
+        textH = (spec.unit ? 96 : 0) + (spec.label ? 130 : 0),
+        top = box.y + Math.max(0, (box.h - iconH - numH - textH) / 2);
+      if (spec.object) figure(ctx, S, spec, cx, top + iconH / 2, iconH * 0.92, pop(S, T - 0.3, 0.6), 0, 'counter');
+      // Size from the final value so the number does not change size while it counts.
+      const fin = R.type.layout(ctx, str(+spec.to), { font: 'display', weight: 700, size: numH * 0.8, maxWidth: box.w, maxLines: 1, minSize: 60 }),
+        ny = top + iconH + numH / 2;
+      text(ctx, S, k >= 1 ? str(+spec.to) : str(v), cx, ny, { size: fin.size, minSize: fin.size * 0.8, maxWidth: box.w * 1.25, maxLines: 1, k: pop(S, T - 0.1, 0.4), color: spec.color != null ? color(S, spec.color) : S.ink, box, block: 'counter' });
+      let y = ny + numH / 2 + 44;
+      if (spec.unit) {
+        text(ctx, S, spec.unit, cx, y, { size: 76, maxWidth: box.w, maxLines: 1, k: pop(S, T + 0.3), box, block: 'counter', accent: color(S, 'accent') });
+        y += 96;
+      }
+      if (spec.label) text(ctx, S, spec.label, cx, y + 18, { size: 50, font: 'body', maxWidth: box.w * 0.92, maxLines: 2, k: pop(S, T + 0.6), box, block: 'counter' });
+    },
+  });
+
+  // ── timeline ─────────────────────────────────────────────────────────────
+  define('timeline', {
+    about: 'Events along a line that draws itself: a date or time on one side, what happened on the other.',
+    params: {
+      events: '2–5 of { when (short: "1969", "noon"), label, object (an icon instead of the dot), color, at }',
+      direction: "'down' (default) | 'right' (max 4 events, `when` above the line, label below)",
+    },
+    example: "{ type: 'timeline', events: [{ when: 'sunrise', label: 'red sky' }, { when: 'noon', label: 'blue sky', at: '@noon' }, { when: 'sunset', label: 'red again', at: '@sunset' }] }",
+    check(spec, fail) {
+      need(spec, fail, 'events', 2, spec.direction === 'right' ? 4 : 5).forEach((e, i) => e && e.label == null && e.when == null && fail(`events[${i}] needs \`when\` or \`label\``));
+      if (spec.direction && !['down', 'right'].includes(spec.direction)) fail("direction must be 'down' or 'right'");
+    },
+    draw(ctx, S, spec, box, T) {
+      const ev = spec.events,
+        n = ev.length,
+        times = itemTimes(S, spec, ev, T),
+        across = spec.direction === 'right',
+        cell = (across ? box.w : box.h) / n,
+        lineX = box.x + box.w * 0.34,
+        lineY = box.y + box.h * 0.45,
+        P = i => (across ? [box.x + cell * (i + 0.5), lineY] : [lineX, box.y + cell * (i + 0.5)]),
+        a = across ? [box.x + 6, lineY] : [lineX, box.y + 6],
+        b = across ? [box.x + box.w - 6, lineY] : [lineX, box.y + box.h - 6];
+      // the line reaches each event just as that event appears
+      let reach = 0;
+      const span = across ? box.w - 12 : box.h - 12;
+      ev.forEach((e, i) => {
+        const to = (cell * (i + 0.5) + (i === n - 1 ? cell * 0.5 : 0)) / span,
+          from = i ? (cell * (i - 0.5)) / span : 0,
+          k = pop(S, times[i] - 0.4, 0.5);
+        reach = Math.max(reach, lerp(from, Math.min(1, to), k));
+      });
+      S.paint.stroke(ctx, [a, b], { color: S.ink, width: 8, progress: reach, seed: 3 });
+      fig(S, across ? box.x : lineX - 30, across ? lineY - 30 : box.y, across ? box.w : 60, across ? 60 : box.h, 'timeline');
+      ev.forEach((e, i) => {
+        const [x, y] = P(i),
+          k = pop(S, times[i], 0.45),
+          r = 28;
+        if (e.object) S.obj(ctx, e.object, x, y, across ? Math.min(190, cell * 0.78) : Math.min(150, cell * 0.7), { k, params: e.params, colors: e.colors, seed: i });
+        else S.paint.dot(ctx, x, y, r * (k < 1 ? ease.outBack(k) : 1), { color: color(S, e.color == null ? 'accent' : e.color, i), seed: i });
+        const off = e.object ? (across ? Math.min(190, cell * 0.78) : Math.min(150, cell * 0.7)) / 2 + 18 : 54;
+        if (across) {
+          const col = { x: x - cell / 2, y: box.y, w: cell, h: box.h };
+          if (e.when != null) text(ctx, S, e.when, x, y - off - 34, { size: 52, maxWidth: cell - 16, maxLines: 1, k: pop(S, times[i] + 0.1), box: col, block: 'timeline', color: S.ink });
+          if (e.label != null) text(ctx, S, e.label, x, y + off + 56, { size: 44, font: 'body', maxWidth: cell - 16, maxLines: 3, k: pop(S, times[i] + 0.25), box: col, block: 'timeline' });
+        } else {
+          if (e.when != null) text(ctx, S, e.when, x - off, y, { size: 56, align: 'right', maxWidth: x - off - box.x, maxLines: 2, k: pop(S, times[i] + 0.1), box, block: 'timeline' });
+          if (e.label != null) text(ctx, S, e.label, x + off, y, { size: 50, font: 'body', align: 'left', maxWidth: box.x + box.w - x - off, maxLines: 2, k: pop(S, times[i] + 0.25), box, block: 'timeline' });
+        }
+      });
+    },
+  });
+
+  // ── zoom ─────────────────────────────────────────────────────────────────
+  const ARRANGE = {
+    single: () => [[0, 0, 1]],
+    ring: n => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * TAU - PI / 2) * 0.58, Math.sin((i / n) * TAU - PI / 2) * 0.58, 0.42]),
+    hex: n => [[0, 0, 0.4]].concat(Array.from({ length: Math.max(0, n - 1) }, (_, i) => [Math.cos((i / 6) * TAU) * (i < 6 ? 0.56 : 0.82), Math.sin((i / 6) * TAU + (i < 6 ? 0 : 0.5)) * (i < 6 ? 0.56 : 0.82), 0.4])),
+    grid: n => {
+      const c = Math.ceil(Math.sqrt(n)),
+        r = Math.ceil(n / c);
+      return Array.from({ length: n }, (_, i) => [((i % c) + 0.5) / c * 1.3 - 0.65, (Math.floor(i / c) + 0.5) / r * 1.3 - 0.65, 1.1 / Math.max(c, r)]);
+    },
+    scatter: (n, rnd) => {
+      const out = [];
+      for (let i = 0, tries = 0; out.length < n && tries < 400; tries++) {
+        const a = rnd() * TAU,
+          d = Math.sqrt(rnd()) * 0.7,
+          p = [Math.cos(a) * d, Math.sin(a) * d, 0.3];
+        if (out.every(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > 0.3)) out.push(p);
+        i++;
+      }
+      return out;
+    },
+  };
+  define('zoom', {
+    about: 'Zoom into a detail: a source picture with a marked spot, and a large lens that opens from that spot to show what is inside.',
+    params: {
+      object: 'the source: a library object (or `draw`)',
+      target: '[u, v] — the spot on the source, 0…1 across and down (default [0.5, 0.5])',
+      detail: '{ object, count (default 1), arrange: single | ring | hex | grid | scatter, drift: true (the pieces jiggle), params, colors } or { draw(ctx, S, box, k) } — what the lens shows',
+      label: 'text under the lens',
+      sourceLabel: 'text beside the source',
+      zoomAt: 'when the lens opens (default: 0.9 s after the block)',
+      lens: "colour of the lens disc (default 'white')",
+    },
+    example: "{ type: 'zoom', object: 'cloud', target: [0.6, 0.5], detail: { object: 'molecule', count: 7, arrange: 'scatter', drift: true }, label: 'tiny molecules', zoomAt: '@molecules' }",
+    check(spec, fail) {
+      if (!spec.object && typeof spec.draw !== 'function') fail('needs `object` (the source) or `draw`');
+      if (!spec.detail || (!spec.detail.object && typeof spec.detail.draw !== 'function')) fail('needs `detail: { object | draw }`');
+      else if (spec.detail.arrange && !ARRANGE[spec.detail.arrange]) fail(`detail.arrange must be one of ${Object.keys(ARRANGE).join(', ')}`);
+      if (spec.target && !(Array.isArray(spec.target) && spec.target.length === 2)) fail('target must be [u, v]');
+    },
+    draw(ctx, S, spec, box, T) {
+      const Tz = spec.zoomAt != null ? S.at(spec.zoomAt) : T + 0.9,
+        labelH = spec.label ? 100 : 0,
+        src = Math.min(box.w * 0.36, box.h * 0.27),
+        r = Math.min(box.w * 0.4, (box.h - src - labelH - 30) / 2),
+        sx = box.x + box.w * 0.26,
+        sy = box.y + src / 2,
+        lx = box.x + box.w * 0.56,
+        ly = box.y + src + 24 + r,
+        tg = spec.target || [0.5, 0.5],
+        tx = sx + (tg[0] - 0.5) * src,
+        ty = sy + (tg[1] - 0.5) * src,
+        kz = pop(S, Tz, 0.7),
+        ez = ease.outCubic(kz);
+      figure(ctx, S, spec, sx, sy, src, pop(S, T, 0.6), 0, 'zoom');
+      if (spec.sourceLabel) text(ctx, S, spec.sourceLabel, sx + src / 2 + 30, sy, { size: 50, align: 'left', maxWidth: box.x + box.w - (sx + src / 2 + 30), maxLines: 2, k: pop(S, T + 0.3), box, block: 'zoom' });
+      // marker on the source, then the two guide lines that open into the lens
+      const mr = Math.max(18, src * 0.14);
+      S.paint.stroke(ctx, pts.circle(tx, ty, mr, 24).concat([pts.circle(tx, ty, mr, 24)[0]]), { color: color(S, 'accent'), width: 8, progress: pop(S, Tz - 0.5, 0.4), seed: 7 });
+      if (kz > 0) {
+        const ang = Math.atan2(ly - ty, lx - tx);
+        for (const s of [-1, 1]) {
+          const a = ang + (s * PI) / 2;
+          S.paint.stroke(ctx, [[tx + Math.cos(a) * mr, ty + Math.sin(a) * mr], [lx + Math.cos(a) * r, ly + Math.sin(a) * r]], { color: S.ink, width: 5, alpha: 0.5, progress: ez, seed: 11 + s });
+        }
+        S.paint.fill(ctx, pts.circle(lx, ly, r, 56), { color: color(S, spec.lens == null ? 'white' : spec.lens), grow: kz, seed: 2 });
+        fig(S, lx - r, ly - r, 2 * r, 2 * r, 'zoom');
+        const d = spec.detail,
+          kd = pop(S, Tz + 0.35, 0.6);
+        if (typeof d.draw === 'function') {
+          if (kd > 0) {
+            ctx.save();
+            d.draw(ctx, S, { x: lx - r * 0.7, y: ly - r * 0.7, w: r * 1.4, h: r * 1.4 }, kd);
+            ctx.restore();
+          }
+        } else {
+          const n = d.count || 1,
+            spots = (ARRANGE[d.arrange] || (n > 1 ? ARRANGE.ring : ARRANGE.single))(n, S.rng('zoom'));
+          spots.forEach(([u, v, sc], i) => {
+            const dx = d.drift ? R.noise.wob(S.T * 0.5, i * 7 + 1) * r * 0.05 : 0,
+              dy = d.drift ? R.noise.wob(S.T * 0.5, i * 7 + 4) * r * 0.05 : 0;
+            S.obj(ctx, d.object, +(lx + u * r + dx).toFixed(1), +(ly + v * r + dy).toFixed(1), r * 1.5 * sc * (d.scale || 1), { k: pop(S, Tz + 0.35 + i * 0.06, 0.5), params: d.params, colors: d.colors, seed: i });
+          });
+        }
+        S.paint.stroke(ctx, pts.circle(lx, ly, r, 56).concat([pts.circle(lx, ly, r, 56)[0]]), { color: S.ink, width: 9, progress: ez, seed: 4 });
+      }
+      if (spec.label) text(ctx, S, spec.label, lx, ly + r + 60, { size: 64, maxWidth: box.w, maxLines: 1, k: pop(S, Tz + 0.6), box, block: 'zoom', accent: color(S, 'accent') });
+    },
+  });
+
+  // ── graph ────────────────────────────────────────────────────────────────
+  define('graph', {
+    about: 'An animated chart: bars that grow one after another, or a line that draws itself through its points.',
+    params: {
+      kind: "'bar' (default) | 'line'",
+      data: '2–8 of { label, value, color, at } — one bar or one point each',
+      unit: 'text glued after every value label ("×", "%", " °C")',
+      decimals: 'digits after the point in value labels (default: 0, or 1 when a value is not whole)',
+      max: 'top of the scale (default: the largest value)', min: 'bottom of the scale (default 0; line charts default to just under the smallest value)',
+      highlight: 'index of the bar / point to emphasise in the accent colour',
+      values: "line charts: 'all' | 'ends' (default) | 'none' — which points get a value label (the highlight always does)",
+      axis: 'a caption under the chart ("temperature →")',
+    },
+    example: "{ type: 'graph', data: [{ label: 'red', value: 1 }, { label: 'green', value: 3 }, { label: 'blue', value: 4.9, at: '@blue' }], unit: '×', highlight: 2 }",
+    check(spec, fail) {
+      need(spec, fail, 'data', 2, 8).forEach((d, i) => d && !isFinite(+d.value) && fail(`data[${i}].value must be a number`));
+      if (spec.kind && !['bar', 'line'].includes(spec.kind)) fail("kind must be 'bar' or 'line'");
+    },
+    draw(ctx, S, spec, box, T) {
+      const D = spec.data,
+        n = D.length,
+        times = itemTimes(S, spec, D, T),
+        line = spec.kind === 'line',
+        vals = D.map(d => +d.value),
+        dec = spec.decimals != null ? spec.decimals : vals.some(v => v % 1) ? 1 : 0,
+        vmax = spec.max != null ? +spec.max : Math.max(...vals),
+        lo = Math.min(...vals),
+        vmin = spec.min != null ? +spec.min : line ? lo - (vmax - lo) * 0.25 : Math.min(0, lo),
+        axisH = spec.axis ? 70 : 0,
+        labelH = 90,
+        topH = line ? 120 : 90,
+        px = box.x + 10,
+        pw = box.w - 20,
+        py = box.y + topH,
+        ph = box.h - topH - labelH - axisH,
+        base = py + ph,
+        cell = pw / n,
+        Y = v => base - ((v - vmin) / (vmax - vmin || 1)) * ph,
+        X = i => px + cell * (i + 0.5),
+        lab = v => fmt(v, dec) + (spec.unit || '');
+      S.paint.stroke(ctx, [[px - 6, base], [px + pw + 6, base]], { color: S.ink, width: 7, progress: pop(S, T - 0.25, 0.5), seed: 1 });
+      fig(S, px, py, pw, ph, 'graph');
+      const colOf = (d, i) => (spec.highlight === i ? color(S, 'accent') : color(S, d.color, spec.highlight != null ? 3 : i));
+      if (line) {
+        const P = D.map((d, i) => [X(i), Y(vals[i])]);
+        let reach = 0;
+        D.forEach((d, i) => {
+          reach = Math.max(reach, i ? ((i - 1 + pop(S, times[i] - 0.45, 0.5)) / (n - 1)) : 0);
+        });
+        S.paint.stroke(ctx, P, { color: color(S, spec.color == null ? 0 : spec.color), width: 12, progress: reach, seed: 6 });
+        const which = spec.values || 'ends';
+        D.forEach((d, i) => {
+          const k = pop(S, times[i], 0.4),
+            hi = spec.highlight === i;
+          S.paint.dot(ctx, P[i][0], P[i][1], (hi ? 24 : 16) * (k < 1 ? ease.outBack(k) : 1), { color: hi ? color(S, 'accent') : color(S, d.color == null ? (spec.color == null ? 0 : spec.color) : d.color), seed: i });
+          if (hi || which === 'all' || (which === 'ends' && (i === 0 || i === n - 1)))
+            text(ctx, S, lab(vals[i]), P[i][0], P[i][1] - 62, { size: hi ? 58 : 46, maxWidth: cell * 1.6, maxLines: 1, k: pop(S, times[i] + 0.15), plate: hi, box, block: 'graph' });
+          if (d.label != null) text(ctx, S, d.label, P[i][0], base + 48, { size: 46, font: 'body', maxWidth: cell - 8, maxLines: 1, k: pop(S, times[i] + 0.1), box, block: 'graph' });
+        });
+      } else {
+        const bw = Math.min(150, cell * 0.64);
+        D.forEach((d, i) => {
+          const k = pop(S, times[i], 0.6),
+            x = X(i),
+            y = Y(vals[i]),
+            h = Math.max(6, base - y);
+          S.paint.fill(ctx, pts.roundRect(x - bw / 2, base - h, bw, h, Math.min(14, h / 2)), { color: colOf(d, i), grow: k, cx: x, cy: base, seed: i });
+          text(ctx, S, lab(vals[i]), x, base - h - 46, { size: spec.highlight === i ? 62 : 50, maxWidth: cell * 1.2, maxLines: 1, k: pop(S, times[i] + 0.35), box, block: 'graph' });
+          if (d.label != null) text(ctx, S, d.label, x, base + 48, { size: 46, font: 'body', maxWidth: cell - 8, maxLines: 1, k: pop(S, times[i] + 0.1), box, block: 'graph' });
+        });
+      }
+      if (spec.axis) text(ctx, S, spec.axis, box.x + box.w / 2, base + labelH + 30, { size: 42, font: 'body', maxWidth: box.w, maxLines: 1, k: pop(S, T + 0.2), box, block: 'graph', alpha: 0.8 });
+    },
+  });
+
+  R.blocks = {
+    define,
+    render,
+    validate,
+    text,
+    arrow,
+    figure,
+    color,
+    pop,
+    slotBox,
+    types,
+    names: () => Object.keys(types),
+    catalog: () => Object.values(types).map(t => ({ name: t.name, about: t.about, params: t.params || {}, example: t.example || '' })),
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

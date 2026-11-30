@@ -227,7 +227,10 @@
    *              engine's (//@scenes, //@sceneDuration), else 10 × 8 s
    */
   function plan(topic, overrides, opts = {}) {
-    const { n: SCENES, dur: SCENE_DUR } = formatOf(opts),
+    // opts.durations: one length per scene (narration-driven timing). Without it every scene lasts sceneDuration.
+    const DURS = Array.isArray(opts.durations) && opts.durations.length ? opts.durations.map(Number) : null,
+      { n: SCENES, dur: SCENE_DUR } = formatOf(DURS ? Object.assign({}, opts, { scenes: DURS.length }) : opts),
+      STARTS = DURS ? DURS.reduce((a, d, i) => (a.push(a[i] + d), a), [0]) : null,
       t = String(topic || 'this idea').replace(/[?!.]+$/, ''),
       ov = overrides || {};
     if (Array.isArray(ov) && ov.length !== SCENES) throw new Error(`beats override must list exactly ${SCENES} beats (got ${ov.length})`);
@@ -239,8 +242,8 @@
         i,
         id: b.id,
         label: b.label,
-        t0: i * SCENE_DUR,
-        t1: (i + 1) * SCENE_DUR,
+        t0: STARTS ? STARTS[i] : i * SCENE_DUR,
+        t1: STARTS ? STARTS[i + 1] : (i + 1) * SCENE_DUR,
         intensity: clamp(+b.intensity),
         sfxDensity: Math.max(0, Math.round(b.sfx)),
         fx: b.fx,
@@ -248,7 +251,7 @@
         stinger: b.stinger || null,
         title: b.title || null,
         transition: b.transition || null,
-        words: Math.round((SCENE_DUR - 1.6) * WORDS_PER_SECOND * (1.08 - b.intensity * 0.28)), // busier beats get fewer words
+        words: Math.round(((DURS ? DURS[i] : SCENE_DUR) - 1.6) * WORDS_PER_SECOND * (1.08 - b.intensity * 0.28)), // busier beats get fewer words
         brief: String(b.brief).replace(/\{topic\}/g, t),
       };
     });
@@ -256,6 +259,7 @@
     beats.title = String(topic || t).trim();
     beats.seed = opts.seed == null ? hash(t) : opts.seed;
     beats.sceneDuration = SCENE_DUR;
+    beats.durations = DURS; // null on the uniform grid
     return beats;
   }
 
@@ -264,7 +268,15 @@
     const n = beats.length,
       dur = beats.sceneDuration || formatOf().dur;
     if (n < 2) return n ? beats[0].intensity : 0.5;
-    const x = clamp(T / dur - 0.5, 0, n - 1),
+    let pos = T / dur - 0.5;
+    if (beats.durations) {
+      // scenes of different lengths: ease between the beat centres, wherever they fall
+      const mid = b => (b.t0 + b.t1) / 2;
+      let j = 0;
+      while (j < n - 2 && T >= mid(beats[j + 1])) j++;
+      pos = j + (T - mid(beats[j])) / (mid(beats[j + 1]) - mid(beats[j]));
+    }
+    const x = clamp(pos, 0, n - 1),
       i = Math.min(n - 2, Math.floor(x)),
       k = smooth(x - i);
     return beats[i].intensity + (beats[i + 1].intensity - beats[i].intensity) * k;
@@ -283,8 +295,9 @@
       sig = palette.signature || [],
       out = [];
     for (const b of beats) {
-      const slots = [];
-      for (let t = 1.4; t < dur - 0.6; t += grid) slots.push(Math.round(t / grid) * grid);
+      const slots = [],
+        len = beats.durations ? b.t1 - b.t0 : dur;
+      for (let t = 1.4; t < len - 0.6; t += grid) slots.push(Math.round(t / grid) * grid);
       const pool = (b.fx || ['pop']).concat(sig.slice(0, 2));
       for (let n = 0; n < b.sfxDensity && slots.length; n++) {
         const at = slots.splice(Math.floor(r() * slots.length), 1)[0];

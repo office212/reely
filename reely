@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+"""reely — the Reely command line. See reely.py (or run `./reely --help`)."""
+import runpy
+from pathlib import Path
+
+runpy.run_path(str(Path(__file__).resolve().parent / "reely.py"), run_name="__main__")
