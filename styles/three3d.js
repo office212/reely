@@ -50,6 +50,36 @@
     soft:  { zen: '#f39ac4', hor: '#f6e9ff', ground: '#e6cde0', fog: '#f4dff0', key: '#fff3f8', keyI: 3.0, hemi: ['#f8dcee', '#a591b0'], hemiI: 1.0, sun: [3, 8, 7], exp: 0.86, part: '#ffffff', bloom: 0.85 },
     vivid: { zen: '#ff4f9a', hor: '#ffd97a', ground: '#ffd1a1', fog: '#ffc99a', key: '#fff0c0', keyI: 3.5, hemi: ['#ffc2a0', '#a05a78'], hemiI: 1.0, sun: [-6, 5.5, 5], exp: 1.0, part: '#fff2b0', bloom: 1.05 },
   };
+  if (R.palette) {
+    // //@palette — sky, fog, ground and the cast take the video's colours; the lighting rig stays as it is
+    const p = R.palette,
+      c = p.colors,
+      mx = (a, b, k) => R.hex(R.mix(a, b, k));
+    Object.assign(PAL, { accent: p.accent, coral: c[0], sky: c[1], sun: c[2], mint: c[3], violet: c[4], pink: c[5] });
+    PAL.list = c.slice();
+    for (const k in MOODS) {
+      const [top, bot] = p.moods[k],
+        h = p.hues[k];
+      Object.assign(
+        MOODS[k],
+        R.lum(top) < 0.5
+          ? {
+              zen: mx(top, '#000000', 0.45),
+              hor: mx(top, h, 0.35),
+              ground: mx(top, p.ink, 0.2),
+              fog: mx(top, p.ink, 0.35),
+              hemi: [mx(top, p.white, 0.3), mx(p.ink, '#000000', 0.4)],
+            }
+          : {
+              zen: mx(top, h, 0.5),
+              hor: mx(bot, p.white, 0.5),
+              ground: mx(bot, p.ink, 0.1),
+              fog: mx(bot, p.white, 0.3),
+              hemi: [mx(top, p.white, 0.45), mx(bot, p.ink, 0.4)],
+            },
+      );
+    }
+  }
   const cur = { M: MOODS.day };
 
   // ── shaders ──────────────────────────────────────────────────────────────
@@ -295,6 +325,15 @@
     renderer.outputColorSpace = T3.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T3.PCFShadowMap; // r18x: PCF is the soft, radius-filtered path (PCFSoft was folded into it)
+    // This is a GPU style. A software renderer (SwiftShader, llvmpipe) shades every pixel on the CPU, and the full
+    // chain then costs seconds per frame — so on one the stage is drawn in "draft": half resolution, no
+    // multisampling, about four times faster. ?stage3d=full or ?stage3d=draft forces either tier.
+    const gl = renderer.getContext(),
+      dbg = gl.getExtension('WEBGL_debug_renderer_info'),
+      gpuName = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)),
+      asked = (/[?#&]stage3d=(full|draft)\b/.exec(window.location.search + window.location.hash) || [])[1],
+      tier = asked || (/swiftshader|llvmpipe|softpipe|software/i.test(gpuName) ? 'draft' : 'full');
+    Object.assign(R.styles.three3d, { tier, renderer: gpuName }); // record.py and sheet.py report these
     const scene = new T3.Scene(),
       camera = new T3.PerspectiveCamera(34, W / H, 0.3, 120);
     scene.fog = new T3.Fog('#ffffff', 16, 62);
@@ -411,6 +450,7 @@
       qs,
       qc,
       sets: [],
+      tier,
       w: 0,
       h: 0,
       mDof: sm(FRAG.dof, {
@@ -451,12 +491,18 @@
     resize(W, H);
   }
   function resize(w, h) {
-    if (!G || (G.w === w && G.h === h)) return;
+    if (!G) return;
+    if (G.tier === 'draft') {
+      const k = Math.max(0.5, Math.min(1, (W * 0.42) / w)); // half the frame — but no smaller still when the live governor has already shrunk it
+      w = Math.round(w * k);
+      h = Math.round(h * k);
+    }
+    if (G.w === w && G.h === h) return;
     G.w = w;
     G.h = h;
     G.renderer.setSize(w, h, false);
     for (const k of ['main', 'dof', 'b1', 'b1b', 'b2', 'b2b', 'b3', 'b3b']) if (G[k]) G[k].dispose();
-    G.main = G.rt(w, h, { samples: 4, depthBuffer: true, depthTexture: new T3.DepthTexture(w, h) });
+    G.main = G.rt(w, h, { samples: G.tier === 'draft' ? 0 : 4, depthBuffer: true, depthTexture: new T3.DepthTexture(w, h) });
     const q = d => [Math.max(2, Math.round(w / d)), Math.max(2, Math.round(h / d))];
     G.dof = G.rt(...q(2));
     G.b1 = G.rt(...q(4));
@@ -744,6 +790,7 @@
   R.style({
     id: 'three3d',
     requires: ['three'],
+    gpu: true, // full quality needs a real GPU (record.py --gpu); software renderers get the draft tier, see init()
     palette: PAL,
     fonts: { display: 'Space Grotesk', body: 'Space Grotesk' },
     moods: MOODS,
