@@ -16,10 +16,11 @@
 /*!
  * engine.js — Reel core player + motion toolkit
  * ─────────────────────────────────────────────────────────────────────────────
- * A deterministic 1080×1920 vertical player: 10 scenes × 8 s. render(t) is a
- * pure function of t — no wall-clock reads and no unseeded randomness in any
- * drawing path — so a headless browser can seek to any frame and get exactly
- * the same pixels every run.
+ * A deterministic 1080×1920 vertical player. render(t) is a pure function of
+ * t — no wall-clock reads and no unseeded randomness in any drawing path — so
+ * a headless browser can seek to any frame and get exactly the same pixels
+ * every run. The format comes from the scene file: //@scenes N scenes of
+ * //@sceneDuration S seconds each (default 10 × 8 s).
  *
  * Sections
  *   1  math + easing + spring      6  typography (titles, captions)
@@ -39,9 +40,12 @@
   const Reel = (root.Reel = root.Reel || {});
   const W = 1080,
     H = 1920,
-    SCENES = 10,
-    SCENE_DUR = 8,
-    DURATION = SCENES * SCENE_DUR;
+    FORMAT = root.__VIDEO_META__ || {}, // build.py writes the scene file's //@ meta here, ahead of every script
+    SCENES = Math.max(1, Math.round(+FORMAT.scenes) || 10),
+    SCENE_DUR = +FORMAT.sceneDuration > 0 ? +FORMAT.sceneDuration : 8,
+    DURATION = Math.round(SCENES * SCENE_DUR * 1e6) / 1e6; // 9 scenes of 70/9 s are exactly 70 s
+  /** Scene index at time t. The epsilon keeps a boundary such as 6 × 70/9 inside the scene that starts there. */
+  const sceneAt = t => Math.min(SCENES - 1, Math.max(0, Math.floor(t / SCENE_DUR + 1e-9)));
 
   // ══════════════════════════ 1. math + easing ══════════════════════════════
   const PI = Math.PI,
@@ -374,6 +378,73 @@
   function parseStop(s) {
     return Array.isArray(s) ? s[1] : s;
   }
+  /** Any colour as '#rrggbb' (alpha dropped) — for libraries that want hex. */
+  const hex = c =>
+    '#' +
+    parseColor(c)
+      .slice(0, 3)
+      .map(v =>
+        Math.round(clamp(v, 0, 255))
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('');
+  /** Perceptual lightness 0 (black) … 1 (white). */
+  const lum = c => toLab(c)[0];
+  /** The same hue at a lightness of at least L (default 0.72) — a colour that still reads as light on a dark ground. */
+  const lift = (c, L = 0.72) => {
+    const v = toLab(c);
+    return v[0] >= L ? hex(c) : hex(fromLab([L, v[1] * 1.1, v[2] * 1.1, 1]));
+  };
+  /** The same hue at a lightness of at most L (default 0.45) — a colour that still reads as ink on a light ground. */
+  const sink = (c, L = 0.45) => {
+    const v = toLab(c);
+    return v[0] <= L ? hex(c) : hex(fromLab([L, v[1], v[2], 1]));
+  };
+  /**
+   * //@palette — one colour scheme for the whole video, independent of the style. build.py resolves the name
+   * (palettes.json) or the custom values into { name, paper, ink, accent, colors } and writes it into the page
+   * meta; this turns it into what styles read as Reel.palette:
+   *   paper / ink     the lightest and the darkest colour        accent   the emphasis colour
+   *   colors, list    six scheme colours                         white    a highlight a little lighter than paper
+   *   moods[m]        [top, bottom] background pair per mood     hues[m]  the colour that mood leans on
+   *   bright          the six colours lifted for dark grounds    glow[m]  hues[m], lifted the same way
+   * Reel.palette is null when the scene file sets no palette, and every style then uses its own colours.
+   */
+  function resolvePalette(p) {
+    if (!p || !p.paper || !p.ink || !Array.isArray(p.colors) || !p.colors.length) return null;
+    const mx = (a, b, k) => hex(mix(a, b, k)),
+      c = Array.from({ length: 6 }, (_, i) => hex(p.colors[i % p.colors.length])),
+      paper = hex(p.paper),
+      ink = hex(p.ink),
+      given = p.moods || {};
+    const hues = { day: c[1], warm: c[0], cool: c[3], night: c[4], soft: c[5], vivid: c[2] };
+    const moods = {
+      day: [mx(paper, c[1], 0.36), mx(paper, c[1], 0.1)],
+      warm: [mx(paper, c[0], 0.36), mx(paper, c[2], 0.24)],
+      cool: [mx(paper, c[3], 0.36), mx(paper, c[3], 0.1)],
+      night: [mx(ink, c[4], 0.3), mx(ink, '#000000', 0.3)],
+      soft: [mx(paper, c[5], 0.26), mx(paper, c[0], 0.1)],
+      vivid: [mx(c[2], paper, 0.12), mx(c[0], paper, 0.3)],
+    };
+    for (const k in moods) if (Array.isArray(given[k]) && given[k].length === 2) moods[k] = given[k].map(hex);
+    const glow = {};
+    for (const k in hues) glow[k] = lift(hues[k]);
+    return {
+      name: p.name || 'custom',
+      paper,
+      ink,
+      accent: hex(p.accent || c[0]),
+      white: hex(p.white || mix(paper, '#ffffff', 0.6)),
+      colors: c,
+      list: c.slice(),
+      bright: c.map(x => lift(x)),
+      moods,
+      hues,
+      glow,
+    };
+  }
+  const PALETTE = resolvePalette(FORMAT.palette);
 
   // ══════════════════════════ 4. canvas + sprites ═══════════════════════════
   const state = {
@@ -1165,7 +1236,15 @@
         if (rot) ctx.rotate(rot);
         if (sc !== 1) ctx.scale(sc, sc);
         ctx.globalAlpha *= alpha;
-        if (blur > 0.3) setBlur(ctx, blur);
+        if (blur > 0.3) {
+          // A filtered draw is composited through a layer the size of the clip — the whole frame unless told
+          // otherwise. Clipping to the word plus generous room for the blur gives the same pixels at a fraction of the cost.
+          const pad = size * 1.5 + blur * 3;
+          ctx.beginPath();
+          ctx.rect(-w.w / 2 - pad, -pad, w.w + 2 * pad, 2 * pad);
+          ctx.clip();
+          setBlur(ctx, blur);
+        }
         const color = w.em ? o.accent || o.color || '#111' : o.color || '#111';
         if (o.paint) o.paint(ctx, { text: w.text, x: -w.w / 2, y: 0, w: w.w, size, em: w.em, i: w.i, k, color }, t);
         else paintWord(ctx, w.text, -w.w / 2, 0, { color, stroke: o.stroke, halo: o.halo, shadow: o.shadow });
@@ -2487,8 +2566,8 @@
     if (!force && key === state.lastKey) return;
     state.lastKey = key;
     const p0 = performance.now(); // perf probe only — never feeds drawing
-    const i = Math.min(SCENES - 1, Math.floor(t / SCENE_DUR)),
-      local = t - i * SCENE_DUR,
+    const i = sceneAt(t),
+      local = Math.max(0, t - i * SCENE_DUR),
       ctx = mctx,
       cw = canvas.width,
       ch = canvas.height;
@@ -2557,7 +2636,7 @@
     state.time = t;
   }
 
-  const WARM_AT = [0.02, 1.3, 2.6, 4, 5.5, 7.2];
+  const WARM_AT = [0.02, 1.3, 2.6, 4, 5.5, 7.2].map(t => (t * SCENE_DUR) / 8); // spread over the scene, whatever its length
   /**
    * Paint one more slice of scene i's sprites ahead of time so its first
    * frames do not hitch. Touches caches only — never the visible frame.
@@ -2683,7 +2762,7 @@
     }
     render(t);
     updateUI();
-    if (!state.capture && t % SCENE_DUR > 1.4 && state.stats.frames % 18 === 0) warm(Math.floor(t / SCENE_DUR) + 1); // warm the next scene while this one is calm
+    if (!state.capture && t - sceneAt(t) * SCENE_DUR > 1.4 && state.stats.frames % 18 === 0) warm(sceneAt(t) + 1); // warm the next scene while this one is calm
   }
   function play() {
     state.preroll = false;
@@ -2803,7 +2882,7 @@
       if (state.clean) return;
       const r = wrap.getBoundingClientRect(),
         fx = (e.clientX - r.left) / r.width,
-        i = Math.floor(state.time / SCENE_DUR);
+        i = sceneAt(state.time);
       if (fx < 0.28) jump((state.time - i * SCENE_DUR < 1.2 ? Math.max(0, i - 1) : i) * SCENE_DUR);
       else if (fx > 0.72) jump(Math.min(SCENES - 1, i + 1) * SCENE_DUR);
       else toggle();
@@ -2820,7 +2899,7 @@
     });
     d.addEventListener('keydown', e => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const i = Math.floor(state.time / SCENE_DUR),
+      const i = sceneAt(state.time),
         k = e.key;
       if (k === ' ' || k === 'k') toggle();
       else if (k === 'ArrowRight') jump(e.shiftKey ? state.time + 1 : Math.min(SCENES - 1, i + 1) * SCENE_DUR);
@@ -2833,8 +2912,10 @@
         jump(state.time - 1 / 24);
       } else if (k === 'Home') jump(0);
       else if (k === 'End') jump(DURATION - 0.01);
-      else if (k >= '0' && k <= '9') jump(((+k + 9) % 10) * SCENE_DUR);
-      else if (k === 'm') {
+      else if (k >= '0' && k <= '9') {
+        const n = (+k + 9) % 10; // 1…9 are scenes 1…9, 0 is scene 10
+        if (n < SCENES) jump(n * SCENE_DUR);
+      } else if (k === 'm') {
         if (audio()) audio().toggle(state.time, state.playing);
         updateUI(true);
       } else if (k === 'f') {
@@ -2890,7 +2971,7 @@
   }
   function updateUI(force) {
     if (state.clean || !ui.fills) return;
-    const i = Math.min(SCENES - 1, Math.floor(state.time / SCENE_DUR));
+    const i = sceneAt(state.time);
     for (let j = 0; j < SCENES; j++) {
       const v = j < i ? 100 : j > i ? 0 : Math.round(((state.time - i * SCENE_DUR) / SCENE_DUR) * 200) / 2;
       if (ui.last[j] !== v) {
@@ -2929,7 +3010,7 @@
       fonts.display = stack(f.display);
       fonts.body = stack(f.body || f.display);
       beats = Reel.director
-        ? Reel.director.plan(meta.title, video.beats, { seed: Reel.seed })
+        ? Reel.director.plan(meta.title, video.beats, { seed: Reel.seed, scenes: SCENES, sceneDuration: SCENE_DUR })
         : Array.from({ length: SCENES }, (_, i) => ({ i, id: 'beat' + i, intensity: 0.5 }));
       Reel.beats = beats;
       words = normWords(video.captions);
@@ -2997,6 +3078,12 @@
     noise,
     parseColor,
     rgba,
+    hex,
+    lum,
+    lift,
+    sink,
+    palette: PALETTE,
+    makePalette: resolvePalette,
     mix,
     shade,
     mixVal,
@@ -3196,7 +3283,7 @@
    *   voice ─ hp ─ presence ─ comp ┘
    */
   function makeGraph(ctx, S, offline) {
-    const g = { ctx, offline, live: new Set() };
+    const g = { ctx, offline, live: new Set(), voices: [], cur: null };
     const G = (g.gain = v => {
       const n = ctx.createGain();
       n.gain.value = v;
@@ -3216,7 +3303,10 @@
       return n;
     };
     g.link = (...n) => {
-      for (let i = 0; i < n.length - 1; i++) n[i].connect(n[i + 1]);
+      for (let i = 0; i < n.length - 1; i++) {
+        n[i].connect(n[i + 1]);
+        if (g.cur && g.buses.has(n[i + 1])) g.cur.exits.push([n[i], n[i + 1]]); // where this voice joins the mix
+      }
       return n[n.length - 1];
     };
     g.track = src => {
@@ -3232,6 +3322,7 @@
       o.frequency.value = Math.min(f, ctx.sampleRate * 0.49);
       o.start(Math.max(0, t));
       o.stop(Math.max(0.01, end));
+      if (g.cur && end > g.cur.end) g.cur.end = end;
       return g.track(o);
     };
     const nd = noiseData(ctx.sampleRate);
@@ -3248,6 +3339,7 @@
       if (rate) s.playbackRate.value = rate;
       s.start(Math.max(0, t), (r ? r() : 0.3) * 1.5);
       s.stop(Math.max(0.01, end));
+      if (g.cur && end > g.cur.end) g.cur.end = end;
       return g.track(s);
     };
 
@@ -3274,6 +3366,7 @@
     dl.delayTime.value = S.beat * 0.75;
     g.link(g.delayIn, dl, dlp, fb, dl);
     g.link(dlp, G(0.55), g.music);
+    g.buses = new Set([g.fx, g.music, g.revIn, g.delayIn]); // every voice ends in one or more of these
     g.glue = ctx.createDynamicsCompressor();
     g.glue.threshold.value = -20;
     g.glue.knee.value = 14;
@@ -3317,8 +3410,7 @@
   function strip(g, o, rev, bus) {
     const a = g.gain(o.gain == null ? 1 : o.gain),
       p = g.pan(o.pan);
-    a.connect(p);
-    p.connect(bus || g.fx);
+    g.link(a, p, bus || g.fx);
     if (rev) g.link(p, g.gain(rev), g.revIn);
     a.pan = p.pan;
     return a;
@@ -3900,7 +3992,7 @@
       }
     }
     a.gain.setTargetAtTime(0, a0 + hold - 0.02, 0.12);
-    a.connect(g.music);
+    g.link(a, g.music);
   }
   /** Bell / pluck used by arpeggios and stingers. */
   function bell(g, t, m, gain, dur, pan, bright, rev, delay) {
@@ -4062,14 +4154,27 @@
   }
   /** Start one event on a graph. `when` = context time, `skip` = seconds already elapsed (seek into a sustained event). */
   function fire(g, ev, when, skip) {
-    const r = rng(seedOf(S.seed, ev.type, ev.id));
+    const r = rng(seedOf(S.seed, ev.type, ev.id)),
+      held = ev.type === 'pad' || ev.type === 'sub';
+    if (skip > 0 && !held) return; // one-shots that already started are not replayed
+    if (g.offline) g.cur = { end: when, exits: [] }; // the bounce notes where the voice plugs in and when its last source stops
     if (ev.type === 'pad') padVoice(g, ev, when, skip);
     else if (ev.type === 'sub') subVoice(g, ev, when, skip);
-    else if (skip > 0)
-      return; // one-shots that already started are not replayed
     else if (ev.type === 'arp') bell(g, when, ev.note, ev.gain, ev.dur, ev.pan, ev.bright, ev.rev, ev.delay);
     else if (ev.type === 'sting') STINGERS[ev.name](g, when, ev, r);
     else if (ev.type === 'fx') FX[ev.fx](g, when, ev, r);
+    if (g.cur) {
+      g.voices.push(g.cur);
+      g.cur = null;
+    }
+  }
+  /** Bounce only: unplug the voices that fell silent a while ago, so the renderer stops visiting their nodes. */
+  function release(g, T) {
+    g.voices = g.voices.filter(v => {
+      if (v.end + 0.3 > T) return true;
+      for (const [node, bus] of v.exits) node.disconnect(bus);
+      return false;
+    });
   }
   /** Speech regions [{t0, t1}] that drive the duck — from word timings or from the narration audio itself. */
   function speechRegions(words) {
@@ -4334,7 +4439,14 @@
   }
 
   // ══════════════════════════ offline bounce ════════════════════════════════
-  /** Render the identical timeline through the identical graph, faster than real time. */
+  /**
+   * Render the identical timeline through the identical graph, faster than real time.
+   * Voices join the graph shortly before they sound and are unplugged shortly
+   * after they fall silent, instead of all sitting in it from the first sample
+   * to the last: the renderer visits every connected node on every 128-sample
+   * block, and a few thousand idle voices made the bounce slower than the music
+   * is long. Each one still starts at its exact sample, so the audio is the same.
+   */
   async function renderOffline(o = {}) {
     const sr = o.sampleRate || 48000,
       ctx = new OfflineAudioContext(2, Math.ceil(S.duration * sr), sr),
@@ -4347,8 +4459,32 @@
     }
     scheduleDuck(g, 0, t => t, regions);
     playNarration(g, voice, S.narrationAt, 0);
-    for (const e of S.events) fire(g, e, e.t, 0);
-    return ctx.startRendering();
+    const STEP = 0.5, // the render pauses this often to take on the next voices…
+      LEAD = 0.1; // …and each is in place at least this long before its first sample
+    let next = 0,
+      failed = null;
+    const fireUntil = T => {
+      try {
+        while (next < S.events.length && S.events[next].t < T) {
+          const e = S.events[next++];
+          fire(g, e, e.t, 0);
+        }
+      } catch (err) {
+        failed = failed || err;
+      }
+    };
+    if (ctx.suspend) {
+      fireUntil(STEP + LEAD);
+      for (let T = STEP; T < S.duration - 0.01; T += STEP)
+        ctx.suspend(T).then(() => {
+          release(g, T);
+          fireUntil(T + STEP + LEAD);
+          return ctx.resume();
+        });
+    } else fireUntil(Infinity);
+    const buf = await ctx.startRendering();
+    if (failed) throw failed;
+    return buf;
   }
   function biquad(x, b0, b1, b2, a1, a2) {
     const y = new Float32Array(x.length);
@@ -4543,25 +4679,33 @@
       chs = [buf.getChannelData(0).slice(), buf.getChannelData(1).slice()];
     const raw = loudness(chs, sr),
       stats = { sampleRate: sr, duration: buf.duration, events: S.events.length, tempo: S.tempo, rawLufs: +raw.toFixed(2), gainDb: 0, limitedDb: 0 };
+    let now = raw, // loudness of chs…
+      fresh = true, // …as long as nothing has touched the samples since it was measured
+      peak = null;
     if (isFinite(raw)) {
       for (let pass = 0; pass < 3; pass++) {
         // limiting costs a little loudness; trim and repeat
-        const now = loudness(chs, sr),
-          gdb = target - now;
+        if (!fresh) now = loudness(chs, sr);
+        fresh = true;
+        const gdb = target - now;
         if (Math.abs(gdb) < 0.1 && pass) break;
         const k = dB(gdb);
         for (const x of chs) for (let i = 0; i < x.length; i++) x[i] *= k;
         stats.gainDb += gdb;
         stats.limitedDb = Math.max(stats.limitedDb, limit(chs, sr, ceiling));
+        fresh = false;
       }
-      const over = peakDb(chs) - ceiling;
+      peak = peakDb(chs);
+      const over = peak - ceiling;
       if (over > 0) {
         const k = dB(-over - 0.01);
         for (const x of chs) for (let i = 0; i < x.length; i++) x[i] *= k;
+        fresh = false;
+        peak = null;
       } // hard guarantee
     }
-    stats.lufs = +loudness(chs, sr).toFixed(2);
-    stats.truePeakDb = +peakDb(chs).toFixed(2);
+    stats.lufs = +(fresh ? now : loudness(chs, sr)).toFixed(2);
+    stats.truePeakDb = +(peak == null ? peakDb(chs) : peak).toFixed(2);
     stats.gainDb = +stats.gainDb.toFixed(2);
     stats.limitedDb = +stats.limitedDb.toFixed(2);
     S.wav = wav16(chs, sr, S.seed);
@@ -4618,10 +4762,14 @@
 /*!
  * director.js — Reel narrative pacing
  * ─────────────────────────────────────────────────────────────────────────────
- * Turns a topic into a 10-beat arc so a video feels directed, not assembled:
+ * Turns a topic into a beat-per-scene arc so a video feels directed, not
+ * assembled. With the default ten scenes:
  *
  *   1 hook · 2 curiosity build · 3–6 explanation (set-up, mechanism, proof,
  *   consequence) · 7 surprise turn · 8 reframe · 9 emotional payoff · 10 closer
+ *
+ * Other scene counts (//@scenes) keep the same shape: the explanation run grows
+ * or shrinks, and the hook, turn, payoff and closer always keep their places.
  *
  * Every beat carries its scene index and time window, an emotional intensity,
  * a suggested sound-effect density, a music mood shift and stinger, title and
@@ -4631,13 +4779,17 @@
  *
  * Browser:  Reel.director.plan(topic, overrides)
  * Shell:    node director.js "How does a seed know which way is up?"
+ *           node director.js "Why do cats purr?" --scenes 9 --scene-duration 70/9
  */
 (function (root) {
   'use strict';
   const Reel = (root.Reel = root.Reel || {});
-  const SCENES = 10,
-    SCENE_DUR = 8,
-    WORDS_PER_SECOND = 2.5;
+  const WORDS_PER_SECOND = 2.5;
+  /** Scene count and seconds per scene: an explicit option, else the engine's format, else 10 × 8 s. */
+  const formatOf = o => ({
+    n: Math.max(1, Math.round(+(o && o.scenes) || Reel.SCENES || 10)),
+    dur: +(o && o.sceneDuration) > 0 ? +o.sceneDuration : Reel.SCENE_DUR || 8,
+  });
   const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
   const smooth = k => k * k * (3 - 2 * k);
   // Self-contained seeded generator so the module also runs without the engine.
@@ -4760,17 +4912,87 @@
     },
   ];
 
+  /** Explanation beats that only appear when a video has more than ten scenes. */
+  const MORE = {
+    example: {
+      id: 'explain-example',
+      label: 'Explanation · example',
+      sfx: 4,
+      fx: ['pop', 'click', 'plop'],
+      brief: 'One concrete example. Turn the idea into something the viewer can picture in their own day.',
+    },
+    detail: {
+      id: 'explain-detail',
+      label: 'Explanation · detail',
+      sfx: 3,
+      fx: ['click', 'pop', 'chime'],
+      brief: 'One level deeper. Add the single detail that makes the mechanism feel complete — and only that one.',
+    },
+  };
+  // Which explanation beats a run of k scenes uses, in story order.
+  const RUNS = [
+    [],
+    ['mechanism'],
+    ['setup', 'mechanism'],
+    ['setup', 'mechanism', 'consequence'],
+    ['setup', 'mechanism', 'proof', 'consequence'],
+    ['setup', 'mechanism', 'example', 'proof', 'consequence'],
+    ['setup', 'mechanism', 'example', 'proof', 'detail', 'consequence'],
+  ];
+  const CLIMB = [0.42, 0.5, 0.57, 0.66]; // the explanation's energy, set-up → consequence
+
   /**
-   * Build the 10-beat plan for a topic.
-   *   overrides  optional: an array of 10 partial beats (null to keep the
-   *              default), or an object keyed by scene index or beat id, e.g.
-   *              { 6: { mood: 'dreamy' }, closer: { intensity: 0.6 } }
+   * The arc for n scenes. Ten scenes give ARC exactly. Fewer keep the roles a
+   * story cannot lose — hook, turn, payoff, closer — and shorten the
+   * explanation; more lengthen it. However long the explanation is, its energy
+   * climbs along the same curve toward the turn.
+   */
+  function arc(n) {
+    const core = id => ARC.find(a => a.id === id),
+      open = n >= 6 ? ['hook', 'curiosity'] : ['hook'],
+      close =
+        n >= 9
+          ? ['turn', 'reframe', 'payoff', 'closer']
+          : n >= 5
+            ? ['turn', 'payoff', 'closer']
+            : n === 4
+              ? ['payoff', 'closer']
+              : n >= 2
+                ? ['closer']
+                : [],
+      k = Math.max(0, n - open.length - close.length),
+      run = RUNS[Math.min(k, RUNS.length - 1)].slice();
+    while (run.length < k) run.splice(run.length - 1, 0, 'detail'); // every further scene goes one level deeper before the consequence
+    let details = 0;
+    const middle = run.map((name, j) => {
+      const base = MORE[name] || core('explain-' + name),
+        x = k > 1 ? (j * (CLIMB.length - 1)) / (k - 1) : 1,
+        lo = Math.min(CLIMB.length - 1, Math.floor(x)),
+        hi = Math.min(CLIMB.length - 1, lo + 1),
+        beat = Object.assign({}, base, { intensity: x === lo ? CLIMB[lo] : +(CLIMB[lo] + (CLIMB[hi] - CLIMB[lo]) * (x - lo)).toFixed(3) });
+      if (name === 'detail' && ++details > 1) {
+        beat.id += '-' + details;
+        beat.label += ' ' + details;
+      }
+      return beat;
+    });
+    return open.map(core).concat(middle, close.map(core));
+  }
+
+  /**
+   * Build the plan for a topic: one beat per scene.
+   *   overrides  optional: an array with one partial beat per scene (null to
+   *              keep the default), or an object keyed by scene index or beat
+   *              id, e.g. { 6: { mood: 'dreamy' }, closer: { intensity: 0.6 } }
+   *   opts       { seed, scenes, sceneDuration } — the format defaults to the
+   *              engine's (//@scenes, //@sceneDuration), else 10 × 8 s
    */
   function plan(topic, overrides, opts = {}) {
-    const t = String(topic || 'this idea').replace(/[?!.]+$/, ''),
+    const { n: SCENES, dur: SCENE_DUR } = formatOf(opts),
+      t = String(topic || 'this idea').replace(/[?!.]+$/, ''),
       ov = overrides || {};
     if (Array.isArray(ov) && ov.length !== SCENES) throw new Error(`beats override must list exactly ${SCENES} beats (got ${ov.length})`);
-    const beats = ARC.map((a, i) => {
+    const beats = arc(SCENES).map((a, i) => {
       const o = (Array.isArray(ov) ? ov[i] : ov[i] || ov[a.id]) || {};
       const b = Object.assign({}, a, o),
         mood = b.mood || (b.music && b.music.mood) || null;
@@ -4794,13 +5016,17 @@
     beats.topic = t; // without closing punctuation, so it can sit inside a sentence
     beats.title = String(topic || t).trim();
     beats.seed = opts.seed == null ? hash(t) : opts.seed;
+    beats.sceneDuration = SCENE_DUR;
     return beats;
   }
 
   /** Continuous intensity at any time T (seconds): eases between beat centres. */
   function intensity(beats, T) {
-    const x = clamp(T / SCENE_DUR - 0.5, 0, SCENES - 1),
-      i = Math.min(SCENES - 2, Math.floor(x)),
+    const n = beats.length,
+      dur = beats.sceneDuration || formatOf().dur;
+    if (n < 2) return n ? beats[0].intensity : 0.5;
+    const x = clamp(T / dur - 0.5, 0, n - 1),
+      i = Math.min(n - 2, Math.floor(x)),
       k = smooth(x - i);
     return beats[i].intensity + (beats[i + 1].intensity - beats[i].intensity) * k;
   }
@@ -4814,11 +5040,12 @@
   function suggestSfx(beats, palette = {}, opts = {}) {
     const r = rngOf((opts.seed || 1) ^ 0x51f15e),
       grid = opts.beat || 0.5,
+      dur = beats.sceneDuration || formatOf().dur,
       sig = palette.signature || [],
       out = [];
     for (const b of beats) {
       const slots = [];
-      for (let t = 1.4; t < SCENE_DUR - 0.6; t += grid) slots.push(Math.round(t / grid) * grid);
+      for (let t = 1.4; t < dur - 0.6; t += grid) slots.push(Math.round(t / grid) * grid);
       const pool = (b.fx || ['pop']).concat(sig.slice(0, 2));
       for (let n = 0; n < b.sfxDensity && slots.length; n++) {
         const at = slots.splice(Math.floor(r() * slots.length), 1)[0];
@@ -4837,29 +5064,41 @@
 
   /** The plan as a storyboard brief (markdown) — a starting point for writing a scene file. */
   function brief(beats) {
-    const bar = v => '█'.repeat(Math.round(v * 10)).padEnd(10, '░');
+    const bar = v => '█'.repeat(Math.round(v * 10)).padEnd(10, '░'),
+      sec = v => +v.toFixed(1);
     return [`# ${beats.title || beats.topic}`, '', '| # | time | beat | energy | words | sound | music |', '|---|---|---|---|---|---|---|']
       .concat(
         beats.map(
           b =>
-            `| ${b.i + 1} | ${b.t0}–${b.t1}s | ${b.label} | ${bar(b.intensity)} | ≤ ${b.words} | ${b.sfxDensity} accents${b.stinger ? ' + ' + b.stinger : ''} | ${b.music.mood || '—'} |`,
+            `| ${b.i + 1} | ${sec(b.t0)}–${sec(b.t1)}s | ${b.label} | ${bar(b.intensity)} | ≤ ${b.words} | ${b.sfxDensity} accents${b.stinger ? ' + ' + b.stinger : ''} | ${b.music.mood || '—'} |`,
         ),
       )
       .concat('', ...beats.map(b => `${b.i + 1}. **${b.label}** — ${b.brief}`))
       .join('\n');
   }
 
-  Reel.director = { ARC, plan, intensity, suggestSfx, brief, SCENES, SCENE_DUR };
+  Reel.director = { ARC, arc, plan, intensity, suggestSfx, brief, SCENES: formatOf().n, SCENE_DUR: formatOf().dur };
 
-  // Shell use: print the brief for a topic.
+  // Shell use: print the brief for a topic.  [--scenes N] [--scene-duration S | a/b] [--json]
   if (typeof module !== 'undefined' && typeof require !== 'undefined' && require.main === module) {
-    const topic =
-      process.argv
-        .slice(2)
-        .filter(a => a !== '--json')
-        .join(' ') || 'How does a seed know which way is up?';
-    const p = plan(topic);
-    console.log(process.argv.includes('--json') ? JSON.stringify(p, null, 2) : brief(p));
+    const args = process.argv.slice(2),
+      opts = {},
+      words = [];
+    let json = false;
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === '--json') json = true;
+      else if (args[i] === '--scenes') opts.scenes = +args[++i];
+      else if (args[i] === '--scene-duration' || args[i] === '--sceneDuration') {
+        const [a, b] = String(args[++i]).split('/');
+        opts.sceneDuration = b ? +a / +b : +a;
+      } else words.push(args[i]);
+    }
+    if ((opts.scenes != null && !(opts.scenes >= 1)) || (opts.sceneDuration != null && !(opts.sceneDuration > 0))) {
+      console.error('usage: node director.js "topic" [--scenes N] [--scene-duration seconds or a/b] [--json]');
+      process.exit(2);
+    }
+    const p = plan(words.join(' ') || 'How does a seed know which way is up?', null, opts);
+    console.log(json ? JSON.stringify(p, null, 2) : brief(p));
   }
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -4943,6 +5182,43 @@
     soft: { sky: ['#f4dde5', '#ecdff0', '#e2ecf4'], blots: ['#eab6c7', '#cbb7e3', '#b6d5ea'] },
     vivid: { sky: ['#ffd47e', '#ff9f7b', '#e7709a'], blots: ['#ffb24a', '#ee6d6d', '#c85c9f'] },
   };
+  if (R.palette) {
+    // //@palette — the same pigment roles in the video's own colour scheme
+    const p = R.palette,
+      c = p.colors,
+      mx = (a, b, k) => R.hex(R.mix(a, b, k));
+    Object.assign(PAL, {
+      paper: p.paper,
+      white: p.white,
+      ink: p.ink,
+      accent: p.accent,
+      coral: c[0],
+      cerulean: c[1],
+      ochre: c[2],
+      sap: c[3],
+      violet: c[4],
+      teal: c[5],
+    });
+    Object.assign(PAL, { lemon: mx(c[2], p.white, 0.35), rose: mx(c[0], p.white, 0.35), olive: mx(c[3], c[2], 0.5), sienna: mx(c[0], p.ink, 0.25) });
+    Object.assign(PAL, {
+      indigo: mx(c[4], p.ink, 0.4),
+      sepia: mx(p.ink, c[2], 0.3),
+      graphite: mx(p.ink, p.paper, 0.25),
+      umber: mx(p.ink, c[0], 0.35),
+      payne: mx(p.ink, c[1], 0.25),
+    });
+    PAL.list = [c[1], c[0], c[3], c[2], c[4], c[5], PAL.rose];
+    for (const k in MOODS) {
+      const [top, bot] = p.moods[k],
+        h = p.hues[k],
+        dark = R.lum(top) < 0.5;
+      MOODS[k] = {
+        sky: [top, mx(top, bot, 0.5), bot],
+        blots: [mx(top, h, dark ? 0.2 : 0.3), mx(bot, h, 0.25), mx(bot, dark ? c[4] : c[2], 0.3)],
+        dark,
+      };
+    }
+  }
   const cur = { dark: false, mood: MOODS.day }; // set by background() for the scene being drawn
 
   // ── paper ────────────────────────────────────────────────────────────────
