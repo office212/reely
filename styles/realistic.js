@@ -201,7 +201,7 @@
       void main(){ vec3 q = vP * uFreq; q.y += vH * uLean;
         if (vF < 0.02) discard;
         vec2 nz = texture(tNoise, q).rg; float strand = nz.y * 0.8 + nz.x * 0.2; // one fetch: every extra one is paid for on every shell
-        strand = mix(strand, 0.5, smoothstep(0.006, 0.02, length(fwidth(vP * uFreq)))); // too far to resolve strands: a shorter, solid coat instead of sparkle
+        strand = mix(strand, 0.5, smoothstep(0.012, 0.03, length(fwidth(vP * uFreq)))); // too far to resolve strands: a shorter, solid coat instead of sparkle
         if (strand < mix(0.36, uThin, vH)) discard;
         vec3 N = normalize(vN), V = normalize(vV); float ndl = dot(N, uKeyDir), occ = mix(0.3, 1.0, vH * vH * 0.6 + vH * 0.4);
         vec3 base = vC * mix(vec3(1.0), uTip, vH * vH) * (0.85 + 0.3 * nz.x);
@@ -285,7 +285,7 @@
               // Detail finer than a pixel cannot be drawn, only flickered: as a pixel grows to cover more of a noise cell
               // (distance, grazing angles) the detail fades to its mean, so a slow camera move does not make the ground crawl.
               vec3 rq = vRP * uScale * 0.25; float rw = length(fwidth(rq));
-              vec2 rN = mix(vec2(0.5), texture(tNoise, rq).rg, vec2(1.0 - smoothstep(0.006, 0.024, rw), 1.0 - smoothstep(0.004, 0.016, rw)));
+              vec2 rN = mix(vec2(0.5), texture(tNoise, rq).rg, vec2(1.0 - smoothstep(0.013, 0.032, rw), 1.0 - smoothstep(0.009, 0.022, rw)));
               diffuseColor.rgb *= 1.0 + uVar * (rN.x - 0.5) * 2.0;
             #endif`,
           )
@@ -315,7 +315,7 @@
               reflectedLight.directDiffuse += uKeyCol * uSSSCol * diffuseColor.rgb * (wrap * 0.55 + back * uSSS * 0.7) * RECIPROCAL_PI; }
             #endif
             #ifdef R_SPARKLE
-            { vec3 gq = vRP * 9.7 + 0.37; vec2 gl2 = texture(tNoise, gq).rg; float tw = smoothstep(0.73, 0.8, gl2.y) * smoothstep(0.5, 0.62, gl2.x) * (1.0 - smoothstep(0.004, 0.012, length(fwidth(gq))));
+            { vec3 gq = vRP * 9.7 + 0.37; vec2 gl2 = texture(tNoise, gq).rg; float tw = smoothstep(0.73, 0.8, gl2.y) * smoothstep(0.5, 0.62, gl2.x) * (1.0 - smoothstep(0.008, 0.02, length(fwidth(gq))));
               tw *= smoothstep(1.2, 3.5, length(vViewPosition)); // glitter is a far-field effect: up close it would show the noise volume's own grain
               totalEmissiveRadiance += uKeyCol * uSparkle * tw * pow(max(0.0, sin(dot(geometryViewDir, vec3(37.0, 51.0, 43.0)) + gl2.x * 300.0)), 4.0) * 1.6 * max(dot(normal, uKeyDir), 0.0); }
             #endif`,
