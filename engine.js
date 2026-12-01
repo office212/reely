@@ -3159,7 +3159,15 @@
         while (warm(0)) {
           /* first scene is ready before the first frame plays */
         }
-      render(0, true);
+      // ?frame=12.5 or ?frame=3:@word (scene 3, a word anchor or scene-local seconds): open on that frame instead of the
+      // first one, so a single-frame preview does not pay for a frame nobody asked for. Without it nothing changes.
+      const fr = /[?#&]frame=([^&#]+)/.exec(root.location.search + root.location.hash);
+      let first = 0;
+      if (fr) {
+        const [a, b] = decodeURIComponent(fr[1]).split(/:(.*)/s);
+        first = b == null ? +a || 0 : STARTS[clamp((+a || 1) - 1, 0, SCENES - 1)] + timeOf(clamp((+a || 1) - 1, 0, SCENES - 1), b);
+      }
+      render(first, true);
       updateUI(true);
       requestAnimationFrame(frame);
       root.__ready = true;

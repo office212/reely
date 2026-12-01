@@ -1,0 +1,641 @@
+/*!
+ * styles/_models.js — the realistic object library (loaded by styles/realistic.js)
+ * ─────────────────────────────────────────────────────────────────────────────
+ * Organic subjects are *sculpted*, not drawn: each one is a handful of soft primitives (ellipsoids, capsules,
+ * cones) blended into one signed distance field, turned into a smooth mesh once (surface nets), coloured per
+ * vertex and given a physically based material. No model files, no network: the same code gives the same mesh.
+ *
+ *   Reel.real.sculpt({ parts: [...], res })     → { geometry-ready arrays }      the sculpting kit
+ *   Reel.real.subject('penguin', { about, height, build })                        a subject a shot can name
+ *
+ * A part:  { s: 'ell' | 'cap' | 'sph' | 'box', at, r, to, rot, color, k, cut, paint, mirror, limb }
+ *   ell   ellipsoid at `at` with radii `r` [x, y, z], optionally rotated by `rot` [x, y, z] (radians)
+ *   cap   a rounded cone from `at` to `to`, radius r[0] → r[1]
+ *   sph   a sphere;  box  a rounded box (r = half sizes, `round`)
+ *   k     how softly it melts into what is already there (default 0.06)
+ *   cut   carve it out instead of adding it;  paint  colour only: tint the surface inside it, change no shape
+ *   mirror  also at −x;  limb: n  parts of one limb melt into the body but never into another limb (fingers)
+ *
+ * Subjects face +z (toward the camera), stand on y = 0 and are `height` tall.
+ */
+(function (R) {
+  'use strict';
+  const REAL = (R.real = R.real || {});
+  for (const k of ['subjects', 'sets', 'lights', 'particles', 'moves', 'looks']) REAL[k] = REAL[k] || {};
+  REAL.subject = REAL.subject || ((name, def) => ((REAL.subjects[name] = Object.assign({ name }, def)), def));
+  const { lerp, clamp, noise, PI } = R;
+
+  // ── the sculpting kit ────────────────────────────────────────────────────
+  const hex = c => {
+    const n = parseInt(c.slice(1), 16);
+    // sRGB → linear, the space vertex colours are in
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => Math.pow(v / 255, 2.2));
+  };
+  function prep(parts) {
+    const out = [];
+    for (const p of parts) {
+      for (const sx of p.mirror ? [1, -1] : [1]) {
+        const q = Object.assign({}, p, { at: [p.at[0] * sx, p.at[1], p.at[2]], col: p.color ? hex(p.color) : null, k: p.k == null ? 0.06 : p.k });
+        if (p.to) q.to = [p.to[0] * sx, p.to[1], p.to[2]];
+        if (p.limb != null && p.mirror) q.limb = p.limb * 2 + (sx < 0 ? 1 : 0);
+        else if (p.limb != null) q.limb = p.limb * 2;
+        if (p.rot) {
+          // inverse rotation (rows of the transposed XYZ matrix), mirrored with the part
+          const [a, b, c] = [p.rot[0], p.rot[1] * sx, p.rot[2] * sx],
+            ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cc = Math.cos(c), sc = Math.sin(c); // prettier-ignore
+          q.m = [cb * cc, sa * sb * cc + ca * sc, -ca * sb * cc + sa * sc, -cb * sc, -sa * sb * sc + ca * cc, ca * sb * sc + sa * cc, sb, -sa * cb, ca * cb];
+        }
+        if (q.s === 'cap') {
+          const d = [q.to[0] - q.at[0], q.to[1] - q.at[1], q.to[2] - q.at[2]];
+          q.d = d;
+          q.dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1e-9;
+        }
+        out.push(q);
+      }
+    }
+    return out;
+  }
+  function dist(q, x, y, z) {
+    let px = x - q.at[0],
+      py = y - q.at[1],
+      pz = z - q.at[2];
+    if (q.m) {
+      const m = q.m,
+        a = m[0] * px + m[1] * py + m[2] * pz,
+        b = m[3] * px + m[4] * py + m[5] * pz,
+        c = m[6] * px + m[7] * py + m[8] * pz;
+      px = a;
+      py = b;
+      pz = c;
+    }
+    if (q.s === 'sph') return Math.sqrt(px * px + py * py + pz * pz) - q.r;
+    if (q.s === 'ell') {
+      const r = q.r,
+        k0 = Math.sqrt((px * px) / (r[0] * r[0]) + (py * py) / (r[1] * r[1]) + (pz * pz) / (r[2] * r[2])),
+        k1 = Math.sqrt((px * px) / (r[0] ** 4) + (py * py) / (r[1] ** 4) + (pz * pz) / (r[2] ** 4));
+      return k1 < 1e-9 ? -Math.min(r[0], r[1], r[2]) : (k0 * (k0 - 1)) / k1;
+    }
+    if (q.s === 'cap') {
+      const h = clamp((px * q.d[0] + py * q.d[1] + pz * q.d[2]) / q.dd),
+        dx = px - q.d[0] * h,
+        dy = py - q.d[1] * h,
+        dz = pz - q.d[2] * h;
+      return Math.sqrt(dx * dx + dy * dy + dz * dz) - lerp(q.r[0], q.r[1], h);
+    }
+    // box
+    const rd = q.round || 0,
+      ax = Math.abs(px) - q.r[0] + rd,
+      ay = Math.abs(py) - q.r[1] + rd,
+      az = Math.abs(pz) - q.r[2] + rd;
+    return Math.hypot(Math.max(ax, 0), Math.max(ay, 0), Math.max(az, 0)) + Math.min(Math.max(ax, ay, az), 0) - rd;
+  }
+  /** The field of a sculpture: distance, and (when `col` is given) the blended colour at that point. */
+  function field(parts, x, y, z, col, warp) {
+    let body = 1e9,
+      best = 1e9,
+      r = 0, g = 0, b = 0, ws = 0; // prettier-ignore
+    const limbs = {};
+    for (const q of parts) {
+      if (q.paint) continue;
+      const d = dist(q, x, y, z);
+      if (q.cut) {
+        const h = clamp(0.5 - (0.5 * (body + d)) / q.k); // smooth subtraction
+        body = lerp(body, -d, h) + q.k * h * (1 - h);
+        continue;
+      }
+      if (q.limb != null) {
+        const L = limbs[q.limb] || (limbs[q.limb] = { d: 1e9, k: q.k });
+        const h = clamp(0.5 + (0.5 * (L.d - d)) / 0.03);
+        L.d = L.d > 1e8 ? d : lerp(L.d, d, h) - 0.03 * h * (1 - h);
+      } else {
+        const h = clamp(0.5 + (0.5 * (body - d)) / q.k);
+        body = body > 1e8 ? d : lerp(body, d, h) - q.k * h * (1 - h);
+      }
+      if (col && q.col) {
+        const w = Math.exp(-Math.max(d, -0.02) / (q.blend || 0.03));
+        r += q.col[0] * w;
+        g += q.col[1] * w;
+        b += q.col[2] * w;
+        ws += w;
+      }
+    }
+    best = body;
+    for (const key in limbs) {
+      const L = limbs[key],
+        h = clamp(0.5 + (0.5 * (body - L.d)) / L.k),
+        d = lerp(body, L.d, h) - L.k * h * (1 - h);
+      if (d < best) best = d;
+    }
+    if (warp) best += warp(x, y, z, best);
+    if (col) {
+      col[0] = r / (ws || 1);
+      col[1] = g / (ws || 1);
+      col[2] = b / (ws || 1);
+      for (const q of parts) {
+        if (!q.paint) continue;
+        const w = clamp(0.5 - dist(q, x, y, z) / (q.blend || 0.03)) * (q.paint === true ? 1 : q.paint);
+        if (w > 0) {
+          col[0] = lerp(col[0], q.col[0], w);
+          col[1] = lerp(col[1], q.col[1], w);
+          col[2] = lerp(col[2], q.col[2], w);
+        }
+      }
+    }
+    return best;
+  }
+  /**
+   * Sculpt: sample the field on a grid and wrap a smooth skin around it (naive surface nets).
+   * Returns { position, normal, color, index } typed arrays. `warp(x, y, z, d)` may add fine relief to the distance;
+   * `tint(x, y, z, col)` may adjust the colour of a vertex.
+   */
+  function sculpt(def) {
+    const parts = prep(def.parts),
+      res = def.res || 64,
+      lo = def.min,
+      hi = def.max,
+      size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]],
+      cell = Math.max(size[0], size[1], size[2]) / res,
+      nx = Math.ceil(size[0] / cell) + 1,
+      ny = Math.ceil(size[1] / cell) + 1,
+      nz = Math.ceil(size[2] / cell) + 1,
+      f = new Float32Array(nx * ny * nz),
+      at = (i, j, k) => (k * ny + j) * nx + i;
+    for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) f[at(i, j, k)] = field(parts, lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell, null, def.warp);
+    const vid = new Int32Array(nx * ny * nz).fill(-1),
+      pos = [],
+      idx = [];
+    // one vertex per cell the surface passes through: the mean of its edge crossings
+    const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]; // prettier-ignore
+    const c = new Float32Array(8);
+    for (let k = 0; k < nz - 1; k++)
+      for (let j = 0; j < ny - 1; j++)
+        for (let i = 0; i < nx - 1; i++) {
+          let mask = 0;
+          for (let n = 0; n < 8; n++) {
+            c[n] = f[at(i + (n & 1), j + ((n >> 1) & 1), k + ((n >> 2) & 1))];
+            if (c[n] < 0) mask |= 1 << n;
+          }
+          if (mask === 0 || mask === 255) continue;
+          let sx = 0, sy = 0, sz = 0, cnt = 0; // prettier-ignore
+          for (const [a, b] of E) {
+            if (c[a] < 0 === c[b] < 0) continue;
+            const t = c[a] / (c[a] - c[b]);
+            sx += lerp(a & 1, b & 1, t);
+            sy += lerp((a >> 1) & 1, (b >> 1) & 1, t);
+            sz += lerp((a >> 2) & 1, (b >> 2) & 1, t);
+            cnt++;
+          }
+          vid[at(i, j, k)] = pos.length / 3;
+          pos.push(lo[0] + (i + sx / cnt) * cell, lo[1] + (j + sy / cnt) * cell, lo[2] + (k + sz / cnt) * cell);
+        }
+    // one quad per grid edge the surface crosses
+    const quad = (a, b, c2, d, flip) => {
+      if (a < 0 || b < 0 || c2 < 0 || d < 0) return;
+      if (flip) idx.push(a, c2, b, a, d, c2);
+      else idx.push(a, b, c2, a, c2, d);
+    };
+    for (let k = 1; k < nz - 1; k++)
+      for (let j = 1; j < ny - 1; j++)
+        for (let i = 1; i < nx - 1; i++) {
+          const s = f[at(i, j, k)] < 0;
+          if (s !== f[at(i + 1, j, k)] < 0) quad(vid[at(i, j - 1, k - 1)], vid[at(i, j, k - 1)], vid[at(i, j, k)], vid[at(i, j - 1, k)], !s);
+          if (s !== f[at(i, j + 1, k)] < 0) quad(vid[at(i - 1, j, k - 1)], vid[at(i - 1, j, k)], vid[at(i, j, k)], vid[at(i, j, k - 1)], !s);
+          if (s !== f[at(i, j, k + 1)] < 0) quad(vid[at(i - 1, j - 1, k)], vid[at(i, j - 1, k)], vid[at(i, j, k)], vid[at(i - 1, j, k)], !s);
+        }
+    // normals from the field itself (smooth at any resolution), colours from the parts
+    const n = pos.length / 3,
+      position = new Float32Array(pos),
+      normal = new Float32Array(n * 3),
+      color = new Float32Array(n * 3),
+      col = [0, 0, 0],
+      e = cell * 0.6;
+    for (let v = 0; v < n; v++) {
+      const x = position[v * 3],
+        y = position[v * 3 + 1],
+        z = position[v * 3 + 2];
+      let gx = field(parts, x + e, y, z, null, def.warp) - field(parts, x - e, y, z, null, def.warp),
+        gy = field(parts, x, y + e, z, null, def.warp) - field(parts, x, y - e, z, null, def.warp),
+        gz = field(parts, x, y, z + e, null, def.warp) - field(parts, x, y, z - e, null, def.warp);
+      const l = Math.hypot(gx, gy, gz) || 1;
+      normal[v * 3] = gx / l;
+      normal[v * 3 + 1] = gy / l;
+      normal[v * 3 + 2] = gz / l;
+      field(parts, x, y, z, col, null);
+      if (def.tint) def.tint(x, y, z, col);
+      color[v * 3] = col[0];
+      color[v * 3 + 1] = col[1];
+      color[v * 3 + 2] = col[2];
+    }
+    return { position, normal, color, index: n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx) };
+  }
+  const cache = new Map();
+  /** A THREE mesh of a sculpture (the geometry is built once per `key`). */
+  function sculpture(T3, key, def, material) {
+    let g = cache.get(key);
+    if (!g) {
+      const s = sculpt(def);
+      g = new T3.BufferGeometry();
+      g.setAttribute('position', new T3.BufferAttribute(s.position, 3));
+      g.setAttribute('normal', new T3.BufferAttribute(s.normal, 3));
+      g.setAttribute('color', new T3.BufferAttribute(s.color, 3));
+      g.setIndex(new T3.BufferAttribute(s.index, 1));
+      g.computeBoundingSphere();
+      cache.set(key, g);
+    }
+    const m = new T3.Mesh(g, material);
+    m.castShadow = m.receiveShadow = true;
+    return m;
+  }
+  Object.assign(REAL, { sculpt, sculpture, field: (parts, x, y, z) => field(prep(parts), x, y, z) });
+
+  // ── shared pieces ────────────────────────────────────────────────────────
+  /** A glossy dark bead eye (animals). */
+  const bead = (T3, mat, at, r) => {
+    const m = new T3.Mesh(new T3.SphereGeometry(r, 24, 16), mat('plastic', { color: '#07080a', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03 }));
+    m.position.fromArray(at);
+    m.castShadow = false;
+    return m;
+  };
+  /** The painted front of an eye (iris fibres, limbal ring, pupil) as a canvas texture. Deterministic. */
+  function irisTexture(T3, colour, seed) {
+    const key = 'iris:' + colour + seed;
+    if (cache.has(key)) return cache.get(key);
+    const S = 512,
+      cv = R.makeCanvas(S, S, true),
+      c = cv.getContext('2d'),
+      r = R.rng(seed),
+      mid = S / 2,
+      rad = S * 0.47;
+    c.fillStyle = R.shade(colour, -0.55);
+    c.fillRect(0, 0, S, S);
+    const g = c.createRadialGradient(mid, mid, rad * 0.25, mid, mid, rad);
+    g.addColorStop(0, R.shade(colour, 0.35));
+    g.addColorStop(0.55, colour);
+    g.addColorStop(0.92, R.shade(colour, -0.5));
+    g.addColorStop(1, R.shade(colour, -0.8));
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(mid, mid, rad, 0, Math.PI * 2);
+    c.fill();
+    for (let i = 0; i < 520; i++) {
+      // fibres: thin radial strokes, lighter and darker than the base
+      const a = r() * Math.PI * 2,
+        r0 = rad * (0.26 + r() * 0.2),
+        r1 = rad * (0.6 + r() * 0.38),
+        wob = (r() - 0.5) * 0.09;
+      c.strokeStyle = r() < 0.5 ? R.rgba(R.shade(colour, 0.6), 0.1 + r() * 0.25) : R.rgba(R.shade(colour, -0.6), 0.1 + r() * 0.3);
+      c.lineWidth = 0.6 + r() * 2.2;
+      c.beginPath();
+      c.moveTo(mid + Math.cos(a) * r0, mid + Math.sin(a) * r0);
+      c.lineTo(mid + Math.cos(a + wob) * r1, mid + Math.sin(a + wob) * r1);
+      c.stroke();
+    }
+    const ring = c.createRadialGradient(mid, mid, rad * 0.24, mid, mid, rad * 0.42); // the collarette around the pupil
+    ring.addColorStop(0, R.rgba('#e9b44c', 0.55));
+    ring.addColorStop(1, R.rgba('#e9b44c', 0));
+    c.fillStyle = ring;
+    c.beginPath();
+    c.arc(mid, mid, rad * 0.42, 0, Math.PI * 2);
+    c.fill();
+    const t = new T3.CanvasTexture(cv);
+    t.colorSpace = T3.SRGBColorSpace;
+    cache.set(key, t);
+    return t;
+  }
+  /** An eyeball: sclera, textured iris set back under a clear cornea, a pupil that can open and close. */
+  function eyeball(T3, mat, radius, colour, seed) {
+    const g = new T3.Group(),
+      ir = radius * 0.5, // iris radius
+      z = Math.sqrt(radius * radius - ir * ir);
+    const open = Math.asin(ir / radius) * 0.97, // the sclera is a ball with a round window at the front
+      ball = new T3.SphereGeometry(radius, 72, 48, 0, Math.PI * 2, open, Math.PI - open);
+    ball.rotateX(Math.PI / 2);
+    const sclera = new T3.Mesh(ball, mat('wet', { color: '#e9e2dc', roughness: 0.2, vary: 0.12, scale: 4 / radius, bump: radius * 0.002, sss: 0.35, sssCol: '#ff8a70' }));
+    const iris = new T3.Mesh(new T3.CircleGeometry(ir, 64), new T3.MeshStandardMaterial({ map: irisTexture(T3, colour, seed), roughness: 0.55 }));
+    iris.position.z = z - radius * 0.05;
+    const pupil = new T3.Mesh(new T3.CircleGeometry(ir * 0.36, 48), new T3.MeshBasicMaterial({ color: 0x010101 }));
+    pupil.position.z = z - radius * 0.045;
+    const limbus = new T3.Mesh(new T3.RingGeometry(ir * 0.93, ir * 1.07, 64), new T3.MeshBasicMaterial({ color: 0x1a120e, transparent: true, opacity: 0.55, depthWrite: false }));
+    limbus.position.z = z + radius * 0.002;
+    // the cornea: a clear dome over the iris — it is what catches the light
+    const cornea = new T3.Mesh(new T3.SphereGeometry(ir * 1.22, 48, 24, 0, Math.PI * 2, 0, 0.98), mat('cornea'));
+    cornea.rotation.x = Math.PI / 2;
+    cornea.position.z = z - ir * 0.62;
+    for (const m of [iris, pupil, limbus, cornea]) m.castShadow = false;
+    sclera.castShadow = sclera.receiveShadow = true;
+    g.add(sclera, iris, pupil, limbus, cornea);
+    g.userData.pupil = pupil;
+    return g;
+  }
+  REAL.eyeball = eyeball;
+  REAL.irisTexture = irisTexture;
+
+  // ── the subjects ─────────────────────────────────────────────────────────
+  // prettier-ignore
+  REAL.subject('eye', {
+    about: 'a human eye up close: wet sclera, fibrous iris under a clear cornea; the pupil breathes. options: { color }',
+    height: 1.3, floating: true, focus: [0, 0.75, 0.6],
+    build({ T3, mat, o, rng }) {
+      const root = new T3.Group(), eye = eyeball(T3, mat, 0.62, o.color || '#3f7fa6', Math.floor(rng() * 1e5) + 7);
+      eye.position.y = 0.75;
+      root.add(eye);
+      return { root, update(t) {
+        // small saccades and a slow pupil
+        eye.rotation.y = (noise.n1(t * 0.35, 5) - 0.5) * 0.22 + (noise.n1(Math.floor(t * 1.3), 9) - 0.5) * 0.05;
+        eye.rotation.x = (noise.n1(t * 0.3, 6) - 0.5) * 0.12;
+        eye.userData.pupil.scale.setScalar(1 + Math.sin(t * 0.8) * 0.16 + (noise.n1(t * 0.5, 3) - 0.5) * 0.12);
+      } };
+    },
+  });
+  // prettier-ignore
+  REAL.subject('brain', {
+    about: 'a human brain: two folded hemispheres, cerebellum and stem; it turns slowly',
+    height: 1.3, floating: true, focus: [0, 0.72, 0.3], turn: 28,
+    build({ T3, mat, noise }) {
+      const folds = (x, y, z) => { // winding sulci: the zero lines of a warped noise
+        const wx = noise.n3(x * 2.1, y * 2.1, z * 2.1, 3) * 0.9, wy = noise.n3(x * 2.1 + 9, y * 2.1, z * 2.1, 4) * 0.9,
+          g = Math.abs(noise.n3(x * 4.6 + wx, y * 4.6 + wy, z * 4.6, 7) * 2 - 1), g2 = Math.abs(noise.n3(x * 8.5 + wy, y * 8.5, z * 8.5 + wx, 8) * 2 - 1);
+        return Math.min(clamp(g / 0.2), 0.45 + 0.55 * clamp(g2 / 0.25));
+      };
+      const m = REAL.sculpture(T3, 'brain', {
+        res: 104, min: [-0.6, -0.02, -0.68], max: [0.6, 1.22, 0.68],
+        parts: [
+          { s: 'ell', at: [0.2, 0.74, 0.02], r: [0.3, 0.36, 0.55], color: '#d9b0a4', mirror: true, k: 0.015 },
+          { s: 'ell', at: [0.2, 0.62, 0.3], r: [0.25, 0.24, 0.3], color: '#d9b0a4', mirror: true, k: 0.1 },      // frontal + temporal mass
+          { s: 'ell', at: [0.27, 0.5, 0.05], r: [0.17, 0.14, 0.3], color: '#d9b0a4', mirror: true, k: 0.06 },    // temporal lobe
+          { s: 'ell', at: [0, 0.38, -0.33], r: [0.33, 0.15, 0.2], color: '#cf9f96', k: 0.03 },                   // cerebellum
+          { s: 'cap', at: [0, 0.42, -0.1], to: [0, 0.03, -0.05], r: [0.085, 0.06], color: '#d9b3a6', k: 0.05 },  // stem
+        ],
+        warp: (x, y, z, d) => (y > 0.47 || z > -0.1 ? (y < 0.3 ? 0 : 0.034 * (1 - folds(x, y, z))) : y > 0.2 && z < -0.12 ? 0.012 * (0.5 + 0.5 * Math.sin(y * 95)) : 0),
+        tint: (x, y, z, c) => { if (y > 0.3) { const k = 0.55 + 0.45 * folds(x, y, z); c[0] *= k; c[1] *= k * k; c[2] *= k * k; } },
+      }, mat('wet', { color: '#ffffff', vertexColors: true, roughness: 0.36, scale: 22, bump: 0.002, vary: 0.1, sss: 0.4, sssCol: '#ff6a4a' }));
+      const root = new T3.Group();
+      root.add(m);
+      return { root, update(t) { root.rotation.y = Math.sin(t * 0.22) * 0.5; } };
+    },
+  });
+  // prettier-ignore
+  REAL.subject('hand', {
+    about: 'an open human hand, palm to the camera. options: { color } for the skin tone',
+    height: 1.42, focus: [0, 0.8, 0.1], floating: true,
+    build({ T3, mat, o }) {
+      const skin = o.color || '#d6a07f', parts = [
+        { s: 'ell', at: [0, 0.6, 0], r: [0.25, 0.25, 0.08], color: skin },                                   // palm
+        { s: 'ell', at: [-0.13, 0.5, 0.045], r: [0.11, 0.17, 0.07], color: skin, k: 0.05 },                   // thenar (thumb pad)
+        { s: 'ell', at: [0.15, 0.5, 0.035], r: [0.08, 0.16, 0.06], color: skin, k: 0.05 },                    // hypothenar
+        { s: 'ell', at: [0, 0.16, -0.01], r: [0.15, 0.3, 0.085], color: skin, k: 0.1 },                        // wrist
+        { s: 'ell', at: [0, 0.63, 0.07], r: [0.13, 0.13, 0.04], color: '#c98a6f', paint: 0.5, blend: 0.08 },  // the hollow of the palm, a little redder
+      ];
+      // four fingers: [x at the knuckle, length, radius, lean]
+      [[-0.175, 0.47, 0.046, -0.1], [-0.06, 0.53, 0.048, -0.03], [0.055, 0.5, 0.045, 0.04], [0.162, 0.39, 0.039, 0.13]].forEach(([x, len, r, lean], n) => {
+        const y0 = 0.82 - Math.abs(x - -0.03) * 0.28, seg = [0.44, 0.31, 0.25];
+        let px = x, py = y0, pz = 0.005, a = lean;
+        seg.forEach((sf, s) => {
+          const l = len * sf, qx = px + Math.sin(a) * l, qy = py + Math.cos(a) * l, qz = pz + 0.018 * (s + 1) * (s + 1) * 0.5;
+          parts.push({ s: 'cap', at: [px, py, pz], to: [qx, qy, qz], r: [r * (1 - s * 0.09), r * (0.93 - s * 0.09)], color: skin, limb: n, k: 0.045 });
+          parts.push({ s: 'sph', at: [qx, qy, qz - 0.004], r: r * (0.98 - s * 0.1), color: s < 2 ? '#cf9173' : skin, limb: n, k: 0.045 });   // knuckle
+          px = qx; py = qy; pz = qz; a += lean * 0.25;
+        });
+        parts.push({ s: 'ell', at: [px, py - 0.03, pz + 0.03], r: [r * 0.7, r * 0.9, 0.02], color: '#dba58b', paint: 0.6, blend: 0.03 });      // finger pad
+      });
+      // thumb
+      parts.push({ s: 'cap', at: [-0.2, 0.47, 0.05], to: [-0.34, 0.62, 0.1], r: [0.068, 0.058], color: skin, limb: 4, k: 0.07 });
+      parts.push({ s: 'cap', at: [-0.34, 0.62, 0.1], to: [-0.41, 0.79, 0.12], r: [0.055, 0.045], color: skin, limb: 4, k: 0.07 });
+      parts.push({ s: 'sph', at: [-0.34, 0.62, 0.1], r: 0.06, color: '#cf9173', limb: 4, k: 0.07 });
+      const m = REAL.sculpture(T3, 'hand' + skin, { res: 112, min: [-0.52, -0.02, -0.2], max: [0.36, 1.46, 0.3], parts }, mat('skin', { color: '#ffffff', vertexColors: true, bump: 0.0015 }));
+      const root = new T3.Group();
+      root.add(m);
+      return { root, update(t) { root.rotation.y = Math.sin(t * 0.3) * 0.22; root.rotation.x = Math.sin(t * 0.23 + 1) * 0.05; } };
+    },
+  });
+  // prettier-ignore
+  REAL.subject('face', {
+    about: 'a human head and shoulders, sculpted like a portrait bust, with living eyes. options: { color, eyes, hair }',
+    height: 1.5, focus: [0, 1.06, 0.3],
+    build({ T3, mat, o, rng }) {
+      const skin = o.color || '#c69a7d', lip = '#a9685c', hair = o.hair || '#2a1e17', parts = [
+        { s: 'ell', at: [0, 1.14, -0.03], r: [0.275, 0.31, 0.32], color: skin },                                   // skull
+        { s: 'ell', at: [0, 0.97, 0.06], r: [0.235, 0.27, 0.25], color: skin, k: 0.1 },                            // face mass
+        { s: 'ell', at: [0, 0.79, 0.1], r: [0.19, 0.13, 0.18], color: skin, k: 0.09 },                             // jaw
+        { s: 'sph', at: [0, 0.725, 0.21], r: 0.07, color: skin, k: 0.07 },                                         // chin
+        { s: 'ell', at: [0.15, 0.97, 0.17], r: [0.09, 0.08, 0.09], color: skin, k: 0.09, mirror: true },           // cheekbones
+        { s: 'ell', at: [0.1, 1.125, 0.25], r: [0.1, 0.03, 0.055], color: skin, k: 0.05, mirror: true, rot: [0, 0, -0.1] }, // brow
+        { s: 'cap', at: [0, 1.09, 0.285], to: [0, 0.955, 0.385], r: [0.032, 0.044], color: skin, k: 0.05 },        // nose bridge → tip
+        { s: 'sph', at: [0, 0.94, 0.375], r: 0.048, color: skin, k: 0.03 },
+        { s: 'sph', at: [0.046, 0.93, 0.33], r: 0.034, color: skin, k: 0.03, mirror: true },                       // nostril wings
+        { s: 'ell', at: [0.105, 1.058, 0.3], r: [0.052, 0.03, 0.05], cut: true, k: 0.03, mirror: true },           // eye sockets
+        { s: 'ell', at: [0, 0.838, 0.3], r: [0.082, 0.02, 0.04], color: lip, k: 0.025, blend: 0.012 },             // upper lip
+        { s: 'ell', at: [0, 0.803, 0.297], r: [0.072, 0.026, 0.04], color: lip, k: 0.025, blend: 0.012 },          // lower lip
+        { s: 'box', at: [0, 0.822, 0.35], r: [0.07, 0.003, 0.03], round: 0.002, cut: true, k: 0.012 },             // the line between them
+        { s: 'ell', at: [0.285, 1.03, -0.02], r: [0.03, 0.08, 0.05], color: skin, k: 0.03, mirror: true, rot: [0, -0.35, 0] }, // ears
+        { s: 'cap', at: [0, 0.76, -0.04], to: [0, 0.36, -0.06], r: [0.125, 0.15], color: skin, k: 0.09 },          // neck
+        { s: 'ell', at: [0, 0.2, -0.05], r: [0.58, 0.19, 0.24], color: skin, k: 0.16 },                            // shoulders
+        { s: 'box', at: [0, -0.26, 0], r: [1, 0.25, 1], round: 0, cut: true, k: 0.02 },                            // cut flat at the base
+        { s: 'ell', at: [0.15, 0.92, 0.24], r: [0.07, 0.06, 0.05], color: '#c9836f', paint: 0.3, blend: 0.06, mirror: true }, // warmth in the cheeks
+        { s: 'ell', at: [0, 1.2, -0.07], r: [0.292, 0.3, 0.335], k: 0.03 },                                        // hair: a close cap of it
+        { s: 'ell', at: [0, 1.21, -0.08], r: [0.3, 0.3, 0.345], color: hair, paint: 0.96, blend: 0.012 },
+        { s: 'ell', at: [0.105, 1.13, 0.275], r: [0.075, 0.014, 0.03], color: hair, paint: 0.85, blend: 0.012, mirror: true, rot: [0, 0, -0.1] }, // eyebrows
+      ];
+      const m = REAL.sculpture(T3, 'face' + skin + hair, { res: 120, min: [-0.62, -0.02, -0.42], max: [0.62, 1.5, 0.46], parts }, mat('skin', { color: '#ffffff', vertexColors: true, sss: 0.3, bump: 0.0012 }));
+      const root = new T3.Group(), eyes = [], seed = Math.floor(rng() * 1e5);
+      for (const sx of [1, -1]) {
+        const e = eyeball(T3, mat, 0.04, o.eyes || '#5a4632', seed);
+        e.position.set(0.105 * sx, 1.056, 0.25);
+        eyes.push(e);
+        // lids: two soft shells over the top and bottom of the eyeball
+        const lid = (a0, a1, col) => { const l = new T3.Mesh(new T3.SphereGeometry(0.0445, 32, 16, 0, Math.PI * 2, a0, a1), mat('skin', { color: col, sss: 0.3, bump: 0.0012 })); l.rotation.x = -0.1; l.position.copy(e.position); l.castShadow = false; root.add(l); return l; };
+        e.userData.lid = lid(0, 1.42, skin);
+        lid(1.98, 1.2, skin);
+      }
+      root.add(m, ...eyes);
+      return { root, update(t) {
+        const gx = (noise.n1(t * 0.3, 21) - 0.5) * 0.35, gy = (noise.n1(t * 0.27, 22) - 0.5) * 0.14, cyc = (t + 1.3) % 3.7, blink = cyc < 0.16 ? Math.sin((cyc / 0.16) * PI) : 0;
+        for (const e of eyes) { e.rotation.set(gy, gx, 0); e.userData.lid.rotation.x = -0.1 + blink * 0.75; }
+        root.rotation.y = Math.sin(t * 0.25) * 0.1;
+      } };
+    },
+  });
+  // prettier-ignore
+  REAL.subject('penguin', {
+    about: 'an emperor penguin standing: black back, white front, gold at the neck; it shifts its weight and blinks',
+    height: 1.25, focus: [0, 1.02, 0.12], turn: 24,
+    build({ T3, mat }) {
+      const black = '#0c0d11', white = '#f1eee6', parts = [
+        { s: 'ell', at: [0, 0.5, 0], r: [0.265, 0.5, 0.25], color: black },                                 // body
+        { s: 'ell', at: [0, 0.4, 0.04], r: [0.255, 0.36, 0.26], color: black, k: 0.1 },                     // belly
+        { s: 'ell', at: [0, 0.86, 0.0], r: [0.19, 0.2, 0.18], color: black, k: 0.12 },                      // shoulders / neck
+        { s: 'ell', at: [0, 1.06, 0.03], r: [0.15, 0.16, 0.17], color: black, k: 0.09 },                    // head
+        { s: 'cap', at: [0, 1.05, 0.15], to: [0, 1.01, 0.37], r: [0.052, 0.012], color: '#1b1a1c', k: 0.035 }, // beak
+        { s: 'ell', at: [0.285, 0.62, -0.01], r: [0.04, 0.3, 0.115], color: black, k: 0.035, mirror: true, rot: [0.05, 0, 0.16] }, // flippers
+        { s: 'ell', at: [0.12, 0.035, 0.11], r: [0.09, 0.04, 0.15], color: '#2a2a2e', k: 0.03, mirror: true, rot: [0, 0.25, 0] },    // feet
+        { s: 'cap', at: [0, 0.14, -0.2], to: [0, 0.02, -0.36], r: [0.09, 0.03], color: black, k: 0.06 },    // tail
+        // plumage, painted on
+        { s: 'ell', at: [0, 0.46, 0.2], r: [0.21, 0.47, 0.2], color: white, paint: true, blend: 0.035 },
+        { s: 'ell', at: [0, 0.84, 0.17], r: [0.17, 0.13, 0.1], color: '#f6dc8a', paint: 0.75, blend: 0.07 },    // the yellow wash on the chest
+        { s: 'ell', at: [0.135, 0.99, 0.02], r: [0.05, 0.1, 0.09], color: '#f2a41c', paint: 0.95, blend: 0.035, mirror: true }, // ear patches
+        { s: 'cap', at: [0, 1.018, 0.2], to: [0, 0.998, 0.33], r: [0.03, 0.008], color: '#e8734a', paint: 0.9, blend: 0.014 },  // the stripe on the lower bill
+        { s: 'ell', at: [0.295, 0.6, 0.05], r: [0.03, 0.26, 0.09], color: '#d9d6cf', paint: 0.5, blend: 0.03, mirror: true },   // pale underside of the flipper
+      ];
+      const body = REAL.sculpture(T3, 'penguin', { res: 104, min: [-0.46, -0.02, -0.42], max: [0.46, 1.26, 0.42], parts }, mat('feather', { color: '#ffffff', vertexColors: true, vary: 0.08, bump: 0.002, scale: 90 }));
+      const root = new T3.Group(), eyes = [1, -1].map(sx => bead(T3, mat, [0.098 * sx, 1.085, 0.125], 0.019));
+      root.add(body, ...eyes);
+      return { root, update(t) {
+        root.rotation.z = Math.sin(t * 0.8) * 0.022;                       // weight from foot to foot
+        root.rotation.y = Math.sin(t * 0.33 + 0.6) * 0.16;
+        root.scale.set(1 + Math.sin(t * 1.5) * 0.006, 1 - Math.sin(t * 1.5) * 0.006, 1 + Math.sin(t * 1.5) * 0.008); // breathing
+        const cyc = (t + 2.1) % 4.3; for (const e of eyes) e.scale.y = cyc < 0.14 ? 1 - Math.sin((cyc / 0.14) * PI) * 0.9 : 1;
+      } };
+    },
+  });
+  // prettier-ignore
+  REAL.subject('bear', {
+    about: 'a polar bear on all fours, heavy and soft-furred; it breathes and looks around',
+    height: 1.0, focus: [0, 0.74, 0.9], turn: 38, wide: 1.9,
+    build({ T3, mat }) {
+      const fur = '#ece6d6', parts = [
+        { s: 'ell', at: [0, 0.6, -0.05], r: [0.31, 0.3, 0.6], color: fur },                                  // barrel
+        { s: 'ell', at: [0, 0.66, 0.38], r: [0.27, 0.27, 0.3], color: fur, k: 0.12 },                        // shoulders
+        { s: 'ell', at: [0, 0.64, -0.5], r: [0.3, 0.3, 0.3], color: fur, k: 0.12 },                          // rump
+        { s: 'cap', at: [0, 0.7, 0.55], to: [0, 0.74, 0.86], r: [0.2, 0.15], color: fur, k: 0.1 },           // neck
+        { s: 'ell', at: [0, 0.75, 0.93], r: [0.155, 0.14, 0.17], color: fur, k: 0.07 },                      // head
+        { s: 'cap', at: [0, 0.71, 1.03], to: [0, 0.68, 1.25], r: [0.095, 0.06], color: fur, k: 0.05 },       // muzzle
+        { s: 'sph', at: [0, 0.69, 1.3], r: 0.035, color: '#141214', k: 0.012 },                              // nose
+        { s: 'sph', at: [0.105, 0.87, 0.88], r: 0.042, color: '#d8cfbc', k: 0.02, mirror: true },            // ears
+        { s: 'cap', at: [0.2, 0.52, 0.4], to: [0.2, 0.09, 0.44], r: [0.13, 0.1], color: fur, k: 0.09, mirror: true },   // front legs
+        { s: 'cap', at: [0.21, 0.5, -0.5], to: [0.21, 0.09, -0.54], r: [0.14, 0.1], color: fur, k: 0.09, mirror: true }, // hind legs
+        { s: 'ell', at: [0.2, 0.05, 0.5], r: [0.11, 0.055, 0.15], color: fur, k: 0.04, mirror: true },       // paws
+        { s: 'ell', at: [0.21, 0.05, -0.49], r: [0.11, 0.055, 0.16], color: fur, k: 0.04, mirror: true },
+        { s: 'sph', at: [0, 0.6, -0.82], r: 0.06, color: fur, k: 0.05 },                                     // tail
+        { s: 'ell', at: [0, 0.3, 0], r: [0.25, 0.14, 0.6], color: '#cfc6b0', paint: 0.5, blend: 0.1 },       // shadowed belly fur
+      ];
+      const body = REAL.sculpture(T3, 'bear', { res: 112, min: [-0.5, -0.02, -0.95], max: [0.5, 1.0, 1.4], parts }, mat('fur', { color: '#ffffff', vertexColors: true, sheenColor: '#fffaf0', sssCol: '#ffe2b8', bump: 0.003, scale: 110, vary: 0.12 }));
+      const root = new T3.Group(), eyes = [1, -1].map(sx => bead(T3, mat, [0.07 * sx, 0.79, 1.065], 0.016));
+      root.add(body, ...eyes);
+      return { root, update(t) {
+        root.scale.set(1 + Math.sin(t * 1.1) * 0.008, 1 + Math.sin(t * 1.1) * 0.01, 1);
+        root.rotation.y = Math.sin(t * 0.28) * 0.08;
+      } };
+    },
+  });
+  // prettier-ignore
+  REAL.subject('fish', {
+    about: 'a reef fish swimming in place: orange with white bands. options: { color }',
+    height: 0.9, floating: true, focus: [0, 0.75, 0.25], turn: 62, wide: 1.6,
+    build({ T3, mat, o }) {
+      const c1 = o.color || '#f07a1a', parts = [
+        { s: 'ell', at: [0, 0.75, 0], r: [0.13, 0.25, 0.46], color: c1 },
+        { s: 'ell', at: [0, 0.75, 0.3], r: [0.115, 0.2, 0.2], color: c1, k: 0.08 },                               // head
+        { s: 'cap', at: [0, 0.75, -0.38], to: [0, 0.75, -0.6], r: [0.07, 0.045], color: c1, k: 0.06 },            // tail stalk
+        { s: 'ell', at: [0, 0.75, -0.72], r: [0.016, 0.22, 0.15], color: c1, k: 0.04 },                           // tail fin
+        { s: 'ell', at: [0, 1.0, -0.06], r: [0.014, 0.13, 0.26], color: c1, k: 0.035 },                           // dorsal fin
+        { s: 'ell', at: [0, 0.5, -0.12], r: [0.014, 0.1, 0.14], color: c1, k: 0.035 },                            // anal fin
+        { s: 'ell', at: [0.13, 0.67, 0.14], r: [0.012, 0.09, 0.12], color: c1, k: 0.025, mirror: true, rot: [0.5, 0.5, 0.4] }, // pectoral fins
+        { s: 'ell', at: [0, 0.75, 0.2], r: [0.3, 0.4, 0.045], color: '#f6f3ea', paint: true, blend: 0.012 },      // bands
+        { s: 'ell', at: [0, 0.75, -0.12], r: [0.3, 0.4, 0.05], color: '#f6f3ea', paint: true, blend: 0.012 },
+        { s: 'ell', at: [0, 0.75, -0.55], r: [0.3, 0.4, 0.03], color: '#f6f3ea', paint: true, blend: 0.012 },
+        { s: 'ell', at: [0, 0.75, -0.82], r: [0.3, 0.4, 0.07], color: '#17120f', paint: 0.9, blend: 0.03 },       // dark fin edges
+        { s: 'ell', at: [0, 1.13, -0.06], r: [0.3, 0.05, 0.4], color: '#17120f', paint: 0.9, blend: 0.03 },
+      ];
+      const body = REAL.sculpture(T3, 'fish' + c1, { res: 112, min: [-0.3, 0.32, -0.95], max: [0.3, 1.2, 0.55], parts }, mat('wet', { color: '#ffffff', vertexColors: true, roughness: 0.28, scale: 60, bump: 0.002, vary: 0.1, sss: 0.3, sssCol: '#ffb070' }));
+      const root = new T3.Group(), eyes = [1, -1].map(sx => bead(T3, mat, [0.098 * sx, 0.8, 0.33], 0.034));
+      root.add(body, ...eyes);
+      return { root, update(t) {
+        root.rotation.y = Math.sin(t * 2.6) * 0.09;                   // the body sways as it holds its place
+        root.position.x = Math.sin(t * 0.7) * 0.05; root.position.y = Math.sin(t * 0.9 + 1) * 0.04;
+        root.rotation.z = Math.sin(t * 1.3) * 0.03;
+      } };
+    },
+  });
+  // prettier-ignore
+  REAL.subject('bird', {
+    about: 'a small songbird (a robin): round body, red breast; it cocks its head',
+    height: 0.62, focus: [0, 0.42, 0.14], turn: 40,
+    build({ T3, mat }) {
+      const brown = '#6b5a45', D = 0.1, parts0 = [
+        { s: 'ell', at: [0, 0.34, 0], r: [0.17, 0.19, 0.23], color: brown, rot: [-0.35, 0, 0] },                 // body
+        { s: 'sph', at: [0, 0.56, 0.12], r: 0.115, color: brown, k: 0.07 },                                      // head
+        { s: 'cap', at: [0, 0.555, 0.22], to: [0, 0.54, 0.32], r: [0.026, 0.004], color: '#2b2520', k: 0.012 },   // bill
+        { s: 'ell', at: [0, 0.27, -0.3], r: [0.06, 0.016, 0.17], color: '#4a3e30', k: 0.03, rot: [0.5, 0, 0] },  // tail
+        { s: 'ell', at: [0.14, 0.37, -0.05], r: [0.035, 0.11, 0.19], color: '#55473a', k: 0.04, mirror: true, rot: [-0.45, 0, 0.05] }, // wings
+        { s: 'cap', at: [0.05, 0.2, 0.02], to: [0.055, 0.02, 0.04], r: [0.011, 0.009], color: '#3a2e26', k: 0.01, mirror: true },    // legs
+        { s: 'ell', at: [0.055, 0.012, 0.07], r: [0.035, 0.01, 0.06], color: '#3a2e26', k: 0.01, mirror: true },                    // feet
+        { s: 'ell', at: [0, 0.4, 0.17], r: [0.125, 0.15, 0.1], color: '#e2622a', paint: true, blend: 0.03 },      // red breast
+        { s: 'ell', at: [0, 0.53, 0.2], r: [0.085, 0.07, 0.06], color: '#e2622a', paint: true, blend: 0.03 },     // …up to the face
+        { s: 'ell', at: [0, 0.2, 0.06], r: [0.12, 0.09, 0.14], color: '#e9e2d4', paint: 0.9, blend: 0.04 },       // pale belly
+      ];
+      // everything but the legs and feet sits D lower: a robin crouches over its feet
+      const parts = parts0.map(p => (p.at[1] < 0.21 && p.s !== 'ell' ? p : p.at[1] < 0.02 ? p : Object.assign({}, p, { at: [p.at[0], p.at[1] - D, p.at[2]], to: p.to && [p.to[0], p.to[1] - D, p.to[2]] })));
+      const body = REAL.sculpture(T3, 'bird', { res: 104, min: [-0.26, -0.01, -0.5], max: [0.26, 0.64, 0.36], parts }, mat('feather', { color: '#ffffff', vertexColors: true, sheenColor: '#e8d8c0', scale: 70, bump: 0.004 }));
+      const root = new T3.Group(), eyes = [1, -1].map(sx => bead(T3, mat, [0.078 * sx, 0.485, 0.175], 0.017));
+      root.add(body, ...eyes);
+      return { root, update(t) {
+        const s = Math.floor(t * 0.9), k = clamp((t * 0.9 - s) / 0.12);         // quick, held head-cocks — the whole bird, it is tiny
+        root.rotation.y = lerp((noise.n1(s, 31) - 0.5) * 0.5, (noise.n1(s + 1, 31) - 0.5) * 0.5, k * k * (3 - 2 * k));
+        root.rotation.z = lerp((noise.n1(s, 32) - 0.5) * 0.12, (noise.n1(s + 1, 32) - 0.5) * 0.12, k);
+      } };
+    },
+  });
+
+  // ── a shot in plain words ────────────────────────────────────────────────
+  // 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on @feathers'
+  // prettier-ignore
+  const ALIAS = {
+    set: { snowfield: 'snow', tundra: 'snow', glacier: 'ice', desert: 'sand', dunes: 'sand', sea: 'water', ocean: 'water', lake: 'water', stone: 'rock', rocks: 'rock', space: 'void', darkness: 'void', black: 'void' },
+    light: { sunrise: 'dawn', sunset: 'golden', dusk: 'golden', 'golden hour': 'golden', noon: 'day', daylight: 'day', sunny: 'day', cloudy: 'overcast', grey: 'overcast', gray: 'overcast', moonlight: 'night', moonlit: 'night', spotlight: 'dramatic', dark: 'dramatic', clean: 'lab' },
+    particles: { snowfall: 'snow', snowing: 'snow', 'snow falling': 'snow', 'falling snow': 'snow', motes: 'dust', bokeh: 'light', fireflies: 'light', fog: 'mist', foggy: 'mist', misty: 'mist', raining: 'rain', sparks: 'embers', plankton: 'spores', pollen: 'spores' },
+    move: { 'push in': 'push-in', 'pull out': 'pull-out', 'pull back': 'pull-out', 'tilt up': 'tilt-up', pan: 'drift', glide: 'drift', crane: 'rise', 'locked off': 'static', still: 'static', 'hand-held': 'handheld' },
+    size: { 'close-up': 'close', closeup: 'close', 'extreme close-up': 'macro', 'wide shot': 'wide', 'full shot': 'full', 'medium shot': 'medium' },
+  };
+  const SIZE_NAMES = { wide: 1, full: 1, medium: 1, close: 1, macro: 1 };
+  const FILLER = new Set('a an the on in at with and of to from by is are its it slow slowly gentle gently soft softly falling drifting standing floating shot camera lens light lit sky then while as over under behind through into very little some up down out'.split(' '));
+  /** Turn a shot written as a sentence into the shot object. Unknown words are returned in `unknown`. */
+  REAL.parse = function (text) {
+    const out = {},
+      unknown = [];
+    let s = ' ' + String(text).toLowerCase().replace(/[.;]/g, ',') + ' ';
+    const take = re => {
+      const m = s.match(re);
+      if (m) s = s.replace(m[0], ' , ');
+      return m;
+    };
+    let m;
+    if ((m = take(/rack(?:s|ing)? focus (?:to |on |at )?(@[^,]+?)(?=\s*,|\s*$)/))) out.focus = [[0, 'background'], [m[1].trim(), 'subject']]; // prettier-ignore
+    else if ((m = take(/focus (?:on|at) (?:the )?(background|foreground|subject)/))) out.focus = m[1];
+    if ((m = take(/(\d+)\s*mm/))) (out.camera = out.camera || {}).lens = +m[1];
+    if ((m = take(/f\s*\/\s*(\d+(?:\.\d+)?)/))) (out.camera = out.camera || {}).fstop = +m[1];
+    if ((m = take(/through (blinds|leaves|a window|window)/))) out.gobo = m[1].replace('a ', '');
+    if ((m = take(/(?:,|^)\s*(heavy|thick|light|no|clear)? ?haze/))) out.haze = { heavy: 1, thick: 1, light: 0.3, no: 0, clear: 0 }[m[1]] == null ? 0.7 : { heavy: 1, thick: 1, light: 0.3, no: 0, clear: 0 }[m[1]];
+    // every name (or alias) of `names` found in the sentence, in the order written; what is found is blanked out
+    const find = names => {
+      const hits = [];
+      for (const n of Object.keys(names).sort((a, b) => b.length - a.length)) {
+        const re = new RegExp('(^|[\\s,])' + n.replace(/[-\\^$*+?.()|[\]{}]/g, '\\$&').replace(/ /g, '\\s+') + '(?=[\\s,])');
+        let mm;
+        while ((mm = s.match(re))) {
+          hits.push([mm.index, names[n]]);
+          s = s.slice(0, mm.index) + mm[1] + ' , ' + s.slice(mm.index + mm[0].length);
+        }
+      }
+      return hits.sort((a, b) => a[0] - b[0]).map(h => h[1]);
+    };
+    const table = (reg, alias, skip) => Object.assign(Object.fromEntries(Object.keys(reg).filter(k => !(skip && skip[k])).map(k => [k, k])), alias);
+    // order matters where a word means two things: "snow falling" is weather, "on snow" (or a bare "snow") is the ground
+    const onSet = take(/\bon (?:the |a )?(snow|ice|sand|rock|water)\b/),
+      weather = find(table(REAL.particles, ALIAS.particles, Object.assign({ light: 1 }, REAL.sets))), // 'light' alone is too common a word: say bokeh
+      sets = onSet ? [onSet[1]] : find(table(REAL.sets, ALIAS.set)),
+      size = find(table(SIZE_NAMES, ALIAS.size)),
+      lights = find(table(REAL.lights, ALIAS.light)),
+      moves = find(table(REAL.moves, ALIAS.move)),
+      looks = find(table(REAL.looks)),
+      subjects = find(table(REAL.subjects));
+    if (subjects.length) out.subject = subjects.length > 1 ? subjects : subjects[0];
+    if (sets.length) out.set = sets[0];
+    if (lights.length) out.light = lights[0];
+    if (looks.length) out.look = looks[0];
+    if (weather.length) out.particles = weather.length > 1 ? [...new Set(weather)] : weather[0];
+    if (moves.length) (out.camera = out.camera || {}).move = moves[0];
+    if (size.length) (out.camera = out.camera || {}).size = size.length > 1 ? [size[0], size[1]] : size[0];
+    for (const w of s.split(/[\s,]+/)) if (w && !FILLER.has(w) && !/^\d+$/.test(w)) unknown.push(w);
+    return { shot: out, unknown };
+  };
+})(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);
