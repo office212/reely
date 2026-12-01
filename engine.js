@@ -3300,8 +3300,10 @@
         qa.on = false;
       }
       const i = sceneAt(clamp(+t || 0, 0, DURATION));
-      return { scene: i, local: +(clamp(+t || 0, 0, DURATION) - STARTS[i]).toFixed(3), safe: safeLayout, zones: ZONES, items: qa.items };
+      return (state.lastLayout = { scene: i, local: +(clamp(+t || 0, 0, DURATION) - STARTS[i]).toFixed(3), safe: safeLayout, zones: ZONES, items: qa.items });
     },
+    /** The result of the last layout(t), without drawing the frame again (a 3D frame on a CPU costs seconds). */
+    lastLayout: () => state.lastLayout,
     duration: DURATION,
     sceneDuration: SCENE_DUR,
     sceneDurations: DURS,

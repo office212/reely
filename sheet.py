@@ -233,6 +233,13 @@ def open_player(browser, html, log, stage3d="auto"):
     return page
 
 
+# The frame on the stage right now, as a hash (no new render).
+HASH_NOW_JS = """() => { const c = document.getElementById('rl-stage');
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 2166136261;
+  for (let i = 0; i < d.length; i += 4) { h = Math.imul(h ^ d[i], 16777619); h = Math.imul(h ^ d[i + 1], 16777619); h = Math.imul(h ^ d[i + 2], 16777619); }
+  return h >>> 0; }"""
+# One render that serves the thumbnail, the layout checks and the timing (3D styles on a CPU, where a frame costs seconds).
+ONCE_JS = """t => { const a = performance.now(); const L = player.layout(t); player.flush(); return { ms: performance.now() - a, scene: L.scene }; }"""
 HASH_JS = """async t => { await window.seek(t); const c = document.getElementById('rl-stage');
   const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 2166136261;
   for (let i = 0; i < d.length; i += 4) { h = Math.imul(h ^ d[i], 16777619); h = Math.imul(h ^ d[i + 1], 16777619); h = Math.imul(h ^ d[i + 2], 16777619); }
@@ -349,12 +356,20 @@ def main():
         page = open_player(browser, html, log, a.stage3d)
         title = page.evaluate("(window.__VIDEO_META__ || {}).title || document.title")
         info = page.evaluate(STYLE_JS)
-        soft3d = info["gpu"] and not a.gpu  # a WebGL style on the CPU rasteriser: a frame takes about a second, so time fewer of them
+        soft3d = info["gpu"] and not a.gpu  # a WebGL style on the CPU rasteriser: a frame costs seconds, so every one counts
+        hashes = {}
         if soft3d:
             a.bench, live = min(a.bench, 1), False
         for t in times:
-            b = page.evaluate(BENCH_JS, [t, a.bench])
-            page.evaluate("t => window.seek(t)", t)
+            if soft3d:
+                # One render per sampled frame: it is timed, laid out, photographed and hashed. (Before: a timed render, a
+                # warm one, a seek and a layout render — four per frame — and two more for the determinism check.)
+                once = page.evaluate(ONCE_JS, t)
+                b = {"cold": once["ms"], "warm": once["ms"], "max": once["ms"]}
+                hashes[t] = page.evaluate(HASH_NOW_JS)
+            else:
+                b = page.evaluate(BENCH_JS, [t, a.bench])
+                page.evaluate("t => window.seek(t)", t)
             png = page.screenshot(type="png", clip={"x": 0, "y": 0, "width": W, "height": H})
             if full:
                 (full / f"t{t:06.2f}.png").write_bytes(png)
@@ -366,7 +381,7 @@ def main():
                 broken.append((t, wrong))
                 rows[-1]["bad"].append({"x": 0, "y": 0, "w": W, "h": H})
             if check_layout:
-                L = page.evaluate(LAYOUT_JS, t)
+                L = page.evaluate(LAYOUT_JS.replace("const L = player.layout(t)", "const L = player.layout(t)" if not soft3d else "const L = Object.assign(player.lastLayout(), {})"), t)
                 for key, level, msg, box in layout_findings(L, t):
                     f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
                     f["frames"] += 1
@@ -376,13 +391,18 @@ def main():
             print(f"  t={t:6.2f}s  scene {scene_of(t):2d}  cold {b['cold']:7.1f} ms   warm {b['warm']:6.1f} ms  (max {b['max']:6.1f}){flag}")
         if check_layout:  # two more looks per scene that need no thumbnail: everything on screen, and the last moment
             for s in range(n_scenes):
-                for t in (round(starts[s] + lengths[s] * 0.6, 2), round(starts[s + 1] - 0.25, 2)):
+                # a 3D style on a CPU looks once more (the last moment); the sampled frames above already show it filled
+                for t in ((round(starts[s + 1] - 0.25, 2),) if soft3d else (round(starts[s] + lengths[s] * 0.6, 2), round(starts[s + 1] - 0.25, 2))):
                     L = page.evaluate(LAYOUT_JS, t)
                     for key, level, msg, box in layout_findings(L, t):
                         f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
                         f["frames"] += 1
         mismatches = []
-        if not a.no_verify:  # same frames, two different visiting orders → hashes must agree
+        if not a.no_verify and soft3d:  # one frame per scene, rendered again in reverse order, against the hash taken above
+            picks = [max((t for t in times if scene_of(t) == s + 1), key=lambda t: -abs(t - (starts[s] + lengths[s] * 0.4)), default=None) for s in range(n_scenes)]
+            again = {t: page.evaluate(HASH_JS, t) for t in reversed([t for t in picks if t is not None])}
+            mismatches = [t for t in again if again[t] != hashes[t]]
+        elif not a.no_verify:  # same frames, two different visiting orders → hashes must agree
             back = {t: page.evaluate(HASH_JS, t) for t in reversed(times)}
             fwd = {t: page.evaluate(HASH_JS, t) for t in times}
             mismatches = [t for t in times if back[t] != fwd[t]]

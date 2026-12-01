@@ -16,7 +16,8 @@ What it checks
              blown out   most of the frame is clipped white
              jump        the brightness jumps from one frame to the next in the middle of a scene
              frozen      the picture does not change for 2 s or more (warning: a held frame can be meant)
-  loudness integrated loudness −16 LUFS ± 1 (EBU R128, measured on the file); true peak of the mix ≤ −1 dBTP and the
+  loudness integrated loudness at the target ± 1 LUFS (EBU R128, measured on the file) — the build's //@loudness, else
+           −16; --lufs overrides it; true peak of the mix ≤ −1 dBTP and the
            encoded audio below full scale (AAC overshoots the mix by a few tenths of a dB); no long silence
 Every finding is one line with the scene and the time. The broken frames are put on one strip
 (out/<name>/qa.broken.png) and everything is written to out/<name>/qa.latest.json.
@@ -31,7 +32,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 W, H = 1080, 1920
-TARGET_LUFS, LUFS_TOL, MAX_TP = -16.0, 1.0, -1.0
+TARGET_LUFS, LUFS_TOL, MAX_TP = -16.0, 1.0, -1.0  # the default target; a build's //@loudness (or --lufs) replaces it
 EDGE = 0.6  # seconds at both ends of the video where black is expected (intro, fade-out)
 
 
@@ -99,9 +100,12 @@ def scene_starts(meta):
     return [k * dur for k in range(n + 1)]
 
 
-def check_video(mp4, html=None):
+def check_video(mp4, html=None, target=None):
     """All findings about the recorded file: [{level, kind, scene, t, message}], plus the measurements."""
     findings, facts = [], {}
+    if target is None:
+        target = float(read_meta(html).get("loudness") or TARGET_LUFS) if html and Path(html).is_file() else TARGET_LUFS
+    facts["target_lufs"] = target
     add = lambda level, kind, msg, t=None, scene=None: findings.append({"level": level, "kind": kind, "scene": scene, "t": t, "message": msg})  # noqa: E731
     info = probe(mp4)
     v = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), None)
@@ -167,8 +171,8 @@ def check_video(mp4, html=None):
         if lufs is None:
             add("error", "loudness", "the loudness could not be measured")
         else:
-            if abs(lufs - TARGET_LUFS) > LUFS_TOL:
-                add("error", "loudness", f"integrated loudness is {lufs:.1f} LUFS — the target is {TARGET_LUFS:.0f} ± {LUFS_TOL:.0f} (Shorts, Reels and TikTok turn other levels up or down)")
+            if abs(lufs - target) > LUFS_TOL:
+                add("error", "loudness", f"integrated loudness is {lufs:.1f} LUFS — the target is {target:g} ± {LUFS_TOL:.0f} (//@loudness in the scene file, or --lufs; Shorts, Reels and TikTok turn other levels up or down)")
             # The mix is limited to −1 dBTP before it is encoded; AAC then overshoots by a few tenths of a dB — that is
             # what the headroom is for. So the encoded file must not reach full scale, and the mix itself is held to −1.
             if tp is not None and tp > -0.1:
@@ -211,6 +215,7 @@ def main():
     ap.add_argument("--render", action="store_true", help="(scene file) record the mp4 first when it is missing or older than the scene file")
     ap.add_argument("--no-sheet", action="store_true", help="skip the page checks (contact sheet, layout) and look at the recorded file only")
     ap.add_argument("--mp4", help="the recorded file (default: out/<name>/<name>.mp4)")
+    ap.add_argument("--lufs", type=float, help="the loudness the file must have (default: the build's //@loudness, else -16) — e.g. --lufs -14 for a file normalised for delivery")
     a, rest = ap.parse_known_args()  # anything else goes to sheet.py (and record.py with --render)
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -240,7 +245,7 @@ def main():
         print(f"  ! {mp4} does not exist yet — record it (`reely render {src}`), or add --render, to check the frames and the loudness")
         report["video"] = {"ok": None, "missing": str(mp4)}
     else:
-        findings, facts = check_video(mp4, html)
+        findings, facts = check_video(mp4, html, a.lufs)
         errors = [f for f in findings if f["level"] == "error"]
         for f in findings:
             at = (f"scene {f['scene']} · " if f["scene"] else "") + (f"t={f['t']:.2f}s · " if f["t"] is not None else "")
@@ -255,7 +260,7 @@ def main():
             ok = not any(f["kind"] == "loudness" for f in findings)
             ok = not any(f["kind"] == "loudness" and f["level"] == "error" for f in findings)
             mixed = f" · mix before encoding {facts['mix_true_peak']:.1f} dBTP" if facts.get("mix_true_peak") is not None else ""
-            print(f"  {'✓' if ok else '✗'} loudness  {facts['lufs']:.1f} LUFS integrated · true peak {facts['true_peak']:.1f} dBTP{mixed}   (target {TARGET_LUFS:.0f} ± {LUFS_TOL:.0f} LUFS; mix ≤ {MAX_TP:.0f} dBTP)")
+            print(f"  {'✓' if ok else '✗'} loudness  {facts['lufs']:.1f} LUFS integrated · true peak {facts['true_peak']:.1f} dBTP{mixed}   (target {facts['target_lufs']:g} ± {LUFS_TOL:.0f} LUFS; mix ≤ {MAX_TP:.0f} dBTP)")
         report["video"] = {"ok": not errors, "file": str(mp4), **facts, "findings": findings}
         failed |= bool(errors)
     out = (html.parent if html.parent.is_dir() else mp4.parent) / "qa.latest.json"

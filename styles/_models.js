@@ -23,7 +23,8 @@
   const REAL = (R.real = R.real || {});
   for (const k of ['subjects', 'sets', 'lights', 'particles', 'moves', 'looks']) REAL[k] = REAL[k] || {};
   REAL.subject = REAL.subject || ((name, def) => ((REAL.subjects[name] = Object.assign({ name }, def)), def));
-  const { lerp, clamp, noise, PI } = R;
+  const { lerp, clamp, noise, PI } = R,
+    R2 = R;
 
   // ── the sculpting kit ────────────────────────────────────────────────────
   const hex = c => {
@@ -246,7 +247,9 @@
     m.castShadow = m.receiveShadow = true;
     return m;
   }
-  Object.assign(REAL, { sculpt, sculpture, field: (parts, x, y, z) => field(prep(parts), x, y, z) });
+  /** The same sculpture meshed at a coarser grid: the shape fur shells are grown from (see fur() in realistic.js). */
+  const coarse = (T3, key, def, res) => sculpture(T3, key + ':coarse' + res, Object.assign({}, def, { res }), null).geometry;
+  Object.assign(REAL, { sculpt, sculpture, coarse, field: (parts, x, y, z) => field(prep(parts), x, y, z) });
 
   // ── shared pieces ────────────────────────────────────────────────────────
   /** A glossy dark bead eye (animals). */
@@ -613,7 +616,7 @@
 
   // prettier-ignore
   REAL.subject('chick', {
-    about: 'a penguin chick in thick down: dark cap, pale face, big amber eyes that catch the light; it blinks, shivers and looks around. options: { eyes }',
+    about: 'a penguin chick in thick down: dark cap, pale face, big amber eyes that catch the light, a white egg tooth on the bill; it blinks, shivers and looks around. options: { eyes, eggTooth: false | size }',
     height: 0.95, focus: [0, 0.68, 0.2], turn: 14,
     build({ T3, mat, o, rng, fur }) {
       const down = '#d6d9e0', cap = '#161b2a', parts = [
@@ -631,7 +634,8 @@
         { s: 'ell', at: [0, 0.2, 0.14], r: [0.2, 0.2, 0.14], color: '#f0ede6', paint: 0.9, blend: 0.05 },    // pale belly
         { s: 'ell', at: [0.11, 0.69, 0.16], r: [0.105, 0.105, 0.07], color: '#1c1a1c', paint: 0.92, blend: 0.012, mirror: true }, // dark skin around the eyes
       ];
-      const body = REAL.sculpture(T3, 'chick', { res: 112, min: [-0.46, -0.02, -0.4], max: [0.46, 1.02, 0.4], parts }, mat('feather', { color: '#ffffff', vertexColors: true, vary: 0.06, bump: 0.002, scale: 80, sheenColor: '#dfe6f5' }));
+      const shape = { res: 112, min: [-0.46, -0.02, -0.4], max: [0.46, 1.02, 0.4], parts },
+        body = REAL.sculpture(T3, 'chick', shape, mat('feather', { color: '#ffffff', vertexColors: true, vary: 0.06, bump: 0.002, scale: 80, sheenColor: '#dfe6f5' }));
       const root = new T3.Group(), seed = Math.floor(rng() * 1e5), eyes = [], lids = [];
       for (const sx of [1, -1]) {
         const e = eyeball(T3, mat, 0.078, o.eyes || '#d2741c', seed, { iris: 0.82, pupil: 0.48, glint: 0.1, sclera: '#15110f', lit: 0.5 });
@@ -643,13 +647,27 @@
       }
       const beak = new T3.Mesh(new T3.ConeGeometry(0.036, 0.085, 20), mat('horn', { color: '#2c2f38', roughness: 0.32 }));
       beak.position.set(0, 0.615, 0.245); beak.rotation.x = Math.PI * 0.62;
+      // The egg tooth: a small, hard white point on top of the bill near its tip, which a chick uses to break out of
+      // the shell and which falls off within days. Large enough to read on a phone screen at a medium shot; a touch of
+      // its own light keeps it white in the shade. options.eggTooth: false hides it, a number scales it.
+      const tooth = new T3.Group(), ts = o.eggTooth === false ? 0 : typeof o.eggTooth === 'number' ? o.eggTooth : 1;
+      if (ts) {
+        const tm = mat('horn', { color: '#fbf8ef', roughness: 0.3, emissive: '#fff6e2', emissiveIntensity: 0.35 }),
+          cap = new T3.Mesh(new T3.SphereGeometry(0.016, 20, 12), tm),
+          point = new T3.Mesh(new T3.ConeGeometry(0.012, 0.03, 16), tm);
+        cap.scale.set(1, 0.7, 1.15);
+        point.rotation.x = Math.PI * 0.62; point.position.set(0, -0.006, 0.012);
+        for (const m of [cap, point]) { m.castShadow = false; m.userData.cast = false; }
+        tooth.add(cap, point);
+        tooth.position.set(0, 0.606, 0.279); tooth.scale.setScalar(ts);
+      }
       const feet = [1, -1].map(sx => { const f = new T3.Mesh(new T3.SphereGeometry(0.07, 20, 12), mat('horn', { color: '#22252d', roughness: 0.6 })); f.scale.set(1, 0.35, 1.5); f.position.set(0.11 * sx, 0.02, 0.13); return f; });
       // down: long on the body, shorter on the head, none on the eyes and the beak
-      const coat = fur(body, { length: 0.07, droop: 0.28, wind: 0.2, freq: 8, lean: 0.12, thin: 0.6, tip: '#ffffff', lenAt: (x, y, z) => {
+      const coat = fur(body, { geometry: REAL.coarse(T3, 'chick', shape, 60), length: 0.07, droop: 0.28, wind: 0.2, freq: 8, lean: 0.12, thin: 0.6, tip: '#ffffff', lenAt: (x, y, z) => {
         const eye = Math.hypot(Math.abs(x) - 0.11, y - 0.69, (z - 0.17) * 0.8), bk = Math.hypot(x, y - 0.62, z - 0.24);
         return clamp((eye - 0.082) / 0.05) * clamp((bk - 0.035) / 0.05) * (y > 0.5 ? 0.55 : 1) * clamp(y / 0.06 + 0.3);
       } });
-      root.add(body, coat, ...eyes, ...lids, beak, ...feet);
+      root.add(body, coat, ...eyes, ...lids, beak, tooth, ...feet);
       return { root, update(t, env) {
         const cyc = (t + 1.7) % 3.9, blink = cyc < 0.2 ? Math.sin((cyc / 0.2) * PI) : 0, s = Math.floor(t * 0.5), k = clamp((t * 0.5 - s) / 0.3), e2 = k * k * (3 - 2 * k);
         root.rotation.y = lerp((noise.n1(s, 41) - 0.5) * 0.5, (noise.n1(s + 1, 41) - 0.5) * 0.5, e2) * 0.6;   // looks around in small, held moves
@@ -657,6 +675,74 @@
         root.scale.set(1 + Math.sin(t * 1.9) * 0.008, 1 - Math.sin(t * 1.9) * 0.008, 1 + Math.sin(t * 1.9) * 0.008);
         const gx = (noise.n1(t * 0.4, 43) - 0.5) * 0.3, gy = (noise.n1(t * 0.33, 44) - 0.5) * 0.16;
         eyes.forEach((e, i) => { e.rotation.set(gy, gx, 0); lids[i].visible = blink > 0.03; lids[i].rotation.x = -1.1 + blink * 1.65; if (env) e.userData.look(env.cam, env.key); });
+      } };
+    },
+  });
+  // prettier-ignore
+  REAL.subject('egg', {
+    about: 'an egg: an ovoid shell that can crack and pip. options: { color, crack: 0…1 or a track [[time or @word, 0…1], …], pip: true | time | @word, speckle }',
+    height: 0.62, wide: 0.76, focus: [0, 0.36, 0.2],
+    build({ T3, o, rng, S }) {
+      // the shape: wider low, narrower high (egg ratio ≈ 1.32), turned on a lathe
+      const a = 0.31, R = 0.235, prof = [];
+      for (let i = 0; i <= 48; i++) { const t = -1 + (2 * i) / 48, r = Math.sqrt(Math.max(0, 1 - t * t)) * (1 - 0.13 * t) * R; prof.push(new T3.Vector2(Math.max(r, 1e-4), (t + 1) * a)); }
+      const geo = new T3.LatheGeometry(prof, 72);
+      // the shell: speckled colour, and two masks in a second texture — r: where the crack runs (in the order it
+      // opens), g: the pip hole. A crack grows by moving a threshold, so the textures are drawn once.
+      const col = o.color || '#f2e6cc', W2 = 1024, H2 = 512, r = rng;
+      const shell = R2.makeCanvas(W2, H2, true), sc = shell.getContext('2d');
+      sc.fillStyle = col; sc.fillRect(0, 0, W2, H2);
+      for (let i = 0; i < (o.speckle == null ? 900 : o.speckle); i++) { sc.fillStyle = R2.rgba(R2.shade(col, -0.25 - r() * 0.3), 0.12 + r() * 0.25); sc.beginPath(); sc.arc(r() * W2, r() * H2, 0.6 + r() * 2.2, 0, Math.PI * 2); sc.fill(); }
+      const mask = R2.makeCanvas(W2, H2, true), mc = mask.getContext('2d');
+      mc.fillStyle = '#000'; mc.fillRect(0, 0, W2, H2);
+      // the crack: a jagged ring a little above the middle, starting at the front (u = 0) and opening both ways
+      const v0 = H2 * 0.38, steps = 64;
+      mc.lineWidth = 7; mc.lineJoin = 'miter'; mc.lineCap = 'round';
+      for (const dir of [1, -1]) {
+        let x = 0, y = v0;
+        for (let k = 1; k <= steps; k++) {
+          const nx = dir * (k / steps) * W2 * 0.5, ny = v0 + (r() - 0.5) * 34 + Math.sin(k * 1.7) * 6;
+          const order = Math.round((k / steps) * 255);
+          mc.strokeStyle = `rgb(${order},0,255)`;
+          for (const off of [0, W2, -W2]) { mc.beginPath(); mc.moveTo(x + off, y); mc.lineTo(nx + off, ny); mc.stroke(); }
+          if (k % 9 === 4) { // little side branches
+            const bx = nx + dir * 8, by = ny + (r() < 0.5 ? -1 : 1) * (14 + r() * 16);
+            for (const off of [0, W2, -W2]) { mc.beginPath(); mc.moveTo(nx + off, ny); mc.lineTo(bx + off, by); mc.stroke(); }
+          }
+          x = nx; y = ny;
+        }
+      }
+      // the pip: an irregular hole at the front, just above the crack
+      mc.globalCompositeOperation = 'lighter'; mc.fillStyle = 'rgb(0,255,0)';
+      for (const off of [0, W2]) {
+        mc.beginPath();
+        for (let k = 0; k <= 14; k++) { const an = (k / 14) * Math.PI * 2, rr = 26 * (0.75 + r() * 0.5); mc.lineTo(off + Math.cos(an) * rr * 1.25, v0 - 30 + Math.sin(an) * rr); }
+        mc.fill();
+      }
+      const tex = new T3.CanvasTexture(shell), mtex = new T3.CanvasTexture(mask);
+      tex.colorSpace = T3.SRGBColorSpace; tex.wrapS = mtex.wrapS = T3.RepeatWrapping;
+      mtex.minFilter = mtex.magFilter = T3.LinearFilter; mtex.generateMipmaps = false;
+      const u = { tMask: { value: mtex }, uCrack: { value: 0 }, uPip: { value: 0 } };
+      const m = new T3.MeshPhysicalMaterial({ map: tex, roughness: 0.55, sheen: 0.3, sheenColor: new T3.Color('#fff7e8'), sheenRoughness: 0.6 });
+      m.onBeforeCompile = sh => {
+        Object.assign(sh.uniforms, u);
+        sh.fragmentShader = 'uniform sampler2D tMask; uniform float uCrack, uPip;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+          { vec4 mk = texture2D(tMask, vMapUv); float crack = step(0.5, mk.b) * step(mk.r, uCrack + 0.002) * step(0.002, uCrack);
+            float hole = mk.g * uPip;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.04, 0.035), max(crack * 0.92, hole * 0.97)); }`);
+      };
+      m.customProgramCacheKey = () => 'reely-egg';
+      const egg = new T3.Mesh(geo, m), root = new T3.Group();
+      egg.castShadow = egg.receiveShadow = true;
+      root.add(egg);
+      // the crack and the pip may be keyed to time or to a spoken word
+      const track = v => (Array.isArray(v) ? v.map(([t, x]) => [S ? S.at(t) : +t, x]).sort((p, q) => p[0] - q[0]) : null),
+        crackTrack = track(o.crack), pipAt = typeof o.pip === 'number' || typeof o.pip === 'string' ? (S ? S.at(o.pip) : +o.pip) : null;
+      const at = (tr, t) => { let v = tr[0][1]; for (let i = 1; i < tr.length; i++) v = lerp(v, tr[i][1], R2.ease.ioSine(clamp((t - tr[i - 1][0]) / Math.max(1e-3, tr[i][0] - tr[i - 1][0])))); return v; };
+      return { root, update(t) {
+        u.uCrack.value = clamp(crackTrack ? at(crackTrack, t) : o.crack || 0);
+        u.uPip.value = pipAt != null ? clamp((t - pipAt) / 0.3) : o.pip ? 1 : 0;
+        if (u.uCrack.value > 0 && u.uCrack.value < 1) root.rotation.z = Math.sin(t * 31) * 0.012 * Math.sin(t * 2.3) ** 8; // a tap from inside, now and then
       } };
     },
   });

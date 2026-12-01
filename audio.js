@@ -1115,6 +1115,7 @@
 
   /** Called by the engine at boot. Composes the whole session as data; no AudioContext yet. */
   function init(o) {
+    S.target = o.meta && isFinite(+o.meta.loudness) && o.meta.loudness !== '' ? +o.meta.loudness : TARGET_LUFS; // //@loudness
     const meta = o.meta || {},
       mm = meta.music || {},
       vm = o.video.music || {},
@@ -1246,7 +1247,7 @@
       .then(buf => {
         const l = loudness([buf.getChannelData(0), buf.getChannelData(1)], buf.sampleRate);
         if (!isFinite(l)) return;
-        S.normGain = dB(clamp(TARGET_LUFS - l, -12, 12));
+        S.normGain = dB(clamp((S.target == null ? TARGET_LUFS : S.target) - l, -12, 12));
         if (live.g) live.g.norm.gain.setTargetAtTime(S.normGain, live.ctx.currentTime, 0.25);
       })
       .catch(() => {});
@@ -1555,7 +1556,7 @@
    * the bytes are fetched in chunks with wavChunk() (record.py does this).
    */
   async function bounce(o = {}) {
-    const target = o.lufs == null ? TARGET_LUFS : o.lufs,
+    const target = o.lufs != null ? o.lufs : S.target != null ? S.target : TARGET_LUFS,
       ceiling = o.ceiling == null ? CEILING_DB : o.ceiling;
     const buf = await renderOffline(o),
       sr = buf.sampleRate,

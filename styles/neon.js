@@ -247,20 +247,24 @@
             c.fillStyle = rgba('#ffffff', r.range(0.25, 0.8));
             c.fillRect(x, y, sz, sz);
           }
+          // Synthwave sun: a gradient disc centred on the horizon, so its upper half rises out of the grid, cut by slots
+          // that widen toward the horizon. 420 px across, it stays in the lower part of the stage, under the blocks
+          // rather than behind them. (Before, a 600 px disc stood 120 px above the horizon with its slots almost all
+          // below it, a wide bright shape behind the lower half of every diagram.)
           const sun = makeCanvas(520, 520),
-            sc = sun.getContext('2d'); // synthwave sun: gradient disc cut by widening slots
-          sc.fillStyle = grad.linear(sc, 0, 0, 0, 520, M.sun);
+            sc = sun.getContext('2d');
+          sc.fillStyle = grad.linear(sc, 0, 10, 0, 260, M.sun);
           sc.beginPath();
           sc.arc(260, 260, 250, 0, TAU);
           sc.fill();
           sc.globalCompositeOperation = 'destination-out';
-          for (let i = 0; i < 9; i++) sc.fillRect(0, 250 + i * 30, 520, 4 + i * 2.6);
+          for (let i = 0; i < 6; i++) sc.fillRect(0, 254 - i * 24 - (3 + (5 - i) * 1.6), 520, 3 + (5 - i) * 1.6);
           c.save();
           c.beginPath();
           c.rect(0, 0, W, HORIZON);
           c.clip();
           c.globalAlpha = 0.72;
-          c.drawImage(sun, 540 - 300, HORIZON - 420, 600, 600);
+          c.drawImage(sun, 540 - 210, HORIZON - 210, 420, 420);
           c.restore();
           c.fillStyle = '#05060f';
           c.fillRect(0, HORIZON, W, H - HORIZON);
