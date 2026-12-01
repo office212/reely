@@ -254,9 +254,10 @@ Everything below (the classic scene file, `build.py`, `sheet.py`, `record.py`) k
 
 ## The realistic render mode
 
-`//@style realistic` turns a scene into a **shot**: a subject on a set, lit by a light rig, seen through a lens.
-It is one more style, so everything else stays as it is — titles, word-anchored captions, blocks, the director,
-the sound, the CLI — and the other seventeen styles are not touched.
+`//@style realistic` turns a scene into a **shot**: a subject on a set, lit by a light rig, seen through a lens —
+physically based materials, soft shadows, light shafts in haze, depth of field with rack focus, motion blur, film
+grain and slow camera moves. It is one more style: titles, word-anchored captions, blocks and the CLI stay as they
+are, and the other styles are not touched.
 
 ```js
 //@style realistic
@@ -268,90 +269,15 @@ the sound, the CLI — and the other seventeen styles are not touched.
 }
 ```
 
-The same shot as an object, with everything it can carry:
-
-```js
-shot: {
-  subject: 'penguin',                       // or { object: 'penguin', at: [x, z], scale, turn, spin, options } — or a list (a huddle)
-  set: 'snow',                              // studio · void · snow · ice · sand · rock · water
-  light: 'dawn',                            // day · dawn · golden · overcast · night · studio · dramatic · lab
-  particles: 'snow',                        // snow · dust · light · mist · rain · embers · spores — one or several
-  camera: { move: 'push-in', size: ['full', 'close'], lens: 85, fstop: 2.8, angle: 0, height: 'eye' },
-  focus: [['@start', 'background'], ['@feathers', 'subject']],   // a rack focus when the narrator says "feathers"
-  haze: 0.8, gobo: 'blinds',                // light you can see: haze, and blinds / window / leaves in front of the key
-  look: 'teal-orange',                      // natural · teal-orange · bleach · warm · cold · mono
-}
+```sh
+./reely real                                                    # every subject, set, light, camera move a shot can name
+./reely preview videos/penguin.scene.js --scene 3 --at @feathers   # one test frame in about 7 s
+./reely render videos/penguin.scene.js --quality draft          # a rehearsal; the default (full) takes over an hour on a CPU
 ```
 
-A scene may carry a `shot` *and* a `block`: the diagram is drawn over the shot, which is dimmed a little behind it.
-A scene with only a block gets a quiet out-of-focus backdrop. `./reely real` prints every name; a name or a word
-the shot does not know, or a focus anchor the narration never says, fails the build like any other anchor.
-
-| what | how it is done |
-|---|---|
-| **Materials** | physically based (GGX; clear coat and sheen where a material needs them) with procedural surface detail from a 3D noise volume: bump, roughness and colour variation. A wrap + back-scatter term stands in for subsurface light in skin, snow and wax; snow glitters |
-| **Light** | a shadow-casting key, a rim and sky fill, plus image-based reflections from the same procedural sky. Shadows are soft (wider under a low sun) |
-| **Volumetric light** | the view ray is marched through height fog and tested against the key light's own depth map, so shafts appear wherever something — the subject, a `gobo` — stands in the light. `dust` particles are lit the same way and only show inside the beams |
-| **Depth of field** | a real circle of confusion from focal length, f-stop and focus distance; highlights keep their weight (bokeh), a blurred foreground covers what is behind it, a blurred background never bleeds over a sharp subject. Out-of-focus particles grow into bokeh discs |
-| **Motion blur** | every frame is the average of several moments inside a 180° shutter, each a sub-pixel apart — motion blur and anti-aliasing from the same samples |
-| **Film** | bloom, halation, vignette, a trace of chromatic fringe, ACES tone mapping, a grade per light rig, and grain that follows the exposure |
-| **Camera** | `push-in` `pull-out` `drift` `orbit` `rise` `descend` `tilt-up` `static` `handheld`: slow, across the whole scene, never quite stopping; the air always moves a little |
-| **Subjects** | `eye` `brain` `hand` `face` `penguin` `bear` `fish` `bird` (+ `sphere` `cube` `boulder` `iceberg` `orb`), sculpted in code — see below. Each one is alive in a small way: it breathes, blinks, shifts its weight, looks around |
-
-**What "realistic" means here, plainly.** The picture is a lit, lensed 3D render — closer to a stop-motion or
-clay-render look than to photography. The subjects are sculpted from soft primitives in code, not scanned or
-hand-modelled: the eye, the brain and the bird read well, the penguin and the bear read as a careful model, the
-face is the weakest and looks like a mannequin bust. There are no hair or feather strands, no ray-traced
-reflections and no fluid simulation. If a shot needs a photoreal animal, it needs a model file or footage; a
-new subject is the place to add either.
-
-### Quality tiers and speed
-
-One browser on a software renderer already uses every core, so realistic frames are paid for in time, not in
-parallelism. Measured on a 4-core machine without a GPU:
-
-| tier | shading | shutter samples | a frame | for |
-|---|---|---|---|---|
-| `preview` | 50 % | 1 | ≈ 0.4 s | `reely preview` — one frame in about 7 s including the build and the browser |
-| `draft` | 60 % | 2 | ≈ 0.7–1 s | the live player and `reely check` on a CPU; `reely render --quality draft` |
-| `full` | 80 %, lens and grain at 1080×1920 | 3 | ≈ 1.5–2.5 s | `reely render` (the default) |
-| `ultra` | 100 % | 4 | ≈ 2.5–5 s | `reely render --quality ultra`, or a GPU |
-
-The example video (84 s, 2 015 frames) recorded in 77 minutes at `full` on that machine — 2.3 s per frame overall, with
-other jobs sharing the CPU for part of the run; `draft` is about three times faster. After that, only changed scenes
-are rendered again: re-assembling it with every scene unchanged took one minute.
-`--gpu` on a machine with a real GPU takes the software rasteriser out of the loop; that path is implemented
-the same way as for `three3d` but has not been timed on GPU hardware here.
-
-### Adding a subject
-
-Subjects are sculpted in `styles/_models.js`: a list of soft parts is blended into one distance field, meshed
-once (surface nets), coloured per vertex and given a material.
-
-```js
-Reel.real.subject('seal', {
-  about: 'a seal resting on the ice',
-  height: 0.7, focus: [0, 0.45, 0.5], turn: 40,
-  build({ T3, mat }) {
-    const body = Reel.real.sculpture(T3, 'seal', {
-      res: 96, min: [-0.5, 0, -1], max: [0.5, 0.8, 1],
-      parts: [
-        { s: 'ell', at: [0, 0.3, 0], r: [0.3, 0.28, 0.75], color: '#8a8f96' },                 // body
-        { s: 'sph', at: [0, 0.45, 0.7], r: 0.2, color: '#8a8f96', k: 0.12 },                   // head, melted in
-        { s: 'ell', at: [0.3, 0.12, 0.2], r: [0.2, 0.04, 0.12], color: '#70757c', mirror: true }, // flippers, both sides
-        { s: 'ell', at: [0, 0.18, 0], r: [0.25, 0.2, 0.7], color: '#c9ccd0', paint: 0.8 },      // pale belly: colour only
-      ],
-    }, mat('wet', { color: '#ffffff', vertexColors: true }));
-    return { root: body, update(t) { body.scale.y = 1 + Math.sin(t * 1.2) * 0.01; } };   // breathing; must be a pure function of t
-  },
-});
-```
-
-Parts: `ell` (ellipsoid), `sph`, `cap` (a rounded cone from `at` to `to`), `box`; `k` is how softly a part melts
-into the rest, `cut` carves, `paint` only colours, `mirror` repeats at −x, `limb` keeps fingers from fusing.
-Materials: `skin` `feather` `fur` `wet` `snow` `ice` `rock` `sand` `water` `metal` `plastic` `matte` `horn`
-`leaf` `cornea` `glow`, each with overrides (`mat('skin', { color: '#8d5a3c' })`). To use a model file instead,
-return its `root` from `build` — the renderer does not care where a mesh comes from.
+It is a lit, lensed 3D render, not photography: the subjects (eye, brain, hand, face, penguin, bear, fish, bird) are
+sculpted in code. **[docs/realistic.md](docs/realistic.md)** has the whole guide: the shot object, how each effect is
+done, quality tiers and measured speed, and how to add a subject. `videos/penguin.scene.js` is the example.
 
 ## Make your first video
 
@@ -406,9 +332,7 @@ one scene afterwards? `python record.py videos/cats.scene.js --scenes 3` re-rend
 
 ## Seventeen styles, one interface
 
-> There is now an eighteenth module in `styles/`: **`realistic`**, a render mode of its own (lit 3D shots through a
-> lens). It implements the same interface, so `styles.py` checks it with the others — see
-> [The realistic render mode](#the-realistic-render-mode).
+An eighteenth module, `realistic`, is a render mode of its own — see [The realistic render mode](#the-realistic-render-mode).
 
 | style | look | character | ground | renderer |
 |---|---|---|---|---|
@@ -753,29 +677,9 @@ so it gets two.
 
 ### Only what changed is rendered
 
-Every scene has a fingerprint: its own definition, its length and words, the scene before it (which is
-still on screen during the transition), the engine and style code, and the encode settings. `record.py`
-keeps the finished segments, so the next run renders only the scenes whose fingerprint changed:
-
-```
-recording ice: 10 scenes, 6.35–8.6 s each = 73.25 s · 2 scene(s) to render · 385 frames @ 24 fps · …
-  ↺ 8 scene(s) unchanged since the last record — reused: 1, 2, 3, 6, 7, 8, 9, 10   (--no-cache renders them again)
-```
-
-Editing the title of scene 4 re-rendered scenes 4 and 5 (33 s instead of 74 s for the whole video); a run
-with nothing changed only bounces the sound and re-assembles. A scene written as data (title, say, block,
-shot) depends on its own definition; a scene with code in it (`draw`, `setup`) also depends on the whole scene
-file, because its functions may call helpers defined anywhere in it. `--no-cache` renders everything.
-
-Every run ends with the render time of each scene, and writes the same as `out/<name>/render.latest.json`:
-
-```
-  scenes (wall time inside one of 4 parallel browsers)
-     1   165 frames     22.8 s      138 ms/frame
-     2   153 frames     13.3 s       87 ms/frame
-     …
-    slowest: scene 1 at 138 ms/frame
-```
+Every scene has a fingerprint, so a second `record.py` run renders only the scenes that changed and reuses the
+other segments (`--no-cache` renders everything). Each run ends with the render time of every scene and writes it
+to `out/<name>/render.latest.json`. Details: [docs/recording-and-qa.md](docs/recording-and-qa.md).
 
 ### Long records
 
@@ -799,7 +703,7 @@ tail -f record.log                                      # the log is written lin
 
 ### The 3D tiers
 
-`realistic` has four tiers and records at `full` by default — see [the realistic render mode](#quality-tiers-and-speed).
+`realistic` has four tiers and records at `full` by default — see [docs/realistic.md](docs/realistic.md#quality-tiers-and-speed).
 `--quality` is the same option as `--stage3d`.
 
 `three3d` and `space` render through Three.js and come in two tiers:
@@ -940,27 +844,9 @@ How to read it:
 
 ### Automatic QA: `reely qa`
 
-`./reely qa videos/ice.scene.js` runs the page checks above and then looks at the recorded file itself
-(`--render` records it first when it is missing or older than the scene file):
-
-| check | fails when |
-|---|---|
-| sheet, layout, overflow | `sheet.py --layout-strict`: text that does not fit, overlaps, low contrast, the app-covered strips, console errors, a non-deterministic frame — and now any sampled frame that is black, one flat colour or blown out |
-| file | not 1080×1920, a frame count or length that is not the build's, no audio stream |
-| black / flat / blown out | a frame of the mp4 is (almost) black outside the first and last half second, is one flat colour, or is clipped white |
-| jump | the brightness jumps from one frame to the next in the middle of a scene |
-| frozen (warning) | the picture does not change for 2 s or more |
-| loudness | integrated loudness outside −16 ± 1 LUFS (EBU R128, measured on the file with ffmpeg); a mix whose true peak is above −1 dBTP; encoded audio that reaches full scale (AAC overshoots the mix by a few tenths of a dB — a warning from −0.4 dBTP) |
-| silence (warning) | 2 s or more of silence |
-
-Every finding names the scene and the time. The broken frames are put side by side in
-`out/<name>/qa.broken.png`, the whole report is `out/<name>/qa.latest.json`, and the exit code is 1 on any error.
-
-```
-── recorded file: frames and loudness ──
-  ✗ black: t=4.00s · the frame is black — 10 frames, 4.00–4.42 s
-  ✗ loudness: integrated loudness is -24.7 LUFS — the target is -16 ± 1 (Shorts, Reels and TikTok turn other levels up or down)
-```
+`./reely qa videos/ice.scene.js` runs the page checks above and then measures the recorded mp4: every frame (black,
+flat, blown out, a brightness jump inside a scene, a frozen picture) and the loudness (−16 ± 1 LUFS, true peak).
+Findings name the scene and the time; exit code 1 on any error. Details: [docs/recording-and-qa.md](docs/recording-and-qa.md).
 
 ## Status
 
