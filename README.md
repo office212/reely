@@ -275,7 +275,7 @@ are, and the other styles are not touched.
 ./reely render videos/penguin.scene.js --quality draft          # a rehearsal; the default (full) takes over an hour on a CPU
 ```
 
-It is a lit, lensed 3D render, not photography: the subjects (eye, brain, hand, face, penguin, bear, fish, bird) are
+It is a lit, lensed 3D render, not photography: the subjects (eye, brain, hand, face, penguin, chick, bear, fish, bird, a glowing star) are
 sculpted in code. **[docs/realistic.md](docs/realistic.md)** has the whole guide: the shot object, how each effect is
 done, quality tiers and measured speed, and how to add a subject. `videos/penguin.scene.js` is the example.
 

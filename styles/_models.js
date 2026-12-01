@@ -303,17 +303,19 @@
     return t;
   }
   /** An eyeball: sclera, textured iris set back under a clear cornea, a pupil that can open and close. */
-  function eyeball(T3, mat, radius, colour, seed) {
+  function eyeball(T3, mat, radius, colour, seed, o = {}) {
     const g = new T3.Group(),
-      ir = radius * 0.5, // iris radius
+      ir = radius * (o.iris || 0.5), // iris radius
       z = Math.sqrt(radius * radius - ir * ir);
     const open = Math.asin(ir / radius) * 0.97, // the sclera is a ball with a round window at the front
       ball = new T3.SphereGeometry(radius, 72, 48, 0, Math.PI * 2, open, Math.PI - open);
     ball.rotateX(Math.PI / 2);
-    const sclera = new T3.Mesh(ball, mat('wet', { color: '#e9e2dc', roughness: 0.2, vary: 0.12, scale: 4 / radius, bump: radius * 0.002, sss: 0.35, sssCol: '#ff8a70' }));
-    const iris = new T3.Mesh(new T3.CircleGeometry(ir, 64), new T3.MeshStandardMaterial({ map: irisTexture(T3, colour, seed), roughness: 0.55 }));
+    const sclera = new T3.Mesh(ball, mat('wet', { color: o.sclera || '#e9e2dc', roughness: 0.2, vary: 0.12, scale: 4 / radius, bump: radius * 0.002, sss: 0.35, sssCol: '#ff8a70' }));
+    const tex = irisTexture(T3, colour, seed),
+      // an iris gathers light through the cornea from all sides: it never goes black, so it carries a little light of its own
+      iris = new T3.Mesh(new T3.CircleGeometry(ir, 64), new T3.MeshStandardMaterial({ map: tex, roughness: 0.55, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: o.lit == null ? 0.12 : o.lit }));
     iris.position.z = z - radius * 0.05;
-    const pupil = new T3.Mesh(new T3.CircleGeometry(ir * 0.36, 48), new T3.MeshBasicMaterial({ color: 0x010101 }));
+    const pupil = new T3.Mesh(new T3.CircleGeometry(ir * (o.pupil || 0.36), 48), new T3.MeshBasicMaterial({ color: 0x010101 }));
     pupil.position.z = z - radius * 0.045;
     const limbus = new T3.Mesh(new T3.RingGeometry(ir * 0.93, ir * 1.07, 64), new T3.MeshBasicMaterial({ color: 0x1a120e, transparent: true, opacity: 0.55, depthWrite: false }));
     limbus.position.z = z + radius * 0.002;
@@ -321,10 +323,38 @@
     const cornea = new T3.Mesh(new T3.SphereGeometry(ir * 1.22, 48, 24, 0, Math.PI * 2, 0, 0.98), mat('cornea'));
     cornea.rotation.x = Math.PI / 2;
     cornea.position.z = z - ir * 0.62;
-    for (const m of [iris, pupil, limbus, cornea]) m.castShadow = false;
+    // Catchlights: the bright reflection of the light source that makes an eye look alive. A real one needs the
+    // light's own shape mirrored in the cornea; here two small bright discs are kept where that reflection would
+    // sit — between the camera and the key light — by `look(cam, key)`, called every frame.
+    const glint = (size, bright) => {
+      const m = new T3.Mesh(new T3.CircleGeometry(radius * size, 24), new T3.MeshBasicMaterial({ color: new T3.Color(bright, bright, bright * 0.97), transparent: true, depthWrite: false, fog: false }));
+      m.renderOrder = 5;
+      return m;
+    };
+    const g1 = glint(o.glint || 0.085, 1.7),
+      g2 = glint((o.glint || 0.085) * 0.45, 1.1);
+    for (const m of [iris, pupil, limbus, cornea, g1, g2]) m.castShadow = false;
     sclera.castShadow = sclera.receiveShadow = true;
-    g.add(sclera, iris, pupil, limbus, cornea);
+    g.add(sclera, iris, pupil, limbus, cornea, g1, g2);
     g.userData.pupil = pupil;
+    const a = new T3.Vector3(),
+      b = new T3.Vector3(),
+      q = new T3.Quaternion(),
+      zAxis = new T3.Vector3(0, 0, 1),
+      rr = radius * 1.035 + ir * 0.16;
+    g.userData.look = (cam, key) => {
+      g.updateWorldMatrix(true, false);
+      g.getWorldQuaternion(q).invert();
+      g.getWorldPosition(a);
+      a.subVectors(cam.position, a).normalize().applyQuaternion(q); // to the camera, in the eye's own space
+      b.copy(key || zAxis).applyQuaternion(q);
+      b.multiplyScalar(0.42).add(a).add(zAxis).normalize(); // …pulled toward the light and kept on the front of the eye
+      g1.position.copy(b).multiplyScalar(rr);
+      g1.quaternion.setFromUnitVectors(zAxis, b);
+      b.set(-b.x * 0.7, -b.y * 0.9 - 0.25, Math.abs(b.z) + 0.6).normalize(); // the small one opposite, low
+      g2.position.copy(b).multiplyScalar(rr);
+      g2.quaternion.setFromUnitVectors(zAxis, b);
+    };
     return g;
   }
   REAL.eyeball = eyeball;
@@ -339,11 +369,12 @@
       const root = new T3.Group(), eye = eyeball(T3, mat, 0.62, o.color || '#3f7fa6', Math.floor(rng() * 1e5) + 7);
       eye.position.y = 0.75;
       root.add(eye);
-      return { root, update(t) {
+      return { root, update(t, env) {
         // small saccades and a slow pupil
         eye.rotation.y = (noise.n1(t * 0.35, 5) - 0.5) * 0.22 + (noise.n1(Math.floor(t * 1.3), 9) - 0.5) * 0.05;
         eye.rotation.x = (noise.n1(t * 0.3, 6) - 0.5) * 0.12;
         eye.userData.pupil.scale.setScalar(1 + Math.sin(t * 0.8) * 0.16 + (noise.n1(t * 0.5, 3) - 0.5) * 0.12);
+        if (env) eye.userData.look(env.cam, env.key);
       } };
     },
   });
@@ -412,7 +443,7 @@
   REAL.subject('face', {
     about: 'a human head and shoulders, sculpted like a portrait bust, with living eyes. options: { color, eyes, hair }',
     height: 1.5, focus: [0, 1.06, 0.3],
-    build({ T3, mat, o, rng }) {
+    build({ T3, mat, o, rng, fur }) {
       const skin = o.color || '#c69a7d', lip = '#a9685c', hair = o.hair || '#2a1e17', parts = [
         { s: 'ell', at: [0, 1.14, -0.03], r: [0.275, 0.31, 0.32], color: skin },                                   // skull
         { s: 'ell', at: [0, 0.97, 0.06], r: [0.235, 0.27, 0.25], color: skin, k: 0.1 },                            // face mass
@@ -439,19 +470,21 @@
       const m = REAL.sculpture(T3, 'face' + skin + hair, { res: 120, min: [-0.62, -0.02, -0.42], max: [0.62, 1.5, 0.46], parts }, mat('skin', { color: '#ffffff', vertexColors: true, sss: 0.3, bump: 0.0012 }));
       const root = new T3.Group(), eyes = [], seed = Math.floor(rng() * 1e5);
       for (const sx of [1, -1]) {
-        const e = eyeball(T3, mat, 0.04, o.eyes || '#5a4632', seed);
-        e.position.set(0.105 * sx, 1.056, 0.25);
+        const e = eyeball(T3, mat, 0.043, o.eyes || '#5a4632', seed, { glint: 0.07 });
+        e.position.set(0.105 * sx, 1.056, 0.252);
         eyes.push(e);
         // lids: two soft shells over the top and bottom of the eyeball
-        const lid = (a0, a1, col) => { const l = new T3.Mesh(new T3.SphereGeometry(0.0445, 32, 16, 0, Math.PI * 2, a0, a1), mat('skin', { color: col, sss: 0.3, bump: 0.0012 })); l.rotation.x = -0.1; l.position.copy(e.position); l.castShadow = false; root.add(l); return l; };
+        const lid = (a0, a1, col) => { const l = new T3.Mesh(new T3.SphereGeometry(0.0475, 32, 16, 0, Math.PI * 2, a0, a1), mat('skin', { color: col, sss: 0.3, bump: 0.0012 })); l.rotation.x = -0.1; l.position.copy(e.position); l.castShadow = false; root.add(l); return l; };
         e.userData.lid = lid(0, 1.42, skin);
         lid(1.98, 1.2, skin);
       }
-      root.add(m, ...eyes);
-      return { root, update(t) {
+      // hair: short, dense, combed down — only where the scalp is painted, fading out at the hairline
+      const scalp = (x, y, z) => { const dx = x / 0.3, dy = (y - 1.21) / 0.3, dz = (z + 0.08) / 0.345, d = Math.sqrt(dx * dx + dy * dy + dz * dz); return clamp((1.04 - d) / 0.06) * clamp((y - 0.98) / 0.1 + (z < 0.1 ? 0.6 : 0)); };
+      root.add(m, fur(m, { key: 'hair', length: 0.024, droop: 0.9, wind: 0.02, freq: 8.5, lean: 0.06, thin: 0.56, gloss: 1.2, tip: '#3a2c22', lenAt: scalp }), ...eyes);
+      return { root, update(t, env) {
         const gx = (noise.n1(t * 0.3, 21) - 0.5) * 0.35, gy = (noise.n1(t * 0.27, 22) - 0.5) * 0.14, cyc = (t + 1.3) % 3.7, blink = cyc < 0.16 ? Math.sin((cyc / 0.16) * PI) : 0;
-        for (const e of eyes) { e.rotation.set(gy, gx, 0); e.userData.lid.rotation.x = -0.1 + blink * 0.75; }
         root.rotation.y = Math.sin(t * 0.25) * 0.1;
+        for (const e of eyes) { e.rotation.set(gy, gx, 0); e.userData.lid.rotation.x = -0.1 + blink * 0.75; if (env) e.userData.look(env.cam, env.key); }
       } };
     },
   });
@@ -471,7 +504,8 @@
         { s: 'cap', at: [0, 0.14, -0.2], to: [0, 0.02, -0.36], r: [0.09, 0.03], color: black, k: 0.06 },    // tail
         // plumage, painted on
         { s: 'ell', at: [0, 0.46, 0.2], r: [0.21, 0.47, 0.2], color: white, paint: true, blend: 0.035 },
-        { s: 'ell', at: [0, 0.84, 0.17], r: [0.17, 0.13, 0.1], color: '#f6dc8a', paint: 0.75, blend: 0.07 },    // the yellow wash on the chest
+        { s: 'ell', at: [0, 0.83, 0.16], r: [0.15, 0.085, 0.1], color: '#f3cf6a', paint: 0.85, blend: 0.022 },  // the yellow bib under the throat…
+        { s: 'ell', at: [0, 0.74, 0.2], r: [0.13, 0.09, 0.08], color: '#f6e6b4', paint: 0.5, blend: 0.03 },      // …fading into the white
         { s: 'ell', at: [0.135, 0.99, 0.02], r: [0.05, 0.1, 0.09], color: '#f2a41c', paint: 0.95, blend: 0.035, mirror: true }, // ear patches
         { s: 'cap', at: [0, 1.018, 0.2], to: [0, 0.998, 0.33], r: [0.03, 0.008], color: '#e8734a', paint: 0.9, blend: 0.014 },  // the stripe on the lower bill
         { s: 'ell', at: [0.295, 0.6, 0.05], r: [0.03, 0.26, 0.09], color: '#d9d6cf', paint: 0.5, blend: 0.03, mirror: true },   // pale underside of the flipper
@@ -491,7 +525,7 @@
   REAL.subject('bear', {
     about: 'a polar bear on all fours, heavy and soft-furred; it breathes and looks around',
     height: 1.0, focus: [0, 0.74, 0.9], turn: 38, wide: 1.9,
-    build({ T3, mat }) {
+    build({ T3, mat, fur: coat }) {
       const fur = '#ece6d6', parts = [
         { s: 'ell', at: [0, 0.6, -0.05], r: [0.31, 0.3, 0.6], color: fur },                                  // barrel
         { s: 'ell', at: [0, 0.66, 0.38], r: [0.27, 0.27, 0.3], color: fur, k: 0.12 },                        // shoulders
@@ -510,7 +544,8 @@
       ];
       const body = REAL.sculpture(T3, 'bear', { res: 112, min: [-0.5, -0.02, -0.95], max: [0.5, 1.0, 1.4], parts }, mat('fur', { color: '#ffffff', vertexColors: true, sheenColor: '#fffaf0', sssCol: '#ffe2b8', bump: 0.003, scale: 110, vary: 0.12 }));
       const root = new T3.Group(), eyes = [1, -1].map(sx => bead(T3, mat, [0.07 * sx, 0.79, 1.065], 0.016));
-      root.add(body, ...eyes);
+      // short on the muzzle and the paws, long on the body
+      root.add(body, coat(body, { length: 0.05, droop: 0.7, freq: 8, lean: 0.3, thin: 0.6, tip: '#fffdf6', lenAt: (x, y, z) => clamp((1.22 - z) / 0.25) * clamp(y / 0.14) * (z > 0.85 ? 0.5 : 1) * (Math.hypot(Math.abs(x) - 0.07, y - 0.79, z - 1.06) < 0.035 ? 0 : 1) }), ...eyes);
       return { root, update(t) {
         root.scale.set(1 + Math.sin(t * 1.1) * 0.008, 1 + Math.sin(t * 1.1) * 0.01, 1);
         root.rotation.y = Math.sin(t * 0.28) * 0.08;
@@ -550,7 +585,7 @@
   REAL.subject('bird', {
     about: 'a small songbird (a robin): round body, red breast; it cocks its head',
     height: 0.62, focus: [0, 0.42, 0.14], turn: 40,
-    build({ T3, mat }) {
+    build({ T3, mat, fur }) {
       const brown = '#6b5a45', D = 0.1, parts0 = [
         { s: 'ell', at: [0, 0.34, 0], r: [0.17, 0.19, 0.23], color: brown, rot: [-0.35, 0, 0] },                 // body
         { s: 'sph', at: [0, 0.56, 0.12], r: 0.115, color: brown, k: 0.07 },                                      // head
@@ -567,12 +602,77 @@
       const parts = parts0.map(p => (p.at[1] < 0.21 && p.s !== 'ell' ? p : p.at[1] < 0.02 ? p : Object.assign({}, p, { at: [p.at[0], p.at[1] - D, p.at[2]], to: p.to && [p.to[0], p.to[1] - D, p.to[2]] })));
       const body = REAL.sculpture(T3, 'bird', { res: 104, min: [-0.26, -0.01, -0.5], max: [0.26, 0.64, 0.36], parts }, mat('feather', { color: '#ffffff', vertexColors: true, sheenColor: '#e8d8c0', scale: 70, bump: 0.004 }));
       const root = new T3.Group(), eyes = [1, -1].map(sx => bead(T3, mat, [0.078 * sx, 0.485, 0.175], 0.017));
-      root.add(body, ...eyes);
+      root.add(body, fur(body, { length: 0.022, droop: 0.5, freq: 14, lean: 0.3, thin: 0.58, lenAt: (x, y, z) => clamp((y - 0.1) / 0.08) * clamp((0.2 - z) / 0.04 + (y < 0.42 ? 1 : 0)) * (Math.hypot(Math.abs(x) - 0.078, y - 0.485, z - 0.175) < 0.03 ? 0 : 1) }), ...eyes);
       return { root, update(t) {
         const s = Math.floor(t * 0.9), k = clamp((t * 0.9 - s) / 0.12);         // quick, held head-cocks — the whole bird, it is tiny
         root.rotation.y = lerp((noise.n1(s, 31) - 0.5) * 0.5, (noise.n1(s + 1, 31) - 0.5) * 0.5, k * k * (3 - 2 * k));
         root.rotation.z = lerp((noise.n1(s, 32) - 0.5) * 0.12, (noise.n1(s + 1, 32) - 0.5) * 0.12, k);
       } };
+    },
+  });
+
+  // prettier-ignore
+  REAL.subject('chick', {
+    about: 'a penguin chick in thick down: dark cap, pale face, big amber eyes that catch the light; it blinks, shivers and looks around. options: { eyes }',
+    height: 0.95, focus: [0, 0.68, 0.2], turn: 14,
+    build({ T3, mat, o, rng, fur }) {
+      const down = '#d6d9e0', cap = '#161b2a', parts = [
+        { s: 'ell', at: [0, 0.3, 0], r: [0.27, 0.29, 0.25], color: down },                                   // body
+        { s: 'ell', at: [0, 0.22, 0.03], r: [0.25, 0.2, 0.24], color: '#e4e1da', k: 0.1 },                   // belly
+        { s: 'ell', at: [0, 0.68, 0.01], r: [0.235, 0.215, 0.215], color: down, k: 0.11 },                   // head
+        { s: 'ell', at: [0.11, 0.69, 0.165], r: [0.085, 0.085, 0.04], cut: true, k: 0.03, mirror: true },    // sockets for the big eyes
+        { s: 'ell', at: [0.27, 0.34, 0.0], r: [0.035, 0.15, 0.085], color: '#8a90a0', k: 0.04, mirror: true, rot: [0.05, 0, 0.42] }, // wings
+        { s: 'cap', at: [0.0, 0.88, -0.02], to: [0.02, 0.985, -0.06], r: [0.035, 0.012], color: cap, k: 0.04 }, // the tuft
+        { s: 'cap', at: [-0.03, 0.87, -0.03], to: [-0.07, 0.95, -0.09], r: [0.03, 0.01], color: cap, k: 0.04 },
+        // plumage, painted on
+        { s: 'ell', at: [0, 0.8, -0.08], r: [0.26, 0.2, 0.26], color: cap, paint: true, blend: 0.03 },       // the dark cap and nape
+        { s: 'ell', at: [0, 0.66, 0.16], r: [0.2, 0.15, 0.12], color: '#eeeae4', paint: 0.95, blend: 0.03 }, // the pale face
+        { s: 'ell', at: [0, 0.5, -0.12], r: [0.3, 0.18, 0.2], color: '#3a4254', paint: 0.8, blend: 0.05 },   // grey collar at the back
+        { s: 'ell', at: [0, 0.2, 0.14], r: [0.2, 0.2, 0.14], color: '#f0ede6', paint: 0.9, blend: 0.05 },    // pale belly
+        { s: 'ell', at: [0.11, 0.69, 0.16], r: [0.105, 0.105, 0.07], color: '#1c1a1c', paint: 0.92, blend: 0.012, mirror: true }, // dark skin around the eyes
+      ];
+      const body = REAL.sculpture(T3, 'chick', { res: 112, min: [-0.46, -0.02, -0.4], max: [0.46, 1.02, 0.4], parts }, mat('feather', { color: '#ffffff', vertexColors: true, vary: 0.06, bump: 0.002, scale: 80, sheenColor: '#dfe6f5' }));
+      const root = new T3.Group(), seed = Math.floor(rng() * 1e5), eyes = [], lids = [];
+      for (const sx of [1, -1]) {
+        const e = eyeball(T3, mat, 0.078, o.eyes || '#d2741c', seed, { iris: 0.82, pupil: 0.48, glint: 0.1, sclera: '#15110f', lit: 0.5 });
+        e.position.set(0.11 * sx, 0.69, 0.158);
+        e.userData.sx = sx;
+        eyes.push(e);
+        const lid = new T3.Mesh(new T3.SphereGeometry(0.0815, 32, 16, 0, Math.PI * 2, 0, 1.25), mat('feather', { color: '#d9d6cf', vary: 0.06 }));
+        lid.position.copy(e.position); lid.castShadow = false; lid.visible = false; lids.push(lid);
+      }
+      const beak = new T3.Mesh(new T3.ConeGeometry(0.036, 0.085, 20), mat('horn', { color: '#2c2f38', roughness: 0.32 }));
+      beak.position.set(0, 0.615, 0.245); beak.rotation.x = Math.PI * 0.62;
+      const feet = [1, -1].map(sx => { const f = new T3.Mesh(new T3.SphereGeometry(0.07, 20, 12), mat('horn', { color: '#22252d', roughness: 0.6 })); f.scale.set(1, 0.35, 1.5); f.position.set(0.11 * sx, 0.02, 0.13); return f; });
+      // down: long on the body, shorter on the head, none on the eyes and the beak
+      const coat = fur(body, { length: 0.07, droop: 0.28, wind: 0.2, freq: 8, lean: 0.12, thin: 0.6, tip: '#ffffff', lenAt: (x, y, z) => {
+        const eye = Math.hypot(Math.abs(x) - 0.11, y - 0.69, (z - 0.17) * 0.8), bk = Math.hypot(x, y - 0.62, z - 0.24);
+        return clamp((eye - 0.082) / 0.05) * clamp((bk - 0.035) / 0.05) * (y > 0.5 ? 0.55 : 1) * clamp(y / 0.06 + 0.3);
+      } });
+      root.add(body, coat, ...eyes, ...lids, beak, ...feet);
+      return { root, update(t, env) {
+        const cyc = (t + 1.7) % 3.9, blink = cyc < 0.2 ? Math.sin((cyc / 0.2) * PI) : 0, s = Math.floor(t * 0.5), k = clamp((t * 0.5 - s) / 0.3), e2 = k * k * (3 - 2 * k);
+        root.rotation.y = lerp((noise.n1(s, 41) - 0.5) * 0.5, (noise.n1(s + 1, 41) - 0.5) * 0.5, e2) * 0.6;   // looks around in small, held moves
+        root.rotation.z = Math.sin(t * 0.7) * 0.02 + Math.sin(t * 23) * 0.0025;                            // sways; shivers
+        root.scale.set(1 + Math.sin(t * 1.9) * 0.008, 1 - Math.sin(t * 1.9) * 0.008, 1 + Math.sin(t * 1.9) * 0.008);
+        const gx = (noise.n1(t * 0.4, 43) - 0.5) * 0.3, gy = (noise.n1(t * 0.33, 44) - 0.5) * 0.16;
+        eyes.forEach((e, i) => { e.rotation.set(gy, gx, 0); lids[i].visible = blink > 0.03; lids[i].rotation.x = -1.1 + blink * 1.65; if (env) e.userData.look(env.cam, env.key); });
+      } };
+    },
+  });
+  // prettier-ignore
+  REAL.subject('star', {
+    about: 'a small fallen star: it glows, lights what is near it and hangs a halo in the haze. options: { color, height }',
+    height: 0.5, floating: true, focus: [0, 0.3, 0],
+    build({ T3, mat, o }) {
+      const sh = new T3.Shape(), col = o.color || '#ffb24a';
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.075 : 0.17; i ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+      const g = new T3.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 4 });
+      g.center();
+      const m = new T3.Mesh(g, mat('glow', { emissive: col, emissiveIntensity: 3.5 })), root = new T3.Group(), y = o.height == null ? 0.3 : o.height;
+      m.userData.cast = false; m.position.y = y;
+      root.add(m);
+      return { root, light: { color: col, intensity: 5, at: [0, y, 0], flicker: 0.12 }, update(t) { m.rotation.y = Math.sin(t * 0.6) * 0.5; m.rotation.z = Math.sin(t * 0.9) * 0.12; m.position.y = y + Math.sin(t * 1.3) * 0.015; } };
     },
   });
 

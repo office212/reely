@@ -51,6 +51,33 @@ face is the weakest and looks like a mannequin bust. There are no hair or feathe
 reflections and no fluid simulation. If a shot needs a photoreal animal, it needs a model file or footage; a
 new subject is the place to add either.
 
+## Fur, a practical light, living eyes (second pass)
+
+Added after comparing the mode with a reference clip of a penguin chick in a snowstorm:
+
+```js
+shot: {
+  subject: ['chick', { object: 'star', at: [0.05, 0.4], options: { height: 0.1 } }],   // the first subject is the hero; a star beside it is a prop
+  set: 'tundra', light: 'storm', particles: ['blizzard', 'snow'],
+  camera: { move: 'push-in', size: 'medium', lens: 85, fstop: 2.8 },
+}
+```
+
+| what | how it is done |
+|---|---|
+| **Fur and down** | shells: the coat's mesh is drawn 8–24 times (by tier), each copy a little further out; a copy keeps only the pixels where a strand is still alive at that height. Lit with a wrapped key, sky fill, shade at the roots and light through the tips. `fur(mesh, { length, droop, wind, freq, thin, tip, lenAt })` in a subject's `build`; `lenAt(x, y, z)` shortens or removes it (a face, the skin round an eye). Used by `chick`, `bear`, `bird`, and for the hair of `face` |
+| **A practical light** | a subject may return `light: { color, intensity, at, flicker }` (the `star` does): one point light that lights the set and the fur, and hangs a halo in the haze |
+| **Catchlights** | every eyeball keeps two small bright reflections between the camera and the key light, and its iris carries a little light of its own, so eyes never go dead in a dark shot |
+| **Sky** | `light: 'aurora'` (polar night, green curtains, stars) and `light: 'storm'` (flat, cold, desaturated) |
+| **Weather** | `particles: 'blizzard'`: wind-driven snow drawn as streaks; `set: 'tundra'`: packed snow with angular rocks |
+
+What still separates it from that reference, plainly: the reference has groomed strand fur with soft self-shadowing, a
+character sculpted and rigged by hand (lids, brows and beak that act), and light that bounces. Here the down is a
+stack of shells — it reads as soft clumps, and thins out when the lens is very close; the chick can blink, look
+around and shiver, but it cannot act; and the star's light does not cast shadows. Fur is also the most expensive
+thing in the mode: a wide shot with the chick costs about 3 s per frame at `full` on a 4-core CPU, a close-up that
+fills the frame with down about 6 s.
+
 ## Quality tiers and speed
 
 One browser on a software renderer already uses every core, so realistic frames are paid for in time, not in

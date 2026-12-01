@@ -457,6 +457,8 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `bear` | a polar bear on all fours, heavy and soft-furred; it breathes and looks around |
 | `fish` | a reef fish swimming in place: orange with white bands. options: { color } |
 | `bird` | a small songbird (a robin): round body, red breast; it cocks its head |
+| `chick` | a penguin chick in thick down: dark cap, pale face, big amber eyes that catch the light; it blinks, shivers and looks around. options: { eyes } |
+| `star` | a small fallen star: it glows, lights what is near it and hangs a halo in the haze. options: { color, height } |
 | `sphere` | a polished ball |
 | `cube` | a rounded block |
 | `boulder` | a weathered rock |
@@ -471,6 +473,7 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `ice` | polished sea ice with broken blocks behind |
 | `sand` | desert dunes |
 | `rock` | a dark stony plain with boulders |
+| `tundra` | wind-packed snow with dark rocks standing out of it |
 | `water` | open water to the horizon, slow swell |
 
 | `light` | the light rig (default: from the scene's `bg` mood) |
@@ -483,6 +486,8 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `studio` | dark studio: a large soft key and a rim |
 | `dramatic` | one hard side light out of darkness |
 | `lab` | clean cool light for science close-ups |
+| `aurora` | polar night under a green aurora, stars |
+| `storm` | a blizzard at dusk: flat cold light, deep blue |
 
 | `particles` | what is in the air — one name or a list |
 |---|---|
@@ -492,6 +497,7 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `mist` | low drifting fog banks |
 | `rain` | fine fast rain |
 | `embers` | rising sparks |
+| `blizzard` | wind-driven snow in streaks: a storm (add `snow` for the big soft flakes) |
 | `spores` | floating pollen / plankton, close to the lens |
 
 | `camera.move` | how the camera moves, slowly, across the whole scene |
