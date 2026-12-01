@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reely — animated explainer videos from one scene file</title>
-<meta name="description" content="Reely turns one scene file into a finished vertical explainer video: 17 visual styles, 12 palettes, fully synthesised sound, frame-exact rendering.">
+<meta name="description" content="Reely turns one scene file into a finished vertical explainer video: 18 visual styles including lit, lensed 3D shots, 12 palettes, fully synthesised sound, frame-exact rendering, automatic QA.">
 <meta name="theme-color" content="#12131a">
 <meta property="og:title" content="Reely — animated explainer videos from one scene file">
-<meta property="og:description" content="One scene file in, one finished vertical video out. 17 styles, 12 palettes, synthesised sound, frame-exact rendering.">
+<meta property="og:description" content="One scene file in, one finished vertical video out. 18 styles, realistic 3D shots, 12 palettes, synthesised sound, frame-exact rendering.">
 <meta property="og:image" content="https://office212.github.io/reely/styles.png">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd166'/%3E%3Cstop offset='.55' stop-color='%23ff6b8b'/%3E%3Cstop offset='1' stop-color='%236ec8ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='7' y='2' width='18' height='28' rx='5' fill='url(%23g)'/%3E%3Cpath d='M13 11l8 5-8 5z' fill='%2312131a'/%3E%3C/svg%3E">
@@ -203,7 +203,83 @@
   footer a { color: var(--muted); }
   footer span { margin-left: auto; }
   @media (max-width: 760px) { footer span { margin-left: 0; } }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+
+  /* ── second skin: atmosphere, motion, glass ─────────── */
+  body::before { content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+    background: radial-gradient(1200px 700px at 85% -10%, rgba(123, 92, 255, .16), transparent 60%), radial-gradient(900px 600px at -10% 20%, rgba(14, 165, 164, .13), transparent 60%), var(--bg); }
+  body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .05; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  section.alt { background: rgba(23, 25, 35, .72); }
+  .hero { padding: 84px 0 34px; overflow: hidden; }
+  .hero::before { inset: -120px -10% -40px; filter: blur(10px); animation: drift 18s ease-in-out infinite alternate;
+    background: radial-gradient(520px 380px at 76% 40%, rgba(255, 107, 139, .26), transparent 70%), radial-gradient(520px 420px at 14% 10%, rgba(110, 200, 255, .2), transparent 70%), radial-gradient(460px 340px at 58% 100%, rgba(255, 209, 102, .14), transparent 70%), radial-gradient(420px 300px at 96% 6%, rgba(123, 224, 164, .14), transparent 70%); }
+  @keyframes drift { from { transform: translate3d(-2%, -1%, 0) scale(1); } to { transform: translate3d(2%, 2%, 0) scale(1.08); } }
+  .aurora { position: absolute; inset: 0 0 auto 0; height: 320px; pointer-events: none; opacity: .5; mask-image: linear-gradient(#000, transparent); -webkit-mask-image: linear-gradient(#000, transparent);
+    background: repeating-linear-gradient(100deg, rgba(123, 224, 164, 0) 0 6%, rgba(123, 224, 164, .16) 9%, rgba(110, 200, 255, .12) 12%, rgba(155, 93, 229, .1) 15%, rgba(123, 224, 164, 0) 20%); background-size: 220% 100%; filter: blur(22px); animation: curtain 24s linear infinite; }
+  @keyframes curtain { to { background-position: -220% 0; } }
+  h1 { font-size: clamp(40px, 5.2vw, 64px); letter-spacing: -.04em; }
+  h1 span { background-size: 220% 100%; animation: sheen 9s ease-in-out infinite alternate; }
+  @keyframes sheen { to { background-position: 100% 0; } }
+  .btn.primary { box-shadow: 0 12px 34px -12px rgba(255, 107, 139, .7), inset 0 1px 0 rgba(255, 255, 255, .35); }
+  .btn.ghost { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .stats { gap: 10px; margin-top: 40px; grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 620px; }
+  .stats div { padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .07); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .stats dd { font-size: 26px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .stats dt { font-size: 12px; line-height: 1.3; }
+  @media (max-width: 900px) { .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .phone { position: relative; }
+  .phone .shell { animation: float 7s ease-in-out infinite; z-index: 2; }
+  @keyframes float { 50% { transform: translateY(-10px); } }
+  .phone .peek { position: absolute; top: 9%; width: 56%; aspect-ratio: 9 / 16; border-radius: 22px; background-size: cover; background-position: center; box-shadow: 0 30px 70px -28px #000, 0 0 0 1px rgba(255, 255, 255, .08); opacity: .9; z-index: 1; }
+  .phone .peek.l { left: -30%; transform: rotate(-8deg); background-image: url("img/real-chick.webp"); animation: float 9s ease-in-out -2s infinite; }
+  .phone .peek.r { right: -30%; transform: rotate(8deg); background-image: url("img/real-eye.webp"); animation: float 8s ease-in-out -4s infinite; }
+  @media (max-width: 900px) { .phone .peek { width: 46%; top: 16%; } .phone .peek.l { left: -12%; } .phone .peek.r { right: -12%; } }
+  .marquee { position: relative; margin-top: 46px; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+  .marquee div { display: flex; gap: 12px; width: max-content; animation: slide 46s linear infinite; }
+  .marquee span { font-family: var(--mono); font-size: 13.5px; font-weight: 600; color: var(--muted); padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(28, 30, 43, .7); white-space: nowrap; }
+  .marquee span.hot { color: #16121c; background: var(--grad); border-color: transparent; }
+  @keyframes slide { to { transform: translateX(-50%); } }
+  .kicker { display: inline-block; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h2 { font-size: clamp(32px, 4.6vw, 54px); letter-spacing: -.035em; text-wrap: balance; }
+  .card { background: linear-gradient(180deg, rgba(35, 38, 56, .85), rgba(28, 30, 43, .85)); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  /* cards that light up under the pointer */
+  .glow { position: relative; isolation: isolate; transition: transform .25s, border-color .25s; }
+  .glow::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; z-index: -1; opacity: 0; transition: opacity .25s;
+    background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(255, 209, 102, .22), rgba(255, 107, 139, .12) 40%, transparent 70%); }
+  .glow:hover { transform: translateY(-3px); border-color: #4a4f72; }
+  .glow:hover::before { opacity: 1; }
+  .feat .n { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .grid3.bento { grid-template-columns: repeat(6, 1fr); }
+  .grid3.bento .feat { grid-column: span 2; }
+  .grid3.bento .feat.wide { grid-column: span 3; }
+  @media (max-width: 900px) { .grid3.bento { grid-template-columns: 1fr; } .grid3.bento .feat, .grid3.bento .feat.wide { grid-column: auto; } }
+  /* realistic showcase */
+  #realistic { position: relative; background: radial-gradient(900px 500px at 50% 0%, rgba(14, 165, 164, .16), transparent 70%), #0b0d14; border-block: 1px solid rgba(255, 255, 255, .06); }
+  .cine { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 34px; align-items: center; }
+  .cine .view { position: relative; aspect-ratio: 9 / 16; border-radius: 26px; overflow: hidden; box-shadow: 0 50px 110px -40px #000, 0 0 0 1px rgba(255, 255, 255, .09), 0 0 140px -30px rgba(14, 165, 164, .5); background: #05060a; }
+  .cine .view img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.06); transition: opacity .7s, transform 6s ease-out; }
+  .cine .view img.on { opacity: 1; transform: scale(1); }
+  .cine .view::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(transparent 62%, rgba(0, 0, 0, .55)); }
+  .cine .cap { position: absolute; left: 16px; right: 16px; bottom: 14px; z-index: 2; font-size: 14px; font-weight: 700; color: #fff; text-shadow: 0 1px 8px #000; }
+  .shot { font-family: var(--mono); font-size: 14px; line-height: 1.7; color: #d7dbf0; background: rgba(5, 6, 10, .7); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin: 0 0 16px; white-space: pre-wrap; word-break: break-word; min-height: 5.6em; }
+  .shot .k { color: var(--gold); } .shot .s { color: var(--green); }
+  .picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; padding: 0; list-style: none; }
+  .picks button { font: inherit; font-size: 14px; font-weight: 700; color: var(--muted); background: rgba(28, 30, 43, .8); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
+  .picks button:hover { color: var(--text); border-color: #454a69; }
+  .picks button[aria-pressed="true"] { color: #06131a; background: linear-gradient(90deg, #7be0a4, #6ec8ff); border-color: transparent; }
+  .fx { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 22px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 15px; }
+  .fx b { color: var(--text); }
+  .fx li::before { content: "◆ "; color: #7be0a4; font-size: 11px; }
+  .honest { margin: 26px 0 0; padding: 16px 18px; border-radius: 14px; border: 1px dashed #3a4060; color: var(--muted); font-size: 15px; }
+  .honest b { color: var(--text); }
+  @media (max-width: 900px) { .cine { grid-template-columns: minmax(0, 1fr); } .cine .view { max-width: 320px; margin: 0 auto; width: 100%; } .fx { grid-template-columns: 1fr; } }
+  /* reveal on scroll */
+  .rv { opacity: 0; transform: translateY(22px); transition: opacity .7s cubic-bezier(.2, .7, .2, 1), transform .7s cubic-bezier(.2, .7, .2, 1); }
+  .rv.in { opacity: 1; transform: none; }
+  .frames div { transition: opacity .18s, transform .3s; } .stage:hover .frames div { transform: translateY(-2px); }
+  .chips button[aria-pressed="true"] { background: var(--grad); border-color: transparent; }
+  footer { background: rgba(11, 13, 20, .7); }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { transition: none !important; animation: none !important; } .rv { opacity: 1; transform: none; } }
 </style>
 </head>
 <body>
@@ -214,9 +290,10 @@
     <a class="brand" href="#top">Reely</a>
     <nav aria-label="Sections">
       <a href="#how">How it works</a>
+      <a href="#realistic">Realistic</a>
       <a href="#styles">Styles</a>
       <a href="#palettes">Palettes</a>
-      <a href="#director">Director</a>
+      <a href="#qa">QA</a>
       <a href="#start">Quick start</a>
       <a class="gh" href="https://github.com/office212/reely">GitHub</a>
     </nav>
@@ -224,32 +301,37 @@
 </div>
 
 <header class="hero" id="top">
+  <div class="aurora" aria-hidden="true"></div>
   <div class="wrap">
     <div>
-      <span class="eyebrow"><i></i>Early preview · v3</span>
+      <span class="eyebrow"><i></i>Early preview · now with realistic 3D shots</span>
       <h1>One scene file in.<br><span>One finished video out.</span></h1>
-      <p class="lede">Reely is a toolchain for animated explainer videos. Write the scenes once and get a
-      self-contained player, a QA sheet and a <b>1080×1920 mp4</b>, with fully synthesised sound and
-      frame-exact, reproducible rendering.</p>
+      <p class="lede">Reely is a toolchain for animated explainer videos. Write the scenes as data and get a
+      self-contained player, a QA report and a <b>1080×1920 mp4</b>: seventeen stylised looks or
+      <b>lit, lensed 3D shots</b>, fully synthesised sound, frame-exact rendering.</p>
       <div class="cta">
         <a class="btn primary" href="demo/">▶ Watch the demo full screen</a>
-        <a class="btn ghost" href="https://github.com/office212/reely">View on GitHub</a>
+        <a class="btn ghost" href="#realistic">See the realistic mode</a>
+        <a class="btn ghost" href="https://github.com/office212/reely">GitHub</a>
       </div>
       <dl class="stats">
-        <div><dt>visual styles</dt><dd>17</dd></div>
+        <div><dt>visual styles</dt><dd>18</dd></div>
         <div><dt>palettes</dt><dd>12</dd></div>
-        <div><dt>scenes per video</dt><dd>3–40</dd></div>
-        <div><dt>bundled fonts</dt><dd>29</dd></div>
+        <div><dt>3D subjects</dt><dd>15</dd></div>
+        <div><dt>seconds to a test frame</dt><dd>1–7</dd></div>
         <div><dt>audio files needed</dt><dd>0</dd></div>
       </dl>
     </div>
     <div class="phone">
+      <div class="peek l" aria-hidden="true"></div>
+      <div class="peek r" aria-hidden="true"></div>
       <div class="shell">
         <iframe id="demo" src="demo/" title="Live Reely player: How Does a Seed Know Which Way Is Up?" allow="autoplay; fullscreen" loading="eager"></iframe>
       </div>
       <p>This is the real player, running live. Tap it for sound · <a href="demo/">open full screen</a></p>
     </div>
   </div>
+  <div class="marquee" aria-hidden="true"><div id="marquee"></div></div>
 </header>
 
 <main id="main">
@@ -258,30 +340,58 @@
   <div class="wrap">
     <p class="kicker">How it works</p>
     <h2>A video is a text file</h2>
-    <p class="sub">A scene file holds everything: titles, scenes, captions and music settings. Three small
-    Python scripts turn it into a player, a QA sheet and a finished video.</p>
-    <div class="pipe">
+    <p class="sub rv">Ten or so scenes, each a title, a sentence and what to show. A scene lasts as long as its sentence
+    takes to say, and things appear on the word that names them. One command line does the rest.</p>
+    <div class="pipe rv">
       <div class="card file">
-        <header><i></i><i></i><i></i><span>videos/seed.scene.js</span></header>
-<pre><span class="c">//@title  How Does a Seed Know Which Way Is Up?</span>
-<span class="c">//@style  watercolor</span>
-<span class="c">//@scenes 10</span>
-<span class="c">//@music  mood=wonder key=D tempo=90</span>
+        <header><i></i><i></i><i></i><span>videos/ice.scene.js</span></header>
+<pre><span class="c">//@title  Why Does Ice Float?</span>
+<span class="c">//@style  flat        //@palette arctic</span>
+<span class="c">//@narration ice.narration.json</span>
 
-<span class="f">Reel.video</span>({
-  <span class="k">titles</span>: [<span class="s">'How does a seed know which way is *up?*'</span>, …],
-  <span class="k">scenes</span>: [{
-    <span class="k">bg</span>: <span class="s">'day'</span>,
-    <span class="k">actor</span>: { <span class="k">pose</span>: [[<span class="p">0</span>, <span class="s">'idle'</span>], [<span class="p">2</span>, <span class="s">'wave'</span>]] },
-    <span class="f">draw</span>(ctx, S) { <span class="c">/* a pure function of S.t */</span> },
-  }, …],
-});</pre>
+<span class="f">Reel.video</span>({ <span class="k">scenes</span>: [{
+  <span class="k">bg</span>: <span class="s">'day'</span>,
+  <span class="k">title</span>: <span class="s">'Why does ice *float?*'</span>,
+  <span class="k">say</span>: <span class="s">'Ice is just solid water. So why does it float?'</span>,
+  <span class="k">block</span>: { <span class="k">type</span>: <span class="s">'figure'</span>, <span class="k">object</span>: <span class="s">'ice'</span>,
+           <span class="k">badge</span>: <span class="s">'?'</span>, <span class="k">badgeAt</span>: <span class="s">'@why'</span> },   <span class="c">// pops on the word “why”</span>
+}, …] });</pre>
       </div>
       <div class="arrow" aria-hidden="true">→</div>
       <div class="outs">
-        <div class="card out"><div class="ico" aria-hidden="true">📦</div><b>index.html <small>build.py</small></b><span>A complete player in one file. No server, no network, fonts embedded.</span></div>
-        <div class="card out"><div class="ico" aria-hidden="true">🔬</div><b>sheet.png <small>sheet.py</small></b><span>Stills, render timings, console errors and a determinism check.</span></div>
-        <div class="card out"><div class="ico" aria-hidden="true">🎞️</div><b>video.mp4 <small>record.py</small></b><span>H.264, captured in parallel, sound mastered to −16 LUFS.</span></div>
+        <div class="card out glow"><div class="ico" aria-hidden="true">📦</div><b>index.html <small>reely build</small></b><span>A complete player in one file. No server, no network, fonts embedded.</span></div>
+        <div class="card out glow"><div class="ico" aria-hidden="true">👁️</div><b>preview.png <small>reely preview</small></b><span>One test frame of any scene, in a second or a few.</span></div>
+        <div class="card out glow"><div class="ico" aria-hidden="true">🔬</div><b>sheet.png <small>reely check</small></b><span>Stills, layout and overflow checks, console errors, determinism.</span></div>
+        <div class="card out glow"><div class="ico" aria-hidden="true">🎞️</div><b>video.mp4 <small>reely render</small></b><span>H.264, only changed scenes re-rendered, sound mastered to −16 LUFS.</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="realistic">
+  <div class="wrap">
+    <p class="kicker">New · the realistic render mode</p>
+    <h2>Write a shot. Get light, a lens and weather.</h2>
+    <p class="sub rv">With <code>//@style realistic</code> a scene is a <b>shot</b>: a subject on a set, lit by a rig, seen through a
+    lens. Pick one — every frame below came from the single line shown beside it.</p>
+    <div class="cine rv">
+      <div class="view" id="cineView" role="img" aria-label="A frame rendered by the realistic mode"><span class="cap" id="cineCap"></span></div>
+      <div>
+        <ul class="picks" id="cinePicks" aria-label="Shots"></ul>
+        <pre class="shot" id="cineShot"></pre>
+        <ul class="fx">
+          <li><b>Materials</b> that react to light, with fine surface detail</li>
+          <li><b>Soft shadows</b> and light you can see in haze</li>
+          <li><b>Depth of field</b> with a rack focus on a spoken word</li>
+          <li><b>Motion blur</b> from several shutter samples</li>
+          <li><b>Fur and down</b>, eyes that catch the light</li>
+          <li><b>Snow, blizzard, dust, mist</b>, an aurora</li>
+          <li><b>Nine camera moves</b>: push-in, drift, orbit…</li>
+          <li><b>Film grain</b> and a grade per light rig</li>
+        </ul>
+        <p class="honest"><b>Where it stops.</b> This is a lit 3D render, not photography or character animation: subjects are
+        sculpted in code, fur is layered shells, and without a GPU a frame takes 2–6 seconds.
+        <a href="https://github.com/office212/reely/blob/main/docs/realistic.md">The guide says exactly what it can and cannot do.</a></p>
       </div>
     </div>
   </div>
@@ -289,12 +399,12 @@
 
 <section id="styles">
   <div class="wrap">
-    <p class="kicker">Seventeen styles</p>
+    <p class="kicker">Eighteen styles</p>
     <h2>Same scenes, a completely different film</h2>
     <p class="sub">Every style is one module with the same interface: its own brush, mascot, title treatment,
     transition and sound palette. Pick one below. The three frames are the same moments of the same
     scene file, and nothing in that file changes.</p>
-    <div class="explorer" data-kind="style">
+    <div class="rv explorer" data-kind="style">
       <ul class="chips" aria-label="Styles"></ul>
       <div class="card stage">
         <div class="frames" role="img"></div>
@@ -304,7 +414,7 @@
       </div>
     </div>
     <p class="note">Rendered by <code>styles.py</code>, which also checks every style for console errors and for
-    identical pixels on a second pass. <a href="styles.png">See all seventeen on one sheet</a>.</p>
+    identical pixels on a second pass. <a href="styles.png">See all eighteen on one sheet</a>.</p>
   </div>
 </section>
 
@@ -314,7 +424,7 @@
     <h2>A style decides how. A palette decides in which colours.</h2>
     <p class="sub">Any style takes any palette, with one line in the scene file or one flag on the command
     line. Without a palette nothing changes: every style keeps its own colours, pixel for pixel.</p>
-    <div class="explorer" data-kind="palette">
+    <div class="rv explorer" data-kind="palette">
       <ul class="chips" aria-label="Palettes"></ul>
       <div class="card stage">
         <div class="frames" role="img"></div>
@@ -333,13 +443,15 @@
     <h2>Time is the only input</h2>
     <p class="sub">Every frame is a pure function of time. That one rule is what makes seeking, parallel
     capture and bit-identical re-renders possible.</p>
-    <div class="grid3">
-      <div class="card feat"><span class="n">01</span><h3>Frame-exact</h3><p>No clock, no animation state, seeded randomness. Render frames in any order, on several browsers at once: the pixels match byte for byte.</p></div>
-      <div class="card feat"><span class="n">02</span><h3>Sound from nothing</h3><p>Effects, generative music, stingers and narration ducking are all synthesised. The recorded soundtrack is the same event list the live player hears.</p></div>
-      <div class="card feat"><span class="n">03</span><h3>Measured loudness</h3><p>The mix is measured with ITU-R BS.1770 gating, normalised to −16 LUFS and limited to −1 dBTP true peak.</p></div>
-      <div class="card feat"><span class="n">04</span><h3>Any format</h3><p>From 3 to 40 scenes of 2 to 60 seconds each, including exact fractions like <code>70/9</code>. Two lines re-time a whole video.</p></div>
-      <div class="card feat"><span class="n">05</span><h3>Record in pieces</h3><p>Each scene is its own video segment. Re-render only the scene you changed, or resume an interrupted record where it stopped.</p></div>
-      <div class="card feat"><span class="n">06</span><h3>Works offline</h3><p>The built player is a single HTML file with fonts embedded. No CDN, no external requests, no dependencies.</p></div>
+    <div class="grid3 bento">
+      <div class="card feat glow rv wide"><span class="n">01</span><h3>Frame-exact</h3><p>No clock, no animation state, seeded randomness. Render frames in any order, on several browsers at once: the pixels match byte for byte — in the 3D mode too.</p></div>
+      <div class="card feat glow rv wide"><span class="n">02</span><h3>Videos as data</h3><p>Eight blocks (<code>comparison</code> <code>flow</code> <code>graph</code> <code>cutaway</code>…) and a library of objects every style draws its own way. Anchor anything to a spoken word; a word the narration never says fails the build.</p></div>
+      <div class="card feat glow rv"><span class="n">03</span><h3>Sound from nothing</h3><p>Effects, generative music, stingers and narration ducking are all synthesised, then mastered to −16 LUFS and −1 dBTP.</p></div>
+      <div class="card feat glow rv"><span class="n">04</span><h3>One frame in seconds</h3><p><code>reely preview</code> opens the page directly on the frame you ask for: about a second in 2D, about seven for a 3D shot.</p></div>
+      <div class="card feat glow rv"><span class="n">05</span><h3>Only what changed</h3><p>Every scene has a fingerprint. Edit one and the recorder renders that scene and its neighbour, and reuses the rest.</p></div>
+      <div class="card feat glow rv"><span class="n">06</span><h3>Any format</h3><p>From 3 to 40 scenes of 2 to 60 seconds each, or scenes timed by their narration. Twelve palettes fit every style.</p></div>
+      <div class="card feat glow rv"><span class="n">07</span><h3>Layout that is checked</h3><p>Text that overflows, overlaps, lacks contrast or sits under the app's buttons is found on the rendered frames, with the scene and the time.</p></div>
+      <div class="card feat glow rv"><span class="n">08</span><h3>Works offline</h3><p>The built player is a single HTML file with fonts embedded. No CDN, no external requests, no dependencies.</p></div>
     </div>
   </div>
 </section>
@@ -350,7 +462,7 @@
     <h2>Directed, not assembled</h2>
     <p class="sub">Give <code>director.js</code> a topic and a scene count and it returns a narrative arc: what each
     scene has to achieve, how much narration fits, and how the energy, sound and music should move.</p>
-    <div class="arc">
+    <div class="rv arc">
       <ol class="card beats" aria-label="Emotional energy of the ten-scene arc">
         <li style="--v:.74"><span>Hook</span><span class="bar"><i></i></span></li>
         <li style="--v:.5"><span>Curiosity build</span><span class="bar"><i></i></span></li>
@@ -376,8 +488,8 @@
 <section id="qa">
   <div class="wrap">
     <p class="kicker">QA you can look at</p>
-    <h2>One image tells you if the video is sound</h2>
-    <div class="sheet">
+    <h2>The video is checked before you watch it</h2>
+    <div class="rv sheet">
       <figure>
         <a class="shot" href="sheet.png"><img src="img/sheet.webp" width="1200" height="1457" loading="lazy" alt="QA contact sheet for the proof video: four stills per scene with render timings"></a>
       </figure>
@@ -385,7 +497,9 @@
         <li><span><b>Four stills of every scene:</b> mid-transition, while the title animates, early and late.</span></li>
         <li><span><b>What every frame cost.</b> Green is inside the 16 ms budget for 60 fps live playback.</span></li>
         <li><span><b>Determinism, verified.</b> Frames are rendered again in a different order and the pixel hashes compared.</span></li>
-        <li><span><b>Errors surfaced.</b> Console errors, warnings and page errors fail the run.</span></li>
+        <li><span><b>Layout, measured.</b> Overflow, overlaps, contrast and the strips the apps cover, on the rendered frames.</span></li>
+        <li><span><b>Every frame of the mp4.</b> <code>reely qa</code> finds black, flat, blown-out and jumping frames, and a frozen picture.</span></li>
+        <li><span><b>Loudness on the file.</b> −16 ± 1 LUFS and a true peak with headroom, or the run fails.</span></li>
       </ul>
     </div>
   </div>
@@ -396,15 +510,20 @@
     <p class="kicker">Quick start</p>
     <h2>From clone to mp4</h2>
     <p class="sub">You need Python 3.9+, a Chromium and <code>ffmpeg</code>. Node is optional and adds deeper
-    build checks. <code>build.py</code> on its own needs nothing but Python.</p>
-    <div class="steps">
+    build checks. Everything runs through one command, <code>./reely</code>.</p>
+    <div class="rv steps">
       <div class="card step"><div class="what"><b>Install</b><span>Playwright and Pillow, in a virtual environment</span></div><div class="run"><pre>git clone https://github.com/office212/reely.git &amp;&amp; cd reely
 python3 -m venv .venv &amp;&amp; . .venv/bin/activate
 pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></div></div>
-      <div class="card step"><div class="what"><b>Build</b><span>→ out/seed/index.html</span></div><div class="run"><pre>python build.py videos/seed.scene.js</pre></div></div>
-      <div class="card step"><div class="what"><b>Check</b><span>→ out/seed/sheet.latest.png</span></div><div class="run"><pre>python sheet.py out/seed/index.html</pre></div></div>
-      <div class="card step"><div class="what"><b>Record</b><span>→ out/seed/seed.mp4</span></div><div class="run"><pre>python record.py videos/seed.scene.js</pre></div></div>
-      <div class="card step"><div class="what"><b>Restyle</b><span>the same scenes, another look</span></div><div class="run"><pre>python build.py videos/sky.scene.js --style origami --palette aurora</pre></div></div>
+      <div class="card step"><div class="what"><b>Start a video</b><span>scaffold, then narrate</span></div><div class="run"><pre>./reely new ice --topic "Why does ice float?"
+./reely narrate videos/ice.scene.js</pre></div></div>
+      <div class="card step"><div class="what"><b>Look</b><span>live preview, or one frame</span></div><div class="run"><pre>./reely dev videos/ice.scene.js
+./reely preview videos/ice.scene.js --scene 3</pre></div></div>
+      <div class="card step"><div class="what"><b>Check</b><span>→ out/ice/sheet.latest.png</span></div><div class="run"><pre>./reely check videos/ice.scene.js</pre></div></div>
+      <div class="card step"><div class="what"><b>Record and QA</b><span>→ out/ice/ice.mp4</span></div><div class="run"><pre>./reely render videos/ice.scene.js
+./reely qa videos/ice.scene.js</pre></div></div>
+      <div class="card step"><div class="what"><b>Go realistic</b><span>a 3D shot, one frame first</span></div><div class="run"><pre>./reely real
+./reely preview videos/penguin.scene.js --scene 3 --at @feathers</pre></div></div>
     </div>
     <p class="note">The <a href="https://github.com/office212/reely#readme">README</a> has the full guide: every command-line
     option, the scene file reference, and how to write a new style.</p>
@@ -416,23 +535,24 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
     <p class="kicker">Status</p>
     <h2>Honest about where it is</h2>
     <p class="sub">Reely is an early version. This is what has been verified, and what has not.</p>
-    <div class="cols">
+    <div class="cols rv">
       <div class="card status ok">
         <h3><i></i>Working</h3>
         <ul>
-          <li><b>All seventeen styles</b> build and render with zero console errors, deterministically.</li>
-          <li><b>Any format:</b> scene count and length set by <code>//@scenes</code> and <code>//@sceneDuration</code>.</li>
-          <li><b>Fast records:</b> the 80 s proof video in 1 min 43 s on a 2-CPU box.</li>
-          <li><b>Narration end to end,</b> with the music ducked under the voice.</li>
-          <li><b>Loudness</b> at −16 LUFS.</li>
-          <li><b>Twelve palettes</b> that work on every style.</li>
+          <li><b>All eighteen styles</b> build and render with zero console errors, deterministically.</li>
+          <li><b>Videos as data:</b> blocks, narration-timed scenes, word anchors, layout QA.</li>
+          <li><b>The realistic mode:</b> 15 subjects, 10 light rigs, depth of field, volumetric light, motion blur, fur.</li>
+          <li><b>Preview</b> in about 1 s (2D) or 7.5 s (3D); <b>recording</b> re-renders only changed scenes.</li>
+          <li><b>Automatic QA</b> of every frame and the loudness of the recorded file.</li>
+          <li><b>Sound</b> at −16 LUFS on all seven example videos; twelve palettes on every style.</li>
         </ul>
       </div>
       <div class="card status todo">
         <h3><i></i>Not there yet</h3>
         <ul>
-          <li><b>More styles are planned.</b> Seventeen cover seventeen videos with no repeat; the goal is fifty.</li>
-          <li><b><code>three3d</code> and <code>space</code> are GPU styles.</b> On a CPU they render in a half-resolution draft tier, and <code>--gpu</code> is still untested on real GPU hardware.</li>
+          <li><b>Realistic is a render look,</b> not photography or character animation: sculpted subjects, shell fur, no acting.</li>
+          <li><b>3D is slow without a GPU:</b> 2–6 s per frame at full quality, and <code>--gpu</code> is still untested on real GPU hardware.</li>
+          <li><b>More styles are planned.</b> Eighteen cover eighteen videos with no repeat; the goal is fifty.</li>
           <li><b>Live 60 fps at full 1080×1920 is not reached on CPU.</b> The player lowers its resolution to stay smooth; recordings are unaffected.</li>
         </ul>
       </div>
@@ -474,6 +594,7 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
     ['stainedglass', 'Leaded glass panes under a pointed arch, daylight moving across.', 'Lumen', 'dark', 0],
     ['origami', 'Folded paper: creased facets, two-tone folds, floating shadows.', 'Ori', 'light', 0],
     ['noir', 'Black-and-white film with one red accent: blinds, skyline, grain.', 'Sam', 'dark', 0],
+    ['realistic', 'Lit 3D shots through a lens: soft shadows, haze, depth of field, grain.', 'the subject', 'dark', 1],
   ];
   const PALETTES = [
     ['none', "The style's own colours. This is what you get without a palette.", []],
@@ -545,8 +666,8 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
     badge: gpu ? 'GPU' : '',
     img: `img/style-${id}.webp`,
     alt: `Three frames of the same video in the ${id} style`,
-    tags: [['mascot', mascot], ['ground', ground], ['renderer', gpu ? 'WebGL · Three.js' : 'Canvas 2D']],
-    cmd: [`python build.py videos/sky.scene.js --style ${id}`],
+    tags: [[id === 'realistic' ? 'character' : 'mascot', mascot], ['ground', ground], ['renderer', gpu ? 'WebGL · Three.js' : 'Canvas 2D']],
+    cmd: [`./reely build videos/sky.scene.js --style ${id}`],
   }));
   explorer(document.querySelector('[data-kind="palette"]'), PALETTES, ([id, about, colors]) => ({
     name: id === 'none' ? 'no palette' : id,
@@ -555,8 +676,62 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
     img: `img/palette-${id}.webp`,
     alt: id === 'none' ? 'Three frames of the flat style in its own colours' : `Three frames of the flat style in the ${id} palette`,
     tags: id === 'none' ? [['colours', "the style's own"]] : [['in the scene file', `//@palette ${id}`]],
-    cmd: id === 'none' ? ['python build.py videos/sky.scene.js --style flat'] : [`python build.py videos/sky.scene.js --style flat --palette ${id}`],
+    cmd: id === 'none' ? ['./reely build videos/sky.scene.js --style flat'] : [`./reely build videos/sky.scene.js --style flat --palette ${id}`],
   }));
+
+  // the style names, drifting past under the hero
+  const mq = document.getElementById('marquee');
+  for (let pass = 0; pass < 2; pass++) STYLES.forEach(([id]) => mq.append(el('span', { textContent: id, className: id === 'realistic' ? 'hot' : '' })));
+
+  // the realistic showcase: a frame and the one shot line that made it
+  const SHOTS = [
+    ['chick', 'A chick and a fallen star', "subject: ['chick', { object: 'star', at: [0.42, 0.42] }],\nset: 'tundra', light: 'storm', particles: ['blizzard', 'snow'],\ncamera: { move: 'push-in', lens: 85, fstop: 2.8 }"],
+    ['penguin', 'Emperor penguin at dawn', "'penguin on snow at dawn, snow falling, slow push-in'"],
+    ['eye', 'A human eye, macro', "'eye, void, studio, macro, static'"],
+    ['brain', 'A brain in lab light', "'brain, void, lab, dust, slow orbit'"],
+    ['aurora', 'Under the aurora', "subject: [{ object: 'chick', turn: 180 }, 'star'],\nset: 'tundra', light: 'aurora', particles: 'snow',\ncamera: { move: 'static', size: 'wide', lens: 28, height: 'low' }"],
+    ['bear', 'Polar bear on sea ice', "'bear on ice, overcast, mist, drift'"],
+    ['bird', 'A robin at golden hour', "'bird on rock, golden, bokeh, close, static'"],
+    ['light', 'Light through blinds', "subject: 'sphere', set: 'studio', light: 'dramatic',\nparticles: 'dust', gobo: 'blinds', haze: 1, camera: 'push-in'"],
+  ];
+  const view = document.getElementById('cineView'), cap = document.getElementById('cineCap'), shotEl = document.getElementById('cineShot'), picks = document.getElementById('cinePicks');
+  const imgs = SHOTS.map(([id, label]) => { const im = el('img', { alt: '', loading: 'lazy', decoding: 'async' }); im.dataset.src = `img/real-${id}.webp`; view.prepend(im); return im; });
+  let cur = -1, auto = null;
+  const pickBtns = SHOTS.map(([id], i) => {
+    const b = el('button', { type: 'button', textContent: id });
+    b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', () => { clearInterval(auto); showShot(i); });
+    picks.append(el('li', {}, [b]));
+    return b;
+  });
+  function showShot(i) {
+    if (i === cur) return;
+    cur = i;
+    const im = imgs[i];
+    if (!im.src) im.src = im.dataset.src;
+    imgs.forEach((x, j) => x.classList.toggle('on', j === i));
+    pickBtns.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
+    cap.textContent = SHOTS[i][1];
+    view.setAttribute('aria-label', SHOTS[i][1] + ', rendered by the realistic mode');
+    const code = SHOTS[i][2];
+    shotEl.replaceChildren(el('span', { className: 'k', textContent: 'shot' }), ': ', code[0] === "'" ? el('span', { className: 's', textContent: code }) : '{\n  ' + code.replace(/\n/g, '\n  ') + '\n}');
+  }
+  showShot(0);
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) auto = setInterval(() => showShot((cur + 1) % SHOTS.length), 5200);
+
+  // cards light up under the pointer
+  document.querySelectorAll('.glow').forEach(card => card.addEventListener('pointermove', e => {
+    const r = card.getBoundingClientRect();
+    card.style.setProperty('--mx', e.clientX - r.left + 'px');
+    card.style.setProperty('--my', e.clientY - r.top + 'px');
+  }));
+
+  // sections arrive as they scroll in
+  const rv = document.querySelectorAll('.rv');
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
+    rv.forEach(n => io.observe(n));
+  } else rv.forEach(n => n.classList.add('in'));
 
   // copy buttons on the quick-start commands
   document.querySelectorAll('.step .run').forEach(run => {
