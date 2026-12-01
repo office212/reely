@@ -75,26 +75,36 @@ What still separates it from that reference, plainly: the reference has groomed 
 character sculpted and rigged by hand (lids, brows and beak that act), and light that bounces. Here the down is a
 stack of shells — it reads as soft clumps, and thins out when the lens is very close; the chick can blink, look
 around and shiver, but it cannot act; and the star's light does not cast shadows. Fur is also the most expensive
-thing in the mode: a wide shot with the chick costs about 3 s per frame at `full` on a 4-core CPU, a close-up that
-fills the frame with down about 6 s.
+thing in the mode: a close-up filled with down costs about 4 s per frame at `full` on a 4-core CPU, a wide shot about 2 s
+(see the table below).
 
 ## Quality tiers and speed
 
 One browser on a software renderer already uses every core, so realistic frames are paid for in time, not in
-parallelism. Measured on a 4-core machine without a GPU:
+parallelism. Measured per frame on a 4-core machine without a GPU (December 2026), for a shot without fur (the
+penguin example) and for shots with the down-covered `chick`:
 
-| tier | shading | shutter samples | a frame | for |
-|---|---|---|---|---|
-| `preview` | 50 % | 1 | ≈ 0.4 s | `reely preview` — one frame in about 7 s including the build and the browser |
-| `draft` | 60 % | 2 | ≈ 0.7–1 s | the live player and `reely check` on a CPU; `reely render --quality draft` |
-| `full` | 80 %, lens and grain at 1080×1920 | 3 | ≈ 1.5–2.5 s | `reely render` (the default) |
-| `ultra` | 100 % | 4 | ≈ 2.5–5 s | `reely render --quality ultra`, or a GPU |
+| tier | shading | shutter samples | no fur | with fur | for |
+|---|---|---|---|---|---|
+| `preview` | 50 % | 1 | ≈ 0.4 s | 0.3–0.65 s | `reely preview` — one frame in about 7–15 s including the build and the browser |
+| `draft` | 60 % | 2 | 0.85–1.0 s | 0.6–1.2 s | `reely check` on a CPU; `reely render --quality draft` |
+| `full` | 80 %, lens and grain at 1080×1920 | 3 | 2.2–2.7 s | 1.7–4.0 s | `reely render` (the default) |
+| `ultra` | 100 % | 4 | ≈ 2.5–5 s | more | `reely render --quality ultra`, or a GPU |
+
+Fur costs the most in a close-up, where every one of its shells covers a large part of the frame (the 4.0 s above);
+a furry subject far away is cheap, because the number of shells follows its size on screen. **These numbers scale
+with the machine:** on a slower or shared CPU a frame takes three to four times as long — a draft chick shot was
+measured at 4.4 s per frame on such a machine before the fur was made cheaper. Time one frame with
+`reely preview --quality draft` before planning a record.
+
+With two or more CPUs the recorder runs two browsers for a 3D style; on a single CPU (or a container quota of one),
+or with less than about 3 GB of free memory, it runs one, because two would only share the same core. It reports
+progress on every frame, and says so when no frame arrives for five minutes.
 
 The example video (84 s, 2 015 frames) recorded in 77 minutes at `full` on that machine — 2.3 s per frame overall, with
-other jobs sharing the CPU for part of the run; `draft` is about three times faster. After that, only changed scenes
-are rendered again: re-assembling it with every scene unchanged took one minute.
-`--gpu` on a machine with a real GPU takes the software rasteriser out of the loop; that path is implemented
-the same way as for `three3d` but has not been timed on GPU hardware here.
+other jobs sharing the CPU for part of the run. After that, only changed scenes are rendered again: re-assembling it
+with every scene unchanged took one minute. `--gpu` on a machine with a real GPU takes the software rasteriser out of
+the loop; that path is implemented the same way as for `three3d` but has not been timed on GPU hardware here.
 
 ## Adding a subject
 

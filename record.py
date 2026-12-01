@@ -22,7 +22,7 @@ Pipeline
      written to a temporary name and renamed only when ffmpeg exits 0, so a stopped
      run never leaves a bad file
   5. the soundtrack is rendered by the page itself through an OfflineAudioContext
-     (same timeline as playback), normalised to −16 LUFS with a −1 dBTP true-peak
+     (same timeline as playback), normalised to −16 LUFS (or //@loudness) with a −1 dBTP true-peak
      limit, and pulled out as WAV
   6. segments are joined with the concat demuxer (-c copy) and the audio is muxed as
      AAC (-c:v copy). The result is verified with ffprobe.
@@ -56,7 +56,11 @@ CHROME_ARGS = ["--disable-gpu", "--enable-unsafe-swiftshader", "--force-color-pr
                "--disable-renderer-backgrounding", "--allow-file-access-from-files"]
 GPU_ARGS = [a for a in CHROME_ARGS if a != "--disable-gpu"] + ["--ignore-gpu-blocklist", "--enable-gpu-rasterization"]  # --gpu: use the real one
 LONG_RECORD_MIN = 20  # above this estimate the run prints how to keep it alive
-SOFT3D_WORKERS = 2  # browsers for a WebGL style on a software renderer: its rasteriser is multi-threaded already (measured, see README)
+SOFT3D_WORKERS = 2  # browsers for a WebGL style on a software renderer at most: its rasteriser is multi-threaded already (measured, see README)
+SOFT3D_BROWSER_GB = 1.5  # memory one realistic browser takes (measured: about 1.1 GB at its peak), with room to spare
+TICK_EVERY = 1  # a worker reports every frame, so slow 3D frames still show steady progress
+PROGRESS_EVERY = 30  # seconds between progress lines
+STALL_AFTER = 300  # seconds without a single new frame before the run says so
 
 
 def console():
@@ -160,6 +164,31 @@ def cpu_budget():
         except (OSError, ValueError):
             pass
     return max(1.0, n)
+
+
+def mem_available_gb():
+    """Memory the system can still hand out (Linux); None where it cannot be read."""
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) / 1048576
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def soft3d_workers(budget):
+    """
+    Browsers for a 3D style drawn on the CPU. One browser already keeps every core busy, so a second one adds little
+    (measured on 2 CPUs: 592 s with two, 659 s with one) — and on a machine with a single CPU (or a container quota of
+    one) two browsers only share it, each at half speed. So: two only when there are at least two CPUs and the memory
+    for both, otherwise one.
+    """
+    n = SOFT3D_WORKERS if budget >= 2 else 1
+    mem = mem_available_gb()
+    if mem is not None:
+        n = max(1, min(n, int(mem / SOFT3D_BROWSER_GB)))
+    return n
 
 
 def read_meta(html):
@@ -360,7 +389,7 @@ def worker(job):
                 stats["seconds"] = round(time.time() - t0, 1)
                 q.put(("audio", stats))
             current = [0]
-            sink = FrameSink(lambda n: q.put(("tick", current[0], n)) if n % 24 == 0 else None) if mode == "raw" else None
+            sink = FrameSink(lambda n: q.put(("tick", current[0], n)) if n % TICK_EVERY == 0 else None) if mode == "raw" else None
             if sink:  # can this browser reach the recorder at all? If not, fall back to screenshots rather than fail.
                 try:
                     page.evaluate("url => fetch(url + '/ping', { method: 'POST', body: new Blob(['ping']) }).then(r => r.ok || Promise.reject(new Error(r.status)))", sink.url)
@@ -379,7 +408,7 @@ def worker(job):
                     capture_raw(page, sink, first, count, seg, fps, crf, preset)
                 else:
                     capture_files(page, work, s, first, count, seg, "jpg" if mode == "jpeg" else "png", fps, crf, preset, keep,
-                                  lambda n, s=s: q.put(("tick", s, n)) if n % 24 == 0 else None)
+                                  lambda n, s=s: q.put(("tick", s, n)) if n % TICK_EVERY == 0 else None)
                 if errors:
                     raise RuntimeError(f"page error while rendering scene {s + 1}: {errors[0]}")
                 q.put(("scene", s, round(time.time() - t0, 1)))
@@ -423,7 +452,7 @@ def main():
     ap.add_argument("--fps", type=int, default=24)
     ap.add_argument("--workers", type=int,
                     help=f"parallel browsers (default: one per CPU this process may use — {max(1, int(budget))} here; a 3D style drawn on the CPU "
-                         f"already uses every core from one browser, so it gets {SOFT3D_WORKERS})")
+                         f"already uses every core from one browser, so it gets at most {SOFT3D_WORKERS}, and one on a single CPU or in little memory)")
     ap.add_argument("--no-cache", action="store_true", help="render every scene, also the ones whose fingerprint has not changed since the last record")
     ap.add_argument("--scenes", help="render only these scenes, e.g. 3,7-8; finished segments of the other scenes are reused")
     ap.add_argument("--resume", action="store_true", help="render only the scenes an interrupted run did not finish, then assemble")
@@ -536,7 +565,7 @@ def main():
     frames_todo = sum(bounds[s + 1] - bounds[s] for s in todo)
     todo.sort(key=lambda s: -(bounds[s + 1] - bounds[s]))  # longest scene first, so the browsers finish together
     soft3d = meta.get("style") in ("realistic", "three3d", "space") and not a.gpu
-    n_workers = max(1, min(a.workers or (SOFT3D_WORKERS if soft3d else int(budget)), len(todo) or 1))
+    n_workers = max(1, min(a.workers or (soft3d_workers(budget) if soft3d else int(budget)), len(todo) or 1))
     took = {}  # scene -> seconds
     how = {"raw": "canvas pixels", "png": "PNG screenshots", "jpeg": "JPEG screenshots"}[mode]
     print(f"recording {name}: {shape} = {total / a.fps:.2f} s · {len(todo)} scene(s) to render · {frames_todo} frames @ {a.fps} fps · "
@@ -564,6 +593,7 @@ def main():
         for p in procs:
             p.start()
         done, frames, finished, first_tick, last_note, advised = 0, {}, 0, None, time.time(), False
+        last_frame, warned_stall = time.time(), False
 
         def eta():
             got = sum(frames.values())
@@ -578,6 +608,9 @@ def main():
                 except Exception:  # noqa: BLE001 - queue.Empty: check the workers are still alive
                     if any(p.exitcode not in (None, 0) for p in procs):
                         raise RuntimeError("a capture process died unexpectedly")
+                    if not warned_stall and time.time() - last_frame > STALL_AFTER and first_tick:
+                        warned_stall = True
+                        print(f"  ! no new frame for {STALL_AFTER // 60} min with {n_workers} browsers running. If the CPU is shared or small, stop and run again with --workers 1 --resume")
                     continue
                 if msg[0] == "error":
                     raise RuntimeError(msg[1])
@@ -609,13 +642,14 @@ def main():
                             kept[str(msg[1])] = keys[msg[1]]
                             save_manifest()
                     got, now = sum(frames.values()), time.time()
+                    last_frame, warned_stall = now, False
                     if first_tick is None:
                         first_tick = (now, got)
                     left = eta()
                     if msg[0] == "scene":
                         print(f"  ✓ scene {msg[1] + 1:2d}  {msg[2]:6.1f}s   [{done}/{len(todo)}]  {got}/{frames_todo} frames  {now - t0:5.0f}s elapsed" + (f" · about {minutes(left)} left" if left and done < len(todo) else ""))
                         last_note = now
-                    elif left is not None and (now - last_note > 60 or (not advised and now - first_tick[0] > 8)):
+                    elif left is not None and (now - last_note > PROGRESS_EVERY or (not advised and now - first_tick[0] > 8)):
                         print(f"  … {got}/{frames_todo} frames · {(got - first_tick[1]) / (now - first_tick[0]):.1f} frames/s · about {minutes(left)} left")
                         last_note = now
                     if left is not None and not advised and now - first_tick[0] > 8:

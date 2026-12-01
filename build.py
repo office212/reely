@@ -41,7 +41,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 CORE = ["engine.js", "audio.js", "director.js", "objects.js", "blocks.js"]
 REQUIRED = ["title", "bg", "ui", "style", "fonts", "music"]
-OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "palette"]
+OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "palette", "loudness"]
+LOUDNESS_RANGE = (-24.0, -9.0)  # //@loudness: the integrated loudness the mix is mastered to (LUFS); default −16
 SPELLING = {"sceneduration": "sceneDuration"}  # keys are matched case-insensitively; this is how they are written
 SCENES_RANGE, SCENE_SECONDS_RANGE = (3, 40), (2, 60)
 MUSIC_KEYS = {"mood", "key", "scale", "tempo", "arp", "sub", "level", "lock", "progression", "file"}
@@ -397,6 +398,14 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             problems.append(f"//@music tempo={v!r} must be 40–200")
         if k in ("arp", "sub", "lock") and v not in ("on", "off"):
             problems.append(f"//@music {k}={v!r} must be on or off")
+    if meta.get("loudness"):
+        try:
+            lu = float(meta["loudness"].replace("LUFS", "").replace("−", "-").strip())
+            if not LOUDNESS_RANGE[0] <= lu <= LOUDNESS_RANGE[1]:
+                raise ValueError
+            meta["loudness"] = lu
+        except ValueError:
+            problems.append(f"//@loudness must be a loudness in LUFS from {LOUDNESS_RANGE[0]:g} to {LOUDNESS_RANGE[1]:g}, e.g. -14 (got {meta['loudness']!r})")
     for k in ("loop", "autoplay"):
         if meta.get(k) and meta[k] not in ("on", "off"):
             problems.append(f"//@{k} must be on or off")
@@ -512,7 +521,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     scripts.append((scene_path.name, scene_src))
 
     page_meta = {"title": meta["title"], "bg": meta["bg"], "ui": meta["ui"], "style": style_id, "fonts": fonts, "music": music}
-    for k in ("seed", "loop", "autoplay", "outro", "sfx"):
+    for k in ("seed", "loop", "autoplay", "outro", "sfx", "loudness"):
         if meta.get(k):
             page_meta[k] = meta[k]
     if meta.get("scenes") or meta.get("sceneduration") or narr:  # the player, record.py and sheet.py all read the format from here
@@ -561,7 +570,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
               + (" · validated in node" if probe else ""))
         if style_id == "realistic":
             print("  ! realistic renders lit 3D shots. Without a GPU the player and the QA sheet use the draft tier; `reely render` records at full quality\n"
-                  "    on the CPU at a second or two per frame (`--gpu` uses a real GPU, `--quality draft` is about three times faster). `reely preview` shows one frame.")
+                  "    on the CPU at two to four seconds per frame, more on a slow CPU (`--gpu` uses a real GPU, `--quality draft` is two to three times faster). `reely preview` shows one frame.")
         elif info.get("gpu"):
             print(f"  ! {style_id} is a GPU style: full quality needs `record.py --gpu` on a machine with a GPU. On a CPU-only machine its 3D stage\n"
                   f"    is drawn in draft quality (half resolution) and frames take longer than in the 2D styles — see \"GPU styles\" in the README.")

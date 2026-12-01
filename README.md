@@ -240,7 +240,7 @@ A word the shot does not know, or a focus anchor the narration never says, fails
 
 | | what a shot can name (`./reely real` prints all of it) |
 |---|---|
-| **Subjects** | `penguin` `chick` `bear` `bird` `fish` · `eye` `brain` `hand` `face` · `star` `orb` `sphere` `cube` `boulder` `iceberg` — each one breathes, blinks or looks around |
+| **Subjects** | `penguin` `chick` `bear` `bird` `fish` · `eye` `brain` `hand` `face` · `egg` (cracks and pips on cue) · `star` `orb` `sphere` `cube` `boulder` `iceberg` — each one breathes, blinks or looks around |
 | **Sets** | `studio` `void` `snow` `tundra` `ice` `sand` `rock` `water` |
 | **Light** | `day` `dawn` `golden` `overcast` `night` `aurora` `storm` `studio` `dramatic` `lab`, plus `haze` and a `gobo` (`blinds` `window` `leaves`) for visible shafts |
 | **In the air** | `snow` `blizzard` `dust` `light` `mist` `rain` `embers` `spores` |
@@ -255,7 +255,8 @@ shell fur and down, catchlights in the eyes, bloom, grade and film grain — eve
 **Where it stops.** This is a lit 3D render, not photography and not a hand-animated film. Subjects are sculpted
 from soft shapes in code: the eye, the brain and the chick hold up, the penguin and the bear read as careful
 models, the face still looks like a bust. Fur is a stack of shells, not groomed strands, and nothing acts.
-Without a GPU a frame costs 2–6 s, so the 84 s example took 77 minutes to record at full quality.
+Without a GPU a full-quality frame costs about 2–4 s on a 4-core machine (three to four times that on a slow or shared
+CPU), so the 84 s example took 77 minutes to record.
 **[docs/realistic.md](docs/realistic.md)** has the whole guide: every shot key, how each effect is done, the
 quality tiers with measured times, and how to sculpt a new subject.
 
@@ -492,6 +493,7 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `//@loop` | | `on` or `off`: restart when the video ends |
 | `//@autoplay` | | `on` or `off`: start playing on load (default on) |
 | `//@outro` | | length of the fade at the very end, in seconds (default 0.45) |
+| `//@loudness` | | the loudness the mix is mastered to, −24 to −9 LUFS (default −16); `reely qa` checks against it |
 
 **`//@music` options**
 

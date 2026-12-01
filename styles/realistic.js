@@ -190,10 +190,10 @@
     // Fur and down: the mesh drawn again and again, each copy a little further out along the normal. A copy keeps
     // only the pixels where a strand is still alive at that height, so the stack reads as soft fibres with a fuzzy
     // outline. Lit simply: wrapped key, sky / ground fill, a point light, shade at the roots, light through the tips.
-    fv: `attribute float aShell; attribute float aFur; uniform float uLen, uDroop, uWind, uTime; varying vec3 vP, vN, vNw, vV, vC; varying float vH, vF;
-      void main(){ vH = aShell; vF = aFur; vec3 n = normalize(normal), p = position + n * uLen * aFur * aShell;
-        p.y -= uDroop * uLen * aFur * aShell * aShell;
-        p.x += sin(uTime * 2.6 + position.y * 9.0 + position.z * 7.0) * uWind * uLen * aFur * aShell * aShell;
+    fv: `attribute float aShell; attribute float aFur; uniform float uLen, uDroop, uWind, uTime, uShells; varying vec3 vP, vN, vNw, vV, vC; varying float vH, vF;
+      void main(){ vH = (uShells - aShell) / uShells; vF = aFur; /* aShell is the shell's index: fewer shells drawn are spread evenly */ vec3 n = normalize(normal), p = position + n * uLen * aFur * vH;
+        p.y -= uDroop * uLen * aFur * vH * vH;
+        p.x += sin(uTime * 2.6 + position.y * 9.0 + position.z * 7.0) * uWind * uLen * aFur * vH * vH;
         vP = position; vN = normalize(normalMatrix * n); vNw = normalize(mat3(modelMatrix) * n); vC = color;
         vec4 mv = modelViewMatrix * vec4(p, 1.0); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
     ff: `uniform highp sampler3D tNoise; uniform float uFreq, uLean, uThin, uGloss, uFogDen; uniform vec3 uKeyDir, uKeyCol, uAmbSky, uAmbGnd, uPointPos, uPointCol, uFogCol, uTip;
@@ -431,10 +431,14 @@
     sand: { about: 'desert dunes', fog: 0.009, build(grp, seed) {
       const h = (x, z) => (noise.fbm2(x * 0.045 + 7, z * 0.045 + 3, { seed, octaves: 3 }) - 0.5) * 3.4 * clamp((Math.hypot(x, z) - 2.5) / 9) + Math.sin(x * 1.7 + noise.n2(x * 0.2, z * 0.2, seed) * 6) * 0.018;
       grp.add(terrain(mat('sand', { world: 1 }), h, 120, 190)); } },
-    rock: { about: 'a dark stony plain with boulders', fog: 0.012, build(grp, seed) {
-      const h = (x, z) => (noise.fbm2(x * 0.25, z * 0.25, { seed }) - 0.5) * 0.35 * clamp((Math.hypot(x, z) - 1.6) / 3);
-      grp.add(terrain(mat('rock', { world: 1, color: '#5d5a55', scale: 1.6 }), h, 110, 170));
-      scatter(grp, seed + 1, 16, (r, s) => lump(mat('rock'), r, s, 0.75), { near: 5, far: 36, min: 0.4, max: 2.4 }); } },
+    rock: { about: 'a dark stony plain: split rocks and boulders, stones in the gravel', fog: 0.009, build(grp, seed) {
+      // a gravel floor with low swells, and faceted (not rounded) rocks at every distance, so it never reads as sand
+      const h = (x, z) => (noise.fbm2(x * 0.18, z * 0.18, { seed }) - 0.5) * 0.12 * clamp((Math.hypot(x, z) - 1.6) / 3) + (noise.n2(x * 6, z * 6, seed + 5) - 0.5) * 0.03;
+      grp.add(terrain(mat('rock', { world: 1, color: '#3e3a37', scale: 9, vary: 0.7, roughVar: 0.3, bump: 0.035 }), h, 110, 170));
+      const stone = r => mat('rock', { color: ['#5a544d', '#4a4642', '#6a6157', '#3f3b38'][Math.floor(r() * 4)], scale: 3, vary: 0.45, bump: 0.05 });
+      scatter(grp, seed + 1, 12, (r, s) => crag(stone(r), r, s * 1.3), { near: 7, far: 32, min: 0.6, max: 1.6, sink: 0.35 });
+      scatter(grp, seed + 2, 34, (r, s) => crag(stone(r), r, s), { near: 2.2, far: 9, min: 0.07, max: 0.3, sink: 0.4 });
+      scatter(grp, seed + 3, 60, (r, s) => crag(stone(r), r, s), { near: 1.6, far: 6, min: 0.025, max: 0.07, sink: 0.4 }); } },
     tundra: { about: 'wind-packed snow with dark rocks standing out of it', fog: 0.016, build(grp, seed) {
       const h = (x, z) => (noise.fbm2(x * 0.06 + 20, z * 0.06 + 4, { seed }) - 0.5) * 0.9 * clamp((Math.hypot(x, z) - 2.2) / 7) + (noise.fbm2(x * 0.8, z * 0.8, { seed: seed + 3 }) - 0.5) * 0.05;
       grp.add(terrain(mat('snow', { world: 1 }), h, 110, 190));
@@ -471,7 +475,9 @@
    * the fur per vertex (a face, the skin around an eye). The number of shells follows the quality tier.
    */
   function fur(base, o = {}) {
-    const src = base.geometry,
+    // `geometry`: a coarser copy of the coat's shape for the shells. The shells only need the outline and the normals,
+    // and they are drawn up to 24 times: a quarter of the triangles is most of the cost of a wide shot saved.
+    const src = o.geometry || base.geometry,
       n = G.Q.shells,
       g = new T3.InstancedBufferGeometry(),
       pos = src.attributes.position,
@@ -485,7 +491,7 @@
       src.userData[key] = new T3.BufferAttribute(a, 1);
     }
     g.setAttribute('aFur', src.userData[key]);
-    g.setAttribute('aShell', new T3.InstancedBufferAttribute(Float32Array.from({ length: n }, (_, i) => (n - i) / n), 1)); // tips first: what they cover is not shaded again underneath
+    g.setAttribute('aShell', new T3.InstancedBufferAttribute(Float32Array.from({ length: n }, (_, i) => i), 1)); // tips first: what they cover is not shaded again underneath
     g.instanceCount = n;
     const m = new T3.Mesh(
       g,
@@ -494,6 +500,7 @@
           tNoise: G.uNoise, uLen: U(o.length || 0.05), uDroop: U(o.droop == null ? 0.35 : o.droop), uWind: U(o.wind == null ? 0.12 : o.wind), uTime: G.uTime,
           uFreq: U(o.freq || 3.2), uLean: U(o.lean == null ? 0.12 : o.lean), uThin: U(o.thin || 0.62), uGloss: U(o.gloss == null ? 1 : o.gloss), uTip: U(new T3.Color(o.tip || '#ffffff')),
           uKeyDir: G.uKeyDir, uKeyCol: G.uKeyCol, uAmbSky: G.uAmbSky, uAmbGnd: G.uAmbGnd, uPointPos: G.uPointPos, uPointCol: G.uPointCol, uFogCol: G.uFogCol, uFogDen: G.uFogDen,
+          uShells: U(n),
         }, // prettier-ignore
         vertexShader: FRAG.fv,
         fragmentShader: FRAG.ff,
@@ -503,6 +510,7 @@
     m.frustumCulled = false;
     m.castShadow = m.receiveShadow = false;
     m.userData.shell = true;
+    m.userData.shells = n;
     m.userData.cast = false;
     m.position.copy(base.position);
     m.rotation.copy(base.rotation);
@@ -717,13 +725,19 @@
       w = { grp, sh, parts: [], subs: [], center: new T3.Vector3(0, 0.8, 0), height: 1.6, floating: !!sh.set.floating };
     sh.set.build(grp, seed % 100000);
     let top = 0;
+    // Subjects without an `at` stand side by side, as far apart as their own widths need (plus a small gap), centred.
+    const widths = sh.subjects.map(s => { const d = REAL.subjects[s.object]; return (d.height || 1.6) * (s.scale || 1) * (d.scale || 1) * (d.wide || 0.8); }),
+      gap = 0.12 * Math.max(...sh.subjects.map(s => { const d = REAL.subjects[s.object]; return (d.height || 1.6) * (s.scale || 1) * (d.scale || 1); }), 0),
+      span = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, widths.length - 1),
+      lay = [];
+    widths.reduce((x, wd, i) => ((lay[i] = x + wd / 2), x + wd + gap), -span / 2);
     sh.subjects.forEach((s, n) => {
       const def = REAL.subjects[s.object],
         key = s.object + JSON.stringify(s.options || {}),
-        ctx = { T3, mat, mesh, lump, fur, rng: rng(seed + n * 31), o: s.options || s, noise, R, real: REAL },
+        ctx = { T3, mat, mesh, lump, fur, rng: rng(seed + n * 31), o: s.options || s, noise, R, real: REAL, S },
         made = def.build(ctx),
         holder = new T3.Group(),
-        at = s.at || [sh.subjects.length > 1 ? (n - (sh.subjects.length - 1) / 2) * 1.9 : 0, 0, 0],
+        at = s.at || [lay[n], 0, 0],
         k = (s.scale || 1) * (def.scale || 1);
       holder.add(made.root);
       holder.position.set(at[0], at.length > 2 ? at[1] : 0, at[at.length > 2 ? 2 : 1] || 0);
@@ -736,22 +750,27 @@
       });
       grp.add(holder);
       const h = (def.height || 1.6) * k;
-      w.subs.push({ def, made, holder, spec: s, key, height: h, base: holder.position.clone(), turn: holder.rotation.y, focus: new T3.Vector3(...(def.focus || [0, (def.height || 1.6) * 0.62, 0])).multiplyScalar(k) });
+      w.subs.push({ def, made, holder, spec: s, key, height: h, width: h * (def.wide || 0.8), prop: !!(s.prop || made.light), base: holder.position.clone(), turn: holder.rotation.y, focus: new T3.Vector3(...(def.focus || [0, (def.height || 1.6) * 0.62, 0])).multiplyScalar(k) });
       top = Math.max(top, h);
     });
     if (w.subs.length) {
-      // the frame is built around the cast: every subject when they are all of one kind (a huddle), otherwise the first
-      // one — a star or an orb beside it is a prop, and must not pull the lens off the hero
-      const cast = w.subs.every(x => x.def === w.subs[0].def) ? w.subs : [w.subs[0]],
-        c = new T3.Vector3();
+      // The frame is built around the cast: every subject except the props (a subject that gives light, such as a star,
+      // or one marked `prop: true`) — a prop beside the hero must not pull the lens off it. Two subjects of different
+      // kinds (a chick and its egg) are both cast, so both stay in the frame.
+      const real = w.subs.filter(x => !x.prop),
+        cast = real.length ? real : [w.subs[0]],
+        c = new T3.Vector3(),
+        x0 = Math.min(...cast.map(x => x.base.x - x.width / 2)),
+        x1 = Math.max(...cast.map(x => x.base.x + x.width / 2));
       cast.forEach(s => c.add(s.base));
       c.multiplyScalar(1 / cast.length);
+      c.x = (x0 + x1) / 2;
       top = Math.max(...cast.map(x => x.height));
       w.height = top;
-      w.width = cast.length > 1 ? Math.abs(cast[cast.length - 1].base.x - cast[0].base.x) + top * 0.8 : top * 0.8;
+      w.width = x1 - x0;
       w.center.set(c.x, c.y + top * 0.5, c.z);
-      w.aim = w.subs[0].focus.clone().add(w.subs[0].base); // where the lens looks: the first subject's point of interest
-      if (cast.length > 1) w.aim.x = c.x;
+      w.aim = cast[0].focus.clone().add(cast[0].base); // where the lens looks: the first subject's point of interest…
+      if (cast.length > 1) w.aim.x = c.x; // …centred on the whole cast
     } else w.aim = w.center.clone();
     sh.particles.forEach((p, n) => {
       const def = Object.assign({}, REAL.particles[p.type], p.amount != null ? { n: Math.round(REAL.particles[p.type].n * p.amount) } : null),
@@ -763,6 +782,8 @@
     // everything that must not write depth: particles, glass, and the gobo (which only the light may see)
     w.soft = [];
     w.envMats = [];
+    w.furs = [];
+    w.subs.forEach(sub => sub.holder.traverse(o => o.userData && o.userData.shell && w.furs.push({ mesh: o, sub })));
     grp.traverse(o => {
       if (o.isMesh && o.material && o.material.userData.env && !w.envMats.includes(o.material)) {
         w.envMats.push(o.material);
@@ -1080,6 +1101,16 @@
       u.uColor.value.copy(partCol[col] || new T3.Color(col));
       u.uOrigin.value.set(aim.x, p.userData.def.box[1] / 2 - 0.3, aim.z + c0.dist * 0.35);
     }
+    // fur: as many shells as the subject's size on screen can show — a coat seen from afar needs few, a close-up all
+    for (const f of w.furs) {
+      const sub = f.sub,
+        d = Math.max(0.1, cam.position.distanceTo(sub.holder.position)),
+        frac = sub.height / (2 * d * Math.tan((c0.fov * PI) / 360)), // share of the frame height
+        n = f.mesh.userData.shells,
+        k = Math.max(Math.min(4, n), Math.min(n, Math.round(n * clamp(frac / 0.45)))); // full count from about half the frame up
+      f.mesh.geometry.instanceCount = k;
+      f.mesh.material.uniforms.uShells.value = k;
+    }
     // 1 the shutter: several moments, each a sub-pixel apart, averaged
     const N = Q.sub,
       shutter = 0.5 / 24;
@@ -1375,7 +1406,19 @@
         }
         const
           has = (table, v, what) => v == null || REAL[table][v] || problems.push(`${where}: ${what} "${v}" is unknown (have: ${Object.keys(REAL[table]).join(', ')})`);
-        for (const s of d.subject == null ? [] : Array.isArray(d.subject) ? d.subject : [d.subject]) has('subjects', typeof s === 'string' ? s : s && s.object, 'subject');
+        for (const s of d.subject == null ? [] : Array.isArray(d.subject) ? d.subject : [d.subject]) {
+          has('subjects', typeof s === 'string' ? s : s && s.object, 'subject');
+          // times inside a subject's options (an egg's crack track, its pip) may be word anchors: check them now
+          const o = s && typeof s === 'object' ? s.options || {} : {},
+            times = (Array.isArray(o.crack) ? o.crack.map(x => x && x[0]) : []).concat(typeof o.pip === 'string' ? [o.pip] : []);
+          for (const t of times) {
+            try {
+              R.timeOf(i, t);
+            } catch (e) {
+              problems.push(`${where}: subject ${s.object} options: ${e.message.replace(/^scene \d+: /, '')}`);
+            }
+          }
+        }
         has('sets', d.set, 'set');
         has('lights', d.light, 'light');
         has('looks', d.look, 'look');
