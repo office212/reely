@@ -99,7 +99,7 @@ word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene
 - Use a block scene (with a quiet shot such as `'snow, overcast, mist, drift'` behind it) for numbers and diagrams;
   keep the subject out of scenes whose block fills the stage.
 - Look at a frame before recording: `./reely preview videos/x.scene.js --scene 3` takes a few seconds; a full
-  record on a CPU takes about an hour (`--quality draft` for a rehearsal). No `actor` in realistic videos.
+  record on a CPU takes over an hour (`--quality draft` for a rehearsal). No `actor` in realistic videos.
 - A new subject is sculpted in `styles/_models.js` (`Reel.real.subject`), then `reely catalog --write`.
 
 ## Timing: narration first

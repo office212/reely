@@ -645,7 +645,8 @@ def main():
     try:
         ffmpeg(["-f", "concat", "-safe", "0", "-i", str(work / "concat.txt"), "-c", "copy", str(video)], "joining segments")
         if not a.no_audio and wav.is_file():
-            ffmpeg(["-i", str(video), "-i", str(wav), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", str(tmp)], "muxing audio")
+            ffmpeg(["-i", str(video), "-i", str(wav), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", "apad", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", str(tmp)], "muxing audio")  # apad: when the
+            # picture ends a fraction of a frame after the sound (the video's length rounded up to a whole frame), the sound is padded, not the last frame dropped
         else:
             ffmpeg(["-i", str(video), "-c", "copy", "-movflags", "+faststart", str(tmp)], "finalising")
         os.replace(tmp, out)

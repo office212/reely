@@ -317,7 +317,9 @@ parallelism. Measured on a 4-core machine without a GPU:
 | `full` | 80 %, lens and grain at 1080×1920 | 3 | ≈ 1.5–2.5 s | `reely render` (the default) |
 | `ultra` | 100 % | 4 | ≈ 2.5–5 s | `reely render --quality ultra`, or a GPU |
 
-An 84 s video is about 2 000 frames: roughly an hour at `full` on that machine, a third of that at `draft`.
+The example video (84 s, 2 015 frames) recorded in 77 minutes at `full` on that machine — 2.3 s per frame overall, with
+other jobs sharing the CPU for part of the run; `draft` is about three times faster. After that, only changed scenes
+are rendered again: re-assembling it with every scene unchanged took one minute.
 `--gpu` on a machine with a real GPU takes the software rasteriser out of the loop; that path is implemented
 the same way as for `three3d` but has not been timed on GPU hardware here.
 
@@ -983,7 +985,7 @@ measurements on a 2-CPU box.
 
 **Not there yet**
 
-- 🐧 **Realistic is a render look, not photography.** Subjects are sculpted in code (see "What realistic means here"); recording a full video on a CPU takes about an hour at `full` quality; `--gpu` is untested on real hardware.
+- 🐧 **Realistic is a render look, not photography.** Subjects are sculpted in code (see "What realistic means here"); recording the 84 s example on a 4-core CPU took 77 minutes at `full` quality; `--gpu` is untested on real hardware.
 
 - 🎨 **Forty more styles are still to come.** 17 styles cover 17 videos with no repeat (15 without the
   two GPU styles); a 30-video assignment with no repeat needs the full 50.

@@ -13,7 +13,7 @@ If the topic calls for a realistic picture (an animal, the body, a place) and it
 (`./reely real`), scaffold with `--style realistic`: each scene then has a `shot` (a sentence such as
 `'penguin on snow at dawn, snow falling, slow push-in'`) instead of, or under, its block; skip the actor; look at
 single frames with `./reely preview videos/<name>.scene.js --scene N` while you write, and rehearse the record
-with `--quality draft` before the full one (about an hour on a CPU). See "Realistic videos" in `CLAUDE.md`.
+with `--quality draft` before the full one (over an hour on a CPU). See "Realistic videos" in `CLAUDE.md`.
 
 Work through the pipeline in order. Do not skip a step, and do not stop before the mp4 exists.
 
