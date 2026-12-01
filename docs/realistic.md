@@ -1,0 +1,100 @@
+# The realistic render mode
+
+`//@style realistic` turns a scene into a **shot**: a subject on a set, lit by a light rig, seen through a lens.
+It is one more style, so everything else stays as it is — titles, word-anchored captions, blocks, the director,
+the sound, the CLI — and the other seventeen styles are not touched.
+
+```js
+//@style realistic
+{
+  bg: 'cool',
+  title: 'A coat of *feathers*',
+  say: 'First, the coat. A penguin wears more feathers than almost any other bird, packed tight like roof tiles.',
+  shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on @feathers',
+}
+```
+
+The same shot as an object, with everything it can carry:
+
+```js
+shot: {
+  subject: 'penguin',                       // or { object: 'penguin', at: [x, z], scale, turn, spin, options } — or a list (a huddle)
+  set: 'snow',                              // studio · void · snow · ice · sand · rock · water
+  light: 'dawn',                            // day · dawn · golden · overcast · night · studio · dramatic · lab
+  particles: 'snow',                        // snow · dust · light · mist · rain · embers · spores — one or several
+  camera: { move: 'push-in', size: ['full', 'close'], lens: 85, fstop: 2.8, angle: 0, height: 'eye' },
+  focus: [['@start', 'background'], ['@feathers', 'subject']],   // a rack focus when the narrator says "feathers"
+  haze: 0.8, gobo: 'blinds',                // light you can see: haze, and blinds / window / leaves in front of the key
+  look: 'teal-orange',                      // natural · teal-orange · bleach · warm · cold · mono
+}
+```
+
+A scene may carry a `shot` *and* a `block`: the diagram is drawn over the shot, which is dimmed a little behind it.
+A scene with only a block gets a quiet out-of-focus backdrop. `./reely real` prints every name; a name or a word
+the shot does not know, or a focus anchor the narration never says, fails the build like any other anchor.
+
+| what | how it is done |
+|---|---|
+| **Materials** | physically based (GGX; clear coat and sheen where a material needs them) with procedural surface detail from a 3D noise volume: bump, roughness and colour variation. A wrap + back-scatter term stands in for subsurface light in skin, snow and wax; snow glitters |
+| **Light** | a shadow-casting key, a rim and sky fill, plus image-based reflections from the same procedural sky. Shadows are soft (wider under a low sun) |
+| **Volumetric light** | the view ray is marched through height fog and tested against the key light's own depth map, so shafts appear wherever something — the subject, a `gobo` — stands in the light. `dust` particles are lit the same way and only show inside the beams |
+| **Depth of field** | a real circle of confusion from focal length, f-stop and focus distance; highlights keep their weight (bokeh), a blurred foreground covers what is behind it, a blurred background never bleeds over a sharp subject. Out-of-focus particles grow into bokeh discs |
+| **Motion blur** | every frame is the average of several moments inside a 180° shutter, each a sub-pixel apart — motion blur and anti-aliasing from the same samples |
+| **Film** | bloom, halation, vignette, a trace of chromatic fringe, ACES tone mapping, a grade per light rig, and grain that follows the exposure |
+| **Camera** | `push-in` `pull-out` `drift` `orbit` `rise` `descend` `tilt-up` `static` `handheld`: slow, across the whole scene, never quite stopping; the air always moves a little |
+| **Subjects** | `eye` `brain` `hand` `face` `penguin` `bear` `fish` `bird` (+ `sphere` `cube` `boulder` `iceberg` `orb`), sculpted in code — see below. Each one is alive in a small way: it breathes, blinks, shifts its weight, looks around |
+
+**What "realistic" means here, plainly.** The picture is a lit, lensed 3D render — closer to a stop-motion or
+clay-render look than to photography. The subjects are sculpted from soft primitives in code, not scanned or
+hand-modelled: the eye, the brain and the bird read well, the penguin and the bear read as a careful model, the
+face is the weakest and looks like a mannequin bust. There are no hair or feather strands, no ray-traced
+reflections and no fluid simulation. If a shot needs a photoreal animal, it needs a model file or footage; a
+new subject is the place to add either.
+
+## Quality tiers and speed
+
+One browser on a software renderer already uses every core, so realistic frames are paid for in time, not in
+parallelism. Measured on a 4-core machine without a GPU:
+
+| tier | shading | shutter samples | a frame | for |
+|---|---|---|---|---|
+| `preview` | 50 % | 1 | ≈ 0.4 s | `reely preview` — one frame in about 7 s including the build and the browser |
+| `draft` | 60 % | 2 | ≈ 0.7–1 s | the live player and `reely check` on a CPU; `reely render --quality draft` |
+| `full` | 80 %, lens and grain at 1080×1920 | 3 | ≈ 1.5–2.5 s | `reely render` (the default) |
+| `ultra` | 100 % | 4 | ≈ 2.5–5 s | `reely render --quality ultra`, or a GPU |
+
+The example video (84 s, 2 015 frames) recorded in 77 minutes at `full` on that machine — 2.3 s per frame overall, with
+other jobs sharing the CPU for part of the run; `draft` is about three times faster. After that, only changed scenes
+are rendered again: re-assembling it with every scene unchanged took one minute.
+`--gpu` on a machine with a real GPU takes the software rasteriser out of the loop; that path is implemented
+the same way as for `three3d` but has not been timed on GPU hardware here.
+
+## Adding a subject
+
+Subjects are sculpted in `styles/_models.js`: a list of soft parts is blended into one distance field, meshed
+once (surface nets), coloured per vertex and given a material.
+
+```js
+Reel.real.subject('seal', {
+  about: 'a seal resting on the ice',
+  height: 0.7, focus: [0, 0.45, 0.5], turn: 40,
+  build({ T3, mat }) {
+    const body = Reel.real.sculpture(T3, 'seal', {
+      res: 96, min: [-0.5, 0, -1], max: [0.5, 0.8, 1],
+      parts: [
+        { s: 'ell', at: [0, 0.3, 0], r: [0.3, 0.28, 0.75], color: '#8a8f96' },                 // body
+        { s: 'sph', at: [0, 0.45, 0.7], r: 0.2, color: '#8a8f96', k: 0.12 },                   // head, melted in
+        { s: 'ell', at: [0.3, 0.12, 0.2], r: [0.2, 0.04, 0.12], color: '#70757c', mirror: true }, // flippers, both sides
+        { s: 'ell', at: [0, 0.18, 0], r: [0.25, 0.2, 0.7], color: '#c9ccd0', paint: 0.8 },      // pale belly: colour only
+      ],
+    }, mat('wet', { color: '#ffffff', vertexColors: true }));
+    return { root: body, update(t) { body.scale.y = 1 + Math.sin(t * 1.2) * 0.01; } };   // breathing; must be a pure function of t
+  },
+});
+```
+
+Parts: `ell` (ellipsoid), `sph`, `cap` (a rounded cone from `at` to `to`), `box`; `k` is how softly a part melts
+into the rest, `cut` carves, `paint` only colours, `mirror` repeats at −x, `limb` keeps fingers from fusing.
+Materials: `skin` `feather` `fur` `wet` `snow` `ice` `rock` `sand` `water` `metal` `plastic` `matte` `horn`
+`leaf` `cornea` `glow`, each with overrides (`mat('skin', { color: '#8d5a3c' })`). To use a model file instead,
+return its `root` from `build` — the renderer does not care where a mesh comes from.
