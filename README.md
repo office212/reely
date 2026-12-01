@@ -5,8 +5,8 @@
 <br>
 
 **A toolchain for animated explainer videos.**<br>
-Write one scene file. Get a self-contained player, a QA sheet and a finished `1080×1920` mp4,<br>
-with fully synthesised sound and frame-exact, reproducible rendering.
+Write one scene file. Get a self-contained player, a QA report and a finished `1080×1920` mp4:<br>
+seventeen stylised looks or lit, lensed 3D shots, fully synthesised sound, frame-exact rendering.
 
 <br>
 
@@ -17,12 +17,13 @@ with fully synthesised sound and frame-exact, reproducible rendering.
 [![License](https://img.shields.io/badge/license-MIT-6ec8ff?style=for-the-badge)](LICENSE)
 
 ![Python](https://img.shields.io/badge/python-3.9+-3776ab?style=flat-square&logo=python&logoColor=white)
-![Styles](https://img.shields.io/badge/styles-17-e34f26?style=flat-square&logo=html5&logoColor=white)
+![Styles](https://img.shields.io/badge/styles-18-e34f26?style=flat-square&logo=html5&logoColor=white)
+![Realistic](https://img.shields.io/badge/realistic_mode-3D_shots-0ea5a4?style=flat-square)
 ![Three.js](https://img.shields.io/badge/three.js-r187-000000?style=flat-square&logo=threedotjs&logoColor=white)
 ![Web Audio](https://img.shields.io/badge/web_audio-−16_LUFS-8a5cf6?style=flat-square)
 ![Runtime dependencies](https://img.shields.io/badge/player-zero_dependencies,_offline-2ea44f?style=flat-square)
 
-[Demo](#see-it) · [Quick start](#quick-start) · [First video](#make-your-first-video) · [Styles](#seventeen-styles-one-interface) · [Palettes](#twelve-palettes) · [Scene file](#the-scene-file) · [How it works](#how-it-works) · [Status](#status)
+[Demo](#see-it) · [Quick start](#quick-start) · [Blocks](#the-authoring-layer-videos-from-blocks) · [Realistic](#the-realistic-render-mode) · [Styles](#eighteen-styles-one-interface) · [Recording](#recording) · [QA](#automatic-qa-reely-qa) · [Status](#status)
 
 </div>
 
@@ -33,9 +34,11 @@ with fully synthesised sound and frame-exact, reproducible rendering.
 
 - [See it](#see-it)
 - [Why Reely](#why-reely)
-- [Quick start](#quick-start) (install, the four commands, every command-line option)
+- [Quick start](#quick-start) (install, the `reely` commands)
+- [The authoring layer: videos from blocks](#the-authoring-layer-videos-from-blocks)
+- [The realistic render mode](#the-realistic-render-mode) (shots, subjects, light, lens)
 - [Make your first video](#make-your-first-video) (from a topic to an mp4, step by step)
-- [Seventeen styles, one interface](#seventeen-styles-one-interface)
+- [Eighteen styles, one interface](#eighteen-styles-one-interface)
   - [Twelve palettes](#twelve-palettes)
   - [A different style for every video](#a-different-style-for-every-video)
   - [Writing a new style](#writing-a-new-style)
@@ -43,8 +46,8 @@ with fully synthesised sound and frame-exact, reproducible rendering.
 - [The director](#the-director) (how the arc adapts to the scene count)
 - [The example videos](#the-example-videos)
 - [The player](#the-player)
-- [Recording](#recording) (capture modes, long records, the 3D tiers)
-- [How it works](#how-it-works) (files and architecture decisions)
+- [Recording](#recording) (capture modes, the scene cache, long records, the 3D tiers)
+- [How it works](#how-it-works) (files, architecture decisions, the QA sheet, `reely qa`)
 - [Status](#status)
 - [Troubleshooting](#troubleshooting)
 - [Publishing the demo](#publishing-the-demo)
@@ -55,10 +58,10 @@ with fully synthesised sound and frame-exact, reproducible rendering.
 <br>
 
 > [!NOTE]
-> **This is an early version, now with a flexible format and 17 styles.** Any number of scenes of any
-> length, twelve named palettes, and much faster recording. Forty more styles are still to come, and
-> the two GPU styles need a real GPU for final renders. See [Status](#status) for exactly what works
-> and what doesn't yet.
+> **An early version that already does a lot:** videos written as data (blocks, word-anchored narration), 18 styles
+> and twelve palettes, a realistic render mode with sculpted subjects, a one-frame preview, a recorder that renders
+> only what changed, and automatic QA of the finished file. [Status](#status) says exactly what works and what
+> does not — including where "realistic" stops.
 
 ## See it
 
@@ -72,9 +75,13 @@ with fully synthesised sound and frame-exact, reproducible rendering.
 
 <br>
 
-<a href="https://office212.github.io/reely/styles.png"><img src="docs/styles.png" alt="The same video rendered in all seventeen styles" width="100%"></a>
+<a href="https://office212.github.io/reely/styles.png"><img src="docs/styles.png" alt="The same video rendered in all eighteen styles" width="100%"></a>
 
-<p align="center"><sub><code>styles.py</code> output: the same three moments of <code>videos/sky.scene.js</code>, drawn by seventeen interchangeable style modules. Nothing in the scene file changes. Each tile shows the measured CPU render time per frame.</sub></p>
+<p align="center"><sub><code>styles.py</code> output: the same three moments of <code>videos/sky.scene.js</code>, drawn by eighteen interchangeable style modules. Nothing in the scene file changes. Each tile shows the measured CPU render time per frame.</sub></p>
+
+<img src="docs/img/realistic.jpg" alt="Five frames of the realistic render mode: a penguin chick beside a glowing star in a snowstorm, an emperor penguin at dawn, a human eye, a brain, and the chick under an aurora" width="100%">
+
+<p align="center"><sub>The realistic render mode (<code>//@style realistic</code>): each frame is one <code>shot</code> line in a scene file. Subjects are sculpted in code; light, haze, depth of field, fur and grain are rendered. Unretouched frames at the <code>ultra</code> tier.</sub></p>
 
 ## Why Reely
 
@@ -89,11 +96,11 @@ A `*.scene.js` file holds everything: titles, scenes, captions, music settings. 
 </td>
 <td width="33%" valign="top">
 
-### 🎨 Seventeen styles, one interface
+### 🎨 Eighteen styles, one interface
 
 `flat` `watercolor` `papercut` `neon` `retro` `glossy` `three3d` `blueprint` `halftone` `dotmatrix`
-`space` `chalkboard` `pixel` `woodcut` `stainedglass` `origami` `noir`, plus twelve named palettes
-(`//@palette ocean`). Scenes paint through the style's own brush, so `--style neon` re-skins a whole video.
+`space` `chalkboard` `pixel` `woodcut` `stainedglass` `origami` `noir` `realistic`, plus twelve named
+palettes (`//@palette ocean`). Scenes paint through the style's own brush, so `--style neon` re-skins a whole video.
 
 </td>
 <td width="33%" valign="top">
@@ -123,7 +130,30 @@ A narrative arc that adapts to the scene count (hook → curiosity → explanati
 
 ### 🔬 QA you can look at
 
-`sheet.py` renders a contact sheet with stills, per-frame timings, console errors and a determinism re-check.
+`reely check` draws a contact sheet and checks layout, overflow, contrast and determinism. `reely qa` then measures every frame of the mp4 and its loudness.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🧱 Videos as data
+
+A scene is a title, a sentence and a **block** (`comparison` `flow` `graph` `cutaway`…). Scenes last as long as their sentence; events are anchored to spoken words (`at: '@molecules'`).
+
+</td>
+<td valign="top">
+
+### 🐧 Realistic shots
+
+`shot: 'penguin on snow at dawn, snow falling, slow push-in'` — a lit 3D shot through a lens: soft shadows, light in haze, depth of field, motion blur, fur, grain.
+
+</td>
+<td valign="top">
+
+### ⚡ Fast to iterate
+
+`reely preview` shows one frame in seconds. `reely render` fingerprints every scene and re-renders only the ones that changed.
 
 </td>
 </tr>
@@ -140,11 +170,17 @@ playwright install chromium            # or use any installed Chrome via --chrom
 ```
 
 ```sh
-python build.py  videos/seed.scene.js      # → out/seed/index.html        self-contained, offline player
-python sheet.py  out/seed/index.html       # → out/seed/sheet.latest.png QA: stills, timings, errors, determinism
-python record.py videos/seed.scene.js      # → out/seed/seed.mp4          build + capture + audio + mux
-python styles.py                           # → out/styles.png             contact sheet + soundness check, all 17 styles
+./reely build   videos/seed.scene.js       # → out/seed/index.html        self-contained, offline player
+./reely preview videos/seed.scene.js       # → out/seed/preview.png       one test frame, in a second or a few
+./reely check   videos/seed.scene.js       # → out/seed/sheet.latest.png  QA: stills, layout, errors, determinism
+./reely render  videos/seed.scene.js       # → out/seed/seed.mp4          build + capture + audio + mux
+./reely qa      videos/seed.scene.js       # → out/seed/qa.latest.json    every frame and the loudness of the mp4
+python styles.py                           # → out/styles.png             contact sheet + soundness check, all 18 styles
 ```
+
+`reely` is one front door: `build`, `check`, `render` and `qa` hand over to `build.py`, `sheet.py`, `record.py`
+and `qa.py`, which also run on their own (the option tables below are theirs). `./reely --help` lists the rest:
+`new`, `script`, `narrate`, `dev`, `real`, `catalog`.
 
 **Requirements:** Python 3.9+, a Chromium, and `ffmpeg` on the `PATH`. Node is optional; when present,
 `build.py` uses it for deeper structural checks. `build.py` alone needs nothing but Python. Use a
@@ -163,73 +199,7 @@ flowchart LR
     M --> V["🎞️ seed.mp4"]
 ```
 
-<details>
-<summary><b>Command-line options</b></summary>
-
-<br>
-
-**`build.py <scene.js>`**
-
-| option | effect |
-|---|---|
-| `--style NAME` | override `//@style` and render the same scenes in another style |
-| `--palette NAME` | apply a named palette from `palettes.json`, `key=value` overrides, or `none` for the style's own colours |
-| `--name NAME` | output folder name (default: the scene file name) |
-| `--out DIR` | output root (default: `./out`) |
-| `--no-validate` | skip the Node structural check |
-
-**`record.py <scene.js | index.html>`**
-
-| option | effect |
-|---|---|
-| `--scenes 3,7-8` | re-render only these scenes; other segments are reused |
-| `--resume` | after an interruption, render only the missing segments |
-| `--workers N` | parallel browsers (default: CPUs the process may use, max 4) |
-| `--fps N` | frame rate (default 24) |
-| `--crf N` · `--preset P` | H.264 quality (defaults: 18, `medium`) |
-| `--capture raw` · `--capture png` · `--jpeg` | frames straight to ffmpeg (default, fastest) · screenshot to PNG · JPEG q92 |
-| `--stage3d auto` · `full` · `draft` | 3D tier for the GPU styles (default `auto`: full quality on a GPU, half-resolution draft on a software renderer) |
-| `--gpu` | render on the real GPU: much faster for the 3D styles, pixels may differ slightly between machines |
-| `--no-audio` · `--keep-frames` | skip the soundtrack · keep every frame as an image file (implies `--capture png` unless JPEG is chosen) |
-| `--style` · `--palette` · `--name` · `--out` · `--chrome` | style override · palette · folder name · output mp4 · browser binary |
-
-**`sheet.py <index.html | scene.js>`** (a scene file is built first, like `record.py`)
-
-| option | effect |
-|---|---|
-| `--times 1,2.5,9` · `--every N` | pick timestamps, or one frame every N seconds (default: four per scene: mid-transition, while the title animates, early, late) |
-| `--cols N` · `--thumb PX` | sheet layout (defaults: 8 columns for the default set, so two scenes per row, else 6; 270 px thumbnails) |
-| `--bench N` | warm frames timed per timestamp (default 6) |
-| `--no-live` | skip the half-resolution timings (where the live player's governor settles) |
-| `--full DIR` | also save full-size PNG stills |
-| `--strict` | exit 1 when any frame is over budget at full resolution |
-| `--no-verify` | skip the determinism re-check |
-| `--stage3d auto` · `full` · `draft` | 3D tier, as in `record.py` |
-| `--style` · `--palette` | (scene file input) style and palette overrides |
-| `--gpu` · `--chrome` · `--out` | time on the real GPU · browser binary · sheet path (default: `sheet.latest.png` next to the page) |
-
-Exit code 1 on page errors or a determinism failure, and on budget overruns with `--strict`.
-
-**`styles.py`**
-
-| option | effect |
-|---|---|
-| `--styles a,b` | check only these styles (default: all 17) |
-| `--palette NAME` | render every style in this palette (a name, or `key=value` pairs) |
-| `--style NAME --palettes all` | one style in each palette (or a comma-separated list of palettes) → `out/palettes-<style>.png` |
-| `--assign titles.txt` | one video title per line: print a different style for each; stops with an error instead of repeating one |
-| `--with-palettes` | with `--assign`: also suggest a palette per video, cycling through `palettes.json` |
-| `--scene FILE` | scene file to render (default: `videos/sky.scene.js`, which is style-agnostic) |
-| `--times 3.2,21,52.5` | timestamps to render (those are the defaults) |
-| `--cols N` · `--thumb PX` | sheet layout (defaults: 4 styles per row, 216 px thumbnails) |
-| `--workers N` | parallel browsers (default 2) |
-| `--gpu` · `--chrome` · `--out` | render on the real GPU · browser binary · sheet path (default: `out/styles.png`) |
-
-Exit code 1 if any style fails to build, logs an error or is not deterministic.
-
-**`node director.js "your topic" --scenes 12 --scene-duration 7.5`** prints the brief for a new video, with the arc for that many scenes.
-
-</details>
+Every option of every script is listed in **[docs/commands.md](docs/commands.md)**; `./reely <command> --help` prints the same.
 
 ## The authoring layer: videos from blocks
 
@@ -238,15 +208,8 @@ A video no longer has to be hand-written canvas code. Each scene is a title, a n
 with **library objects** (sun, tree, phone, globe, drop…) that take on the style's look. Scenes last as long as
 their sentence, events are anchored to spoken words (`at: '@molecules'`), and `reely check` verifies the layout.
 
-```bash
-./reely new ice --topic "Why does ice float?"   # scaffold videos/ice.scene.js from the director's arc
-./reely narrate videos/ice.scene.js             # narration audio + word timings -> ice.narration.json
-./reely dev videos/ice.scene.js                 # live preview: rebuilds and refreshes on save
-./reely preview videos/ice.scene.js --scene 3   # one test frame as a PNG, in a few seconds
-./reely check videos/ice.scene.js               # QA sheet + layout checks
-./reely render videos/ice.scene.js              # out/ice/ice.mp4 (unchanged scenes are reused)
-./reely qa videos/ice.scene.js                  # automatic QA: sheet, layout, broken frames, loudness
-```
+`./reely new ice --topic "Why does ice float?"` scaffolds such a video from the director's arc; `narrate`, `dev`,
+`preview`, `check`, `render` and `qa` take it from there (see [Quick start](#quick-start)).
 
 [`CLAUDE.md`](CLAUDE.md) is the reference: the scene format, the block and object catalogs, word anchors, the
 narration manifest and the layout checks. `videos/sky.scene.js` and `videos/ice.scene.js` are built this way.
@@ -254,30 +217,47 @@ Everything below (the classic scene file, `build.py`, `sheet.py`, `record.py`) k
 
 ## The realistic render mode
 
-`//@style realistic` turns a scene into a **shot**: a subject on a set, lit by a light rig, seen through a lens —
-physically based materials, soft shadows, light shafts in haze, depth of field with rack focus, motion blur, film
-grain and slow camera moves. It is one more style: titles, word-anchored captions, blocks and the CLI stay as they
-are, and the other styles are not touched.
+`//@style realistic` turns a scene into a **shot**: a subject on a set, lit by a light rig, seen through a lens.
+It is one more style, so titles, word-anchored captions, blocks and the CLI stay exactly as they are.
 
 ```js
 //@style realistic
 {
-  bg: 'cool',
-  title: 'A coat of *feathers*',
-  say: 'First, the coat. A penguin wears more feathers than almost any other bird, packed tight like roof tiles.',
-  shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on @feathers',
+  bg: 'night',
+  title: 'A fallen *star*',
+  say: 'One night in the storm, something warm landed in the snow beside the chick.',
+  shot: {
+    subject: ['chick', { object: 'star', at: [0.4, 0.4] }],        // the hero, and a prop that gives light
+    set: 'tundra', light: 'storm', particles: ['blizzard', 'snow'],
+    camera: { move: 'push-in', size: 'medium', lens: 85, fstop: 2.8 },
+    focus: [['@start', 'background'], ['@warm', 'subject']],      // a rack focus when the narrator says "warm"
+  },
 }
 ```
 
-```sh
-./reely real                                                    # every subject, set, light, camera move a shot can name
-./reely preview videos/penguin.scene.js --scene 3 --at @feathers   # one test frame in about 7 s
-./reely render videos/penguin.scene.js --quality draft          # a rehearsal; the default (full) takes over an hour on a CPU
-```
+A simple shot fits in one sentence: `shot: 'penguin on snow at dawn, snow falling, slow push-in, close'`.
+A word the shot does not know, or a focus anchor the narration never says, fails the build.
 
-It is a lit, lensed 3D render, not photography: the subjects (eye, brain, hand, face, penguin, chick, bear, fish, bird, a glowing star) are
-sculpted in code. **[docs/realistic.md](docs/realistic.md)** has the whole guide: the shot object, how each effect is
-done, quality tiers and measured speed, and how to add a subject. `videos/penguin.scene.js` is the example.
+| | what a shot can name (`./reely real` prints all of it) |
+|---|---|
+| **Subjects** | `penguin` `chick` `bear` `bird` `fish` · `eye` `brain` `hand` `face` · `star` `orb` `sphere` `cube` `boulder` `iceberg` — each one breathes, blinks or looks around |
+| **Sets** | `studio` `void` `snow` `tundra` `ice` `sand` `rock` `water` |
+| **Light** | `day` `dawn` `golden` `overcast` `night` `aurora` `storm` `studio` `dramatic` `lab`, plus `haze` and a `gobo` (`blinds` `window` `leaves`) for visible shafts |
+| **In the air** | `snow` `blizzard` `dust` `light` `mist` `rain` `embers` `spores` |
+| **Camera** | `push-in` `pull-out` `drift` `orbit` `rise` `descend` `tilt-up` `static` `handheld`; framing `wide` → `macro`; lens, f-stop, focus tracks |
+| **Look** | `natural` `teal-orange` `bleach` `warm` `cold` `mono` |
+
+What is rendered: physically based materials with procedural detail, soft shadows, light scattered in haze, a
+glowing subject that lights its surroundings, depth of field with bokeh, motion blur from several shutter samples,
+shell fur and down, catchlights in the eyes, bloom, grade and film grain — every frame a pure function of time.
+`./reely preview <file> --scene 3` shows one frame in about 7 s; `--quality draft` rehearses a record.
+
+**Where it stops.** This is a lit 3D render, not photography and not a hand-animated film. Subjects are sculpted
+from soft shapes in code: the eye, the brain and the chick hold up, the penguin and the bear read as careful
+models, the face still looks like a bust. Fur is a stack of shells, not groomed strands, and nothing acts.
+Without a GPU a frame costs 2–6 s, so the 84 s example took 77 minutes to record at full quality.
+**[docs/realistic.md](docs/realistic.md)** has the whole guide: every shot key, how each effect is done, the
+quality tiers with measured times, and how to sculpt a new subject.
 
 ## Make your first video
 
@@ -330,9 +310,7 @@ python record.py videos/cats.scene.js      # → out/cats/cats.mp4
 Try other looks without touching the scenes: `--style papercut`, `--palette ocean`, or both. Changed
 one scene afterwards? `python record.py videos/cats.scene.js --scenes 3` re-renders only that one.
 
-## Seventeen styles, one interface
-
-An eighteenth module, `realistic`, is a render mode of its own — see [The realistic render mode](#the-realistic-render-mode).
+## Eighteen styles, one interface
 
 | style | look | character | ground | renderer |
 |---|---|---|---|---|
@@ -353,10 +331,12 @@ An eighteenth module, `realistic`, is a render mode of its own — see [The real
 | `stainedglass` | leaded glass panes under a pointed arch, daylight moving across | Lumen | dark | Canvas 2D |
 | `origami` | folded paper: creased facets, two-tone folds, floating shadows | Ori | light | Canvas 2D |
 | `noir` | black-and-white film with one red accent: blinds, skyline, grain | Sam | dark | Canvas 2D |
+| `realistic` | lit 3D shots through a lens: soft shadows, light in haze, depth of field, motion blur, fur, grain | the shot's subject | dark | WebGL (Three.js) · GPU style |
 
 Every style brings its own mascot, and every mascot understands the same seven poses, so
-`actor: { pose: [[0, 'idle'], [2, 'wave']] }` works whichever style draws it. `space` and `three3d`
-are GPU styles: on a CPU they drop to a half-resolution draft tier and say so (see
+`actor: { pose: [[0, 'idle'], [2, 'wave']] }` works whichever style draws it. `realistic` has no mascot:
+the subject of the shot is the character (see [The realistic render mode](#the-realistic-render-mode)).
+`space`, `three3d` and `realistic` are GPU styles: on a CPU they use a cheaper tier for previews and say so (see
 [The 3D tiers](#the-3d-tiers)). `dotmatrix` adds four drawing helpers of its own for scenes written
 for it: `head`, `projector`, `depthMap` and `callout`. The look, mascot name and topic keywords of
 each style live in `styles/styles.json`.
@@ -620,7 +600,7 @@ Reel.director.plan(topic, overrides)        // the same plan, in the browser
 | file | video | format | style | shows |
 |---|---|---|---|---|
 | `videos/seed.scene.js` | How Does a Seed Know Which Way Is Up? | 10 × 8 s = 80 s | `watercolor` | the proof video and the [live demo](https://office212.github.io/reely/demo/) |
-| `videos/sky.scene.js` | Why is the sky blue? | 10 scenes, narration-timed ≈ 76 s | any | built with blocks only; style-agnostic: the file `styles.py` renders in all 17 styles |
+| `videos/sky.scene.js` | Why is the sky blue? | 10 scenes, narration-timed ≈ 76 s | any | built with blocks only; style-agnostic: the file `styles.py` renders in all 18 styles |
 | `videos/ice.scene.js` | Why Does Ice Float? | 10 scenes, narration-timed ≈ 73 s | `flat` + `arctic` | built with blocks only, narrated, every event anchored to a word |
 | `videos/leaves.scene.js` | Why Do Leaves Change Colour? | 9 × 70/9 s = 70 s | `papercut` | a fractional scene length; timing read from the engine |
 | `videos/salt.scene.js` | Why Is the Ocean Salty? | 12 × 7.5 s = 90 s | `flat` | a long format, sound scored entirely by the director |
@@ -724,7 +704,9 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `engine.js` | deterministic player, utility belt, typography, transitions, timeline, physics |
 | `audio.js` | master clock, scheduler, effect library, generative music, narration bus, loudness |
 | `director.js` | narrative arc for any scene count: intensity, sound density, music moods, pacing |
-| `styles/*.js` | the seventeen style modules (`_kit.js` is the shared kit for the ten newest) |
+| `styles/*.js` | the eighteen style modules (`_kit.js` is the shared kit for the ten newest) |
+| `styles/realistic.js` · `styles/_models.js` | the realistic render mode: renderer, light rigs, lens, particles · the sculpting kit and the subjects |
+| `blocks.js` · `objects.js` | the block catalog (comparison, flow, graph…) and the icon library every style draws in its own look |
 | `palettes.json` | twelve named palettes; every style takes any palette |
 | `videos/seed.scene.js` | the proof video (watercolor, 10 × 8 s) |
 | `videos/leaves.scene.js` | 9 scenes × 70/9 s = 70 s (papercut) |
@@ -733,8 +715,11 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `videos/sky.scene.js` | a style-agnostic video: `python build.py videos/sky.scene.js --style neon` |
 | `fonts/` | woff2 files + `fonts.json` manifest (all SIL OFL, licences included) |
 | `vendor/three.min.js` | Three.js r187 as one classic script (MIT), inlined only for the 3D styles |
-| `build.py` · `record.py` · `sheet.py` · `styles.py` | bundle · render to mp4 · QA · style contact sheet + soundness check |
-| `docs/` | the GitHub Pages site and the built demo |
+| `videos/ice.scene.js` · `penguin.scene.js` | block-built, narration-timed videos; `penguin` is the realistic example |
+| `reely.py` | the command line: `new` `script` `narrate` `dev` `preview` `check` `render` `qa` `real` `catalog` `build` |
+| `build.py` · `record.py` · `sheet.py` · `qa.py` · `styles.py` | bundle · render to mp4 (scene cache) · QA sheet + layout · QA of the recorded file · style contact sheet |
+| `docs/` | the GitHub Pages site and the built demo; `realistic.md`, `recording-and-qa.md`, `realism-audit.md` |
+| `CLAUDE.md` | the working notes for agents: scene format, block / object / realistic catalogs, word anchors, layout QA |
 
 <details>
 <summary><b>🎞️ Picture: determinism, physics, performance, transitions</b></summary>
@@ -850,37 +835,30 @@ Findings name the scene and the time; exit code 1 on any error. Details: [docs/r
 
 ## Status
 
-v1 was verified 2026-11-29 by a full independent local run (Linux, Chromium, 1.5 shared CPUs, no GPU).
-v2 and v3 were checked the same day with a light pass: fresh build byte-identical to the shipped page,
-`styles.py` green on all 17 styles, and the Face ID demo recorded at 40.00 s / −16.2 LUFS. The full
-record was not re-timed on this box in that pass; the numbers below for record speed are the author's
-measurements on a 2-CPU box.
+Last verified 2026-12-01 on Linux, Chromium, 4 CPU cores, no GPU: every video builds, `styles.py` is green on all
+18 styles, the layout QA passes on the block-built videos, and all seven example videos were recorded and pass
+`reely qa`. Numbers marked *2-CPU* are the author's earlier measurements on a smaller box.
 
 **Working**
 
-- ✅ **Build:** 0.37 s, byte-identical output (v3 seed rebuild matches the shipped page)
-- ✅ **Determinism:** scene 1 re-rendered 192/192 frames byte-identical; `styles.py` verifies every style the same way
-- ✅ **Format:** any scene count and length via `//@scenes N` and `//@sceneDuration S` (leaves: 9 × 70/9 s = 70.00 s; salt: 12 × 7.5 s = 90.00 s)
-- ✅ **Record speed:** seed (80 s, 1920 frames) in 1 min 43 s on a 2-CPU box, was 5 min 51 s; audio bounce 34 s → 8 s; `--resume` and `--scenes` chunks for long runs
-- ✅ **Narration end to end:** TTS via `//@narration`; music ducks −8.5 dB, voice sits +7.2 dB above the ducked music
-- ✅ **Loudness:** −16 LUFS (−16.2 measured on the Face ID demo)
-- ✅ **All seventeen styles** build and render with zero console errors, deterministic
-- ✅ **Palettes:** twelve named palettes, every style takes any palette; without one nothing changes
-
-- ✅ **Realistic render mode** (`//@style realistic`): shots with PBR materials, soft shadows, volumetric light, depth of field with rack focus, motion blur, grain; eight sculpted subjects; `reely preview` in ≈ 7.5 s; a scene cache in `record.py`; `reely qa`. Measured on 4 CPU cores, no GPU.
+- ✅ **Build:** under a second, byte-identical output; a broken scene file fails with every problem listed
+- ✅ **Determinism:** identical pixels whatever the seek order, checked by `reely check` and `styles.py` for every style — including the realistic mode with fur, particles and haze
+- ✅ **Videos as data:** eight blocks, 33 library objects, scenes timed by their narration, events anchored to words; a missing word fails the build
+- ✅ **Layout QA:** fit, overflow, overlaps, contrast and the app-covered strips, measured on rendered frames
+- ✅ **Realistic render mode:** 15 subjects, 8 sets, 10 light rigs, 8 kinds of particles, 9 camera moves; depth of field with rack focus on a word, volumetric light, motion blur, shell fur, catchlights
+- ✅ **Preview:** one frame in ≈ 1 s (2D) or ≈ 7.5 s (realistic)
+- ✅ **Recording:** only changed scenes are rendered (ice after a one-scene edit: 33 s instead of 74 s); one browser per core; render time per scene; seed (80 s) in 1 min 43 s *2-CPU*
+- ✅ **Automatic QA of the file:** black, flat, blown-out and jumping frames, frozen pictures, loudness and true peak
+- ✅ **Sound:** synthesised effects and music, narration ducking, mastered to −16 LUFS (−16.0 to −16.2 measured on all seven videos)
+- ✅ **Format and palettes:** any scene count and length; twelve named palettes, every style takes any of them
 
 **Not there yet**
 
-- 🐧 **Realistic is a render look, not photography.** Subjects are sculpted in code (see "What realistic means here"); recording the 84 s example on a 4-core CPU took 77 minutes at `full` quality; `--gpu` is untested on real hardware.
-
-- 🎨 **Forty more styles are still to come.** 17 styles cover 17 videos with no repeat (15 without the
-  two GPU styles); a 30-video assignment with no repeat needs the full 50.
-- 🧊 **`three3d` and `space` are GPU styles.** On a CPU they drop to a half-resolution draft tier and say
-  so (here: three3d ~1.2 s/frame, space ~0.2 s/frame). `--gpu` is still untested on real GPU hardware.
-- 📉 **Live 60 fps at full 1080×1920 is not achieved on CPU.** 22 of 30 sampled frames run over the
-  16 ms budget (warm average ~50 ms). The adaptive governor keeps live playback usable by dropping
-  resolution, and the title-blur fix cut the costliest second of every scene from ~220 ms to ~40 ms
-  per frame; recording is unaffected.
+- 🐧 **Realistic is a render look, not photography or character animation.** Sculpted subjects, shell fur, no acting; the face reads as a bust. [docs/realistic.md](docs/realistic.md) compares it plainly with a reference clip.
+- 🐢 **Realistic is slow without a GPU:** 2–6 s per frame at full quality, 77 minutes for the 84 s example. `--gpu` is implemented for all three 3D styles and still untested on real GPU hardware.
+- 🗣️ **The penguin example has no voice:** its word timings are estimated (`reely narrate --estimate`); record a narration to replace them.
+- 🎨 **More styles are planned.** Eighteen cover eighteen videos with no repeat (fifteen without the GPU styles); the goal is fifty.
+- 📉 **Live 60 fps at full 1080×1920 is not reached on a CPU.** The adaptive governor keeps playback usable by lowering the resolution; recording is unaffected.
 
 ## Troubleshooting
 
@@ -894,6 +872,9 @@ measurements on a 2-CPU box.
 | a record was interrupted | nothing is lost: run the same command with `--resume` |
 | the record is very slow | check the first lines of output for the worker count and renderer; a GPU style on CPU should say *draft*. Record in `--scenes` chunks, detached |
 | *recording in draft quality* | a GPU style on a software renderer: add `--gpu` on a machine with a GPU, or `--stage3d full` to force full quality on the CPU |
+| a realistic record takes an hour | expected on a CPU: rehearse with `--quality draft`, look at single frames with `reely preview`, and rely on the scene cache — only edited scenes are rendered again |
+| `BUILD FAILED` … *shot: did not understand* | a shot sentence uses a word that is not in the realistic catalog: run `./reely real`, or write the shot as an object |
+| `reely qa` reports *black*, *flat* or *jump* frames | open `out/<name>/qa.broken.png`: it shows those frames; the report names the scene and the time |
 | `deterministic: no` on the sheet | a scene uses `Math.random()`, `Date.now()` or state kept between frames: use `S.rng(name)` and make `draw` a function of `S.t` only |
 | no sound in the player | browsers block audio until the first click or key press; press <kbd>M</kbd> or tap the stage |
 | playback looks soft | the adaptive governor lowered the resolution to hold the frame rate; pause to see the full-resolution frame, or set `Reel.config.adaptive = false` |
