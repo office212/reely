@@ -161,7 +161,7 @@
         col = mix(vec3(l), col, uSat); col += uShadow * (1.0 - l) * (1.0 - l) * 0.22; col *= mix(vec3(1.0), uHigh, smoothstep(0.25, 0.95, l));
         col = mix(col * 12.92, 1.055 * pow(max(col, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, col));
         col = (col - 0.5) * uContrast + 0.5;
-        float gl = clamp(dot(col, vec3(0.3333)), 0.0, 1.0), gr = (vn(vec3(gl_FragCoord.xy / 1.7, uSeed)) - 0.5) * 1.5 + (h12(gl_FragCoord.xy + uSeed * 7.31) - 0.5) * 0.7;
+        float gl = clamp(dot(col, vec3(0.3333)), 0.0, 1.0), gr = (vn(vec3(gl_FragCoord.xy / 1.4, uSeed)) - 0.5) * 0.7 + (h12(gl_FragCoord.xy + uSeed * 7.31) - 0.5) * 1.1;
         col += gr * uGrain * (1.0 - 0.6 * (2.0 * gl - 1.0) * (2.0 * gl - 1.0)) * vec3(1.0, 0.96, 1.05);
         gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0); }`,
     // GPU particles: the position is a pure function of the per-particle seed and uTime. Out of focus they grow into
@@ -201,6 +201,7 @@
       void main(){ vec3 q = vP * uFreq; q.y += vH * uLean;
         if (vF < 0.02) discard;
         vec2 nz = texture(tNoise, q).rg; float strand = nz.y * 0.8 + nz.x * 0.2; // one fetch: every extra one is paid for on every shell
+        strand = mix(strand, 0.5, smoothstep(0.006, 0.02, length(fwidth(vP * uFreq)))); // too far to resolve strands: a shorter, solid coat instead of sparkle
         if (strand < mix(0.36, uThin, vH)) discard;
         vec3 N = normalize(vN), V = normalize(vV); float ndl = dot(N, uKeyDir), occ = mix(0.3, 1.0, vH * vH * 0.6 + vH * 0.4);
         vec3 base = vC * mix(vec3(1.0), uTip, vH * vH) * (0.85 + 0.3 * nz.x);
@@ -281,7 +282,11 @@
             '#include <color_fragment>',
             `#include <color_fragment>
             #ifdef R_NOISE
-              vec2 rN = texture(tNoise, vRP * uScale * 0.25).rg; diffuseColor.rgb *= 1.0 + uVar * (rN.x - 0.5) * 2.0;
+              // Detail finer than a pixel cannot be drawn, only flickered: as a pixel grows to cover more of a noise cell
+              // (distance, grazing angles) the detail fades to its mean, so a slow camera move does not make the ground crawl.
+              vec3 rq = vRP * uScale * 0.25; float rw = length(fwidth(rq));
+              vec2 rN = mix(vec2(0.5), texture(tNoise, rq).rg, vec2(1.0 - smoothstep(0.006, 0.024, rw), 1.0 - smoothstep(0.004, 0.016, rw)));
+              diffuseColor.rgb *= 1.0 + uVar * (rN.x - 0.5) * 2.0;
             #endif`,
           )
           .replace(
@@ -310,7 +315,7 @@
               reflectedLight.directDiffuse += uKeyCol * uSSSCol * diffuseColor.rgb * (wrap * 0.55 + back * uSSS * 0.7) * RECIPROCAL_PI; }
             #endif
             #ifdef R_SPARKLE
-            { vec2 gl2 = texture(tNoise, vRP * 9.7 + 0.37).rg; float tw = smoothstep(0.73, 0.8, gl2.y) * smoothstep(0.5, 0.62, gl2.x);
+            { vec3 gq = vRP * 9.7 + 0.37; vec2 gl2 = texture(tNoise, gq).rg; float tw = smoothstep(0.73, 0.8, gl2.y) * smoothstep(0.5, 0.62, gl2.x) * (1.0 - smoothstep(0.004, 0.012, length(fwidth(gq))));
               tw *= smoothstep(1.2, 3.5, length(vViewPosition)); // glitter is a far-field effect: up close it would show the noise volume's own grain
               totalEmissiveRadiance += uKeyCol * uSparkle * tw * pow(max(0.0, sin(dot(geometryViewDir, vec3(37.0, 51.0, 43.0)) + gl2.x * 300.0)), 4.0) * 1.6 * max(dot(normal, uKeyDir), 0.0); }
             #endif`,
@@ -879,7 +884,7 @@
       mPre: sm(FRAG.pre, { tColor: U(null), tDepth: U(null), uTexel: U(new T3.Vector2()), uNear: U(0.1), uFar: U(400), uFocus: U(5), uK: U(1), uMaxCoc: U(20) }),
       mDof: sm(`#define DTAPS ${Q.taps}\n` + FRAG.dof, { tPre: U(null), uTexel: U(new T3.Vector2()), uMaxCoc: U(20), uBokeh: U(0.6) }),
       mBright: sm(FRAG.bright, { tColor: U(null), uTexel: U(new T3.Vector2()), uThreshold: U(1.1) }),
-      mFinal: sm(FRAG.final, { tColor: U(null), tDof: U(null), tVol: U(null), tB1: U(null), tB2: U(null), tB3: U(null), uBloom: U(0.6), uHalation: U(0.25), uVignette: U(0.5), uGrain: U(0.034), uSeed: U(0), uFringe: U(0.006), uExposure: U(1), uContrast: U(1), uSat: U(1), uAspect: U(W / H), uWB: U(new T3.Vector3(1, 1, 1)), uShadow: U(new T3.Color()), uHigh: U(new T3.Color()) }),
+      mFinal: sm(FRAG.final, { tColor: U(null), tDof: U(null), tVol: U(null), tB1: U(null), tB2: U(null), tB3: U(null), uBloom: U(0.6), uHalation: U(0.25), uVignette: U(0.5), uGrain: U(0.024), uSeed: U(0), uFringe: U(0.006), uExposure: U(1), uContrast: U(1), uSat: U(1), uAspect: U(W / H), uWB: U(new T3.Vector3(1, 1, 1)), uShadow: U(new T3.Color()), uHigh: U(new T3.Color()) }),
     }; // prettier-ignore
     resize(W, H);
   }
