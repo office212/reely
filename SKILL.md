@@ -529,8 +529,9 @@ mix: { music: 0.42, fx: 1.5, voice: 1, bed: 1,                                  
   the same graph with the other buses muted. The master is still normalised to the loudness target: lanes shape the arc,
   not the level. Sample-level sound enters as buffer events: `{ type: 'buffer', key, t, gain, loop, bus, pan, rate }`.
 - **Three sources of effects, two switches.** The director's accents stop when you write `sfx` by hand. The style's own
-  sounds (one on every cut, one 0.58 s into every titled scene) stop only with `//@sfx off` or video-level
-  `autoSfx: false`. A directed video sets one of them and scores every sound itself.
+  sounds (one on every cut but a hard cut, one 0.58 s into every scene whose title enters, sooner in a short beat) stop
+  only with `//@sfx off` or video-level `autoSfx: false`. A directed video sets one of them and scores every sound
+  itself.
 - Effect names (an unknown one fails the build):
   `whoosh pop plop chime sparkle thud rumble riser downriser click boing splash zap heartbeat shutter paperRustle paperTear brushDab brushSweep waterDrip neonBuzz neonFlick crackle bloop slide squeak shine boom swell glassPing`.
   `mix.stingers` takes global times; the older `music.stingers` is keyed by 0-based scene.
