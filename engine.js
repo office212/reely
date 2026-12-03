@@ -2408,7 +2408,7 @@
     if (str[0] !== '@') {
       if (isFinite(+str)) return +str;
       const g = /^(\d+)\s*:\s*(.+)$/.exec(str);
-      if (g) throw new Error(`scene ${i + 1}: cannot read the time ${quote(spec)} — a time inside a scene is scene-local: write ${quote(g[2]).replace(/"/g, "'")} (the form 'N:…' names a scene from the video level: tracks, mix lanes, an sfx without \`scene\`)`);
+      if (g) throw new Error(`scene ${i + 1}: cannot read the time ${quote(spec)} — a time inside a scene is scene-local: write ${quote(g[2]).replace(/"/g, "'")}${+g[1] !== i + 1 ? `, or move it into scene ${+g[1]}` : ''} (the form 'N:…' names a scene from the video level: tracks, mix lanes, an sfx without \`scene\`)`);
       throw new Error(`scene ${i + 1}: cannot read the time ${quote(spec)} — use seconds or a word anchor such as '@gravity'`);
     }
     return anchorTime(i, str, spec);

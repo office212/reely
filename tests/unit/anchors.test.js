@@ -210,7 +210,7 @@ test('anchors: what cannot be read fails with one line — scene, anchor, what i
       'the word anchor "@icee.end" matches nothing in its narration "Ice floats. Ice is lighter." — closest: \'@Ice\'',
   );
   assert.match(message(() => R.timeOf(0, 'soon')), /^scene 1: cannot read the time "soon" — use seconds or a word anchor such as '@gravity'$/);
-  assert.equal(message(() => R.timeOf(1, '3:@word')), "scene 2: cannot read the time \"3:@word\" — a time inside a scene is scene-local: write '@word' (the form 'N:…' names a scene from the video level: tracks, mix lanes, an sfx without `scene`)");
+  assert.equal(message(() => R.timeOf(1, '3:@word')), "scene 2: cannot read the time \"3:@word\" — a time inside a scene is scene-local: write '@word', or move it into scene 3 (the form 'N:…' names a scene from the video level: tracks, mix lanes, an sfx without `scene`)");
   assert.match(message(() => R.timeOf(7, '@ice')), /cannot read the anchor "@ice" in scene 8: the video has 4 scenes/);
   const plain = load({ meta: { scenes: 3, sceneDuration: 4 } });
   assert.equal(message(() => plain.timeOf(0, '@ice#2.end')), 'scene 1: the word anchor "@ice#2.end" needs a narration manifest — run `reely narrate` and set //@narration');
@@ -457,7 +457,7 @@ test('audit: every time in the whole video is resolved at build time — any key
   // 'N:seconds' is also how a clock time looks. In a scene it is judged only under the keys that hold nothing but times …
   assert.deepEqual(
     audit({ scenes: [{ clock: { from: '9:00', to: '17:30', rows: [['9:00', 'open'], ['12:30', 'lunch']] }, block: { type: 'figure', at: '2:1.5' } }, {}, {}, {}] }), // prettier-ignore
-    ["scene 1 block 1 (figure).at: cannot read the time \"2:1.5\" — a time inside a scene is scene-local: write '1.5' (the form 'N:…' names a scene from the video level: tracks, mix lanes, an sfx without `scene`)"],
+    ["scene 1 block 1 (figure).at: cannot read the time \"2:1.5\" — a time inside a scene is scene-local: write '1.5', or move it into scene 2 (the form 'N:…' names a scene from the video level: tracks, mix lanes, an sfx without `scene`)"],
   );
   // … and at video level where a time is expected: a key that names one, the first cell of a keyframe row
   assert.deepEqual(audit({ scenes: [{}, {}, {}, {}], opening: '9:00', ratio: '16:9', from: '9:00', keys: [['2:1.5', 0], ['12:30', 1]] }), [
@@ -484,7 +484,7 @@ test('audit: every time in the whole video is resolved at build time — any key
     'scene 1 block 1 (figure).land: the word anchor "@ice#3" matches nothing in its narration "Ice floats. Ice is lighter." — "ice" is said 2 times in this scene, so there is no #3 (use #1–#2)',
     'scene 1 camera[0][0]: the word anchor "@lightr" matches nothing in its narration "Ice floats. Ice is lighter." — closest: \'@lighter\'',
     "scene 1 tension[0][0]: cannot read the anchor \"@end#2\" — '@end' is the scene's last instant and takes only an offset — did you mean '@end'? — the spoken word \"end\" is '@\"end\"#2' (the form is @phrase[#n][.end][±seconds])",
-    "scene 1 cue: cannot read the time \"2:@lock\" — a time inside a scene is scene-local: write '@lock' (the form 'N:…' names a scene from the video level: tracks, mix lanes, an sfx without `scene`)",
+    "scene 1 cue: cannot read the time \"2:@lock\" — a time inside a scene is scene-local: write '@lock', or move it into scene 2 (the form 'N:…' names a scene from the video level: tracks, mix lanes, an sfx without `scene`)",
     'scene 1 title.at: the word anchor "@icy" matches nothing in its narration "Ice floats. Ice is lighter." — closest: \'@Ice\'',
     'scene 2 title.at: the word anchor "@tinny" matches nothing in its narration "Tiny molecules lock together." — closest: \'@Tiny\'',
     'scene 2 actor.pose[0][0]: the word anchor "@lok" matches nothing in its narration "Tiny molecules lock together." — closest: \'@lock\'',
