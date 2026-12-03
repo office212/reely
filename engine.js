@@ -3037,13 +3037,10 @@
      * that shows it. A report from any other canvas becomes an `offscreen` item, which `reely check` prints as a warning.
      */
     add(it, ctx, turn) {
-      if (qa.bake) {
-        if (qa.rec && qa.rec.depth === qa.bake && (!ctx || qa.base(ctx))) qa.rec.items.push(qa.place(it, ctx && qa.matrix(ctx), turn));
-        return;
-      }
-      if (!qa.on || qa.mute) return;
-      if (ctx && typeof ctx.getTransform === 'function' && !qa.base(ctx)) qa.items.push({ kind: 'offscreen', scene: it.scene, of: it.kind, text: it.text || null, x: 0, y: 0, w: 0, h: 0 });
-      else qa.items.push(ctx || turn ? qa.place(it, ctx && qa.matrix(ctx), turn) : it);
+      const to = qa.bake ? qa.rec && qa.rec.depth === qa.bake && qa.rec.items : qa.on && !qa.mute && qa.items;
+      if (!to) return;
+      if (ctx && typeof ctx.getTransform === 'function' && !qa.base(ctx)) to.push({ kind: 'offscreen', scene: it.scene, of: it.kind, text: it.text || null, x: 0, y: 0, w: 0, h: 0 });
+      else to.push(ctx || turn ? qa.place(it, ctx, turn) : it);
     },
     /** The base scale [x, y] of a frame context (what render() and the transition buffers set up with setTransform(cw / W, 0, 0, ch / H, 0, 0)); null for any other canvas. */
     base(ctx) {
@@ -3061,16 +3058,17 @@
       return [m.a / bx, m.b / by, m.c / bx, m.d / by, m.e / bx, m.f / by];
     },
     /**
-     * Map a reported box through a frame matrix m (and its own `turn`), in place. Afterwards:
+     * Map a reported box through m — a context, or a frame matrix [a, b, c, d, e, f] — and its own `turn`, in place. Afterwards:
      *   quad         the four corners where they land, in drawing order: [[x, y] top-left, top-right, bottom-right, bottom-left]
      *   x, y, w, h   the upright bounds of the quad — what every check that knows nothing about transforms reads
      *   rot          radians the box is turned by · sx, sy: how much it is scaled along its own axes (sx < 0: mirrored)
-     *   own          { x, y, w, h } as reported, in its own space — only when the transform moved it
+     *   own          { x, y, w, h } as reported, in its own space — only when the transform moved it (under a camera
+     *                that is the box's place in the world)
      * Under the identity the numbers are exactly the ones reported. A box that already has a quad (a still's kept
      * report) is mapped again from there.
      */
     place(it, m, turn) {
-      let [a, b, c, d, e, f] = m || [1, 0, 0, 1, 0, 0];
+      let [a, b, c, d, e, f] = Array.isArray(m) ? m : qa.matrix(m);
       if (turn && turn.rot) {
         const co = Math.cos(turn.rot),
           si = Math.sin(turn.rot),
@@ -3196,9 +3194,11 @@
       /**
        * S.mark(kind, x, y, w, h, extra) — in the coordinates you draw with: the transform that is active on the scene's
        * context when you call it is applied, so a mark inside ctx.translate / rotate / scale lands where the picture does.
-       * S.mark(ctx, kind, x, y, w, h, extra) names the context instead (S.ctx is the one the scene is drawn into).
+       * S.mark(ctx, kind, x, y, w, h, extra) names the context instead (S.ctx is the one the scene is drawn into);
+       * S.mark(null, kind, …) takes the numbers as frame coordinates, whatever transform is active.
        */
       mark(...a) {
+        if (!qa.on && !qa.rec) return; // nobody is asking
         const ctx = typeof a[0] === 'string' ? S.ctx : a.shift();
         qa.add(Object.assign({ kind: a[0], x: a[1], y: a[2], w: a[3], h: a[4], scene: i }, a[5]), ctx);
       },
@@ -3283,7 +3283,8 @@
           H,
         );
         // …and is reported again on every frame that shows the plate, through the transform it is shown with
-        if (qa.on && !qa.mute) for (const it of S._still.get(key) || []) qa.add(Object.assign({}, it, it.quad && { quad: it.quad.map(p => p.slice()) }, it.own && { own: Object.assign({}, it.own) }), ctx);
+        if (qa.on && !qa.mute)
+          for (const it of S._still.get(key) || []) qa.add(Object.assign({}, it, it.quad && { quad: it.quad.map(p => p.slice()) }, it.own && { own: Object.assign({}, it.own) }), it.kind === 'offscreen' ? null : ctx);
       },
       /** Draw the style's recurring character. pose: name | blend | track. */
       char(ctx, pose, x, y, scale = 1, o = {}) {

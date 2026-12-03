@@ -14,7 +14,7 @@ SCENE = r"""//@title QA Transform Probe
 //@style flat
 //@fonts default
 //@music mood=calm key=C tempo=90 arp=on sub=on
-//@scenes 6
+//@scenes 7
 //@sceneDuration 3
 (function () {
   'use strict';
@@ -66,6 +66,7 @@ SCENE = r"""//@title QA Transform Probe
           ctx.drawImage(st.layer, 600, 790);
         } },
       { bg: 'day', title: 'A *block*', block: { type: 'figure', object: 'star', label: 'a block label', badge: '!', at: 0.2 } },   // 6: a block, to be moved by a camera
+      { bg: 'night', title: { text: 'A tilted *title*', rot: -0.3 }, draw() {} },                                        // 7: a title turned by its own `rot`
     ],
   });
 })();
@@ -212,6 +213,21 @@ def run(h):
         h.near(b["rot"], 0.1, 1e-4, f"block {a['kind']}: rot")
         h.near(b["sx"], 0.8, 1e-3, f"block {a['kind']}: sx")
         h.equal(b["own"], {k: a[k] for k in "xywh"}, f"block {a['kind']}: `own` is the untransformed report")
+
+    # ── 7 · a title turned by its own `rot`: the quad turns with the lettering ──
+    t7 = p2.at("7:2.5")
+    title = one(p2.layout(t7)["items"], "the tilted title", kind="title")
+    bare = h.open(h.scene(SCENE.replace("{ text: 'A tilted *title*', rot: -0.3 }", "''"), "qa_transform_no_title"))  # the same frame without it
+    ys, xs = np.nonzero(np.abs(p2.pixels(t7).astype(np.int16) - bare.pixels(t7).astype(np.int16))[..., :3].max(axis=2) > 24)
+    h.near(title["rot"], -0.3, 1e-4, "title rot")
+    if h.check(len(xs) > 8000 and "own" in title, f"the tilted title is not on the frame ({len(xs)} px differ without it), or its report has no `own`"):
+        ok, _, _ = inside(title["quad"], xs + 0.5, ys + 0.5, grow=16)  # the lettering has an outline and a drop shadow
+        own = title["own"]
+        up = (xs >= own["x"] - 16) & (xs <= own["x"] + own["w"] + 16) & (ys >= own["y"] - 16) & (ys <= own["y"] + own["h"] + 16)
+        h.check(ok.mean() > 0.97, f"only {ok.mean():.1%} of the tilted title's pixels are inside its reported quad")
+        h.check(up.mean() < ok.mean() - 0.04, f"the test is void: the upright box holds {up.mean():.1%} of the tilted title, the quad {ok.mean():.1%}")
+        h.near((title["quad"][0][0] + title["quad"][2][0]) / 2, 540, 0.02, "the title turns about its centre (x)")
+        h.near((title["quad"][0][1] + title["quad"][2][1]) / 2, 330, 0.02, "the title turns about its centre (y)")
 
     # ── a real video, nothing transformed: every report is its own rectangle, with nothing added ──
     ice = h.open("videos/ice.scene.js")

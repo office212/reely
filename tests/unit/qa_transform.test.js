@@ -61,6 +61,9 @@ test('translate moves the box and keeps its size; `own` remembers what was repor
   assert.deepEqual(load.plain(it.own), { x: -188, y: -36, w: 376, h: 72 });
   assert.deepEqual([it.rot, it.sx, it.sy], [0, 1, 1]);
   assert.deepEqual(load.plain(it.quad), corners(352, 664, 376, 72));
+  // place() takes the context itself as well as a matrix
+  const direct = qa.place(box(-188, -36, 376, 72), frameCtx(translate(540, 700)));
+  assert.deepEqual([direct.x, direct.y, direct.w, direct.h], [352, 664, 376, 72]);
 });
 
 test('scale: bounds and scale factors, also when it is not uniform', () => {

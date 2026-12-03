@@ -319,7 +319,7 @@ def layout_findings(L, t, title_at=1.6):
             where = f"the top strip the apps cover (above y {s['y']}; it starts at y {it['y']:.0f})"
         elif it["y"] + it["h"] > s["y"] + s["h"] + 2:
             where = f"the bottom strip the apps cover (below y {s['y'] + s['h']}; it ends at y {it['y'] + it['h']:.0f})"
-        elif it["kind"] != "figure" and overlap(it, {"x": r["x"], "y": r["y"], "w": 1e5, "h": 1e5}, 2):
+        elif it["kind"] != "figure" and (overlap(it, {"x": r["x"], "y": r["y"], "w": 1e5, "h": 1e5}, 2) if turned(it) else it["x"] + it["w"] > r["x"] + 2 and it["y"] + it["h"] > r["y"] + 2):
             where = f"the button column on the lower right (x > {r['x']} below y {r['y']}; it reaches x {it['x'] + it['w']:.0f})"
         elif it["x"] < s["x"] - 2 or it["x"] + it["w"] > s["x"] + s["w"] + 2:
             where = f"the side margin (keep x within {s['x']}…{s['x'] + s['w']})"
