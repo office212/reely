@@ -106,10 +106,18 @@ FINGERPRINT_JS = """() => {
   for (let i = 0; i < n; i++)
     scenes.push(JSON.stringify([one(i), Reel.SCENE_STARTS[i], i ? one(i - 1) : null, i === n - 1 ? Reel.DURATION : null,
       ser(v.captions || null, i), ser(v.captionStyle || null, i), v.captions === false, v.layout || null]) + more(i));
+  // a video-level key an engine module reads (its Reel.extend keys.video: `tracks` live on the whole timeline, a video-level
+  // `camera`) may change any scene — appended only when set, so the caches of videos without one stay valid
+  const mods = Reel.ext && Reel.ext.all ? Reel.ext.all() : [],
+    wide = [...new Set(mods.flatMap(d => (d.keys && d.keys.video) || []))].filter(k => v[k] != null).sort();
+  if (wide.length) {
+    const all = ser(wide.map(k => [k, v[k]]), n);
+    for (let i = 0; i < n; i++) scenes[i] += '|' + all;
+  }
   // an extension the scene file registers (Reel.extend above Reel.video) may change any scene: all of them depend on the
   // whole file then. The engine modules (modules/*.js) are in the shared scripts already.
   const own = !!(Reel.ext && Reel.ext.all && Reel.ext.all().some(d => !/^modules\\//.test(Reel.ext.source(d.id) || '')));
-  return { scenes, code: scenes.map((_, i) => !!(own || code[i] || code[i - 1])) };
+  return { scenes, code: scenes.map((_, i) => !!(own || code[n] || code[i] || code[i - 1])) };
 }"""
 
 

@@ -14,8 +14,10 @@ the same frame with that track left out (Reel.tracks.hide, the test switch), so 
   block        the counter's number counts on through the cuts by the track's own clock
   QA           every track reports to the layout QA, once per frame, named, where it is painted
   determinism  the same t gives the same frame: again, after another frame, after hiding and showing, in a new page
+  cache        a track is part of every scene's fingerprint (record.py reuses the scenes whose fingerprint is unchanged)
 """
 import base64
+import json
 import re
 
 import numpy as np
@@ -23,6 +25,9 @@ import numpy as np
 FPS = 30
 DT = 1 / FPS
 THR = 24  # a pixel belongs to a track when one channel differs by more than this with the track left out
+REACH = 220  # the track is looked for this far around where its state says it is (a window, not the whole frame: speed)
+REGION_JS = """([t, x, y, w, h]) => { window.seek(t); const d = document.getElementById('rl-stage').getContext('2d').getImageData(x, y, w, h).data;
+  let s = ''; for (let k = 0; k < d.length; k += 0x8000) s += String.fromCharCode.apply(null, d.subarray(k, k + 0x8000)); return btoa(s); }"""
 
 
 def run(h):
@@ -37,26 +42,34 @@ def run(h):
     def state(tid, t):
         return p.eval("([id, t]) => Reel.tracks.state(id, t)", [tid, t])
 
+    def region(t, x0, y0, w, h_):
+        raw = p.eval(REGION_JS, [t, x0, y0, w, h_])
+        return np.frombuffer(base64.b64decode(raw), dtype=np.uint8).reshape(h_, w, 4)[..., :3].astype(np.int16)
+
     def frames(t, tid, others=()):
-        """(the frame with the track, without it) at t, with `others` left out of both → int16 RGB."""
+        """(the frame with the track, without it) at t, with `others` left out of both → int16 RGB of the window around
+        where the track's state puts it, and the window's corner."""
+        s = state(tid, t)
+        w, h_ = 2 * REACH, 2 * REACH
+        x0, y0 = int(min(max(0, s["x"] - REACH), p.width - w)), int(min(max(0, s["y"] - REACH), p.height - h_))
         p.eval("ids => { Reel.tracks.hide(null); for (const x of ids) Reel.tracks.hide(x); }", list(others))
-        a = p.pixels(t)[..., :3].astype(np.int16)
+        a = region(t, x0, y0, w, h_)
         p.eval("id => Reel.tracks.hide(id)", tid)
-        b = p.pixels(t)[..., :3].astype(np.int16)
+        b = region(t, x0, y0, w, h_)
         p.eval("Reel.tracks.hide(null)")
-        return a, b
+        return a, b, x0, y0
 
     def measure(t, tid, others=(), color=None):
         """The track's pixels at t: { x, y (centroid), n (pixels), box, rgb (mean colour), mask }. With `color`, only
         the pixels of that colour count (a shadow under the object shows on some grounds and not on others)."""
-        a, b = frames(t, tid, others)
+        a, b, x0, y0 = frames(t, tid, others)
         m = np.abs(a - b).max(axis=2) > THR
         if color is not None:
             m &= np.abs(a - color).max(axis=2) < 48
         ys, xs = np.nonzero(m)
         if not len(xs):
             return None
-        return {"x": float(xs.mean()), "y": float(ys.mean()), "n": int(len(xs)), "box": (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())), "rgb": a[m].mean(axis=0), "mask": m, "a": a}
+        return {"x": float(xs.mean()) + x0, "y": float(ys.mean()) + y0, "n": int(len(xs)), "box": (int(xs.min()) + x0, int(ys.min()) + y0, int(xs.max()) + x0, int(ys.max()) + y0), "rgb": a[m].mean(axis=0), "mask": m, "a": a}
 
     # ── the sun at every cut: on the pixels where the timeline says, no jump between frames ──
     quiet = measure(p.at("1:1.5"), "dot", ["trail"])
@@ -220,3 +233,14 @@ def run(h):
     h.equal([q.hash(t) for t in probe], first, "the same frames in a new page")
     p.save(cuts[1][1] + cuts[1][2][1] / 2, h.out("mid_dissolve.png"))
     p.save(cuts[2][1] + cuts[2][2][1] / 2, h.out("mid_push.png"))
+
+    # ── record.py reuses a scene whose fingerprint has not changed: a track is in every scene's ──
+    fp = p.eval(h.record.FINGERPRINT_JS)
+    src = (h.root / "tests/tracks_across.scene.js").read_text(encoding="utf-8")
+    moved = src.replace("[880, 1300]],", "[880, 1280]],")
+    h.check(moved != src, "the fixture's path ends at [880, 1300]")
+    fp2 = h.open(h.scene(moved, "tracks_moved")).eval(h.record.FINGERPRINT_JS)
+    h.check(all(a != b for a, b in zip(fp["scenes"], fp2["scenes"])), "moving a track's last point changes the fingerprint of every scene (record.py would reuse stale ones)")
+    h.equal(fp["code"], [True] * 4, "a track with a draw() makes every scene depend on the whole scene file")
+    plain = h.open("tests/smoke.scene.js").eval(h.record.FINGERPRINT_JS)
+    h.check(all(isinstance(json.loads(x), list) for x in plain["scenes"]), "a video without tracks: its fingerprints are what they were (nothing appended)")

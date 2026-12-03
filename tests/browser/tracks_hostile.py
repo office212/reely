@@ -6,6 +6,7 @@ Tracks (modules/tracks.js) where they are easiest to break — a fixture generat
                pan), an under track at depth 0.5 half — measured on the QA marks and on the pixels
   hold         a push into a 1.6 s scene, under that camera: the held over tracks are drawn after the composite with the
                camera of the scene that owns the frame, where its own render would have put them
+  sprites      playing every frame makes one sprite per object, ink and size seen — none per frame of a cut
   actor        a scene with the style's character: the tracks still draw, the QA still sees them
   short        a 1.6 s scene between two cuts: the tracks stay continuous through both
   mark         a hud track that flies to the figure of scene 3 lands on it, to the pixel, at the moment it was measured
@@ -66,14 +67,33 @@ FIXTURE = r"""//@title Tracks Hostile
 
 
 
-def body(p, t, tid, others=()):
-    """The centre of a track's own pixels at t: what changes when it is left out, and of that only its commonest colour
-    (the fill — a style's drop shadow shows on some grounds and not on others) → (x, y, n) or None."""
+REACH = 160  # a track is looked for this far around where it should be (a window of the frame, not all of it: speed)
+REGION_JS = """([t, x, y, w, h]) => { window.seek(t); const d = document.getElementById('rl-stage').getContext('2d').getImageData(x, y, w, h).data;
+  let s = ''; for (let k = 0; k < d.length; k += 0x8000) s += String.fromCharCode.apply(null, d.subarray(k, k + 0x8000)); return btoa(s); }"""
+
+
+def pair(p, t, tid, cx, cy, others=()):
+    """The window around (cx, cy) at t with the track and without it (`others` left out of both) → (a, b, x0, y0)."""
+    w = 2 * REACH
+    x0, y0 = int(min(max(0, cx - REACH), p.width - w)), int(min(max(0, cy - REACH), p.height - w))
+
+    def grab():
+        raw = p.eval(REGION_JS, [t, x0, y0, w, w])
+        return np.frombuffer(base64.b64decode(raw), dtype=np.uint8).reshape(w, w, 4)[..., :3].astype(np.int16)
+
     p.eval("ids => { Reel.tracks.hide(null); for (const x of ids) Reel.tracks.hide(x); }", list(others))
-    a = p.pixels(t)[..., :3].astype(np.int16)
+    a = grab()
     p.eval("id => Reel.tracks.hide(id)", tid)
-    b = p.pixels(t)[..., :3].astype(np.int16)
+    b = grab()
     p.eval("Reel.tracks.hide(null)")
+    return a, b, x0, y0
+
+
+def body(p, t, tid, cx, cy, others=()):
+    """The centre of a track's own pixels at t, looked for around (cx, cy): what changes when it is left out, and of
+    that only its commonest colour (the fill — a style's drop shadow shows on some grounds and not on others)
+    → (x, y, n) or None."""
+    a, b, x0, y0 = pair(p, t, tid, cx, cy, others)
     m = np.abs(a - b).max(axis=2) > THR
     if not m.any():
         return None
@@ -81,7 +101,7 @@ def body(p, t, tid, others=()):
     fill = vals[counts.argmax()] * 8 + 4
     m &= np.abs(a - fill).max(axis=2) < 48
     ys, xs = np.nonzero(m)
-    return (float(xs.mean()), float(ys.mean()), int(len(xs))) if len(xs) else None
+    return (float(xs.mean()) + x0, float(ys.mean()) + y0, int(len(xs))) if len(xs) else None
 
 
 def run(h):
@@ -104,8 +124,8 @@ def run(h):
         zd = z ** d
         return (540 + d * dx + zd * (x - 540), 960 + zd * (y - 960)), 60 * zd
 
-    def pix(t, tid):
-        return body(p, t, tid)
+    def pix(t, tid, cx, cy):
+        return body(p, t, tid, cx, cy)
 
     # ── the camera: depth 0, 1, 2 (QA marks and pixels) and an under track at 0.5 ──
     for t, i in ((1.5, 0), (starts[2] + 1.2, 2)):
@@ -121,7 +141,7 @@ def run(h):
                 h.check(abs(cx - ex) < 0.6 and abs(cy - ey) < 0.6 and abs(its[0]["w"] - size) < 0.6, f"t={t:.2f}: the depth-{d} track {tid} is marked at ({cx:.1f}, {cy:.1f}) × {its[0]['w']:.1f}; the camera puts it at ({ex:.1f}, {ey:.1f}) × {size:.1f}")
         for tid, x, y, d in (("d0", 300, 640, 0), ("d2", 700, 640, 2)):
             (ex, ey), _ = expect(x, y, d, dx)
-            c = pix(t, tid)
+            c = pix(t, tid, ex, ey)
             h.check(c is not None and abs(c[0] - ex) < 3 and abs(c[1] - ey) < 3, f"t={t:.2f}: the depth-{d} star {tid} is painted at {c and tuple(round(v, 1) for v in c)}, the camera puts it at ({ex:.1f}, {ey:.1f})")
     p.save(1.5, h.out("camera.png"))
 
@@ -137,7 +157,7 @@ def run(h):
                 cx, cy = centre(its[0])
                 h.check(abs(cx - ex) < 0.6 and abs(cy - ey) < 0.6, f"mid-push t={t:.3f}: the held {tid} track is marked at ({cx:.1f}, {cy:.1f}); scene 2's camera puts it at ({ex:.1f}, {ey:.1f})")
         (ex, ey), _ = expect(540, 640, 1, dx)
-        c = pix(t, "d1")
+        c = pix(t, "d1", ex, ey)
         h.check(c is not None and abs(c[0] - ex) < 3 and abs(c[1] - ey) < 3, f"mid-push t={t:.3f}: the held d1 star is painted at {c and tuple(round(v, 1) for v in c)}, scene 2's camera puts it at ({ex:.1f}, {ey:.1f})")
     p.strip([c1 - DT, c1 + DT, c1 + 0.3, c1 + 0.6 - DT, c1 + 0.6 + DT], h.out("push_camera.png"))
 
@@ -194,6 +214,14 @@ def run(h):
     ev3 = r.eval("Reel.audio.session.events.filter(e => e.type === 'fx').map(e => [Math.round(e.t * 1000) / 1000, e.fx])")
     h.equal(sorted(map(tuple, ev2)), sorted(map(tuple, ev3 + [[2.5, "pop"], [5, "chime"]])), "with an sfx list: the same score as without tracks, plus the tracks' two sounds")
 
+    # ── no canvas per frame: playing every frame makes a sprite per object, ink and size seen — not one per frame of a
+    # cut whose ink is a mix (the hud heart and the held stars of the push paint live while the ink moves) ──
+    n, keys = p.eval("""() => { const keys = new Set(), sp = Reel.sprite;
+      Reel.sprite = function (key) { if (String(key).startsWith('track:')) keys.add(key); return sp.apply(this, arguments); };
+      try { const n = Math.round(player.duration * 30); for (let k = 0; k < n; k++) window.seek(k / 30); return [n, Array.from(keys)]; }
+      finally { Reel.sprite = sp; } }""")
+    h.check(len(keys) <= 12, f"playing all {n} frames made {len(keys)} track sprites — expected 12 at most (6 objects × 2 inks): {keys[:16]}")
+
     # ── determinism with a camera, a hold and a mark ──
     probe = [1.5, c1 + 0.3, starts[2] + 1, starts[2] + 0.2]
     first = [p.hash(t) for t in probe]
@@ -223,17 +251,14 @@ def run(h):
       Reel.tracks.hide(null);
       return out; }"""
 
-    def box(m):
+    def box(m, x0=0, y0=0):
         ys, xs = np.nonzero(m)
-        return ((xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2, len(xs)) if len(xs) > 200 else None
+        return ((xs.min() + xs.max()) / 2 + x0, (ys.min() + ys.max()) / 2 + y0, len(xs)) if len(xs) > 200 else None
 
-    def without(s_, t):
-        s_.eval("Reel.tracks.hide(null); Reel.tracks.hide('trail')")
-        a = s_.pixels(t)[..., :3].astype(np.int16)
-        s_.eval("Reel.tracks.hide('dot')")
-        b = s_.pixels(t)[..., :3].astype(np.int16)
-        s_.eval("Reel.tracks.hide(null)")
-        return np.abs(a - b).max(axis=2) > THR
+    def without(s_, t, sd):
+        """the box of what the sun changes at t, looked for around its path"""
+        a, b, x0, y0 = pair(s_, t, "dot", sd["x"], sd["y"], ["trail"])
+        return box(np.abs(a - b).max(axis=2) > THR, x0, y0)
 
     def near(b, sd, tol=10):
         return b is not None and abs(b[0] - sd["x"]) < tol and abs(b[1] - sd["y"]) < tol
@@ -249,7 +274,7 @@ def run(h):
                 its = [it for it in s_.layout(t)["items"] if it.get("track") == "dot"]
                 sd = sun(t)
                 h.check(len(its) == 1 and abs(its[0]["x"] + its[0]["w"] / 2 - sd["x"]) < 1 and abs(its[0]["y"] + its[0]["h"] / 2 - sd["y"]) < 1, f"{style}: at t={t:.3f} the sun's QA marks {its} — expected one, centred on ({sd['x']:.1f}, {sd['y']:.1f})")
-                b = box(without(s_, t))
+                b = without(s_, t, sd)
                 h.check(near(b, sd), f"{style}: at t={t:.3f} (cut into scene {i + 1}, {kind}) the sun's pixels are boxed around {b and (round(b[0], 1), round(b[1], 1))}, its path at ({sd['x']:.1f}, {sd['y']:.1f})")
             # mid-cut: a mask has the sun in both pictures; a push in neither (it is drawn once on top: above)
             local = dur / 2

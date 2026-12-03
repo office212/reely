@@ -20,7 +20,8 @@
  *   depth      world layers under a camera: 1 (default) moves with the content, 0 stays put, 2 is foreground (parallax)
  *   object | text | draw | block      what it shows — exactly one of:
  *     object   a library name ('sun'); size (px, default 180), colors, color (= colors.a), params. Painted once into a
- *              sprite and moved as a bitmap (sprite: false paints it live; so does keys.k, the style's draw-on)
+ *              sprite per ink and moved as a bitmap (sprite: false paints it live; so does keys.k, the style's draw-on,
+ *              and a cut that mixes the ink of a track drawn on top: a new colour every frame is no sprite)
  *     text     a label through Reel.blocks.text (fits itself, reports to the QA); size (56), color, textStyle
  *              { font, weight, maxWidth, maxLines, minSize, lineHeight, align, plate, accent }
  *     draw     draw(ctx, K): paints in world (or, on a hud track, frame) coordinates; K below. Return { x, y, w, h } to
@@ -760,7 +761,7 @@
     held: { T: NaN, m: null }, // the world matrix of the scene that owns the frame, for over tracks drawn after the composite
     ink: [], // per scene: its S.ink as its last render saw it, and when
     inkT: [],
-    hud: { T: NaN, i: -1, v: '' },
+    hud: { T: NaN, i: -1, v: '', mixed: false },
     marking: 0, // > 0 while a scene is rendered aside to measure a mark
   };
   /** A mark's numbers, measured on the scene it is in (Reel.marks: cached, per canvas size). */
@@ -815,7 +816,7 @@
     const c = cutInto(i);
     return c.moves && local < c.dur && (i > 0 || c.intro);
   }
-  /** The ink a hud track takes at T: the owner's, mixed from the outgoing scene's through the cut. */
+  /** The ink a hud track takes at T: the owner's, mixed from the outgoing scene's through the cut (RT.hud.mixed). */
   function hudInk(i, local, T) {
     const H_ = RT.hud;
     if (H_.T === T && H_.i === i) return H_.v;
@@ -828,6 +829,7 @@
     H_.T = T;
     H_.i = i;
     H_.v = v;
+    H_.mixed = v !== own;
     return v;
   }
   /** A depth other than 1: rescale the camera's move found on ctx (zoom^d, rotation × d, the shift of the centre × d). */
@@ -860,6 +862,7 @@
       i: 0,
       scene: null,
       ink: '#000000',
+      mixed: false, // the ink is a cut's mix (hud, held): objects paint live
       ctx: null,
       t: 0,
       T: 0,
@@ -959,8 +962,9 @@
     return (tr.K = K);
   }
 
-  /** Paint one layer's tracks at T into ctx. i: the scene whose context they take (QA, ink); S: the scene drawn, if any. */
-  function paintLayer(list, ctx, T, i, ink, S) {
+  /** Paint one layer's tracks at T into ctx. i: the scene whose context they take (QA, ink); S: the scene drawn, if
+   * any; mixed: the ink is a cut's mix — a new colour every frame, so objects paint live rather than into a sprite each. */
+  function paintLayer(list, ctx, T, i, ink, S, mixed) {
     for (let n = 0; n < list.length; n++) {
       const tr = list[n];
       if (T < tr.from || T > tr.to || (T === tr.to && !tr.end) || RT.hidden.has(tr.id)) continue;
@@ -970,6 +974,7 @@
       P.i = i;
       P.scene = S;
       P.ink = ink;
+      P.mixed = !!mixed;
       P.ctx = ctx;
       P.t = K.t;
       P.T = T;
@@ -1016,7 +1021,7 @@
       markBox(ctx, K, P, size, size); // under the layer's transform, before the object's own
       ctx.translate(K.x, K.y);
       if (K.rot) ctx.rotate(K.rot);
-      if (!tr.sprite) {
+      if (!tr.sprite || P.mixed) {
         if (K.scale !== 1) ctx.scale(K.scale, K.scale);
         ctx.globalAlpha *= K.alpha;
         P.obj(ctx, tr.object, 0, 0, size, { k: K.draw, colors: tr.colors, params: tr.params });
@@ -1203,10 +1208,10 @@
         const m = Math.abs(RT.held.T - T) < 1e-6 ? RT.held.m : null,
           base = R.qa.base(ctx) || [1, 1];
         if (m) ctx.setTransform(base[0] * m[0], base[1] * m[1], base[0] * m[2], base[1] * m[3], base[0] * m[4], base[1] * m[5]);
-        paintLayer(RT.layers.over, ctx, T, F.i, hudInk(F.i, F.local, T), R.internals.scene(F.i));
+        paintLayer(RT.layers.over, ctx, T, F.i, hudInk(F.i, F.local, T), R.internals.scene(F.i), RT.hud.mixed);
         ctx.restore();
       }
-      if (RT.layers.hud.length) paintLayer(RT.layers.hud, ctx, T, F.i, hudInk(F.i, F.local, T), null);
+      if (RT.layers.hud.length) paintLayer(RT.layers.hud, ctx, T, F.i, hudInk(F.i, F.local, T), null, RT.hud.mixed);
     },
   });
 })(typeof window !== 'undefined' ? window : globalThis);
