@@ -8,6 +8,8 @@ import math
 
 import numpy as np
 
+import sheet
+
 SCENE = r"""//@title QA Transform Probe
 //@bg #10131f
 //@ui #ffffff
@@ -262,6 +264,17 @@ def run(h):
         for it, what in ((turn, "half a turn"), (flip, "a flip")):  # about the label's own centre: a box of the same size (corners are kept to 0.01 px)
             h.near(it["w"], it["own"]["w"], 0.011, f"{what}: width of the box")
             h.near(it["h"], it["own"]["h"], 0.011, f"{what}: height of the box")
+
+    # ── contrast is measured where the letters are: the slanted ribbons of the two fixtures, inside the quad and — with
+    #    that switched off — over the upright bounds, which are two thirds something else and say the opposite ──
+    bounds_js = sheet.LAYOUT_JS.replace("const q = it.quad,", "const q = null,")
+    h.check(bounds_js != sheet.LAYOUT_JS, "the test is void: sheet.LAYOUT_JS no longer reads `it.quad` the way this test switches it off")
+    for scene, when, text, readable in (("tests/qa_transform_ok.scene.js", "3:2.5", "white type on a dark ribbon", True), ("tests/qa_transform_bad.scene.js", "1:2.5", "white type on a pale ribbon", False)):
+        f = h.open(scene)
+        quad, bounds = (one(f.eval("t => (%s)(t)" % js, f.at(when))["items"], f"{scene}: the ribbon's label", kind="text", text=text).get("contrast") for js in (sheet.LAYOUT_JS, bounds_js))
+        if h.check(quad is not None and bounds is not None, f"{scene}: no contrast was measured for “{text}” (inside the quad {quad}, over the bounds {bounds})"):
+            h.check((quad >= sheet.MIN_CONTRAST) == readable, f"{scene}: “{text}” is {'readable' if readable else 'unreadable'}, but inside its quad the contrast is {quad} : 1")
+            h.check((bounds >= sheet.MIN_CONTRAST) != readable, f"the test is void: over the upright bounds “{text}” measures {bounds} : 1, the same verdict as inside the quad ({quad} : 1)")
 
     # ── a real video, nothing transformed: every report is its own rectangle, with nothing added ──
     ice = h.open("videos/ice.scene.js")

@@ -341,6 +341,7 @@
               problems.push(`${where} actor.pose: ${e.message.replace(/^scene \d+: /, '')}`);
             }
           });
+        if (sc.actor.rot != null && !Number.isFinite(sc.actor.rot)) problems.push(`${where} actor.rot: must be a number of radians, e.g. rot: -0.2 for a lean to the left (got ${JSON.stringify(sc.actor.rot)})`);
       }
     });
     // Not here: the times of `sfx`, and every time under a key this walker does not know (a new block parameter, a

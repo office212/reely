@@ -11,10 +11,12 @@
 // expect: layout-error overlap
 // expect: layout-error runs outside the 1080×1920 frame
 // expect: layout-error mirrored
+// expect: layout-error has a contrast of
 //
 // The opposite of qa_transform_ok: every label below is given coordinates that are fine on their own — the middle of
 // the stage, 250 px clear of its neighbour — and is then moved, turned, grown or flipped by the canvas transform into a
-// real problem. A QA that reads the raw numbers passes this file; the pixels do not.
+// real problem (one sits on a slanted ribbon it cannot be read on, which only the pixels inside its turned box show).
+// A QA that reads the raw numbers passes this file; the pixels do not.
 (function () {
   'use strict';
   Reel.video({
@@ -28,6 +30,16 @@
           ctx.save();
           ctx.translate(0, 700);
           S.text(ctx, 'pushed under the buttons', 540, 880, { k, size: 60 }); // raw: mid-stage. On screen: y 1580, under the apps' UI
+          ctx.restore();
+          // White type on a yellow ribbon, slanted: 1.4 : 1 where the letters are. The upright rectangle around the slanted
+          // line is two thirds night sky, so a contrast measured there says 15 : 1. (tests/browser/qa_transform.py measures both.)
+          ctx.save();
+          ctx.translate(540, 900);
+          ctx.rotate(-0.3);
+          ctx.translate(-540, -900);
+          S.paint.fill(ctx, Reel.pts.roundRect(190, 862, 700, 76, 18), { color: '#ffd84d' });
+          S.mark('figure', 190, 862, 700, 76);
+          S.text(ctx, 'white type on a pale ribbon', 540, 900, { k, size: 46, maxLines: 1, color: '#ffffff' });
           ctx.restore();
         },
       },

@@ -68,14 +68,15 @@
             S.text(ctx, str, 0, 0, { k, size: 56, maxLines: 1 });
             ctx.restore();
           });
-          // A slanted ribbon on a light card: white type on the dark ribbon reads fine. The upright rectangle around the
-          // ribbon is mostly light card — measuring the contrast there would call white-on-light unreadable.
-          S.paint.fill(ctx, Reel.pts.roundRect(150, 1010, 780, 300, 36), { color: '#e9edf5' });
+          // A slanted ribbon on a yellow card: white type on the dark ribbon reads fine (15 : 1). The upright rectangle
+          // around the slanted line is two thirds yellow card — measuring the contrast there calls it white on yellow,
+          // 1.4 : 1, unreadable. (tests/browser/qa_transform.py measures both.)
+          S.paint.fill(ctx, Reel.pts.roundRect(150, 1010, 780, 300, 36), { color: '#ffd84d' });
           ctx.save();
           ctx.translate(540, 1160);
           ctx.rotate(-0.3);
-          S.paint.fill(ctx, Reel.pts.roundRect(-330, -52, 660, 104, 20), { color: '#1c2333' });
-          S.text(ctx, 'a slanted ribbon', 0, 0, { k, size: 56, maxLines: 1, color: '#ffffff' });
+          S.paint.fill(ctx, Reel.pts.roundRect(-350, -38, 700, 76, 18), { color: '#1c2333' });
+          S.text(ctx, 'white type on a dark ribbon', 0, 0, { k, size: 46, maxLines: 1, color: '#ffffff' });
           ctx.restore();
           S.mark('figure', 150, 1010, 780, 300);
         },

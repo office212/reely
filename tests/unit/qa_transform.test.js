@@ -232,3 +232,9 @@ test('add(): who is heard — off, on, muted, a sprite bake, a still, an offscre
   qa.add(box(0, 0, 10, 10, { text: 'later' }), frameCtx());
   assert.equal(qa.rec.items.length, 2);
 });
+
+test('actor.rot (the lean the QA follows) is checked when the video is built', () => {
+  const R = load();
+  const problems = R.blocks.validate({ scenes: [{ actor: { pose: 'idle', rot: 'a bit' } }, { actor: { pose: 'idle', rot: -0.2 } }, { actor: { pose: 'idle' } }] });
+  assert.deepEqual(load.plain(problems), ['scene 1 actor.rot: must be a number of radians, e.g. rot: -0.2 for a lean to the left (got "a bit")']);
+});
