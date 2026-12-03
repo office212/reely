@@ -10,10 +10,12 @@ feature is judged against that single standard. The target is output indistingui
 studio: every frame looks directed, every sound feels composed, and every video contains at least one moment that
 makes a viewer rewind.
 
-`CLAUDE.md` is the reference (scene format, the generated block / object / realistic catalogs, layout zones).
+`CLAUDE.md` is the reference (scene format, the generated block / object / realistic catalogs, layout zones);
 `README.md` and `docs/` explain the engine. This file is the craft and the process: what to make, in which order, and
-what must be true before it ships. Where this file and the code disagree, one of them has a bug: fix it in the same
-change. Section 8 lists what is known to be broken and how to work around it.
+what must be true before it ships. `CLAUDE.md` wins on syntax; this file wins on craft (length, scene count,
+blocks-only, actor placement, sound density): `/new-video` and the director's ten-beat arc produce a draft, and a
+draft delivered unchanged fails 9.2. Where this file and the code disagree, one of them has a bug: fix it in the same
+change. Section 8 lists what is known to be broken and how to tell whether a checkout has the fix.
 
 ## 1. Purpose and quality bar
 
@@ -22,55 +24,72 @@ correct video easy. A correct video is not the goal: correct and generic is exac
 
 ### 1.1 "Great", operationally
 
-| where | what the viewer must get | checked by |
+| where | what the viewer must get | measured as (1.4) |
 |---|---|---|
-| frame 0 | a finished picture: the subject on screen, composed and lit. Never blank, never "about to start". It is the thumbnail, and in a loop it is the frame every pass returns to | `reely preview <file> --at 0` |
-| the first 1.5 s (36 frames) | motion from the first frame, one focal point, and a reason to stay (a question, an anomaly, a threat) that reads with the sound off | hook strength in `reely judge` |
-| every second | something is alive (a breath, a drift, the light, the camera) and exactly one thing asks for attention | motion-per-second and dead air in `reely judge` |
-| every cut | a motive: a word, a beat, a movement that carries across, or the eye already resting where the next subject appears. "The sentence ended" is not a motive | the proxy, watched; `reely tension` |
-| the sound | picture and sound on one clock; a mix that moves (duck, lanes, mutes); at least once the sound leads and the picture answers; silence used on purpose | loudness arc in `reely judge` |
-| the whole | an arc: tension rises, breaks, releases; colour, tempo and camera energy follow it | `reely tension` (designed against measured) |
-| one moment | the rewind moment: the viewer wants to see again how that happened | `rewind:` + `reely judge` |
-| the end | linear: an ending that is held, not faded away from. Loop: there is no end | `reely loopqa` |
+| frame 0 | a finished picture: the subject on screen, composed and lit. Never blank, never "about to start". It is the thumbnail, and in a loop it is the frame every pass returns to | hook; `./reely preview <file> --at 0` |
+| the first 1.5 s (36 frames) | motion from the first frame, one focal point, and a reason to stay (a question, an anomaly, a threat) that reads with the sound off | hook |
+| every second | something is alive (a breath, a drift, the light, the camera) and exactly one thing asks for attention | alive, dead air |
+| every cut | a motive: a word, a beat, a movement that carries across, or the eye already resting where the next subject appears. "The sentence ended" is not a motive | the cut strips (4.1) |
+| the sound | picture and sound on one clock; a mix that moves; at least once the sound leads and the picture answers; silence on purpose (6.9) | loudness arc |
+| the whole | an arc: tension rises, breaks, releases; colour, tempo and camera energy follow it (6.7) | tension fit |
+| one moment | the rewind moment: the viewer wants to see again how that happened (9.5) | rewind |
+| the end | linear: an ending that is held, not faded away from. Loop: there is no end (6.8) | loop seam |
 
 ### 1.2 References: know what you are imitating
 
 Study the named work before drawing; take the stated thing, not the surface.
 
-| family (styles) | look at | take |
+| family (styles) | look at | take, and where it lives here |
 |---|---|---|
-| noir, graphic title work | Saul Bass (*Anatomy of a Murder*, *Vertigo*, *The Man with the Golden Arm*), Pablo Ferro, Kyle Cooper (*Se7en*); John Alton's lighting | few shapes, hard light, one accent colour, type as the image, slow and tight moves, long holds |
-| retro, halftone, woodcut | UPA (*Gerald McBoing-Boing*, *Rooty Toot Toot*), Charley Harper, Mary Blair, Reid Miles' Blue Note sleeves | limited inks, misregistration, flat shapes, strong poses held on twos; the print is still, the drawing moves |
-| pixel, dotmatrix | 8/16-bit game art (*Super Metroid*, *Chrono Trigger*), *Celeste*, *Hyper Light Drifter* | motion on twos and threes, whole-pixel steps, tiny palettes, dithering, sub-pixel animation instead of tweening |
-| flat, glossy, papercut explainers | Kurzgesagt, Ordinary Folk, Buck, Giant Ant | shape language, overlapping action, secondary motion everywhere, a colour script, the camera as narrator |
-| watercolor, papercut, origami, chalkboard, stainedglass | Lotte Reiniger, Yuri Norstein (*Hedgehog in the Fog*), Frédéric Back, Kazuo Oga's Ghibli backgrounds | material truth: paint blooms once, paper casts a shadow, the texture belongs to the surface and stays there |
-| loops, audio-reactive, abstract | Oskar Fischinger (*An Optical Poem*, *Studie Nr. 7*), Norman McLaren (*Synchromy*, *Begone Dull Care*, *Dots*), Len Lye, John Whitney | visual music: the picture is the score, form follows sound exactly |
-| blueprint, neon, data scenes | Charles and Ray Eames (*Powers of Ten*), Josef Müller-Brockmann, Syd Mead | the grid as a stage, one idea per frame, scale as drama |
-| realistic | BBC Natural History Unit photography, Roger Deakins' motivated lighting | one light with a reason, a long lens, slow moves, focus as storytelling |
-| timing, in every style | Disney's twelve principles (Thomas and Johnston, *The Illusion of Life*); Richard Williams, *The Animator's Survival Kit* | spacing, arcs, anticipation, overlap, ones against twos |
-| cuts | Walter Murch, *In the Blink of an Eye*: the rule of six (emotion 51 %, story 23 %, rhythm 10 %, eye-trace 7 %, 2D plane 5 %, 3D space 4 %) | cut for emotion first; land the eye where the next shot starts |
-| palette arcs | colour scripts as Pixar (Ralph Eggleston, Lou Romano) and Ghibli use them | one thumbnail per scene in a strip; the strip tells the story before anything moves |
-| endless tension | the Shepard tone as Hans Zimmer and Christopher Nolan use it (*Dunkirk*, the Batpod in *The Dark Knight*) | a rise that never arrives: the natural sound of a loop (`Reel.synth.shepard`) |
+| noir, graphic title work | Saul Bass (*Anatomy of a Murder*, *Vertigo*, *The Man with the Golden Arm*), Pablo Ferro, Kyle Cooper (*Se7en*); John Alton's lighting | few shapes, hard light, one accent colour, type as the image (`titleStyle.paint`), slow tight moves and long holds (its motion signature) |
+| retro, halftone, woodcut | UPA (*Gerald McBoing-Boing*, *Rooty Toot Toot*), Charley Harper, Mary Blair, Reid Miles' Blue Note sleeves | limited inks (`K.snap`), misregistration, strong poses held on twos; the print is still and the drawing moves (`//@texture static`) |
+| pixel, dotmatrix | 8/16-bit game art (*Super Metroid*, *Chrono Trigger*), *Celeste*, *Hyper Light Drifter* | motion on twos and threes (`Reel.motion.hold`), whole-pixel steps, tiny palettes, dithering, sub-pixel animation instead of tweening |
+| flat, glossy, papercut explainers | Kurzgesagt, Ordinary Folk, Buck, Giant Ant | shape language, overlapping action (`Reel.motion.follow`), secondary motion everywhere, the camera as narrator (5.7) |
+| watercolor, origami, chalkboard, stainedglass | Lotte Reiniger, Yuri Norstein (*Hedgehog in the Fog*), Frédéric Back, Kazuo Oga's Ghibli backgrounds | material truth: paint blooms once, paper casts a shadow, the texture belongs to the surface and stays there (`identity`, 7.4) |
+| loops, audio-reactive, abstract | Oskar Fischinger (*An Optical Poem*, *Studie Nr. 7*), Norman McLaren (*Synchromy*, *Begone Dull Care*, *Dots*), Len Lye, John Whitney | visual music: the picture is the score, form follows sound exactly (`S.audio.*`, `react`, `S.cycle`) |
+| blueprint, neon, data scenes | Charles and Ray Eames (*Powers of Ten*), Josef Müller-Brockmann, Syd Mead | the grid as a stage, one idea per frame, scale as drama (a camera `zoom` key) |
+| realistic | BBC Natural History Unit photography, Roger Deakins' motivated lighting | one light with a reason, a long lens, slow moves, focus as storytelling (`shot`: `light`, `camera.lens`, `focus`) |
+| endless tension | the Shepard tone in Christopher Nolan's films (Hans Zimmer's *Dunkirk* score; Richard King's Batpod in *The Dark Knight*) | a rise that never arrives: the natural sound of a loop (`Reel.synth.shepard`, 6.9) |
+
+The `bg` sequence is the colour script: write the moods in a row before anything else, never the same mood three
+times running, and change it where the tension breaks.
 
 ### 1.3 The tells, and the counter-rule for each
 
-These are what make a viewer say "generated". Each is forbidden; each has a rule that replaces it.
+These are what make a viewer say "generated". Each is forbidden; each has a rule that replaces it. A frame that
+passes every automatic check and shows one of them is not done.
 
 | tell | counter-rule |
 |---|---|
 | everything eases the same way | Easing is casting. The style's motion signature sets the family (6.2); heavy things, light things, the camera and the type each get their own curve and length |
-| uniform stagger (0.1 s, 0.1 s, 0.1 s…) | Stagger is rhythm: accelerate into a point, slow into rest, or land items on words and beats (`at: '@word'`, `'@beat#2'`) |
-| the same centred layout, scene after scene | No layout twice in one video and none that was already delivered (`reely fingerprint`). Compose off-centre; reframe with the camera |
-| elements pop in, then sit dead | Everything on screen is alive or leaves. A held object breathes, follows through, answers the beat, or exits. Dead air is measured |
+| uniform stagger (0.1 s, 0.1 s, 0.1 s…) | Stagger is rhythm (6.4): accelerate into a point, slow into rest, or land items on words and beats |
+| the same centred layout, scene after scene | No layout twice in one video and none that was already delivered (9.2). Compose off-centre; reframe with the camera |
+| elements pop in, then sit dead | Everything on screen is alive or leaves. A held object breathes, follows through, answers the beat, or exits |
 | every entrance is the same scale-up "pop" | Vary the verb: slide, draw on, unfold, cut, or be there already (`enter: 'none'`) |
-| music that ignores the picture | One clock: cuts on bars, entrances on beats, the tension curve drives the score, and the mix is automated (5.9) |
-| a sound effect on every entrance | Score the three or four moments that matter and leave the rest alone. Write `sfx` by hand when the automatic scoring is busy |
-| texture that boils for no reason | Identity texture is static. Moving texture is an accent, spent where tension peaks, and it is paid for in bitrate (2.5) |
-| linear, camera-less scenes | Every scene has a camera decision, and `static` is a decision. Moves ease, and continue across cuts (`camera: 'continue'`) |
+| the draft voice | espeak-ng is for timing drafts. A delivered video has a real voice or none (2.4) |
+| music that ignores the picture | One clock: cuts on bars, entrances on beats, the tension curve drives the score, the mix is automated (5.9) |
+| a sound on every cut and every entrance | Score the three or four moments that matter (6.9). A hand-written `sfx` list replaces only the director's accents: the style's cut and title sounds play on until `//@sfx off` or video-level `autoSfx: false` |
+| texture that boils for no reason | Identity texture is static. Moving texture is an accent, spent where tension peaks, and paid for in bitrate (2.5) |
+| linear, camera-less scenes | Every scene has a camera decision, and `static` is a decision. Moves ease, and continue across cuts (5.7) |
 | identical scene durations | Length follows the sentence and the arc: a 1.5 s beat against an 8 s hold is rhythm; ten 7 s scenes are a slideshow |
 | an empty first frame, a fade to nothing at the end | Frame 0 is a picture (8.1). End on a held image, or loop |
 
-A frame that passes every automatic check and shows one of these tells is not done.
+### 1.4 The bar, in numbers
+
+Defaults of `reely judge`, set by this file and written to `out/<name>/judge.latest.json`. "Diff" is the mean absolute
+difference of 8-bit luma between adjacent frames. A hold or a silence is "declared" when the file says it is meant (9.3).
+
+| metric | measured as | passes when |
+|---|---|---|
+| hook | diff over frames 0–35 | frame 0 passes the frame check (2.4); the mean diff is ≥ 0.5, with no 6-frame stretch under 0.15 |
+| alive | diff per 1 s window | no window under 0.15 unless declared |
+| dead air | diff under 0.15 and momentary loudness under −40 LUFS at the same time | no span of 1.0 s or more unless declared |
+| encoding cost | diff per scene, at full size (2.5) | not above 6 for a second on end; the predicted size fits the `//@deliver` budget |
+| loudness arc | short-term loudness (3 s windows) across the video | a range of at least 4 LU, around an integrated level within ± 1 LUFS of the target |
+| tension fit | Pearson r of the designed curve against the measured one (half motion, half loudness, 0.5 s windows) | r ≥ 0.6 |
+| rewind | the change of the measured curve within ± 0.5 s of `rewind` | among the three largest changes of the video, up or down (9.5) |
+| loop seam (`reely loopqa`) | frame(D) against frame(0); the step from the last frame to frame 0 against the median non-zero step; the sound across the wrap | identical pixels; a step of at most 1.5 × the median (a wrap that is a hard cut: at most the largest step at another cut); a sample step no larger than the largest within 50 ms of the wrap, and a synth bed whose closure error is ≤ 1e-4 of full scale (the production bed: 2e-5) |
+| score | the rows above, weighted 0–100 | 80 or more prints `✓ clears the bar`; below it the exit code is 1 |
 
 ## 2. Non-negotiables
 
@@ -80,64 +99,70 @@ new style); English only, 1080×1920 only; every number stated in a video is tru
 
 ### 2.1 Determinism
 
-`render(t)` is a pure function of time; the audio is a pure function of the event list. Same build, same pixels, same samples.
+`render(t)` is a pure function of time; the audio is a pure function of the event list. Same build, same pixels, same
+sound events; samples made in pure JS are identical too.
 
 - No `Math.random()`, `Date.now()` or `performance.now()` in any drawing or audio-composition path. Randomness comes
   from `S.rng(name)`, `Reel.rng(seed)`, `Reel.seedOf(...)`; organic motion from `Reel.noise.*`.
 - No state carried between frames: frames are rendered in any order, by parallel browsers. Simulation goes through
   `S.world()` (fixed 1/60 s steps, seekable). Anything cached is keyed by everything it depends on (8.6).
-- Sample-level sound made in JS (`Reel.synth`) is bit-exact; Web Audio nodes are stable for a given Chromium build.
+- Sample-level sound made in JS (`Reel.synth`) is bit-exact. The Web Audio bounce is not yet bit-stable between
+  browser processes (about one 16-bit sample in a thousand lands one step away): bounced audio is compared by
+  measurement (level per 100 ms window to 0.1 dB, duration, event count, loudness, true peak), never by hash.
 
-How it is checked: `reely check` renders the sampled frames again in another order and compares pixel hashes
-(`✓ deterministic` in the report; `✗ NOT deterministic at t=…` is exit code 1). `python styles.py --styles <name>` does the same per style.
-Anyone who touches `engine.js`, `audio.js`, `blocks.js`, `objects.js`, `styles/` or `modules/` runs
-`./reely golden check` before committing (`REELY_GOLDEN=<golden.json>` names the baseline, `--quick` for inner loops):
-every existing video stays pixel-identical and sample-identical, 0 unexpected differences. A sanctioned look change is
-passed explicitly with `--allow`. `./reely selftest` runs the fixtures in `tests/` against their `// expect:` lines.
+Checked by: `reely check` renders the sampled frames again in another order and compares pixel hashes
+(`✓ deterministic`; `✗ NOT deterministic at t=…` is exit code 1); `python styles.py --styles <name>` does the same per
+style. Whoever touches `engine.js`, `audio.js`, `blocks.js`, `objects.js`, `styles/` or `modules/` runs `./reely
+selftest` and `./reely golden check` before committing (`REELY_GOLDEN=<golden.json>` names the baseline, `--quick` for
+inner loops): every existing video stays pixel-identical, with the same audio signature. A sanctioned look change is
+passed explicitly with `--allow`.
 
 ### 2.2 Frame-exact, 24 fps
 
-Frame k is the picture at exactly k/24 s. A video of D seconds is `round(D × 24)` frames, numbered 0 … N−1.
+Frame k is the picture at exactly k/24 s: a frame is 41.67 ms, the smallest thing a viewer can see and the unit an
+animator thinks in. A video of D seconds is `round(D × 24)` frames, numbered 0 … N−1; 36 frames (1.5 s) are the hook
+window and the shortest scene the pipeline accepts. Deliverables are 24 fps: a `//@fps` other than 24 is for a platform
+that demands it, and is named in the hand-over.
 
-| | |
-|---|---|
-| 1 frame | 41.67 ms. The smallest thing a viewer can see, and the unit an animator thinks in |
-| on ones | a new drawing every frame, 24 per second: cameras, fast action, anything that would strobe |
-| on twos | each drawing held for two frames: 12 per second, time quantised to 1/12 s. Frames 2k and 2k+1 are identical, and the encoder gets the second one almost for free |
-| on threes | 8 drawings per second: pixel art, held poses, a stop-motion feeling |
-| 36 frames | 1.5 s: the hook window, and the shortest scene the pipeline accepts |
-
-Use `Reel.motion.hold(t, 2)` (or a motion signature with `twos`) rather than a hand-written `Math.floor(t * 12) / 12`:
-the hold is counted in frames of the `//@fps` grid, so twos stay twos. A 12 Hz step on a 30 fps grid alternates two and
-three frames, and judders. A loop's length is a whole number of frames. For music-led work pick a tempo whose beat is a
-whole number of frames (bpm = 1440 / frames per beat: 60, 72, 80, 90, 96, 120, 144) and snap scene boundaries with
-`reely narrate --grid beat`; otherwise every cut lands a fraction of a frame off the sound.
+Hold time with `Reel.motion.hold(t, 2)` (or a motion signature with `twos`, 6.3), never a hand-written
+`Math.floor(t * 12) / 12`: the hold counts frames of the `//@fps` grid, so twos stay twos (a 12 Hz step on a 30 fps
+grid alternates two and three frames, and judders). A loop's length is a whole number of frames. For music-led work
+pick a tempo whose beat is a whole number of frames (bpm = 1440 / frames per beat: 60, 72, 80, 90, 96, 120, 144) and
+add `lock=off` to `//@music`: the default `lock=on` re-tunes the tempo to a multiple of 30 bpm (72 plays at 60, 80 and
+96 at 90, 144 at 150). Snap scene boundaries with `reely narrate --grid beat`, or every cut lands a fraction of a
+frame off the sound.
 
 ### 2.3 Green layout QA
 
 `reely check` must end with zero `✗` lines. It samples four frames per scene (plus two for layout only) and judges
-every title, caption, label and mark where it actually lands in the frame, transforms included. `CLAUDE.md` ("Layout
-QA") lists the checks: fit, box, title, captions, labels, actor, contrast, safe zones, small text, frame. The numbers
+every title, caption, label and mark where it lands in the frame, transforms included. `CLAUDE.md` ("Layout") has the
+zones and the checks: fit, box, title, captions, labels, actor, contrast, safe zones, small text, frame. The numbers
 behind them: a label may leave its block's rectangle by 4 px; two labels may overlap by 6 px (the actor by 20); text
-needs 3 : 1 contrast against the rendered pixels behind it; a label under 30 px is a warning; a black, flat or
-blown-out sample, a console error or a determinism mismatch fails the run. Two warnings are new: a new-format video
-without a video-level `thesis`, and a scene whose adjacent frames differ too much (the encoding cost, 2.5).
+needs 3 : 1 contrast against the rendered pixels behind it; a black, flat or blown-out sample, a console error or a
+determinism mismatch fails the run. The checks find what is wrong, not what is dull: open
+`out/<name>/sheet.latest.png` every time.
 
-Zones in px (`Reel.ZONES`): safe area x 40–1040, y 200–1520 · no text in the button column (x > 960 for y 1000–1520) ·
-title y ≈ 215–500 · stage x 120–960, y 540–1330 (to y 1100 with an actor) · caption chip bottom edge at y 1510. The
-checks find what is wrong, not what is dull: open `out/<name>/sheet.latest.png` every time.
+Warnings (`!`): a label under 30 px, a new-format video without a video-level `thesis`, a scene over the encoding-cost
+line (2.5). **`reely qa` runs the same checks with `--layout-strict`: every warning of `reely check` is an error
+there.** Clear them. Only the encoding-cost warning may be justified in the hand-over instead, and then the recorded
+file is judged with `reely qa … --no-sheet`.
 
-### 2.4 Frame health and loudness
+### 2.4 Frame health, loudness and voice
 
 `reely qa` measures every frame and the sound of the mp4.
 
-- **Frames.** Errors: a black frame outside the first and last 0.6 s, a flat frame, a blown-out frame, a brightness
-  jump inside a scene. Warnings: a picture frozen for 2 s or more, 2 s or more of silence. A freeze or a silence can
-  be the best moment of a video; make it a decision the file shows (a tension point, a `mix.mute`), never an accident.
-- **Loudness.** Integrated −16 LUFS ± 1, mix true peak ≤ −1 dBTP, encoded audio below full scale (AAC overshoots by a
-  few tenths of a dB: warning from −0.4 dBTP). `//@loudness` (−24 … −9) or `//@deliver` moves the target and the QA
-  follows. The number is integrated over the whole file: a quiet first half and a loud second half can average −16 and
-  still be wrong. Shape the arc with `mix.lanes` and read the loudness arc in `reely judge`.
+- **Frames.** Errors: a black or flat frame (except in the first and last 0.6 s of the video; a `//@loop on` video has
+  no such exemption), a blown-out frame anywhere, a brightness jump of more than 45 levels between two frames at least
+  1 s from every cut. Warnings: a picture frozen for 2 s or more, 2 s or more of silence. A hold or a silence that is
+  meant is declared in the file (9.3); an accident is fixed.
+- **Loudness.** Integrated −16 LUFS ± 1; the mix's true peak at or under −1 dBTP (it fails above −0.95); the encoded
+  audio below full scale (AAC overshoots by a few tenths of a dB: warning above −0.4 dBTP, error above −0.1).
+  `//@loudness` (−24 … −9) or `//@deliver` moves the target and the QA follows. The number is integrated over the whole
+  file: a quiet first half and a loud second half can average −16 and still be wrong, so shape the arc with `mix.lanes`
+  and read the loudness arc (1.4).
+- **Voice.** A delivered video never carries the espeak-ng draft voice. Use `reely narrate --tts-cmd '…'`, or
+  `--audio voice.mp3 --words words.json`, or no voice at all (`--estimate`: the captions carry the words and the sound
+  is designed). Gate: `grep '"voice"' videos/<name>.narration.json` does not show `espeak-ng`.
 
 ### 2.5 The encoding budget
 
@@ -150,111 +175,127 @@ deliverable is under 16 MB.** Plan against 15 MB (120 000 kbit), which leaves ro
 | 30 s | 4 000 kbit/s | 128 | ≈ 3 870 kbit/s | 0.078: flat art under a moving camera fits; full-frame noise does not |
 | 75 s | 1 600 kbit/s | 96 | ≈ 1 500 kbit/s | 0.030: only a picture that mostly holds still between frames fits |
 
+| `//@deliver` | the file `out/<name>/<name>.<deliver>.mp4` | loudness | audio |
+|---|---|---|---|
+| `whatsapp` | under 16 000 000 bytes | −16 LUFS | AAC 96–128 kbit/s |
+| `tiktok` · `reels` · `shorts` | the platform re-encodes it: master quality, video capped at 12 Mbit/s | −14 LUFS | AAC 192 kbit/s |
+| `<N>MB` | under N × 1 000 000 bytes | −16 LUFS | AAC 96–192 kbit/s, by what fits |
+
 H.264 pays for pixels that change between adjacent frames. A static texture is paid once per keyframe; a texture that
 re-randomises is paid on every frame, at the price of noise, the most expensive signal there is.
 
 **Worked example (it happened).** The `retro` grain re-seated itself 12 times a second: full-frame multiply noise at a
-new offset on every second frame. Computed from the grain tile, that alone is a mean absolute difference of about 21
-levels (of 255) on every re-seat frame over cream paper, about 10 averaged over time; a flat scene with one moving
-figure changes a few percent of its pixels and stays an order of magnitude lower. The render came out at **175 MB
-instead of 22 MB**: eight times the bitrate for a shimmer nobody asked for. With the grain static, 22 MB is within
-reach of a two-pass encode to 16 MB. From 175 MB it is an 11× cut, and no encoder setting survives that without
-turning the grain, and then the drawing, to mush.
+new offset on every second frame. Computed from the grain tile, that is a mean absolute difference of about 21 levels
+(of 255) on every re-seat frame, about 10 averaged over time; a flat scene with one moving figure stays an order of
+magnitude lower. x264 paid about ten times the bitrate for the grain, and the render came out at **175 MB instead of
+22 MB**. With the grain static, 22 MB is within reach of a two-pass encode to 16 MB. From 175 MB it is an 11× cut, and
+no encoder setting survives that without turning the grain, and then the drawing, to mush.
 
 Texture planning, before a single frame is recorded:
 
 1. Decide the identity texture (what the style *is*: paper, grain, a pixel grid) and keep it static: `//@texture static`
    is the default wherever the style provides it. `//@texture live` is a choice you pay for; `off` removes it.
-2. Spend moving texture as an accent: for seconds, at the peaks of the tension curve (the style's `accent` layer).
-3. Read the estimate. `reely check` and `reely qa` print the encoding cost per scene (mean absolute difference between
-   adjacent frames, 8-bit luma) and name the layer that pays. Defaults, tunable, see `reely judge`: under 2 is cheap,
-   2–6 is motion that earns its bits, above 6 sustained for a second is a warning.
-4. Confirm on the proxy: `reely render --proxy`, then `reely judge` reports the measured cost against `//@deliver`.
+2. Spend moving texture as an accent: for seconds, at the peaks of the tension curve (the style's `accent` layer, 7.4).
+3. Read the estimate: `reely check` and `reely qa` print the encoding cost per scene (the diff of 1.4, at full size,
+   averaged over the scene) and name the layer that pays. Under 2 is cheap, 2–6 is motion that earns its bits, above 6
+   for a second on end is a warning. `reely judge` on the proxy then predicts the size against `//@deliver`.
 
 Over budget? In this order: (1) static texture; (2) fewer moving pixels: hold the camera where nothing needs it, put
 the world on twos, shorten transitions (two scenes change at once), calm full-frame backgrounds, rain and particles;
-(3) only then the encoder: `reely encode` fits the file to the target with a higher CRF or two passes. Never
-downscale: 1080×1920 only. If it still does not fit, the video is too long for that channel: cut a scene.
+(3) only then the encoder: `reely encode` fits the file to the target with two passes. Never downscale. If it still
+does not fit, the video is too long for that channel: cut a scene.
+
+**The picture gate.** A file that fits and looks crushed is not delivered:
+`ffmpeg -i out/<name>/<name>.whatsapp.mp4 -i out/<name>/<name>.mp4 -lavfi ssim -f null -` must report `All:` ≥ 0.95,
+and the busiest second of the delivered file is looked at frame by frame (the strip of 4.1). Until `reely encode`
+exists, fit by hand with V = 120000 / D − 96 kbit/s (D in seconds):
+`ffmpeg -y -i master.mp4 -c:v libx264 -preset slow -tune animation -b:v ${V}k -pass 1 -an -f null /dev/null`, then
+the same with `-pass 2 -c:a aac -b:a 96k -movflags +faststart <name>.whatsapp.mp4` in place of `-pass 1 …`.
 
 ## 3. Repo anatomy
 
 ```
-engine.js      the player. Go here for: easing and springs (1), rng and noise (2), colour (3), sprites (4), shapes (5),
-               titles and captions (6), timeline (7), physics (8), transitions (9), scenes / render / boot (10),
-               Reel.extend() hook points, timeOf / Reel.timeAt (anchors), ZONES, STYLE_API.
+engine.js      the player: easing and springs (1), rng and noise (2), colour (3), sprites (4), shapes (5), titles and
+               captions (6), timeline (7), physics (8), transitions (9), scenes / render / boot (10); Reel.extend()
+               hooks, timeOf / Reel.timeAt (anchors), ZONES, STYLE_API.
 audio.js       sound: MOODS, the FX library, the composer, buses (music fx voice bed), lanes, buffer events, duck,
                loudness, bounce, stems.
 blocks.js      the block library, and Reel.blocks.text: every label goes through it so the QA sees it.
 objects.js     library objects: SVG-path parts drawn with the active style's brushes.
-director.js    the narrative arc per scene: intensity, sound density, mood, stinger, word budget.
-styles/        one module per style. _kit.js: shared brushes, textures, transitions, mascot builder.
-               _models.js: realistic subjects. styles.json: look, ground, mascot, topic keywords.
-modules/       engine modules, auto-bundled in alphabetical order; each registers itself with Reel.extend({...}):
-               motion.js (signatures, anticipation, overshoot, twos) · camera.js · tracks.js · beats.js ('@beat')
-               tension.js · loop.js (cycles, periodic noise) · synth.js (pure DSP) · sound.js (beds, cues, samples)
-               reactive.js (S.audio.*) · morph.js (match cuts, morphs) · worlds.js (living styles)
-tools/         Python tools; tools/<name>.py is `reely <name>`: golden selftest beats analyze loopqa judge perfect
-               reverse encode concepts direct showreel tension fingerprint
-tests/         fixtures (tests/*.scene.js, each with its `// expect:` line) and unit tests (tests/unit/*.test.js)
-showreel/      ten reference productions of rising difficulty and their pass criteria (`reely showreel`)
-videos/        scene files, narration manifests + audio, beats / audio manifests, .ledger.json (delivered layouts)
+director.js    the narrative arc per scene (intensity, sound density, mood, stinger, word budget): a draft, not a law.
+styles/        one module per style; _kit.js (shared brushes, textures, transitions, mascot builder), _models.js
+               (realistic subjects), styles.json (look, ground, character, topics).
+modules/       engine modules, auto-bundled, each on Reel.extend() hooks: motion camera tracks beats tension loop
+               synth sound reactive morph worlds.
+tools/         tools/<name>.py is `reely <name>`: golden selftest beats analyze loopqa judge perfect reverse encode
+               concepts direct showreel; `reely tension` and `reely fingerprint` are commands too.
+tests/         fixtures (tests/*.scene.js with an `// expect:` line), unit tests (tests/unit/*.test.js, *_test.py),
+               browser tests on real pixels and audio (tests/browser/*.py, harness tools/_harness.py).
 build.py       scene file → one offline out/<name>/index.html. Validates meta keys, manifests, anchors, blocks.
 sheet.py       `reely check`: contact sheet, render times, determinism, layout QA, encoding-cost estimate.
 record.py      `reely render`: frame-exact capture, per-scene segments and cache, --proxy, --stems, audio bounce, mux.
 qa.py          `reely qa`: every frame and the loudness of the recorded mp4.
 styles.py      every style on the same scenes; soundness and determinism per style; palette sheets.
 reely.py       the CLI (`./reely`): new script narrate dev preview check render qa real catalog build + tools/.
-palettes.json  twelve named palettes; every style takes any of them.   fonts/   29 families (fonts.json).
-CLAUDE.md      reference: scene format, generated catalogs, zones, manifests.   SKILL.md   this file.
-.claude/commands/   /new-video (the block-built explainer) and /direct (the full director pipeline).
-out/           build output, never committed: index.html, sheet.latest.png, layout.latest.json, render.latest.json,
-               qa.latest.json, judge.latest.json, <name>.proxy.mp4, <name>.mp4, the stems.
+videos/        scene files, their manifests (narration, beats, audio) and audio, .ledger.json (delivered layouts).
+showreel/      ten reference productions and their pass criteria (`reely showreel`).   palettes.json (12)   fonts/ (29)
+out/<name>/    never committed: index.html, sheet.latest.png, layout.latest.json, render.latest.json, qa.latest.json,
+               judge.latest.json, tension.latest.png, loopqa.latest.json, <name>.proxy.mp4, <name>.mp4,
+               <name>.<deliver>.mp4, the stems.
 ```
 
 The order a frame is drawn in (module hook points in capitals), which is also what covers what:
 
 ```
-per scene, the WORLD (moved by the camera):  background → UNDER → actor → blocks → draw() → OVER
+per scene, the WORLD (moved by the camera):  background → UNDER → actor → blocks → draw() → front actor → OVER
 per scene, screen-fixed:                     style decorate (in the world if the style sets decorateInWorld) → title → HUD
 per frame:  scene, or outgoing + incoming scene through the transition mask → POST → style texture → captions → TOP → outro fade
 ```
-
-Changing the engine: a feature is a module that calls `Reel.extend({ id, order, boot, scene, anchors, time, sceneTime,
-styleFor, transition, frame, world, under, over, hud, post, top, validate, qa })`; with no module on a hook the code
-path is the old one, and a scene file that does not use the feature renders pixel-identical. Every feature ships with a
-fixture in `tests/` and a unit test, every invalid input fails the build with one line that names the scene, the key,
-what was found and what to write instead, and `reely showreel` must still pass.
 
 ## 4. Workflow
 
 ### 4.1 The sequence and its gates
 
-Do not move on until the gate shows what it must. `reely direct` (and the `/direct` command) runs the whole sequence
-unattended and stops at the first gate it cannot pass; the creative steps (0, 1 and every "look at it") are yours.
+Do not move on until the gate shows what it must. Below, `F=videos/<name>.scene.js` and `O=out/<name>`.
 
 | # | command | the gate: what must be true before moving on |
 |---|---|---|
-| 0 | `./reely concepts "topic"` · `./reely script "topic"` | three competing concepts, one chosen; the thesis is one sentence (9.1); the tension arc and the rewind moment are named |
-| 1 | `./reely new <name> --topic "…"`, then write `videos/<name>.scene.js` | every scene has a reason to exist in the arc; no layout repeats |
-| 2 | `./reely narrate videos/<name>.scene.js` (`--grid beat` for loops and music-led cuts, `--estimate` for a silent draft) | the duration table: total in range, no scene under 1.5 s (warning under 2.5 s), short beats where the arc wants them |
-| 3 | `./reely build videos/<name>.scene.js` (plus `./reely beats` for `//@music file=`, `./reely analyze` for reactive visuals) | 0 problems: anchors resolve, manifests match their audio, every key validates |
-| 4 | `./reely check videos/<name>.scene.js --no-live` | 0 `✗`, `✓ deterministic` among the lines; render times near 16 ms; encoding cost inside the budget; then look at the sheet |
-| 5 | `./reely preview videos/<name>.scene.js --scene 3 --at @word` | look at frame 0, the rewind moment, both sides of every cut, and the emptiest frame |
-| 6 | `./reely render videos/<name>.scene.js --proxy`, then `./reely judge`, `./reely tension`, `./reely loopqa` (loops), `./reely perfect` | watched once with sound, once without; the judge passes the bar on the 540×960 proxy; the measured tension follows the designed curve; the seam is clean |
-| 7 | `./reely render videos/<name>.scene.js` (`--stems` when the sound will be mixed or analysed elsewhere) | the summary: 1080×1920, frame count = length × 24, an audio stream, no page errors |
-| 8 | `./reely qa videos/<name>.scene.js` | `QA passed`: no black, flat, blown-out or jumping frame; loudness on target |
-| 9 | `./reely judge videos/<name>.scene.js` | the score clears the bar on the full file; `rewind` is a measured peak |
-| 10 | `./reely encode videos/<name>.scene.js` (target from `//@deliver`, or `--deliver whatsapp`) | the file is under the size budget; `./reely qa <file.mp4> --lufs <target>` passes on the delivered file |
-| 11 | `./reely fingerprint videos/<name>.scene.js --add`, commit on a branch, open a PR | the layout is in `videos/.ledger.json`; scene file, manifests and their audio are committed together |
+| 0 | `./reely concepts "topic"` (`./reely script "topic"` prints the director's brief) | three competing concepts, one chosen: the thesis in one sentence (9.1), the tension arc drawn (6.7), the rewind moment named (9.5), the style chosen for the thesis (9.4) |
+| 1 | `./reely new <name> --topic "…"`, write `$F`, then `./reely fingerprint $F` | every scene is needed by the thesis; no layout repeats inside the video or against the ledger (9.2) |
+| 2 | `./reely narrate $F` with a real voice (2.4). Loops: `--lead 0.3 --tail 0.25`, and `--grid beat` with music | the duration table: an explainer runs 70–90 s, a loop 6–15 s (anything between needs its reason in the hand-over); no scene under 1.5 s (warning under 2.5 s); loops: total × 24 is a whole number |
+| 3 | `./reely build $F` (first `./reely beats $F` for `//@music file=`, `./reely analyze $F` for `react` / `S.audio`) | 0 problems: anchors resolve, manifests match their audio, every key validates |
+| 4 | `./reely check $F --no-live` | 0 `✗` and 0 `!` (2.3), `✓ deterministic`, render times near 16 ms, encoding cost inside the budget; then open `$O/sheet.latest.png` |
+| 5 | `./reely preview $F --at 0 --out $O/f0.png` · `--scene N --at @word --out $O/rewind.png` · `--scene N --at 0.45 --out $O/cutN.png` | looked at: frame 0, the rewind moment, the inside of every transition, the emptiest frame |
+| 6 | `./reely render $F --proxy`, `./reely judge $F --proxy`, `./reely tension $F`, loops `./reely loopqa $F`; then `./reely perfect $F` | `✓ clears the bar` on `$O/<name>.proxy.mp4` (540×960); in `$O/tension.latest.png` the measured curve follows the designed one; `$O/loopqa.latest.json` passes; the strips below were looked at |
+| 7 | `./reely render $F` (`--stems` when the sound is mixed or analysed elsewhere) | the summary: 1080×1920, frame count = round(length × 24), an audio stream, no page errors |
+| 8 | `./reely qa $F` | `QA passed` |
+| 9 | `./reely judge $F` | `✓ clears the bar` on the full file |
+| 10 | `./reely encode $F` (target from `//@deliver`, or `--deliver whatsapp`) | `$O/<name>.<deliver>.mp4` is inside its byte limit, passes `./reely qa $O/<name>.<deliver>.mp4 --lufs <target>` and the picture gate (2.5) |
+| 11 | `./reely fingerprint $F --add`, commit on a branch, open a PR | the layout is in `videos/.ledger.json`; scene file, manifests and their audio are committed together |
 
-`reely dev` (live preview at http://127.0.0.1:4173, rebuilds on save) is the edit loop between steps 1 and 5. A full 2D
-record takes minutes (80 s of video: 1 min 43 s on two cores), a 3D one over an hour: never record to look at
-something a preview or the proxy can show.
-`reely perfect` repeats render → judge → mechanical fix (a static texture, a boundary snapped to the grid, a dead tail
-trimmed, the loudness) until the bar passes or nothing safe is left, then prints what only you can fix. It never
-changes an idea. `reely reverse <file.mp4>` restores the scene file of a Reely mp4 exactly, and scaffolds one from any
-other mp4 (cuts, durations, palette per scene, motion and loudness curves, tempo): use it to study a reference's
-structure, never to copy its layout.
+`reely dev $F` (live preview at http://127.0.0.1:4173, rebuilds on save) is the edit loop between steps 1 and 5.
+
+**Watching without a player.** "Watch it with sound, then without" becomes strips and curves:
+
+```
+ffmpeg -i $O/<name>.proxy.mp4 -vf "fps=4,scale=135:-1,tile=16x4" $O/strip-%02d.png                 # the whole video, 16 s per sheet
+ffmpeg -ss <t-0.5> -i $O/<name>.proxy.mp4 -frames:v 1 -vf "scale=180:-1,tile=12x2" $O/cut-<t>.png  # the 24 frames around time t
+```
+
+Read the first for the picture alone (does it tell the story with the sound off?), make the second for every cut and
+for the rewind moment, and read the loudness curve in `$O/tension.latest.png` against them.
+
+**Time.** Plan for 10 minutes or more per 75 s of 2D video on one core (the README's 1 min 43 s for 80 s is two free
+cores and cheap scenes), and over an hour for a 3D style: never record to look at something a preview or the proxy can
+show. Run long records detached, `setsid nohup ./reely render $F > $O/record.log 2>&1 &`, and continue an interrupted
+one with `--resume`.
+
+`reely direct` (and the `/direct` command) runs the sequence unattended and stops at the first gate it cannot pass; the
+creative steps (0, 1 and every "look at it") are yours. `reely perfect` repeats render → judge → mechanical fix (a
+static texture, a boundary snapped to the grid, a dead tail trimmed, the loudness) until the bar passes or nothing safe
+is left, then prints what only you can fix; it never changes an idea. `reely reverse <file.mp4>` restores the
+director's script of a Reely mp4 (scene source digest, manifest, decisions) and scaffolds a scene file from any other
+mp4 (cuts, durations, palettes, motion and loudness curves, tempo): for studying a reference, never for copying its layout.
 
 ### 4.2 The per-scene cache
 
@@ -262,30 +303,37 @@ structure, never to copy its layout.
 fingerprint changed, then bounces the sound and re-assembles (`--no-cache` renders all; `--scenes 3,7-8` and `--resume`
 pick by hand). What invalidates a scene:
 
-- its own definition, title, duration, words or director beat;
-- **the scene before it** (still on screen during the transition): editing scene 4 re-renders 4 and 5;
-- any script in the page other than the scene file (engine, a module, blocks, objects, the style): everything re-renders;
-- the meta keys that draw (title, bg, ui, style, fonts, palette, seed, outro), `captions`, `captionStyle`, `layout`;
-- every video-level key that draws (`camera`, `tracks`, `tension`, `worlds`, `time`, `motion`) and the analysis
-  manifest of an audio-reactive video;
+- its own definition, title, duration, words or director beat, its start on the timeline, and **the scene before it**
+  (still on screen during the transition). So editing scene 4 re-renders 4 and 5 while its length stays the same, and
+  every scene from 4 on when its length changes;
+- any script in the page other than the scene file (engine, `audio.js`, `director.js`, a module, blocks, objects, the
+  kit, the style, vendor libraries): everything re-renders;
+- the meta keys that draw (title, bg, ui, style, fonts, palette, seed, outro, loop, motion, texture, fps, beats,
+  analysis), `captions`, `captionStyle`, `layout`, every video-level key that draws (`camera`, `tracks`, `tension`,
+  `worlds`, `time`, `motion`) and the analysis manifest of an audio-reactive video;
 - the encode settings (fps, crf, preset), the frame size, the 3D tier and `--gpu`: proxy and full segments never mix;
-- for a scene with code in it (`draw`, `setup`): any edit anywhere in the scene file, because its functions may call
-  any helper.
+- for a scene with a function in it (`draw`, `setup`, a block's or a track's `draw`): any edit anywhere in the scene
+  file, because its functions may call any helper.
 
-So keep scenes as data and they stay cached; one `draw` function ties its scene, and the next one, to every edit of the
-file. Sound-only edits (`mix`, `sound`, `music`, `sfx`) re-render no picture in data-only scenes.
+So keep scenes as data and they stay cached. The blind spot: top-level code in the scene file (`Reel.objects.define`,
+`Reel.blocks.define`, a patched style) is fingerprinted only for scenes that contain a function, so after editing it
+render with `--no-cache`. Sound-only edits (`mix`, `sound`, `music`, `sfx`) re-render no picture in data-only scenes,
+unless the video is audio-reactive (`react`, `S.audio`): then the analysis manifest changes with the sound.
 
 ### 4.3 Profiling a slow scene
 
-The budget is 16 ms per 2D frame on the CPU rasteriser. It is the live 60 fps budget; a record simply takes longer
-(1 800 frames for 75 s, times the frame time).
+The budget is 16 ms per 2D frame on the CPU rasteriser: the live 60 fps budget. A record costs about frames × (render
+time + 100 ms of capture and encode) ÷ browsers.
 
 1. `reely check` prints `render time  avg … · worst … · cold worst …` and one `⚠ budget:` line per sampled frame over
    16 ms; each sheet tile carries its warm time, red when over. `--bench N` sets the warm frames timed per sample
-   (default 6; `--bench 1` for a quick pass); `--strict` makes an overrun exit 1.
-2. After a record, `out/<name>/render.latest.json` (and the end of the log) gives ms per frame for every scene and
-   names the slowest.
-3. In `reely dev`, press `D`: the HUD shows the render time and the resolution step the live governor fell to.
+   (default 6); `--strict` makes an overrun exit 1. One frame: `./reely check $F --times <t> --bench 12 --no-live`.
+2. After a record, the end of the log gives ms per frame for every rendered scene and names the slowest;
+   `$O/render.latest.json` keeps `{ scene, frames, seconds, cached }` per scene. These are wall times inside a parallel
+   browser (87–138 ms per frame for cheap scenes): compare scenes with each other, not with the 16 ms budget.
+3. In `reely dev`, press `d`: the HUD shows time, scene, render last / avg / max ms and the `scale` the live governor
+   fell to. Find the layer by bisection with it on: `decor: false` on the scene, then remove blocks one at a time,
+   then return early from `draw`. The step that drops the time is the layer.
 
 Usual causes, in order: a complex shape rebuilt every frame; `shadowBlur` or `ctx.filter` blur over large areas;
 gradients and patterns created per frame; `getImageData`; stacked full-frame composites; hundreds of small paths that
@@ -297,18 +345,8 @@ could be one. Never allocate a canvas per frame.
 per frame. A drawing that does not change shape between frames has no business being re-tessellated.
 
 ```js
-// BEFORE: 170 ms/frame. Forty buildings and their windows are rebuilt and filled on every frame, only to slide sideways.
-draw(ctx, S, st) {
-  ctx.save();
-  ctx.translate(-S.t * 24, 530);
-  for (const b of st.buildings) {
-    S.paint.fill(ctx, Reel.pts.rect(b.x, 800 - b.h, b.w, b.h), { color: S.pal.list[4], seed: b.i });
-    for (const w of b.windows) S.paint.dot(ctx, w.x, w.y, 7, { color: S.pal.accent });
-  }
-  ctx.restore();
-}
-// AFTER: 40 ms/frame. The same drawing, made once; every frame is one blit.
-draw(ctx, S, st) {
+function draw(ctx, S, st) {                         // an illustration of the pattern
+  // before: these forty buildings and their windows were rebuilt on every frame, only to slide sideways
   const city = S.sprite('skyline', 2400, 800, c => {
     c.__scale = 1;                                  // brushes and shadows read it; S.still sets it for you
     for (const b of st.buildings) {
@@ -316,25 +354,30 @@ draw(ctx, S, st) {
       for (const w of b.windows) S.paint.dot(c, w.x, w.y, 7, { color: S.pal.accent });
     }
   });
-  ctx.drawImage(city, -S.t * 24, 530);
+  ctx.drawImage(city, -Math.round(S.t * 24), 530);  // now: one blit per frame, at a whole pixel
 }
 ```
 
 - `S.sprite(key, w, h, draw)` is per scene; `Reel.sprite(key, …)` is global (styles). The key must name everything
   the bitmap depends on: palette colours, mood, size, seed, state. A missing ingredient is a stale picture (8.6).
 - `S.still(ctx, key, readyAt, draw)` paints live until `readyAt`, then bakes the settled artwork with the background
-  into one full-frame plate. Call it first in `draw`. `K.plate(key, draw)` is the same idea for a style's backdrop.
-- Animate the bitmap (position, scale, rotation, alpha, a clip that reveals it), not the drawing. When a shape truly
-  changes, split it: a baked body and a small live part.
+  into one full-frame plate. Call it first in `draw`. `readyAt` is compared as a number: write `S.at('@word') + 0.6`,
+  because an anchor string compares false and bakes the end state at once. `K.plate(key, draw, scale = 0.5)` is the
+  same idea for a style's backdrop (baked at half resolution unless `scale` is 1).
+- Animate the bitmap (position, scale, rotation, alpha, a clip that reveals it), not the drawing; split a shape that
+  truly changes into a baked body and a small live part. Blit textured sprites at whole pixels wherever the speed is a
+  pixel per frame or more: a sub-pixel blit resamples the whole layer on every frame, and the encoder pays for it.
 - The sprite cache is an LRU of 48 million pixels (`Reel.config.spriteBudget`), about 23 full frames. Eviction never
   changes a frame, because regeneration is deterministic, but it costs the time again. Never key a sprite by time.
 
 ## 5. The authoring model
 
 A video is data: scenes with a title, a sentence and blocks, plus video-level layers that run across scenes. Raw
-`draw(ctx, S)` is the escape hatch for the moment no block can express, and the rewind moment is usually that moment.
+`draw(ctx, S)` is the escape hatch for the moment no block can express, and the rewind moment is often that moment.
 
 ### 5.1 A scene file
+
+A syntax reference for the keys of this section. Do not copy its layout (9.2).
 
 ```js
 //@title The Countdown That Never Lands
@@ -342,52 +385,60 @@ A video is data: scenes with a title, a sentence and blocks, plus video-level la
 //@ui #c8102e
 //@style noir
 //@fonts default
-//@music mood=tense key=D tempo=96 arp=off
+//@music mood=tense key=D tempo=96 arp=off lock=off
+//@sfx off
 //@narration countdown.narration.json
+//@analysis countdown.audio.json
 //@loop on
 //@motion style
 //@deliver whatsapp
 Reel.video({
   thesis: 'A countdown that never arrives: the frame tightens and the pitch climbs, then it begins again.',
-  rewind: '3:@stop',                                   // the moment built to be rewound (a global time)
-  tension: [['@start', 0.25], ['3:@stop-0.05', 1, 'inQuad'], ['3:@stop', 0.05], ['@end', 0.25, 'outSine']],
-  camera: { keys: [['@start', { zoom: 1 }], ['3:@stop', { zoom: 1.45, look: 'figure' }, 'inExpo'], ['@end', { zoom: 1 }, 'outQuart']],
-            shake: [['3:@stop', 0.7, 0.4]] },
+  rewind: '2:@stop',                                   // the moment built to be rewound (a global time, 9.5)
+  tension: [['@start', 0.25], ['2:@stop-0.05', 1, 'inQuad'], ['2:@stop', 0.05], ['@end', 0.25, 'outSine']],
+  camera: [['@start', { zoom: 1 }], ['2:@stop', { zoom: 1.45, look: [400, 880] }, 'inCubic'], ['@end', { zoom: 1 }, 'outQuart']],
   sound: {
-    beds: [{ id: 'rise', synth: { type: 'shepard', partials: 10, direction: 'up', base: 55, loop: true }, from: '@start', to: '@end', gain: 0.5 }],
-    samples: { count: { from: 'narration', cut: ['2:@three', '2:@one.end'], zeroCross: true, loop: 5 } },
-    cues: [{ at: '2:@one.end+0.05', sample: 'count', bus: 'voice', gain: 0.5 }],
+    beds: [{ id: 'rise', synth: { type: 'shepard', partials: 10, direction: 'up', base: 20, loop: true }, from: '@start', to: '@end', gain: 0.5 }],
+    samples: { count: { from: 'narration', cut: ['2:@three', '2:@one.end'], zeroCross: true, loop: 2 } },
+    cues: [{ at: '1:@start', sample: 'count', bus: 'bed', gain: 0.25 }],   // the count is already running under the first line
   },
-  mix: { music: 0, duckDb: 9, lanes: { bed: [['@start', -9], ['3:@stop-0.05', 0, 'inQuad']] },
-         mute: [['3:@stop.end', '3:@stop.end+0.8', 'all']] },   // the world stops, and so does every sound
+  mix: { music: 0, duckDb: 9, lanes: { bed: [['@start', -9], ['2:@stop-0.05', 0, 'inQuad'], ['@end', -9, 'outSine']] },
+         mute: [['2:@stop.end', '3:@start', 'all']] },                     // the world stops, and so does every sound
   scenes: [
     { bg: 'night', title: 'It never *lands*', say: 'This countdown never reaches zero.',
-      block: { type: 'figure', object: 'bolt', enter: 'none' } },                          // on screen from frame 0
-    { bg: 'night', title: '', say: 'Three, two, one.', camera: 'continue',
-      block: { type: 'counter', from: 3, to: 1, dur: 1.4, at: '@three', enter: 'none' } }, // present; counts on the word
-    { bg: 'night', title: '', say: 'Stop.', react: { world: { freeze: 'silence' } },
-      block: { type: 'figure', object: 'cross', land: '@stop' } },                         // has arrived when the word starts
+      block: { type: 'figure', object: 'bolt', enter: 'none', box: { x: 470, y: 760, w: 420, h: 520 } } },       // there on frame 0
+    { bg: 'night', title: '', say: 'Three, two, one. Stop.', react: { world: { freeze: 'silence' } },
+      block: { type: 'counter', from: 3, to: 1, dur: 1.2, at: '@three', enter: 'none', box: { x: 120, y: 620, w: 560, h: 520 } } },
+    { bg: 'cool', title: '', say: 'And then it begins again.',
+      block: { type: 'figure', object: 'sun', land: '@again', box: { x: 300, y: 560, w: 480, h: 480 } } },      // has arrived as the word starts
   ],
 });
 ```
 
+Every layer closes: tension, camera and the bed lane end on the values they start with, because in a loop `'@end'` is
+`'@start'`.
+
 ### 5.2 Scene keys
 
-`CLAUDE.md` has the full table (`bg`, `title`, `say`, `block` / `blocks`, `shot`, `actor`, `transition`, `draw`,
-`setup`). Added by the modules:
+`CLAUDE.md` has the base table (`bg`, `title`, `say`, `block` / `blocks`, `shot`, `actor`, `transition`, `draw`,
+`setup`). The forms it does not show, and the keys the modules add:
 
 | key | |
 |---|---|
+| `title: { text, at, out, x, y, maxWidth, maxLines }` | the object form of a title: when it enters and leaves, where it sits. `world: true` puts it into the world, so the camera moves it (by default titles and captions are HUD: screen-fixed) |
+| `transition: { type, duration, … }` | the cut INTO this scene. `{ duration: 0 }` is a hard cut; `{ intro: false }` on scene 1 opens without the wipe from blank; `type: 'match'` and `type: 'morph'` are in 6.5 |
+| `decor: false` | no style garnish in this scene (honoured by every 2D style) |
 | `camera` | this scene's camera: a named move, keyframes, or `'continue'` (5.7) |
-| `tension` | a number 0…1: this scene's level when no video-level curve is given (5.11) |
-| `world` | the style that renders this scene, e.g. `world: 'watercolor'` (living styles, 6.5) |
-| `react` | audio-reactive behaviour: `{ camera: { shake: 'bass', amount: 0.4 }, world: { freeze: 'silence' } }` |
-| `title: { text, world: true }` | puts the title into the world, so the camera moves it. By default titles and captions are HUD: screen-fixed, never moved by the camera |
-| `transition: { type: 'match' \| 'morph', … }` | a match cut or a morph into this scene (6.5) |
+| `tension` | a number 0…1: this scene's level when no video-level curve is given (6.7) |
+| `world` | the style that renders this scene, e.g. `world: 'watercolor'` (living styles, 6.5). Not `S.world()`, the physics world of `draw` code |
+| `react` | audio-reactive behaviour: `{ camera: { shake: 'bass', amount: 0.4 }, world: { freeze: 'silence' } }`. Needs `//@analysis` |
 
-Video-level keys next to `scenes`: `thesis`, `rewind`, `camera`, `tracks`, `tension`, `sound`, `mix`, `time`
-(time-warp keys `[[clock time, world time, ease], …]`: a freeze is two keys with the same world time), `worlds`,
-`motion`, and the existing `sfx`, `music`, `beats`, `captionStyle`, `captions`, `layout`. Each is validated at build time.
+Video-level keys next to `scenes`: `thesis`, `rewind`, `camera`, `tracks`, `tension`, `sound`, `mix`, `time`, `worlds`,
+`motion`, and the existing `sfx`, `autoSfx`, `music`, `beats`, `captionStyle`, `captions`, `layout`. Each is validated at
+build time. `time` is the time-warp, keys `[[clock time, world time, ease], …]` in global times. A freeze is two keys
+with the same world time, and a later key must bring the world back to the clock, or everything after it runs late
+against the narration: `time: [['2:@stop', '2:@stop'], ['2:@stop.end', '2:@stop'], ['3:@start', '3:@start', 'outExpo']]`.
+`beats` overrides the director's arc; it is not the beat grid (`//@beats`, 6.6).
 
 ### 5.3 Blocks
 
@@ -401,65 +452,69 @@ it says what the sentence says. Shared parameters of every block: `slot` / `box`
 | `enter: 'none'` | present from the scene's first frame; `at` then times only the block's internal events (a count, a zoom, a badge) |
 | `land: '@word'` | the entrance ENDS on that time (start = land − entrance length). Use it when a thing must *be there* as the word is said |
 
-In a `//@loop on` video a block without `at` is present from frame 0. Lead a visual slightly (`at: '@word-0.3'`) or
-`land` it on the word: the eye needs the picture a few frames before the ear gets the name.
+In a `//@loop on` video a block without `at` is present from frame 0. Otherwise lead a visual slightly
+(`at: '@word-0.3'`) or `land` it on the word: the eye needs the picture a few frames before the ear gets the name.
 
 ### 5.4 Word anchors and time specs
 
 Nothing in a scene file is tuned to a stopwatch. Wherever a time is expected, write an anchor.
 
-| scene-local | means |
-|---|---|
-| `'@gravity'` · `'@tiny molecules'` · `'@gravity#2'` · `'@gravity.end'` · `'@gravity+0.4'` | a word or phrase of this scene's `say`: its start, its n-th occurrence, its end, an offset in seconds (`CLAUDE.md`) |
-| `'@start'` · `'@end'` · `'@end-1'` | the scene's first and last instant |
-| `'@beat'` · `'@beat#3'` · `'@bar#2'` | the first beat at or after the scene start · the third beat in this scene · its second bar line |
-| `'@beat~@word'` | the beat nearest to that word: meaning and music agree |
+| spec | where | means |
+|---|---|---|
+| `'@gravity'` · `'@tiny molecules'` · `'@gravity#2'` · `'@gravity.end'` · `'@gravity+0.4'` · `'@start'` · `'@end-1'` | in a scene | a word or phrase of the scene's `say` (its start, n-th occurrence, end, an offset in seconds), or the scene's first / last instant (`CLAUDE.md`) |
+| `'@beat'` · `'@beat#3'` · `'@bar#2'` · `'@beat~@word'` | in a scene | the first beat at or after the scene start · the third beat in the scene · its second bar line · the beat nearest to that word |
+| `12.5` · `'3:1.5'` · `'3:@word+0.2'` | video level | seconds on the video's timeline · scene 3, 1.5 s in · scene 3 (1-based, as in `reely preview --scene 3`) plus a scene-local anchor |
+| `'@beat#12'` · `'@bar#4'` · `'@start'` · `'@end'` | video level | the video's twelfth beat · fourth bar · first and last instant |
 
 **Canonical order: `@phrase[#n][.end][±s]`**, for example `'@gravity#2.end+0.1'`. The parser accepts `#n` and `.end`
-in either order; anything it cannot read fails the build and prints the canonical form. An anchor naming a word the
-scene does not say fails the build with the scene, the anchor and the sentence. Word anchors need a narration manifest
-(`reely narrate`, or `--estimate` without audio); beat anchors need a beat grid (6.6).
+in either order; anything it cannot read fails the build and prints the canonical form (8.5). An anchor naming a word
+the scene does not say fails the build with the scene, the anchor and the sentence. Word anchors need a narration
+manifest (`reely narrate`, or `--estimate` without audio); beat anchors need a beat grid (6.6).
 
-**Global times** are used by everything at video level (tracks, video `camera` keys, `mix` lanes / mutes / stingers,
-`tension` points, `sound` beds and cues, `worlds`, `rewind`) and resolved by one function, `Reel.timeAt(spec)`:
-
-| global | means |
-|---|---|
-| `12.5` | seconds on the video's timeline |
-| `'3:@word+0.2'` | scene 3 (1-based, as in `reely preview --scene 3`) plus a scene-local anchor |
-| `'3:1.5'` | scene 3, 1.5 s in |
-| `'@beat#12'` · `'@bar#4'` | the video's twelfth beat · fourth bar |
-| `'@start'` · `'@end'` | the video's first and last instant |
-
-Two conventions meet here: global specs count scenes from 1; the older `sfx: [{ scene: 3, at: '@word', fx: 'pop' }]`
-and the keys of `music.scenes`, `music.stingers` and `beats` count from 0.
+**Global times** (the video-level rows) are what tracks, video `camera` keys, `mix` lanes / mutes / stingers, `tension`
+points, `sound` beds and cues, `worlds`, `time` and `rewind` take; one function resolves them, `Reel.timeAt(spec)`. Two
+conventions meet here: global specs count scenes from 1; the older `sfx: [{ scene: 3, at: '@word', fx: 'pop' }]` and
+the keys of `music.scenes`, `music.stingers` and `beats` count from 0.
 
 ### 5.5 Text and marks
 
 All text goes through `S.text(ctx, str, x, y, opts)` (blocks use the same function), so it fits itself, takes a colour
-that reads on the scene (`S.ink`), and reports its box to the layout QA. `ctx.fillText` is invisible to the QA: never
-use it for anything a viewer should read.
+that reads on the scene (`S.ink`) and reports its box to the layout QA. `ctx.fillText` is invisible to the QA:
+`grep -n fillText videos/<name>.scene.js` must print nothing.
 
-**Placement.** Until the transform fix (8.2) the only safe way was absolute coordinates: compute the final x, y and
-call `S.text` under the identity transform, with no `ctx.translate`, `rotate` or `scale` around the call. Now every
-reporter captures `ctx.getTransform()` at draw time and the QA judges the axis-aligned bounds of the transformed quad,
-so text under a camera, a rotation or a translate is judged where it lands. Absolute coordinates remain the default for
-anything that must be read: a tilted label's bounds grow (600×80 at 30° occupies about 560×370 and starts colliding),
-scaled-down text falls under the 30 px floor, and a QA that can measure tilted text cannot make it legible. Rotate type
-when the type is the picture; keep it straight when it is information.
+**Rule: text that must be read is placed in absolute frame coordinates, under the identity transform.** No
+`ctx.translate`, `rotate` or `scale` around `S.text`. Animate through its arguments, and compute the position of text
+that rides an object:
 
-**Marks.** `S.mark('figure', x, y, w, h)` says that something important is painted there. Mark everything that matters
-in raw `draw` code. A mark is three things at once: a box the layout QA protects from titles and captions, a target the
-camera can aim at (`look: 'figure'`), and an anchor a match cut travels between (`transition: { type: 'match', from:
-'figure', to: 'figure' }`).
+```js
+function draw(ctx, S) {
+  const k = S.seg('@drops-0.3', '@drops+0.2', 'outQuart'), x = 540 + 200 * Math.sin(S.t), y = 900;   // where the drop is now
+  S.obj(ctx, 'drop', x, y, 220);
+  S.mark('figure', x - 110, y - 110, 220, 220);                      // on every frame it is visible: its current box
+  S.text(ctx, 'one drop', 300 + 240 * k, y - 190, { size: 64, k });  // moves through its arguments, never through ctx
+}
+```
+
+With the transform fix in (8.2) the QA judges transformed text where it lands, but it cannot make it legible. Only type
+that is the picture may be transformed, and then: rotation ≤ 12°, size × scale ≥ 30 px, bounds inside the safe area (a
+600×80 label at 30° occupies about 560×370). Under a camera every block label is transformed text: check the extreme
+of the move with `./reely check $F --times <t of the largest zoom> --no-live`, or keep the words on a `hud` track
+(5.8). Whenever text moves, sample densely: `./reely check $F --every 0.25 --bench 0 --no-live`.
+
+**Marks.** `S.mark('figure', x, y, w, h)` says that something important is painted there. A mark lasts one frame: call
+it on every frame the thing is visible, with its current box. Only the kind `'figure'` is judged by the layout checks;
+other kinds are recorded and ignored. A mark is three things at once: a box the QA protects from titles and captions,
+a target the camera can aim at (`look: 'figure'`), and an anchor a match cut travels between (6.5).
 
 ### 5.6 Titles, captions, actor
 
-Title: 3–6 words, `*emphasis*` on the word that carries the scene, `''` for none. A title is not obligatory: a scene
-whose picture says it needs no headline, and a video where every scene has one reads as slides. Captions come from the
-manifest, word by word, in a chip whose bottom edge sits at y 1510 (video-level `captions: false` hides them,
-`captionStyle` restyles them). They are burned in, so they are part of the composition: leave y 1340–1515 to them. The
-actor is the style's mascot (`pose`, `x`, `y ≈ 1390`, `scale ≈ 0.6`, `from`, `enter`); with one the stage ends at y 1100.
+Title: 3–6 words, `*emphasis*` on the word that carries the scene, `''` for none, two lines at most (three full-size
+lines span about y 150–510 and break the top strip; two stay inside y 209–451). A title is not obligatory: a video
+where every scene has one reads as slides. Captions come from the manifest, word by word, in a chip whose bottom edge
+sits at y 1510 (video-level `captions: false` hides them, `captionStyle` restyles them). They are burned in, so they
+are part of the composition: one line covers about y 1388–1510, two lines y 1310–1510, which is 20 px into the stage.
+The actor is the style's mascot (`pose`, `x`, `y ≈ 1390`, `scale ≈ 0.6`, `from`, `enter`); with one the stage ends at
+y 1100.
 
 ### 5.7 Camera
 
@@ -468,17 +523,20 @@ It moves the world (background, actor, blocks, `draw`, world tracks); the style'
 screen-fixed.
 
 ```js
-camera: 'push-in'                                                                  // a named move across the scene
-camera: { move: 'drift', amount: 0.12, ease: 'ioSine', from: '@start', to: '@end' }
-camera: [['@start', { x: 540, y: 960, zoom: 1, rot: 0 }], ['@word', { zoom: 1.6, look: 'figure' }, 'ioCubic']]
-camera: { keys: [ … ], shake: [['@boom', 0.8, 0.5]] }                              // shake: time, strength 0…1, seconds
-camera: 'continue'                                                                 // carry the previous scene's move across the cut
+scenes: [
+  { say: '…', camera: 'push-in' },                                   // a named move across the scene
+  { say: '…', camera: { move: 'drift', amount: 0.12, ease: 'ioSine', from: '@start', to: '@end', shake: [['@boom', 0.8, 0.5]] } },
+  { say: '…', camera: [['@start', { x: 540, y: 960, zoom: 1, rot: 0 }], ['@word', { zoom: 1.6, look: 'figure' }, 'ioCubic']] },
+  { say: '…', camera: 'continue' },                                  // carry the previous scene's move across the cut
+]
 ```
 
 Named moves: `push-in` `pull-out` `drift` `orbit` `rise` `descend` `tilt-up` `static` `handheld` (the realistic
-catalog's names) plus `whip` and `settle`. `look` aims at a QA mark of the scene (by kind, or by a label's text) or at
-`[x, y]`. Shake is seeded and decays. Video-level `camera` takes global times. The background is drawn with parallax
-(`bgParallax`, default 0.35) and overscan, so an edge never shows.
+catalog's names) plus `whip` and `settle`. `look` aims at a QA mark (by kind, or by a label's text) of the scene the
+key's time falls in, or at `[x, y]`. A `shake` entry is `[time, strength 0…1, seconds]`: seeded, decaying, never
+random. A video-level `camera` takes global times and is for one gesture that spans scenes; do not give the same scene
+both. The module draws the background with parallax (`bgParallax`, default 0.35) and enough overscan that an edge
+never shows.
 
 ### 5.8 Tracks
 
@@ -493,34 +551,43 @@ A track shows an `object`, a `text`, or `draw(ctx, K)` with `K = { t, T, p, k, S
 exit }`. Layers: `under` (after the background) and `over` (above the blocks and the scene's `draw`) are in the world,
 so the camera moves them and `depth` sets their parallax; `hud` is screen-fixed, above the title and below the texture
 pass and the captions. A track is a function of global time: it draws the same thing in both scenes of a transition and
-never jumps at a cut. `cycle: n` makes `K.p` complete exactly n cycles, for loops. Track text and marks report to the
-layout QA.
+never jumps at a cut. `cycle: n` makes `K.p` complete exactly n cycles over the video, for loops. Track text and marks
+report to the layout QA.
 
 ### 5.9 Mix control
 
-Four buses: `music`, `fx`, `voice`, `bed`. The mix is automation written as data, identical live and in the bounce.
+Four buses: `music`, `fx`, `voice`, `bed`. The mix is automation written as data, the same data live and in the bounce.
 
 ```js
-mix: { music: 0.42, fx: 1.5, voice: 1, bed: 1,                                      // bus gains, linear
+mix: { music: 0.42, fx: 1.5, voice: 1, bed: 1,                                      // bus gains, linear (defaults: 0.42, 1.5, 1)
        duckDb: 9, duck: { attack: 0.045, release: 0.2, lead: 0.14, hold: 0.16 },    // how music, fx and bed give way to the voice
-       lanes: { music: [['@start', -6], ['7:@but', 0, 'inQuad']], bed: [ … ], master: [ … ] },   // [time, dB, ease]
+       lanes: { music: [['@start', -6], ['7:@but', 0, 'inQuad']], bed: [['@start', -12]], master: [['@end-2', 0], ['@end', -3]] },   // [time, dB, ease]
        mute: [['7:@but', '7:@but+0.9', 'music']],                                   // or 'all': silence as an event
        stingers: [{ at: '9:@start', name: 'bloom' }] }                              // rise hit bloom resolve question sparkle
 ```
 
-`reely render --stems` writes `music.wav`, `fx.wav`, `voice.wav` and `bed.wav` beside the mp4, each bounced through the
-same graph with the other buses muted. The master is still normalised to the loudness target: lanes shape the arc, not
-the level. Sample-level sound enters the graph as buffer events: `{ type: 'buffer', key, t, gain, loop, bus, pan, rate }`.
+- `reely render --stems` writes `music.wav`, `fx.wav`, `voice.wav` and `bed.wav` beside the mp4, each bounced through
+  the same graph with the other buses muted. The master is still normalised to the loudness target: lanes shape the
+  arc, not the level. Sample-level sound enters as buffer events: `{ type: 'buffer', key, t, gain, loop, bus, pan, rate }`.
+- **Three sources of effects, two switches.** The director's accents stop when you write `sfx` by hand. The style's
+  own sounds (one on every cut, one 0.58 s into every titled scene) stop only with `//@sfx off` or video-level
+  `autoSfx: false`. A directed video sets one of them and scores every sound itself.
+- Effect names (an unknown one fails the build): `whoosh pop plop chime sparkle thud rumble riser downriser click boing
+  splash zap heartbeat shutter paperRustle paperTear brushDab brushSweep waterDrip neonBuzz neonFlick crackle bloop
+  slide squeak shine boom swell glassPing`. `mix.stingers` takes global times; the older `music.stingers` is keyed by
+  0-based scene.
 
 ### 5.10 Sound design as data
 
 The automatic score (generative music from `//@music`, effects from the director and the style's `sfxPalette`) is a
-draft. A video that clears the bar has sound written for it:
+draft. A video that clears the bar has sound written for it (the craft is in 6.9):
 
 ```js
 sound: {
-  beds:    [{ id: 'rise', synth: { type: 'shepard', partials: 10, direction: 'up', base: 55, loop: true }, from: '@start', to: '@end', gain: 0.5, lanes: [ … ] }],
-  cues:    [{ at: '3:@crack', synth: { type: 'noise', color: 'white', dur: 0.18 }, gain: 0.7 }, { at: '5:@lands', fx: 'thud' }],
+  beds:    [{ id: 'rise', synth: { type: 'shepard', partials: 10, direction: 'up', base: 20, loop: true }, from: '@start', to: '@end',
+              gain: 0.5, lanes: [['@start', -9], ['2:@stop', 0, 'inQuad']] }],              // or file: 'room.wav' in place of synth
+  cues:    [{ at: '2:@stop', synth: { type: 'noise', color: 'white', dur: 0.18 }, gain: 0.7 }, { at: '3:@again-0.1', fx: 'glassPing' },
+            { at: '1:@start', sample: 'count', bus: 'bed', gain: 0.25 }],
   samples: { count: { from: 'narration', cut: ['2:@three', '2:@stop.end'], zeroCross: true, loop: 5 } },
 }
 ```
@@ -528,55 +595,48 @@ sound: {
 `Reel.synth` is pure DSP returning `{ sr, channels: [Float32Array] }`: `additive({ partials, dur, env })`,
 `noise({ color, filter, dur })`, `sub({ f, pulse })`, `swell(...)`, `shepard({ partials: 10, dur, direction, base,
 loop: true })` (phase-continuous at the loop point), `cut(buffer, t0, t1, { zeroCross: true })`, `loop(buffer, n)`
-(bit-identical repeats), `mix`, `gain`, `fade`, `filter`, `normalize`. The production references: a Shepard bed of 10
-octave-spaced partials whose loop seam measured 0.00002, and a spoken phrase cut at zero crossings and looped five
-times bit-identically. To make the picture follow the sound, run `reely analyze` (it writes `videos/<name>.audio.json`;
-name it in `//@analysis`) and read `S.audio.level()`, `.band('bass')`, `.onset()`, `.wave(n)`, `.silent()`, or declare `react`.
+(bit-identical repeats), `mix`, `gain`, `fade`, `filter`, `normalize`. A `synth: { type, … }` object names one of them
+and passes the rest as its options. The production references: a Shepard bed of 10 octave-spaced partials whose
+closure error at the loop point measured 0.00002 of full scale, and a spoken phrase cut at zero crossings and looped
+five times bit-identically. To make the picture follow the sound, run `reely analyze $F` (it writes
+`videos/<name>.audio.json`, named in `//@analysis`; the build refuses a stale one) and read `S.audio.level()`,
+`.band('bass')`, `.onset()`, `.wave(n)`, `.silent()`, or declare `react`.
 
-### 5.11 Tension
-
-`tension: 'rise-break-release'` (a named arc), or points `[[time, value, ease], …]` with global times, or a number per
-scene. `Reel.tension.at(T)` and `S.tension` are 0…1. When a curve is present it replaces the director's per-scene step
-and drives music intensity, camera energy, entrance speed, caption rhythm (chunk size, pop strength), the amount of
-accent texture, and transition length. Design the curve first, then write scenes to it (6.7).
-
-### 5.12 Outro and loop directives
+### 5.11 Outro and loop directives
 
 `//@outro S` is the length of the closing fade to `//@bg` (default 0.45 s; `0` for a hard last frame). The sound has
 its own closing fade over the last 1.1 s. `//@loop on` makes the video a seamless loop, and changes all of this:
 
-- no intro wipe from blank and no outro fade, in picture or sound;
+- no intro wipe from blank and no outro fade, in picture or sound; a block without `at` is present from frame 0;
 - scene 1's incoming transition comes from the LAST scene, so the wrap is a cut like any other;
 - audio tails are folded over the seam (the bounce runs past the end and the tail is added onto the head), so the wrap
   is sample-continuous;
-- a block without `at` is present from frame 0;
 - with a beat grid, scene boundaries snap to beats and bars (`reely narrate --grid beat`); the build warns when they do not;
 - `S.cycle(n)` / `Reel.loop.phase(T, n)` give a phase that completes exactly n cycles over the video, and
   `Reel.loop.noise(...)` is noise sampled on a circle: organic motion that closes;
-- `reely loopqa` compares frame(D) with frame(0), the step frame(D − 1/fps) → frame(0) with the median adjacent step,
-  the audio across the wrap, and names every layer that does not close its cycle.
+- `reely loopqa $F` measures the seam (1.4) and names every layer that does not close its cycle.
 
-### 5.13 Meta keys
+### 5.12 Meta keys
 
 | key | values |
 |---|---|
-| `//@title` `//@bg` `//@ui` `//@style` `//@fonts` `//@music` | required (see `CLAUDE.md`; `//@music` needs `mood`, takes `file=` for a music file) |
-| `//@palette` `//@narration` | a name from `palettes.json` (or `key=value` pairs) · `<name>.narration.json` from `reely narrate` |
-| `//@scenes` `//@sceneDuration` `//@seed` `//@sfx` `//@autoplay` | the classic format keys (`README.md`) |
+| `//@title` `//@bg` `//@ui` `//@style` `//@fonts` `//@music` | required (see `CLAUDE.md`). `//@music` is `key=value` pairs: give `mood` (not enforced: without it the style's `sfxPalette.mood` is used); `file=` takes a music file; `lock=off` keeps the tempo you wrote (2.2) |
+| `//@palette` `//@narration` `//@scenes` `//@sceneDuration` `//@seed` `//@autoplay` | a name from `palettes.json` (or `key=value` pairs) · `<name>.narration.json` from `reely narrate` · the classic format keys (`README.md`) |
+| `//@sfx` | `off`: no automatic effects at all, neither the director's nor the style's (5.9) |
 | `//@outro` `//@loudness` | seconds of closing fade (default 0.45) · mastering target, −24 … −9 LUFS (default −16) |
-| `//@loop` | `off` (default) · `on`: a seamless loop (5.12) |
+| `//@loop` | `off` (default) · `on`: a seamless loop (5.11). In a checkout without `modules/loop.js`, `on` only restarts the live player (8.6) |
 | `//@motion` | `classic` (default: the historic motion) · `style` (the active style's signature) · `<style id>` (borrow another's) |
 | `//@texture` | `static` · `live` · `off`: the identity texture (default: the style's own; static for retro) |
-| `//@beats` | `<file>.beats.json`: the beat grid of a music file (`reely beats`) |
-| `//@analysis` | `<file>.audio.json`: audio features for reactive visuals (`reely analyze`) |
-| `//@deliver` | `whatsapp` · `tiktok` · `reels` · `shorts` · `<N>MB`: size budget and loudness target for `reely encode` and the QA |
+| `//@beats` `//@analysis` | `<file>.beats.json`: the beat grid of a music file (`reely beats`) · `<file>.audio.json`: audio features for reactive visuals (`reely analyze`) |
+| `//@deliver` | `whatsapp` · `tiktok` · `reels` · `shorts` · `<N>MB`: size budget and loudness target for `reely encode` and the QA (2.5); `//@loudness` wins over its loudness |
 | `//@fps` | `24` (default) · `12` · `25` · `30`: the grid frames are judged on (`reely render --fps` still sets the capture rate) |
 
 ## 6. Motion design principles
 
 ### 6.1 Easing families: each one says something
 
-These are the engine's names (`Reel.ease.*`, or as strings wherever an ease is expected).
+These are the engine's names (`Reel.ease.*`, or as strings wherever an ease is expected). Check the spelling against
+this table: an unknown name silently becomes `ioCubic`.
 
 | family | names | what it says | use it for |
 |---|---|---|---|
@@ -586,8 +646,7 @@ These are the engine's names (`Reel.ease.*`, or as strings wherever an ease is e
 | expo | `inExpo` `outExpo` `ioExpo` | a whip | smash moves, speed ramps, the instant tension breaks |
 | circ | `inCirc` `outCirc` `ioCirc` | a hard catch, slightly mechanical | snaps, pistons, tight graphic moves |
 | back | `inBack` `outBack` `ioBack` | built-in anticipation (`inBack`) or overshoot (`outBack`) | friendly entrances. It is the engine's historic default "pop", which makes it the first tell: ration it |
-| elastic | `inElastic` `outElastic` `ioElastic` | rubber, comedy | once per video, if ever |
-| bounce | `inBounce` `outBounce` `ioBounce` | gravity and a hard floor | things that literally fall |
+| elastic, bounce | `inElastic` `outElastic` `ioElastic` · `inBounce` `outBounce` `ioBounce` | rubber and comedy · gravity and a hard floor | once per video, if ever · things that literally fall |
 | spring | `springy` `wobbly` `gentle`, `Reel.ease.spring(stiffness, damping, mass)`, `S.spring(at, opts)` | a physical object: velocity-continuous, settles on its own | anything touched or thrown, characters, chips and badges |
 | smooth | `smoothstep` `smootherstep` | nothing | blends and masks, not motion |
 
@@ -598,17 +657,12 @@ entrance 8–14, a large move 16–30, a camera move the whole scene. Position i
 ### 6.2 Anticipation, overshoot, follow-through: the motion signature
 
 Every style carries a motion signature: `motion: { ease, enter, exit, overshoot, anticipation, settle, follow, twos,
-stagger, camera: { … } }`. `noir` is tight and slow, `pixel` and `retro` move on twos, `flat` is springy, `watercolor`
-flows. `//@motion style` makes blocks, titles and the camera move by it; the video-level `motion: { … }` overrides fields.
+stagger, camera: { … } }`. `noir` is tight and slow, `pixel` moves on twos, `watercolor` flows. `//@motion style` makes
+blocks, titles and the camera move by it; a video-level `motion: { … }` overrides single fields for one video.
 
 ```js
-draw(ctx, S) {
-  const m = S.move('@drops', { overshoot: 0.2 });        // → { k, x, y, scale, rot }: offsets from rest, shaped by the signature
-  ctx.save();
-  ctx.translate(540 + m.x, 900 + m.y); ctx.rotate(m.rot); ctx.scale(m.scale, m.scale);
-  S.obj(ctx, 'drop', 0, 0, 260, { k: m.k });
-  ctx.restore();
-}
+const m = S.move('@drops', { overshoot: 0.2 });        // → { k, x, y, scale, rot }: offsets from rest, shaped by the signature
+S.obj(ctx, 'drop', 540 + m.x, 900 + m.y, 260 * m.scale, { rot: m.rot });
 ```
 
 Primitives for hand-built motion: `Reel.motion.anticipate` (a small move the wrong way first: the bigger the action,
@@ -618,20 +672,31 @@ swing past: follow-through and overlapping action), `.arc` (living things move o
 
 ### 6.3 Twos against smooth
 
-Twos give drawings weight and a hand-made cadence; ones give flow. Decide per layer, and mix on purpose:
+On ones a new drawing arrives every frame (24 a second); on twos each drawing is held for two frames (12 a second),
+on threes for three (8 a second). Twos give drawings weight and a hand-made cadence; ones give flow. Decide per layer:
 
-- **World on twos, camera on ones.** A signature with `twos` re-times the world; the camera, the captions and the
-  transitions stay on ones. A stepped world under a smooth camera reads as crafted. A stepped camera reads as dropped frames.
-- **Fast action goes to ones.** When a drawing jumps more than about half its own width between poses, twos strobe.
-- **Holds are poses.** On twos and threes a pose must read as a silhouette. If it needs the in-betweens to be
-  understood, it is not a pose.
-- Twos are nearly free for the encoder (every second frame is a duplicate). A layer that re-randomises on twos is not (2.5).
+```js
+const t2 = Reel.motion.hold(S.t, 2);                                           // time on twos: the drawing steps…
+const x = Reel.lerp(200, 880, Reel.ease.outQuart(Reel.clamp((t2 - 0.4) / 0.6)));
+S.obj(ctx, 'fish', x, 900, 240);                                               // …while S.seg and S.keys read S.t and stay on ones
+```
+
+| layer or look | cadence | why |
+|---|---|---|
+| camera, captions, transitions | always ones | a stepped camera reads as dropped frames; a stepped world under a smooth camera reads as crafted |
+| noir, watercolor, flat | ones | film glides and paint flows; give them weight with easing, not with steps |
+| pixel, dotmatrix | twos and threes, whole-cell steps | a sprite has no in-betweens |
+| retro, woodcut, halftone | twos | print and cel animation: a few strong drawings |
+| fast action, in any style | ones | when a drawing jumps more than about half its own width between poses, twos strobe |
+
+On twos and threes a pose must read as a silhouette: if it needs the in-betweens to be understood, it is not a pose.
+Twos are nearly free for the encoder (every second frame is a duplicate); a layer that re-randomises on twos is not (2.5).
 
 ### 6.4 Stagger is rhythm
 
 A uniform stagger is a metronome nobody asked for. Shorten the gaps into an impact (0.22, 0.14, 0.08), lengthen them
-into rest, or give each item its own `at` on the word or beat that names it. Group in twos and threes: 2 + 1 reads,
-five in a row does not. The last item has settled before the sentence moves on.
+into rest, or give each item its own `at` on the word or beat that names it (`'@word'`, `'@beat#2'`). Group in twos and
+threes: 2 + 1 reads, five in a row does not. The last item has settled before the sentence moves on.
 
 ### 6.5 Choreography across scene boundaries
 
@@ -643,23 +708,24 @@ A cut is a joint, not a gap. Something must carry across every one:
   B's, and the cut hides inside the movement.
 - **A morph**: `transition: { type: 'morph', from: 'sun', to: 'globe' }` resamples two library objects' paths and
   interpolates them, colours in Lab (`Reel.morph.path(a, b, k)` for hand-built ones).
-- **Eye-trace**: whatever the viewer was looking at when A ends, B's subject appears there, or A's exit direction is
-  B's entrance direction.
+- **Eye-trace**: B's subject appears where the viewer was looking when A ended, or A's exit direction is B's entrance.
 - **Sound first**: bring B's sound in a few frames before B's picture (`cues: [{ at: '4:@start-0.15', … }]`).
 - **A world change**: `worlds: [{ from: '@start', to: '6:@but', style: 'pixel' }, { from: '6:@but', style: 'watercolor',
   via: { type: 'bloom', duration: 1.6 } }]`, or `world:` per scene. The same scene is rendered in both styles and
   composited through a mask: a transition between universes, the strongest device there is. Once per video, on the turn.
 
 Transitions carry meaning: an iris closes a thought, a wipe travels, a dissolve lets time pass, a hard cut is a blow
-(`wipe` `iris` `dissolve` `brush` `tear`; the kit adds `dots` `pixels` `blinds` `clock` `scan` `split` `diamonds`). The style's default
-on every cut is a tell. During a transition both scenes render, and the outgoing one runs past its own end (8.6).
+(`transition: { duration: 0 }`). Types: `wipe` `iris` `dissolve` `brush` `tear` in every style; `dots` `pixels`
+`blinds` `clock` `scan` `split` `diamonds` only in the styles that require the kit (blueprint chalkboard dotmatrix
+halftone noir origami pixel space stainedglass woodcut), a build error elsewhere. The style's default on every cut is
+a tell. During a transition both scenes render, and the outgoing one runs past its own end (8.6).
 
 ### 6.6 The beat grid
 
 Picture and sound share one clock. For the generative score the grid is analytic (tempo, bars, the composer's own
-events). For a music file, `reely beats videos/<name>.scene.js` writes `videos/<name>.beats.json` (tempo, beats,
-downbeats, onsets with strength, sections), named in `//@beats`; the build refuses it when the audio changed.
-`Reel.beats.at(T)` → `{ beat, bar, phase, pulse }`, and `S.beatPhase`.
+events). For a music file, `reely beats $F` writes `videos/<name>.beats.json` (tempo, beats, downbeats, onsets with
+strength, sections), named in `//@beats`; the build refuses it when the audio changed. `Reel.beats.at(T)` →
+`{ beat, bar, phase, pulse }`, and `S.beatPhase`. (`Reel.beats[i]` is still the director's beat of scene i: 8.6.)
 
 - Cuts on bar lines, entrances on beats, at most one off-beat accent per phrase.
 - `pulse` (1 on the beat, decaying to 0) is a motion driver: `scale = 1 + 0.03 * Reel.beats.at(S.T).pulse`. Keep it
@@ -668,40 +734,57 @@ downbeats, onsets with strength, sections), named in `//@beats`; the build refus
 
 ### 6.7 The tension curve
 
-The best videos made with this engine were built by hand on a tension arc: rising, breaking, releasing. Draw the curve
-before the scenes. `rise-break-release` in practice: start at 0.2–0.3 (a hook is not a climax); climb through the
-explanation by tightening the frame, shortening the scenes and raising the bed; put the break where the idea turns and
-change everything at once (palette, sound, pace, camera); release into the widest, slowest image of the video.
-`reely tension videos/<name>.scene.js` draws the designed curve against the measured one (motion and loudness). Where
-they part, the video is not doing what you designed: fix the scene, not the curve.
+The best videos of the production night this file is built on were made by hand on a tension arc: rising, breaking,
+releasing. Draw the curve before the scenes: `tension: 'rise-break-release'` (the one named arc), or points
+`[[time, value, ease], …]` with global times, or a number per scene. `Reel.tension.at(T)` and `S.tension` are 0…1.
+When a curve is present it replaces the director's per-scene step and drives music intensity, camera energy, entrance
+speed, caption rhythm (chunk size, pop strength), the amount of accent texture, and transition length.
 
-### 6.8 Silence and stillness
+In practice: start at 0.2–0.3 (a hook is not a climax); climb through the explanation by tightening the frame,
+shortening the scenes and raising the bed; put the break where the idea turns and change everything at once (palette,
+sound, pace, camera); release into the widest, slowest image of the video. `reely tension $F` draws the designed curve
+against the measured one (motion and loudness) into `$O/tension.latest.png`. Where they part, the video is not doing
+what you designed: fix the scene, not the curve.
 
-Contrast is the only source of emphasis: a loud moment needs a quiet one before it, and a move needs a hold. When the
-world freezes, kill the music entirely (`mix.mute`, or `react: { world: { freeze: 'silence' } }` to make the picture
-follow the sound). A near-empty frame held for a beat is a decision; the same frame by accident is dead air, and
-`reely judge` cannot tell them apart unless the file says so. Write the silence as data and it stays a decision.
-
-### 6.9 The loop as an artistic tool
+### 6.8 The loop as an artistic tool
 
 A loop is not a video that restarts. It is a form with no end, and the viewer's second pass is part of the piece.
 
-- **Length**: a whole number of frames, and of bars when there is music. Decide it first.
-- **Every layer closes** (5.12): motion in whole cycles, noise on a circle, tracks with `cycle`, and a camera that
-  returns to its first pose or turns by whole revolutions.
+- **Length first**: 6–15 s, a whole number of frames (total × 24 in the narrate table), and of bars when there is music.
+- **The joint has no dead air.** Default narration timing leaves 0.9 s + 0.7 s without voice at every cut, the wrap
+  included: narrate with `--lead 0.3 --tail 0.25`, and write a last sentence that runs grammatically into the first.
+- **Every layer closes** (5.11): motion in whole cycles, noise on a circle, tracks with `cycle`, lanes and curves that
+  end where they start, and a camera that returns to its first pose or turns by whole revolutions.
 - **Hide the seam in motion, not in rest.** A seam at a rest reads as a restart; a seam in the middle of a movement is
   invisible. Put the wrap where something is travelling, never where everything has settled.
-- **The wrap is a cut** like any other; a match cut from the last image into the first hides it best.
-- **Sound**: a Shepard bed rises through the seam without ever arriving. Keep percussive hits 50 ms away from the
+- **The wrap is a cut** like any other: a match cut from the last image into the first hides it best, a hard cut
+  (`transition: { duration: 0 }` on scene 1) makes it a blow. Frame 0 is a full picture either way: no black at the edges.
+- **Sound**: a Shepard bed rises through the seam without ever arriving (6.9). Keep percussive hits 50 ms away from the
   wrap (8.6); cut a spoken loop at zero crossings.
 - **Kinds of loop**: the cycle (everything periodic), the endless rise (a Shepard zoom or barber pole: the state
   repeats while the viewer feels progress), the hand-over (the last sentence completes the first), the palindrome
   (cheap and mechanical: only when reflection is the idea).
 
+### 6.9 Sound is designed, not added
+
+- At most three layers at once: a bed, one tonal event, one transient. At most four accents in ten seconds.
+- Sound leads its picture by two or three frames (`at: '@word-0.1'` on the cue); the picture never leads the sound.
+- The bed's lane follows the tension curve. Contrast is the only source of emphasis: a loud moment needs a quiet one
+  before it, and the hardest cut of the video has no event within ± 0.25 s of it.
+- **The Shepard bed.** One bed of the loop's length D rises a whole number n of octaves. Partial k runs at
+  base · 2^(k + n·t/D) under a raised-cosine envelope over log-frequency, so at the wrap every partial lands on the
+  pitch and level of the one n octaves above it. The phases close only when base · D · (2ⁿ − 1) / (n · ln 2) is a
+  whole number, so `Reel.synth.shepard` rounds `base` to the nearest value that makes it one. Keep
+  base · 2^(partials − 1 + n) under the 24 kHz of the 48 kHz bounce: `base: 20` for ten partials.
+- **Spoken loops.** Cut at zero crossings (`zeroCross: true`) and repeat the identical buffer (`loop: n`): any
+  crossfade is audible as a breath.
+
 ## 7. A guide for writing a new style
 
 Write a style when no existing one can carry the thesis (9.4). A style is a world with rules, not a filter: decide its
-material (ink, paper, light, glass), what it refuses to draw, and how it moves, before writing code.
+material (ink, paper, light, glass), what it refuses to draw, and how it moves, before writing code. Start from
+`styles/noir.js` (250 lines, the smallest complete kit style) and replace in this order: palette, paint, background,
+identity, titleStyle, transition, sfxPalette, motion, character.
 
 ### 7.1 The interface
 
@@ -710,22 +793,18 @@ material (ink, paper, light, glass), what it refuses to draw, and how it moves, 
 
 | member | what it must do |
 |---|---|
-| `id` | the file is `styles/<id>.js`; add its entry to `styles/styles.json` (look, ground `light` / `dark`, mascot, topic keywords) |
-| `requires` | `['kit']` inlines `styles/_kit.js` (`K.*`: palette, moods, brushes, patterns, grain, plates, mascot, extra transitions) |
-| `palette` | `{ paper, ink, accent, colors: [six], white }`. Build it with `K.palette(own)` so `//@palette` replaces it (7.2) |
-| `fonts` | `{ display, body }`, families from `fonts/fonts.json` |
-| `background(ctx, S, t)` | the world for the scene's mood (`day warm cool night soft vivid`). Fill all of 1080×1920; static parts in a sprite keyed by mood and palette; no border art (the camera overscans it) |
-| `identity(ctx, env)` | the static texture: what the style *is* (paper tooth, grain, a pixel grid). Must not depend on time (7.3) |
-| `accent(ctx, t, amount, env)` | the moving texture, `amount` 0…1 from the tension curve: flicker, weave, scratches, boil |
-| `texture(ctx, t)` | the old single layer for both, kept for compatibility. A new style provides `identity` and `accent` instead |
+| `id`, `requires` | the file is `styles/<id>.js`, with an entry in `styles/styles.json` (`look`, `ground`: `light` or `dark`, `character`, `topics`). `requires: ['kit']` inlines `styles/_kit.js` (`K.*`: palette, moods, brushes, patterns, grain, plates, mascot, extra transitions) |
+| `palette`, `fonts` | `{ paper, ink, accent, colors: [six], white }`, built with `K.palette(own)` so `//@palette` replaces it (7.2) · `{ display, body }`, families from `fonts/fonts.json` |
+| `background(ctx, S, t)` | the world for the scene's mood (7.3) |
+| `identity(ctx, env)` · `accent(ctx, t, amount, env)` | the static texture, what the style *is* (paper tooth, grain, a pixel grid), never a function of time · the moving texture, `amount` 0…1 from the tension curve (7.4). `texture(ctx, t)` is the old single layer for both, kept for compatibility |
 | `decorate(ctx, S, t)` | garnish above the blocks and under the title (rain, sparkles, orbit rings). Screen-fixed unless the style sets `decorateInWorld`. Honour `S.def.decor === false`, stay out of the stage centre, scale with `S.tension` |
-| `character` | `{ name, draw(ctx, pose, t), poses }` with at least 5 poses; the standard seven are `idle wave point think wow cheer sleepy` (`R.POSES`); `K.mascot(spec)` builds one |
-| `titleStyle` | `font`, `weight`, `size`, `lineHeight`, `tracking`, `effect` (`pop` `slide` `blur` `fade`), `stagger`, `dur`, `color`, `accent`, `y`, `maxWidth`, and `paint(ctx, word)` for lettering of its own |
-| `transition` | `{ type, duration, ease, … }` from the engine's or the kit's set, or its own `render(ctx, B, env)` on `R.reveal` |
-| `sfxPalette` | `signature: [fx…]`, `transition`, `title`, `accent` (each `{ fx, gain }`), `reverb: { size, wet }`, `tone` (dB of a 3.5 kHz shelf on the effects: negative is older and duller), `mood` |
+| `character` | `{ name, draw(ctx, pose, t), poses }` with at least 5 poses; the standard seven are `idle wave point think wow cheer sleepy` (`R.POSES`); `K.mascot(spec)` returns its `draw` |
+| `titleStyle` | `font`, `weight`, `size`, `lineHeight`, `tracking`, `effect` (`pop` `slide` `blur` `fade`), `stagger`, `dur`, `color`, `accent`, `y`, `maxWidth`, and `paint(ctx, word, t)` for lettering of its own (7.5) |
+| `transition` | `{ type, duration, ease, … }` from the engine's or the kit's set, or its own `render(ctx, B, env)` on `R.reveal` (7.5) |
+| `sfxPalette` | the style's sounds and its room (7.6) |
 | `paint` | `fill(ctx, pts, o)`, `stroke(ctx, pts, o)`, `dot(ctx, x, y, r, o)`: the brushes every block and object is drawn with. `K.brushes(impl, defaults)` handles `grow`, `progress`, `alpha` and the colour policy |
-| `motion` | the motion signature (7.5) |
-| optional | `contrast(S)`, `blank(ctx)` (what is behind scene 1's intro), `captionStyle`, `init()`, `resize(w, h)`, `gpu: true` |
+| `motion` | the motion signature (7.7) |
+| optional | `contrast(S)`, `blank(ctx, S)` (what is behind scene 1's intro), `captionStyle`, `init({ W, H, meta, seed })` (awaited), `resize(w, h)`, `gpu: true` |
 
 ### 7.2 Palette
 
@@ -734,36 +813,60 @@ colours from the palette `K.palette(own)` returns (`paper`, `ink`, `accent`, `co
 = [top, bottom], `hues[m]`, `glow[m]`) and translate whatever a scene hands you with a colour policy: `K.gray`
 (luminance only), `K.duo` (a two-colour ramp), `K.lift` / `K.sink` (the same hue, light or dark enough for the ground),
 `K.snap` (the nearest of a limited ink set). `contrast(S)` returns the colour that reads on this scene's ground; it
-becomes `S.ink` and the default of every label. A dark-ground style that omits it fails the contrast check everywhere.
+becomes `S.ink` and the default of every label. Without it `S.ink` is `palette.ink`: a dark-ground style sets a light
+`palette.ink` or provides `contrast`, or the contrast check fails wherever the ground is dark.
 
-### 7.3 The texture rule
+### 7.3 Background
+
+Six moods (`day warm cool night soft vivid`) are six distinguishable worlds: confirm it on the palette sheet (7.8).
+Fill exactly 1080×1920 and keep the stage (x 120–960, y 540–1330) quiet enough for 3 : 1 on labels in every mood. Bake
+everything static with `K.plate`, keyed by mood and palette, and animate only small regions, in whole pixels. No frame,
+border or vignette in `background`: the camera scales and shifts this layer (parallax and overscan come from the camera
+module), so anything tied to the frame edge belongs in `decorate`.
+
+### 7.4 The texture rule
 
 Two layers, never mixed:
 
 - **Identity texture is static.** It is the material the picture is made of, and material does not move. Bake it: a
-  256 px tile as a pattern, or a full-frame plate (`K.pattern`, `K.plate`, `K.grain` without `step`). Bits: once per
-  keyframe.
+  256 px tile as a pattern, or a full-frame plate (`K.pattern`, `K.plate`, `K.grain` without `step`).
 - **Accent texture moves**, and only when asked: `accent(ctx, t, amount, env)` draws nothing at `amount` 0. Step it on
   twos or threes (it is print or film, not video noise), keep it sparse (scratches, dust, a flicker of exposure) rather
   than full-frame, and let the tension curve spend it.
 
-Why: `retro`'s weave cost eight times the bitrate (2.5); `noir` holds its grain still and steps only a flicker, two
-scratches and three specks of dust on twos, and loses nothing. Texture that always moves reads as compression.
+`noir` is the model: its grain holds still, and all that steps, on twos, is a faint exposure flicker (a white wash of
+1.5–5 %), up to two scratches and up to three specks of dust. `retro`'s full-frame weave is the counter-example (2.5).
+Texture that always moves reads as compression.
 
-### 7.4 Title, transition and sound
+### 7.5 Title and transition
 
 The title is the style's voice: its lettering should be recognisable with the picture hidden. `titleStyle.paint(ctx,
-w)` receives each word (`text`, `x`, `y`, `w`, `size`, `em`, `i`, `k`, `color`) and draws it: noir's hard black shadow with the one
-red word, retro's off-register colour plate under the black key, pixel's eight-copy block outline. `R.type.paintWord`
-does stroke, halo and shadow. Check three lines of title at the largest size against the title zone (y 215–500), on
-both grounds.
+w, t)` receives each word (`text`, `x`, `y`, `w`, `size`, `em`, `i`, `k`, `color`) and draws it; `R.type.paintWord`
+does stroke, halo and shadow. Check a three-line title against the safe area (y ≥ 200) and the stage (y 540) on both
+grounds: at full size three lines do not fit the title zone.
 
 Give the style one transition that belongs to its material (a brush stroke, a tear, a halftone screen swelling, an
-iris) and one sound that belongs to it (`sfxPalette.signature`). They are defaults for a draft; a directed video
-overrides both where the cut means something else. A custom `render(ctx, B, env)` is a pure function of `env.k`
-(eased 0…1) and `env.seed`, quantised if the style moves on twos (retro rounds `k` to fourteenths).
+iris). A custom `render(ctx, B, env)` is a pure function of `env.k` (eased 0…1) and `env.seed`, quantised if the style
+moves on twos (retro rounds `k` to fourteenths). It is the default for a draft; a directed video overrides it wherever
+the cut means something else.
 
-### 7.5 The motion signature
+### 7.6 Sound palette
+
+`sfxPalette: { signature: [three effects], transition: { fx, gain }, title: { fx, gain }, accent: { fx, gain },
+reverb: { size, wet }, tone, mood }`, names from 5.9. The three `signature` effects share one material (paper, film,
+glass, a chip); `reverb.size` is the room the style lives in; `tone` is the dB of a 3.5 kHz shelf on the effects
+(negative is older and duller); `mood` is the default of `//@music`. A new style differs from every row below in at
+least the cut, the lettering and the material of its sounds.
+
+| style | cut | title | `signature` | `reverb` size, wet | `tone` |
+|---|---|---|---|---|---|
+| noir | iris 1.0 s `ioCubic` | fade; hard black shadow, one red word | shutter heartbeat thud | 1.8, 0.2 | +0.85 |
+| pixel | pixels 0.8 s `linear` | slide; eight-copy block outline | bloop click zap | 0.6, 0.05 | +1.15 |
+| retro | halftone wipe 0.9 s `ioQuad`, in fourteenths | slide; off-register colour plate under the black key | crackle shutter click | 0.9, 0.08 | −3 |
+| flat | wipe 0.85 s `ioQuart` with colour bands | pop; sticker outline | bloop slide pop | 1.0, 0.1 | +1 |
+| watercolor | brush 1.05 s `ioSine` | blur; ink soaking in | brushDab brushSweep waterDrip | 1.7, 0.24 | −1.5 |
+
+### 7.7 The motion signature
 
 ```js
 motion: { ease: 'outQuart', enter: 0.5, exit: 0.32, overshoot: 0, anticipation: 0.15, settle: 0.4, follow: 0.1,
@@ -774,38 +877,39 @@ How does this material move? Cut paper slides and stops dead (`overshoot: 0`, a 
 ink flows and never snaps; pixels step (`twos: true`); film is heavy and slow. A style without a signature moves like
 every other style, which is the first tell in 1.3.
 
-### 7.6 Register and test
+### 7.8 Register and test
 
 1. `styles/<id>.js` calls `Reel.style({...})`; add the entry to `styles/styles.json`. Top-level code must not touch
    `document`, a canvas or audio (8.6): create sprites lazily, inside functions.
 2. `python styles.py --styles <id>` builds it on `videos/sky.scene.js`, renders it twice in different orders, compares
    pixels and reports errors. Then `python styles.py --style <id> --palettes all`, and look at every tile.
 3. `./reely check videos/sky.scene.js --style <id> --no-live`: 0 layout errors (contrast on every mood), frames near
-   16 ms. Cache whatever is over budget (4.4).
-4. `./reely golden check`: adding a style changes no other style's pixels.
-5. **Does it survive the encoder?** In a settled scene (`decor: false`, a static camera, nothing entering) the only
-   pixels that change between adjacent frames are the ones the background moves on purpose: the identity texture
-   contributes exactly 0 to the encoding cost. Then `./reely render videos/sky.scene.js --style <id> --proxy` and
-   compare the file with `--style flat`: more than about twice the size means something moves that should not.
-6. Make one real video with it before calling it a style. A style nobody has directed a video in is a demo.
+   16 ms (4.4). `./reely golden check`: adding a style changes no other style's pixels.
+4. **Does it survive the encoder?** In a settled scene (`decor: false`, a static camera, nothing entering) the identity
+   texture contributes exactly 0 to the encoding cost. Then `./reely render videos/sky.scene.js --style <id> --name
+   sky-<id> --proxy` and the same for `flat`: more than about twice flat's size means something moves that should not.
+5. Make one real video with it before calling it a style. A style nobody has directed a video in is a demo.
 
 ## 8. Known pitfalls
 
-The first five were hit in production in one week. Each entry: the symptom as it appears, the cause, the workaround
-that works today, and the fix. The final audit updates the status lines.
+The first five were hit in real production, in one night of three loop videos. Sections 1–7 describe the engine with
+their fixes in. Probe a checkout with `./reely selftest frame0 transform short texture anchor` (it runs the fixtures
+and tests whose names contain those words): a word that matches nothing, or a failing one, means the Workaround line
+is the rule there.
 
 ### 8.1 Frame 0 renders without its central content
 
-- **Symptom**: the first frame of a scene has its background and nothing else: the figure is missing. In a loop this is
-  the frame every pass returns to, so the subject blinks out at the seam; it is also the thumbnail.
+- **Symptom**: the first frame of a scene has its background and nothing else: the figure is missing. It is the
+  thumbnail, and in a loop it is the frame every pass returns to, so the subject blinks out at the seam. Neither
+  `reely check` (first sample 0.5 s into each scene) nor a default `reely preview --scene N` (60 % in) shows it: look
+  with `./reely preview $F --at 0` and, per scene, `--scene N --at 0.45`.
 - **Cause**: `at` marks the START of a block's entrance (default 1.0 s) and a block is not drawn until its entrance
   progress is positive. Even `at: 0` gives progress 0 on the first frame.
 - **Workaround**: start the entrance before the scene: `at: '@start-2'` (2 s or more puts every part of a `figure`,
-  its label, note and badge, fully on frame 0). The title behaves the same way: `title: { text: '…', at: -1 }`. For the
+  its label, note and badge, fully on frame 0). The title behaves the same way: `title: { text: '…', at: -2 }`. For the
   video's very first frame also set `transition: { intro: false }` on scene 1, or it opens on the blank behind the wipe.
-- **Fix**: an `at` that resolves to ≤ 0 means fully present on the first frame; `enter: 'none'`; `land: '@word'` (the
-  entrance ENDS there); in `//@loop on` a block without `at` is present. Videos that use `at > 0` are pixel-identical.
-- **Status**: being fixed — see commit history.
+- **Fix** (probe: `selftest frame0`): the three parameters of 5.3 (`at` ≤ 0 is present, `enter: 'none'`, `land`), and
+  "present" as the default in `//@loop on`. Videos that use `at > 0` stay pixel-identical.
 
 ### 8.2 Layout QA ignores `ctx.translate` / `rotate` / `scale`
 
@@ -813,89 +917,97 @@ that works today, and the fix. The final audit updates the status lines.
   ("runs outside the frame") on text that is fine, and silence about text that really sits under the caption chip or
   in the button column. Contrast is sampled from the wrong pixels as well.
 - **Cause**: `S.text` and `S.mark` report the numbers they were given; the QA never sees the active transform.
-- **Workaround**: text in absolute coordinates only. Compute the final x, y and call `S.text` under the identity
-  transform; animate position through x, y and scale through `size`; give rotated artwork a hand-computed
-  `S.mark('figure', …)` in frame coordinates.
-- **Fix**: every reporter (labels, marks, title, captions, actor) captures `ctx.getTransform()` at draw time; `sheet.py`
-  judges the axis-aligned bounds of the transformed quad and knows the rotation for the fit check.
-- **Status**: being fixed — see commit history.
+- **Workaround**: text in absolute coordinates only (5.5), which stays the rule after the fix. Animate position
+  through x, y and scale through `size`; give rotated artwork a hand-computed `S.mark('figure', …)` in frame coordinates.
+- **Fix** (probe: `selftest transform`): every reporter (labels, marks, title, captions, actor) captures
+  `ctx.getTransform()` at draw time; `sheet.py` judges the axis-aligned bounds of the transformed quad and knows the
+  rotation for the fit check.
 
 ### 8.3 The 3.5 s minimum scene length kills short beats
 
 - **Symptom**: a directed beat such as "Three, two, one. Stop." (2.75 s) cannot be a scene. `reely narrate` either pads
   it to 3.5 s (the words end, then the beat dies in dead air) or, with a finished recording, refuses: `scene 4 would
   last 2.75 s — a scene must last 3.5–60 s. Split or merge its sentence.`
-- **Cause**: a fixed floor in `reely narrate`, and a fixed 0.9 s lead + 0.7 s tail around every sentence.
+- **Cause**: a 3.5 s floor in `reely narrate` (`MIN_SCENE` in `reely.py`), a second floor of 2 s on manifest durations
+  in `build.py`, and a lead (0.9 s, `--lead`) and tail (0.7 s, `--tail`) that do not shrink with the sentence.
 - **Workaround**: fold the short beat into its neighbour's `say` and stage the cut inside that scene: two pictures
   switched on a word (`S.vis('@start', '@stop')`, blocks with their own `at`). Do not edit durations in the manifest by
   hand: word times are on the video's timeline, so every later scene would slide off its audio.
-- **Fix**: minimum 1.5 s, a warning under 2.5 s; lead and tail scale down for short beats; `sheet.py` samples short
-  scenes sensibly.
-- **Status**: being fixed — see commit history.
+- **Fix** (probe: `selftest short`): minimum 1.5 s, a warning under 2.5 s; both floors and the 3.5–60 s line of
+  `CLAUDE.md` go; lead and tail scale down for short beats; `sheet.py` samples short scenes sensibly.
 
 ### 8.4 Animated grain multiplies the bitrate
 
-- **Symptom**: a `retro` render of 175 MB where 22 MB was expected; the upload fails or the messenger refuses the file.
-- **Cause**: `styles/retro.js` re-seats a full-frame multiply grain 12 times a second. Every pixel changes on every
-  second frame, so x264 has nothing to skip and codes noise (2.5).
-- **Workaround**: there is no scene-file switch yet. Render with a private copy of the style, registered under another
-  id, whose grain offset is constant; do not try to rescue the animated render with a higher CRF.
-- **Fix**: the engine splits identity texture (static, `identity`) from motion texture (`accent`); retro's grain is
-  static by default and `//@texture live` restores the weave; `reely check` and `reely qa` print the encoding-cost
-  estimate (mean absolute difference between adjacent frames) and warn, naming the layer that pays.
-- **Status**: being fixed — see commit history.
+- **Symptom**: a `retro` render of 175 MB where 22 MB was expected (2.5); the messenger refuses the file.
+- **Cause**: `styles/retro.js` re-seats a full-frame multiply grain 12 times a second, so x264 has nothing to skip.
+- **Workaround**: hold the grain still from the scene file, above `Reel.video`, then render with `--no-cache`:
+  `{ const st = Reel.styles.retro, weave = st.texture; st.texture = ctx => weave(ctx, 0); }`. Do not try to rescue the
+  animated render with a higher CRF. Until the estimate exists, measure the diff of any file with
+  `ffmpeg -i <file.mp4> -an -vf "format=gray,tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-" -f null - | awk -F= '/YAVG/{s+=$2;n++}END{print s/n}'`,
+  and predict the size by recording one scene (`--scenes 1`) and scaling by length.
+- **Fix** (probe: `selftest texture`): the engine splits identity texture (static, `identity`) from motion texture
+  (`accent`); retro's grain is static by default and `//@texture live` restores the weave; `reely check` and `reely qa`
+  print the encoding-cost estimate and warn, naming the layer that pays.
 
 ### 8.5 Anchor suffix order
 
-- **Symptom**: an event never fires, or the build says the anchor "matches nothing in its narration" although the word
-  is plainly there. An anchor read only inside `draw` (through `S.at` or `S.seg`) is not checked by the build at all:
-  it fails at render time, where an unattended run sees only a missing event.
-- **Cause**: the old parser reads one order only: phrase, `.end`, `#n`, offset. In `'@word#2.end'` the suffix is
-  swallowed into the phrase.
+- **Symptom**: the build says the anchor `matches nothing in its narration` although the word is plainly there:
+  `'@word#2.end'` is read as the word "word2". The build checks anchors in block keys (`at`, `…At`, `enter`), actor
+  poses and `sfx`; an anchor read only inside `draw` (`S.at`, `S.seg`, `S.vis`, `S.spring`) throws the same error on
+  the first frame that reads it, where `reely check` stops and `reely render` ends with `RECORD FAILED`. On `'@start'`
+  and `'@end'` a suffix is accepted and silently ignored (`'@end#2'`, `'@start.end'`).
+- **Cause**: the old parser reads one order only: phrase, `.end`, `#n`, offset. Anything else is swallowed into the phrase.
 - **Workaround**: write `'@word.end#2'` (and `'@word.end#2+0.1'`), never another order.
-- **Fix**: a real parser, tolerant of both orders, with the canonical form `@phrase[#n][.end][±s]` printed in the error.
-- **Status**: being fixed — see commit history.
+- **Fix** (probe: `selftest anchor`): a real parser, tolerant of both orders, with the canonical form
+  `@phrase[#n][.end][±s]` printed in the error.
 
 ### 8.6 Other verified pitfalls
 
 | pitfall | what happens | what to do |
 |---|---|---|
-| 3D styles cost seconds per frame | `realistic` at `full`: 2–4 s per frame on a 4-core CPU (77 minutes for the 84 s example); `three3d` about 1 s (0.24 s in draft) | single frames with `reely preview` (about 7 s); rehearse with `--quality draft`; rely on the cache; never a 3D style in a fixture, a test or a default path |
-| anchors need a manifest | the build stops: `the word anchor … needs a narration manifest` | `reely narrate` (`--estimate` gives timings without audio) and `//@narration` |
-| the manifest contracts | the build refuses a manifest whose text differs from a `say`, whose audio hash differs, or whose scene count differs; likewise `//@beats` (audio hash) and `//@analysis` (a signature of the sound events) | the explicit step: `reely narrate` / `reely beats` / `reely analyze`. Every anchor then moves with the words: look at the sheet again |
-| captions over content | the chip (up to two lines, bottom edge y 1510) covers about y 1340–1515 while someone speaks; three title lines reach y 500; with an actor the stage ends at y 1100 | design inside the stage; `captions: false` (video-level) for a piece that needs the whole frame |
-| the node probe has no DOM | `build.py` evaluates the bundle in Node with a stub `window`; top-level code that touches `document`, a canvas or audio fails with `node validation crashed` | do that work lazily, inside functions that run in the browser |
+| 3D styles cost seconds per frame | `realistic` at `full`: about 2.3 s per frame on a 4-core CPU (77 minutes for the 84 s example); `three3d` about 1 s (0.24 s in draft); `space` is a GPU style too | single frames with `reely preview`; rehearse with `--quality draft`; rely on the cache; never a 3D style in a fixture, a test or a default path |
+| two things called beats | `beats:` and `Reel.beats[i]` are the director's arc; `//@beats`, `Reel.beats.at(T)` and `S.beatPhase` are the music's grid. Without `modules/beats.js`, `Reel.beats.at(…)` is `Array.prototype.at`: `.pulse` is undefined, the scale becomes NaN and nothing is drawn, with no error | `ls modules/beats.js` before driving motion from the grid |
+| the node probe has no DOM | `build.py` evaluates the bundle in Node with a stub `window`; top-level code that touches `document`, a canvas or audio fails the build with `script error — <file>: document is not defined` | do that work lazily, inside functions that run in the browser |
 | sprite keys | a key that omits something the bitmap depends on returns a stale picture: the right shape in the wrong colours, or another scene's artwork | key = everything it depends on. `S.sprite` prefixes the scene; `Reel.sprite` is global, so a style's key carries mood and palette. Set `c.__scale = 1` inside a sprite's draw before style brushes or shadows |
 | transitions render two scenes | for the first 0.8–1.1 s of a scene the outgoing scene is still drawn, at a local time beyond its own length | those frames cost double; never assume `S.t ≤ S.dur` (`S.p` clamps at 1); global state (a style's current mood, a module's cache) must tolerate two scenes per frame; the layout QA judges only the incoming one |
 | AAC priming and loops | the mp4's sound is AAC (192 kbit/s): priming samples at the head and padding at the tail can put a few milliseconds of gap into a player's repeat, even when the bounce is sample-continuous | `reely loopqa` proves the bounce, not the player: keep the wrap inside sustained sound with no transient within 50 ms of it, and listen to the delivered file looping in the target app |
-| loop seams without loop mode | scene 1 wipes in from blank; the end fades (picture `//@outro` 0.45 s, sound 1.1 s) | `//@loop on`. Without it, `//@outro 0` and `transition: { intro: false }` on scene 1 remove the picture half only |
+| loop seams without loop mode | scene 1 wipes in from blank; the end fades (picture `//@outro` 0.45 s, sound 1.1 s); today `//@loop on` only restarts the live player | picture: `//@outro 0` and `transition: { intro: false }` on scene 1. Sound: `./reely render $F --no-audio`, then mux a loop built by hand: `ffmpeg -i $O/<name>.mp4 -i loop.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k $O/<name>.loop.mp4` |
 
 ## 9. Creativity is mandatory
 
 Sections 1–8 make a video correct. This section makes it worth watching, and it is not optional: a correct video
-without an idea fails the bar exactly as a broken one does. Five rules, each with a hook that enforces it.
+without an idea fails the bar exactly as a broken one does.
+
+| rule | declared as | checked by | when it fails |
+|---|---|---|---|
+| one thesis (9.1) | `thesis:` | a warning in `reely check`, so an error in `reely qa` (2.3); `reely direct` stops before the render | no `QA passed` |
+| no template drift (9.2) | nothing: it is measured | `reely fingerprint` at steps 1 and 11 | exit code 1 on a match |
+| courage (9.3) | the hand-over names the item and its global time | the reviewer, on the 24-frame strip of that time | the PR goes back |
+| the style serves the idea (9.4) | the PR says "<style> because the thesis needs <a property of the material>" | the reviewer; "the topic matched" is not a reason | the PR goes back |
+| a rewind moment (9.5) | `rewind:` | `reely judge` (1.4) | exit code 1 |
 
 ### 9.1 One visual thesis, in one sentence
 
 Every video has a video-level `thesis: '…'`: one sentence stating the visual idea, not the topic. "Why ice floats" is
 a topic. "Water is the only crowd that needs more room when it holds hands" is a thesis: it tells you what to draw,
-what to repeat and what to leave out. `reely check` warns when it is missing. Test every scene against it: a scene the
-thesis does not need is cut, however good it looks.
+what to repeat and what to leave out. A scene the thesis does not need is cut, however good it looks.
 
 Getting there: (1) write the fact in plain words; (2) find the tension inside it: what is surprising, backwards or
 impossible about it; (3) find one image that holds that tension without words: a metaphor, a scale shift, a
 transformation, a rule the picture obeys; (4) say it in one sentence; (5) find where it breaks or pays off: that is the
-rewind moment, so write `rewind: '<global time>'` and build the video backwards from it. `reely concepts "topic"`
-produces three competing concepts (thesis, style or invented style, palette, sound design, tension arc, loop or not,
-rewind moment) and scores them. Always three, never one: the first idea is the one everybody has.
+rewind moment, so build the video backwards from it. `reely concepts "topic"` produces three competing concepts
+(thesis, style or invented style, palette, sound design, tension arc, loop or not, rewind moment) and scores them.
+Always three, never one: the first idea is the one everybody has.
 
 ### 9.2 No template drift
 
-Never reuse a layout that was already delivered. `reely fingerprint videos/<name>.scene.js` compares the video's
-layout (per scene: block types, slots, mark boxes, camera and transition) with `videos/.ledger.json` and fails on a
-match; `--add` records a delivered video. Inside one video: no block type twice in a row, no two neighbouring scenes
-with the same composition, and not the same entrance verb three times running. If the scaffold from `reely new` is
-still recognisable in the finished file, the video has not been directed yet.
+Never reuse a layout that was already delivered. A scene's layout is its block types and slots, its mark boxes
+quantised to 90 px cells, and the positions of its title and actor. `reely fingerprint $F` fails when a scene's layout
+equals a delivered scene's in `videos/.ledger.json`, and warns from 80 % of shared cells; `--add` records a delivered
+video. Seed the ledger once with what has shipped: `./reely fingerprint videos/*.scene.js --add`. Inside one video: no
+block type twice in a row, no two neighbouring scenes with the same composition, and not the same entrance verb three
+times running. If the scaffold from `reely new` is still recognisable in the finished file, the video has not been
+directed yet.
 
 ### 9.3 Visual courage
 
@@ -909,19 +1021,33 @@ Do at least one thing per video that a template never would. The courage list:
 - **A loop that hides its seam in plain sight**: the wrap happens in the middle of the most watched movement.
 - **A hold that is too long**, then one frame of change.
 
-Courage is not noise. Every item on the list removes something.
+Courage is not noise: every item on the list removes something. Two rules keep it from reading as a fault. A
+near-empty frame is not a flat frame: keep the identity texture and one element at least 12 luma levels from the field,
+or the frame check fails it. And a hold or a silence is **declared** when a `time` freeze, a `mix.mute` span or a
+tension point ≤ 0.1 covers it: declared, it is exempt from "alive" and "dead air" (1.4); undeclared, it fails them.
 
-### 9.4 Invent a style when none fits
+### 9.4 The style serves the idea, and is invented when none fits
 
-Eighteen styles are a starting kit, not the menu. When the thesis needs a material none of them has (a thermal
-camera, embroidery, a receipt printer, a child's crayon), write the style (Section 7): that is expected, and it is how
-the library grows. Choosing the nearest existing style because it is there is template drift at the scale of a video.
+Never the other way round. Pick the thesis first, then ask which material tells it: a style chosen first turns every
+topic into a demonstration of that style. Eighteen styles are a starting kit, not the menu. When the thesis needs a
+material none of them has (a thermal camera, embroidery, a receipt printer, a child's crayon), write the style
+(Section 7): that is expected, and it is how the library grows. Choosing the nearest existing style because it is
+there is template drift at the scale of a video. The same holds for every feature in this file: the camera, the
+tension curve, living styles, morphs and reactive visuals exist to carry an idea. Used because they exist, they are
+the newest tells.
 
-### 9.5 The style serves the idea
+### 9.5 The rewind moment
 
-Never the other way round. Pick the thesis first, then ask which material tells it. A style chosen first turns every
-topic into a demonstration of that style. The same holds for every feature in this file: the camera, the tension
-curve, living styles, morphs and reactive visuals exist to carry an idea. Used because they exist, they are the newest tells.
+A rewind moment is a change the viewer understands but cannot fully see in one pass. `rewind: '<global time>'` marks
+it. Kinds that work here: the hidden cut (a `match` or `morph` transition where nobody can say when A became B); the
+recontextualisation (the last image changes what frame 0 meant: a loop's wrap does it for free); the stop (a `time`
+freeze plus `mix.mute` `'all'` on a word, 12–20 frames, then release); the scale jump (four times or more in eight
+frames or fewer, onto a detail planted earlier); the world change on the turn (6.5); the seam nobody can find (6.8).
+
+Rules: one per video; at the break of the tension curve, not at the end; shorter than 1.5 s; set up at least one scene
+earlier; nothing else enters within 1 s either side. `reely judge` accepts it when the measured curve changes there
+more than almost anywhere else, up or down: a drop into silence counts. Test it on the 24-frame strip of 4.1: if one
+of the 24 frames explains the whole moment, it is a reveal, not a rewind moment.
 
 ## 10. The definition of done
 
@@ -929,31 +1055,34 @@ A video is finished when every line is true. Run it top to bottom; do not report
 
 **Idea**
 - [ ] `thesis` is one sentence, and every scene is needed by it.
-- [ ] `rewind` marks a real moment; watching it, you want to see it again.
-- [ ] At least one item from the courage list (9.3) is in the video, on purpose.
+- [ ] `rewind` marks a real moment (9.5); on its strip no single frame explains it.
+- [ ] One item from the courage list (9.3) is in the video on purpose, and declared where the tools would misread it.
 - [ ] The style was chosen (or written) for the thesis; no layout repeats inside the video.
 
 **Craft**
 - [ ] Frame 0 is a finished picture; the first 36 frames move and give a reason to stay.
-- [ ] No tell from 1.3 survives a viewing with the list in hand.
-- [ ] Every cut has a motive and something carried across it.
+- [ ] No tell from 1.3 survives a viewing of the strips with the list in hand; every cut has a motive.
 - [ ] The tension curve was designed, and `reely tension` shows the measured curve following it.
-- [ ] The sound was written for this video: the mix moves, and there is one designed silence or one moment where sound leads.
-- [ ] The proxy was watched twice: once with sound, once without.
+- [ ] The sound was written for this video: `//@sfx off` or `autoSfx: false`, a mix that moves, a real voice or none.
+- [ ] The blind test returned nothing: a reader who has not seen the scene file (a fresh subagent) was given the proxy
+      strips and asked what tells them it was generated. Every answer is a 1.3 defect, fixed.
 
 **Gates**
-- [ ] `./reely build`: 0 problems.
-- [ ] `./reely check --no-live`: 0 `✗`, `✓ deterministic`, no encoding-cost warning left unexplained; the sheet looked at.
+- [ ] `./reely build`: 0 problems. `./reely fingerprint` passed before the first render.
+- [ ] `./reely check --no-live`: 0 `✗`, 0 `!` (or the encoding-cost warning justified), `✓ deterministic`; the sheet looked at.
 - [ ] `./reely golden check`: 0 unexpected differences (whenever engine, module, block, object or style code was touched).
-- [ ] `./reely qa`: `QA passed`; loudness at the target ± 1 LUFS, true peak ≤ −1 dBTP.
-- [ ] `./reely judge`: clears the bar on the full render; `rewind` is a measured peak; no undeclared dead air.
-- [ ] Loops: `./reely loopqa` clean (picture, sound, every layer closes), and the delivered file heard looping in the target app.
-- [ ] `./reely encode`: the deliverable is under its budget (WhatsApp: under 16 MB) and passes `reely qa <file.mp4>`.
+- [ ] `./reely qa`: `QA passed`; loudness at the target ± 1 LUFS, true peak ≤ −1 dBTP; the voice is not espeak-ng.
+- [ ] `./reely judge`: `✓ clears the bar` on the full render; no undeclared dead air.
+- [ ] Loops: `./reely loopqa` passes (picture, sound, every layer closes); total × 24 is a whole number; no black at
+      either end; the delivered file was heard looping in the target app.
+- [ ] `./reely encode`: the deliverable is inside its budget (WhatsApp: under 16 000 000 bytes), passes `reely qa
+      <file.mp4>` and the SSIM gate (2.5).
 - [ ] `./reely fingerprint --add`: no match with a delivered layout; the ledger is updated.
 
 **Hand-over**
 - [ ] Scene file, manifests (narration, beats, audio) and their audio committed together on a branch; PR opened.
-- [ ] The report names the thesis, the rewind time, what was worked around, and what the tooling should learn from it.
+- [ ] The report names the thesis, the rewind time, the courage item and its global time, why this style, what was
+      worked around, and what the tooling should learn from it.
 
 One last question, with the finished file playing on a phone at arm's length: would a stranger guess a program made
 this? If the honest answer is yes, it is not done.
