@@ -54,6 +54,7 @@ function modules() {
  *   opts.meta     the __VIDEO_META__ the engine sizes itself from (default {}: ten scenes of 8 s, no narration)
  *   opts.files    extra files after the core and the modules — relative to the repo root, or absolute
  *   opts.console  true lets console output through (it is silenced by default, as in the build)
+ *   opts.modules  false loads the engine without modules/*.js — for a test of the engine's own registries (anchor heads)
  */
 function context(opts = {}) {
   const noop = () => {};
@@ -72,7 +73,7 @@ function context(opts = {}) {
   box.window = box.self = box.globalThis = box;
   box.__VIDEO_META__ = opts.meta || {};
   vm.createContext(box);
-  for (const f of core().concat(modules(), opts.files || [])) {
+  for (const f of core().concat(opts.modules === false ? [] : modules(), opts.files || [])) {
     const file = path.isAbsolute(f) ? f : path.join(ROOT, f);
     vm.runInContext(fs.readFileSync(file, 'utf8'), box, { filename: file });
   }

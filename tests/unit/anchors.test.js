@@ -25,6 +25,8 @@ const META = {
   },
 };
 const fresh = () => load({ meta: META });
+// the engine alone: the tests of its head registry must not see the heads modules/beats.js registers ('@beat', '@bar', …)
+const bare = () => load({ meta: META, modules: false });
 const message = fn => {
   try {
     fn();
@@ -238,7 +240,7 @@ test('anchors: a word the scene does not say — the closest words, how often it
 });
 
 test('anchors: a head registered by a module — #n, an argument, .end, the offset, and what a missing event says', () => {
-  const R = fresh(),
+  const R = bare(),
     calls = [];
   // a test head: an event every 0.75 s — in a scene from its start (scene-local), at video level over the whole video
   const tick = R.anchors.define('tick', (arg, ctx) => {
@@ -262,7 +264,7 @@ test('anchors: a head registered by a module — #n, an argument, .end, the offs
   assert.equal(calls[5].arg, 'fast');
   assert.equal(message(() => R.timeOf(0, '@tick#9')), "scene 1: the anchor \"@tick#9\" names nothing: this scene has 6 '@tick' events (#1–#6) — the spoken word \"tick\" is '@\"tick\"#9'");
   // without a narration too: a head needs no words
-  const plain = load({ meta: { scenes: 3, sceneDuration: 4 } });
+  const plain = load({ meta: { scenes: 3, sceneDuration: 4 }, modules: false });
   plain.anchors.define('half', (arg, ctx) => (ctx.i == null ? ctx.DURATION : ctx.DURS[ctx.i]) / 2);
   assert.equal(plain.timeOf(1, '@half+0.5'), 2.5);
   assert.equal(plain.timeAt('@half'), 6);
@@ -273,7 +275,7 @@ test('anchors: a head registered by a module — #n, an argument, .end, the offs
 });
 
 test("anchors: '@beat' and '@bar' are reserved — an error that says what is missing, never a search for the spoken word", () => {
-  const R = fresh();
+  const R = bare();
   assert.equal(
     message(() => R.timeOf(3, '@beat')),
     "scene 4: the anchor \"@beat\" needs a beat grid — no module of this build provides '@beat' (modules/beats.js does, from the score's tempo or a //@beats manifest) — the spoken word \"beat\" is '@\"beat\"'",
@@ -291,7 +293,7 @@ test("anchors: '@beat' and '@bar' are reserved — an error that says what is mi
 });
 
 test("anchors: '@head~@anchor' is the head's event nearest to a time", () => {
-  const R = fresh();
+  const R = bare();
   R.anchors.define('tick', (arg, ctx) => {
     const t = (ctx.nth - 1) * 0.75,
       limit = ctx.i == null ? ctx.DURATION : ctx.DURS[ctx.i];

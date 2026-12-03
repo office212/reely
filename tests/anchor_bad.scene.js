@@ -13,7 +13,7 @@
 // expect: build-error scene 2 actor.enter: cannot read the anchor "@tiny+" — the '+' has no seconds after it — did you mean '@tiny' or '@tiny+0.3'?
 // expect: build-error scene 2 block 1 (flow).steps[0].at: the word anchor "@gap" matches nothing in its narration "Tiny gaps open, and tiny gaps stay." — closest: '@gaps'
 // expect: build-error scene 2 block 1 (flow).steps[1].at: the word anchor "@tiny gaps#3" matches nothing in its narration "Tiny gaps open, and tiny gaps stay." — "tiny gaps" is said 2 times in this scene, so there is no #3 (use #1–#2)
-// expect: build-error scene 3 block 1 (counter).at: the anchor "@beat#2" needs a beat grid
+// expect: build-error scene 3 block 1 (counter).at: the anchor "@beat#40" names nothing: this scene has
 // expect: build-error scene 3 anyNewKey.flash[0][0]: the word anchor "@water" matches nothing in its narration "So the ice stays on top." — scene 1 says it: an anchor hears only the words of its own scene
 // expect: build-error scene 3 anyNewKey.until: cannot read the anchor "@end#2" — '@end' is the scene's last instant and takes only an offset — did you mean '@end'?
 // expect: build-error sfx[0]: `scene: 3` is outside 0–2 — in sfx `scene` counts from 0
@@ -53,7 +53,7 @@
         bg: 'night',
         title: 'And *quoted*',
         say: 'So the ice stays on top.',
-        block: { type: 'counter', to: 9, suffix: '%', unit: 'lighter', label: 'than water', at: '@beat#2' }, // a reserved head and no beat grid
+        block: { type: 'counter', to: 9, suffix: '%', unit: 'lighter', label: 'than water', at: '@beat#40' }, // a head (modules/beats.js: the score's grid) and no 40th beat in the scene
         anyNewKey: { flash: [['@water', 1]], until: '@end#2' }, // a word of another scene · a suffix '@end' cannot take
       },
     ],

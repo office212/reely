@@ -63,11 +63,33 @@ def build(meta_lines="", body="", extra=None):
         src = Path(tmp) / "m.scene.js"
         src.write_text(SCENE % (meta_lines, body), encoding="utf-8")
         for name, text in (extra or {}).items():
-            (Path(tmp) / name).write_text(text, encoding="utf-8")
+            if isinstance(text, bytes):
+                (Path(tmp) / name).write_bytes(text)
+            else:
+                (Path(tmp) / name).write_text(text, encoding="utf-8")
         try:
             return builder.build(src, out_dir=tmp, quiet=True).read_text(encoding="utf-8"), None
         except builder.BuildError as e:
             return None, list(e.args[0]) if isinstance(e.args[0], list) else [str(e.args[0])]
+
+
+def beat_files():
+    """A music file (a second of silence, WAV) and a valid reely-beats/1 manifest measured on it: what //@beats needs to build."""
+    import hashlib
+    import wave
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        w.writeframes(b"\0\0" * 8000)
+    wav = buf.getvalue()
+    m = {"format": "reely-beats/1", "audio": "t.wav", "audioSha256": hashlib.sha256(wav).hexdigest(), "duration": 1.0, "tempo": 120.0, "tempoConfidence": 0.9,
+         "steady": True, "offset": 0.0, "meter": 4, "beats": [0.0, 0.5], "downbeats": [0.0], "onsets": [[0.0, 1.0]], "sections": [], "analysis": {}}
+    return {"t.wav": wav, "x.beats.json": json.dumps(m)}
+
+
+MUSIC_FILE = "//@music mood=calm file=t.wav\n//@beats x.beats.json"  # the later //@music line wins over the template's
 
 
 def page_meta(html):
@@ -148,10 +170,10 @@ with modules({"b_beta.js": B, "a_alpha.js": A}):
 with modules({"b_beta.js": B}):
     _, probs = build("//@beats x.beats.json")
     check(probs and any("//@beats x.beats.json: no such file next to m.scene.js — `reely beats m.scene.js`" in x for x in probs), f"//@beats without its file: {probs}")
-    html, probs = build("//@beats x.beats.json", extra={"x.beats.json": "{}"})
+    html, probs = build(MUSIC_FILE, extra=beat_files())
     check(probs == ["beta saw //@beats x.beats.json in env.meta"], f"//@beats reaches Reel.validate's env.meta: {probs}")
 with modules({}):
-    html, probs = build("//@beats x.beats.json", extra={"x.beats.json": "{}"})
+    html, probs = build(MUSIC_FILE, extra=beat_files())
     check(probs is None and page_meta(html).get("beats") == "x.beats.json", f"//@beats in __VIDEO_META__: {probs or page_meta(html)}")
     _, probs = build("//@beats")
     check(probs and "//@beats needs the name of a beat grid manifest next to the scene file, e.g. //@beats m.beats.json" in probs[0], f"an empty //@beats: {probs}")
