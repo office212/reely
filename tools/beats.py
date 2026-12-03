@@ -27,10 +27,12 @@ WHAT IT MEASURES (numpy only; the file is decoded to mono 22 050 Hz float by an 
   downbeats  the bar phase that puts the most low-band accent and harmonic change on beat 1 (a Viterbi path over the bar
              positions, so a dropped beat does not flip every bar after it), with a confidence.
   sections   a novelty curve on beat-synchronous chroma, timbre (MFCC-like) and loudness; boundaries snap to the bar, and
-             are labelled drop (much louder), break (much quieter or silent), change; `start` is where the music starts.
-  steady     the tracked beats stay within 20 ms of one straight line (95 % of them; none further than 35 ms): then the
-             grid is `offset + n · 60 / tempo` everywhere — past the analysed region and around a loop. A tempo ramp, a
-             live drummer or a track without a pulse is not steady: use `beats` as listed.
+             are labelled drop (much louder), break (much quieter or silent), change; `start` is where the music starts,
+             `end` where it stops when the file ends in silence.
+  steady     the tracked beats keep to one straight line: their drift (a running median over nine beats) stays within
+             20 ms of it, and nine beats in ten lie within 35 ms. Then the grid is `offset + n · 60 / tempo` everywhere —
+             past the analysed region and around a loop. A tempo ramp, a drummer who drifts or a track without a pulse is
+             not steady: use `beats` as listed.
 
 THE MANIFEST  `reely-beats/1`, JSON, keys in a fixed order, times in seconds rounded to 1 ms — the same audio gives the
 same file byte for byte, and `audioSha256` lets build.py notice a replaced track:
@@ -80,7 +82,7 @@ MIN_CONFIDENCE = 0.2  # below this the track has no pulse worth following: onset
 STEADY_CONFIDENCE = 0.35
 STEADY_DRIFT, STEADY_MAX = 0.020, 0.035  # a steady track drifts at most 20 ms from its fitted grid; 90 % of beats within 35 ms
 SILENCE_DB, FLOOR_DB = 45.0, -100.0  # silence: 45 dB under the track's loud level (its 95th percentile), or under −100 dBFS
-LABELS = ("start", "drop", "break", "change")
+LABELS = ("start", "drop", "break", "change", "end")  # every label a section can carry
 
 
 class BeatsError(Exception):
@@ -699,7 +701,7 @@ def sections_of(times, downbeat_t, db_conf, coarse, onsets, rms, duration, meter
         nxt = times[times > before[-1] + 0.25 * beat_len] if len(times) else []
         marks.append((float(nxt[0]) if len(nxt) and nxt[0] < t1 else t + 0.25, "break", 50.0))
         marks.append((float(after[0]), "drop", 50.0))
-    runs = silent_runs(rms, 1.0)
+    runs = silent_runs(rms, max(1.0, 2 * beat_len))  # longer than the gap between two slow beats
     if runs and runs[-1][1] >= duration - 0.1 and len(on_t) > 1:  # the file runs on in silence: where the music ends
         last = on_t[on_t < runs[-1][0]]
         if len(last) and last[-1] > on_t[0]:
@@ -808,6 +810,7 @@ def analyse(x, meter=4, tempo=None, tempo_range=None):
             beats, _ = track_beats(env, bpm, periods=periods)
             times = refine_beats(beats, env, 60 * FPS / bpm)
     if len(times) < 4:
+        out["sections"] = sections_of(np.zeros(0), np.zeros(0), 0.0, coarse, onsets, f["rms"], duration, meter)
         return no_grid(out, "fewer than four beats")
     period, icpt, res = fit_grid(times)
     steady = bool(conf >= STEADY_CONFIDENCE and on_line(res))
@@ -1055,22 +1058,25 @@ def bounce_mix(scene, chrome=None):
     import tempfile
     import build as builder
     import record
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import Error as PlaywrightError, sync_playwright
     with tempfile.TemporaryDirectory(prefix="reely-beats-") as tmp:
         try:
             html = builder.build(scene, name=re.sub(r"\.scene$", "", scene.stem), out_dir=tmp, quiet=True)
         except builder.BuildError as e:
             probs = e.args[0] if isinstance(e.args[0], list) else [str(e.args[0])]
             raise BeatsError(f"{scene.name} does not build — " + "; ".join(probs[:3]))
-        with sync_playwright() as p:
-            browser = record.launch(p, chrome or (os.environ.get("REELY_CHROME") if os.path.isfile(os.environ.get("REELY_CHROME", "")) else None))
-            page, errors = record.open_player(browser, html)
-            stats = page.evaluate("Reel.audio.bounce({ sampleRate: 48000 })")
-            size, data = 1 << 20, bytearray()
-            for i in range((stats["bytes"] + size - 1) // size):
-                data += base64.b64decode(page.evaluate("([i, s]) => Reel.audio.wavChunk(i, s)", [i, size]))
-            score = page.evaluate("(() => { const s = Reel.audio.session || {}; return { tempo: s.tempo || null, beat: s.beat || null, track: !!s.track, duration: s.duration || null }; })()")
-            browser.close()
+        try:
+            with sync_playwright() as p:
+                browser = record.launch(p, chrome or (os.environ.get("REELY_CHROME") if os.path.isfile(os.environ.get("REELY_CHROME", "")) else None))
+                page, errors = record.open_player(browser, html)
+                stats = page.evaluate("Reel.audio.bounce({ sampleRate: 48000 })")
+                size, data = 1 << 20, bytearray()
+                for i in range((stats["bytes"] + size - 1) // size):
+                    data += base64.b64decode(page.evaluate("([i, s]) => Reel.audio.wavChunk(i, s)", [i, size]))
+                score = page.evaluate("(() => { const s = Reel.audio.session || {}; return { tempo: s.tempo || null, beat: s.beat || null, track: !!s.track, duration: s.duration || null }; })()")
+                browser.close()
+        except (RuntimeError, PlaywrightError) as e:  # no browser, a player that does not boot: one line, as for a bad file
+            raise BeatsError(f"cannot bounce the mix of {scene.name} — {str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__}")
     return bytes(data), score
 
 
@@ -1080,9 +1086,16 @@ def compare_grid(m, score, meter=4):
         say("  composer   the music is a file: there is no analytic grid to compare with" if score.get("track") else "  composer   no tempo reported by the score")
         return
     tempo, beat = float(score["tempo"]), float(score["beat"])
-    say(f"  composer   {tempo:.3f} BPM (a beat every {beat:.4f} s, a bar every {beat * 4:.3f} s, bar 1 at 0.000 s)")
+    say(f"  composer   {tempo:.3f} BPM (a beat every {beat:.4f} s, a bar of {meter} every {beat * meter:.3f} s, bar 1 at 0.000 s)")
     if m["tempo"] is None or not m["beats"]:
-        say(f"  agreement  {tint(33, 'none')}: the analysis found no beat in the mix")
+        cands = m["analysis"].get("candidates") or []
+        guess = float(cands[0][0]) if cands else None
+        note = ""
+        if guess:
+            r = min((0.5, 1, 2), key=lambda r: abs(guess / tempo / r - 1))
+            if abs(guess / tempo / r - 1) <= 0.01:
+                note = f" — though its best guess, {guess:g} BPM, is the composer's tempo" + ("" if r == 1 else " at another octave")
+        say(f"  agreement  {tint(33, 'no grid')}: the pulse is too faint in the mix to follow (confidence {m['tempoConfidence']:.2f}){note}")
         return
     ratio = m["tempo"] / tempo
     level = next((name for r, name in ((1, "the same tempo"), (2, "twice the composer's tempo (eighth notes)"), (0.5, "half the composer's tempo (half notes)"),
@@ -1140,10 +1153,13 @@ def run(a):
     if scene:
         import build as builder
         meta = builder.parse_meta(scene.read_text(encoding="utf-8"))
+        if "music" not in meta:
+            raise BeatsError(f"{scene.name} has no //@music line — give a scene file (videos/<name>.scene.js) or an audio file")
         music = builder.parse_kv(meta.get("music", ""))
         stem = re.sub(r"\.scene$", "", scene.stem)
         if a.mix:
-            say(f"bouncing the mix of {scene.name} (a minute or two: the page renders its whole soundtrack offline)…")
+            print(f"bouncing the mix of {scene.name} (a minute or two: the page renders its whole soundtrack offline)…",
+                  file=sys.stderr if a.json else sys.stdout, flush=True)  # --json keeps stdout for the manifest
             data, score = bounce_mix(scene, a.chrome)
             import tempfile
             with tempfile.TemporaryDirectory(prefix="reely-beats-") as tmp:
@@ -1155,7 +1171,8 @@ def run(a):
             return 0
         if not music.get("file"):
             mood = music.get("mood", "?")
-            say(f"{scene.name} plays the generative score (mood={mood}" + (f", tempo={music['tempo']}" if music.get("tempo") else "") + ").\n"
+            say(f"{scene.name} plays the generative score (mood={mood}" + (f", tempo={music['tempo']}, which the composer may round so whole bars fill a scene"
+                                                                       if music.get("tempo") else "") + ").\n"
                 "Its beat grid is analytic: the composer places every note on its own grid, so there is nothing to measure and no\n"
                 "manifest to write. To hear how the mix lines up with that grid anyway:  reely beats " + str(a.input) + " --mix")
             return 0

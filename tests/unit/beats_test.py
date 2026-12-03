@@ -7,6 +7,7 @@ silence, pink noise. Every WAV is made with numpy at run time (nothing binary is
   beats      F-measure ≥ 0.95 at ±35 ms on every steady case
   downbeats  beat 1 where it is on the accented patterns
   steady     true on the steady cases, false on the ramp and the noise
+  sections   break and drop on the edges of a silence, one phase through an EDM build, `end` only where the music stops
   manifest   two runs of `reely beats … --json` → the same bytes; keys in the reely-beats/1 order
   the CLI    scene-file mode writes <name>.beats.json beside it; a generative score exits 0 with a note; a bad file
              exits 2 with one line; --plot and --click write their files
@@ -16,7 +17,6 @@ Run: python3 tests/unit/beats_test.py   (reely selftest runs it). Exit code 0 = 
 import contextlib
 import io
 import json
-import math
 import subprocess
 import sys
 import tempfile
@@ -190,6 +190,7 @@ def steady_case(tmp, name, bpm, kind="rock", meter=4, offset=0.37, dur=24.0, swi
     check(res["steady"], f"{what}: not steady (grid error {res['analysis']['gridError']})")
     F = fmeasure(res["beats"], bt[bt < dur])
     check(F >= 0.95, f"{what}: beat F-measure {F:.3f} at ±35 ms — want ≥ 0.95 ({len(res['beats'])} beats found, {len(bt)} true)")
+    check(all(s["label"] in B.LABELS for s in res["sections"]), f"{what}: a section label outside {B.LABELS}: {res['sections']}")
     if kind in ("rock", "four", "click"):  # every bar starts with an accent: beat 1 must be found
         Fd = fmeasure(res["downbeats"], bt[::meter])
         check(Fd >= 0.95, f"{what}: downbeat F-measure {Fd:.3f} — beat 1 is in the wrong place (confidence {res['analysis']['downbeatConfidence']})")
@@ -238,6 +239,16 @@ def main():
         labels = {s["label"]: s["t"] for s in res["sections"]}
         check(abs(labels.get("break", -9) - first_silent) <= 0.04, f"break: the break section at {labels.get('break')} — want the first silent beat {first_silent:.3f}")
         check(abs(labels.get("drop", -9) - back) <= 0.04, f"break: the drop section at {labels.get('drop')} — want the first beat back {back:.3f}")
+
+        # a track that stops before the file does: `end` on its last attack; slow clicks that run to the end: no `end`
+        bt = beat_times(128, 19.7, 0.37)
+        res = B.analyse(B.decode(write(tmp / "ends.wav", pattern(bt, 26.0))))
+        ends = [s["t"] for s in res["sections"] if s["label"] == "end"]
+        last_hat = bt[-1] + 30 / 128  # the rock pattern plays eighth-note hats: the last attack is the off-beat after the last beat
+        check(len(ends) == 1 and abs(ends[0] - last_hat) <= 0.04, f"a track whose last attack is at {last_hat:.2f} s of 26: `end` marks {ends} — want one there")
+        bt = beat_times(45, 39.7, 0.2)
+        res = B.analyse(B.decode(write(tmp / "slow.wav", pattern(bt, 40.0, kind="click"))))
+        check(not any(s["label"] == "end" for s in res["sections"]), f"45 BPM clicks to the end of the file: a false `end` in {res['sections']}")
 
         # structure: hats-only intro (offbeat hats louder), drop, breakdown, drop — one phase throughout
         bar = 4 * 60 / 126
@@ -328,6 +339,10 @@ def main():
         with contextlib.redirect_stderr(io.StringIO()) as err:
             code = B.main([str(tmp / "rock120.wav"), "--tempo-range", "120", "100"])
         check(code == 2 and "--tempo-range" in err.getvalue(), "--tempo-range high low: want exit 2 and a line that says how to write it")
+        (tmp / "lib.js").write_text("// a script, not a scene\nconsole.log(1);\n", encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code = B.main([str(tmp / "lib.js")])
+        check(code == 2 and "no //@music line" in err.getvalue(), f"a .js file that is not a scene: exit {code}, {err.getvalue().strip()[:120]!r}")
 
     n = PASSES[0] + len(FAILS)
     if FAILS:
