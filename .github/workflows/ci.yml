@@ -1,8 +1,8 @@
 name: CI
 
-# The guardrail for work that lands through pull requests: every video must build, every style must render
-# without errors and deterministically, the two block-built videos must pass the layout QA, and the catalog
-# in CLAUDE.md must match the code.
+# The guardrail for work that lands through pull requests: every video must build, the selftest must pass,
+# every style must render without errors and deterministically, the two block-built videos must pass the layout
+# QA, and the catalog in CLAUDE.md must match the code.
 on:
   pull_request:
   push:
@@ -31,6 +31,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Build every video
         run: python reely.py build --all
+      - name: Selftest (unit tests, fixtures, browser tests)
+        run: python3 reely.py selftest
       - name: Catalog in CLAUDE.md matches the code
         run: python reely.py catalog --check
       - name: Every style renders (styles.py)

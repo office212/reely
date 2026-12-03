@@ -33,12 +33,13 @@ For the new commands — `preview`, `qa`, `real`, `new`, `narrate`, `dev`, `cata
 
 | option | effect |
 |---|---|
-| `--times 1,2.5,9` · `--every N` | pick timestamps, or one frame every N seconds (default: four per scene: mid-transition, while the title animates, early, late) |
+| `--times 1,2.5,9` · `--every N` | pick timestamps, or one frame every N seconds (default: four per scene: mid-transition, while the title animates, early, late; the first two sooner in a scene under 3.5 s) |
 | `--cols N` · `--thumb PX` | sheet layout (defaults: 8 columns for the default set, so two scenes per row, else 6; 270 px thumbnails) |
 | `--bench N` | warm frames timed per timestamp (default 6) |
 | `--no-live` | skip the half-resolution timings (where the live player's governor settles) |
 | `--full DIR` | also save full-size PNG stills |
 | `--strict` | exit 1 when any frame is over budget at full resolution |
+| `--cost N` · `--no-cost` | encoding-cost estimate: runs of three adjacent frames measured per scene (default 7; a 3D style on a CPU: 0) · skip it |
 | `--no-verify` | skip the determinism re-check |
 | `--stage3d auto` · `full` · `draft` | 3D tier, as in `record.py` |
 | `--style` · `--palette` | (scene file input) style and palette overrides |

@@ -27,7 +27,7 @@ need to write canvas code. The README has the long-form guide to the engine, the
 from blocks → build → QA sheet → fix → record.
 
 `reely` is `reely.py`; `build` / `check` / `render` / `qa` hand their options to `build.py` / `sheet.py` / `record.py` / `qa.py`,
-which still work on their own. Needs Python 3.10+, Node, ffmpeg, Playwright + Pillow (`requirements.txt`).
+which still work on their own. Needs Python 3.10+, Node, ffmpeg, Playwright + Pillow + NumPy (`requirements.txt`).
 If Playwright's own Chromium is missing, set `REELY_CHROME=/path/to/chrome`.
 
 **Rules of the road:** work on a branch and open a PR — never push to `main`. CI (`.github/workflows/ci.yml`)

@@ -165,7 +165,7 @@ A scene is a title, a sentence and a **block** (`comparison` `flow` `graph` `cut
 git clone https://github.com/office212/reely.git
 cd reely
 python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt        # Playwright + Pillow
+pip install -r requirements.txt        # Playwright + Pillow + NumPy
 playwright install chromium            # or use any installed Chrome via --chrome
 ```
 
@@ -485,7 +485,8 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `//@fonts` | yes | `default` for the style's own fonts, or `display=Rubik body=Rubik` |
 | `//@music` | yes | `key=value` pairs, see below |
 | `//@scenes` | | number of scenes, a whole number from 3 to 40 (default 10) |
-| `//@sceneDuration` | | seconds per scene, 2 to 60, as a number or an exact fraction like `70/9` (default 8) |
+| `//@sceneDuration` | | seconds per scene, 1.5 to 60, as a number or an exact fraction like `70/9` (default 8) |
+| `//@durations` | | one length per scene instead, for a video without narration: `2.75, 4, 1.5, 3.5` (each 1.5 to 60 s; numbers or fractions) |
 | `//@palette` | | a named palette, a name plus overrides, or full `key=value` pairs |
 | `//@seed` | | a number; changes every seeded choice in the video |
 | `//@narration` | | a narration manifest `<name>.narration.json` written by `reely narrate` (audio + word timings: per-scene durations, captions and word anchors — see CLAUDE.md), or simply an audio file next to the scene file (`.mp3` `.wav` `.m4a` `.ogg` `.webm` `.flac`); it is embedded in the page, level-matched, and drives the ducking |
@@ -494,6 +495,8 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `//@autoplay` | | `on` or `off`: start playing on load (default on) |
 | `//@outro` | | length of the fade at the very end, in seconds (default 0.45) |
 | `//@loudness` | | the loudness the mix is mastered to, −24 to −9 LUFS (default −16); `reely qa` checks against it |
+| `//@texture` | | `static`, `live` or `off`: the style's texture held still, moving, or not drawn (default: the style's own — `retro` static, the others live) |
+| `//@deliver` | | `whatsapp` (16 MB), `tiktok`, `reels`, `shorts` (picture capped at 12 Mbit/s) or `<N>MB`: the size budget `reely check` and `reely qa` hold the video against |
 
 **`//@music` options**
 
