@@ -366,6 +366,10 @@ test('Reel.timeAt: what it refuses, and what it says', () => {
   assert.equal(at('@the#3'), 'scene 4: the word anchor "@the#3" matches nothing in its narration "Feel the beat, start to end: the top-10 U.S. molecules." — "the" is said 2 times in this scene, so there is no #3 (use #1–#2)', 'one scene says it: its own error');
   assert.equal(at('@zebra'), "cannot read the time \"@zebra\" — no scene says \"zebra\"; at video level a word anchor is 'N:@word', scene N counted from 1");
   assert.equal(at('@molecule'), "cannot read the time \"@molecule\" — no scene says \"molecule\" (closest: '2:@molecules', '4:@molecules'); at video level a word anchor is 'N:@word', scene N counted from 1");
+  // a misspelt anchor at video level gets the same diagnosis as inside a scene — and the scene(s) the right spelling is in
+  assert.equal(at('@lock.ends'), "cannot read the time \"@lock.ends\" — '.ends' is not a modifier (there are '.end' and '.start') — did you mean '@lock.end'? (the form is @phrase[#n][.end][±seconds])");
+  assert.equal(at('@molecules+0.2.end'), "cannot read the time \"@molecules+0.2.end\" — the offset +0.2 must come last — did you mean '2:@molecules.end+0.2' or '4:@molecules.end+0.2'? (the form is @phrase[#n][.end][±seconds])");
+  assert.equal(at('@zebra.ends'), "cannot read the time \"@zebra.ends\" — no scene says \"zebra.ends\"; at video level a word anchor is 'N:@word', scene N counted from 1", 'nothing to suggest: no scene says the corrected spelling either');
   assert.equal(at('5:@ice'), 'cannot read the time "5:@ice" — there is no scene 5: the video has 4 scenes, counted from 1');
   assert.equal(at('0:@ice'), 'cannot read the time "0:@ice" — there is no scene 0: the video has 4 scenes, counted from 1');
   assert.equal(at('2:@ice'), 'scene 2: the word anchor "@ice" matches nothing in its narration "Tiny molecules lock together." — scene 1 says it: an anchor hears only the words of its own scene');

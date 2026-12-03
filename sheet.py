@@ -230,6 +230,24 @@ def open_player(browser, html, log, stage3d="auto"):
     err = page.evaluate("window.__error || null")
     if err:
         sys.exit(f"player failed to boot:\n{err}")
+    evaluate = page.evaluate
+
+    def guarded(*args, **kw):
+        # A frame that throws while it is drawn (an anchor only draw() code reads, a block that throws) is the video's
+        # error, and the engine has put its line in player.errors: stop on that line, not on a Playwright traceback.
+        try:
+            return evaluate(*args, **kw)
+        except Exception as e:  # noqa: BLE001 - whatever the page threw
+            try:
+                said = evaluate("(window.player && player.errors || []).slice(-1)[0] || null")
+            except Exception:  # noqa: BLE001 - the page is gone: the first error is the one to show
+                said = None
+            if not said or str(said) not in str(e):  # not a frame of the video: a tool or browser failure keeps its traceback
+                raise
+            print(f"  ✗ error: a frame could not be drawn — {said}\n  the check stopped at that frame: nothing after it was looked at", flush=True)
+            sys.exit(1)
+
+    page.evaluate = guarded
     return page
 
 

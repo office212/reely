@@ -491,15 +491,22 @@ def cmd_preview(a):
     n, starts = record.read_format(html)
     if a.scene_no is not None and not 1 <= a.scene_no <= n:
         fail(f"--scene must be 1–{n}")
-    at = a.at
+    at = a.at.strip() if a.at is not None else None
+    if at == "":
+        fail("--at is empty: give seconds, a word anchor ('@word', with --scene N or as '3:@word') or '@end-1'")
     if a.scene_no is not None:  # inside a scene: seconds from its start, a word anchor, or (default) 60 % in — everything is on screen by then
+        if at is not None and re.match(r"\d+\s*:", at):
+            fail(f"--at {at!r} names its own scene: leave out --scene {a.scene_no}, or write the part after the colon")
         local = at if at is not None else f"{(starts[a.scene_no] - starts[a.scene_no - 1]) * 0.6:.3f}"
         frame = f"{a.scene_no}:{local}"
     else:
         try:
             frame = f"{min(max(float(at if at is not None else starts[0] + (starts[1] - starts[0]) * 0.6), 0.0), starts[-1] - 0.01):.3f}"
         except ValueError:
-            fail(f"--at {at!r}: give seconds, or use --scene N with a word anchor such as --at @word")
+            # Not seconds: a time spec of the video's timeline — '3:@word+0.2', '3:1.5', '@end-1', a word only one scene
+            # says. The page reads it with the parser every scene file goes through (Reel.timeAt), so the same spelling
+            # means the same frame here and in a scene, and a spec it cannot read comes back with the parser's own line.
+            frame = at
     out = Path(a.out) if a.out else html.parent / "preview.png"
     from urllib.parse import quote
     url = html.as_uri() + f"?capture=1&stage3d={a.quality}&frame={quote(frame, safe=':@.')}"
@@ -514,7 +521,11 @@ def cmd_preview(a):
         page.wait_for_function("window.__ready === true || !!window.__error", timeout=180_000)
         err = page.evaluate("window.__error || null")
         if err:
-            fail("the player failed to boot:\n" + str(err).splitlines()[0])
+            line = str(err).splitlines()[0]
+            asked = re.match(r"(?:Error: )?\?frame=.*?: (.*)", line) if "?frame=" in line else None
+            if asked:  # the time could not be read: the parser's own line (what is wrong, and the spelling it suggests)
+                fail(f"--at {a.at}: {asked.group(1)}" if a.at is not None else asked.group(1))
+            fail("the player failed to boot:\n" + line)
         info = page.evaluate("({ t: player.time, scene: Reel.sceneAt(player.time) + 1, local: player.time - player.sceneStarts[Reel.sceneAt(player.time)], style: (window.__VIDEO_META__ || {}).style, tier: (Reel.styles[(window.__VIDEO_META__ || {}).style] || {}).tier || null })")
         t_frame = time.time() - t0 - t_build - t_launch
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -711,7 +722,7 @@ def main():
     p = sub.add_parser("preview", help="render one test frame to out/<name>/preview.png (a few seconds)")
     p.add_argument("scene", help="a *.scene.js file (or a built index.html)")
     p.add_argument("--scene", dest="scene_no", type=int, help="the scene to look at (1-based); default frame: 60 %% into it")
-    p.add_argument("--at", help="seconds on the video's timeline — or, with --scene, seconds into that scene or a word anchor ('@feathers')")
+    p.add_argument("--at", help="seconds on the video's timeline, or a time spec of it: '3:@word+0.2', '3:1.5' (scene 3), '@end-1' — or, with --scene, seconds into that scene or a word anchor ('@feathers', '@ice#2.end')")
     p.add_argument("--quality", choices=["preview", "draft", "full", "ultra"], default="preview", help="3D styles: preview (default, fastest) … ultra; 2D styles are always full quality")
     p.add_argument("--out", help="image path (.png or .jpg; default out/<name>/preview.png)")
     p.add_argument("--style")

@@ -2650,6 +2650,23 @@
       for (let j = 0; j < SCENES; j++) if (occurrences(j, want).length) said.push(j);
       if (said.length === 1) return STARTS[said[0]] + anchorTime(said[0], str, raw);
       if (said.length) throw new Error(`cannot read the time ${quote(raw)} — scenes ${said.map(j => j + 1).join(' and ')} say ${quote(p.phrase)}: at video level name the scene, ${said.map(j => `'${j + 1}:${str}'`).join(' or ')}`);
+      const loose = respell(str.slice(1)); // the same diagnosis as inside a scene: a spelling that resolves, and where
+      if (loose) {
+        const good = [];
+        for (const f of loose.fixes) {
+          const at = [];
+          for (let j = 0; j < SCENES; j++)
+            try {
+              anchorTime(j, f, f);
+              at.push(j + 1);
+            } catch (e) {
+              /* this scene does not say it */
+            }
+          if (at.length === 1) good.push(`'${f}'`);
+          else for (const n of at.slice(0, 3)) good.push(`'${n}:${f}'`);
+        }
+        if (good.length) throw new Error(`cannot read the time ${quote(raw)} — ${loose.what} — did you mean ${good.slice(0, 4).join(' or ')}? (the form is ${FORM})`);
+      }
       const near = [];
       for (let j = 0; j < SCENES && near.length < 3; j++) for (const w of closest(j, want)) near.push(`'${j + 1}:@${w}'`);
       throw new Error(`cannot read the time ${quote(raw)} — no scene says ${quote(p.phrase)}${near.length ? ` (closest: ${near.slice(0, 3).join(', ')})` : ''}; at video level a word anchor is 'N:@word', scene N counted from 1`);
@@ -3724,7 +3741,16 @@
       // open on that frame instead of the first one, so a single-frame preview does not pay for a frame nobody asked
       // for. Without it nothing changes. A spec that cannot be read is a boot failure with the parser's own message.
       const fr = /[?#&]frame=([^&#]+)/.exec(root.location.search + root.location.hash);
-      render(fr ? timeAt(decodeURIComponent(fr[1])) : 0, true);
+      let first = 0;
+      if (fr) {
+        let spec = fr[1];
+        try {
+          first = timeAt((spec = decodeURIComponent(spec)));
+        } catch (err) {
+          throw new Error(`?frame=${spec}: ${(err && err.message) || err}`);
+        }
+      }
+      render(first, true);
       updateUI(true);
       requestAnimationFrame(frame);
       root.__ready = true;
