@@ -135,6 +135,26 @@ test('timing: `land` on a block made of items waits for the last item that follo
   near(stage({ dur: 8 }).timing(own).T, 5 - 0.85 - 0.8, 'two of three items follow the block');
 });
 
+test('timing: `land` on a spoken word — the block has arrived as the word starts (with .end: as it ends)', () => {
+  // scene 1 says "Ice floats. Ice is lighter." — word times as build.py writes them into __VIDEO_META__ (the lead is 0.9 s)
+  const words = [['Ice', 0.9, 1.1], ['floats.', 1.2, 1.7], ['Ice', 2.0, 2.2], ['is', 2.25, 2.4], ['lighter.', 2.5, 3.2]],
+    { R, timing, draw } = stage({ dur: 4, meta: { sceneDurations: [4, 4, 4], narration: { scenes: [{ duration: 4, words }, { duration: 4, words: [] }, { duration: 4, words: [] }] } } });
+  near(timing({ type: 'figure', object: 'ice', label: 'ice', land: '@lighter' }).T, 2.5 - 0.85, "land: '@lighter'");
+  near(timing({ type: 'counter', to: 9, dur: 1.2, land: '@lighter.end' }).T, 3.2 - 1.2, "land: '@lighter.end'");
+  near(timing({ type: 'figure', object: 'ice', land: '@ice#2-0.1' }).T, 1.9 - 0.7, 'an occurrence and an offset');
+  const fig = { type: 'figure', object: 'ice', label: 'solid water', land: '@lighter' };
+  assert.equal(draw(fig, 2.5).texts['solid water'], true, 'settled on the frame the word starts');
+  assert.notEqual(draw(fig, 2.44).texts['solid water'], true, '…and not 0.06 s before it');
+  // the first word of a scene comes 0.9 s in: an entrance longer than that is under way on the first frame, and still ends on the word
+  const count = { type: 'counter', to: 90, land: '@ice' };
+  near(timing(count).T, 0.9 - 1.6, 'a 1.6 s count landing on the first word started before the scene');
+  assert.notEqual(Object.keys(draw(count, 0).texts)[0], '90', 'mid-count on the first frame');
+  assert.equal(Object.keys(draw(count, 0.9).texts)[0], '90');
+  // a word the scene does not say fails the build, like every other anchor
+  const problems = load.plain(R.blocks.validate({ scenes: [{ blocks: [{ type: 'figure', object: 'sun', land: '@gravity' }] }, {}, {}], titles: ['', '', ''] }));
+  assert.match(problems[0], /^scene 1 block 1 \(figure\)\.land: the word anchor "@gravity" matches nothing in its narration "Ice floats\. Ice is lighter\."/);
+});
+
 test('//@loop on: a block that names no time is present; `at`, `land` or enter: \'pop\' bring the entrance back', () => {
   const { timing } = stage({ meta: { loop: 'on' } });
   assert.equal(timing({ type: 'figure' }).T, -Infinity);
