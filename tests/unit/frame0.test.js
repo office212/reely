@@ -346,3 +346,12 @@ test('short beat: a block’s own default delays shrink with the scene, so a cou
   near(full.timing({ type: 'figure', object: 'sun' }).ev(0.8), 1.8, 'badge at 3.5 s');
   near(full.R.blocks.entrance(full.S, { type: 'counter', to: 9 }, 3), 1.6, 'count at 3.5 s');
 });
+
+test('transition: { intro: false } on a scene other than the first fails the build instead of doing nothing', () => {
+  const { R } = stage(),
+    problems = scenes => load.plain(R.blocks.validate({ scenes, titles: ['', '', ''] }));
+  assert.deepEqual(problems([{ transition: { intro: false } }, {}, {}]), [], 'scene 1: the opening wipe');
+  const p = problems([{}, { transition: { intro: false } }, { transition: { type: 'cut' } }]);
+  assert.equal(p.length, 1);
+  assert.match(p[0], /^scene 2 transition: intro: false only switches off the opening wipe of scene 1 .* transition: \{ type: 'cut' \}$/);
+});

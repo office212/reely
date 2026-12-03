@@ -323,6 +323,9 @@
         if (def.check) def.check(spec, m => problems.push(`${path}: ${m}`));
         anchors(spec, path, true);
       });
+      // `intro` is about the video's opening wipe from blank: only scene 1 has one. Elsewhere it would be ignored, silently.
+      if (i > 0 && sc.transition && typeof sc.transition === 'object' && sc.transition.intro === false)
+        problems.push(`${where} transition: intro: false only switches off the opening wipe of scene 1 — the cut into ${where} is not an intro; for no cut at all write transition: { type: 'cut' }`);
       // The title and the actor can be there on the first frame too: `title: { text, at: 0 }` (or enter: 'none'), `actor: { enter: 0 }` (or 'none').
       // A title's timing may sit in the scene's own `title: { … }` (text or placement) or in the video's `titles: […]`.
       for (const ti of new Set([(video.titles || [])[i], sc.title])) {
