@@ -50,6 +50,7 @@ MODULES = ROOT / "modules"  # engine modules: each registers itself with Reel.ex
 REQUIRED = ["title", "bg", "ui", "style", "fonts", "music"]
 OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "durations", "palette", "loudness", "texture", "deliver", "beats"]
 PAGE_KEYS = ("seed", "loop", "autoplay", "outro", "sfx", "loudness", "texture", "deliver", "beats")  # optional meta keys the page (and Reel.validate) sees as written
+# planned, not built yet (unknown keys until their modules land): //@motion, //@analysis, //@fps; several styles in one build (the styleFor / styles hooks)
 LOUDNESS_RANGE = (-24.0, -9.0)  # //@loudness: the integrated loudness the mix is mastered to (LUFS); default −16
 TEXTURE_MODES = ("static", "live", "off")  # //@texture: the style's texture held still, moving, or not drawn (default: the style's own)
 # //@deliver: where the video is going. The size budget in MB (10⁶ bytes) the file must fit, or None where the platform takes
