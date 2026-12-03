@@ -3149,6 +3149,405 @@
     return err;
   }
 
+  // ── extensions: Reel.extend() and the hook points ─────────────────────────
+  /*
+   * EXTENSIONS — how an engine module plugs into the player (the reference other modules are written against)
+   *
+   * Every modules/*.js is bundled into every video — alphabetically, after engine / audio / director / objects / blocks
+   * and before the style — and so is loaded by the build's node probe, by `reely narrate` and by tests/unit/_load.js.
+   * A scene file may register an extension of its own, above Reel.video({...}). Load order must not matter: look other
+   * modules up lazily, when a hook runs (Reel.ext('beats') may be undefined — that module is not in this build).
+   *
+   *   Reel.extend({
+   *     id: 'camera',               unique: a letter, then letters, digits, '-' or '_'
+   *     order: 20,                  lower = earlier / outermost; default 100 (after the engine modules). Ties: by id.
+   *     about: 'the virtual camera',   one line — the "Engine modules" catalog in CLAUDE.md prints it (required in modules/)
+   *     keys: { scene: ['camera'], video: ['camera'], meta: [] },   the keys it reads — printed by the catalog
+   *     …the hooks below. Any other key is the module's own API: Reel.ext('camera').at(T).
+   *   })                            → the def. Throws on a bad id / order / hook, on a planned hook, and on an id that is
+   *                                   taken (in the browser outside a build a second def replaces the first, with a warning)
+   *   Reel.ext(id)                  → the registered def, or undefined
+   *   Reel.ext.all()                → every registered def, in hook order
+   *   Reel.validate(video, env)     → the build's problems: Reel.blocks.validate + every extension's validate
+   *
+   * HOOKS — all optional; `this` is the def. A hook no extension uses costs nothing: the engine takes the old code path.
+   *   boot(env)                once, in Reel.boot: after meta, video, style and the director's beats are resolved and the
+   *                            canvas exists, BEFORE the scenes are made. May be async (awaited, in order).
+   *                            env = { meta, video, style, beats, W, H, SCENES, DURS, STARTS, DURATION, seed, capture, narration }
+   *   scene(S)                 once per scene, after all scenes are made (Reel.internals.scene(i ± 1) exists): add to S.
+   *   anchors: { head(arg, ctx) }   anchor heads, defined through Reel.anchors.define when Reel.extend runs (so the
+   *                            build's anchor audit knows them): '@head', '@head#3', '@head:arg', '@head~@word', ± seconds.
+   *                            ctx = { i, DURS, STARTS, DURATION, nth, n, end, off, words, near, spec }. Return scene-local
+   *                            seconds (ctx.i is a scene) or global seconds (ctx.i === null: a video-level key); undefined
+   *                            when there is no such event.
+   *   transition(i, tr)        the cut INTO scene i: return a replacement spec, or nothing to keep tr. What the
+   *                            replacement leaves out (type, duration, ease, intro) is kept from tr; its duration is
+   *                            clamped to the scene (type 'cut': 0 s); an unknown type is an error. Pure: it is asked on
+   *                            every frame of the cut, by warm() and by Reel.internals.transitionFor.
+   *   frame(ctx, F, next)      wraps the whole frame — the scene or transition composite, post, texture, captions, top,
+   *                            QA, outro fade. Nested by order: the lowest order is outermost. MUST call next() exactly
+   *                            once (anything else fails the frame). F = { t, T, i, local, W, H }: t the video's clock,
+   *                            T the world's time (equal this round), i the scene that owns the frame, local its time.
+   *                            F is one object, reused: read it during the call.
+   *   world(ctx, S, local, draw)   owns the scene's WORLD. draw() paints all of it as the engine would; draw.background(),
+   *                            draw.content() and draw.decorate() paint the three parts separately (a camera moves them
+   *                            at different parallax); each takes an optional frame context to paint into instead.
+   *                              background  style.background
+   *                              content     UNDER hooks → back actor → blocks → scene draw() → front actor → OVER hooks
+   *                                          (→ the title, if the scene says title: { text, world: true })
+   *                              decorate    style.decorate: vignettes, frames, confetti — keep it screen-fixed unless
+   *                                          the style says decorateInWorld: true
+   *                            The first world hook (by order) that returns anything but false owns the scene, and the
+   *                            ones after it are not asked; it may paint the parts in any order, any number of times,
+   *                            or not at all. No owner: the engine paints draw() as it always did.
+   *   under(ctx, S, local)     world layer: after the background, before the actor and the blocks
+   *   over(ctx, S, local)      world layer: after the front actor, before style.decorate (below decorate and the title)
+   *   hud(ctx, S, local)       screen-fixed, per scene: after the title. The title and the captions are HUD — a world
+   *                            hook never moves them (a scene opts its title into the world with world: true).
+   *   post(ctx, F)             per frame: after the scene / transition composite, before the texture pass and the captions
+   *   top(ctx, F)              per frame: after the captions, before the outro fade
+   *   validate(video, env)     build time (the node probe — no DOM, no canvas): return an array of one-line problems that
+   *                            name the scene, the key, what was found and what to write instead. A throw becomes one
+   *                            problem line naming the extension; it never stops the other checks.
+   *                            env = { meta (the page's //@ keys), style, W, H, SCENES, DURS, STARTS, DURATION, narration,
+   *                            timeOf, timeAt }
+   *   qa(F)                    while the layout QA runs (player.layout): return extra items { kind, x, y, w, h, text?,
+   *                            scene? } in frame coordinates (scene defaults to F.i).
+   *   PLANNED, not built yet — Reel.extend refuses them, so nothing is silently ignored: time(t, env) (clock → world time,
+   *   S.clockT), sceneTime(S, local) (a scene's world on twos, S.clock), styleFor(i) (the style of scene i, per-style fonts
+   *   and textures), styles(video) (extra styles build.py bundles).
+   *
+   * THE RULES. Hooks are pure functions of their arguments and of time — no Math.random, Date.now, performance.now, and no
+   * state that depends on which frames were drawn before. Every per-scene hook runs for BOTH scenes of a transition (the
+   * outgoing one with Reel.qa.mute on) and in off-screen renders (warm(), Reel.marks(…, { raw: false }),
+   * Reel.internals.renderScene). Each call is wrapped in ctx.save() / ctx.restore(). An exception fails the frame (or the
+   * boot) and names the extension: "extension 'camera' (world, scene 3): …". Register before Reel.boot(): a def with
+   * boot or scene hooks is refused after it (render-time hooks may still arrive, e.g. from a test).
+   *
+   * THE ORDER OF A FRAME (capitals: hook points)
+   *   FRAME( the scene — or the outgoing + incoming scene through the mask → POST → texture → captions → TOP → QA → fade )
+   *   a scene: WORLD( background → UNDER → back actor → blocks → draw() → front actor → OVER → decorate ) → title → HUD
+   *
+   * FOR COMPOSITING MODULES (camera aiming, match cuts, world changes) — stable, tested:
+   *   Reel.marks(i, { at, raw })   what scene i reports to the layout QA at scene-local `at` (seconds or an anchor;
+   *                            default: the end of the scene, its settled state): [{ kind: 'title' | 'text' | 'figure' |
+   *                            'actor' | <a mark's kind>, x, y, w, h, quad, scene, text?, block? }] in frame coordinates.
+   *                            Rendered into a private scratch buffer with the QA on: the visible frame, the caller's QA
+   *                            collection and the scene's own state are untouched. Cached per (scene, at, raw); frozen —
+   *                            copy before changing. raw: true (the default) paints without the world / under / over /
+   *                            hud hooks: where things are in the world, before any camera. raw: false paints with them.
+   *                            A call that would re-enter itself returns []. Throws before the player is ready.
+   *   Reel.internals.renderScene(ctx, i, local, { hooks })   paint scene i at scene-local `local` into a frame context
+   *                            (one from buffer()); hooks: false leaves every extension hook out. The scene's own state
+   *                            (S.t, S.ctx, its timeline) is restored afterwards. It reports to the layout QA like any
+   *                            scene: set Reel.qa.mute around it when the frame will not show what it paints.
+   *   Reel.internals.buffer(n, clear)   a pooled full-frame scratch canvas → its 2D context, already scaled to frame
+   *                            coordinates (a frame context: QA reports drawn into it land where they would on the frame).
+   *                            The engine's own: 0 (transition snapshot), 1 (the incoming scene of a transition; warm()),
+   *                            2 + n (transition layer n, env.layer(n)), 'marks' (Reel.marks). A module uses a string key
+   *                            named after itself: buffer('camera:bg').
+   *   Reel.internals.transitionFor(i)   the cut into scene i as the frame draws it (after the transition hooks)
+   *   Reel.internals.styleOf(i)         the style module that renders scene i (the video's style this round)
+   *   Reel.internals.sceneAt(T)         the scene index at global time T
+   *   Reel.internals.scene(i)           the scene object S of scene i (after boot)
+   */
+  const HOOKS = ['boot', 'scene', 'transition', 'frame', 'world', 'under', 'over', 'hud', 'post', 'top', 'validate', 'qa'],
+    PLANNED = {
+      time: 'the time warp (clock → world time)',
+      sceneTime: "a scene's own world time (on twos)",
+      styleFor: 'a style per scene (living styles)',
+      styles: 'extra styles for the build to bundle',
+    },
+    EXT = [], // the registered defs, in hook order
+    HOOK = {}, // hook name → [{ id, fn }] in hook order: rebuilt by Reel.extend, read every frame
+    FR = { t: 0, T: 0, i: 0, local: 0, W, H }, // F of the frame being drawn
+    frameCalls = [], // per frame hook: how often it called next() in this frame
+    frameNext = [], // per frame hook: its next(), made once when the list is rebuilt
+    MARKS = new Map(), // Reel.marks cache: 'i|at|raw' → frozen items
+    MARKING = new Set(); // the Reel.marks renders in progress (recursion guard)
+  for (const n of HOOKS) HOOK[n] = [];
+  let sceneHooked = false; // any world / under / over / hud hook: renderScene takes the extension path
+
+  /**
+   * An exception from inside a hook, named once: "extension 'id' (where): message". id null marks an error that only
+   * passes through a hook on its way out (the scene's own draw(), an inner hook) so an outer hook does not claim it.
+   */
+  function blame(e, id, where) {
+    if (e && typeof e === 'object' && e.__ext !== undefined) return e;
+    const msg = e && typeof e === 'object' && typeof e.message === 'string' ? e.message : String(e),
+      text = id ? `extension '${id}' (${where}): ${msg}` : msg;
+    try {
+      if (text !== msg) e.message = text;
+      e.__ext = id || '';
+      return e;
+    } catch (x) {
+      const err = new Error(text); // a primitive was thrown, or its message cannot be written
+      err.__ext = id || '';
+      return err;
+    }
+  }
+  /** Put the hook lists back together after a registration: sorted by order, then id. */
+  function rebuildHooks() {
+    EXT.sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    for (const n of HOOKS) {
+      HOOK[n].length = 0;
+      for (const d of EXT) if (typeof d[n] === 'function') HOOK[n].push({ id: d.id, fn: d[n].bind(d) });
+    }
+    sceneHooked = HOOK.world.length + HOOK.under.length + HOOK.over.length + HOOK.hud.length > 0;
+    frameCalls.length = frameNext.length = 0;
+    HOOK.frame.forEach((h, k) => {
+      frameCalls.push(0);
+      frameNext.push(() => {
+        frameCalls[k]++;
+        try {
+          frameLevel(k + 1);
+        } catch (e) {
+          throw blame(e, null);
+        }
+      });
+    });
+    MARKS.clear();
+    state.lastKey = null; // the same t may be a different frame now
+  }
+  /**
+   * A key that is almost the hook `h`: the same name in other letter case, or — for the longer names, where a short
+   * method name cannot collide by accident — one edit or one swap of neighbours away ('udner', 'wrold', 'scnee'). A plural
+   * ('frames', 'scenes') is a name of its own.
+   */
+  function typoOf(k, h) {
+    if (k === h || k === h + 's') return false;
+    const a = k.toLowerCase(),
+      b = h.toLowerCase();
+    if (a === b) return true;
+    if (b.length < 5) return false;
+    if (a.length === b.length) {
+      const d = [];
+      for (let n = 0; n < a.length && d.length < 3; n++) if (a[n] !== b[n]) d.push(n);
+      if (d.length === 2 && d[1] === d[0] + 1 && a[d[0]] === b[d[1]] && a[d[1]] === b[d[0]]) return true;
+    }
+    return lev(a, b) <= 1;
+  }
+  /** Register an extension (see the reference above). */
+  function extend(def) {
+    if (!def || typeof def !== 'object' || Array.isArray(def)) throw new Error(`Reel.extend needs one object { id, order, …hooks } — got ${def === null ? 'null' : Array.isArray(def) ? 'an array' : typeof def}`);
+    const id = def.id,
+      who = `Reel.extend(${quote(id)})`;
+    if (typeof id !== 'string' || !/^[A-Za-z][\w-]*$/.test(id)) throw new Error(`${who}: the id must be a name — a letter, then letters, digits, '-' or '_' (e.g. id: 'camera')`);
+    if (def.order == null) def.order = 100;
+    else if (typeof def.order !== 'number' || !isFinite(def.order)) throw new Error(`${who}: order must be a number (lower = earlier / outermost; motion 10, camera 20, tracks 30) — got ${quote(def.order)}`);
+    for (const k of Object.keys(PLANNED))
+      if (def[k] !== undefined) throw new Error(`${who}: the hook '${k}' — ${PLANNED[k]} — is planned and not built yet; nothing would call it. Leave it out for now`);
+    for (const k of HOOKS)
+      if (def[k] !== undefined && typeof def[k] !== 'function') throw new Error(`${who}: the hook '${k}' must be a function — got ${typeof def[k]}`);
+    for (const k of Object.keys(def)) {
+      const v = def[k],
+        hook = typeof v === 'function' ? HOOKS.concat(Object.keys(PLANNED)).find(h => typoOf(k, h)) : v && typeof v === 'object' && typoOf(k, 'anchors') ? 'anchors' : null;
+      if (hook) throw new Error(`${who}: '${k}' is not a hook — did you mean '${hook}'? (rename it if it is the module's own function)`);
+    }
+    if (def.anchors != null && (typeof def.anchors !== 'object' || Object.values(def.anchors).some(f => typeof f !== 'function')))
+      throw new Error(`${who}: anchors must be an object of functions { head(arg, ctx) → seconds }`);
+    if (def.about != null && typeof def.about !== 'string') throw new Error(`${who}: about must be one line of text`);
+    if (def.keys != null) {
+      const bad = typeof def.keys !== 'object' || Object.entries(def.keys).some(([k, v]) => !['scene', 'video', 'meta'].includes(k) || !Array.isArray(v) || v.some(x => typeof x !== 'string'));
+      if (bad) throw new Error(`${who}: keys must be { scene: ['…'], video: ['…'], meta: ['…'] } — the names of the keys it reads`);
+    }
+    if (state.ready && (def.boot || def.scene)) throw new Error(`${who}: the player has booted — its boot / scene hooks would never run. Register extensions before Reel.boot() (in a module, or above Reel.video in the scene file)`);
+    const old = EXT.findIndex(d => d.id === id);
+    if (old >= 0) {
+      if (typeof document === 'undefined') throw new Error(`${who}: an extension with this id is already registered (by a module or earlier in this file) — give this one another id, or remove the other`);
+      if (root.console) root.console.warn(`${who} replaces the extension registered before it under the same id`);
+      const was = EXT.splice(old, 1)[0];
+      for (const [name, fn] of Object.entries(was.anchors || {})) if (HEADS[name] === fn) delete HEADS[name];
+    }
+    for (const [name, fn] of Object.entries(def.anchors || {}))
+      try {
+        anchors.define(name, fn);
+      } catch (e) {
+        throw new Error(`${who}: ${e.message}`);
+      }
+    EXT.push(def);
+    rebuildHooks();
+    return def;
+  }
+  /** The def registered under `id`, or undefined. */
+  const ext = id => EXT.find(d => d.id === id);
+  ext.all = () => EXT.slice();
+
+  /** Build time: every problem the blocks and the extensions find in a video, as one-line strings. */
+  function validate(video, extra) {
+    const v = video || Reel._video,
+      out = Reel.blocks && Reel.blocks.validate ? Reel.blocks.validate(v).slice() : [];
+    if (!HOOK.validate.length) return out;
+    const env = Object.assign({ meta: meta && meta.style ? meta : FORMAT, style, W, H, SCENES, DURS, STARTS, DURATION, narration: NARRATION, timeOf, timeAt }, extra);
+    for (const h of HOOK.validate) {
+      let got;
+      try {
+        got = h.fn(v, env);
+      } catch (e) {
+        out.push(`extension '${h.id}' failed while checking the video: ${(e && e.message) || e} — a bug in modules/${h.id}.js (or the extension in the scene file), not in your video`);
+        continue;
+      }
+      if (got == null) continue;
+      if (!Array.isArray(got)) out.push(`extension '${h.id}': validate(video, env) must return an array of problem lines (or nothing) — it returned ${typeof got}`);
+      else for (const p of got) if (p != null && p !== '') out.push(String(p));
+    }
+    return out;
+  }
+
+  /** Run per-scene layer hooks (under / over / hud), each in its own save / restore. */
+  function layerHooks(list, name, ctx, S, local) {
+    for (let k = 0; k < list.length; k++) {
+      ctx.save();
+      try {
+        list[k].fn(ctx, S, local);
+      } catch (e) {
+        throw blame(e, list[k].id, `${name}, scene ${S.i + 1}`);
+      } finally {
+        ctx.restore();
+      }
+    }
+  }
+  /** Run per-frame hooks (post / top) with F. */
+  function frameHooks(list, name, ctx) {
+    for (let k = 0; k < list.length; k++) {
+      ctx.save();
+      try {
+        list[k].fn(ctx, FR);
+      } catch (e) {
+        throw blame(e, list[k].id, `${name}, ${FR.t.toFixed(3)} s`);
+      } finally {
+        ctx.restore();
+      }
+    }
+  }
+  /** Extra layout-QA items from the qa hooks, in frame coordinates. */
+  function qaHooks() {
+    for (const h of HOOK.qa) {
+      let got;
+      try {
+        got = h.fn(FR);
+      } catch (e) {
+        throw blame(e, h.id, `qa, ${FR.t.toFixed(3)} s`);
+      }
+      if (got == null) continue;
+      if (!Array.isArray(got)) throw new Error(`extension '${h.id}' (qa): return an array of { kind, x, y, w, h } items in frame coordinates — got ${typeof got}`);
+      for (const it of got) {
+        if (!it || typeof it.kind !== 'string' || ![it.x, it.y, it.w, it.h].every(isFinite))
+          throw new Error(`extension '${h.id}' (qa): every item needs kind (a string) and finite x, y, w, h in frame coordinates — got ${quote(it)}`);
+        qa.add(Object.assign({ scene: FR.i }, it), null);
+      }
+    }
+  }
+  /** The k-th frame hook, wrapped around the ones after it; past the last one, the frame itself. */
+  function frameLevel(k) {
+    if (k >= HOOK.frame.length) return paintFrameBody(mctx, FR.t, FR.i, FR.local);
+    const h = HOOK.frame[k];
+    frameCalls[k] = 0;
+    mctx.save();
+    try {
+      h.fn(mctx, FR, frameNext[k]);
+    } catch (e) {
+      throw blame(e, h.id, `frame, ${FR.t.toFixed(3)} s`);
+    } finally {
+      mctx.restore();
+    }
+    if (frameCalls[k] !== 1)
+      throw new Error(`extension '${h.id}' (frame, ${FR.t.toFixed(3)} s): frame(ctx, F, next) must call next() exactly once — it called it ${frameCalls[k]} times${frameCalls[k] ? '' : ', so nothing of the frame was drawn'}`);
+  }
+  /** The world hooks of one scene render: true when one of them owned it. */
+  function worldHooks(ctx, S, local, ps) {
+    const draw = ps.draw || (ps.draw = makeDraw(S, ps));
+    for (let k = 0; k < HOOK.world.length; k++) {
+      const h = HOOK.world[k];
+      let r;
+      ctx.save();
+      try {
+        r = h.fn(ctx, S, local, draw);
+      } catch (e) {
+        throw blame(e, h.id, `world, scene ${S.i + 1}`);
+      } finally {
+        ctx.restore();
+      }
+      if (r !== false) return true;
+    }
+    return false;
+  }
+  /** The draw() a world hook gets for scene S: the whole world, or .background() / .content() / .decorate(). Made once per scene. */
+  function makeDraw(S, ps) {
+    const run = (part, c) => {
+      const into = c || ps.ctx,
+        was = S.ctx;
+      if (!into) throw new Error(`scene ${S.i + 1}: draw() was called outside its world hook — paint the scene while the hook runs`);
+      S.ctx = into; // QA marks and block figures read the transform of the context they are drawn into
+      try {
+        part(into, S, ps.local, ps.ti, true);
+      } catch (e) {
+        throw blame(e, null);
+      } finally {
+        S.ctx = was;
+      }
+    };
+    const draw = c => {
+      run(paintBackground, c);
+      run(paintContent, c);
+      run(paintDecorate, c);
+    };
+    draw.background = c => run(paintBackground, c);
+    draw.content = c => run(paintContent, c);
+    draw.decorate = c => run(paintDecorate, c);
+    return draw;
+  }
+  /** Paint scene i at `local` into ctx without disturbing the scene's own state (S.t, S.ctx, its timeline and physics). */
+  function renderAside(ctx, i, local, hooks) {
+    const S = scenes[i],
+      t = S.t,
+      T = S.T,
+      p = S.p,
+      into = S.ctx,
+      ready = S.ready;
+    try {
+      renderScene(ctx, i, local, hooks);
+    } finally {
+      S.t = t;
+      S.T = T;
+      S.p = p;
+      S.ctx = into;
+      if (ready) {
+        S.tl.apply(t);
+        for (const w of S.worlds) w.seek(t);
+      }
+    }
+  }
+  /** What scene i reports to the layout QA at scene-local `at` (see the reference above). */
+  function marks(i, o) {
+    o = o || {};
+    if (!(Number.isInteger(i) && i >= 0 && i < SCENES)) throw new Error(`Reel.marks(${quote(i)}): scenes count from 0 here — this video has 0–${SCENES - 1}`);
+    if (!state.ready || !scenes[i]) throw new Error(`Reel.marks(${i}): the player is not ready — ask while a frame is drawn (a world / under / over / hud hook, draw()), not in boot or scene hooks`);
+    const raw = o.raw !== false,
+      at = clamp(o.at == null ? DURS[i] : timeOf(i, o.at), 0, DURS[i]),
+      key = i + '|' + at + '|' + (raw ? 1 : 0);
+    let got = MARKS.get(key);
+    if (got) return got;
+    if (MARKING.has(key)) return []; // asked again from inside its own render
+    MARKING.add(key);
+    const was = { on: qa.on, mute: qa.mute, items: qa.items, rec: qa.rec, bake: qa.bake };
+    qa.on = true;
+    qa.mute = false;
+    qa.items = [];
+    qa.rec = null;
+    qa.bake = 0;
+    try {
+      renderAside(buffer('marks', true), i, at, !raw);
+      got = qa.items;
+    } finally {
+      Object.assign(qa, was);
+      MARKING.delete(key);
+    }
+    for (const it of got) Object.freeze(it);
+    MARKS.set(key, Object.freeze(got));
+    return got;
+  }
+
   /** Per-scene context handed to setup() and draw(). */
   function makeScene(def, i) {
     if (typeof def === 'function') def = { draw: def };
@@ -3358,7 +3757,12 @@
   }
   /** The title of scene i as it will be drawn (text, at, enter, …; null without one) — the sound engine asks whether it enters at all. */
   Reel.titleOf = i => (scenes[i] ? titleOf(scenes[i]) : null);
-  function renderScene(ctx, i, local) {
+  /**
+   * Paint scene i at scene-local `local` into ctx. hooks === false leaves every extension hook out (Reel.marks' raw
+   * render, Reel.internals.renderScene(…, { hooks: false })). With no world / under / over / hud hook registered this is
+   * exactly the engine's classic order: background → back actor → blocks → draw() → front actor → decorate → title.
+   */
+  function renderScene(ctx, i, local, hooks) {
     const S = scenes[i];
     S.t = local;
     S.T = STARTS[i] + local;
@@ -3370,10 +3774,47 @@
     }
     S.tl.apply(local);
     for (const w of S.worlds) w.seek(local);
+    const ext = hooks !== false && sceneHooked,
+      ti = titleOf(S);
     ctx.save();
+    if (ext) {
+      // the world through the extensions: the pass a world hook's draw() paints from, kept per scene and put back
+      // afterwards, so a render of the same scene from inside a hook (Reel.marks) cannot disturb this one
+      const ps = S._pass || (S._pass = { ctx: null, local: 0, ti: null, draw: null }),
+        pc = ps.ctx,
+        pl = ps.local,
+        pt = ps.ti;
+      ps.ctx = ctx;
+      ps.local = local;
+      ps.ti = ti;
+      try {
+        if (!HOOK.world.length || !worldHooks(ctx, S, local, ps)) {
+          paintBackground(ctx, S, local);
+          paintContent(ctx, S, local, ti, true);
+          paintDecorate(ctx, S, local);
+        }
+      } finally {
+        ps.ctx = pc;
+        ps.local = pl;
+        ps.ti = pt;
+      }
+    } else {
+      paintBackground(ctx, S, local);
+      paintContent(ctx, S, local, ti, false);
+      paintDecorate(ctx, S, local);
+    }
+    if (ti && !ti.world) paintTitle(ctx, S, local, ti);
+    if (ext && HOOK.hud.length) layerHooks(HOOK.hud, 'hud', ctx, S, local);
+    ctx.restore();
+  }
+  /** The world's three parts — what draw.background(), draw.content() and draw.decorate() paint. */
+  function paintBackground(ctx, S, local) {
     ctx.save();
     style.background(ctx, S, local);
     ctx.restore();
+  }
+  function paintContent(ctx, S, local, ti, ext) {
+    if (ext && HOOK.under.length) layerHooks(HOOK.under, 'under', ctx, S, local);
     const actor = S.def.actor && !style.character.inStage;
     if (actor && !S.def.actor.front) {
       ctx.save();
@@ -3395,21 +3836,24 @@
       drawActor(ctx, S);
       ctx.restore();
     }
+    if (ext && HOOK.over.length) layerHooks(HOOK.over, 'over', ctx, S, local);
+    if (ti && ti.world) paintTitle(ctx, S, local, ti); // title: { text, world: true } is part of the world, under its camera
+  }
+  function paintDecorate(ctx, S, local) {
     ctx.save();
     style.decorate(ctx, S, local);
     ctx.restore();
-    const ti = titleOf(S);
-    if (ti) {
-      ctx.save();
-      const L = drawTitle(ctx, ti.text, local, ti);
-      ctx.restore();
-      if (qa.on && L && local >= (ti.at == null ? 0.4 : ti.at) && !(ti.out != null && local > ti.out)) {
-        const tx = ti.x == null ? W / 2 : ti.x,
-          ty = ti.y == null ? 330 : ti.y; // drawTitle lays the lines out around this point, and turns them about it (title.rot)
-        qa.add({ kind: 'title', scene: i, text: String(ti.text).replace(/\*/g, ''), x: tx - L.width / 2, y: ty - L.height / 2, w: L.width, h: L.height, size: L.size }, ctx, ti.rot ? { rot: ti.rot, x: tx, y: ty } : null);
-      }
-    }
+  }
+  /** The title and its layout-QA report. */
+  function paintTitle(ctx, S, local, ti) {
+    ctx.save();
+    const L = drawTitle(ctx, ti.text, local, ti);
     ctx.restore();
+    if (qa.on && L && local >= (ti.at == null ? 0.4 : ti.at) && !(ti.out != null && local > ti.out)) {
+      const tx = ti.x == null ? W / 2 : ti.x,
+        ty = ti.y == null ? 330 : ti.y; // drawTitle lays the lines out around this point, and turns them about it (title.rot)
+      qa.add({ kind: 'title', scene: S.i, text: String(ti.text).replace(/\*/g, ''), x: tx - L.width / 2, y: ty - L.height / 2, w: L.width, h: L.height, size: L.size }, ctx, ti.rot ? { rot: ti.rot, x: tx, y: ty } : null);
+    }
   }
   function buffer(i, clear) {
     const cw = canvas.width,
@@ -3440,6 +3884,27 @@
       ),
       k = Math.min(scenes[i].timeScale, i > 0 ? shortScale(DURS[i - 1]) : 1); // around a short beat the cut is short too: the shorter neighbour decides
     o.duration = cutSeconds(o.type, o.duration, own.duration != null, DURS[i], k);
+    return HOOK.transition.length ? transitionHooks(i, o) : o;
+  }
+  /** The transition hooks: each may hand back a replacement for the cut into scene i. */
+  function transitionHooks(i, o) {
+    for (const h of HOOK.transition) {
+      let r;
+      try {
+        r = h.fn(i, o);
+      } catch (e) {
+        throw blame(e, h.id, `transition into scene ${i + 1}`);
+      }
+      if (r == null || r === false || r === o) continue;
+      const where = `extension '${h.id}' (transition into scene ${i + 1})`;
+      if (typeof r !== 'object' || Array.isArray(r)) throw new Error(`${where}: return a transition spec such as { type: 'wipe', duration: 0.6 }, or nothing to keep the cut — got ${quote(r)}`);
+      const n = Object.assign({ type: o.type, duration: o.duration, ease: o.ease, intro: o.intro }, r);
+      if (!n.render && !transitions[n.type]) throw new Error(`${where}: unknown transition type ${quote(n.type)} (have: ${Object.keys(transitions).join(', ')}) — or give the spec its own render(ctx, incoming, env)`);
+      if (n.type === 'cut') n.duration = 0;
+      else if (!(typeof n.duration === 'number' && n.duration >= 0)) throw new Error(`${where}: duration must be seconds, 0 or more — got ${quote(r.duration)}`);
+      else n.duration = Math.min(DURS[i], n.duration); // nothing outlasts its scene
+      o = n;
+    }
     return o;
   }
 
@@ -3639,6 +4104,23 @@
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.__scale = state.scale = cw / W;
+    if (HOOK.frame.length + HOOK.post.length + HOOK.top.length + HOOK.qa.length) {
+      FR.t = FR.T = t;
+      FR.i = i;
+      FR.local = local;
+    }
+    if (HOOK.frame.length) frameLevel(0);
+    else paintFrameBody(ctx, t, i, local);
+    const ms = performance.now() - p0,
+      st = state.stats;
+    st.last = ms;
+    st.frames++;
+    st.avg += (ms - st.avg) / Math.min(st.frames, 120);
+    if (ms > st.max) st.max = ms;
+    state.time = t;
+  }
+  /** Everything a frame paints, in order (the frame hooks wrap all of it): scene or transition → POST → texture → captions → TOP → QA → fade. */
+  function paintFrameBody(ctx, t, i, local) {
     const tr = transitionFor(i);
     if (local < tr.duration && (i > 0 || tr.intro)) {
       // outgoing scene straight onto the frame, incoming scene offscreen, then the mask
@@ -3679,6 +4161,7 @@
       else (transitions[tr.type] || transitions.dissolve)(ctx, B.canvas, env);
       ctx.restore();
     } else renderScene(ctx, i, local);
+    if (HOOK.post.length) frameHooks(HOOK.post, 'post', ctx);
     texture.draw(ctx, t, i, local);
     if (words && words.length) {
       ctx.save();
@@ -3686,6 +4169,8 @@
       ctx.restore();
       if (box && box.alpha > 0.5) qa.add(Object.assign({ kind: 'caption', scene: i }, box), ctx);
     }
+    if (HOOK.top.length) frameHooks(HOOK.top, 'top', ctx);
+    if (HOOK.qa.length && qa.on && !qa.mute) qaHooks();
     const fade = prog(t, DURATION - (meta.outro == null ? 0.45 : +meta.outro), DURATION);
     if (fade > 0) {
       ctx.globalAlpha = smooth(fade);
@@ -3693,13 +4178,6 @@
       ctx.fillRect(0, 0, W, H);
       ctx.globalAlpha = 1;
     }
-    const ms = performance.now() - p0,
-      st = state.stats;
-    st.last = ms;
-    st.frames++;
-    st.avg += (ms - st.avg) / Math.min(st.frames, 120);
-    if (ms > st.max) st.max = ms;
-    state.time = t;
   }
 
   // No silent failures: every caller of render() — the frame loop, seek(), player.render / layout — gets the same
@@ -4108,7 +4586,20 @@
       safeLayout = video.layout ? video.layout === 'safe' : video.scenes.some(s => s && typeof s === 'object' && (s.blocks || s.say != null));
       Reel.safeLayout = safeLayout;
       mount();
+      for (const h of HOOK.boot)
+        try {
+          await h.fn({ meta, video, style, beats, W, H, SCENES, DURS, STARTS, DURATION, seed: Reel.seed, capture: state.capture, narration: NARRATION });
+        } catch (e) {
+          throw blame(e, h.id, 'boot');
+        }
       scenes = video.scenes.map(makeScene);
+      for (const S of scenes)
+        for (const h of HOOK.scene)
+          try {
+            h.fn(S);
+          } catch (e) {
+            throw blame(e, h.id, `scene, scene ${S.i + 1}`);
+          }
       // Sound effects may be placed by word: { scene: 3, at: '@bounce', fx: 'pop' } (`scene` counts from 0) or, without
       // `scene`, by a global time spec: { at: '4:@bounce', fx: 'pop' } (scenes from 1) → an absolute time, once, here.
       if (Array.isArray(video.sfx))
@@ -4248,6 +4739,23 @@
     reveal,
     warm,
     governor: { step: govern, state: gov, levels: QUALITY },
+    // extensions (see "extensions: Reel.extend() and the hook points")
+    extend,
+    ext,
+    validate,
+    marks,
+    internals: {
+      renderScene: (ctx, i, local, o) => {
+        if (!scenes[i]) throw new Error(`Reel.internals.renderScene: no scene ${quote(i)} — scenes count from 0 (0–${SCENES - 1}), after boot`);
+        if (!(typeof local === 'number' && isFinite(local))) throw new Error(`Reel.internals.renderScene: local must be scene-local seconds — got ${quote(local)} (an outgoing scene runs past its end: DURS[i] + t)`);
+        renderAside(ctx, i, local, !(o && o.hooks === false));
+      },
+      buffer,
+      transitionFor,
+      styleOf: () => style,
+      sceneAt,
+      scene: i => scenes[i],
+    },
   });
   root.seek = seek;
   root.player = {
