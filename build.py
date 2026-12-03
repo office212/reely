@@ -392,6 +392,57 @@ def read_script(scene_path):
     return json.loads(r.stdout)
 
 
+# The beat grid as modules/beats.js computes it — for the tools that need it before a video can be built (`reely narrate
+# --grid` times the scenes the build will read). One scene as long as `horizon`: the grid covers that much music.
+GRID_PROBE = r"""
+const vm = require('vm'), fs = require('fs'), a = JSON.parse(fs.readFileSync(0, 'utf8')), noop = () => {};
+const box = { console: { log: noop, warn: noop, error: noop, info: noop }, performance: { now: () => 0 }, setTimeout: noop, clearTimeout: noop, setInterval: noop,
+  clearInterval: noop, requestAnimationFrame: noop, addEventListener: noop, location: { search: '', hash: '' }, navigator: { userAgent: 'node' } };
+box.window = box.self = box.globalThis = box;
+box.__VIDEO_META__ = a.format; box.__PAGE_META__ = a.page; box.__SCENE_FILE__ = a.file;
+if (a.beats) box.__BEATS__ = a.beats;
+vm.createContext(box);
+for (const f of a.files) vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f });
+const R = box.Reel, B = R.beats, g = B && B.grid;
+process.stdout.write(JSON.stringify(!B ? { none: 'modules/beats.js is not in this build' } : !g ? { none: B.report().none }
+  : { source: g.source, tempo: g.tempo, beat: g.beat, bar: g.bar, meter: g.meter, beats: g.beats, downbeats: g.downbeats, halves: g.halves }));
+"""
+
+
+def music_grid(scene_path, horizon=600.0):
+    """
+    The beat grid of a scene file's music over `horizon` seconds, computed by modules/beats.js itself: { source, tempo, beat, bar,
+    meter, beats, downbeats, halves }. The score plays its tempo as written (lock off: what `reely narrate --grid` records, and
+    the build then plays).
+    Raises BuildError with the author's remedy when there is none (a music file without //@beats).
+    """
+    scene_path = Path(scene_path).resolve()
+    node = shutil.which("node")
+    if not node:
+        raise BuildError("node is needed to compute the beat grid")
+    meta = parse_meta(read(scene_path, "scene file"))
+    music, problems = parse_kv(meta.get("music", "")), []
+    if not music.get("file"):
+        music["lock"] = "off"
+    beats = load_beats(scene_path, meta["beats"], music, problems) if meta.get("beats") else None
+    if problems:
+        raise BuildError(problems)
+    style_id = meta.get("style", "")
+    style_path = ROOT / "styles" / f"{style_id}.js"
+    needs = regex_probe(read(style_path, "style module"))["requires"]
+    files = ([ROOT / f for f in CORE] + module_files() + ([ROOT / "styles" / "_kit.js"] if "kit" in needs else [])
+             + [ROOT / "styles" / f"_{d}.js" for d in needs if d in STYLE_HELPERS and d != "kit"] + [style_path, scene_path])
+    page = {"title": meta.get("title", ""), "style": style_id, "music": music, **({"beats": meta["beats"]} if meta.get("beats") else {})}
+    arg = {"files": [str(f) for f in files], "format": {"scenes": 1, "sceneDuration": float(horizon)}, "page": page, "beats": beats, "file": scene_label(scene_path)}
+    r = subprocess.run([node, "-e", GRID_PROBE], input=json.dumps(arg), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    if r.returncode != 0:
+        raise BuildError("could not compute the beat grid:\n" + (r.stderr.strip().splitlines() or ["node failed"])[-1])
+    g = json.loads(r.stdout)
+    if g.get("none"):
+        raise BuildError(f"{scene_path.name}: this video {g['none']}")
+    return g
+
+
 def tidy(text):
     """Narration text as compared between the scene file and the manifest: whitespace does not count."""
     return " ".join(str(text or "").split())

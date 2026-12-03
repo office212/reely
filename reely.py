@@ -121,7 +121,22 @@ def chunks_of(text, by_phrase):
     return out
 
 
-def narrate_tts(scenes, a, work, paces):
+def grid_snap(lines):
+    """
+    `reely narrate --grid`: a scene that starts at t0 and needs d seconds is held until the next line of the music's grid (a beat
+    or a bar line, global seconds) — (d on the grid, the seconds of tail it added). Past the last line nothing is added.
+    """
+    def snap(t0, d):
+        end = t0 + d
+        nxt = next((x for x in lines if x >= end - 1e-4), None)
+        if nxt is None:
+            return d, 0.0
+        held = round(nxt - t0, 6)
+        return held, round(held - d, 6)
+    return snap
+
+
+def narrate_tts(scenes, a, work, paces, snap=None):
     """Speak every scene chunk by chunk, measure each chunk, and lay the audio out on the video's timeline."""
     cmd, label = voice_command(a)
     sr_out, track, t, out = 44100, [], 0.0, []
@@ -147,8 +162,9 @@ def narrate_tts(scenes, a, work, paces):
         t = t - gap + paces[i]["tail"]  # the last gap is the tail
         need = round(t - t0 + 0.004, 2)
         d = max(MIN_SCENE, need)  # a sentence shorter than the shortest scene is held: the rest is tail
+        d, grid = snap(t0, d) if snap else (d, 0.0)  # --grid: held on to the music's next line
         t = round(t0 + d, 6)
-        out.append({"text": text, "duration": d, "words": words, "held": round(d - need, 2)})
+        out.append({"text": text, "duration": d, "words": words, "held": round(d - need - grid, 2), "grid": grid})
     track.extend([0.0] * (round(t * sr_out) - len(track)))
     wav = work / "narration.wav"
     with wave.open(str(wav), "wb") as w:
@@ -159,7 +175,7 @@ def narrate_tts(scenes, a, work, paces):
     return out, wav, label
 
 
-def narrate_estimate(scenes, a, paces):
+def narrate_estimate(scenes, a, paces, snap=None):
     """No audio: time the words at a reading pace. The video gets real per-scene durations and word anchors; a voice can replace it later."""
     t, out = 0.0, []
     per_weight = 60.0 / (a.rate * 4.4)  # calibrated against a real voice: an average English word weighs ≈ 4.4 (letters + its share of the pauses)
@@ -170,8 +186,9 @@ def narrate_estimate(scenes, a, paces):
         words = spread(ws, t0 + pace["lead"], t0 + pace["lead"] + speech)
         need = round(pace["lead"] + speech + pace["tail"], 2)
         d = max(MIN_SCENE, need)  # a sentence shorter than the shortest scene is held: the rest is tail
+        d, grid = snap(t0, d) if snap else (d, 0.0)  # --grid: held on to the music's next line
         t = round(t0 + d, 6)
-        out.append({"text": text, "duration": d, "words": words, "held": round(d - need, 2)})
+        out.append({"text": text, "duration": d, "words": words, "held": round(d - need - grid, 2), "grid": grid})
     return out, None, f"estimate {a.rate} wpm (no audio)"
 
 
@@ -191,10 +208,12 @@ def cut_between(end, nxt, lead, tail=None, asked=False):
     return min(max(end if asked else end + 0.1, want), max(nxt, end))
 
 
-def narrate_external(scenes, a, paces):
+def narrate_external(scenes, a, paces, lines=None):
     """
     A finished recording plus its word timestamps (Whisper, ElevenLabs, …): cut it into scenes at the sentence boundaries.
     One recording can be cut into short beats on its words: `lead: 0` on a scene starts it exactly on its first word.
+    `lines` (--grid): the music's beats or bar lines — a cut moves onto the one nearest to it inside the silence between the
+    two sentences (a recording cannot be stretched); where none falls in that gap the cut stays, and the table says so.
     """
     try:
         raw = json.loads(Path(a.words).read_text(encoding="utf-8"))
@@ -225,10 +244,17 @@ def narrate_external(scenes, a, paces):
             after = paces[i + 1] if i + 1 < len(paces) else {"lead": a.lead, "asked": ()}
             own_tail = "tail" in paces[i]["asked"] and "lead" not in after["asked"]  # the next scene's lead wins where both are written
             end = cut_between(got[-1][2], nxt, after["lead"], paces[i]["tail"] if own_tail else None, asked=own_tail or "lead" in after["asked"])
-        d = round(end - t0, 2)
+        grid = 0.0
+        if lines is not None:  # --grid: the line nearest to the cut, inside the gap between this sentence and the next
+            lo, hi = max(got[-1][2], t0 + MIN_SCENE), (nxt if nxt is not None else float("inf"))
+            inside = [x for x in lines if lo - 1e-6 <= x <= hi + 1e-6 and (nxt is not None or x >= end - 1e-4)]
+            pick = min(inside, key=lambda x: abs(x - end)) if inside else None
+            grid = None if pick is None else round(pick - end, 6)
+            end = end if pick is None else pick
+        d = round(end - t0, 2) if grid is None or lines is None else round(end - t0, 6)  # a cut on the grid stays exactly on it
         t1 = round(t0 + d, 6)
         fit = lambda x: round(min(max(x, t0), t1), 3)  # noqa: E731 — a cut on a word is rounded to 10 ms: the word stays inside its scene
-        out.append({"text": text, "duration": d, "words": [[w, fit(g[1]), fit(g[2])] for w, g in zip(text.split(), got)], "held": 0.0})
+        out.append({"text": text, "duration": d, "words": [[w, fit(g[1]), fit(g[2])] for w, g in zip(text.split(), got)], "held": 0.0, "grid": grid})
         t0 = t1
     if k < len(timed):
         fail(f"--words has {len(timed) - k} more words than the script (first extra: {timed[k][0]!r})")
@@ -267,18 +293,29 @@ def cmd_narrate(a):
             pass
     if bool(a.audio) != bool(a.words):
         fail("--audio and --words go together: the recording and its word timestamps")
+    grid = lines = snap = None
+    a.grid = getattr(a, "grid", None)  # a caller that builds its own arguments (the tests) may leave it out
+    if a.grid:  # the music's grid, as modules/beats.js computes it (the score at its tempo as written: lock off)
+        try:
+            grid = builder.music_grid(scene)
+        except builder.BuildError as e:
+            fail(f"--grid {a.grid}: " + "; ".join(e.args[0] if isinstance(e.args[0], list) else [str(e.args[0])]))
+        lines = grid["downbeats" if a.grid == "bar" else "beats"]
+        if not lines:
+            fail(f"--grid {a.grid}: the music has no {'bar lines' if a.grid == 'bar' else 'beats'} to land on — try --grid beat, or `reely beats {a.scene}` to see what it found")
+        snap = grid_snap(lines)
     with tempfile.TemporaryDirectory(prefix="reely-narrate-") as tmp:
         work = Path(tmp)
         if a.audio:
             if not Path(a.audio).is_file():
                 fail(f"not found: {a.audio}")
-            out, src, label = narrate_external(scenes, a, paces)
+            out, src, label = narrate_external(scenes, a, paces, lines)
         elif a.estimate:
-            out, src, label = narrate_estimate(scenes, a, paces)
+            out, src, label = narrate_estimate(scenes, a, paces, snap)
         else:
             if not shutil.which("ffmpeg"):
                 fail("ffmpeg is needed to assemble the narration audio")
-            out, src, label = narrate_tts(scenes, a, work, paces)
+            out, src, label = narrate_tts(scenes, a, work, paces, snap)
         audio_name = sha = None
         if src:
             ext = src.suffix.lower() if a.audio else ".mp3"
@@ -312,9 +349,13 @@ def cmd_narrate(a):
         "lead": a.lead,
         "tail": a.tail,
         "duration": round(t, 3),
-        # a scene carries its own lead / tail only where it differs from the manifest's: an old manifest reads the same as ever
+        # --grid: the cuts sit on this grid; the build plays the score at this tempo (lock off) and refuses a grid that moved
+        **({"grid": {"unit": a.grid, "source": grid["source"], "tempo": round(grid["tempo"], 6), **({"lock": "off"} if grid["source"] == "score" else {})}} if grid else {}),
+        # a scene carries its own lead / tail only where it differs from the manifest's: an old manifest reads the same as ever;
+        # `grid`: the seconds --grid added to its tail (a cut moved inside its gap, for a finished recording; may be negative)
         "scenes": [{"text": sc["text"], "start": s, "duration": sc["duration"],
-                    **{k: pc[k] for k in ("lead", "tail") if abs(pc[k] - getattr(a, k)) > 1e-9}, "words": sc["words"]} for s, sc, pc in zip(starts, out, paces)],
+                    **{k: pc[k] for k in ("lead", "tail") if abs(pc[k] - getattr(a, k)) > 1e-9},
+                    **({"grid": sc["grid"]} if sc.get("grid") else {}), "words": sc["words"]} for s, sc, pc in zip(starts, out, paces)],
     }
     same = old and {k: v for k, v in old.items() if k != "revision"} == {k: v for k, v in manifest.items() if k != "revision"}
     if same:
@@ -327,12 +368,20 @@ def cmd_narrate(a):
     say(f"  voice  {label}" + (f" → {audio_name}" if audio_name else ""))
     say(f"  total  {manifest['duration']} s in {len(out)} scenes" + ("" if 70 <= t <= 90 else "   ! outside the 70–90 s a Short should run"))
     prev = (old or {}).get("scenes") or []
-    say("   #    start    length  lead  tail")
+    if grid:
+        unit = "bar line" if a.grid == "bar" else "beat"
+        say(f"  grid   every cut on a {unit} of {'the score' if grid['source'] == 'score' else 'the music file'} at {grid['tempo']:g} BPM "
+            f"(a {unit} every {grid['bar' if a.grid == 'bar' else 'beat']:.3f} s)" + (" — played as written: the build sets lock=off" if grid["source"] == "score" else ""))
+    say("   #    start    length  lead  tail" + ("   grid" if grid else ""))
     for i, (sc, pc, o) in enumerate(zip(manifest["scenes"], paces, out)):
         was = prev[i]["duration"] if i < len(prev) else None
         delta = "" if was is None or abs(was - sc["duration"]) < 0.005 else f"   (was {was} s)"
         beat = "" if sc["duration"] >= builder.SHORT_BEAT else "   · short beat" + (f" (held {o['held']:g} s to reach the {MIN_SCENE:g} s minimum)" if o["held"] > 0 else "")
-        say(f"  {i + 1:2d}. {sc['start']:6.2f} s  {sc['duration']:5.2f} s  {pc['lead']:4.2f}  {pc['tail']:4.2f}  {len(sc['words']):2d} words  {sc['text'][:64]}{delta}{beat}")
+        pad = "" if not grid else "   none " if o.get("grid") is None else f"  {o['grid']:+5.2f}"
+        say(f"  {i + 1:2d}. {sc['start']:6.2f} s  {sc['duration']:5.2f} s  {pc['lead']:4.2f}  {pc['tail']:4.2f}{pad}  {len(sc['words']):2d} words  {sc['text'][:64]}{delta}{beat}")
+    if grid and any(o.get("grid") is None for o in out):
+        say(f"  ! {sum(o.get('grid') is None for o in out)} cut(s) marked 'none' found no {a.grid} line in the silence between their sentences: the recording "
+            "cannot be stretched — leave a longer pause there, or try --grid beat")
     meta = builder.parse_meta(scene.read_text(encoding="utf-8"))
     if meta.get("narration") != manifest_path.name:
         say(f"\n  ! add this line to the meta block of {scene.name}:   //@narration {manifest_path.name}")
@@ -797,6 +846,7 @@ def main():
     p.add_argument("--rate", type=int, default=155, help="words per minute (default 155)")
     p.add_argument("--lead", type=float, default=builder.LEAD, help="seconds of picture before the first word of a scene (default 0.9: the transition). A scene sets its own:  lead: 0.2")
     p.add_argument("--tail", type=float, default=builder.TAIL, help="seconds after the last word of a scene (default 0.7). A scene sets its own:  tail: 0.1  — or both with  pace: 'tight'")
+    p.add_argument("--grid", choices=["beat", "bar"], help="pad each scene's tail so every cut lands on the music's next beat / bar line (the score plays its tempo as written: lock off)")
     p = sub.add_parser("dev", help="live preview: rebuild and refresh on every change")
     p.add_argument("scene")
     p.add_argument("--port", type=int, default=4173)

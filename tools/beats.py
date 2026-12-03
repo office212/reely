@@ -11,6 +11,8 @@ beats.py — `reely beats`: the beat grid of a music file, measured from the aud
     reely beats x.scene.js --meter 3           three beats to the bar (default 4)
     reely beats videos/sky.scene.js --mix      analyse the video's own bounced mix (the generative score, the effects, the
                                                voice) and compare it with the composer's analytic grid
+    reely beats videos/x.scene.js --snap [bar|beat]   how far each cut lies from the music's bar lines (or beats), and the
+                                               exact //@durations line — or, narrated, the per-scene tails — that land on them
 
 A scene that uses the generative score (no `file=` in its //@music line) needs no manifest: the composer places every
 note itself, so its grid is exact by construction (`--mix` measures it anyway, as a check).
@@ -1112,6 +1114,123 @@ def compare_grid(m, score, meter=4):
         f"has an attack) — around that, {np.mean(around <= 0.020) * 100:.0f} % of the beats within 20 ms, {np.mean(around <= 0.035) * 100:.0f} % within 35 ms")
 
 
+# ══════════════════════════ --snap: the cuts against the grid ═══════════════
+MIN_SCENE, MAX_SCENE, FRAME = 1.5, 60.0, 1 / 24  # build.py's scene range and the frame a cut may be off by
+
+
+def seconds(x):
+    """A duration as //@durations takes it: exact to the microsecond, no trailing zeros."""
+    return f"{x:.6f}".rstrip("0").rstrip(".")
+
+
+def grid_lines(scene, g, unit, horizon):
+    """The lines a cut may land on — the grid the video plays (the build's report `g`), carried on to `horizon` seconds."""
+    import build as builder
+    period = g["bar"] if unit == "bar" else g["beat"]
+    if g["source"] == "score":  # the composer's grid is a line from 0 at the tempo it plays (lock on or off): extend it exactly
+        return [k * period for k in range(int(horizon / period) + 2)]
+    try:  # a music file: its own grid (looped, steady or as tracked), as modules/beats.js builds it
+        mg = builder.music_grid(scene, horizon=horizon)
+    except builder.BuildError as e:
+        raise BeatsError("; ".join(e.args[0] if isinstance(e.args[0], list) else [str(e.args[0])]))
+    return mg["downbeats" if unit == "bar" else "beats"]
+
+
+def snap_scene(scene, unit):
+    """`reely beats <scene> --snap [bar|beat]`: every cut against the grid, then the exact lines that put them on it."""
+    import tempfile
+    import build as builder
+    rep = {}
+    with tempfile.TemporaryDirectory(prefix="reely-beats-") as tmp:
+        try:
+            builder.build(scene, name=re.sub(r"\.scene$", "", scene.stem), out_dir=tmp, quiet=True, report=rep)
+        except builder.BuildError as e:
+            probs = e.args[0] if isinstance(e.args[0], list) else [str(e.args[0])]
+            raise BeatsError(f"{scene.name} does not build — " + "; ".join(probs[:3]))
+    g = rep.get("grid")
+    if not g:
+        raise BeatsError(f"{scene.name}: the build reported no beat grid (modules/beats.js is not in this build)")
+    if g.get("none"):
+        raise BeatsError(f"{scene.name}: this video {g['none']}")
+    meta = builder.parse_meta(scene.read_text(encoding="utf-8"))
+    starts, durs, total, loop = g["starts"], g["durs"], float(g["duration"]), bool(g.get("loop"))
+    n, period = len(durs), g["bar"] if unit == "bar" else g["beat"]
+    lines = grid_lines(scene, g, unit, total + n * period + MAX_SCENE)
+    name, label = ("bar line", "bars") if unit == "bar" else ("beat", "beats")
+    near = lambda t: min(lines, key=lambda x: abs(x - t))  # noqa: E731
+    src = ("the score" + (f" (lock on: {g['authoredTempo']:g} BPM as written, rounded so whole bars fill a scene)" if g.get("lock") and abs(g["authoredTempo"] - g["tempo"]) > 1e-6 else "")
+           if g["source"] == "score" else f"{meta.get('music', '').split('file=')[-1].split()[0]} ({'its beat grid manifest' if g['source'] == 'manifest' else 'the grid //@beats declares'})")
+    say(f"{scene.name} — the cuts against the music's {name}s")
+    say(f"  grid    {src} at {g['tempo']:.6g} BPM: a {name} every {period:.4f} s" + (f", the first downbeat at {g['offset']:.3f} s" if g.get("offset") else ""))
+    cuts = [(i + 1, starts[i]) for i in range(1, n)] + ([("wrap", total)] if loop else [])
+    say(f"  {'cut':>6}  {'at':>9}  {'nearest ' + name:>17}  {'off':>8}")
+    off = 0
+    for who, t in cuts:
+        x = near(t)
+        bad = abs(t - x) > FRAME + 1e-6
+        off += bad
+        what = f"→ {who:>2}" if who != "wrap" else "wrap"
+        say(f"  {what:>6}  {t:8.3f}s  {x:16.3f}s  {(t - x) * 1000:+6.0f} ms  " + (tint(33, "✗ off") if bad else tint(32, "✓")))
+    if not cuts:
+        say("  one scene and no loop: there is no cut to put on the grid")
+        return 0
+    if not off:
+        say(f"\n  every cut is on a {name} (within a frame, {FRAME * 1000:.0f} ms) — nothing to change")
+        return 0
+    say(f"\n  {off} of {len(cuts)} cut{'s' if len(cuts) > 1 else ''} off the {name}s by more than a frame ({FRAME * 1000:.0f} ms)")
+    rel = builder.scene_label(scene)
+    if meta.get("narration"):  # a narrated video: the scenes last as long as their sentences — the tails take the slack
+        man = json.loads((scene.parent / meta["narration"]).read_text(encoding="utf-8"))
+        recorded = str(man.get("voice", "")).startswith("recording")
+        t0, pads = 0.0, []
+        for d in durs:
+            end = t0 + d
+            x = next((x for x in lines if x >= end - 1e-4), end)
+            pads.append(x - end)
+            t0 = x
+        say(f"\n  every scene holds on to the next {name} — these tails put each cut on one (the music as it plays now, {g['tempo']:.6g} BPM):\n")
+        for i, (sc, pad) in enumerate(zip(man["scenes"], pads)):
+            tail = float(sc.get("tail", man.get("tail", builder.TAIL)))
+            say(f"    scene {i + 1:2d}   tail: {tail + pad:.2f}" + (f"     (+{pad:.2f} s)" if pad > 0.005 else "     (as it is)"))
+        say(f"\n  write them next to each scene's `say`, then run  reely narrate {rel}  again — or let narrate pad them itself:")
+        say(f"    reely narrate {rel} --grid {unit}" + ("   (with the same --audio / --words: a recording's cuts move inside its pauses)" if recorded else "")
+            + ("\n    (--grid plays the score at its tempo as written, " + f"{g['authoredTempo']:g} BPM, with lock off)" if g["source"] == "score" and g.get("lock") else ""))
+        return 0
+    if not meta.get("durations"):  # evenly long scenes: a whole number of units each keeps them even, when the grid repeats from 0
+        k = max(round(durs[0] / period), math.ceil((MIN_SCENE - 1e-6) / period))
+        even = round(k * period, 6)
+        if even <= MAX_SCENE and all(abs(near(j * even) - j * even) <= 1e-3 for j in range(1, n + 1)):
+            say(f"\n  every scene {seconds(even)} s long ({k} {label if k > 1 else name}) puts every cut on a {name} — in the meta block, write:\n")
+            say(f"//@sceneDuration {seconds(even)}")
+            return 0
+    # //@durations (or even scenes on a grid that does not start at 0): each cut moves to the nearest line, each scene 1.5–60 s
+    prev, new = 0.0, []
+    for i in range(n):
+        last = i == n - 1
+        c = total if last else starts[i + 1]
+        if last and not loop:  # the end of a video that does not loop is not a cut: the last scene keeps its length
+            x = prev + max(MIN_SCENE, durs[i])
+        else:
+            ok = [x for x in lines if MIN_SCENE - 1e-6 <= x - prev <= MAX_SCENE + 1e-6]
+            if not ok:
+                raise BeatsError(f"scene {i + 1}: no {name} lies 1.5–60 s after the cut before it — try --snap beat")
+            x = min(ok, key=lambda x: (abs(x - c), x))
+        new.append(round(x - prev, 6))
+        prev = x
+    count, prev = [], 0.0
+    for d in new:
+        count.append(sum(1 for x in lines if prev - 1e-6 <= x < prev + d - 1e-6))
+        prev += d
+    say(f"\n  these lengths put every cut on a {name} — " + ("replace the //@durations line with:" if meta.get("durations") else
+                                                         "in the meta block, write (it replaces //@scenes and //@sceneDuration):") + "\n")
+    say("//@durations " + ", ".join(seconds(d) for d in new))
+    say(f"// {label} per scene: " + ", ".join(str(c) for c in count) + ("" if loop else "  (the last scene keeps its length: the end is not a cut)"))
+    moved = [f"scene {i + 1} {'+' if d > o else ''}{seconds(d - o)} s" for i, (d, o) in enumerate(zip(new, durs)) if abs(d - o) > 1e-6]
+    if moved:
+        say("  (" + ", ".join(moved) + ")")
+    return 0
+
+
 # ══════════════════════════ the command ═════════════════════════════════════
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="reely beats", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1125,6 +1244,8 @@ def main(argv=None):
     ap.add_argument("--click", help="write the track with a click on every beat (accented on beat 1) into this WAV")
     ap.add_argument("--mix", action="store_true", help="analyse the video's own bounced mix (scene files only) and compare it with the composer's grid")
     ap.add_argument("--chrome", help="the Chromium to bounce --mix with (default: $REELY_CHROME, then record.py's search)")
+    ap.add_argument("--snap", nargs="?", const="bar", choices=["bar", "beat"],
+                    help="scene files: how far each cut lies from the music's bar lines (or beats), and the //@durations line or tails that land on them")
     a = ap.parse_args(argv)
     try:
         import build as builder
@@ -1149,6 +1270,10 @@ def run(a):
     if not src.is_file():
         raise BeatsError(f"not found: {a.input}")
     scene = src if src.name.endswith(".js") else None
+    if a.snap:
+        if not scene:
+            raise BeatsError(f"--snap reads a scene file's cuts — give videos/<name>.scene.js, not {src.name}")
+        return snap_scene(scene, a.snap)
     out_path = Path(a.out) if a.out else None
     where = None
     if scene:
