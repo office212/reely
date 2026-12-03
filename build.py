@@ -45,8 +45,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 CORE = ["engine.js", "audio.js", "director.js", "objects.js", "blocks.js"]
 REQUIRED = ["title", "bg", "ui", "style", "fonts", "music"]
-OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "durations", "palette", "loudness"]
+OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "durations", "palette", "loudness", "texture", "deliver"]
 LOUDNESS_RANGE = (-24.0, -9.0)  # //@loudness: the integrated loudness the mix is mastered to (LUFS); default −16
+TEXTURE_MODES = ("static", "live", "off")  # //@texture: the style's texture held still, moving, or not drawn (default: the style's own)
+# //@deliver: where the video is going. The size budget in MB (10⁶ bytes) the file must fit, or None where the platform takes
+# any file a short video can be and re-encodes it anyway. `<N>MB` sets a budget of one's own. `reely check` projects the
+# file size against it and `reely qa` measures the recorded file against it; the delivery encoder itself is a later tool.
+DELIVER = {"whatsapp": 16.0, "tiktok": None, "reels": None, "shorts": None}
+DELIVER_MB = (1.0, 4000.0)
 SPELLING = {"sceneduration": "sceneDuration"}  # keys are matched case-insensitively; this is how they are written
 SCENES_RANGE, SCENE_SECONDS_RANGE = (3, 40), (1.5, 60)
 SHORT_BEAT = 2.5  # a scene shorter than this is a "short beat": it builds, with a warning — a decision, not an accident
@@ -259,6 +265,21 @@ def style_names():
     return sorted(p.stem for p in (ROOT / "styles").glob("*.js") if not p.stem.startswith("_"))
 
 
+def parse_deliver(value):
+    """
+    //@deliver as data: {"target": 'whatsapp' | 'tiktok' | 'reels' | 'shorts' | '<N>MB', "budgetMB": float or None}.
+    Raises ValueError with the one-line problem. The target is normalised ('25 mb' → '25MB'); budgetMB is None for a
+    platform without a size limit a short video can reach.
+    """
+    v = str(value or "").strip()
+    if v.lower() in DELIVER:
+        return {"target": v.lower(), "budgetMB": DELIVER[v.lower()]}
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*MB", v, re.I)
+    if m and DELIVER_MB[0] <= float(m.group(1)) <= DELIVER_MB[1]:
+        return {"target": f"{float(m.group(1)):g}MB", "budgetMB": float(m.group(1))}
+    raise ValueError(f"//@deliver must be {', '.join(DELIVER)} or a size budget such as 16MB ({DELIVER_MB[0]:g}–{DELIVER_MB[1]:g} MB) — got {value!r}")
+
+
 def read(path, what):
     if not path.is_file():
         raise BuildError(f"missing {what}: {path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}")
@@ -302,7 +323,7 @@ if (v) {
       || (Array.isArray(v.titles) && v.titles[i] && String(v.titles[i].text != null ? v.titles[i].text : v.titles[i]).trim())) ? 'ok' : 'bad'),
     sfx: (v.sfx || []).map(e => ({ t: e && when(e), fx: e && e.fx })), captions: (v.captions || []).length, poses, trans,
     say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null), pace: (v.scenes || []).map(paceOf),
-    blocks: (R.blocks ? R.blocks.validate(v) : []).concat(st && typeof st.validate === 'function' ? st.validate(v) : []),
+    blocks: (R.blocks ? R.blocks.validate(v) : []).concat(st && typeof st.validate === 'function' ? st.validate(v) : [], R.texture && R.texture.validate ? R.texture.validate(v) : []),
     music: v.music || null, beats: Array.isArray(v.beats) ? v.beats.length : null };
   // every time written anywhere in the video — any key, the video level, anchor literals in draw() code — resolves now
   out.video.blocks = R.anchors.audit(v, out.video.blocks);
@@ -504,6 +525,16 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     for k in ("loop", "autoplay"):
         if meta.get(k) and meta[k] not in ("on", "off"):
             problems.append(f"//@{k} must be on or off")
+    if "texture" in meta:
+        meta["texture"] = meta["texture"].lower()
+        if meta["texture"] not in TEXTURE_MODES:
+            problems.append(f"//@texture must be static, live or off (got {meta['texture']!r}) — static holds the style's grain still, live lets it move, "
+                            f"off draws none; leave the key out for the style's own default")
+    if "deliver" in meta:
+        try:
+            meta["deliver"] = parse_deliver(meta["deliver"])["target"]
+        except ValueError as e:
+            problems.append(str(e))
     style_id = meta.get("style", "")
     style_path = ROOT / "styles" / f"{style_id}.js"
     if style_id and not style_path.is_file():
@@ -633,7 +664,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     scripts.append((scene_path.name, scene_src))
 
     page_meta = {"title": meta["title"], "bg": meta["bg"], "ui": meta["ui"], "style": style_id, "fonts": fonts, "music": music}
-    for k in ("seed", "loop", "autoplay", "outro", "sfx", "loudness"):
+    for k in ("seed", "loop", "autoplay", "outro", "sfx", "loudness", "texture", "deliver"):
         if meta.get(k):
             page_meta[k] = meta[k]
     if meta.get("scenes") or meta.get("sceneduration") or narr or durs:  # the player, record.py and sheet.py all read the format from here

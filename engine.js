@@ -2391,6 +2391,10 @@
     if (missing.length) throw new Error(`style "${def.id || '?'}" is missing: ${missing.join(', ')}`);
     if (!def.character.draw || Object.keys(def.character.poses || {}).length < 5)
       throw new Error(`style "${def.id}" needs character.draw and at least 5 poses`);
+    // Optional: textureMode ('static' | 'live', the style's default for //@texture) and the identity / accent pair.
+    if (def.textureMode != null && def.textureMode !== 'static' && def.textureMode !== 'live')
+      throw new Error(`style "${def.id}": textureMode must be 'static' or 'live' — got ${JSON.stringify(def.textureMode)}`);
+    if (!def.identity !== !def.accent) throw new Error(`style "${def.id}" needs both identity(ctx, env) and accent(ctx, t, amount, env), or neither`);
     Reel.styles[def.id] = def;
     return def;
   };
@@ -3435,6 +3439,157 @@
     o.duration = cutSeconds(o.type, o.duration, own.duration != null, DURS[i], k);
     return o;
   }
+
+  // ── the texture pass: identity and accent ─────────────────────────────────
+  // A style's texture is two different things. Its IDENTITY is what the style is — paper, grain, a print screen, a
+  // vignette. It holds still, so a video encoder pays for it once. Its ACCENT is texture that moves on purpose — grain
+  // that boils, film weave, flicker — and the encoder pays for every frame of it (retro's 12 fps weave: about ten times
+  // the bitrate of the same picture on still paper). The mode says which of the two a frame gets:
+  //     'static'  the identity only        'live'  identity + accent at full amount        'off'  no texture pass
+  // It comes from //@texture, else from the style's own `textureMode`, else it is 'live' (what every style did before
+  // the split). A scene overrides it with `texture: 'static' | 'live' | 'off'`, or lets the accent in for one beat with
+  // `texture: { accent: 0…1, from, to, fade }` (scene-local seconds or word anchors; outside the window the amount is 0).
+  // A style that implements identity(ctx, env) and accent(ctx, t, amount, env) is drawn that way. Any other style goes
+  // through its classic texture(ctx, t): held at t = 0 while the amount is 0, live as soon as it is not.
+  const texture = {
+    MODES: ['static', 'live', 'off'],
+    FROZEN: 0, // the time a classic texture(ctx, t) is held at in static mode: the frame keeps the grain of t = 0
+    forced: null,
+    drivers: [],
+    /** The video's mode: //@texture, else the style's own default, else 'live'. */
+    base() {
+      return texture.forced || meta.texture || (style && style.textureMode) || 'live';
+    },
+    /**
+     * Read one scene's `texture` key against the video's mode. Pure (i is the scene index its anchors resolve in).
+     * → { mode: 'static' | 'live' | 'off' } or { mode: 'accent', accent, from, to, fade }. Throws on anything else.
+     */
+    resolve(key, base, i) {
+      const want = "'static', 'live', 'off' or { accent: 0…1, from, to }";
+      if (key == null) return { mode: base || 'live' };
+      if (typeof key === 'string') {
+        if (!texture.MODES.includes(key)) throw new Error(`scene ${i + 1}: texture must be ${want} — got ${JSON.stringify(key)}`);
+        return { mode: key };
+      }
+      if (typeof key !== 'object' || Array.isArray(key)) throw new Error(`scene ${i + 1}: texture must be ${want} — got ${JSON.stringify(key)}`);
+      const odd = Object.keys(key).filter(k => !['accent', 'from', 'to', 'fade'].includes(k));
+      if (odd.length) throw new Error(`scene ${i + 1}: texture has no key ${JSON.stringify(odd[0])} — write { accent: 0…1, from, to, fade }`);
+      const accent = key.accent == null ? 1 : key.accent,
+        fade = key.fade == null ? 0 : key.fade;
+      if (typeof accent !== 'number' || !(accent >= 0 && accent <= 1)) throw new Error(`scene ${i + 1}: texture.accent must be a number from 0 to 1 — got ${JSON.stringify(key.accent)}`);
+      if (typeof fade !== 'number' || !(fade >= 0)) throw new Error(`scene ${i + 1}: texture.fade must be seconds, 0 or more — got ${JSON.stringify(key.fade)}`);
+      const from = timeOf(i, key.from == null ? '@start' : key.from),
+        to = timeOf(i, key.to == null ? '@end' : key.to);
+      if (!(to > from)) throw new Error(`scene ${i + 1}: texture.from (${JSON.stringify(key.from)} = ${from} s) must come before texture.to (${JSON.stringify(key.to)} = ${to} s)`);
+      return { mode: 'accent', accent, from, to, fade };
+    },
+    /** The accent amount (0…1) a resolved spec gives at a scene-local time. Pure. */
+    amountOf(spec, local) {
+      if (spec.mode === 'live') return 1;
+      if (spec.mode !== 'accent' || local < spec.from || local >= spec.to) return 0;
+      return spec.accent * (spec.fade > 0 ? clamp(Math.min(local - spec.from, spec.to - local) / spec.fade) : 1);
+    },
+    /** Scene i's resolved spec (see resolve). QA's `force` wins over everything. */
+    spec(i) {
+      if (texture.forced) return { mode: texture.forced };
+      const S = scenes[i],
+        base = texture.base();
+      if (!S) return { mode: base };
+      if (!S._tex || S._tex.base !== base) S._tex = { base, spec: texture.resolve(S.def.texture, base, i) };
+      return S._tex.spec;
+    },
+    /** 'static' | 'live' | 'off' | 'accent' for scene i. */
+    mode: i => texture.spec(i).mode,
+    /**
+     * How much accent texture scene i gets at scene-local time `local`: 0 (still) … 1 (the style's full moving texture).
+     * This is the number a driver may raise or lower (see drive) and the one styles receive in accent(ctx, t, amount).
+     */
+    amount(i, local) {
+      const spec = texture.spec(i);
+      let a = texture.amountOf(spec, local);
+      if (spec.mode === 'off' || texture.forced) return a; // off is off; a forced mode is a measurement, not a performance
+      for (const fn of texture.drivers) {
+        const v = fn(i, local, a, spec);
+        if (v != null && isFinite(v)) a = clamp(+v);
+      }
+      return a;
+    },
+    /**
+     * Let something else move the accent — the tension curve, the music, a camera hit:
+     *   Reel.texture.drive((i, local, amount, spec) => Math.max(amount, 0.6 * tensionAt(i, local)))
+     * The function gets the amount resolved so far and returns the new one (undefined: no opinion). It must be a pure
+     * function of its arguments. Scenes with texture: 'off' are never asked. Returns a function that removes the driver.
+     */
+    drive(fn) {
+      texture.drivers.push(fn);
+      return () => {
+        const k = texture.drivers.indexOf(fn);
+        if (k >= 0) texture.drivers.splice(k, 1);
+      };
+    },
+    /** Mode and amount at a global time — what tools print: { scene, mode, amount }. */
+    at(T) {
+      const t = clamp(+T || 0, 0, DURATION),
+        i = sceneAt(t);
+      return { scene: i, mode: texture.mode(i), amount: texture.amount(i, Math.max(0, t - STARTS[i])) };
+    },
+    /**
+     * QA only: force one mode on every scene ('static' | 'off' | 'live'; null lifts it). sheet.py renders the same
+     * frames with the texture held still to find out how much of a scene's motion — and bitrate — is texture.
+     */
+    force(mode) {
+      if (mode != null && !texture.MODES.includes(mode)) throw new Error(`Reel.texture.force: ${JSON.stringify(mode)} is not one of ${texture.MODES.join(', ')}`);
+      texture.forced = mode || null;
+      state.lastKey = null; // the same t is a different frame now
+      return texture.forced;
+    },
+    /** Build time (node): every scene's `texture` key, as one-line problems. */
+    validate(v) {
+      const out = [];
+      ((v && v.scenes) || []).forEach((s, i) => {
+        if (!s || typeof s !== 'object' || s.texture == null) return;
+        try {
+          texture.resolve(s.texture, 'live', i);
+        } catch (e) {
+          out.push(/texture/.test(e.message) ? e.message : e.message + ' (in its texture window)');
+        }
+      });
+      return out;
+    },
+    /** What tools need to know: the video's mode, where it came from, whether the style splits, each scene's spec. */
+    info() {
+      return {
+        mode: texture.base(),
+        from: texture.forced ? 'forced' : meta.texture ? 'meta' : style && style.textureMode ? 'style' : 'default',
+        split: !!(style && style.identity && style.accent),
+        driven: texture.drivers.length > 0,
+        scenes: scenes.map((_, i) => texture.spec(i)),
+      };
+    },
+    /** The pass itself: after the scene (or the transition) is on the frame, before the captions. */
+    draw(ctx, t, i, local) {
+      const spec = texture.spec(i);
+      if (spec.mode === 'off') return;
+      const amount = texture.amount(i, local);
+      if (style.identity && style.accent) {
+        const env = { W, H, t, i, local, amount, mode: spec.mode };
+        ctx.save();
+        style.identity(ctx, env);
+        ctx.restore();
+        if (amount > 0) {
+          ctx.save();
+          style.accent(ctx, t, amount, env);
+          ctx.restore();
+        }
+        return;
+      }
+      ctx.save();
+      style.texture(ctx, amount > 0 ? t : texture.FROZEN);
+      ctx.restore();
+    },
+  };
+  Reel.texture = texture;
+
   /**
    * Draw the frame for time t (seconds). Pure: the same t always produces the
    * same pixels. This is the only entry point that touches the main canvas.
@@ -3494,9 +3649,7 @@
       else (transitions[tr.type] || transitions.dissolve)(ctx, B.canvas, env);
       ctx.restore();
     } else renderScene(ctx, i, local);
-    ctx.save();
-    style.texture(ctx, t);
-    ctx.restore();
+    texture.draw(ctx, t, i, local);
     if (words && words.length) {
       ctx.save();
       const box = drawCaptions(ctx, words, t, Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, video.captionStyle));
