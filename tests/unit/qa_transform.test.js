@@ -201,8 +201,11 @@ test('add(): who is heard — off, on, muted, a sprite bake, a still, an offscre
   assert.deepEqual([qa.items[0].x, qa.items[0].y], [440, 1550], 'on: stored where it lands');
   const raw = box(1, 2, 3, 4);
   qa.add(raw);
-  assert.equal(qa.items[1], raw, 'no context: the numbers are frame coordinates, stored as they are');
+  assert.equal(qa.items[1], raw, 'no context, and no scene of that number being drawn: stored as it is');
   assert.equal(qa.items[1].quad, undefined);
+  const frame = box(9, 8, 7, 6);
+  qa.add(frame, null);
+  assert.equal(qa.items.pop(), frame, 'null: these numbers are frame coordinates — stored as they are');
   qa.add(box(5, 6, 7, 8), {}); // a context with nothing to read (Node, a stub)
   assert.deepEqual([qa.items[2].x, qa.items[2].y, qa.items[2].rot], [5, 6, 0]);
   qa.mute = true;

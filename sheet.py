@@ -572,13 +572,17 @@ def main():
     for i, (im, r) in enumerate(zip(thumbs, rows)):
         x, y = pad + (i % cols) * (a.thumb + pad), head + (i // cols) * (th + lab + pad)
         sheet.paste(im, (x, y))
-        for b in r["bad"]:  # layout errors, outlined where they are
-            k = a.thumb / W
-            if turned(b):  # a turned box: its own outline, not the bounds around it
-                pts = [(x + px * k, y + py * k) for px, py in quad_of(b)]
-                d.line(pts + pts[:2], fill=(255, 60, 60), width=3, joint="curve")
-            else:
-                d.rectangle([x + b["x"] * k - 2, y + b["y"] * k - 2, x + (b["x"] + b["w"]) * k + 2, y + (b["y"] + b["h"]) * k + 2], outline=(255, 60, 60), width=3)
+        if r["bad"]:  # layout errors, outlined where they are — on a layer of their own: a box that leaves the frame must not run into the next thumbnail
+            k, m = a.thumb / W, 4
+            layer = Image.new("RGBA", (a.thumb + 2 * m, th + 2 * m), (0, 0, 0, 0))
+            dl = ImageDraw.Draw(layer)
+            for b in r["bad"]:
+                if turned(b):  # a turned box: its own outline, not the bounds around it
+                    pts = [(m + px * k, m + py * k) for px, py in quad_of(b)]
+                    dl.line(pts + pts[:2], fill=(255, 60, 60, 255), width=3, joint="curve")
+                else:
+                    dl.rectangle([m + b["x"] * k - 2, m + b["y"] * k - 2, m + (b["x"] + b["w"]) * k + 2, m + (b["y"] + b["h"]) * k + 2], outline=(255, 60, 60, 255), width=3)
+            sheet.paste(layer, (x - m, y - m), layer)
         hot = r["warm"] > BUDGET_MS
         d.rectangle([x, y + th, x + a.thumb, y + th + lab], fill=(92, 34, 34) if hot else (38, 40, 52))
         d.text((x + 8, y + th + 9), f"{r['t']:.2f}s  S{scene_of(r['t'])}", font=f_lab, fill=(240, 240, 245))

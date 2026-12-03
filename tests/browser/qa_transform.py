@@ -37,6 +37,7 @@ SCENE = r"""//@title QA Transform Probe
           ctx.fillStyle = FILL;
           ctx.fillRect(-200, -60, 400, 120);
           S.mark(ctx, 'figure', -200, -60, 400, 120);
+          Reel.qa.add({ kind: 'figure', scene: S.i, x: -200, y: -60, w: 400, h: 120, note: 'only its scene' });   // a reporter that names no context
           ctx.restore();
           S.mark(null, 'figure', 100, 1600, 50, 40, { note: 'frame coordinates' });   // no context: the numbers as they are
           S.mark('figure', 123.456, 1404.25, 60.5, 30.125, { note: 'plain' });        // no transform: reported exactly as given
@@ -119,7 +120,7 @@ def run(h):
     h.equal(label["size"], 50, "the label's size stays the type size it was drawn with")
 
     # ── a mark under rotate · non-uniform scale, context named: the quad is the green rectangle ──
-    mark = one([it for it in items if it.get("rot")], "the transformed mark", kind="figure")
+    mark = one([it for it in items if it.get("rot") and not it.get("note")], "the transformed mark", kind="figure")
     gy, gx = np.nonzero((px[..., 1] > 200) & (px[..., 0] < 80) & (px[..., 2] < 80))
     if h.check(len(gx) > 10000, f"the green rectangle is not on the frame ({len(gx)} px found)"):
         ok, _, _ = inside(mark["quad"], gx + 0.5, gy + 0.5, grow=1.5)
@@ -132,6 +133,9 @@ def run(h):
     h.near(mark["rot"], 0.5, 1e-4, "mark rot")
     h.near(mark["sx"], 0.75, 1e-3, "mark sx")
     h.near(mark["sy"], 1.2, 1e-3, "mark sy")
+    # a report that names no context is placed by the one its scene is being drawn into: the same place
+    bare = one(items, "the report that names no context", kind="figure", note="only its scene")
+    h.equal([bare["quad"], bare["rot"], bare["sx"], bare["sy"], bare["own"]], [mark["quad"], mark["rot"], mark["sx"], mark["sy"], mark["own"]], "Reel.qa.add(item) without a context vs S.mark(ctx, …) in the same transform")
     flat = one(items, "the mark without a context", kind="figure", note="frame coordinates")
     h.equal([flat["x"], flat["y"], flat["w"], flat["h"], "quad" in flat], [100, 1600, 50, 40, False], "S.mark(null, …) is stored as given")
 

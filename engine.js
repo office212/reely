@@ -3026,10 +3026,12 @@
     bake: 0, // > 0 while Reel.sprite paints a sprite
     rec: null, // S.still's bake keeps its reports here: { depth, items }
     /**
-     * Report a box: { kind, scene, x, y, w, h, … } in the coordinates it is DRAWN with. Pass the context it is drawn
-     * into and the report is stored where the box lands in the frame (0…W × 0…H), whatever translate / rotate / scale
-     * is active — see place(). `turn` = { rot, x, y } adds a rotation of the box itself about a pivot (a rotated title,
-     * a leaning actor). Without a context the numbers are taken as frame coordinates.
+     * Report a box: { kind, scene, x, y, w, h, … } in the coordinates it is DRAWN with. It is stored where the box
+     * lands in the frame (0…W × 0…H), whatever translate / rotate / scale is active on the context it is drawn into —
+     * see place(). That context is `ctx`; leave it out and it is the one the report's scene is being drawn into
+     * (S.ctx), so a reporter that only knows its scene is still judged where its picture is. Pass null to say "these
+     * numbers are frame coordinates already". `turn` = { rot, x, y } adds a rotation of the box itself about a pivot
+     * (a rotated title, a leaning actor).
      * Reports count only from a frame context: the main canvas, a transition buffer, or any canvas that covers the
      * whole frame and carries its base scale in ctx.__scale. While a sprite is painted they are dropped — a sprite has
      * its own coordinates and is painted once, not once per frame; report where it is blitted instead. The one
@@ -3039,6 +3041,7 @@
     add(it, ctx, turn) {
       const to = qa.bake ? qa.rec && qa.rec.depth === qa.bake && qa.rec.items : qa.on && !qa.mute && qa.items;
       if (!to) return;
+      if (ctx === undefined) ctx = (scenes[it.scene] || {}).ctx;
       if (ctx && typeof ctx.getTransform === 'function' && !qa.base(ctx)) to.push({ kind: 'offscreen', scene: it.scene, of: it.kind, text: it.text || null, x: 0, y: 0, w: 0, h: 0 });
       else to.push(ctx || turn ? qa.place(it, ctx, turn) : it);
     },
