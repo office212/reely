@@ -39,6 +39,7 @@ SCENE = r"""//@title QA Transform Probe
           S.mark(ctx, 'figure', -200, -60, 400, 120);
           ctx.restore();
           S.mark(null, 'figure', 100, 1600, 50, 40, { note: 'frame coordinates' });   // no context: the numbers as they are
+          S.mark('figure', 123.456, 1404.25, 60.5, 30.125, { note: 'plain' });        // no transform: reported exactly as given
         } },
       { bg: 'night', title: '', actor: { pose: 'idle', x: 400, y: 1300, scale: 0.9, enter: 0 }, draw() {} },                 // 2: the actor as it is
       { bg: 'night', title: '', actor: { pose: 'idle', x: 400, y: 1300, scale: 0.9, enter: 0, flip: true }, draw() {} },     // 3: flipped
@@ -135,12 +136,18 @@ def run(h):
     h.equal([flat["x"], flat["y"], flat["w"], flat["h"], "quad" in flat], [100, 1600, 50, 40, False], "S.mark(null, …) is stored as given")
 
     # ── half resolution and the transition buffer: still frame coordinates ──
+    # (a third of the frame, and a stage whose two scales differ: a canvas keeps its matrix in single precision, so these
+    # base scales do not come back as the numbers that went in — an untransformed report must not notice)
     quads = {it["text"]: it["quad"] for it in items if it["kind"] == "text"}
-    p.eval("() => { const c = document.getElementById('rl-stage'); c.width = 540; c.height = 960; }")
-    half = {it["text"]: it["quad"] for it in p.layout(t)["items"] if it["kind"] == "text"}
+    for cw, ch in ((540, 960), (360, 640), (1000, 1778)):
+        p.eval("s => { const c = document.getElementById('rl-stage'); c.width = s[0]; c.height = s[1]; }", [cw, ch])
+        small = p.layout(t)["items"]
+        got = {it["text"]: it["quad"] for it in small if it["kind"] == "text"}
+        h.check(got.keys() == quads.keys() and all(abs(a - b) <= 0.011 for k in quads for pa, pb in zip(quads[k], got[k]) for a, b in zip(pa, pb)),
+                f"on a {cw} × {ch} stage the label is reported at {got}, not at {quads}: the base scale of the canvas leaked into the report")
+        h.equal(one(small, f"{cw} × {ch}: the mark without a transform", kind="figure", note="plain"), one(items, "the mark without a transform", kind="figure", note="plain"),
+                f"on a {cw} × {ch} stage an untransformed mark is reported exactly as on the full-size one")
     p.eval("() => { const c = document.getElementById('rl-stage'); c.width = 1080; c.height = 1920; }")
-    h.check(half.keys() == quads.keys() and all(abs(a - b) <= 0.011 for k in quads for pa, pb in zip(quads[k], half[k]) for a, b in zip(pa, pb)),
-            f"on a 540 × 960 stage the label is reported at {half}, not at {quads}: the base scale of the canvas leaked into the report")
 
     # ── 2–4 · the actor: as it is, flipped, leaning — the box follows the character ──
     shots = {}

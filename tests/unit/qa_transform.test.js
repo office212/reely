@@ -54,6 +54,19 @@ test('identity at any canvas size: the base scale of the frame context is remove
   }
 });
 
+test('identity on a canvas that keeps its matrix in single precision (Chromium): a base scale of 1/3 is still nothing', () => {
+  const { qa } = load();
+  for (const [cw, ch] of [[360, 640], [720, 1280], [1000, 1778], [1079, 1919], [333, 592]]) {
+    const single = { __scale: cw / W, canvas: { width: cw, height: ch }, getTransform: () => ({ a: Math.fround(cw / W), b: 0, c: 0, d: Math.fround(ch / H), e: 0, f: 0 }) };
+    const it = qa.place(box(123.456, 789.012, 300.5, 60.25), single);
+    assert.deepEqual([it.x, it.y, it.w, it.h, it.rot, it.sx, it.sy, it.own], [123.456, 789.012, 300.5, 60.25, 0, 1, 1, undefined], `${cw}×${ch}`);
+    assert.deepEqual(load.plain(it.quad), corners(123.456, 789.012, 300.5, 60.25), `${cw}×${ch}`);
+  }
+  // …and the smallest move a quad can show is still a move: 0.01 px to the right
+  const nudged = qa.place(box(100, 200, 300, 60), translate(0.01, 0));
+  assert.deepEqual([nudged.x, nudged.w, nudged.own.x], [100.01, 300, 100]);
+});
+
 test('translate moves the box and keeps its size; `own` remembers what was reported', () => {
   const { qa } = load();
   const it = qa.place(box(-188, -36, 376, 72), qa.matrix(frameCtx(translate(540, 700))));

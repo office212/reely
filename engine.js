@@ -3078,9 +3078,12 @@
           rf = py - si * px - co * py;
         [a, b, c, d, e, f] = [a * co + c * si, b * co + d * si, c * co - a * si, d * co - b * si, a * re + c * rf + e, b * re + d * rf + f];
       }
-      const src = it.quad || [[it.x, it.y], [it.x + it.w, it.y], [it.x + it.w, it.y + it.h], [it.x, it.y + it.h]],
-        off = (v, to) => Math.abs(v - to) > 1e-9;
-      if (!(off(a, 1) || off(b, 0) || off(c, 0) || off(d, 1) || off(e, 0) || off(f, 0))) return it.quad ? it : Object.assign(it, { quad: src, rot: 0, sx: 1, sy: 1 });
+      const src = it.quad || [[it.x, it.y], [it.x + it.w, it.y], [it.x + it.w, it.y + it.h], [it.x, it.y + it.h]];
+      // Nothing in the frame moves by half the last digit a quad keeps: the report stands exactly as it was made. (Not
+      // "the matrix is 1 0 0 1 0 0": a canvas keeps its matrix in single precision, so on a stage a third of the frame
+      // wide the base scale does not come back as the number that went in.)
+      if (Math.abs(a - 1) * W + Math.abs(c) * H + Math.abs(e) < 0.005 && Math.abs(b) * W + Math.abs(d - 1) * H + Math.abs(f) < 0.005)
+        return it.quad ? it : Object.assign(it, { quad: src, rot: 0, sx: 1, sy: 1 });
       const r2 = v => Math.round(v * 100) / 100,
         quad = src.map(([x, y]) => [r2(a * x + c * y + e), r2(b * x + d * y + f)]),
         xs = quad.map(p => p[0]),
