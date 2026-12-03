@@ -243,14 +243,8 @@
           });
       }
     });
-    (video.sfx || []).forEach((e, n) => {
-      if (e && e.scene != null && e.at != null)
-        try {
-          R.timeOf(e.scene, e.at);
-        } catch (err) {
-          problems.push(`sfx[${n}]: ${err.message}`);
-        }
-    });
+    // Not here: the times of `sfx`, and every time under a key this walker does not know (a new block parameter, a
+    // scene key, the video level, anchors in draw() code). Reel.anchors.audit resolves all of them, for the whole video.
     return problems;
   }
   const need = (spec, fail, key, min, max) => {

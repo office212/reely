@@ -223,13 +223,15 @@ if (st) {
 if (v) {
   const poses = [], trans = [];
   (v.scenes || []).forEach(s => { if (!s || typeof s !== 'object') return; const p = s.actor && s.actor.pose; if (typeof p === 'string') poses.push(p); else if (Array.isArray(p)) p.forEach(q => poses.push(q[1])); if (s.transition && s.transition.type) trans.push(s.transition.type); });
-  const starts = R.SCENE_STARTS || [], when = e => { try { return e.scene != null ? starts[e.scene] + R.timeOf(e.scene, e.at != null ? e.at : e.t) : e.t; } catch (err) { return null; } };
+  const when = e => { try { const t = R.anchors.sfxTime(e); return isFinite(t) ? t : null; } catch (err) { return null; } };   // null: the anchor audit below says why
   out.video = { titles: Array.isArray(v.titles) ? v.titles.length : -1, scenes: Array.isArray(v.scenes) ? v.scenes.length : -1,
     sceneTypes: (v.scenes || []).map(s => typeof s === 'function' ? 'ok' : s && typeof s === 'object' && (typeof s.draw === 'function' || s.actor || s.stage || s.shot || Array.isArray(s.blocks)) ? 'ok' : 'bad'),
     sfx: (v.sfx || []).map(e => ({ t: e && when(e), fx: e && e.fx })), captions: (v.captions || []).length, poses, trans,
     say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null),
     blocks: (R.blocks ? R.blocks.validate(v) : []).concat(st && typeof st.validate === 'function' ? st.validate(v) : []),
     music: v.music || null, beats: Array.isArray(v.beats) ? v.beats.length : null };
+  // every time written anywhere in the video — any key, the video level, anchor literals in draw() code — resolves now
+  out.video.blocks = R.anchors.audit(v, out.video.blocks);
 }
 out.audio = { fx: Object.keys(A.FX || {}), moods: Object.keys(A.MOODS || {}), scales: Object.keys(A.SCALES || {}), stingers: Object.keys(A.STINGERS || {}) };
 out.transitions = Object.keys(R.transitions || {});
@@ -462,7 +464,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         for e in v["sfx"]:
             if e["fx"] not in fx:
                 problems.append(f"sfx at t={e['t']}: unknown effect {e['fx']!r}")
-            if not isinstance(e["t"], (int, float)) or not 0 <= e["t"] < total:
+            if e["t"] is not None and not 0 <= e["t"] < total:  # None: its time could not be read — the anchor audit has said why
                 problems.append(f"sfx {e['fx']!r}: time {e['t']!r} is outside 0–{total:g} s")
         for n in info["sfx"]:
             if n not in fx:

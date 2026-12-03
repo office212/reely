@@ -1,0 +1,15 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 190 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 11.51,
+  "scenes": [
+    {"text": "Ice floats. Ice is lighter than water.", "start": 0.0, "duration": 4.11, "words": [["Ice", 0.9, 1.115], ["floats.", 1.115, 1.546], ["Ice", 1.725, 1.941], ["is", 1.941, 2.084], ["lighter", 2.084, 2.587], ["than", 2.587, 2.874], ["water.", 2.874, 3.233]]},
+    {"text": "Tiny gaps open, and tiny gaps stay.", "start": 4.11, "duration": 3.9, "words": [["Tiny", 5.01, 5.297], ["gaps", 5.297, 5.584], ["open,", 5.584, 5.871], ["and", 6.051, 6.266], ["tiny", 6.266, 6.553], ["gaps", 6.553, 6.84], ["stay.", 6.84, 7.127]]},
+    {"text": "So the ice stays on top.", "start": 8.01, "duration": 3.5, "words": [["So", 8.91, 9.054], ["the", 9.054, 9.269], ["ice", 9.269, 9.484], ["stays", 9.484, 9.843], ["on", 9.843, 9.987], ["top.", 9.987, 10.202]]}
+  ]
+}

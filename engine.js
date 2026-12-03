@@ -2396,7 +2396,10 @@
    *   '@gravity'        when the word "gravity" starts          '@gravity#2'   its second occurrence
    *   '@tiny molecules' when the phrase starts                  '@gravity+0.4' / '@gravity-0.2'   with an offset
    *   '@start' '@end'   the scene's first and last instant      '@gravity.end' when the word (or phrase) ends
-   * An anchor that names a word the scene never says throws — a re-recorded narration cannot silently drop an event.
+   * The canonical form is @phrase[#n][.end][±seconds]; `#n` and `.end` are read in either order ('@gravity#2.end' is
+   * '@gravity.end#2'). '@"beat"' — a quoted phrase — is always the spoken word, never an anchor head such as '@beat'.
+   * An anchor that names a word the scene never says throws — a re-recorded narration cannot silently drop an event —
+   * and so does one that cannot be read: one line with the scene, the anchor as written and the spelling that works.
    */
   function timeOf(i, spec) {
     if (typeof spec === 'number') return spec;
@@ -2404,21 +2407,522 @@
     const str = String(spec).trim();
     if (str[0] !== '@') {
       if (isFinite(+str)) return +str;
-      throw new Error(`scene ${i + 1}: cannot read the time ${JSON.stringify(spec)} — use seconds or a word anchor such as '@gravity'`);
+      const g = /^(\d+)\s*:\s*(.+)$/.exec(str);
+      if (g) throw new Error(`scene ${i + 1}: cannot read the time ${quote(spec)} — a time inside a scene is scene-local: write ${quote(g[2]).replace(/"/g, "'")} (the form 'N:…' names a scene from the video level: tracks, mix lanes, an sfx without \`scene\`)`);
+      throw new Error(`scene ${i + 1}: cannot read the time ${quote(spec)} — use seconds or a word anchor such as '@gravity'`);
     }
-    const m = str.slice(1).match(/^(.*?)(\.end)?(?:#(\d+))?\s*(?:([+-])\s*(\d*\.?\d+))?$/),
-      phrase = m[1].trim(),
-      off = m[5] ? (m[4] === '-' ? -1 : 1) * +m[5] : 0;
-    if (phrase === 'start') return off;
-    if (phrase === 'end') return DURS[i] + off;
-    const ws = sceneWords(i),
-      want = phrase.split(/\s+/).map(normWord).filter(Boolean);
-    if (!NARRATION) throw new Error(`scene ${i + 1}: the word anchor ${JSON.stringify(spec)} needs a narration manifest — run \`reely narrate\` and set //@narration`);
-    let nth = +m[3] || 1;
-    for (let a = 0; want.length && a + want.length <= ws.length; a++)
-      if (want.every((k, j) => ws[a + j].key === k) && --nth === 0) return +((m[2] ? ws[a + want.length - 1].t1 : ws[a].t0) + off).toFixed(3);
-    throw new Error(`scene ${i + 1}: the word anchor ${JSON.stringify(spec)} matches nothing in its narration "${ws.map(x => x.w).join(' ')}"`);
+    return anchorTime(i, str, spec);
   }
+
+  // ── anchors: the parser, the head registry, global time specs ────────────
+  // One grammar for every time written as a string. The parts of '@phrase#2.end+0.3' are peeled off the END of the
+  // string — the offset first, then '#n' and '.end' in whichever order they were written — and what is left is the
+  // phrase, which may itself hold any punctuation ('@thirty-seven', '@U.S.', '@number #1 hit'): matching ignores it.
+  // A phrase that then matches nothing is read a second, forgiving time (respell) to say what the author meant.
+  const HEADS = Object.create(null), // name → fn(arg, ctx): anchor heads registered by modules ('beat', 'bar', …)
+    RESERVED = Object.create(null), // name → why '@name' cannot resolve in this build (its module is not loaded)
+    FORM = '@phrase[#n][.end][±seconds]',
+    quote = v => JSON.stringify(v),
+    signed = v => (v < 0 ? '-' : '+') + +Math.abs(v).toFixed(3),
+    spell = (phrase, nth, edge, off) => `@${phrase}${nth ? '#' + nth : ''}${edge === 'end' ? '.end' : ''}${off ? signed(off) : ''}`,
+    keysOf = phrase => phrase.split(/\s+/).map(normWord).filter(Boolean),
+    bare = w => String(w).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''),
+    EDGE_WORDS = { ends: 'end', ending: 'end', stop: 'end', finish: 'end', done: 'end', last: 'end', e: 'end', starts: 'start', begin: 'start', beginning: 'start', first: 'start', s: 'start' }; // prettier-ignore
+  RESERVED.beat = "needs a beat grid — no module of this build provides '@beat' (modules/beats.js does, from the score's tempo or a //@beats manifest)";
+  RESERVED.bar = "needs a beat grid — no module of this build provides '@bar' (modules/beats.js does, from the score's tempo or a //@beats manifest)";
+  /** Edit distance between two short strings. */
+  function lev(a, b) {
+    let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let x = 1; x <= a.length; x++) {
+      const next = [x];
+      for (let y = 1; y <= b.length; y++) next[y] = Math.min(row[y] + 1, next[y - 1] + 1, row[y - 1] + (a[x - 1] === b[y - 1] ? 0 : 1));
+      row = next;
+    }
+    return row[b.length];
+  }
+  const edgeLike = w => (w === 'end' || w === 'start' ? w : EDGE_WORDS[w] || (lev(w, 'end') <= 1 ? 'end' : lev(w, 'start') <= 2 ? 'start' : ''));
+  /**
+   * The syntax of an anchor, without looking at any narration: '@phrase#2.end+0.3' →
+   * { phrase, quoted, nth (null when not written), edge ('' | 'end' | 'start'), off, near (what follows a '~', or null) }
+   * — or { error, fix } for what can never be right: no word at all, a sign with no seconds, '#0'.
+   */
+  function parseAnchor(str) {
+    let s = String(str).trim().slice(1),
+      m;
+    const p = { phrase: '', quoted: false, nth: null, edge: '', off: 0, near: null };
+    if ((m = /\s*([+-])\s*(\d*\.?\d+)\s*$/.exec(s))) {
+      p.off = (m[1] === '-' ? -1 : 1) * +m[2];
+      s = s.slice(0, m.index);
+    } else if ((m = /\s*([+-])\s*$/.exec(s)) && s.slice(0, m.index).trim()) {
+      const base = '@' + s.slice(0, m.index).trim();
+      return { error: `the '${m[1]}' has no seconds after it`, fix: `'${base}' or '${base}${m[1]}0.3'` };
+    }
+    const cut = s.indexOf('~'); // '@beat~@word': the head's event nearest to another time; the offset peeled above is the whole anchor's
+    if (cut >= 0) {
+      p.near = s.slice(cut + 1).trim();
+      s = s.slice(0, cut);
+      if (!p.near) return { error: "nothing follows the '~'", fix: `'@${s.trim() || 'beat'}~@word'` };
+    }
+    for (;;) {
+      if (p.nth == null && (m = /\s*#(\d+)\s*$/.exec(s))) p.nth = +m[1];
+      else if (!p.edge && (m = /\s*\.(end|start)\s*$/i.exec(s))) p.edge = m[1].toLowerCase();
+      else break;
+      s = s.slice(0, m.index);
+    }
+    s = s.trim();
+    if ((m = /^(["'“‘])(.*)(["'”’])$/.exec(s))) {
+      p.quoted = true;
+      s = m[2].trim();
+    }
+    p.phrase = s;
+    if (!keysOf(s).length) return { error: 'it names no word', fix: p.off && !s ? `'@start${signed(p.off)}'` : null };
+    if (p.nth === 0) return { error: 'occurrences are counted from 1', fix: `'${spell(s, 0, p.edge, p.off)}' (the first) or '${spell(s, 2, p.edge, p.off)}'` };
+    return p;
+  }
+  /**
+   * A second, forgiving reading of an anchor that did not resolve: is it one of the spellings people write for the
+   * canonical form? → { what: what is wrong, fixes: [the canonical spelling(s) it probably stands for] }, or null.
+   */
+  function respell(s) {
+    const offs = [],
+      nths = [],
+      edges = [],
+      odd = [];
+    let m,
+      late = false; // an offset with something written after it
+    for (let n = 0; ; n++) {
+      if ((m = /\s*([+-])\s*(\d+(?:[.,]\d+)?|[.,]\d+)\s*(ms|s|secs?|seconds?)?\s*$/i.exec(s))) {
+        const unit = (m[3] || '').toLowerCase();
+        offs.push(((m[1] === '-' ? -1 : 1) * +m[2].replace(',', '.')) / (unit === 'ms' ? 1000 : 1));
+        if (unit) odd.push(`an offset is plain seconds, without a unit ('${m[3]}')`);
+        else if (m[2].includes(',')) odd.push('the decimal mark of an offset is a point');
+        if (n) late = true;
+      } else if ((m = /\s*#\s*(\d+)\s*$/.exec(s))) {
+        nths.push(+m[1]);
+        if (/#\s/.test(m[0])) odd.push("'#' and its number are written together ('#2')");
+      } else if ((m = /\s*\.\s*([a-z]+)\s*$/i.exec(s)) && edgeLike(m[1].toLowerCase())) {
+        const e = edgeLike(m[1].toLowerCase());
+        edges.push(e);
+        if (m[1].toLowerCase() !== e) odd.push(`'.${m[1]}' is not a modifier (there are '.end' and '.start')`);
+        else if (/\.\s/.test(m[0])) odd.push(`'.${e}' is written without a space after the point`);
+      } else break;
+      s = s.slice(0, m.index);
+    }
+    const phrase = s.trim(),
+      end = edges.includes('end') ? 'end' : '',
+      off = offs.reduce((a, b) => a + b, 0);
+    let what = '',
+      fixes = [spell(phrase, nths[0], end, off)];
+    if (offs.length > 1) what = `it has ${offs.length} offsets (${offs.slice().reverse().map(signed).join(' and ')})`;
+    else if (nths.length > 1) {
+      what = `it has ${nths.length} occurrence numbers (${nths.slice().reverse().map(k => '#' + k).join(' and ')})`; // prettier-ignore
+      fixes = nths.slice().reverse().map(k => spell(phrase, k, end, off)); // prettier-ignore
+    } else if (edges.length > 1) {
+      what = new Set(edges).size > 1 ? "it says both '.start' and '.end'" : `'.${edges[0]}' is written more than once`;
+      if (new Set(edges).size > 1) fixes.push(spell(phrase, nths[0], '', off));
+    } else if (odd.length) what = odd[0];
+    else if (late) what = `the offset ${signed(offs[0])} must come last`;
+    return what && phrase ? { what, fixes } : null;
+  }
+  /** Where a phrase (its normalised words) starts in scene i: the word index of every occurrence. */
+  function occurrences(i, want) {
+    const ws = sceneWords(i),
+      at = [];
+    for (let a = 0; want.length && a + want.length <= ws.length; a++) if (want.every((k, j) => ws[a + j].key === k)) at.push(a);
+    return at;
+  }
+  /** Up to three things scene i does say that are close to a phrase which it does not: the same stem ("float" in floats / floating), then by edit distance. */
+  function closest(i, want) {
+    const ws = sceneWords(i),
+      n = want.length,
+      found = [];
+    for (let a = 0; n && a + n <= ws.length; a++) {
+      let d = 0;
+      for (let j = 0; j < n; j++) {
+        const k = ws[a + j].key,
+          w = want[j],
+          short = Math.min(k.length, w.length),
+          long = Math.max(k.length, w.length);
+        let same = 0;
+        while (same < short && k[same] === w[same]) same++;
+        d += k === w ? 0 : same >= Math.max(3, Math.ceil(short * 0.6)) ? 0.5 : lev(w, k) <= (long <= 4 ? 1 : long <= 8 ? 2 : 3) ? lev(w, k) : 99;
+      }
+      const text = ws.slice(a, a + n).map(x => bare(x.w)).join(' '); // prettier-ignore
+      if (d < 99 && !found.some(f => f.text.toLowerCase() === text.toLowerCase())) found.push({ d, a, text });
+    }
+    return found.sort((x, y) => x.d - y.d || x.a - y.a).slice(0, 3).map(f => f.text); // prettier-ignore
+  }
+  /** The error for a phrase that scene i does not say (or not that often): what was meant, or what is close. */
+  function notSaid(i, p, str, raw, hits) {
+    const where = `scene ${i + 1}: `,
+      ws = sceneWords(i),
+      want = keysOf(p.phrase),
+      loose = respell(str.slice(1));
+    if (loose) {
+      const tries = loose.fixes.map(f => {
+        try {
+          anchorTime(i, f, f);
+          return '';
+        } catch (e) {
+          return e.message.replace(/^scene \d+: /, '');
+        }
+      });
+      const good = loose.fixes.filter((f, n) => !tries[n]);
+      return new Error(
+        `${where}cannot read the anchor ${quote(raw)} — ${loose.what} — ` +
+          (good.length ? `did you mean ${good.map(f => `'${f}'`).join(' or ')}? (the form is ${FORM})` : `the form is ${FORM}, but '${loose.fixes[0]}' does not resolve either: ${tries[0]}`),
+      );
+    }
+    let hint = '';
+    if (hits.length) hint = ` — ${quote(p.phrase)} is said ${hits.length === 1 ? 'once' : hits.length + ' times'} in this scene, so there is no #${p.nth} (${hits.length === 1 ? `write '${spell(p.phrase, 0, p.edge, p.off)}'` : `use #1–#${hits.length}`})`;
+    else {
+      const near = closest(i, want),
+        others = [];
+      for (let j = 0; j < SCENES; j++) if (j !== i && occurrences(j, want).length) others.push(j + 1);
+      if (!ws.length) hint = ' — this scene says nothing';
+      else if (near.length) hint = ` — closest: ${near.map(w => `'@${w}'`).join(', ')}`;
+      else if (want.length > 1 && want.every(k => ws.some(x => x.key === k))) hint = ' — its words are all said, but not next to each other in this order';
+      if (others.length) hint += ` — scene ${others.join(' and ')} say${others.length > 1 ? '' : 's'} it: an anchor hears only the words of its own scene`;
+      const low = p.phrase.toLowerCase();
+      if (!p.quoted && low !== p.phrase && (low === 'start' || low === 'end' || low in HEADS || low in RESERVED)) hint += ` — the anchor head is written in lower case: '@${low}'`;
+    }
+    return new Error(`${where}the word anchor ${quote(raw)} matches nothing in its narration "${ws.map(x => x.w).join(' ')}"${hint}`);
+  }
+  /** A registered head's time: its n-th event, or — after a '~' — the one of its events nearest to `near`. */
+  function headTime(i, name, arg, p, raw, near) {
+    const where = i == null ? '' : `scene ${i + 1}: `,
+      here = i == null ? 'the video' : 'this scene',
+      fn = HEADS[name],
+      word = `the spoken word ${quote(name)} is '@"${name}"${p.nth != null ? '#' + p.nth : ''}${p.edge ? '.' + p.edge : ''}${p.off ? signed(p.off) : ''}'`;
+    if (!fn) throw new Error(`${where}the anchor ${quote(raw)} ${RESERVED[name]} — ${word}`);
+    const ctx = k => ({ i, DURS, STARTS, DURATION, nth: k, n: k, end: p.edge === 'end', off: p.off, words: i == null ? [] : sceneWords(i), near, spec: raw }),
+      num = v => typeof v === 'number' && isFinite(v);
+    let t;
+    if (near == null) t = fn(arg, ctx(p.nth || 1));
+    else if (typeof fn.near === 'function') t = fn.near(near, arg, ctx(1));
+    else
+      for (let k = 1; k <= 20000; k++) {
+        const v = fn(arg, ctx(k));
+        if (!num(v)) break;
+        if (t === undefined || Math.abs(v - near) < Math.abs(t - near)) t = v; // a tie keeps the earlier event
+      }
+    if (num(t)) return t;
+    let count = 0;
+    while (count < 20000 && num(fn(arg, ctx(count + 1)))) count++;
+    throw new Error(`${where}the anchor ${quote(raw)} names nothing: ${here} has ${count ? `${count} '@${name}' event${count > 1 ? 's' : ''} (#1${count > 1 ? '–#' + count : ''})` : `no '@${name}' event`} — ${word}`);
+  }
+  /**
+   * The time of an anchor string ('@…'): scene-local seconds in scene i, or — with i == null, the video level —
+   * seconds on the video's timeline. `raw` is the anchor as the author wrote it, for the messages.
+   */
+  function anchorTime(i, str, raw) {
+    const where = i == null ? '' : `scene ${i + 1}: `,
+      cannot = (what, fix, also) => new Error(`${where}cannot read the anchor ${quote(raw)} — ${what}${fix ? ` — did you mean ${fix}?` : ''}${also || ''} (the form is ${FORM})`),
+      p = parseAnchor(str);
+    if (i != null && !(Number.isInteger(i) && i >= 0 && i < SCENES)) throw new Error(`cannot read the anchor ${quote(raw)} in scene ${i + 1}: the video has ${SCENES} scene${SCENES > 1 ? 's' : ''}`);
+    if (p.error) throw cannot(p.error, p.fix);
+    const mods = (p.nth != null ? '#' + p.nth : '') + (p.edge ? '.' + p.edge : ''),
+      offs = p.off ? signed(p.off) : '',
+      // a head is one lower-case word, exactly ('@beat'), or '@beat:arg'. Anything else — '@Start', '@end:', '@beat drops',
+      // a quoted '@"beat"' — is words of the narration, as it always was.
+      hm = p.quoted ? null : /^([a-z][a-z0-9]*)(?::(\S+))?$/.exec(p.phrase),
+      builtin = !!hm && !hm[2] && (hm[1] === 'start' || hm[1] === 'end'),
+      head = builtin || (!!hm && (hm[1] in HEADS || hm[1] in RESERVED)),
+      name = head ? hm[1] : '',
+      arg = (head && hm[2]) || '';
+    if (p.near != null) {
+      const names = Object.keys(HEADS).concat(Object.keys(RESERVED).filter(k => !(k in HEADS)));
+      if (!head || builtin) throw cannot(`'~' takes the event of an anchor head that is nearest to a time, and ${quote(p.phrase)} is not one (heads: ${names.join(', ') || 'none'})`, `'@${names[0] || 'beat'}~${p.near}${offs}'`);
+      if (mods) throw cannot(`with '~' the head takes no '${mods}': the time after the '~' picks its event`, `'@${p.phrase}~${p.near}${offs}'`);
+      const T = !HEADS[name] ? 0 : i == null ? timeAt(p.near) : timeOf(i, p.near); // a head nobody registered fails in headTime, whatever follows the '~'
+      return Math.round((headTime(i, name, arg, p, raw, T) + p.off) * 1e6) / 1e6;
+    }
+    if (builtin) {
+      if (mods) throw cannot(`'@${name}' is the ${i == null ? "video's" : "scene's"} ${name === 'start' ? 'first' : 'last'} instant and takes only an offset`, `'@${name}${offs}'`, ` — the spoken word ${quote(name)} is '@"${name}"${mods}${offs}'`);
+      return name === 'start' ? p.off : (i == null ? DURATION : DURS[i]) + p.off;
+    }
+    if (head) return Math.round((headTime(i, name, arg, p, raw, null) + p.off) * 1e6) / 1e6;
+    if (!NARRATION) throw new Error(`${where}the word anchor ${quote(raw)} needs a narration manifest — run \`reely narrate\` and set //@narration`);
+    const want = keysOf(p.phrase);
+    if (i == null) {
+      // A bare word at video level is fine while exactly one scene says it; otherwise the author says which scene.
+      const said = [];
+      for (let j = 0; j < SCENES; j++) if (occurrences(j, want).length) said.push(j);
+      if (said.length === 1) return STARTS[said[0]] + anchorTime(said[0], str, raw);
+      if (said.length) throw new Error(`cannot read the time ${quote(raw)} — scenes ${said.map(j => j + 1).join(' and ')} say ${quote(p.phrase)}: at video level name the scene, ${said.map(j => `'${j + 1}:${str}'`).join(' or ')}`);
+      const near = [];
+      for (let j = 0; j < SCENES && near.length < 3; j++) for (const w of closest(j, want)) near.push(`'${j + 1}:@${w}'`);
+      throw new Error(`cannot read the time ${quote(raw)} — no scene says ${quote(p.phrase)}${near.length ? ` (closest: ${near.slice(0, 3).join(', ')})` : ''}; at video level a word anchor is 'N:@word', scene N counted from 1`);
+    }
+    const ws = sceneWords(i),
+      hits = occurrences(i, want),
+      a = hits[(p.nth || 1) - 1];
+    if (a === undefined) throw notSaid(i, p, str, raw, hits);
+    return +((p.edge === 'end' ? ws[a + want.length - 1].t1 : ws[a].t0) + p.off).toFixed(3);
+  }
+  /**
+   * A time on the VIDEO's timeline, in global seconds — what every video-level key takes (tracks, video camera keys,
+   * mix lanes, tension points, sound cues, an sfx without `scene`):
+   *   12.5            seconds from the start of the video
+   *   '3:@word+0.2'   scene 3 (counted from 1, as `reely preview --scene 3` counts) + a scene-local anchor
+   *   '3:1.5'         1.5 s into scene 3
+   *   '@start' '@end' the video's first and last instant (± an offset)
+   *   '@beat#12'      the twelfth event of a registered head, counted over the whole video (ctx.i is null)
+   *   '@word'         a word anchor without a scene — accepted while exactly one scene says it, an error otherwise
+   */
+  function timeAt(spec) {
+    if (typeof spec === 'number' && isFinite(spec)) return spec;
+    const str = typeof spec === 'string' ? spec.trim() : '',
+      cannot = () => new Error(`cannot read the time ${typeof spec === 'string' ? quote(spec) : String(spec)} — use seconds on the video's timeline, 'N:@word' or 'N:seconds' (scene N, counted from 1), '@start' or '@end'`);
+    if (str === '') throw cannot();
+    if (isFinite(+str)) return +str;
+    const m = /^(\d+)\s*:\s*(.+)$/.exec(str);
+    if (m) {
+      if (+m[1] < 1 || +m[1] > SCENES) throw new Error(`cannot read the time ${quote(spec)} — there is no scene ${+m[1]}: the video has ${SCENES} scene${SCENES > 1 ? 's' : ''}, counted from 1`);
+      return STARTS[m[1] - 1] + timeOf(m[1] - 1, m[2]);
+    }
+    if (str[0] === '@') return anchorTime(null, str, spec);
+    throw cannot();
+  }
+  /** Global seconds → where that is, for messages: { scene (from 1), local, spec: '3:1.5', text: 'scene 3 · 1.50 s' }. */
+  function whereIs(T) {
+    const t = clamp(+T || 0, 0, DURATION),
+      i = sceneAt(t),
+      local = +(t - STARTS[i]).toFixed(3);
+    return { scene: i + 1, local, spec: `${i + 1}:${local}`, text: `scene ${i + 1} · ${local.toFixed(2)} s` };
+  }
+  /**
+   * Global seconds of one `sfx` entry. `{ scene, at }` is scene-local and its `scene` counts from 0 (the older
+   * convention, kept); without `scene`, `at` (or `t`) is a global time spec — seconds, or '3:@word' with scenes from 1.
+   */
+  function sfxTime(e) {
+    const spec = e.at != null ? e.at : e.t;
+    if (e.scene == null) return timeAt(spec);
+    if (!(Number.isInteger(e.scene) && e.scene >= 0 && e.scene < SCENES))
+      throw new Error(`\`scene: ${quote(e.scene)}\` is outside 0–${SCENES - 1} — in sfx \`scene\` counts from 0 (the global form counts from 1: { at: '${Number.isInteger(e.scene) ? e.scene + 1 : 1}:@word' })`);
+    if (typeof spec === 'string' && /^\s*\d+\s*:/.test(spec)) throw new Error(`\`scene: ${e.scene}\` and the global time ${quote(spec)} both name a scene — keep one: { scene: ${e.scene}, at: ${quote(spec.replace(/^\s*\d+\s*:\s*/, '')).replace(/"/g, "'")} } (0-based) or { at: … } alone ('N:…', scenes from 1)`);
+    return STARTS[e.scene] + timeOf(e.scene, spec);
+  }
+  /**
+   * The anchors written as string literals in a piece of JavaScript source, where they are an argument of S.at, S.seg,
+   * S.vis, S.spring, S.keys, timeOf or timeAt: [{ call, spec }]. Best effort, for the build: a time that is computed,
+   * or handed through a helper, is first read when its frame is drawn (and surfaces there). Comments, template
+   * literals with `${}` and strings that are glued with `+` are skipped.
+   */
+  function scanAnchors(src) {
+    src = String(src);
+    const found = [],
+      open = [], // the anchor-taking calls we are inside: { name, depth }
+      n = src.length,
+      METHODS = { at: 1, seg: 1, vis: 1, spring: 1, keys: 1 };
+    let depth = 0,
+      id = '', // the identifier just before this position ('' once anything else was written)
+      dot = false, // … and whether a '.' precedes it
+      last = ''; // the last significant character
+    for (let k = 0; k < n; k++) {
+      const c = src[k];
+      if (c === '/' && src[k + 1] === '/') {
+        while (k < n && src[k] !== '\n') k++;
+      } else if (c === '/' && src[k + 1] === '*') {
+        k = src.indexOf('*/', k + 2);
+        if (k < 0) break;
+        k++;
+      } else if (c === "'" || c === '"' || c === '`') {
+        let text = '',
+          plain = true,
+          j = k + 1;
+        for (; j < n && src[j] !== c; j++) {
+          if (src[j] === '\\') text += src[++j] || '';
+          else {
+            if (c === '`' && src[j] === '$' && src[j + 1] === '{') plain = false;
+            text += src[j];
+          }
+        }
+        let next = j + 1;
+        while (next < n && /\s/.test(src[next])) next++;
+        const call = open.length ? open[open.length - 1].name : '',
+          t = text.trim();
+        if (call && plain && last !== '+' && src[next] !== '+' && (t[0] === '@' || (call === 'timeAt' && /^\d+\s*:/.test(t))) && !found.some(f => f.call === call && f.spec === text))
+          found.push({ call, spec: text });
+        k = j;
+        id = '';
+        last = c;
+      } else if (/[A-Za-z0-9_$]/.test(c)) {
+        let j = k;
+        while (j < n && /[A-Za-z0-9_$]/.test(src[j])) j++;
+        id = src.slice(k, j);
+        dot = last === '.';
+        last = 'a';
+        k = j - 1;
+      } else if (!/\s/.test(c)) {
+        if (c === '(') {
+          depth++;
+          if ((dot && METHODS[id]) || id === 'timeOf' || id === 'timeAt') open.push({ name: id, depth });
+        } else if (c === ')') {
+          while (open.length && open[open.length - 1].depth >= depth) open.pop();
+          depth--;
+        }
+        id = '';
+        last = c;
+      }
+    }
+    return found;
+  }
+  // Keys whose string value is words for the screen, the voice or a name — never a time, even when it starts with
+  // '@' (a handle). The block catalog's text parameters, the scene's own, and the usual names of a label.
+  const TEXT_KEYS = new Set(
+    'title titles say text label note badge vs value unit prefix suffix when sourceLabel axis heading caption captions thesis name id about file font handle url'.split(' '),
+  );
+  const TIME_KEY = /^(at|.+At|t|time|from|to|start|end|enter|land|rewind)$/;
+  /**
+   * Build-time audit of every time written in a video: walks the WHOLE object — every scene and the video level —
+   * and resolves each string that starts with '@' (and each 'N:…' global spec where a time is expected), whatever key
+   * it sits under, unless that key holds text (TEXT_KEYS). Inside a scene a time is scene-local; outside `scenes` it
+   * is a global spec (Reel.timeAt). The source of every function it meets (draw, setup, a block's draw) is scanned for
+   * anchor literals handed to S.at / S.seg / S.vis / S.spring / S.keys / timeOf / timeAt.
+   * `problems`: lines other validators already produced — a finding one of them reported is not repeated.
+   * → the problems with the new lines appended (one line each: where, what was written, what to write).
+   */
+  function auditAnchors(video, problems) {
+    const prior = (problems || []).map(String),
+      out = [],
+      seen = new Set(),
+      uses = new Map(); // function → the scenes that use it (a draw shared by scenes must resolve in one of them)
+    const related = (a, b) => a === b || (a.startsWith(b) && /[^A-Za-z0-9]/.test(a[b.length])),
+      local = e => e.message.replace(/^scene \d+: /, '');
+    const report = (path, msg) => {
+      const dup = prior.concat(out).some(l => {
+        const head = l.split(': ')[0];
+        return l.includes(msg) && (related(path, head) || related(head, path));
+      });
+      if (!dup) out.push(`${path}: ${msg}`);
+    };
+    const isTime = (v, key, slot) => {
+      const s = v.trim();
+      return s[0] === '@' || /^\d+\s*:\s*@/.test(s) || ((slot || TIME_KEY.test(key)) && /^\d+\s*:\s*-?\d*\.?\d+$/.test(s));
+    };
+    /** o: the value · path: where it is, for the message · i: its scene (null at video level) · key: the key it sits under · slot: a cell where a time is expected */
+    const walk = (o, path, i, key, slot) => {
+      if (typeof o === 'string') {
+        if (TEXT_KEYS.has(key) || !isTime(o, key, slot)) return;
+        try {
+          if (i == null) timeAt(o);
+          else timeOf(i, o);
+        } catch (e) {
+          report(path, i == null ? e.message : local(e)); // a global spec keeps the scene its error names
+        }
+      } else if (typeof o === 'function') {
+        if (!uses.has(o)) uses.set(o, { path: path.replace(/[. ]([A-Za-z_$][\w$]*)$/, ', in $1()'), scenes: [] });
+        if (i != null && !uses.get(o).scenes.includes(i)) uses.get(o).scenes.push(i);
+      } else if (o && typeof o === 'object' && !seen.has(o)) {
+        seen.add(o);
+        if (Array.isArray(o)) {
+          const table = o.length > 0 && o.every(Array.isArray); // [[time, value, ease], …]: the first cell of every row is a time
+          o.forEach((x, n) => {
+            if (!table) return walk(x, `${path}[${n}]`, i, key, false);
+            seen.add(x);
+            x.forEach((c, m) => walk(c, `${path}[${n}][${m}]`, i, key, m === 0));
+          });
+        } else if (Object.prototype.toString.call(o) === '[object Object]') for (const k of Object.keys(o)) walk(o[k], `${path}.${k}`, i, k, false);
+      }
+    };
+    (Array.isArray(video.scenes) ? video.scenes : []).forEach((sc, i) => {
+      if (i >= SCENES) return;
+      const where = `scene ${i + 1}`;
+      if (typeof sc === 'function') return walk(sc, `${where} draw`, i, 'draw', false);
+      if (!sc || typeof sc !== 'object') return;
+      (Array.isArray(sc.blocks) ? sc.blocks : sc.block ? [sc.block] : []).forEach((spec, n) => walk(spec, `${where} block ${n + 1} (${spec && spec.type})`, i, 'blocks', false));
+      for (const k of Object.keys(sc)) if (k !== 'blocks' && k !== 'block') walk(sc[k], `${where} ${k}`, i, k, false);
+      const ti = Array.isArray(video.titles) ? video.titles[i] : null; // the older shape keeps its titles beside the scenes
+      if (ti && typeof ti === 'object') walk(ti, `${where} title`, i, 'title', false);
+    });
+    for (const k of Object.keys(video)) {
+      const v = video[k];
+      if (k === 'scenes' || k === 'titles' || k === 'captions') continue;
+      if (k === 'sfx' && Array.isArray(v))
+        v.forEach((e, n) => {
+          if (!e || typeof e !== 'object') return;
+          try {
+            sfxTime(e);
+          } catch (err) {
+            report(`sfx[${n}]`, err.message);
+          }
+        });
+      else if (k === 'beats') {
+        // the director's overrides: a list has one entry per scene; a table keyed by beat id has no scene to hear a word in
+        if (Array.isArray(v)) v.forEach((b, i) => i < SCENES && walk(b, `beats[${i}]`, i, 'beats', false));
+      } else walk(v, k, null, k, false);
+    }
+    // anchors written in code: a literal handed to S.at / S.seg / … must resolve in (one of) the scene(s) the function draws
+    for (const [fn, use] of uses) {
+      let src = '';
+      try {
+        src = Function.prototype.toString.call(fn);
+      } catch (e) {
+        continue;
+      }
+      for (const a of scanAnchors(src)) {
+        const tryIn = j => {
+          try {
+            if (a.call === 'timeAt') timeAt(a.spec);
+            else timeOf(j, a.spec);
+            return null;
+          } catch (e) {
+            return e.message;
+          }
+        };
+        // timeOf(i, …) names its own scene, and a function outside the scenes has none: such a literal must resolve somewhere
+        const where = a.call === 'timeAt' ? [null] : a.call === 'timeOf' || !use.scenes.length ? Array.from({ length: SCENES }, (_, j) => j) : use.scenes,
+          errs = where.map(tryIn),
+          own = where.length === 1 && where[0] != null && use.scenes.length === 1; // the one scene the path already names
+        if (errs.every(Boolean))
+          report(use.path, `${a.call === 'timeOf' || a.call === 'timeAt' ? a.call : 'S.' + a.call}('${a.spec}') — ${own ? errs[0].replace(/^scene \d+: /, '') : where.length > 1 ? `it resolves in none of the scenes that could read it — ${errs[0]}` : errs[0]}`);
+      }
+    }
+    return prior.concat(out);
+  }
+  /**
+   * Reel.anchors — the anchor grammar as an API, and the registry other modules add anchor heads to.
+   *   define(name, fn)   '@name', '@name#3', '@name:arg', '@name~@word'. fn(arg, ctx) → seconds, or undefined to decline (an
+   *                      error for the author). ctx = { i, DURS, STARTS, DURATION, nth (= n; 1 when not written), end, off, words,
+   *                      near, spec }: with ctx.i a scene index the answer is scene-local, with ctx.i === null (a video-level
+   *                      key) it is global. The engine adds the offset. '~' asks fn for #1, #2, … and keeps the nearest;
+   *                      give fn.near(T, arg, ctx) to answer it directly (and to reach past the scene's own events).
+   *   reserve(name, why) '@name' is a head although no module provides it yet: the build says `why` instead of
+   *                      searching the narration for the spoken word.
+   */
+  const anchors = {
+    define(name, fn) {
+      if (!/^[a-z][a-z0-9]*$/.test(String(name)) || name === 'start' || name === 'end') throw new Error(`Reel.anchors.define: ${quote(name)} cannot be an anchor head — use one lower-case word other than start / end`);
+      if (typeof fn !== 'function') throw new Error(`Reel.anchors.define('${name}', fn): fn must be a function (arg, ctx) → seconds`);
+      HEADS[name] = fn;
+      return fn;
+    },
+    reserve(name, why) {
+      RESERVED[name] = String(why);
+    },
+    has: name => name in HEADS,
+    heads: () => Object.keys(HEADS),
+    /** The parts of an anchor string: { phrase, quoted, nth, edge, off, near, canonical }. Throws what timeOf would. */
+    parse(spec) {
+      const p = String(spec).trim()[0] === '@' ? parseAnchor(String(spec)) : { error: "an anchor starts with '@'" };
+      if (p.error) throw new Error(`cannot read the anchor ${quote(spec)} — ${p.error}${p.fix ? ` — did you mean ${p.fix}?` : ''} (the form is ${FORM})`);
+      const name = p.quoted ? `"${p.phrase}"` : p.phrase;
+      return Object.assign(p, { canonical: p.near != null ? `@${name}~${p.near}${p.off ? signed(p.off) : ''}` : spell(name, p.nth, p.edge, p.off) });
+    },
+    /** More keys whose string values are text, not times (see TEXT_KEYS). */
+    text(...keys) {
+      for (const k of keys) TEXT_KEYS.add(k);
+    },
+    TEXT_KEYS,
+    FORM,
+    audit: auditAnchors,
+    scan: scanAnchors,
+    sfxTime,
+    where: whereIs,
+  };
+  Reel.anchors = anchors;
+  Reel.timeAt = timeAt;
   /** Layout QA: while `on`, the title, the captions and every block report the boxes they occupy in the current frame. */
   const qa = {
     on: false,
@@ -2440,6 +2944,29 @@
       document.body.appendChild(d);
     }
     throw new Error(msg);
+  }
+  /**
+   * An exception thrown while a frame is drawn — an anchor only draw() code reads, a block that throws — is an error of
+   * the video, not a frame to skip: it goes on the page (the same overlay as a boot failure), into player.errors and
+   * window.__error, and playback stops, so `reely check`, `reely render` and the live preview all end on its message.
+   * Once per message: the frame loop would repeat it sixty times a second. → the error, for the caller to rethrow.
+   */
+  function surface(err) {
+    const msg = String((err && err.message) || err);
+    qa.mute = false; // the throw may have left the outgoing scene of a transition muted
+    if (!state.errors.includes(msg)) {
+      try {
+        fail(msg);
+      } catch (e) {
+        /* fail() throws by design; the caller rethrows the original, with its stack */
+      }
+    }
+    if (root.__error == null) root.__error = msg;
+    if (state.playing) {
+      state.playing = false;
+      if (audio()) audio().pause();
+    }
+    return err;
   }
 
   /** Per-scene context handed to setup() and draw(). */
@@ -2505,7 +3032,20 @@
       seg: (a, b, e) => E(e)(prog(S.t, S.at(a), S.at(b))),
       /** 0→1→0 visibility window with soft edges. */
       vis: (a, b, f = 0.35) => Math.min(smooth(prog(S.t, S.at(a), S.at(a) + f)), 1 - smooth(prog(S.t, S.at(b) - f, S.at(b)))),
-      keys: frames => keys(S.t, frames),
+      /** Keyframes [[time, value, ease], …] at this scene's time. A time may be a word anchor (they were compared as NaN, silently). */
+      keys(frames) {
+        let named = false;
+        for (let n = 0; n < frames.length && !named; n++) named = typeof frames[n][0] === 'string';
+        if (!named) return keys(S.t, frames);
+        // the walk of keys(), with every time read through S.at — cached per anchor, so nothing is allocated per frame
+        if (S.t <= S.at(frames[0][0])) return frames[0][1];
+        for (let n = 1; n < frames.length; n++) {
+          const a = frames[n - 1],
+            b = frames[n];
+          if (S.t <= S.at(b[0])) return mixVal(a[1], b[1], E(b[2])(prog(S.t, S.at(a[0]), S.at(b[0]))));
+        }
+        return frames[frames.length - 1][1];
+      },
       spring: (at, o) => spring(S.t - S.at(at), o),
       world(o = {}) {
         const w = new World(Object.assign({ seed: seedOf(Reel.seed, i, 'world', S.worlds.length) }, o));
@@ -2757,6 +3297,18 @@
     if (ms > st.max) st.max = ms;
     state.time = t;
   }
+
+  // No silent failures: every caller of render() — the frame loop, seek(), player.render / layout — gets the same
+  // treatment of a frame that throws (see surface). The painter above stays one plain function.
+  const paintFrame = render;
+  render = function (t, force) {
+    try {
+      paintFrame(t, force);
+    } catch (err) {
+      state.lastKey = null; // the frame is unfinished: never treat it as drawn
+      throw surface(err);
+    }
+  };
 
   const WARM_AT = [0.02, 1.3, 2.6, 4, 5.5, 7.2]; // of an 8 s scene — scaled to the scene's own length
   /**
@@ -3141,8 +3693,17 @@
       Reel.safeLayout = safeLayout;
       mount();
       scenes = video.scenes.map(makeScene);
-      // Sound effects may be placed by word: { scene: 3, at: '@bounce', fx: 'pop' } → an absolute time, once, here.
-      if (Array.isArray(video.sfx)) video.sfx = video.sfx.map(e => (e && e.scene != null ? Object.assign({}, e, { t: STARTS[e.scene] + timeOf(e.scene, e.at != null ? e.at : e.t), scene: null }) : e));
+      // Sound effects may be placed by word: { scene: 3, at: '@bounce', fx: 'pop' } (`scene` counts from 0) or, without
+      // `scene`, by a global time spec: { at: '4:@bounce', fx: 'pop' } (scenes from 1) → an absolute time, once, here.
+      if (Array.isArray(video.sfx))
+        video.sfx = video.sfx.map((e, n) => {
+          if (!e || (e.scene == null && e.at == null && typeof e.t === 'number')) return e;
+          try {
+            return Object.assign({}, e, { t: sfxTime(e), scene: null });
+          } catch (err) {
+            return fail(`sfx[${n}]: ${err.message}`);
+          }
+        });
       // Fonts must be resolved before the first frame or text metrics would differ between runs.
       if (document.fonts && document.fonts.load) {
         const fams = [...new Set([f.display, f.body].filter(Boolean))];
@@ -3159,15 +3720,11 @@
         while (warm(0)) {
           /* first scene is ready before the first frame plays */
         }
-      // ?frame=12.5 or ?frame=3:@word (scene 3, a word anchor or scene-local seconds): open on that frame instead of the
-      // first one, so a single-frame preview does not pay for a frame nobody asked for. Without it nothing changes.
+      // ?frame=12.5 or ?frame=3:@word — any global time spec (Reel.timeAt: scene 3, a word anchor or scene-local seconds):
+      // open on that frame instead of the first one, so a single-frame preview does not pay for a frame nobody asked
+      // for. Without it nothing changes. A spec that cannot be read is a boot failure with the parser's own message.
       const fr = /[?#&]frame=([^&#]+)/.exec(root.location.search + root.location.hash);
-      let first = 0;
-      if (fr) {
-        const [a, b] = decodeURIComponent(fr[1]).split(/:(.*)/s);
-        first = b == null ? +a || 0 : STARTS[clamp((+a || 1) - 1, 0, SCENES - 1)] + timeOf(clamp((+a || 1) - 1, 0, SCENES - 1), b);
-      }
-      render(first, true);
+      render(fr ? timeAt(decodeURIComponent(fr[1])) : 0, true);
       updateUI(true);
       requestAnimationFrame(frame);
       root.__ready = true;
