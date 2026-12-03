@@ -78,8 +78,8 @@ TIGHTNESS = 100.0  # how hard the beat tracker holds the period (Ellis 2007)
 MIN_SECONDS = 4.0  # shorter than this: onsets only
 MIN_CONFIDENCE = 0.2  # below this the track has no pulse worth following: onsets only
 STEADY_CONFIDENCE = 0.35
-STEADY_P95, STEADY_MAX = 0.020, 0.035  # seconds a steady track's beats may lie from the fitted grid
-SILENCE_DB = -60.0  # a block quieter than this (dBFS RMS) is silence
+STEADY_DRIFT, STEADY_MAX = 0.020, 0.035  # a steady track drifts at most 20 ms from its fitted grid; 90 % of beats within 35 ms
+SILENCE_DB, FLOOR_DB = 45.0, -100.0  # silence: 45 dB under the track's loud level (its 95th percentile), or under −100 dBFS
 LABELS = ("start", "drop", "break", "change")
 
 
@@ -157,6 +157,7 @@ def spectral_flux(bands, ref):
     prev[:, 1:] = np.maximum(prev[:, 1:], L[:, :-1])
     prev[:, :-1] = np.maximum(prev[:, :-1], L[:, 1:])
     d = np.zeros_like(L)
+    d[0] = L[0]  # before the file there is silence: a track that starts on a hit has an onset at 0
     d[1:] = np.maximum(0.0, L[1:] - prev[:-1])
     return d.mean(axis=1)
 
@@ -204,6 +205,18 @@ def timbre(band_power):
     return np.cos(np.pi / len(logb) * (k[None, :] + 0.5) * np.arange(1, 13)[:, None]) @ logb
 
 
+def silence_db(level_db):
+    """The level under which this track is silent: SILENCE_DB under its loud level (the 95th percentile of the given
+    levels), never under FLOOR_DB — so a quietly mastered track is judged like a loud one."""
+    return max(FLOOR_DB, float(np.percentile(level_db, 95)) - SILENCE_DB) if len(level_db) else FLOOR_DB
+
+
+def loud_mask(rms):
+    """Frames with sound in them."""
+    level = 20 * np.log10(np.asarray(rms) + 1e-12)
+    return level > silence_db(level)
+
+
 # ══════════════════════════ onsets ══════════════════════════════════════════
 def parabolic(y, k):
     """Sub-frame position of the peak at index k (a parabola through k−1, k, k+1)."""
@@ -225,7 +238,7 @@ def pick_onsets(env, rms):
     if n < 3 or env.max() <= 0:
         return []
     w_max, w_pre, w_post, gap = 3, 9, 6, 3  # ±35 ms local max; mean over −100…+70 ms; peaks ≥ 30 ms apart
-    pad = np.pad(env, (w_pre, w_pre), mode="edge")
+    pad = np.pad(env, (w_pre, w_pre))  # zeros: silence before and after the file
     csum = np.concatenate([[0.0], np.cumsum(pad)])
     idx = np.arange(n) + w_pre
     mean = (csum[idx + w_post + 1] - csum[idx - w_pre]) / (w_pre + w_post + 1)
@@ -234,7 +247,7 @@ def pick_onsets(env, rms):
     for s in range(1, w_max + 1):
         peak[s:] &= env[s:] >= env[:-s]
         peak[:-s] &= env[:-s] > env[s:]
-    loud = rms > 10 ** (SILENCE_DB / 20)
+    loud = loud_mask(rms)
     cand = np.nonzero(peak & (env > 2 * mean + floor) & loud)[0]  # twice the local mean: noise peaks reach 1.5–2×, attacks 4–12×
     kept = []
     for k in cand[np.argsort(-env[cand], kind="stable")]:
@@ -248,7 +261,7 @@ def pick_onsets(env, rms):
     # strength: the height against the track's strong onsets, times how far the peak stands out of its surroundings
     # (twice the local mean is the threshold, four times is a clear attack) — a ripple in noise stays near 0
     stand = np.minimum(1.0, (env[kept] / np.maximum(mean[kept], 1e-12) - 2.0) / 2.0)
-    return [(max(0.0, float(frame_time(parabolic(env, k)))), min(1.0, float(env[k]) / top) * float(st)) for k, st in zip(kept, stand)]
+    return [(0.0 if k == 0 else max(0.0, float(frame_time(parabolic(env, k)))), min(1.0, float(env[k]) / top) * float(st)) for k, st in zip(kept, stand)]
 
 
 # ══════════════════════════ tempo ═══════════════════════════════════════════
@@ -319,12 +332,14 @@ def local_score(env, period):
     return np.convolve(e, g, mode="same")
 
 
-def track_beats(env, bpm, tightness=TIGHTNESS):
-    """Dynamic-programming beat tracker → beat frame indices. Every beat is an onset or lies a period from one."""
+def track_beats(env, bpm, tightness=TIGHTNESS, periods=None):
+    """Dynamic-programming beat tracker → (beat frame indices, the local score it followed). Every beat is an onset or
+    lies about a period from one. `periods` (frames, one per frame) lets the period follow a tempo that moves."""
     period = 60.0 * FPS / bpm
     score = local_score(env, period)
     n = len(score)
-    lo, hi = int(round(period / 2)), int(round(2 * period))
+    p_lo, p_hi = (period, period) if periods is None else (float(periods.min()), float(periods.max()))
+    lo, hi = max(1, int(round(p_lo / 2))), int(round(2 * p_hi))
     window = np.arange(-hi, -lo + 1)
     txcost = -tightness * np.log(-window / period) ** 2
     cum = np.zeros(n)
@@ -332,6 +347,9 @@ def track_beats(env, bpm, tightness=TIGHTNESS):
     for i in range(n):  # a chain may start on any frame: the first beat pays nothing for having no predecessor
         a = i + window
         ok = a >= 0
+        if periods is not None:
+            ok &= (-window >= periods[i] / 2) & (-window <= 2 * periods[i])
+            txcost = -tightness * np.log(-window / periods[i]) ** 2
         cum[i] = score[i]
         if ok.any():
             cand = cum[a[ok]] + txcost[ok]
@@ -375,7 +393,7 @@ def refine_beats(beats, env, period):
         a0, a1 = max(0, int(round(b)) - 3), min(len(env), int(round(b)) + 4)
         k = a0 + int(np.argmax(env[a0:a1]))
         if env[k] >= 0.25 * strong and env[k] > 0:
-            t[i] = frame_time(parabolic(env, k))
+            t[i] = 0.0 if k == 0 else frame_time(parabolic(env, k))
             supported[i] = True
         else:
             t[i] = frame_time(b)
@@ -397,6 +415,19 @@ def fit_grid(times):
     return float(slope), float(icpt), times - (slope * i + icpt)
 
 
+def on_line(res):
+    """Do beats with these residuals (seconds from the fitted line) make one fixed grid? Played music jitters around its
+    grid — that is its feel, and motion on the grid looks right — so the test is on the drift, not the jitter: the
+    residuals' running median (nine beats) stays within STEADY_DRIFT everywhere, and nine beats in ten lie within
+    STEADY_MAX of the line."""
+    r = np.asarray(res, float)
+    if len(r) < 8:
+        return False
+    pad = np.pad(r, 4, mode="edge")
+    drift = np.median(np.lib.stride_tricks.sliding_window_view(pad, 9), axis=1)
+    return bool(np.max(np.abs(drift)) <= STEADY_DRIFT and np.mean(np.abs(r) <= STEADY_MAX) >= 0.9)
+
+
 def grid_score(t, env, low):
     """How much attack lands on the times t: the onset envelope plus twice the low band (a kick says 'beat' louder
     than a hat), both normalised, read between frames by interpolation."""
@@ -404,10 +435,12 @@ def grid_score(t, env, low):
     return float(np.interp((np.asarray(t) - LAG) * FPS, np.arange(len(s)), s).sum())
 
 
-def phase_consistent(times, env, low):
-    """A steady track whose tracker followed an off-beat for a while — offbeat hats in an intro before the kick comes
-    in, a breakdown — has beats on two phases of one straight line. Fit the line through the larger group, extend it
-    over the whole run, and keep the phase that puts more attack (and more kick) on its beats.
+def one_grid(times, env, low):
+    """The tracker's beats of a track that keeps one tempo can still leave the line in two ways: a few beats snatched by
+    a stray onset (a soft passage, the fade at the end), or a stretch on the off-beat (offbeat hats in an intro before
+    the kick, a breakdown). Fit the line through the larger group, check that every stretch off it is either short
+    (at most four beats) or sits on one phase of the same line, and extend the line over the whole run; of two phases
+    keep the one that puts more attack (and more kick) on its beats.
     → grid times, or None when the beats do not share one tempo (a ramp, rubato: the tracker's beats stand)."""
     if len(times) < 16:
         return None
@@ -417,12 +450,10 @@ def phase_consistent(times, env, low):
         a, b = float(ref), p
         for _ in range(4):  # fit, re-index, refit on the beats near the line
             k = np.round((times - a) / b)
-            res = times - (a + b * k)
-            inl = np.abs(res) <= STEADY_MAX
+            inl = np.abs(times - (a + b * k)) <= STEADY_MAX
             if inl.sum() < 2 or len(np.unique(k[inl])) < 2:
                 break
-            b, a = np.polyfit(k[inl], times[inl], 1)
-            b, a = float(b), float(a)
+            b, a = (float(v) for v in np.polyfit(k[inl], times[inl], 1))
         k = np.round((times - a) / b)
         inl = np.abs(times - (a + b * k)) <= STEADY_MAX
         if best is None or inl.sum() > best[2].sum():
@@ -430,21 +461,34 @@ def phase_consistent(times, env, low):
     a, b, inl = best
     if inl.mean() < 0.5 or inl.all() or abs(b / p - 1) > 0.02:
         return None
-    frac = ((times[~inl] - a) / b) % 1.0
-    hist = np.histogram(frac, bins=20, range=(0, 1))[0]
-    peak = int(np.argmax(np.convolve(np.concatenate([hist[-1:], hist, hist[:1]]), np.ones(3), mode="valid")))
-    near = np.abs(((frac - (peak + 0.5) / 20) + 0.5) % 1.0 - 0.5) <= 0.1
-    if near.mean() < 0.8:  # the others do not sit on one phase either (a few beats in between may): a tempo that moves
-        return None
-    ang = np.exp(2j * np.pi * frac[near])
-    shift = (np.angle(ang.mean()) / (2 * np.pi)) % 1.0
+    runs, start = [], None  # stretches of consecutive beats off the line
+    for i, ok in enumerate(np.append(inl, True)):
+        if not ok and start is None:
+            start = i
+        elif ok and start is not None:
+            runs.append((start, i))
+            start = None
+    long = np.concatenate([np.arange(s, e) for s, e in runs if e - s > 4] or [np.zeros(0, int)])
+    shift = None
+    if len(long):
+        frac = ((times[long] - a) / b) % 1.0
+        hist = np.histogram(frac, bins=20, range=(0, 1))[0]
+        peak = int(np.argmax(np.convolve(np.concatenate([hist[-1:], hist, hist[:1]]), np.ones(3), mode="valid")))
+        near = np.abs(((frac - (peak + 0.5) / 20) + 0.5) % 1.0 - 0.5) <= 0.1
+        if near.mean() < 0.8:  # a long stretch that is not on one phase either: the tempo moves
+            return None
+        ang = np.exp(2j * np.pi * frac[near])
+        shift = (np.angle(ang.mean()) / (2 * np.pi)) % 1.0
+    elif inl.mean() < 0.85:
+        return None  # scattered beats everywhere: no grid
     k0, k1 = math.floor((times[0] - a) / b - 0.5), math.ceil((times[-1] - a) / b + 0.5)
     grid = a + b * np.arange(k0, k1 + 1)
     grid = grid[(grid >= times[0] - 0.75 * b) & (grid <= times[-1] + 0.75 * b) & (grid >= 0)]
-    alt = grid + shift * b
-    alt = alt[alt <= times[-1] + 0.75 * b]
-    if grid_score(alt, env, low) / max(1, len(alt)) > grid_score(grid, env, low) / max(1, len(grid)):
-        grid = alt
+    if shift is not None:
+        alt = grid + shift * b
+        alt = alt[alt <= times[-1] + 0.75 * b]
+        if grid_score(alt, env, low) / max(1, len(alt)) > grid_score(grid, env, low) / max(1, len(grid)):
+            grid = alt
     return grid
 
 
@@ -458,7 +502,7 @@ def pulse_clarity(env, rms, lo, hi, win_s=6.0, hop_s=2.0):
     W, H = int(win_s * FPS), int(hop_s * FPS)
     starts = range(0, max(1, len(e) - W + 1), H) if len(e) >= W else [0]
     bpms = np.arange(lo, hi + 1e-9, 0.5)
-    loud = rms > 10 ** (SILENCE_DB / 20)
+    loud = loud_mask(rms)
     vals = []
     for a in starts:
         seg = e[a:a + W]
@@ -466,6 +510,37 @@ def pulse_clarity(env, rms, lo, hi, win_s=6.0, hop_s=2.0):
             continue
         vals.append(float(comb_scores(autocorr(seg), bpms, multiples=2).max()))
     return float(np.median(vals)) if vals else 0.0
+
+
+def local_periods(env, rms, bpm, win_s=6.0, hop_s=1.0):
+    """The period, frame by frame, of a tempo that moves: per 6 s window the best two-tooth comb peak between 2/3 and
+    3/2 of the global tempo (under a prior centred on it), median-smoothed over five windows and interpolated.
+    → periods in frames, or None when the tempo moves by less than 4 % (the global period serves)."""
+    e = detrend(env)
+    W, H = int(win_s * FPS), int(hop_s * FPS)
+    if len(e) < W + 2 * H:
+        return None
+    bpms = np.arange(bpm / 1.5, bpm * 1.5, 0.25)
+    pr = np.exp(-0.5 * (np.log2(bpms / bpm) / 0.5) ** 2)
+    loud = loud_mask(rms)
+    centres, local = [], []
+    for a in range(0, len(e) - W + 1, H):
+        seg = e[a:a + W]
+        if loud[a:a + W].sum() < 0.05 * W or seg.max() <= 0:
+            continue
+        sc = comb_scores(autocorr(seg), bpms, multiples=2) * pr
+        if sc.max() > 0:
+            centres.append(a + W / 2)
+            local.append(float(bpms[int(np.argmax(sc))]))
+    if len(local) < 3:
+        return None
+    local = np.array(local)
+    pad = np.pad(local, 2, mode="edge")
+    local = np.median(np.lib.stride_tricks.sliding_window_view(pad, 5), axis=1)
+    if local.max() / local.min() < 1.04:
+        return None
+    curve = np.interp(np.arange(len(env)), centres, local)
+    return 60.0 * FPS / curve
 
 
 def confidence_of(clarity):
@@ -576,17 +651,18 @@ def bar_phase(acc, meter, jump=4.0):
     for i in range(n - 1, 0, -1):
         pos[i - 1] = back[i, pos[i]]
     totals = sorted((float(acc[(np.arange(n) - p) % M == 0].mean()) for p in range(M)), reverse=True)
-    conf = 1 - math.exp(-max(0.0, totals[0] - totals[1]) / 0.5)
+    # sure when beat 1 stands out from the runner-up phase AND carries a real accent (1.5 z-units: what a kick on one
+    # or a chord change on the bar line gives); a meter that does not fit spreads the accents over every phase
+    conf = (1 - math.exp(-max(0.0, totals[0] - totals[1]))) * min(1.0, max(0.0, totals[0] / 1.5))
     return pos, conf
 
 
 # ══════════════════════════ sections ════════════════════════════════════════
 def silent_runs(rms, min_s):
-    """Spans of frames quieter than SILENCE_DB, or 45 dB under the track's loud level, lasting at least min_s → [(t0, t1)]."""
+    """Spans of silent frames (see loud_mask) lasting at least min_s → [(t0, t1)]."""
     if not len(rms):
         return []
-    level = 20 * np.log10(rms + 1e-12)
-    quiet = level < max(SILENCE_DB, float(np.percentile(level, 95)) - 45)
+    quiet = ~loud_mask(rms)
     runs, start = [], None
     for k, q in enumerate(np.append(quiet, False)):
         if q and start is None:
@@ -632,11 +708,12 @@ def sections_of(times, downbeat_t, db_conf, coarse, onsets, rms, duration, meter
         power = span_means(10 ** (coarse["db"] / 10), ct, edges)
         lowp = span_means(10 ** (coarse["lowdb"] / 10), ct, edges)
         db = lambda p: 10 * math.log10(max(float(p), 1e-12))  # noqa: E731
+        quiet = silence_db(coarse["db"])
         nov, info = np.zeros(n), [None] * n
         for j in range(W, n - W + 1):  # whole windows only: a chord cycle cut in half reads as a change
             a, b = slice(j - W, j), slice(j, j + W)
             pa, pb = db(power[a].mean()), db(power[b].mean())
-            if pa <= SILENCE_DB or pb <= SILENCE_DB:
+            if pa <= quiet or pb <= quiet:
                 continue  # a silence is handled above, on its exact edges
             ca, cb = chroma[a].mean(axis=0), chroma[b].mean(axis=0)
             na, nb = np.linalg.norm(ca), np.linalg.norm(cb)
@@ -703,6 +780,8 @@ def analyse(x, meter=4, tempo=None, tempo_range=None):
             return no_grid(out, "no periodicity in the onsets")
         bpm, certainty, beats, score = choose_level(env, cands, comb, lo, hi)
     conf = round(confidence_of(clarity) * certainty, 2)
+    if duration < MIN_SECONDS:  # a few seconds cannot prove a tempo, however clean they sound
+        conf = min(conf, 0.1)
     out["tempoConfidence"] = conf
     alt = [c for c in cands if abs(math.log(c[0] / bpm)) > 0.04]
     s_now = max([s for b, s in cands if abs(math.log(b / bpm)) <= 0.04] or [cands[0][1]])
@@ -714,13 +793,17 @@ def analyse(x, meter=4, tempo=None, tempo_range=None):
         out["sections"] = sections_of(np.zeros(0), np.zeros(0), 0.0, coarse, onsets, f["rms"], duration, meter)
         return no_grid(out, f"no clear pulse (confidence {conf:.2f})")
     times = refine_beats(beats, env, 60 * FPS / bpm)
+    if not tempo and len(times) >= 8 and not on_line(fit_grid(times)[2]):  # a tempo that moves: let the period follow it
+        periods = local_periods(env, f["rms"], bpm)
+        if periods is not None:
+            beats, _ = track_beats(env, bpm, periods=periods)
+            times = refine_beats(beats, env, 60 * FPS / bpm)
     if len(times) < 4:
         return no_grid(out, "fewer than four beats")
     period, icpt, res = fit_grid(times)
-    on_line = lambda r: len(r) >= 8 and np.percentile(np.abs(r), 95) <= STEADY_P95 and np.max(np.abs(r)) <= STEADY_MAX  # noqa: E731
     steady = bool(conf >= STEADY_CONFIDENCE and on_line(res))
-    if not steady and conf >= STEADY_CONFIDENCE:  # one tempo, but an off-beat stretch: the whole run on one phase
-        grid = phase_consistent(times, env, f["low"])
+    if not steady and conf >= STEADY_CONFIDENCE:  # one tempo, but a few strays or an off-beat stretch: one line
+        grid = one_grid(times, env, f["low"])
         if grid is not None:
             again = refine_beats((grid - LAG) * FPS, env, 60 * FPS / bpm)
             p2, i2, r2 = fit_grid(again)
@@ -996,12 +1079,14 @@ def compare_grid(m, score, meter=4):
     level = next((name for r, name in ((1, "the same tempo"), (2, "twice the composer's tempo (eighth notes)"), (0.5, "half the composer's tempo (half notes)"),
                                        (1.5, "3/2 of it"), (2 / 3, "2/3 of it")) if abs(ratio / r - 1) <= 0.01), None)
     say(f"  agreement  analysed {m['tempo']:.3f} BPM = {ratio:.4f} × the composer's" + (f" — {level}" if level else f" — {tint(33, 'not a simple ratio')}"))
-    unit = 60.0 / m["tempo"]
-    grid = np.arange(0, m["duration"] + unit, unit)
-    off = np.array([b - grid[int(np.argmin(np.abs(grid - b)))] for b in m["beats"]])
-    within = float(np.mean(np.abs(off) <= 0.035)) if len(off) else 0
-    say(f"             {within * 100:.0f} % of the analysed beats lie within 35 ms of the composer's grid at that level "
-        f"(median offset {np.median(off) * 1000:+.0f} ms)")
+    unit = beat / round(ratio) if ratio > 1.5 else beat * round(1 / ratio) if ratio < 0.75 else beat
+    off = np.array([(b + unit / 2) % unit - unit / 2 for b in m["beats"]])
+    if not len(off):
+        return
+    lag = float(np.median(off))
+    around = np.abs(off - lag)
+    say(f"             the mix sounds {lag * 1000:+.0f} ms after the composer's grid (median; the bounce's compressors look ahead, a voice "
+        f"has an attack) — around that, {np.mean(around <= 0.020) * 100:.0f} % of the beats within 20 ms, {np.mean(around <= 0.035) * 100:.0f} % within 35 ms")
 
 
 # ══════════════════════════ the command ═════════════════════════════════════
