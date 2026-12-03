@@ -16,6 +16,7 @@ reely — one command line for the whole pipeline.
 
 build / check / render pass every other option straight to build.py / sheet.py / record.py, which keep working
 on their own. The usual loop for a new video:  new → write the scenes → narrate → dev → check → render.
+Every tools/<name>.py with a HELP line and a main(argv) function is a subcommand as well (see find_tools).
 """
 import argparse
 import hashlib
@@ -641,6 +642,40 @@ def cmd_build(a, rest):
     sys.exit(1 if bad else 0)
 
 
+# ══════════════════════════ tools/ ══════════════════════════════════════════
+def find_tools():
+    """
+    tools/<name>.py with a module-level HELP string and a main(argv) function is the subcommand `reely <name> [args…]`.
+    The files are read, not imported (an AST scan): listing them costs nothing, and a broken tool cannot break the rest
+    of the command line — one that does not parse is still listed, with the reason, and fails only when it is run.
+    """
+    import ast
+    out = {}
+    for f in sorted((ROOT / "tools").glob("*.py")):
+        if f.stem.startswith("_"):  # _helpers and __init__ are not tools
+            continue
+        try:
+            body = ast.parse(f.read_text(encoding="utf-8")).body
+        except (OSError, SyntaxError, ValueError) as e:
+            out[f.stem] = f"(broken — {type(e).__name__}: {str(e).splitlines()[0]})"
+            continue
+        helps = [n.value.value for n in body if isinstance(n, (ast.Assign, ast.AnnAssign)) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)
+                 and any(isinstance(t, ast.Name) and t.id == "HELP" for t in (n.targets if isinstance(n, ast.Assign) else [n.target]))]
+        if helps and any(isinstance(n, ast.FunctionDef) and n.name == "main" for n in body):
+            out[f.stem] = " ".join(helps[0].split())
+    return out
+
+
+def run_plugin(name, argv):
+    """Import tools/<name>.py — only now, and only this one — and hand it everything after its name. What its main returns is the exit code."""
+    import importlib
+    try:
+        mod = importlib.import_module(f"tools.{name}")  # ROOT is on sys.path, so a tool can `import build, sheet, record`
+    except Exception as e:  # noqa: BLE001 - a broken tool reports itself; every other command still works
+        fail(f"tools/{name}.py cannot be loaded — {type(e).__name__}: {e}")
+    sys.exit(mod.main(argv) or 0)
+
+
 def main():
     builder.console()
     ap = argparse.ArgumentParser(prog="reely", description="Reely: scaffold, narrate, preview, check and render a video", formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
@@ -695,6 +730,13 @@ def main():
     sub.add_parser("check", help="QA sheet + layout checks (sheet.py --layout-strict)", add_help=False)
     sub.add_parser("render", help="record the mp4 (record.py)", add_help=False)
     sub.add_parser("qa", help="automatic QA: sheet + layout, then every frame and the loudness of the recorded mp4 (qa.py)", add_help=False)
+    tools = {name: text for name, text in find_tools().items() if name not in sub.choices}  # a built-in subcommand wins a name clash
+    for name, text in tools.items():
+        sub.add_parser(name, help=text, add_help=False)
+    if tools:
+        ap.epilog += "\ntools/ (each has its own --help):\n\n" + "".join(f"    {'reely ' + name + ' …':<49}{text}\n" for name, text in tools.items())
+    if len(sys.argv) > 1 and sys.argv[1] in tools:
+        run_plugin(sys.argv[1], sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "check":
         run_tool("sheet.py", sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "render":
