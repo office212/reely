@@ -187,7 +187,7 @@
       overflow: L.width > maxWidth + 1 || L.lines.length > maxLines,
       box: o.box || null,
       block: o.block || null,
-    });
+    }, ctx); // with the context: the QA stores where the label lands under the transform that is active right now
     ctx.save();
     ctx.translate(x, y);
     if (k < 1) {
@@ -213,8 +213,8 @@
     ctx.restore();
     return bx;
   }
-  /** Tell the layout QA that something important is drawn in this rectangle. */
-  const fig = (S, x, y, w, h, block) => R.qa.add({ kind: 'figure', scene: S.i, x, y, w, h, block: block || null });
+  /** Tell the layout QA that something important is drawn in this rectangle (in the coordinates the scene's context is drawing with). */
+  const fig = (S, x, y, w, h, block) => R.qa.add({ kind: 'figure', scene: S.i, x, y, w, h, block: block || null }, S.ctx);
   /** Draw-on arrow from a to b through the style's stroke brush. */
   function arrow(ctx, S, x0, y0, x1, y1, k, o = {}) {
     if (k <= 0) return;
@@ -276,7 +276,7 @@
       if (!def) throw new Error(`scene ${S.i + 1}: unknown block type "${spec.type}" (have: ${Object.keys(types).join(', ')})`);
       const box = spec.box || slotBox(S.stage, spec.slot),
         { T, ev } = timing(S, spec);
-      R.qa.add({ kind: 'block', scene: S.i, block: spec.type, x: box.x, y: box.y, w: box.w, h: box.h });
+      R.qa.add({ kind: 'block', scene: S.i, block: spec.type, x: box.x, y: box.y, w: box.w, h: box.h }, ctx);
       if (S.t < T - 0.3 && !early(S, spec, def)) continue;
       ctx.save();
       def.draw(ctx, S, spec, heading(ctx, S, spec, box, T), T, ev);

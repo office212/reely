@@ -524,7 +524,12 @@
     }
     s = makeCanvas(w, h, dom);
     const c = s.getContext('2d');
-    draw(c, s.width, s.height);
+    qa.bake++; // a sprite has its own coordinates and is painted once: what it reports to the layout QA is not a place in the frame (see qa.add)
+    try {
+      draw(c, s.width, s.height);
+    } finally {
+      qa.bake--;
+    }
     sprites.set(key, s);
     spritePx += s.width * s.height;
     if (spritePx > config.spriteBudget) {
@@ -3018,8 +3023,82 @@
     on: false,
     mute: false,
     items: [],
-    add(it) {
-      if (qa.on && !qa.mute) qa.items.push(it);
+    bake: 0, // > 0 while Reel.sprite paints a sprite
+    rec: null, // S.still's bake keeps its reports here: { depth, items }
+    /**
+     * Report a box: { kind, scene, x, y, w, h, … } in the coordinates it is DRAWN with. Pass the context it is drawn
+     * into and the report is stored where the box lands in the frame (0…W × 0…H), whatever translate / rotate / scale
+     * is active — see place(). `turn` = { rot, x, y } adds a rotation of the box itself about a pivot (a rotated title,
+     * a leaning actor). Without a context the numbers are taken as frame coordinates.
+     * Reports count only from a frame context: the main canvas, a transition buffer, or any canvas that covers the
+     * whole frame and carries its base scale in ctx.__scale. While a sprite is painted they are dropped — a sprite has
+     * its own coordinates and is painted once, not once per frame; report where it is blitted instead. The one
+     * exception is S.still, whose plate IS a frame: its reports are kept with the plate and made again on every frame
+     * that shows it. A report from any other canvas becomes an `offscreen` item, which `reely check` prints as a warning.
+     */
+    add(it, ctx, turn) {
+      if (qa.bake) {
+        if (qa.rec && qa.rec.depth === qa.bake && (!ctx || qa.base(ctx))) qa.rec.items.push(qa.place(it, ctx && qa.matrix(ctx), turn));
+        return;
+      }
+      if (!qa.on || qa.mute) return;
+      if (ctx && typeof ctx.getTransform === 'function' && !qa.base(ctx)) qa.items.push({ kind: 'offscreen', scene: it.scene, of: it.kind, text: it.text || null, x: 0, y: 0, w: 0, h: 0 });
+      else qa.items.push(ctx || turn ? qa.place(it, ctx && qa.matrix(ctx), turn) : it);
+    },
+    /** The base scale [x, y] of a frame context (what render() and the transition buffers set up with setTransform(cw / W, 0, 0, ch / H, 0, 0)); null for any other canvas. */
+    base(ctx) {
+      const s = ctx.__scale,
+        cv = ctx.canvas;
+      if (typeof s !== 'number' || !(s > 0)) return null;
+      if (!cv || !cv.width) return [s, s];
+      return Math.abs(cv.width - s * W) < 0.5 ? [s, cv.height / H] : null; // a canvas that is not the whole frame (a sprite with its own __scale) is not a frame
+    },
+    /** A context's transform in frame coordinates, base scale removed: [a, b, c, d, e, f]. Identity when there is nothing to read (Node, a stub). */
+    matrix(ctx) {
+      if (!ctx || typeof ctx.getTransform !== 'function') return [1, 0, 0, 1, 0, 0];
+      const m = ctx.getTransform(),
+        [bx, by] = qa.base(ctx) || [1, 1];
+      return [m.a / bx, m.b / by, m.c / bx, m.d / by, m.e / bx, m.f / by];
+    },
+    /**
+     * Map a reported box through a frame matrix m (and its own `turn`), in place. Afterwards:
+     *   quad         the four corners where they land, in drawing order: [[x, y] top-left, top-right, bottom-right, bottom-left]
+     *   x, y, w, h   the upright bounds of the quad — what every check that knows nothing about transforms reads
+     *   rot          radians the box is turned by · sx, sy: how much it is scaled along its own axes (sx < 0: mirrored)
+     *   own          { x, y, w, h } as reported, in its own space — only when the transform moved it
+     * Under the identity the numbers are exactly the ones reported. A box that already has a quad (a still's kept
+     * report) is mapped again from there.
+     */
+    place(it, m, turn) {
+      let [a, b, c, d, e, f] = m || [1, 0, 0, 1, 0, 0];
+      if (turn && turn.rot) {
+        const co = Math.cos(turn.rot),
+          si = Math.sin(turn.rot),
+          px = turn.x || 0,
+          py = turn.y || 0,
+          re = px - co * px + si * py,
+          rf = py - si * px - co * py;
+        [a, b, c, d, e, f] = [a * co + c * si, b * co + d * si, c * co - a * si, d * co - b * si, a * re + c * rf + e, b * re + d * rf + f];
+      }
+      const src = it.quad || [[it.x, it.y], [it.x + it.w, it.y], [it.x + it.w, it.y + it.h], [it.x, it.y + it.h]],
+        off = (v, to) => Math.abs(v - to) > 1e-9;
+      if (!(off(a, 1) || off(b, 0) || off(c, 0) || off(d, 1) || off(e, 0) || off(f, 0))) return it.quad ? it : Object.assign(it, { quad: src, rot: 0, sx: 1, sy: 1 });
+      const r2 = v => Math.round(v * 100) / 100,
+        quad = src.map(([x, y]) => [r2(a * x + c * y + e), r2(b * x + d * y + f)]),
+        xs = quad.map(p => p[0]),
+        ys = quad.map(p => p[1]),
+        flip = a * d - b * c < 0,
+        own = it.own || { x: it.x, y: it.y, w: it.w, h: it.h };
+      it.x = Math.min(...xs);
+      it.y = Math.min(...ys);
+      it.w = r2(Math.max(...xs) - it.x);
+      it.h = r2(Math.max(...ys) - it.y);
+      it.quad = quad;
+      it.rot = +((it.rot || 0) + (flip ? Math.atan2(-b, -a) : Math.atan2(b, a))).toFixed(5);
+      it.sx = +((it.sx == null ? 1 : it.sx) * Math.hypot(a, b) * (flip ? -1 : 1)).toFixed(4);
+      it.sy = +((it.sy == null ? 1 : it.sy) * Math.hypot(c, d)).toFixed(4);
+      it.own = own;
+      return it;
     },
   };
   let safeLayout = false;
@@ -3114,7 +3193,17 @@
       _at: new Map(),
       /** Style-aware label / QA mark / library object — see blocks.js and objects.js. */
       text: (ctx, str, x, y, o) => Reel.blocks.text(ctx, S, str, x, y, o),
-      mark: (kind, x, y, w, h, extra) => qa.add(Object.assign({ kind, x, y, w, h, scene: i }, extra)),
+      /**
+       * S.mark(kind, x, y, w, h, extra) — in the coordinates you draw with: the transform that is active on the scene's
+       * context when you call it is applied, so a mark inside ctx.translate / rotate / scale lands where the picture does.
+       * S.mark(ctx, kind, x, y, w, h, extra) names the context instead (S.ctx is the one the scene is drawn into).
+       */
+      mark(...a) {
+        const ctx = typeof a[0] === 'string' ? S.ctx : a.shift();
+        qa.add(Object.assign({ kind: a[0], x: a[1], y: a[2], w: a[3], h: a[4], scene: i }, a[5]), ctx);
+      },
+      ctx: null,
+      _still: new Map(),
       obj: (ctx, name, x, y, size, o) => Reel.objects.draw(ctx, S, name, x, y, size, o),
       /** Fresh seeded generator — same sequence every frame. */
       rng: name => rng(seedOf(Reel.seed, i, name == null ? '' : name)),
@@ -3166,15 +3255,22 @@
             H,
             c => {
               const t = S.t,
-                T = S.T;
+                T = S.T,
+                into = S.ctx,
+                rec = qa.rec;
               S.t = DURS[i];
               S.T = STARTS[i + 1];
               S.tl.apply(S.t);
               c.__scale = 1;
+              S.ctx = c;
+              qa.rec = { depth: qa.bake, items: [] }; // the plate is a frame: what reports to the layout QA while it is painted is kept with it
+              S._still.set(key, qa.rec.items);
               c.save();
               style.background(c, S, S.t);
               c.restore();
               draw(c);
+              qa.rec = rec;
+              S.ctx = into;
               S.t = t;
               S.T = T;
               S.tl.apply(t);
@@ -3186,6 +3282,8 @@
           W,
           H,
         );
+        // …and is reported again on every frame that shows the plate, through the transform it is shown with
+        if (qa.on && !qa.mute) for (const it of S._still.get(key) || []) qa.add(Object.assign({}, it, it.quad && { quad: it.quad.map(p => p.slice()) }, it.own && { own: Object.assign({}, it.own) }), ctx);
       },
       /** Draw the style's recurring character. pose: name | blend | track. */
       char(ctx, pose, x, y, scale = 1, o = {}) {
@@ -3222,8 +3320,9 @@
     else if (from === 'right') x += (1 - k) * 760;
     else if (from === 'pop') sc *= Math.max(0.001, k);
     else y += (1 - k) * 720;
-    S.char(ctx, a.pose || 'idle', x, y, sc, { flip: a.flip });
-    if (k >= 1) qa.add({ kind: 'actor', scene: S.i, x: x - 135 * sc, y: y - 350 * sc, w: 270 * sc, h: 350 * sc }); // roughly where the character stands
+    S.char(ctx, a.pose || 'idle', x, y, sc, { flip: a.flip, rot: a.rot });
+    // roughly where the character stands: 270 × 350 of its own units above its feet (a flip mirrors that box onto itself; `rot` leans it about the feet)
+    if (k >= 1) qa.add({ kind: 'actor', scene: S.i, x: x - 135 * sc, y: y - 350 * sc, w: 270 * sc, h: 350 * sc }, ctx, a.rot ? { rot: a.rot, x, y } : null);
   }
   function titleOf(S) {
     const raw = video.titles[S.i];
@@ -3250,6 +3349,7 @@
     S.t = local;
     S.T = STARTS[i] + local;
     S.p = clamp(local / DURS[i]);
+    S.ctx = ctx; // the context this scene is drawn into: S.mark and the blocks' figure marks read its transform
     if (!S.ready) {
       S.ready = true;
       if (S.def.setup) S.state = S.def.setup(S) || {};
@@ -3289,8 +3389,11 @@
       ctx.save();
       const L = drawTitle(ctx, ti.text, local, ti);
       ctx.restore();
-      if (qa.on && L && local >= (ti.at == null ? 0.4 : ti.at) && !(ti.out != null && local > ti.out))
-        qa.add({ kind: 'title', scene: i, text: String(ti.text).replace(/\*/g, ''), x: (ti.x == null ? W / 2 : ti.x) - L.width / 2, y: (ti.y == null ? 330 : ti.y) - L.height / 2, w: L.width, h: L.height, size: L.size });
+      if (qa.on && L && local >= (ti.at == null ? 0.4 : ti.at) && !(ti.out != null && local > ti.out)) {
+        const tx = ti.x == null ? W / 2 : ti.x,
+          ty = ti.y == null ? 330 : ti.y; // drawTitle lays the lines out around this point, and turns them about it (title.rot)
+        qa.add({ kind: 'title', scene: i, text: String(ti.text).replace(/\*/g, ''), x: tx - L.width / 2, y: ty - L.height / 2, w: L.width, h: L.height, size: L.size }, ctx, ti.rot ? { rot: ti.rot, x: tx, y: ty } : null);
+      }
     }
     ctx.restore();
   }
@@ -3391,7 +3494,7 @@
       ctx.save();
       const box = drawCaptions(ctx, words, t, Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, video.captionStyle));
       ctx.restore();
-      if (box && box.alpha > 0.5) qa.add(Object.assign({ kind: 'caption', scene: i }, box));
+      if (box && box.alpha > 0.5) qa.add(Object.assign({ kind: 'caption', scene: i }, box), ctx);
     }
     const fade = prog(t, DURATION - (meta.outro == null ? 0.45 : +meta.outro), DURATION);
     if (fade > 0) {

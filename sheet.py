@@ -35,6 +35,15 @@ LAYOUT  The title, the captions and every block report the rectangles they occup
 (player.layout(t)); raw draw code can join in with S.text(...) and S.mark(...).
 Contrast is measured on the rendered pixels (WCAG ratio, threshold 3 : 1 — all video
 text is large). The full report is also written next to the sheet as layout.latest.json.
+
+TRANSFORMS  A box is judged where it LANDS. Every report carries the canvas transform
+that was active when it was drawn: `quad` (its four corners in the frame), x / y / w / h
+(the upright bounds of that quad), `rot`, `sx`, `sy` and — when the transform moved it —
+`own` (the box in its own space). Frame, safe-zone, title and caption checks read the
+bounds; two boxes of which one is turned are compared as quads (a slanted label's bounds
+reach far past its corners); contrast is measured on the pixels inside the quad; "too
+small" is the size on screen (size × scale); "does not fit" and "overflows its box" stay
+in the text's own space; mirrored text is an error; the red outline is the quad.
 """
 import argparse
 import io
@@ -125,21 +134,36 @@ LAYOUT_JS = """t => {
       w = Math.min(c.width - x, Math.ceil(it.w * k)), h = Math.min(c.height - y, Math.ceil(it.h * k));
     if (w < 4 || h < 4) continue;
     const d = ctx.getImageData(x, y, w, h).data, ls = [];
+    // A turned box (rotated, skewed): only the pixels inside its quad are the text's — the upright bounds around a
+    // slanted label are mostly something else. An upright box is read whole, as it always was.
+    const q = it.quad, flat = (a, b) => Math.abs(a - b) < 0.5;
+    let skip = null, n = d.length / 4;
+    if (q && !((flat(q[0][1], q[1][1]) && flat(q[1][0], q[2][0])) || (flat(q[0][0], q[1][0]) && flat(q[1][1], q[2][1])))) {
+      const ux = q[1][0] - q[0][0], uy = q[1][1] - q[0][1], vx = q[3][0] - q[0][0], vy = q[3][1] - q[0][1], det = ux * vy - uy * vx;
+      if (Math.abs(det) < 1e-6) continue;
+      skip = new Uint8Array(w * h); n = 0;
+      for (let j = 0, p = 0; j < h; j++) for (let c0 = 0; c0 < w; c0++, p++) {
+        const px = (x + c0 + 0.5) / k - q[0][0], py = (y + j + 0.5) / k - q[0][1], u = (px * vy - py * vx) / det, v = (ux * py - uy * px) / det;
+        if (u < 0 || u > 1 || v < 0 || v > 1) skip[p] = 1; else n++;
+      }
+      if (n < 16) continue;
+    }
     if (it.kind === 'text' && it.color && !it.plate) {
       // known ink colour: compare it with the pixels around the glyphs that are clearly not ink
       const r0 = parseInt(it.color.slice(1, 3), 16), g0 = parseInt(it.color.slice(3, 5), 16), b0 = parseInt(it.color.slice(5, 7), 16);
       let ink = 0;
       for (let i = 0; i < d.length; i += 4) {
+        if (skip && skip[i >> 2]) continue;
         const dist = Math.abs(d[i] - r0) + Math.abs(d[i + 1] - g0) + Math.abs(d[i + 2] - b0);
         if (dist < 60) ink++; else if (dist > 150) ls.push(lum(d[i], d[i + 1], d[i + 2]));
       }
       if (ls.length < 40) continue;
       ls.sort((a, b) => a - b);
-      it.ink = ink / (d.length / 4);
+      it.ink = ink / n;
       it.contrast = +ratio(lum(r0, g0, b0), ls[ls.length >> 1]).toFixed(2);
     } else {
       // styled lettering (title, chip): the lightest and darkest tenth of the box must differ enough to read
-      for (let i = 0; i < d.length; i += 4) ls.push(lum(d[i], d[i + 1], d[i + 2]));
+      for (let i = 0; i < d.length; i += 4) if (!(skip && skip[i >> 2])) ls.push(lum(d[i], d[i + 1], d[i + 2]));
       ls.sort((a, b) => a - b);
       it.contrast = +ratio(ls[Math.floor(ls.length * 0.03)], ls[Math.floor(ls.length * 0.97)]).toFixed(2);
     }
@@ -148,17 +172,86 @@ LAYOUT_JS = """t => {
 }"""
 
 
+def quad_of(it):
+    """The four corners of a reported box where they land in the frame: its `quad`, else the corners of its rectangle."""
+    q = it.get("quad")
+    if q and len(q) == 4:
+        return [(float(px), float(py)) for px, py in q]
+    x, y, w, h = it["x"], it["y"], it["w"], it["h"]
+    return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+
+
+def turned(it):
+    """True when a box does not stand upright in the frame (rotated or skewed): then its bounds x / y / w / h are larger than it is."""
+    q = it.get("quad")
+    if not q or len(q) != 4:
+        return False
+    flat = lambda a, b: abs(a - b) < 0.5  # noqa: E731 - a quarter turn is still upright
+    return not ((flat(q[0][1], q[1][1]) and flat(q[1][0], q[2][0])) or (flat(q[0][0], q[1][0]) and flat(q[1][1], q[2][1])))
+
+
+def reach(p, q):
+    """How far two convex polygons reach into each other, in px: the narrowest overlap of their shadows on any edge normal
+    (the separating-axis test). ≤ 0 when a line fits between them. For two upright rectangles: min(overlap width, height)."""
+    depth = float("inf")
+    for poly in (p, q):
+        for i in range(len(poly)):
+            (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % len(poly)]
+            nx, ny = y0 - y1, x1 - x0
+            n = (nx * nx + ny * ny) ** 0.5
+            if n < 1e-9:
+                continue
+            a = [(x * nx + y * ny) / n for x, y in p]
+            b = [(x * nx + y * ny) / n for x, y in q]
+            depth = min(depth, min(max(a), max(b)) - max(min(a), min(b)))
+    return depth
+
+
+def clip(subject, clipper):
+    """The part of convex polygon `subject` that lies inside convex polygon `clipper` (Sutherland–Hodgman): points, [] when apart."""
+    area2 = sum(clipper[i][0] * clipper[(i + 1) % len(clipper)][1] - clipper[(i + 1) % len(clipper)][0] * clipper[i][1] for i in range(len(clipper)))
+    if area2 < 0:  # a mirrored box lists its corners the other way round
+        clipper = clipper[::-1]
+    out = list(subject)
+    for i in range(len(clipper)):
+        (ax, ay), (bx, by) = clipper[i], clipper[(i + 1) % len(clipper)]
+        side = lambda pt: (bx - ax) * (pt[1] - ay) - (by - ay) * (pt[0] - ax)  # noqa: E731 - ≥ 0: on the inner side of this edge
+        src, out = out, []
+        for j in range(len(src)):
+            p, q = src[j], src[(j + 1) % len(src)]
+            sp, sq = side(p), side(q)
+            if sp >= 0:
+                out.append(p)
+            if (sp > 0 > sq) or (sp < 0 < sq):
+                t = sp / (sp - sq)
+                out.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
+        if not out:
+            return []
+    return out
+
+
 def overlap(a, b, tol=6):
-    """Overlap of two boxes in px (width, height) beyond a tolerance, or None."""
-    w = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
-    h = min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"])
-    return (w, h) if w > tol and h > tol else None
+    """Overlap of two boxes in px (width, height) beyond a tolerance, or None. Two upright boxes are compared as rectangles.
+    When either is turned, the quads themselves are compared — the bounds of a slanted label reach far past its corners, and
+    two slanted lines that never touch have bounds that do — and the size is that of the area they share."""
+    if not (turned(a) or turned(b)):
+        w = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
+        h = min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"])
+        return (w, h) if w > tol and h > tol else None
+    p, q = quad_of(a), quad_of(b)
+    if reach(p, q) <= tol:
+        return None
+    shared = clip(p, q)
+    if len(shared) < 3:
+        return None
+    xs, ys = [pt[0] for pt in shared], [pt[1] for pt in shared]
+    return (max(xs) - min(xs), max(ys) - min(ys))
 
 
 def layout_findings(L, t, title_at=1.6):
     """Everything wrong with the layout of one frame: [(key, level, message, box)]."""
     out, z = [], L["zones"]
-    items = [it for it in L["items"] if it["w"] > 0 and it["h"] > 0]
+    items = [it for it in L["items"] if it["w"] > 0 and it["h"] > 0 and it["kind"] != "offscreen"]
     name = lambda it: {"title": "the title", "caption": "the captions", "figure": f"the {it.get('block') or 'scene'} figure"}.get(it["kind"]) or f"the {it.get('block') or 'scene'} label “{it.get('text', '')[:40]}”"  # noqa: E731
     texts = [it for it in items if it["kind"] == "text"]
     content = [it for it in items if it["kind"] in ("text", "figure")]
@@ -168,17 +261,28 @@ def layout_findings(L, t, title_at=1.6):
     def add(key, msg, box, level="error"):
         out.append((key, level, msg, box))
 
+    for it in L["items"]:
+        if it["kind"] == "offscreen":  # reported from a canvas that is not the frame: nobody knows where it ends up
+            what = f"the scene label “{(it.get('text') or '')[:40]}”" if it.get("of") == "text" else f"a {it.get('of') or 'mark'} mark"
+            add(("offscreen", it.get("of"), it.get("text")), f"{what} is drawn into an offscreen canvas, so the layout QA cannot see where it lands — draw it on the scene's own context, "
+                "or report its place there with S.mark('figure', x, y, w, h)", it, "warning")
     for it in texts:
+        own = it.get("own") or it  # the label in its own space: fitting is about the text, not about where a transform put it
         if it.get("overflow"):
-            add(("fit", it.get("text")), f"{name(it)} does not fit: still {it['w']:.0f} px wide at its smallest size ({it['size']:.0f} px) — shorten the text or give it fewer words", it)
+            add(("fit", it.get("text")), f"{name(it)} does not fit: still {own['w']:.0f} px wide at its smallest size ({it['size']:.0f} px) — shorten the text or give it fewer words", it)
         box = it.get("box")
         if box:
-            over = {"left": box["x"] - it["x"], "right": it["x"] + it["w"] - box["x"] - box["w"], "top": box["y"] - it["y"], "bottom": it["y"] + it["h"] - box["y"] - box["h"]}
+            over = {"left": box["x"] - own["x"], "right": own["x"] + own["w"] - box["x"] - box["w"], "top": box["y"] - own["y"], "bottom": own["y"] + own["h"] - box["y"] - box["h"]}
             side = max(over, key=over.get)
             if over[side] > 4:
                 add(("box", it.get("text")), f"{name(it)} overflows its box by {over[side]:.0f} px on the {side}", it)
-        if it.get("size", 99) < MIN_TEXT_PX:
-            add(("small", it.get("text")), f"{name(it)} is only {it['size']:.0f} px tall — too small to read on a phone (minimum {MIN_TEXT_PX})", it, "warning")
+        scale = min(abs(it.get("sx", 1)), abs(it.get("sy", 1)))  # how large the type is on screen: what a transform shrank is small, whatever its size says
+        if it.get("size", 99) * scale < MIN_TEXT_PX:
+            tall = f"{it['size']:.0f} px tall" if abs(scale - 1) < 1e-3 else f"{it['size'] * scale:.0f} px tall on screen ({it['size']:.0f} px type under a ×{scale:.2g} scale)"
+            add(("small", it.get("text")), f"{name(it)} is only {tall} — too small to read on a phone (minimum {MIN_TEXT_PX})", it, "warning")
+    for it in texts + titles:
+        if it.get("sx", 1) < 0:
+            add(("mirrored", it["kind"], it.get("text")), f"{name(it)} is mirrored: it is drawn inside a flipped transform (a negative ctx.scale) and reads backwards — draw it after the flip is restored", it)
     for it in content + titles + caps:
         f = z["frame"]
         if it["x"] < f["x"] - 2 or it["y"] < f["y"] - 2 or it["x"] + it["w"] > f["w"] + 2 or it["y"] + it["h"] > f["h"] + 2:
@@ -215,7 +319,7 @@ def layout_findings(L, t, title_at=1.6):
             where = f"the top strip the apps cover (above y {s['y']}; it starts at y {it['y']:.0f})"
         elif it["y"] + it["h"] > s["y"] + s["h"] + 2:
             where = f"the bottom strip the apps cover (below y {s['y'] + s['h']}; it ends at y {it['y'] + it['h']:.0f})"
-        elif it["x"] + it["w"] > r["x"] + 2 and it["y"] + it["h"] > r["y"] + 2 and it["kind"] != "figure":
+        elif it["kind"] != "figure" and overlap(it, {"x": r["x"], "y": r["y"], "w": 1e5, "h": 1e5}, 2):
             where = f"the button column on the lower right (x > {r['x']} below y {r['y']}; it reaches x {it['x'] + it['w']:.0f})"
         elif it["x"] < s["x"] - 2 or it["x"] + it["w"] > s["x"] + s["w"] + 2:
             where = f"the side margin (keep x within {s['x']}…{s['x'] + s['w']})"
@@ -470,7 +574,11 @@ def main():
         sheet.paste(im, (x, y))
         for b in r["bad"]:  # layout errors, outlined where they are
             k = a.thumb / W
-            d.rectangle([x + b["x"] * k - 2, y + b["y"] * k - 2, x + (b["x"] + b["w"]) * k + 2, y + (b["y"] + b["h"]) * k + 2], outline=(255, 60, 60), width=3)
+            if turned(b):  # a turned box: its own outline, not the bounds around it
+                pts = [(x + px * k, y + py * k) for px, py in quad_of(b)]
+                d.line(pts + pts[:2], fill=(255, 60, 60), width=3, joint="curve")
+            else:
+                d.rectangle([x + b["x"] * k - 2, y + b["y"] * k - 2, x + (b["x"] + b["w"]) * k + 2, y + (b["y"] + b["h"]) * k + 2], outline=(255, 60, 60), width=3)
         hot = r["warm"] > BUDGET_MS
         d.rectangle([x, y + th, x + a.thumb, y + th + lab], fill=(92, 34, 34) if hot else (38, 40, 52))
         d.text((x + 8, y + th + 9), f"{r['t']:.2f}s  S{scene_of(r['t'])}", font=f_lab, fill=(240, 240, 245))
