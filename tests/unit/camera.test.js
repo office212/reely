@@ -303,6 +303,26 @@ test('the background is scaled just enough to cover the frame — under the most
   assert.equal(D.camera.core.background(4, 0).cover, c0, 'the same cover all scene long');
   assert.equal(D.camera.core.background(8, 1).cover, 1, 'static: none');
   assert.deepEqual(load.plain(D.camera.core.background(8, 1).matrix), [1, 0, 0, 1, 0, 0], 'static: the background exactly as authored');
+  // a sheet with a border of its own (woodcut: 48 px): the picture inside the border covers the inside of the frame
+  const F = session([{ camera: { keys: wild, shake: [[1, 1, 3]] } }, { camera: 'whip' }, {}], { style: 'woodcut' });
+  for (let i = 0; i < 2; i++)
+    for (let T = 6 * i; T <= 6 * i + 6 + CUT; T += 0.05) {
+      const [a, b, c, d, e, f] = F.camera.core.background(T, i).matrix,
+        det = a * d - b * c;
+      for (const [qx, qy] of [
+        [48, 48],
+        [1032, 48],
+        [48, 1872],
+        [1032, 1872],
+      ]) {
+        const x = (d * (qx - e) - c * (qy - f)) / det,
+          y = (-b * (qx - e) + a * (qy - f)) / det;
+        assert.ok(
+          x >= 48 - 1e-6 && x <= 1032 + 1e-6 && y >= 48 - 1e-6 && y <= 1872 + 1e-6,
+          `woodcut scene ${i + 1} at ${T.toFixed(2)}: the inner corner (${qx}, ${qy}) falls at (${x.toFixed(1)}, ${y.toFixed(1)}) — the print's own margin shows inside its border`,
+        );
+      }
+    }
 });
 
 test('aiming by meaning: kinds, label text, blocks, numbered marks, points — and a miss lists what is there', () => {
@@ -471,6 +491,12 @@ test('decorate: every style is classified, and a style module can say it itself'
   assert.equal(traits({ id: 'noir' }).decorWorld, false, 'noir: weather on the lens');
   assert.equal(traits({ id: 'chalkboard' }).decorWorld, true, 'chalk doodles are on the board');
   assert.equal(traits({ id: 'pixel' }).snap, 12);
+  assert.deepEqual(
+    ['woodcut', 'halftone', 'stainedglass', 'blueprint', 'flat'].map(id => traits({ id }).frame),
+    [48, 29, 16, 56, 0],
+    "a print's margin, a comic panel's rule, a window's lead, a drawing's ruled border: on the lens",
+  );
+  assert.equal(traits({ id: 'flat', camera: { frame: 20 } }).frame, 20, 'style.camera.frame');
   assert.equal(traits({ id: 'noir', decorateInWorld: true }).decorWorld, true, 'style.decorateInWorld wins');
   assert.equal(traits({ id: 'flat', camera: { bgParallax: 0.2 } }).parallax, 0.2, 'style.camera.bgParallax');
   assert.equal(traits({ id: 'an-invented-style' }).decorWorld, false, 'unknown: HUD (a frame stays a frame)');

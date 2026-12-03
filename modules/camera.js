@@ -107,16 +107,23 @@
   /*
    * What each style's decorate() draws, read off the 18 styles (2026-12): 'hud' is furniture of the frame or the lens and
    * stays put; 'world' is part of the place and moves with the content. `bitmap`: the style bakes its pictures (sprites,
-   * a pixel plate) at 1×, so a zoom past 2× shows it. `snap`: the art pixel, in frame px. A style module may say the same
-   * itself — style.camera = { decorate, bgParallax, snap, bitmap } or style.decorateInWorld — and wins over this table.
+   * a pixel plate) at 1×, so a zoom past 2× shows it. `snap`: the art pixel, in frame px. `frame`: the background is a
+   * sheet with a border of its own (`sheet` says what) that many px deep — the border stays on the lens and only the
+   * picture inside it moves. A style module may say the same itself — style.camera = { decorate, bgParallax, snap,
+   * bitmap, frame } or style.decorateInWorld — and wins over this table.
    */
   const STYLES = {
-    blueprint: { decorate: 'hud', why: 'registration crosses at three frame corners, a set-square mark on the left ruler' },
+    blueprint: {
+      decorate: 'hud',
+      frame: 56,
+      why: 'registration crosses at three frame corners, a set-square mark on the left ruler',
+      sheet: 'the ruled border and its ticks',
+    },
     chalkboard: { decorate: 'world', why: 'chalk doodles drawn on the board' },
     dotmatrix: { decorate: 'hud', why: 'corner brackets and a scale with its reading on the left edge: the display bezel' },
     flat: { decorate: 'world', why: 'confetti floating in the margins of the place' },
     glossy: { decorate: 'world', bitmap: true, why: 'glints sparkling beside the scene' },
-    halftone: { decorate: 'hud', why: 'comic speed lines centred on the frame (sparks in its margins)' },
+    halftone: { decorate: 'hud', frame: 29, why: 'comic speed lines centred on the frame (sparks in its margins)', sheet: 'the panel border' },
     neon: { decorate: 'hud', why: 'two light trails circling the frame edge' },
     noir: { decorate: 'hud', why: 'rain streaks and fog glows over the whole frame: weather on the lens' },
     origami: { decorate: 'world', why: 'paper birds crossing the sky' },
@@ -125,10 +132,10 @@
     realistic: { decorate: 'hud', why: 'dark grades behind the title and the captions' },
     retro: { decorate: 'world', why: 'an atom emblem printed in a margin' },
     space: { decorate: 'hud', why: 'a dark grade behind the title and a gold rule under it' },
-    stainedglass: { decorate: 'world', why: 'dust motes drifting in the light' },
+    stainedglass: { decorate: 'world', frame: 16, why: 'dust motes drifting in the light', sheet: 'the lead border of the window' },
     three3d: { decorate: 'hud', why: 'dark grades behind the title and the captions' },
     watercolor: { decorate: 'world', bitmap: true, why: 'paint splatters on the paper' },
-    woodcut: { decorate: 'world', why: 'birds crossing the sky' },
+    woodcut: { decorate: 'world', frame: 48, why: 'birds crossing the sky', sheet: 'the paper margin and the ruled edge of the print' },
   };
 
   // ── small maths ─────────────────────────────────────────────────────────
@@ -201,38 +208,38 @@
     out[1] = clamp(CY + p * (st.y - CY), H * 0.25, H * 0.75);
     return out;
   }
-  const CORNERS = [
-    [0, 0],
-    [W, 0],
-    [0, H],
-    [W, H],
-  ];
   /**
    * How much the background (a W×H picture) must be scaled beyond z^p, about its centre A, so that the frame is covered
    * for this state: every frame corner, mapped back into the picture, lands inside it. `slackPx` / `slackDeg` widen the
-   * state by a bound (a shake still to come). ≥ 1.
+   * state by a bound (a shake still to come). With an `inset` m (a style whose sheet has a border of its own) the
+   * rectangle m px inside the frame must be covered by the rectangle m px inside the picture. ≥ 1.
    */
-  function coverOf(st, p, A, slackPx, slackDeg) {
+  function coverOf(st, p, A, slackPx, slackDeg, inset) {
     const z = Math.pow(st.zoom, p),
       sp = slackPx || 0,
-      sd = slackDeg || 0;
+      sd = slackDeg || 0,
+      m = inset || 0;
     let need = 1;
     // the need is linear in the shift and grows with the angle away from upright: the extremes of the slack box decide it
     for (let a = sd ? -1 : 0; a <= (sd ? 1 : 0); a += 2) {
       const th = (st.rot + st.sr + a * sd) * DEG,
         co = Math.cos(th),
         si = Math.sin(th);
-      for (let c = 0; c < 4; c++)
+      for (
+        let c = 0;
+        c < 4;
+        c++ // 0 top left, 1 top right, 2 bottom left, 3 bottom right
+      )
         for (let ex = sp ? -1 : 0; ex <= (sp ? 1 : 0); ex += 2)
           for (let ey = sp ? -1 : 0; ey <= (sp ? 1 : 0); ey += 2) {
-            const vx = CORNERS[c][0] - CX - st.sx - ex * sp,
-              vy = CORNERS[c][1] - CY - st.sy - ey * sp,
+            const vx = (c & 1 ? W - m : m) - CX - st.sx - ex * sp,
+              vy = (c & 2 ? H - m : m) - CY - st.sy - ey * sp,
               dx = (co * vx + si * vy) / z, // R⁻¹ · v / z: where the corner falls in the picture, from its centre A
               dy = (-si * vx + co * vy) / z;
-            if (dx > 0) need = Math.max(need, dx / (W - A[0]));
-            else if (dx < 0) need = Math.max(need, -dx / A[0]);
-            if (dy > 0) need = Math.max(need, dy / (H - A[1]));
-            else if (dy < 0) need = Math.max(need, -dy / A[1]);
+            if (dx > 0) need = Math.max(need, dx / (W - m - A[0]));
+            else if (dx < 0) need = Math.max(need, -dx / (A[0] - m));
+            if (dy > 0) need = Math.max(need, dy / (H - m - A[1]));
+            else if (dy < 0) need = Math.max(need, -dy / (A[1] - m));
           }
     }
     return need;
@@ -730,6 +737,7 @@
       decorWorld: decor === 'world',
       parallax: num(own.bgParallax) ? own.bgParallax : num(row.bgParallax) ? row.bgParallax : PARALLAX,
       snap: num(own.snap) ? own.snap : row.snap || 0,
+      frame: num(own.frame) ? own.frame : row.frame || 0,
       bitmap: own.bitmap != null ? !!own.bitmap : !!row.bitmap,
     };
   }
@@ -823,6 +831,7 @@
         decorWorld: tr.decorWorld,
         blur: tr.snap ? 0 : rig && num(rig.blur) ? rig.blur : vr && num(vr.blur) ? vr.blur : BLUR,
         snap: tr.snap,
+        frame: tr.frame,
         bitmap: tr.bitmap,
         cover: 1,
         st: identity(),
@@ -905,7 +914,7 @@
     if (sc.rig.keys) for (const key of sc.rig.keys) if (key.t >= a && key.t <= b) times.push(key.t);
     for (const T of times) {
       pose(sc.rig, T, st);
-      k = Math.max(k, coverOf(st, sc.parallax, bgCentre(st, sc.parallax, A), px, deg));
+      k = Math.max(k, coverOf(st, sc.parallax, bgCentre(st, sc.parallax, A), px, deg, sc.frame));
     }
     return k > 1 ? k * 1.002 : 1;
   }
@@ -967,7 +976,7 @@
       // a bitmap of whole art pixels: no roll, every art pixel a whole number of frame pixels, whole-pixel steps
       const flat = copy(FLAT, st);
       flat.rot = flat.sr = 0;
-      let s = Math.pow(st.zoom, p) * Math.max(sc.cover, coverOf(flat, p, A));
+      let s = Math.pow(st.zoom, p) * Math.max(sc.cover, coverOf(flat, p, A, 0, 0, sc.frame));
       s = Math.ceil(s * sc.snap - 1e-6) / sc.snap;
       MB[0] = MB[3] = s;
       MB[1] = MB[2] = 0;
@@ -975,7 +984,7 @@
       MB[5] = Math.round(CY + st.sy - s * A[1]);
       return MB;
     }
-    return matrix(st, p, MB, Math.max(sc.cover, coverOf(st, p, A)), A);
+    return matrix(st, p, MB, Math.max(sc.cover, coverOf(st, p, A, 0, 0, sc.frame)), A);
   }
   /** The content's matrix → MC (on a snapping style the world moves in whole art pixels). */
   function contentMatrix(sc, st) {
@@ -1028,6 +1037,12 @@
     const c = SMEAR.getContext('2d');
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (sc.frame) {
+      // the sheet's border is on the lens: it does not travel, so it does not smear
+      ctx.beginPath();
+      ctx.rect(sc.frame * k, sc.frame * k, (W - 2 * sc.frame) * k, (H - 2 * sc.frame) * k);
+      ctx.clip();
+    }
     pass(ctx, c, src, d, k, n1, 1 / n1);
     pass(ctx, c, src, d, k, n2, 1 / (n1 * n2));
     ctx.restore();
@@ -1142,12 +1157,13 @@
         ].join('\n'),
       },
       {
-        title: 'Camera and the styles (a style module can say it itself: `camera: { decorate, bgParallax, snap, bitmap }`)',
+        title: 'Camera and the styles (a style module can say it itself: `camera: { decorate, bgParallax, snap, bitmap, frame }`)',
         columns: ['style', 'decorate', 'what its decoration is'],
         rows: Object.entries(STYLES).map(([n, s]) => [
           n,
           s.decorate === 'world' ? 'in the world' : 'on the lens',
           s.why +
+            (s.frame ? ` · on the lens too: ${s.sheet} (${s.frame} px); only the picture inside it moves` : '') +
             (s.snap
               ? ` · moves in whole ${s.snap}-px art pixels, its 1× plate scaled nearest-neighbour; never rolls, never smears`
               : s.bitmap
@@ -1271,6 +1287,14 @@
       const st = stateOf(sc, S, clockOf(S), sc.st);
       sc.T = clockOf(S);
       ctx.save();
+      if (sc.frame) {
+        // a sheet with a border of its own (a print's margin, a panel's rule): the border stays on the lens, the
+        // picture inside it moves — the sheet as authored, then the moving picture clipped to the inside of the border
+        draw.background();
+        ctx.beginPath();
+        ctx.rect(sc.frame, sc.frame, W - 2 * sc.frame, H - 2 * sc.frame);
+        ctx.clip();
+      }
       apply(ctx, bgMatrix(sc, st));
       if (sc.snap) ctx.imageSmoothingEnabled = false;
       draw.background();

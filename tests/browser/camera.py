@@ -60,6 +60,25 @@ EDGES = r"""//@title Camera Edge Probe
 """
 EDGE_TIMES = [1.0, 1.4, 1.75, 2.1, 2.6, 3.0, 3.45, 3.9]  # after the intro dissolve, before the cut out of scene 1
 
+FRAMED = r"""//@title Camera Frame Probe
+//@bg #10131f
+//@ui #ffffff
+//@style woodcut
+//@fonts default
+//@music mood=calm key=C tempo=90 arp=on sub=on
+//@durations 4, 3
+(function () {
+  'use strict';
+  Reel.video({
+    scenes: [
+      { bg: 'day', title: 'Framed', block: { type: 'figure', object: 'house', label: 'inside', size: 300, enter: 'none' },
+        camera: { move: 'drift', amount: 0.15, shake: [[1.9, 0.8, 1.2]] } },
+      { bg: 'day', title: 'Next' },
+    ],
+  });
+})();
+"""
+
 
 def page_colour(px, rgb, tol=40):
     """How many pixels are (close to) the page colour — what shows where the world does not reach."""
@@ -135,6 +154,24 @@ def run(h):
             ring = np.concatenate([px[:3].reshape(-1, 4), px[-3:].reshape(-1, 4), px[:, :3].reshape(-1, 4), px[:, -3:].reshape(-1, 4)])
             if not h.check(n == 0 and page_colour(ring[None], (0, 255, 0)) == 0, f"{style}: the background's edge shows at t={t}s ({n} px of page colour)"):
                 Image.fromarray(px[..., :3]).save(h.out(f"edge_{style}_{t}.png"))
+
+    #   … and a sheet with a border of its own keeps it on the lens: woodcut's paper margin and ruled edge, halftone's
+    #   panel rule — the same pixels with and without a drifting, shaking camera, while the picture inside moves
+    path = h.scene(FRAMED, "framed")
+    for style, m in (("woodcut", 48), ("halftone", 29)):
+        p = h.open(path, style)
+        t = 2.2
+        on = p.pixels(t)[..., :3].astype(np.int16)
+        h.check(p.eval("t => Reel.camera.at(t, 0).shake", t) > 0.2, f"{style}: the framed probe shakes at {t}s")
+        p.eval(OFF_JS)
+        off = p.pixels(t)[..., :3].astype(np.int16)
+        bands = {"top": (slice(0, m - 4), slice(None)), "bottom": (slice(1920 - m + 4, 1920), slice(None)),
+                 "left": (slice(900, 1800), slice(0, m - 4)), "right": (slice(900, 1800), slice(1080 - m + 4, 1080))}
+        for side, (ys, xs) in bands.items():
+            d = np.abs(on[ys, xs] - off[ys, xs]).max()
+            h.check(d <= 2, f"{style}: the sheet's border moved with the camera on the {side} ({d} levels apart)")
+        inner = np.abs(on[m + 40:1920 - m - 40, m + 40:1080 - m - 40] - off[m + 40:1920 - m - 40, m + 40:1080 - m - 40]).max()
+        h.check(inner > 40, f"{style}: …while the picture inside the border moved ({inner} levels)")
 
     # 4 · 'continue': one curve over a hard cut — the camera state on both sides of the cut, and where the fish lands
     p = h.open("tests/camera_moves_c.scene.js")

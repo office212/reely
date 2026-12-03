@@ -667,16 +667,16 @@ camera: { move: 'static', shake: [['@boom', 0.8, 0.6]] }
 // the layout QA judges the frame the viewer sees: a label the camera carries into a margin is an error at that time
 ```
 
-#### Camera and the styles (a style module can say it itself: `camera: { decorate, bgParallax, snap, bitmap }`)
+#### Camera and the styles (a style module can say it itself: `camera: { decorate, bgParallax, snap, bitmap, frame }`)
 
 | style | decorate | what its decoration is |
 |---|---|---|
-| `blueprint` | on the lens | registration crosses at three frame corners, a set-square mark on the left ruler |
+| `blueprint` | on the lens | registration crosses at three frame corners, a set-square mark on the left ruler · on the lens too: the ruled border and its ticks (56 px); only the picture inside it moves |
 | `chalkboard` | in the world | chalk doodles drawn on the board |
 | `dotmatrix` | on the lens | corner brackets and a scale with its reading on the left edge: the display bezel |
 | `flat` | in the world | confetti floating in the margins of the place |
 | `glossy` | in the world | glints sparkling beside the scene · baked at 1×: soft past 2× zoom |
-| `halftone` | on the lens | comic speed lines centred on the frame (sparks in its margins) |
+| `halftone` | on the lens | comic speed lines centred on the frame (sparks in its margins) · on the lens too: the panel border (29 px); only the picture inside it moves |
 | `neon` | on the lens | two light trails circling the frame edge |
 | `noir` | on the lens | rain streaks and fog glows over the whole frame: weather on the lens |
 | `origami` | in the world | paper birds crossing the sky |
@@ -685,8 +685,8 @@ camera: { move: 'static', shake: [['@boom', 0.8, 0.6]] }
 | `realistic` | on the lens | dark grades behind the title and the captions |
 | `retro` | in the world | an atom emblem printed in a margin |
 | `space` | on the lens | a dark grade behind the title and a gold rule under it |
-| `stainedglass` | in the world | dust motes drifting in the light |
+| `stainedglass` | in the world | dust motes drifting in the light · on the lens too: the lead border of the window (16 px); only the picture inside it moves |
 | `three3d` | on the lens | dark grades behind the title and the captions |
 | `watercolor` | in the world | paint splatters on the paper · baked at 1×: soft past 2× zoom |
-| `woodcut` | in the world | birds crossing the sky |
+| `woodcut` | in the world | birds crossing the sky · on the lens too: the paper margin and the ruled edge of the print (48 px); only the picture inside it moves |
 <!-- catalog:end -->
