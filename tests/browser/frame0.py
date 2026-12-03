@@ -192,7 +192,7 @@ def run(h):
 
     # ── //@loop on: nothing enters unless it is told to ──
     r = h.open(h.scene(source(["{ bg: 'day', title: 'Loop *title*', actor: { pose: 'idle', x: 230, y: 1390, scale: 0.6, from: 'left' }, block: { type: 'figure', object: 'star', label: 'in a loop' } }",
-                               "{ bg: 'cool', title: { text: 'Asked to *pop*', enter: 'pop' }, block: { type: 'figure', object: 'drop', label: 'pops', enter: 'pop' } }",
+                               "{ bg: 'cool', title: { text: 'Asked to *pop*', enter: 'pop' }, actor: { pose: 'idle', x: 230, y: 1390, scale: 0.6, from: 'left', enter: 'pop' }, block: { type: 'figure', object: 'drop', label: 'pops', enter: 'pop' } }",
                                "{ bg: 'night', title: '', block: { type: 'counter', to: 7, at: 1.5 } }"], "//@loop on\n"), "loop"))
     r.eval(PAGE)
     r.eval("() => { player.scenes.forEach(S => { S.def.transition = { duration: 0, intro: false }; }); }")
@@ -205,6 +205,7 @@ def run(h):
     L = r.layout(r.starts[1])["items"]
     h.check(not kinds(L, "figure", "figure"), "//@loop on: enter: 'pop' should bring the block's entrance back (at 1.0 s)")
     h.near(shown(r, 1, [[0, 200, 1080, 500]])[0], 0, 0.001, "//@loop on, t = 0: share of the title strip that is drawn (title: { enter: 'pop' } brings its entrance back)")
+    h.near(shown(r, 1, [[60, 1100, 400, 1400]])[0], 0, 0.001, "//@loop on, t = 0: share of the actor's place that is drawn (actor: { enter: 'pop' } brings its entrance back)")
     L = r.layout(r.starts[1] + 2.5)["items"]
-    h.check(kinds(L, "figure", "figure") and kinds(L, "title"), "//@loop on: the enter: 'pop' block and title never arrived")
+    h.check(kinds(L, "figure", "figure") and kinds(L, "title") and kinds(L, "actor"), "//@loop on: the enter: 'pop' block, title and actor never arrived")
     h.check(not kinds(r.layout(r.starts[2] + 1.0)["items"], "text", "counter"), "//@loop on: a block WITH an `at` keeps its entrance (at: 1.5)")

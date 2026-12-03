@@ -281,13 +281,19 @@ test('validate: the title and the actor on the first frame', () => {
     problems = (scene, title) => load.plain(R.blocks.validate({ scenes: [scene, {}, {}], titles: [title || '', '', ''] }));
   assert.deepEqual(problems({ actor: { enter: 0 } }), []);
   assert.deepEqual(problems({ actor: { enter: 'none' } }), [], "an actor may say enter: 'none' for 0");
+  assert.deepEqual(problems({ actor: { enter: 'pop' } }), [], "…and enter: 'pop' for the default entrance (a loop video has to ask for it)");
   assert.deepEqual(problems({ actor: { enter: '@start+1' } }), []);
-  assert.match(problems({ actor: { enter: 'later' } })[0], /^scene 1 actor\.enter: cannot read the time "later"/);
+  assert.match(problems({ actor: { enter: 'later' } })[0], /^scene 1 actor\.enter: cannot read the time "later" .*, or 'none' .* \/ 'pop'/);
   assert.deepEqual(problems({}, { text: 'T', at: 0 }), []);
   assert.deepEqual(problems({}, { text: 'T', at: '@start' }), []);
   assert.deepEqual(problems({}, { text: 'T', enter: 'none' }), []);
   assert.match(problems({}, { text: 'T', at: 'soon' })[0], /^scene 1 title\.at: cannot read the time "soon"/);
   assert.match(problems({}, { text: 'T', enter: 'fade' })[0], /^scene 1 title: enter must be 'none' .* or 'pop', got "fade"/);
+  // the older shape: the words in `titles: […]`, the scene's own `title: { … }` only places and times them
+  assert.deepEqual(problems({ title: { y: 420, at: 0 } }, 'T'), []);
+  assert.match(problems({ title: { y: 420, at: 'soon' } }, 'T')[0], /^scene 1 title\.at: cannot read the time "soon"/);
+  const one = { text: 'T', at: 'soon' };
+  assert.equal(problems({ title: one }, one).length, 1, 'a title that is both (Reel.video folds `title: { text }` into titles) is reported once');
 });
 
 test('the catalog documents the three parameters and every block says how long its entrance is', () => {

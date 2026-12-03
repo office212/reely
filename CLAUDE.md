@@ -279,7 +279,7 @@ Every block takes these — where it is, and when it is there:
 
 Items (steps, events, sides, layers, data points) take `at` or `land` too: each can land on its own word, and one with `at: 0` is there from the first frame.
 
-In a `//@loop on` video nothing enters unless it is told to: a block without `at`, `land` or `enter`, a title without `at` and an actor without `enter` are there from the first frame of their scene (`enter: 'pop'` or an `at` brings an entrance back).
+In a `//@loop on` video nothing enters unless it is told to: a block without `at`, `land` or `enter`, a title without `at` and an actor without `enter` are there from the first frame of their scene. `enter: 'pop'` brings the entrance back (block, title or actor), and so does a time: `at` / `land` on a block, `at` on a title, `enter: 0.3` on an actor.
 
 Frame 0 of a scene is a picture when everything in it is there: the block (`at: 0` or `enter: 'none'`), the title (`title: { text: '…', at: 0 }`) and the actor (`actor: { enter: 0 }`). The very first frame of the video — the poster frame — is also behind the style's opening wipe: `transition: { intro: false }` on scene 1 starts on the composed scene instead (it works with every transition type, and takes the wipe's sound with it).
 
@@ -407,7 +407,7 @@ Zoom into a detail: a source picture with a marked spot, and a large lens that o
 | `zoomAt` | when the lens opens (default: 0.9 s after the block; with `enter: 'none'`, on the block's `at`) |
 | `lens` | colour of the lens disc (default 'white') |
 
-Entrance (what `land` counts back from): 2.0 s — the source is in, the lens is open, its detail and label have settled. With `zoomAt` the lens has its own time and the entrance is the source alone: 0.6 s.
+Entrance (what `land` counts back from): 2.0 s — the source is in, the lens is open, its detail and label have settled (0.06 s more for every detail piece after the fifth). With `zoomAt` the lens has its own time and the entrance is the source alone: 0.6 s.
 
 ```js
 { type: 'zoom', object: 'cloud', target: [0.6, 0.5], detail: { object: 'molecule', count: 7, arrange: 'scatter', drift: true }, label: 'tiny molecules', zoomAt: '@molecules' }

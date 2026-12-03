@@ -3201,8 +3201,10 @@
     if (def.actor) {
       // Word anchors in the actor's timing become plain seconds here, in place: styles that stage the actor themselves read def.actor.
       if (Array.isArray(def.actor.pose)) def.actor.pose = def.actor.pose.map(([t, p]) => [S.at(t), p]).sort((a, b) => a[0] - b[0]);
-      // `enter: 'none'` reads like the blocks' and means 0. In a //@loop on video nothing enters unless it is told to.
-      if (def.actor.enter != null) def.actor.enter = def.actor.enter === 'none' ? 0 : S.at(def.actor.enter);
+      // `enter` is a time; 'none' and 'pop' read like the blocks': standing in place from the first frame (0), and the
+      // default entrance by name (0.3 s). In a //@loop on video nothing enters unless it is told to.
+      const e = def.actor.enter;
+      if (e != null) def.actor.enter = e === 'none' ? 0 : e === 'pop' ? 0.3 : S.at(e);
       else if (meta.loop === 'on') def.actor.enter = 0;
     }
     return S;
