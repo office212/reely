@@ -14,7 +14,7 @@ SCENE = r"""//@title QA Transform Probe
 //@style flat
 //@fonts default
 //@music mood=calm key=C tempo=90 arp=on sub=on
-//@scenes 7
+//@scenes 8
 //@sceneDuration 3
 (function () {
   'use strict';
@@ -55,6 +55,7 @@ SCENE = r"""//@title QA Transform Probe
             S.text(c, 'on the plate', 0, 0, { size: 56, maxLines: 1, color: INK });
             S.mark('figure', -220, 60, 440, 30);
             c.restore();
+            c.drawImage(S.sprite('stamp', 200, 60, d => S.text(d, 'in a sprite', 100, 30, { size: 40, maxLines: 1 })), 440, 1150);   // a sprite baked while the plate is
           });
           const sp = S.sprite('chip', 420, 100, c => {
             S.text(c, 'in a sprite', 210, 50, { size: 48, maxLines: 1 });   // sprite coordinates: not a place in the frame
@@ -69,6 +70,14 @@ SCENE = r"""//@title QA Transform Probe
         } },
       { bg: 'day', title: 'A *block*', block: { type: 'figure', object: 'star', label: 'a block label', badge: '!', at: 0.2 } },   // 6: a block, to be moved by a camera
       { bg: 'night', title: { text: 'A tilted *title*', rot: -0.3 }, draw() {} },                                        // 7: a title turned by its own `rot`
+      { bg: 'night', title: '',                                   // 8: a shear, nothing at all, a vertical flip, half a turn
+        draw(ctx, S) {
+          const under = (m, str) => { ctx.save(); ctx.transform(...m); S.text(ctx, str, 0, 0, { size: 56, maxLines: 1 }); ctx.restore(); };
+          under([1, 0, 0.5, 1, 540, 800], 'sheared');
+          under([0, 0, 0, 0, 540, 1000], 'vanished');
+          under([1, 0, 0, -1, 540, 1150], 'flipped upside down');
+          under([-1, 0, 0, -1, 540, 1300], 'half a turn');
+        } },
     ],
   });
 })();
@@ -239,6 +248,20 @@ def run(h):
         h.check(up.mean() < ok.mean() - 0.04, f"the test is void: the upright box holds {up.mean():.1%} of the tilted title, the quad {ok.mean():.1%}")
         h.near((title["quad"][0][0] + title["quad"][2][0]) / 2, 540, 0.02, "the title turns about its centre (x)")
         h.near((title["quad"][0][1] + title["quad"][2][1]) / 2, 330, 0.02, "the title turns about its centre (y)")
+
+    # ── 8 · the odd ones: a shear is a parallelogram, a zero scale is nothing (and no NaN), a vertical flip is a mirror, half a turn is not ──
+    odd = {it["text"]: it for it in p2.layout(p2.at("8:2.0"))["items"] if it["kind"] == "text"}
+    if h.check(set(odd) == {"sheared", "vanished", "flipped upside down", "half a turn"}, f"scene 8 should report its four labels, got {sorted(odd)}"):
+        sh, gone, flip, turn = odd["sheared"], odd["vanished"], odd["flipped upside down"], odd["half a turn"]
+        h.near(sh["quad"][3][0] - sh["quad"][0][0], 0.5 * sh["own"]["h"], 0.02, "shear: the bottom edge is shifted by half the height")
+        h.equal([sh["quad"][0][1], sh["quad"][2][1], sh["rot"], sh["sx"]], [sh["quad"][1][1], sh["quad"][3][1], 0, 1], "shear: top and bottom stay level, no turn, no scale along the line")
+        flat = [gone[k] for k in ("x", "y", "w", "h", "rot", "sx", "sy")] + [c for q in gone["quad"] for c in q]
+        h.check(all(isinstance(v, (int, float)) and math.isfinite(v) for v in flat) and gone["w"] == 0 and gone["h"] == 0, f"a label under a zero scale should be an empty box of finite numbers, got {flat}")
+        h.check(flip["sx"] < 0 and turn["sx"] > 0, f"scale(1, −1) is a mirror (sx {flip['sx']}), rotate(π) is not (sx {turn['sx']})")
+        h.near(abs(turn["rot"]), math.pi, 1e-4, "half a turn: rot")
+        for it, what in ((turn, "half a turn"), (flip, "a flip")):  # about the label's own centre: a box of the same size (corners are kept to 0.01 px)
+            h.near(it["w"], it["own"]["w"], 0.011, f"{what}: width of the box")
+            h.near(it["h"], it["own"]["h"], 0.011, f"{what}: height of the box")
 
     # ── a real video, nothing transformed: every report is its own rectangle, with nothing added ──
     ice = h.open("videos/ice.scene.js")
