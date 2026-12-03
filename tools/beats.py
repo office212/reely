@@ -616,13 +616,19 @@ def accents(times, f, coarse, duration):
     kick = np.array([low[max(0, k - 3):k + 4].max() if len(low) else 0 for k in np.round((times - LAG) * FPS).astype(int)])
     ct = np.arange(coarse["n"]) * C_HOP / SR
     chroma = span_means(coarse["chroma"], ct, beat_spans(times, duration))
+    energy = chroma.sum(axis=1)
     norm = np.linalg.norm(chroma, axis=1, keepdims=True)
     chroma = np.where(norm > 0, chroma / np.maximum(norm, 1e-12), 0)
     change = np.zeros(len(times))
     change[1:] = 1 - (chroma[1:] * chroma[:-1]).sum(axis=1)
+    tonal = energy >= 0.05 * (np.median(energy) if len(energy) else 0)  # the colour of a near-silent span is noise
     if len(times) > 1:
-        change[0] = np.median(change[1:])
-    return zscore(kick) + zscore(change)
+        ok = tonal[1:] & tonal[:-1]
+        fill = float(np.median(change[1:][ok])) if ok.any() else 0.0
+        change[1:][~ok] = fill
+        change[0] = fill
+    clip = lambda v: np.clip(zscore(v), -3, 3)  # noqa: E731  (one odd beat must not outvote the bars)
+    return clip(kick) + clip(change)
 
 
 def bar_phase(acc, meter, jump=4.0):
@@ -732,17 +738,20 @@ def sections_of(times, downbeat_t, db_conf, coarse, onsets, rms, duration, meter
                     if abs(downbeat_t[k] - t) <= 2.01 * beat_len:
                         t = float(downbeat_t[k])
                 marks.append((t, label, float(nov[j])))
-    marks.sort(key=lambda m: (m[0], -m[2]))
-    out, gap = [], 2 * meter * beat_len * 0.9 if len(times) >= 8 else 4.0
-    for t, label, weight in marks:  # two marks closer than two bars: the stronger one stays (exact silence edges win)
-        if out and t - out[-1][0] < gap and label != "end" and out[-1][1] != "start":
-            if weight > out[-1][2]:
-                out[-1] = (t, label, weight)
-            continue
-        if out and t - out[-1][0] < 0.05:
-            continue
-        out.append((t, label, weight))
-    return [{"t": t, "label": label} for t, label, _ in out]
+    # the exact marks (start, end, the edges of a silence) all stay; a novelty mark within two bars of one of them, or of
+    # a stronger novelty mark, goes
+    gap = 2 * meter * beat_len * 0.9 if len(times) >= 8 else 4.0
+    exact = [m for m in marks if m[2] >= 50]
+    novel = sorted((m for m in marks if m[2] < 50), key=lambda m: (-m[2], m[0]))
+    kept = []
+    for m in novel:
+        if all(abs(m[0] - o[0]) >= gap for o in exact + kept):
+            kept.append(m)
+    out = []
+    for t, label, _ in sorted(exact + kept, key=lambda m: (m[0], -m[2])):
+        if not out or t - out[-1]["t"] >= 0.05:
+            out.append({"t": t, "label": label})
+    return out
 
 
 # ══════════════════════════ the analysis ════════════════════════════════════
