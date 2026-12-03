@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 16.43,
+  "scenes": [
+    {"text": "The moon pulls on the sea.", "start": 0.0, "duration": 3.58, "words": [["The", 0.9, 1.164], ["moon", 1.164, 1.516], ["pulls", 1.516, 1.956], ["on", 1.956, 2.132], ["the", 2.132, 2.396], ["sea.", 2.396, 2.66]]},
+    {"text": "Twice a day, the water rises.", "start": 3.58, "duration": 4.06, "words": [["Twice", 4.48, 4.92], ["a", 4.92, 5.096], ["day,", 5.096, 5.36], ["the", 5.58, 5.844], ["water", 5.844, 6.284], ["rises.", 6.284, 6.723]]},
+    {"text": "Then the moon moves on, and the tide falls back.", "start": 7.64, "duration": 5.3, "words": [["Then", 8.54, 8.892], ["the", 8.892, 9.156], ["moon", 9.156, 9.508], ["moves", 9.508, 9.948], ["on,", 9.948, 10.124], ["and", 10.344, 10.607], ["the", 10.607, 10.871], ["tide", 10.871, 11.223], ["falls", 11.223, 11.663], ["back.", 11.663, 12.015]]},
+    {"text": "That rhythm is the tide.", "start": 12.94, "duration": 3.49, "words": [["That", 13.84, 14.192], ["rhythm", 14.192, 14.72], ["is", 14.72, 14.896], ["the", 14.896, 15.16], ["tide.", 15.16, 15.512]]}
+  ]
+}
