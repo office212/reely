@@ -77,12 +77,18 @@
     const n = items.length,
       step = spec.stagger != null ? +spec.stagger : clamp((S.dur - T - 1.6) / Math.max(1, n), 0.25, 0.8);
     let auto = 0;
-    return items.map(it => (it && it.at != null ? startOf(S, it.at) : it && it.land != null ? landOf(S, it.land, lengthOf(spec)) : T + step * auto++));
+    return items.map(it => (it && it.at != null ? startOf(S, it.at) : it && it.land != null ? landOf(S, it.land, lengthOf(spec, false, S)) : T + step * auto++));
   }
+  /**
+   * The factor a block's own default delays shrink by in a short beat — the badge after the block, the lens, the count,
+   * the highlight: 1 for a scene of 3.5 s or more (Reel.shortScale), so a full-length scene is timed as it always was.
+   * By the scene's LENGTH, not S.timeScale: a tightly paced scene of normal length arrives sooner but need not count faster.
+   */
+  const inner = S => (S && R.shortScale ? R.shortScale(S.dur) : 1);
   /** Seconds one entrance of this block takes — the block's own, or one item's when it is made of items. */
-  const lengthOf = (spec, inside) => {
+  const lengthOf = (spec, inside, S) => {
     const def = types[spec.type];
-    return def && def.lands ? def.lands(spec, !!inside) : 0.5;
+    return def && def.lands ? def.lands(spec, !!inside, inner(S)) : 0.5;
   };
   /**
    * Seconds a block's entrance takes when it has to be over at `land` (scene-local seconds): its main picture, and for
@@ -91,7 +97,7 @@
    */
   function entrance(S, spec, land, inside) {
     const def = types[spec.type] || {},
-      len = lengthOf(spec, inside),
+      len = lengthOf(spec, inside, S),
       items = (def.items && def.items(spec)) || [],
       m = items.filter(it => !timed(it)).length; // the items that follow the block's clock
     if (m < 2) return len;
@@ -120,7 +126,7 @@
       return { T: PRESENT, ev: () => E, present: true };
     }
     const T = spec.land != null ? landOf(S, spec.land, entrance(S, spec, S.at(spec.land))) : startOf(S, spec.at == null ? 1.0 * (S.timeScale || 1) : spec.at); // the default start comes sooner in a short beat (engine.js shortScale)
-    return { T, ev: d => T + d, present: T === PRESENT };
+    return { T, ev: d => T + d * inner(S), present: T === PRESENT };
   }
   function slotBox(st, slot) {
     const g = 30;
@@ -254,8 +260,9 @@
    *   def.draw      (ctx, S, spec, box, T, ev) — T is the block's start time in scene-local seconds (−Infinity when the
    *                 block is present from the first frame: time everything from T and that case needs no code);
    *                 ev(d) is when something inside it starts, d seconds into the entrance (see `timing`)
-   *   def.lands     (spec, inside) → seconds until its main picture has settled — what `land` counts back from
+   *   def.lands     (spec, inside, k) → seconds until its main picture has settled — what `land` counts back from
    *                 (default 0.5). `inside`: the block is already there (`enter: 'none'`), only its events are timed
+   *                 k: the short-beat factor of the scene (1 at 3.5 s or more) its default delays shrink by
    *   def.items     spec → the list of its staggered items, when it is made of items (`lands` is then ONE item's time)
    *   def.entrance  one line for the catalog: what has landed when `land` says so
    */
@@ -419,7 +426,7 @@
         }
         const lb = text(ctx, S, s.label, cx, y, { size: 66, maxWidth: cw, maxLines: 1, k: pop(S, t0 + 0.3), box: col, block: 'comparison' });
         if (spec.highlight === (i ? 'right' : 'left')) {
-          const th = spec.highlightAt != null ? startOf(S, spec.highlightAt) : Math.max(...times) + 1.2;
+          const th = spec.highlightAt != null ? startOf(S, spec.highlightAt) : Math.max(...times) + 1.2 * inner(S);
           S.paint.stroke(ctx, [[lb.x - 6, lb.y + lb.h + 8], [lb.x + lb.w + 6, lb.y + lb.h + 8]], { color: color(S, 'accent'), width: 10, progress: pop(S, th, 0.45), seed: 31 });
         }
         if (s.note) text(ctx, S, s.note, cx, y + 88, { size: 48, font: 'body', maxWidth: cw, maxLines: 2, k: pop(S, t0 + 0.5), box: col, block: 'comparison' });
@@ -566,11 +573,11 @@
       if (spec.from != null && !isFinite(+spec.from)) fail('`from` must be a number');
     },
     entrance: "`dur` (1.6 s) — the number has reached its value. With `enter: 'none'` the number waits at `from` and counts on `at`; present without an `at`, it shows its value",
-    lands: spec => spec.dur || 1.6,
+    lands: (spec, inside, k = 1) => spec.dur || 1.6 * k,
     draw(ctx, S, spec, box, T, ev = d => T + d) {
       const d = spec.decimals || 0,
         str = v => (spec.prefix || '') + fmt(v, d) + (spec.suffix || ''),
-        k = pop(S, ev(0), spec.dur || 1.6),
+        k = pop(S, ev(0), spec.dur || 1.6 * inner(S)),
         v = lerp(+spec.from || 0, +spec.to, ease.outCubic(k)),
         cx = box.x + box.w / 2,
         iconH = spec.object ? Math.min(240, box.h * 0.3) : 0,
@@ -689,10 +696,10 @@
       if (spec.target && !(Array.isArray(spec.target) && spec.target.length === 2)) fail('target must be [u, v]');
     },
     entrance: '2.0 s — the source is in, the lens is open, its detail and label have settled (0.06 s more for every detail piece after the fifth). With `zoomAt` the lens has its own time and the entrance is the source alone: 0.6 s',
-    lands(spec, inside) {
+    lands(spec, inside, k = 1) {
       const d = spec.detail || {},
         lens = Math.max(spec.label ? 1.1 : 0.95, typeof d.draw === 'function' ? 0.95 : 0.85 + 0.06 * ((d.count || 1) - 1)); // from the moment the lens opens
-      return inside ? lens : spec.zoomAt != null ? (spec.sourceLabel ? 0.8 : 0.6) : 0.9 + lens;
+      return inside ? lens : spec.zoomAt != null ? (spec.sourceLabel ? 0.8 : 0.6) : 0.9 * k + lens;
     },
     draw(ctx, S, spec, box, T, ev = d => T + d) {
       const Tz = spec.zoomAt != null ? startOf(S, spec.zoomAt) : ev(0.9),
@@ -836,6 +843,7 @@
     'Items (steps, events, sides, layers, data points) take `at` or `land` too: each can land on its own word, and one with `at: 0` is there from the first frame.',
     'In a `//@loop on` video nothing enters unless it is told to: a block without `at`, `land` or `enter`, a title without `at` and an actor without `enter` are there from the first frame of their scene. `enter: \'pop\'` brings the entrance back (block, title or actor), and so does a time: `at` / `land` on a block, `at` on a title, `enter: 0.3` on an actor.',
     'Frame 0 of a scene is a picture when everything in it is there: the block (`at: 0` or `enter: \'none\'`), the title (`title: { text: \'…\', at: 0 }`) and the actor (`actor: { enter: 0 }`). The very first frame of the video — the poster frame — is also behind the style\'s opening wipe: `transition: { intro: false }` on scene 1 starts on the composed scene instead (it works with every transition type, and takes the wipe\'s sound with it).',
+    'In a short beat — a scene under 3.5 s — every default above shrinks with the scene (× its length / 3.5): the block starts sooner than 1.0 s (as it also does in a scene paced `tight`), and its badge, lens, count and highlight follow sooner. Times you write are kept as written.',
   ];
 
   R.blocks = {

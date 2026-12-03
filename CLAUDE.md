@@ -283,6 +283,8 @@ In a `//@loop on` video nothing enters unless it is told to: a block without `at
 
 Frame 0 of a scene is a picture when everything in it is there: the block (`at: 0` or `enter: 'none'`), the title (`title: { text: '…', at: 0 }`) and the actor (`actor: { enter: 0 }`). The very first frame of the video — the poster frame — is also behind the style's opening wipe: `transition: { intro: false }` on scene 1 starts on the composed scene instead (it works with every transition type, and takes the wipe's sound with it).
 
+In a short beat — a scene under 3.5 s — every default above shrinks with the scene (× its length / 3.5): the block starts sooner than 1.0 s (as it also does in a scene paced `tight`), and its badge, lens, count and highlight follow sooner. Times you write are kept as written.
+
 #### `figure`
 
 One hero object in the middle of the stage, with an optional label, note and badge (for example a "?").

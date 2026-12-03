@@ -328,3 +328,20 @@ test('the catalog documents the three parameters and every block says how long i
     assert.equal(typeof R.blocks.types[b.name].lands, 'function', `${b.name}.lands`);
   }
 });
+
+test('short beat: a block’s own default delays shrink with the scene, so a counter reaches its value inside 1.75 s', () => {
+  const short = stage({ dur: 1.75 });
+  short.S.timeScale = short.R.shortScale(1.75); // what makeScene sets
+  const k = 1.75 / 3.5,
+    tm = short.timing({ type: 'counter', to: 9 });
+  near(tm.T, 1.0 * k, 'the default start');
+  near(tm.ev(0.8), tm.T + 0.8 * k, 'a badge after the block');
+  near(short.R.blocks.entrance(short.S, { type: 'counter', to: 9 }, 1.5), 1.6 * k, 'land counts back from the shorter count');
+  const drawn = short.draw({ type: 'counter', to: 9, label: 'lighter' }, 1.75 - 1 / 24);
+  assert.equal(drawn.texts['9'], true, 'the number has reached its value on the last frame of the scene');
+  // a full-length scene is timed exactly as before
+  const full = stage({ dur: 3.5 });
+  full.S.timeScale = 1;
+  near(full.timing({ type: 'figure', object: 'sun' }).ev(0.8), 1.8, 'badge at 3.5 s');
+  near(full.R.blocks.entrance(full.S, { type: 'counter', to: 9 }, 3), 1.6, 'count at 3.5 s');
+});
