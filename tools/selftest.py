@@ -15,7 +15,7 @@ What it runs
            every tests/unit/*_test.py with plain `python3 <file>`: exit code 0 is a pass, and every line it prints that
            starts with ✗ is shown. For the pure functions of the Python tools.
   build    every tests/*.scene.js and videos/*.scene.js is bundled — into a temporary folder; out/ is not touched.
-  layout   every tests/*.scene.js goes through the layout QA (sheet.py --no-live --bench 0) and the outcome is compared
+  layout   every tests/*.scene.js goes through the layout QA (sheet.py --no-live --bench 0 --no-cost) and the outcome is compared
            with what the fixture says it expects. When that fails, the contact sheet and the layout report are kept in
            out/selftest/<fixture>/.
 
@@ -176,7 +176,8 @@ def run_layout(built):
         name = f"tests/{stem(scene)}"
         want = [text for kind, text in expectations(scene) if kind == "layout-error"]
         try:
-            r = subprocess.run([sys.executable, str(ROOT / "sheet.py"), str(html), "--no-live", "--bench", "0"], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(ROOT), timeout=1200)
+            # --no-cost: the encoding-cost estimate has its own browser test; here it would only add seconds to every fixture
+            r = subprocess.run([sys.executable, str(ROOT / "sheet.py"), str(html), "--no-live", "--bench", "0", "--no-cost"], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(ROOT), timeout=1200)
         except subprocess.TimeoutExpired:
             return ("layout", name, False, "sheet.py was still running after 20 minutes")
         found = [ln.strip()[2:] for ln in r.stdout.splitlines() if ln.strip().startswith("✗ ")]

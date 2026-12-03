@@ -3556,14 +3556,17 @@
       });
       return out;
     },
-    /** What tools need to know: the video's mode, where it came from, whether the style splits, each scene's spec. */
+    /**
+     * What tools need to know: the video's mode, where it came from, whether the style splits, each scene's spec —
+     * with `own: true` where the scene file asked for it itself (a `texture` key on the scene), which makes it directed.
+     */
     info() {
       return {
         mode: texture.base(),
         from: texture.forced ? 'forced' : meta.texture ? 'meta' : style && style.textureMode ? 'style' : 'default',
         split: !!(style && style.identity && style.accent),
         driven: texture.drivers.length > 0,
-        scenes: scenes.map((_, i) => texture.spec(i)),
+        scenes: scenes.map((S, i) => Object.assign({ own: S.def.texture != null }, texture.spec(i))),
       };
     },
     /** The pass itself: after the scene (or the transition) is on the frame, before the captions. */

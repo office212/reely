@@ -1,0 +1,15 @@
+{
+  "format": "reely-narration/1",
+  "revision": 2,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 12.86,
+  "scenes": [
+    {"text": "Sunlight hides every colour there is.", "start": 0.0, "duration": 4.55, "words": [["Sunlight", 0.9, 1.604], ["hides", 1.604, 2.044], ["every", 2.044, 2.484], ["colour", 2.484, 3.011], ["there", 3.011, 3.451], ["is.", 3.451, 3.627]]},
+    {"text": "Blue scatters ten times more than red.", "start": 4.55, "duration": 4.55, "words": [["Blue", 5.45, 5.802], ["scatters", 5.802, 6.506], ["ten", 6.506, 6.77], ["times", 6.77, 7.21], ["more", 7.21, 7.561], ["than", 7.561, 7.913], ["red.", 7.913, 8.177]]},
+    {"text": "So blue fills the whole sky.", "start": 9.1, "duration": 3.76, "words": [["So", 10.0, 10.176], ["blue", 10.176, 10.528], ["fills", 10.528, 10.968], ["the", 10.968, 11.232], ["whole", 11.232, 11.672], ["sky.", 11.672, 11.935]]}
+  ]
+}

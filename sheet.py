@@ -44,6 +44,14 @@ bounds; two boxes of which one is turned are compared as quads (a slanted label'
 reach far past its corners); contrast is measured on the pixels inside the quad; "too
 small" is the size on screen (size × scale); "does not fit" and "overflows its box" stay
 in the text's own space; mirrored text is an error; the red outline is the quad.
+
+ENCODING COST  An encoder pays for change. For every scene a few runs of adjacent frames
+are compared (tools/_cost.py): how much moves, what x264 would spend on it at record.py's
+settings, and how much of that is the style's texture pass rather than anything directed
+(the same frames are rendered again with the texture held still). The table ends with the
+projected file size against the delivery budget — //@deliver whatsapp is 16 MB; without the
+key 16 MB is only a reference. "texture boils" and an over-budget projection are warnings,
+never failures; the numbers are in layout.latest.json under "cost". --no-cost skips it.
 """
 import argparse
 import io
@@ -414,6 +422,38 @@ def frame_finding(im, t, duration):
     return None
 
 
+# ── encoding cost ──────────────────────────────────────────────────────────
+# A video encoder pays for change, so what moves in a scene — and whether anybody directed it to move — decides the size
+# of the file. tools/_cost.py holds the measurement, the model and its calibration; these two functions are sheet.py's
+# share: run the estimate on the page that is open anyway, and print it.
+def encoding_cost(page, starts, groups, soft3d):
+    """
+    The encoding-cost estimate of the video open in `page`: per scene the motion between adjacent frames, the bitrate
+    x264 would spend on it at record.py's settings, and the share of it that is the texture pass; then the projected
+    file size against the delivery budget. → the report (see tools/_cost.py `estimate`), or {"skipped": why}.
+    """
+    if groups is None:
+        groups = 0 if soft3d else -1
+    if groups == 0:
+        return {"skipped": "a 3D style on the CPU costs seconds per frame — pass --cost 2 to estimate anyway, or let `reely qa` measure the recorded file" if soft3d else "--no-cost"}
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from tools import _cost
+    meta = page.evaluate("window.__VIDEO_META__ || {}")
+    return _cost.estimate(page, starts, meta, groups=_cost.GROUPS if groups < 0 else groups, attribute=not soft3d)
+
+
+def print_cost(cost):
+    """The estimate as report lines. Findings are warnings (`!`) and notes (`·`): they never fail the check."""
+    if not cost:
+        return
+    if cost.get("skipped"):
+        print(f"encoding cost  not estimated: {cost['skipped']}")
+        return
+    from tools import _cost
+    for line in _cost.report_lines(cost):
+        print(line)
+
+
 def font(size):
     """A system sans for the labels: Linux, Windows and macOS names in turn, then Pillow's built-in face."""
     for name in ("DejaVuSans-Bold.ttf", "DejaVuSans.ttf", "LiberationSans-Bold.ttf", "arialbd.ttf", "arial.ttf", "segoeui.ttf", "Arial Bold.ttf", "Arial.ttf", "Helvetica.ttc"):
@@ -442,6 +482,8 @@ def main():
     ap.add_argument("--strict", action="store_true", help="exit 1 when any frame is over budget at full resolution")
     ap.add_argument("--no-layout", action="store_true", help="skip the layout checks")
     ap.add_argument("--layout-strict", action="store_true", help="layout warnings fail the run too")
+    ap.add_argument("--cost", type=int, metavar="N", help="encoding-cost estimate: runs of three adjacent frames measured per scene (default 7; a 3D style on a CPU: 0)")
+    ap.add_argument("--no-cost", dest="cost", action="store_const", const=0, help="skip the encoding-cost estimate")
     ap.add_argument("--chrome", help="path to a Chrome/Chromium binary")
     ap.add_argument("--gpu", action="store_true", help="time frames on the real GPU instead of the deterministic CPU rasteriser")
     ap.add_argument("--stage3d", "--quality", dest="stage3d", choices=["auto", "ultra", "full", "draft", "preview"], default="auto", help="3D styles — see record.py --help (default on a CPU: draft)")
@@ -548,6 +590,7 @@ def main():
             back = {t: page.evaluate(HASH_JS, t) for t in reversed(times)}
             fwd = {t: page.evaluate(HASH_JS, t) for t in times}
             mismatches = [t for t in times if back[t] != fwd[t]]
+        cost = encoding_cost(page, starts, a.cost, soft3d)  # after every frame that is shown or hashed, before the stage is resized
         if live:  # last, so resizing the stage cannot touch a frame that was captured or hashed
             page.evaluate(SCALE_JS, LIVE_SCALE)
             for r in rows:
@@ -624,6 +667,7 @@ def main():
         print(f"  {'✗' if kind != 'warning' else '!'} {kind}: {text}")
     if not log:
         print("  ✓ no console errors or warnings")
+    print_cost(cost)
     layout_errors = []
     if check_layout:
         found = sorted(findings.values(), key=lambda f: (f["level"] != "error", f["scene"], f["t"]))
@@ -637,7 +681,7 @@ def main():
             print(f"  ! layout: {len(found)} warning(s) — this video does not use the safe layout, so they do not fail the check")
         report = out.parent / "layout.latest.json"
         report.write_text(json.dumps({"video": str(html), "errors": len([f for f in found if f["level"] == "error"]), "findings": found,
-                                      "brokenFrames": [{"t": t, "scene": scene_of(t), "message": m} for t, m in broken]}, indent=1, ensure_ascii=False), encoding="utf-8")
+                                      "brokenFrames": [{"t": t, "scene": scene_of(t), "message": m} for t, m in broken], "cost": cost}, indent=1, ensure_ascii=False), encoding="utf-8")
         print(f"layout report  {report}  ({len([f for f in found if f['level'] == 'error'])} errors, {len([f for f in found if f['level'] != 'error'])} warnings)")
     sys.exit(1 if errors or mismatches or (a.strict and over) or layout_errors or broken else 0)
 
