@@ -1173,15 +1173,25 @@
     for (const e of o.video.sfx || [])
       ev.push({ type: 'fx', fx: e.fx, t: e.scene != null ? S.starts[e.scene] + e.t : e.t, pitch: e.pitch, gain: e.gain, pan: e.pan });
     if (auto) {
+      // No sound for a picture that is not there: the opening wipe a scene switched off (`transition: { intro: false }` on
+      // scene 1) and a title that is simply present (`title: { at: 0 }` / `enter: 'none'`, or a //@loop on video) are silent.
+      const intro = o.style.transition.intro !== false && (((o.video.scenes || [])[0] || {}).transition || {}).intro !== false,
+        early = (i, at) => {
+          try {
+            return Reel.timeOf(i, at) <= 0;
+          } catch (e) {
+            return false;
+          }
+        },
+        here = (ti, i) => (typeof ti === 'object' ? ti.enter === 'none' || (ti.at != null ? early(i, ti.at) : meta.loop === 'on' && ti.enter == null && !ti.times) : meta.loop === 'on');
       for (let i = 0; i < S.scenes; i++) {
         // the style's own sound for every cut and title — none for a hard cut (transition: { type: 'cut' }), and the
         // title's sound lands with the title, which arrives sooner in a short beat (engine.js timeScale; × 1 otherwise)
         const sc = (o.video.scenes || [])[i],
           hard = !!(sc && sc.transition && sc.transition.type === 'cut'),
           k = Reel.timeScale ? Reel.timeScale(i) : 1;
-        if (pal.transition && !hard && (i > 0 || o.style.transition.intro !== false))
-          ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.02, pan: i % 2 ? 0.2 : -0.2 }, pal.transition));
-        if (pal.title && o.video.titles[i]) ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.58 * k, pitch: 1 + (i % 3) * 0.08 }, pal.title));
+        if (pal.transition && !hard && (i > 0 || intro)) ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.02, pan: i % 2 ? 0.2 : -0.2 }, pal.transition));
+        if (pal.title && o.video.titles[i] && !here(o.video.titles[i], i)) ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.58 * k, pitch: 1 + (i % 3) * 0.08 }, pal.title));
       }
       if (!o.video.sfx && Reel.director && Reel.director.suggestSfx)
         for (const e of Reel.director.suggestSfx(o.beats, pal, { seed: o.seed, beat: S.beat })) ev.push(Object.assign({ type: 'fx' }, e));

@@ -593,7 +593,7 @@ box.window = box.self = box.globalThis = box; box.__VIDEO_META__ = {};
 vm.createContext(box);
 for (const f of files) vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f });
 const real = box.Reel.real || {}, list = t => Object.entries(real[t] || {}).map(([name, d]) => ({ name, about: d.about || '' }));
-process.stdout.write(JSON.stringify({ blocks: box.Reel.blocks.catalog(), objects: box.Reel.objects.catalog(), zones: box.Reel.ZONES,
+process.stdout.write(JSON.stringify({ blocks: box.Reel.blocks.catalog(), shared: box.Reel.blocks.shared(), objects: box.Reel.objects.catalog(), zones: box.Reel.ZONES,
   real: { subjects: list('subjects'), sets: list('sets'), lights: list('lights'), particles: list('particles'), moves: list('moves'), looks: list('looks'),
     sizes: Object.keys(real.SIZES || {}), tiers: real.TIERS || {} } }));
 """
@@ -631,11 +631,15 @@ def real_md(real):
 
 def catalog_md():
     c = read_catalog()
+    cell = lambda v: v.replace("|", "\\|")
     out = ["### Block catalog", "", "Use a block as `block: { type: '…', … }` on a scene (or `blocks: [ … ]` for several, each with a `slot`).",
-           "Shared parameters of every block: `at` (start: seconds or a word anchor like `'@word'`, default 1.0), `stagger`", "(seconds between items), `title` (a small heading), `slot` (`full` `top` `bottom` `left` `right`) or `box` (`{ x, y, w, h }`).", ""]
+           "Every block takes these — where it is, and when it is there:", "", "| shared parameter | |", "|---|---|"]
+    out += [f"| `{k}` | {cell(v)} |" for k, v in c["shared"]["params"].items()]
+    out += [""] + [x for note in c["shared"]["notes"] for x in (note, "")]
     for b in c["blocks"]:
         out += [f"#### `{b['name']}`", "", b["about"], "", "| parameter | |", "|---|---|"]
-        out += [f"| `{k}` | {v.replace('|', '\\|')} |" for k, v in b["params"].items()]
+        out += [f"| `{k}` | {cell(v)} |" for k, v in b["params"].items()]
+        out += (["", f"Entrance (what `land` counts back from): {b['entrance']}."] if b.get("entrance") else [])
         out += ["", "```js", b["example"], "```", ""]
     out += ["### Object catalog", "", "Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).",
             "Every object is drawn with the active style's brushes and takes its colours from the active palette.", "", "| object | what it is |", "|---|---|"]

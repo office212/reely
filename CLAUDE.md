@@ -265,8 +265,23 @@ the render is checked with `reely qa <file.mp4> --lufs -14`.
 ### Block catalog
 
 Use a block as `block: { type: '…', … }` on a scene (or `blocks: [ … ]` for several, each with a `slot`).
-Shared parameters of every block: `at` (start: seconds or a word anchor like `'@word'`, default 1.0), `stagger`
-(seconds between items), `title` (a small heading), `slot` (`full` `top` `bottom` `left` `right`) or `box` (`{ x, y, w, h }`).
+Every block takes these — where it is, and when it is there:
+
+| shared parameter | |
+|---|---|
+| `at` | when its entrance STARTS: seconds into the scene, or a word anchor like `'@word'` (default 1.0). An `at` of 0 or less (`0`, `'@start'`) means the block is fully there on the scene's first frame — nothing pops, a counter shows its value, a graph its grown bars |
+| `land` | when its entrance ENDS, instead of `at` (giving both fails the build): the block starts its entrance length earlier — every block below says how long that is — so it has arrived as the word is said. `land: '@word'` |
+| `enter` | `'pop'` (default) or `'none'`: there from the scene's first frame, whatever `at` says. `at` / `land` then time only what happens inside the block: its staggered items, a badge, the lens, the count |
+| `stagger` | seconds between its items when they carry no `at` of their own |
+| `title` | a small heading above the block |
+| `slot` | `full` (default) `top` `bottom` `left` `right` — which part of the stage it takes |
+| `box` | `{ x, y, w, h }` — an explicit rectangle instead of a slot |
+
+Items (steps, events, sides, layers, data points) take `at` or `land` too: each can land on its own word, and one with `at: 0` is there from the first frame.
+
+In a `//@loop on` video nothing enters unless it is told to: a block without `at`, `land` or `enter`, a title without `at` and an actor without `enter` are there from the first frame of their scene (`enter: 'pop'` or an `at` brings an entrance back).
+
+Frame 0 of a scene is a picture when everything in it is there: the block (`at: 0` or `enter: 'none'`), the title (`title: { text: '…', at: 0 }`) and the actor (`actor: { enter: 0 }`). The very first frame of the video — the poster frame — is also behind the style's opening wipe: `transition: { intro: false }` on scene 1 starts on the composed scene instead (it works with every transition type, and takes the wipe's sound with it).
 
 #### `figure`
 
@@ -278,11 +293,13 @@ One hero object in the middle of the stage, with an optional label, note and bad
 | `label` | text under the object |
 | `note` | smaller second line |
 | `badge` | short text in a chip at the object's upper right ("?", "!", "×40") |
-| `badgeAt` | when the badge pops (default: 0.8 s after the block) |
+| `badgeAt` | when the badge pops (default: 0.8 s after the block; with `enter: 'none'`, on the block's `at`) |
 | `size` | edge of the object in px (default: as large as the stage allows, max 520) |
 | `params` | parameters of a parametric object |
 | `colors` | slot overrides, e.g. { a: 2 } |
 | `color` | colour of the plain disc when no object is given |
+
+Entrance (what `land` counts back from): 0.85 s — the object and its label have settled (0.7 s without a label); the note and the badge follow.
 
 ```js
 { type: 'figure', object: 'sun', label: 'white light', badge: '?', at: '@sunlight' }
@@ -300,6 +317,8 @@ Side-by-side A vs B: two columns, each with a picture, a label, an optional valu
 | `highlight` | 'left' \| 'right' — underline the winner |
 | `highlightAt` | when the underline is drawn (default: 1.2 s after the second side) |
 
+Entrance (what `land` counts back from): 0.8 s per side — its picture, value and label have settled; the second side follows by the stagger, and `land` waits for it.
+
 ```js
 { type: 'comparison', left: { object: 'wave', params: { cycles: 2.5 }, label: 'red', note: 'long waves' }, right: { object: 'wave', params: { cycles: 7 }, label: 'blue', note: 'short waves', at: '@blue' }, highlight: 'right' }
 ```
@@ -314,6 +333,8 @@ A cross-section: stacked layers (or concentric rings) revealed one by one, each 
 | `shape` | 'bands' (default: a block cut through its layers) \| 'rings' (a ball cut through its centre) |
 | `side` | 'right' (default) \| 'left' — where the labels go |
 
+Entrance (what `land` counts back from): 0.8 s per layer — its band, leader line and label have settled; `land` waits for the last layer.
+
 ```js
 { type: 'cutaway', layers: [{ label: 'ice', note: '0 °C', color: 'white' }, { label: 'cold water', color: 5, object: 'fish' }, { label: '4 °C water', color: 4, size: 1.4 }] }
 ```
@@ -327,6 +348,8 @@ Numbered steps joined by arrows — top to bottom (default) or left to right for
 | `steps` | 2–5 of { label, object (an icon instead of the numbered disc), color, at, params, colors } |
 | `direction` | 'down' (default) \| 'right' (max 3 steps, labels under the nodes) |
 | `numbered` | false hides the numbers |
+
+Entrance (what `land` counts back from): 0.75 s per step — its node, number and label have settled; `land` waits for the last step.
 
 ```js
 { type: 'flow', steps: [{ label: 'Sunlight enters the air' }, { label: 'Blue scatters sideways', at: '@blue' }, { label: 'Red keeps going', at: '@red' }] }
@@ -349,6 +372,8 @@ A big number that counts up or down to its value, with a unit and a label under 
 | `object` | a library object above the number |
 | `color` | colour of the number (default: the readable ink) |
 
+Entrance (what `land` counts back from): `dur` (1.6 s) — the number has reached its value. With `enter: 'none'` the number waits at `from` and counts on `at`; present without an `at`, it shows its value.
+
 ```js
 { type: 'counter', to: 38, suffix: '×', unit: 'more air', label: 'at sunset than at noon', object: 'sun', at: '@thirty' }
 ```
@@ -361,6 +386,8 @@ Events along a line that draws itself: a date or time on one side, what happened
 |---|---|
 | `events` | 2–5 of { when (short: "1969", "noon"), label, object (an icon instead of the dot), color, at } |
 | `direction` | 'down' (default) \| 'right' (max 4 events, `when` above the line, label below) |
+
+Entrance (what `land` counts back from): 0.75 s per event — its dot, `when` and label have settled; `land` waits for the last event. A block that is present has its whole line drawn.
 
 ```js
 { type: 'timeline', events: [{ when: 'sunrise', label: 'red sky' }, { when: 'noon', label: 'blue sky', at: '@noon' }, { when: 'sunset', label: 'red again', at: '@sunset' }] }
@@ -377,8 +404,10 @@ Zoom into a detail: a source picture with a marked spot, and a large lens that o
 | `detail` | { object, count (default 1), arrange: single \| ring \| hex \| grid \| scatter, drift: true (the pieces jiggle), params, colors } or { draw(ctx, S, box, k) } — what the lens shows |
 | `label` | text under the lens |
 | `sourceLabel` | text beside the source |
-| `zoomAt` | when the lens opens (default: 0.9 s after the block) |
+| `zoomAt` | when the lens opens (default: 0.9 s after the block; with `enter: 'none'`, on the block's `at`) |
 | `lens` | colour of the lens disc (default 'white') |
+
+Entrance (what `land` counts back from): 2.0 s — the source is in, the lens is open, its detail and label have settled. With `zoomAt` the lens has its own time and the entrance is the source alone: 0.6 s.
 
 ```js
 { type: 'zoom', object: 'cloud', target: [0.6, 0.5], detail: { object: 'molecule', count: 7, arrange: 'scatter', drift: true }, label: 'tiny molecules', zoomAt: '@molecules' }
@@ -399,6 +428,8 @@ An animated chart: bars that grow one after another, or a line that draws itself
 | `highlight` | index of the bar / point to emphasise in the accent colour |
 | `values` | line charts: 'all' \| 'ends' (default) \| 'none' — which points get a value label (the highlight always does) |
 | `axis` | a caption under the chart ("temperature →") |
+
+Entrance (what `land` counts back from): 0.85 s per bar — it has grown and its value is in (0.65 s per point of a line chart); `land` waits for the last one.
 
 ```js
 { type: 'graph', data: [{ label: 'red', value: 1 }, { label: 'green', value: 3 }, { label: 'blue', value: 4.9, at: '@blue' }], unit: '×', highlight: 2 }

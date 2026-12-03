@@ -666,7 +666,7 @@
     if (show) {
       const at = (sa && sa.at) || [A && A.x != null ? ((A.x - 540) / 540) * 1.5 : 0, 0, 0],
         enter = A && A.enter != null ? A.enter : 0.3,
-        k = ease.outBack(prog(t, enter, enter + 0.8));
+        k = enter <= 0 ? 1 : ease.outBack(prog(t, enter, enter + 0.8)); // enter ≤ 0: in place on the scene's first frame (as the 2D actor)
       G.orbi.root.position.set(at[0], 0, at[2]);
       G.orbi.root.scale.setScalar(((sa && sa.scale) || 1) * Math.max(0.001, k));
       G.orbi.root.rotation.y = (1 - k) * -2.5;

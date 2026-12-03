@@ -1219,6 +1219,8 @@
   /**
    * Word-by-word animated title. Effects: pop | slide | blur | fade.
    *   o.at, o.stagger, o.dur     timing (seconds, scene-local) — or o.times[i]
+   *   o.enter 'none'             no entrance: every word is complete from the first instant (a scene's title gets this
+   *                              from `title: { text, at: 0 }` — see titleOf)
    *   o.out, o.outDur            optional exit
    *   o.color/accent, stroke, halo, shadow, or a style `paint(ctx, word, t)`
    */
@@ -1229,8 +1231,9 @@
     const at = o.at == null ? 0.4 : o.at,
       stagger = o.stagger == null ? 0.09 : o.stagger,
       dur = o.dur || 0.55,
-      fx = o.effect || 'pop';
-    if (t < at && !o.times) return L;
+      fx = o.effect || 'pop',
+      here = o.enter === 'none';
+    if (t < at && !o.times && !here) return L;
     ctx.save();
     ctx.translate(o.x == null ? W / 2 : o.x, o.y == null ? 330 : o.y);
     if (o.rot) ctx.rotate(o.rot);
@@ -1241,7 +1244,7 @@
     for (const ln of L.lines)
       for (const w of ln.words) {
         const t0 = o.times ? o.times[w.i] : at + w.i * stagger,
-          k = clamp((t - t0) / dur);
+          k = here ? 1 : clamp((t - t0) / dur);
         if (k <= 0) continue;
         const ko = o.out == null ? 0 : clamp((t - o.out - w.i * 0.03) / (o.outDur || 0.4));
         if (ko >= 1) continue;
@@ -3198,14 +3201,16 @@
     if (def.actor) {
       // Word anchors in the actor's timing become plain seconds here, in place: styles that stage the actor themselves read def.actor.
       if (Array.isArray(def.actor.pose)) def.actor.pose = def.actor.pose.map(([t, p]) => [S.at(t), p]).sort((a, b) => a[0] - b[0]);
-      if (def.actor.enter != null) def.actor.enter = S.at(def.actor.enter);
+      // `enter: 'none'` reads like the blocks' and means 0. In a //@loop on video nothing enters unless it is told to.
+      if (def.actor.enter != null) def.actor.enter = def.actor.enter === 'none' ? 0 : S.at(def.actor.enter);
+      else if (meta.loop === 'on') def.actor.enter = 0;
     }
     return S;
   }
   function drawActor(ctx, S) {
     const a = S.def.actor,
       at = a.enter == null ? 0.3 * S.timeScale : a.enter,
-      k = ease.outBack(prog(S.t, at, at + 0.7 * S.timeScale));
+      k = at <= 0 ? 1 : ease.outBack(prog(S.t, at, at + 0.7 * S.timeScale)); // enter ≤ 0: standing in place on the scene's first frame — no entrance to be caught in
     if (S.t < at) return;
     let x = a.x == null ? W / 2 : a.x,
       y = a.y == null ? 1380 : a.y,
@@ -3222,13 +3227,19 @@
     const raw = video.titles[S.i];
     if (!raw) return null;
     const t = typeof raw === 'string' ? { text: raw } : raw,
-      b = beats[S.i] || {};
-    // the style's and the director's timing is a default (it shrinks in a short beat); what the scene file wrote is kept
-    return Object.assign(
-      quickTitle(Object.assign({ at: 0.55, y: 330, maxWidth: 900, maxLines: 3 }, style.titleStyle, b.title || {}), S.timeScale),
-      S.def.title || {},
-      t,
-    );
+      b = beats[S.i] || {},
+      // the style's and the director's timing is a default (it shrinks in a short beat); what the scene file wrote is kept
+      o = Object.assign(quickTitle(Object.assign({ at: 0.55, y: 330, maxWidth: 900, maxLines: 3 }, style.titleStyle, b.title || {}), S.timeScale), S.def.title || {}, t);
+    // Frame 0: a title whose `at` is at or before the scene's first instant (`at: 0`, '@start'), or that says
+    // enter: 'none', is simply there — complete, no entrance. In a //@loop on video that is what a title is unless it
+    // names its own time: frame 0 is the picture every pass returns to.
+    if (typeof o.at === 'string') o.at = S.at(o.at);
+    const own = [S.def.title || t, t].some(x => x.at != null || x.times != null || x.enter != null);
+    if (o.at <= 0 || o.enter === 'none' || (meta.loop === 'on' && !own)) {
+      o.at = 0;
+      o.enter = 'none';
+    }
+    return o;
   }
   function renderScene(ctx, i, local) {
     const S = scenes[i];
