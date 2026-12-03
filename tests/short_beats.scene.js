@@ -27,8 +27,21 @@
       { bg: 'night', title: '*Three*', say: 'Three.', pace: 'tight' },
       { bg: 'cool', title: '*Two*', say: 'Two.', lead: 0.3, tail: 0.9 },
       { bg: 'warm', title: '*One*', say: 'One.', block: { type: 'figure', object: 'bolt', label: 'almost' } },
-      { bg: 'vivid', title: '*Stop*', say: 'Stop. Right there.', pace: 'tight', tail: 0.8, transition: { type: 'cut' }, block: { type: 'figure', object: 'cross', label: 'a hard cut', at: '@stop' } },
-      { bg: 'day', title: 'Room to *breathe*', say: 'Now the picture has time to breathe again.', block: { type: 'figure', object: 'sun', label: 'a full-length scene' } },
+      {
+        bg: 'vivid',
+        title: '*Stop*',
+        say: 'Stop. Right there.',
+        pace: 'tight',
+        tail: 0.8,
+        transition: { type: 'cut' },
+        block: { type: 'figure', object: 'cross', label: 'a hard cut', at: '@stop' },
+      },
+      {
+        bg: 'day',
+        title: 'Room to *breathe*',
+        say: 'Now the picture has time to breathe again.',
+        block: { type: 'figure', object: 'sun', label: 'a full-length scene' },
+      },
     ],
   });
 })();

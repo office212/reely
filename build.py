@@ -50,7 +50,6 @@ LOUDNESS_RANGE = (-24.0, -9.0)  # //@loudness: the integrated loudness the mix i
 SPELLING = {"sceneduration": "sceneDuration"}  # keys are matched case-insensitively; this is how they are written
 SCENES_RANGE, SCENE_SECONDS_RANGE = (3, 40), (1.5, 60)
 SHORT_BEAT = 2.5  # a scene shorter than this is a "short beat": it builds, with a warning — a decision, not an accident
-SHORT_SCENE = 3.5  # below this the engine shrinks the default cut, title entrance and block start with the scene (engine.js shortScale)
 LEAD, TAIL = 0.9, 0.7  # narration: seconds of picture before the first / after the last word of a scene (`reely narrate --lead / --tail`)
 PACES = {"beat": None, "tight": (0.15, 0.1)}  # scene key `pace`: None = the narration's own lead and tail; else (lead, tail) in seconds
 MUSIC_KEYS = {"mood", "key", "scale", "tempo", "arp", "sub", "level", "lock", "progression", "file"}

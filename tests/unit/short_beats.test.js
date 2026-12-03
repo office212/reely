@@ -44,7 +44,10 @@ test('cutSeconds: around a short beat the default shrinks; a hard cut takes no t
   const R = load();
   near(R.cutSeconds('wipe', 0.9, false, 1.5, R.shortScale(1.5)), 0.9 * (1.5 / 3.5), 'default cut into a 1.5 s scene');
   near(R.cutSeconds('iris', 1.3, false, 8, R.shortScale(2)), 1.3 * (2 / 3.5), 'the cut out of a 2 s beat into a long scene');
-  assert.ok(R.cutSeconds('wipe', 1.3, false, 1.5, R.shortScale(1.5)) <= 0.4 * 1.5, 'even the closer’s long cut leaves a 1.5 s scene most of its time');
+  assert.ok(
+    R.cutSeconds('wipe', 1.3, false, 1.5, R.shortScale(1.5)) <= 0.4 * 1.5,
+    'even the closer’s long cut leaves a 1.5 s scene most of its time',
+  );
   assert.equal(R.cutSeconds('cut', 0.9, false, 8, 1), 0, "type: 'cut'");
   assert.equal(R.cutSeconds('cut', 0.9, true, 1.5, 0.4), 0, "type: 'cut' with a duration written beside it");
   assert.equal(R.cutSeconds('wipe', 0.6, true, 1.5, 0.4), 0.6, 'a written duration is not scaled');
@@ -71,10 +74,20 @@ test('quickTitle: untouched at k = 1; delay, stagger and word time shrink togeth
 });
 
 test('timeScale: the length of the scene, and its narration pace when the manifest carries one', () => {
-  const R = load({ meta: narrated([{ d: 8 }, { d: 2.1 }, { d: 1.5, lead: 0.15, first: 0.15 }, { d: 6, lead: 0.15, first: 0.15 }, { d: 6, lead: 0.45, first: 0.45 }, { d: 6, lead: 2, first: 2 }, { d: 5, first: 0.2 }]) });
+  const R = load({
+    meta: narrated([
+      { d: 8 },
+      { d: 2.1 },
+      { d: 1.5, lead: 0.15, first: 0.15 },
+      { d: 6, lead: 0.15, first: 0.15 },
+      { d: 6, lead: 0.45, first: 0.45 },
+      { d: 6, lead: 2, first: 2 },
+      { d: 5, first: 0.2 },
+    ]),
+  });
   assert.equal(R.timeScale(0), 1, 'a full-length scene');
   near(R.timeScale(1), 2.1 / 3.5, 'a short beat at the default pace');
-  assert.equal(R.timeScale(2), 0.25, "a tight short beat: the pace wins, floored at 1/4");
+  assert.equal(R.timeScale(2), 0.25, 'a tight short beat: the pace wins, floored at 1/4');
   assert.equal(R.timeScale(3), 0.25, 'a tight full-length scene still arrives fast');
   near(R.timeScale(4), 0.5, 'lead 0.45 s of the usual 0.9 s');
   assert.equal(R.timeScale(5), 1, 'a longer lead never slows the defaults down');
@@ -103,7 +116,12 @@ test('director: a short beat gets a word budget of at least one word; a full-len
   assert.equal(beats.length, 5);
   for (const b of beats) assert.ok(Number.isInteger(b.words) && b.words >= 1, `scene ${b.i + 1} (${b.t1 - b.t0} s) has a budget of ${b.words} words`);
   assert.ok(beats[0].words <= beats[2].words && beats[2].words < beats[3].words, 'longer scenes get more words');
-  for (const i of [3, 4]) assert.equal(beats[i].words, Math.round((beats[i].t1 - beats[i].t0 - 1.6) * 2.5 * (1.08 - beats[i].intensity * 0.28)), `scene ${i + 1}: the historic formula`);
+  for (const i of [3, 4])
+    assert.equal(
+      beats[i].words,
+      Math.round((beats[i].t1 - beats[i].t0 - 1.6) * 2.5 * (1.08 - beats[i].intensity * 0.28)),
+      `scene ${i + 1}: the historic formula`,
+    );
   assert.ok(beats[0].words <= 3, 'a 1.5 s beat is a word or two, not a sentence');
 });
 
@@ -118,7 +136,10 @@ test('director: automatic accents stay inside a short scene and clear of its cut
     assert.ok(b, `an accent at ${e.t} s is in no scene`);
     assert.ok(e.t - b.t0 >= 0.25 && b.t1 - e.t >= 0.1, `the accent at ${e.t} s sits on a cut of scene ${b.i + 1}`);
   }
-  assert.ok(fx.some(e => e.t >= 3 && e.t < 5), 'the 2 s beat gets an accent too'); // slots 0.8 … 1.66 s → the beat grid at 1.0 and 1.5
+  assert.ok(
+    fx.some(e => e.t >= 3 && e.t < 5),
+    'the 2 s beat gets an accent too',
+  ); // slots 0.8 … 1.66 s → the beat grid at 1.0 and 1.5
 });
 
 test('audio: a video of 1.5 s scenes composes — finite times, one chord at least, title sounds inside their scenes', () => {
@@ -127,31 +148,67 @@ test('audio: a video of 1.5 s scenes composes — finite times, one chord at lea
     video = { titles: ['Three', 'Two', 'One'], scenes: [{}, { transition: { type: 'cut' } }, {}] },
     style = { sfxPalette: { mood: 'calm', transition: { fx: 'shutter', gain: 0.7 }, title: { fx: 'shine', gain: 0.5 } }, transition: {} };
   const compose = tempo => {
-    R.audio.init({ meta: { music: { mood: 'calm', tempo } }, style, video, beats: R.director.plan('x', null, { durations: durs }), duration: 4.5, sceneDuration: R.SCENE_DUR, sceneStarts: R.SCENE_STARTS, words: [], seed: 1 });
+    R.audio.init({
+      meta: { music: { mood: 'calm', tempo } },
+      style,
+      video,
+      beats: R.director.plan('x', null, { durations: durs }),
+      duration: 4.5,
+      sceneDuration: R.SCENE_DUR,
+      sceneStarts: R.SCENE_STARTS,
+      words: [],
+      seed: 1,
+    });
     return load.plain(R.audio.session.events);
   };
   for (const tempo of ['40', '96', '200']) {
     const ev = compose(tempo);
-    assert.ok(ev.some(e => e.type === 'pad'), `tempo ${tempo}: no chord was written`);
+    assert.ok(
+      ev.some(e => e.type === 'pad'),
+      `tempo ${tempo}: no chord was written`,
+    );
     for (const e of ev) assert.ok(Number.isFinite(e.t) && e.t >= 0 && e.t < 4.5, `tempo ${tempo}: event ${e.type} at ${e.t}`);
     const pops = ev.filter(e => e.fx === 'shine').map(e => e.t); // fx names the director's own accents never use
     assert.equal(pops.length, 3, 'one title sound per scene');
     pops.forEach((t, i) => near(t, 1.5 * i + 0.58 * (1.5 / 3.5), `title sound of scene ${i + 1}`, 1e-6));
-    assert.deepEqual(ev.filter(e => e.fx === 'shutter').map(e => +e.t.toFixed(2)), [0.02, 3.02], 'a hard cut (scene 2) has no transition sound');
+    assert.deepEqual(
+      ev.filter(e => e.fx === 'shutter').map(e => +e.t.toFixed(2)),
+      [0.02, 3.02],
+      'a hard cut (scene 2) has no transition sound',
+    );
   }
 });
 
 test('audio: a video shorter than half a bar still gets its chord (the stingers read it)', () => {
   const R = load({ meta: { scenes: 1, sceneDurations: [1.5] } });
-  R.audio.init({ meta: { music: { mood: 'calm', tempo: '40', lock: 'off' } }, style: { sfxPalette: { mood: 'calm' }, transition: {} }, video: { titles: [''], scenes: [{}] },
-    beats: R.director.plan('x', null, { durations: [1.5] }), duration: 1.5, sceneDuration: 8, sceneStarts: [0, 1.5], words: [], seed: 1 });
+  R.audio.init({
+    meta: { music: { mood: 'calm', tempo: '40', lock: 'off' } },
+    style: { sfxPalette: { mood: 'calm' }, transition: {} },
+    video: { titles: [''], scenes: [{}] },
+    beats: R.director.plan('x', null, { durations: [1.5] }),
+    duration: 1.5,
+    sceneDuration: 8,
+    sceneStarts: [0, 1.5],
+    words: [],
+    seed: 1,
+  });
   assert.ok(R.audio.session.events.some(e => e.type === 'pad'));
 });
 
 test('audio: full-length scenes keep the title sound at 0.58 s', () => {
   const R = load({ meta: { scenes: 3, sceneDuration: 4 } }),
     video = { titles: ['a', 'b', 'c'], scenes: [{}, {}, {}] };
-  R.audio.init({ meta: { music: { mood: 'calm' } }, style: { sfxPalette: { mood: 'calm', title: { fx: 'shine' } }, transition: {} }, video, beats: R.director.plan('x', null, {}), duration: 12, sceneDuration: 4, sceneStarts: R.SCENE_STARTS, words: [], seed: 1 });
+  R.audio.init({
+    meta: { music: { mood: 'calm' } },
+    style: { sfxPalette: { mood: 'calm', title: { fx: 'shine' } }, transition: {} },
+    video,
+    beats: R.director.plan('x', null, {}),
+    duration: 12,
+    sceneDuration: 4,
+    sceneStarts: R.SCENE_STARTS,
+    words: [],
+    seed: 1,
+  });
   assert.deepEqual(load.plain(R.audio.session.events.filter(e => e.fx === 'shine').map(e => e.t)), [0.58, 4.58, 8.58]);
 });
 

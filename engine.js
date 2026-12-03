@@ -65,9 +65,11 @@
     if (type === 'cut') return 0;
     return Math.min(len, !written && k < 1 ? duration * k : duration);
   }
-  /** A title's default entrance in a short beat (k = shortScale < 1): its delay, stagger and word time shrink with the scene. */
+  /** A title's default entrance in a short beat (k = the scene's timeScale, under 1): its delay, stagger and word time shrink with the scene. */
   const quickTitle = (o, k) =>
-    k < 1 ? Object.assign(o, { at: (o.at == null ? 0.4 : o.at) * k, stagger: (o.stagger == null ? 0.09 : o.stagger) * k, dur: (o.dur || 0.55) * k }) : o;
+    k < 1
+      ? Object.assign(o, { at: (o.at == null ? 0.4 : o.at) * k, stagger: (o.stagger == null ? 0.09 : o.stagger) * k, dur: (o.dur || 0.55) * k })
+      : o;
   /**
    * Layout zones of the 1080×1920 frame (px). `safe` is what TikTok / Reels / Shorts leave uncovered: their UI hides
    * the top strip, the bottom strip and a column of buttons on the lower right. Blocks draw inside `stage`; with an
@@ -3222,7 +3224,11 @@
     const t = typeof raw === 'string' ? { text: raw } : raw,
       b = beats[S.i] || {};
     // the style's and the director's timing is a default (it shrinks in a short beat); what the scene file wrote is kept
-    return Object.assign(quickTitle(Object.assign({ at: 0.55, y: 330, maxWidth: 900, maxLines: 3 }, style.titleStyle, b.title || {}), S.timeScale), S.def.title || {}, t);
+    return Object.assign(
+      quickTitle(Object.assign({ at: 0.55, y: 330, maxWidth: 900, maxLines: 3 }, style.titleStyle, b.title || {}), S.timeScale),
+      S.def.title || {},
+      t,
+    );
   }
   function renderScene(ctx, i, local) {
     const S = scenes[i];
@@ -3294,8 +3300,14 @@
   }
   function transitionFor(i) {
     const own = scenes[i].def.transition || {},
-      o = Object.assign({ type: 'dissolve', duration: 0.9, ease: 'ioCubic', intro: true }, style.transition, (beats[i] && beats[i].transition) || {}, own);
-    o.duration = cutSeconds(o.type, o.duration, own.duration != null, DURS[i], Math.min(scenes[i].timeScale, i > 0 ? shortScale(DURS[i - 1]) : 1)); // short beats get short cuts
+      o = Object.assign(
+        { type: 'dissolve', duration: 0.9, ease: 'ioCubic', intro: true },
+        style.transition,
+        (beats[i] && beats[i].transition) || {},
+        own,
+      ),
+      k = Math.min(scenes[i].timeScale, i > 0 ? shortScale(DURS[i - 1]) : 1); // around a short beat the cut is short too: the shorter neighbour decides
+    o.duration = cutSeconds(o.type, o.duration, own.duration != null, DURS[i], k);
     return o;
   }
   /**
@@ -3530,9 +3542,9 @@
     }
     render(t);
     updateUI();
-    const now_i = sceneAt(t),
-      ks = shortScale(DURS[now_i]); // a short beat leaves less time: the next scene is warmed sooner and in quicker slices
-    if (!state.capture && t - STARTS[now_i] > 1.4 * ks && state.stats.frames % Math.max(4, Math.round(18 * ks)) === 0) warm(now_i + 1); // warm the next scene while this one is calm
+    const si = sceneAt(t),
+      ks = shortScale(DURS[si]); // a short beat leaves less time: the next scene is warmed sooner and in quicker slices
+    if (!state.capture && t - STARTS[si] > 1.4 * ks && state.stats.frames % Math.max(4, Math.round(18 * ks)) === 0) warm(si + 1); // warm the next scene while this one is calm
   }
   function play() {
     state.preroll = false;

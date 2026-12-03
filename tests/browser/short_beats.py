@@ -32,7 +32,7 @@ def run(h):
         return
     scales = p.eval("Reel.SCENE_DURS.map((d, i) => Reel.timeScale(i))")
     h.equal([round(k, 3) for k in scales], [0.25, 0.333, 0.594, 0.25, 1.0], "Reel.timeScale per scene (tight, lead 0.3, a 2.08 s beat, tight, full length)")
-    p.strip([f"{s}:{x}" for s in (1, 2, 3, 4) for x in (0.0, 0.15, 0.3, 0.75)] + ["5:0.3", "5:2.5"], h.out("countdown.png"), height=420)
+    p.strip(["1:0.15", "1:0.75", "2:0.15", "2:0.75", "3:0.15", "3:0.75", "4:0", "4:0.3", "5:0.3", "5:2.5"], h.out("countdown.png"), height=420)  # for the eye
 
     late = {s: settled(h, p, s, durs[s - 1], f"scene {s}") for s in (1, 2, 3, 4)}
 
