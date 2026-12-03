@@ -2818,8 +2818,8 @@
   function auditAnchors(video, problems) {
     const prior = (problems || []).map(String),
       out = [],
-      seen = new Set(),
       uses = new Map(); // function → the scenes that use it (a draw shared by scenes must resolve in one of them)
+    let seen = new Set(); // the objects of the scene (or level) being walked: one spec shared by two scenes is read in both
     const related = (a, b) => a === b || (a.startsWith(b) && /[^A-Za-z0-9]/.test(a[b.length])),
       local = e => e.message.replace(/^scene \d+: /, '');
     const report = (path, msg, hint) => {
@@ -2829,20 +2829,26 @@
       });
       if (!dup) out.push(`${path}: ${msg}${hint || ''}`);
     };
-    const isTime = (v, key, slot) => {
+    const isTime = (v, key, slot, i) => {
       const s = v.trim();
-      return s[0] === '@' || /^\d+\s*:\s*@/.test(s) || ((slot || TIME_KEY.test(key)) && /^\d+\s*:\s*-?\d*\.?\d+$/.test(s));
+      if (s[0] === '@' || /^\d+\s*:\s*@/.test(s)) return true;
+      // 'N:seconds' is also how a clock time looks ('9:30'): it is a time only where one is expected — at video level
+      // under a key that names a time or in the time cell of a keyframe row; in a scene (where it is always a mistake)
+      // only under the keys that hold nothing but times
+      return /^\d+\s*:\s*-?\d*\.?\d+$/.test(s) && (i == null ? slot || TIME_KEY.test(key) : /^(at|.+At|enter)$/.test(key));
     };
     /** o: the value · path: where it is, for the message · i: its scene (null at video level) · key: the key it sits under · slot: a cell where a time is expected */
     const walk = (o, path, i, key, slot) => {
       if (typeof o === 'string') {
-        if (TEXT_KEYS.has(key) || !isTime(o, key, slot)) return;
+        if (TEXT_KEYS.has(key) || !isTime(o, key, slot, i)) return;
         try {
           if (i == null) timeAt(o);
           else timeOf(i, o);
         } catch (e) {
-          // under a key no time is known to live in, the '@' alone made it an anchor: say how to mark words as words
-          const words = slot || o.trim()[0] !== '@' || TIME_KEY.test(key) || !/^[A-Za-z_$][\w$]*$/.test(key) ? '' : ` — if \`${key}\` holds text, not a time, say so before Reel.video: Reel.anchors.text('${key}')`;
+          // a word nobody says, under a key no time is known to live in: the '@' alone made it an anchor, and it may be a
+          // handle. Say how to mark words as words. (A spelling mistake in what is plainly an anchor gets no such advice.)
+          const maybeText = !slot && o.trim()[0] === '@' && !TIME_KEY.test(key) && /^[A-Za-z_$][\w$]*$/.test(key) && /matches nothing in its narration|no scene says|needs a narration manifest/.test(e.message),
+            words = maybeText ? ` — if \`${key}\` holds text, not a time, say so before Reel.video: Reel.anchors.text('${key}')` : '';
           report(path, i == null ? e.message : local(e), words); // a global spec keeps the scene its error names
         }
       } else if (typeof o === 'function') {
@@ -2863,6 +2869,7 @@
     (Array.isArray(video.scenes) ? video.scenes : []).forEach((sc, i) => {
       if (i >= SCENES) return;
       const where = `scene ${i + 1}`;
+      seen = new Set();
       if (typeof sc === 'function') return walk(sc, `${where} draw`, i, 'draw', false);
       if (!sc || typeof sc !== 'object') return;
       (Array.isArray(sc.blocks) ? sc.blocks : sc.block ? [sc.block] : []).forEach((spec, n) => walk(spec, `${where} block ${n + 1} (${spec && spec.type})`, i, 'blocks', false));
@@ -2870,6 +2877,7 @@
       const ti = Array.isArray(video.titles) ? video.titles[i] : null; // the older shape keeps its titles beside the scenes
       if (ti && typeof ti === 'object') walk(ti, `${where} title`, i, 'title', false);
     });
+    seen = new Set();
     for (const k of Object.keys(video)) {
       const v = video[k];
       if (k === 'scenes' || k === 'titles' || k === 'captions') continue;
@@ -2884,7 +2892,11 @@
         });
       else if (k === 'beats') {
         // the director's overrides: a list has one entry per scene; a table keyed by beat id has no scene to hear a word in
-        if (Array.isArray(v)) v.forEach((b, i) => i < SCENES && walk(b, `beats[${i}]`, i, 'beats', false));
+        if (Array.isArray(v))
+          v.forEach((b, i) => {
+            seen = new Set();
+            if (i < SCENES) walk(b, `beats[${i}]`, i, 'beats', false);
+          });
       } else walk(v, k, null, k, false);
     }
     // anchors written in code: a literal handed to S.at / S.seg / … must resolve in (one of) the scene(s) the function draws
@@ -3361,6 +3373,16 @@
     S.warmed = (S.warmed || 0) + 1;
     return true;
   }
+  // Warming draws the NEXT scene, so in the live preview it is the first to meet that scene's error: the same treatment
+  // as a frame that throws, instead of an uncaught exception every eighteenth frame until the playhead gets there.
+  const warmSlice = warm;
+  warm = function (i) {
+    try {
+      return warmSlice(i);
+    } catch (err) {
+      throw surface(err);
+    }
+  };
 
   // ── frame-budget governor ─────────────────────────────────────────────────
   // Live playback only. Canvas work is rasterised after the script returns, so

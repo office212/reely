@@ -521,10 +521,9 @@ def cmd_preview(a):
         page.wait_for_function("window.__ready === true || !!window.__error", timeout=180_000)
         err = page.evaluate("window.__error || null")
         if err:
-            line = str(err).splitlines()[0]
-            asked = re.match(r"(?:Error: )?\?frame=.*?: (.*)", line) if "?frame=" in line else None
-            if asked:  # the time could not be read: the parser's own line (what is wrong, and the spelling it suggests)
-                fail(f"--at {a.at}: {asked.group(1)}" if a.at is not None else asked.group(1))
+            line, asked = str(err).splitlines()[0], f"?frame={frame}: "
+            if a.at is not None and asked in line:  # the time could not be read: the parser's own line (what is wrong, the spelling it suggests)
+                fail(f"--at {a.at}: {line.split(asked, 1)[1]}")
             fail("the player failed to boot:\n" + line)
         info = page.evaluate("({ t: player.time, scene: Reel.sceneAt(player.time) + 1, local: player.time - player.sceneStarts[Reel.sceneAt(player.time)], style: (window.__VIDEO_META__ || {}).style, tier: (Reel.styles[(window.__VIDEO_META__ || {}).style] || {}).tier || null })")
         t_frame = time.time() - t0 - t_build - t_launch

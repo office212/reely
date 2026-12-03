@@ -112,6 +112,15 @@ def run(h):
     h.equal(r.eval("(() => { const s = Reel.timeAt('1:2.0'); window.seek(s); return true; })()"), True, "a frame that can be drawn still is, after the error")
     h.equal(r.hash("1:2.0"), good, "scene 1 after the error: the same frame as before it")
 
+    # the live preview warms the next scene ahead of the playhead: that is where it meets the error first
+    w = h.open(r.html)
+    try:
+        w.eval("Reel.warm(1)")
+        h.check(False, "Reel.warm(1) drew scene 2 although its anchor cannot be read")
+    except Exception as e:  # noqa: BLE001
+        h.check(MESSAGE in str(e), f"warming scene 2 failed without the anchor's line: {str(e)[:300]}")
+    h.equal(w.eval("[Array.from(player.errors), window.__error]"), [[MESSAGE], MESSAGE], "player.errors and window.__error after warming the broken scene")
+
     # playback runs into the broken scene: it stops there instead of playing on over a frame that was never drawn
     r.eval("(() => { window.seek(player.sceneStarts[1] - 0.25); player.play(); })()")
     try:
@@ -127,3 +136,9 @@ def run(h):
     h.equal(c.returncode, 1, "exit code of sheet.py on a video with a frame that throws")
     h.check("✗ error: a frame could not be drawn — " + MESSAGE in c.stdout, f"sheet.py did not print the anchor's line: {(c.stdout + c.stderr)[-400:]}")
     h.check("Traceback" not in c.stderr, f"sheet.py ended in a traceback: {c.stderr[-300:]}")
+
+    # `reely render` (record.py) stops on the first frame of scene 2 with the same line — no mp4 with a broken scene in it
+    c = subprocess.run([sys.executable, str(h.root / "record.py"), str(r.html), "--scenes", "2", "--workers", "1"], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(h.root), timeout=600)
+    said = c.stdout + c.stderr
+    h.check(c.returncode not in (0, None) and "RECORD FAILED" in said and MESSAGE in said, f"record.py did not stop on the anchor's line (exit code {c.returncode}): {said[-400:]}")
+    h.check(not list(r.html.parent.glob("*.mp4")), f"record.py left a video behind: {[f.name for f in r.html.parent.glob('*.mp4')]}")

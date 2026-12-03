@@ -454,6 +454,16 @@ test('audit: every time in the whole video is resolved at build time — any key
     }),
     [],
   );
+  // 'N:seconds' is also how a clock time looks. In a scene it is judged only under the keys that hold nothing but times …
+  assert.deepEqual(
+    audit({ scenes: [{ clock: { from: '9:00', to: '17:30', rows: [['9:00', 'open'], ['12:30', 'lunch']] }, block: { type: 'figure', at: '2:1.5' } }, {}, {}, {}] }), // prettier-ignore
+    ["scene 1 block 1 (figure).at: cannot read the time \"2:1.5\" — a time inside a scene is scene-local: write '1.5' (the form 'N:…' names a scene from the video level: tracks, mix lanes, an sfx without `scene`)"],
+  );
+  // … and at video level where a time is expected: a key that names one, the first cell of a keyframe row
+  assert.deepEqual(audit({ scenes: [{}, {}, {}, {}], opening: '9:00', ratio: '16:9', from: '9:00', keys: [['2:1.5', 0], ['12:30', 1]] }), [
+    'from: cannot read the time "9:00" — there is no scene 9: the video has 4 scenes, counted from 1',
+    'keys[1][0]: cannot read the time "12:30" — there is no scene 12: the video has 4 scenes, counted from 1',
+  ]);
   const found = audit({
     scenes: [
       { block: { type: 'figure', at: '@ice+0.3#2', steps: [{ at: '@nope' }], land: '@ice#3' }, camera: [['@lightr', { zoom: 2 }]], tension: [['@end#2', 1]], cue: '2:@lock' }, // prettier-ignore
@@ -511,6 +521,13 @@ test('audit: a finding another validator already reported is not repeated; every
     all = load.plain(R.anchors.audit(video, prior));
   assert.deepEqual(all.slice(0, prior.length), prior, 'the lines it was given come first, untouched');
   assert.deepEqual(all.slice(prior.length), [`scene 1 block 1 (flow).steps[1].at: ${nope}`, `scene 1 camera[0][0]: ${nope}`], 'the same anchor in another place is its own finding');
+  // one spec object used by two scenes is read in both: each scene hears only its own words
+  const cam = [['@start', { zoom: 1 }], ['@lock', { zoom: 1.4 }]], // prettier-ignore
+    loop = { self: null, at: '@lock' };
+  loop.self = loop; // … and an object that contains itself is walked once
+  assert.deepEqual(load.plain(R.anchors.audit({ scenes: [{ camera: cam }, { camera: cam, extra: loop }, {}, {}] })), [
+    'scene 1 camera[1][0]: the word anchor "@lock" matches nothing in its narration "Ice floats. Ice is lighter." — scene 2 says it: an anchor hears only the words of its own scene',
+  ]);
   assert.deepEqual(load.plain(R.blocks.validate(video)).filter(l => /sfx/.test(l)), [], "blocks.validate leaves sfx to the audit: one line, the audit's");
 });
 
