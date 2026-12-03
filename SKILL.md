@@ -125,12 +125,13 @@ boundaries snap to that grid (5.11), or every cut lands a fraction of a frame of
 
 `reely check` must end with zero `✗` lines. It samples four frames per scene (plus two for layout only) and judges every
 title, caption, label and mark where it lands in the frame, transforms included, against the zones and checks of
-`CLAUDE.md` ("Layout"); a black, flat or blown-out sample, a console error or a determinism mismatch fails the run too.
-The checks find what is wrong, not what is dull: open `out/<name>/sheet.latest.png` every time.
+`CLAUDE.md` ("Layout"); a black, flat or blown-out sample, a console error, a frame that throws or a determinism mismatch
+fails the run too. The checks find what is wrong, not what is dull: open `out/<name>/sheet.latest.png` every time.
 
-Warnings (`!`): a label under 30 px, a video without a `thesis`, a scene over the encoding-cost line (2.5). **`reely qa`
-runs them with `--layout-strict`: every warning is an error there.** Clear them; only the encoding-cost warning may be
-justified in the hand-over instead (then judge the file with `reely qa … --no-sheet`).
+Layout warnings (`!`): a label under 30 px on screen, a label the QA cannot place (`offscreen`, 5.5), a video without a
+`thesis`. **`reely qa` runs the check with `--layout-strict`: every layout warning is an error there.** Clear them. The
+encoding-cost findings (2.5) never fail a run, in `reely check` or in `reely qa`: clear them, or justify them in the
+hand-over.
 
 ### 2.4 Frame health, loudness and voice
 
@@ -140,8 +141,8 @@ justified in the hand-over instead (then judge the file with `reely qa … --no-
   blown-out frame anywhere, a brightness jump of more than 45 levels between two frames at least 1 s from every cut.
   Warnings: a picture frozen, or silence, for 2 s or more: declare what is meant (9.3), fix the rest.
 - **Loudness.** Integrated −16 LUFS ± 1; the mix's true peak at or under −1 dBTP (it fails above −0.95); the encoded
-  audio below full scale (AAC overshoots: warning above −0.4 dBTP, error above −0.1). `//@deliver` moves the target and
-  `//@loudness` (−24 … −9) wins over it. The number is integrated: a quiet first half and a loud second half can average
+  audio below full scale (AAC overshoots: warning above −0.4 dBTP, error above −0.1). `//@loudness` (−24 … −9) moves
+  the target; `//@deliver` sets the loudness of the delivery encode only (2.5). The number is integrated: a quiet first half and a loud second half can average
   −16 and still be wrong, so shape the arc with `mix.lanes` and read the loudness arc (1.4).
 - **Voice.** A delivered video never carries the espeak-ng draft voice. Use `reely narrate --tts-cmd '…'`, or
   `--audio voice.mp3 --words words.json`, or no voice at all (`--estimate`: the captions carry the words and the sound
@@ -162,7 +163,7 @@ deliverable is under 16 MB.** Plan against 15 MB (120 000 kbit), which leaves ro
 |---|---|---|---|
 | `whatsapp` | under 16 000 000 bytes | −16 LUFS | AAC 96–128 kbit/s |
 | `tiktok` · `reels` · `shorts` | the platform re-encodes it: master quality, video capped at 12 Mbit/s | −14 LUFS | AAC 192 kbit/s |
-| `<N>MB` | under N × 1 000 000 bytes | −16 LUFS | AAC 96–192 kbit/s, by what fits |
+| `<N>MB` (1–4000) | under N × 1 000 000 bytes | −16 LUFS | AAC 96–192 kbit/s, by what fits |
 
 H.264 pays for pixels that change between adjacent frames: a static texture is paid once per keyframe, a texture that
 re-randomises on every frame, at the price of noise. **It happened:** the `retro` grain re-seated itself 12 times a
@@ -173,12 +174,19 @@ it is an 11× cut, which no encoder setting survives without turning the grain, 
 
 Texture planning, before a single frame is recorded:
 
-1. Decide the identity texture (what the style *is*: paper, grain, a pixel grid) and keep it static: `//@texture static`
-   is the default wherever the style provides it. `//@texture live` is a choice you pay for; `off` removes it.
-2. Spend moving texture as an accent: for seconds, at the peaks of the tension curve (the style's `accent` layer, 7.4).
-3. Read the estimate: `reely check` and `reely qa` print the encoding cost per scene (the diff of 1.4, at full size,
-   averaged over the scene) and name the layer that pays. Under 2 is cheap, 2–6 is motion that earns its bits, above 6
-   for a second on end is a warning. `reely judge` on the proxy then predicts the size against `//@deliver`.
+1. Decide the identity texture (what the style *is*: paper, grain, a pixel grid) and keep it static. `//@texture static`
+   holds it still, `live` lets it move (a choice you pay for), `off` removes it; without the key the style decides:
+   `retro` is static, every other style live, which costs bits wherever its texture moves (noir's flicker, glossy, neon).
+2. Spend moving texture as an accent: for seconds, at the peaks of the tension curve (the style's `accent` layer, 7.4),
+   with a window on the scene: `texture: { accent: 0.6, from: '@boils-0.2', to: '@now.end', fade: 0.25 }` (`accent`
+   0…1, default 1; `from` / `to` default to the scene's ends), or `texture: 'live' | 'static' | 'off'` for a whole scene.
+3. Read the estimate: `reely check` prints, per scene, the diff of 1.4 (at full size, on runs of adjacent frames), the
+   predicted kbit/s and the texture's share of it, and the projected size against `//@deliver` (16 MB without it). Under
+   2 is cheap, 2–6 is motion that earns its bits, above 6 for a second on end is a warning, and so is a texture that
+   moves when nothing directed does: `! cost: scene 1 · texture boils: 6× the bitrate for no directed motion (…) — use
+   //@texture static`. After the render `reely qa` measures the real kbit/s per scene and the file against the budget
+   (an mp4 has no layers: `reely check` names the one that pays). `reely judge` on the proxy then predicts the size
+   against `//@deliver`.
 4. Over budget? In this order: a static texture; fewer moving pixels (hold the camera where nothing needs it, put the
    world on twos, shorten transitions, calm backgrounds, rain and particles); only then the encoder (`reely encode`: two
    passes to the target). Never downscale: what still does not fit is too long for the channel, so cut a scene.
@@ -320,6 +328,9 @@ function draw(ctx, S, st) {                            // an illustration: a sky
 - Animate the bitmap (position, scale, rotation, alpha, a clip that reveals it), not the drawing; split a shape that
   truly changes into a baked body and a small live part. Blit textured sprites at whole pixels wherever the speed is a
   pixel per frame or more: a sub-pixel blit resamples the whole layer on every frame, and the encoder pays for it.
+- Keep labels out of sprites: the layout QA drops what a bake reports (sprite coordinates, painted once). Draw text on
+  the scene's context, and mark a baked picture where it is blitted (`S.mark('figure', x, y, w, h)` beside the
+  `drawImage`). `S.still` is the exception: its plate is a frame, and its reports replay on every frame that shows it.
 
 ## 5. The authoring model
 
@@ -372,8 +383,11 @@ Reel.video({
 
 | key | |
 |---|---|
-| `title: { text, at, out, x, y, maxWidth, maxLines }` | the object form of a title: when it enters and leaves, where it sits. `world: true` puts it into the world, so the camera moves it (by default titles and captions are HUD: screen-fixed) |
-| `transition: { type, duration, … }` | the cut INTO this scene. `{ duration: 0 }` is a hard cut; `{ intro: false }` on scene 1 opens without the wipe from blank; `type: 'match'` and `type: 'morph'` are in 6.5 |
+| `title: { text, at, out, x, y, maxWidth, maxLines }` | the object form of a title: when it enters (seconds or an anchor; `at: 0` or `enter: 'none'`: complete on the first frame) and leaves, where it sits. `world: true` puts it into the world, so the camera moves it (by default titles and captions are HUD: screen-fixed) |
+| `transition: { type, duration, … }` | the cut INTO this scene. `type: 'cut'` is a hard cut, with no cut sound (`{ duration: 0 }` cuts too, but keeps the style's whoosh); `{ intro: false }` on scene 1 opens on the composed scene, without the wipe from blank or its sound (on any other scene it fails the build); `type: 'match'` and `type: 'morph'` are in 6.5 |
+| `pace` · `lead` · `tail` | how the narration is timed around `say`: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or seconds of picture before the first word and after the last. Inputs of `reely narrate`, like the text: narrate again after changing them (8.3) |
+| `texture` | this scene's texture: `'static'`, `'live'`, `'off'`, or an accent window `{ accent, from, to, fade }` (2.5) |
+| `actor.rot` | a lean in radians about the feet (`-0.2` leans left); the QA box leans with it. `actor.enter` is seconds or an anchor, `0` or `'none'` = standing there on the first frame |
 | `decor: false` | no style garnish in this scene (honoured by every style except `realistic` and `three3d`) |
 | `camera` · `tension` | this scene's camera: a named move, keyframes, or `'continue'` (5.7) · a number 0…1: this scene's level when no video-level curve is given (6.7) |
 | `world` | the style that renders this scene, e.g. `world: 'watercolor'` (living styles, 6.5). Not `S.world()`, the physics world of `draw` code |
@@ -398,24 +412,35 @@ it says what the sentence says. Shared parameters of every block: `slot` / `box`
 | `enter: 'none'` | present from the scene's first frame; `at` then times only the block's internal events (a count, a zoom, a badge) |
 | `land: '@word'` | the entrance ENDS on that time (start = land − entrance length). Use it when a thing must *be there* as the word is said: the eye needs the picture a few frames before the ear gets the name |
 
+`at` with `land` fails the build, and so does `enter` on an item (give the item `at: 0`). Items (steps, events, sides,
+layers, data points) take `at` or `land` of their own; with `enter: 'none'` and an `at` the items stagger from `at`, so
+drop the `at` (or give items `at: 0`) when they must be there on frame 0. `at` ≤ 0 means present even with
+`enter: 'pop'`: an entrance that starts on the very first frame is `at: 0.001`. Each block's entrance length, what
+`land` counts back from, is in the `CLAUDE.md` catalog; a `land` earlier than it is honoured, the entrance then under
+way on frame 0. In a scene under 3.5 s the default start and the block's own delays (badge, lens, count, highlight)
+shrink with the scene; the stagger of items does not (8.3).
+
 ### 5.4 Word anchors and time specs
 
 | spec | where | means |
 |---|---|---|
-| `'@gravity'` · `'@tiny molecules'` · `'@gravity#2'` · `'@gravity.end'` · `'@gravity+0.4'` · `'@start'` · `'@end-1'` | in a scene | a word or phrase of the scene's `say` (its start, n-th occurrence, end, an offset in seconds), or the scene's first / last instant (`CLAUDE.md`) |
+| `'@gravity'` · `'@tiny molecules'` · `'@gravity#2'` · `'@gravity.end'` · `'@gravity+0.4'` · `'@start'` · `'@end-1'` · `'@"beat"'` | in a scene | a word or phrase of the scene's `say` (its start, n-th occurrence, end, an offset in seconds), or the scene's first / last instant (`CLAUDE.md`). Quoted, a phrase is always the spoken word, never a head: `beat`, `bar`, `start`, `end` |
 | `'@beat'` · `'@beat#3'` · `'@bar#2'` · `'@beat~@word'` | in a scene | the first beat at or after the scene start · the third beat in the scene · its second bar line · the beat nearest to that word |
-| `12.5` · `'3:1.5'` · `'3:@word+0.2'` | video level | seconds on the video's timeline · scene 3, 1.5 s in · scene 3 (1-based, as in `reely preview --scene 3`) plus a scene-local anchor |
+| `12.5` · `'3:1.5'` · `'3:@word+0.2'` · `'@word'` | video level | seconds on the video's timeline · scene 3, 1.5 s in · scene 3 (1-based, as in `reely preview --scene 3`) plus a scene-local anchor · a word only one scene says |
 | `'@beat#12'` · `'@bar#4'` · `'@start'` · `'@end'` | video level | the video's twelfth beat · fourth bar · first and last instant |
 
 Wherever a time is expected, write one of these, never stopwatch seconds. **Canonical order: `@phrase[#n][.end][±s]`**,
 e.g. `'@gravity#2.end+0.1'`. The parser accepts `#n` and `.end` in either order; anything it cannot read, and any word
-the scene does not say, fails the build, naming scene, anchor, sentence and canonical form (8.5). Word anchors need a
-narration manifest (`reely narrate`, or `--estimate` without audio); beat anchors need a beat grid (6.6).
+the scene does not say, fails the build in one line: the scene and key, the anchor as written, what is wrong, and the
+spelling that works (8.5). The build reads every string that starts with `@` as a time, under any key but a text key,
+and scans `draw` and `setup` for anchors handed to `S.at`, `S.seg`, `S.vis`, `S.spring` and `S.keys`. Word anchors need
+a narration manifest (`reely narrate`, or `--estimate` without audio); beat anchors need a beat grid (6.6).
 
 **Global times** (the video-level rows) are what tracks, video `camera` keys, `mix` lanes / mutes / stingers, `tension`
 points, `sound` beds and cues, `worlds`, `time` and `rewind` take; `Reel.timeAt(spec)` resolves them. Two conventions
 meet here: global specs count scenes from 1; the older `sfx: [{ scene: 3, at: '@word', fx: 'pop' }]` and the keys of
-`music.scenes`, `music.stingers` and `beats` count from 0.
+`music.scenes`, `music.stingers` and `beats` count from 0. An `sfx` entry without `scene` takes a global spec
+(`{ at: '4:@word', fx: 'pop' }`), and so does `reely preview --at '4:@word+0.2'`.
 
 ### 5.5 Text and marks
 
@@ -428,14 +453,18 @@ that reads on the scene (`S.ink`) and reports its box to the layout QA. `ctx.fil
 (`S.text(ctx, 'one drop', x0 + 240 * k, y0, { size: 64, k })`), and compute the position of text that rides an object
 (`S.text(ctx, 'one drop', drop.x, drop.y - 90)`, `drop` computed from `S.t`).
 
-With the transform fix in (8.2) the QA judges transformed text where it lands, but it cannot make it legible. Only type
-that is the picture may be transformed, and then: rotation ≤ 12°, size × scale ≥ 30 px, bounds inside the safe area (a
-600×80 label at 30° occupies about 560×370). Under a camera every block label is transformed text: check the extreme of
+The QA judges transformed text where it lands (8.2) and measures its size on screen, but not its angle, and it cannot
+make it legible. Only type that is the picture may be transformed, and then: rotation ≤ 12°, size × scale ≥ 30 px,
+bounds inside the safe area (a 600×80 label at 30° occupies about 560×370), never mirrored (text under a negative
+`ctx.scale` fails as `mirrored`). Under a camera every block label is transformed text: check the extreme of
 the move with `./reely check $F --times <t of the largest zoom> --no-live`, or keep the words on a `hud` track (5.8).
 Whenever text moves, sample densely: `./reely check $F --every 0.25 --bench 0 --no-live`.
 
-**Marks.** `S.mark('figure', x, y, w, h)` says that something important is painted there. A mark lasts one frame: call
-it on every frame the thing is visible, with its current box. Only the kind `'figure'` is judged by the layout checks;
+**Marks.** `S.mark('figure', x, y, w, h)` says that something important is painted there. It takes the coordinates you
+draw with (the transform active on the scene's context places it); `S.mark(null, 'figure', …)` takes frame coordinates
+whatever the transform. A mark lasts one frame: call it on every frame the thing is visible, with its current box. Text
+or a mark made on a private canvas is reported as `offscreen` (a warning): draw it on the scene's context, or mark it
+there. Only the kind `'figure'` is judged by the layout checks;
 other kinds are recorded and ignored. A mark is a box the QA protects from titles and captions, a target the camera can
 aim at (`look: 'figure'`), and an anchor a match cut travels between (6.5).
 
@@ -523,9 +552,11 @@ a piece out of the narration, and a cue plays it by name. To make the picture fo
 
 `//@outro S` is the length of the closing fade to `//@bg` (default 0.45 s; `0` for a hard last frame); the sound has its
 own closing fade over the last 1.1 s. `//@loop on` makes the video a seamless loop (in a checkout without
-`modules/loop.js` it only restarts the live player: 8.6), and changes all of this:
+`modules/loop.js` it only restarts the live player and makes blocks, titles and actors present from frame 0: 8.6), and
+changes all of this:
 
-- no intro wipe from blank and no outro fade, in picture or sound; a block without `at` is present from frame 0;
+- no intro wipe from blank and no outro fade, in picture or sound; a block without `at`, `land` or `enter`, a title
+  without `at` and an actor without `enter` are present from their scene's first frame (`enter: 'pop'` brings one back);
 - scene 1's incoming transition comes from the LAST scene, so the wrap is a cut like any other;
 - audio tails fold over the seam (the bounce's overrun is added onto the head): the wrap is sample-continuous;
 - with a beat grid, scene boundaries snap to beats and bars (`reely narrate --grid beat`); the build warns otherwise;
@@ -610,7 +641,7 @@ A cut is a joint, not a gap. Something must carry across every one:
   universes, the strongest device there is. Once per video, on the turn.
 
 Transitions carry meaning: an iris closes a thought, a wipe travels, a dissolve lets time pass, a hard cut is a blow
-(`transition: { duration: 0 }`). Types: `wipe` `iris` `dissolve` `brush` `tear` in every style; `dots` `pixels` `blinds`
+(`transition: { type: 'cut' }`). Types: `cut` `wipe` `iris` `dissolve` `brush` `tear` in every style; `dots` `pixels` `blinds`
 `clock` `scan` `split` `diamonds` only in the styles that require the kit (blueprint chalkboard dotmatrix halftone noir
 origami pixel space stainedglass woodcut), a build error elsewhere. The style's default on every cut is a tell. During a
 transition both scenes render, and the outgoing one runs past its own end (8.6).
@@ -651,7 +682,7 @@ A loop is not a video that restarts. It is a form with no end, and the viewer's 
   end where they start, a camera that returns to its first pose or turns by whole revolutions; the sound: 6.9, 8.6.
 - **Hide the seam in motion, not in rest.** A seam at a rest reads as a restart; in the middle of a movement it is
   invisible. The wrap is a cut like any other: a match cut from the last image into the first hides it best, a hard cut
-  (`transition: { duration: 0 }` on scene 1) makes it a blow. Frame 0 is a full picture either way.
+  (`transition: { type: 'cut' }` on scene 1) makes it a blow. Frame 0 is a full picture either way.
 - **Kinds of loop**: the cycle (everything periodic), the endless rise (a Shepard zoom or barber pole: the state repeats
   while the viewer feels progress), the hand-over (the last sentence completes the first), the palindrome (cheap and
   mechanical: only when reflection is the idea).
@@ -687,13 +718,13 @@ identity, titleStyle, transition, sfxPalette, motion, character.
 | `id`, `requires` | the file is `styles/<id>.js`, with an entry in `styles/styles.json` (`look`, `ground`: `light` or `dark`, `character`, `topics`). `requires: ['kit']` inlines `styles/_kit.js` (`K.*`: palette, moods, brushes, patterns, grain, plates, mascot, extra transitions) |
 | `palette`, `fonts` | `{ paper, ink, accent, colors: [six], white }`, built with `K.palette(own)` so `//@palette` replaces it (7.2) · `{ display, body }`, families from `fonts/fonts.json` |
 | `background(ctx, S, t)` · `sfxPalette` · `motion` | the world for the scene's mood (7.3) · the style's sounds and its room (7.6) · the motion signature (7.7) |
-| `identity(ctx, env)` · `accent(ctx, t, amount, env)` | the static texture, what the style *is* (paper tooth, grain, a pixel grid), never a function of time · the moving texture, `amount` 0…1 from the tension curve (7.4). `texture(ctx, t)` is the old single layer for both, kept for compatibility |
+| `identity(ctx, env)` · `accent(ctx, t, amount, env)` | a pair, or neither. The static texture, what the style *is* (paper tooth, grain, a pixel grid), never a function of time (`env`: `W H t i local amount mode`) · the moving texture, called only while `amount` (0…1: a scene's `texture` window, or a driver registered with `Reel.texture.drive`, such as the tension curve) is above 0 (7.4). `texture(ctx, t)` is the old single layer for both: a style without the pair goes through it, called at t = 0 when the texture is static |
 | `decorate(ctx, S, t)` | garnish above the blocks and under the title (rain, sparkles, orbit rings). Screen-fixed unless the style sets `decorateInWorld`. Honour `S.def.decor === false`, stay out of the stage centre, scale with `S.tension` |
 | `character` | `{ name, draw(ctx, pose, t), poses }` with at least 5 poses; the standard seven are `idle wave point think wow cheer sleepy` (`R.POSES`); `K.mascot(spec)` returns its `draw` |
 | `titleStyle` | `font`, `weight`, `size`, `lineHeight`, `tracking`, `effect` (`pop` `slide` `blur` `fade`), `stagger`, `dur`, `color`, `accent`, `y`, `maxWidth`, and `paint(ctx, word, t)` for lettering of its own (7.5) |
 | `transition` | `{ type, duration, ease, … }` from the engine's or the kit's set, or its own `render(ctx, B, env)` on `R.reveal` (7.5) |
 | `paint` | `fill(ctx, pts, o)`, `stroke(ctx, pts, o)`, `dot(ctx, x, y, r, o)`: the brushes every block and object is drawn with. `K.brushes(impl, defaults)` handles `grow`, `progress`, `alpha` and the colour policy |
-| optional | `contrast(S)`, `blank(ctx, S)` (what is behind scene 1's intro), `captionStyle`, `init({ W, H, meta, seed })` (awaited), `resize(w, h)`, `gpu: true` |
+| optional | `textureMode: 'static'` (the default of `//@texture`; without it `live`), `contrast(S)`, `blank(ctx, S)` (what is behind scene 1's intro), `captionStyle`, `init({ W, H, meta, seed })` (awaited), `resize(w, h)`, `gpu: true` |
 
 ### 7.2 Palette
 
@@ -721,8 +752,9 @@ shifts this layer (adding parallax and overscan), so anything tied to the frame 
   than full-frame, and let the tension curve spend it. The two are never mixed in one layer.
 
 `noir` is the model: its grain holds still, and all that steps, on twos, is a faint exposure flicker (a white wash of
-1.5–5 %), up to two scratches and up to three specks of dust. `retro`'s full-frame weave is the counter-example (2.5):
-texture that always moves reads as compression.
+1.5–5 %), up to two scratches and up to three specks of dust. `retro` shows the split: its grain is the identity and
+holds still, and its full-frame weave (2.5) is now its accent, re-seated 12 times a second only where a scene or
+`//@texture live` asks for it. Texture that always moves reads as compression.
 
 ### 7.5 Title and transition
 
@@ -771,84 +803,110 @@ other style, which is the first tell in 1.3.
 3. `./reely check videos/sky.scene.js --style <id> --no-live`: 0 layout errors (contrast on every mood), frames near 16
    ms (4.3). `./reely golden check`: adding a style changes no other style's pixels.
 4. **Does it survive the encoder?** In a settled scene (`decor: false`, a static camera, nothing entering) the identity
-   texture contributes exactly 0 to the encoding cost. Then
+   texture contributes exactly 0 to the encoding cost: `python3 tools/_cost.py table videos/sky.scene.js --styles
+   <id>,flat` prints each style's motion and bitrate with its texture live and static, and the texture's share. Then
    `./reely render videos/sky.scene.js --style <id> --name sky-<id> --proxy` and the same for `flat`: more than about
    twice flat's size means something moves that should not.
 5. Make one real video with it before calling it a style. A style nobody has directed a video in is a demo.
 
 ## 8. Known pitfalls
 
-The first five were hit in real production, in one night of three loop videos. Sections 1–7 describe the engine with
-their fixes in. Probe a checkout with `./reely selftest frame0 transform short texture anchor` (it runs the tests whose
-names contain those words): where a word matches nothing, or its test fails, the Workaround is the rule.
+The first five were hit in real production, in one night of three loop videos, and are fixed: each entry says what
+broke, why, what to write now and what is still true. `./reely selftest frame0 transform short texture anchor` runs
+their tests (every test whose name contains one of those words).
 
-### 8.1 Frame 0 renders without its central content
+### 8.1 Frame 0 rendered without its central content
 
-- **Symptom**: the first frame of a scene has its background and nothing else: the figure is missing, and in a loop it
-  blinks out at the seam on every pass. `at` marks the START of a block's entrance (default 1.0 s) and nothing is drawn
-  before its progress is positive: even `at: 0` gives 0 on the first frame. Neither `reely check` (first sample 0.5 s
-  into each scene) nor a default `reely preview --scene N` (60 % in) shows it: look with `./reely preview $F --at 0`,
-  and with `--scene N --at 0` at a scene that opens on a hard cut.
-- **Workaround**: start the entrance before the scene: `at: '@start-2'` (2 s or more puts every part of a `figure`,
-  label, note and badge included, fully on frame 0), and likewise `title: { text: '…', at: -2 }`. For the video's very
-  first frame also set `transition: { intro: false }` on scene 1, or it opens on the blank behind the wipe.
-- **Fixed** when `./reely selftest frame0` passes: `at` ≤ 0, `enter: 'none'` and `land` work as 5.3 says, and videos
-  that use `at > 0` stay pixel-identical.
+- **Symptom**: the first frame of a scene had its background and nothing else: the figure missing, in a loop blinking
+  out at the seam on every pass; the video's very first frame was the blank behind the opening wipe.
+- **Cause**: `at` marks the START of a block's entrance (default 1.0 s) and nothing was drawn before its progress was
+  positive: even `at: 0` gave 0 on the first frame. Titles (0.55 s) and actors (0.3 s) enter the same way.
+- **Fixed**: an `at` that resolves to ≤ 0 means present, `enter: 'none'` makes a block present whatever `at` says, and
+  `land` ends an entrance on a word (5.3); `title: { text, at: 0 }` and `actor: { enter: 0 }` (or `'none'` for either)
+  are there on the first frame, and `transition: { intro: false }` on scene 1 opens the file on the composed scene,
+  without the wipe's sound. In `//@loop on` presence is the default (5.11). The old workaround (`at: '@start-2'`) now
+  means `at: 0`.
+- **Still true**: `reely check` never samples a scene's first instant (its first look is 0.5 s in, sooner in a short
+  beat): look with `./reely preview $F --at 0`, and `--scene N --at 0` where a scene opens on a hard cut (on a normal cut
+  that instant shows the outgoing scene). With `enter: 'none'` and an `at` the items stagger from `at`, so they are
+  missing on frame 0. An item with an `at` above 0 but before its block's start pops up 0.3 s before the block, with no
+  entrance: give the block the earliest time.
 
-### 8.2 Layout QA ignores `ctx.translate` / `rotate` / `scale`
+### 8.2 Layout QA ignored `ctx.translate` / `rotate` / `scale`
 
-- **Symptom**: a label drawn inside a transform is judged where its raw x, y say, not where it lands, because `S.text`
-  and `S.mark` report the numbers they were given: false errors ("runs outside the frame") on text that is fine, silence
-  about text that sits under the caption chip or in the button column, and contrast read from the wrong pixels.
-- **Workaround**: text in absolute coordinates only (5.5), which stays the rule after the fix. Animate position through
-  x, y and scale through `size`; give rotated artwork a hand-computed `S.mark('figure', …)` in frame coordinates.
-- **Fixed** when `./reely selftest transform` passes: every reporter (labels, marks, title, captions, actor) captures
-  `ctx.getTransform()` at draw time, and `sheet.py` judges the axis-aligned bounds of the transformed quad.
+- **Symptom**: a label drawn inside a transform was judged where its raw x, y said, not where it landed: false errors
+  ("runs outside the frame") on text that was fine, silence about text under the caption chip or in the button column,
+  and contrast read from the wrong pixels.
+- **Cause**: `S.text` and `S.mark` reported the numbers they were given.
+- **Fixed**: every reporter (labels, marks, title, captions, actor) takes the transform active when it draws, and
+  `reely check` judges where the box lands: its upright bounds against the frame and the zones, the turned quad itself
+  for overlaps and contrast, its size on screen for small text. Text under a negative scale fails as `mirrored`; a
+  report from a canvas that is not a frame is an `offscreen` warning. Absolute coordinates for text stay the rule (5.5):
+  the QA sees transformed text, it does not make it readable.
+- **Changed by the fix**: `S.mark` takes the coordinates you draw with, so the old workaround (a mark hand-computed in
+  frame coordinates while a transform is active) is now transformed twice: write `S.mark(null, 'figure', …)`, or mark
+  after `ctx.restore()`. Labels painted into a sprite are not seen (4.4).
 
-### 8.3 The 3.5 s minimum scene length kills short beats
+### 8.3 The 3.5 s minimum scene length killed short beats
 
-- **Symptom**: a directed beat such as "Three, two, one. Stop." (2.75 s) cannot be a scene. `reely narrate` either pads
-  it to 3.5 s (the words end, then the beat dies in dead air) or, with a finished recording, refuses:
-  `scene 4 would last 2.75 s — a scene must last 3.5–60 s. Split or merge its sentence.`
-- **Workaround**: fold the short beat into its neighbour's `say` and stage the cut inside that scene: two pictures
-  switched on a word (`S.vis('@start', '@stop')`, blocks with their own `at`). Do not edit durations in the manifest by
-  hand: word times are on the video's timeline, so every later scene would slide off its audio.
-- **Fixed** when `./reely selftest short` passes: the minimum is 1.5 s (warning under 2.5 s); the 3.5 s floor of
-  `reely narrate` (`MIN_SCENE` in `reely.py`), the 2 s floor on manifest durations in `build.py` and the 3.5–60 s line
-  of `CLAUDE.md` are gone; lead (0.9 s) and tail (0.7 s) scale down for short beats.
+- **Symptom**: a directed beat such as "Three, two, one. Stop." (2.75 s) could not be a scene: `reely narrate` padded it
+  to 3.5 s (the words end, then the beat dies in dead air) or, with a finished recording, refused; a 2 s scene spent its
+  life arriving.
+- **Cause**: a 3.5 s floor in `reely narrate` and the build, a fixed 0.9 s lead and 0.7 s tail around every sentence,
+  and default timings (the 0.9 s cut, the 0.55 s title, the 1.0 s block start) made for long scenes.
+- **Fixed**: a scene lasts 1.5–60 s, and under 2.5 s the build warns
+  `! scene 3 lasts 1.5 s — intentional short beat? fine — otherwise merge it`. A scene sets its pace next to its `say`
+  (`pace: 'tight'`, or `lead` / `tail` in seconds, 5.2); `reely narrate` times it, holds a sentence shorter than 1.5 s
+  to 1.5 s and marks `· short beat` in its table; with a finished recording `lead: 0` cuts exactly on the scene's first
+  word. Without narration, `//@durations 2.75, 4, 1.5, 3.5` gives every scene its length. In a scene under 3.5 s the cut
+  into it, the title, the actor, a block's default start and its own delays shrink by length / 3.5 (`S.timeScale`:
+  multiply your own default delays in `draw` by it); times the file writes are kept. `transition: { type: 'cut' }` is a
+  hard cut, and a scene may be a title card alone: `{ bg: 'vivid', title: '*Bang*' }`.
+- **Still true**: item stagger (0.25 s at least) and the 0.45 s outro fade do not shrink: give a three-step flow in a
+  1.5 s beat its own `at`s, or more time. A moment shorter than 1.5 s is not a scene: time it inside one with
+  `at: '@word'`. Never edit durations in the manifest by hand: word times are on the video's timeline, so every later
+  scene would slide off its audio.
 
-### 8.4 Animated grain multiplies the bitrate
+### 8.4 Animated grain multiplied the bitrate
 
-- **Symptom**: a `retro` render of 175 MB where 22 MB was expected (2.5), and a messenger that refuses the file:
-  `styles/retro.js` re-seats a full-frame multiply grain 12 times a second, so x264 has nothing to skip.
-- **Workaround**: hold the grain still from the scene file, above `Reel.video`, then render with `--no-cache`:
-  `{ const st = Reel.styles.retro, weave = st.texture; st.texture = ctx => weave(ctx, 0); }`.
-- **Measure** (until the estimate exists) the mean diff of any file, and predict a size by recording one scene
-  (`--scenes 1`) and scaling by length:
-  `ffmpeg -i <file.mp4> -an -vf "format=gray,tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-" -f null - | awk -F= '/YAVG/{s+=$2;n++}END{print s/n}'`
-- **Fixed** when `./reely selftest texture` passes: identity texture (static, `identity`) is split from motion texture
-  (`accent`); retro's grain is static by default and `//@texture live` restores the weave; `reely check` and `reely qa`
-  print the encoding-cost estimate and warn, naming the layer that pays.
+- **Symptom**: a `retro` render of 175 MB where 22 MB was expected (2.5), and a messenger that refused the file.
+- **Cause**: `styles/retro.js` re-seated a full-frame multiply grain 12 times a second, so x264 had nothing to skip.
+  Measured since, on one 12.9 s clip: 76 MB with the weave, 15 MB on still paper.
+- **Fixed**: texture is split into a static identity and a moving accent (7.1, 7.4). retro's grain holds still by
+  default; `//@texture live` brings the weave back for the whole video, and a scene's `texture: { accent, from, to }`
+  spends it for one beat (2.5). `reely check` prints the cost of every scene with the texture's share and warns
+  `texture boils: 6× the bitrate for no directed motion … — use //@texture static`; `reely qa` measures the recorded
+  file per scene against `//@deliver`.
 
 ### 8.5 Anchor suffix order
 
-- **Symptom**: the build says the anchor `matches nothing in its narration` although the word is plainly there: the old
-  parser reads one order only (phrase, `.end`, `#n`, offset), so `'@word#2.end'` is the word "word2". The build checks
-  block keys (`at`, `…At`, `enter`), actor poses and `sfx`; an anchor read only inside `draw` (`S.at`, `S.seg`, `S.vis`,
-  `S.spring`) throws on the first frame that reads it, where `reely check` stops and `reely render` ends with
-  `RECORD FAILED`. On `'@start'` and `'@end'` a suffix is silently ignored (`'@end#2'`, `'@start.end'`).
-- **Workaround**: write `'@word.end#2'` (and `'@word.end#2+0.1'`), never another order.
-- **Fixed** when `./reely selftest anchor` passes: a real parser, tolerant of both orders, that prints the canonical
-  form `@phrase[#n][.end][±s]` in its error.
+- **Symptom**: the build said an anchor `matches nothing in its narration` although the word was plainly there
+  (`'@word#2.end'` was the word "word2"); on `'@start'` and `'@end'` a suffix was silently ignored (`'@end#2'`); an anchor
+  read only inside `draw` threw on the first frame that read it.
+- **Cause**: a parser that read one order only (phrase, `.end`, `#n`, offset), and a build that checked known keys only.
+- **Fixed**: a real parser reads `#n` and `.end` in either order, and what it cannot read fails the build with the
+  spelling that works: `scene 1 block 1 (figure).at: cannot read the anchor "@ice+0.3#2" — the offset +0.3 must come
+  last — did you mean '@ice#2+0.3'?` (likewise `.ends`, a `+` without seconds, `'@end#2'`, a unit as in `+0.5s`, `#2` on
+  a word said once, a word only another scene says). The build reads every string that starts with `@` as a time and
+  scans `draw` and `setup` for anchors (5.4); a frame that still throws stops `reely check`
+  (`✗ error: a frame could not be drawn — …`) and `reely render` (`RECORD FAILED`).
+- **Still true**:
+  - Text that starts with `@` (a handle) under a key the engine does not know as text fails as an anchor: declare the
+    key before `Reel.video`, `Reel.anchors.text('credit')`. The same holds at video level for clock text such as
+    `from: '9:00'`, which reads as scene 9.
+  - A word that is also a head is quoted: `'@"beat"'`, `'@"end"#2'`. A trailing `-number` is an offset:
+    `'@covid-19'` is "covid" minus 19 s; write `'@"covid-19"'`.
+  - An anchor that is computed, glued with `+` or handed through a helper is seen only when a frame reads it, and a
+    `draw` shared by scenes passes the build when one of them says the word.
 
 ### 8.6 Other verified pitfalls
 
 | pitfall | what happens | what to do |
 |---|---|---|
 | two things called beats | `beats:` and `Reel.beats[i]` are the director's arc; `//@beats`, `Reel.beats.at(T)` and `S.beatPhase` are the music's grid. Without `modules/beats.js`, `Reel.beats.at(…)` is `Array.prototype.at`: `.pulse` is undefined, the scale becomes NaN and nothing is drawn, with no error | `ls modules/beats.js` before driving motion from the grid |
-| transitions render two scenes | for the first 0.8–1.1 s of a scene the outgoing scene is still drawn, at a local time beyond its own length | those frames cost double; never assume `S.t ≤ S.dur` (`S.p` clamps at 1); global state (a style's current mood, a module's cache) must tolerate two scenes per frame; the layout QA judges only the incoming one |
+| transitions render two scenes | for the first 0.8–1.1 s of a scene (less in a short beat, none after a hard cut) the outgoing scene is still drawn, at a local time beyond its own length | those frames cost double; never assume `S.t ≤ S.dur` (`S.p` clamps at 1); global state (a style's current mood, a module's cache) must tolerate two scenes per frame; the layout QA judges only the incoming one |
 | AAC priming and loops | the mp4's sound is AAC (192 kbit/s): priming samples at the head and padding at the tail can put a few milliseconds of gap into a player's repeat, even when the bounce is sample-continuous | `reely loopqa` proves the bounce, not the player: keep the wrap inside sustained sound with no transient within 50 ms of it, and listen to the delivered file looping in the target app |
-| loop seams without loop mode | scene 1 wipes in from blank; the end fades (picture `//@outro` 0.45 s, sound 1.1 s); today `//@loop on` only restarts the live player | picture: `//@outro 0` and `transition: { intro: false }` on scene 1. Sound: `./reely render $F --no-audio`, then mux a loop built by hand: `ffmpeg -i $O/<name>.mp4 -i loop.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k $O/<name>.loop.mp4` |
+| loop seams without loop mode | scene 1 wipes in from blank; the end fades (picture `//@outro` 0.45 s, sound 1.1 s); today `//@loop on` only restarts the live player (and makes blocks, titles and actors present) | picture: `//@outro 0` and `transition: { intro: false }` on scene 1. Sound: `./reely render $F --no-audio`, then mux a loop built by hand: `ffmpeg -i $O/<name>.mp4 -i loop.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k $O/<name>.loop.mp4` |
 
 ## 9. Creativity is mandatory
 
