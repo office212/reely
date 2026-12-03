@@ -282,6 +282,11 @@ def main():
         check(res["tempo"] is None and not res["onsets"] and not res["beats"], "silence: something was found in silence")
         res = B.analyse(B.decode(write(tmp / "short.wav", pattern(beat_times(120, 3.0, 0.2), 3.0))))
         check(not res["steady"] and res["tempoConfidence"] <= 0.1 and not res["beats"] and res["onsets"], f"a 3 s file: steady {res['steady']}, confidence {res['tempoConfidence']} — want onsets only")
+        try:  # under half a second — shorter than the detrend window: onsets, no grid, never a crash
+            res = B.analyse(B.decode(write(tmp / "blip.wav", pattern(beat_times(120, 0.4, 0.1), 0.4))))
+            check(res["tempo"] is None and not res["beats"], f"a 0.4 s blip: tempo {res['tempo']} — want none")
+        except Exception as e:  # noqa: BLE001
+            check(False, f"a 0.4 s blip crashed the analysis: {type(e).__name__}: {e}")
         res = B.analyse(B.decode(write(tmp / "empty.wav", np.zeros(0))))
         check(res["duration"] == 0 and res["tempo"] is None, "an empty file did not come back empty")
         quiet = B.analyse(B.decode(write(tmp / "quiet.wav", pattern(beat_times(120, 23.7, 0.37), 24.0), level=10 ** (-55 / 20))))

@@ -270,6 +270,7 @@ def pick_onsets(env, rms):
 def detrend(env, seconds=0.5):
     """The onset envelope minus its local mean, half-wave rectified: what is periodic in it, not how loud it is."""
     w = max(3, int(round(seconds * FPS)) | 1)
+    w = max(1, min(w, len(env) - (1 - len(env) % 2)))  # an envelope shorter than the window (a clip under half a second): the whole of it
     k = np.ones(w) / w
     out = np.maximum(0.0, env - np.convolve(env, k, mode="same"))
     return out
