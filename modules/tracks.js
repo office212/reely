@@ -1209,7 +1209,8 @@
     // disturbing a picture — Reel.marks paints scenes aside, and a style keeps per-picture state (which background it
     // painted last) that the scenes of this frame then set again.
     transition() {
-      if (RT.on && RT.set.refs.length) for (const r of RT.set.refs) resolveRef(r);
+      // (the sound engine asks for the cuts at boot, before the player is ready: no picture to measure a mark on yet)
+      if (RT.on && RT.set.refs.length && R.state.ready) for (const r of RT.set.refs) resolveRef(r);
     },
     under(ctx, S, local) {
       if (!RT.on || RT.marking) return;

@@ -1175,13 +1175,18 @@
     if (auto) {
       // No sound for a picture that is not there: the opening wipe a scene switched off (`transition: { intro: false }` on
       // scene 1) and a title that is simply present on its scene's first frame (engine.js titleOf says which) are silent.
-      const intro = o.style.transition.intro !== false && (((o.video.scenes || [])[0] || {}).transition || {}).intro !== false,
+      // The cut as the frame draws it (Reel.internals.transitionFor: after the extensions' transition hooks, which may turn
+      // a cut hard or switch the opening wipe off) — on top of what the scene file says, so a video without such a hook
+      // keeps exactly its old score.
+      const In = Reel.internals,
+        cutOf = i => (In && In.transitionFor && In.scene && In.scene(i) ? In.transitionFor(i) : null) || {}, // a session composed without a player (a unit test): the scene file's word
+        intro = o.style.transition.intro !== false && (((o.video.scenes || [])[0] || {}).transition || {}).intro !== false && cutOf(0).intro !== false,
         here = i => !!Reel.titleOf && (Reel.titleOf(i) || {}).enter === 'none';
       for (let i = 0; i < S.scenes; i++) {
         // the style's own sound for every cut and title — none for a hard cut (transition: { type: 'cut' }), and the
         // title's sound lands with the title, which arrives sooner in a short beat (engine.js timeScale; × 1 otherwise)
         const sc = (o.video.scenes || [])[i],
-          hard = !!(sc && sc.transition && sc.transition.type === 'cut'),
+          hard = !!(sc && sc.transition && sc.transition.type === 'cut') || cutOf(i).type === 'cut',
           k = Reel.timeScale ? Reel.timeScale(i) : 1;
         if (pal.transition && !hard && (i > 0 || intro)) ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.02, pan: i % 2 ? 0.2 : -0.2 }, pal.transition));
         if (pal.title && o.video.titles[i] && !here(i)) ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.58 * k, pitch: 1 + (i % 3) * 0.08 }, pal.title));

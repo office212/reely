@@ -110,6 +110,9 @@ def run(h):
     tr = p.eval("[1, 2].map(i => Reel.internals.transitionFor(i))")
     h.equal((tr[0]["type"], tr[0]["duration"]), ("cut", 0), "transition hook: the cut into scene 2")
     h.equal((tr[1]["type"], tr[1]["duration"]), (p.eval("(Reel.styles.flat.transition || {}).type || 'dissolve'"), 0.6), "transition hook: a new length, the type kept")
+    # the score hears the hook too: no cut sound into the scene a transition hook cut hard, the style's own into scene 3
+    cuts = p.eval("() => { const fx = (Reel.styles.flat.sfxPalette || {}).transition, s = Reel.audio.session; return [1, 2].map(i => s.events.filter(e => e.type === 'fx' && fx && e.fx === fx.fx && Math.abs(e.t - (s.starts[i] + 0.02)) < 1e-6).length); }")
+    h.equal(cuts, [0, 1], "the sound of the cuts into scenes 2 and 3 (a transition hook made the first one hard: silent)")
     # a hard cut: 0.1 s into scene 2 the background is scene 2's alone (a dissolve would still show scene 1's day sky)
     same = p.eval(REGION_JS, [p.at("2:0.1"), 1, 0.1, True, 0, 1600, 1080, 100])
     h.check(same > 0.999, f"hard cut: the frame at 2:0.1 should be scene 2 alone (equal bytes {same:.4f})")
