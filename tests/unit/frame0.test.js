@@ -15,7 +15,8 @@ const test = require('node:test'),
  */
 function stage(o = {}) {
   const R = load({ meta: Object.assign({ scenes: 3, sceneDuration: o.dur || 6 }, o.meta) }),
-    ctx = new Proxy({ font: '', measureText: s => ({ width: String(s).length * 20 }) }, { get: (c, k) => (k in c ? c[k] : () => {}), set: (c, k, v) => ((c[k] = v), true) });
+    // a frame context as the layout QA knows one (bug 2): base scale 1, the identity transform
+    ctx = new Proxy({ font: '', __scale: 1, getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }), measureText: s => ({ width: String(s).length * 20 }) }, { get: (c, k) => (k in c ? c[k] : () => {}), set: (c, k, v) => ((c[k] = v), true) });
   let parts = [];
   const S = {
     i: 0,
