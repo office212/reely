@@ -130,8 +130,8 @@ fails the run too. The checks find what is wrong, not what is dull: open `out/<n
 
 Layout warnings (`!`): a label under 30 px on screen, a label the QA cannot place (`offscreen`, 5.5), a video without a
 `thesis`. **`reely qa` runs the check with `--layout-strict`: every layout warning is an error there.** Clear them. The
-encoding-cost findings (2.5) never fail a run, in `reely check` or in `reely qa`: clear them, or justify them in the
-hand-over.
+encoding-cost findings (2.5) never fail a run: clear them, or justify them in the hand-over. `reely qa` fails on size
+alone: a deliverable (`<name>.<deliver>.mp4`) over its `//@deliver` budget, or any file more than 4× over it.
 
 ### 2.4 Frame health, loudness and voice
 

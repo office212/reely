@@ -13,13 +13,14 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely script "…"                    just the director's brief (beats, word budgets) for a topic
 ./reely narrate videos/<name>.scene.js   narration audio + word timings → videos/<name>.narration.json
 ./reely dev videos/<name>.scene.js    live preview at http://127.0.0.1:4173 (rebuilds + refreshes on save)
-./reely preview videos/<name>.scene.js --scene 3 [--at @word]   one test frame → out/<name>/preview.png (seconds)
-./reely check videos/<name>.scene.js  QA sheet + layout checks → out/<name>/sheet.latest.png, layout.latest.json
+./reely preview videos/<name>.scene.js --scene 3 [--at @word]   one test frame → out/<name>/preview.png (--at alone: 12.5 · 3:@word+0.2)
+./reely check videos/<name>.scene.js  QA sheet + layout checks + encoding-cost estimate → out/<name>/sheet.latest.png, layout.latest.json
 ./reely render videos/<name>.scene.js record out/<name>/<name>.mp4 (unchanged scenes are reused; --no-cache)
 ./reely qa videos/<name>.scene.js     check + every frame and the loudness of the recorded mp4 → qa.latest.json
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
+./reely selftest [--quick] [words…]   the toolchain's own tests (unit, fixtures in tests/, browser); run after any change
 ```
 
 `/new-video "topic"` (`.claude/commands/new-video.md`) runs all of it: topic → script → narration → scenes
@@ -30,8 +31,8 @@ which still work on their own. Needs Python 3.10+, Node, ffmpeg, Playwright + Pi
 If Playwright's own Chromium is missing, set `REELY_CHROME=/path/to/chrome`.
 
 **Rules of the road:** work on a branch and open a PR — never push to `main`. CI (`.github/workflows/ci.yml`)
-builds every video, runs `styles.py` on all styles, runs the layout QA on the block-built videos and checks
-this file's catalog. Do not change the look of the existing styles or palettes. English only, 1080×1920 only.
+builds every video, runs `reely selftest`, runs `styles.py` on all styles, runs the layout QA on the block-built videos
+and checks this file's catalog. Do not change the look of the existing styles or palettes. English only, 1080×1920 only.
 
 ## A scene file
 
@@ -41,6 +42,8 @@ this file's catalog. Do not change the look of the existing styles or palettes. 
 //@ui #ffffff                         required — progress bar / caption highlight (hex)
 //@style flat                         required — one of styles/*.js
 //@palette arctic                     optional — a name from palettes.json (or key=value pairs)
+//@texture static                     optional — static | live | off (default: the style's own; see "Encoding cost")
+//@deliver whatsapp                   optional — whatsapp | tiktok | reels | shorts | <N>MB: the size budget
 //@fonts default                      required — or display=Rubik body=Rubik
 //@music mood=wonder key=D tempo=96 arp=on sub=on      required (see "Music")
 //@narration ice.narration.json       the narration manifest (see below)
@@ -66,12 +69,14 @@ Per scene:
 | key | |
 |---|---|
 | `bg` | background mood. Styles draw their own world for each. |
-| `title` | the headline (string). Keep it to 3–6 words; it wraps to at most three lines. `''` for none. |
+| `title` | the headline (string). Keep it to 3–6 words; it wraps to at most three lines. `''` for none. `{ text, at }` times it: `at: 0` (or `enter: 'none'`) is there on the first frame. |
 | `say` | what the narrator says. Drives the scene's length, the captions and the word anchors. |
 | `block` / `blocks` | one block, or a list (give each a `slot`). See the catalog. |
 | `shot` | `//@style realistic` only: what the camera sees — a sentence or an object. See "Realistic videos". |
-| `actor` | the style's character: `pose` (name or `[[time, pose], …]` — `idle think point wow wave cheer`…), `x`, `y` (feet), `scale`, `from` (`left right bottom pop`), `enter`, `flip`, `front`. With an actor the stage is shorter (see "Layout"). Keep `y` ≈ 1390 and `scale` ≈ 0.6. |
-| `transition` | `{ type, duration }` to override the style's cut. |
+| `actor` | the style's character: `pose` (name or `[[time, pose], …]` — `idle think point wow wave cheer`…), `x`, `y` (feet), `scale`, `from` (`left right bottom pop`), `enter` (a time; `0` or `'none'`: standing there on the first frame), `flip`, `front`, `rot` (a lean in radians, about the feet). With an actor the stage is shorter (see "Layout"). Keep `y` ≈ 1390 and `scale` ≈ 0.6. |
+| `transition` | `{ type, duration }` to override the style's cut. `type: 'cut'` is a hard cut (no sound); `{ intro: false }` on scene 1 starts the video on the composed scene, without the opening wipe. |
+| `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
+| `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
 | `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
 | `setup(S)` | once per scene; its return value is passed to `draw` as the third argument. |
 
@@ -113,8 +118,16 @@ Scenes are not equal length. Each scene lasts as long as its sentence takes to s
 transition) and a tail (0.7 s). The timings live in the narration manifest; nothing in a scene file should be
 tuned to a stopwatch.
 
-**Word anchors.** Wherever a time is expected (`at`, `zoomAt`, `badgeAt`, `highlightAt`, an item's `at`, an actor
-pose time, `actor.enter`, `S.seg(a, b)`, `S.at(x)`, an sfx `at`) you can write a string instead of seconds:
+A scene lasts 1.5–60 s; one under 2.5 s is a short beat, and the build says so in one warning line. A scene sets its
+own pace next to its `say`: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds. `reely narrate`
+reads them (narrate again after changing one: the build refuses a manifest timed for another pace) and holds a
+sentence shorter than 1.5 s to 1.5 s. In a scene under 3.5 s the cut into it, the title, the actor and a block's
+default timings shrink with it (× its length / 3.5: `S.timeScale`); times the file writes are kept. A video without
+narration gives every scene its own length with `//@durations 2.75, 4, 1.5, 3.5`.
+
+**Word anchors.** Wherever a time is expected (`at`, `land`, `zoomAt`, `badgeAt`, `highlightAt`, an item's `at`, a
+title's `at`, an actor pose time, `actor.enter`, `S.seg(a, b)`, `S.at(x)`, `S.keys`, an sfx `at`) you can write a
+string instead of seconds:
 
 | anchor | means (scene-local) |
 |---|---|
@@ -122,14 +135,23 @@ pose time, `actor.enter`, `S.seg(a, b)`, `S.at(x)`, an sfx `at`) you can write a
 | `'@gravity#2'` | its second occurrence |
 | `'@tiny molecules'` | when that phrase starts |
 | `'@gravity.end'` | when the word (or phrase) ends |
+| `'@gravity#2.end'` | when its second occurrence ends (`'@gravity.end#2'` is the same) |
 | `'@gravity+0.4'`, `'@gravity-0.3'` | with an offset in seconds |
 | `'@start'`, `'@end'`, `'@end-1'` | the scene's first / last instant |
+| `'@"beat"'` | a quoted phrase: always the spoken word, also for words that are anchor heads (`beat` `bar` `start` `end`) |
 
 Matching ignores case and punctuation. An anchor that names a word the scene does not say **fails the build**
 with the scene, the anchor and the sentence — so re-recording the narration can move an event but never lose it.
+So does one that cannot be read, with the spelling that works: `cannot read the anchor "@ice+0.3#2" — the offset +0.3
+must come last — did you mean '@ice#2+0.3'?` (the form is `@phrase[#n][.end][±seconds]`). The build reads every
+string that starts with `@`, under any key, as a time, and scans `draw` / `setup` for anchors handed to `S.at`,
+`S.seg`, `S.vis`, `S.spring` and `S.keys`. A key of your own that holds text starting with `@` is declared before
+`Reel.video`: `Reel.anchors.text('credit')`.
 Tip: lead a visual slightly (`'@word-0.3'`) so it is on screen as the word lands.
 
-Sound effects can be anchored too: `sfx: [{ scene: 3, at: '@bounce', fx: 'pop' }]` (`scene` is 0-based).
+Sound effects can be anchored too: `sfx: [{ scene: 3, at: '@bounce', fx: 'pop' }]` (`scene` is 0-based). Without
+`scene`, `at` is a time on the video's timeline: `'4:@bounce'` (scene 4, counted from 1 as in `reely preview --scene
+4`), `'4:1.5'`, `'@end-1'`, seconds, or `'@bounce'` when only one scene says it. `reely preview --at` takes the same.
 
 ### Narration manifest
 
@@ -158,9 +180,9 @@ audio it describes. Commit both. Format `reely-narration/1`:
 | `revision` | counts every re-record; `reely narrate` prints which scene durations changed |
 | `voice` | how the audio was made (for the record) |
 | `audio`, `audioSha256` | the audio file beside the manifest and its hash; `null` when the timings are estimated (`--estimate`) |
-| `lead`, `tail` | seconds of picture before the first / after the last word of each scene |
+| `lead`, `tail` | seconds of picture before the first / after the last word of each scene; a scene paced on its own carries `scenes[i].lead` / `.tail` |
 | `scenes[i].text` | the sentence the timings belong to — must equal the scene's `say` |
-| `scenes[i].start`, `.duration` | where the scene sits on the video's timeline (seconds). Durations must be 3.5–60 s |
+| `scenes[i].start`, `.duration` | where the scene sits on the video's timeline (seconds). Durations must be 1.5–60 s |
 | `scenes[i].words` | `[word, t0, t1]` in seconds **on the video's timeline** (the audio file starts at 0) |
 
 The contract:
@@ -180,7 +202,8 @@ Ways to narrate:
 | `… --audio voice.mp3 --words words.json` | a finished recording + word timestamps (Whisper / ElevenLabs JSON: `[{word,start,end}]`); scenes are cut at the sentence gaps |
 | `… --estimate` | no audio: words timed at a reading pace (`--rate`), for drafts and silent videos |
 
-Options: `--rate` (words per minute, default 155), `--lead`, `--tail`, `--voice`.
+Options: `--rate` (words per minute, default 155), `--lead`, `--tail` (the defaults; a scene's own pace wins), `--voice`.
+With a finished recording, `lead: 0` on a scene cuts exactly on its first word.
 
 ## Layout
 
@@ -199,8 +222,10 @@ Videos with `say` / blocks use this "safe" layout automatically (captions sit ab
 
 ### Layout QA — `reely check`
 
-`sheet.py` samples four frames per scene for the contact sheet (plus two more per scene for layout only) and
-checks, on each: console errors, render time, determinism, and the layout:
+`sheet.py` samples four frames per scene for the contact sheet (plus two more per scene for layout only; the first
+two come sooner in a short beat) and checks, on each: console errors, render time, determinism, and the layout. Every
+check reads a box where the canvas transform puts it: `S.text` and `S.mark` take the coordinates you draw with
+(`S.mark(null, …)`: frame coordinates), and a turned box is judged by its quad.
 
 | check | fails when |
 |---|---|
@@ -212,7 +237,9 @@ checks, on each: console errors, render time, determinism, and the layout:
 | actor | the actor stands on a label |
 | contrast | text has less than 3 : 1 contrast against the pixels behind it (measured on the rendered frame) |
 | safe zones | a title, label, figure or caption is in the top strip, the bottom strip, the button column or the side margin |
-| small text | (warning) a label under 30 px |
+| mirrored | text is drawn under a negative `ctx.scale` and reads backwards |
+| small text | (warning) a label under 30 px on screen (its size × the transform's scale) |
+| offscreen | (warning) text or a mark is drawn into a private canvas, so the QA cannot see where it lands (what a sprite bake reports is dropped: mark the sprite where it is blitted) |
 | frame | a sampled frame is black, one flat colour or blown out |
 
 Every failure is one line — `✗ layout: scene 4 · t=23.24s (3.2s into the scene) · the flow label “…” overflows
@@ -220,12 +247,28 @@ its box by 34 px on the right` — and is outlined in red on the sheet; `layout.
 Exit code 1 on any layout error (in a legacy hand-drawn video the same findings are warnings).
 Always look at the sheet as well: the checks catch what is wrong, not what is dull.
 
+A frame that throws stops the check: `✗ error: a frame could not be drawn — …` (exit 1).
+
 `reely qa` adds the recorded file: every frame of the mp4 (black, flat, blown out, a brightness jump inside a scene,
-a picture frozen for 2 s) and the loudness (the target ± 1 LUFS — −16, or the scene's `//@loudness`, or `--lufs`; mix true peak ≤ −1 dBTP, encoded audio below full scale). Findings name the scene and the
+a picture frozen for 2 s), its size and bitrate per scene against `//@deliver`, and the loudness (the target ± 1 LUFS — −16, or the scene's `//@loudness`, or `--lufs`; mix true peak ≤ −1 dBTP, encoded audio below full scale). Findings name the scene and the
 time; `out/<name>/qa.broken.png` shows the broken frames, `qa.latest.json` has everything as data.
 
 Raw `draw` code joins the QA by using `S.text(ctx, str, x, y, opts)` for labels and
 `S.mark('figure', x, y, w, h)` for anything important it paints.
+
+### Encoding cost
+
+An encoder pays for pixels that change between frames, and a WhatsApp file has 16 MB. `reely check` estimates the
+cost before anything is recorded: per scene the mean difference of adjacent frames (under 2 cheap, 2–6 motion that
+earns its bits, above 6 for a second on end a warning), the predicted kbit/s and the texture's share of it, and the
+projected size against `//@deliver` (`whatsapp` 16 MB, `<N>MB`; `tiktok` `reels` `shorts` cap the picture at 12
+Mbit/s; without the key, 16 MB as a reference). A texture that moves while nothing directed does is a warning:
+`texture boils: 6× the bitrate for no directed motion (…) — use //@texture static`. `//@texture static | live | off` sets
+the video's texture (without it the style decides: `retro` static, every other style live); a scene's `texture` key
+wins, and `texture: { accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` spends moving texture for one beat
+(`accent` 0…1, default 1). `--cost N` sets the runs of frames measured per scene (default 7), `--no-cost` skips it; the
+numbers are in `layout.latest.json` under `cost`. These findings never fail the check; `reely qa` fails a deliverable
+(`<name>.<deliver>.mp4`) over its budget, or any file more than 4× over it.
 
 ## Engine API (for the escape hatch)
 
@@ -233,18 +276,20 @@ Inside `draw(ctx, S)`; everything must be a pure function of `S.t`.
 
 | | |
 |---|---|
-| time | `S.t` scene-local seconds · `S.T` global · `S.dur` this scene's length · `S.p` 0…1 · `S.at('@word')` · `S.seg(a, b, ease)` 0…1 between two times/anchors · `S.vis(a, b)` · `S.keys([[t, v, ease], …])` · `S.spring(at)` · `S.words` |
+| time | `S.t` scene-local seconds · `S.T` global · `S.dur` this scene's length · `S.p` 0…1 · `S.at('@word')` · `S.seg(a, b, ease)` 0…1 between two times/anchors · `S.vis(a, b)` · `S.keys([[t, v, ease], …])` · `S.spring(at)` · `S.words` · `S.timeScale` (1, or less in a short beat: multiply your own default delays by it) |
 | drawing | `S.paint.fill(ctx, points, { color, grow, alpha, seed })` · `S.paint.stroke(ctx, points, { color, width, progress })` · `S.paint.dot(ctx, x, y, r, { color })` — the style's own brushes |
 | library | `S.obj(ctx, 'sun', x, y, size, { k, colors, rot, flip, params })` · `S.text(ctx, 'label', x, y, { size, align, maxWidth, maxLines, k, plate, color })` · `Reel.blocks.arrow(ctx, S, x0, y0, x1, y1, k)` |
-| layout | `S.stage` `{ x, y, w, h }` · `Reel.ZONES` · `S.W`, `S.H` · `S.mark(kind, x, y, w, h)` |
+| layout | `S.stage` `{ x, y, w, h }` · `Reel.ZONES` · `S.W`, `S.H` · `S.mark(kind, x, y, w, h)` (in the coordinates you draw with; `S.mark(null, kind, …)`: frame coordinates) |
 | colour | `S.pal.list[0…5]`, `S.pal.accent`, `S.pal.white` (the active palette) · `S.ink` (always readable on the scene's background) · `Reel.blocks.color(S, role)` · `Reel.mix`, `Reel.shade`, `Reel.rgba` |
 | shapes | `Reel.pts.circle / rect / roundRect / arc / wave / star / arrow / drop / cloud / moon / …` return point lists for `S.paint` |
 | motion | `Reel.ease.*`, `Reel.lerp`, `Reel.clamp`, `Reel.spring`, `Reel.noise.wob(t, seed)` |
 | random | `S.rng(name)` — seeded, same sequence every frame. Never `Math.random()` or `Date.now()`. |
 | character | `S.char(ctx, pose, x, y, scale)` |
 
-New block: `Reel.blocks.define(name, { about, params, example, check(spec, fail), draw(ctx, S, spec, box, T) })`
-in `blocks.js` — use `Reel.blocks.text` for every label so the QA sees it — then `reely catalog --write`.
+New block: `Reel.blocks.define(name, { about, params, example, check(spec, fail), draw(ctx, S, spec, box, T, ev), lands, items, entrance })`
+in `blocks.js` — time everything from `T` (−Infinity when the block is present) and `ev(d)` (d seconds into the entrance,
+shrunk in a short beat); `lands(spec, inside, k)` is what `land` counts back from, `entrance` its catalog line; use
+`Reel.blocks.text` for every label so the QA sees it — then `reely catalog --write`.
 New object: `Reel.objects.define(name, { about, natural, parts })` in `objects.js` (parts are SVG path data in a
 100×100 box), or `Reel.objects.fromSVG(name, '<svg …>')`.
 
