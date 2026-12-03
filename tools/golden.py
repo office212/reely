@@ -677,6 +677,28 @@ def cmd_save(a):
 
 
 # ══════════════════════════ check ═══════════════════════════════════════════
+EXPECT_BUILD = re.compile(r"^//\s*expect:\s*build-error\b\s*(.*?)\s*$", re.I)
+
+
+def expected_failure(target, error):
+    """True when `error` is a build failure its fixture asks for (`// expect: build-error <text>` in the leading comment)."""
+    if not error or not error.startswith("build:"):
+        return False
+    try:
+        lines = (ROOT / target["scene"]).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    wants = []
+    for raw in lines:
+        s = raw.strip()
+        if s and not s.startswith("//"):
+            break
+        m = EXPECT_BUILD.match(s)
+        if m:
+            wants.append(m.group(1).lower())
+    return bool(wants) and all(w in error.lower() for w in wants)
+
+
 def compare(base, now, targets, in_scope):
     """→ (rows {target: [same, changed, new, missing]}, differences [{target, key, kind, scene, t, text, …}])."""
     rows, diffs = {}, []
@@ -689,12 +711,13 @@ def compare(base, now, targets, in_scope):
         name = t["name"]
         n, b = now[name], base["targets"].get(name)
         rows[name] = [0, 0, 0, 0]
-        if b is None:
-            add(name, "target", "new", f"a target the baseline does not know ({len(n['samples'])} frames" + (" + audio" if n.get("audio") else "") + ")", count=len(n["samples"]) + bool(n.get("audio")))
-            if n.get("error"):
-                add(name, "target", "changed", f"does not render: {n['error']}")
+        if b is None:  # a target the baseline does not know is new — never changed; one that fails unexpectedly still fails
+            err, ok = n.get("error"), expected_failure(t, n.get("error"))
+            what = f"{len(n['samples'])} frames" + (" + audio" if n.get("audio") else "") if not err else \
+                ("fails its build as its fixture expects" if ok else f"does not render: {err}")
+            add(name, "target", "new", f"a target the baseline does not know ({what})", count=max(1, len(n["samples"]) + bool(n.get("audio"))), fail=bool(err) and not ok)
             continue
-        if (b.get("error") or None) != (n.get("error") or None):
+        if (b.get("error") or None) != (n.get("error") or None) and not (expected_failure(t, b.get("error")) and expected_failure(t, n.get("error"))):
             add(name, "target", "changed", f"does not render now: {n['error']}" if n.get("error") else f"renders now; in the baseline it failed ({b['error']})", was=b.get("error"), now=n.get("error"))
         elif n.get("error"):
             rows[name][0] += 1  # it fails exactly as it did in the baseline (a fixture that must not build)
@@ -819,7 +842,7 @@ def cmd_check(a, base=None, base_path=None, title="golden check"):
 
     for d in diffs:
         d["expected"] = matches(d["target"], a.allow)
-    bad = [d for d in diffs if not d["expected"] and (d["kind"] != "new" or a.strict_new)]
+    bad = [d for d in diffs if not d["expected"] and (d["kind"] != "new" or a.strict_new or d.get("fail"))]
     src_now, src_old = sources(builder), base.get("sources") or {}
     touched = sorted(f for f in set(src_now) | set(src_old) if src_now.get(f) != src_old.get(f))
     say("  sources   " + ("the renderer's files are the baseline's" if not touched else "changed since the baseline: " + ", ".join(touched)))
@@ -828,7 +851,7 @@ def cmd_check(a, base=None, base_path=None, title="golden check"):
         for d in mine[:3] if a.brief else mine:
             if d["expected"]:
                 say(f"  {tint(33, '~')} expected: {line(d)}")
-            elif d["kind"] == "new" and not a.strict_new:
+            elif d["kind"] == "new" and not a.strict_new and not d.get("fail"):
                 say(f"  {tint(36, '+')} new: {line(d)}")
             else:
                 say(f"  {tint(31, '✗')} golden: {line(d)}")
@@ -850,7 +873,7 @@ def cmd_check(a, base=None, base_path=None, title="golden check"):
     say(f"\n  {'target':<{wide}}   same  changed   new  missing   seconds")
     for name, r in rows.items():
         mine = [d for d in diffs if d["target"] == name]
-        mark = "" if not mine else "~ expected" if all(d["expected"] for d in mine) else "+ new" if all(d["kind"] == "new" for d in mine) and not a.strict_new else "✗"
+        mark = "" if not mine else "~ expected" if all(d["expected"] for d in mine) else "+ new" if all(d["kind"] == "new" and not d.get("fail") for d in mine) and not a.strict_new else "✗"
         if a.brief and not mine:
             continue
         say(f"  {name:<{wide}}  {r[0]:5d}  {r[1]:7d}  {r[2]:4d}  {r[3]:7d}  " + (f"{now[name]['seconds']:8.1f}" if name in now else f"{'—':>8}") + (f"   {mark}" if mark else ""))
@@ -867,7 +890,7 @@ def cmd_check(a, base=None, base_path=None, title="golden check"):
     if unused:
         say(f"  ! --allow {' '.join(unused)} matched no difference: nothing changed there")
     skipped = sum(1 for n, b in base["targets"].items() if n not in rows)
-    n_exp, n_new = sum(1 for d in diffs if d["expected"]), sum(1 for d in diffs if d["kind"] == "new" and not d["expected"])
+    n_exp, n_new = sum(1 for d in diffs if d["expected"]), sum(1 for d in diffs if d["kind"] == "new" and not d["expected"] and not d.get("fail"))
     code = 1 if bad else 0
     report = {"baseline": str(path), "exit": code, "seconds": round(time.time() - t0, 1), "quick": bool(quick), "sourcesChanged": touched,
               "table": {n: dict(zip(("same", "changed", "new", "missing"), r)) for n, r in rows.items()}, "differences": [{k: v for k, v in d.items()} for d in diffs]}
