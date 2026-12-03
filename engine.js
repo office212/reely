@@ -3277,7 +3277,10 @@
     const msg = e && typeof e === 'object' && typeof e.message === 'string' ? e.message : String(e),
       text = id ? `extension '${id}' (${where}): ${msg}` : msg;
     try {
-      if (text !== msg) e.message = text;
+      if (text !== msg) {
+        e.message = text;
+        if (typeof e.stack === 'string' && e.stack.includes(msg)) e.stack = e.stack.replace(msg, text); // the stack was written with the old message, and window.__error shows it
+      }
       e.__ext = id || '';
       return e;
     } catch (x) {
@@ -3352,26 +3355,37 @@
       if (bad) throw new Error(`${who}: keys must be { scene: ['…'], video: ['…'], meta: ['…'] } — the names of the keys it reads`);
     }
     if (state.ready && (def.boot || def.scene)) throw new Error(`${who}: the player has booted — its boot / scene hooks would never run. Register extensions before Reel.boot() (in a module, or above Reel.video in the scene file)`);
-    const old = EXT.findIndex(d => d.id === id);
-    if (old >= 0) {
-      if (typeof document === 'undefined') throw new Error(`${who}: an extension with this id is already registered (by a module or earlier in this file) — give this one another id, or remove the other`);
-      if (root.console) root.console.warn(`${who} replaces the extension registered before it under the same id`);
-      const was = EXT.splice(old, 1)[0];
-      for (const [name, fn] of Object.entries(was.anchors || {})) if (HEADS[name] === fn) delete HEADS[name];
+    const old = EXT.find(d => d.id === id);
+    if (old && typeof document === 'undefined') throw new Error(`${who}: an extension with this id is already registered (by a module or earlier in this file) — give this one another id, or remove the other`);
+    // every check before anything changes: a refused def leaves the registry as it was
+    for (const name of Object.keys(def.anchors || {})) {
+      if (!/^[a-z][a-z0-9]*$/.test(name) || name === 'start' || name === 'end') throw new Error(`${who}: ${quote(name)} cannot be an anchor head — use one lower-case word other than start / end`);
+      const by = EXT.find(d => d.anchors && d.anchors[name] === HEADS[name]);
+      if (name in HEADS && !(old && by === old)) throw new Error(`${who}: the anchor head '@${name}' is already provided by ${by ? `the extension '${by.id}'` : 'Reel.anchors.define'} — one head, one meaning: give yours another name`);
     }
-    for (const [name, fn] of Object.entries(def.anchors || {}))
-      try {
-        anchors.define(name, fn);
-      } catch (e) {
-        throw new Error(`${who}: ${e.message}`);
-      }
+    if (old) {
+      if (root.console) root.console.warn(`${who}${scriptName() ? ` in ${scriptName()}` : ''} replaces the extension ${EXT_SRC.get(id) ? `from ${EXT_SRC.get(id)} ` : ''}registered under the same id`);
+      EXT.splice(EXT.indexOf(old), 1);
+      for (const [name, fn] of Object.entries(old.anchors || {})) if (HEADS[name] === fn) delete HEADS[name];
+    }
+    for (const [name, fn] of Object.entries(def.anchors || {})) anchors.define(name, fn);
     EXT.push(def);
+    EXT_SRC.set(id, scriptName());
     rebuildHooks();
     return def;
   }
+  /** The bundle part that is running now ('modules/camera.js', 'ice.scene.js': build.py heads every inlined script with its name), or null. */
+  function scriptName() {
+    const s = typeof document !== 'undefined' && document.currentScript;
+    const m = s && /^\s*\/\* (\S+) \*\//.exec(String(s.textContent).slice(0, 200));
+    return m ? m[1] : null;
+  }
+  const EXT_SRC = new Map(); // id → the script that registered it (null where unknown: node, devtools)
   /** The def registered under `id`, or undefined. */
   const ext = id => EXT.find(d => d.id === id);
   ext.all = () => EXT.slice();
+  /** Which part of the bundle registered `id`: 'modules/camera.js', the scene file's name, or null where unknown. */
+  ext.source = id => EXT_SRC.get(id) || null;
 
   /** Build time: every problem the blocks and the extensions find in a video, as one-line strings. */
   function validate(video, extra) {
@@ -3384,7 +3398,7 @@
       try {
         got = h.fn(v, env);
       } catch (e) {
-        out.push(`extension '${h.id}' failed while checking the video: ${(e && e.message) || e} — a bug in modules/${h.id}.js (or the extension in the scene file), not in your video`);
+        out.push(`extension '${h.id}' failed while checking the video: ${(e && e.message) || e} — its validate(video, env) threw: a bug in that extension (an engine module in modules/, or one the scene file registers), not a problem the check found`);
         continue;
       }
       if (got == null) continue;

@@ -617,4 +617,12 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `focus` | `'subject'` `'background'` `'foreground'`, a subject's index, or a track `[[time or '@word', target], …]` — every change is a rack focus |
 | `haze`, `gobo` | 0…1 of light-catching haze, and `blinds` `window` `leaves` between the key light and the subject (light shafts) |
 | `exposure` | stops, ±  |
+
+### Engine modules
+
+Every `modules/*.js` is bundled into every video (alphabetically, after the core and before the style) and plugs into the
+player through `Reel.extend({ id, order, about, keys, …hooks })` — the hook reference heads the extensions section of
+engine.js. A lower `order` runs first and wraps the rest. A scene file may register an extension of its own above `Reel.video`.
+
+No engine module is registered in this build yet: `modules/` holds none.
 <!-- catalog:end -->

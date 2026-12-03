@@ -8,11 +8,13 @@ build.py — bundle one scene file into a single self-contained, offline player.
 What it does
   1. reads the //@ meta block of the scene file and validates every key
   2. resolves the style module and its fonts (or the fonts the scene asks for)
-  3. base64-embeds the woff2 files, inlines engine + audio + director + style
-     (+ Three.js when the style needs it) + the scene into one index.html
+  3. base64-embeds the woff2 files, inlines engine + audio + director + objects +
+     blocks + every engine module (modules/*.js, alphabetical) + style (+ Three.js
+     when the style needs it) + the scene into one index.html
   4. loads the result in Node (when available) and checks the structure:
      one title and one scene per //@scenes (default 10), every sound effect
-     inside the video's length, every effect and pose actually exists
+     inside the video's length, every effect and pose actually exists, and
+     whatever the blocks and the engine modules check (Reel.validate)
 Anything missing or malformed stops the build with a non-zero exit code.
 
 Format: //@scenes N and //@sceneDuration S set the scene count and the seconds
@@ -44,8 +46,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 CORE = ["engine.js", "audio.js", "director.js", "objects.js", "blocks.js"]
+MODULES = ROOT / "modules"  # engine modules: each registers itself with Reel.extend({...}); every one goes into every build, after CORE
 REQUIRED = ["title", "bg", "ui", "style", "fonts", "music"]
-OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "durations", "palette", "loudness", "texture", "deliver"]
+OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "durations", "palette", "loudness", "texture", "deliver", "beats"]
+PAGE_KEYS = ("seed", "loop", "autoplay", "outro", "sfx", "loudness", "texture", "deliver", "beats")  # optional meta keys the page (and Reel.validate) sees as written
 LOUDNESS_RANGE = (-24.0, -9.0)  # //@loudness: the integrated loudness the mix is mastered to (LUFS); default −16
 TEXTURE_MODES = ("static", "live", "off")  # //@texture: the style's texture held still, moving, or not drawn (default: the style's own)
 # //@deliver: where the video is going. The size budget in MB (10⁶ bytes) the file must fit, or None where the platform takes
@@ -265,6 +269,11 @@ def style_names():
     return sorted(p.stem for p in (ROOT / "styles").glob("*.js") if not p.stem.startswith("_"))
 
 
+def module_files():
+    """Every engine module (modules/*.js), alphabetically — the order they are bundled in. The folder is optional."""
+    return sorted(MODULES.glob("*.js")) if MODULES.is_dir() else []
+
+
 def parse_deliver(value):
     """
     //@deliver as data: {"target": 'whatsapp' | 'tiktok' | 'reels' | 'shorts' | '<N>MB', "budgetMB": float or None}.
@@ -294,7 +303,7 @@ const paceOf = s => s && typeof s === 'object' && (s.lead != null || s.tail != n
 
 NODE_PROBE = PACE_JS + r"""
 const vm = require('vm'), fs = require('fs'), path = require('path');
-const args = process.argv.slice(-3), files = JSON.parse(args[0]), styleId = args[1], format = JSON.parse(args[2]);   // `node -e` passes no script path
+const args = process.argv.slice(-4), files = JSON.parse(args[0]), styleId = args[1], format = JSON.parse(args[2]), pageMeta = JSON.parse(args[3]);   // `node -e` passes no script path
 const noop = () => {};
 const box = { console: { log: noop, warn: noop, error: noop, info: noop }, performance: { now: () => 0 }, setTimeout: noop, clearTimeout: noop,
   setInterval: noop, clearInterval: noop, requestAnimationFrame: noop, addEventListener: noop, location: { search: '', hash: '' }, navigator: { userAgent: 'node' } };
@@ -323,7 +332,9 @@ if (v) {
       || (Array.isArray(v.titles) && v.titles[i] && String(v.titles[i].text != null ? v.titles[i].text : v.titles[i]).trim())) ? 'ok' : 'bad'),
     sfx: (v.sfx || []).map(e => ({ t: e && when(e), fx: e && e.fx })), captions: (v.captions || []).length, poses, trans,
     say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null), pace: (v.scenes || []).map(paceOf),
-    blocks: (R.blocks ? R.blocks.validate(v) : []).concat(st && typeof st.validate === 'function' ? st.validate(v) : [], R.texture && R.texture.validate ? R.texture.validate(v) : []),
+    // the blocks' checks and every engine module's (Reel.validate: an extension that throws is one problem line, not a crash)
+    blocks: (R.validate ? R.validate(v, { style: st || null, meta: pageMeta }) : R.blocks ? R.blocks.validate(v) : [])
+      .concat(st && typeof st.validate === 'function' ? st.validate(v) : [], R.texture && R.texture.validate ? R.texture.validate(v) : []),
     music: v.music || null, beats: Array.isArray(v.beats) ? v.beats.length : null };
   // every time written anywhere in the video — any key, the video level, anchor literals in draw() code — resolves now
   out.video.blocks = R.anchors.audit(v, out.video.blocks);
@@ -335,11 +346,12 @@ process.stdout.write(JSON.stringify(out));
 """
 
 
-def node_probe(files, style_id, fmt):
+def node_probe(files, style_id, fmt, page_meta=None):
     node = shutil.which("node")
     if not node:
         return None
-    r = subprocess.run([node, "-e", NODE_PROBE, json.dumps([str(f) for f in files]), style_id, json.dumps(fmt)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    r = subprocess.run([node, "-e", NODE_PROBE, json.dumps([str(f) for f in files]), style_id, json.dumps(fmt), json.dumps(page_meta or {})],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     if r.returncode != 0:
         raise BuildError("node validation crashed:\n" + (r.stderr.strip() or r.stdout.strip()))
     return json.loads(r.stdout)
@@ -363,7 +375,7 @@ def read_script(scene_path):
     node = shutil.which("node")
     if not node:
         raise BuildError("node is needed to read the narration script from a scene file")
-    files = [str(ROOT / f) for f in CORE] + [str(Path(scene_path).resolve())]
+    files = [str(ROOT / f) for f in CORE] + [str(f) for f in module_files()] + [str(Path(scene_path).resolve())]  # what the page loads before the scene file (minus the style)
     r = subprocess.run([node, "-e", SCRIPT_PROBE, json.dumps(files)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     if r.returncode != 0:
         raise BuildError("could not read the scene file:\n" + (r.stderr.strip().splitlines() or ["node failed"])[-1])
@@ -535,6 +547,12 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             meta["deliver"] = parse_deliver(meta["deliver"])["target"]
         except ValueError as e:
             problems.append(str(e))
+    if "beats" in meta:  # the music's beat grid (modules/beats.js reads it); here only: is the file there
+        grid, stem = meta["beats"], re.sub(r"\.scene$", "", scene_path.stem)
+        if not grid:
+            problems.append(f"//@beats needs the name of a beat grid manifest next to the scene file, e.g. //@beats {stem}.beats.json")
+        elif not (scene_path.parent / grid).is_file():
+            problems.append(f"//@beats {grid}: no such file next to {scene_path.name} — `reely beats {scene_path.name}` measures the //@music file= track and writes it")
     style_id = meta.get("style", "")
     style_path = ROOT / "styles" / f"{style_id}.js"
     if style_id and not style_path.is_file():
@@ -551,8 +569,10 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     needs = regex_probe(style_src)["requires"]
     kit = ROOT / "styles" / "_kit.js" if "kit" in needs else None  # shared painters for the kit-based styles
     helpers = [ROOT / "styles" / f"_{dep}.js" for dep in needs if dep in STYLE_HELPERS and dep != "kit"]  # e.g. the realistic object library
-    files = [ROOT / f for f in CORE] + ([kit] if kit else []) + helpers + [style_path, scene_path]
-    probe = node_probe(files, style_id, dict(fmt, palette=palette) if palette else fmt) if validate else None
+    modules = module_files()
+    files = [ROOT / f for f in CORE] + modules + ([kit] if kit else []) + helpers + [style_path, scene_path]
+    probe_meta = dict({"title": meta["title"], "bg": meta["bg"], "ui": meta["ui"], "style": style_id, "music": music}, **{k: meta[k] for k in PAGE_KEYS if meta.get(k)})
+    probe = node_probe(files, style_id, dict(fmt, palette=palette) if palette else fmt, probe_meta) if validate else None
     if probe is None:
         info = regex_probe(style_src)
         if validate and not quiet:
@@ -656,6 +676,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         scripts.append((f"vendor/{dep}.min.js", read(vendor, f"vendored dependency for style \"{style_id}\"")))
     for f in CORE:
         scripts.append((f, read(ROOT / f, "core module")))
+    for m in modules:
+        scripts.append((f"modules/{m.name}", read(m, "engine module")))
     if kit:
         scripts.append(("styles/_kit.js", read(kit, "style kit")))
     for h in helpers:
@@ -664,7 +686,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     scripts.append((scene_path.name, scene_src))
 
     page_meta = {"title": meta["title"], "bg": meta["bg"], "ui": meta["ui"], "style": style_id, "fonts": fonts, "music": music}
-    for k in ("seed", "loop", "autoplay", "outro", "sfx", "loudness", "texture", "deliver"):
+    for k in PAGE_KEYS:
         if meta.get(k):
             page_meta[k] = meta[k]
     if meta.get("scenes") or meta.get("sceneduration") or narr or durs:  # the player, record.py and sheet.py all read the format from here

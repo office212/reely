@@ -103,7 +103,10 @@ FINGERPRINT_JS = """() => {
   for (let i = 0; i < n; i++)
     scenes.push(JSON.stringify([one(i), Reel.SCENE_STARTS[i], i ? one(i - 1) : null, i === n - 1 ? Reel.DURATION : null,
       ser(v.captions || null, i), ser(v.captionStyle || null, i), v.captions === false, v.layout || null]));
-  return { scenes, code: scenes.map((_, i) => !!(code[i] || code[i - 1])) };
+  // an extension the scene file registers (Reel.extend above Reel.video) may change any scene: all of them depend on the
+  // whole file then. The engine modules (modules/*.js) are in the shared scripts already.
+  const own = !!(Reel.ext && Reel.ext.all && Reel.ext.all().some(d => !/^modules\\//.test(Reel.ext.source(d.id) || '')));
+  return { scenes, code: scenes.map((_, i) => !!(own || code[i] || code[i - 1])) };
 }"""
 
 
