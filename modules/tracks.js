@@ -17,7 +17,8 @@
  *   from, to   global times (Reel.timeAt: 2.5, '2:@word', '3:1.5', '@start', '@end', '@beat#8'); default the whole video
  *   layer      'over' (default) in the world, above the actor, the blocks and draw() · 'under' in the world, right after
  *              the background · 'hud' screen-fixed: above the title, below the texture pass and the captions
- *   depth      world layers under a camera: 1 (default) moves with the content, 0 stays put, 2 is foreground (parallax)
+ *   depth      world layers under a camera: 1 (default) moves with the content, 0 is at infinity (it neither travels nor
+ *              zooms, but rolls and shakes with the camera — layer: 'hud' is the screen-fixed one), 2 is foreground
  *   object | text | draw | block      what it shows — exactly one of:
  *     object   a library name ('sun'); size (px, default 180), colors, color (= colors.a), params. Painted once into a
  *              sprite per ink and moved as a bitmap (sprite: false paints it live; so does keys.k, the style's draw-on,
@@ -68,7 +69,10 @@
  *   Colour   a world track drawn inside a scene takes that scene's S.ink (the style's readable colour for that
  *            background); a hud track takes the owner's, mixed from the outgoing scene's through a transition.
  *   Camera   world tracks move with the content (a camera's world hook paints the content under its transform);
- *            any depth but 1 rescales that move: zoom^depth, rotation × depth, the shift of the frame centre × depth.
+ *            any depth but 1 rescales that move: zoom^depth and the travel of the frame centre × depth, while a roll
+ *            and a shake turn and move every depth alike (they are the camera's own, as on its background). Under
+ *            modules/camera.js the layer is placed with Reel.camera.matrix(S, depth) — the camera's own model of a
+ *            layer at that distance; under any other world hook the same is read off the content's transform.
  *   QA       every label reports through Reel.blocks.text, an object a 'figure' mark; each item carries track: id and
  *            block: "track 'id'", so `reely check` names the track ("the captions cover the track 'moon' figure").
  *
@@ -832,26 +836,52 @@
     H_.mixed = v !== own;
     return v;
   }
-  /** A depth other than 1: rescale the camera's move found on ctx (zoom^d, rotation × d, the shift of the centre × d). */
-  function parallax(ctx, d) {
+  // frame matrices [a, b, c, d, e, f] (x' = a x + c y + e, y' = b x + d y + f): A after B, and the inverse
+  const mul = (A, B) => [
+    A[0] * B[0] + A[2] * B[1],
+    A[1] * B[0] + A[3] * B[1],
+    A[0] * B[2] + A[2] * B[3],
+    A[1] * B[2] + A[3] * B[3],
+    A[0] * B[4] + A[2] * B[5] + A[4],
+    A[1] * B[4] + A[3] * B[5] + A[5],
+  ];
+  const inv = M => {
+    const det = M[0] * M[3] - M[1] * M[2];
+    const n = [M[3], -M[1], -M[2], M[0], M[2] * M[5] - M[3] * M[4], M[1] * M[4] - M[0] * M[5]];
+    return n.map(v => v / det);
+  };
+  /**
+   * A depth other than 1: rescale the camera's move found on ctx — zoom^d and the travel of the frame centre × d; a roll
+   * and a shake stay whole (a camera turns and shakes every distance alike). When modules/camera.js drew this content,
+   * its own layer matrix for depth d replaces its depth-1 matrix (whatever lies around it — the base scale, a pixel
+   * style's whole-art-pixel snap — is kept), so a track at the background's depth moves with the background.
+   */
+  function parallax(ctx, d, S) {
     const m = R.qa.matrix(ctx),
-      [a, b, c, e, f] = [m[0], m[1], m[2], m[4], m[5]];
-    if (Math.abs(a - 1) + Math.abs(b) + Math.abs(c) + Math.abs(m[3] - 1) + Math.abs(e) + Math.abs(f) < 1e-9) return; // no camera
-    const s = Math.hypot(a, b),
+      base = R.qa.base(ctx) || [1, 1],
+      set = M => ctx.setTransform(base[0] * M[0], base[1] * M[1], base[0] * M[2], base[1] * M[3], base[0] * M[4], base[1] * M[5]);
+    if (Math.abs(m[0] - 1) + Math.abs(m[1]) + Math.abs(m[2]) + Math.abs(m[3] - 1) + Math.abs(m[4]) + Math.abs(m[5]) < 1e-9) return; // no camera
+    const cam = R.camera;
+    if (S && cam && typeof cam.matrix === 'function' && cam.core && cam.core.rig(S.i)) {
+      const m1 = cam.matrix(S, 1);
+      // the content is under the camera's depth-1 matrix (same zoom and turn): swap it for depth d's
+      const off = Math.abs(m[0] - m1[0]) + Math.abs(m[1] - m1[1]) + Math.abs(m[2] - m1[2]) + Math.abs(m[3] - m1[3]);
+      if (off < 1e-6 * (1 + Math.abs(m1[0]) + Math.abs(m1[1]))) return set(mul(mul(m, inv(m1)), cam.matrix(S, d)));
+    }
+    const [a, b, c, , e, f] = m,
+      s = Math.hypot(a, b),
       th = Math.atan2(b, a),
       sd = Math.pow(s, d),
-      td = th * d,
       cx = W / 2,
       cy = H / 2,
-      mx = a * cx + c * cy + e, // where the camera puts the frame's centre
+      mx = a * cx + c * cy + e, // where the world transform puts the frame's centre
       my = b * cx + m[3] * cy + f,
       gx = cx + (mx - cx) * d,
       gy = cy + (my - cy) * d,
-      na = sd * Math.cos(td),
-      nb = sd * Math.sin(td),
-      base = R.qa.base(ctx) || [1, 1];
-    // M_d = translate(g) · rotate(td) · scale(sd) · translate(−centre)
-    ctx.setTransform(base[0] * na, base[1] * nb, -base[0] * nb, base[1] * na, base[0] * (gx - na * cx + nb * cy), base[1] * (gy - nb * cx - na * cy));
+      na = sd * Math.cos(th),
+      nb = sd * Math.sin(th);
+    // M_d = translate(g) · rotate(th) · scale(sd) · translate(−centre)
+    set([na, nb, -nb, na, gx - na * cx + nb * cy, gy - nb * cx - na * cy]);
   }
 
   /** The scene-like context a track paints with (see the reference: K.S). Made once per track. */
@@ -985,7 +1015,7 @@
         n0 = items ? items.length : 0;
       ctx.save();
       try {
-        if (tr.layer !== 'hud' && tr.depth !== 1) parallax(ctx, tr.depth);
+        if (tr.layer !== 'hud' && tr.depth !== 1) parallax(ctx, tr.depth, S);
         PAINT[tr.kind](tr, ctx, K, P);
       } catch (e) {
         if (e && typeof e === 'object' && typeof e.message === 'string' && !e.message.startsWith(`track '${tr.id}'`)) {
