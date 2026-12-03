@@ -102,6 +102,11 @@ test('drive: a driver moves the amount, sees what was resolved, and can be remov
   undo();
   assert.equal(texture.amount(0, 1), 1, 'the driver is gone');
   assert.throws(() => texture.force('boil'), /not one of static, live, off/);
+  assert.throws(() => texture.drive(0.5), /Reel\.texture\.drive needs a function/, 'a driver that is not a function is refused when it is added, not on every frame');
+  const odd = [texture.drive(() => NaN), texture.drive(() => 'much'), texture.drive(() => 7)];
+  assert.equal(texture.amount(0, 1), 1, 'NaN and words are no opinion; 7 is clamped to 1');
+  odd.forEach(off => off());
+  assert.equal(texture.drivers.length, 0);
 });
 
 test('styles: textureMode must be static or live, and identity / accent come as a pair', () => {

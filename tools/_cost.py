@@ -6,9 +6,9 @@ _cost.py — what a video costs to encode: the estimate `reely check` makes befo
 WHY  A video encoder pays for change. A picture that holds still costs next to nothing after its first frame; a paper
 grain that re-seats itself twelve times a second changes every one of two million pixels, and x264 pays for all of them
 each time — the same thirteen seconds came out at 76 MB with retro's weave and 15 MB on still paper, and a held card
-costs seventeen times as much under the weave as on still paper. A WhatsApp
-deliverable has 16 MB. So what moves, and whether somebody directed it to move, is a planning question, and this module
-answers it while the video is still a scene file.
+costs seventeen times as much under the weave as on still paper. A WhatsApp deliverable has 16 MB. So what moves, and
+whether somebody directed it to move, is a planning question, and this module answers it while the video is still a
+scene file.
 
 THE MEASUREMENT (in the browser, on the frames record.py would capture, at full size)
   mad    the mean absolute difference of the luma of two adjacent frames (t and t + 1/24 s), 0…255 — "how much moves".
@@ -43,7 +43,8 @@ everything else in a scene, `reely check` says so, in bits: "texture boils: 9× 
 
     python3 tools/_cost.py calibrate clip.mp4=out/clip/index.html … --out cal.json    per-frame measurements + packets
     python3 tools/_cost.py fit cal.json …                                             → the constants of MODEL
-    python3 tools/_cost.py table videos/sky.scene.js [--at 6.3]                       every 2D style on one moment
+    python3 tools/_cost.py table videos/sky.scene.js [--at 6.3]                       every 2D style on one second of a
+                                                                                      video, texture live against static
 
 Nothing here is a subcommand of `reely` (the file name starts with `_`): sheet.py and qa.py import it.
 """
@@ -90,8 +91,9 @@ MASTER_SQUEEZE = 4.0  # a master more than this many times its delivery budget c
 # The model knows nothing about motion compensation, so a style of regular patterns and glows that an encoder predicts
 # well (neon) comes out half as much again; and `reely check` samples a scene instead of measuring every frame, which
 # adds its own error (on these clips: the sampled estimate is within ± 20 % of the every-frame one for nine scenes in
-# ten). Good for a plan and for "which layer pays"; `reely qa` measures. When record.py's x264 settings change, record
-# the clips again and run `calibrate` and `fit`.
+# ten; against the recordings it is 0.90–1.58× per clip, and per scene within ± 30 % for 84 %, within 1.7× for all).
+# Good for a plan and for "which layer pays"; `reely qa` measures. When record.py's x264 settings change, record the
+# clips again and run `calibrate` and `fit`.
 MODEL = {
     "encoder": "libx264 crf 18 preset medium, 1080×1920, 24 fps (record.py's x264_args)",
     "SCALE": 1.1779,
@@ -185,7 +187,7 @@ def budget_of(meta):
     if raw:
         try:
             d = builder.parse_deliver(raw)
-        except ValueError:
+        except ValueError:  # build.py refuses such a value, so this is a page built by something else: the reference budget
             d = None
         if d and d["budgetMB"]:
             return {"target": d["target"], "budgetMB": float(d["budgetMB"]), "declared": True, "capKbps": None}
@@ -224,7 +226,7 @@ MEASURE_JS = """([runs, forced, qFrame, qDiff, every]) => {
   const bytes = (cv, q) => Math.round((cv.toDataURL('image/jpeg', q).length - 23) * 3 / 4);
   octx.fillStyle = '#808080'; octx.fillRect(0, 0, w, h);
   const blankFrame = bytes(o, qFrame), blankDiff = bytes(o, qDiff);
-  const rows = [];
+  const rows = [], before = Reel.texture.forced;
   if (forced) Reel.texture.force(forced);
   try {
     runs.forEach((times, run) => {
@@ -246,7 +248,7 @@ MEASURE_JS = """([runs, forced, qFrame, qDiff, every]) => {
         rows.push(it); prev = d;
       }
     });
-  } finally { if (forced) Reel.texture.force(null); }
+  } finally { if (forced) Reel.texture.force(before); }
   return rows;
 }"""
 # Does the texture pass of this video move at all? `timed`: the style splits identity from accent, something drives the
@@ -262,11 +264,13 @@ def sample_groups(starts, fps=FPS, groups=GROUPS, run=RUN):
     (scene-local seconds) and sits in its middle. The head of a scene (its first second, at most a third of it) gets
     HEAD_RUNS of the runs, because that is where the transition and the first entrances are; the rest are spread evenly
     over what follows. A scene too short for that many separate runs gets fewer (never less than one).
+    The frames are record.py's: scene k is frames round(start · fps) … round(next start · fps) − 1, and frame f is the
+    picture at exactly f / fps — not rounded, because a style that steps on twos (floor(t · 12)) steps on these very times.
     """
     out = []
-    for a, b in zip(starts, starts[1:]):
-        first, last = math.ceil(a * fps - 1e-6), math.ceil(b * fps - 1e-6) - 1  # the scene's own frames
-        n = max(1, last - first + 1)
+    bounds = [round(t * fps) for t in starts]
+    for first, end in zip(bounds, bounds[1:]):
+        n = max(1, end - first)
         head = min(round(HEAD_SECONDS * fps), n // 3) if groups > 1 else 0
         head_runs = min(HEAD_RUNS, groups // 2, head // run)
         if head_runs < 1:
@@ -276,7 +280,7 @@ def sample_groups(starts, fps=FPS, groups=GROUPS, run=RUN):
         for lo, hi, k in parts:
             for j in range(k):
                 f = lo + min(max(0, hi - lo - run), max(0, int((j + 0.5) * (hi - lo) / k) - run // 2))
-                runs.append({"times": [round((first + f + d) / fps, 6) for d in range(min(run, n))],
+                runs.append({"times": [(first + f + d) / fps for d in range(min(run, n))],
                              "from": round((lo + j * (hi - lo) / k) / fps, 6), "to": round((lo + (j + 1) * (hi - lo) / k) / fps, 6)})
         out.append(runs)
     return out
@@ -329,7 +333,7 @@ def estimate(page, starts, meta=None, fps=FPS, groups=GROUPS, attribute=True):
     for i, sampled in enumerate(plan):
         seconds = starts[i + 1] - starts[i]
         slices = [(r["from"], r["to"]) for r in sampled]
-        runs = [[round(math.ceil(starts[i] * fps - 1e-6) / fps, 6)]] + [r["times"] for r in sampled]  # run 0: the frame the scene's segment starts on (its key frame)
+        runs = [[round(starts[i] * fps) / fps]] + [r["times"] for r in sampled]  # run 0: the frame the scene's segment starts on (its key frame)
         got = scene_estimate(measure(page, runs), seconds, slices, fps)
         spec = (tex.get("scenes") or [{}] * len(plan))[i] or {}
         mode = spec.get("mode", tex.get("mode"))
@@ -367,10 +371,12 @@ def summarise(scenes, meta=None, texture=None, groups=GROUPS):
                 findings.append({"level": "warning", "kind": "texture", "scene": s["scene"],
                                  "message": f"texture boils: {times:.0f}× the bitrate for no directed motion ({cost} — the texture layer accounts for {t['share']:.0%} of the motion "
                                             f"in scene {s['scene']}) — use //@texture static"})
-            else:  # the scene file asks for it here (texture: 'live', an accent window, a driver): directed, so a note on what it costs
-                how = "shorten the accent window or lower `accent`" if t.get("mode") == "accent" else "`texture: 'static'` on the scene holds it still" if t.get("own") else "lower what drives the accent"
+            else:  # directed: the scene file asks for it here (texture: 'live', an accent window), or a driver raises it. A note on what it costs
+                how = ("shorten the accent window or lower `accent`" if t.get("mode") == "accent" else "`texture: 'static'` on the scene holds it still" if t.get("own")
+                       else "lower what drives the accent (Reel.texture.drive), or give the scene `texture: 'static'`")
+                who = "this scene asks for" if t.get("own") else "a driver gives this scene"
                 findings.append({"level": "note", "kind": "texture", "scene": s["scene"],
-                                 "message": f"the moving texture this scene asks for is {t['share']:.0%} of its bits ({cost}: {times:.0f}×) — the price of the accent; "
+                                 "message": f"the moving texture {who} is {t['share']:.0%} of its bits ({cost}: {times:.0f}×) — the price of the accent; "
                                             f"if the file has to shrink: {how}"})
         for h in s.get("high") or []:
             findings.append({"level": "warning", "kind": "motion", "scene": s["scene"],
@@ -382,11 +388,11 @@ def summarise(scenes, meta=None, texture=None, groups=GROUPS):
                                     f"{1 - b['capKbps'] / total['videoKbps']:.0%} of the bits away"})
     if q > 1:
         over = sorted((s for s in scenes if s["kbps"] > allowed), key=lambda s: -s["kbps"] * s["seconds"])
-        worst = ", ".join(f"scene {s['scene']} ({s['kbps']:,.0f} kbit/s)" for s in over[:3])
-        msg = (f"projected {total['sizeMB']:.0f} MB at the master's quality — {q:.1f}× {budget_name(b)}. A delivery encode would have to drop "
+        worst = ", ".join(f"scene {s['scene']} ({s['kbps'] * s['seconds'] / 8000.0:.1f} MB)" for s in over[:3])
+        msg = (f"projected {total['sizeMB']:.1f} MB at the master's quality — {q:.1f}× {budget_name(b)}. A delivery encode would have to drop "
                f"{1 - 1 / q:.0%} of the bits" + (f"; the most expensive: {worst}" if worst else ""))
         if still["sizeMB"] < total["sizeMB"] * 0.8:
-            msg += f". With the texture held still: {still['sizeMB']:.0f} MB"
+            msg += f". With the texture held still: {still['sizeMB']:.1f} MB"
         findings.append({"level": "warning" if b["declared"] else "note", "kind": "budget", "scene": None, "message": msg})
     return {"scenes": scenes, "videoKbps": total["videoKbps"], "totalKbps": total["totalKbps"], "sizeMB": total["sizeMB"], "seconds": total["seconds"],
             "stillSizeMB": still["sizeMB"], "budget": dict(b, videoKbps=round(allowed, 1)), "squeeze": round(q, 3), "texture": texture or {},
@@ -397,7 +403,8 @@ def report_lines(rep):
     """The estimate as the lines `reely check` prints: a table per scene, the projection, the findings."""
     out = [f"encoding cost  estimated from {rep['sampled']['runs']} × {rep['sampled']['framesPerRun']} frames per scene ({rep['model']})"]
     tex = rep.get("texture") or {}
-    out.append(f"               texture {tex.get('mode', '?')}" + {"meta": " (//@texture)", "style": " (the style's default)", "default": ""}.get(tex.get("from"), ""))
+    out.append(f"               texture {tex.get('mode', '?')}" + {"meta": " (//@texture)", "style": " (the style's default)", "default": ""}.get(tex.get("from"), "")
+               + (" — this style's texture pass does not move" if tex.get("timed") is False and tex.get("mode") == "live" else ""))
     out.append("               scene   length   diff (MAD)          est. kbit/s   texture")
     for s in rep["scenes"]:
         t = s["texture"]
@@ -428,9 +435,13 @@ def packets(mp4):
     return sorted(out)
 
 
-def window_kbps(pk, a, b):
-    """Video bitrate of the packets shown in [a, b) seconds, in kbit/s."""
-    return sum(size for t, size, _ in pk if a - 1e-6 <= t < b - 1e-6) * 8 / 1000.0 / (b - a) if b > a else 0.0
+def segment_kbps(pk, first, end, fps=FPS):
+    """
+    Video bitrate of frames first … end − 1 in kbit/s. Scenes are counted in frames, as record.py cuts them (scene k is
+    frames round(start · fps) … round(next start · fps) − 1), so that a scene's key frame is its own: by the clock it can
+    be shown up to half a frame before the scene's start, and would be charged to the scene before.
+    """
+    return sum(size for t, size, _ in pk if first <= round(t * fps) < end) * 8 / 1000.0 / ((end - first) / fps) if end > first else 0.0
 
 
 def is_deliverable(mp4, b):
@@ -438,7 +449,7 @@ def is_deliverable(mp4, b):
     return bool(b.get("target")) and Path(mp4).name.lower().endswith(f".{b['target'].lower()}.mp4")
 
 
-def file_report(pk, size_bytes, starts=None, meta=None, deliverable=False):
+def file_report(pk, size_bytes, starts=None, meta=None, deliverable=False, fps=FPS):
     """
     The cost of a recorded file from its packets ([(seconds, bytes, key)]) and its size → {"sizeMB", "videoKbps",
     "totalKbps", "scenes": [{scene, t, seconds, kbps}], "budget", "squeeze", "findings": [{level, kind, scene, t, message}]}.
@@ -447,10 +458,11 @@ def file_report(pk, size_bytes, starts=None, meta=None, deliverable=False):
     the file is the deliverable itself or more than MASTER_SQUEEZE times the budget, else a warning (a master may be
     bigger than its delivery encode — within reason).
     """
-    seconds = starts[-1] if starts else pk[-1][0] + 1.0 / FPS
+    seconds = starts[-1] if starts else pk[-1][0] + 1.0 / fps
     video = sum(s for _, s, _ in pk) * 8 / 1000.0 / seconds
     total = size_bytes * 8 / 1000.0 / seconds
-    scenes = [{"scene": i + 1, "t": round(a, 3), "seconds": round(b - a, 3), "kbps": round(window_kbps(pk, a, b), 1)} for i, (a, b) in enumerate(zip(starts, starts[1:]))] if starts else []
+    scenes = [{"scene": i + 1, "t": round(a, 3), "seconds": round(b - a, 3), "kbps": round(segment_kbps(pk, round(a * fps), round(b * fps), fps), 1)}
+              for i, (a, b) in enumerate(zip(starts, starts[1:]))] if starts else []
     b = budget_of(meta)
     size_mb = size_bytes / 1e6
     q = squeeze(size_mb, b["budgetMB"])
@@ -476,12 +488,12 @@ def file_report(pk, size_bytes, starts=None, meta=None, deliverable=False):
             "budget": dict(b, videoKbps=round(allowed, 1)), "squeeze": round(q, 3), "deliverable": bool(deliverable), "findings": findings}
 
 
-def measure_file(mp4, starts=None, size_bytes=None, meta=None):
+def measure_file(mp4, starts=None, size_bytes=None, meta=None, fps=FPS):
     """The real cost of a recorded file (see file_report), or None when its packets cannot be read."""
     pk = packets(mp4)
     if not pk:
         return None
-    return file_report(pk, size_bytes if size_bytes else Path(mp4).stat().st_size, starts, meta, is_deliverable(mp4, budget_of(meta)))
+    return file_report(pk, size_bytes if size_bytes else Path(mp4).stat().st_size, starts, meta, is_deliverable(mp4, budget_of(meta)), fps or FPS)
 
 
 def file_line(rep):
@@ -607,7 +619,10 @@ def style_table(scene, at=None, styles=None):
         probe = builder.regex_probe((ROOT / "styles" / f"{s}.js").read_text(encoding="utf-8"))
         return not probe.get("gpu") and "three" not in probe["requires"]
     names = styles or [s for s in builder.style_names() if flat2d(s)]
-    print(f"{'style':<14}{'texture':<9}{'MAD':>8}{'MAD still':>11}{'kbit/s':>9}{'still':>8}{'texture share':>15}")
+    # Each style twice on the same 25 frames (a second: 24 adjacent pairs): with its texture pass forced live, and forced
+    # static. `peak` is the largest single pair — a shape that re-rolls a few times a second (a boil) shows there, not in the mean.
+    print(f"{'':<14}{'':<9}{'texture live':>24}{'texture static':>26}")
+    print(f"{'style':<14}{'default':<9}{'MAD':>8}{'peak':>7}{'kbit/s':>9}{'MAD':>10}{'peak':>7}{'kbit/s':>9}{'texture share':>15}")
     with tempfile.TemporaryDirectory(prefix="reely-cost-") as tmp, sync_playwright() as pw:
         browser = record.launch(pw, None)
         for s in names:
@@ -616,10 +631,15 @@ def style_table(scene, at=None, styles=None):
             _, starts = record.read_format(html)
             t0 = at if at is not None else starts[0] + 0.7 * (starts[1] - starts[0])
             f = round(t0 * FPS)
-            runs = [[f / FPS], [(f + k) / FPS for k in range(13)]]  # half a second: twelve adjacent pairs
+            runs = [[f / FPS], [(f + k) / FPS for k in range(FPS + 1)]]
             tex = page.evaluate(TEXTURE_JS)
-            live, still = scene_estimate(measure(page, runs), 8.0, [(0.0, 8.0)]), scene_estimate(measure(page, runs, "static"), 8.0, [(0.0, 8.0)])
-            print(f"{s:<14}{tex['mode']:<9}{live['mad']:8.3f}{still['mad']:11.3f}{live['kbps']:9,.0f}{still['kbps']:8,.0f}{max(0.0, 1 - still['kbps'] / live['kbps']):14.0%}", flush=True)
+            got = []
+            for mode in ("live", "static"):
+                rows = measure(page, runs, mode)
+                got.append((scene_estimate(rows, 8.0, [(0.0, 8.0)]), max((r["mad"] for r in rows if "mad" in r), default=0.0)))
+            (live, live_peak), (still, still_peak) = got
+            print(f"{s:<14}{tex['mode']:<9}{live['mad']:8.3f}{live_peak:7.2f}{live['kbps']:9,.0f}{still['mad']:10.3f}{still_peak:7.2f}{still['kbps']:9,.0f}"
+                  f"{max(0.0, 1 - still['kbps'] / live['kbps']) if live['kbps'] > 0 else 0.0:14.0%}", flush=True)
             page.close()
         browser.close()
     return 0

@@ -3456,6 +3456,7 @@
     FROZEN: 0, // the time a classic texture(ctx, t) is held at in static mode: the frame keeps the grain of t = 0
     forced: null,
     drivers: [],
+    env: { W: 0, H: 0, t: 0, i: 0, local: 0, amount: 0, mode: 'live' }, // what identity / accent are told about the frame
     /** The video's mode: //@texture, else the style's own default, else 'live'. */
     base() {
       return texture.forced || meta.texture || (style && style.textureMode) || 'live';
@@ -3495,7 +3496,11 @@
       const S = scenes[i],
         base = texture.base();
       if (!S) return { mode: base };
-      if (!S._tex || S._tex.base !== base) S._tex = { base, spec: texture.resolve(S.def.texture, base, i) };
+      if (!S._tex || S._tex.base !== base) {
+        const spec = texture.resolve(S.def.texture, base, i);
+        spec.own = S.def.texture != null; // the scene file says it itself: that is direction, and it is final
+        S._tex = { base, spec };
+      }
       return S._tex.spec;
     },
     /** 'static' | 'live' | 'off' | 'accent' for scene i. */
@@ -3507,7 +3512,8 @@
     amount(i, local) {
       const spec = texture.spec(i);
       let a = texture.amountOf(spec, local);
-      if (spec.mode === 'off' || texture.forced) return a; // off is off; a forced mode is a measurement, not a performance
+      // what a scene says itself is final, off is off, and a forced mode is a measurement, not a performance
+      if (spec.own || spec.mode === 'off' || texture.forced) return a;
       for (const fn of texture.drivers) {
         const v = fn(i, local, a, spec);
         if (v != null && isFinite(v)) a = clamp(+v);
@@ -3518,13 +3524,18 @@
      * Let something else move the accent — the tension curve, the music, a camera hit:
      *   Reel.texture.drive((i, local, amount, spec) => Math.max(amount, 0.6 * tensionAt(i, local)))
      * The function gets the amount resolved so far and returns the new one (undefined: no opinion). It must be a pure
-     * function of its arguments. Scenes with texture: 'off' are never asked. Returns a function that removes the driver.
+     * function of its arguments. It is asked about the scenes that leave the texture to the video's mode: a scene with
+     * a `texture` key of its own keeps exactly what it asked for, and under //@texture off nothing is drawn at all.
+     * Returns a function that removes the driver.
      */
     drive(fn) {
+      if (typeof fn !== 'function') throw new Error('Reel.texture.drive needs a function: (i, local, amount, spec) => amount');
       texture.drivers.push(fn);
+      state.lastKey = null; // the same t is a different frame now
       return () => {
         const k = texture.drivers.indexOf(fn);
         if (k >= 0) texture.drivers.splice(k, 1);
+        state.lastKey = null;
       };
     },
     /** Mode and amount at a global time — what tools print: { scene, mode, amount }. */
@@ -3566,7 +3577,7 @@
         from: texture.forced ? 'forced' : meta.texture ? 'meta' : style && style.textureMode ? 'style' : 'default',
         split: !!(style && style.identity && style.accent),
         driven: texture.drivers.length > 0,
-        scenes: scenes.map((S, i) => Object.assign({ own: S.def.texture != null }, texture.spec(i))),
+        scenes: scenes.map((S, i) => Object.assign({ own: false }, texture.spec(i))),
       };
     },
     /** The pass itself: after the scene (or the transition) is on the frame, before the captions. */
@@ -3575,7 +3586,14 @@
       if (spec.mode === 'off') return;
       const amount = texture.amount(i, local);
       if (style.identity && style.accent) {
-        const env = { W, H, t, i, local, amount, mode: spec.mode };
+        const env = texture.env; // one object for every frame (valid during the call only)
+        env.W = W;
+        env.H = H;
+        env.t = t;
+        env.i = i;
+        env.local = local;
+        env.amount = amount;
+        env.mode = spec.mode;
         ctx.save();
         style.identity(ctx, env);
         ctx.restore();

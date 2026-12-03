@@ -4,6 +4,7 @@ texture_cost_test.py — the encoding-cost model and the budget maths of tools/_
 frame cost, a scene's bitrate, the projection, //@deliver budgets, where a video is sampled, the "texture boils" and
 budget findings of `reely check`, and what `reely qa` makes of a recorded file's packets.
 """
+import math
 import sys
 from pathlib import Path
 
@@ -88,7 +89,9 @@ check(len(runs) == 2 and all(len(scene) == 7 and all(len(r["times"]) == 3 for r 
 for i, scene in enumerate(runs):
     flat = [t for r in scene for t in r["times"]]
     check(flat == sorted(set(flat)), f"scene {i + 1}: the sampled frames should be distinct and in order: {flat}")
-    check(all(abs(t * 24 - round(t * 24)) < 1e-4 for t in flat), f"scene {i + 1}: every sample should be on the 24 fps grid: {flat}")
+    check(all(t == round(t * 24) / 24 for t in flat), f"scene {i + 1}: every sample should be exactly a frame time k / 24, as record.py seeks to it: {flat}")
+    check(all(len({math.floor(t * 12) for t in r["times"]}) == 2 for r in scene),
+          f"scene {i + 1}: a run of three frames should see a style on twos (floor(t · 12)) step exactly once: {[[math.floor(t * 12) for t in r['times']] for r in scene]}")
     check(flat[0] >= [0.0, 4.55][i] - 1e-6 and flat[-1] < [4.55, 9.1][i], f"scene {i + 1}: every sample should be inside the scene: {flat[0]} … {flat[-1]}")
     check(all(abs(r["times"][1] - r["times"][0] - 1 / 24) < 1e-5 and abs(r["times"][2] - r["times"][1] - 1 / 24) < 1e-5 for r in scene), f"scene {i + 1}: the frames of a run should be adjacent")
     check(sum(1 for r in scene if r["to"] <= 1.0 + 1e-6) == 3, f"scene {i + 1}: three runs should stand for the scene's first second: {[(r['from'], r['to']) for r in scene]}")
@@ -99,6 +102,11 @@ check([len(sc) for sc in C.sample_groups([0.0, 6.0], groups=2)] == [2] and [len(
 short = C.sample_groups([0.0, 0.25, 0.29])  # six frames, then one
 check(len(short[0]) == 2 and all(len(r["times"]) == 3 for r in short[0]), f"a six-frame scene gets two runs: {short[0]}")
 check([r["times"] for r in short[1]] == [[0.25]], f"a one-frame scene gets its one frame (no pair to measure): {short[1]}")
+seg = C.sample_groups([0.0, 13.56, 13.56 + 3 / 24])  # record.py cuts the segments at round(start · fps): 13.56 s is frame 325, not 326
+check([r["times"] for r in seg[1]] == [[325 / 24, 326 / 24, 327 / 24]] and max(t for r in seg[0] for t in r["times"]) <= 324 / 24,
+      f"the scenes' frames should be record.py's segments: {seg[0][-1]['times']} | {seg[1]}")
+packed = C.sample_groups([0.0, 13.56, 20.0], groups=40)
+check(all(len({math.floor(t * 12) for t in r["times"]}) == 2 for sc in packed for r in sc), "runs packed back to back still see a style on twos step once each")
 rows = [{"run": 0, "jpeg": 100_000}, {"run": 1, "jpeg": 200_000}, {"run": 1, "mad": 8.0, "diff": 50_000}, {"run": 1, "mad": 4.0, "diff": 30_000},
         {"run": 2, "jpeg": 400_000}, {"run": 2, "mad": 1.0, "diff": 0}, {"run": 2, "mad": 0.0, "diff": 0}]
 est = C.scene_estimate(rows, 4.0, [(0.0, 1.0), (1.0, 4.0)])
@@ -131,18 +139,23 @@ check(any(ln.startswith("  ! cost: scene 1 · texture boils") for ln in lines) a
       "report_lines: a warning is `  ! cost: scene N · …`, a note `  · cost: scene N · …`")
 check(any("live · 95% of the bits" in ln for ln in lines) and any("fits //@deliver whatsapp (16 MB)" in ln for ln in lines), "report_lines: the table names the texture's share, the projection names the budget")
 check(not C.summarise([scene(1, 600.0, 250.0, "live")], None, {})["findings"], "a texture that is most of very little is not worth a warning (under 400 kbit/s)")
+driven = C.summarise([scene(1, 9000.0, 3000.0, "static", 2.0)], None, {"mode": "static", "from": "style"})["findings"]  # still by the video's mode, moving all the same: a driver
+check([f["level"] for f in driven] == ["note"] and "the moving texture a driver gives this scene is 67% of its bits" in driven[0]["message"] and "Reel.texture.drive" in driven[0]["message"],
+      f"a driven accent is directed too — a note that names the driver: {driven}")
 
 long = [scene(k + 1, 6000.0, seconds=7.5) for k in range(10)]  # 75 s at 6 Mbit/s: 58 MB
 declared, plain = C.summarise(long, {"deliver": "whatsapp"}), C.summarise(long, None)
 check([f["level"] for f in declared["findings"] if f["kind"] == "budget"] == ["warning"], "over a declared budget: a warning")
 check([f["level"] for f in plain["findings"] if f["kind"] == "budget"] == ["note"], "over the 16 MB reference without //@deliver: a note")
 msg = declared["findings"][-1]["message"]
-check("projected 58 MB" in msg and "3.6× //@deliver whatsapp (16 MB)" in msg and "drop 72% of the bits" in msg and "scene 1 (6,000 kbit/s)" in msg, f"the budget line: {msg}")
+check("projected 58.0 MB" in msg and "3.6× //@deliver whatsapp (16 MB)" in msg and "drop 72% of the bits" in msg and "scene 1 (5.6 MB)" in msg, f"the budget line: {msg}")
+uneven = C.summarise([scene(1, 9000.0, seconds=4.0), scene(2, 8000.0, seconds=9.0), scene(3, 900.0, seconds=60.0)], {"deliver": "12MB"})["findings"][-1]["message"]  # 12 MB over 73 s leaves 1,123 kbit/s for the picture
+check("the most expensive: scene 2 (9.0 MB), scene 1 (4.5 MB)" in uneven and "scene 3" not in uneven, f"the scenes that blow the budget, by what they add to the file: {uneven}")
 check("the 16 MB a WhatsApp video may have" in plain["findings"][-1]["message"], f"the note names the reference for what it is: {plain['findings'][-1]['message']}")
 check(any(ln.startswith("  · cost: projected") for ln in C.report_lines(plain)), "report_lines: a note is `  · cost: …`")
 near(declared["budget"]["videoKbps"], 16 * 8000 / 75 - 192, 0.06, "the report carries what the budget leaves for the picture")
 weave = C.summarise([scene(k + 1, 45000.0, 5000.0, "live", seconds=7.5) for k in range(10)], {"deliver": "whatsapp"}, {"mode": "live"})
-check("With the texture held still: 49 MB" in weave["findings"][-1]["message"], f"when the texture is what blows the budget the line says what is left without it: {weave['findings'][-1]['message']}")
+check("With the texture held still: 48.7 MB" in weave["findings"][-1]["message"], f"when the texture is what blows the budget the line says what is left without it: {weave['findings'][-1]['message']}")
 tiktok = C.summarise([scene(1, 45000.0, seconds=30.0)], {"deliver": "tiktok"})
 check(any("//@deliver tiktok caps it at 12,000" in f["message"] and f["level"] == "warning" for f in tiktok["findings"]), f"a platform target warns above its cap: {[f['message'] for f in tiktok['findings']]}")
 hot = C.summarise([scene(1, 9000.0, mad=8.0, high=[{"from": 0.0, "to": 2.4, "mad": 8.2}])], None)
@@ -157,6 +170,12 @@ rep = C.file_report(pk, size, [0.0, 3.0, 6.0], None)
 near(rep["scenes"][0]["kbps"], 30_000 * 8 * 24 / 1000, 0.1, "scene 1's bitrate from its packets")
 near(rep["scenes"][1]["kbps"], 3_000 * 8 * 24 / 1000, 0.1, "scene 2's bitrate from its packets")
 near(rep["videoKbps"], (5760 + 576) / 2, 0.1, "the picture's average bitrate")
+# a scene that starts at 4.55 s is recorded from frame 109 (4.5417 s): its key frame is shown before the scene's clock time and is still its own
+cut = [(k / 24, 400_000 if k in (0, 109) else 1_000, k in (0, 109)) for k in range(218)]
+per = [s["kbps"] for s in C.file_report(cut, sum(s for _, s, _ in cut), [0.0, 4.55, 9.1], None)["scenes"]]
+near(per[0], (400_000 + 108 * 1_000) * 8 / 1000 / (109 / 24), 0.1, "scene 1 pays for its own key frame only")
+near(per[1], (400_000 + 108 * 1_000) * 8 / 1000 / (109 / 24), 0.1, "scene 2's key frame (frame 109, shown 8 ms before 4.55 s) is charged to scene 2")
+near(C.segment_kbps([(k / 30, 1000, False) for k in range(60)], 30, 60, 30), 240.0, 1e-9, "segment_kbps at another frame rate")
 near(rep["totalKbps"], size * 8 / 1000 / 6, 0.1, "the file's average bitrate")
 check(rep["findings"] == [] and C.file_line(rep)[0] == "✓", f"2.5 MB fits the reference: {C.file_line(rep)}")
 big = [(t, s * 10, k) for t, s, k in pk]  # 23.9 MB

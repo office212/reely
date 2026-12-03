@@ -439,12 +439,18 @@ def encoding_cost(page, starts, groups, soft3d):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from tools import _cost
     meta = page.evaluate("window.__VIDEO_META__ || {}")
-    return _cost.estimate(page, starts, meta, groups=_cost.GROUPS if groups < 0 else groups, attribute=not soft3d)
+    try:
+        return _cost.estimate(page, starts, meta, groups=_cost.GROUPS if groups < 0 else groups, attribute=not soft3d)
+    except Exception as e:  # the estimate is advice: when the page cannot be measured, say so and let the layout QA finish
+        return {"skipped": "the frames could not be measured", "error": (str(e).strip().splitlines() or [type(e).__name__])[0][:300]}
 
 
 def print_cost(cost):
     """The estimate as report lines. Findings are warnings (`!`) and notes (`·`): they never fail the check."""
     if not cost:
+        return
+    if cost.get("error"):
+        print(f"encoding cost  not estimated\n  ! cost: {cost['skipped']} — {cost['error']}")
         return
     if cost.get("skipped"):
         print(f"encoding cost  not estimated: {cost['skipped']}")

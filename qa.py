@@ -196,7 +196,7 @@ def check_video(mp4, html=None, target=None):
                 add("warning", "audio", f"{b - a:.1f} s of silence ({a:.2f}–{b:.2f} s)", round(a, 3), where(a))
 
     # ── size and bitrate ───────────────────────────────────────────────────
-    cost = bitrate(mp4, info, starts, html)
+    cost = bitrate(mp4, info, starts, html, fps)
     if cost:
         facts["bitrate"] = cost
         for f in cost["findings"]:
@@ -204,14 +204,14 @@ def check_video(mp4, html=None, target=None):
     return findings, facts
 
 
-def bitrate(mp4, info, starts, html):
+def bitrate(mp4, info, starts, html, fps):
     """
     What the recorded file costs (tools/_cost.py): its size, its bitrates, the picture's bitrate per scene from the
     packet sizes, and all of it against the delivery budget (//@deliver, else WhatsApp's 16 MB as a reference).
     """
     from tools import _cost
     meta = read_meta(html) if html and Path(html).is_file() else None
-    return _cost.measure_file(mp4, starts, int(info.get("format", {}).get("size") or 0) or None, meta)
+    return _cost.measure_file(mp4, starts, int(info.get("format", {}).get("size") or 0) or None, meta, fps)
 
 
 def broken_strip(mp4, broken, out, fps):
