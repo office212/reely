@@ -78,7 +78,10 @@ test('Reel.extend refuses what would be silently ignored, and says what to write
   assert.match(message(() => R.extend({ id: 'x', valdate() {} })), /did you mean 'validate'\?/);
   assert.match(message(() => R.extend({ id: 'x', anchor: { beat: () => 1 } })), /'anchor' is not a hook — did you mean 'anchors'\?/);
   assert.match(message(() => R.extend({ id: 'x', sceneTiem() {} })), /did you mean 'sceneTime'\?/);
-  assert.doesNotThrow(() => R.extend({ id: 't-own', frames() {}, scenes() {}, pop() {}, stop() {}, cover() {}, at() {}, host() {}, tops: 3 }), 'API names of its own');
+  assert.doesNotThrow(() => R.extend({ id: 't-own', frames() {}, scenes() {}, style() {}, pop() {}, stop() {}, cover() {}, at() {}, host() {}, tops: 3 }), 'API names of its own (a plural or singular of a hook too)');
+  const refused = { id: 't-z', udner() {} };
+  message(() => R.extend(refused));
+  assert.equal(refused.order, undefined, 'a refused def is left as it was (no default order written into it)');
   assert.match(message(() => R.extend({ id: 't-y', anchors: { beat: 3 } })), /anchors must be an object of functions \{ head\(arg, ctx\) → seconds \}/);
   assert.match(message(() => R.extend({ id: 't-y', anchors: { tick: () => 1, Beat: () => 1 } })), /Reel\.extend\("t-y"\): "Beat" cannot be an anchor head — use one lower-case word other than start \/ end/);
   assert.equal(R.anchors.has('tick'), false, 'a refused def defines none of its heads');
@@ -126,6 +129,15 @@ test('Reel.validate: the blocks, then every extension; a throw is one line namin
   assert.equal(env.timeOf(1, '@molecules'), 1.25, 'timeOf / timeAt resolve anchors the way the player will');
   assert.equal(env.timeAt('2:@molecules'), 5.25);
   assert.equal(env.narration.scenes.length, 3);
+});
+
+test('Reel.extend from inside a hook is refused, and the hook that tried is named', () => {
+  const R = load({ meta: META });
+  R.extend({ id: 't-sneaky', order: 1e6, validate: () => (R.extend({ id: 't-late', under() {} }), []) });
+  const out = load.plain(R.validate({ scenes: [{}, {}, {}], titles: ['', '', ''] }));
+  assert.match(out[out.length - 1], /^extension 't-sneaky' failed while checking the video: Reel\.extend\("t-late"\) was called from inside a hook — the hook lists cannot change while they run\. Register every extension up front/);
+  assert.equal(R.ext('t-late'), undefined, 'nothing was registered');
+  assert.doesNotThrow(() => R.extend({ id: 't-after' }), 'and once the hooks are done, Reel.extend works again');
 });
 
 test("an extension's anchor heads are known at build time, in scenes and at video level", () => {

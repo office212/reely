@@ -4,7 +4,8 @@ and the order of the layers is read off the frame — under below the blocks, ov
 title, hud above the title, post below the texture and the captions, top above the captions and below the outro fade,
 the frame hooks nested by order around all of it. A world hook moves the content and not the background; a transition
 hook turns a cut into a hard cut; Reel.marks looks at a scene without touching the frame. Hooks that do nothing paint
-exactly the frames of a video without them, and a hook that breaks the rules stops the video with its own name.
+exactly the frames of a video without them; what a world or frame hook leaves unpainted is the page colour, whichever
+frame was drawn before; and a hook that breaks the rules (or calls Reel.extend mid-frame) stops the video with its own name.
 """
 import re
 
@@ -160,6 +161,24 @@ def run(h):
         h.equal(b.hash(t), a.hash(t), f"inert hooks: the frame at {t:.2f} s")
     h.equal(b.layout(2.0)["items"], a.layout(2.0)["items"], "inert hooks: the layout report")
 
+    # ── what a world hook or a frame hook leaves unpainted is the page colour, never the frame drawn before ──
+    # (scene 1's frames end with a red band across the top, so a frame that kept anything of one would show it). One page
+    # per kind of hook: each fill would hide the other's absence.
+    RED = "Reel.extend({ id: 'red-band', top(ctx, F) { if (F.i === 0) { ctx.fillStyle = '#ff0000'; ctx.fillRect(0, 0, 1080, 200); } } });\n"
+    holes = (("a world hook that shrinks scene 2: the corner it uncovers", "2:2.0", (20, 20),
+              "Reel.extend({ id: 'shrink', world(ctx, S, local, draw) { if (S.i !== 1) return false; ctx.translate(540, 960); ctx.scale(0.5, 0.5); ctx.translate(-540, -960); draw(); } });\n"),
+             ("a frame hook that moves scene 3 down: the strip it uncovers", "3:2.0", (540, 60),
+              "Reel.extend({ id: 'drop', frame(ctx, F, next) { if (F.i === 2) ctx.translate(0, 160); next(); } });\n"))
+    for n, (what, spec, (x, y), src) in enumerate(holes):
+        q = h.open(h.scene(smoke.replace("(function () {", RED + src + "(function () {", 1), f"extend_holes{n}"))
+        t, others = q.at(spec), [q.at(s) for s in ("1:2.0", "2:2.0", "3:2.0") if s != spec]
+        first = (q.hash(others[0]), q.hash(t))[1]
+        h.equal((q.hash(others[1]), q.hash(t))[1], first, f"{what}: the frame is the same whichever frame was drawn before it")
+        q.eval("Reel.texture.force('off')")
+        q.hash(q.at("1:2.0"))
+        is_(q.pixels(t), x, y, (0x10, 0x13, 0x1F), f"{what} is //@bg, right after a frame with a red band there")
+        q.eval("Reel.texture.force(null)")
+
     # ── a hook that breaks the rules stops the video and names itself ──
     def boot_error(src, name):
         try:
@@ -174,6 +193,11 @@ def run(h):
     h.check("it called it 2 times" in msg, f"a frame hook that calls next() twice: {msg[:300]}")
     msg = boot_error("Reel.extend({ id: 'bad-boot', boot() { throw new Error('no grid'); } });", "extend_badboot")
     h.check("extension 'bad-boot' (boot): no grid" in msg, f"a boot hook that throws: {msg[:300]}")
+    msg = boot_error("Reel.extend({ id: 'meddler', top() { Reel.extend({ id: 'late', post() {} }); } });", "extend_meddler")
+    h.check("extension 'meddler' (top, 0.000 s): Reel.extend(\"late\") was called from inside a hook — the hook lists cannot change while they run" in msg,
+            f"a hook that registers another extension mid-frame: {msg[:300]}")
+    msg = boot_error("Reel.extend({ id: 'prim', under() { throw 'a plain string'; } });", "extend_prim")
+    h.check("extension 'prim' (under, scene 1): a plain string" in msg, f"a hook that throws a string, not an Error: {msg[:300]}")
     q = h.open(h.scene(smoke.replace("(function () {", "Reel.extend({ id: 'boom', under(ctx, S) { if (S.i === 1) S.at('@nowhere'); } });\n(function () {", 1), "extend_boom"))
     try:
         q.hash(q.at("2:2.0"))
