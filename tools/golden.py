@@ -26,19 +26,28 @@ build is recorded as such (a fixture may be meant to fail); it is a difference o
 SAMPLES  A 2D style gets, per scene: its very first frame (scene-local t = 0), 0.45 s (inside the transition), 45 % of
 the scene and its end − 0.05 s; plus `video:first` — the frame the page boots on, before any seek — and `video:last`,
 the last frame of the video (duration − 1/24 s). A 3D / WebGL style (its module says `gpu: true` or requires three:
-realistic, three3d, space) costs seconds per frame: it gets the boot frame and three rendered frames per video, and
---quick skips it entirely. A sample is the SHA-256 of the 1080×1920 RGBA pixels of the stage canvas, read the way
-record.py reads them (its browser launch, its ?capture=1 page, window.seek(t), getImageData; realistic at the `full`
-tier record.py records with). Beside the hash goes a signature — the sum of R+G+B in every 20×20 px cell, 54×96 cells —
-so a changed frame can be described: the mean absolute difference (0…255; measured on the cell sums, so a lower
-bound) and the box that changed, in frame coordinates.
+realistic, three3d, space) costs up to two seconds per frame: it gets the boot frame, the opening transition (scene 1
++ 0.45 s) and one frame per scene (45 %), and --quick skips it entirely. A sample is the SHA-256 of the 1080×1920 RGBA
+pixels of the stage canvas, read the way record.py reads them (its ?capture=1 page, window.seek(t), getImageData;
+realistic at the `full` tier record.py records with). Beside the hash goes a signature — the sum of R+G+B in every
+20×20 px cell, 54×96 cells — so a changed frame can be described: the mean absolute difference (0…255; measured on the
+cell sums, so a lower bound) and the box that changed, in frame coordinates.
 
-AUDIO  For the authored 2D videos and the fixtures (--quick: ice and sky) the offline bounce is taken exactly as
-record.py takes it (Reel.audio.bounce, then wavChunk). Its bytes are NOT bit-stable: Chromium sums the inputs of an
-audio node in an order that changes from render to render, float addition is not associative, and about one sample in
-a thousand of the 16-bit file lands one step away. So the SHA-256 is stored (equal hashes prove sameness) but the
-comparison is a coarse signature: the RMS of every 100 ms window per channel, rounded to 0.1 dB, plus duration, event
-count, integrated loudness and true peak. More than one rounding step in any window is a difference.
+AUDIO  For the authored videos and the fixtures (--quick: ice and sky) the offline bounce is taken exactly as record.py
+takes it (Reel.audio.bounce, then wavChunk). Its bytes are NOT bit-stable: Chromium sums the inputs of an audio node in
+an order that changes from render to render, float addition is not associative, and about one sample in a thousand of
+the 16-bit file lands one step away — never more than one. So the SHA-256 is stored (equal hashes prove sameness) and
+the comparison is a signature that this noise cannot move but a real change does: for every 10 ms window and channel,
+the sum of |sample| (the level) and the sum of the samples under a fixed pattern of signs (the waveform: a shift, a
+flipped phase, another filter), both as exact integers in 16-bit steps. The noise moves a sample by one step before the
+compressor and the limiter, whose gain then follows it (measured: up to 0.007 dB on a single window), so a window sum
+may be off by its number of samples plus 0.4 % of its level (0.035 dB); anything further is a difference. Duration,
+event count and tempo must be equal; integrated loudness and true peak may wander by 0.03. (A baseline saved before this signature existed has only a 100 ms / 0.1 dB loudness envelope: it is
+compared by that, and `check` says so.)
+
+BROWSER  --chrome, else $REELY_CHROME when it names a file, else whatever record.py's launch finds (Playwright's own
+Chromium, then the system ones). $REELY_CHROME goes first here because a failed attempt to launch Playwright's own
+build leaves two empty folders in the temporary directory, every time.
 
 STABILITY  `save` renders everything twice — each pass in a fresh page, the second in reverse order — and marks a
 sample whose two hashes disagree as unstable (from then on it is compared by signature, with a tolerance), and says so.
@@ -61,10 +70,12 @@ import os
 import platform
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zlib
 from pathlib import Path
@@ -82,6 +93,8 @@ QUICK_AUDIO = ("ice", "sky")
 MAX_WORKERS = 3  # browsers at most: the machines this runs on have four cores
 STALL_AFTER = 900  # seconds without a finished target before the run gives up (a 3D target on a slow CPU takes a minute or two)
 ENV_STEP_DB, LOUD_TOL = 0.1, 0.03  # audio: the envelope's rounding step; what loudness and true peak may wander by between two bounces
+FINE_REL = 0.004  # audio: what a 10 ms window's sums may differ by relative to its level (0.035 dB): the bounce's noise passes through the compressor and limiter, whose gain follows it — measured up to 0.007 dB on single windows
+FINE_PER_SECOND = 100  # audio: windows per second of the fine signature (10 ms each)
 LABEL = {"first": "first frame of the scene", "trans": "0.45 s in: mid-transition", "mid": "45 % of the scene", "end": "end of the scene − 0.05 s"}
 
 # One sample, read the way record.py's CAPTURE_JS reads a frame: seek, then the stage canvas's own pixels. t = null keeps
@@ -156,7 +169,7 @@ def find_targets(root, builder, quick=False, only=()):
 
     def add(name, scene, style, used, audio):
         heavy = styles.get(used, False)
-        out.append({"name": name, "scene": scene, "style": style, "heavy": heavy, "audio": audio and not heavy and (not quick or name in QUICK_AUDIO)})
+        out.append({"name": name, "scene": scene, "style": style, "heavy": heavy, "audio": audio and (not quick or name in QUICK_AUDIO)})
 
     for f in sorted((root / "videos").glob("*.scene.js")):
         add(stem(f), f"videos/{f.name}", None, style_of(f), True)
@@ -182,10 +195,8 @@ def plan(starts, duration, heavy):
     span = lambda s: starts[s + 1] - starts[s]  # noqa: E731
     at = {"first": lambda s: starts[s], "trans": lambda s: starts[s] + 0.45, "mid": lambda s: starts[s] + 0.45 * span(s), "end": lambda s: starts[s + 1] - 0.05}
     out = [("video:first", 1, None)]
-    if heavy:  # three rendered frames: the opening transition, the middle scene, the last scene
-        for s, what in dict.fromkeys([(0, "trans"), (n // 2, "mid"), (n - 1, "mid")]):
-            out.append((f"s{s + 1:02d}:{what}", s + 1, at[what](s)))
-        return out
+    if heavy:  # the opening transition, then every scene once, where its blocks and its shot are both on screen
+        return out + [("s01:trans", 1, at["trans"](0))] + [(f"s{s + 1:02d}:mid", s + 1, at["mid"](s)) for s in range(n)]
     for s in range(n):
         out += [(f"s{s + 1:02d}:{what}", s + 1, at[what](s)) for what in ("first", "trans", "mid", "end")]
     return out + [("video:last", n, duration - 1 / 24)]
@@ -233,6 +244,35 @@ def envelope(wav):
     return np.round(db * 10).astype("<i2"), ch
 
 
+def signs(n):
+    """A fixed pattern of n signs (+1 / −1) from a small generator of its own, so it is the same on every machine and library version."""
+    import numpy as np
+    out, x = [], 0x2545F491
+    for _ in range(n):
+        x = (1103515245 * x + 12345) & 0x7FFFFFFF
+        out.append(1 if (x >> 16) & 1 else -1)
+    return np.array(out, dtype=np.int64)
+
+
+def fine(wav):
+    """
+    A 16-bit WAV → (signature, samples per window). The signature is int32 [2, windows, channels]: for every 10 ms window
+    and channel, the sum of |sample| (how loud) and the sum of the samples under a fixed sign pattern (which waveform) —
+    exact integers in 16-bit steps, so two bounces of the same sound differ by at most one per sample of the window.
+    """
+    import numpy as np
+    ch, sr = struct.unpack_from("<HI", wav, 22)
+    x = np.frombuffer(wav, dtype="<i2", offset=44, count=(len(wav) - 44) // 2 // ch * ch).astype(np.int64).reshape(-1, ch)
+    win = max(1, sr // FINE_PER_SECOND)
+    x = np.concatenate([x, np.zeros(((-len(x)) % win, ch), dtype=np.int64)]).reshape(-1, win, ch)  # the last window is filled with silence
+    return np.stack([np.abs(x).sum(axis=1), (x * signs(win)[None, :, None]).sum(axis=1)]).astype("<i4"), win
+
+
+def audio_mode(a, b):
+    """How two bounces can be compared: by the fine signature when both carry it, else by the older loudness envelope."""
+    return "fine" if a.get("fine") and b.get("fine") else "envelope"
+
+
 def audio_diff(a, b, tol_steps=1):
     """What differs between two bounces, as text — or None when they are the same sound (see AUDIO in the module docstring)."""
     import numpy as np
@@ -248,6 +288,23 @@ def audio_diff(a, b, tol_steps=1):
         x, y = a.get(k), b.get(k)
         if (x is None) != (y is None) or (x is not None and abs(x - y) > LOUD_TOL):
             out.append(f"{x} → {y} {unit}")
+    if audio_mode(a, b) == "fine":
+        x, y = unpack(a["fine"], "<i4", 4).astype(np.int64), unpack(b["fine"], "<i4", 4).astype(np.int64)
+        ch, win, sr = a.get("channels") or 2, a.get("fineWindow") or 480, a.get("sampleRate") or 48000
+        if x.shape != y.shape or a.get("channels") != b.get("channels") or a.get("fineWindow") != b.get("fineWindow"):
+            out.append(f"{len(x) // (2 * ch)} → {len(y) // (2 * max(1, b.get('channels') or 2))} windows of {1000 // FINE_PER_SECOND} ms")
+            return " · ".join(out)
+        x, y = x.reshape(2, -1, ch), y.reshape(2, -1, ch)
+        tol = tol_steps * (win + FINE_REL * np.maximum(x[0], y[0]))  # per window and channel: one step per sample, plus a share of the level (see AUDIO)
+        bad = np.nonzero((np.abs(x - y) > tol[None]).any(axis=(0, 2)))[0]
+        if len(bad):
+            db = 20 * np.log10((y[0, bad].sum(axis=1) + 1.0) / (x[0, bad].sum(axis=1) + 1.0))  # the level change of each differing window
+            k = int(np.argmax(np.abs(db)))
+            num = lambda v: f"{v:+.2f}" if abs(v) >= 0.095 else f"{v:+.4f}"  # noqa: E731
+            at = lambda i: f"{i * win / sr:.2f}"  # noqa: E731
+            level = f"worst at t={at(bad[k])}s: level {num(db[k])} dB" if abs(db[k]) >= 0.00005 else "the level is the same, the waveform is not"
+            out.append(f"the sound differs in {len(bad)} of {x.shape[1]} windows of {1000 // FINE_PER_SECOND} ms · t={at(bad[0])}…{at(bad[-1] + 1)}s · {level}")
+        return " · ".join(out) or None
     x, y = unpack(a["env"], "<i2", 2).astype(np.int32), unpack(b["env"], "<i2", 2).astype(np.int32)
     if x.shape != y.shape or a.get("channels") != b.get("channels"):
         out.append(f"{len(x) // max(1, a.get('channels') or 2)} → {len(y) // max(1, b.get('channels') or 2)} envelope windows")
@@ -268,10 +325,11 @@ def bounce(page):
     for i in range((stats["bytes"] + size - 1) // size):
         data += base64.b64decode(page.evaluate("([i, s]) => Reel.audio.wavChunk(i, s)", [i, size]))
     env, ch = envelope(bytes(data))
+    sig, win = fine(bytes(data))
     num = lambda v: round(v, 2) if isinstance(v, (int, float)) and abs(v) != float("inf") and v == v else None  # noqa: E731  (a silent video measures −∞)
     return {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data), "duration": round(stats["duration"], 6), "sampleRate": stats["sampleRate"], "channels": ch,
             "lufs": num(stats.get("lufs")), "truePeakDb": num(stats.get("truePeakDb")), "events": stats.get("events"), "tempo": num(stats.get("tempo")),
-            "windows": len(env), "env": pack(env.tobytes(), 2)}
+            "windows": len(env), "env": pack(env.tobytes(), 2), "fineWindow": win, "fine": pack(sig.tobytes(), 4)}
 
 
 def shoot(builder, record, browser, root, out_dir, job):
@@ -279,6 +337,7 @@ def shoot(builder, record, browser, root, out_dir, job):
     t0 = time.time()
     res = {"scene": job["scene"], "style": job["style"], "heavy": job["heavy"], "samples": {}}
     page = None
+    out_dir = out_dir / f"pass{job['pass'] + 1}"  # a folder per pass: two browsers may be on the same target at once (one pass each), and a build is not written atomically
     try:
         try:
             html = builder.build(root / job["scene"], job["style"], name=safe(job["name"]), out_dir=out_dir, quiet=True)
@@ -319,6 +378,16 @@ def shoot(builder, record, browser, root, out_dir, job):
 def worker(args):
     """One process = one browser, as in record.py. Takes targets off the shared list until it is empty."""
     root, out_dir, jobs, results, chrome = args
+    parent = mp.parent_process()
+
+    def orphaned():  # the parent was killed: nobody will read a result or clean up, and a put on the full pipe would hang for ever
+        while parent.is_alive():
+            time.sleep(1.0)
+        shutil.rmtree(out_dir, ignore_errors=True)
+        os._exit(3)  # the Playwright driver sees its pipe close and takes the browser down with it
+
+    if parent is not None:
+        threading.Thread(target=orphaned, daemon=True).start()
     try:
         from playwright.sync_api import sync_playwright
         builder, record = tree(root)
@@ -347,7 +416,7 @@ def capture(targets, workers, chrome=None, frames="none", known=None, passes=1, 
     for _ in range(n):
         jobs.put(None)
     out, left, alive, last = [{} for _ in range(passes)], len(order) * passes, n, time.time()
-    with tempfile.TemporaryDirectory(prefix="reely-golden-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="reely-golden-", ignore_cleanup_errors=True) as tmp:
         procs = [ctx.Process(target=worker, args=((str(ROOT), tmp, jobs, results, chrome),)) for _ in range(n)]
         for p in procs:
             p.start()
@@ -373,9 +442,16 @@ def capture(targets, workers, chrome=None, frames="none", known=None, passes=1, 
                     mark = tint(31, "✗") if res.get("error") else tint(32, "✓")
                     say(f"  {mark} {name:<18} {len(res['samples']):3d} frames" + (f" + audio ({res['audioSeconds']:.1f}s)" if res.get("audio") else "")
                         + f"  {res['seconds']:5.1f}s" + (f"  pass {k + 1}" if passes > 1 else "") + (f"   {res['error']}" if res.get("error") else ""))
-        except (Stop, KeyboardInterrupt):
+        except BaseException:  # a Stop, Ctrl-C, a signal: no browser may outlive the run, and nothing may wait for one
             for p in procs:
-                p.terminate()
+                p.terminate()  # its Playwright driver sees the pipe close and shuts the browser down
+            for p in procs:
+                p.join(5)
+            for p in procs:
+                if p.is_alive():
+                    p.kill()
+            for q in (jobs, results):
+                q.cancel_join_thread()  # jobs nobody will take must not keep this process from exiting
             raise
         for p in procs:
             p.join()
@@ -391,8 +467,8 @@ def environment(chrome=None):
     with sync_playwright() as p:
         try:
             browser = record.launch(p, chrome)
-        except (RuntimeError, SystemExit) as e:
-            raise Stop(str(e)) from None
+        except (Exception, SystemExit) as e:  # noqa: BLE001 - no browser is "cannot run" (exit 2), never a traceback that reads like a difference
+            raise Stop("no browser to render with — " + "\n  ".join((str(e).strip() or type(e).__name__).splitlines()[:6])) from None
         page = browser.new_page()
         env = {"chromium": browser.version, "renderer": page.evaluate(record.RENDERER_JS), "platform": f"{platform.system()} {platform.machine()}"}
         browser.close()
@@ -477,7 +553,7 @@ def note(path, data):
         f"browser   Chromium {env['chromium']} · {env['renderer']} · {env['platform']}",
         f"covers    {n_t} targets · {n_f} frames · {n_a} audio bounces" + (" · --quick (no 3D styles, audio of ice and sky only)" if data.get("quick") else ""),
         f"frames    {frames}",
-        f"audio     {st.get('audioNote') or 'compared by its loudness envelope (100 ms windows, 0.1 dB), not by its bytes'}",
+        f"audio     {st.get('audioNote') or 'compared by its 10 ms signature (level and waveform), not by its bytes'}",
         f"pictures  {pictures}",
         *[f"updated   {u['when']} at {u.get('git') or '?'}: {', '.join(u['targets'][:8])}{'…' if len(u['targets']) > 8 else ''}" for u in data.get("updates") or []],
         *(["locked    a reference baseline: `reely golden save` refuses to overwrite it (--unlock replaces it for good)"] if data.get("locked") else []),
@@ -492,7 +568,7 @@ def note(path, data):
 # ══════════════════════════ save ════════════════════════════════════════════
 def merge_passes(passes):
     """One result per target from several passes; a sample whose hashes disagree between passes is marked unstable."""
-    first, unstable, audio = passes[0], [], {"bounces": 0, "bitStable": 0, "envelopeStable": 0}
+    first, unstable, audio = passes[0], [], {"bounces": 0, "bitStable": 0, "signatureStable": 0}
     for name, res in first.items():
         for other in passes[1:]:
             o = other.get(name) or {}
@@ -510,7 +586,7 @@ def merge_passes(passes):
                 a["bitStable"] = a["sha256"] == b["sha256"]
                 audio["bitStable"] += a["bitStable"]
                 diff = audio_diff(a, b)
-                audio["envelopeStable"] += diff is None
+                audio["signatureStable"] += diff is None
                 if diff:
                     a["unstable"] = diff
     return first, sorted(set(unstable)), audio
@@ -529,11 +605,16 @@ def cmd_save(a):
     if old and old.get("locked") and not a.unlock:
         raise Stop(f"{path} is locked: it is a reference baseline (saved {old['created']} at {(old.get('git') or {}).get('commit') or '?'}).\n"
                    "  Compare against it with `reely golden check`, save your own with --out FILE — or pass --unlock to replace it for good.")
-    if not a.update:
-        had, old = len(old["targets"]) if old else 0, None
     targets = find_targets(ROOT, builder, a.quick, a.targets)
     if not targets:
         raise Stop("no target matches " + " ".join(a.targets) + " — `reely golden list` shows the names")
+    if old and not a.update:  # a plain save replaces the file: fine for a whole new baseline, a mistake when it was asked for a part of one
+        lost = [n for n in old["targets"] if n not in {t["name"] for t in targets}]
+        part = "only the targets named" if a.targets else "--quick" if a.quick and not old.get("quick") else ""
+        if lost and part:
+            raise Stop(f"{path} holds {len(old['targets'])} targets; this save ({part}) would replace it with {len(targets)} and drop {len(lost)} of them ({', '.join(lost[:4])}{'…' if len(lost) > 4 else ''}).\n"
+                       "  Re-render a part of a baseline with `save --update <targets>`, write another baseline with --out FILE, or delete the file to start over.")
+        old = None
     env = environment(a.chrome)
     if old and not same_machine(old["env"], env):
         raise Stop("--update: the baseline was made with another browser or renderer — save a whole new one")
@@ -553,8 +634,8 @@ def cmd_save(a):
                 f.write_bytes(base64.b64decode(jpeg))
     audio_note = None
     if audio["bounces"]:
-        audio_note = (f"{audio['bitStable']} of {audio['bounces']} bounces came out byte-identical twice; the loudness envelope (100 ms windows, 0.1 dB) was the same for "
-                      f"{audio['envelopeStable']} of {audio['bounces']} — the envelope is what `check` compares")
+        audio_note = (f"{audio['bitStable']} of {audio['bounces']} bounces came out byte-identical twice; the 10 ms signature (level and waveform, within one 16-bit step per sample) "
+                      f"was the same for {audio['signatureStable']} of {audio['bounces']} — the signature is what `check` compares")
     now, command = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()), "reely golden " + " ".join(a.argv)
     if old:  # --update: only the targets rendered now change
         data = old
@@ -567,7 +648,8 @@ def cmd_save(a):
         data = {"format": FORMAT, "created": now, "command": command, "seconds": round(time.time() - t0, 1), "root": str(ROOT), "git": git_state(), "env": env,
                 "quick": bool(a.quick), "frames": keep, "locked": False,
                 "sampling": {"cell": CELL, "2d": "video:first (the boot frame), per scene first / +0.45 s / 45 % / end − 0.05 s, video:last (duration − 1/24 s)",
-                             "3d": "video:first (the boot frame), scene 1 +0.45 s, the middle scene at 45 %, the last scene at 45 %"},
+                             "3d": "video:first (the boot frame), scene 1 +0.45 s, every scene at 45 %",
+                             "audio": f"per {1000 // FINE_PER_SECOND} ms window and channel: sum of |sample| and sum of samples under a fixed sign pattern (16-bit steps); tolerance one step per sample"},
                 "stability": {"passes": a.passes, "unstableFrames": unstable, "audio": audio, "audioNote": audio_note},
                 "sources": sources(builder), "targets": merged}
     data["locked"] = bool(a.lock or (old and old.get("locked")))
@@ -579,8 +661,6 @@ def cmd_save(a):
     n_t, n_f, n_a = counts(data)
     failed = [(n, r["error"]) for n, r in merged.items() if r.get("error")]
     say(f"\n{tint(32, '✓')} {path}  ({path.stat().st_size / 1e6:.1f} MB) · {n_t} targets · {n_f} frames · {n_a} audio bounces · {time.time() - t0:.1f}s" + (" · locked" if data["locked"] else ""))
-    if not a.update and a.targets and had > n_t:
-        say(f"  ! this baseline now holds only the {n_t} target(s) asked for (the file had {had}) — `save --update <targets>` keeps the others")
     if keep:
         say(f"  pictures  {folder}/  ({sum(1 for _ in folder.rglob('*.jpg'))} JPEGs, {FRAME_W}×{FRAME_H})")
     if a.passes > 1:
@@ -589,7 +669,7 @@ def cmd_save(a):
         say(f"  audio     {audio_note}")
     for n, r in merged.items():
         if (r.get("audio") or {}).get("unstable"):
-            say(f"  ! {n}: the audio envelope itself differed between two bounces — {r['audio']['unstable']}")
+            say(f"  ! {n}: the audio signature itself differed between two bounces (compared with twice the tolerance from now on) — {r['audio']['unstable']}")
     for n, err in failed:
         say(f"  ! {n}: recorded as failing — {err}")
     say(f"  note      {card}")
@@ -779,7 +859,10 @@ def cmd_check(a, base=None, base_path=None, title="golden check"):
     bounced = [n for n in now if now[n].get("audio") and base["targets"].get(n, {}).get("audio")]
     if bounced:
         exact = sum(1 for n in bounced if now[n]["audio"]["sha256"] == base["targets"][n]["audio"]["sha256"])
-        say(f"  audio     {len(bounced)} bounce(s) compared by loudness envelope (100 ms, 0.1 dB); {exact} of them byte-identical to the baseline's — the bytes are not bit-stable in Chromium")
+        coarse = [n for n in bounced if audio_mode(base["targets"][n]["audio"], now[n]["audio"]) != "fine"]
+        say(f"  audio     {len(bounced)} bounce(s) compared window by window ({1000 // FINE_PER_SECOND} ms: level and waveform, within one 16-bit step per sample); {exact} of them byte-identical to the baseline's — the bytes are not bit-stable in Chromium")
+        if coarse:
+            say(f"  ! {len(coarse)} of them ({', '.join(coarse[:4])}{'…' if len(coarse) > 4 else ''}) only by the 100 ms / 0.1 dB loudness envelope: the baseline predates the fine signature — a change under 0.2 dB goes unseen until it is saved again")
     unused = [g for g in a.allow if not any(matches(d["target"], [g]) for d in diffs)]
     if unused:
         say(f"  ! --allow {' '.join(unused)} matched no difference: nothing changed there")
@@ -831,7 +914,7 @@ def cmd_list(a):
     targets = find_targets(ROOT, builder, a.quick, a.targets)
     for t in targets:
         say(f"  {t['name']:<18} {t['scene']:<26} {'style ' + t['style'] if t['style'] else 'as authored':<20} "
-            + ("3D: boot frame + 3 rendered frames" if t["heavy"] else "2D: boot frame, 4 frames per scene, last frame") + (" · audio" if t["audio"] else ""))
+            + ("3D: boot frame, opening transition, 1 frame per scene" if t["heavy"] else "2D: boot frame, 4 frames per scene, last frame") + (" · audio" if t["audio"] else ""))
     say(f"{len(targets)} target(s)" + (" (--quick)" if a.quick else "") + f" · baseline: {default_baseline()}")
     return 0
 
