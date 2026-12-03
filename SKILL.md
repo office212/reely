@@ -125,8 +125,9 @@ boundaries snap to that grid (5.11), or every cut lands a fraction of a frame of
 
 `reely check` must end with zero `✗` lines. It samples four frames per scene (plus two for layout only) and judges every
 title, caption, label and mark where it lands in the frame, transforms included, against the zones and checks of
-`CLAUDE.md` ("Layout"); a black, flat or blown-out sample, a console error, a frame that throws or a determinism mismatch
-fails the run too. The checks find what is wrong, not what is dull: open `out/<name>/sheet.latest.png` every time.
+`CLAUDE.md` ("Layout"); a black, flat or blown-out sample, a console error, a frame that throws or a determinism
+mismatch fails the run too. The checks find what is wrong, not what is dull: open `out/<name>/sheet.latest.png` every
+time.
 
 Layout warnings (`!`): a label under 30 px on screen, a label the QA cannot place (`offscreen`, 5.5), a video without a
 `thesis`. **`reely qa` runs the check with `--layout-strict`: every layout warning is an error there.** Clear them. The
@@ -142,8 +143,9 @@ alone: a deliverable (`<name>.<deliver>.mp4`) over its `//@deliver` budget, or a
   Warnings: a picture frozen, or silence, for 2 s or more: declare what is meant (9.3), fix the rest.
 - **Loudness.** Integrated −16 LUFS ± 1; the mix's true peak at or under −1 dBTP (it fails above −0.95); the encoded
   audio below full scale (AAC overshoots: warning above −0.4 dBTP, error above −0.1). `//@loudness` (−24 … −9) moves
-  the target; `//@deliver` sets the loudness of the delivery encode only (2.5). The number is integrated: a quiet first half and a loud second half can average
-  −16 and still be wrong, so shape the arc with `mix.lanes` and read the loudness arc (1.4).
+  the target; `//@deliver` sets the loudness of the delivery encode only (2.5). The number is integrated: a quiet first
+  half and a loud second half can average −16 and still be wrong, so shape the arc with `mix.lanes` and read the
+  loudness arc (1.4).
 - **Voice.** A delivered video never carries the espeak-ng draft voice. Use `reely narrate --tts-cmd '…'`, or
   `--audio voice.mp3 --words words.json`, or no voice at all (`--estimate`: the captions carry the words and the sound
   is designed). Gate: `grep '"voice"' videos/<name>.narration.json` does not show `espeak-ng`.
@@ -176,10 +178,12 @@ Texture planning, before a single frame is recorded:
 
 1. Decide the identity texture (what the style *is*: paper, grain, a pixel grid) and keep it static. `//@texture static`
    holds it still, `live` lets it move (a choice you pay for), `off` removes it; without the key the style decides:
-   `retro` is static, every other style live, which costs bits wherever its texture moves (noir's flicker, glossy, neon).
+   `retro` is static, every other style live, which costs bits wherever its texture moves (noir's flicker, glossy,
+   neon).
 2. Spend moving texture as an accent: for seconds, at the peaks of the tension curve (the style's `accent` layer, 7.4),
    with a window on the scene: `texture: { accent: 0.6, from: '@boils-0.2', to: '@now.end', fade: 0.25 }` (`accent`
-   0…1, default 1; `from` / `to` default to the scene's ends), or `texture: 'live' | 'static' | 'off'` for a whole scene.
+   0…1, default 1; `from` / `to` default to the scene's ends), or `texture: 'live' | 'static' | 'off'` for a whole
+   scene.
 3. Read the estimate: `reely check` prints, per scene, the diff of 1.4 (at full size, on runs of adjacent frames), the
    predicted kbit/s and the texture's share of it, and the projected size against `//@deliver` (16 MB without it). Under
    2 is cheap, 2–6 is motion that earns its bits, above 6 for a second on end is a warning, and so is a texture that
@@ -641,10 +645,10 @@ A cut is a joint, not a gap. Something must carry across every one:
   universes, the strongest device there is. Once per video, on the turn.
 
 Transitions carry meaning: an iris closes a thought, a wipe travels, a dissolve lets time pass, a hard cut is a blow
-(`transition: { type: 'cut' }`). Types: `cut` `wipe` `iris` `dissolve` `brush` `tear` in every style; `dots` `pixels` `blinds`
-`clock` `scan` `split` `diamonds` only in the styles that require the kit (blueprint chalkboard dotmatrix halftone noir
-origami pixel space stainedglass woodcut), a build error elsewhere. The style's default on every cut is a tell. During a
-transition both scenes render, and the outgoing one runs past its own end (8.6).
+(`transition: { type: 'cut' }`). Types: `cut` `wipe` `iris` `dissolve` `brush` `tear` in every style; `dots` `pixels`
+`blinds` `clock` `scan` `split` `diamonds` only in the styles that require the kit (blueprint chalkboard dotmatrix
+halftone noir origami pixel space stainedglass woodcut), a build error elsewhere. The style's default on every cut is a
+tell. During a transition both scenes render, and the outgoing one runs past its own end (8.6).
 
 ### 6.6 The beat grid
 
@@ -827,10 +831,10 @@ their tests (every test whose name contains one of those words).
   without the wipe's sound. In `//@loop on` presence is the default (5.11). The old workaround (`at: '@start-2'`) now
   means `at: 0`.
 - **Still true**: `reely check` never samples a scene's first instant (its first look is 0.5 s in, sooner in a short
-  beat): look with `./reely preview $F --at 0`, and `--scene N --at 0` where a scene opens on a hard cut (on a normal cut
-  that instant shows the outgoing scene). With `enter: 'none'` and an `at` the items stagger from `at`, so they are
-  missing on frame 0. An item with an `at` above 0 but before its block's start pops up 0.3 s before the block, with no
-  entrance: give the block the earliest time.
+  beat): look with `./reely preview $F --at 0`, and `--scene N --at 0` where a scene opens on a hard cut (on a normal
+  cut that instant shows the outgoing scene). With `enter: 'none'` and an `at` the items stagger from `at`, so they are
+  missing on frame 0. An item with an `at` above 0 but before its block's start pops up 0.3 s before the block starts,
+  with no entrance: give the block the earliest time.
 
 ### 8.2 Layout QA ignored `ctx.translate` / `rotate` / `scale`
 
@@ -852,8 +856,8 @@ their tests (every test whose name contains one of those words).
 - **Symptom**: a directed beat such as "Three, two, one. Stop." (2.75 s) could not be a scene: `reely narrate` padded it
   to 3.5 s (the words end, then the beat dies in dead air) or, with a finished recording, refused; a 2 s scene spent its
   life arriving.
-- **Cause**: a 3.5 s floor in `reely narrate` and the build, a fixed 0.9 s lead and 0.7 s tail around every sentence,
-  and default timings (the 0.9 s cut, the 0.55 s title, the 1.0 s block start) made for long scenes.
+- **Cause**: a 3.5 s floor in `reely narrate` (2 s in the build), a fixed 0.9 s lead and 0.7 s tail around every
+  sentence, and default timings (the 0.9 s cut, the 0.55 s title, the 1.0 s block start) made for long scenes.
 - **Fixed**: a scene lasts 1.5–60 s, and under 2.5 s the build warns
   `! scene 3 lasts 1.5 s — intentional short beat? fine — otherwise merge it`. A scene sets its pace next to its `say`
   (`pace: 'tight'`, or `lead` / `tail` in seconds, 5.2); `reely narrate` times it, holds a sentence shorter than 1.5 s
@@ -861,7 +865,7 @@ their tests (every test whose name contains one of those words).
   word. Without narration, `//@durations 2.75, 4, 1.5, 3.5` gives every scene its length. In a scene under 3.5 s the cut
   into it, the title, the actor, a block's default start and its own delays shrink by length / 3.5 (`S.timeScale`:
   multiply your own default delays in `draw` by it); times the file writes are kept. `transition: { type: 'cut' }` is a
-  hard cut, and a scene may be a title card alone: `{ bg: 'vivid', title: '*Bang*' }`.
+  hard cut, and a scene may be a title card: `{ bg: 'vivid', title: '*Bang*' }` (plus its `say` when narrated).
 - **Still true**: item stagger (0.25 s at least) and the 0.45 s outro fade do not shrink: give a three-step flow in a
   1.5 s beat its own `at`s, or more time. A moment shorter than 1.5 s is not a scene: time it inside one with
   `at: '@word'`. Never edit durations in the manifest by hand: word times are on the video's timeline, so every later
@@ -881,8 +885,8 @@ their tests (every test whose name contains one of those words).
 ### 8.5 Anchor suffix order
 
 - **Symptom**: the build said an anchor `matches nothing in its narration` although the word was plainly there
-  (`'@word#2.end'` was the word "word2"); on `'@start'` and `'@end'` a suffix was silently ignored (`'@end#2'`); an anchor
-  read only inside `draw` threw on the first frame that read it.
+  (`'@word#2.end'` was the word "word2"); on `'@start'` and `'@end'` a suffix was silently ignored (`'@end#2'`); an
+  anchor read only inside `draw` threw on the first frame that read it.
 - **Cause**: a parser that read one order only (phrase, `.end`, `#n`, offset), and a build that checked known keys only.
 - **Fixed**: a real parser reads `#n` and `.end` in either order, and what it cannot read fails the build with the
   spelling that works: `scene 1 block 1 (figure).at: cannot read the anchor "@ice+0.3#2" — the offset +0.3 must come

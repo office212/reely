@@ -202,8 +202,8 @@ Ways to narrate:
 | `… --audio voice.mp3 --words words.json` | a finished recording + word timestamps (Whisper / ElevenLabs JSON: `[{word,start,end}]`); scenes are cut at the sentence gaps |
 | `… --estimate` | no audio: words timed at a reading pace (`--rate`), for drafts and silent videos |
 
-Options: `--rate` (words per minute, default 155), `--lead`, `--tail` (the defaults; a scene's own pace wins), `--voice`.
-With a finished recording, `lead: 0` on a scene cuts exactly on its first word.
+Options: `--rate` (words per minute, default 155), `--lead`, `--tail` (the defaults; a scene's own pace wins),
+`--voice`. With a finished recording, `lead: 0` on a scene cuts exactly on its first word.
 
 ## Layout
 
@@ -250,8 +250,9 @@ Always look at the sheet as well: the checks catch what is wrong, not what is du
 A frame that throws stops the check: `✗ error: a frame could not be drawn — …` (exit 1).
 
 `reely qa` adds the recorded file: every frame of the mp4 (black, flat, blown out, a brightness jump inside a scene,
-a picture frozen for 2 s), its size and bitrate per scene against `//@deliver`, and the loudness (the target ± 1 LUFS — −16, or the scene's `//@loudness`, or `--lufs`; mix true peak ≤ −1 dBTP, encoded audio below full scale). Findings name the scene and the
-time; `out/<name>/qa.broken.png` shows the broken frames, `qa.latest.json` has everything as data.
+a picture frozen for 2 s), its size and bitrate per scene against `//@deliver`, and the loudness (the target ± 1 LUFS
+— −16, or the scene's `//@loudness`, or `--lufs`; mix true peak ≤ −1 dBTP, encoded audio below full scale). Findings
+name the scene and the time; `out/<name>/qa.broken.png` shows the broken frames, `qa.latest.json` has everything as data.
 
 Raw `draw` code joins the QA by using `S.text(ctx, str, x, y, opts)` for labels and
 `S.mark('figure', x, y, w, h)` for anything important it paints.
@@ -263,9 +264,9 @@ cost before anything is recorded: per scene the mean difference of adjacent fram
 earns its bits, above 6 for a second on end a warning), the predicted kbit/s and the texture's share of it, and the
 projected size against `//@deliver` (`whatsapp` 16 MB, `<N>MB`; `tiktok` `reels` `shorts` cap the picture at 12
 Mbit/s; without the key, 16 MB as a reference). A texture that moves while nothing directed does is a warning:
-`texture boils: 6× the bitrate for no directed motion (…) — use //@texture static`. `//@texture static | live | off` sets
-the video's texture (without it the style decides: `retro` static, every other style live); a scene's `texture` key
-wins, and `texture: { accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` spends moving texture for one beat
+`texture boils: 6× the bitrate for no directed motion (…) — use //@texture static`. `//@texture static | live | off`
+sets the video's texture (without it the style decides: `retro` static, every other style live); a scene's `texture`
+key wins, and `texture: { accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` spends moving texture for one beat
 (`accent` 0…1, default 1). `--cost N` sets the runs of frames measured per scene (default 7), `--no-cost` skips it; the
 numbers are in `layout.latest.json` under `cost`. These findings never fail the check; `reely qa` fails a deliverable
 (`<name>.<deliver>.mp4`) over its budget, or any file more than 4× over it.
@@ -286,10 +287,11 @@ Inside `draw(ctx, S)`; everything must be a pure function of `S.t`.
 | random | `S.rng(name)` — seeded, same sequence every frame. Never `Math.random()` or `Date.now()`. |
 | character | `S.char(ctx, pose, x, y, scale)` |
 
-New block: `Reel.blocks.define(name, { about, params, example, check(spec, fail), draw(ctx, S, spec, box, T, ev), lands, items, entrance })`
-in `blocks.js` — time everything from `T` (−Infinity when the block is present) and `ev(d)` (d seconds into the entrance,
-shrunk in a short beat); `lands(spec, inside, k)` is what `land` counts back from, `entrance` its catalog line; use
-`Reel.blocks.text` for every label so the QA sees it — then `reely catalog --write`.
+New block: `Reel.blocks.define(name, { about, params, example, check(spec, fail), draw(ctx, S, spec, box, T, ev),
+lands, items, entrance })` in `blocks.js` — time everything from `T` (−Infinity when the block is present) and `ev(d)`
+(d seconds into the entrance, shrunk in a short beat); `lands(spec, inside, k)` is what `land` counts back from,
+`items(spec)` its staggered items, `entrance` its catalog line; use `Reel.blocks.text` for every label so the QA sees it
+— then `reely catalog --write`.
 New object: `Reel.objects.define(name, { about, natural, parts })` in `objects.js` (parts are SVG path data in a
 100×100 box), or `Reel.objects.fromSVG(name, '<svg …>')`.
 
