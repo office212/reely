@@ -134,10 +134,9 @@
   // ── small maths ─────────────────────────────────────────────────────────
   const EASES = () => Object.keys(R.ease).filter(n => n !== 'spring'); // ease.spring is a factory, not a curve
   const easeFn = name => (typeof name === 'function' ? name : R.ease[name] && name !== 'spring' ? R.ease[name] : R.ease.ioSine);
-  /** A settle: a damped spring 0 → 1 that overshoots about 25 % and is still by `span` seconds. */
+  /** A settle: a damped spring 0 → 1 — a heavy operator's, not a UI spring: one overshoot (≈ 20 %) near a third of `span`, still by its end. */
   function settleK(t, span) {
     if (t <= 0) return 0;
-    // a heavy operator's settle, not a UI spring: one visible overshoot (≈ 20 %) near a third of the span, then rest
     const zeta = 0.45,
       w0 = 5.3 / (zeta * Math.max(0.2, span)), // e^(−ζω₀·span) ≈ 0.005
       wd = w0 * Math.sqrt(1 - zeta * zeta);
@@ -1133,6 +1132,28 @@
           ['seed', 'varies the handheld sway and the shakes'],
           ['blur', 'motion blur on fast moves (whips, shakes): the shutter, 0…1 of a 1/24 s frame (default 0.5); false for none'],
         ],
+        example: [
+          "camera: 'push-in'",
+          "camera: { move: 'whip', from: '@boom-0.2', dir: 'left' }",
+          "camera: [['@start', { zoom: 1 }], ['@drops', { frame: 'figure', fill: 0.45 }, 'ioCubic'], ['@end', { look: 'tiny drops', zoom: 1.3 }]]",
+          "camera: { move: 'static', shake: [['@boom', 0.8, 0.6]] }",
+          '',
+          '// the layout QA judges the frame the viewer sees: a label the camera carries into a margin is an error at that time',
+        ].join('\n'),
+      },
+      {
+        title: 'Camera and the styles (a style module can say it itself: `camera: { decorate, bgParallax, snap, bitmap }`)',
+        columns: ['style', 'decorate', 'what its decoration is'],
+        rows: Object.entries(STYLES).map(([n, s]) => [
+          n,
+          s.decorate === 'world' ? 'in the world' : 'on the lens',
+          s.why +
+            (s.snap
+              ? ` · moves in whole ${s.snap}-px art pixels, its 1× plate scaled nearest-neighbour; never rolls, never smears`
+              : s.bitmap
+                ? ' · baked at 1×: soft past 2× zoom'
+                : ''),
+        ]),
       },
     ],
     /** Reel.camera.at(T, i?) → { x, y, zoom, rot, sx, sy, sr, shake }: scene i's camera at global T (default: the scene that owns T). */

@@ -599,7 +599,8 @@ for (const f of files) {
 }
 const HOOKS = ['boot', 'scene', 'anchors', 'transition', 'frame', 'world', 'under', 'over', 'hud', 'post', 'top', 'validate', 'qa'];
 const modules = (box.Reel.ext ? box.Reel.ext.all() : []).map(d => ({ id: d.id, order: d.order, about: d.about || '', file: owner[d.id] || '', keys: d.keys || {},
-  hooks: HOOKS.filter(h => d[h] != null && (h !== 'anchors' || Object.keys(d.anchors).length)), heads: Object.keys(d.anchors || {}) }));
+  hooks: HOOKS.filter(h => d[h] != null && (h !== 'anchors' || Object.keys(d.anchors).length)), heads: Object.keys(d.anchors || {}),
+  tables: Array.isArray(d.catalog) ? d.catalog : [] }));
 const real = box.Reel.real || {}, list = t => Object.entries(real[t] || {}).map(([name, d]) => ({ name, about: d.about || '' }));
 process.stdout.write(JSON.stringify({ blocks: box.Reel.blocks.catalog(), shared: box.Reel.blocks.shared(), objects: box.Reel.objects.catalog(), zones: box.Reel.ZONES, modules,
   real: { subjects: list('subjects'), sets: list('sets'), lights: list('lights'), particles: list('particles'), moves: list('moves'), looks: list('looks'),
@@ -677,7 +678,15 @@ def modules_md(mods):
         hooks = ", ".join(h if h != "anchors" else "anchors " + code("@" + x for x in m["heads"]) for h in m["hooks"]) or "—"
         about = m["about"].strip().replace("|", "\\|")
         out.append(f"| `{m['id']}` | {m['order']:g} | {about} | {reads} | {hooks} |")
-    return out + [""]
+    out.append("")
+    # a module's own vocabulary (its `catalog`: [{ title, columns, rows }]) — the names an author writes
+    cell = lambda v: str(v).replace("|", "\\|").replace("\n", " ")  # noqa: E731
+    for m in mods:
+        for tb in m.get("tables") or []:
+            out += [f"#### {tb['title']}", "", "| " + " | ".join(tb["columns"]) + " |", "|" + "---|" * len(tb["columns"])]
+            out += ["| " + " | ".join(f"`{cell(x)}`" if k == 0 else cell(x) for k, x in enumerate(r)) + " |" for r in tb["rows"]]
+            out += [""] + (["```js", *tb["example"].split("\n"), "```", ""] if tb.get("example") else [])
+    return out
 
 
 def cmd_real(a):

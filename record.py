@@ -99,10 +99,13 @@ FINGERPRINT_JS = """() => {
   const v = Reel._video, n = Reel.SCENES, code = [];
   const ser = (x, i) => JSON.stringify(x === undefined ? null : x, (k, val) => { if (typeof val === 'function') { code[i] = true; return 'fn:' + val.toString(); } return val; });
   const one = i => [ser(v.scenes[i], i), ser(v.titles[i], i), Reel.SCENE_DURS[i], ser(Reel.sceneWords(i).map(w => [w.w, w.t0, w.t1]), i), ser(Reel.beats[i], i)];
+  // what an engine module says scene i also depends on (the camera: every camera of the video and the cuts) — appended
+  // only when a module says something, so the fingerprints of a video that uses no such module stay as they were
+  const more = i => (Reel.ext && Reel.ext.all ? Reel.ext.all().map(d => (typeof d.fingerprint === 'function' && d.fingerprint(i)) || '').join('') : '');
   const scenes = [];
   for (let i = 0; i < n; i++)
     scenes.push(JSON.stringify([one(i), Reel.SCENE_STARTS[i], i ? one(i - 1) : null, i === n - 1 ? Reel.DURATION : null,
-      ser(v.captions || null, i), ser(v.captionStyle || null, i), v.captions === false, v.layout || null]));
+      ser(v.captions || null, i), ser(v.captionStyle || null, i), v.captions === false, v.layout || null]) + more(i));
   // an extension the scene file registers (Reel.extend above Reel.video) may change any scene: all of them depend on the
   // whole file then. The engine modules (modules/*.js) are in the shared scripts already.
   const own = !!(Reel.ext && Reel.ext.all && Reel.ext.all().some(d => !/^modules\\//.test(Reel.ext.source(d.id) || '')));

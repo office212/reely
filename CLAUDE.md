@@ -624,5 +624,69 @@ Every `modules/*.js` is bundled into every video (alphabetically, after the core
 player through `Reel.extend({ id, order, about, keys, …hooks })` — the hook reference heads the extensions section of
 engine.js. A lower `order` runs first and wraps the rest. A scene file may register an extension of its own above `Reel.video`.
 
-No engine module is registered in this build yet: `modules/` holds none.
+| module | order | what it does | reads | hooks |
+|---|---|---|---|---|
+| `camera` | 20 | the virtual camera above every 2D scene: named moves (push-in pull-out drift orbit rise descend tilt-up static handheld whip settle), keyframes aimed at marks (look, frame), shake, `continue` across a cut; the background moves at `bgParallax` and never shows an edge, the title and captions stay put. `Reel.camera.at(T)`, `S.cam` | scene `camera` · video `camera` · meta `motion` `loop` | boot, scene, world, validate |
+
+#### Camera moves (`camera:` on a scene, or the video with global times)
+
+| move | amount | ease | what it does |
+|---|---|---|---|
+| `push-in` | 0.08 | ioSine | slowly closer: the zoom grows by `amount` about `origin` (default: the middle of the stage) |
+| `pull-out` | 0.1 | ioSine | starts `amount` closer and opens out to the authored framing |
+| `drift` | 0.06 | ioSine | a sideways glide of `amount` × the frame width, centred on the authored framing (`dir`: left right up down) |
+| `orbit` | 0.05 | ioSine | a slow arc: an `amount` × width glide on a shallow curve, a roll of 2° and a slight swell (`dir`: left right) |
+| `rise` | 0.05 | ioSine | crane up: the world sinks by `amount` × width, centred on the authored framing |
+| `descend` | 0.05 | ioSine | crane down: the world rises by `amount` × width, centred on the authored framing |
+| `tilt-up` | 0.1 | ioCubic | from the ground up to the subject: starts `amount` × width low and lands on the authored framing in 2.4 s |
+| `static` | — | linear | locked off — a decision, not an absence; carries a `shake` |
+| `handheld` | 0.008 | linear | a breathing handheld frame: a seeded low-frequency sway of `amount` × width and a fraction of a degree (`seed` varies it) |
+| `whip` | 0.5 | outQuint | a fast pan that lands: the world arrives from `dir`, `amount` × width away, in 0.55 s — cut into it |
+| `settle` | 0.08 | spring | overshoot and come to rest: the camera lands `amount` closer, dips past the framing once (at ≈ 0.5 s) and settles in 1.6 s |
+
+#### Camera keys
+
+| key | what it does |
+|---|---|
+| `move, amount, ease, from, to` | a named move, how far, its curve and when (default: the scene's whole time on screen; whip, settle and tilt-up are short gestures from `from`) |
+| `origin` | push-in / pull-out / settle zoom about it, orbit circles it: a target — 'figure', a label's text, { block: 1 }, [x, y] (default: the middle of the stage) |
+| `dir` | drift, whip: left right up down · orbit: left right |
+| `keys / [[time, { x, y, zoom, rot, look, frame, fill }, ease], …]` | keyframes: x, y the world point at the frame centre, zoom 0.5…4 (1 = as authored), rot in degrees; look aims at a target, frame aims and zooms so it fills `fill` (0.7) of the frame width; the ease shapes the segment into the key |
+| `shake` | [[time, strength 0…1, seconds], …] — seeded, decaying, the same every render; video-level shakes add to every scene |
+| `bgParallax` | the background's share of the travel (default 0.35): it is scaled just enough that its edge never shows |
+| `'continue'` | the previous scene's move runs on through this scene at the same speed: one gesture, continuous over the cut |
+| `seed` | varies the handheld sway and the shakes |
+| `blur` | motion blur on fast moves (whips, shakes): the shutter, 0…1 of a 1/24 s frame (default 0.5); false for none |
+
+```js
+camera: 'push-in'
+camera: { move: 'whip', from: '@boom-0.2', dir: 'left' }
+camera: [['@start', { zoom: 1 }], ['@drops', { frame: 'figure', fill: 0.45 }, 'ioCubic'], ['@end', { look: 'tiny drops', zoom: 1.3 }]]
+camera: { move: 'static', shake: [['@boom', 0.8, 0.6]] }
+
+// the layout QA judges the frame the viewer sees: a label the camera carries into a margin is an error at that time
+```
+
+#### Camera and the styles (a style module can say it itself: `camera: { decorate, bgParallax, snap, bitmap }`)
+
+| style | decorate | what its decoration is |
+|---|---|---|
+| `blueprint` | on the lens | registration crosses at three frame corners, a set-square mark on the left ruler |
+| `chalkboard` | in the world | chalk doodles drawn on the board |
+| `dotmatrix` | on the lens | corner brackets and a scale with its reading on the left edge: the display bezel |
+| `flat` | in the world | confetti floating in the margins of the place |
+| `glossy` | in the world | glints sparkling beside the scene · baked at 1×: soft past 2× zoom |
+| `halftone` | on the lens | comic speed lines centred on the frame (sparks in its margins) |
+| `neon` | on the lens | two light trails circling the frame edge |
+| `noir` | on the lens | rain streaks and fog glows over the whole frame: weather on the lens |
+| `origami` | in the world | paper birds crossing the sky |
+| `papercut` | in the world | paper scraps tumbling down the margins · baked at 1×: soft past 2× zoom |
+| `pixel` | in the world | plus-shaped sparkles in the margins · moves in whole 12-px art pixels, its 1× plate scaled nearest-neighbour; never rolls, never smears |
+| `realistic` | on the lens | dark grades behind the title and the captions |
+| `retro` | in the world | an atom emblem printed in a margin |
+| `space` | on the lens | a dark grade behind the title and a gold rule under it |
+| `stainedglass` | in the world | dust motes drifting in the light |
+| `three3d` | on the lens | dark grades behind the title and the captions |
+| `watercolor` | in the world | paint splatters on the paper · baked at 1×: soft past 2× zoom |
+| `woodcut` | in the world | birds crossing the sky |
 <!-- catalog:end -->

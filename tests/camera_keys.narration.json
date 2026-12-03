@@ -1,0 +1,15 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 16.59,
+  "scenes": [
+    {"text": "Look closer at a cloud, and you find tiny drops of water.", "start": 0.0, "duration": 6.0, "words": [["Look", 0.9, 1.252], ["closer", 1.252, 1.78], ["at", 1.78, 1.956], ["a", 1.956, 2.132], ["cloud,", 2.132, 2.572], ["and", 2.791, 3.055], ["you", 3.055, 3.319], ["find", 3.319, 3.671], ["tiny", 3.671, 4.023], ["drops", 4.023, 4.463], ["of", 4.463, 4.639], ["water.", 4.639, 5.079]]},
+    {"text": "Hot air rises. Cold air sinks to the ground.", "start": 6.0, "duration": 5.03, "words": [["Hot", 6.9, 7.164], ["air", 7.164, 7.428], ["rises.", 7.428, 7.868], ["Cold", 8.088, 8.44], ["air", 8.44, 8.704], ["sinks", 8.704, 9.143], ["to", 9.143, 9.319], ["the", 9.319, 9.583], ["ground.", 9.583, 10.111]]},
+    {"text": "Then the volcano goes boom, and the ground shakes.", "start": 11.03, "duration": 5.56, "words": [["Then", 11.93, 12.282], ["the", 12.282, 12.546], ["volcano", 12.546, 13.162], ["goes", 13.162, 13.514], ["boom,", 13.514, 13.865], ["and", 14.085, 14.349], ["the", 14.349, 14.613], ["ground", 14.613, 15.141], ["shakes.", 15.141, 15.669]]}
+  ]
+}
