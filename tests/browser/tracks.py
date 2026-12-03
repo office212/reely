@@ -115,7 +115,7 @@ def run(h):
     for tid, others in (("dot", ["trail"]), ("trail", ["dot"])):
         m, s = measure(t, tid, others, SUN), state(tid, t)
         h.check(m is not None and np.hypot(m["x"] - s["x"], m["y"] - s["y"]) < 3, f"mid-push: the {tid} track rides with a picture — on the pixels at {m and (round(m['x'], 1), round(m['y'], 1))}, its path at ({s['x']:.1f}, {s['y']:.1f})")
-    # …and without the hold it would not: the title of the old scene has moved up by H·k
+    # …while the pictures did move (by H·k: a sun drawn in them would have ridden away from its path)
     k = p.eval("([t, c]) => { const tr = Reel.internals.transitionFor(3); return Reel.ease[tr.ease] ? Reel.ease[tr.ease]((t - c) / tr.duration) : null; }", [t, c])
     h.check(k is None or k > 0.2, f"mid-push the pictures have moved (k = {k})")
 
