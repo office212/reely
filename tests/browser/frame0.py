@@ -84,6 +84,8 @@ def opening(h, p, style):
     for name in types:
         p.eval("n => { player.scenes[0].def.transition = { type: n, intro: false }; }", name)
         h.equal(p.hash(0.0), want, f"{style}: frame 0 with transition: {{ type: '{name}', intro: false }} on scene 1")
+        if name == "cut":  # a hard cut (bug 3) has no wipe to be inside of: it opens on the composed scene, intro or not
+            continue
         p.eval("n => { player.scenes[0].def.transition = { type: n }; }", name)
         h.check(p.hash(0.3) != later, f"{style}: 0.3 s into the video with transition: {{ type: '{name}' }} on scene 1 should be inside the opening wipe (is `intro` read at all?)")
     p.eval("() => { player.scenes[0].def.transition = { intro: false }; }")
@@ -128,7 +130,8 @@ def run(h):
 
     # ── …and no sound for a picture that is not there: the style's whoosh for the wipe (0.02 s into a scene), its pop for a title (0.58 s) ──
     fx = {round(t, 3) for t in p.eval("Reel.audio.session.events.filter(e => e.type === 'fx').map(e => e.t)")}
-    cut, pop = (lambda i: round(p.starts[i] + 0.02, 3)), (lambda i: round(p.starts[i] + 0.58, 3))
+    # the title's sound lands with the title: 0.58 s in, sooner in a short beat (these scenes last 3 s: × Reel.timeScale)
+    cut, pop = (lambda i: round(p.starts[i] + 0.02, 3)), (lambda i: round(p.starts[i] + 0.58 * p.eval("i => Reel.timeScale(i)", i), 3))
     h.check(cut(1) in fx and pop(2) in fx, f"the style's own sounds are expected 0.02 s into scene 2 (the cut) and 0.58 s into scene 3 (its title): fx at {sorted(fx)}")
     h.check(cut(0) not in fx, "intro: false on scene 1 — the opening wipe is gone, its sound at 0.02 s is still there")
     h.check(pop(0) not in fx and pop(1) not in fx, "title: { at: 0 } — the title is simply there, its entrance sound at 0.58 s is still played (scene 1 or 2)")
