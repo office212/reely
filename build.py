@@ -17,7 +17,11 @@ Anything missing or malformed stops the build with a non-zero exit code.
 
 Format: //@scenes N and //@sceneDuration S set the scene count and the seconds
 per scene (default 10 and 8). S may be a decimal or a fraction, so nine scenes
-of 70/9 s make a video of exactly 70 s.
+of 70/9 s make a video of exactly 70 s. //@durations 2.75, 4, 3.5, 6 gives every
+scene of a video without narration its own length instead.
+
+A scene lasts 1.5–60 s. One under 2.5 s is a short beat: it builds, with a
+one-line warning, so that a short scene is always a decision and never an accident.
 
 Narration-driven timing: //@narration <name>.narration.json points at a narration
 manifest (written by `reely narrate`): the audio file, the text of every scene and
@@ -41,10 +45,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 CORE = ["engine.js", "audio.js", "director.js", "objects.js", "blocks.js"]
 REQUIRED = ["title", "bg", "ui", "style", "fonts", "music"]
-OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "palette", "loudness"]
+OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "durations", "palette", "loudness"]
 LOUDNESS_RANGE = (-24.0, -9.0)  # //@loudness: the integrated loudness the mix is mastered to (LUFS); default −16
 SPELLING = {"sceneduration": "sceneDuration"}  # keys are matched case-insensitively; this is how they are written
-SCENES_RANGE, SCENE_SECONDS_RANGE = (3, 40), (2, 60)
+SCENES_RANGE, SCENE_SECONDS_RANGE = (3, 40), (1.5, 60)
+SHORT_BEAT = 2.5  # a scene shorter than this is a "short beat": it builds, with a warning — a decision, not an accident
+SHORT_SCENE = 3.5  # below this the engine shrinks the default cut, title entrance and block start with the scene (engine.js shortScale)
+LEAD, TAIL = 0.9, 0.7  # narration: seconds of picture before the first / after the last word of a scene (`reely narrate --lead / --tail`)
+PACES = {"beat": None, "tight": (0.15, 0.1)}  # scene key `pace`: None = the narration's own lead and tail; else (lead, tail) in seconds
 MUSIC_KEYS = {"mood", "key", "scale", "tempo", "arp", "sub", "level", "lock", "progression", "file"}
 MANIFEST_FORMAT = "reely-narration/1"
 STYLE_HELPERS = {"kit", "models"}  # `requires` entries that are shared modules in styles/_<name>.js, not vendored libraries
@@ -111,6 +119,65 @@ def parse_format(meta, problems):
             dur = Fraction(8)
             problems.append(f"//@sceneDuration must be {lo}–{hi} seconds, as a number or a fraction like 70/9 (got {meta['sceneduration']!r})")
     return n, dur
+
+
+def parse_durations(text, problems):
+    """//@durations 2.75, 4, 3.5, 6 -> [seconds per scene] (numbers, or fractions like 70/9); None after saying what is wrong."""
+    lo, hi = SCENE_SECONDS_RANGE
+    out = []
+    for k, x in enumerate([x for x in re.split(r"[,\s]+", text.strip()) if x]):
+        try:
+            d = float(Fraction(x))
+        except (ValueError, ZeroDivisionError):
+            problems.append(f"//@durations lists the seconds of every scene, separated by commas, e.g.  2.75, 4, 3.5, 6  (cannot read {x!r})")
+            return None
+        if not lo <= d <= hi:
+            problems.append(f"//@durations: scene {k + 1} would last {d:g} s — a scene must last {lo:g}–{hi:g} s"
+                            + (" (merge it into its neighbour, or time the moment inside one scene with `at`)" if d < lo else ""))
+        out.append(round(d, 6))
+    if not out:
+        problems.append("//@durations lists the seconds of every scene, separated by commas, e.g.  2.75, 4, 3.5, 6")
+    return out or None
+
+
+def short_beat_warning(durs):
+    """One line about the scenes shorter than SHORT_BEAT seconds (None when there are none): they build, but never unnoticed."""
+    short = [(i + 1, d) for i, d in enumerate(durs) if d < SHORT_BEAT - 1e-9]
+    if not short:
+        return None
+    if len(durs) > 1 and len(short) == len(durs) and max(durs) - min(durs) < 1e-9:
+        return f"every scene lasts {durs[0]:g} s — intentional short beats? fine — otherwise merge them"
+    if len(short) == 1:
+        return f"scene {short[0][0]} lasts {short[0][1]:g} s — intentional short beat? fine — otherwise merge it"
+    return (f"scenes {', '.join(str(i) for i, _ in short)} last {', '.join(f'{d:g}' for _, d in short)} s"
+            " — intentional short beats? fine — otherwise merge them")
+
+
+def scene_pace(said, lead=LEAD, tail=TAIL, where="scene"):
+    """
+    The lead and tail a scene asks its narration for: (lead, tail, problems). `said` is what the scene file says —
+    { lead, tail, pace }, each optional, or None for a scene that says nothing — and `lead` / `tail` are the narration's
+    defaults. `pace` names a pair ('tight' = 0.15 / 0.1, 'beat' = the defaults); seconds written out win over it.
+    """
+    problems = []
+    said = said or {}
+    pace = said.get("pace")
+    if pace is not None:
+        if not isinstance(pace, str) or pace not in PACES:
+            problems.append(f"{where}: pace must be {' or '.join(repr(p) for p in PACES)} (got {pace!r}) — or set lead / tail in seconds")
+        elif PACES[pace]:
+            lead, tail = PACES[pace]
+    for key in ("lead", "tail"):
+        x = said.get(key)
+        if x is None:
+            continue
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not 0 <= x <= SCENE_SECONDS_RANGE[1]:
+            problems.append(f"{where}: {key} must be seconds, 0 or more (got {x!r}) — the picture before the first word (lead) or after the last (tail)")
+        elif key == "lead":
+            lead = float(x)
+        else:
+            tail = float(x)
+    return lead, tail, problems
 
 
 MOOD_NAMES = ("day", "warm", "cool", "night", "soft", "vivid")
@@ -199,7 +266,13 @@ def read(path, what):
     return path.read_text(encoding="utf-8")
 
 
-NODE_PROBE = r"""
+# What a scene says about its narration pace — { lead, tail, pace } as written, or null. Shared by both probes below.
+PACE_JS = r"""
+const paceOf = s => s && typeof s === 'object' && (s.lead != null || s.tail != null || s.pace != null)
+  ? { lead: s.lead == null ? null : s.lead, tail: s.tail == null ? null : s.tail, pace: s.pace == null ? null : s.pace } : null;
+"""
+
+NODE_PROBE = PACE_JS + r"""
 const vm = require('vm'), fs = require('fs'), path = require('path');
 const args = process.argv.slice(-3), files = JSON.parse(args[0]), styleId = args[1], format = JSON.parse(args[2]);   // `node -e` passes no script path
 const noop = () => {};
@@ -225,9 +298,11 @@ if (v) {
   (v.scenes || []).forEach(s => { if (!s || typeof s !== 'object') return; const p = s.actor && s.actor.pose; if (typeof p === 'string') poses.push(p); else if (Array.isArray(p)) p.forEach(q => poses.push(q[1])); if (s.transition && s.transition.type) trans.push(s.transition.type); });
   const when = e => { try { const t = R.anchors.sfxTime(e); return isFinite(t) ? t : null; } catch (err) { return null; } };   // null: the anchor audit below says why
   out.video = { titles: Array.isArray(v.titles) ? v.titles.length : -1, scenes: Array.isArray(v.scenes) ? v.scenes.length : -1,
-    sceneTypes: (v.scenes || []).map(s => typeof s === 'function' ? 'ok' : s && typeof s === 'object' && (typeof s.draw === 'function' || s.actor || s.stage || s.shot || Array.isArray(s.blocks)) ? 'ok' : 'bad'),
+    // a scene draws something: code, an actor, blocks, a shot — or it is a title card (a title on the style's background: the classic short beat)
+    sceneTypes: (v.scenes || []).map((s, i) => typeof s === 'function' ? 'ok' : s && typeof s === 'object' && (typeof s.draw === 'function' || s.actor || s.stage || s.shot || Array.isArray(s.blocks)
+      || (Array.isArray(v.titles) && v.titles[i] && String(v.titles[i].text != null ? v.titles[i].text : v.titles[i]).trim())) ? 'ok' : 'bad'),
     sfx: (v.sfx || []).map(e => ({ t: e && when(e), fx: e && e.fx })), captions: (v.captions || []).length, poses, trans,
-    say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null),
+    say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null), pace: (v.scenes || []).map(paceOf),
     blocks: (R.blocks ? R.blocks.validate(v) : []).concat(st && typeof st.validate === 'function' ? st.validate(v) : []),
     music: v.music || null, beats: Array.isArray(v.beats) ? v.beats.length : null };
   // every time written anywhere in the video — any key, the video level, anchor literals in draw() code — resolves now
@@ -250,7 +325,7 @@ def node_probe(files, style_id, fmt):
     return json.loads(r.stdout)
 
 
-SCRIPT_PROBE = r"""
+SCRIPT_PROBE = PACE_JS + r"""
 const vm = require('vm'), fs = require('fs');
 const files = JSON.parse(process.argv[process.argv.length - 1]), noop = () => {};
 const box = { console: { log: noop, warn: noop, error: noop, info: noop }, performance: { now: () => 0 }, setTimeout: noop, clearTimeout: noop, setInterval: noop,
@@ -259,12 +334,12 @@ box.window = box.self = box.globalThis = box; box.__VIDEO_META__ = {};
 vm.createContext(box);
 for (const f of files) vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f });
 const v = (box.Reel || {})._video || {};
-process.stdout.write(JSON.stringify({ titles: (v.titles || []).map(t => (t && t.text) || t || ''), say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null) }));
+process.stdout.write(JSON.stringify({ titles: (v.titles || []).map(t => (t && t.text) || t || ''), say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null), pace: (v.scenes || []).map(paceOf) }));
 """
 
 
 def read_script(scene_path):
-    """The narration script of a scene file: one `say` string (or None) per scene, read by running the file in Node."""
+    """The narration script of a scene file — one `say` string (or None) per scene, and what each says about its pace — read by running the file in Node."""
     node = shutil.which("node")
     if not node:
         raise BuildError("node is needed to read the narration script from a scene file")
@@ -305,10 +380,17 @@ def load_manifest(path, problems):
                             f"A new recording needs new word timings — run `reely narrate` again")
     lo, hi = SCENE_SECONDS_RANGE
     t = 0.0
+    for key in ("lead", "tail"):  # optional per scene (a short beat sets its own); the manifest-wide ones are the defaults
+        for i, sc in enumerate([m] + m["scenes"]):
+            x = sc.get(key) if isinstance(sc, dict) else None
+            if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0):
+                problems.append(f"//@narration: {'the manifest' if i == 0 else f'scene {i}'} has {key} {x!r} — it must be seconds, 0 or more (run `reely narrate` again)")
     for i, sc in enumerate(m["scenes"]):
         d = sc.get("duration")
-        if not isinstance(d, (int, float)) or not lo <= d <= hi:
-            problems.append(f"//@narration: scene {i + 1} lasts {d!r} s — every scene must last {lo}–{hi} s (split or merge its sentence)")
+        if isinstance(d, bool) or not isinstance(d, (int, float)) or not lo <= d <= hi:
+            problems.append(f"//@narration: scene {i + 1} lasts {d!r} s — every scene must last {lo:g}–{hi:g} s"
+                            + (" (merge its sentence into a neighbour, or give it more lead / tail)" if isinstance(d, (int, float)) and d < lo else " (split its sentence)"))
+            t += d if isinstance(d, (int, float)) and not isinstance(d, bool) and d > 0 else 0  # the scenes after it still sit where the manifest says
             continue
         for w in sc.get("words") or []:
             if not (isinstance(w, list) and len(w) == 3 and t - 1e-6 <= w[1] <= w[2] <= t + d + 1e-6):
@@ -368,19 +450,31 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     n_scenes, scene_dur = parse_format(meta, problems)
     total = float(n_scenes * scene_dur)
     fmt = {"scenes": n_scenes, "sceneDuration": float(scene_dur)}
-    narr = nar_audio = None
+    narr = nar_audio = durs = None
+    if meta.get("durations"):  # a video without narration whose scenes have their own lengths
+        if meta.get("sceneduration"):
+            problems.append("//@durations and //@sceneDuration cannot both set the timing — keep one (//@durations gives every scene its own length)")
+        durs = parse_durations(meta["durations"], problems)
+        if durs:
+            if meta.get("scenes") and n_scenes != len(durs):
+                problems.append(f"//@scenes says {n_scenes} but //@durations lists {len(durs)} lengths — make them agree (or remove //@scenes)")
+            n_scenes, total = len(durs), round(sum(durs), 6)
+            fmt = {"scenes": n_scenes, "sceneDurations": durs}
     if meta.get("narration", "").lower().endswith(".json"):  # a narration manifest: per-scene durations and word timings
         narr, nar_audio = load_manifest((scene_path.parent / meta["narration"]).resolve(), problems)
         if narr:
-            if meta.get("sceneduration"):
-                problems.append("//@sceneDuration and a narration manifest cannot both set the timing — remove //@sceneDuration (each scene lasts as long as its sentence)")
-            if meta.get("scenes") and n_scenes != len(narr["scenes"]):
+            for k in ("sceneduration", "durations"):
+                if meta.get(k):
+                    problems.append(f"//@{SPELLING.get(k, k)} and a narration manifest cannot both set the timing — remove //@{SPELLING.get(k, k)} (each scene lasts as long as its sentence)")
+            if meta.get("scenes") and not meta.get("durations") and n_scenes != len(narr["scenes"]):
                 problems.append(f"//@scenes says {n_scenes} but the narration manifest has {len(narr['scenes'])} scenes — run `reely narrate` again")
             n_scenes = len(narr["scenes"])
             durs = [float(sc.get("duration") or 0) for sc in narr["scenes"]]
             total = round(sum(durs), 6)
             fmt = {"scenes": n_scenes, "sceneDurations": durs,
-                   "narration": {"scenes": [{"duration": d, "words": sc.get("words") or []} for d, sc in zip(durs, narr["scenes"])]}}
+                   # a scene's own lead goes along (only where the manifest has one): the player brings a tightly paced scene in sooner
+                   "narration": {"scenes": [{"duration": d, "words": sc.get("words") or [], **({"lead": sc["lead"]} if isinstance(sc.get("lead"), (int, float)) else {})}
+                                            for d, sc in zip(durs, narr["scenes"])]}}
     palette = parse_palette(meta.get("palette"), problems)
     music = parse_kv(meta.get("music", ""))
     if meta.get("music") and not music:
@@ -442,7 +536,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         v = probe.get("video")
         if not v:
             raise BuildError(f"{scene_path.name} never calls Reel.video({{…}})")
-        how = "the narration manifest" if narr else "//@scenes" if meta.get("scenes") else "the default; set //@scenes to change it"
+        how = "the narration manifest" if narr else "//@durations" if durs else "//@scenes" if meta.get("scenes") else "the default; set //@scenes to change it"
         problems.extend(v.get("blocks") or [])
         said = [x for x in v.get("say") or [] if x is not None]
         if said and not narr:
@@ -453,13 +547,30 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
                 if tidy(txt) != tidy(sc.get("text")):
                     problems.append(f"scene {i + 1}: the narration text changed since the manifest was written (scene file: {tidy(txt)!r} · manifest: {tidy(sc.get('text'))!r}) "
                                     f"— run `reely narrate {scene_path.name}` to re-record it")
+        # A scene's pace (lead / tail / pace) is an input of `reely narrate`, like its text: the manifest must be the one made from it.
+        says = v.get("say") or []
+        for i, ask in enumerate(v.get("pace") or []):
+            spoken = i < len(says) and says[i] is not None
+            sc = narr["scenes"][i] if narr and i < len(narr["scenes"]) else None
+            if ask and not spoken:
+                problems.append(f"scene {i + 1}: {' / '.join(k for k in ('lead', 'tail', 'pace') if ask.get(k) is not None)} paces the narration, and this scene has no `say`"
+                                " — in a video without narration, //@durations sets every scene's length")
+            elif spoken and sc is not None:
+                num = lambda x, d: float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else d  # noqa: E731
+                base = (num(narr.get("lead"), LEAD), num(narr.get("tail"), TAIL))
+                lead, tail, bad = scene_pace(ask, *base, where=f"scene {i + 1}")
+                have = (num(sc.get("lead"), base[0]), num(sc.get("tail"), base[1]))
+                problems.extend(bad)
+                if not bad and (abs(lead - have[0]) > 1e-6 or abs(tail - have[1]) > 1e-6):
+                    problems.append(f"scene {i + 1}: its pace changed since the manifest was written (scene file: lead {lead:g} s, tail {tail:g} s · manifest: lead {have[0]:g} s, "
+                                    f"tail {have[1]:g} s) — run `reely narrate {scene_path.name}` to time it again")
         if v["titles"] != n_scenes:
             problems.append(f"need exactly {n_scenes} titles ({how}), found {v['titles']}")
         if v["scenes"] != n_scenes:
             problems.append(f"need exactly {n_scenes} scenes ({how}), found {v['scenes']}")
         for i, t in enumerate(v["sceneTypes"]):
             if t != "ok":
-                problems.append(f"scene {i + 1} must be a function or an object with draw/actor/stage/shot/blocks")
+                problems.append(f"scene {i + 1} must be a function or an object with draw/actor/stage/shot/blocks (or just a title: a title card)")
         fx = set(probe["audio"]["fx"])
         for e in v["sfx"]:
             if e["fx"] not in fx:
@@ -526,7 +637,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     for k in ("seed", "loop", "autoplay", "outro", "sfx", "loudness"):
         if meta.get(k):
             page_meta[k] = meta[k]
-    if meta.get("scenes") or meta.get("sceneduration") or narr:  # the player, record.py and sheet.py all read the format from here
+    if meta.get("scenes") or meta.get("sceneduration") or narr or durs:  # the player, record.py and sheet.py all read the format from here
         page_meta.update(fmt)
     if palette:
         page_meta["palette"] = palette
@@ -565,11 +676,15 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     if not quiet:
         kb = out.stat().st_size / 1024
         print(f"{tint(32, '✓')} {out}  ({kb:,.0f} KB)")
-        shape = f"{n_scenes} scenes, {min(durs):.3g}–{max(durs):.3g} s each (narration-timed) = {total:g} s" if narr else f"{n_scenes} scenes × {float(scene_dur):.4g} s = {total:g} s"
+        shape = (f"{n_scenes} scenes, {min(durs):.3g}–{max(durs):.3g} s each ({'narration-timed' if narr else '//@durations'}) = {total:g} s" if durs
+                 else f"{n_scenes} scenes × {float(scene_dur):.4g} s = {total:g} s")
         print(f"  {shape} · style {style_id}{' · palette ' + palette['name'] if palette else ''} · fonts {', '.join(embedded)} · {len(scripts)} scripts inlined"
               + (" · narration embedded" if meta.get("narration") and (nar_audio or not narr) else " · narration timings only (no audio)" if narr else "")
               + (" · music file embedded" if music.get("file") else "")
               + (" · validated in node" if probe else ""))
+        short = short_beat_warning(durs or [float(scene_dur)] * n_scenes)
+        if short:
+            print(f"  ! {short}")
         if style_id == "realistic":
             print("  ! realistic renders lit 3D shots. Without a GPU the player and the QA sheet use the draft tier; `reely render` records at full quality\n"
                   "    on the CPU at two to four seconds per frame, more on a slow CPU (`--gpu` uses a real GPU, `--quality draft` is two to three times faster). `reely preview` shows one frame.")

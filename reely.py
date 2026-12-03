@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 import build as builder  # noqa: E402
 
-MIN_SCENE, MAX_SCENE = 3.5, 60.0
+MIN_SCENE, MAX_SCENE = builder.SCENE_SECONDS_RANGE  # 1.5–60 s; under builder.SHORT_BEAT (2.5 s) a scene is a "short beat"
 STOP = re.compile(r"[.,!?;:…—–]$")
 
 
@@ -121,13 +121,13 @@ def chunks_of(text, by_phrase):
     return out
 
 
-def narrate_tts(scenes, a, work):
+def narrate_tts(scenes, a, work, paces):
     """Speak every scene chunk by chunk, measure each chunk, and lay the audio out on the video's timeline."""
     cmd, label = voice_command(a)
     sr_out, track, t, out = 44100, [], 0.0, []
     for i, text in enumerate(scenes):
         t0 = t
-        t += a.lead
+        t += paces[i]["lead"]
         words = []
         for j, (ws, gap) in enumerate(chunks_of(text, not a.tts_cmd)):
             wav = work / f"s{i:02d}_{j:02d}.wav"
@@ -144,10 +144,11 @@ def narrate_tts(scenes, a, work):
             dur = len(samples) / sr_out
             words += spread(ws, t, t + dur)
             t += dur + gap
-        t = t - gap + a.tail  # the last gap is the tail
-        d = max(MIN_SCENE, round(t - t0 + 0.004, 2))
+        t = t - gap + paces[i]["tail"]  # the last gap is the tail
+        need = round(t - t0 + 0.004, 2)
+        d = max(MIN_SCENE, need)  # a sentence shorter than the shortest scene is held: the rest is tail
         t = round(t0 + d, 6)
-        out.append({"text": text, "duration": d, "words": words})
+        out.append({"text": text, "duration": d, "words": words, "held": round(d - need, 2)})
     track.extend([0.0] * (round(t * sr_out) - len(track)))
     wav = work / "narration.wav"
     with wave.open(str(wav), "wb") as w:
@@ -158,18 +159,19 @@ def narrate_tts(scenes, a, work):
     return out, wav, label
 
 
-def narrate_estimate(scenes, a):
+def narrate_estimate(scenes, a, paces):
     """No audio: time the words at a reading pace. The video gets real per-scene durations and word anchors; a voice can replace it later."""
     t, out = 0.0, []
     per_weight = 60.0 / (a.rate * 4.4)  # calibrated against a real voice: an average English word weighs ≈ 4.4 (letters + its share of the pauses)
-    for text in scenes:
+    for text, pace in zip(scenes, paces):
         t0 = t
         ws = text.split()
         speech = sum(word_weights(ws)) * per_weight
-        words = spread(ws, t0 + a.lead, t0 + a.lead + speech)
-        d = max(MIN_SCENE, round(a.lead + speech + a.tail, 2))
+        words = spread(ws, t0 + pace["lead"], t0 + pace["lead"] + speech)
+        need = round(pace["lead"] + speech + pace["tail"], 2)
+        d = max(MIN_SCENE, need)  # a sentence shorter than the shortest scene is held: the rest is tail
         t = round(t0 + d, 6)
-        out.append({"text": text, "duration": d, "words": words})
+        out.append({"text": text, "duration": d, "words": words, "held": round(d - need, 2)})
     return out, None, f"estimate {a.rate} wpm (no audio)"
 
 
@@ -177,8 +179,23 @@ def norm(w):
     return re.sub(r"[^\w]", "", str(w).lower())
 
 
-def narrate_external(scenes, a):
-    """A finished recording plus its word timestamps (Whisper, ElevenLabs, …): cut it into scenes at the sentence boundaries."""
+def cut_between(end, nxt, lead, tail=None, asked=False):
+    """
+    Where a finished recording is cut between two scenes: `end` is when the last word of the first one ends, `nxt` when the
+    first word of the second starts. `lead` — the second scene's — puts the cut that long before its word; a `tail` (given
+    only when the first scene wrote one and the second wrote no lead) puts it that long after the last word instead. The
+    cut always stays in the gap between the two words. A cut the scene file asked for (`asked`) may sit right on a word;
+    the default leaves a breath (0.1 s) after the last one where the gap has room for it.
+    """
+    want = end + tail if tail is not None else nxt - lead
+    return min(max(end if asked else end + 0.1, want), max(nxt, end))
+
+
+def narrate_external(scenes, a, paces):
+    """
+    A finished recording plus its word timestamps (Whisper, ElevenLabs, …): cut it into scenes at the sentence boundaries.
+    One recording can be cut into short beats on its words: `lead: 0` on a scene starts it exactly on its first word.
+    """
     try:
         raw = json.loads(Path(a.words).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -202,10 +219,17 @@ def narrate_external(scenes, a):
                  f"the recording says {got[n][0] if n < len(got) else '(nothing)'!r}. Re-align the recording or fix the `say` text.")
         k += len(ws)
         nxt = timed[k][1] if k < len(timed) else None
-        end = got[-1][2] + a.tail if nxt is None else max(got[-1][2] + 0.1, nxt - a.lead)
+        if nxt is None:
+            end = got[-1][2] + paces[i]["tail"]
+        else:
+            after = paces[i + 1] if i + 1 < len(paces) else {"lead": a.lead, "asked": ()}
+            own_tail = "tail" in paces[i]["asked"] and "lead" not in after["asked"]  # the next scene's lead wins where both are written
+            end = cut_between(got[-1][2], nxt, after["lead"], paces[i]["tail"] if own_tail else None, asked=own_tail or "lead" in after["asked"])
         d = round(end - t0, 2)
-        out.append({"text": text, "duration": d, "words": [[w, round(g[1], 3), round(g[2], 3)] for w, g in zip(text.split(), got)]})
-        t0 = round(t0 + d, 6)
+        t1 = round(t0 + d, 6)
+        fit = lambda x: round(min(max(x, t0), t1), 3)  # noqa: E731 — a cut on a word is rounded to 10 ms: the word stays inside its scene
+        out.append({"text": text, "duration": d, "words": [[w, fit(g[1]), fit(g[2])] for w, g in zip(text.split(), got)], "held": 0.0})
+        t0 = t1
     if k < len(timed):
         fail(f"--words has {len(timed) - k} more words than the script (first extra: {timed[k][0]!r})")
     return out, Path(a.audio), f"recording {Path(a.audio).name}"
@@ -223,6 +247,16 @@ def cmd_narrate(a):
     missing = [i + 1 for i, s in enumerate(scenes) if not s]
     if missing:
         fail(f"every scene needs narration text: add  say: '…'  to scene(s) {', '.join(map(str, missing))} of {scene.name}")
+    if a.lead < 0 or a.tail < 0:
+        fail("--lead and --tail are seconds, 0 or more")
+    # Every scene's own pace: `lead` / `tail` in seconds or `pace: 'tight'` next to `say`; --lead / --tail are the defaults.
+    paces, wrong = [], []
+    for i, ask in enumerate(script.get("pace") or [None] * len(scenes)):
+        lead, tail, bad = builder.scene_pace(ask, a.lead, a.tail, where=f"scene {i + 1}")
+        wrong += bad
+        paces.append({"lead": lead, "tail": tail, "asked": tuple(k for k, v in (("lead", lead), ("tail", tail)) if abs(v - getattr(a, k)) > 1e-9 or (ask or {}).get(k) is not None)})
+    if wrong:
+        fail("\n       ".join(wrong))
     stem = re.sub(r"\.scene$", "", scene.stem)
     manifest_path = scene.parent / f"{stem}.narration.json"
     old = None
@@ -238,13 +272,13 @@ def cmd_narrate(a):
         if a.audio:
             if not Path(a.audio).is_file():
                 fail(f"not found: {a.audio}")
-            out, src, label = narrate_external(scenes, a)
+            out, src, label = narrate_external(scenes, a, paces)
         elif a.estimate:
-            out, src, label = narrate_estimate(scenes, a)
+            out, src, label = narrate_estimate(scenes, a, paces)
         else:
             if not shutil.which("ffmpeg"):
                 fail("ffmpeg is needed to assemble the narration audio")
-            out, src, label = narrate_tts(scenes, a, work)
+            out, src, label = narrate_tts(scenes, a, work, paces)
         audio_name = sha = None
         if src:
             ext = src.suffix.lower() if a.audio else ".mp3"
@@ -260,8 +294,11 @@ def cmd_narrate(a):
                 if stale.name not in (audio_name, manifest_path.name):
                     stale.unlink()
     for i, sc in enumerate(out):
-        if not MIN_SCENE <= sc["duration"] <= MAX_SCENE:
-            fail(f"scene {i + 1} would last {sc['duration']} s — a scene must last {MIN_SCENE}–{MAX_SCENE:g} s. Split or merge its sentence.")
+        if sc["duration"] < MIN_SCENE:  # only a finished recording gets here: a spoken or estimated sentence is held to the minimum
+            fail(f"scene {i + 1} would last {sc['duration']} s — a scene must last {MIN_SCENE:g}–{MAX_SCENE:g} s. Merge its sentence into a neighbour "
+                 f"(one scene, with the moment timed to its word: at: '@{norm(sc['text'].split()[0])}'), or give it more lead.")
+        if sc["duration"] > MAX_SCENE:
+            fail(f"scene {i + 1} would last {sc['duration']} s — a scene must last {MIN_SCENE:g}–{MAX_SCENE:g} s. Split its sentence.")
     starts, t = [], 0.0
     for sc in out:
         starts.append(round(t, 6))
@@ -275,7 +312,9 @@ def cmd_narrate(a):
         "lead": a.lead,
         "tail": a.tail,
         "duration": round(t, 3),
-        "scenes": [{"text": sc["text"], "start": s, "duration": sc["duration"], "words": sc["words"]} for s, sc in zip(starts, out)],
+        # a scene carries its own lead / tail only where it differs from the manifest's: an old manifest reads the same as ever
+        "scenes": [{"text": sc["text"], "start": s, "duration": sc["duration"],
+                    **{k: pc[k] for k in ("lead", "tail") if abs(pc[k] - getattr(a, k)) > 1e-9}, "words": sc["words"]} for s, sc, pc in zip(starts, out, paces)],
     }
     same = old and {k: v for k, v in old.items() if k != "revision"} == {k: v for k, v in manifest.items() if k != "revision"}
     if same:
@@ -288,10 +327,12 @@ def cmd_narrate(a):
     say(f"  voice  {label}" + (f" → {audio_name}" if audio_name else ""))
     say(f"  total  {manifest['duration']} s in {len(out)} scenes" + ("" if 70 <= t <= 90 else "   ! outside the 70–90 s a Short should run"))
     prev = (old or {}).get("scenes") or []
-    for i, sc in enumerate(manifest["scenes"]):
+    say("   #    start    length  lead  tail")
+    for i, (sc, pc, o) in enumerate(zip(manifest["scenes"], paces, out)):
         was = prev[i]["duration"] if i < len(prev) else None
         delta = "" if was is None or abs(was - sc["duration"]) < 0.005 else f"   (was {was} s)"
-        say(f"  {i + 1:2d}. {sc['start']:6.2f} s  {sc['duration']:5.2f} s  {len(sc['words']):2d} words  {sc['text'][:64]}{delta}")
+        beat = "" if sc["duration"] >= builder.SHORT_BEAT else "   · short beat" + (f" (held {o['held']:g} s to reach the {MIN_SCENE:g} s minimum)" if o["held"] > 0 else "")
+        say(f"  {i + 1:2d}. {sc['start']:6.2f} s  {sc['duration']:5.2f} s  {pc['lead']:4.2f}  {pc['tail']:4.2f}  {len(sc['words']):2d} words  {sc['text'][:64]}{delta}{beat}")
     meta = builder.parse_meta(scene.read_text(encoding="utf-8"))
     if meta.get("narration") != manifest_path.name:
         say(f"\n  ! add this line to the meta block of {scene.name}:   //@narration {manifest_path.name}")
@@ -709,8 +750,8 @@ def main():
     p.add_argument("--tts-cmd", help="your own voice: a command with {text} and {out} that writes a WAV file")
     p.add_argument("--voice", default="en-us", help="espeak-ng voice (default en-us)")
     p.add_argument("--rate", type=int, default=155, help="words per minute (default 155)")
-    p.add_argument("--lead", type=float, default=0.9, help="seconds of picture before the first word of a scene (default 0.9: the transition)")
-    p.add_argument("--tail", type=float, default=0.7, help="seconds after the last word of a scene (default 0.7)")
+    p.add_argument("--lead", type=float, default=builder.LEAD, help="seconds of picture before the first word of a scene (default 0.9: the transition). A scene sets its own:  lead: 0.2")
+    p.add_argument("--tail", type=float, default=builder.TAIL, help="seconds after the last word of a scene (default 0.7). A scene sets its own:  tail: 0.1  — or both with  pace: 'tight'")
     p = sub.add_parser("dev", help="live preview: rebuild and refresh on every change")
     p.add_argument("scene")
     p.add_argument("--port", type=int, default=4173)

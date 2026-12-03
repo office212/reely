@@ -47,6 +47,28 @@
       }
     : t => Math.min(SCENES - 1, Math.max(0, Math.floor(t / SCENE_DUR + 1e-9)));
   /**
+   * Short beats. Everything that is timed for a full-length scene — the cut into it, the title's entrance, the actor's,
+   * a block's default start, the sounds that go with them — shrinks in proportion once a scene is shorter than
+   * SHORT_SCENE seconds, so a two-second beat is fully on screen for most of its life instead of still arriving.
+   * Exactly 1 for every scene of 3.5 s or more: a video without short beats renders as it always did.
+   * (timeScale(i), further down, is this for scene i — and less when the scene's narration is paced tight.)
+   */
+  const SHORT_SCENE = 3.5,
+    shortScale = len => (len >= SHORT_SCENE ? 1 : Math.max(0, +len || 0) / SHORT_SCENE);
+  /**
+   * Seconds the cut into a scene lasts. `duration` is the merged transition length (style → director → scene) and
+   * `written` says the scene file set it itself; `len` is the scene's length and `k` the factor its defaults shrink by
+   * (the smaller of its own timeScale and the shortScale of the scene it comes from). 'cut' is a hard cut: no time at
+   * all. A duration the scene wrote is kept as written. Nothing outlasts its scene.
+   */
+  function cutSeconds(type, duration, written, len, k) {
+    if (type === 'cut') return 0;
+    return Math.min(len, !written && k < 1 ? duration * k : duration);
+  }
+  /** A title's default entrance in a short beat (k = shortScale < 1): its delay, stagger and word time shrink with the scene. */
+  const quickTitle = (o, k) =>
+    k < 1 ? Object.assign(o, { at: (o.at == null ? 0.4 : o.at) * k, stagger: (o.stagger == null ? 0.09 : o.stagger) * k, dur: (o.dur || 0.55) * k }) : o;
+  /**
    * Layout zones of the 1080×1920 frame (px). `safe` is what TikTok / Reels / Shorts leave uncovered: their UI hides
    * the top strip, the bottom strip and a column of buttons on the lower right. Blocks draw inside `stage`; with an
    * actor on screen the stage ends higher (`stageActor`). sheet.py's layout QA checks every frame against these.
@@ -2147,6 +2169,10 @@
     });
   }
   const transitions = {
+    /** A hard cut. It lasts no time at all (see cutSeconds), so render() never gets here: the new scene is simply there. */
+    cut(ctx, B) {
+      ctx.drawImage(B, 0, 0, W, H);
+    },
     /** Angled soft wipe; opts.bands paints colour bands ahead of the reveal. */
     wipe(ctx, B, env) {
       const o = env.opts,
@@ -2391,6 +2417,19 @@
     if (!sc._w) sc._w = normWords(sc.words).map(x => ({ w: x.w, key: normWord(x.w), t0: +(x.t0 - STARTS[i]).toFixed(3), t1: +(x.t1 - STARTS[i]).toFixed(3) }));
     return sc._w;
   };
+  /**
+   * The factor scene i's default timings shrink by — S.timeScale. 1 for a full-length scene; shortScale(its length) for
+   * a short beat; and less again when the scene paces its own narration tighter than the usual lead (`lead` or
+   * `pace: 'tight'` next to `say`, which `reely narrate` writes into the manifest as scenes[i].lead): the cut and the
+   * title then arrive in the time the first word leaves them (never faster than ¼ of the usual: a title still pops).
+   */
+  function timeScale(i) {
+    const sc = NARRATION && NARRATION.scenes[i],
+      k = shortScale(DURS[i]);
+    if (!sc || sc.lead == null) return k;
+    const w = sceneWords(i)[0];
+    return Math.min(k, clamp(Math.min(+sc.lead, w ? w.t0 : Infinity) / 0.9, 0.25, 1));
+  }
   /**
    * A time inside scene i, in scene-local seconds. Numbers pass through. Strings anchor to the narration:
    *   '@gravity'        when the word "gravity" starts          '@gravity#2'   its second occurrence
@@ -3026,6 +3065,7 @@
       p: 0,
       dur: DURS[i],
       start: STARTS[i],
+      timeScale: timeScale(i), // 1, or less in a short or tightly paced beat: multiply any default delay by it
       blocks: def.blocks || null,
       W,
       H,
@@ -3162,8 +3202,8 @@
   }
   function drawActor(ctx, S) {
     const a = S.def.actor,
-      at = a.enter == null ? 0.3 : a.enter,
-      k = ease.outBack(prog(S.t, at, at + 0.7));
+      at = a.enter == null ? 0.3 * S.timeScale : a.enter,
+      k = ease.outBack(prog(S.t, at, at + 0.7 * S.timeScale));
     if (S.t < at) return;
     let x = a.x == null ? W / 2 : a.x,
       y = a.y == null ? 1380 : a.y,
@@ -3181,7 +3221,8 @@
     if (!raw) return null;
     const t = typeof raw === 'string' ? { text: raw } : raw,
       b = beats[S.i] || {};
-    return Object.assign({ at: 0.55, y: 330, maxWidth: 900, maxLines: 3 }, style.titleStyle, b.title || {}, S.def.title || {}, t);
+    // the style's and the director's timing is a default (it shrinks in a short beat); what the scene file wrote is kept
+    return Object.assign(quickTitle(Object.assign({ at: 0.55, y: 330, maxWidth: 900, maxLines: 3 }, style.titleStyle, b.title || {}), S.timeScale), S.def.title || {}, t);
   }
   function renderScene(ctx, i, local) {
     const S = scenes[i];
@@ -3252,12 +3293,9 @@
     return c;
   }
   function transitionFor(i) {
-    const o = Object.assign(
-      { type: 'dissolve', duration: 0.9, ease: 'ioCubic', intro: true },
-      style.transition,
-      (beats[i] && beats[i].transition) || {},
-      scenes[i].def.transition || {},
-    );
+    const own = scenes[i].def.transition || {},
+      o = Object.assign({ type: 'dissolve', duration: 0.9, ease: 'ioCubic', intro: true }, style.transition, (beats[i] && beats[i].transition) || {}, own);
+    o.duration = cutSeconds(o.type, o.duration, own.duration != null, DURS[i], Math.min(scenes[i].timeScale, i > 0 ? shortScale(DURS[i - 1]) : 1)); // short beats get short cuts
     return o;
   }
   /**
@@ -3492,7 +3530,9 @@
     }
     render(t);
     updateUI();
-    if (!state.capture && t - STARTS[sceneAt(t)] > 1.4 && state.stats.frames % 18 === 0) warm(sceneAt(t) + 1); // warm the next scene while this one is calm
+    const now_i = sceneAt(t),
+      ks = shortScale(DURS[now_i]); // a short beat leaves less time: the next scene is warmed sooner and in quicker slices
+    if (!state.capture && t - STARTS[now_i] > 1.4 * ks && state.stats.frames % Math.max(4, Math.round(18 * ks)) === 0) warm(now_i + 1); // warm the next scene while this one is calm
   }
   function play() {
     state.preroll = false;
@@ -3822,6 +3862,11 @@
     timeOf,
     sceneWords,
     sceneAt,
+    SHORT_SCENE,
+    shortScale,
+    timeScale,
+    cutSeconds,
+    quickTitle,
     config,
     state,
     PI,

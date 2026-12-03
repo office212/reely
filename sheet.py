@@ -23,7 +23,8 @@ For every timestamp it
     the strips TikTok / Reels / Shorts cover with their own UI. Each failure names
     the scene, the time and what is wrong, and is outlined in red on the sheet.
 and writes one labelled contact sheet. The default timestamps are four per
-scene: mid-transition, while the title animates, early and late. The sheet is
+scene: mid-transition, while the title animates, early and late (in a scene
+shorter than 3.5 s the first two come sooner, as the cut and the title do). The sheet is
 written next to the page as sheet.latest.png (a shipped sheet.png is never
 overwritten) unless --out says otherwise. Exit code 1 on page errors or a
 determinism failure (and on budget overruns with --strict), and on layout errors in
@@ -81,6 +82,24 @@ def read_format(html):
             starts.append(round(starts[-1] + float(d), 6))
         return n, starts
     return n, [k * dur for k in range(n)] + [round(n * dur, 6)]
+
+
+SHORT_SCENE = 3.5  # below this the engine shrinks its default cut, title entrance and block start with the scene
+
+
+def short_scale(length):
+    """1 for a scene of 3.5 s or more, else the fraction of that it lasts — the rule of Reel.shortScale in engine.js."""
+    return 1.0 if length >= SHORT_SCENE else max(0.0, float(length)) / SHORT_SCENE
+
+
+def sample_offsets(length):
+    """
+    Where one scene is looked at for the contact sheet, in seconds into it: mid-transition, while the title animates, early
+    and late. A short beat (under 3.5 s) arrives sooner — its cut and its title shrink with it — so the first two looks
+    come sooner by the same factor; a full-length scene gets the times it always got.
+    """
+    k = short_scale(length)
+    return sorted({0.5 * k, min(1.5 * k, length * 0.3), length * 0.375, length * 0.825})
 
 
 def chrome_candidates():
@@ -346,6 +365,7 @@ def main():
     scene_dur = lengths[0]
     shape = f"{n_scenes} scenes × {scene_dur:.4g} s" if even else f"{n_scenes} scenes, {min(lengths):.3g}–{max(lengths):.3g} s each"
     scene_of = lambda t: max(k for k in range(n_scenes) if t + 1e-9 >= starts[k]) + 1  # noqa: E731
+    title_at = lambda L: 1.6 * short_scale(lengths[min(L["scene"], n_scenes - 1)])  # noqa: E731 — when a title has finished appearing (sooner in a short beat)
     default_set = not (a.times or a.every)
     if a.times:
         try:
@@ -355,7 +375,7 @@ def main():
     elif a.every:
         times = [round(i * a.every, 3) for i in range(int(duration / a.every))] if a.every > 0 else []
     else:  # every scene: mid-transition, while the title animates, early and late
-        times = [round(starts[s] + o, 2) for s in range(n_scenes) for o in sorted({0.5, min(1.5, lengths[s] * 0.3), lengths[s] * 0.375, lengths[s] * 0.825})]
+        times = [round(starts[s] + o, 2) for s in range(n_scenes) for o in sample_offsets(lengths[s])]
     times = [min(max(t, 0.0), duration - 1e-3) for t in times]
     if not times:
         sys.exit(f"no timestamps to check — pass --times 0.5,4,12.3 or --every with a step between 0 and {duration:g} seconds")
@@ -400,7 +420,7 @@ def main():
                 rows[-1]["bad"].append({"x": 0, "y": 0, "w": W, "h": H})
             if check_layout:
                 L = page.evaluate(LAYOUT_JS.replace("const L = player.layout(t)", "const L = player.layout(t)" if not soft3d else "const L = Object.assign(player.lastLayout(), {})"), t)
-                for key, level, msg, box in layout_findings(L, t):
+                for key, level, msg, box in layout_findings(L, t, title_at(L)):
                     f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
                     f["frames"] += 1
                     if level == "error":
@@ -412,7 +432,7 @@ def main():
                 # a 3D style on a CPU looks once more (the last moment); the sampled frames above already show it filled
                 for t in ((round(starts[s + 1] - 0.25, 2),) if soft3d else (round(starts[s] + lengths[s] * 0.6, 2), round(starts[s + 1] - 0.25, 2))):
                     L = page.evaluate(LAYOUT_JS, t)
-                    for key, level, msg, box in layout_findings(L, t):
+                    for key, level, msg, box in layout_findings(L, t, title_at(L)):
                         f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
                         f["frames"] += 1
         mismatches = []
