@@ -3241,6 +3241,8 @@
     }
     return o;
   }
+  /** The title of scene i as it will be drawn (text, at, enter, …; null without one) — the sound engine asks whether it enters at all. */
+  Reel.titleOf = i => (scenes[i] ? titleOf(scenes[i]) : null);
   function renderScene(ctx, i, local) {
     const S = scenes[i];
     S.t = local;

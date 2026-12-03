@@ -74,6 +74,22 @@ def moved(p, scene, a, b, box):
     return p.eval("a => __f0.differ(__f0.grab(a.i, a.a, false, true), __f0.grab(a.i, a.b, false, true), a.box)", {"i": scene, "a": a, "b": b, "box": list(box)})
 
 
+def opening(h, p, style):
+    """`transition: { type, intro: false }` on scene 1: frame 0 is the composed scene for EVERY transition type the build
+    has — and without `intro: false` the same type opens the video with its wipe. That half is judged 0.3 s in, not on
+    frame 0: a mask that has not started (the kit's pixels and diamonds at k = 0) cuts nothing out of the incoming scene.
+    → the types tried."""
+    types = p.eval("Object.keys(Reel.transitions)")
+    want, later = p.hash(0.0), p.hash(0.3)  # as the fixture is written: { intro: false }
+    for name in types:
+        p.eval("n => { player.scenes[0].def.transition = { type: n, intro: false }; }", name)
+        h.equal(p.hash(0.0), want, f"{style}: frame 0 with transition: {{ type: '{name}', intro: false }} on scene 1")
+        p.eval("n => { player.scenes[0].def.transition = { type: n }; }", name)
+        h.check(p.hash(0.3) != later, f"{style}: 0.3 s into the video with transition: {{ type: '{name}' }} on scene 1 should be inside the opening wipe (is `intro` read at all?)")
+    p.eval("() => { player.scenes[0].def.transition = { intro: false }; }")
+    return types
+
+
 def kinds(items, kind, block=None):
     return [i for i in items if i.get("kind") == kind and (block is None or i.get("block") == block)]
 
@@ -106,14 +122,16 @@ def run(h):
     h.check(lab and lab.get("settled"), f"scene 1, t = 0: the figure's label is not reported as settled: {lab}")
     p.save(0.0, h.out("poster.png"))
 
-    # ── intro: false works for every transition type, and frame 0 then does not depend on the type ──
-    want = p.hash(0.0)
-    for name in p.eval("Object.keys(Reel.transitions)"):
-        p.eval("n => { player.scenes[0].def.transition = { type: n, intro: false }; }", name)
-        h.equal(p.hash(0.0), want, f"frame 0 with transition: {{ type: '{name}', intro: false }} on scene 1")
-        p.eval("n => { player.scenes[0].def.transition = { type: n }; }", name)
-        h.check(p.hash(0.0) != want, f"frame 0 with transition: {{ type: '{name}' }} should be behind the opening wipe (is `intro` read at all?)")
-    p.eval("() => { player.scenes[0].def.transition = { intro: false }; }")
+    # ── intro: false works for every transition type: the engine's own (a flat build has no others) and the style kit's ──
+    seen = set(opening(h, p, "flat")) | set(opening(h, h.open("tests/frame0.scene.js", style="pixel"), "pixel"))
+    h.check({"wipe", "dissolve", "pixels", "diamonds"} <= seen, f"transition types tried: {sorted(seen)} — the engine's and the kit's were expected")
+
+    # ── …and no sound for a picture that is not there: the style's whoosh for the wipe (0.02 s into a scene), its pop for a title (0.58 s) ──
+    fx = {round(t, 3) for t in p.eval("Reel.audio.session.events.filter(e => e.type === 'fx').map(e => e.t)")}
+    cut, pop = (lambda i: round(p.starts[i] + 0.02, 3)), (lambda i: round(p.starts[i] + 0.58, 3))
+    h.check(cut(1) in fx and pop(2) in fx, f"the style's own sounds are expected 0.02 s into scene 2 (the cut) and 0.58 s into scene 3 (its title): fx at {sorted(fx)}")
+    h.check(cut(0) not in fx, "intro: false on scene 1 — the opening wipe is gone, its sound at 0.02 s is still there")
+    h.check(pop(0) not in fx and pop(1) not in fx, "title: { at: 0 } — the title is simply there, its entrance sound at 0.58 s is still played (scene 1 or 2)")
 
     # ── scene 2: at: 0 — object, label, note and badge are there, settled ──
     L = p.layout(p.starts[1])["items"]
