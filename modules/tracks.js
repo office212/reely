@@ -32,8 +32,9 @@
  *              you; no ease = 'ioCubic', as everywhere in the engine). x, y and scale may name a layout-QA mark instead of
  *              a number: { at: 'figure' | 'text' | 'title' | 'actor' | words of a label, scene: 3 (from 1), nth: 1,
  *              when: '@word' (scene-local; default the scene's end, its settled picture) } → the mark's centre (scale:
- *              its size over the track's size) — "fly to the sun of scene 3". k is the drawing progress (0…1): objects
- *              grow and stroke on in the style's own way, text pops
+ *              its size over the track's size) — "fly to the sun of scene 3". A world track takes the mark where the
+ *              scene's own layout puts it (a camera then moves both alike); a hud or depth-0 track where the frame shows
+ *              it at `when`. k is the drawing progress (0…1): objects grow and stroke on in the style's own way, text pops
  *   path       [[x, y] | a mark, …]: a smooth spline (Reel.spline) through the points; along: [[time, 0…1, ease], …] is
  *              how far along it (default `from` → `to`, 'ioSine'); orient: true turns the track to its direction of
  *              travel (keys.rot adds to that). A path places the track: no keys.x / keys.y beside it
@@ -325,7 +326,10 @@
           bad(key + '.when', `in scene ${v.scene}: ${String((e && e.message) || e).replace(/^scene \d+: /, '')}`);
         }
       const what = QA_KINDS.includes(v.at) ? `the ${v.at} mark` : `the label ${show(v.at)}`,
-        r = { mark: true, at: String(v.at || ''), i: v.scene - 1, nth: v.nth || 1, when, x: NaN, y: NaN, size: NaN, k: NaN, what: `${what}${(v.nth || 1) > 1 ? ' #' + v.nth : ''} of scene ${v.scene}` };
+        // a world track is painted under the scene's camera, like the mark: it takes the mark where the scene's own
+        // layout has it (Reel.marks raw). A frame-fixed one (hud, depth 0) takes it where the frame shows it.
+        frame = layer === 'hud' || depth === 0,
+        r = { mark: true, at: String(v.at || ''), i: v.scene - 1, nth: v.nth || 1, when, frame, x: NaN, y: NaN, size: NaN, k: NaN, what: `${what}${(v.nth || 1) > 1 ? ' #' + v.nth : ''} of scene ${v.scene}` };
       out.refs.push(r);
       return r;
     };
@@ -757,12 +761,23 @@
     ink: [], // per scene: its S.ink as its last render saw it, and when
     inkT: [],
     hud: { T: NaN, i: -1, v: '' },
+    marking: 0, // > 0 while a scene is rendered aside to measure a mark
   };
   /** A mark's numbers, measured on the scene it is in (Reel.marks: cached, per canvas size). */
   function resolveRef(ref) {
     const k = R.state.scale || 1;
     if (ref.k === k) return ref;
-    const items = R.marks(ref.i, ref.when == null ? undefined : { at: ref.when }).filter(it => it.track == null && it.w > 0 && it.h > 0),
+    if (ref.busy) throw new Error(`a track moves to ${ref.what}, and that scene asks where the track is while it is being measured (does a world hook look at the track?) — the mark cannot depend on the track that moves to it`);
+    let all;
+    ref.busy = true;
+    RT.marking++; // the scene is measured on its own: no track paints into it (marks of tracks are not its marks)
+    try {
+      all = R.marks(ref.i, { at: ref.when == null ? undefined : ref.when, raw: !ref.frame });
+    } finally {
+      RT.marking--;
+      ref.busy = false;
+    }
+    const items = all.filter(it => it.track == null && it.w > 0 && it.h > 0),
       want = ref.at.toLowerCase(),
       list = QA_KINDS.includes(ref.at) ? items.filter(it => it.kind === ref.at) : items.filter(it => it.text && String(it.text).toLowerCase().includes(want)),
       it = list[ref.nth - 1];
@@ -1124,6 +1139,7 @@
       RT.tr = [];
       RT.ink = [];
       RT.inkT = [];
+      RT.marking = 0;
       if (env.video.tracks == null) return;
       const set = compile(env.video, { timeAt: R.timeAt, timeOf: R.timeOf, DURATION: env.DURATION, SCENES: env.SCENES, meta: env.meta });
       if (set.problems.length) throw new Error(set.problems[0] + (set.problems.length > 1 ? ` (and ${set.problems.length - 1} more — \`reely build\` lists them all)` : ''));
@@ -1161,13 +1177,13 @@
       if (RT.on && RT.set.refs.length) for (const r of RT.set.refs) resolveRef(r);
     },
     under(ctx, S, local) {
-      if (!RT.on) return;
+      if (!RT.on || RT.marking) return;
       RT.ink[S.i] = S.ink; // right after this scene's background: the ink its style reads on it
       RT.inkT[S.i] = S.T;
       if (RT.layers.under.length) paintLayer(RT.layers.under, ctx, S.T, S.i, S.ink, S);
     },
     over(ctx, S, local) {
-      if (!RT.layers.over.length) return;
+      if (!RT.layers.over.length || RT.marking) return;
       const out = local >= S.dur && S.i < R.SCENES - 1, // the outgoing picture of a transition
         owner = out ? S.i + 1 : S.i;
       if (held(owner, out ? local - S.dur : local)) {

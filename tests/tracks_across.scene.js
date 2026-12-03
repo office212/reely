@@ -12,7 +12,9 @@
 //   dot    a sun on one smooth path through all four scenes (over: in the world, above the blocks)
 //   trail  a star that trails the sun by 0.25 s (follow-through: it cuts the corners the sun turns)
 //   count  a counter block whose clock is the track's own: it counts from scene 2 to the end, through two cuts
-//   tag    screen-fixed words (hud) — its colour follows the backgrounds: dark scenes, light scenes, mixed in a cut
+//   tag    screen-fixed words on a plate (hud): the plate keeps them readable on every ground, mid-cut included
+//   ink    a hud swatch painted with K.S.ink — the readable ink, which a hud track takes from the scene that owns the
+//          frame, mixed from the old scene's through a cut (light on the night scene, dark on the others)
 // The cuts: 1 → 2 flat's own wipe, 2 → 3 a dissolve (a mask: the tracks are drawn in both pictures), 3 → 4 a push
 // that MOVES both pictures (registered below, `moves: true`): while it runs the over tracks are held out of the
 // scenes and drawn once on top, so the sun does not ride up with the old picture.
@@ -36,6 +38,8 @@
       { bg: 'warm', title: 'No *jumps*', transition: { type: 'push', duration: 0.8 }, block: { type: 'figure', object: 'leaf', label: 'scene four', slot: 'left', at: 0.3 } },
     ],
     tracks: [
+      // the follower first: the dot draws over it, so the browser test sees all of the dot
+      { id: 'trail', object: 'star', size: 70, follow: { track: 'dot', lag: 0.25 }, keys: { y: 100 }, enter: 'none' },
       {
         id: 'dot',
         object: 'sun',
@@ -45,13 +49,23 @@
         path: [[740, 1240], [860, 980], [640, 860], [820, 640], [700, 1120], [880, 1300]],
         along: [['@start', 0], ['@end', 1, 'linear']],
       },
-      { id: 'trail', object: 'star', size: 70, follow: { track: 'dot', lag: 0.25 }, keys: { y: 100 }, enter: 'none' },
       {
         id: 'count',
         from: '2:0',
         block: { type: 'counter', from: 0, to: 120, dur: 7, at: 0.3, unit: 'steps', box: { x: 580, y: 1150, w: 360, h: 300 } },
       },
       { id: 'tag', text: 'one *path*', layer: 'hud', size: 52, textStyle: { plate: true }, keys: { x: 300, y: 1450 }, enter: 'fade' },
+      {
+        id: 'ink',
+        layer: 'hud',
+        enter: 'none',
+        keys: { x: 160, y: 1300 },
+        draw(ctx, K) {
+          ctx.fillStyle = K.S.ink;
+          ctx.fillRect(K.x - 20, K.y - 20, 40, 40);
+          return { x: K.x - 20, y: K.y - 20, w: 40, h: 40 };
+        },
+      },
     ],
   });
 })();

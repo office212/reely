@@ -211,6 +211,19 @@ test('the API before boot, and what it says', () => {
   assert.equal(R0.tracks.moves({ type: 'dissolve', moves: true }), true, "a spec's own word wins");
   const s = set([{ id: 'a', object: 'sun', keys: { x: { at: 'figure', scene: 2 } } }]);
   assert.throws(() => s.state('a', 1), /needs the player/);
+  // a world track takes a mark from the scene's own layout (a camera moves both alike); a frame-fixed one from the frame
+  const spaces = set([
+    { id: 'w', object: 'sun', keys: { x: { at: 'figure', scene: 2 } } },
+    { id: 'p', object: 'sun', depth: 0.5, path: [[0, 0], { at: 'title', scene: 3, when: '@start' }] },
+    { id: 'z', object: 'sun', depth: 0, keys: { y: { at: 'figure', scene: 2 } } },
+    { id: 'h', text: 'x', layer: 'hud', keys: { x: { at: 'sun', scene: 2, nth: 2 } } },
+  ]);
+  assert.deepEqual(load.plain(spaces.refs.map(r => [r.at, r.i, r.nth, r.when, r.frame])), [
+    ['figure', 1, 1, null, false],
+    ['title', 2, 1, 0, false],
+    ['figure', 1, 1, null, true],
+    ['sun', 1, 2, null, true],
+  ]);
   assert.throws(() => s.state('b', 1), /no such track — did you mean 'a'\? — this video has 'a'/);
   assert.equal(R0.ext('tracks').order, 30);
 });
