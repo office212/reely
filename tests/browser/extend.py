@@ -56,8 +56,11 @@ def run(h):
     h.equal(b["keys"], sorted(["DURATION", "DURS", "H", "SCENES", "STARTS", "W", "beats", "capture", "meta", "narration", "seed", "style", "video"]), "boot(env): the keys of env")
     h.equal((b["scenes"], b["duration"], b["style"], b["beats"], b["capture"], b["title"], b["narration"]), (3, 9, "flat", 3, True, "Extension Hooks", None), "boot(env): its values")
     h.equal(p.eval("player.scenes.map(S => S.fixture)"), ["scene 1 of 3", "scene 2 of 3", "scene 3 of 3"], "scene(S) ran once per scene, after all of them were made")
-    h.equal(p.eval("Reel.ext.all().map(d => d.id + '@' + Reel.ext.source(d.id))"), ["fixture-outer@extend_hooks.scene.js", "fixture@extend_hooks.scene.js", "fixture-inner@extend_hooks.scene.js"],
+    regs = p.eval("Reel.ext.all().map(d => d.id + '@' + Reel.ext.source(d.id))")
+    own = [r for r in regs if not r.split("@", 1)[1].startswith("modules/")]  # the engine modules (the camera…) are bundled into every video
+    h.equal(own, ["fixture-outer@extend_hooks.scene.js", "fixture@extend_hooks.scene.js", "fixture-inner@extend_hooks.scene.js"],
             "the registry knows the scene file registered them (record.py's cache reads this)")
+    h.check(len(regs) - len(own) == len(list((h.root / "modules").glob("*.js"))), f"…and every engine module is registered from modules/: {regs}")
 
     # ── scene 1: the world hook declines; every layer stacks in its place ──
     t1 = p.at("1:1.5")
