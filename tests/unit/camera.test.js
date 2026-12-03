@@ -500,6 +500,7 @@ test('decorate: every style is classified, and a style module can say it itself'
   assert.equal(traits({ id: 'noir', decorateInWorld: true }).decorWorld, true, 'style.decorateInWorld wins');
   assert.equal(traits({ id: 'flat', camera: { bgParallax: 0.2 } }).parallax, 0.2, 'style.camera.bgParallax');
   assert.equal(traits({ id: 'an-invented-style' }).decorWorld, false, 'unknown: HUD (a frame stays a frame)');
+  assert.equal(traits({ id: 'realistic' }).parallax, 1, 'a realistic shot is the whole picture: a shake moves all of it');
 });
 
 test('loop mode: a handheld sway closes over the video', () => {

@@ -682,7 +682,7 @@ camera: { move: 'static', shake: [['@boom', 0.8, 0.6]] }
 | `origami` | in the world | paper birds crossing the sky |
 | `papercut` | in the world | paper scraps tumbling down the margins · baked at 1×: soft past 2× zoom |
 | `pixel` | in the world | plus-shaped sparkles in the margins · moves in whole 12-px art pixels, its 1× plate scaled nearest-neighbour; never rolls, never smears |
-| `realistic` | on the lens | dark grades behind the title and the captions |
+| `realistic` | on the lens | dark grades behind the title and the captions · the shot is the whole picture: a shake moves all of it (bgParallax 1); its own lens makes the moves |
 | `retro` | in the world | an atom emblem printed in a margin |
 | `space` | on the lens | a dark grade behind the title and a gold rule under it |
 | `stainedglass` | in the world | dust motes drifting in the light · on the lens too: the lead border of the window (16 px); only the picture inside it moves |

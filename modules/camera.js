@@ -129,7 +129,7 @@
     origami: { decorate: 'world', why: 'paper birds crossing the sky' },
     papercut: { decorate: 'world', bitmap: true, why: 'paper scraps tumbling down the margins' },
     pixel: { decorate: 'world', bitmap: true, snap: 12, why: 'plus-shaped sparkles in the margins' },
-    realistic: { decorate: 'hud', why: 'dark grades behind the title and the captions' },
+    realistic: { decorate: 'hud', bgParallax: 1, why: 'dark grades behind the title and the captions' },
     retro: { decorate: 'world', why: 'an atom emblem printed in a margin' },
     space: { decorate: 'hud', why: 'a dark grade behind the title and a gold rule under it' },
     stainedglass: { decorate: 'world', frame: 16, why: 'dust motes drifting in the light', sheet: 'the lead border of the window' },
@@ -1164,6 +1164,7 @@
           s.decorate === 'world' ? 'in the world' : 'on the lens',
           s.why +
             (s.frame ? ` · on the lens too: ${s.sheet} (${s.frame} px); only the picture inside it moves` : '') +
+            (s.bgParallax === 1 ? ' · the shot is the whole picture: a shake moves all of it (bgParallax 1); its own lens makes the moves' : '') +
             (s.snap
               ? ` · moves in whole ${s.snap}-px art pixels, its 1× plate scaled nearest-neighbour; never rolls, never smears`
               : s.bitmap
