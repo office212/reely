@@ -176,7 +176,7 @@ def run(h):
 
     # ── every block type with `enter: 'none'`: all of it at t = 0, settled, and it stays exactly as it is ──
     names = list(EVERY_BLOCK)
-    q = h.open(h.scene(source([f"{{ bg: 'day', title: '', decor: false, transition: {{ duration: 0, intro: false }}, block: Object.assign({EVERY_BLOCK[n]}, {{ enter: 'none' }}) }}" for n in names]), "every"))
+    q = h.open(h.scene(source([f"{{ bg: 'day', title: '', decor: false, transition: {{ duration: 0{', intro: false' if not k else ''} }}, block: Object.assign({EVERY_BLOCK[n]}, {{ enter: 'none' }}) }}" for k, n in enumerate(names)]), "every"))
     q.eval(PAGE)
     for i, n in enumerate(names):
         t = q.starts[i]
