@@ -225,11 +225,8 @@
       const th = (st.rot + st.sr + a * sd) * DEG,
         co = Math.cos(th),
         si = Math.sin(th);
-      for (
-        let c = 0;
-        c < 4;
-        c++ // 0 top left, 1 top right, 2 bottom left, 3 bottom right
-      )
+      // corner c: 0 top left, 1 top right, 2 bottom left, 3 bottom right
+      for (let c = 0; c < 4; c++)
         for (let ex = sp ? -1 : 0; ex <= (sp ? 1 : 0); ex += 2)
           for (let ey = sp ? -1 : 0; ey <= (sp ? 1 : 0); ey += 2) {
             const vx = (c & 1 ? W - m : m) - CX - st.sx - ex * sp,
@@ -265,7 +262,7 @@
       if (!OBJECT_KEYS.includes(k)) bad(`: unknown key '${k}'${near(k, OBJECT_KEYS)} — a camera takes ${OBJECT_KEYS.join(', ')}`);
     if (spec.move != null && spec.keys != null)
       bad(
-        `: give either a move or keys, not both (move ${quote(spec.move)} and ${spec.keys.length} keys) — keyframes say where the camera is; a move is a ready-made set of them`,
+        `: give either a move or keys, not both (move ${quote(spec.move)} and keys) — keyframes say where the camera is; a move is a ready-made set of them`,
       );
     if (spec.move === 'continue') {
       out.kind = 'continue';
@@ -707,7 +704,7 @@
 
   // ── the player side ─────────────────────────────────────────────────────
   const env = { meta: {}, style: null, video: null, sig: null, loop: false }; // what boot() saw
-  let rigs = null, // per scene: { rig, shakes, parallax, decorWorld, snap, bitmap, cover, st, M } or null (no camera)
+  let rigs = null, // per scene: { rig, shakes, parallax, decorWorld, blur, snap, frame, bitmap, cover, st, A, T } or null (no camera)
     videoRig = undefined, // the video-level rig (compiled lazily), null when there is none
     compiling = 0; // > 0 while targets are being read: S.cam is the authored framing in that render
   const MODS = new Map(); // id → fn(state, T, S) → state: energy added by other modules (registration order)
@@ -752,7 +749,8 @@
       sig =
         M && typeof M.signature === 'function' ? M.signature(id) : (M && M.signatures && M.signatures[id]) || (mode === 'style' ? st.motion : null);
     } catch (e) {
-      sig = null; // the motion module decides what is valid; the camera falls back to its own defaults
+      // the motion module decides what is valid (and says so at build time); here its failure is a failure, not a default
+      throw new Error(`camera: //@motion ${mode} — the motion module could not give the signature ${quote(id)}: ${(e && e.message) || e}`);
     }
     const cam = sig && sig.camera;
     if (!cam) return null;
@@ -835,7 +833,6 @@
         bitmap: tr.bitmap,
         cover: 1,
         st: identity(),
-        M: [1, 0, 0, 1, 0, 0],
         A: [CX, CY],
         T: NaN,
       };
@@ -918,6 +915,7 @@
     }
     return k > 1 ? k * 1.002 : 1;
   }
+  const STATE_KEYS = ['x', 'y', 'zoom', 'rot', 'sx', 'sy', 'sr'];
   /** Scene S's camera state at global T, into `out` (base pose + shakes + modifiers). */
   function stateOf(sc, S, T, out) {
     pose(sc.rig, T, out);
@@ -932,7 +930,7 @@
           throw new Error(`camera modifier '${id}': ${(e && e.message) || e}`);
         }
         if (r != null && r !== out) copy(out, r);
-        for (const k of ['x', 'y', 'zoom', 'rot', 'sx', 'sy', 'sr'])
+        for (const k of STATE_KEYS)
           if (!num(out[k]))
             throw new Error(`camera modifier '${id}' left ${k} = ${quote(out[k])} — a modifier returns the state with finite numbers`);
       }
@@ -996,6 +994,7 @@
     return MC;
   }
   const apply = (ctx, m) => ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+  const ML = [1, 0, 0, 1, 0, 0]; // Reel.camera.layer's scratch (it runs per frame, per layer)
 
   // motion blur: where the world point now at the frame's centre was one shutter ago (frame px) → SM
   const PREV = identity(),
@@ -1099,7 +1098,7 @@
   /** Every target a parsed spec names: [[target, path]]. */
   function targetsOf(ps, where) {
     const out = [];
-    if (ps.opts.origin != null && !Array.isArray(ps.opts.origin)) out.push([ps.opts.origin, `${where}.origin`, null]);
+    if (ps.opts.origin != null && !Array.isArray(ps.opts.origin)) out.push([ps.opts.origin, `${where}.origin`, ps.opts.from]); // aimed when the move starts
     if (ps.keys)
       ps.keys.forEach((row, n) => {
         const p = Array.isArray(row) && row[1];
@@ -1194,7 +1193,7 @@
     /** Put ctx (a frame context) at `depth` of scene S's camera: for layers that live at their own distance (tracks). */
     layer(ctx, S, depth) {
       const s = ctx.__scale || 1,
-        m = matrix(camOf(S), depth == null ? 1 : depth, [1, 0, 0, 1, 0, 0]);
+        m = matrix(camOf(S), depth == null ? 1 : depth, ML);
       ctx.setTransform(s * m[0], s * m[1], s * m[2], s * m[3], s * m[4], s * m[5]);
     },
     /** The parts of the camera that are pure maths — for tests and for modules that build on them. */
@@ -1370,11 +1369,14 @@
         for (const [t, tp, when] of targetsOf(ps, where)) {
           let k = i;
           if (k == null) {
+            let Tg;
             try {
-              k = R.sceneAt(clamp(e.timeAt(when == null ? 0 : when), 0, e.DURATION));
+              Tg = clamp(e.timeAt(when == null ? 0 : when), 0, e.DURATION);
             } catch (err) {
               continue; // its time is reported above
             }
+            k = 0;
+            while (k + 1 < e.STARTS.length && e.STARTS[k + 1] <= Tg) k++;
           }
           const s = k != null && scenes[k] && typeof scenes[k] === 'object' ? scenes[k] : null,
             why = s && staticTarget(t, s);

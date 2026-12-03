@@ -442,6 +442,16 @@ test('validate: one line per problem, naming the scene and the key, with what to
     { camera: { keys: [[0, { zoom: 2 }]], amount: 1 } },
   ]);
   assert.equal(amount.length, 3, amount.join('\n'));
+  const vlook = check([{ block: fig }, { block: fig }, {}], {
+    camera: [
+      [0, { zoom: 1 }],
+      [8, { look: 'the moon' }],
+    ],
+  });
+  assert.ok(
+    vlook.some(l => /^camera\[1\]\.look: "the moon" — .*\(scene 2, where the key's time falls\)/.test(l)),
+    `a video-level key is checked against the scene its time falls in:\n${vlook.join('\n')}`,
+  );
   const blur = check([{ camera: { move: 'whip', blur: false } }, { camera: { move: 'whip', blur: 0.25 } }, { camera: { move: 'whip', blur: 2 } }]);
   assert.equal(blur.length, 1, blur.join('\n'));
   assert.match(blur[0], /^scene 3: camera\.blur: the motion blur's shutter — true, false, or 0 \(none\) … 1/);
