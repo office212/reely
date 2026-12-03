@@ -2454,8 +2454,10 @@
       p.off = (m[1] === '-' ? -1 : 1) * +m[2];
       s = s.slice(0, m.index);
     } else if ((m = /\s*([+-])\s*$/.exec(s)) && s.slice(0, m.index).trim()) {
-      const base = '@' + s.slice(0, m.index).trim();
-      return { error: `the '${m[1]}' has no seconds after it`, fix: `'${base}' or '${base}${m[1]}0.3'` };
+      const base = '@' + s.slice(0, m.index).trim(),
+        q = parseAnchor(base), // the rest, in the canonical order where it reads cleanly
+        canon = q.error || q.quoted || q.near != null ? base : spell(q.phrase, q.nth, q.edge, q.off);
+      return { error: `the '${m[1]}' has no seconds after it`, fix: q.off ? `'${canon}'` : `'${canon}' or '${canon}${m[1]}0.3'` };
     }
     const cut = s.indexOf('~'); // '@beat~@word': the head's event nearest to another time; the offset peeled above is the whole anchor's
     if (cut >= 0) {
@@ -2731,7 +2733,8 @@
     const found = [],
       open = [], // the anchor-taking calls we are inside: { name, depth }
       n = src.length,
-      METHODS = { at: 1, seg: 1, vis: 1, spring: 1, keys: 1 };
+      METHODS = { at: 1, seg: 1, vis: 1, spring: 1, keys: 1 },
+      REGEX_AFTER = /^(return|typeof|case|in|of|do|else|void|delete|throw|new|yield|await)$/;
     let depth = 0,
       id = '', // the identifier just before this position ('' once anything else was written)
       dot = false, // … and whether a '.' precedes it
@@ -2744,6 +2747,18 @@
         k = src.indexOf('*/', k + 2);
         if (k < 0) break;
         k++;
+      } else if (c === '/' && (last === '' || '(,=:[!&|?{;>'.includes(last) || (last === 'a' && REGEX_AFTER.test(id)))) {
+        // a regular expression literal (a '/' where a value is expected): its quotes open no string. Never past its line.
+        let cls = false,
+          j = k + 1;
+        for (; j < n && src[j] !== '\n' && (cls || src[j] !== '/'); j++) {
+          if (src[j] === '\\') j++;
+          else if (src[j] === '[') cls = true;
+          else if (src[j] === ']') cls = false;
+        }
+        k = j;
+        id = '';
+        last = '/';
       } else if (c === "'" || c === '"' || c === '`') {
         let text = '',
           plain = true,
@@ -2807,12 +2822,12 @@
       uses = new Map(); // function → the scenes that use it (a draw shared by scenes must resolve in one of them)
     const related = (a, b) => a === b || (a.startsWith(b) && /[^A-Za-z0-9]/.test(a[b.length])),
       local = e => e.message.replace(/^scene \d+: /, '');
-    const report = (path, msg) => {
+    const report = (path, msg, hint) => {
       const dup = prior.concat(out).some(l => {
         const head = l.split(': ')[0];
         return l.includes(msg) && (related(path, head) || related(head, path));
       });
-      if (!dup) out.push(`${path}: ${msg}`);
+      if (!dup) out.push(`${path}: ${msg}${hint || ''}`);
     };
     const isTime = (v, key, slot) => {
       const s = v.trim();
@@ -2826,7 +2841,9 @@
           if (i == null) timeAt(o);
           else timeOf(i, o);
         } catch (e) {
-          report(path, i == null ? e.message : local(e)); // a global spec keeps the scene its error names
+          // under a key no time is known to live in, the '@' alone made it an anchor: say how to mark words as words
+          const words = slot || o.trim()[0] !== '@' || TIME_KEY.test(key) || !/^[A-Za-z_$][\w$]*$/.test(key) ? '' : ` — if \`${key}\` holds text, not a time, say so before Reel.video: Reel.anchors.text('${key}')`;
+          report(path, i == null ? e.message : local(e), words); // a global spec keeps the scene its error names
         }
       } else if (typeof o === 'function') {
         if (!uses.has(o)) uses.set(o, { path: path.replace(/[. ]([A-Za-z_$][\w$]*)$/, ', in $1()'), scenes: [] });

@@ -179,6 +179,8 @@ test('anchors: what cannot be read fails with one line — scene, anchor, what i
       ['@ice+0.3+0.2', "it has 2 offsets (+0.3 and +0.2) — did you mean '@ice+0.5'?"],
       ['@ice+', "the '+' has no seconds after it — did you mean '@ice' or '@ice+0.3'?"],
       ['@ice.end -', "the '-' has no seconds after it — did you mean '@ice.end' or '@ice.end-0.3'?"],
+      ['@ice.end#2+', "the '+' has no seconds after it — did you mean '@ice#2.end' or '@ice#2.end+0.3'?"], // the suggestion is in the canonical order
+      ['@ice+0.2+', "the '+' has no seconds after it — did you mean '@ice+0.2'?"],
       ['@ice.ends', "'.ends' is not a modifier (there are '.end' and '.start') — did you mean '@ice.end'?"],
       ['@ice.stop', "'.stop' is not a modifier (there are '.end' and '.start') — did you mean '@ice.end'?"],
       ['@ice#2.finish+0.1', "'.finish' is not a modifier (there are '.end' and '.start') — did you mean '@ice#2.end+0.1'?"],
@@ -566,6 +568,9 @@ test('scan: which string literals of a piece of code are anchors', () => {
   assert.deepEqual(scan("S.at('@it\\'s'); S.at(\"@say \\\"hi\\\"\")"), ["at @it's", 'at @say "hi"'], 'escapes inside a literal');
   assert.deepEqual(scan("S . at ( '@spaced' ) ; S\n  .seg('@multi',\n    '@line')"), ['at @spaced', 'seg @multi', 'seg @line']);
   assert.deepEqual(scan("S.at('@twice'); S.at('@twice')"), ['at @twice'], 'once per call and anchor');
+  // a quote inside a regular expression opens no string: what follows is still read as code, and a string as a string
+  assert.deepEqual(scan("const re = /['\"]@x/; if (re.test(s)) return; S.text(ctx, \"S.at('@text')\", 0, 0); S.spring('@after')"), ['spring @after'], 'a regex literal with a quote in it');
+  assert.deepEqual(scan("list.filter(w => /it's/.test(w)); S.at('@a'); return /[/']/.test(x) ? S.at('@b') : a / b / S.at('@c')"), ['at @a', 'at @b', 'at @c'], 'regex after =>, after return, a class with a slash; division is not one');
 });
 
 test('audit: the keys it takes for text cover every text parameter of the block catalog', () => {
@@ -575,8 +580,11 @@ test('audit: the keys it takes for text cover every text parameter of the block 
   for (const b of R.blocks.catalog()) for (const [k, about] of Object.entries(b.params || {})) if (TEXT.test(about) && !R.anchors.TEXT_KEYS.has(k)) missing.push(`${b.name}.${k}`);
   assert.deepEqual(missing, [], 'a block parameter that is text must be in Reel.anchors.TEXT_KEYS (Reel.anchors.text(key)), or a label that starts with "@" fails the build');
   for (const k of ['title', 'say', 'label', 'note', 'badge', 'vs', 'value', 'unit', 'prefix', 'suffix', 'when', 'sourceLabel', 'axis', 'text']) assert.ok(R.anchors.TEXT_KEYS.has(k), k);
-  // a module adds its own
-  assert.equal(load.plain(R.anchors.audit({ scenes: [{ lowerThird: '@nasa' }, {}, {}, {}] })).length, 1);
+  // a module adds its own — and the finding under a key no time is known to live in says how
+  assert.deepEqual(load.plain(R.anchors.audit({ scenes: [{ lowerThird: '@nasa' }, {}, {}, {}], credit: ['@someone'] })), [
+    'scene 1 lowerThird: the word anchor "@nasa" matches nothing in its narration "Ice floats. Ice is lighter." — if `lowerThird` holds text, not a time, say so before Reel.video: Reel.anchors.text(\'lowerThird\')',
+    "credit[0]: cannot read the time \"@someone\" — no scene says \"someone\"; at video level a word anchor is 'N:@word', scene N counted from 1 — if `credit` holds text, not a time, say so before Reel.video: Reel.anchors.text('credit')",
+  ]);
   R.anchors.text('lowerThird');
   assert.deepEqual(load.plain(R.anchors.audit({ scenes: [{ lowerThird: '@nasa' }, {}, {}, {}] })), []);
 });
