@@ -44,7 +44,19 @@ test('the module registers as the camera, order 20, and is Reel.camera', () => {
   assert.equal(R.camera.order, 20);
   assert.ok(R.camera.about.length > 40);
   assert.deepEqual(load.plain(R.camera.keys.scene), ['camera']);
-  assert.deepEqual(load.plain(Object.keys(R.camera.MOVES)), ['push-in', 'pull-out', 'drift', 'orbit', 'rise', 'descend', 'tilt-up', 'static', 'handheld', 'whip', 'settle']);
+  assert.deepEqual(load.plain(Object.keys(R.camera.MOVES)), [
+    'push-in',
+    'pull-out',
+    'drift',
+    'orbit',
+    'rise',
+    'descend',
+    'tilt-up',
+    'static',
+    'handheld',
+    'whip',
+    'settle',
+  ]);
   assert.equal(Object.keys(R.camera.STYLES).length, 18, 'every style is classified (decorate: hud or world)');
 });
 
@@ -80,12 +92,18 @@ test('push-in: zoom 1 at the start, 1 + amount when the scene leaves the screen,
 test('every named move starts and ends where its table says', () => {
   const cases = {
     'pull-out': [s => close(s.zoom, 1.1, 1e-9, 'pull-out starts close'), s => close(s.zoom, 1, 1e-9, 'pull-out ends on the framing')],
-    drift: [s => close(s.x, 540 - 0.06 * 1080 * 0.5, 1e-6, 'drift: the camera starts left of centre…'), s => close(s.x, 540 + 0.06 * 1080 * 0.5, 1e-6, '…and travels right')],
-    rise: [s => close(s.y, 960 + 0.05 * 1080 * 0.5, 1e-6, 'rise: the world starts high'), s => close(s.y, 960 - 0.05 * 1080 * 0.5, 1e-6, 'rise: …and sinks')],
+    drift: [
+      s => close(s.x, 540 - 0.06 * 1080 * 0.5, 1e-6, 'drift: the camera starts left of centre…'),
+      s => close(s.x, 540 + 0.06 * 1080 * 0.5, 1e-6, '…and travels right'),
+    ],
+    rise: [
+      s => close(s.y, 960 + 0.05 * 1080 * 0.5, 1e-6, 'rise: the world starts high'),
+      s => close(s.y, 960 - 0.05 * 1080 * 0.5, 1e-6, 'rise: …and sinks'),
+    ],
     descend: [s => close(s.y, 960 - 0.05 * 1080 * 0.5, 1e-6, 'descend starts'), s => close(s.y, 960 + 0.05 * 1080 * 0.5, 1e-6, 'descend ends')],
     'tilt-up': [s => close(s.y, 960 + 0.1 * 1080, 1e-6, 'tilt-up starts low'), s => close(s.y, 960, 1e-6, 'tilt-up lands on the framing')],
     whip: [s => close(s.x, 540 - 0.5 * 1080, 1e-6, 'whip: the world starts half a frame to the right'), s => close(s.x, 540, 1e-6, 'whip lands')],
-    settle: [s => close(s.zoom, 1.06, 1e-9, 'settle starts close'), s => close(s.zoom, 1, 2e-3, 'settle is at rest')],
+    settle: [s => close(s.zoom, 1.08, 1e-9, 'settle starts close'), s => close(s.zoom, 1, 2e-3, 'settle is at rest')],
     static: [s => assert.equal(s.zoom, 1), s => assert.equal(s.x, 540)],
     orbit: [s => close(s.rot, -1, 1e-9, 'orbit starts rolled one way'), s => close(s.rot, 1, 1e-9, '…and ends rolled the other')],
   };
@@ -100,9 +118,16 @@ test('every named move starts and ends where its table says', () => {
   close(at(R, 1, 0).y, 960 + 0.3 * 1080, 1e-6, 'before from: the whip waits at its start');
   close(at(R, 2.55, 0).y, 960, 1e-9, 'it lands 0.55 s after from');
   const S = session([{ camera: 'settle' }, {}, {}]);
-  let low = 9;
-  for (let t = 0; t <= 1.4; t += 0.01) low = Math.min(low, at(S, t, 0).zoom);
-  assert.ok(low < 0.995 && low > 0.97, `settle overshoots past the framing and comes back (lowest zoom ${low})`);
+  let low = 9,
+    tLow = 0;
+  for (let t = 0; t <= 1.6; t += 0.01) {
+    const z = at(S, t, 0).zoom;
+    if (z < low) [low, tLow] = [z, t];
+  }
+  // one visible dip past the framing (a heavy camera, not a UI spring), near a third of the span, then at rest
+  assert.ok(low < 0.99 && low > 0.975, `settle overshoots past the framing and comes back (lowest zoom ${low})`);
+  assert.ok(tLow > 0.35 && tLow < 0.65, `the dip comes after a beat, not in a flick (at ${tLow.toFixed(2)} s)`);
+  close(at(S, 1.6, 0).zoom, 1, 2e-3, 'at rest by the end of its span');
 });
 
 test('handheld: a seeded breathing that never repeats a frame by chance and stays small', () => {
@@ -127,7 +152,19 @@ test('handheld: a seeded breathing that never repeats a frame by chance and stay
 });
 
 test('keyframes: values at the keys, holds between, log-space zoom, the ease shapes the segment into its key', () => {
-  const R = session([{ camera: [['@start', { x: 540, y: 960, zoom: 1 }], [2, { zoom: 2, rot: 4 }, 'linear'], [4, { x: 600 }, 'ioCubic'], [5, { look: 'figure' }], [5.5, { frame: 'tiny molecules', fill: 0.5 }]] }, {}, {}]);
+  const R = session([
+    {
+      camera: [
+        ['@start', { x: 540, y: 960, zoom: 1 }],
+        [2, { zoom: 2, rot: 4 }, 'linear'],
+        [4, { x: 600 }, 'ioCubic'],
+        [5, { look: 'figure' }],
+        [5.5, { frame: 'tiny molecules', fill: 0.5 }],
+      ],
+    },
+    {},
+    {},
+  ]);
   const s0 = at(R, 0, 0),
     s1 = at(R, 1, 0),
     s2 = at(R, 2, 0),
@@ -154,7 +191,8 @@ test("'continue': one curve over the cut — the same state in both scenes, velo
   const R = session([{ camera: 'push-in' }, { camera: 'continue' }, {}]),
     cut = 6,
     eps = 1e-3;
-  for (const T of [5.5, 6, 6.4, 6.9]) assert.deepEqual(load.plain(at(R, T, 0)), load.plain(at(R, T, 1)), `both scenes of the chain share the state at ${T}`);
+  for (const T of [5.5, 6, 6.4, 6.9])
+    assert.deepEqual(load.plain(at(R, T, 0)), load.plain(at(R, T, 1)), `both scenes of the chain share the state at ${T}`);
   const a = at(R, cut - eps, 0),
     b = at(R, cut + eps, 1),
     v = (at(R, cut + 0.01, 1).zoom - at(R, cut - 0.01, 0).zoom) / 0.02; // the velocity at the cut
@@ -213,7 +251,10 @@ test('the background is scaled just enough to cover the frame — under the most
     ]) {
       const x = (d * (qx - e) - c * (qy - f)) / det, // the frame corner, back in the picture
         y = (-b * (qx - e) + a * (qy - f)) / det;
-      assert.ok(x >= -1e-6 && x <= 1080 + 1e-6 && y >= -1e-6 && y <= 1920 + 1e-6, `${what} at ${T.toFixed(2)}: the corner (${qx}, ${qy}) falls at (${x.toFixed(1)}, ${y.toFixed(1)}) in the picture — an edge shows`);
+      assert.ok(
+        x >= -1e-6 && x <= 1080 + 1e-6 && y >= -1e-6 && y <= 1920 + 1e-6,
+        `${what} at ${T.toFixed(2)}: the corner (${qx}, ${qy}) falls at (${x.toFixed(1)}, ${y.toFixed(1)}) in the picture — an edge shows`,
+      );
     }
     return bg;
   };
@@ -222,9 +263,33 @@ test('the background is scaled just enough to cover the frame — under the most
     [2, { zoom: 4, rot: 30, x: 1000, y: 1800 }, 'linear'],
     [4, { zoom: 0.5, rot: -45, x: 0, y: 1920 }, 'outBack'],
   ];
-  const R = session([{ camera: { keys: wild, shake: [[1, 1, 3], [3, 1, 2]] } }, { camera: 'whip' }, { camera: { move: 'orbit', amount: 0.3, bgParallax: 1 } }]);
+  const R = session([
+    {
+      camera: {
+        keys: wild,
+        shake: [
+          [1, 1, 3],
+          [3, 1, 2],
+        ],
+      },
+    },
+    { camera: 'whip' },
+    { camera: { move: 'orbit', amount: 0.3, bgParallax: 1 } },
+  ]);
   for (let i = 0; i < 3; i++) for (let T = 6 * i; T <= 6 * i + 6 + CUT; T += 0.05) inside(R, T, i, `scene ${i + 1}`);
-  const P = session([{ camera: [['@start', { zoom: 0.6, x: 300 }], [5, { zoom: 3, rot: 10 }]] }, {}, {}], { style: 'pixel' });
+  const P = session(
+    [
+      {
+        camera: [
+          ['@start', { zoom: 0.6, x: 300 }],
+          [5, { zoom: 3, rot: 10 }],
+        ],
+      },
+      {},
+      {},
+    ],
+    { style: 'pixel' },
+  );
   for (let T = 0; T <= 6.9; T += 0.05) {
     const bg = inside(P, T, 0, 'pixel');
     assert.equal(bg.matrix[1], 0, 'pixel: the plate never rolls');
@@ -243,29 +308,78 @@ test('the background is scaled just enough to cover the frame — under the most
 test('aiming by meaning: kinds, label text, blocks, numbered marks, points — and a miss lists what is there', () => {
   const R = load(),
     { resolveTarget } = R.camera.core,
-    two = [FIG, Object.assign({}, FIG, { x: 600, y: 600, w: 100, h: 100 }), LABEL, BLOCK, { kind: 'title', text: 'A title', x: 0, y: 200, w: 900, h: 100 }];
-  assert.deepEqual(load.plain(resolveTarget('figure', two, 'x')), { x: 340, y: 600, w: 400, h: 400 }, "a kind: all marks of it (their union)");
+    two = [
+      FIG,
+      Object.assign({}, FIG, { x: 600, y: 600, w: 100, h: 100 }),
+      LABEL,
+      BLOCK,
+      { kind: 'title', text: 'A title', x: 0, y: 200, w: 900, h: 100 },
+    ];
+  assert.deepEqual(load.plain(resolveTarget('figure', two, 'x')), { x: 340, y: 600, w: 400, h: 400 }, 'a kind: all marks of it (their union)');
   assert.equal(resolveTarget({ kind: 'figure', n: 2 }, two, 'x').x, 600);
   assert.equal(resolveTarget('Tiny Molecules', two, 'x'), LABEL, 'label text: case and *emphasis* do not count');
   assert.equal(resolveTarget('molecules', two, 'x'), LABEL, '…and a part of it is enough');
   assert.equal(resolveTarget({ block: 1 }, two, 'x'), BLOCK);
   assert.equal(resolveTarget({ block: 'figure' }, two, 'x'), BLOCK);
   assert.deepEqual(load.plain(resolveTarget([10, 20], two, 'x')), { x: 10, y: 20, w: 0, h: 0 });
-  assert.throws(() => resolveTarget('A title', two, 'scene 2: camera[1].look'), /scene 2: camera\[1\]\.look: no mark .*figure ×2 · text ×1 · block ×1 · labels "tiny molecules" · blocks 1: figure/, 'the title is HUD: never a target');
+  assert.throws(
+    () => resolveTarget('A title', two, 'scene 2: camera[1].look'),
+    /scene 2: camera\[1\]\.look: no mark .*figure ×2 · text ×1 · block ×1 · labels "tiny molecules" · blocks 1: figure/,
+    'the title is HUD: never a target',
+  );
   assert.throws(() => resolveTarget({ kind: 'figure', n: 3 }, two, 'x'), /no figure #3 \(2 found\)/);
 });
 
 test('validate: one line per problem, naming the scene and the key, with what to write instead', () => {
-  const R = load({ meta: { scenes: 3, sceneDuration: 6, narration: { scenes: [{ duration: 6, words: [['Boom', 1, 1.3]] }, { duration: 6, words: [] }, { duration: 6, words: [] }] } } }),
+  const R = load({
+      meta: {
+        scenes: 3,
+        sceneDuration: 6,
+        narration: {
+          scenes: [
+            { duration: 6, words: [['Boom', 1, 1.3]] },
+            { duration: 6, words: [] },
+            { duration: 6, words: [] },
+          ],
+        },
+      },
+    }),
     fig = { type: 'figure', object: 'sun', label: 'the sun' },
     check = (scenes, extra) => load.plain(R.validate(Object.assign({ titles: scenes.map(() => ''), scenes }, extra))).filter(l => /camera/.test(l));
-  assert.deepEqual(check([{ camera: 'push-in', block: fig }, { camera: 'continue' }, { camera: { move: 'static', shake: [['@boom', 0.5]] }, block: fig }]).length, 1, 'only the anchor scene 3 does not say');
+  assert.deepEqual(
+    check([{ camera: 'push-in', block: fig }, { camera: 'continue' }, { camera: { move: 'static', shake: [['@boom', 0.5]] }, block: fig }]).length,
+    1,
+    'only the anchor scene 3 does not say',
+  );
   const lines = check([
     { camera: 'push_in', block: fig },
     { camera: { move: 'drift', amout: 0.1, dir: 'north' }, block: fig },
-    { camera: [[2, { zoom: 9 }], [1, { look: 'the moon' }], [3, { frame: [1, 2] }]], block: fig },
-  ]).concat(check([{ camera: [[2, { zoom: 2 }], [1, { look: 'the moon' }]], block: fig }, {}, {}]));
-  const has = (re, what) => assert.ok(lines.some(l => re.test(l)), `${what}:\n  ${lines.join('\n  ')}`);
+    {
+      camera: [
+        [2, { zoom: 9 }],
+        [1, { look: 'the moon' }],
+        [3, { frame: [1, 2] }],
+      ],
+      block: fig,
+    },
+  ]).concat(
+    check([
+      {
+        camera: [
+          [2, { zoom: 2 }],
+          [1, { look: 'the moon' }],
+        ],
+        block: fig,
+      },
+      {},
+      {},
+    ]),
+  );
+  const has = (re, what) =>
+    assert.ok(
+      lines.some(l => re.test(l)),
+      `${what}:\n  ${lines.join('\n  ')}`,
+    );
   has(/^scene 1: camera: unknown move "push_in" \(did you mean "push-in"\?\) — use one of push-in, pull-out/, 'an unknown move, the list');
   has(/^scene 2: camera: unknown key 'amout' \(did you mean "amount"\?\)/, 'a near miss');
   has(/^scene 2: camera\.dir: drift goes left, right, up, down — got "north"/, 'dir');
@@ -274,23 +388,79 @@ test('validate: one line per problem, naming the scene and the key, with what to
   has(/^scene 1: camera: the key at 1 \(1\.00 s\) comes before the key above it/, 'key order');
   has(/^scene 1: camera\[1\]\.look: "the moon" — no label says "the moon".*"the sun"/, 'a target the scene cannot have, with its labels');
   const c = check([{ camera: 'continue' }, { camera: 'whip', block: fig }, { camera: 'continue' }]);
-  assert.ok(c.some(l => /^scene 1: camera 'continue' — the first scene has nothing before it/.test(l)), c.join('\n'));
-  assert.ok(c.some(l => /^scene 3: camera 'continue' — scene 2's whip is a gesture that lands/.test(l)), c.join('\n'));
+  assert.ok(
+    c.some(l => /^scene 1: camera 'continue' — the first scene has nothing before it/.test(l)),
+    c.join('\n'),
+  );
+  assert.ok(
+    c.some(l => /^scene 3: camera 'continue' — scene 2's whip is a gesture that lands/.test(l)),
+    c.join('\n'),
+  );
   const d = check([{ camera: { move: 'push-in', to: 3 } }, { camera: 'continue' }, { camera: 'continue' }]);
-  assert.ok(d.some(l => /scene 2: camera 'continue' — scene 1's push-in ends at its `to`/.test(l)), d.join('\n'));
+  assert.ok(
+    d.some(l => /scene 2: camera 'continue' — scene 1's push-in ends at its `to`/.test(l)),
+    d.join('\n'),
+  );
   const e = check([{}, { camera: 'continue' }, {}], { camera: 'handheld' });
-  assert.ok(e.some(l => /the video-level camera already runs through both scenes: leave camera out here/.test(l)), e.join('\n'));
+  assert.ok(
+    e.some(l => /the video-level camera already runs through both scenes: leave camera out here/.test(l)),
+    e.join('\n'),
+  );
   const v = check([{}, {}, {}], { camera: 'continue' });
-  assert.ok(v.some(l => /^camera: 'continue' carries a scene's move/.test(l)), v.join('\n'));
+  assert.ok(
+    v.some(l => /^camera: 'continue' carries a scene's move/.test(l)),
+    v.join('\n'),
+  );
   const s = check([{ camera: 'drift', draw: (ctx, S) => S.still(ctx, 'k', 1, () => {}) }, {}, {}]);
-  assert.ok(s.some(l => /S\.still's plate/.test(l)), s.join('\n'));
-  const amount = check([{ camera: { move: 'push-in', amount: 4 } }, { camera: { move: 'drift', amount: 2 } }, { camera: { keys: [[0, { zoom: 2 }]], amount: 1 } }]);
+  assert.ok(
+    s.some(l => /S\.still's plate/.test(l)),
+    s.join('\n'),
+  );
+  const amount = check([
+    { camera: { move: 'push-in', amount: 4 } },
+    { camera: { move: 'drift', amount: 2 } },
+    { camera: { keys: [[0, { zoom: 2 }]], amount: 1 } },
+  ]);
   assert.equal(amount.length, 3, amount.join('\n'));
+  const blur = check([{ camera: { move: 'whip', blur: false } }, { camera: { move: 'whip', blur: 0.25 } }, { camera: { move: 'whip', blur: 2 } }]);
+  assert.equal(blur.length, 1, blur.join('\n'));
+  assert.match(blur[0], /^scene 3: camera\.blur: the motion blur's shutter — true, false, or 0 \(none\) … 1/);
+});
+
+test('motion blur: on by default for a fast move, off on a snapping style, and as written', () => {
+  const sc = (R, i) => R.camera.core.rig(i);
+  let R = session([{ camera: 'whip' }, { camera: { move: 'whip', blur: false } }, { camera: { move: 'whip', blur: 0.2 } }]);
+  assert.equal(sc(R, 0).blur, 0.5, 'the default: a 180° shutter');
+  assert.equal(sc(R, 1).blur, 0, 'blur: false');
+  assert.equal(sc(R, 2).blur, 0.2, 'a shutter of its own');
+  R = session([{ camera: 'whip' }, {}, {}], { style: 'pixel' });
+  assert.equal(sc(R, 0).blur, 0, 'pixel art never smears: its pixels stay whole');
+  R = session([{ camera: 'push-in' }, {}, { camera: { move: 'whip', blur: 1 } }], { camera: { move: 'static', blur: 0.3, shake: [[1, 0.5]] } });
+  assert.equal(sc(R, 0).blur, 0.3, "the video's shutter is the video's: a scene's camera that does not say takes it");
+  assert.equal(sc(R, 1).blur, 0.3, "…and where the video's camera frames the scene");
+  assert.equal(sc(R, 2).blur, 1, 'a scene that says wins in its scene');
+  R = session([{ camera: 'whip' }, { camera: { move: 'drift', amount: 0.1 } }, { camera: { move: 'static', shake: [[1, 1, 0.6]] } }]);
+  const smear = (T, i) => R.camera.core.smearAt(T, i);
+  assert.ok(smear(0.05, 0) > 40, `a whip smears (${smear(0.05, 0).toFixed(1)} px in the shutter)`);
+  assert.equal(smear(1, 0), 0, 'once it has landed it is sharp');
+  let most = 0;
+  for (let T = 6; T < 12.9; T += 0.1) most = Math.max(most, smear(T, 1));
+  assert.equal(most, 0, 'a drift never smears');
+  most = 0;
+  for (let T = 13; T < 13.3; T += 0.01) most = Math.max(most, smear(T, 2));
+  assert.ok(most > 4, `a hard shake smears at its peak (${most.toFixed(1)} px)`);
+  assert.equal(smear(14, 2), 0, '…and the frame is sharp once it has settled');
+  assert.equal(smear(13.05, 2), smear(13.05, 2), 'a pure function of T');
 });
 
 test('validate: a realistic scene keeps its own lens; a static camera may shake it', () => {
   const R = load({ meta: { scenes: 2, sceneDuration: 6 } }),
-    lines = load.plain(R.validate({ titles: ['', ''], scenes: [{ camera: 'push-in' }, { camera: { move: 'static', shake: [[1, 0.4]] } }] }, { style: { id: 'realistic' } }));
+    lines = load.plain(
+      R.validate(
+        { titles: ['', ''], scenes: [{ camera: 'push-in' }, { camera: { move: 'static', shake: [[1, 0.4]] } }] },
+        { style: { id: 'realistic' } },
+      ),
+    );
   assert.equal(lines.length, 1, lines.join('\n'));
   assert.match(lines[0], /^scene 1: camera: a realistic scene moves its own lens — write the move in the shot/);
 });

@@ -6,7 +6,7 @@
  *
  *   camera: 'push-in'                                         a named move across the scene (table: Reel.camera.MOVES)
  *   camera: { move: 'drift', amount: 0.08, ease: 'ioSine', from: '@start', to: '@end', dir: 'left', origin: 'figure',
- *             shake: [['@boom', 0.8, 0.5]], bgParallax: 0.35, seed: 2 }
+ *             shake: [['@boom', 0.8, 0.5]], bgParallax: 0.35, seed: 2, blur: 0.5 }
  *   camera: [['@start', { zoom: 1 }], ['@word', { zoom: 1.6, look: 'figure' }, 'ioCubic'], ['@end', { zoom: 1.5 }]]
  *   camera: { keys: [ …as above… ], shake: [[…]] }            keyframes and a shake
  *   camera: 'continue'  ·  { move: 'continue', shake: […] }   the previous scene's move runs on through this scene
@@ -19,6 +19,8 @@
  * that kind), a label's text ('tiny molecules'), { kind: 'figure', n: 2 }, { block: 1 } (the first block, or its type),
  * { text: '…' } or [x, y]. Targets are read from the scene's own layout report at its settled end, before any camera
  * (Reel.marks — rendered once per scene). The ease on a key shapes the segment INTO it; missing properties hold.
+ * A fast move (a whip, a shake) smears like film: `blur` is the shutter (0.5 of a 1/24 s frame; false: none); a slow
+ * move stays sharp. A snapping style (pixel) never smears.
  *
  * The camera is a pure function of time. Reel.camera.at(T, i?) → { x, y, zoom, rot, sx, sy, sr, shake } (global T; scene i,
  * default the scene that owns T — mid-transition each scene renders with ITS camera); S.cam inside draw(). Modules add
@@ -39,6 +41,9 @@
     PARALLAX = 0.35, // the background's share of the camera's travel (zoom: z ** p)
     SHAKE_PX = 42, // displacement of a strength-1 shake at its peak, px
     SHAKE_DEG = 1.1, // …and its roll, degrees
+    BLUR = 0.5, // motion blur: the shutter, as a share of a 1/24 s frame (a 180° shutter)
+    BLUR_PX = 4, // a frame moving less than this in one shutter is left sharp: only whips and shakes smear
+    BLUR_TAPS = 8,
     { clamp, prog } = R,
     quote = v => JSON.stringify(v),
     num = v => typeof v === 'number' && isFinite(v);
@@ -85,16 +90,16 @@
       about: 'a fast pan that lands: the world arrives from `dir`, `amount` × width away, in 0.55 s — cut into it',
     },
     settle: {
-      amount: 0.06,
+      amount: 0.08,
       ease: 'spring',
-      span: 1.4,
-      about: 'overshoot and come to rest: the camera lands `amount` closer, dips past the framing and settles in 1.4 s',
+      span: 1.6,
+      about: 'overshoot and come to rest: the camera lands `amount` closer, dips past the framing once (at ≈ 0.5 s) and settles in 1.6 s',
     },
   };
   const SHORT = new Set(['tilt-up', 'whip', 'settle']); // gestures: they land, so there is nothing to 'continue'
   const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] },
     DIR_MOVES = { drift: ['left', 'right', 'up', 'down'], whip: ['left', 'right', 'up', 'down'], orbit: ['left', 'right'] };
-  const OBJECT_KEYS = ['move', 'amount', 'ease', 'from', 'to', 'origin', 'dir', 'shake', 'keys', 'bgParallax', 'seed'],
+  const OBJECT_KEYS = ['move', 'amount', 'ease', 'from', 'to', 'origin', 'dir', 'shake', 'keys', 'bgParallax', 'seed', 'blur'],
     KEY_PROPS = ['x', 'y', 'zoom', 'rot', 'look', 'frame', 'fill'];
   // what a target can name without a picture to look at: the kinds every scene may report (S.mark may add others)
   const KINDS = ['figure', 'text', 'block', 'actor'];
@@ -132,8 +137,9 @@
   /** A settle: a damped spring 0 → 1 that overshoots about 25 % and is still by `span` seconds. */
   function settleK(t, span) {
     if (t <= 0) return 0;
-    const zeta = 0.4,
-      w0 = 6.4 / (zeta * Math.max(0.2, span)), // e^(−ζω₀·span) ≈ 0.002
+    // a heavy operator's settle, not a UI spring: one visible overshoot (≈ 20 %) near a third of the span, then rest
+    const zeta = 0.45,
+      w0 = 5.3 / (zeta * Math.max(0.2, span)), // e^(−ζω₀·span) ≈ 0.005
       wd = w0 * Math.sqrt(1 - zeta * zeta);
     return 1 - Math.exp(-zeta * w0 * t) * (Math.cos(wd * t) + ((zeta * w0) / wd) * Math.sin(wd * t));
   }
@@ -333,6 +339,12 @@
       if (!num(spec.seed)) bad(`.seed: a number that varies the handheld sway and the shakes — got ${quote(spec.seed)}`);
       else o.seed = spec.seed;
     }
+    if (spec.blur != null) {
+      if (typeof spec.blur === 'boolean') o.blur = spec.blur ? BLUR : 0;
+      else if (!num(spec.blur) || spec.blur < 0 || spec.blur > 1)
+        bad(`.blur: the motion blur's shutter — true, false, or 0 (none) … 1 (a whole 1/24 s frame; default ${BLUR}) — got ${quote(spec.blur)}`);
+      else o.blur = spec.blur;
+    }
     if (spec.shake != null) {
       if (!Array.isArray(spec.shake) || !spec.shake.every(Array.isArray))
         bad(`.shake: a list of [time, strength 0…1, seconds] rows, e.g. shake: [['@boom', 0.8, 0.5]] — got ${quote(spec.shake)}`);
@@ -509,7 +521,7 @@
    */
   function compile(ps, env) {
     const o = ps.opts,
-      rig = { kind: ps.kind, move: ps.move, shakes: [], keys: null, parallax: o.bgParallax, seed: o.seed == null ? 0 : o.seed };
+      rig = { kind: ps.kind, move: ps.move, shakes: [], keys: null, parallax: o.bgParallax, blur: o.blur, seed: o.seed == null ? 0 : o.seed };
     const where = env.where || (env.level === 'video' ? 'camera' : `scene ${env.i + 1}: camera`),
       at = spec => env.time(spec),
       aim = (target, T, what) => {
@@ -810,6 +822,7 @@
         shakes: (rig ? rig.shakes : []).concat(vshakes),
         parallax: rig && num(rig.parallax) ? rig.parallax : vr && num(vr.parallax) ? vr.parallax : tr.parallax,
         decorWorld: tr.decorWorld,
+        blur: tr.snap ? 0 : rig && num(rig.blur) ? rig.blur : vr && num(vr.blur) ? vr.blur : BLUR,
         snap: tr.snap,
         bitmap: tr.bitmap,
         cover: 1,
@@ -925,7 +938,8 @@
   function stateAt(T, i) {
     if (!num(T)) throw new Error(`Reel.camera.at: T must be global seconds — got ${quote(T)}`);
     const n = i == null ? R.sceneAt(clamp(T, 0, R.DURATION)) : i;
-    if (!(Number.isInteger(n) && n >= 0 && n < R.SCENES)) throw new Error(`Reel.camera.at: no scene ${quote(i)} — scenes count from 0 here (0–${R.SCENES - 1})`);
+    if (!(Number.isInteger(n) && n >= 0 && n < R.SCENES))
+      throw new Error(`Reel.camera.at: no scene ${quote(i)} — scenes count from 0 here (0–${R.SCENES - 1})`);
     const sc = rigOf(n);
     return sc ? stateOf(sc, host.scene(n), T, identity()) : identity();
   }
@@ -974,6 +988,61 @@
     return MC;
   }
   const apply = (ctx, m) => ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+
+  // motion blur: where the world point now at the frame's centre was one shutter ago (frame px) → SM
+  const PREV = identity(),
+    MP = [1, 0, 0, 1, 0, 0],
+    SM = [0, 0];
+  let SMEAR = null; // the one scratch canvas the smear copies from (made once, resized only when the frame size changes)
+  function travel(sc, S, T, M) {
+    stateOf(sc, S, T - sc.blur / 24, PREV);
+    matrix(PREV, 1, MP);
+    const det = M[0] * M[3] - M[1] * M[2],
+      ux = CX - M[4],
+      uy = CY - M[5],
+      px = (M[3] * ux - M[2] * uy) / det,
+      py = (M[0] * uy - M[1] * ux) / det;
+    SM[0] = MP[0] * px + MP[2] * py + MP[4] - CX;
+    SM[1] = MP[1] * px + MP[3] * py + MP[5] - CY;
+    return SM;
+  }
+  /**
+   * A camera's motion blur, the way film has it: the layer painted so far, averaged over the path the frame travelled
+   * during the shutter. Two passes of a box (n₁ taps d/n₁ apart, then n₂ taps d/(n₁n₂) apart) make n₁·n₂ evenly spaced
+   * copies for the price of n₁ + n₂ — no ghost steps on text. Only a fast move smears (a whip, a shake); a drift stays
+   * sharp. A pure function of T, like everything else.
+   */
+  function smear(ctx, sc, S, T, M) {
+    const d = travel(sc, S, T, M),
+      len = Math.hypot(d[0], d[1]);
+    if (!(len >= BLUR_PX)) return;
+    const src = ctx.canvas,
+      k = src.width / W,
+      m = Math.min(BLUR_TAPS * BLUR_TAPS, Math.ceil((len * k) / 1.5)), // a copy every ~1.5 device px
+      n1 = Math.min(BLUR_TAPS, Math.ceil(Math.sqrt(m))),
+      n2 = Math.min(BLUR_TAPS, Math.ceil(m / n1));
+    if (!SMEAR) SMEAR = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(src.width, src.height) : root.document.createElement('canvas');
+    if (SMEAR.width !== src.width || SMEAR.height !== src.height) {
+      SMEAR.width = src.width;
+      SMEAR.height = src.height;
+    }
+    const c = SMEAR.getContext('2d');
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    pass(ctx, c, src, d, k, n1, 1 / n1);
+    pass(ctx, c, src, d, k, n2, 1 / (n1 * n2));
+    ctx.restore();
+  }
+  /** One box pass: n copies `step`·d apart, averaged at equal shares onto ctx (the scratch holds the layer before it). */
+  function pass(ctx, c, src, d, k, n, step) {
+    if (n < 2) return;
+    c.globalCompositeOperation = 'copy';
+    c.drawImage(src, 0, 0);
+    for (let j = 1; j < n; j++) {
+      ctx.globalAlpha = 1 / (j + 1); // tap j joins the average of the j before it at an equal share
+      ctx.drawImage(c.canvas, d[0] * k * step * j, d[1] * k * step * j);
+    }
+  }
 
   // ── validation (the build's node probe: no canvas, no marks) ────────────
   const TEXTY = new Set('label note badge title value unit prefix suffix when sourceLabel axis vs text heading'.split(' '));
@@ -1062,6 +1131,7 @@
           ['bgParallax', "the background's share of the travel (default 0.35): it is scaled just enough that its edge never shows"],
           ["'continue'", "the previous scene's move runs on through this scene at the same speed: one gesture, continuous over the cut"],
           ['seed', 'varies the handheld sway and the shakes'],
+          ['blur', 'motion blur on fast moves (whips, shakes): the shutter, 0…1 of a 1/24 s frame (default 0.5); false for none'],
         ],
       },
     ],
@@ -1114,6 +1184,18 @@
         videoRig = undefined;
       },
       at: (T, i) => stateAt(T, i),
+      /** Scene i's compiled camera (rig, shakes, parallax, blur, cover…), or null. */
+      rig: i => rigOf(i),
+      /** How far (frame px) the frame travels during scene i's shutter at T — the smear's length (0: left sharp). */
+      smearAt(T, i) {
+        const sc = rigOf(i);
+        if (!sc || !sc.blur) return 0;
+        const S = host.scene(i),
+          st = stateOf(sc, S, T, identity()),
+          d = travel(sc, S, T, contentMatrix(sc, st)),
+          len = Math.hypot(d[0], d[1]);
+        return len >= BLUR_PX ? len : 0;
+      },
       /** Scene i's background: its matrix and the cover it was given, at global T. */
       background(T, i) {
         const sc = rigOf(i);
@@ -1131,7 +1213,9 @@
       const v = env.video || R._video || {},
         cams = (v.scenes || []).map(s => (s && typeof s === 'object' ? s.camera : undefined));
       if (v.camera == null && cams.every(c => c == null)) return '';
-      const looks = /"(look|frame|origin)"/.test(JSON.stringify(v.camera || null)) ? JSON.stringify(v.scenes, (k, x) => (typeof x === 'function' ? String(x) : x)) : '';
+      const looks = /"(look|frame|origin)"/.test(JSON.stringify(v.camera || null))
+        ? JSON.stringify(v.scenes, (k, x) => (typeof x === 'function' ? String(x) : x))
+        : '';
       let cuts = [];
       try {
         cuts = (v.scenes || []).map((_, k) => (k ? host.cut(k) : 0));
@@ -1170,15 +1254,18 @@
       if (sc.snap) ctx.imageSmoothingEnabled = false;
       draw.background();
       ctx.restore();
-      const M = contentMatrix(sc, st);
+      const M = contentMatrix(sc, st),
+        T = sc.T;
       ctx.save();
       apply(ctx, M);
       draw.content();
       ctx.restore();
+      if (sc.blur && !sc.decorWorld) smear(ctx, sc, S, T, M);
       ctx.save();
       if (sc.decorWorld) apply(ctx, M);
       draw.decorate();
       ctx.restore();
+      if (sc.blur && sc.decorWorld) smear(ctx, sc, S, T, M);
     },
     validate(video, e) {
       const out = [],
