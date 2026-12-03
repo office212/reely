@@ -2387,7 +2387,7 @@
   const STYLE_API = ['id', 'palette', 'fonts', 'background', 'texture', 'decorate', 'character', 'titleStyle', 'transition', 'sfxPalette', 'paint'];
   Reel.styles = Reel.styles || {};
   Reel.style = def => {
-    const missing = STYLE_API.filter(k => def[k] == null);
+    const missing = STYLE_API.filter(k => def[k] == null && !(k === 'texture' && def.identity)); // identity + accent may stand in for texture
     if (missing.length) throw new Error(`style "${def.id || '?'}" is missing: ${missing.join(', ')}`);
     if (!def.character.draw || Object.keys(def.character.poses || {}).length < 5)
       throw new Error(`style "${def.id}" needs character.draw and at least 5 poses`);
@@ -2395,6 +2395,9 @@
     if (def.textureMode != null && def.textureMode !== 'static' && def.textureMode !== 'live')
       throw new Error(`style "${def.id}": textureMode must be 'static' or 'live' — got ${JSON.stringify(def.textureMode)}`);
     if (!def.identity !== !def.accent) throw new Error(`style "${def.id}" needs both identity(ctx, env) and accent(ctx, t, amount, env), or neither`);
+    // A split style without the classic entry point still answers texture(ctx, t) — the whole texture at full accent — for
+    // whatever calls it directly. The engine itself draws identity and accent (Reel.texture.draw).
+    if (!def.texture) def.texture = (ctx, t) => Reel.texture.classic(def, ctx, t);
     Reel.styles[def.id] = def;
     return def;
   };
@@ -3585,28 +3588,34 @@
       const spec = texture.spec(i);
       if (spec.mode === 'off') return;
       const amount = texture.amount(i, local);
-      if (style.identity && style.accent) {
-        const env = texture.env; // one object for every frame (valid during the call only)
-        env.W = W;
-        env.H = H;
-        env.t = t;
-        env.i = i;
-        env.local = local;
-        env.amount = amount;
-        env.mode = spec.mode;
-        ctx.save();
-        style.identity(ctx, env);
-        ctx.restore();
-        if (amount > 0) {
-          ctx.save();
-          style.accent(ctx, t, amount, env);
-          ctx.restore();
-        }
-        return;
-      }
+      if (style.identity && style.accent) return texture.split(style, ctx, t, i, local, amount, spec.mode);
       ctx.save();
       style.texture(ctx, amount > 0 ? t : texture.FROZEN);
       ctx.restore();
+    },
+    /** A split style's two layers: identity always, accent only when the amount is above 0. */
+    split(st, ctx, t, i, local, amount, mode) {
+      const env = texture.env; // one object for every frame (valid during the call only)
+      env.W = W;
+      env.H = H;
+      env.t = t;
+      env.i = i;
+      env.local = local;
+      env.amount = amount;
+      env.mode = mode;
+      ctx.save();
+      st.identity(ctx, env);
+      ctx.restore();
+      if (amount > 0) {
+        ctx.save();
+        st.accent(ctx, t, amount, env);
+        ctx.restore();
+      }
+    },
+    /** texture(ctx, t) of a split style that does not write its own: identity + the accent at full amount, at time t. */
+    classic(st, ctx, t) {
+      const i = sceneAt(clamp(+t || 0, 0, DURATION));
+      texture.split(st, ctx, t, i, Math.max(0, t - (STARTS[i] || 0)), 1, 'live');
     },
   };
   Reel.texture = texture;

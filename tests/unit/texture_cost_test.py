@@ -120,7 +120,8 @@ near(est["kbps"], C.scene_kbps([(50_000, 200_000), (30_000, 200_000), (0, 400_00
 def scene(n, kbps, still=None, mode="static", seconds=6.0, mad=1.0, high=None, own=False):
     still = kbps if still is None else still
     return {"scene": n, "seconds": seconds, "pairs": 10, "mad": mad, "band": C.band(mad), "kbps": kbps, "high": high or [],
-            "texture": {"mode": mode, "own": own, "stillKbps": still, "kbps": kbps - still, "share": round(1 - still / kbps, 3)}}
+            "texture": {"mode": mode, "own": own, "stillKbps": still, "kbps": kbps - still, "share": round(1 - still / kbps, 3), "stillMad": mad * still / kbps,
+                        "motionShare": round(1 - still / kbps, 3) * 0.8}}
 
 
 rep = C.summarise([scene(1, 40000.0, 2000.0, "live", 2.0), scene(2, 1500.0, seconds=2.0), scene(3, 9000.0, 3000.0, "accent", 2.0, own=True), scene(4, 9000.0, 3000.0, "live", 2.0, own=True)],
@@ -128,7 +129,7 @@ rep = C.summarise([scene(1, 40000.0, 2000.0, "live", 2.0), scene(2, 1500.0, seco
 tex = [f for f in rep["findings"] if f["kind"] == "texture"]
 check([(f["scene"], f["level"]) for f in tex] == [(1, "warning"), (3, "note"), (4, "note")],
       f"the video's own weave is a warning, what a scene asks for itself is a note, a still scene is nothing: {[(f['scene'], f['level']) for f in tex]}")
-check("texture boils: 20× the bitrate for no directed motion" in tex[0]["message"] and "accounts for 95% of the motion in scene 1" in tex[0]["message"]
+check("texture boils: 20× the bitrate for no directed motion" in tex[0]["message"] and "accounts for 76% of the motion in scene 1 and 95% of its bits" in tex[0]["message"]
       and tex[0]["message"].endswith("use //@texture static"), f"the boil line names the factor, the share and the fix: {tex[0]['message']}")
 check("the moving texture this scene asks for is 67% of its bits (9,000 kbit/s, 3,000 with the texture held still: 3×)" in tex[1]["message"]
       and tex[1]["message"].endswith("shorten the accent window or lower `accent`"), f"an accent window is priced, not scolded: {tex[1]['message']}")

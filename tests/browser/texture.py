@@ -27,6 +27,8 @@ def run(h):
     h.equal(p.hash(held + 7 * STEP), p.hash(held), "static texture: the frame 7/12 s later on a held card")
     h.equal(p.hash(held), p.eval(CLASSIC_JS, [held, 0]), "the still frame is the content under the grain of t = 0 (same grain, same density)")
     h.check(p.hash(held) != p.eval(CLASSIC_JS, [held, held]), "the still grain should sit where the weave has it at t = 0, not where it has it now")
+    cut = p.at("2:0.3")  # inside the transition into scene 2: two scenes on the frame, one texture pass over both
+    h.equal(p.hash(cut), p.eval(CLASSIC_JS, [cut, 0]), "static texture during a transition: the composite under the grain of t = 0")
     # scene 2: an accent window from 1.2 s to 2.0 s — still before it, weaving inside, still after
     h.equal(p.hash(p.at("2:1.0") + STEP), p.hash(p.at("2:1.0")), "before the accent window the grain holds still")
     h.check(moved(p, p.at("2:1.5")) > 5, f"inside the accent window the grain should re-seat (mean change {moved(p, p.at('2:1.5')):.2f} levels)")

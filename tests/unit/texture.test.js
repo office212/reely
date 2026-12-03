@@ -117,3 +117,17 @@ test('styles: textureMode must be static or live, and identity / accent come as 
   assert.throws(() => Reel.style(Object.assign({}, flat, { id: 'y', identity() {} })), /needs both identity\(ctx, env\) and accent/);
   assert.doesNotThrow(() => Reel.style(Object.assign({}, flat, { id: 'z', textureMode: 'static', identity() {}, accent() {} })));
 });
+
+test('styles: identity + accent may stand in for texture; the stand-in draws both at full amount', () => {
+  const Reel = load({ files: ['styles/_kit.js', 'styles/flat.js'] }),
+    calls = [],
+    ctx = { save() {}, restore() {} },
+    def = Object.assign({}, Reel.styles.flat, { id: 'split', texture: undefined });
+  def.identity = (c, env) => calls.push(['identity', env.amount]);
+  def.accent = (c, t, amount) => calls.push(['accent', t, amount]);
+  assert.throws(() => Reel.style(Object.assign({}, def, { identity: undefined, accent: undefined })), /is missing: texture/, 'no texture and no identity');
+  const st = Reel.style(def);
+  assert.equal(typeof st.texture, 'function', 'a split style still answers texture(ctx, t)');
+  st.texture(ctx, 1.25);
+  assert.deepEqual(calls, [['identity', 1], ['accent', 1.25, 1]]);
+});

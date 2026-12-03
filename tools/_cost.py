@@ -324,7 +324,7 @@ def scene_estimate(rows, seconds, slices, fps=FPS):
 def estimate(page, starts, meta=None, fps=FPS, groups=GROUPS, attribute=True):
     """
     The encoding-cost estimate of a built video that is open in `page` (capture mode, full resolution).
-    → {"scenes": [{scene, seconds, mad, band, kbps, texture: {mode, stillKbps, kbps, share}}], "videoKbps", "sizeMB",
+    → {"scenes": [{scene, seconds, mad, band, kbps, texture: {mode, own, stillKbps, kbps, share, stillMad, motionShare}}], "videoKbps", "sizeMB",
        "budget": {…}, "squeeze", "findings": [{level, kind, scene, message}], "model", "sampled"}
     """
     tex = page.evaluate(TEXTURE_JS)
@@ -344,10 +344,11 @@ def estimate(page, starts, meta=None, fps=FPS, groups=GROUPS, attribute=True):
         if attribute and moving and got["pairs"]:  # the same frames with the texture held still: what is left is directed motion
             still = scene_estimate(measure(page, runs, "static"), seconds, slices, fps)
             sc["texture"].update(stillKbps=round(still["kbps"], 1), kbps=round(max(0.0, got["kbps"] - still["kbps"]), 1),
-                                 share=round(max(0.0, 1 - still["kbps"] / got["kbps"]), 3) if got["kbps"] > 0 else 0.0, stillMad=round(still["mad"], 3))
+                                 share=round(max(0.0, 1 - still["kbps"] / got["kbps"]), 3) if got["kbps"] > 0 else 0.0, stillMad=round(still["mad"], 3),
+                                 motionShare=round(max(0.0, 1 - still["mad"] / got["mad"]), 3) if got["mad"] > 0 else 0.0)
             spans = [s for s in spans if high_spans(still["runMads"], slices)]  # a boil is the texture finding's to report, not this one's
         else:
-            sc["texture"].update(stillKbps=round(got["kbps"], 1), kbps=0.0, share=0.0, stillMad=round(got["mad"], 3))
+            sc["texture"].update(stillKbps=round(got["kbps"], 1), kbps=0.0, share=0.0, stillMad=round(got["mad"], 3), motionShare=0.0)
         sc["high"] = [{"from": a, "to": b, "mad": round(m, 2)} for a, b, m in spans]
         scenes.append(sc)
     return summarise(scenes, meta, {"mode": tex.get("mode"), "from": tex.get("from"), "split": tex.get("split"), "timed": tex.get("timed")}, groups)
@@ -369,8 +370,8 @@ def summarise(scenes, meta=None, texture=None, groups=GROUPS):
             cost = f"{s['kbps']:,.0f} kbit/s, {t['stillKbps']:,.0f} with the texture held still"
             if t.get("mode") == "live" and not t.get("own"):  # nobody asked for it in this scene: it is the video's (or the style's) mode
                 findings.append({"level": "warning", "kind": "texture", "scene": s["scene"],
-                                 "message": f"texture boils: {times:.0f}× the bitrate for no directed motion ({cost} — the texture layer accounts for {t['share']:.0%} of the motion "
-                                            f"in scene {s['scene']}) — use //@texture static"})
+                                 "message": f"texture boils: {times:.0f}× the bitrate for no directed motion ({cost} — the texture layer accounts for "
+                                            f"{t.get('motionShare', t['share']):.0%} of the motion in scene {s['scene']} and {t['share']:.0%} of its bits) — use //@texture static"})
             else:  # directed: the scene file asks for it here (texture: 'live', an accent window), or a driver raises it. A note on what it costs
                 how = ("shorten the accent window or lower `accent`" if t.get("mode") == "accent" else "`texture: 'static'` on the scene holds it still" if t.get("own")
                        else "lower what drives the accent (Reel.texture.drive), or give the scene `texture: 'static'`")
