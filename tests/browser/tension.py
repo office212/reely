@@ -1,0 +1,96 @@
+"""
+The tension curve (modules/tension.js) on real pixels and a real bounce: tests/tension.scene.js ('rise-break-release')
+against the same file with `tension: 'steady'` (0.5 everywhere) and with no curve at all.
+
+  neutral   'steady' draws what no curve draws (the drivers are exactly 1 at 0.5): the same frames
+  camera    the push-in of the calm scene 1 travels less, the drift at the peak (scene 3) more than as authored
+  cuts      the cut into the peak scene is shorter than authored, the cut into the calm release longer
+  entrance  a block at the peak has landed sooner than as authored
+  captions  the caption at the peak pops harder than as authored (the frames differ there, not in the calm)
+  music     the score's level climbs into the peak further with the curve than without (bounce RMS, scene 3 against 1)
+  S.tension the scene's getter reads the curve
+  tool      `reely tension` draws both curves, finds the calm it measures under the designed peak, and runs on a video
+            without a curve (the measured one alone)
+"""
+import json
+import subprocess
+import sys
+
+import numpy as np
+
+SCENE = "tests/tension.scene.js"
+
+
+def rms_db(x):
+    v = float(np.sqrt(np.mean(np.square(x, dtype=np.float64))))
+    return 20 * np.log10(v) if v > 0 else -200.0
+
+
+def mad(a, b):
+    return float(np.mean(np.abs(a[..., :3].astype(np.int16) - b[..., :3].astype(np.int16))))
+
+
+def run(h):
+    src = (h.root / SCENE).read_text(encoding="utf-8")
+    p = h.open(SCENE)
+    s = h.open(h.scene(src.replace("tension: 'rise-break-release'", "tension: 'steady'"), "steady"))
+    n = h.open(h.scene(src.replace("    tension: 'rise-break-release',\n", ""), "none"))
+    # ── neutral ──
+    for t in (0.5, 2.0, 3.4, 7.0, 10.0):
+        h.check(mad(s.pixels(t), n.pixels(t)) < 0.05, f"'steady' does not draw what no curve draws at {t} s (MAD {mad(s.pixels(t), n.pixels(t)):.3f})")
+    # ── camera energy ──
+    z = lambda pl, T: pl.eval("T => Reel.camera.at(T).zoom", T)  # noqa: E731
+    x = lambda pl, T: pl.eval("T => Reel.camera.at(T).x", T)  # noqa: E731
+    h.check(z(p, 2.9) - 1 < (z(s, 2.9) - 1) * 0.9, f"the calm push-in is not gentler: zoom {z(p, 2.9):.4f} against {z(s, 2.9):.4f}")
+    h.check(abs(x(p, 6.4) - 540) > abs(x(s, 6.4) - 540) * 1.2, f"the drift into the peak is not wider: x {x(p, 6.4):.1f} against {x(s, 6.4):.1f}")
+    tz = p.eval("() => [Reel.tension.at(2.9), Reel.tension.at(6.4)]")
+    h.near((x(p, 6.4) - 540) / (x(s, 6.4) - 540), 0.4 + 1.2 * tz[1], 0.02, "the drift's energy factor at 6.4 s")
+    h.near((z(p, 2.9) - 1) / (z(s, 2.9) - 1), 0.4 + 1.2 * tz[0], 0.02, "the push-in's energy factor at 2.9 s")
+    # ── cuts ──
+    cut = lambda pl, i: pl.eval("i => Reel.internals.transitionFor(i).duration", i)  # noqa: E731
+    h.check(cut(p, 2) < cut(s, 2), f"the cut into the peak is {cut(p, 2):.3f} s, as authored {cut(s, 2):.3f} s")
+    h.check(cut(p, 3) > cut(s, 3) or p.eval("() => Reel.tension.at(9)") >= 0.5, f"the cut into the release is {cut(p, 3):.3f} s, as authored {cut(s, 3):.3f} s")
+    # ── entrance: when scene 3's label has settled ──
+    def landed(pl):
+        for k in range(0, 30):
+            t = 7.0 + k / 24
+            if any(i.get("text") == "now" and i.get("settled") for i in pl.layout(t)["items"]):
+                return t
+        return None
+    lp, ls = landed(p), landed(s)
+    h.check(lp is not None and ls is not None and lp < ls, f"the label at the peak settles at {lp} s with the curve and {ls} s as authored")
+    # ── captions: the same frame with the pop as authored differs in the caption band only; S.tension ──
+    curved = p.pixels(6.38)
+    p.eval("() => { const c = Reel._video.captionStyle; c.was = c.pop; c.pop = 1; }")
+    p.pixels(0)
+    flat = p.pixels(6.38)
+    p.eval("() => { const c = Reel._video.captionStyle; c.pop = c.was; }")
+    diff = np.abs(curved[..., :3].astype(np.int16) - flat[..., :3].astype(np.int16)).max(axis=2) > 8
+    ys = np.nonzero(diff.any(axis=1))[0]
+    h.check(len(ys) > 0 and ys.min() >= 1300, "the caption's pop at the peak: " + ("no difference" if not len(ys) else f"rows {ys.min()}–{ys.max()} differ (want the caption band only, below 1300)"))
+    p.pixels(7.6)
+    h.check(p.eval("() => Reel.internals.scene(2).tension") > 0.8, "S.tension in the peak scene")
+    p.strip([0.6, 6.7, 7.0, 8.5], h.out("tension.png"))
+    # ── music: the peak against the calm ──
+    sr, a = p.audio()
+    _, b = n.audio()
+    lift = lambda x: rms_db(x[int(6.5 * sr):int(8.5 * sr)]) - rms_db(x[int(0.5 * sr):int(2.5 * sr)])  # noqa: E731
+    h.check(lift(a) > lift(b) + 1.0, f"the score climbs {lift(a):.1f} dB into the peak with the curve and {lift(b):.1f} dB without")
+    # ── reely tension: designed against measured ──
+    for name, scene in (("curve", SCENE), ("none", None)):
+        out = h.tmp / f"tension-{name}"
+        target = SCENE if scene else str(h.tmp / "none.scene.js")
+        r = subprocess.run([sys.executable, str(h.root / "reely.py"), "tension", target, "--out", str(out), "--step", "0.5"],
+                           cwd=h.root, capture_output=True, text=True, timeout=300)
+        h.check(r.returncode == 0, f"reely tension ({name}) exited {r.returncode}: {(r.stderr or r.stdout)[-400:]}")
+        if r.returncode:
+            continue
+        rep = json.loads((out / "tension.latest.json").read_text(encoding="utf-8"))
+        h.check((out / "tension.png").is_file(), f"reely tension ({name}) wrote no tension.png")
+        h.check(len(rep["measured"]) == len(rep["times"]) == 24, f"reely tension ({name}): {len(rep['measured'])} measured samples for {len(rep['times'])} times")
+        if scene:
+            h.check(rep["active"] and rep["designed"] and max(rep["designed"]) > 0.95, "reely tension: the designed curve is missing or never peaks")
+            h.check(any(d["side"] == "under" and d["scene"] == 3 for d in rep["disagreements"]) and "scene 3" in r.stdout,
+                    "reely tension: the still drift at the designed peak (scene 3) is not named: " + r.stdout[-400:])
+        else:
+            h.check(rep["designed"] is None and not rep["disagreements"] and "no tension curve" in r.stdout, "reely tension without a curve: " + r.stdout[-300:])
