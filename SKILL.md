@@ -76,24 +76,37 @@ automatic check and shows one of them is not done.
 
 ### 1.4 The bar, in numbers
 
-**Planned — not built yet.** `reely judge` does not exist yet: today `reely check` estimates the encoding cost, `reely qa`
-measures frames and loudness and `reely loopqa` measures a loop's seam (picture and sound); the other rows are judged by eye on
-the strips (4.1).
+`reely judge $F` scores a video against `judge.bar.json` (`--bar other.json` names another bar) and writes
+`out/<name>/judge.latest.json` (`reely-judge/1`). It builds the video, renders the proxy when it is missing or stale
+(`reely render $F --proxy`: 540×960, crf 26), and measures. "Diff" is the mean absolute difference of 8-bit luma between
+adjacent frames of the proxy — drawn again with the texture held still (`Reel.texture.force('static')`) where the texture
+moves, so a boiling grain never counts as directed motion. A measure that does not apply (a loop seam without `//@loop on`,
+dead air without narration, a tension fit without a curve) is left out of the score.
 
-Defaults of `reely judge`, set by this file and written to `out/<name>/judge.latest.json`. "Diff" is the mean absolute
-difference of 8-bit luma between adjacent frames; a hold or a silence is "declared" as 9.3 defines it.
+| measure (bar key) | measured as | passes when | required · weight |
+|---|---|---|---|
+| hook (`hook`) | the first 1.5 s | frame 0 passes the frame check (2.4); mean diff ≥ 0.5; no run of 6 frames each under 0.15; a title on screen at 1.5 s; the first word said by 1.5 s (narrated) | yes · 15 |
+| motion (`motion`) | diff per 1 s window | no run of still windows (under 0.15) lasting 2 s or more; the last 1 s (a held ending) is not judged | yes · 15 |
+| dead air (`deadAir`) | the narration manifest's words | no silence in the voice over 1.0 s outside a cut (between words, a scene's tail, a lead beyond its cut); the last scene may hold 1.5 s | yes · 15 |
+| encoding cost (`cost`) | `reely check`'s estimate, at full size (2.5) | the projection fits `//@deliver` (16 MB without it); no boil and no stretch above 6 for a second on end. A living-styles video lists each world's cost and names the dearest | yes · 10 |
+| loop seam (`loop`) | `reely loopqa` | its seam, step and sound pass (row below) | yes · 10 |
+| loudness arc (`loudness`) | EBU R128 on the proxy's mix | integrated within ± 1 LU of the target (`//@loudness`, else −16); a short-term (3 s) range of at least 4 LU after the first 3 s (no "wall"); no hole (momentary 20 LU under the integrated level for 1.5 s) | no · 10 |
+| layout (`layout`) | `reely check`'s layout QA | 0 layout errors, no black / flat / blown-out sampled frame | yes · 15 |
+| tension fit (`tension`) | Pearson r of the designed curve against the measured one (half motion, half momentary loudness, every 0.5 s, smoothed over 1 s) | r ≥ 0.6 | no · 10 |
+| sync (`sync`) | a block whose `at` names a word | it arrives (its entrance done) no more than 0.35 s after the word (`land: '@word'` lands it on it) | yes · 5 |
+| loop seam (`reely loopqa`) | frame(D) against frame(0); the step from the last frame to frame 0 against the median step; the sound across the wrap (`Reel.audio.seam()` of the folded bounce) | identical pixels; a step of at most 1.5 × the median, or the largest step at another cut or on another beat of the first / last scene (a wrap that is a hard cut: the largest step at another cut); a sample step no more than 1.5/32768 above the largest within 50 ms of the wrap, no level jump over 6 dB between the last and first 100 ms, no dip over 6 dB at the wrap, and a synth bed whose closure error is ≤ 1e-4 of full scale (the production bed: 2e-5) | — |
+| score | the share of the applicable weights whose measure passes, 0–100 | every applicable required measure passes and the score is 80 or more: `✓ clears the bar`, exit 0; below it exit 1; exit 2 when the video cannot be judged | — |
 
-| metric | measured as | passes when |
-|---|---|---|
-| hook | diff over frames 0–35 | frame 0 passes the frame check (2.4); the mean diff is ≥ 0.5, with no 6-frame stretch under 0.15 |
-| alive | diff per 1 s window | no window under 0.15 unless declared |
-| dead air | diff under 0.15 and momentary loudness under −40 LUFS at the same time | no span of 1.0 s or more unless declared |
-| encoding cost | diff per scene, at full size (2.5) | not above 6 for a second on end; the predicted size fits the `//@deliver` budget |
-| loudness arc | short-term loudness (3 s windows) across the video | a range of at least 4 LU, around an integrated level within ± 1 LUFS of the target |
-| tension fit | Pearson r of the designed curve against the measured one (half motion, half loudness, 0.5 s windows) | r ≥ 0.6 |
-| rewind | the change of the measured curve within ± 0.5 s of `rewind` | among the three largest changes of the video, up or down (9.5) |
-| loop seam (`reely loopqa`) | frame(D) against frame(0); the step from the last frame to frame 0 against the median step; the sound across the wrap (`Reel.audio.seam()` of the folded bounce) | identical pixels; a step of at most 1.5 × the median, or the largest step at another cut or on another beat of the first / last scene (a wrap that is a hard cut: the largest step at another cut); a sample step no more than 1.5/32768 above the largest within 50 ms of the wrap, no level jump over 6 dB between the last and first 100 ms, no dip over 6 dB at the wrap, and a synth bed whose closure error is ≤ 1e-4 of full scale (the production bed: 2e-5) |
-| score | the rows above, weighted 0–100 | 80 or more prints `✓ clears the bar`; below it the exit code is 1 |
+**Planned — not built yet.** The `rewind` row (the change of the measured curve within ± 0.5 s of `rewind` is among the
+three largest of the video, 9.5) and "declared" holds and silences (9.3): today the hand-over names the rewind moment, and
+a declared hold still counts as still.
+
+`reely perfect $F` runs proxy → judge → safe edits → judge again (`--passes 4`), prints each edit's diff and the measure
+that caused it, and lists what is left for a person. It makes four kinds of edit only: `//@texture static` where the
+texture boils, `pace: 'tight'` on a scene with dead air at its tail, `at: '@word'` → `land: '@word'` on a block that
+arrives late, and `reely narrate` again (with the options that made the manifest) when the manifest is stale. `--dry-run`
+writes nothing; `--undo` puts back the files of the last run (kept in `out/<name>/perfect.undo`); the log is
+`out/<name>/perfect.latest.json`. Titles, says and labels are never touched.
 
 ## 2. Non-negotiables
 
@@ -158,7 +171,7 @@ alone: a deliverable (`<name>.<deliver>.mp4`) over its `//@deliver` budget, or a
   audio below full scale (AAC overshoots: warning above −0.4 dBTP, error above −0.1). `//@loudness` (−24 … −9) moves
   the target; `//@deliver` sets the loudness of the delivery encode only (2.5; **Planned — not built yet.** the delivery encode, `reely encode`). The number is integrated: a quiet first
   half and a loud second half can average −16 and still be wrong, so shape the arc with `mix.lanes` and read the
-  loudness arc (1.4; **Planned — not built yet.** the measured arc).
+  loudness arc (1.4: `reely judge` measures it on the proxy).
 - **Voice.** A delivered video never carries the espeak-ng draft voice. Use `reely narrate --tts-cmd '…'`, or
   `--audio voice.mp3 --words words.json`, or no voice at all (`--estimate`: the captions carry the words and the sound
   is designed). Gate: `grep '"voice"' videos/<name>.narration.json` does not show `espeak-ng`.
@@ -206,8 +219,8 @@ Texture planning, before a single frame is recorded:
    2 is cheap, 2–6 is motion that earns its bits, above 6 for a second on end is a warning, and so is a texture that
    moves when nothing directed does: `! cost: scene 1 · texture boils: 6× the bitrate for no directed motion (…) — use
    //@texture static`. After the render `reely qa` measures the real kbit/s per scene and the file against the budget
-   (an mp4 has no layers: `reely check` names the one that pays). **Planned — not built yet.** `reely judge` on the proxy then predicts
-   the size against `//@deliver`.
+   (an mp4 has no layers: `reely check` names the one that pays). `reely judge` carries the same estimate as its cost measure
+   (per world in a living-styles video).
 4. Over budget? In this order: a static texture; fewer moving pixels (hold the camera where nothing needs it, put the
    world on twos, shorten transitions, calm backgrounds, rain and particles); only then the encoder (**Planned — not built yet.** `reely encode`: two
    passes to the target; today the two-pass command below). Never downscale: what still does not fit is too long for the channel, so cut a scene.
@@ -220,11 +233,12 @@ then the same with `-pass 2 -c:a aac -b:a 96k -movflags +faststart <name>.whatsa
 
 ## 3. Repo anatomy
 
-**Planned — not built yet.** Parts of this tree: the module `worlds`; the
-tools `judge` `perfect` `reverse` `encode` `concepts` `direct` `showreel`, and the command
-`reely fingerprint`; `record.py --proxy`; `videos/.ledger.json` and `showreel/`. Built today: the
-modules `motion` `tension` `camera` `beats` `tracks` `loop` `reactive` `morph` `synth` `sound`, the tools `golden` `selftest`
-`beats` `loopqa` `analyze` `tension`, `record.py --stems`, and the buses, lanes, buffer events and stems in `audio.js`.
+**Planned — not built yet.** Parts of this tree: the
+tools `reverse` `encode` `concepts` `direct` `showreel`, and the command
+`reely fingerprint`; `videos/.ledger.json` and `showreel/`. Built today: the
+modules `motion` `tension` `camera` `beats` `tracks` `loop` `reactive` `morph` `synth` `sound` `worlds`, the tools `golden` `selftest`
+`beats` `loopqa` `analyze` `tension` `judge` `perfect` (with `judge.bar.json`), `record.py --stems` and `--proxy`, and the buses,
+lanes, buffer events and stems in `audio.js`.
 
 ```
 engine.js      the player, in ten numbered sections (easing, rng, colour, sprites, shapes, type, timeline, physics,
@@ -278,15 +292,15 @@ Do not move on until the gate shows what it must. Below, `F=videos/<name>.scene.
 | 3 | `./reely build $F` (first `./reely beats $F` for `//@music file=`, plus the `//@beats` line it prints; `./reely analyze $F` for `react` / `S.audio`, plus `//@analysis <name>.audio.json` — again after every change to the sound or the timing) | 0 problems: anchors resolve, manifests match their audio, every key validates |
 | 4 | `./reely check $F --no-live`, then **Planned — not built yet.** `./reely fingerprint $F` | 0 `✗` and 0 `!` (2.3), `✓ deterministic`, render times near 16 ms, encoding cost inside the budget; `$O/sheet.latest.png` opened; no layout repeats a delivered one (9.2) |
 | 5 | `./reely preview $F --at 0 --out $O/f0.png` · `--scene N --at @word --out $O/rewind.png` · `--scene N --at 0.45 --out $O/cutN.png` | looked at: frame 0, the rewind moment, the inside of every transition, the emptiest frame |
-| 6 | loops: `./reely loopqa $F`; a video with a `tension` curve: `./reely tension $F`. **Planned — not built yet.** (today: `./reely preview` the moments and read `./reely check`'s sheet) `./reely render $F --proxy`, `./reely judge $F --proxy`; then `./reely perfect $F` | `✓ clears the bar` on `$O/<name>.proxy.mp4` (540×960); in `$O/tension.latest.png` the measured curve follows the designed one; `$O/loopqa.latest.json` passes; the strips below were looked at |
+| 6 | loops: `./reely loopqa $F`; a video with a `tension` curve: `./reely tension $F`. `./reely judge $F` (it renders `$O/<name>.proxy.mp4` when it is missing or stale; `./reely render $F --proxy` makes one by hand); then `./reely perfect $F` (`--dry-run` first) | `✓ clears the bar` on `$O/<name>.proxy.mp4` (540×960); in `$O/tension.latest.png` the measured curve follows the designed one; `$O/loopqa.latest.json` passes; the strips below were looked at |
 | 7 | `./reely render $F` (`--stems` when the sound is mixed or analysed elsewhere) | the summary: 1080×1920, frame count = round(length × 24), an audio stream, no page errors |
-| 8 | `./reely qa $F`, then **Planned — not built yet.** `./reely judge $F` | `QA passed`; `✓ clears the bar` on the full file |
+| 8 | `./reely qa $F`, then `./reely judge $F --proxy $O/<name>.mp4` (the full record instead of the proxy) | `QA passed`; `✓ clears the bar` on the full file |
 | 9 | **Planned — not built yet.** (today: the two-pass command of 2.5) `./reely encode $F` (target from `//@deliver`, or `--deliver whatsapp`) | `$O/<name>.<deliver>.mp4` is inside its byte limit, passes `./reely qa $O/<name>.<deliver>.mp4 --lufs <target>` and the picture gate (2.5) |
 | 10 | **Planned — not built yet.** `./reely fingerprint $F --add`; commit on a branch, open a PR | the layout is in `videos/.ledger.json`; scene file, manifests and their audio are committed together |
 
 **Watching without a player.** Make the first strip for the picture alone (does it tell the story with the sound off?),
 the second for every cut and for the rewind moment, and read the loudness curve in `$O/tension.latest.png` against them
-(**Planned — not built yet.** the proxy; today make the strips from the full render `$O/<name>.mp4`):
+(from the proxy `reely judge` rendered, or `./reely render $F --proxy`):
 
 ```
 ffmpeg -i $O/<name>.proxy.mp4 -vf "fps=4,scale=135:-1,tile=16x4" $O/strip-%02d.png                 # the whole video, 16 s per sheet
@@ -297,10 +311,11 @@ ffmpeg -ss <t-0.5> -i $O/<name>.proxy.mp4 -frames:v 1 -vf "scale=180:-1,tile=12x
 look at something a preview or the proxy can show. Run long records detached
 (`setsid nohup ./reely render $F > $O/record.log 2>&1 &`) and continue an interrupted one with `--resume`.
 
-**Unattended.** **Planned — not built yet.** `reely direct` (and the `/direct` command) runs the whole sequence; the creative steps (0, 1 and every
-"look at it") stay yours. `reely perfect` repeats render → judge → mechanical fix until the bar passes or nothing safe
-is left, then prints what only you can fix: it never changes an idea. `reely reverse <file.mp4>` restores the director's
-script of a Reely mp4 and scaffolds a scene file from any other mp4: to study a reference, never to copy a layout.
+**Unattended.** `reely perfect` repeats proxy → judge → mechanical fix (the four edits of 1.4) until the bar passes or
+nothing safe is left, then prints what only you can fix: it never changes an idea. **Planned — not built yet.** `reely
+direct` (and the `/direct` command) runs the whole sequence; the creative steps (0, 1 and every "look at it") stay yours.
+`reely reverse <file.mp4>` restores the director's script of a Reely mp4 and scaffolds a scene file from any other mp4:
+to study a reference, never to copy a layout.
 
 ### 4.2 The per-scene cache
 
@@ -312,9 +327,9 @@ script of a Reely mp4 and scaffolds a scene file from any other mp4: to study a 
 - what all scenes share: every other script in the page (engine, `audio.js`, `director.js`, modules, blocks, objects,
   kit, style, vendor libraries), the meta keys that draw (`//@title` `//@bg` `//@ui` `//@style` `//@fonts` `//@palette`
   `//@seed` `//@outro`, and `//@loop` `//@texture` `//@motion` when set), every video-level key an engine module reads, when set
-  (`camera`, `tracks`, `motion`, `sound`), `captions`, `captionStyle`, `layout`, the encode settings and the frame size (proxy and full
-  segments never mix; **Planned — not built yet.** the proxy);
-- what a module adds through its `fingerprint(i)`: the camera every camera of the video and the cuts (a `'continue'`
+  (`camera`, `tracks`, `motion`, `sound`, `worlds`), `captions`, `captionStyle`, `layout`, the encode settings and the frame size (proxy and full
+  segments never mix: `--proxy` keeps its own cache in `.proxy/` beside `.record/`);
+- what a module adds through its `fingerprint(i)`: the worlds what paints scene i and the scene before it, and the world change on the cut into it; the camera every camera of the video and the cuts (a `'continue'`
   chain, a whip into the next scene); the loop, in a `//@loop on` video, the last scene for scene 1 (the wrap cuts into it from there); the beat grid a digest of the grid, only in a video that reads it (a beat anchor,
   `S.pulse` / `S.drive`, a track `cycle` in beats), so a new `//@beats` manifest or `//@music` tempo re-renders those;
 - for a scene with a function in it (`draw`, `setup`, a block's `draw`): the whole file, helpers and all; a function in a
@@ -432,11 +447,11 @@ Reel.video({
 | `actor.rot` | a lean in radians about the feet (`-0.2` leans left); the QA box leans with it. `actor.enter` is seconds or an anchor, `0` or `'none'` = standing there on the first frame |
 | `decor: false` | no style garnish in this scene (honoured by every style except `realistic` and `three3d`) |
 | `camera` · `tension` | this scene's camera: a named move, keyframes, or `'continue'` (5.7) · a number 0…1: this scene's level, a point in its middle that replaces the video's points inside the scene (6.7) |
-| `world` | **Planned — not built yet.** the style that renders this scene, e.g. `world: 'watercolor'` (living styles, 6.5). Not `S.world()`, the physics world of `draw` code |
+| `world` | the style that renders this whole scene, e.g. `world: 'watercolor'` or `{ style: 'pixel', palette: 'arctic', via: 'pixelate' }` (living styles, 6.5; no `from` / `to` here). Not `S.world()`, the physics world of `draw` code |
 | `react` | audio-reactive behaviour for this scene (a part it names replaces the video's whole part): `{ camera: { shake: 'bass', amount: 0.4 }, block: { scale: 'onset', amount: 0.05 }, world: { freeze: 'silence' } }`. Needs `//@analysis` (5.10) |
 
-**Planned — not built yet.** `thesis`, `rewind`, `time` and `worlds` are not built: the build refuses them
-today (8.7). Built: `camera`, `tracks`, `sound`, `motion`, `tension`, `react` (video level) and `pulse` (on blocks, tracks and cameras); `mix` takes
+**Planned — not built yet.** `thesis`, `rewind` and `time` are not built: the build refuses them
+today (8.7). Built: `camera`, `tracks`, `sound`, `motion`, `tension`, `react`, `worlds` (video level) and `pulse` (on blocks, tracks and cameras); `mix` takes
 `music` `fx` `voice` `master` `bed` `duckDb` `duck` `lanes` `mute` `stingers`.
 Video-level keys next to `scenes`: `thesis`, `rewind`, `camera`, `tracks`, `tension`, `sound`, `mix`, `time`, `worlds`,
 `motion`, and the existing `sfx`, `autoSfx`, `music`, `beats`, `captionStyle`, `captions`, `layout`; each is validated
@@ -484,7 +499,7 @@ a narration manifest (`reely narrate`, or `--estimate` without audio); beat anch
 the last event of its scene fails the build with the count (`this scene has 10 '@beat' events (#1–#10)`).
 
 **Global times** (the video-level rows) are what tracks, video `camera` keys, `mix` lanes / mutes / stingers, `tension`
-points, `sound` beds and cues, `worlds`, `time` and `rewind` take (**Planned — not built yet.** `worlds`, `time`, `rewind`); `Reel.timeAt(spec)` resolves them. Two conventions
+points, `sound` beds and cues, `worlds`, `time` and `rewind` take (**Planned — not built yet.** `time`, `rewind`); `Reel.timeAt(spec)` resolves them. Two conventions
 meet here: global specs count scenes from 1; the older `sfx: [{ scene: 3, at: '@word', fx: 'pop' }]` and the keys of
 `music.scenes`, `music.stingers` and `beats` count from 0. An `sfx` entry without `scene` takes a global spec
 (`{ at: '4:@word', fx: 'pop' }`), and so does `reely preview --at '4:@word+0.2'`. `'N:s'` is seconds into scene N,
@@ -778,10 +793,22 @@ A cut is a joint, not a gap. Something must carry across every one:
   beside the style's cut sound unless that is a whoosh already.
 - **Eye-trace and sound**: B's subject appears where the viewer was looking when A ended, or A's exit direction is B's
   entrance; B's sound arrives a few frames before B's picture (`sound: { cues: [{ at: '4:@start-0.15', fx: 'whoosh' }] }`).
-- **Planned — not built yet.** **A world change**:
-  `worlds: [{ from: '@start', to: '6:@but', style: 'pixel' }, { from: '6:@but', style: 'watercolor', via: { type: 'bloom', duration: 1.6 } }]`,
-  or `world:` per scene. The same scene is rendered in both styles and composited through a mask: a transition between
-  universes, the strongest device there is. Once per video, on the turn.
+- **A world change** (modules/worlds.js, living styles):
+  `worlds: [{ from: '@start', to: '6:@but', style: 'pixel' }, { from: '6:@but', style: 'watercolor', via: { type: 'bloom', duration: 1.6 } }]`
+  (global times; a world takes `style palette via out from to`), or `world:` per scene. A change on a scene's start is the
+  cut itself: its `via` replaces the style's own cut — unless the scene writes its own `transition`, which then is the
+  change (a `morph` from the flat sun into the pixel globe); a via written beside it fails the build. A change inside a
+  scene is a blend: the scene is painted in both styles and composited through the mask (`push` `slide` `match` `morph`
+  are refused there). The world masks: `bloom` 1.6 s, `pixelate` 1.2 s, `scan` 1.0 s, `paper-tear` (alias `tear`) 1.1 s,
+  and every transition type. Unwritten, the style entered picks it (watercolor / stainedglass bloom, pixel pixelate,
+  retro / neon / dotmatrix scan, papercut / woodcut / origami / halftone paper-tear, chalkboard brush, blueprint wipe,
+  flat / glossy iris, any other dissolve). `to` hands the video back to its own style (through `out` when written).
+  `palette: 'arctic'` makes a second copy of the style (`Reel.styles['blueprint@arctic']`). While a world paints, the
+  fonts, palette, actor, captions, texture, camera traits and frame border and (with `//@motion style`) the motion
+  signature are its own; the layout QA judges each frame in the world it shows most of (`L.world`, findings end
+  `— in the pixel world`) and `reely check` prints a cost line per world. Refused: an unknown style (did-you-mean), a 3D
+  or GPU style (realistic, three3d, space), overlapping worlds, a change that does not fit its scene, an actor pose a
+  world lacks. A strong device: once per video, on the turn.
 
 Transitions carry meaning: an iris closes a thought, a wipe travels, a dissolve lets time pass, a hard cut is a blow
 (`transition: { type: 'cut' }`). Types: `cut` `wipe` `iris` `dissolve` `brush` `tear` `push` `slide` `match` `morph` in every style; `dots` `pixels`
@@ -985,7 +1012,7 @@ other style, which is the first tell in 1.3.
 4. **Does it survive the encoder?** In a settled scene (`decor: false`, a static camera, nothing entering) the identity
    texture contributes exactly 0 to the encoding cost: `python3 tools/_cost.py table videos/sky.scene.js --styles
    <id>,flat` prints each style's motion and bitrate with its texture live and static, and the texture's share. Then
-   `./reely render videos/sky.scene.js --style <id> --name sky-<id> --proxy` (**Planned — not built yet.** `--proxy`; today a full render) and the same for `flat`: more than about
+   `./reely render videos/sky.scene.js --style <id> --name sky-<id> --proxy` and the same for `flat`: more than about
    twice flat's size means something moves that should not.
 5. Make one real video with it before calling it a style. A style nobody has directed a video in is a demo.
 
@@ -1124,9 +1151,8 @@ their tests (every test whose name contains one of those words).
   - **Fixed**: every key of the video, a scene and `mix` is one the engine or a module reads, or the build fails:
     `scene 3: unknown key 'camra' — did you mean 'camera'? (a scene takes: …)`; a key a later round will build says so:
     `video: the key 'thesis' — the video's thesis (one sentence `reely check` asks for) — is planned and not built yet:
-    nothing would read it, so the build refuses it. Leave it out for now` (likewise `rewind` `worlds` `time` and scene
-    `world`; `sound`, `motion` and `mix.lanes` `bed` `duck` `mute` `stingers` were refused the same way until wave 1 built
-    them, `tension` and `react` until wave 2). A key of your own: `Reel.anchors.text('credit')` (text), or
+    nothing would read it, so the build refuses it. Leave it out for now` (likewise `rewind` and `time`; `sound`, `motion` and `mix.lanes` `bed` `duck` `mute` `stingers` were refused the same way
+    until wave 1 built them, `tension` and `react` until wave 2, `worlds` and scene `world` until wave 3). A key of your own: `Reel.anchors.text('credit')` (text), or
     `Reel.extend({ id: 'mine', keys: { scene: ['mine'] } })` above `Reel.video`. `Reel.validate.keys('scene')` lists them.
 - **A deliberate crop failed the QA.**
   - **Fixed**: `crop: true` on a camera key (`[2.4, { zoom: 3.5, look: 'figure', crop: true }, 'ioCubic']`: the move
@@ -1216,7 +1242,7 @@ Do at least one thing per video that a template never would. The courage list:
 
 - **A nearly empty frame** for a full beat: one small thing on a field of colour, when the sentence is the biggest one.
 - **Kill the music entirely** when the world freezes: `mix.mute` with `'all'`, then let one sound bring it back.
-- **Break the style on purpose**: one scene in another world (`world:`, **Planned — not built yet.**), or the one red thing in a grey film.
+- **Break the style on purpose**: one scene in another world (`world:`), or the one red thing in a grey film.
 - **A cut on silence**: the hardest cut of the video, with no sound effect at all.
 - **Play against expectation**: a loud fact stated quietly, a fast subject held still, the answer before the question.
 - **A hold that is too long**, then one frame of change.
@@ -1233,7 +1259,7 @@ topic into a demonstration of that style. Eighteen styles are a starting kit, no
 material none of them has (a thermal camera, embroidery, a receipt printer, a child's crayon), write the style (Section
 7). That is expected, and it is how the library grows; choosing the nearest existing style because it is there is
 template drift at the scale of a video. The same holds for every feature in this file: the camera, the tension curve,
-living styles, morphs and reactive visuals (**Planned — not built yet.** living styles) exist to carry an idea. Used because they exist, they are the newest tells.
+living styles, morphs and reactive visuals exist to carry an idea. Used because they exist, they are the newest tells.
 
 ### 9.5 The rewind moment
 
@@ -1263,7 +1289,7 @@ A video is finished when every line is true. Run it top to bottom; do not report
 - [ ] The blind test returned nothing: a reader who has not seen the scene file (a fresh subagent) was given the proxy
       strips and asked what tells them it was generated. Every answer is a 1.3 defect, fixed.
 - [ ] **Gates.** Every gate of 4.1 showed what it must on the final files: 0 problems, 0 `✗`, 0 `!`, `✓ deterministic`,
-      a clear fingerprint before the first render (**Planned — not built yet.**), `QA passed`, `✓ clears the bar` on the full render (**Planned — not built yet.**), the deliverable
+      a clear fingerprint before the first render (**Planned — not built yet.**), `QA passed`, `✓ clears the bar` on the full render (`reely judge $F --proxy $O/<name>.mp4`), the deliverable
       inside its byte limit and through the picture gate (2.5). No espeak-ng voice.
 - [ ] Loops: `./reely loopqa` passes (picture, sound, every layer closes); total × 24 is a whole number; no black at
       either end; the delivered file was heard looping in the target app.
