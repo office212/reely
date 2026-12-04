@@ -253,7 +253,7 @@ styles/        one module per style; _kit.js (shared brushes, textures, transiti
 modules/       engine modules, auto-bundled, each on Reel.extend() hooks: motion tension multiplane droste camera beats
                tracks loop reactive morph worlds synth sound timewarp colorscript.
 tools/         tools/<name>.py is `reely <name>`: golden selftest beats analyze loopqa tension judge perfect concepts
-               direct fingerprint reverse colorscript (encode showreel: planned); _cost.py and _harness.py are shared helpers.
+               direct fingerprint reverse colorscript eyetrace variants poster showreel (encode: planned); _cost.py and _harness.py are shared helpers.
 tests/         fixtures (*.scene.js with an `// expect:` line), unit/ (node and python), browser/ (real pixels and audio).
 build.py       scene file → one offline out/<name>/index.html. Validates meta keys, manifests, anchors, blocks.
 sheet.py       `reely check`: contact sheet, render times, determinism, layout QA, encoding-cost estimate.
@@ -1070,6 +1070,32 @@ beat|half` (or `groove`) moves each phrase inside its silence (≥ 0.08 s after 
 `groove` record to the manifest (the score then plays lock=off; the build refuses it when the tempo or track moves). A
 recording only moves (`--stretch` adds the stretch); `--estimate` refuses it. It needs `//@narration` and the generative
 score (`//@music file=` fails). Example: `tests/voicescore.scene.js`.
+
+### 6.11 Kinetic type and acting (modules/kinetic.js)
+
+`kinetic: 'slam'` on a scene (or `block: { type: 'kinetic', style, emphasis, beat, from, to, size }`) sets the say as type:
+each word lands 0.05 s before it is spoken, on the narration manifest's timings (`--estimate` is enough). Styles: `pop`
+`slam` `type` `wave` `stack` `split`. *Starred* words and `emphasis` anchors are set 1.3× in the accent; with recorded
+audio the loudest words are set heavier (`stress`, loudness only). `beat` snaps a word to a grid line inside it (≤ 0.1 s
+late). The fitter shrinks from 150 to 56 px until the page fits; a word still too wide gets its own smaller scale; a
+sentence end turns the page. The type is the caption: the chip steps aside unless `captions: true`. `at` `land` `enter`
+`stagger` are refused — the words time it. Use it for the line that IS the idea, not as a default: a whole video of kinetic
+type is template drift (9.2). `actor: { act: 'auto' }` builds the pose track from the say by rules (greeting → wave, a list
+→ count1–3, `?` → think, `!` and stars → wow, "you/this/look" → point; the catalog's "Acting rules"); a written `pose`
+wins. `lips` (default on with `act: 'auto'`) opens the mouth by the voice's level and centroid (`window.__VOICE__`), or by
+the letters without audio; in the realistic style the cast's face rig speaks the same viseme track (7.10).
+
+### 6.12 Foley and spatial sound (modules/foley.js)
+
+`foley: 'auto'` (or `{ density, palette: 'soft' | 'paper' | 'glass' | 'wood' | 'digital', gain }`) listens to the picture
+— the layout marks, the camera, the tracks, the cuts, the world changes — and places synthesised taps, knocks, ticks,
+swishes, thumps and a moving track's air at their exact frames on the fx bus. `density` keeps events with priority ≥ 1 −
+density (0.3: whips, cuts, shakes, entrances; 1: every label). A block there on its first frame is silent; a sound within
+± 0.1 s of another effect is dropped, and with foley the director's automatic accents are off (the style's cut and title
+sounds stay). Spatial: pan = (x − 540) / 540 × 0.8 at the cause's screen x through the camera, depth < 1 quieter and
+duller, the camera's zoom ± 4 dB; `source` on an sfx, cue or bed places a sound you write. The voice is never panned.
+Check it with `reely render --stems` (the fx stem) and `Reel.foley.last`: foley that ticks on every label is noise — lower
+the density until each sound marks something the eye already follows (6.9).
 
 ## 7. A guide for writing a new style
 
