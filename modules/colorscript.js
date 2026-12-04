@@ -776,9 +776,16 @@
   // ── the frame: grade, measure the text, pull back where it must, report ──────────────────────────────────────────
   const FEATHER = 28; // frame px over which a clamp's strength returns to the full grade
   let CLAMPS = [];
+  // a palette object → its slots, once: the transform cache below knows a base by identity
+  const SLOTMEMO = new WeakMap();
+  const slotsOnce = p => {
+    if (!plain(p)) return null;
+    if (!SLOTMEMO.has(p)) SLOTMEMO.set(p, slotsOf(p));
+    return SLOTMEMO.get(p);
+  };
   const baseSlots = () => {
     const st = R.internals && R.internals.activeStyle ? R.internals.activeStyle() : null;
-    return slotsOf(st && st.palette) || slotsOf(R.palette) || null;
+    return slotsOnce(st && st.palette) || slotsOnce(R.palette) || null;
   };
   let XCACHE = { T: NaN, base: null, X: null };
   /** The transform at global T over the palette of the style that paints now (one entry: a frame asks many times). */
@@ -937,7 +944,7 @@
     const I = R.internals,
       i = R.sceneAt(T),
       st = I && I.styleOf ? I.styleOf(i, T - R.SCENE_STARTS[i]) : null, // the world that shows most of the frame at T
-      base = slotsOf(st && st.palette) || baseSlots(),
+      base = slotsOnce(st && st.palette) || baseSlots(),
       look = at(T, base),
       X = transformOf(look, base),
       r3 = v => +v.toFixed(3);
