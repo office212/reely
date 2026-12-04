@@ -149,3 +149,17 @@ test('styles() names every style the worlds wear, for build.py to bundle', () =>
     ],
   );
 });
+
+test("a scene's own transition is the cut into the new world; written beside a via it is a problem", () => {
+  const R = fresh();
+  const scenes = [{}, { transition: { type: 'morph', from: 'sun', to: 'globe' } }, {}];
+  const p = plan(R, [{ from: '2:0', style: 'pixel' }], scenes);
+  assert.deepEqual(
+    p.changes.map(c => [c.T, c.to, c.cut, c.own, c.via.type]),
+    [[4, 'pixel', true, true, 'morph']],
+    "the scene's morph stays the cut: the world's default mask does not replace it",
+  );
+  const bad = problems(R, [{ from: '2:0', style: 'pixel', via: 'bloom' }], scenes);
+  assert.equal(bad.length, 1);
+  assert.match(bad[0], /^worlds\[0\]\.via: the change into pixel at 4\.00 s is the cut into scene 2, and scene 2 writes its own transition \("morph"\) — one cut, one transition/);
+});

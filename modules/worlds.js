@@ -411,6 +411,18 @@
       const cut = Math.abs(e.STARTS[j] - T) <= EPS,
         name = `the change into ${B.style}${B.key !== B.style ? ` (${B.key})` : ''} at ${T.toFixed(2)} s`;
       if (cut && j === 0) continue; // the video starts in that world: nothing to change from
+      // the scene's own `transition` is the author's cut: it stays the cut into the new world unless the world writes its
+      // own via too (then the two disagree about one cut, and the build says so)
+      const sc = cut && Array.isArray(v.scenes) ? v.scenes[j] : null,
+        own = sc && typeof sc === 'object' && plain(sc.transition) && typeof sc.transition.type === 'string' ? sc.transition.type : null;
+      if (own && spec != null) {
+        fail(`${where}: ${name} is the cut into scene ${j + 1}, and scene ${j + 1} writes its own transition (${quote(own)}) — one cut, one transition: drop the via (the scene's ${own} then changes the world) or the scene's transition`);
+        continue;
+      }
+      if (own) {
+        changes.push({ T, from: A.key, to: B.key, fromStyle: A.style, toStyle: B.style, via: { type: own, written: own, duration: 0, ease: 'ioCubic', opts: {} }, j, cut, seg, own: true });
+        continue;
+      }
       if (cut) {
         if (via.duration > e.DURS[j] + 1e-9)
           fail(
@@ -558,7 +570,7 @@
     transition(i, tr) {
       if (!P) return;
       const c = P.changes.find(x => x.cut && x.j === i);
-      if (!c) return;
+      if (!c || c.own) return; // no change here, or the scene's own transition is the change
       const v = c.via;
       if (VIAS[v.type]) return Object.assign({}, v.opts, { type: v.type, duration: v.duration, ease: v.ease, intro: tr.intro, render: VIAS[v.type], world: true });
       return Object.assign({}, v.opts, { type: v.type, duration: v.duration, ease: v.ease, intro: tr.intro, world: true });
