@@ -414,17 +414,17 @@
       if (cut) {
         if (via.duration > e.DURS[j] + 1e-9)
           fail(
-            `${where}: ${name} is the cut into scene ${j + 1}, and scene ${j + 1} lasts ${e.DURS[j].toFixed(2)} s — its ${via.type} takes ${via.duration} s and cannot fit${e.DURS[j] < 3.5 ? ` in this short beat` : ''}: shorten via.duration to ${Math.max(0.1, Math.floor(e.DURS[j] * 10) / 10)} s or less, or move the change`,
+            `${where}: ${name} is the cut into scene ${j + 1}, and scene ${j + 1} lasts ${e.DURS[j].toFixed(2)} s — its ${via.type} takes ${via.duration} s and cannot fit${e.DURS[j] < 3.5 ? ` in this short beat` : ''}: shorten via.duration to ${Math.max(0.1, Math.floor(e.DURS[j] * 10 + 1e-6) / 10)} s or less, or move the change`,
           );
       } else {
         if (MOVING.has(via.type))
           fail(
-            `${where}: ${name} happens inside scene ${j + 1}, and a ${via.type} moves two pictures — inside a scene there is one: put the change on a cut ('${j + 2}:0') or arrive through bloom, pixelate, paper-tear, scan, dissolve, wipe, iris or brush`,
+            `${where}: ${name} happens inside scene ${j + 1}, and a ${via.type} moves two pictures — inside a scene there is one: put the change on a cut ('${j + 2 <= n ? j + 2 : j + 1}:0') or arrive through bloom, pixelate, paper-tear, scan, dissolve, wipe, iris or brush`,
           );
         const end = e.STARTS[j] + e.DURS[j];
         if (T + via.duration > end + 1e-9)
           fail(
-            `${where}: ${name} runs ${via.duration} s (its ${via.type}) and scene ${j + 1} ends ${(end - T).toFixed(2)} s after it begins${e.DURS[j] < 3.5 ? ` (scene ${j + 1} is a short beat of ${e.DURS[j].toFixed(2)} s)` : ''} — start it earlier, ${end - T >= 0.1 ? `shorten via.duration to ${Math.floor((end - T) * 10) / 10} s, ` : ''}or put it on the cut ('${j + 2 <= n ? j + 2 : j + 1}:0')`,
+            `${where}: ${name} runs ${via.duration} s (its ${via.type}) and scene ${j + 1} ends ${(end - T).toFixed(2)} s after it begins${e.DURS[j] < 3.5 ? ` (scene ${j + 1} is a short beat of ${e.DURS[j].toFixed(2)} s)` : ''} — start it earlier, ${end - T >= 0.1 ? `shorten via.duration to ${Math.floor((end - T) * 10 + 1e-6) / 10} s, ` : ''}or put it on the cut ('${j + 2 <= n ? j + 2 : j + 1}:0')`,
           );
       }
       changes.push({ T, from: A.key, to: B.key, fromStyle: A.style, toStyle: B.style, via, j, cut, seg });
