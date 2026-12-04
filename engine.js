@@ -2776,6 +2776,8 @@
       // two readings are far apart (9 min, or scene 9's start), so a clock's two-digit seconds are refused, not guessed.
       const clock = secs !== null && /^0\d/.test(local),
         has = `the video has ${SCENES} scene${SCENES > 1 ? 's' : ''}, counted from 1`;
+      if (clock && n >= 1 && n <= SCENES && secs > DURS[n - 1] + 1e-6)
+        throw new Error(`cannot read the time ${quote(spec)} — ${quote(local)} is written like a clock's seconds, and scene ${n} lasts only ${+DURS[n - 1].toFixed(2)} s: for ${n} min ${secs} s on the video's timeline write seconds: ${n * 60 + secs}; for the end of scene ${n} write '${n}:@end'`);
       if (clock && n >= 1 && n <= SCENES)
         throw new Error(`cannot read the time ${quote(spec)} — ${quote(local)} is written like a clock's seconds, but 'N:…' is scene N and the seconds into it: for ${secs ? `${secs} s into scene ${n} write '${n}:${secs}'` : `the start of scene ${n} write '${n}:0' or '${n}:@start'`}; for ${n} min ${secs} s on the video's timeline write seconds: ${n * 60 + secs}`);
       if (clock || (secs !== null && secs < 60 && /^\d\d(\.\d*)?$/.test(local) && (n < 1 || n > SCENES))) throw new Error(`cannot read the time ${quote(spec)} — there is no scene ${n} (${has}), and ${quote(local)} is written like a clock's seconds: for ${n} min ${secs} s on the video's timeline write seconds: ${n * 60 + secs}`);
@@ -3501,6 +3503,8 @@
       };
     if (!v || typeof v !== 'object') return out;
     check(v, 'video', 'video');
+    if (v.mix != null && (typeof v.mix !== 'object' || Array.isArray(v.mix)))
+      out.push(`mix: must be an object of bus levels, e.g. mix: { music: 0.42, fx: 1.5, voice: 1, duckDb: 9 } — got ${JSON.stringify(v.mix)}`);
     check(v.mix, 'mix', 'mix');
     (Array.isArray(v.scenes) ? v.scenes : []).forEach((sc, i) => check(sc, 'scene', `scene ${i + 1}`));
     return out;

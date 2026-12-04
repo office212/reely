@@ -389,8 +389,9 @@ test('Reel.timeAt: what it refuses, and what it says', () => {
   assert.equal(at({}), `cannot read the time [object Object] — ${forms}`);
   // a clock's two-digit seconds ('9:00', '1:05') could be minutes:seconds or scene:seconds — refused, with both spellings
   assert.equal(at('2:00'), "cannot read the time \"2:00\" — \"00\" is written like a clock's seconds, but 'N:…' is scene N and the seconds into it: for the start of scene 2 write '2:0' or '2:@start'; for 2 min 0 s on the video's timeline write seconds: 120");
-  assert.equal(at('1:05'), "cannot read the time \"1:05\" — \"05\" is written like a clock's seconds, but 'N:…' is scene N and the seconds into it: for 5 s into scene 1 write '1:5'; for 1 min 5 s on the video's timeline write seconds: 65");
+  assert.equal(at('2:03'), "cannot read the time \"2:03\" — \"03\" is written like a clock's seconds, but 'N:…' is scene N and the seconds into it: for 3 s into scene 2 write '2:3'; for 2 min 3 s on the video's timeline write seconds: 123");
   assert.equal(at('3:02.5'), "cannot read the time \"3:02.5\" — \"02.5\" is written like a clock's seconds, but 'N:…' is scene N and the seconds into it: for 2.5 s into scene 3 write '3:2.5'; for 3 min 2.5 s on the video's timeline write seconds: 182.5");
+  assert.equal(at('3:07'), "cannot read the time \"3:07\" — \"07\" is written like a clock's seconds, and scene 3 lasts only 4 s: for 3 min 7 s on the video's timeline write seconds: 187; for the end of scene 3 write '3:@end'", 'no scene reading: the clock alone');
   assert.equal(at('9:00'), 'cannot read the time "9:00" — there is no scene 9 (the video has 4 scenes, counted from 1), and "00" is written like a clock\'s seconds: for 9 min 0 s on the video\'s timeline write seconds: 540');
   // seconds past the scene's end would land in a later scene (or were a clock): refused; its end itself is fine
   assert.equal(at('2:10'), "cannot read the time \"2:10\" — scene 2 lasts 5 s, so 10 s into it is past its end: for its last instant write '2:@end'; for a time on the video's timeline write seconds (10, or 130 for 2 min 10 s)");

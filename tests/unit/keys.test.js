@@ -64,6 +64,11 @@ test('a module registers its keys: they become legal — the planned ones too, o
   assert.throws(() => R.extend({ id: 't-bad', keys: { mix: 'lanes' } }), /keys must be/);
 });
 
+test('mix must be an object', () => {
+  const R = load({ meta: META });
+  assert.deepEqual(load.plain(R.validate(two({}, {}, { mix: 0.5 }))).filter(p => p.startsWith('mix')), ['mix: must be an object of bus levels, e.g. mix: { music: 0.42, fx: 1.5, voice: 1, duckDb: 9 } — got 0.5']);
+});
+
 test('scenes written as functions (the oldest shape) are left to the other checks', () => {
   const R = load({ meta: META });
   assert.deepEqual(problems(R, { titles: ['', ''], scenes: [function () {}, null] }), []);
