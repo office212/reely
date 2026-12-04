@@ -231,7 +231,7 @@
               vec3 av = 1.0 + (texture2D(tSkinA, vSkinUv).rgb - 0.5) * 0.5;
               diffuseColor.rgb *= av;
               rSkinCav = texture2D(tSkinC, vSkinUv).r;
-              diffuseColor.rgb *= mix(1.0, rSkinCav, 0.3); }`,
+              diffuseColor.rgb *= mix(1.0, rSkinCav, 0.3 * clamp(uDetail, 0.0, 1.5)); }   // as deep as the detail (1: as baked)`,
           )
           .replace(
             '#include <roughnessmap_fragment>',

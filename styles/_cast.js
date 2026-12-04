@@ -1577,7 +1577,7 @@
     const tone = new T3.Color(sp.skin),
       lipC = new T3.Color(mixHex(sp.skin, '#9a4646', 0.38)),
       cheekC = new T3.Color(mixHex(sp.skin, '#c4574a', 0.12)),
-      skinMat = skinOf(ctx, { tone: sp.skin, age: sp.age, oil: o.oil, freckles: o.freckles, vertexColors: true, sss: 0.32, bump: 0.0012, name: 'skin', maps: 'makehuman', detail: o.detail }),
+      skinMat = skinOf(ctx, { tone: sp.skin, age: sp.age, oil: o.oil, freckles: o.freckles, vertexColors: true, sss: 0.32, bump: 0.0012, name: 'skin', maps: 'makehuman', detail: o.detail != null ? o.detail : Math.min(1, Math.max(0.3, 0.3 + (sp.age - 15) / 50)) }),  // the scan is a man in his forties: younger skin wears less of it
       maps = (REAL.gltf.parsed[MH_FILE] || {}).maps || {};
     let bodyMat = skinMat;
     if (maps.albedo || maps.normal || maps.roughness) {

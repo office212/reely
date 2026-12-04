@@ -2,6 +2,13 @@
 
 Third-party assets bundled with Reely, and what their licences ask.
 
+## The human cast (`assets/makehuman/human.glb`)
+
+- MakeHuman 1.x (www.makehumancommunity.org, <https://github.com/makehumancommunity/makehuman>, commit a8bc2d5): the hm08
+  base mesh, its proxy / helper geometry (tights, skirt, hair, eyes, teeth, tongue, lashes), the macro and expression
+  targets and the default skeleton with its weights — CC0 1.0 (the licence as shipped: `assets/makehuman/LICENSE.txt`).
+  Converted by `tools/makehuman.py` (quantized, sparse targets); no attribution is required.
+
 ## Skin detail (`assets/makehuman/skin_*.jpg`)
 
 - Infinite, 3D Head Scan by Lee Perry-Smith, CC BY 3.0, based on a work at www.triplegangers.com
