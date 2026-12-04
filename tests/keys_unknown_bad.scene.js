@@ -11,7 +11,6 @@
 // expect: build-error video: the key 'thesis'
 // expect: build-error video: the key 'rewind'
 // expect: build-error video: the key 'time' — the time warp
-// expect: build-error video: the key 'motion' — motion signatures
 // expect: build-error video: the key 'react'
 // expect: build-error video: unknown key 'captionstyle' — did you mean 'captionStyle'?
 // expect: build-error mix: unknown key 'muzic' — did you mean 'music'?
@@ -38,7 +37,6 @@
     rewind: '2:1',
     sound: { beds: [] },
     time: [[0, 0]],
-    motion: { ease: 'ioCubic' },
     react: { camera: { shake: 'bass' } },
     captionstyle: { chip: '#000' },
     mix: { music: 0.4, lanes: { music: [[0, -6]] }, duck: { attack: 0.05 }, muzic: 0.3 },

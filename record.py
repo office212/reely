@@ -135,7 +135,7 @@ def page_scripts(html):
     shared = json.dumps({k: meta.get(k) for k in ("title", "bg", "ui", "style", "fonts", "palette", "seed", "outro")}, sort_keys=True)
     # meta keys that change pixels are appended only when set, so the caches of videos without them stay valid:
     # `loop` (in a //@loop on video blocks, titles and actors are present from their first frame), `texture` (every frame)
-    shared += "".join(f"|{k}={meta[k]}" for k in ("loop", "texture") if meta.get(k))
+    shared += "".join(f"|{k}={meta[k]}" for k in ("loop", "texture", "motion") if meta.get(k))
     if not scripts:
         return shared + hashlib.sha1(text.encode("utf-8")).hexdigest(), ""
     return shared + "".join(hashlib.sha1(src.encode("utf-8")).hexdigest() for _, src in scripts[:-1]), scripts[-1][1]

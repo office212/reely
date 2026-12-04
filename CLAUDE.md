@@ -361,6 +361,7 @@ Every block takes these — where it is, and when it is there:
 | `title` | a small heading above the block |
 | `slot` | `full` (default) `top` `bottom` `left` `right` — which part of the stage it takes |
 | `box` | `{ x, y, w, h }` — an explicit rectangle instead of a slot |
+| `pulse` | `0.06` or `{ amount, sub: 'beat' \| 'bar' \| 'half' \| 'onset', decay, attack }` — the block scales with the music's pulse about the centre of its box (`Reel.beats.drive`); needs a beat grid |
 
 Items (steps, events, sides, layers, data points) take `at` or `land` too: each can land on its own word, and one with `at: 0` is there from the first frame.
 
@@ -664,11 +665,48 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 
 | module | order | what it does | reads | hooks |
 |---|---|---|---|---|
+| `motion` | 10 | motion signatures — //@motion classic \| style \| <style id> and a video-level `motion` give blocks' entrances, the actor, tracks' enter / exit and the camera the style's ease, overshoot, anticipation, settle, twos and stagger; S.move(at, opts), Reel.motion.anticipate / overshoot / follow / arc / hold; the `pulse:` key's checks | video `motion` · meta `motion` | boot, scene, validate |
 | `camera` | 20 | the virtual camera above every 2D scene: named moves (push-in pull-out drift orbit rise descend tilt-up static handheld whip settle), keyframes aimed at marks (look, frame), shake, `continue` across a cut; the background moves at `bgParallax` and never shows an edge, the title and captions stay put. `Reel.camera.at(T)`, `S.cam` | scene `camera` · video `camera` · meta `motion` `loop` | boot, scene, world, validate |
 | `beats` | 25 | the music's beat grid — Reel.beats.at(T), S.pulse, Reel.beats.drive; '@beat' '@bar' '@half' '@onset' '@drop' '@section' anchors | meta `music` `beats` `loop` | boot, scene, anchors `@beat` `@bar` `@half` `@onset` `@drop` `@section`, validate |
 | `tracks` | 30 | tracks: layers on the video's timeline (an object, a label, a draw() or a block) that live across scene cuts — keyframes, paths, follow-through, cycles; under / over the scene's world or on the hud | video `tracks` · meta `loop` | boot, transition, under, over, post, validate |
+| `loop` | 40 | loop mode, the picture side: S.cycle(n) / Reel.loop.phase(T, n) and Reel.loop.noise(T, { seed, speed }) close over the video; Reel.loop.audit() names every layer that does not close its cycle (`reely loopqa` measures the seam) | meta `loop` `outro` | boot, scene, validate |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
+
+#### Motion signatures (`//@motion style` moves blocks, the actor, track entrances and the camera by the style; `//@motion <style id>` borrows one; a video-level `motion: { … }` overrides fields)
+
+| style | ease | enter · exit (s) | overshoot · anticipation · settle | follow (s) | cadence | stagger × | entrance | camera |
+|---|---|---|---|---|---|---|---|---|
+| `blueprint` | ioCubic | 0.6 · 0.4 | 0 · 0 · 0 | 0.1 | ones | 1.1 | fade | ioCubic 0.06 |
+| `chalkboard` | outQuad | 0.6 · 0.4 | 0.05 · 0.05 · 0 | 0.12 | twos | 1.1 | fade | ioSine 0.06 |
+| `dotmatrix` | outQuart | 0.5 · 0.3 | 0 · 0 · 0 | 0.08 | twos | 0.9 | step | ioCubic 0.07 |
+| `flat` | outCubic | 0.45 · 0.3 | 0.16 · 0.06 · 0.42 | 0.08 | ones | 0.9 | pop | ioCubic 0.09 |
+| `glossy` | outCubic | 0.5 · 0.32 | 0.22 · 0.08 · 0.5 | 0.1 | ones | 1 | pop | ioSine 0.08 |
+| `halftone` | outExpo | 0.42 · 0.26 | 0.24 · 0.14 · 0.4 | 0.08 | twos | 0.8 | pop | ioQuart 0.1 |
+| `neon` | outExpo | 0.5 · 0.3 | 0.04 · 0 · 0 | 0.06 | ones | 0.9 | flicker | ioSine 0.09 |
+| `noir` | outQuart | 0.95 · 0.6 | 0 · 0 · 0 | 0.16 | ones | 1.4 | fade | ioQuart 0.045 |
+| `origami` | outQuart | 0.6 · 0.38 | 0.06 · 0.05 · 0 | 0.1 | ones | 1.1 | rise | ioCubic 0.07 |
+| `papercut` | outQuart | 0.55 · 0.35 | 0 · 0.04 · 0 | 0.07 | ones | 1 | rise | ioQuart 0.07 |
+| `pixel` | outQuad | 0.42 · 0.25 | 0.12 · 0 · 0 | 0.08 | threes | 0.85 | step | ioQuad 0.08 |
+| `realistic` | outQuint | 0.8 · 0.5 | 0 · 0 · 0 | 0.15 | ones | 1.2 | fade | ioSine 0.06 |
+| `retro` | outCubic | 0.5 · 0.33 | 0.12 · 0.06 · 0 | 0.1 | twos | 1 | pop | ioCubic 0.07 |
+| `space` | outQuint | 0.8 · 0.5 | 0 · 0 · 0 | 0.14 | ones | 1.2 | rise | ioSine 0.07 |
+| `stainedglass` | ioSine | 0.85 · 0.55 | 0 · 0 · 0 | 0.15 | ones | 1.25 | bloom | ioSine 0.05 |
+| `three3d` | outCubic | 0.55 · 0.35 | 0.12 · 0.04 · 0.4 | 0.1 | ones | 1 | pop | ioSine 0.08 |
+| `watercolor` | outSine | 0.95 · 0.6 | 0 · 0 · 0 | 0.18 | ones | 1.3 | bloom | ioSine 0.06 |
+| `woodcut` | outQuart | 0.6 · 0.4 | 0.04 · 0 · 0 | 0.12 | twos | 1.15 | stamp | ioCubic 0.06 |
+
+#### Entrances (the signature's `entrance`: what a pop looks like)
+
+| entrance | what it does |
+|---|---|
+| `pop` | scales up from 0.72 and fades in quickly (the historic pop) |
+| `rise` | slides up into place and fades in |
+| `fade` | a slow fade with almost no scale |
+| `bloom` | spreads out from 0.9 like ink soaking in |
+| `stamp` | pressed down onto the page from 1.28 |
+| `step` | scales in with no fade (a sprite has no alpha) |
+| `flicker` | a tube striking: on, off, on, then steady |
 
 #### Camera moves (`camera:` on a scene, or the video with global times)
 
@@ -700,6 +738,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `seed` | varies the handheld sway and the shakes |
 | `blur` | motion blur on fast moves (whips, shakes): the shutter, 0…1 of a 1/24 s frame (default 0.5); false for none |
 | `crop` | true: the camera crops on purpose — on a key (`[1.5, { zoom: 4, look: 'figure', crop: true }]`) for the moves into and out of it, on the camera object for all of it. The layout QA then lets a figure leave the frame and the safe zones (and lie under the title and captions once it has); text is never exempt |
+| `pulse` | `0.03` or { amount, sub: 'beat' \| 'bar' \| 'half' \| 'onset', decay, attack }: the zoom punches in on the music's pulse (Reel.beats.drive; above 0, at most 0.3); on the video's camera it pulses every scene without a pulse of its own. Needs a beat grid |
 
 ```js
 camera: 'push-in'
@@ -750,6 +789,7 @@ camera: [['@start', { zoom: 1 }], ['@sun', { zoom: 4, look: 'figure', crop: true
 | `enter, exit` | enter 'pop' 0.45 s from `from` · exit 'fade' 0.35 s, ending at `to` | 'pop' 'fade' 'scale' 'none', or { type, at, dur }. A track that lasts to the video's end exits 'none'; under //@loop on one that is there at 0 s enters 'none' |
 | `follow` | lag 0.12 s | { track: 'id', lag } or 'id': trails the leader by `lag` seconds, smoothed (it cuts the corners the leader turns); keys.x / keys.y are offsets from there |
 | `sfx` | at: 'enter' | [{ at: 'enter' \| 'exit' \| <time>, fx: 'pop', gain, pitch, pan }]: joins the video's sound effects |
+| `pulse` | — | `0.06` or { amount, sub: 'beat' \| 'bar' \| 'half' \| 'onset', decay, attack }: its scale breathes with the music's pulse (Reel.beats.drive); needs a beat grid |
 
 #### Track layers
 

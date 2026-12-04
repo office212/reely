@@ -44,12 +44,14 @@
  *              on top; phase in cycles (0…1). In a //@loop on video every period snaps to a whole number of cycles over
  *              the video, so the loop closes. cycle: n (a number) makes K.p run n times over the track's life instead
  *   enter      'pop' (default: scale 0.72 → 1 with a little overshoot, and a fade) · 'fade' · 'scale' · 'none', or
- *              { type, at, dur }: it starts at `from` and takes 0.45 s. In a //@loop on video a track that is there at
+ *              { type, at, dur }: it starts at `from` and takes 0.45 s (under //@motion: the signature's shape and length,
+ *              stepped on its twos). In a //@loop on video a track that is there at
  *              0 s enters 'none'
  *   exit       the same, ending at `to` (default 'fade', 0.35 s; 'none' when the track lasts to the video's end)
  *   follow     { track: 'id', lag: 0.12 } or 'id' — follow-through: it trails the leader's position by `lag` seconds,
  *              smoothed (it cuts the corners the leader turns); keys.x / keys.y are then offsets from there
  *   sfx        [{ at: 'enter' | 'exit' | <global time>, fx: 'pop', gain, pitch, pan }]: joins the video's sound effects
+ *   pulse      0.06 or { amount, sub, decay, attack }: the scale breathes with the music's pulse (Reel.beats.drive at T)
  *
  * K — what draw(ctx, K) gets (one object per track, reused: read it during the call)
  *   t seconds since `from` · T global seconds · p 0…1 over its life · k the entrance × exit envelope (0…1) · enter ·
@@ -101,7 +103,7 @@
     MARKED = ['x', 'y', 'scale'], // the properties a QA mark can stand in for
     CYCLED = ['x', 'y', 'scale', 'rot', 'alpha'],
     ENVELOPES = ['pop', 'fade', 'scale', 'none'],
-    TRACK_KEYS = ['id', 'from', 'to', 'layer', 'depth', 'object', 'text', 'draw', 'block', 'size', 'color', 'colors', 'params', 'textStyle', 'sprite', 'keys', 'path', 'along', 'orient', 'cycle', 'enter', 'exit', 'follow', 'sfx'],
+    TRACK_KEYS = ['id', 'from', 'to', 'layer', 'depth', 'object', 'text', 'draw', 'block', 'size', 'color', 'colors', 'params', 'textStyle', 'sprite', 'keys', 'path', 'along', 'orient', 'cycle', 'enter', 'exit', 'follow', 'sfx', 'pulse'],
     TEXT_STYLE = ['size', 'color', 'font', 'weight', 'maxWidth', 'maxLines', 'minSize', 'lineHeight', 'align', 'plate', 'accent'],
     QA_KINDS = ['figure', 'text', 'title', 'actor', 'block', 'caption'],
     ENTER = 0.45, // seconds of the default entrance
@@ -450,7 +452,9 @@
       if (odd.length) bad(key, `${key} has no ${show(odd[0])} — it is { type, at, dur }`);
       const type = o.type == null ? dflt : o.type;
       if (!ENVELOPES.includes(type)) bad(key, `${show(type)} is not an ${key === 'enter' ? 'entrance' : 'exit'} — ${ENVELOPES.map(x => `'${x}'`).join(', ')}${typeof type === 'string' ? near(type, ENVELOPES) : ''}`);
-      const dur = o.dur == null ? (key === 'enter' ? ENTER : EXIT) : o.dur;
+      // the default length: the classic one, or the active motion signature's (modules/motion.js)
+      const base = key === 'enter' ? ENTER : EXIT,
+        dur = o.dur == null ? (R.motion ? R.motion.duration(key, base) : base) : o.dur;
       if (!(num(dur) && dur >= 0)) bad(key + '.dur', `dur is seconds, 0 or more — got ${show(o.dur)}`);
       return { type, dur, at: o.at == null ? null : time(o.at, key + '.at') };
     };
@@ -481,6 +485,10 @@
       }
     }
 
+    if (spec.pulse != null) {
+      const e = R.motion ? R.motion.pulseProblem(spec.pulse) : 'needs modules/motion.js, which is not in this build';
+      if (e) bad('pulse', e);
+    }
     const sfx = [];
     if (spec.sfx != null) {
       if (!Array.isArray(spec.sfx)) bad('sfx', `sfx is a list [{ at: 'enter', fx: 'pop' }, …] — got ${show(spec.sfx)}`);
@@ -531,6 +539,7 @@
         exit,
         follow,
         sfx,
+        pulse: spec.pulse == null ? null : spec.pulse, // scales with the music's pulse (Reel.beats.drive)
         cx: box ? box.x + box.w / 2 : W / 2, // where it stands without keys: the frame's centre, a block its box's
         cy: box ? box.y + box.h / 2 : H / 2,
         look: kind === 'object' ? JSON.stringify([spec.object, spec.colors || null, spec.color || null, spec.params || null]) : '',
@@ -651,7 +660,8 @@
       y = 0;
     for (let j = 0; j < f.taps.length; j++) {
       const tp = f.taps[j];
-      raw(L, T - tp[0], look, o);
+      const t = T - tp[0];
+      raw(L, RT.loop && t < 0 ? t + RT.loop : t, look, o); // a loop's leader was where it is at the end, before 0
       x += tp[1] * o.x;
       y += tp[1] * o.y;
     }
@@ -722,13 +732,16 @@
   }
   /** Everything about a track at global time T, written into K (see the reference). */
   function evaluate(tr, T, look, K) {
+    T = wrapT(T);
     raw(tr, T, look, K);
-    const e = tr.enter,
+    const sig = R.motion ? R.motion.sig() : null,
+      Th = sig && sig.n > 1 ? R.motion.hold(T, sig.n) : T, // a signature on twos steps the entrance and the exit too
+      e = tr.enter,
       x = tr.exit,
       live = T >= tr.from && (T < tr.to || (tr.end && T <= tr.to)),
-      kin = !live || T < e.at ? 0 : e.type === 'none' || !(e.dur > 0) ? 1 : clamp((T - e.at) / e.dur),
+      kin = !live || Th < e.at ? 0 : e.type === 'none' || !(e.dur > 0) ? 1 : clamp((Th - e.at) / e.dur),
       xe = x.at + x.dur,
-      kout = !live || T >= xe ? (tr.end && x.type === 'none' && live ? 1 : 0) : x.type === 'none' || !(x.dur > 0) || T < x.at ? 1 : clamp((xe - T) / x.dur);
+      kout = !live || Th >= xe ? (tr.end && x.type === 'none' && live ? 1 : 0) : x.type === 'none' || !(x.dur > 0) || Th < x.at ? 1 : clamp((xe - Th) / x.dur);
     K.T = T;
     K.t = T - tr.from;
     K.p = tr.cycles ? R.fract((tr.cycles * K.t) / tr.life) : clamp(K.t / tr.life);
@@ -741,6 +754,7 @@
     s = shape(x.type, kout, false, tr.id);
     K.scale *= s[0];
     K.alpha *= s[1];
+    if (tr.pulse != null) K.scale *= R.motion.pulseScale(tr.pulse, T);
     K.visible = live && K.k > 0 && K.alpha > 0 && K.scale !== 0;
     return K;
   }
@@ -771,7 +785,13 @@
     inkT: [],
     hud: { T: NaN, i: -1, v: '', mixed: false },
     marking: 0, // > 0 while a scene is rendered aside to measure a mark
+    loop: 0, // //@loop on: the video's length — a time at or past the end is the same instant as the start
   };
+  /**
+   * A loop has no end: the outgoing picture of the cut into scene 1 is the last scene at D + local, and the frame at D is
+   * the frame at 0. Tracks are functions of the loop's time, so both read the track at T − D.
+   */
+  const wrapT = T => (RT.loop && T >= RT.loop - 1e-9 ? T - RT.loop : T);
   /** A mark's numbers, measured on the scene it is in (Reel.marks: cached, per canvas size). */
   function resolveRef(ref) {
     const k = R.state.scale || 1;
@@ -830,11 +850,12 @@
   function hudInk(i, local, T) {
     const H_ = RT.hud;
     if (H_.T === T && H_.i === i) return H_.v;
-    const own = Math.abs(RT.inkT[i] - T) < 1e-6 ? RT.ink[i] : R.internals.scene(i).ink;
+    const own = Math.abs(RT.inkT[i] - wrapT(T)) < 1e-6 ? RT.ink[i] : R.internals.scene(i).ink,
+      prev = i > 0 ? i - 1 : RT.loop && R.SCENES > 1 ? R.SCENES - 1 : -1; // a loop's scene 1 is cut into from the last scene
     let v = own;
-    if (i > 0) {
+    if (prev >= 0) {
       const c = cutInto(i);
-      if (local < c.dur && Math.abs(RT.inkT[i - 1] - T) < 1e-6 && RT.ink[i - 1] !== own) v = R.mix(RT.ink[i - 1], own, R.E(c.ease)(local / c.dur));
+      if (local < c.dur && (i > 0 || c.intro) && Math.abs(RT.inkT[prev] - wrapT(T)) < 1e-6 && RT.ink[prev] !== own) v = R.mix(RT.ink[prev], own, R.E(c.ease)(local / c.dur));
     }
     H_.T = T;
     H_.i = i;
@@ -1001,6 +1022,7 @@
   /** Paint one layer's tracks at T into ctx. i: the scene whose context they take (QA, ink); S: the scene drawn, if
    * any; mixed: the ink is a cut's mix — a new colour every frame, so objects paint live rather than into a sprite each. */
   function paintLayer(list, ctx, T, i, ink, S, mixed) {
+    T = wrapT(T);
     for (let n = 0; n < list.length; n++) {
       const tr = list[n];
       if (T < tr.from || T > tr.to || (T === tr.to && !tr.end) || RT.hidden.has(tr.id)) continue;
@@ -1158,6 +1180,36 @@
       if (!RT.set) throw new Error(`Reel.tracks.state(${show(id)}): the player has not booted — ask from a hook, or once the video is ready`);
       return stateOf(RT.set, id, T, resolveRef);
     },
+    /**
+     * A //@loop on video's seam, from the tracks' side: [{ layer, what }] for every track that is not where it was at 0 s
+     * an instant before the end (keys that go somewhere, a cycle that does not fit, an exit before the end). [] when all close.
+     */
+    closes() {
+      const out = [];
+      if (!RT.set) return out;
+      const D = R.DURATION,
+        r = v => +(+v).toFixed(3);
+      for (const tr of RT.set.tracks) {
+        const a = stateOf(RT.set, tr.id, D - 1e-6, resolveRef),
+          b = stateOf(RT.set, tr.id, 0, resolveRef),
+          diff = [];
+        if (!a.visible && !b.visible) continue;
+        if (a.visible !== b.visible) diff.push(a.visible ? 'it is on screen at the end and not at 0 s' : 'it is on screen at 0 s and not at the end');
+        else {
+          if (Math.hypot(a.x - b.x, a.y - b.y) > 0.5) diff.push(`x, y [${r(a.x)}, ${r(a.y)}] at the end, [${r(b.x)}, ${r(b.y)}] at 0 s`);
+          if (Math.abs(a.scale - b.scale) > 1e-3) diff.push(`scale ${r(a.scale)} → ${r(b.scale)}`);
+          if (Math.abs(a.rot - b.rot) > 1e-3) diff.push(`rot ${r(a.rot)} → ${r(b.rot)}`);
+          if (Math.abs(a.alpha - b.alpha) > 0.01) diff.push(`alpha ${r(a.alpha)} → ${r(b.alpha)}`);
+          if (Math.abs(a.draw - b.draw) > 0.01) diff.push(`k ${r(a.draw)} → ${r(b.draw)}`);
+        }
+        if (diff.length)
+          out.push({
+            layer: `the ${tr.layer} track '${tr.id}'`,
+            what: `${diff.join(', ')} — the wrap jumps: end its keys where they start, give it a cycle (it snaps to whole cycles over the loop), or let it exit and enter`,
+          });
+      }
+      return out;
+    },
     /** Leave tracks out of the picture (tests measure a track against the frame without it). null brings all back. → the hidden ids. */
     hide(id, on = true) {
       if (id == null) RT.hidden.clear();
@@ -1219,6 +1271,7 @@
           ],
           ['follow', `lag ${LAG} s`, "{ track: 'id', lag } or 'id': trails the leader by `lag` seconds, smoothed (it cuts the corners the leader turns); keys.x / keys.y are offsets from there"],
           ['sfx', "at: 'enter'", "[{ at: 'enter' | 'exit' | <time>, fx: 'pop', gain, pitch, pan }]: joins the video's sound effects"],
+          ['pulse', '—', "`0.06` or { amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }: its scale breathes with the music's pulse (Reel.beats.drive); needs a beat grid"],
         ],
       },
       {
@@ -1261,6 +1314,7 @@
       RT.ink = [];
       RT.inkT = [];
       RT.marking = 0;
+      RT.loop = env.meta && env.meta.loop === 'on' ? env.DURATION : 0;
       if (env.video.tracks == null) return;
       const set = compile(env.video, { timeAt: R.timeAt, timeOf: R.timeOf, DURATION: env.DURATION, SCENES: env.SCENES, meta: env.meta });
       if (set.problems.length) throw new Error(set.problems[0] + (set.problems.length > 1 ? ` (and ${set.problems.length - 1} more — \`reely build\` lists them all)` : ''));
@@ -1301,13 +1355,13 @@
     under(ctx, S, local) {
       if (!RT.on || RT.marking) return;
       RT.ink[S.i] = S.ink; // right after this scene's background: the ink its style reads on it
-      RT.inkT[S.i] = S.T;
+      RT.inkT[S.i] = wrapT(S.T);
       if (RT.layers.under.length) paintLayer(RT.layers.under, ctx, S.T, S.i, S.ink, S);
     },
     over(ctx, S, local) {
       if (!RT.layers.over.length || RT.marking) return;
-      const out = local >= S.dur && S.i < R.SCENES - 1, // the outgoing picture of a transition
-        owner = out ? S.i + 1 : S.i;
+      const out = local >= S.dur && (S.i < R.SCENES - 1 || (RT.loop && R.SCENES > 1)), // the outgoing picture of a transition (a loop's last scene: of the cut into scene 1)
+        owner = out ? (S.i + 1) % R.SCENES : S.i;
       if (held(owner, out ? local - S.dur : local)) {
         if (!out) {
           RT.held.T = S.T;
