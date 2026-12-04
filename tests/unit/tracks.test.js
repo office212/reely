@@ -189,7 +189,13 @@ test('validation: one line per problem — where, which track, what was found, w
   assert.match(one([{ id: 'a', object: 'sun', path: [[0, 0], [1, 1]], keys: { x: 3 } }], /path/), /leave keys\.x and keys\.y out/);
   assert.match(one([{ id: 'a', object: 'sun', orient: true }], /orient/), /give it a path/);
   assert.match(one([{ id: 'a', object: 'sun', cycle: { y: { amp: 3 } } }], /cycle\.y/), /exactly one of period/);
-  assert.match(one([{ id: 'a', object: 'sun', cycle: { y: { amp: 3, beats: 2 } } }], /beats/), /beat grid \(modules\/beats\.js\)/);
+  // a cycle in beats: fine with modules/beats.js in the build (it is in every build); a build without it says what to write
+  assert.deepEqual(problems([{ id: 'a', object: 'sun', cycle: { y: { amp: 3, beats: 2 } } }]), []);
+  const noBeats = load({ meta: META, modules: false, files: ['modules/camera.js', 'modules/tracks.js'] });
+  assert.ok(
+    problems([{ id: 'a', object: 'sun', cycle: { y: { amp: 3, beats: 2 } } }], {}, noBeats).some(l => /beats.*beat grid \(modules\/beats\.js\)/.test(l)),
+    'a cycle in beats without modules/beats.js',
+  );
   assert.match(one([{ id: 'a', object: 'sun', enter: 'zoom' }], /enter/), /'pop', 'fade', 'scale', 'none'/);
   assert.match(one([{ id: 'a', block: { type: 'countr', to: 3 } }], /block\.type/), /did you mean 'counter'\?/);
   assert.match(one([{ id: 'a', block: { type: 'counter' } }], /block/), /`to` must be a number/);
