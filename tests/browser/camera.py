@@ -8,6 +8,13 @@ import numpy as np
 OFF_JS = """() => { const v = Reel._video, strip = o => Object.assign({}, o, { camera: undefined });
   Reel.camera.core.session(Object.assign(strip(v), { scenes: v.scenes.map(strip) }), { meta: {} }); }"""
 ON_JS = "() => Reel.camera.core.session(Reel._video, { meta: {} })"
+# The offsets of the smear's copies in one frame: drawImage(full-frame canvas, x, y) at an alpha below 1 onto a full frame.
+TAPS_JS = """t => { const at = [], kinds = [window.CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D].filter(Boolean), keep = kinds.map(K => K.prototype.drawImage);
+  kinds.forEach((K, n) => { K.prototype.drawImage = function (img, x, y) {
+    if (arguments.length === 3 && this.globalAlpha < 1 && img && img.width === this.canvas.width && img.height === this.canvas.height) at.push([x, y]);
+    return keep[n].apply(this, arguments); }; });
+  try { Reel.state.lastKey = null; player.render(t); player.flush(); } finally { kinds.forEach((K, n) => { K.prototype.drawImage = keep[n]; }); }
+  return { at, len: Reel.camera.core.smearAt(t, Reel.sceneAt(t)) }; }"""
 # the style's own world painted flat: whatever the camera does to it, it then looks the same (for the HUD comparison)
 FLAT_WORLD_JS = """() => { const st = Reel.internals.styleOf(0);
   st.background = ctx => { ctx.fillStyle = '#34507a'; ctx.fillRect(-4000, -4000, 9000, 9000); };
@@ -195,6 +202,15 @@ def run(h):
     h.check(p.hash(t_whip) != smeared, "the whip's first frames are smeared by the shutter")
     h.equal(p.hash(t_landed), sharp, "a landed whip is sharp: blur or not, the same frame")
     p.eval(ON_JS)
+    #   … and the smear's copies land on whole device pixels: a copy at a fractional offset is resampled, about six times
+    #   the cost on the CPU rasteriser (a 76 px whip smear: ≈ 95 ms of drawImage before, ≈ 25 ms now)
+    taps = p.eval(TAPS_JS, t_whip)
+    h.check(taps["len"] > 40, f"the whip smears at {t_whip}s ({taps['len']:.1f} px in the shutter)")
+    h.check(4 <= len(taps["at"]) <= 22, f"a {taps['len']:.0f} px smear is two passes of at most 12 copies: {len(taps['at'])} copies")
+    odd = [xy for xy in taps["at"] if xy[0] != round(xy[0]) or xy[1] != round(xy[1])]
+    h.check(not odd, f"every copy of the smear lands on a whole device pixel — these do not: {odd[:4]}")
+    xs = sorted({xy[0] for xy in taps["at"]})
+    h.check(xs and max(xs) >= taps["len"] * 0.85, f"the copies reach across the whole smear ({max(xs, default=0)} of {taps['len']:.0f} px)")
 
     # 6 · determinism: a frame is a function of t — whatever was drawn before, in this page or another
     times = [t_whip, p.at("2:0.4"), p.at("3:1.7"), cut + 0.01]

@@ -45,7 +45,7 @@
     SHAKE_DEG = 1.1, // …and its roll, degrees
     BLUR = 0.5, // motion blur: the shutter, as a share of a 1/24 s frame (a 180° shutter)
     BLUR_PX = 4, // a frame moving less than this in one shutter is left sharp: only whips and shakes smear
-    BLUR_TAPS = 8,
+    BLUR_TAPS = 12, // copies per pass of the smear: up to 144 in all, one per device px of travel
     { clamp, prog } = R,
     quote = v => JSON.stringify(v),
     num = v => typeof v === 'number' && isFinite(v);
@@ -1123,8 +1123,10 @@
   /**
    * A camera's motion blur, the way film has it: the layer painted so far, averaged over the path the frame travelled
    * during the shutter. Two passes of a box (n₁ taps d/n₁ apart, then n₂ taps d/(n₁n₂) apart) make n₁·n₂ evenly spaced
-   * copies for the price of n₁ + n₂ — no ghost steps on text. Only a fast move smears (a whip, a shake); a drift stays
-   * sharp. A pure function of T, like everything else.
+   * copies for the price of n₁ + n₂ — no ghost steps on text. Every copy lands on a whole device pixel: a copy at a
+   * fractional offset is resampled (bilinear) and costs about six times as much on the CPU rasteriser, so the copies
+   * are one device px apart instead (the box is as smooth, and a 76 px whip smear costs ≈ 25 ms instead of ≈ 95). Only a
+   * fast move smears (a whip, a shake); a drift stays sharp. A pure function of T, like everything else.
    */
   function smear(ctx, sc, S, T, M) {
     const d = travel(sc, S, T, M),
@@ -1132,7 +1134,7 @@
     if (!(len >= BLUR_PX)) return;
     const src = ctx.canvas,
       k = src.width / W,
-      m = Math.min(BLUR_TAPS * BLUR_TAPS, Math.ceil((len * k) / 1.5)), // a copy every ~1.5 device px
+      m = Math.min(BLUR_TAPS * BLUR_TAPS, Math.ceil(len * k)), // a copy every device px
       n1 = Math.min(BLUR_TAPS, Math.ceil(Math.sqrt(m))),
       n2 = Math.min(BLUR_TAPS, Math.ceil(m / n1));
     if (!SMEAR) SMEAR = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(src.width, src.height) : root.document.createElement('canvas');
@@ -1153,14 +1155,14 @@
     pass(ctx, c, src, d, k, n2, 1 / (n1 * n2));
     ctx.restore();
   }
-  /** One box pass: n copies `step`·d apart, averaged at equal shares onto ctx (the scratch holds the layer before it). */
+  /** One box pass: n copies `step`·d apart (on whole device px), averaged at equal shares onto ctx (the scratch holds the layer before it). */
   function pass(ctx, c, src, d, k, n, step) {
     if (n < 2) return;
     c.globalCompositeOperation = 'copy';
     c.drawImage(src, 0, 0);
     for (let j = 1; j < n; j++) {
       ctx.globalAlpha = 1 / (j + 1); // tap j joins the average of the j before it at an equal share
-      ctx.drawImage(c.canvas, d[0] * k * step * j, d[1] * k * step * j);
+      ctx.drawImage(c.canvas, Math.round(d[0] * k * step * j), Math.round(d[1] * k * step * j)); // a whole-px blit: no resampling
     }
   }
 
