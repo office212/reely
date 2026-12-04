@@ -4,7 +4,7 @@
 //@style realistic
 //@fonts default
 //@music mood=calm key=D tempo=72 arp=off sub=on
-//@durations 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3
+//@durations 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3
 //
 // expect: ok
 // Anatomy of the cast (styles/_cast.js): a headshot of every person (one with an open mouth, so the teeth and the
@@ -26,6 +26,7 @@
       { bg: 'day', title: '', shot: { subject: 'horse', set: 'studio', light: 'studio', camera: { move: 'static', size: 'full' } } },
       head('man', {}, 75),
       head('woman', {}, 35),
+      { bg: 'day', title: '', shot: { subject: 'dog', set: 'studio', light: 'studio', camera: { move: 'static', size: 'medium', angle: 60 } } },
     ],
   });
 })();

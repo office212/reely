@@ -4,9 +4,16 @@
  *   man · woman · elder · child · dog · cat · horse        shot: { subject: 'woman', … } or 'woman on studio, portrait'
  *
  * Every member is sculpted in code at init (Reel.real.sculpt: soft primitives → one signed distance field → a smooth
- * mesh), deterministically, and cached per spec: the same options give the same vertices. A person is two meshes, a
- * body and a head; the head is meshed on a finer grid (about 6 mm in a close-up) with a real mouth (a slit into a dark
- * cavity, teeth behind it), eye sockets, lids, lashes, and the eyeballs of styles/_models.js.
+ * mesh), deterministically, and cached per spec: the same options give the same vertices. The proportions are data:
+ * CANON (the head, in millimetres from the menton: the thirds, the eye line at half the head, the eye a fifth of the
+ * face, the ears from the brow to the nose base, depths forward of the cornea — Farkas' anthropometry, [male, female]),
+ * BODY (the figure: landmark heights as fractions of the stature, ANSUR II widths), BREED (the dog, cat and horse).
+ * A person is a head (on a finer grid: about 3 mm), a body, and clothes — cloth meshes of the body's own parts inflated
+ * by the cloth's thickness and cut at the neckline, cuffs and hem. The head has the brow ridge and jaw of its sex, a
+ * nose with bridge, alae, columella and nostrils, lips with philtrum, cupid's bow, vermilion and tucked corners, ears with
+ * helix, antihelix, concha, tragus and lobe, a neck with the sternocleidomastoids; inside the mouth the teeth on their
+ * arches (dentalArch), gums, a tongue and a dark throat; almond lids with thickness (lidEdge), lashes, the tear line, the
+ * caruncle; the eyeballs of styles/_models.js.
  *
  * THE FACIAL RIG. Every human head carries named blendshapes (morph targets computed as deformation fields over the
  * head's vertices, so they work on any topology the sculptor makes):
@@ -147,7 +154,7 @@
     // depths (mm forward of the cornea's apex; negative behind it)
     glabellaZ: [10, 5], // the brow ridge: a man's stands proud of the eye
     nasionZ: [7, 5],
-    tipZ: [33, 30], // the nose's projection
+    tipZ: [24, 21], // the nose's projection (pronasale ≈ 2/3 of the nose's 50 mm length in front of the alar crease)
     subnasaleZ: 14,
     labraleSZ: [16, 17], // the upper lip's front
     labraleIZ: [13, 14], // the lower lip's front
@@ -169,6 +176,12 @@
   const JAW = [0, +hY(CANON.condyle).toFixed(4), +hZ(-62).toFixed(4)]; // the jaw's hinge (the condyle)
   const EYE = { x: +(CANON.eyeX * MM).toFixed(4), y: +hY(CANON.eye).toFixed(4), z: +(CORNEA_Z - CANON.eyeball * MM).toFixed(4), r: +(CANON.eyeball * MM).toFixed(4) };
 
+  /** How far a child is from adulthood: 0 an adult (14 and up) … 1 a four-year-old. Pure. */
+  const kidOf = sp => (sp.child ? clamp((14 - sp.age) / 10) : 0);
+  /** The cranium's scale against the adult's: a child's brain case is nearly grown while its face is small. Pure. */
+  const craniumOf = sp => 1 + kidOf(sp) * 0.22;
+  /** The head's height in face units, menton to vertex (0.795 for an adult; more for a child's larger cranium). Pure. */
+  const headSpan = sp => +(1.14 + kidOf(sp) * 0.03 + 0.31 * craniumOf(sp) - Y0).toFixed(4);
   /**
    * The external ear, in its own plane: helix (the rolled rim) from the crus over the top and down the back, the antihelix
    * (the inner Y ridge), the concha (the bowl round the canal), the tragus and the lobe — as parts. (u back, v up, w out)
@@ -211,7 +224,7 @@
   function headParts(sp, opt = {}) {
     const f = sp.sex,
       m = 1 - f,
-      kid = sp.child ? clamp((14 - sp.age) / 10) : 0, // 0 an adult … 1 a four-year-old
+      kid = kidOf(sp), // 0 an adult … 1 a four-year-old
       old = clamp((sp.age - 45) / 35), // 0 … 1 at 80: the face sags and thins
       b = sp.build,
       skin = sp.skin,
@@ -220,7 +233,7 @@
       lipFull = (1 + f * 0.12 + kid * 0.1) * (1 - old * 0.35), // lips thin with age
       lip = mixHex(mixHex(skin, '#a3525a', 0.42 + f * 0.06), '#000000', 0.06 + old * 0.06),
       hair = sp.hair.color,
-      sk = 1 + kid * 0.12, // a child's cranium is large against its face (the face grows into it)
+      sk = craniumOf(sp), // a child's cranium is large against its face (the face grows into it)
       fc = 1 - kid * 0.12, // and the face is small: a short nose, a small jaw
       x = mm => mm * MM,
       sag = old * 0.012, // soft tissue slides down with age
@@ -228,7 +241,7 @@
       sto = MOUTH.y,
       sn = hY(C.subnasale - kid * 4),
       tipY = hY(C.tip - kid * 4) - sag * 0.6,
-      tipZ = hZ(S(C.tipZ) - 3 - kid * 8 + old * 2),
+      tipZ = hZ(S(C.tipZ) - kid * 6 + old * 2),
       nW = x(S(C.alar)) * fc * (1 + old * 0.08),
       mW = MOUTH.w * fc,
       gW = x(S(C.gonionW)) * fc * (1 + b * 0.08),
@@ -239,7 +252,7 @@
         { s: 'ell', at: [0, 1.14 + kid * 0.03, -0.03], r: [x(S(C.head)) * 1.05 * sk, 0.31 * sk, 0.32 * sk], color: skin },
         { s: 'ell', at: [0, 0.97, 0.06], r: [zyW * 1.03 * fc, 0.27 * fc, 0.25 * fc], color: skin, k: 0.1 },
         // the jaw: a soft mass, then the mandible's body from the chin to the angle (square in a man, tapering in a woman)
-        { s: 'ell', at: [0, 0.79 - sag, 0.1], r: [gW * 1.05 * (1 + old * 0.04), 0.13 * fc - f * 0.01, 0.18], color: skin, k: 0.09 },
+        { s: 'ell', at: [0, 0.79 - sag, 0.1], r: [gW * (1.05 - f * 0.12) * (1 + old * 0.04), 0.13 * fc - f * 0.01, 0.18], color: skin, k: 0.09 + f * 0.03 },
         { s: 'cap', at: [x(16), hY(14), chinZ - x(12)], to: [gW - x(10), hY(C.gonion) + old * 0.006, hZ(C.gonionZ)], r: [x(12 + m * 2), x(12 + m * 5) * (1 + b * 0.2)], color: skin, k: 0.05 + f * 0.02, mirror: true },
         // the dental arch under the lips: the mouth's gentle muzzle
         { s: 'ell', at: [0, sto + 0.006, hZ(-10)], r: [x(26) * fc, 0.07 * fc, 0.06], color: skin, k: 0.08 },
@@ -254,14 +267,14 @@
         { s: 'ell', at: [EYE.x + x(1), eyeY + x(11) - sag * 0.4, hZ(-6)], r: [x(15), x(3 + old * 2), x(7)], color: skin, k: 0.016, mirror: true }, // the lid fold (heavier with age)
         // the cheekbones (zygomas) and the cheek's fat pad: fuller in a woman, round in a child, falling with age
         { s: 'ell', at: [zyW * 0.66, eyeY - x(22), hZ(-34)], r: [x(26 + b * 3), x(22), x(26)], color: skin, k: 0.09, mirror: true },
-        { s: 'ell', at: [x(30), eyeY - x(32) - sag * 1.5, hZ(-24)], r: [x(14 + f * 3 + kid * 4), x(14 + kid * 3), x(13 + f * 2 + kid * 3)], color: skin, k: 0.06, mirror: true },
+        { s: 'ell', at: [x(31), eyeY - x(32) - sag * 1.5, hZ(-21)], r: [x(16 + f * 6 + kid * 6), x(17 + f * 2 + kid * 3), x(14 + f * 4 + kid * 4)], color: skin, k: 0.07, mirror: true },
         // the nose: root, bridge (concave in a child), side walls, the tip's domes, the alar wings, the columella, nostrils
         { s: 'cap', at: [0, hY(C.nasion), hZ(S(C.nasionZ) - kid * 3)], to: [0, tipY + x(6), tipZ - x(5)], r: [x(6.5 - kid * 1.5), x(7.5 + m)], color: skin, k: 0.025 },
         { s: 'cap', at: [x(6), hY(C.nasion - 6), hZ(S(C.nasionZ) - 8)], to: [nW * 0.7, sn + x(8), hZ(6)], r: [x(4), x(6.5)], color: skin, k: 0.03, mirror: true },
         { s: 'sph', at: [x(4), tipY, tipZ - x(6.5)], r: x(6.5 + m * 0.8 + old * 0.8) * fc, color: skin, k: 0.014, mirror: true },
         { s: 'ell', at: [nW - x(5), sn + x(5), hZ(7)], r: [x(6), x(5.5), x(7.5)], color: skin, k: 0.012, mirror: true }, // the alae
         { s: 'cap', at: [0, tipY - x(5), tipZ - x(8)], to: [0, sn + x(1), hZ(C.subnasaleZ - 2)], r: [x(3.6), x(3.4)], color: skin, k: 0.008 }, // the columella
-        { s: 'ell', at: [x(6.5) * fc, sn + x(2.5), hZ(C.subnasaleZ + 6) - kid * x(4)], r: [x(3.6), x(2.2), x(6)], cut: true, k: 0.005, mirror: true, rot: [0.3, 0.35, 0] }, // the nostrils, seen from below
+        { s: 'ell', at: [x(6.5) * fc, sn + x(2.5) - kid * x(1), hZ(C.subnasaleZ + 6) - kid * x(7)], r: [x(3.6), x(2.2), x(6)], cut: true, k: 0.005, mirror: true, rot: [0.3, 0.35, 0] }, // the nostrils, seen from below
         { s: 'sph', at: [nW + x(0.5), sn + x(7), hZ(3)], r: x(2.5), cut: true, k: 0.008, mirror: true }, // the alar crease
         // the lips. The upper lip: the skin from the nose down, the philtrum's two columns and the groove between, the red
         // lip with its cupid's bow and its tubercle; the lower lip fuller; the corners tucked in; the fold under the lip
@@ -273,11 +286,11 @@
         { s: 'sph', at: [mW + x(1.5), sto, hZ(-3)], r: x(2.6), cut: true, k: 0.01, mirror: true }, // the corners tuck in (the modiolus)
         { s: 'ell', at: [0, hY(C.sulcus + 2) - sag * 0.3, hZ(C.sulcusZ + 4)], r: [x(17), x(3.5), x(4)], cut: true, k: 0.014 }, // the mentolabial fold
         { s: 'ell', at: [0, sn - x(7), hZ(C.subnasaleZ + 3)], r: [x(2.5), x(8), x(2)], cut: true, k: 0.008 }, // the philtrum's groove
-        { s: 'ell', at: [0, sto, hZ(8)], r: [mW, x(1.6), x(14)], cut: true, k: 0.005 }, // the mouth: a slit…
+        { s: 'ell', at: [0, sto, hZ(8)], r: [mW, x(1.6 - kid * 0.6), x(14)], cut: true, k: 0.005 }, // the mouth: a slit…
         { s: 'ell', at: [0, sto - x(3), hZ(-16)], r: [mW * 0.92, x(13), x(19)], cut: true, k: 0.012 }, // …into the mouth
         { s: 'ell', at: [0, sto - x(3), hZ(-16)], r: [mW, x(15), x(22)], color: '#3a1518', paint: 0.97, blend: 0.006 }, // its walls: dark and wet
         // the nasolabial fold: the cheek meets the lip in a crease (deep with age)
-        { s: 'cap', at: [nW + x(3), sn + x(6), hZ(-1)], to: [mW + x(6), sto - x(4), hZ(-6)], r: [x(1.6 + old * 1.6), x(1.2 + old * 1.4)], cut: true, k: 0.012 + old * 0.006, mirror: true },
+        { s: 'cap', at: [nW + x(3), sn + x(6), hZ(-1)], to: [mW + x(6), sto - x(4), hZ(-6)], r: [x(1.6 + old * 0.9), x(1.2 + old * 0.8)], cut: true, k: 0.012 + old * 0.008, mirror: true },
         // the neck: the column, the two sternocleidomastoids from behind the ear to the breastbone, a man's larynx
         { s: 'cap', at: [0, hY(40), -0.06], to: [0, 0.44, -0.035], r: [x(S(C.neck)) * 0.82 * (1 + b * 0.1), x(S(C.neck)) * 0.9 * (1 + b * 0.1)], color: skin, k: 0.07 },
         { s: 'cap', at: [x(S(C.head)) * 0.72, hY(70), hZ(-108)], to: [x(12), 0.45, hZ(-62)], r: [x(9 + m * 2), x(8 + m)], color: skin, k: 0.06, mirror: true },
@@ -287,17 +300,16 @@
         { s: 'ell', at: [0, tipY, tipZ - x(8)], r: [x(11), x(14), x(10)], color: mixHex(skin, '#c9606a', 0.22), paint: 0.3, blend: 0.03 }, // the nose's tip
         { s: 'ell', at: [EYE.x, eyeY - x(9), hZ(-3)], r: [x(14), x(5), x(10)], color: mixHex(skin, '#5a3a4a', 0.28), paint: 0.2 + old * 0.25, blend: 0.025, mirror: true }, // under the eyes
         { s: 'ell', at: [EYE.x, eyeY + x(8), hZ(-3)], r: [x(14), x(4), x(10)], color: mixHex(skin, '#6a4048', 0.18), paint: 0.3, blend: 0.02, mirror: true }, // the lid's crease
-        { s: 'ell', at: [x(6.5) * fc, sn + x(2.5), hZ(C.subnasaleZ + 6) - kid * x(4)], r: [x(4.5), x(3), x(6.5)], color: '#2a1414', paint: 0.85, blend: 0.004, mirror: true }, // inside the nostrils
+        { s: 'ell', at: [x(6.5) * fc, sn + x(2.5) - kid * x(1), hZ(C.subnasaleZ + 6) - kid * x(7)], r: [x(4.5), x(3), x(6.5)], color: '#2a1414', paint: 0.85 * (1 - kid * 0.7), blend: 0.004, mirror: true }, // inside the nostrils
         ...earParts(skin, sk, old, x(S(C.head)) * 1.03 * sk),
       ];
     // the red lips: the same shapes, a little larger, as paint — the vermilion border is a sharp line
     for (const p of parts.slice()) if (p.lip) parts.push(Object.assign({}, p, { color: lip, paint: 0.94, blend: 0.003, k: undefined, r: p.r.map(v => v + x(0.7)) }));
     parts.push({ s: 'ell', at: [0, sto + x(3.2) * lipFull, hZ(S(C.labraleSZ) - 4.5)], r: [x(8.6), x(5.2) * lipFull, x(5)], color: lip, paint: 0.92, blend: 0.0035 });
-    if (m > 0.4) parts.push({ s: 'ell', at: [0, hY(-30), hZ(-46)], r: [x(8 * m), x(10 * m), x(6 * m)], color: skin, k: 0.03 }); // the Adam's apple
+    if (m > 0.4 && !kid) parts.push({ s: 'ell', at: [0, hY(-32), hZ(-50)], r: [x(7 * m), x(14 * m), x(5 * m)], color: skin, k: 0.08 }); // the Adam's apple
     if (old > 0)
       parts.push(
         { s: 'ell', at: [gW * 0.78, hY(C.gonion - 16) - sag, hZ(-40)], r: [x(12), x(10) * (0.5 + old * 0.6), x(14)], color: skin, k: 0.07, mirror: true }, // jowls
-        { s: 'ell', at: [0, hY(-14), hZ(-40)], r: [x(26), x(10) * old, x(18)], color: skin, k: 0.05 }, // the slack under the chin
       );
     if (sp.beard > 0) {
       const stub = mixHex(skin, sp.age > 50 ? '#8a8a8a' : '#20242a', 0.55);
@@ -325,8 +337,8 @@
     if (!opt.strands && hs === 'curly') parts.push({ s: 'ell', at: [0, 1.24, -0.06], r: [0.34, 0.33, 0.37], color: hair, k: 0.04 }, { s: 'ell', at: [0, 1.25, -0.06], r: [0.35, 0.34, 0.38], color: hair, paint: 0.96, blend: 0.012 });
     const brow = mixHex(hair, '#2a201a', 0.3);
     parts.push({ s: 'ell', at: [EYE.x, hY(C.brow + 4 + f * 2), hZ(S(C.glabellaZ) - 4)], r: [x(26 - f * 3), x(4.5 - f * 1.2), x(10)], color: brow, paint: opt.strands ? 0.35 : 0.85, blend: 0.01, mirror: true, rot: [0, 0, -0.08 - f * 0.1] });
-    const top = hs === 'curly' ? 1.6 : hs === 'bun' ? 1.5 : 1.52;
-    return { parts, min: [-0.4, 0.38, -0.47], max: [0.4, top, 0.46], warp: old > 0.25 ? foreheadLines(old) : null };
+    const top = Math.max(hs === 'curly' ? 1.6 : hs === 'bun' ? 1.5 : 1.52, Y0 + headSpan(sp) + (hs === 'curly' ? 0.15 : 0.07));
+    return { parts, min: [-0.4 * sk, 0.38, -0.47 * sk], max: [0.4 * sk, top, 0.46], warp: old > 0.25 ? foreheadLines(old) : null };
   }
   /** An old forehead's horizontal lines, as a relief on the distance field (face units; 0 off the forehead). Pure. */
   function foreheadLines(old) {
@@ -458,8 +470,8 @@
       P = (o, gr) => Object.assign(o, { color: skin, g: gr }),
       parts = [
         // the torso: the ribcage leaning back a little, the chest (a man's pectorals, a woman's breasts), the belly, the pelvis
-        P({ s: 'ell', at: [0, y((B.chest + B.shoulder) / 2 - 0.012), -0.004 - st], r: [S(BODY.chestW) * g, 0.085 * H, S(BODY.chestD) * g], rot: [-0.06, 0, 0] }, 'torso'),
-        P({ s: 'ell', at: [0, y(B.waist + 0.012), 0.004 - st * 0.5], r: [S(BODY.waistW) * g, 0.068 * H, S(BODY.waistD) * g * (1 + sp.build * 0.35)], k: 0.08 }, 'torso'),
+        P({ s: 'ell', at: [0, y((B.chest + B.shoulder) / 2 - 0.02), -0.004 - st], r: [S(BODY.chestW) * g, 0.1 * H, S(BODY.chestD) * g], rot: [-0.06, 0, 0] }, 'torso'),
+        P({ s: 'ell', at: [0, y(B.waist + 0.012), 0.004 - st * 0.5], r: [S(BODY.waistW) * g, 0.075 * H, S(BODY.waistD) * g * (1 + sp.build * 0.35)], k: 0.12 }, 'torso'),
         P({ s: 'ell', at: [0, y(B.hip + 0.012), -0.004], r: [S(BODY.hipW) * g * 0.93, 0.056 * H, S(BODY.hipD) * g], k: 0.08 }, 'pelvis'),
         P({ s: 'ell', at: [0.042 * H, y(B.hip - 0.012), -S(BODY.hipD) * g * 0.42], r: [0.046 * H * g, 0.05 * H, 0.042 * H * g], k: 0.05, mirror: true }, 'pelvis'), // the glutes
         P({ s: 'cap', at: [0, shY - 0.012 * H, -0.012 * H - st], to: [0, H - hh * 0.82, 0.004 - st * 2.2], r: [neckR * 1.06, neckR], k: 0.05 }, 'neck'),
@@ -468,16 +480,15 @@
         P({ s: 'ell', at: [ac, shY - 0.02 * H, -0.004 * H - st], r: [0.022 * H * gl, 0.032 * H, 0.025 * H * gl], k: 0.05, mirror: true }, 'torso'), // the deltoids
       ];
     if (f > 0.5) parts.push(P({ s: 'ell', at: [0.044 * H, y(B.chest + 0.004), S(BODY.chestD) * g * 0.55 - st], r: [0.037 * H * g, 0.034 * H * g, 0.03 * H * g], k: 0.05, mirror: true, rot: [0.25, 0.25, 0] }, 'torso'));
-    else if (!kid) parts.push(P({ s: 'ell', at: [0.045 * H, y(B.chest + 0.03), S(BODY.chestD) * g * 0.62 - st], r: [0.048 * H * gl, 0.03 * H, 0.016 * H], k: 0.06, mirror: true, rot: [0, 0, -0.12] }, 'torso'));
     // arms (limb 0): they melt into the shoulder, never into the side, nor a hand into a thigh. Biceps, the elbow's point,
     // the forearm's muscles near the elbow, a tapering wrist; the hand hangs palm in: a palm, the fingers' mass, a thumb
     const eY = y(B.elbow), wY = y(B.wrist), hand = BODY.hand * H;
     parts.push(
       P({ s: 'cap', at: [ac + 0.003 * H, shY - 0.022 * H, -0.006 * H - st], to: [ax, eY, -0.014 * H - st * 0.5], r: [S(BODY.upperArm) * gl, S(BODY.upperArm) * gl * 0.78], k: 0.03, mirror: true, limb: 0 }, 'armUp'),
-      P({ s: 'ell', at: [(ac + ax) / 2 + 0.002 * H, (shY + eY) / 2 - 0.01 * H, 0.004 * H], r: [0.0145 * H * gl, 0.042 * H, 0.0155 * H * gl], k: 0.025, mirror: true, limb: 0 }, 'armUp'),
+      P({ s: 'ell', at: [(ac + ax) / 2 + 0.002 * H, (shY + eY) / 2 - 0.01 * H, 0.004 * H], r: [0.012 * H * gl, 0.04 * H, 0.013 * H * gl], k: 0.03, mirror: true, limb: 0 }, 'armUp'),
       P({ s: 'sph', at: [ax, eY, -0.017 * H], r: 0.016 * H * gl, k: 0.02, mirror: true, limb: 0 }, 'armLow'),
       P({ s: 'cap', at: [ax, eY, -0.012 * H], to: [wx, wY, 0.008 * H], r: [S(BODY.forearm) * gl, S(BODY.wristR) * gl], k: 0.025, mirror: true, limb: 0 }, 'armLow'),
-      P({ s: 'ell', at: [ax + 0.002 * H, eY - 0.04 * H, -0.004 * H], r: [0.02 * H * gl, 0.05 * H, 0.019 * H * gl], k: 0.02, mirror: true, limb: 0 }, 'armLow'),
+      P({ s: 'ell', at: [ax + 0.001 * H, eY - 0.04 * H, -0.006 * H], r: [0.0165 * H * gl, 0.05 * H, 0.016 * H * gl], k: 0.03, mirror: true, limb: 0 }, 'armLow'),
       P({ s: 'ell', at: [wx, wY - hand * 0.24, 0.012 * H], r: [0.0105 * H, hand * 0.27, hand * 0.24], k: 0.015, mirror: true, limb: 0 }, 'hand'),
       P({ s: 'ell', at: [wx - 0.002 * H, wY - hand * 0.68, 0.011 * H], r: [0.0085 * H, hand * 0.33, hand * 0.2], k: 0.015, mirror: true, limb: 0, rot: [0.08, 0, 0] }, 'hand'),
       P({ s: 'cap', at: [wx - 0.004 * H, wY - hand * 0.12, 0.028 * H], to: [wx - 0.008 * H, wY - hand * 0.46, 0.036 * H], r: [0.0062 * H, 0.0048 * H], k: 0.012, mirror: true, limb: 0 }, 'hand'),
@@ -753,116 +764,190 @@
     return out;
   }
 
-  // ── animals (metres, facing +z) ─────────────────────────────────────────
+  // ── animals (metres, facing +z), from their conformation ─────────────────
   const COATS = {
     dog: { golden: '#c4934f', black: '#1b1918', chocolate: '#583824', white: '#e9e2d4', grey: '#8a8580' },
     cat: { tabby: '#9a7a58', ginger: '#c9773a', black: '#1a1817', grey: '#7d7b7a', white: '#ece7de' },
     horse: { bay: '#6a3a1e', chestnut: '#8a4a24', black: '#1a1716', grey: '#a19d98', white: '#e7e2d8' },
   };
-  /** The body, head and tail of an animal: { body, head, tail, pivots, eyes, height, … }. Pure. */
+  // The breed standards, as numbers. A retriever (FCI 111/122): 0.58 m at the withers, the body 10 % longer than tall, the
+  // chest reaching the elbows (half the height), the head 40 % of the height with skull and muzzle of equal length and a
+  // marked stop. A domestic cat: a 0.25 m body, the skull 9 cm wide, eyes 21 mm across, set 5 cm apart. A horse (a
+  // riding horse of 1.6 m): the body as long as the horse is tall, the barrel's depth equal to the leg's length, the head
+  // 0.6 m (≈ the neck's top line), the cannon short, the hock level with the chestnut of the foreleg.
+  const BREED = {
+    dog: { withers: 0.58, length: 0.64, chest: 0.29, head: 0.23, stop: 0.5 },
+    cat: { body: 0.25, skull: 0.09, eye: 0.0105, eyeGap: 0.05 },
+    horse: { withers: 1.6, length: 1.6, chest: 0.8, head: 0.6 },
+  };
+  /** A paw: the pad's mass and four toes in front (a digitigrade foot), at (x, z), as limb `limb`. */
+  const paw = (x, z, r, color, limb) => [
+    { s: 'ell', at: [x, r * 0.75, z], r: [r, r * 0.75, r * 1.25], color, k: 0.015, mirror: true, limb },
+    ...[-1.1, -0.38, 0.38, 1.1].map(u => ({ s: 'sph', at: [x + u * r * 0.42, r * 0.42, z + r * (1.05 - Math.abs(u) * 0.2)], r: r * 0.42, color, k: 0.008, mirror: true, limb })),
+  ];
+  /** The body, head and tail of an animal: { body, head, tail, pivots, eyes, lids, height, … }. Pure. */
   function animalParts(kind, o = {}) {
     const C = COATS[kind],
       coat = colour(o.color, C, Object.keys(C)[0]),
       dark = mixHex(coat, '#000000', 0.6),
       pale = mixHex(coat, '#ffffff', 0.35),
       tipC = '#fff6ea'; // the fur shader multiplies the coat by the tip: near white, a little lighter at the ends
-    if (kind === 'dog')
+    if (kind === 'dog') {
+      const D = BREED.dog,
+        lx = 0.072, // the forelegs' x
+        hx = 0.08; // the hind legs'
       return {
         coat,
-        body: { res: 104, min: [-0.26, -0.01, -0.56], max: [0.26, 0.7, 0.52], parts: [
-          { s: 'ell', at: [0, 0.45, 0.2], r: [0.14, 0.16, 0.19], color: coat },
-          { s: 'ell', at: [0, 0.46, -0.04], r: [0.13, 0.13, 0.3], color: coat, k: 0.1 },
-          { s: 'ell', at: [0, 0.47, -0.3], r: [0.125, 0.135, 0.15], color: coat, k: 0.1 },
-          { s: 'cap', at: [0, 0.5, 0.28], to: [0, 0.62, 0.4], r: [0.1, 0.075], color: coat, k: 0.08 },
-          { s: 'ell', at: [0, 0.36, 0.25], r: [0.1, 0.1, 0.12], color: pale, paint: 0.4, blend: 0.05 },
-          { s: 'cap', at: [0.075, 0.38, 0.25], to: [0.075, 0.05, 0.27], r: [0.048, 0.03], color: coat, k: 0.05, mirror: true, limb: 0 },
-          { s: 'ell', at: [0.075, 0.026, 0.3], r: [0.038, 0.026, 0.055], color: coat, k: 0.02, mirror: true, limb: 0 },
-          { s: 'cap', at: [0.08, 0.46, -0.3], to: [0.085, 0.26, -0.37], r: [0.07, 0.045], color: coat, k: 0.06, mirror: true, limb: 1 },
-          { s: 'cap', at: [0.085, 0.26, -0.37], to: [0.08, 0.05, -0.31], r: [0.035, 0.028], color: coat, k: 0.03, mirror: true, limb: 1 },
-          { s: 'ell', at: [0.08, 0.026, -0.28], r: [0.037, 0.026, 0.052], color: coat, k: 0.02, mirror: true, limb: 1 },
+        body: { res: 112, min: [-0.2, -0.01, -0.5], max: [0.2, 0.72, 0.46], parts: [
+          { s: 'ell', at: [0, 0.43, 0.08], r: [0.115, 0.145, 0.2], color: coat }, // the ribcage, deep to the elbows
+          { s: 'ell', at: [0, 0.4, 0.22], r: [0.095, 0.115, 0.09], color: coat, k: 0.08 }, // the forechest
+          { s: 'ell', at: [0, 0.46, -0.14], r: [0.09, 0.085, 0.15], color: coat, k: 0.1 }, // the loin, tucked up under
+          { s: 'ell', at: [0, 0.47, -0.27], r: [0.105, 0.105, 0.11], color: coat, k: 0.09 }, // the croup
+          { s: 'ell', at: [0.085, 0.47, 0.18], r: [0.035, 0.1, 0.07], color: coat, k: 0.06, mirror: true, rot: [0.45, 0, 0] }, // the shoulder blades
+          { s: 'cap', at: [0, 0.48, 0.2], to: [0, 0.63, 0.34], r: [0.085, 0.062], color: coat, k: 0.08 }, // the neck, at 45°
+          { s: 'ell', at: [hx, 0.41, -0.26], r: [0.042, 0.1, 0.075], color: coat, k: 0.07, mirror: true }, // the thighs
+          { s: 'ell', at: [0, 0.33, 0.12], r: [0.09, 0.08, 0.13], color: pale, paint: 0.35, blend: 0.05 }, // the paler chest
+          // forelegs (limb 0): upper arm back to the elbow, the forearm straight down, the wrist, the pastern sloping forward
+          { s: 'cap', at: [lx, 0.4, 0.24], to: [lx, 0.28, 0.15], r: [0.045, 0.034], color: coat, k: 0.03, mirror: true, limb: 0 },
+          { s: 'sph', at: [lx, 0.275, 0.14], r: 0.03, color: coat, k: 0.02, mirror: true, limb: 0 }, // the elbow
+          { s: 'ell', at: [lx, 0.225, 0.155], r: [0.025, 0.055, 0.027], color: coat, k: 0.025, mirror: true, limb: 0 }, // the forearm's muscle
+          { s: 'cap', at: [lx, 0.27, 0.155], to: [lx, 0.075, 0.175], r: [0.027, 0.019], color: coat, k: 0.02, mirror: true, limb: 0 },
+          { s: 'sph', at: [lx, 0.075, 0.175], r: 0.021, color: coat, k: 0.015, mirror: true, limb: 0 }, // the carpus
+          { s: 'cap', at: [lx, 0.075, 0.175], to: [lx, 0.035, 0.195], r: [0.019, 0.021], color: coat, k: 0.012, mirror: true, limb: 0 },
+          ...paw(lx, 0.205, 0.029, coat, 0),
+          // hind legs (limb 1): the thigh, the stifle forward, the gaskin back to the hock, the metatarsus nearly upright
+          { s: 'cap', at: [hx, 0.43, -0.28], to: [hx, 0.29, -0.2], r: [0.05, 0.036], color: coat, k: 0.04, mirror: true, limb: 1 },
+          { s: 'cap', at: [hx, 0.29, -0.2], to: [hx, 0.14, -0.33], r: [0.034, 0.02], color: coat, k: 0.025, mirror: true, limb: 1 },
+          { s: 'ell', at: [hx, 0.24, -0.25], r: [0.03, 0.065, 0.038], color: coat, k: 0.02, mirror: true, limb: 1, rot: [-0.7, 0, 0] }, // the gaskin
+          { s: 'sph', at: [hx, 0.14, -0.34], r: 0.02, color: coat, k: 0.015, mirror: true, limb: 1 }, // the hock's point
+          { s: 'cap', at: [hx, 0.14, -0.33], to: [hx, 0.035, -0.3], r: [0.019, 0.019], color: coat, k: 0.015, mirror: true, limb: 1 },
+          ...paw(hx, -0.285, 0.029, coat, 1),
           { s: 'box', at: [0, -0.25, 0], r: [1, 0.25, 1], round: 0, cut: true, k: 0.01 },
         ] },
-        headPivot: [0, 0.62, 0.4],
-        head: { res: 96, min: [-0.13, 0.55, 0.32], max: [0.13, 0.82, 0.72], parts: [
-          { s: 'ell', at: [0, 0.705, 0.47], r: [0.085, 0.078, 0.095], color: coat },
-          { s: 'cap', at: [0, 0.67, 0.52], to: [0, 0.65, 0.645], r: [0.054, 0.04], color: coat, k: 0.04 },
-          { s: 'ell', at: [0.035, 0.645, 0.6], r: [0.03, 0.025, 0.05], color: coat, k: 0.03, mirror: true }, // flews
-          { s: 'sph', at: [0, 0.672, 0.688], r: 0.026, color: '#141112', k: 0.012, blend: 0.006 },
-          { s: 'sph', at: [0, 0.672, 0.688], r: 0.03, color: '#141112', paint: 0.95, blend: 0.006 }, // the nose leather
-          { s: 'ell', at: [0.082, 0.665, 0.45], r: [0.018, 0.068, 0.045], color: mixHex(coat, '#000000', 0.15), k: 0.025, mirror: true, rot: [0, 0, 0.22] }, // ears
-          { s: 'ell', at: [0.044, 0.716, 0.548], r: [0.022, 0.018, 0.02], cut: true, k: 0.015, mirror: true },
-          { s: 'cap', at: [0, 0.632, 0.56], to: [0, 0.64, 0.66], r: [0.03, 0.02], color: '#2a1a18', paint: 0.6, blend: 0.01 }, // the lip line
+        headPivot: [0, 0.62, 0.34],
+        head: { res: 112, min: [-0.12, 0.56, 0.3], max: [0.12, 0.8, 0.7], parts: [
+          { s: 'ell', at: [0, 0.705, 0.42], r: [0.068, 0.068, 0.085], color: coat }, // the skull
+          { s: 'ell', at: [0.05, 0.69, 0.45], r: [0.035, 0.038, 0.05], color: coat, k: 0.04, mirror: true }, // the cheeks (the masseters)
+          { s: 'ell', at: [0.03, 0.742, 0.49], r: [0.026, 0.016, 0.026], color: coat, k: 0.03, mirror: true }, // the brows over the stop
+          { s: 'cap', at: [0, 0.695, 0.5], to: [0, 0.68, 0.615], r: [0.044, 0.036], color: coat, k: 0.035 }, // the muzzle, as long as the skull
+          { s: 'ell', at: [0.028, 0.652, 0.56], r: [0.024, 0.03, 0.06], color: coat, k: 0.025, mirror: true }, // the flews (upper lips) hang
+          { s: 'cap', at: [0, 0.64, 0.46], to: [0, 0.645, 0.595], r: [0.03, 0.02], color: coat, k: 0.03 }, // the lower jaw
+          { s: 'ell', at: [0, 0.688, 0.635], r: [0.024, 0.019, 0.016], color: '#141112', k: 0.012 }, // the nose leather
+          { s: 'ell', at: [0.009, 0.69, 0.647], r: [0.006, 0.004, 0.006], cut: true, k: 0.004, mirror: true }, // the nostrils
+          { s: 'ell', at: [0, 0.69, 0.637], r: [0.027, 0.022, 0.02], color: '#141112', paint: 0.95, blend: 0.003 },
+          { s: 'cap', at: [0.03, 0.648, 0.5], to: [0.024, 0.648, 0.6], r: [0.006, 0.006], color: '#2a1a18', paint: 0.7, blend: 0.006, mirror: true }, // the lip line
+          { s: 'ell', at: [0.045, 0.722, 0.49], r: [0.017, 0.013, 0.018], cut: true, k: 0.01, mirror: true }, // the eye sockets
+          { s: 'ell', at: [0.072, 0.675, 0.425], r: [0.016, 0.066, 0.046], color: mixHex(coat, '#000000', 0.12), k: 0.03, mirror: true, rot: [0, 0.12, 0.1] }, // the drop ears: a thick leaf
+          { s: 'sph', at: [0.058, 0.74, 0.42], r: 0.028, color: coat, k: 0.03, mirror: true }, // where they fold
         ] },
-        eyes: { at: [0.044, 0.717, 0.546], r: 0.0165, iris: 0.8, color: colour(o.eyes, EYES, '#4a2a14'), pupil: 0.5 },
-        tailPivot: [0, 0.52, -0.42],
-        tail: { res: 56, min: [-0.06, 0.25, -0.75], max: [0.06, 0.58, -0.38], parts: [{ s: 'cap', at: [0, 0.52, -0.42], to: [0, 0.36, -0.66], r: [0.03, 0.012], color: coat }] },
+        eyes: { at: [0.045, 0.722, 0.478], r: 0.0125, iris: 0.82, color: colour(o.eyes, EYES, '#4a2a14'), pupil: 0.5, turn: 0.32, lid: mixHex(coat, '#000000', 0.7) },
+        tailPivot: [0, 0.5, -0.36],
+        tail: { res: 64, min: [-0.06, 0.22, -0.7], max: [0.06, 0.56, -0.33], parts: [
+          { s: 'cap', at: [0, 0.5, -0.36], to: [0, 0.42, -0.5], r: [0.032, 0.022], color: coat },
+          { s: 'cap', at: [0, 0.42, -0.5], to: [0, 0.3, -0.58], r: [0.022, 0.01], color: coat, k: 0.03 },
+        ] },
         fur: { length: 0.02, droop: 0.6, freq: 40, lean: 0.25, thin: 0.6, tip: tipC },
-        height: 0.75, wide: 1.4, turn: 30, focus: [0, 0.7, 0.55],
+        breed: D,
+        height: 0.78, wide: 1.4, turn: 30, focus: [0, 0.7, 0.55],
       };
-    if (kind === 'cat')
+    }
+    if (kind === 'cat') {
+      const K = BREED.cat;
       return {
         coat,
         stripes: o.color == null || o.color === 'tabby',
-        body: { res: 96, min: [-0.16, -0.01, -0.23], max: [0.16, 0.34, 0.2], parts: [
-          { s: 'ell', at: [0, 0.13, -0.05], r: [0.105, 0.125, 0.135], color: coat },
-          { s: 'ell', at: [0, 0.2, 0.04], r: [0.08, 0.115, 0.08], color: coat, k: 0.07 },
-          { s: 'ell', at: [0.072, 0.075, -0.04], r: [0.048, 0.075, 0.1], color: coat, k: 0.04, mirror: true },
-          { s: 'cap', at: [0, 0.24, 0.04], to: [0, 0.29, 0.07], r: [0.055, 0.048], color: coat, k: 0.05 },
-          { s: 'ell', at: [0, 0.18, 0.09], r: [0.06, 0.08, 0.04], color: pale, paint: 0.6, blend: 0.03 },
-          { s: 'cap', at: [0.038, 0.17, 0.085], to: [0.038, 0.02, 0.1], r: [0.022, 0.016], color: coat, k: 0.03, mirror: true, limb: 0 },
-          { s: 'ell', at: [0.038, 0.012, 0.115], r: [0.02, 0.013, 0.028], color: pale, k: 0.015, mirror: true, limb: 0 },
-          { s: 'cap', at: [0.1, 0.03, -0.12], to: [0.13, 0.02, 0.02], r: [0.018, 0.016], color: coat, k: 0.02, limb: 1 }, // the tail around the paws
-          { s: 'cap', at: [0.13, 0.02, 0.02], to: [0.07, 0.015, 0.13], r: [0.016, 0.012], color: dark, k: 0.02, limb: 1 },
+        body: { res: 104, min: [-0.15, -0.01, -0.22], max: [0.15, 0.32, 0.17], parts: [
+          { s: 'ell', at: [0, 0.14, -0.02], r: [0.07, 0.125, 0.08], color: coat, rot: [0.4, 0, 0] }, // the torso, sitting up at 50°
+          { s: 'ell', at: [0, 0.07, -0.06], r: [0.08, 0.065, 0.095], color: coat, k: 0.06 }, // the hips on the ground
+          { s: 'ell', at: [0.062, 0.08, -0.05], r: [0.035, 0.068, 0.085], color: coat, k: 0.035, mirror: true }, // the haunches, folded
+          { s: 'ell', at: [0.048, 0.013, 0.02], r: [0.019, 0.012, 0.05], color: coat, k: 0.02, mirror: true }, // the hind feet, flat in front of them
+          { s: 'cap', at: [0, 0.2, 0.04], to: [0, 0.26, 0.07], r: [0.045, 0.04], color: coat, k: 0.05 }, // the neck
+          { s: 'ell', at: [0, 0.18, 0.06], r: [0.05, 0.07, 0.035], color: pale, paint: 0.55, blend: 0.03 }, // the bib
+          // forelegs (limb 0), straight under the chest
+          { s: 'cap', at: [0.028, 0.18, 0.06], to: [0.028, 0.13, 0.065], r: [0.022, 0.018], color: coat, k: 0.02, mirror: true, limb: 0 },
+          { s: 'cap', at: [0.028, 0.13, 0.065], to: [0.028, 0.025, 0.085], r: [0.015, 0.011], color: coat, k: 0.015, mirror: true, limb: 0 },
+          ...paw(0.028, 0.09, 0.016, pale, 0),
+          // the tail round the paws (limb 1)
+          { s: 'cap', at: [0.07, 0.025, -0.13], to: [0.11, 0.018, 0.0], r: [0.016, 0.014], color: coat, k: 0.02, limb: 1 },
+          { s: 'cap', at: [0.11, 0.018, 0.0], to: [0.06, 0.014, 0.12], r: [0.014, 0.011], color: dark, k: 0.02, limb: 1 },
           { s: 'box', at: [0, -0.25, 0], r: [1, 0.25, 1], round: 0, cut: true, k: 0.01 },
         ] },
-        headPivot: [0, 0.29, 0.07],
-        head: { res: 96, min: [-0.1, 0.25, 0.0], max: [0.1, 0.45, 0.19], parts: [
-          { s: 'ell', at: [0, 0.33, 0.085], r: [0.063, 0.056, 0.058], color: coat },
-          { s: 'ell', at: [0.03, 0.312, 0.118], r: [0.034, 0.028, 0.03], color: coat, k: 0.03, mirror: true },
-          { s: 'ell', at: [0, 0.31, 0.142], r: [0.024, 0.017, 0.018], color: pale, k: 0.02 },
-          { s: 'ell', at: [0, 0.322, 0.158], r: [0.009, 0.006, 0.006], color: '#c98a86', k: 0.006 },
-          { s: 'cap', at: [0.038, 0.37, 0.08], to: [0.05, 0.425, 0.074], r: [0.026, 0.004], color: coat, k: 0.02, mirror: true },
-          { s: 'ell', at: [0.04, 0.39, 0.09], r: [0.012, 0.02, 0.004], color: '#d8a49c', paint: 0.5, blend: 0.006, mirror: true },
-          { s: 'ell', at: [0.027, 0.338, 0.128], r: [0.016, 0.012, 0.014], cut: true, k: 0.01, mirror: true },
-          { s: 'ell', at: [0, 0.3, 0.13], r: [0.03, 0.02, 0.03], color: pale, paint: 0.6, blend: 0.02 },
+        headPivot: [0, 0.26, 0.07],
+        head: { res: 104, min: [-0.08, 0.24, 0.01], max: [0.08, 0.41, 0.17], parts: [
+          { s: 'ell', at: [0, 0.31, 0.075], r: [K.skull / 2, 0.044, 0.047], color: coat }, // the skull: round, as wide as long
+          { s: 'ell', at: [0.034, 0.296, 0.09], r: [0.024, 0.026, 0.032], color: coat, k: 0.03, mirror: true }, // the cheeks (the jowls)
+          { s: 'ell', at: [0.015, 0.29, 0.118], r: [0.017, 0.013, 0.016], color: pale, k: 0.015, mirror: true }, // the whisker pads
+          { s: 'sph', at: [0, 0.276, 0.11], r: 0.011, color: pale, k: 0.012 }, // the chin
+          { s: 'cap', at: [0, 0.322, 0.11], to: [0, 0.305, 0.128], r: [0.012, 0.01], color: coat, k: 0.015 }, // the short nose bridge
+          { s: 'ell', at: [0, 0.302, 0.133], r: [0.008, 0.005, 0.005], color: '#c98a86', k: 0.005 }, // the nose leather
+          { s: 'ell', at: [0, 0.302, 0.134], r: [0.009, 0.006, 0.006], color: '#c98a86', paint: 0.9, blend: 0.003 },
+          { s: 'cap', at: [0.028, 0.345, 0.07], to: [0.043, 0.392, 0.064], r: [0.021, 0.003], color: coat, k: 0.012, mirror: true }, // the ears: cones…
+          { s: 'cap', at: [0.028, 0.35, 0.083], to: [0.041, 0.386, 0.074], r: [0.014, 0.002], cut: true, k: 0.004, mirror: true }, // …hollow in front
+          { s: 'ell', at: [0.036, 0.37, 0.078], r: [0.011, 0.018, 0.004], color: '#d8a49c', paint: 0.5, blend: 0.006, mirror: true },
+          { s: 'ell', at: [K.eyeGap / 2, 0.316, 0.113], r: [0.014, 0.011, 0.012], cut: true, k: 0.008, mirror: true }, // the eye sockets
         ] },
-        eyes: { at: [0.027, 0.339, 0.127], r: 0.0135, iris: 0.92, color: colour(o.eyes, { green: '#7a9a3a', amber: '#c89a2a', blue: '#6a9ac8' }, '#a8a032'), pupil: 0.45, slit: 0.28 },
+        eyes: { at: [K.eyeGap / 2, 0.316, 0.11], r: K.eye * 1.1, iris: 0.92, color: colour(o.eyes, { green: '#7a9a3a', amber: '#c89a2a', blue: '#6a9ac8' }, '#a8a032'), pupil: 0.45, slit: 0.28, turn: 0.2, lid: mixHex(coat, '#000000', 0.65) },
         fur: { length: 0.012, droop: 0.4, freq: 60, lean: 0.2, thin: 0.6, tip: tipC },
-        height: 0.43, wide: 0.8, turn: 15, focus: [0, 0.33, 0.12],
+        breed: K,
+        height: 0.4, wide: 0.8, turn: 15, focus: [0, 0.315, 0.11],
       };
-    // horse
+    }
+    // the horse
+    const Hd = BREED.horse,
+      horn = '#2a2420',
+      fx = 0.14, // the forelegs' x
+      bx = 0.15; // the hind legs'
+    const lower = (x, z0, limb) => [
+      { s: 'sph', at: [x, 0.52, z0], r: 0.055, color: coat, k: 0.03, mirror: true, limb }, // the knee (the carpus) / the hock
+      { s: 'cap', at: [x, 0.52, z0], to: [x, 0.16, z0], r: [0.042, 0.037], color: dark, k: 0.02, mirror: true, limb }, // the cannon: flat and short
+      { s: 'sph', at: [x, 0.15, z0 + 0.005], r: 0.048, color: dark, k: 0.02, mirror: true, limb }, // the fetlock
+      { s: 'cap', at: [x, 0.15, z0 + 0.005], to: [x, 0.085, z0 + 0.05], r: [0.04, 0.042], color: dark, k: 0.015, mirror: true, limb }, // the pastern, sloping 55°
+      { s: 'cap', at: [x, 0.085, z0 + 0.05], to: [x, 0.0, z0 + 0.08], r: [0.05, 0.065], color: horn, k: 0.01, mirror: true, limb }, // the hoof
+    ];
     return {
       coat,
-      body: { res: 120, min: [-0.42, -0.01, -1.2], max: [0.42, 1.95, 1.15], parts: [
-        { s: 'ell', at: [0, 1.2, 0], r: [0.29, 0.32, 0.68], color: coat },
-        { s: 'ell', at: [0, 1.22, 0.58], r: [0.26, 0.32, 0.27], color: coat, k: 0.12 },
-        { s: 'ell', at: [0, 1.28, -0.6], r: [0.28, 0.3, 0.3], color: coat, k: 0.12 },
-        { s: 'cap', at: [0, 1.32, 0.68], to: [0, 1.74, 0.98], r: [0.21, 0.12], color: coat, k: 0.1 },
-        { s: 'cap', at: [0, 1.62, 0.78], to: [0, 1.82, 0.95], r: [0.05, 0.04], color: dark, k: 0.04 }, // the mane's ridge
-        { s: 'cap', at: [0.14, 1.0, 0.6], to: [0.14, 0.5, 0.63], r: [0.085, 0.055], color: coat, k: 0.06, mirror: true, limb: 0 },
-        { s: 'cap', at: [0.14, 0.5, 0.63], to: [0.14, 0.07, 0.65], r: [0.042, 0.037], color: dark, k: 0.03, mirror: true, limb: 0 },
-        { s: 'cap', at: [0.14, 0.07, 0.65], to: [0.14, 0.0, 0.68], r: [0.058, 0.064], color: '#1a1512', k: 0.02, mirror: true, limb: 0 },
-        { s: 'cap', at: [0.15, 1.15, -0.64], to: [0.15, 0.6, -0.78], r: [0.12, 0.058], color: coat, k: 0.07, mirror: true, limb: 1 },
-        { s: 'cap', at: [0.15, 0.6, -0.78], to: [0.15, 0.07, -0.7], r: [0.045, 0.037], color: dark, k: 0.03, mirror: true, limb: 1 },
-        { s: 'cap', at: [0.15, 0.07, -0.7], to: [0.15, 0.0, -0.67], r: [0.058, 0.064], color: '#1a1512', k: 0.02, mirror: true, limb: 1 },
+      body: { res: 136, min: [-0.42, -0.01, -1.15], max: [0.42, 1.95, 1.15], parts: [
+        { s: 'ell', at: [0, 1.2, 0], r: [0.3, 0.36, 0.6], color: coat }, // the barrel: as deep as the leg is long
+        { s: 'ell', at: [0, 1.24, 0.5], r: [0.25, 0.36, 0.3], color: coat, k: 0.12 }, // the shoulders and chest
+        { s: 'ell', at: [0, 1.28, -0.58], r: [0.27, 0.33, 0.3], color: coat, k: 0.12 }, // the hindquarters
+        { s: 'ell', at: [0, 1.46, -0.5], r: [0.2, 0.15, 0.3], color: coat, k: 0.1 }, // the croup
+        { s: 'ell', at: [0, 1.5, 0.45], r: [0.12, 0.14, 0.2], color: coat, k: 0.1 }, // the withers
+        { s: 'cap', at: [0, 1.32, 0.66], to: [0, 1.82, 0.98], r: [0.21, 0.11], color: coat, k: 0.1 }, // the neck
+        { s: 'cap', at: [0, 1.6, 0.62], to: [0, 1.86, 0.94], r: [0.06, 0.045], color: dark, k: 0.05 }, // the crest under the mane
+        { s: 'ell', at: [0.2, 1.25, 0.58], r: [0.07, 0.2, 0.14], color: coat, k: 0.08, mirror: true, rot: [0.35, 0, 0] }, // the shoulder blades
+        // forelegs (limb 0): the forearm's muscle down to the knee, then bone and tendon
+        { s: 'cap', at: [fx, 1.05, 0.6], to: [fx, 0.52, 0.62], r: [0.08, 0.05], color: coat, k: 0.06, mirror: true, limb: 0 },
+        ...lower(fx, 0.62, 0),
+        // hind legs (limb 1): the thigh to the stifle (forward), the gaskin back to the hock
+        { s: 'ell', at: [0.17, 1.12, -0.62], r: [0.11, 0.26, 0.19], color: coat, k: 0.08, mirror: true }, // the thighs
+        { s: 'cap', at: [bx, 1.1, -0.55], to: [bx, 0.9, -0.48], r: [0.1, 0.075], color: coat, k: 0.05, mirror: true, limb: 1 }, // to the stifle
+        { s: 'cap', at: [bx, 0.9, -0.48], to: [bx, 0.55, -0.76], r: [0.075, 0.045], color: coat, k: 0.04, mirror: true, limb: 1 }, // the gaskin
+        { s: 'sph', at: [bx, 0.57, -0.79], r: 0.045, color: coat, k: 0.02, mirror: true, limb: 1 }, // the point of the hock
+        ...lower(bx, -0.74, 1),
         { s: 'box', at: [0, -0.25, 0], r: [1, 0.25, 1], round: 0, cut: true, k: 0.01 },
       ] },
-      headPivot: [0, 1.76, 0.97],
-      head: { res: 104, min: [-0.18, 1.35, 0.82], max: [0.18, 2.1, 1.55], parts: [
-        { s: 'ell', at: [0, 1.79, 1.04], r: [0.11, 0.13, 0.13], color: coat },
-        { s: 'cap', at: [0, 1.82, 1.06], to: [0, 1.53, 1.38], r: [0.1, 0.07], color: coat, k: 0.08 },
-        { s: 'ell', at: [0, 1.5, 1.41], r: [0.072, 0.068, 0.085], color: mixHex(coat, '#000000', 0.25), k: 0.05 },
-        { s: 'ell', at: [0.04, 1.5, 1.47], r: [0.014, 0.022, 0.018], cut: true, k: 0.012, mirror: true },
-        { s: 'ell', at: [0.08, 1.73, 1.02], r: [0.04, 0.1, 0.08], color: coat, k: 0.06, mirror: true }, // the cheek
-        { s: 'cap', at: [0.065, 1.92, 0.99], to: [0.075, 2.05, 0.97], r: [0.032, 0.008], color: coat, k: 0.02, mirror: true },
-        { s: 'ell', at: [0, 1.82, 1.15], r: [0.03, 0.05, 0.02], color: '#efe9e0', paint: o.color === 'white' ? 0 : 0.8, blend: 0.02 }, // a star
+      headPivot: [0, 1.8, 0.98],
+      head: { res: 120, min: [-0.18, 1.32, 0.82], max: [0.18, 2.14, 1.55], parts: [
+        { s: 'ell', at: [0, 1.85, 1.06], r: [0.1, 0.11, 0.12], color: coat }, // the cranium
+        { s: 'ell', at: [0.075, 1.72, 1.02], r: [0.05, 0.12, 0.1], color: coat, k: 0.06, mirror: true }, // the jowls (the round cheek)
+        { s: 'cap', at: [0, 1.84, 1.12], to: [0, 1.52, 1.39], r: [0.095, 0.07], color: coat, k: 0.07 }, // the long face
+        { s: 'ell', at: [0.09, 1.86, 1.12], r: [0.04, 0.025, 0.05], color: coat, k: 0.03, mirror: true }, // the brow over the eye
+        { s: 'ell', at: [0, 1.47, 1.42], r: [0.07, 0.078, 0.085], color: mixHex(coat, '#000000', 0.25), k: 0.05 }, // the muzzle
+        { s: 'ell', at: [0, 1.405, 1.385], r: [0.048, 0.035, 0.05], color: mixHex(coat, '#000000', 0.3), k: 0.03 }, // the lower lip and chin
+        { s: 'cap', at: [0.025, 1.43, 1.47], to: [0.05, 1.43, 1.41], r: [0.004, 0.004], cut: true, k: 0.004, mirror: true }, // the mouth's line
+        { s: 'ell', at: [0.042, 1.5, 1.475], r: [0.014, 0.028, 0.018], cut: true, k: 0.01, mirror: true, rot: [0.6, 0.3, 0] }, // the nostrils
+        { s: 'cap', at: [0.06, 1.96, 0.99], to: [0.07, 2.09, 0.97], r: [0.034, 0.008], color: coat, k: 0.02, mirror: true }, // the ears…
+        { s: 'cap', at: [0.062, 1.98, 1.01], to: [0.07, 2.08, 0.985], r: [0.022, 0.004], cut: true, k: 0.004, mirror: true }, // …hollow in front
+        { s: 'ell', at: [0.098, 1.82, 1.1], r: [0.026, 0.022, 0.026], cut: true, k: 0.012, mirror: true }, // the eye sockets
+        { s: 'ell', at: [0, 1.84, 1.16], r: [0.03, 0.05, 0.02], color: '#efe9e0', paint: o.color === 'white' ? 0 : 0.8, blend: 0.02 }, // a star
       ] },
-      eyes: { at: [0.098, 1.8, 1.1], r: 0.026, iris: 0.86, color: colour(o.eyes, EYES, '#2a1a10'), pupil: 0.55, turn: 0.9 },
-      tailPivot: [0, 1.38, -0.88],
-      tail: { res: 56, min: [-0.1, 0.65, -1.15], max: [0.1, 1.45, -0.82], parts: [{ s: 'cap', at: [0, 1.38, -0.88], to: [0, 0.75, -1.02], r: [0.055, 0.03], color: dark }] },
+      eyes: { at: [0.098, 1.82, 1.1], r: 0.026, iris: 0.86, color: colour(o.eyes, EYES, '#2a1a10'), pupil: 0.55, turn: 0.9, lid: mixHex(coat, '#000000', 0.55) },
+      tailPivot: [0, 1.4, -0.86],
+      tail: { res: 56, min: [-0.1, 0.65, -1.15], max: [0.1, 1.48, -0.8], parts: [{ s: 'cap', at: [0, 1.4, -0.86], to: [0, 1.15, -0.98], r: [0.06, 0.04], color: dark }, { s: 'cap', at: [0, 1.15, -0.98], to: [0, 0.75, -1.02], r: [0.045, 0.03], color: dark, k: 0.05 }] },
       fur: { length: 0.006, droop: 0.3, freq: 60, lean: 0.4, thin: 0.5, tip: tipC },
       mane: dark,
-      height: 2.05, wide: 1.6, turn: 62, focus: [0, 1.7, 1.15],
+      breed: Hd,
+      height: 2.1, wide: 1.6, turn: 62, focus: [0, 1.7, 1.15],
     };
   }
 
@@ -948,7 +1033,7 @@
       res = headRes(),
       headGeo = geometry(T3, 'head' + res + key, { res, min: hp.min, max: hp.max, parts: hp.parts, warp: hp.warp || undefined }, true),
       head = meshOf(T3, headGeo, skinMat),
-      s = sp.hh / 0.795, // face units → metres
+      s = sp.hh / headSpan(sp), // face units → metres: the head (menton to vertex) is one head-height
       root = new T3.Group(),
       pivot = new T3.Group(), // the neck: the head turns about it
       hg = new T3.Group(); // the head in face units
@@ -968,7 +1053,7 @@
     // hair
     if (strands) {
       // strands from the painted scalp, resting on the skull, the face and the shoulders (as the `face` subject's)
-      const sk = sp.child ? 1.07 : 1, scalp = (x, y, z) => { const dx = x / (0.3 * sk), dy = (y - 1.21) / (0.3 * sk), dz = (z + 0.08) / (0.345 * sk), d = Math.sqrt(dx * dx + dy * dy + dz * dz); return clamp((1.04 - d) / 0.06) * clamp((y - 0.98) / 0.1 + (z < 0.1 ? 0.6 : 0)); }; // prettier-ignore
+      const sk = craniumOf(sp), scalp = (x, y, z) => { const dx = x / (0.3 * sk), dy = (y - 1.21) / (0.3 * sk), dz = (z + 0.08) / (0.345 * sk), d = Math.sqrt(dx * dx + dy * dy + dz * dz); return clamp((1.04 - d) / 0.06) * clamp((y - 0.98) / 0.1 + (z < 0.1 ? 0.6 : 0)); }; // prettier-ignore
       const collide = [{ at: [0, 1.2, -0.07], r: [0.3 * sk, 0.31 * sk, 0.345 * sk] }, { at: [0, 0.97, 0.06], r: [0.25, 0.28, 0.26] }, { at: [0, 0.98, 0.14], r: [0.21, 0.24, 0.28] }, { at: [0, 0.79, 0.08], r: [0.2, 0.14, 0.19] }, { at: [0, 0.2, -0.05], r: [0.6, 0.21, 0.26] }, { at: [0, 0.55, -0.05], r: [0.15, 0.3, 0.16] }]; // prettier-ignore
       const gs = GROOM[sp.hair.style] || 'short';
       if (gs !== 'bald') {
@@ -1141,7 +1226,7 @@
     root.userData.rig = rig;
     return {
       root,
-      head: { node: hg, at: [0, 1.0, 0.1], span: 0.795 }, // in hg's units: where the face is, and the head's height
+      head: { node: hg, at: [0, 1.0, 0.1], span: headSpan(sp) }, // in hg's units: where the face is, and the head's height
       update(t, env) {
         const F = faceAt(rig, t),
           W = F.weights,
@@ -1217,7 +1302,8 @@
     groom(head, kind + 'head', { length: len * 0.6, scale: 0.6, mask: near(A.eyes.at, A.eyes.r * 1.4) });
     // eyes
     const seed = Math.floor(rng() * 1e5),
-      eyes = [];
+      eyes = [],
+      lids = [];
     for (const sx of [1, -1]) {
       const e = REAL.eyeball(T3, mat, A.eyes.r, A.eyes.color, seed, { iris: A.eyes.iris, pupil: A.eyes.pupil, glint: 0.1, sclera: '#3a2a22' });
       e.position.set(A.eyes.at[0] * sx, A.eyes.at[1], A.eyes.at[2]).sub(hpos);
@@ -1226,6 +1312,22 @@
       e.userData.rest = e.rotation.y;
       hp.add(e);
       eyes.push(e);
+      // lids: an upper and a lower shell round the eyeball, their margins dark (pigmented rims); the upper one blinks
+      const lg = new T3.Group(),
+        lidMat = mat('skin', { color: A.eyes.lid, roughness: 0.45 }),
+        lr = A.eyes.r * 1.1,
+        shell = (a0, a1) => {
+          const l = new T3.Mesh(new T3.SphereGeometry(lr, 28, 10, 0, PI * 2, a0, a1), lidMat);
+          l.castShadow = false;
+          lg.add(l);
+          return l;
+        },
+        up = shell(0, 1.2),
+        lo = shell(1.98, PI - 1.98);
+      lg.position.copy(e.position);
+      lg.rotation.y = e.rotation.y;
+      hp.add(lg);
+      lids.push(up);
     }
     // the tail
     let tail = null;
@@ -1255,8 +1357,8 @@
         }
         const cyc = (t + 1.7 + (seed % 13) * 0.2) % 4.1,
           bl = cyc < 0.15 ? Math.sin((cyc / 0.15) * PI) * 0.92 : 0;
+        for (const l of lids) l.rotation.x = bl * 0.82;
         for (const e of eyes) {
-          e.scale.y = 1 - bl;
           if (env && env.cam && e.userData.look) e.userData.look(env.cam, env.key);
         }
       },
@@ -1307,5 +1409,5 @@
     return out;
   }
 
-  REAL.cast = { BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);
