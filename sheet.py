@@ -406,7 +406,7 @@ def layout_findings(L, t, title_at=1.6, camera=None):
         if c is not None and c < MIN_CONTRAST and it.get("settled", True) and not hidden and it.get("revealed", 1) >= 0.9 and not (it["kind"] == "title" and L["local"] < title_at):  # judged once it has finished appearing
             add(("contrast", it["kind"], it.get("text")), f"{name(it)} has a contrast of {c:.1f} : 1 against what is behind it (minimum {MIN_CONTRAST:g} : 1)", it)
         g = it.get("grade")  # modules/colorscript.js held its grade back over this label so that it still reads
-        if g and g.get("k", 1) < 1 and not hidden:
+        if g and g.get("k", 1) < 1 and not hidden and it.get("settled", True) and it.get("revealed", 1) >= 0.9:  # as the contrast check: once it has finished appearing
             add(("grade", it["kind"], it.get("text")), f"the colour script's grade is held back to {round(g['k'] * 100)} % over {name(it)} so that it reads "
                 f"({g['contrast'][0]:.1f} : 1 at full strength → {g['contrast'][1]:.1f} : 1) — lighten the grade there (lift, light, contrast) or give the label a plate", it, "warning")
     s, r = z["safe"], z["right"]
@@ -847,7 +847,7 @@ def main():
         if not found:
             print("  ✓ layout: text fits, nothing collides, contrast is fine, and the app-covered strips are clear")
         elif not layout_errors:
-            print(f"  ! layout: {len(found)} warning(s) — this video does not use the safe layout, so they do not fail the check")
+            print(f"  ! layout: {len(found)} warning(s), no error — warnings do not fail the check" + " (in a hand-drawn video without the safe layout every finding is one)")
         report = out.parent / "layout.latest.json"
         report.write_text(json.dumps({"video": str(html), "errors": len([f for f in found if f["level"] == "error"]), "findings": found,
                                       "brokenFrames": [{"t": t, "scene": scene_of(t), "message": m} for t, m in broken], "cost": cost}, indent=1, ensure_ascii=False), encoding="utf-8")
