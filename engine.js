@@ -1388,7 +1388,8 @@
       font: o.font || 'body',
       weight: o.weight || 800,
       size: base,
-      maxWidth: o.maxWidth || 840,
+      // in the safe layout the CHIP (text + its padding) must stay left of the button column (x 960): 840 px wide at most
+      maxWidth: o.maxWidth || (o.bottom != null ? 840 - base * 1.2 : 840),
       maxLines: 2,
       lineHeight: 1.25,
       minSize: base * 0.7,
