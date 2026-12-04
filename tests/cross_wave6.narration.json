@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "cross_wave6.narration.mp3",
+  "audioSha256": "2464cb31170300334e6f977a529a56a36c7f57e90f5ac7043d70cfda173b9e06",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 18.22,
+  "scenes": [
+    {"text": "Look past the leaves, and there is a cabin in the fog.", "start": 0.0, "duration": 4.82, "words": [["Look", 0.9, 1.168], ["past", 1.168, 1.437], ["the", 1.437, 1.638], ["leaves,", 1.638, 2.041], ["and", 2.408, 2.595], ["there", 2.595, 2.906], ["is", 2.906, 3.031], ["a", 3.031, 3.155], ["cabin", 3.155, 3.467], ["in", 3.467, 3.591], ["the", 3.591, 3.778], ["fog.", 3.778, 3.965]]},
+    {"text": "As the sun climbs, the fog thins out.", "start": 4.82, "duration": 4.34, "words": [["As", 5.72, 5.876], ["the", 5.876, 6.109], ["sun", 6.109, 6.343], ["climbs,", 6.343, 6.81], ["the", 7.204, 7.431], ["fog", 7.431, 7.658], ["thins", 7.658, 8.036], ["out.", 8.036, 8.263]]},
+    {"text": "At noon the light pours over the valley like paint.", "start": 9.16, "duration": 4.39, "words": [["At", 10.06, 10.188], ["noon", 10.188, 10.444], ["the", 10.444, 10.636], ["light", 10.636, 10.956], ["pours", 10.956, 11.276], ["over", 11.276, 11.532], ["the", 11.532, 11.724], ["valley", 11.724, 12.108], ["like", 12.108, 12.364], ["paint.", 12.364, 12.684]]},
+    {"text": "Then evening comes, and everything goes quiet.", "start": 13.55, "duration": 4.67, "words": [["Then", 14.45, 14.715], ["evening", 14.715, 15.18], ["comes,", 15.18, 15.512], ["and", 15.878, 16.078], ["everything", 16.078, 16.747], ["goes", 16.747, 17.014], ["quiet.", 17.014, 17.348]]}
+  ]
+}

@@ -56,6 +56,13 @@ PAGE_KEYS = ("seed", "loop", "autoplay", "outro", "sfx", "loudness", "texture", 
 # planned, not built yet (unknown keys until their modules land): //@fps
 # several styles in one build: modules/worlds.js (`worlds`, a scene's `world`) names them through the styles hook; see world_styles
 WORLDS_RE = re.compile(r"\bworlds?\s*:")  # a scene file that may name worlds (only then is the extra probe run: other builds stay as they were)
+COLORSCRIPT_RE = re.compile(r"\bcolorscript\s*:")  # a scene file with a colour script: the page carries the named palettes (modules/colorscript.js)
+
+
+def named_palettes():
+    """palettes.json as the page carries it for a colour script: name → { paper, ink, accent, colors } (no prose)."""
+    named = json.loads(read(ROOT / "palettes.json", "palette list"))
+    return {k: {f: v[f] for f in ("paper", "ink", "accent", "colors") if f in v} for k, v in named.items() if isinstance(v, dict)}
 THREE_D_STYLES = ("realistic", "three3d")  # 3D stages: never a world (a world change paints a scene twice through a mask)
 LOUDNESS_RANGE = (-24.0, -9.0)  # //@loudness: the integrated loudness the mix is mastered to (LUFS); default −16
 TEXTURE_MODES = ("static", "live", "off")  # //@texture: the style's texture held still, moving, or not drawn (default: the style's own)
@@ -971,6 +978,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         if not (ROOT / f).is_file():
             problems.append(f"missing core module {f}")
     probe_meta = dict({"title": meta["title"], "bg": meta["bg"], "ui": meta["ui"], "style": style_id, "music": music}, **{k: meta[k] for k in PAGE_KEYS if meta.get(k)})
+    if COLORSCRIPT_RE.search(scene_src):
+        probe_meta["palettes"] = named_palettes()  # a key's `palette: 'ocean'` (modules/colorscript.js)
     # living styles (modules/worlds.js): the other styles the video's worlds name are bundled after its own
     worlds = world_styles(scene_path, dict(fmt, palette=palette) if palette else fmt, probe_meta, problems) if WORLDS_RE.search(scene_src) and not problems else []
     if worlds and style_id in THREE_D_STYLES:
@@ -1144,6 +1153,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         page_meta.update(fmt)
     if palette:
         page_meta["palette"] = palette
+    if "palettes" in probe_meta:
+        page_meta["palettes"] = probe_meta["palettes"]
     if worlds and own_fonts:
         page_meta["fontsOwn"] = True  # //@fonts names the fonts: every world speaks in them
     head_js = "window.__VIDEO_META__=" + json.dumps(page_meta, ensure_ascii=False) + ";"

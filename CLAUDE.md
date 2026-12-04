@@ -32,6 +32,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely loopqa videos/<name>.scene.js  a //@loop on video's seam: picture (frame D vs 0, the wrap's step) and sound → loopqa.latest.json
 ./reely analyze videos/<name>.scene.js   the soundtrack per frame (mix + stems: level, bass/mid/high, onset, waveform) → videos/<name>.audio.json (//@analysis)
 ./reely tension videos/<name>.scene.js   the designed tension curve against the measured one (motion + loudness) → out/<name>/tension.latest.png
+./reely colorscript videos/<name>.scene.js   the colour script as one strip: thumbnails, the palette per moment, the tension curve
+                                      → out/<name>/colorscript.latest.png + .json (--frames N, --out DIR)
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
@@ -99,6 +101,7 @@ Per scene:
 | `world` | the style that paints this whole scene: `'watercolor'` or `{ style, palette, via }` (see "Living styles"). |
 | `tension` · `react` | this scene's tension (0…1: a point in its middle, see "Tension") · its own `react` parts (see "Reactive"). |
 | `droste` · `rewind` | the scene inside itself: `{ frame: 'figure', depth: 4, zoom, rot, lag }` (`false`: the video's droste off here) · a tape rewind: `{ at: '@word', back: 1.5, dur: 0.6 }` (see "Droste and time"). |
+| `planes` · `lens` | depth planes around the scene, moving with the camera by their depth (`false`: the video's off here) · the lens over them: focus, depth of field, bokeh, haze (see "Multiplane"). |
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
 | `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
 | `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
@@ -109,7 +112,8 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
 (layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive")
-`worlds` (see "Living styles"), `droste` and `time` (see "Droste and time").
+`worlds` (see "Living styles"), `droste` and `time` (see "Droste and time"), `planes` and `lens` (see "Multiplane"),
+`colorscript` (see "Colour script").
 Every key of the video, a scene and `mix` must be one the engine or a module reads: an unknown one fails the build with
 a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`, the video-level
 `rewind`) says it is not built yet. A key of your own: `Reel.anchors.text('credit')` or `Reel.extend({ id, keys: { scene: […] } })`.
@@ -490,6 +494,30 @@ at its tail, `at:` → `land:` on a late block, `reely narrate` again when the m
 it with its measure in `perfect.latest.json`, then lists what a person must fix. `--dry-run` writes nothing; `--undo`
 puts back the files of its last run.
 
+### Multiplane (modules/multiplane.js)
+
+```js
+planes: [{ id: 'hills', depth: 0.12, object: 'mountain', at: [150, 1200], size: 560 },
+         { id: 'leaves', depth: 2.6, objects: [{ object: 'leaf', at: [70, 1640], size: 260 }] }],
+lens: { focus: [[0, 'leaves'], ['@cabin+0.4', 'figure', 'ioCubic']], aperture: 0.6, haze: { amount: 0.5 }, vignette: 0.25 },
+```
+
+On a scene or next to `scenes` (global times). A plane's `depth` is 0 (infinity) … 1 (the scene itself) … 3 (at the lens);
+under a camera it travels × depth and zooms ^depth. It shows one `object`, `objects`, `draw(ctx, S, plane)`, `block` or
+`track`. The lens blurs each plane by |depth − focus| × aperture × 24 px (aperture 0.5, at most 64); `focus` is a depth,
+`'figure'`, `'near'`, `'far'`, a plane's `id` or a rack `[[time, target, ease], …]` (or a camera key's `focus`). Text stays
+sharp; papercut and origami cast cut-out shadows instead of blurring. Without `planes` and `lens` nothing changes.
+The keys are in the catalog ("Planes", "The lens").
+
+### Colour script (modules/colorscript.js)
+
+`colorscript: 'auto'` next to `scenes` grades the video along its tension curve (calm cool and soft, the peak hot and
+contrasty, the release warm and light; it needs `tension`), or keys
+`[[time, { palette, hue, sat, light, temp, accent, grade }, ease], …]` on the video's timeline. The drawn frame is graded
+(before the texture and the captions): every style, world, plane and sprite moves with it. A label the grade would drop
+under 3 : 1 gets the grade held back over it and `reely check` warns. `reely colorscript` paints the strip. Fields in the
+catalog ("Colour script").
+
 ### Tension (modules/tension.js)
 
 `tension: 'rise-break-release'` (also `slow-burn` `pulse` `hook-hold` `crescendo` `decay` `steady` — see "Tension arcs"
@@ -835,6 +863,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 |---|---|---|---|---|
 | `motion` | 10 | motion signatures — //@motion classic \| style \| <style id> and a video-level `motion` give blocks' entrances, the actor, tracks' enter / exit and the camera the style's ease, overshoot, anticipation, settle, twos and stagger; S.move(at, opts), Reel.motion.anticipate / overshoot / follow / arc / hold; the `pulse:` key's checks | video `motion` · meta `motion` | boot, scene, validate |
 | `tension` | 15 | the tension curve — `tension: 'rise-break-release'` (a named arc), points [[time, value, ease], …] or a scene's `tension: 0.8`; Reel.tension.at(T), S.tension; it drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture's accent and the cuts' length | scene `tension` · video `tension` | boot, scene, transition, validate |
+| `multiplane` | 18 | real depth — `planes: [{ depth: 0…3, object \| objects \| draw \| block \| track, at, size, blur }]` on a scene or the video move with the camera by their depth (travel × depth, zoom^depth), sorted far to near; `lens: { focus, aperture, bokeh, haze, vignette, grain }` blurs each plane by \|depth − focus\| × aperture (a rack focus as a track or a camera key's focus), opens its highlights into bokeh and tints far planes; text stays sharp | scene `planes` `lens` · video `planes` `lens` | boot, world, validate |
 | `droste` | 19 | the video that contains itself — `droste: { frame: 'figure' \| { block: n } \| [x, y, w, h], depth, zoom: 'loop' \| n, rot, lag, sound: 'shepard' }` on a scene or the video draws the world at T into its own frame, recursively, outermost first from one buffer; zoom 'loop' flies one level in over the video (magnified s^(−t/D) about the frame's fixed point), so a //@loop on video's last frame runs into its first, and the Shepard bed rises with it | scene `droste` · video `droste` | boot, world, validate |
 | `camera` | 20 | the virtual camera above every 2D scene: named moves (push-in pull-out drift orbit rise descend tilt-up static handheld whip settle), keyframes aimed at marks (look, frame), shake, `continue` across a cut; the background moves at `bgParallax` and never shows an edge, the title and captions stay put. `Reel.camera.at(T)`, `S.cam` | scene `camera` · video `camera` · meta `motion` `loop` | boot, scene, world, validate |
 | `beats` | 25 | the music's beat grid — Reel.beats.at(T), S.pulse, Reel.beats.drive; '@beat' '@bar' '@half' '@onset' '@drop' '@section' anchors | meta `music` `beats` `loop` | boot, scene, anchors `@beat` `@bar` `@half` `@onset` `@drop` `@section`, validate |
@@ -846,6 +875,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
 | `timewarp` | 95 | time as material — `time: [[clock, world, ease], …]` (freeze, ramp, reverse; { stutter: { at, len, repeats } }) and a scene's `rewind: { at, back, dur }` part the world's time from the clock's: the picture, the music and the effects follow the world (a freeze is a tape-stop, a ramp varispeed), the narration and the captions keep the clock | scene `rewind` · video `time` | boot, post, validate, time |
+| `colorscript` | 97 | the colour script — `colorscript: 'auto'` (the colour follows the tension curve: calm cool and soft, the peak hot and contrasty, the release warm and light) or keys [[time, { palette, hue, sat, light, temp, grade, accent }, ease], …]: palette slots blended in OKLab and a grade (lift, gamma, gain, contrast, temperature, vignette) on the drawn frame; S.ink re-derived per frame, a label that would drop under 3 : 1 has the grade pulled back over it (reported), the captions keep their chip | video `colorscript` | boot, post, validate |
 
 #### Motion signatures (`//@motion style` moves blocks, the actor, track entrances and the camera by the style; `//@motion <style id>` borrows one; a video-level `motion: { … }` overrides fields)
 
@@ -894,6 +924,36 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `decay` | starts at the peak and lets go | 0 → 1 · 1 → 0.2 |
 | `steady` | level at 0.5: everything as authored, a fixed reference | 0 → 0.5 · 1 → 0.5 |
 
+#### Planes (`planes: [ … ]` on a scene, or next to `scenes` with global times)
+
+| key | default | what it does |
+|---|---|---|
+| `depth` | required | 0 (infinity) … 1 (the content: the scene itself is plane 1) … 3 (close foreground); under a camera it travels × depth and zooms ^depth (the style's background is the farthest plane, at bgParallax) |
+| `object · objects · draw · block · track` | one of them | `object` a library name (a sprite, moved as a bitmap) · `objects` [{ object, at, size, flip, params, colors, alpha }, …] · `draw(ctx, S, plane)` in frame coordinates as authored · `block` { type, … } on the scene's clock (scene planes only) · `track` 'id': one of the video's tracks shown on this plane |
+| `at, size` | the frame centre · 420 | where an object stands (frame px, the camera at rest) and how large |
+| `id` | — | a name: the lens's focus and a camera key's focus can name it |
+| `from, to, fade` | always · 0.35 s | when it is there (scene-local on a scene, global at video level) and how long it takes to come and go |
+| `blur` | 'auto' | 'auto' (the lens decides) · px (fixed) · false (always sharp) |
+| `alpha, flip, params, colors` | 1 · false | as for S.obj |
+
+#### The lens (`lens: { … }` on a scene, or next to `scenes`; a scene's own replaces the video's, `lens: false` turns it off)
+
+| key | default | what it does |
+|---|---|---|
+| `focus` | 1 | the depth in focus: a number, 'figure' (1), 'near', 'far', a plane's id — or a rack focus [[time, target, ease], …] (a camera key's `focus` racks it too) |
+| `aperture` | 0.5 | 0…1: a plane blurs by \|depth − focus\| × aperture × 24 px (at most 64); 0 keeps everything sharp |
+| `bokeh` | 'disc' | 'disc' · 'hex' · false: a blurred plane's isolated highlights open into shapes the size of its blur |
+| `haze` | — | { color (the page colour), amount 0…1 }: a plane at depth d < 1 is tinted toward the colour by amount × (1 − d) — aerial perspective |
+| `vignette` | 0 | 0…1: darker corners |
+| `grain` | false | 0…1: film grain (every pixel moves: the encoder pays for it) |
+
+#### How a style's planes read out of focus (`style.planes = { blur }` wins over this table; any other style: blur)
+
+| style | blur | what it does |
+|---|---|---|
+| `origami` | shadow | paper layers: every plane stays sharp and casts a cut-out shadow 6 + \|depth − focus\| × aperture × 14 px down-right on what lies behind it |
+| `papercut` | shadow | paper layers: every plane stays sharp and casts a cut-out shadow 6 + \|depth − focus\| × aperture × 14 px down-right on what lies behind it |
+
 #### Camera moves (`camera:` on a scene, or the video with global times)
 
 | move | amount | ease | what it does |
@@ -923,6 +983,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `'continue'` | the previous scene's move runs on through this scene at the same speed: one gesture, continuous over the cut |
 | `seed` | varies the handheld sway and the shakes |
 | `blur` | motion blur on fast moves (whips, shakes): the shutter, 0…1 of a 1/24 s frame (default 0.5); false for none |
+| `focus` | on a key: where the scene's `lens` focuses from there (a rack focus, eased like the key) — a depth 0…3, 'figure' or a plane's id (modules/multiplane.js); the camera itself does not move for it |
 | `crop` | true: the camera crops on purpose — on a key (`[1.5, { zoom: 4, look: 'figure', crop: true }]`) for the moves into and out of it, on the camera object for all of it. The layout QA then lets a figure leave the frame and the safe zones (and lie under the title and captions once it has); text is never exempt |
 | `pulse` | `0.03` or { amount, sub: 'beat' \| 'bar' \| 'half' \| 'onset', decay, attack }: the zoom punches in on the music's pulse (Reel.beats.drive; at most 0.3 either way: a negative one pulls out on the beat); on the video's camera it pulses every scene without a pulse of its own. Needs a beat grid |
 
@@ -1035,4 +1096,17 @@ tracks: [
 | `catch up` | ['4:0', '4:0', 'outExpo'] | brings the world back to the clock (needed before the end of a narrated video) | a fast spin back into step |
 | `stutter` | { stutter: { at: '@bar#4', len: 'beat', repeats: 4 } } | repeats [at, at + len) and runs on in step | a grain looped at zero crossings |
 | `rewind` | scene: { rewind: { at: '@word', back: 1.5, dur: 0.6 } } | a VHS rewind of the last `back` seconds, then the replay; back on the clock at the next cut | the tape scrubbed backwards |
+
+#### Colour script (`colorscript: 'auto'` next to `scenes` — it follows the tension curve — or keys `[[time, { … }, ease], …]`)
+
+| field | range | what it does |
+|---|---|---|
+| `palette` | a palettes.json name | where the style's palette slots go (six colours, accent, ink, paper), each blended in OKLab between keys; without it the style's own (a world's own) |
+| `hue` | −180…180 | degrees the whole picture turns |
+| `sat` | 0…2 | chroma × (1 as authored) |
+| `light` | −0.5…0.5 | darker … lighter mid-tones |
+| `temp` | −1…1 | cool (blue) … warm (amber) |
+| `accent` | 0…1 | the accent and the slots of its hue pushed to full chroma, the picture a little richer |
+| `grade` | { lift, gamma, gain, contrast, vignette } or 'soft' 'film' 'punch' | lift −0.2…0.2 · gamma 0.5…2 · gain 0.5…1.5 · contrast 0.5…2 (an S-curve) · vignette 0…1; soft: lifted blacks, gentle contrast: a matte, quiet picture; film: a print look: a touch of lift, a firmer S-curve, a soft vignette; punch: deep blacks, hard contrast, bright whites, a strong vignette |
+| `auto` | colorscript: 'auto' | calm (low tension): cool, desaturated, soft · the peak: hot, saturated, contrasty, accent-heavy, vignetted · the release after the peak: warm and light |
 <!-- catalog:end -->

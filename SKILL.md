@@ -235,8 +235,9 @@ then the same with `-pass 2 -c:a aac -b:a 96k -movflags +faststart <name>.whatsa
 
 **Planned — not built yet.** Parts of this tree: the
 tools `encode` and `showreel`, and `showreel/`. Built today: the
-modules `motion` `tension` `droste` `camera` `beats` `tracks` `loop` `reactive` `morph` `synth` `sound` `worlds` `timewarp`, the tools `golden` `selftest`
-`beats` `loopqa` `analyze` `tension` `judge` `perfect` (with `judge.bar.json`) `concepts` `direct` `fingerprint` `reverse`,
+modules `motion` `tension` `multiplane` `droste` `camera` `beats` `tracks` `loop` `reactive` `morph` `synth` `sound` `worlds` `timewarp`
+`colorscript`, the tools `golden` `selftest` `beats` `loopqa` `analyze` `tension` `judge` `perfect` (with `judge.bar.json`) `concepts`
+`direct` `fingerprint` `reverse` `colorscript`,
 `videos/.ledger.json`, `record.py --stems`, `--proxy` and the director's script it embeds in every mp4, and the buses,
 lanes, buffer events and stems in `audio.js`.
 
@@ -249,10 +250,10 @@ objects.js     library objects: SVG-path parts drawn with the active style's bru
 director.js    the narrative arc per scene (intensity, sound density, mood, stinger, word budget): a draft, not a law.
 styles/        one module per style; _kit.js (shared brushes, textures, transitions, mascot builder), _models.js
                (realistic subjects), styles.json (look, ground, character, topics).
-modules/       engine modules, auto-bundled, each on Reel.extend() hooks: motion tension droste camera beats tracks loop
-               reactive morph worlds synth sound timewarp.
+modules/       engine modules, auto-bundled, each on Reel.extend() hooks: motion tension multiplane droste camera beats
+               tracks loop reactive morph worlds synth sound timewarp colorscript.
 tools/         tools/<name>.py is `reely <name>`: golden selftest beats analyze loopqa tension judge perfect concepts
-               direct fingerprint reverse (encode showreel: planned); _cost.py and _harness.py are shared helpers.
+               direct fingerprint reverse colorscript (encode showreel: planned); _cost.py and _harness.py are shared helpers.
 tests/         fixtures (*.scene.js with an `// expect:` line), unit/ (node and python), browser/ (real pixels and audio).
 build.py       scene file → one offline out/<name>/index.html. Validates meta keys, manifests, anchors, blocks.
 sheet.py       `reely check`: contact sheet, render times, determinism, layout QA, encoding-cost estimate.
@@ -458,13 +459,16 @@ Reel.video({
 | `react` | audio-reactive behaviour for this scene (a part it names replaces the video's whole part): `{ camera: { shake: 'bass', amount: 0.4 }, block: { scale: 'onset', amount: 0.05 }, world: { freeze: 'silence' } }`. Needs `//@analysis` (5.10) |
 | `droste` | the scene shows itself inside itself: `{ frame: 'figure' \| { block: n } \| [x, y, w, h], depth: 4, zoom: 0 \| n \| 'loop', rot: 0, lag: 0, at, inset, sound: 'shepard' }`; `droste: false` turns a video-level droste off here (5.12) |
 | `rewind` | a tape rewind in this scene: `{ at: '@word', back: 1.5, dur: 0.6, ease: 'ioSine' }` — the picture runs `back` s backwards in `dur` s of clock under a VHS streak, replays, and rejoins the clock at the next cut (5.12). Not the video-level `rewind` moment (9.5), which is still planned |
+| `planes` | depth planes around the scene (it is plane 1): `[{ depth: 0…3, object \| objects \| draw \| block \| track, at, size, id, from, to, fade, blur }]`; they move with the camera by their depth. `planes: false` turns the video's off here (5.13) |
+| `lens` | this scene's lens: `{ focus, aperture: 0.5, bokeh: 'disc', haze: { color, amount }, vignette, grain }` — depth of field over the planes, a rack focus as `focus: [[time, target, ease], …]`; replaces the video's, `lens: false` turns it off (5.13) |
 
 **Planned — not built yet.** `thesis` and the video-level `rewind` (the rewind moment, 9.5) are not built: the build refuses them
-today (8.7). Built: `camera`, `tracks`, `sound`, `motion`, `tension`, `react`, `worlds`, `droste`, `time` (video level), a scene's
+today (8.7). Built: `camera`, `tracks`, `sound`, `motion`, `tension`, `react`, `worlds`, `droste`, `time` (video level), `planes`,
+`lens`, `colorscript` (video level), a scene's
 `droste` and `rewind` (the tape rewind) and `pulse` (on blocks, tracks and cameras); `mix` takes
 `music` `fx` `voice` `master` `bed` `duckDb` `duck` `lanes` `mute` `stingers`.
 Video-level keys next to `scenes`: `thesis`, `rewind`, `camera`, `tracks`, `tension`, `sound`, `mix`, `time`, `droste`, `worlds`,
-`motion`, and the existing `sfx`, `autoSfx`, `music`, `beats`, `captionStyle`, `captions`, `layout`; each is validated
+`motion`, `planes`, `lens`, `colorscript`, and the existing `sfx`, `autoSfx`, `music`, `beats`, `captionStyle`, `captions`, `layout`; each is validated
 at build time. `beats` overrides the director's arc; it is not the beat grid (`//@beats`, 6.6). `time` is the time warp
 (5.12), keys `[[clock time, world time, ease], …]` in global times: a freeze is two keys with the same world time, and in a
 narrated video a later key must bring the world back to the clock, or the build refuses it (everything after it would run
@@ -773,6 +777,59 @@ A droste under a time map: every level reads the world time, so a freeze holds t
 runs it back (`tests/cross_wave5.scene.js`: a droste loop with a freeze and a stutter on the beat grid that passes `reely
 loopqa` and `reely judge`; `tests/cross_wave5_droste_timewarp.scene.js`: a lagged droste in slow motion, a zooming one rewound).
 
+### 5.13 Multiplane and the colour script (modules/multiplane.js, modules/colorscript.js)
+
+**Multiplane: real depth.** Planes of scenery stand in front of and behind the scene (the scene itself is plane 1, the
+style's background the farthest, at the camera's `bgParallax`). On a scene (scene-local times) or next to `scenes` (global
+times; a scene's own add to them, `planes: false` turns them off there):
+
+```js
+planes: [
+  { id: 'hills', depth: 0.12, objects: [{ object: 'mountain', at: [150, 1200], size: 560 }] },
+  { id: 'leaves', depth: 2.6, objects: [{ object: 'leaf', at: [70, 1640], size: 260 }] },
+],
+lens: { focus: [[0, 'leaves'], ['@cabin-0.5', 'leaves'], ['@cabin+0.4', 'figure', 'ioCubic']], aperture: 0.6,
+        haze: { amount: 0.5 }, vignette: 0.25 },
+```
+
+| plane key | default | |
+|---|---|---|
+| `depth` | required | 0 (infinity) … 1 (the content) … 3 (close). Under a camera a plane travels × depth and zooms ^depth (the camera's own layer matrix, as a track's `depth`) |
+| `object` · `objects` · `draw` · `block` · `track` | one of them | a library object at `at` (the frame centre) `size` (420) · a list of them · `draw(ctx, S, plane)` in frame coordinates · a block on the scene's clock (scene planes only) · `'id'`: one of the video's tracks, shown on this plane |
+| `id` · `from` `to` `fade` · `blur` | — · always, 0.35 s · `'auto'` | a name the focus can use ('near' 'far' 'figure' 'content' 'foreground' 'background' are taken) · when it is there · px or `false` instead of the lens's blur |
+
+The lens: `focus` (1: a depth, `'figure'`, `'near'`, `'far'`, a plane's id, or a rack `[[time, target, ease], …]`; a camera
+key's `focus` racks it too — not both), `aperture` (0.5: a plane blurs |depth − focus| × aperture × 24 px, at most 64),
+`bokeh` (`'disc'` · `'hex'` · `false`: a blurred plane's isolated highlights), `haze` (`{ color: the page colour, amount 0.5 }`:
+a plane at d < 1 is tinted by amount × (1 − d)), `vignette` (0), `grain` (`false`; 0…1 moves every pixel on every frame: `reely check` warns and its cost estimate pays for it).
+Text is never blurred (a plane's labels are replayed sharp; contrast is judged on the blurred pixels). papercut and
+origami keep their planes sharp and give them cut-out shadows instead (`style.planes = { blur: 'shadow' }`). A scene with
+neither key is painted exactly as before. Refused with one line each: a depth outside 0…3, two pictures on one plane, a
+plane id that is a focus word, a rack written twice, a camera `focus` without a lens, a droste on the same scene, a 3D style.
+`Reel.multiplane.focus(i, local)`, `.radius(depth, focus, aperture)`, `.matrix(state, depth)`. A plane and a lens cost
+50–90 ms a frame (up to 160 ms inside a world blend), the grade another 20–40 ms: `reely check` names them as budget
+warnings, not errors.
+
+**The colour script.** Next to `scenes`: `colorscript: 'auto'` follows the tension curve (calm: cool, desaturated, soft,
+lifted; the peak: hot, saturated, contrasty, accent-heavy, vignetted; the release after it: warm and light) — without a
+curve the build says `colorscript: 'auto' follows the tension curve, and this video has none — add tension: …`. Or keys
+on the video's timeline, each stating the whole look:
+
+```js
+colorscript: [[0, { palette: 'ocean', grade: 'soft' }], ['3:@sunset', { palette: 'sunset', temp: 0.6, grade: 'punch' }, 'ioCubic']],
+```
+
+Fields: `palette` (a palettes.json name or `{ paper, ink, accent, colors }`; slots blended in OKLab), `hue` (−180…180),
+`sat` (0…2), `light` (−0.5…0.5), `temp` (−1…1), `accent` (0…1), `grade` (`{ lift, gamma, gain, contrast, vignette }` or
+`'soft'` `'film'` `'punch'`). The style draws as always; the drawn frame is graded (after the scene, tracks, hud and time
+warp; before the texture, the captions and the outro), so every plane, its haze and its bokeh, every world and every
+sprite move together. `S.ink` is re-derived so labels keep their depth; a label the grade would drop under 3 : 1 gets the
+grade held back over its box, and `reely check` warns (`the colour script's grade is held back to N % over …`). Without the
+key nothing is installed. `reely colorscript $F [--frames 12] [--out DIR]` paints the strip: `$O/colorscript.latest.png`
+and `.json` (per moment: t, scene, tension, look, base / target / graded slots, mean colour, clamps). `Reel.colorscript.at(T)`,
+`.describe(T)`, `.clamps()`. `tests/cross_wave6.scene.js`: a forest racked on a word, graded by 'auto' over
+rise-break-release, blending into watercolor — `reely check` clean, `reely judge` clears the bar.
+
 ## 6. Motion design principles
 
 ### 6.1 Easing families: each one says something
@@ -939,8 +996,9 @@ curve replaces the director's per-scene step and drives music intensity, camera 
 
 In practice: start at 0.2–0.3 (a hook is not a climax); climb by tightening the frame, shortening the scenes and raising
 the bed; put the break where the idea turns and change everything at once (palette, sound, pace, camera); release into
-the widest, slowest image of the video. The `bg` sequence is the colour script: write the moods in a row first, never
-the same mood three times running, and change it at the break. `reely tension $F` draws the designed curve against the
+the widest, slowest image of the video. The `bg` sequence is the colour script's first draft: write the moods in a row
+first, never the same mood three times running, and change it at the break; then `colorscript: 'auto'` (5.13) grades the
+whole picture along the same curve. `reely tension $F` draws the designed curve against the
 measured one (motion and loudness) into `$O/tension.latest.png`: where they part, fix the scene, not the curve.
 
 ### 6.8 The loop as an artistic tool
@@ -1352,6 +1410,30 @@ their tests (every test whose name contains one of those words).
   - A rewind's VHS streak tears the whole frame, title and captions included; its `◀◀` mark is not a layout-QA label.
   - The beat grid's `S.pulse` and the tension curve follow the world (the warped music), not the clock; beat anchors in
     `time` itself are times on the unwarped score.
+
+### 8.12 Fixed in wave 6: multiplane and the colour script
+
+`./reely selftest multiplane colorscript cross_wave6` runs their tests (`--slow` adds the judge of `cross_wave6`).
+
+- **A plane called `far` or `near` was refused.** They are focus words (`near far figure content foreground background`).
+  **Fixed**: the refusal names a free id (`… call the plane something else, such as 'far-trees'`); call it `treeline`.
+- **The world was blank on the main canvas under planes.** A `draw()` closure kept the first call's ctx. **Fixed**: the
+  module keeps its state per level and paints through the level's own ctx.
+- **Rack frames were slow.** Seven full-frame blurs a frame in JS. **Fixed in part**: row-ordered passes and a coarser
+  scale-down; a rack still costs 50–90 ms a frame (about 25 ms with a lens alone).
+- **A label the clamp called readable failed the QA at 3 : 1.** The outro fade is painted after the grade. **Fixed**: the
+  clamp measures the faded ground with the ink unfaded, as the QA does.
+- **The grade was held back over a label still fading in under a cut** (a false `reely check` warning). **Fixed**: the
+  clamp's warning waits, like the contrast check, until the label has settled or is ≥ 90 % revealed.
+- **The release did not read warm on light frames.** Temperature was a matrix before the tone curve and red was already at
+  its ceiling. **Fixed**: temperature is a white-balance gain after the curve.
+- **Every `S.ink` read refitted the palette move.** **Fixed**: the slots are memoised, so the transform cache hits.
+- **Still true**:
+  - `pixel` blurs its planes with a smooth Gaussian, which is not pixel-like: give a pixel video shallow apertures, or
+    `style.planes = { blur: 'shadow' }` in `styles/pixel.js` (not set today).
+  - A colour script on `three3d` is accepted (it grades the drawn frame) but has not been checked by eye.
+  - Contrast over a blurred plane is judged on the blurred pixels: a label over a busy far plane can fail where the sharp
+    picture would pass.
 
 ## 9. Creativity is mandatory
 

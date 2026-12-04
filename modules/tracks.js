@@ -1022,11 +1022,13 @@
 
   /** Paint one layer's tracks at T into ctx. i: the scene whose context they take (QA, ink); S: the scene drawn, if
    * any; mixed: the ink is a cut's mix — a new colour every frame, so objects paint live rather than into a sprite each. */
-  function paintLayer(list, ctx, T, i, ink, S, mixed) {
+  function paintLayer(list, ctx, T, i, ink, S, mixed, own) {
     T = wrapT(T);
+    // a track a plane shows (modules/multiplane.js: planes: [{ track: 'id', depth }]) is painted by that plane in that scene
+    const claimed = !own && R.multiplane && R.multiplane.claimed;
     for (let n = 0; n < list.length; n++) {
       const tr = list[n];
-      if (T < tr.from || T > tr.to || (T === tr.to && !tr.end) || RT.hidden.has(tr.id)) continue;
+      if (T < tr.from || T > tr.to || (T === tr.to && !tr.end) || RT.hidden.has(tr.id) || (claimed && claimed(tr.id, i))) continue;
       const K = evaluate(tr, T, resolveRef, kOf(tr));
       if (!K.visible) continue;
       const P = proxyOf(tr);
@@ -1210,6 +1212,15 @@
           });
       }
       return out;
+    },
+    /**
+     * Paint one track at T into ctx under ctx's transform, for scene S — modules/multiplane.js paints the track a plane
+     * shows this way (its own layer skips it in that scene: Reel.multiplane.claimed). Nothing when the track is not on at T.
+     */
+    paint(ctx, id, T, S) {
+      const tr = RT.set && RT.set.byId.get(id);
+      if (!tr) throw new Error(`Reel.tracks.paint(${show(id)}): no such track${RT.set ? '' : ' — the video has no tracks'}`);
+      paintLayer([tr], ctx, T, S.i, S.ink, S, false, true);
     },
     /** Leave tracks out of the picture (tests measure a track against the frame without it). null brings all back. → the hidden ids. */
     hide(id, on = true) {
