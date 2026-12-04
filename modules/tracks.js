@@ -73,8 +73,11 @@
  *            and a shake turn and move every depth alike (they are the camera's own, as on its background). Under
  *            modules/camera.js the layer is placed with Reel.camera.matrix(S, depth) — the camera's own model of a
  *            layer at that distance; under any other world hook the same is read off the content's transform.
- *   QA       every label reports through Reel.blocks.text, an object a 'figure' mark; each item carries track: id and
- *            block: "track 'id'", so `reely check` names the track ("the captions cover the track 'moon' figure").
+ *   QA       every label reports through Reel.blocks.text, an object a 'figure' mark; each item carries track: id,
+ *            layer and block: "track 'id'", so `reely check` names the track ("the captions cover the track 'moon'
+ *            figure"). What lies on top is read from the order of the reports (the order things are painted): an over
+ *            or hud track whose figure covers a label painted before it is an error — "the over track 'moon' covers
+ *            the figure label “low tide”" — and an under track, painted beneath the blocks and the title, covers none.
  *
  * API   Reel.tracks.state(id, T) → { x, y, scale, rot, alpha, k, enter, exit, visible, … } (a camera can look at a
  *       track; T seconds or a global spec) · Reel.tracks.list · Reel.tracks.compile(video, env) (pure: what validate
@@ -1032,10 +1035,12 @@
       if (items) for (let k = n0; k < items.length; k++) tag(items[k], tr);
     }
   }
-  /** What a track reported to the layout QA carries its name: the messages say "the track 'moon' figure". */
+  /** What a track reported to the layout QA carries its name and layer: the messages say "the track 'moon' figure",
+   * "the over track 'moon' covers the figure label …" (sheet.py reads what lies on top from the order of the reports). */
   function tag(it, tr) {
     if (it.track != null) return;
     it.track = tr.id;
+    it.layer = tr.layer;
     it.block = it.block && it.block !== `track '${tr.id}'` ? `track '${tr.id}' ${it.block}` : `track '${tr.id}'`;
   }
   /** A figure mark around (K.x, K.y), turned with the track. */

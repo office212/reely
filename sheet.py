@@ -130,6 +130,7 @@ def chrome_candidates():
 # ── layout QA ──────────────────────────────────────────────────────────────
 MIN_CONTRAST = 3.0  # WCAG ratio for large text
 MIN_TEXT_PX = 30
+TRACK_TOL = 20  # a track's figure mark is its object's whole square (as the actor's is its whole pose): overlaps up to this are its margin
 # Draw the frame, collect what reported a box, and measure the contrast of every piece of text on the real pixels.
 LAYOUT_JS = """t => {
   const L = player.layout(t), c = document.getElementById('rl-stage'), ctx = c.getContext('2d'), k = c.width / player.width;
@@ -295,11 +296,30 @@ def layout_findings(L, t, title_at=1.6):
         f = z["frame"]
         if it["x"] < f["x"] - 2 or it["y"] < f["y"] - 2 or it["x"] + it["w"] > f["w"] + 2 or it["y"] + it["h"] > f["h"] + 2:
             add(("frame", it["kind"], it.get("text")), f"{name(it)} runs outside the {f['w']}×{f['h']} frame (x {it['x']:.0f}…{it['x'] + it['w']:.0f}, y {it['y']:.0f}…{it['y'] + it['h']:.0f})", it)
+    painted = {id(it): n for n, it in enumerate(L["items"])}  # the reports arrive in the order things are painted: a later one lies on top
     for ti in titles:
         for it in content:
+            if it.get("track") is not None and painted[id(it)] > painted[id(ti)]:
+                continue  # a track painted over the title (a hud track): "the hud track … covers the title", below
             o = overlap(ti, it)
             if o:
-                add(("title", it["kind"], it.get("text"), it.get("block")), f"the title collides with {name(it)} ({o[0]:.0f}×{o[1]:.0f} px overlap) — shorten the title or move the block down", it)
+                fix = "move the track (its keys or path) or shorten the title" if it.get("track") is not None else "shorten the title or move the block down"
+                add(("title", it["kind"], it.get("text"), it.get("block")), f"the title collides with {name(it)} ({o[0]:.0f}×{o[1]:.0f} px overlap) — {fix}", it)
+    # A track on top of a label strikes it through: an over track is painted above the blocks and their labels, a hud track
+    # above the title as well. Its figure (or a plated label of its own) covering any label painted before it is an error;
+    # two plain labels are the labels check's. An under track lies beneath the blocks and the title, so it covers neither
+    # (the contrast check judges a label over it). The captions are painted after every track: they are the captions check's.
+    for tk in [it for it in content if it.get("track") is not None]:
+        solid = tk["kind"] == "figure" or tk.get("plate")
+        for v in texts + titles:
+            if v is tk or v.get("track") == tk["track"] or painted[id(v)] > painted[id(tk)] or not (solid or v["kind"] == "title" or v.get("plate")):
+                continue
+            o = overlap(tk, v, TRACK_TOL if tk["kind"] == "figure" else 6)
+            if o:
+                layer = tk.get("layer") or "over"
+                what = f"the {layer} track '{tk['track']}'" + ("" if tk["kind"] == "figure" else f" label “{(tk.get('text') or '')[:40]}”")
+                instead = {"over": ", or put it on layer: 'under' (beneath the blocks)", "hud": ", or put it on layer: 'over' (beneath the title)" if v["kind"] == "title" else ", or put it on layer: 'under' (beneath the blocks)"}.get(layer, "")
+                add(("track", tk["track"], tk.get("text"), v["kind"], v.get("text")), f"{what} covers {name(v)} ({o[0]:.0f}×{o[1]:.0f} px overlap) — move the track (its keys, path or from / to){instead}", tk)
     for cp in caps:
         for it in content:
             o = overlap(cp, it)
