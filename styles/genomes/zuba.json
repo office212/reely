@@ -1,0 +1,93 @@
+{
+  "format": "reely-genome/1",
+  "name": "zuba",
+  "origin": {
+    "invented": {
+      "seed": 2
+    }
+  },
+  "palette": {
+    "paper": "#e8f6f9",
+    "ink": "#1c0d1a",
+    "accent": "#008a3c",
+    "colors": [
+      "#91dea3",
+      "#37baa6",
+      "#8becff",
+      "#ee87e1",
+      "#6d3044",
+      "#84a115"
+    ]
+  },
+  "fonts": {
+    "display": "Alfa Slab One",
+    "body": "Rubik",
+    "weight": 400
+  },
+  "brush": {
+    "width": 21.417,
+    "jitter": 5.464,
+    "grain": 0,
+    "edge": "rough",
+    "shadow": 0.252,
+    "outline": 8.065
+  },
+  "shape": {
+    "round": 0.299,
+    "wobble": 0.586
+  },
+  "background": {
+    "kind": "dots",
+    "scale": 62.514,
+    "alpha": 0.037,
+    "angle": 0,
+    "count": 13,
+    "ground": true,
+    "drift": 0,
+    "moods": {
+      "night": {
+        "kind": "noise"
+      }
+    }
+  },
+  "texture": {
+    "kind": "paper",
+    "amount": 0.197,
+    "mode": "static"
+  },
+  "motion": {
+    "ease": "ioSine",
+    "enter": 0.608,
+    "exit": 0.208,
+    "overshoot": 0,
+    "anticipation": 0,
+    "settle": 0,
+    "follow": 0.178,
+    "twos": 2,
+    "stagger": 0.936,
+    "entrance": "stamp",
+    "camera": {
+      "ease": "ioQuad",
+      "amount": 0.098
+    }
+  },
+  "decoration": {
+    "kind": "confetti",
+    "density": 0.436
+  },
+  "transition": {
+    "type": "blinds",
+    "duration": 0.948,
+    "ease": "ioSine"
+  },
+  "title": {
+    "effect": "slide",
+    "size": 98,
+    "stroke": 0.093
+  },
+  "character": {
+    "body": "bean",
+    "color": 5
+  },
+  "sound": "paper"
+}

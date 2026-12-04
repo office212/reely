@@ -834,6 +834,16 @@ def grid_warnings(grid, scene_path, narrated, padded=None, src=""):
     return out
 
 
+GENOME_PREFIX = "genome:"
+
+
+def genome_style(name):
+    """//@style genome:<name> → (script name, the page script that sets Reel.genome.spec, the fonts / requires a regex probe would give)."""
+    from tools import genome as _genome  # only a genome video loads it
+    g, code = _genome.style_script(name)
+    return (f"styles/genomes/{name}.json", code, {"fonts": {"display": g["fonts"]["display"], "body": g["fonts"]["body"]}, "requires": ["kit"], "gpu": False})
+
+
 def regex_probe(style_src):
     """Fallback when Node is not installed: read fonts/requires straight from the style source."""
     m = re.search(r"fonts\s*:\s*\{\s*display\s*:\s*['\"]([^'\"]+)['\"]\s*,\s*body\s*:\s*['\"]([^'\"]+)['\"]", style_src)
@@ -978,9 +988,16 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             music["lock"] = "off"
     style_id = meta.get("style", "")
     style_path = ROOT / "styles" / f"{style_id}.js"
-    if style_id and not style_path.is_file():
+    genome = None  # //@style genome:<name>: styles/_genome.js paints styles/genomes/<name>.json (tools/genome.py)
+    if style_id.startswith(GENOME_PREFIX):
+        style_path = ROOT / "styles" / "_genome.js"
+        try:
+            genome = genome_style(style_id[len(GENOME_PREFIX):])
+        except Exception as e:  # tools.genome.GenomeError: one line that says what to fix
+            problems.append(str(e))
+    elif style_id and not style_path.is_file():
         have = ", ".join(style_names())
-        problems.append(f'style "{style_id}" not found in styles/ (have: {have})')
+        problems.append(f'style "{style_id}" not found in styles/ (have: {have}; a genome: //@style genome:<name>)')
     for f in CORE:
         if not (ROOT / f).is_file():
             problems.append(f"missing core module {f}")
@@ -996,21 +1013,21 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
 
     # ── 2. probe the modules (fonts, dependencies, structure) ──────────────
     style_src = read(style_path, "style module")
-    needs = regex_probe(style_src)["requires"]
+    needs = ["kit"] if genome else regex_probe(style_src)["requires"]
     for w in worlds:  # a world's style may need the kit (or a helper) the video's own does not
         needs = needs + [d for d in regex_probe(read(w["path"], "style module"))["requires"] if d not in needs]
     kit = ROOT / "styles" / "_kit.js" if "kit" in needs else None  # shared painters for the kit-based styles
     helpers = [ROOT / "styles" / f"_{dep}.js" for dep in needs if dep in STYLE_HELPERS and dep != "kit"]  # e.g. the realistic object library
     modules = module_files()
     extra = world_scripts(worlds)
-    files = [ROOT / f for f in CORE] + modules + ([kit] if kit else []) + helpers + [style_path] + [
+    files = [ROOT / f for f in CORE] + modules + ([kit] if kit else []) + helpers + ([{"name": genome[0], "code": genome[1]}] if genome else []) + [style_path] + [
         ROOT / n if n.startswith("styles/") else {"name": n, "code": c} for n, c in extra] + [scene_path]
     if analysis_pass:
         probe_meta["analysis"] = meta.get("analysis") or "(being analysed)"
     sign = signature or "analysis" in meta  # the soundtrack's signature: an analysis must be the one of this soundtrack
     probe = node_probe(files, style_id, dict(fmt, palette=palette) if palette else fmt, probe_meta, beats, scene_label(scene_path), sign) if validate or sign else None
     if probe is None:
-        info = regex_probe(style_src)
+        info = genome[2] if genome else regex_probe(style_src)
         if validate and not quiet:
             print("  ! node not found — structural validation skipped (meta, fonts and files were still checked)")
     else:
@@ -1149,7 +1166,9 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         scripts.append(("styles/_kit.js", read(kit, "style kit")))
     for h in helpers:
         scripts.append((f"styles/{h.name}", read(h, "style helper")))
-    scripts.append((f"styles/{style_id}.js", style_src))
+    if genome:
+        scripts.append(genome[:2])
+    scripts.append((f"styles/{style_path.stem if genome else style_id}.js", style_src))
     scripts.extend(extra)  # the worlds' styles (modules/worlds.js)
     scripts.append((scene_path.name, scene_src))
 
@@ -1203,7 +1222,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         *[f"<script>/* {n} */\n{js_safe(src)}\n</script>" for n, src in scripts],
         "<script>Reel.boot().catch(function(e){console.error('Reel boot failed: '+(e&&e.message||e))});</script>", "</body>", "</html>", ""])
 
-    name = name or re.sub(r"\.scene$", "", scene_path.stem) + (f"-{style_override}" if style_override else "") + (
+    name = name or re.sub(r"\.scene$", "", scene_path.stem) + (f"-{re.sub(r'[^\w.-]+', '-', style_override)}" if style_override else "") + (
         "-" + re.sub(r"[^\w]+", "", palette["name"]) if palette and palette_override else "")
     dest = Path(out_dir or ROOT / "out").resolve() / name
     dest.mkdir(parents=True, exist_ok=True)

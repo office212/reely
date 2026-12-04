@@ -1,0 +1,91 @@
+{
+  "format": "reely-genome/1",
+  "name": "flatcut",
+  "origin": {
+    "bred": {
+      "a": "flat",
+      "b": "woodcut",
+      "seed": 3
+    }
+  },
+  "palette": {
+    "paper": "#f1e6cc",
+    "ink": "#1c1712",
+    "accent": "#b8402a",
+    "colors": [
+      "#ff9b7e",
+      "#ff5d73",
+      "#ffef69",
+      "#6e8b4e",
+      "#2a2f45",
+      "#c98a6b"
+    ]
+  },
+  "fonts": {
+    "display": "Alfa Slab One",
+    "body": "IM Fell English",
+    "weight": 400
+  },
+  "brush": {
+    "width": 14.0,
+    "jitter": 1.324,
+    "grain": 0.073,
+    "edge": "clean",
+    "shadow": 0.079,
+    "outline": 6.937
+  },
+  "shape": {
+    "round": 0.238,
+    "wobble": 0.15
+  },
+  "background": {
+    "kind": "bands",
+    "scale": 91.967,
+    "alpha": 0.069,
+    "angle": 0.0,
+    "count": 8,
+    "ground": true,
+    "drift": 0,
+    "moods": {}
+  },
+  "texture": {
+    "kind": "none",
+    "amount": 0.14,
+    "mode": "static"
+  },
+  "motion": {
+    "ease": "outCubic",
+    "enter": 0.471,
+    "exit": 0.373,
+    "overshoot": 0.093,
+    "anticipation": 0.07,
+    "settle": 0.37,
+    "follow": 0.101,
+    "twos": 2,
+    "stagger": 1.058,
+    "entrance": "pop",
+    "camera": {
+      "ease": "ioCubic",
+      "amount": 0.065
+    }
+  },
+  "decoration": {
+    "kind": "confetti",
+    "density": 0.6
+  },
+  "transition": {
+    "type": "wipe",
+    "duration": 0.813,
+    "ease": "ioQuart"
+  },
+  "title": {
+    "effect": "slide",
+    "size": 104.0,
+    "stroke": 0.12
+  },
+  "character": {
+    "body": "pear",
+    "color": 0
+  },
+  "sound": "playful"
+}

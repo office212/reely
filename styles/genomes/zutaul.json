@@ -1,0 +1,93 @@
+{
+  "format": "reely-genome/1",
+  "name": "zutaul",
+  "origin": {
+    "invented": {
+      "seed": 12
+    }
+  },
+  "palette": {
+    "paper": "#fbf7f3",
+    "ink": "#151736",
+    "accent": "#007ea7",
+    "colors": [
+      "#ffb38c",
+      "#cf9b45",
+      "#d3e96e",
+      "#00b1b6",
+      "#3f2a65",
+      "#9a618a"
+    ]
+  },
+  "fonts": {
+    "display": "Space Grotesk",
+    "body": "Comic Neue",
+    "weight": 700
+  },
+  "brush": {
+    "width": 14.083,
+    "jitter": 0,
+    "grain": 0.374,
+    "edge": "clean",
+    "shadow": 0.148,
+    "outline": 5.581
+  },
+  "shape": {
+    "round": 0.27,
+    "wobble": 0.01
+  },
+  "background": {
+    "kind": "grid",
+    "scale": 138.593,
+    "alpha": 0.057,
+    "angle": 0,
+    "count": 9,
+    "ground": false,
+    "drift": 0,
+    "moods": {
+      "night": {
+        "kind": "dots"
+      }
+    }
+  },
+  "texture": {
+    "kind": "scanline",
+    "amount": 0.196,
+    "mode": "static"
+  },
+  "motion": {
+    "ease": "outSine",
+    "enter": 0.947,
+    "exit": 0.546,
+    "overshoot": 0,
+    "anticipation": 0,
+    "settle": 0,
+    "follow": 0.138,
+    "twos": 2,
+    "stagger": 1.037,
+    "entrance": "step",
+    "camera": {
+      "ease": "ioCubic",
+      "amount": 0.064
+    }
+  },
+  "decoration": {
+    "kind": "birds",
+    "density": 0.752
+  },
+  "transition": {
+    "type": "split",
+    "duration": 0.855,
+    "ease": "ioSine"
+  },
+  "title": {
+    "effect": "slide",
+    "size": 99,
+    "stroke": 0.14
+  },
+  "character": {
+    "body": "gem",
+    "color": 4
+  },
+  "sound": "chip"
+}
