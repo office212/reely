@@ -103,6 +103,17 @@
         S.cycle = (n = 1) => phase(S.T, n, who);
       }
     },
+    /**
+     * record.py's scene cache: in a loop scene 1 is cut into from the LAST scene, so its first frames depend on that scene
+     * too ('' outside a loop or with one scene: the fingerprints stay as they were).
+     */
+    fingerprint(i) {
+      const n = R.SCENES,
+        v = R._video;
+      if (i !== 0 || !on() || !(n > 1) || !v || !Array.isArray(v.scenes)) return '';
+      const ser = x => JSON.stringify(x === undefined ? null : x, (k, val) => (typeof val === 'function' ? 'fn:' + val.toString() : val));
+      return `|wrap:${ser(v.scenes[n - 1])}:${ser((v.titles || [])[n - 1])}:${(R.SCENE_DURS || [])[n - 1]}`;
+    },
     /** Build time: a closing fade asked of a loop (it would be a blink at every pass). */
     validate(video, env) {
       const meta = (env && env.meta) || metaOf();
