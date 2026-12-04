@@ -31,15 +31,15 @@
   // guide · seg: segments per strand · lift: 0 lies on the surface, 1 stands straight out · flow: how it is combed
   // prettier-ignore
   const STYLES = {
-    short:       { length: 0.075, gd: 1500, children: 16, seg: 6,  lift: 0.32, gravity: 0.5,  clump: 0.45, curl: 0,    frizz: 0.12, flow: 'back',  width: 0.0036, melanin: 0.75 },
-    crop:        { length: 0.03,  gd: 1700, children: 12, seg: 3,  lift: 0.55, gravity: 0.2,  clump: 0.3,  curl: 0,    frizz: 0.1,  flow: 'back',  width: 0.0032, melanin: 0.8 },
-    bob:         { length: 0.36,  gd: 1300, children: 18, seg: 10, lift: 0.12, gravity: 1,    clump: 0.6,  curl: 0,    frizz: 0.06, flow: 'part',  width: 0.0038, melanin: 0.7, cut: -0.34 },
-    long:        { length: 0.62,  gd: 1300, children: 18, seg: 13, lift: 0.1,  gravity: 1,    clump: 0.65, curl: 0.08, frizz: 0.08, flow: 'part',  width: 0.0038, melanin: 0.6 },
-    curly:       { length: 0.2,   gd: 1100, children: 14, seg: 12, lift: 0.6,  gravity: 0.25, clump: 0.7,  curl: 1,    frizz: 0.3,  flow: 'part',  width: 0.0042, melanin: 0.9 },
-    bun:         { length: 0.3,   gd: 1300, children: 14, seg: 9,  lift: 0.08, gravity: 0.3,  clump: 0.5,  curl: 0,    frizz: 0.06, flow: 'bun',   width: 0.0036, melanin: 0.55 },
-    braid:       { length: 0.3,   gd: 1300, children: 14, seg: 9,  lift: 0.08, gravity: 0.3,  clump: 0.5,  curl: 0,    frizz: 0.06, flow: 'braid', width: 0.0036, melanin: 0.5, braid: 0.5 },
+    short:       { length: 0.075, gd: 1500, children: 16, seg: 6,  lift: 0.32, gravity: 0.5,  clump: 0.45, curl: 0,    frizz: 0.12, flow: 'back',  width: 0.0036, melanin: 0.75, crown: 1 },
+    crop:        { length: 0.03,  gd: 1700, children: 12, seg: 3,  lift: 0.55, gravity: 0.2,  clump: 0.3,  curl: 0,    frizz: 0.1,  flow: 'back',  width: 0.0032, melanin: 0.8, crown: 0.6 },
+    bob:         { length: 0.36,  gd: 1300, children: 18, seg: 10, lift: 0.12, gravity: 1,    clump: 0.6,  curl: 0,    frizz: 0.06, flow: 'part',  width: 0.0038, melanin: 0.7, cut: -0.34, crown: 1.6 },
+    long:        { length: 0.62,  gd: 1300, children: 18, seg: 13, lift: 0.1,  gravity: 1,    clump: 0.65, curl: 0.08, frizz: 0.08, flow: 'part',  width: 0.0038, melanin: 0.6, crown: 1.6 },
+    curly:       { length: 0.2,   gd: 1100, children: 14, seg: 12, lift: 0.6,  gravity: 0.25, clump: 0.7,  curl: 1,    frizz: 0.3,  flow: 'part',  width: 0.0042, melanin: 0.9, crown: 0.8 },
+    bun:         { length: 0.3,   gd: 1300, children: 14, seg: 9,  lift: 0.08, gravity: 0.3,  clump: 0.5,  curl: 0,    frizz: 0.06, flow: 'bun',   width: 0.0036, melanin: 0.55, crown: 1.2 },
+    braid:       { length: 0.3,   gd: 1300, children: 14, seg: 9,  lift: 0.08, gravity: 0.3,  clump: 0.5,  curl: 0,    frizz: 0.06, flow: 'braid', width: 0.0036, melanin: 0.5, braid: 0.5, crown: 1.2 },
     bald:        { length: 0.012, gd: 900,  children: 4,  seg: 2,  lift: 0.7,  gravity: 0,    clump: 0.2,  curl: 0,    frizz: 0.2,  flow: 'back',  width: 0.0022, melanin: 0.5, fringe: true },
-    'fur-short': { length: 0.026, gd: 1500, children: 6,  seg: 3,  lift: 0.55, gravity: 0.25, clump: 0.45, curl: 0,    frizz: 0.2,  flow: 'comb',  width: 0.004,  melanin: 0.3 },
+    'fur-short': { length: 0.026, gd: 1500, children: 6,  seg: 3,  lift: 0.32, gravity: 0.3 , clump: 0.45, curl: 0,    frizz: 0.2,  flow: 'comb',  width: 0.004,  melanin: 0.3 },
     'fur-long':  { length: 0.06,  gd: 1300, children: 8,  seg: 4,  lift: 0.35, gravity: 0.6,  clump: 0.6,  curl: 0.05, frizz: 0.25, flow: 'comb',  width: 0.0045, melanin: 0.1, trans: 0.5 },
     down:        { length: 0.07,  gd: 1300, children: 10, seg: 4,  lift: 0.8,  gravity: 0.15, clump: 0.35, curl: 0.45, frizz: 0.6,  flow: 'comb',  width: 0.0045, melanin: 0.15 },
     brow:        { length: 0.024, gd: 9000, children: 3,  seg: 3,  lift: 0.18, gravity: 0,    clump: 0.2,  curl: 0,    frizz: 0.15, flow: 'comb',  width: 0.0016, melanin: 0.85 },
@@ -88,8 +88,10 @@
       I = surface.index || Uint32Array.from({ length: P.length / 3 }, (_, i) => i),
       mask = spec.region || (() => 1),
       tris = [],
-      cdf = [];
-    let total = 0;
+      cdf = [],
+      crown = Math.max(0, +spec.crown || 0);
+    let total = 0,
+      wsum = 0;
     for (let k = 0; k < I.length; k += 3) {
       const a = I[k] * 3, b = I[k + 1] * 3, c = I[k + 2] * 3; // prettier-ignore
       const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]; // prettier-ignore
@@ -97,15 +99,18 @@
       const area = 0.5 * Math.sqrt(cx * cx + cy * cy + cz * cz);
       const m = clamp(mask((P[a] + P[b] + P[c]) / 3, (P[a + 1] + P[b + 1] + P[c + 1]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3));
       if (m <= 0 || !(area > 0)) continue;
+      // the crown: where the hair leaves the skull upward it covers nothing but its own roots, so it grows denser there
+      const up = (Nn[a + 1] + Nn[b + 1] + Nn[c + 1]) / 3;
       total += area * m;
+      wsum += area * m * (1 + crown * clamp((up - 0.45) / 0.45));
       tris.push(a, b, c);
-      cdf.push(total);
+      cdf.push(wsum);
     }
-    const n = Math.min(spec.maxGuides || 9000, Math.round(total * spec.gd * spec.density));
+    const n = Math.min(spec.maxGuides || 9000, Math.round(wsum * spec.gd * spec.density));
     const out = [];
     for (let i = 0; i < n; i++) {
       // stratified: one sample per equal slice of the area, so the roots spread evenly and the count is exact
-      const x = ((i + r()) / n) * total;
+      const x = ((i + r()) / n) * wsum;
       let lo = 0, hi = cdf.length - 1; // prettier-ignore
       while (lo < hi) {
         const mid = (lo + hi) >> 1;
@@ -155,8 +160,12 @@
     const cn = dot(comb, n),
       t = norm([comb[0] - n[0] * cn, comb[1] - n[1] * cn, comb[2] - n[2] * cn]),
       lift = spec.lift;
+    if (lift == null) return t;
     return norm([t[0] * (1 - lift) + n[0] * (lift + 0.04), t[1] * (1 - lift) + n[1] * (lift + 0.04), t[2] * (1 - lift) + n[2] * (lift + 0.04)]);
   }
+
+  /** The comb at a point of the skin: the unit tangent the groom lies along there (the scalp layer's and the coat's grain). Pure. */
+  HAIR.combAt = (spec, p, n) => flowAt(Object.assign({}, HAIR.spec(spec), { lift: null }), p, norm(n));
 
   /** Resample a polyline to n + 1 points evenly along its length, up to `upto` of it. */
   function resample(pts, n, upto = 1) {
@@ -195,7 +204,7 @@
       if (col)
         for (const c of Array.isArray(col) ? col : [col]) {
           // rest on the colliders: a point inside an ellipsoid (grown by a little volume) is pushed back to its surface
-          const off = 1 + 0.02 + (0.05 * i) / sub,
+          const off = 1 + 0.012 + (0.022 * i) / sub, // lie on the skull: a thin layer of volume, not a halo
             e = [(q[0] - c.at[0]) / c.r[0], (q[1] - c.at[1]) / c.r[1], (q[2] - c.at[2]) / c.r[2]],
             m = Math.hypot(e[0], e[1], e[2]);
           if (m < off && m > 1e-6) {
@@ -312,7 +321,8 @@
       pts = new Float32Array(count * (S + 1) * 3),
       nrm = new Float32Array(count * 3),
       cols = new Float32Array(count * 3).fill(1),
-      data = new Float32Array(count * 2);
+      data = new Float32Array(count * 2),
+      clump = new Float32Array(count * 2); // per strand: its clump's own random (a guide and its children share it), its length / the longest
     // the order the strands are drawn in: shuffled once, so the first n of them are an even thinning of the whole groom
     const order = Uint32Array.from({ length: count }, (_, i) => i);
     for (let i = count - 1; i > 0; i--) {
@@ -323,8 +333,10 @@
     }
     const lens = live.map(g => g.len),
       maxLen = Math.max(1e-6, ...lens);
-    let s = 0;
+    let s = 0,
+      gi = 0;
     for (const g of live) {
+      const cr = (Math.imul(++gi, 2654435761) >>> 0) / 4294967296; // a hash, not a draw: the strands stay what they were
       const [u, v] = frame(g.n),
         cls = Math.min(3, Math.floor((g.len / maxLen) * 4)); // spring class: long strands swing slower and further
       for (let c = 0; c < C; c++, s++) {
@@ -351,6 +363,8 @@
         if (g.c && spec.color === 'surface') cols.set(g.c, o * 3);
         data[o * 2] = r();
         data[o * 2 + 1] = cls;
+        clump[o * 2] = cr;
+        clump[o * 2 + 1] = (g.len * lf) / maxLen;
       }
     }
     // tangents from the finished points (central differences)
@@ -362,9 +376,11 @@
           t = norm([pts[b] - pts[a], pts[b + 1] - pts[a + 1], pts[b + 2] - pts[a + 2]]);
         tan.set(t, (st * (S + 1) + i) * 3);
       }
-    return { spec, guides: live.length, children: C, count, seg: S, area, spacing, points: pts, tangents: tan, normals: nrm, colors: cols, data, length: maxLen };
+    return { spec, guides: live.length, children: C, count, seg: S, area, spacing, points: pts, tangents: tan, normals: nrm, colors: cols, data, clump, length: maxLen };
   };
 
+  /** The quality of every groom, 0.1…1 (a groom's own `quality` wins): fewer, wider strands below 1, the same coverage. */
+  HAIR.quality = 1;
   // ── level of detail ──────────────────────────────────────────────────────
   // the share of a groom's strands each tier draws when the subject fills half the frame or more
   // prettier-ignore
@@ -375,10 +391,10 @@
    * Close and at a recording tier: every strand (or the tier's share) as a thin ribbon. Smaller on screen, or a cheaper
    * tier: fewer strands drawn as wider cards with a strand texture, so the coverage of the coat stays the same.
    */
-  HAIR.lod = function ({ frac, tier, total }) {
+  HAIR.lod = function ({ frac, tier, total, quality }) {
     const b = BUDGET[tier] == null ? BUDGET.draft : BUDGET[tier],
       size = clamp((+frac || 0) / 0.5, 0.06, 1),
-      want = total * b * size,
+      want = total * b * size * clamp(quality == null ? 1 : +quality, 0.1, 1), // the quality flag: fewer, wider strands
       count = Math.max(Math.min(total, 64), Math.min(total, Math.round(want))),
       width = clamp(Math.sqrt((total * Math.min(1, b + 0.15)) / Math.max(1, count)), 1, 6),
       mode = width > 1.2 ? 'cards' : 'strands';
@@ -416,10 +432,34 @@
   };
 
   // ── the GPU groom ────────────────────────────────────────────────────────
+  // How a groom is drawn without speckle and without accumulating over time: every strand is a ribbon at least
+  // uMinPx pixels wide whose alpha is its true coverage (its width / the ribbon's) × a profile across it × a taper to the
+  // tip. Two passes over the same geometry: the core of the strands (alpha ≥ 0.5) opaque, writing depth; then the soft
+  // rest (alpha < 0.5: the thin strands, the edges, the tips) alpha-blended over it, depth-tested, not writing depth.
+  // Sub-pixel strands are therefore averaged by the blend inside the frame — a resolve, not a dither.
   // prettier-ignore
-  const VERT = `attribute vec3 aTan; attribute vec3 aRootN; attribute vec4 aData; attribute vec3 aCol;
-    uniform float uWidth, uWidthMul, uMinPx, uPxScale, uTime, uWind; uniform vec3 uSwing[4];
-    varying vec3 vT, vN, vNw, vV, vCol; varying float vT01, vSide, vRand, vCov;
+  const LIGHT = `uniform vec3 uKeyDir, uKeyCol, uAmbSky, uAmbGnd, uPointPos, uPointCol, uFogCol; uniform float uFogDen, uShift, uGloss, uTrans, uAmbK, uLitMin;
+    // Kajiya-Kay diffuse, a white R lobe and a tinted TRT lobe on tangents shifted along the root normal, TT from behind
+    vec3 hairLight(vec3 base, vec3 T, vec3 N, vec3 Nw, vec3 Vv, float occ, float tip, float band){
+      vec3 V = normalize(Vv), L = uKeyDir;
+      float lit = smoothstep(-0.4, 0.55, dot(N, L));                        // the head and the hair over it shade the far side
+      lit = max(mix(lit, max(lit, 0.45), tip * tip), uLitMin);              // …less so where the strands hang free of it (a coat: wrapped round its animal)
+      float TL = dot(T, L), sinTL = sqrt(max(0.0, 1.0 - TL * TL));
+      vec3 col = base * uKeyCol * mix(0.25, 1.0, sinTL) * lit * 0.3 * mix(0.55, 1.0, occ);
+      vec3 H = normalize(L + V), T1 = normalize(T + N * uShift), T2 = normalize(T - N * uShift * 1.8);
+      float h1 = dot(T1, H), h2 = dot(T2, H);
+      float r1 = pow(sqrt(max(0.0, 1.0 - h1 * h1)), 110.0), r2 = pow(sqrt(max(0.0, 1.0 - h2 * h2)), 22.0);
+      col += uKeyCol * (vec3(r1) * 0.07 + base * r2 * 0.34) * band * uGloss * lit * occ;
+      float back = pow(max(0.0, dot(-V, L)), 3.0);
+      col += uKeyCol * base * sqrt(base) * back * (0.35 + 0.65 * tip) * uTrans;
+      col += base * mix(uAmbGnd, uAmbSky, Nw.y * 0.5 + 0.5) * uAmbK * occ;
+      vec3 Lp = uPointPos + Vv; float d2 = dot(Lp, Lp); Lp = normalize(Lp);
+      float tp = dot(T, Lp); col += base * uPointCol * (sqrt(max(0.0, 1.0 - tp * tp)) * 0.6 * occ + 0.5 * pow(max(0.0, dot(-V, Lp)), 3.0)) / (d2 + 0.05) * 0.08;
+      float fd = length(Vv); return mix(uFogCol, col, exp(-uFogDen * uFogDen * fd * fd)); }`;
+  // prettier-ignore
+  const VERT = `attribute vec3 aTan; attribute vec3 aRootN; attribute vec4 aData; attribute vec3 aCol; attribute vec2 aClump;
+    uniform float uWidth, uWidthMul, uMinPx, uPxScale, uTime, uWind, uSil; uniform vec3 uSwing[4];
+    varying vec3 vT, vN, vNw, vV, vCol; varying float vT01, vSide, vRand, vCov, vClump, vSilA;
     void main(){
       float t = aData.x; vCol = aCol; vec3 p = position;
       vec3 sw = aData.w < 0.5 ? uSwing[0] : aData.w < 1.5 ? uSwing[1] : aData.w < 2.5 ? uSwing[2] : uSwing[3];
@@ -429,44 +469,56 @@
       float sc = length(modelViewMatrix[0].xyz);
       vec3 T = normalize(mat3(modelViewMatrix) * aTan), V = normalize(-mv.xyz), side = cross(T, V);
       side = length(side) > 1e-4 ? normalize(side) : vec3(1.0, 0.0, 0.0);
-      float w = uWidth * uWidthMul * sc * mix(1.0, 0.3, t * t), px = -mv.z / uPxScale, ww = max(w, px * uMinPx);
+      float w = uWidth * uWidthMul * sc * mix(1.0, 0.22, pow(t, 1.4)), px = -mv.z / uPxScale, ww = max(w, px * uMinPx); // root-to-tip taper
       vCov = clamp(w / ww, 0.0, 1.0);
       mv.xyz += side * aData.y * ww * 0.5;
       vT = T; vN = normalize(normalMatrix * aRootN); vNw = normalize(mat3(modelMatrix) * aRootN); vV = -mv.xyz;
-      vT01 = t; vSide = aData.y; vRand = aData.z;
+      vT01 = t; vSide = aData.y; vRand = aData.z; vClump = aClump.x;
+      // a coat (uSil 1): the strands stand out where the skin turns away from the lens, and in tufts; where it faces the
+      // lens the coat's shading layer on the skin is the fur, with a few strands over it
+      float sil = 1.0 - smoothstep(0.22, 0.62, abs(dot(vN, V)));
+      vSilA = mix(1.0, mix(0.22, 1.0, max(sil, aClump.y)), uSil);
       gl_Position = projectionMatrix * mv; }`;
   // prettier-ignore
-  const FRAG = `uniform sampler2D tCard; uniform float uCard, uShift, uGloss, uOcc, uFogDen, uTrans;
-    uniform vec3 uRoot, uTip, uKeyDir, uKeyCol, uAmbSky, uAmbGnd, uPointPos, uPointCol, uFogCol;
-    varying vec3 vT, vN, vNw, vV, vCol; varying float vT01, vSide, vRand, vCov;
-    float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  const FRAG = `uniform sampler2D tCard; uniform float uCard, uOcc, uPass; uniform vec3 uRoot, uTip;
+    varying vec3 vT, vN, vNw, vV, vCol; varying float vT01, vSide, vRand, vCov, vClump, vSilA;
+    ${LIGHT}
     void main(){
-      float a = vCov * (1.0 - smoothstep(0.82, 1.0, vT01) * 0.55);
-      if (uCard > 0.5) a *= texture2D(tCard, vec2(vSide * 0.5 + 0.5 + vRand * 5.0, vT01 * 0.98 + 0.01)).a * 1.35;
-      // hashed coverage: a pixel keeps the strand with the probability of its coverage — stable for a given frame
-      if (a < hash(gl_FragCoord.xy + vRand * 97.0)) discard;
-      vec3 T = normalize(vT), V = normalize(vV), N = normalize(vN), L = uKeyDir;
-      vec3 base = mix(uRoot, uTip, smoothstep(0.0, 1.0, vT01)) * vCol * (0.78 + 0.44 * vRand);
-      float occ = mix(uOcc, 1.0, pow(vT01, 0.65));                          // density self-shadow: deep in the groom is dark
-      float lit = smoothstep(-0.4, 0.55, dot(N, L));                        // the head and the hair over it shade the far side
-      float TL = dot(T, L), sinTL = sqrt(max(0.0, 1.0 - TL * TL));
-      vec3 col = base * uKeyCol * mix(0.25, 1.0, sinTL) * lit * 0.3;         // Kajiya-Kay diffuse
-      vec3 H = normalize(L + V), T1 = normalize(T + N * uShift), T2 = normalize(T - N * uShift * 1.8);
-      float h1 = dot(T1, H), h2 = dot(T2, H);
-      float r1 = pow(sqrt(max(0.0, 1.0 - h1 * h1)), 90.0), r2 = pow(sqrt(max(0.0, 1.0 - h2 * h2)), 24.0);
-      float glint = 0.55 + 0.45 * sin(vT01 * 37.0 + vRand * 60.0);             // TRT glints wander along the strand
-      col += uKeyCol * (vec3(r1) * 0.07 + base * r2 * glint * 0.45) * uGloss * lit * occ;
-      float back = pow(max(0.0, dot(-V, L)), 3.0);                           // TT: light through the strands from behind
-      col += uKeyCol * base * sqrt(base) * back * (0.35 + 0.65 * vT01) * uTrans;
-      col += base * mix(uAmbGnd, uAmbSky, vNw.y * 0.5 + 0.5) * 1.1 * occ;
-      vec3 Lp = uPointPos + vV; float d2 = dot(Lp, Lp); Lp = normalize(Lp);
-      float tp = dot(T, Lp); col += base * uPointCol * (sqrt(max(0.0, 1.0 - tp * tp)) * 0.6 * occ + 0.5 * pow(max(0.0, dot(-V, Lp)), 3.0)) / (d2 + 0.05) * 0.08;
-      float fd = length(vV); col = mix(uFogCol, col, exp(-uFogDen * uFogDen * fd * fd));
-      gl_FragColor = vec4(col, 1.0); }`;
-  HAIR.GLSL = { VERT, FRAG };
+      float a = vCov * (1.0 - vSide * vSide) * 1.5 * (1.0 - smoothstep(0.6, 1.0, vT01) * 0.75) * smoothstep(0.0, 0.12, vT01 + 0.02) * vSilA; // coverage × profile × tip fade × root fade
+      if (uCard > 0.5) a *= texture2D(tCard, vec2(vSide * 0.5 + 0.5 + vRand * 5.0, vT01 * 0.98 + 0.01)).a * 1.6;
+      a = min(a, 1.0);
+      if (uPass < 0.5) { if (a < 0.5) discard; } else if (a >= 0.5 || a < 0.004) discard;
+      vec3 T = normalize(vT), N = normalize(vN);
+      vec3 base = mix(uRoot, uTip, smoothstep(0.0, 1.0, vT01)) * vCol * (0.84 + 0.32 * vClump) * (0.95 + 0.1 * vRand); // clumps vary, strands barely
+      float occ = mix(uOcc, 1.0, pow(vT01, 0.65));                           // density self-shadow: deep in the groom is dark
+      vec3 col = hairLight(base, T, N, vNw, vV, occ, vT01, 0.7 + 0.6 * vClump);
+      gl_FragColor = vec4(col, uPass < 0.5 ? 1.0 : a); }`;
+  // the scalp layer: the masked skin drawn again a hair's breadth out, in the hair's colour, with streaks along the comb
+  // and the hair's own light — what shows between the roots is hair, never scalp
+  // prettier-ignore
+  const SCALP_VERT = `attribute float aMask; attribute vec3 aFlow; uniform float uLift;
+    varying vec3 vT, vN, vNw, vV, vP, vF; varying float vMask;
+    void main(){ vMask = aMask; vP = position; vF = aFlow;
+      vec4 mv = modelViewMatrix * vec4(position + normal * uLift * aMask, 1.0); vV = -mv.xyz;
+      vN = normalize(normalMatrix * normal); vNw = normalize(mat3(modelMatrix) * normal); vT = normalize(mat3(modelViewMatrix) * aFlow);
+      gl_Position = projectionMatrix * mv; }`;
+  // prettier-ignore
+  const SCALP_FRAG = `uniform highp sampler3D tNoise; uniform vec3 uRoot, uTip; uniform float uOcc, uStreak;
+    varying vec3 vT, vN, vNw, vV, vP, vF; varying float vMask;
+    ${LIGHT}
+    void main(){
+      float a = smoothstep(0.06, 0.5, vMask);                                 // a soft hairline
+      if (a < 0.004) discard;
+      vec3 N = normalize(vN), T = vT - N * dot(vT, N); T = length(T) > 1e-4 ? normalize(T) : vec3(0.0, -1.0, 0.0);
+      vec3 f = length(vF) > 1e-4 ? normalize(vF) : vec3(0.0, -1.0, 0.0); float al = dot(vP, f);
+      vec3 q = (vP - f * al) * uStreak + f * al * uStreak * 0.07;
+      float st = mix(0.5, texture(tNoise, q).g, 1.0 - smoothstep(0.02, 0.06, length(fwidth(q)))); // streaks, faded to their mean below a pixel
+      vec3 base = mix(uRoot, uTip, 0.25) * mix(0.62, 1.12, st);
+      gl_FragColor = vec4(hairLight(base, T, N, vNw, vV, mix(uOcc, 0.9, st), 0.0, 0.25 + 0.4 * st), a); }`;
+  HAIR.GLSL = { VERT, FRAG, SCALP_VERT, SCALP_FRAG };
 
   let cardTex = null;
-  /** The strand-alpha texture of a card: ~40 thin, tapering, slightly wavy strands across 256 px, drawn once. */
+  /** The strand-alpha texture of a card: ~70 thin, tapering, slightly wavy strands across 256 px, drawn once, soft-edged. */
   function cardTexture(T3) {
     if (cardTex) return cardTex;
     const S = 256,
@@ -475,17 +527,13 @@
       r = R.rng(4242);
     c.clearRect(0, 0, S, S);
     c.lineCap = 'round';
-    for (let i = 0; i < 46; i++) {
+    for (let i = 0; i < 72; i++) {
       const x0 = r() * S,
-        y1 = S * (0.55 + 0.45 * r()),
-        wv = (r() - 0.5) * 10;
-      c.strokeStyle = `rgba(255,255,255,${0.45 + 0.55 * r()})`;
-      c.lineWidth = 1 + r() * 2.2;
-      c.beginPath();
-      c.moveTo(x0, 0);
-      c.quadraticCurveTo(x0 + wv, y1 * 0.5, x0 + wv * 0.3, y1);
-      c.stroke();
-      for (const dx of [-S, S]) {
+        y1 = S * (0.6 + 0.4 * r()),
+        wv = (r() - 0.5) * 8;
+      c.strokeStyle = `rgba(255,255,255,${0.35 + 0.5 * r()})`;
+      c.lineWidth = 2 + r() * 3;
+      for (const dx of [0, -S, S]) {
         c.beginPath();
         c.moveTo(x0 + dx, 0);
         c.quadraticCurveTo(x0 + dx + wv, y1 * 0.5, x0 + dx + wv * 0.3, y1);
@@ -501,15 +549,42 @@
   /** The surface arrays of a THREE geometry (positions, normals, index) in the mesh's own space. */
   const surfaceOf = geo => ({ position: geo.attributes.position.array, normal: geo.attributes.normal.array, color: geo.attributes.color ? geo.attributes.color.array : null, index: geo.index ? geo.index.array : null });
 
+  /** The grooms that are a coat on an animal (a fur shading layer on the skin, strands at the silhouette). */
+  const COATS = ['fur-short', 'fur-long', 'down'];
+  /** The grooms that cover a scalp (and so get the scalp layer). */
+  const SCALPS = ['short', 'crop', 'bob', 'long', 'curly', 'bun', 'braid'];
+  HAIR.isCoat = spec => !!spec && (spec.coat != null ? !!spec.coat : COATS.includes(spec.style));
+  /**
+   * The tuft weight of each strand (0…1): how far it is longer than the groom's median — ears, tails, chests, a ruff.
+   * A coat keeps those whole wherever they are; the rest stand out only at the silhouette. Pure.
+   */
+  HAIR.tufts = function (lens) {
+    if (!lens.length) return new Float32Array(0);
+    const sorted = Float32Array.from(lens).sort(),
+      med = sorted[sorted.length >> 1] || 1e-6;
+    return Float32Array.from(lens, l => clamp((l / med - 1.2) / 0.4));
+  };
+  /**
+   * The mat() overrides that turn an animal's skin material into a coat (styles/_skin.js PATCH.coat): the grain along the
+   * comb, an anisotropic sheen along it, streaks of colour and darker roots between them. Pure.
+   */
+  HAIR.coatOver = function (specIn) {
+    const spec = HAIR.spec(specIn),
+      c = norm(spec.comb && typeof spec.comb !== 'function' ? spec.comb : [0, -1, -0.7]);
+    return { patch: 'coat', bump: 0, coatDir: c, coatLen: spec.length, coatGloss: spec.gloss == null ? 1 : spec.gloss };
+  };
+
   /**
    * The groom as one mesh of camera-facing ribbons. env: { T3, G, tier } (realistic.js); base: the mesh it grows on (its
    * transform is copied) or null; spec: the groom spec. userData.groom carries what the renderer needs each frame.
+   * Children: the soft pass (the same ribbons, alpha-blended) and, on a scalp, the scalp layer.
    */
   HAIR.mesh = function (env, base, specIn) {
     const { T3, G } = env,
       spec = HAIR.spec(specIn),
       geoSrc = spec.geometry || (base && base.geometry),
       g = HAIR.grow(spec.roots ? null : surfaceOf(geoSrc), spec),
+      coat = HAIR.isCoat(spec),
       S = g.seg,
       P = S + 1,
       nv = g.count * P * 2,
@@ -518,6 +593,8 @@
       rn = new Float32Array(nv * 3),
       cl = new Float32Array(nv * 3),
       dat = new Float32Array(nv * 4),
+      clu = new Float32Array(nv * 2),
+      tuft = HAIR.tufts(Array.from({ length: g.count }, (_, s) => g.clump[s * 2 + 1])),
       idx = nv > 65535 ? new Uint32Array(g.count * S * 6) : new Uint16Array(g.count * S * 6);
     let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; // prettier-ignore
     for (let s = 0; s < g.count; s++) {
@@ -535,6 +612,8 @@
           dat[v * 4 + 1] = side;
           dat[v * 4 + 2] = g.data[s * 2];
           dat[v * 4 + 3] = g.data[s * 2 + 1];
+          clu[v * 2] = g.clump[s * 2];
+          clu[v * 2 + 1] = tuft[s];
         }
         if (i === S) for (let q = 0; q < 3; q++) (lo[q] = Math.min(lo[q], g.points[src + q])), (hi[q] = Math.max(hi[q], g.points[src + q]));
       }
@@ -555,6 +634,7 @@
     geo.setAttribute('aRootN', new T3.BufferAttribute(rn, 3));
     geo.setAttribute('aCol', new T3.BufferAttribute(cl, 3));
     geo.setAttribute('aData', new T3.BufferAttribute(dat, 4));
+    geo.setAttribute('aClump', new T3.BufferAttribute(clu, 2));
     geo.setIndex(new T3.BufferAttribute(idx, 1));
     geo.computeBoundingSphere();
     const U = v => ({ value: v }),
@@ -562,17 +642,27 @@
       surf = spec.color === 'surface',
       root = lin(surf ? '#ffffff' : spec.color),
       tip = spec.tip ? lin(spec.tip) : surf ? lin('#ffffff') : lin(spec.color).lerp(new T3.Color('#f3e2c0'), 0.18 * (1 - clamp(spec.melanin == null ? 0.5 : spec.melanin))),
-      uniforms = {
-        tCard: U(cardTexture(T3)), uCard: U(0), uWidth: U(spec.width), uWidthMul: U(1), uMinPx: U(1), uPxScale: U(1000), uTime: G.uTime, uWind: U(spec.wind == null ? spec.length * 0.04 : spec.wind),
-        uSwing: U([0, 1, 2, 3].map(() => new T3.Vector3())), uShift: U(spec.shift == null ? 0.12 : spec.shift), uGloss: U(spec.gloss == null ? 1 : spec.gloss), uOcc: U(spec.occ == null ? 0.32 : spec.occ),
-        uTrans: U(spec.trans == null ? 1.2 : spec.trans), uRoot: U(root.multiplyScalar(spec.rootDark == null ? 0.8 : spec.rootDark)), uTip: U(tip),
-        uKeyDir: G.uKeyDir, uKeyCol: G.uKeyCol, uAmbSky: G.uAmbSky, uAmbGnd: G.uAmbGnd, uPointPos: G.uPointPos, uPointCol: G.uPointCol, uFogCol: G.uFogCol, uFogDen: G.uFogDen,
-      }; // prettier-ignore
+      light = { uKeyDir: G.uKeyDir, uKeyCol: G.uKeyCol, uAmbSky: G.uAmbSky, uAmbGnd: G.uAmbGnd, uPointPos: G.uPointPos, uPointCol: G.uPointCol, uFogCol: G.uFogCol, uFogDen: G.uFogDen,
+        uShift: U(spec.shift == null ? 0.12 : spec.shift), uGloss: U(spec.gloss == null ? 1 : spec.gloss), uTrans: U(spec.trans == null ? 1.2 : spec.trans), uAmbK: U(coat ? 1.9 : 1.1), uLitMin: U(coat ? 0.45 : 0) },
+      uniforms = Object.assign({
+        tCard: U(cardTexture(T3)), uCard: U(0), uWidth: U(spec.width), uWidthMul: U(1), uMinPx: U(spec.minPx == null ? 1.6 : spec.minPx), uPxScale: U(1000), uTime: G.uTime, uWind: U(spec.wind == null ? spec.length * 0.04 : spec.wind),
+        uSwing: U([0, 1, 2, 3].map(() => new T3.Vector3())), uOcc: U(spec.occ == null ? (coat ? 0.72 : 0.4) : spec.occ), uPass: U(0), uSil: U(coat ? (spec.sil == null ? 1 : +spec.sil) : 0),
+        uRoot: U(root.multiplyScalar(spec.rootDark == null ? 0.8 : spec.rootDark)), uTip: U(tip),
+      }, light); // prettier-ignore
     const m = new T3.Mesh(geo, new T3.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, side: T3.DoubleSide }));
     m.frustumCulled = false;
     m.castShadow = m.receiveShadow = false;
     m.userData.cast = false;
-    m.userData.groom = { total: g.count, seg: S, guides: g.guides, spec, swingAt: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2], gain: spec.swing == null ? 1 : spec.swing };
+    // the soft pass: the same ribbons, what is under half covered, blended over the core
+    const soft = new T3.Mesh(geo, new T3.ShaderMaterial({ uniforms: Object.assign({}, uniforms, { uPass: U(1) }), vertexShader: VERT, fragmentShader: FRAG, side: T3.DoubleSide, transparent: true, depthWrite: false }));
+    soft.frustumCulled = false;
+    soft.castShadow = soft.receiveShadow = false;
+    soft.userData.cast = false;
+    soft.renderOrder = 2;
+    m.add(soft);
+    const scalp = spec.scalp !== false && !surf && SCALPS.includes(spec.style) && !spec.roots && geoSrc ? scalpLayer(T3, G, geoSrc, spec, Object.assign({ uRoot: uniforms.uRoot, uTip: uniforms.uTip, uOcc: U(0.5) }, light)) : null;
+    if (scalp) m.add(scalp);
+    m.userData.groom = { total: g.count, seg: S, guides: g.guides, spec, coat, swingAt: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2], gain: spec.swing == null ? 1 : spec.swing };
     if (base) {
       m.position.copy(base.position);
       m.rotation.copy(base.rotation);
@@ -580,6 +670,47 @@
     }
     return m;
   };
+
+  /**
+   * The scalp layer of a groom (its pure part): per vertex of the skin, the mask (0…1, where hair grows) and the comb's
+   * tangent, and the triangles that carry any hair. surface: { position, normal, index }. Pure.
+   */
+  HAIR.scalp = function (surface, specIn) {
+    const spec = Object.assign({}, HAIR.spec(specIn), { lift: null }),
+      P = surface.position,
+      Nn = surface.normal,
+      nvx = P.length / 3,
+      mask = new Float32Array(nvx),
+      flow = new Float32Array(nvx * 3),
+      reg = spec.region || (() => 1);
+    for (let v = 0; v < nvx; v++) {
+      const p = [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]];
+      mask[v] = clamp(reg(p[0], p[1], p[2]));
+      if (mask[v] > 0) flow.set(flowAt(spec, p, norm([Nn[v * 3], Nn[v * 3 + 1], Nn[v * 3 + 2]])), v * 3);
+    }
+    const I = surface.index || Uint32Array.from({ length: nvx }, (_, i) => i),
+      keep = [];
+    for (let k = 0; k < I.length; k += 3) if (mask[I[k]] > 0 || mask[I[k + 1]] > 0 || mask[I[k + 2]] > 0) keep.push(I[k], I[k + 1], I[k + 2]);
+    return { mask, flow, index: nvx > 65535 ? Uint32Array.from(keep) : Uint16Array.from(keep) };
+  };
+  function scalpLayer(T3, G, geoSrc, spec, uniforms) {
+    const sc = HAIR.scalp(surfaceOf(geoSrc), spec);
+    if (!sc.index.length) return null;
+    const geo = new T3.BufferGeometry();
+    geo.setAttribute('position', geoSrc.attributes.position);
+    geo.setAttribute('normal', geoSrc.attributes.normal);
+    geo.setAttribute('aMask', new T3.BufferAttribute(sc.mask, 1));
+    geo.setAttribute('aFlow', new T3.BufferAttribute(sc.flow, 3));
+    geo.setIndex(new T3.BufferAttribute(sc.index, 1));
+    geo.computeBoundingSphere();
+    const u = Object.assign({ tNoise: G.uNoise, uLift: { value: clamp(spec.length * 0.015, 0.0015, 0.005) }, uStreak: { value: spec.streak || 26 } }, uniforms);
+    const m = new T3.Mesh(geo, new T3.ShaderMaterial({ uniforms: u, vertexShader: SCALP_VERT, fragmentShader: SCALP_FRAG, transparent: true, depthWrite: false }));
+    m.frustumCulled = false;
+    m.castShadow = m.receiveShadow = false;
+    m.userData.cast = false;
+    m.renderOrder = 1;
+    return m;
+  }
   /** Draw `n` strands, `width`× as wide, as cards or as strands (the renderer calls this every frame from HAIR.lod). */
   HAIR.apply = function (mesh, l, pxScale) {
     const gm = mesh.userData.groom,

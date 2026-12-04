@@ -54,8 +54,8 @@ test('every style grows finite strands', () => {
 test('the guide count is the masked area × the style density × density, the strands guides × children', () => {
   const s = sphere(0.3),
     half = 2 * Math.PI * 0.3 * 0.3, // a hemisphere's area
-    g1 = H.grow(s, { style: 'short', region: top }),
-    g2 = H.grow(s, { style: 'short', region: top, density: 2 }),
+    g1 = H.grow(s, { style: 'short', region: top, crown: 0 }),
+    g2 = H.grow(s, { style: 'short', region: top, density: 2, crown: 0 }),
     g0 = H.grow(s, { style: 'short', region: () => 0 });
   assert.ok(Math.abs(g1.area - half) / half < 0.02, `area ${g1.area} vs ${half}`);
   assert.strictEqual(g1.guides, Math.round(g1.area * H.STYLES.short.gd));
@@ -65,6 +65,48 @@ test('the guide count is the masked area × the style density × density, the st
   // explicit roots (lashes): one guide each
   const lash = H.grow(null, { style: 'lash', roots: [{ p: [0, 0, 0], n: [0, 0, 1] }, { p: [0.01, 0, 0], n: [0, 0, 1] }] });
   assert.strictEqual(lash.guides, 2);
+});
+
+test('the crown grows denser: more roots where the skull faces up, the area unchanged', () => {
+  const s = sphere(0.3),
+    flat = H.grow(s, { style: 'bob', region: top, crown: 0 }),
+    crowned = H.grow(s, { style: 'bob', region: top });
+  assert.ok(H.STYLES.bob.crown > 0 && !H.STYLES['fur-short'].crown);
+  assert.strictEqual(crowned.area, flat.area);
+  assert.ok(crowned.guides > flat.guides * 1.2, `${crowned.guides} vs ${flat.guides}`);
+  const upper = g => H.roots(s, { style: 'bob', region: top, crown: g }).roots.filter(r => r.n[1] > 0.9).length / H.roots(s, { style: 'bob', region: top, crown: g }).roots.length;
+  assert.ok(upper(1.6) > upper(0) * 1.3, 'the top of the head gets a larger share of the roots');
+});
+
+test('the scalp layer: the mask per vertex, the comb along the skin, only the triangles with hair', () => {
+  const s = sphere(0.3),
+    sc = H.scalp(s, { style: 'bob', region: top, center: [0, 1.2, 0] }),
+    nv = s.position.length / 3;
+  assert.strictEqual(sc.mask.length, nv);
+  assert.strictEqual(sc.flow.length, nv * 3);
+  assert.ok(sc.index.length > 0 && sc.index.length < s.index.length && sc.index.length % 3 === 0);
+  for (let v = 0; v < nv; v++) {
+    if (!sc.mask[v]) continue;
+    const f = [sc.flow[v * 3], sc.flow[v * 3 + 1], sc.flow[v * 3 + 2]], n = [s.normal[v * 3], s.normal[v * 3 + 1], s.normal[v * 3 + 2]]; // prettier-ignore
+    assert.ok(Math.abs(Math.hypot(...f) - 1) < 1e-4, 'unit');
+    assert.ok(Math.abs(f[0] * n[0] + f[1] * n[1] + f[2] * n[2]) < 1e-4, 'in the tangent plane: the hair lies on the skull');
+  }
+  assert.deepStrictEqual(Array.from(H.scalp(s, { style: 'bob', region: top, center: [0, 1.2, 0] }).flow), Array.from(sc.flow), 'pure');
+  assert.ok(Math.abs(H.combAt({ style: 'short' }, [0, 1.5, 0], [0, 1, 0])[1]) < 1e-6);
+});
+
+test('coats: which grooms are coats, the tufts are the long strands, the coat material overrides', () => {
+  assert.ok(H.isCoat(H.spec('fur-short')) && H.isCoat(H.spec('down')) && !H.isCoat(H.spec('bob')) && H.isCoat(H.spec({ style: 'bob', coat: true })));
+  const t = H.tufts([1, 1, 1, 1, 1, 2, 1.3]);
+  assert.deepStrictEqual(Array.from(t.slice(0, 5)), [0, 0, 0, 0, 0]);
+  assert.strictEqual(t[5], 1);
+  assert.ok(t[6] > 0 && t[6] < 1);
+  assert.strictEqual(H.tufts([]).length, 0);
+  const o = H.coatOver({ style: 'fur-short', comb: [0, -0.6, -1], length: 0.03 });
+  assert.strictEqual(o.patch, 'coat');
+  assert.strictEqual(o.bump, 0);
+  assert.ok(Math.abs(Math.hypot(...o.coatDir) - 1) < 1e-9 && o.coatLen === 0.03);
+  assert.ok(Reel.real.patches.coat && Reel.real.patches.coat.keys.includes('coatDir'));
 });
 
 test('the strands rest on the collider', () => {
@@ -87,6 +129,12 @@ test('LOD: close at a recording tier draws strands, far or cheap draws fewer, wi
   assert.strictEqual(prev.mode, 'cards');
   assert.ok(prev.count <= 2500 && prev.width <= 6);
   assert.strictEqual(H.lod({ frac: 0.01, tier: 'preview', total: 40 }).count, 40, 'a tiny groom is drawn whole');
+  // the quality flag: fewer strands, drawn wider (the coverage is kept)
+  const half = H.lod({ frac: 0.9, tier: 'full', total: 10000, quality: 0.5 });
+  assert.strictEqual(half.count, 4000);
+  assert.strictEqual(half.mode, 'cards');
+  assert.ok(half.width > 1);
+  assert.deepStrictEqual(load.plain(H.lod({ frac: 0.9, tier: 'full', total: 10000, quality: 1 })), load.plain(full));
   // smaller on screen never draws more
   let last = Infinity;
   for (const f of [1, 0.6, 0.4, 0.2, 0.1, 0.05]) {
@@ -116,6 +164,7 @@ test('skin: Fitzpatrick tones, colours pass through, params by age and oil', () 
   assert.ok(old.wrinkle > young.wrinkle && old.pore < young.pore && old.sheen < young.sheen);
   assert.ok(old.clearcoat > young.clearcoat && old.clearcoatRoughness < young.clearcoatRoughness, 'oil: a stronger, tighter lobe');
   assert.strictEqual(young.patch, 'skin');
+  assert.strictEqual(young.bump, 0, 'the relief is the patch\'s metric micro-normal, not the generic noise bump (no blotches on a body in metres)');
   assert.strictEqual(young.freckleAt.length, 4);
   assert.ok(Reel.real.patches.skin && Reel.real.patches.weave);
   assert.strictEqual(H.melanin(1), '#080605');

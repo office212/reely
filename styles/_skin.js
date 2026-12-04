@@ -60,7 +60,7 @@
       sheenRoughness: 0.55,
       sss: 0.22, // back-scatter (ears, nostrils against the light)
       sssCol: '#ff4a2a',
-      bump: 0.0012,
+      bump: 0, // the skin's relief is the patch's metric micro-normal (pores, fine lines), not the generic noise bump
       scale: 70,
       vary: 0.06,
       patch: 'skin',
@@ -104,7 +104,9 @@
       uFreckleCol: { value: new T3.Color(o.freckleCol || '#6b3a20') },
     }),
     // the curvature a sculpture carries per vertex (Reel.real.sculpt): 0 on a mesh without it
-    vertex: vs => 'attribute float curv; varying float vSkinCurv;\n' + vs.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSkinCurv = abs(curv);'),
+    // and the skin's own point in metres (the object point × the mesh's world scale): a head modelled in face units and a
+    // body in metres get pores of the same size
+    vertex: vs => 'attribute float curv; varying float vSkinCurv; varying vec3 vSkinP;\n' + vs.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSkinCurv = abs(curv); vSkinP = position * length(modelMatrix[0].xyz);'),
     apply(fs, T3) {
       const target = 'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
         chunk = T3.ShaderChunk.lights_physical_pars_fragment;
@@ -123,36 +125,76 @@
           )
         : chunk;
       return (
-        'uniform float uScatter, uPore, uWrinkle, uMottle, uFreckle; uniform vec4 uFreckleAt[4]; uniform vec3 uFreckleCol; float rSkinCurv = 0.0; varying float vSkinCurv;\n' +
+        'uniform float uScatter, uPore, uWrinkle, uMottle, uFreckle; uniform vec4 uFreckleAt[4]; uniform vec3 uFreckleCol; float rSkinCurv = 0.0; varying float vSkinCurv; varying vec3 vSkinP;\n' +
         fs
           .replace('#include <lights_physical_pars_fragment>', pars)
           .replace(
             '#include <color_fragment>',
             `#include <color_fragment>
             { // mottling, and freckles inside their spheres; both fade to their mean below a pixel
-              vec3 mq = vRP * 3.0; float mw = 1.0 - smoothstep(0.013, 0.032, length(fwidth(mq)));
+              vec3 mq = vSkinP * 9.0; float mw = 1.0 - smoothstep(0.013, 0.032, length(fwidth(mq)));
               diffuseColor.rgb *= 1.0 + uMottle * (texture(tNoise, mq).r - 0.5) * 2.0 * mw;
               float fm = 0.0;
               for (int i = 0; i < 4; i++) fm = max(fm, 1.0 - smoothstep(0.35, 1.0, length(vRP - uFreckleAt[i].xyz) / max(uFreckleAt[i].w, 1e-4)));
-              vec3 fq = vRP * 9.0; float fw = 1.0 - smoothstep(0.013, 0.032, length(fwidth(fq)));
+              vec3 fq = vSkinP * 30.0; float fw = 1.0 - smoothstep(0.013, 0.032, length(fwidth(fq)));
               float fr = smoothstep(0.6, 0.67, texture(tNoise, fq).g) * fm * uFreckle * fw;
               diffuseColor.rgb = mix(diffuseColor.rgb, uFreckleCol * diffuseColor.rgb / max(max(diffuseColor.r, diffuseColor.g), 0.05) * 0.9, fr * 0.7); }`,
           )
           .replace(
             '#include <normal_fragment_maps>',
             `#include <normal_fragment_maps>
-            { // curvature for the scatter, then pores and fine wrinkles as a micro-normal
+            { // curvature for the scatter, then pores and fine lines as a micro-normal, in metres: a pore cell is ≈ 0.4 mm
+              // (1 / (24 cells × 105)), a line ≈ 0.5 mm across and 3 mm long. Both fade to flat once a pixel covers a third
+              // of a cell: visible in a headshot as a fine grain, gone at a medium shot — never a blotch.
               rSkinCurv = clamp(vSkinCurv / 30.0, 0.0, 1.0);   // the sculpture's mean curvature, per vertex (no screen derivatives: they would show the 2×2 pixel quads)
-              vec3 pq = vRP * 15.0, wq = vRP * vec3(2.0, 14.0, 2.0);
+              vec3 pq = vSkinP * 105.0, wq = vSkinP * vec3(20.0, 125.0, 20.0);
               float pf = 1.0 - smoothstep(0.012, 0.03, length(fwidth(pq))), wf = 1.0 - smoothstep(0.012, 0.03, length(fwidth(wq)));
-              float pore = smoothstep(0.58, 0.74, texture(tNoise, pq).g), wr = texture(tNoise, wq).r;
-              float hh = -pore * uPore * pf * 0.6 + (wr - 0.5) * uWrinkle * wf;
+              float pore = smoothstep(0.6, 0.76, texture(tNoise, pq).g), wr = texture(tNoise, wq).r;
+              float hh = -pore * uPore * pf * 0.6 + (wr - 0.5) * uWrinkle * wf * 0.5;
               vec3 sp = -vViewPosition, dp1 = dFdx(sp), dp2 = dFdy(sp); float dhx = dFdx(hh), dhy = dFdy(hh);
               vec3 r1 = cross(dp2, normal), r2 = cross(normal, dp1); float det = dot(dp1, r1);
-              normal = normalize(abs(det) * normal - 0.0005 * sign(det) * (dhx * r1 + dhy * r2)); }`,
+              normal = normalize(abs(det) * normal - 0.00004 * sign(det) * (dhx * r1 + dhy * r2)); }`,
           )
       );
     },
+  };
+  // a coat (styles/_hair.js HAIR.coatOver: the realistic renderer puts it on an animal's skin material under a coat
+  // groom): the grain of the fur along the comb — streaks of colour and darker roots between them, an anisotropic sheen
+  // along the grain, all faded to their mean below a pixel. The strands themselves stand out at the silhouette.
+  PATCH.coat = {
+    define: 'R_COAT',
+    keys: ['patch', 'coatDir', 'coatLen', 'coatGloss'],
+    uniforms: (T3, o) => {
+      const d = new T3.Vector3(...(o.coatDir || [0, -1, -0.7])).normalize(),
+        u = new T3.Vector3().crossVectors(Math.abs(d.y) < 0.9 ? new T3.Vector3(0, 1, 0) : new T3.Vector3(1, 0, 0), d).normalize(),
+        v = new T3.Vector3().crossVectors(d, u);
+      return { uCoatDir: { value: d }, uCoatU: { value: u }, uCoatV: { value: v }, uCoatLen: { value: o.coatLen || 0.03 }, uCoatGloss: { value: o.coatGloss == null ? 1 : o.coatGloss } };
+    },
+    vertex: vs => 'uniform vec3 uCoatDir; varying vec3 vCoatT;\n' + vs.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCoatT = normalize(mat3(modelViewMatrix) * uCoatDir);'),
+    apply: fs =>
+      'uniform vec3 uCoatDir, uCoatU, uCoatV; uniform float uCoatLen, uCoatGloss; varying vec3 vCoatT; float rCoat = 0.5;\n' +
+      fs
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          { // streaks: noise in a frame stretched along the comb — fine across (≈ 2 mm), long along (a hair's length)
+            float F = 22.0 * sqrt(0.03 / max(uCoatLen, 0.004));
+            vec3 cq = vec3(dot(vRP, uCoatU) * F, dot(vRP, uCoatV) * F, dot(vRP, uCoatDir) * F * 0.12);
+            float cw = 1.0 - smoothstep(0.015, 0.045, length(fwidth(cq)));
+            vec2 cn = texture(tNoise, cq).rg;
+            rCoat = mix(0.5, cn.y * 0.75 + cn.x * 0.25, cw);
+            diffuseColor.rgb *= mix(0.74, 1.08, rCoat);                     // the roots between the tufts are darker
+            vec3 pq = vRP * 2.2; diffuseColor.rgb *= 1.0 + (texture(tNoise, pq).r - 0.5) * 0.18 * (1.0 - smoothstep(0.02, 0.05, length(fwidth(pq)))); }`,
+        )
+        .replace(
+          '#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+          { // the sheen of the fur along its grain (Kajiya-Kay), stronger on the tips of the tufts
+            vec3 N = normal, T = vCoatT - N * dot(vCoatT, N); T = length(T) > 1e-4 ? normalize(T) : vec3(0.0, -1.0, 0.0);
+            vec3 H = normalize(uKeyDir + geometryViewDir); float th = dot(T, H), sh = sqrt(max(0.0, 1.0 - th * th));
+            float ndl = clamp(dot(N, uKeyDir) * 0.8 + 0.2, 0.0, 1.0);
+            reflectedLight.directSpecular += uKeyCol * mix(diffuseColor.rgb, vec3(1.0), 0.35) * (pow(sh, 28.0) * 0.16 + pow(sh, 6.0) * 0.05) * uCoatGloss * ndl * (0.4 + rCoat); }`,
+        ),
   };
   // cloth: a woven micro-normal (a gyroid of threads in object space), faded below a pixel
   PATCH.weave = {

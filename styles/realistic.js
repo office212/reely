@@ -337,6 +337,7 @@
     };
     m.customProgramCacheKey = () => 'reely-real:' + flags;
     m.envMapIntensity = 1;
+    m.userData.made = [kind, over || {}]; // how it was made: a coat groom remakes it with the coat patch (hair() below)
     G.mats.set(key, m);
     return m;
   }
@@ -536,7 +537,13 @@
    * transform). The renderer picks strands or cards and how many each frame (Reel.real.hair.lod) and swings them.
    */
   function hair(base, spec) {
-    return REAL.hair.mesh({ T3, G, tier: G.tier }, base, spec);
+    const m = REAL.hair.mesh({ T3, G, tier: G.tier }, base, spec),
+      bm = base && base.material,
+      made = bm && !Array.isArray(bm) && bm.userData.made;
+    // a coat: the skin it grows on becomes the coat's shading layer (the grain, the sheen along it, darker roots), unless
+    // that material already carries a patch of its own (skin, cloth)
+    if (m.userData.groom.coat && made && !made[1].patch && REAL.patches && REAL.patches.coat && spec.coatLayer !== false) base.material = mat(made[0], Object.assign({}, made[1], REAL.hair.coatOver(spec)));
+    return m;
   }
   function particleCloud(def, seed) {
     if (def.streak) {
@@ -1183,7 +1190,8 @@
     for (const gm of w.grooms) {
       const sub = gm.sub,
         d = Math.max(0.1, cam.position.distanceTo(sub.holder.position));
-      REAL.hair.apply(gm.mesh, REAL.hair.lod({ frac: sub.height / (2 * d * Math.tan((c0.fov * PI) / 360)), tier: G.tier, total: gm.mesh.userData.groom.total }), pxScale);
+      const gq = gm.mesh.userData.groom.spec.quality;
+      REAL.hair.apply(gm.mesh, REAL.hair.lod({ frac: sub.height / (2 * d * Math.tan((c0.fov * PI) / 360)), tier: G.tier, total: gm.mesh.userData.groom.total, quality: gq == null ? REAL.hair.quality : gq }), pxScale);
     }
     // 1 the shutter: several moments, each a sub-pixel apart, averaged
     const N = Q.sub,
