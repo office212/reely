@@ -64,8 +64,9 @@
  *            both pictures, so a dissolve or a wipe composites the same pixels through its mask. A transition that
  *            MOVES the scenes' pixels would drag an in-scene track along: while one runs, the over tracks are held out
  *            of both pictures and drawn once after the composite (post), under the world transform of the scene that
- *            owns the frame. Every transition of the engine and the style kit is a mask (cut, wipe, iris, dissolve,
- *            brush, tear, blinds, …), so none is held: a transition moves when the cut's spec says `moves: true`, or
+ *            owns the frame. The masks of the engine and the style kit (cut, wipe, iris, dissolve, brush, tear, blinds, …)
+ *            hold nothing; push and slide (engine.js) and match and morph (modules/morph.js) move the pictures and say
+ *            so (`moves = true`). Any other transition moves when the cut's spec says `moves: true`, or
  *            when the function a scene file registers says so (Reel.transitions.<name>.moves = true); Reel.tracks.MOVES
  *            lists the transitions of the running build and whether each moves. Under tracks stay in their pictures
  *            (they are behind them).
@@ -832,7 +833,7 @@
   }
   /**
    * Does a transition spec move the scenes' pixels? Its own `moves`, else its function's (Reel.transitions.<type>.moves).
-   * Without either it is a mask, as every transition of the engine and the style kit is.
+   * Without either it is a mask, as every transition of the engine and the style kit is but push, slide, match and morph.
    */
   function moves(spec) {
     if (!spec) return false;
@@ -1285,7 +1286,7 @@
           ],
           [
             'over',
-            "in the world, above the actor, the blocks and draw(), beneath the title: its figure on a block label is a layout error. Every built-in transition is a mask, so it is drawn in both pictures; one that moves the pictures (a cut that says `moves: true`, or a function registered with `.moves = true`) holds it out of both and draws it once over the composite",
+            "in the world, above the actor, the blocks and draw(), beneath the title: its figure on a block label is a layout error. A mask transition (wipe, dissolve, iris, …) draws it in both pictures; one that moves the pictures — push, slide, match and morph, a cut that says `moves: true`, or a function registered with `.moves = true` — holds it out of both and draws it once over the composite",
             'the same as under',
           ],
           ['hud', 'on the frame, once per frame: above the title, beneath the texture pass and the captions (its figure on the title is a layout error)', 'nothing: it is screen-fixed'],

@@ -58,7 +58,23 @@
   /** 0…1 progress of an entrance that starts at t0 (scene-local seconds) — on the signature's clock (its tempo, its twos). */
   const pop = (S, t0, dur = 0.5) => {
     const g = sigOf(S);
+    if (paces.length && t0 > -Infinity) dur *= paceAt(S, t0);
     return g ? R.motion.progress(S.t, t0, dur, g) : clamp((S.t - t0) / dur);
+  };
+  /**
+   * What else may set the tempo of an entrance or the size of a block — engine modules push functions here (the tension
+   * curve's entrance speed, an audio-reactive scale). Empty in a video that uses neither: the code paths above and in
+   * render() are then exactly the classic ones.
+   *   paces    fn(S, t0) → a factor on an entrance's length that starts at scene-local t0 (≤ 1: a pace only ever speeds an
+   *            entrance up, so a block's `land` is never late)
+   *   scalers  fn(S, spec) → a factor on a block's size at S.T, about the centre of its box
+   */
+  const paces = [],
+    scalers = [];
+  const paceAt = (S, t0) => {
+    let k = 1;
+    for (const f of paces) k *= Math.min(1, Math.max(0.25, +f(S, t0) || 1));
+    return k;
   };
   /** A dot's radius factor at progress k: outBack, or the signature's curve. */
   const grow = k => {
@@ -327,6 +343,17 @@
         ctx.translate(cx, cy);
         ctx.scale(z, z);
         ctx.translate(-cx, -cy);
+      }
+      if (scalers.length) {
+        let z = 1;
+        for (const f of scalers) z *= f(S, spec);
+        if (z !== 1 && isFinite(z) && z > 0) {
+          const cx = box.x + box.w / 2,
+            cy = box.y + box.h / 2;
+          ctx.translate(cx, cy);
+          ctx.scale(z, z);
+          ctx.translate(-cx, -cy);
+        }
       }
       def.draw(ctx, S, spec, heading(ctx, S, spec, box, T), T, ev);
       ctx.restore();
@@ -918,6 +945,8 @@
     timing,
     entrance,
     PRESENT,
+    paces,
+    scalers,
     names: () => Object.keys(types),
     catalog: () => Object.values(types).map(t => ({ name: t.name, about: t.about, params: t.params || {}, example: t.example || '', entrance: t.entrance || '' })),
     shared: () => ({ params: Object.assign({}, SHARED), notes: NOTES.slice() }),

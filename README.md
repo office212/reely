@@ -182,11 +182,13 @@ python styles.py                           # → out/styles.png             cont
 
 `reely` is one front door: `build`, `check`, `render` and `qa` hand over to `build.py`, `sheet.py`, `record.py`
 and `qa.py`, which also run on their own (the option tables below are theirs). `./reely --help` lists the rest:
-`new`, `script`, `narrate`, `dev`, `real`, `catalog`, and four tools from `tools/`:
+`new`, `script`, `narrate`, `dev`, `real`, `catalog`, and six tools from `tools/`:
 
 ```sh
 ./reely beats    videos/x.scene.js         # the beat grid of a //@music file= track → videos/x.beats.json (--plot, --click, --snap, --mix)
 ./reely loopqa   videos/x.scene.js         # a //@loop on video's seam, picture and sound → out/x/loopqa.latest.json
+./reely analyze  videos/x.scene.js         # the soundtrack frame by frame (mix + stems) → videos/x.audio.json, for react / S.audio (//@analysis)
+./reely tension  videos/x.scene.js         # the designed tension curve against the measured one → out/x/tension.latest.png
 ./reely selftest [--quick]                 # the toolchain's own tests: unit, every build, the fixtures, browser (run after any change)
 ./reely golden   check                     # sampled frames and audio bounces against the saved baseline (save | check | against <ref> | list)
 ```
@@ -588,6 +590,7 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `//@loudness` | | the loudness the mix is mastered to, −24 to −9 LUFS (default −16); `reely qa` checks against it |
 | `//@texture` | | `static`, `live` or `off`: the style's texture held still, moving, or not drawn (default: the style's own — `retro` static, the others live) |
 | `//@deliver` | | `whatsapp` (16 MB), `tiktok`, `reels`, `shorts` (picture capped at 12 Mbit/s) or `<N>MB`: the size budget `reely check` and `reely qa` hold the video against |
+| `//@analysis` | | `<name>.audio.json`, written by `reely analyze`: the soundtrack's level, bands, onsets and waveform per frame, read by `react` and `S.audio.*`; the build refuses it when the sound or the timing changed |
 | `//@beats` | | the beat grid of a `//@music file=` track: `<name>.beats.json`, written by `reely beats` (the build refuses it when the track changed), or a grid you declare, `tempo=128 offset=0.05 meter=4`. The generative score needs none |
 
 **`//@music` options**
@@ -642,7 +645,7 @@ Varela Round also ship a Hebrew subset. To add a family, drop its `woff2` files 
 | **Signature sets** | `brushDab` `brushSweep` `waterDrip` · `paperRustle` `paperTear` · `neonBuzz` `neonFlick` · `crackle` · `bloop` `slide` · `squeak` `shine` · `boom` `swell` `glassPing` |
 | **Moods** | `dreamy` `playful` `tense` `wonder` `calm` |
 | **Stingers** | `rise` `hit` `bloom` `resolve` `question` `sparkle` |
-| **Transitions** | `wipe` `iris` `dissolve` `brush` `tear` `cut` (a hard cut, no sound) |
+| **Transitions** | `wipe` `iris` `dissolve` `brush` `tear` `cut` (a hard cut, no sound); `push` `slide` (`dir`: left right up down) and `match` `morph` (`from`, `to`) move the pictures |
 
 </details>
 
@@ -817,7 +820,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `videos/ice.scene.js` · `penguin.scene.js` | block-built, narration-timed videos; `penguin` is the realistic example |
 | `reely.py` | the command line: `new` `script` `narrate` `dev` `preview` `check` `render` `qa` `real` `catalog` `build`, plus every `tools/<name>.py` |
 | `build.py` · `record.py` · `sheet.py` · `qa.py` · `styles.py` | bundle · render to mp4 (scene cache) · QA sheet + layout + encoding cost · QA of the recorded file · style contact sheet |
-| `tools/` | `beats.py` (`reely beats`) · `loopqa.py` (`reely loopqa`) · `selftest.py` · `golden.py` · `_harness.py` (pixels and sound of a built page, for tests) · `_cost.py` (the encoding-cost estimate) |
+| `tools/` | `beats.py` (`reely beats`) · `loopqa.py` (`reely loopqa`) · `analyze.py` (`reely analyze`) · `tension.py` (`reely tension`) · `selftest.py` · `golden.py` · `_harness.py` (pixels and sound of a built page, for tests) · `_cost.py` (the encoding-cost estimate) |
 | `tests/` | fixtures (small scene files that each pin one behaviour), `tests/unit/` (Node and Python), `tests/browser/` |
 | `docs/` | the GitHub Pages site and the built demo; `realistic.md`, `recording-and-qa.md`, `realism-audit.md` |
 | `CLAUDE.md` · `SKILL.md` | the working notes for agents: scene format, block / object / realistic / module catalogs, word anchors, layout QA · the craft: quality bar, workflow, motion and sound |
@@ -1041,6 +1044,8 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 - ✅ **Sound design and mix automation:** `sound: { beds, cues, samples }` from `Reel.synth` (bit-exact DSP: additive, noise, sub, swell, an endless Shepard rise that closes on itself, zero-crossing cuts of the narration); four buses with gain lanes, mutes, a tunable duck and stingers at any time; `reely render --stems`
 - ✅ **Motion signatures:** `//@motion style` moves blocks, the actor, tracks and the camera the way each style's material moves (paper stops dead, rubber overshoots, pixels step on threes); `S.move` and `Reel.motion.*` for hand-built motion; `//@motion classic` is the historic pop, pixel for pixel
 - ✅ **Loop mode:** `//@loop on` loops seamlessly in picture and sound; `reely loopqa` measures the seam and names every layer that does not close
+- ✅ **Cuts that move:** `match` glues the outgoing scene's figure to the incoming one's and carries both pictures; `morph` turns one library object into another over that move (paths matched, colours in Lab); real `push` and `slide`; over tracks and captions ride the move correctly
+- ✅ **Tension and audio-reactive visuals:** `tension: 'rise-break-release'` (or points, or per scene) drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture and the cuts' length; `reely analyze` measures the soundtrack once so `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }` and `S.audio.*` are pure lookups; `reely tension` plots designed against measured
 - ✅ **Format and palettes:** any scene count and length; twelve named palettes, every style takes any of them
 
 **Not there yet**
@@ -1050,11 +1055,11 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 - 🗣️ **The penguin example has no voice:** its word timings are estimated (`reely narrate --estimate`); record a narration to replace them.
 - 🎨 **More styles are planned.** Eighteen cover eighteen videos with no repeat (fifteen without the GPU styles); the goal is fifty.
 - 📉 **Live 60 fps at full 1080×1920 is not reached on a CPU.** The adaptive governor keeps playback usable by lowering the resolution; recording is unaffected.
-- 🥁 **The example videos do not use the 2D camera, tracks, the beat grid, sound design, motion signatures or loop mode yet;** the fixtures in `tests/` do. A sound bed from an audio file (`file:`) is not built: beds are synthesised.
+- 🥁 **The example videos do not use the 2D camera, tracks, the beat grid, sound design, motion signatures, loop mode, match cuts, morphs, tension or reactive visuals yet;** the fixtures in `tests/` do. A sound bed from an audio file (`file:`) is not built: beds are synthesised.
 
 **Next** (planned, in no promised order)
 
-- **The wow layer:** visuals that react to the mix, a tension curve, a change of style inside one video, match cuts and morphs.
+- **The wow layer:** a change of style inside one video (living styles).
 - **Director tools:** competing concepts for a topic, a fast proxy render and a judge that scores a cut, a scene file recovered from an mp4.
 - **A showreel benchmark:** ten reference productions of rising difficulty, built and judged unattended.
 

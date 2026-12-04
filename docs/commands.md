@@ -2,7 +2,7 @@
 
 Every option of the scripts behind `reely` (`reely build / check / render / qa` pass their options straight through).
 For the new commands — `preview`, `qa`, `real`, `new`, `narrate` (`--grid beat|bar`), `dev`, `catalog`, `beats` (`--snap`,
-`--plot`, `--click`, `--tempo`, `--meter`, `--mix`), `loopqa` (`--pairs N`, `--no-audio`), `selftest` — run `./reely <command> --help`;
+`--plot`, `--click`, `--tempo`, `--meter`, `--mix`), `loopqa` (`--pairs N`, `--no-audio`), `analyze` (`--out`, `--fps`, `--columns N`, `--mix-only`, `--chrome`), `tension` (`--step S`, `--no-audio`, `--out`, `--chrome`), `selftest` — run `./reely <command> --help`;
 `record.py` also takes `--no-cache`, `--workers` and `--quality ultra|full|draft|preview` (see [recording-and-qa.md](recording-and-qa.md)).
 
 **`build.py <scene.js>`**

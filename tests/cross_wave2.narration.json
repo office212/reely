@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "cross_wave2.narration.mp3",
+  "audioSha256": "c2816cf31461df6911c8a53c1c3377081ea70ef10c8612a450f3daad0af4a737",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 15.91,
+  "scenes": [
+    {"text": "The sun pours out light every second.", "start": 0.0, "duration": 3.84, "words": [["The", 0.9, 1.106], ["sun", 1.106, 1.313], ["pours", 1.313, 1.656], ["out", 1.656, 1.863], ["light", 1.863, 2.206], ["every", 2.206, 2.55], ["second.", 2.55, 2.963]]},
+    {"text": "Some of that light lands on the Earth.", "start": 3.84, "duration": 3.48, "words": [["Some", 4.74, 4.97], ["of", 4.97, 5.085], ["that", 5.085, 5.316], ["light", 5.316, 5.604], ["lands", 5.604, 5.892], ["on", 5.892, 6.007], ["the", 6.007, 6.179], ["Earth.", 6.179, 6.467]]},
+    {"text": "It warms the sea, and water rises as vapour.", "start": 7.32, "duration": 4.61, "words": [["It", 8.22, 8.366], ["warms", 8.366, 8.732], ["the", 8.732, 8.952], ["sea,", 8.952, 9.172], ["and", 9.555, 9.769], ["water", 9.769, 10.125], ["rises", 10.125, 10.481], ["as", 10.481, 10.624], ["vapour.", 10.624, 11.051]]},
+    {"text": "High up, the vapour becomes a cloud.", "start": 11.93, "duration": 3.98, "words": [["High", 12.83, 13.102], ["up,", 13.102, 13.238], ["the", 13.608, 13.797], ["vapour", 13.797, 14.173], ["becomes", 14.173, 14.613], ["a", 14.613, 14.738], ["cloud.", 14.738, 15.052]]}
+  ]
+}

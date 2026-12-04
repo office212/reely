@@ -29,12 +29,12 @@ test('a video written with the keys the engine and its modules read has no key p
 
 test('planned names say so; near misses get their spelling; the rest lists what is taken and how to add a key', () => {
   const R = load({ meta: META });
-  const got = problems(R, two({ tension: 0.8, camra: 'push-in' }, { Title: 'x', sparkle: 1 }, { thesis: 'x', captionstyle: {}, mix: { muzic: 1, wobble: 2 } }));
+  const got = problems(R, two({ world: 'pixel', camra: 'push-in' }, { Title: 'x', sparkle: 1 }, { thesis: 'x', captionstyle: {}, mix: { muzic: 1, wobble: 2 } }));
   assert.equal(got[0], 'video: the key \'thesis\' — the video\'s thesis (one sentence `reely check` asks for) — is planned and not built yet: nothing would read it, so the build refuses it. Leave it out for now');
   assert.match(got[1], /^video: unknown key 'captionstyle' — did you mean 'captionStyle'\? \(a video takes: autoSfx, beats, camera, captionStyle, /);
   assert.equal(got[2], "mix: unknown key 'muzic' — did you mean 'music'? (`mix` takes: bed, duck, duckDb, fx, lanes, master, music, mute, stingers, voice)");
   assert.equal(got[3], '`mix` takes: bed, duck, duckDb, fx, lanes, master, music, mute, stingers, voice'.replace(/^/, "mix: unknown key 'wobble' — "), 'nothing near: the list, and no recipe for a mix key of your own');
-  assert.match(got[4], /^scene 1: the key 'tension' — this scene's level on the tension curve — is planned/);
+  assert.match(got[4], /^scene 1: the key 'world' — the style that renders this scene .* is planned/);
   assert.match(got[5], /^scene 1: unknown key 'camra' — did you mean 'camera'\?/);
   assert.match(got[6], /^scene 2: unknown key 'Title' — did you mean 'title'\?/);
   assert.match(got[7], /^scene 2: unknown key 'sparkle' — a scene takes: actor, bg, .* — a key of your own: declare it above Reel\.video with Reel\.extend\(\{ id: 'mine', keys: \{ scene: \['sparkle'\] \} \}\), or Reel\.anchors\.text\('sparkle'\) when it holds text$/);
@@ -49,9 +49,9 @@ test('planned names say so; near misses get their spelling; the rest lists what 
 
 test('a module registers its keys: they become legal — the planned ones too, once something reads them', () => {
   const R = load({ meta: META });
-  const v = two({ tension: 0.5, glow: 1 }, {}, { tension: 'rise-break-release', mix: { reverb: 0.3 } });
+  const v = two({ world: 'pixel', glow: 1 }, {}, { worlds: [], mix: { reverb: 0.3 } });
   assert.equal(problems(R, v).length, 4);
-  R.extend({ id: 't-tension', keys: { video: ['tension'], scene: ['tension'] } });
+  R.extend({ id: 't-worlds', keys: { video: ['worlds'], scene: ['world'] } });
   R.extend({ id: 't-mixer', keys: { mix: ['reverb'] } });
   assert.deepEqual(
     problems(R, v).map(p => p.split(' — ')[0]),

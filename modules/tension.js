@@ -1,0 +1,226 @@
+/* modules/tension.js — the tension curve: one designed line over the video that the music, the camera, the entrances, the
+ * captions, the texture and the cuts all follow */
+/**
+ * A director thinks of a short as one arc of tension — calm, a climb, a peak, a break, a release — and every department
+ * plays to it. Without a curve each scene keeps its own level (the director's per-scene intensity, as always).
+ *
+ *   tension: 'rise-break-release'                              a named arc over the whole video (Reel.tension.ARCS)
+ *   tension: [['@start', 0.2], ['4:@peak', 1, 'inQuad'], ['@end', 0.3]]   points [time, value 0…1, ease] on the video's
+ *                                                              timeline (seconds, 'N:@word', 'N:1.5', '@start', '@end',
+ *                                                              '@bar#4'); the ease shapes the segment INTO its point
+ *   scene: { tension: 0.8 }                                    this scene's level: a point in the middle of the scene; the
+ *                                                              video's own points inside that scene give way to it
+ *   Reel.tension.at(T) → 0…1 (global seconds) · S.tension (at the scene's own time) · Reel.tension.active()
+ *
+ * WHAT IT DRIVES (only in a video that has a curve; 0.5 is "as authored" everywhere)
+ *   music        the generative score's intensity — pad level and brightness, sub, the arpeggio's density and drive —
+ *                follows the curve continuously instead of stepping per scene (audio.js asks Reel.tension.at)
+ *   camera       the named moves' energy: their travel, zoom and roll × (0.4 + 1.2 · tension) — calm moves less, a peak more
+ *   entrances    the blocks' entrances take × min(1, 1.3 − 0.6 · tension) of their time: faster above 0.5, never slower
+ *                (a `land` stays on time)
+ *   captions     the caption chip's and the highlight's pop × (0.4 + 1.2 · tension)
+ *   texture      a moving texture's accent × (0.3 + 1.4 · tension); a still texture (//@texture static) starts to move
+ *                above 0.75 (a scene's own `texture` key is final, as always)
+ *   cuts         a transition takes × (1.35 − 0.7 · tension) of its length (a scene's own duration is final)
+ * Each is a function of the curve at the frame's time, so it is the same in every render.
+ * `reely tension x.scene.js` draws the designed curve against the measured one (motion, loudness) and says where they part.
+ */
+(function (root) {
+  'use strict';
+  const R = root.Reel;
+  const quote = v => JSON.stringify(v),
+    num = v => typeof v === 'number' && isFinite(v),
+    clamp = v => (v < 0 ? 0 : v > 1 ? 1 : v),
+    lerp = (a, b, k) => a + (b - a) * k;
+
+  /** Named arcs: [fraction of the video, value, ease into it]. */
+  const ARCS = {
+    'rise-break-release': { about: 'climbs to a peak at two thirds, breaks, and settles lower than it started', points: [[0, 0.25], [0.64, 1, 'inQuad'], [0.72, 0.3, 'outCubic'], [1, 0.15, 'ioSine']] },
+    'slow-burn': { about: 'starts almost still and builds the whole way, steepest at the end', points: [[0, 0.1], [0.85, 0.85, 'inCubic'], [1, 1, 'outQuad']] },
+    pulse: { about: 'three waves, each higher than the last', points: [[0, 0.3], [0.2, 0.75], [0.35, 0.35], [0.55, 0.85], [0.7, 0.4], [0.9, 1], [1, 0.5]] },
+    'hook-hold': { about: 'opens on a high hook, holds the middle, lifts again for the ending', points: [[0, 0.9], [0.15, 0.5], [0.8, 0.6], [1, 0.9, 'inQuad']] },
+    crescendo: { about: 'one straight climb from calm to the peak at the end', points: [[0, 0.2], [1, 1, 'inQuad']] },
+    decay: { about: 'starts at the peak and lets go', points: [[0, 1], [1, 0.2, 'outCubic']] },
+    steady: { about: 'level at 0.5: everything as authored, a fixed reference', points: [[0, 0.5], [1, 0.5]] },
+  };
+  const EASE = 'ioSine';
+
+  const videoOf = () => R._video || {};
+  const metaOf = () => root.__PAGE_META__ || R.meta || root.__VIDEO_META__ || {};
+  const sceneLevel = v => (Array.isArray(v.scenes) ? v.scenes : []).map(s => (s && typeof s === 'object' && s.tension != null ? s.tension : null));
+  /** Does the video have a curve? */
+  const wants = (v = videoOf()) => v.tension != null || sceneLevel(v).some(x => x != null);
+
+  /**
+   * The curve's points in global seconds: [{ t, v, ease }] sorted, or a problem (thrown). `who` names the key.
+   * Pure in the video and the timing.
+   */
+  function compile(v = videoOf()) {
+    const D = R.DURATION,
+      pts = [],
+      own = sceneLevel(v);
+    const spec = v.tension;
+    if (typeof spec === 'string') {
+      const arc = ARCS[spec];
+      if (!arc) throw new Error(`tension: no arc ${quote(spec)}${near(spec)} — the named arcs are ${Object.keys(ARCS).join(', ')}; or write points [[time, value, ease], …]`);
+      for (const [f, val, e] of arc.points) pts.push({ t: f * D, v: val, ease: e || EASE });
+    } else if (Array.isArray(spec)) {
+      if (!spec.length) throw new Error('tension: an empty list — write points [[time, value 0…1, ease], …] or a named arc');
+      spec.forEach((p, n) => {
+        const at = `tension[${n}]`;
+        if (!Array.isArray(p) || p.length < 2 || p.length > 3) throw new Error(`${at}: a point is [time, value 0…1] or [time, value, ease] — got ${quote(p)}`);
+        let t;
+        try {
+          t = R.timeAt(p[0]);
+        } catch (e) {
+          throw new Error(`${at}: ${e.message}`);
+        }
+        if (!num(t) || t < -1e-6 || t > D + 1e-6) throw new Error(`${at}: ${quote(p[0])} is ${num(t) ? t.toFixed(3) + ' s' : t}, outside the video (0–${D} s)`);
+        if (!(num(p[1]) && p[1] >= 0 && p[1] <= 1)) throw new Error(`${at}: the value is a number from 0 (calm) to 1 (the peak) — got ${quote(p[1])}`);
+        if (p[2] != null && !(typeof p[2] === 'string' && R.ease[p[2]])) throw new Error(`${at}: no ease ${quote(p[2])} — use one of Reel.ease: ${Object.keys(R.ease).filter(k => k !== 'spring').join(', ')}`);
+        if (pts.length && t < pts[pts.length - 1].t - 1e-9)
+          throw new Error(`${at}: ${quote(p[0])} (${t.toFixed(3)} s) comes before the point above it (${pts[pts.length - 1].t.toFixed(3)} s) — write the points in time order`);
+        pts.push({ t, v: p[1], ease: p[2] || EASE });
+      });
+    } else if (spec != null) throw new Error(`tension: a named arc (${Object.keys(ARCS).join(', ')}) or points [[time, value, ease], …] — got ${quote(spec)}`);
+    // a scene's own level: a point in its middle; the video's points inside that scene give way to it
+    own.forEach((val, i) => {
+      if (val == null) return;
+      if (!(num(val) && val >= 0 && val <= 1)) throw new Error(`scene ${i + 1}: tension is this scene's level, a number from 0 (calm) to 1 (the peak) — got ${quote(val)}`);
+      const a = R.SCENE_STARTS[i],
+        b = R.SCENE_STARTS[i + 1];
+      for (let k = pts.length - 1; k >= 0; k--) if (pts[k].t >= a && pts[k].t < b && !pts[k].scene) pts.splice(k, 1);
+      pts.push({ t: (a + b) / 2, v: val, ease: EASE, scene: i + 1 });
+    });
+    pts.sort((p, q) => p.t - q.t);
+    return pts;
+  }
+  function near(s) {
+    const low = String(s).toLowerCase(),
+      hit = Object.keys(ARCS).find(k => k.replace(/-/g, '') === low.replace(/[-_ ]/g, '') || k.startsWith(low.slice(0, 4)));
+    return hit ? ` — did you mean '${hit}'?` : '';
+  }
+  let CACHE = { video: null, D: NaN, pts: null };
+  function points() {
+    const v = videoOf();
+    if (CACHE.video !== v || CACHE.D !== R.DURATION) CACHE = { video: v, D: R.DURATION, pts: wants(v) ? compile(v) : null };
+    return CACHE.pts;
+  }
+  /** The value of a compiled curve at global T. A loop runs from its last point back round to its first. */
+  function valueOf(pts, T, loop, D) {
+    if (!pts || !pts.length) return 0.5;
+    const n = pts.length;
+    if (n === 1) return pts[0].v;
+    if (loop) {
+      T = ((T % D) + D) % D;
+      if (T < pts[0].t || T >= pts[n - 1].t) {
+        const a = pts[n - 1],
+          b = pts[0],
+          span = b.t + D - a.t,
+          x = T >= a.t ? T - a.t : T + D - a.t;
+        return span > 1e-9 ? lerp(a.v, b.v, R.ease[b.ease] ? R.ease[b.ease](clamp(x / span)) : x / span) : b.v;
+      }
+    }
+    if (T <= pts[0].t) return pts[0].v;
+    if (T >= pts[n - 1].t) return pts[n - 1].v;
+    let k = 1;
+    while (k < n - 1 && pts[k].t <= T) k++;
+    const a = pts[k - 1],
+      b = pts[k],
+      span = b.t - a.t;
+    if (span <= 1e-9) return b.v;
+    return lerp(a.v, b.v, R.ease[b.ease]((T - a.t) / span));
+  }
+  /** Reel.tension.at(T): the designed tension at global seconds T, 0…1 (0.5 in a video without a curve). */
+  function at(T) {
+    return clamp(valueOf(points(), +T || 0, metaOf().loop === 'on', R.DURATION));
+  }
+  const active = () => !!points();
+
+  // the drivers: each a pure function of the curve at a time (0.5 → exactly 1, as authored)
+  const camEnergy = z => 0.4 + 1.2 * z,
+    pace = z => Math.min(1, 1.3 - 0.6 * z),
+    popOf = z => 0.4 + 1.2 * z,
+    cutOf = z => 1.35 - 0.7 * z;
+  const named = c => typeof c === 'string' || (c && typeof c === 'object' && !Array.isArray(c) && typeof c.move === 'string');
+  function cameraMod(state, T, S) {
+    const v = videoOf(),
+      sc = Array.isArray(v.scenes) ? v.scenes[S.i] : null,
+      c = sc && typeof sc === 'object' && sc.camera != null ? sc.camera : v.camera;
+    if (!named(c)) return state;
+    const e = camEnergy(at(T)),
+      CX = R.W / 2,
+      CY = R.H / 2;
+    state.x = CX + (state.x - CX) * e;
+    state.y = CY + (state.y - CY) * e;
+    state.zoom = 1 + (state.zoom - 1) * e;
+    state.rot *= e;
+    return state;
+  }
+  let undrive = null;
+  const entrancePace = (S, t0) => pace(at(R.SCENE_STARTS[S.i] + t0));
+
+  const api = { at, active, points: () => (points() || []).map(p => Object.assign({}, p)), compile, valueOf, ARCS, drivers: { camEnergy, pace, popOf, cutOf } };
+  const def = R.extend({
+    id: 'tension',
+    order: 15,
+    about:
+      "the tension curve — `tension: 'rise-break-release'` (a named arc), points [[time, value, ease], …] or a scene's `tension: 0.8`; Reel.tension.at(T), S.tension; it drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture's accent and the cuts' length",
+    keys: { video: ['tension'], scene: ['tension'] },
+    boot(env) {
+      CACHE = { video: null, D: NaN, pts: null };
+      if (undrive) undrive();
+      undrive = null;
+      // a re-boot (another video on the same page) starts clean: no modifier, no pace left over from the last one
+      if (R.camera && R.camera.modify) R.camera.modify('tension', null);
+      const paces = R.blocks && R.blocks.paces;
+      if (paces && paces.includes(entrancePace)) paces.splice(paces.indexOf(entrancePace), 1);
+      if (!points()) return; // no curve: nothing changes anywhere
+      const video = env.video;
+      if (R.camera && R.camera.modify) R.camera.modify('tension', cameraMod);
+      if (paces) paces.push(entrancePace);
+      if (R.texture && R.texture.drive)
+        undrive = R.texture.drive((i, local, a, spec) => {
+          const z = at(R.SCENE_STARTS[i] + local);
+          return spec.mode === 'live' ? a * clamp(0.3 + 1.4 * z) : Math.max(a, clamp((z - 0.75) * 4));
+        });
+      const cs = video.captionStyle && typeof video.captionStyle === 'object' ? video.captionStyle : {};
+      if (cs.pop == null) video.captionStyle = Object.assign({}, cs, { pop: T => popOf(at(T)) });
+    },
+    scene(S) {
+      if (!('tension' in S)) Object.defineProperty(S, 'tension', { get: () => at(S.T), enumerable: false });
+    },
+    /** The cut into scene i takes longer when calm, shorter at a peak — unless the scene says its own duration. */
+    transition(i, tr) {
+      if (!active() || !(tr.duration > 0) || tr.type === 'cut') return;
+      const own = videoOf().scenes && videoOf().scenes[i] && videoOf().scenes[i].transition;
+      if (own && own.duration != null) return;
+      const k = cutOf(at(R.SCENE_STARTS[i]));
+      if (Math.abs(k - 1) < 1e-9) return;
+      return { duration: tr.duration * k };
+    },
+    validate(video) {
+      if (!video || typeof video !== 'object' || !wants(video)) return [];
+      try {
+        compile(video);
+      } catch (e) {
+        return [e.message];
+      }
+      return [];
+    },
+    /** record.py's scene cache: every scene's frames follow the whole curve ('' without one). */
+    fingerprint() {
+      const p = points();
+      return p ? `|tension:${JSON.stringify(p.map(q => [+q.t.toFixed(6), q.v, q.ease]))}` : '';
+    },
+    catalog: [
+      {
+        title: 'Tension arcs (`tension: \'<name>\'` next to `scenes`; or points `[[time, value, ease], …]`, or a scene\'s `tension: 0.8`)',
+        columns: ['arc', 'shape', 'points (share of the video, value)'],
+        rows: Object.keys(ARCS).map(k => [k, ARCS[k].about, ARCS[k].points.map(p => `${p[0]} → ${p[1]}`).join(' · ')]),
+      },
+    ],
+  });
+  for (const k of Object.keys(api)) if (!(k in def)) def[k] = api[k];
+  R.tension = def;
+})(typeof window !== 'undefined' ? window : globalThis);

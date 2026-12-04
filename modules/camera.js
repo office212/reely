@@ -1425,6 +1425,8 @@
       bgCentre,
       matrix,
       resolveTarget,
+      targetProblem,
+      staticTarget,
       settleK,
       identity,
       traits,

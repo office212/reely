@@ -48,10 +48,11 @@ ROOT = Path(__file__).resolve().parent
 CORE = ["engine.js", "audio.js", "director.js", "objects.js", "blocks.js"]
 MODULES = ROOT / "modules"  # engine modules: each registers itself with Reel.extend({...}); every one goes into every build, after CORE
 REQUIRED = ["title", "bg", "ui", "style", "fonts", "music"]
-OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "durations", "palette", "loudness", "texture", "deliver", "beats", "motion"]
-PAGE_KEYS = ("seed", "loop", "autoplay", "outro", "sfx", "loudness", "texture", "deliver", "beats", "motion")  # optional meta keys the page (and Reel.validate) sees as written
+OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "durations", "palette", "loudness", "texture", "deliver", "beats", "motion", "analysis"]
+PAGE_KEYS = ("seed", "loop", "autoplay", "outro", "sfx", "loudness", "texture", "deliver", "beats", "motion", "analysis")  # optional meta keys the page (and Reel.validate) sees as written
 # //@motion classic | style | <style id> is read and checked by modules/motion.js (Reel.validate)
-# planned, not built yet (unknown keys until their modules land): //@analysis, //@fps; several styles in one build (the styleFor / styles hooks)
+# //@analysis <name>.audio.json: the soundtrack's per-frame analysis (`reely analyze`, tools/analyze.py), read by modules/reactive.js
+# planned, not built yet (unknown keys until their modules land): //@fps; several styles in one build (the styleFor / styles hooks)
 LOUDNESS_RANGE = (-24.0, -9.0)  # //@loudness: the integrated loudness the mix is mastered to (LUFS); default −16
 TEXTURE_MODES = ("static", "live", "off")  # //@texture: the style's texture held still, moving, or not drawn (default: the style's own)
 # //@deliver: where the video is going. The size budget in MB (10⁶ bytes) the file must fit, or None where the platform takes
@@ -66,6 +67,9 @@ LEAD, TAIL = 0.9, 0.7  # narration: seconds of picture before the first / after 
 PACES = {"beat": None, "tight": (0.15, 0.1)}  # scene key `pace`: None = the narration's own lead and tail; else (lead, tail) in seconds
 MUSIC_KEYS = {"mood", "key", "scale", "tempo", "arp", "sub", "level", "lock", "progression", "file"}
 MANIFEST_FORMAT = "reely-narration/1"
+AUDIO_FORMAT = "reely-audio/1"  # //@analysis <name>.audio.json: written by `reely analyze` (tools/analyze.py), read by modules/reactive.js
+AUDIO_STREAMS = ("mix", "music", "fx", "voice", "bed")
+AUDIO_FEATURES = ("level", "bass", "mid", "high", "onset")
 BEATS_FORMAT = "reely-beats/1"  # //@beats <name>.beats.json: written by `reely beats` (tools/beats.py), read by modules/beats.js
 BEATS_DECLARED = {"tempo": (20.0, 400.0), "offset": (0.0, 60.0), "meter": (1, 12)}  # //@beats tempo=128 offset=0.05 meter=4: a grid the author declares
 FRAME = 1 / 24  # a cut more than one frame off the bar grid is heard as off the beat
@@ -353,6 +357,26 @@ if (v) {
   const beatCycle = c => c && typeof c === 'object' && Object.keys(c).some(k => c[k] && typeof c[k] === 'object' && c[k].beats != null);
   if (out.beatgrid) out.beatgrid.cycles = (Array.isArray(v.tracks) ? v.tracks : []).filter(t => t && typeof t === 'object' && beatCycle(t.cycle)).map(t => String(t.id));
 }
+// The soundtrack as the page composes it (Reel.audio.init on the same inputs boot hands it), hashed — what an audio
+// analysis (`reely analyze`, //@analysis) was measured on. Only when asked: composing costs a few milliseconds.
+if (extra.signature && v && A.init) {
+  try {
+    const crypto = require('crypto'), meta = Object.assign({}, format, pageMeta), N = format.narration && Array.isArray(format.narration.scenes) ? format.narration : null;
+    const seed = meta.seed != null ? +meta.seed || R.hashStr(String(meta.seed)) : R.hashStr(String(meta.title || 'reel'));
+    const variable = !!(N || Array.isArray(format.sceneDurations));
+    const beats = R.director ? R.director.plan(meta.title, v.beats, { seed, scenes: R.SCENES, sceneDuration: R.SCENE_DUR, durations: variable ? R.SCENE_DURS : null })
+      : Array.from({ length: R.SCENES }, (_, i) => ({ i, id: 'beat' + i, intensity: 0.5 }));
+    const words = R.type.words(v.captions || (v.captions !== false && N ? N.scenes.flatMap(s => s.words || []) : null));
+    const video = Object.assign({}, v, { sfx: Array.isArray(v.sfx) ? v.sfx.map(e => (!e || (e.scene == null && e.at == null && typeof e.t === 'number') ? e : Object.assign({}, e, { t: R.anchors.sfxTime(e), scene: null }))) : v.sfx });
+    A.init({ meta, style: st || { sfxPalette: {}, transition: {} }, video, beats, duration: R.DURATION, sceneDuration: R.SCENE_DUR, sceneStarts: R.SCENE_STARTS, words, seed, capture: true });
+    const S = A.session, hash = b => crypto.createHash('sha256').update(b).digest('hex');
+    const canon = (k, x) => typeof x === 'number' ? (isFinite(x) ? Math.round(x * 1e6) / 1e6 : String(x))
+      : ArrayBuffer.isView(x) ? 'bytes:' + hash(Buffer.from(x.buffer, x.byteOffset, x.byteLength)) : typeof x === 'function' ? 'fn' : x;
+    const what = { events: S.events, mix: S.mix, lanes: S.lanes, mutes: S.mutes, duck: S.duckP, recipes: S.recipes, target: S.target, loop: S.loop,
+      tempo: S.tempo, key: S.key, starts: S.starts, duration: S.duration, narrationAt: S.narrationAt, regions: S.regions, music: !!(pageMeta.music && pageMeta.music.file) };
+    out.audioSignature = hash(JSON.stringify(what, canon));
+  } catch (e) { out.errors.push('audio signature: ' + e.message); }
+}
 out.audio = { fx: Object.keys(A.FX || {}), moods: Object.keys(A.MOODS || {}), scales: Object.keys(A.SCALES || {}), stingers: Object.keys(A.STINGERS || {}) };
 out.transitions = Object.keys(R.transitions || {});
 try { out.director = R.director ? R.director.plan('probe', v && v.beats, {}).length : 0; } catch (e) { out.errors.push('director.plan: ' + e.message); }
@@ -360,12 +384,12 @@ process.stdout.write(JSON.stringify(out));
 """
 
 
-def node_probe(files, style_id, fmt, page_meta=None, beats=None, scene_file=None):
+def node_probe(files, style_id, fmt, page_meta=None, beats=None, scene_file=None, signature=False):
     node = shutil.which("node")
     if not node:
         return None
     r = subprocess.run([node, "-e", NODE_PROBE, json.dumps([str(f) for f in files]), style_id, json.dumps(fmt), json.dumps(page_meta or {})],
-                       input=json.dumps({"beats": beats, "file": scene_file}), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+                       input=json.dumps({"beats": beats, "file": scene_file, "signature": signature}), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     if r.returncode != 0:
         raise BuildError("node validation crashed:\n" + (r.stderr.strip() or r.stdout.strip()))
     return json.loads(r.stdout)
@@ -596,6 +620,88 @@ def load_beats(scene_path, value, music, problems):
     return data
 
 
+def audio_signature(probe_signature, scene_path, narration_audio=None, music=None):
+    """
+    The soundtrack an audio analysis belongs to, as one hash: the event list the page composes (the node probe's
+    audioSignature: notes, effects, cues, mix, lanes, duck, scene timings) and the bytes of the narration recording and
+    the music file it plays. `reely analyze` stores it; build.py refuses an analysis whose signature is not this one.
+    """
+    h = hashlib.sha256(f"{AUDIO_FORMAT}|{probe_signature}".encode("utf-8"))
+    for f in (narration_audio, (Path(scene_path).parent / music["file"]).resolve() if music and music.get("file") else None):
+        h.update(b"|" + (hashlib.sha256(Path(f).read_bytes()).hexdigest().encode("ascii") if f and Path(f).is_file() else b"-"))
+    return h.hexdigest()
+
+
+def load_audio(scene_path, value, problems):
+    """
+    //@analysis x.audio.json — `reely analyze`'s per-frame analysis of the soundtrack (reely-audio/1) as modules/reactive.js
+    reads it (window.__AUDIO__), or None after saying what is wrong. Whether it is the analysis of THIS soundtrack is
+    checked once the probe has composed the soundtrack (audio_signature).
+    """
+    scene_path = Path(scene_path)
+    run = f"`reely analyze {scene_label(scene_path)}`"
+    stem = re.sub(r"\.scene$", "", scene_path.stem)
+    if not value or "=" in value:
+        problems.append(f"//@analysis needs the name of an audio analysis next to the scene file, e.g. //@analysis {stem}.audio.json — {run} writes it")
+        return None
+    path = (scene_path.parent / value).resolve()
+    if not path.is_file():
+        problems.append(f"//@analysis {value}: no such file next to {scene_path.name} — {run} bounces the soundtrack and writes it")
+        return None
+    try:
+        m = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        problems.append(f"//@analysis: cannot read {path.name}: {e} — write it again with {run}")
+        return None
+    if not isinstance(m, dict) or m.get("format") != AUDIO_FORMAT:
+        problems.append(f"//@analysis: {path.name} is not an audio analysis (format {AUDIO_FORMAT!r}) — write one with {run}")
+        return None
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)  # noqa: E731
+    fps, frames, cols = m.get("fps"), m.get("frames"), m.get("columns")
+    streams = m.get("streams")
+
+    def b64len(x, n):
+        try:
+            return isinstance(x, str) and len(base64.b64decode(x, validate=True)) == n
+        except ValueError:
+            return False
+    bad = next((why for ok, why in (
+        (num(fps) and fps > 0, "its fps"),
+        (isinstance(frames, int) and not isinstance(frames, bool) and frames > 0, "its frame count"),
+        (isinstance(cols, int) and not isinstance(cols, bool) and 1 <= cols <= 64, "its waveform columns"),
+        (num(m.get("duration")) and m["duration"] > 0, "its duration"),
+        (isinstance(m.get("audioSignature"), str) and len(m["audioSignature"]) == 64, "its audioSignature"),
+        (isinstance(streams, dict) and "mix" in streams and set(streams) <= set(AUDIO_STREAMS), f"its streams ({', '.join(AUDIO_STREAMS)})"),
+    ) if not ok), None)
+    if not bad:
+        for name, st in streams.items():
+            if not isinstance(st, dict):
+                bad = f"the {name} stream"
+            elif st.get("silent") is True:
+                continue
+            elif not (isinstance(st.get("scale"), dict) and all(num(st["scale"].get(f)) for f in AUDIO_FEATURES + ("wave",))):
+                bad = f"the {name} stream's scale"
+            elif not all(b64len(st.get(f), frames) for f in AUDIO_FEATURES):
+                bad = f"the {name} stream's features ({frames} bytes each, base64)"
+            elif not b64len(st.get("wave"), frames * cols * 2):
+                bad = f"the {name} stream's waveform ({frames} × {cols} min/max pairs, base64)"
+            if bad:
+                break
+    if bad:
+        problems.append(f"//@analysis: {path.name} is not an audio analysis ({bad} cannot be read) — write it again with {run}")
+        return None
+    return {k: m[k] for k in ("format", "audioSignature", "fps", "frames", "columns", "duration", "streams")}
+
+
+# what reads the soundtrack's analysis in a scene file's own code (modules/reactive.js)
+AUDIO_READERS = re.compile(r"\bS\.audio\.(level|band|onset|wave|silent|db)\b|\bReel\.reactive\.(level|band|onset|wave|silent|db|at|feature)\b")
+
+
+def audio_readers(src):
+    """The audio-analysis readers a scene file's code calls, comments left out: ['S.audio.level', …], sorted."""
+    return sorted({("S.audio." + m.group(1)) if m.group(1) else ("Reel.reactive." + m.group(2)) for m in AUDIO_READERS.finditer(COMMENTS.sub(" ", src or ""))})
+
+
 # motion driven by the music's pulse in a scene file's own code (modules/beats.js): it moves to the beat as much as an anchor does
 BEAT_DRIVERS = re.compile(r"\bS\.(pulse|beatPhase|barPhase|drive)\b|\bReel\.beats\.(at|pulse|drive|next|prev|nearest|snap|count)\b")
 COMMENTS = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
@@ -663,8 +769,13 @@ def font_css(families, manifest, fonts_dir):
     return "\n".join(css), embedded
 
 
-def build(scene_path, style_override=None, name=None, out_dir=None, validate=True, quiet=False, palette_override=None, report=None):
-    """Bundle a scene file → the path of its index.html. `report`, a dict, receives what the probe learnt: report["grid"] (modules/beats.js)."""
+def build(scene_path, style_override=None, name=None, out_dir=None, validate=True, quiet=False, palette_override=None, report=None, signature=False, analysis_pass=False):
+    """
+    Bundle a scene file → the path of its index.html. `report`, a dict, receives what the probe learnt: report["grid"]
+    (modules/beats.js) and, with `signature` (or //@analysis), report["audioSignature"]: the soundtrack an analysis belongs to.
+    `analysis_pass`: the build `reely analyze` bounces — //@analysis is not read (it may be missing or stale: it is what is
+    about to be written) and every audio reader on the page reads silence.
+    """
     scene_path = Path(scene_path).resolve()
     problems = []
     scene_src = read(scene_path, "scene file")
@@ -762,6 +873,9 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             problems.append(f"//@beats {grid}: no such file next to {scene_path.name} — `reely beats {scene_path.name}` measures the //@music file= track and writes it")
         else:
             beats = load_beats(scene_path, grid, music, problems)
+    analysis = None
+    if "analysis" in meta and not analysis_pass:  # the soundtrack's per-frame analysis (modules/reactive.js reads it)
+        analysis = load_audio(scene_path, meta["analysis"], problems)
     if narr and isinstance(narr.get("grid"), dict) and narr["grid"].get("source") == "score":
         # `reely narrate --grid` padded the scenes onto the bar lines of the tempo as written: the composer plays that tempo
         if music.get("lock") == "on":
@@ -787,7 +901,10 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     modules = module_files()
     files = [ROOT / f for f in CORE] + modules + ([kit] if kit else []) + helpers + [style_path, scene_path]
     probe_meta = dict({"title": meta["title"], "bg": meta["bg"], "ui": meta["ui"], "style": style_id, "music": music}, **{k: meta[k] for k in PAGE_KEYS if meta.get(k)})
-    probe = node_probe(files, style_id, dict(fmt, palette=palette) if palette else fmt, probe_meta, beats, scene_label(scene_path)) if validate else None
+    if analysis_pass:
+        probe_meta["analysis"] = meta.get("analysis") or "(being analysed)"
+    sign = signature or "analysis" in meta  # the soundtrack's signature: an analysis must be the one of this soundtrack
+    probe = node_probe(files, style_id, dict(fmt, palette=palette) if palette else fmt, probe_meta, beats, scene_label(scene_path), sign) if validate or sign else None
     if probe is None:
         info = regex_probe(style_src)
         if validate and not quiet:
@@ -880,6 +997,18 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
                                 f"run `reely narrate {scene_path.name} --grid {was.get('unit', 'bar')}` again")
         if report is not None:
             report["grid"] = grid
+        readers, stem = audio_readers(scene_src), re.sub(r"\.scene$", "", scene_path.stem)
+        if readers and "analysis" not in meta and not analysis_pass:  # every frame that reads the analysis would throw: say it now, with the command that makes it
+            problems.append(f"{', '.join(readers)}: this video has no audio analysis — run `reely analyze {scene_label(scene_path)}` (it bounces the soundtrack "
+                            f"once and writes {stem}.audio.json) and add //@analysis {stem}.audio.json to the scene file")
+        if sign and probe.get("audioSignature"):
+            spoken = nar_audio if narr else (scene_path.parent / meta["narration"]).resolve() if meta.get("narration") else None
+            now = audio_signature(probe["audioSignature"], scene_path, spoken, music)
+            if report is not None:
+                report["audioSignature"] = now
+            if analysis and analysis["audioSignature"] != now:
+                problems.append(f"//@analysis: {meta['analysis']} was measured on another soundtrack (its audioSignature differs: the music, the sound effects, the mix, "
+                                f"the narration or the scene timings changed since). A new soundtrack needs a new analysis — run `reely analyze {scene_label(scene_path)}` again")
         if problems:
             raise BuildError(problems)
 
@@ -922,6 +1051,10 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     if palette:
         page_meta["palette"] = palette
     head_js = "window.__VIDEO_META__=" + json.dumps(page_meta, ensure_ascii=False) + ";"
+    if analysis_pass:
+        head_js += "window.__AUDIO_PENDING__=1;"  # reely analyze: the readers read silence while the soundtrack is bounced
+    if analysis:
+        head_js += "window.__AUDIO__=" + json.dumps(analysis, separators=(",", ":")) + ";"  # features per frame only (modules/reactive.js)
     if beats:
         head_js += "window.__BEATS__=" + json.dumps(beats, separators=(",", ":")) + ";"  # timing data only (modules/beats.js)
     if music.get("file"):
@@ -964,6 +1097,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
               + (" · narration embedded" if meta.get("narration") and (nar_audio or not narr) else " · narration timings only (no audio)" if narr else "")
               + (" · music file embedded" if music.get("file") else "")
               + (f" · beat grid {'embedded' if beats.get('source') == 'manifest' else 'declared'}" if beats else "")
+              + (f" · audio analysis embedded ({len(json.dumps(analysis)) / 1024:,.0f} KB)" if analysis else "")
               + (" · validated in node" if probe else ""))
         short = short_beat_warning(durs or [float(scene_dur)] * n_scenes)
         if short:

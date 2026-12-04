@@ -926,14 +926,15 @@
       bar = beat * 4,
       bars = Math.max(1, Math.round(S.duration / bar)), // a video shorter than half a bar still gets its one chord (the stingers read it)
       r = rng(seedOf(S.seed, 'music')),
-      key = S.key;
+      key = S.key,
+      TZ = tensionCurve(); // a tension curve (modules/tension.js): the intensity follows it continuously instead of stepping per scene
     let centre = 63;
     const chordAt = [];
     for (let b = 0; b < bars; b++) {
       const t = b * bar,
         i = S.sceneAt(t),
         M = S.sceneMusic[i],
-        I = S.intensity[i],
+        I = TZ ? TZ(t + bar / 2) : S.intensity[i],
         sc = SCALES[M.scale],
         last = !S.loop && b === bars - 1; // a loop has no last bar: its final chord leads back into the first
       const d = (last ? 1 : M.prog[b % M.prog.length]) - 1,
@@ -977,8 +978,9 @@
           const acc = s % A.rate === 0,
             roll = r(),
             hum = r() * 0.012,
-            vel = r();
-          if (roll > A.prob * lerp(0.55, 1.05, I) * (acc ? 1.15 : 0.85)) continue;
+            vel = r(),
+            Is = TZ ? TZ(t + (s * beat) / A.rate) : I; // each note at its own point on the curve
+          if (roll > A.prob * lerp(0.55, 1.05, Is) * (acc ? 1.15 : 0.85)) continue;
           const tri = s % (2 * (n - 1)),
             idx =
               A.pattern === 'up'
@@ -998,10 +1000,10 @@
             type: 'arp',
             t: t + (s * beat) / A.rate + hum,
             note: pool[idx] + 12 * A.oct,
-            gain: A.gain * (acc ? 1 : 0.7) * lerp(0.75, 1, vel) * lerp(0.7, 1.1, I),
+            gain: A.gain * (acc ? 1 : 0.7) * lerp(0.75, 1, vel) * lerp(0.7, 1.1, Is),
             dur: (beat / A.rate) * 2.4,
             pan: s % 2 ? 0.35 : -0.35,
-            bright: lerp(0.3, 0.9, I),
+            bright: lerp(0.3, 0.9, Is),
             rev: M.reverb * 0.7,
             delay: 0.3,
           });
@@ -1016,6 +1018,14 @@
     }
     S.chords = chordAt; // the chord of every bar: mix.stingers ring in it
     return ev;
+  }
+  /**
+   * The intensity hook: the tension curve's Reel.tension.at (global seconds → 0…1) when the video has one, else null —
+   * then every bar takes its scene's intensity from the director's plan, exactly as before.
+   */
+  function tensionCurve() {
+    const T = Reel.tension;
+    return T && typeof T.active === 'function' && T.active() ? T.at : null;
   }
   /** Start one event on a graph. `when` = context time, `skip` = seconds already elapsed (seek into a sustained event). */
   function fire(g, ev, when, skip) {

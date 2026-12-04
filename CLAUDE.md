@@ -19,6 +19,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely render videos/<name>.scene.js record out/<name>/<name>.mp4 (unchanged scenes are reused; --no-cache; --stems: each bus as a WAV)
 ./reely qa videos/<name>.scene.js     check + every frame and the loudness of the recorded mp4 → qa.latest.json
 ./reely loopqa videos/<name>.scene.js  a //@loop on video's seam: picture (frame D vs 0, the wrap's step) and sound → loopqa.latest.json
+./reely analyze videos/<name>.scene.js   the soundtrack per frame (mix + stems: level, bass/mid/high, onset, waveform) → videos/<name>.audio.json (//@analysis)
+./reely tension videos/<name>.scene.js   the designed tension curve against the measured one (motion + loudness) → out/<name>/tension.latest.png
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
@@ -52,6 +54,7 @@ and checks this file's catalog. Do not change the look of the existing styles or
 //@beats ice.beats.json               optional — the beat grid of a //@music file= track (see "Music")
 //@motion style                       optional — classic (default) | style | <style id> (see "Motion")
 //@loop on                            optional — a seamless loop (see "Loop mode")
+//@analysis ice.audio.json            optional — `reely analyze`'s analysis of the soundtrack, for react / S.audio (see "Reactive")
 (function () {
   'use strict';
   Reel.video({
@@ -80,7 +83,8 @@ Per scene:
 | `shot` | `//@style realistic` only: what the camera sees — a sentence or an object. See "Realistic videos". |
 | `actor` | the style's character: `pose` (name or `[[time, pose], …]` — `idle think point wow wave cheer`…), `x`, `y` (feet), `scale`, `from` (`left right bottom pop`), `enter` (a time; `0` or `'none'`: standing there on the first frame), `flip`, `front`, `rot` (a lean in radians, about the feet). With an actor the stage is shorter (see "Layout"). Keep `y` ≈ 1390 and `scale` ≈ 0.6. |
 | `camera` | the virtual camera: a move (`'push-in'`), `{ move, amount, from, to, origin, dir, shake, blur, … }`, keyframes `[[time, { x, y, zoom, rot, look, frame, fill }, ease], …]` or `'continue'` — see "Camera moves" in the catalog. Titles and captions stay put (`title: { text, world: true }` lets the camera carry a title). |
-| `transition` | `{ type, duration }` to override the style's cut. `type: 'cut'` is a hard cut (no sound); `{ intro: false }` on scene 1 starts the video on the composed scene, without the opening wipe. |
+| `transition` | `{ type, duration }` to override the style's cut. `type: 'cut'` is a hard cut (no sound); `{ intro: false }` on scene 1 starts the video on the composed scene, without the opening wipe. `push` / `slide` / `match` / `morph` move the pictures (see "Cuts that move"). |
+| `tension` · `react` | this scene's tension (0…1: a point in its middle, see "Tension") · its own `react` parts (see "Reactive"). |
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
 | `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
 | `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
@@ -89,10 +93,10 @@ Per scene:
 Video-level keys next to `scenes`: `sfx` (omit it and the director scores the video automatically),
 `music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' } }`), `beats` (override the director's arc),
 `mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
-`camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add) and `tracks`
-(layers on the video's timeline that live across cuts — see "Track keys" in the catalog).
+`camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
+(layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension") and `react` (see "Reactive").
 Every key of the video, a scene and `mix` must be one the engine or a module reads: an unknown one fails the build with
-a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`tension`, `thesis`, `rewind`,
+a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`, `rewind`,
 `worlds`, …) says it is not built yet. A key of your own: `Reel.anchors.text('credit')` or `Reel.extend({ id, keys: { scene: […] } })`.
 The older shape — a `titles: []` array beside `scenes`, `//@scenes N` + `//@sceneDuration S`, hand-written
 `draw` — still works unchanged (seed, salt, faceid, leaves are written that way).
@@ -315,6 +319,7 @@ Inside `draw(ctx, S)`; everything must be a pure function of `S.t`.
 | motion | `Reel.ease.*`, `Reel.lerp`, `Reel.clamp`, `Reel.spring`, `Reel.noise.wob(t, seed)` |
 | random | `S.rng(name)` — seeded, same sequence every frame. Never `Math.random()` or `Date.now()`. |
 | character | `S.char(ctx, pose, x, y, scale)` |
+| sound · tension | `S.audio.level(bus)` · `.band('bass' \| 'mid' \| 'high', bus)` · `.onset(bus)` · `.db(bus)` · `.silent(threshold, bus)` · `.wave(n, bus, span)` (needs `//@analysis`) · `S.tension` 0…1 (0.5 without a curve) · `Reel.tension.at(T)` · `Reel.morph.path(a, b, k, { closed, n })` |
 | beat | `S.pulse` (1 on the beat, decaying) · `S.beatPhase` · `S.barPhase` · `S.grid` · `S.drive(value, 0.06)` → value × (1 + 0.06 · pulse) (or `{ amount, mode: 'add', sub: 'beat' \| 'bar' \| 'half' \| 'onset', decay }`) · `Reel.beats.at(T)` → `{ index, beat, bar, beatInBar, phase, barPhase, pulse, onset }` (`S.beat` is the director's beat) |
 | camera | `S.cam` · `Reel.camera.at(T)` → `{ x, y, zoom, rot, sx, sy, sr, shake }` · `Reel.tracks.state(id, T)` → where a track is |
 
@@ -395,6 +400,45 @@ sparkles) fails the seam and is not named — `decor: false` on the scene, or a 
 The final mix is normalised to −16 LUFS / −1 dBTP by `record.py`. `//@loudness -14` masters it to another target
 (−24 to −9 LUFS) instead; `reely qa` then checks the file against that target. A file loudness-normalised after
 the render is checked with `reely qa <file.mp4> --lufs -14`.
+
+### Cuts that move (engine.js push / slide, modules/morph.js match / morph)
+
+```js
+transition: { type: 'push', dir: 'left', duration: 0.8 }          // the new picture pushes the old one off toward dir (left right up down)
+transition: { type: 'slide', dir: 'up', shadow: false }            // the new picture slides over the old one (a 46 px shadow unless false)
+transition: { type: 'match', from: 'figure', to: { block: 1 } }    // A's mark at its end travels and scales into B's mark on B's FIRST frame
+transition: { type: 'morph', from: 'sun', to: 'globe', duration: 1.2 }   // the same move, and one library object turns into the other
+```
+
+A target is a layout-QA mark as for the camera (`'figure'` default, a label's words, `{ block: n }`, `[x, y]`); the block a
+match lands on must be there on its scene's first frame (`at: 0` / `enter: 'none'`), a morph's objects are found in the
+scenes' blocks (or `{ object, at }`), and a match or morph into scene 1 needs `//@loop on`. In a framed style only the
+picture inside the border moves. Over tracks are held out of both pictures and drawn once; the incoming scene's labels
+and captions travel with it (the QA marks them `carried`); each type adds a whoosh at the cut beside the style's sound, unless that is a whoosh already.
+
+### Tension (modules/tension.js)
+
+`tension: 'rise-break-release'` (also `slow-burn` `pulse` `hook-hold` `crescendo` `decay` `steady` — see "Tension arcs"
+in the catalog), points `[[time, 0…1, ease], …]` in global times, or a scene's `tension: 0.8`. It drives the score's
+intensity, named camera moves' energy, entrance speed (never slower), the captions' pop, the accent texture and each
+cut's length (not one whose `duration` the scene writes). 0.5 changes nothing (`'steady'`); without a curve nothing is
+installed. `reely tension x.scene.js` plots the designed curve against the measured motion and loudness.
+
+### Reactive (modules/reactive.js, tools/analyze.py)
+
+`reely analyze videos/x.scene.js` bounces the mix and the stems once and writes `x.audio.json` (`reely-audio/1`: per
+frame level, bass, mid, high, onset, waveform); name it with `//@analysis x.audio.json`. Its `audioSignature` hashes the
+composed soundtrack, the narration audio and the music file: change the sound, the timing or a cut that adds a whoosh and the build
+refuses it (`//@analysis: x.audio.json was measured on another soundtrack … run \`reely analyze …\``) — analyse again.
+
+```js
+react: { camera: { shake: 'bass', amount: 0.4 },   // 0…2, a seeded shake on the feature (level bass mid high onset; bus: mix music fx voice bed)
+         block: { scale: 'onset', amount: 0.05 },  // 0…0.5, every block grows about its box
+         world: { freeze: 'silence', threshold: -45, min: 0.25 } }   // the whole frame holds while the mix is silent
+```
+
+next to `scenes` or on a scene (a part it names replaces the video's whole part: `block: { scale: 'onset', amount: 0 }` turns
+it off there). A reader without the analysis fails the build with the command.
 
 <!-- catalog:start (generated by `reely catalog --write` — do not edit by hand) -->
 ### Block catalog
@@ -716,10 +760,13 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | module | order | what it does | reads | hooks |
 |---|---|---|---|---|
 | `motion` | 10 | motion signatures — //@motion classic \| style \| <style id> and a video-level `motion` give blocks' entrances, the actor, tracks' enter / exit and the camera the style's ease, overshoot, anticipation, settle, twos and stagger; S.move(at, opts), Reel.motion.anticipate / overshoot / follow / arc / hold; the `pulse:` key's checks | video `motion` · meta `motion` | boot, scene, validate |
+| `tension` | 15 | the tension curve — `tension: 'rise-break-release'` (a named arc), points [[time, value, ease], …] or a scene's `tension: 0.8`; Reel.tension.at(T), S.tension; it drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture's accent and the cuts' length | scene `tension` · video `tension` | boot, scene, transition, validate |
 | `camera` | 20 | the virtual camera above every 2D scene: named moves (push-in pull-out drift orbit rise descend tilt-up static handheld whip settle), keyframes aimed at marks (look, frame), shake, `continue` across a cut; the background moves at `bgParallax` and never shows an edge, the title and captions stay put. `Reel.camera.at(T)`, `S.cam` | scene `camera` · video `camera` · meta `motion` `loop` | boot, scene, world, validate |
 | `beats` | 25 | the music's beat grid — Reel.beats.at(T), S.pulse, Reel.beats.drive; '@beat' '@bar' '@half' '@onset' '@drop' '@section' anchors | meta `music` `beats` `loop` | boot, scene, anchors `@beat` `@bar` `@half` `@onset` `@drop` `@section`, validate |
 | `tracks` | 30 | tracks: layers on the video's timeline (an object, a label, a draw() or a block) that live across scene cuts — keyframes, paths, follow-through, cycles; under / over the scene's world or on the hud | video `tracks` · meta `loop` | boot, transition, under, over, post, validate |
 | `loop` | 40 | loop mode, the picture side: S.cycle(n) / Reel.loop.phase(T, n) and Reel.loop.noise(T, { seed, speed }) close over the video; Reel.loop.audit() names every layer that does not close its cycle (`reely loopqa` measures the seam) | meta `loop` `outro` | boot, scene, validate |
+| `reactive` | 45 | audio-reactive visuals — S.audio.level / band / onset / wave / silent read `reely analyze`'s per-frame analysis of the mix and the stems (//@analysis x.audio.json), a pure lookup at the frame's time; `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }` | scene `react` · video `react` · meta `analysis` | boot, scene, validate |
+| `morph` | 50 | match cuts and morphs — transition: { type: 'match', from, to } glues the outgoing scene's marked box to the incoming scene's and carries both pictures with it; { type: 'morph', from: 'sun', to: 'globe' } turns one library object into the other over that movement (paths resampled and matched, colours in Lab, the style's brushes); Reel.morph.path(a, b, k) for draw() code and tracks | — | validate |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
 
@@ -757,6 +804,18 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `stamp` | pressed down onto the page from 1.28 |
 | `step` | scales in with no fade (a sprite has no alpha) |
 | `flicker` | a tube striking: on, off, on, then steady |
+
+#### Tension arcs (`tension: '<name>'` next to `scenes`; or points `[[time, value, ease], …]`, or a scene's `tension: 0.8`)
+
+| arc | shape | points (share of the video, value) |
+|---|---|---|
+| `rise-break-release` | climbs to a peak at two thirds, breaks, and settles lower than it started | 0 → 0.25 · 0.64 → 1 · 0.72 → 0.3 · 1 → 0.15 |
+| `slow-burn` | starts almost still and builds the whole way, steepest at the end | 0 → 0.1 · 0.85 → 0.85 · 1 → 1 |
+| `pulse` | three waves, each higher than the last | 0 → 0.3 · 0.2 → 0.75 · 0.35 → 0.35 · 0.55 → 0.85 · 0.7 → 0.4 · 0.9 → 1 · 1 → 0.5 |
+| `hook-hold` | opens on a high hook, holds the middle, lifts again for the ending | 0 → 0.9 · 0.15 → 0.5 · 0.8 → 0.6 · 1 → 0.9 |
+| `crescendo` | one straight climb from calm to the peak at the end | 0 → 0.2 · 1 → 1 |
+| `decay` | starts at the peak and lets go | 0 → 1 · 1 → 0.2 |
+| `steady` | level at 0.5: everything as authored, a fixed reference | 0 → 0.5 · 1 → 0.5 |
 
 #### Camera moves (`camera:` on a scene, or the video with global times)
 
@@ -846,7 +905,7 @@ camera: [['@start', { zoom: 1 }], ['@sun', { zoom: 4, look: 'figure', crop: true
 | layer | where it is painted | what a camera does to it |
 |---|---|---|
 | `under` | in the world, right after the background: beneath the actor, the blocks, draw() and the title. It covers nothing (the contrast check judges a label over it) | moves it at its `depth`: 1 with the content; 0 at infinity — it rolls and shakes with the camera but neither travels nor zooms; 2 twice the travel |
-| `over` | in the world, above the actor, the blocks and draw(), beneath the title: its figure on a block label is a layout error. Every built-in transition is a mask, so it is drawn in both pictures; one that moves the pictures (a cut that says `moves: true`, or a function registered with `.moves = true`) holds it out of both and draws it once over the composite | the same as under |
+| `over` | in the world, above the actor, the blocks and draw(), beneath the title: its figure on a block label is a layout error. A mask transition (wipe, dissolve, iris, …) draws it in both pictures; one that moves the pictures — push, slide, match and morph, a cut that says `moves: true`, or a function registered with `.moves = true` — holds it out of both and draws it once over the composite | the same as under |
 | `hud` | on the frame, once per frame: above the title, beneath the texture pass and the captions (its figure on the title is a layout error) | nothing: it is screen-fixed |
 
 ```js

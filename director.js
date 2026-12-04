@@ -317,6 +317,19 @@
       }
       if (b.id === 'turn' && b.i > 0) out.push({ t: b.t0 - 1.12, fx: 'riser', gain: 0.6 }, { t: b.t0 + 0.02, fx: 'thud', gain: 0.9, pitch: 0.7 });
     }
+    // A cut that moves the pictures (push, slide, match, morph) carries its own sound — a whoosh, on top of the style's sound
+    // for every cut: Reel.transitions[type].sfx. Read off the scene's own `transition` (no style's default cut moves the
+    // pictures), not off the drawn cut: the build's node probe composes this same list without made scenes, and the
+    // soundtrack an audio analysis was measured on (its audioSignature) must be the one the page plays. No random draw:
+    // the accents above stay exactly where they were.
+    const T = Reel.transitions || {},
+      list = Reel._video && Array.isArray(Reel._video.scenes) ? Reel._video.scenes : [];
+    for (const b of beats) {
+      const own = b.i > 0 && list[b.i] && typeof list[b.i] === 'object' ? list[b.i].transition : null,
+        type = own && typeof own === 'object' ? own.type : null,
+        fx = type && type !== 'cut' && T[type] && T[type].sfx;
+      if (fx && fx.fx !== (palette.transition && palette.transition.fx)) out.push(Object.assign({ t: b.t0 + 0.02, pan: b.i % 2 ? -0.3 : 0.3 }, fx));
+    }
     return out.sort((a, b) => a.t - b.t);
   }
 
