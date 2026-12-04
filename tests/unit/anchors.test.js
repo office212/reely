@@ -323,7 +323,7 @@ test("anchors: '@head~@anchor' is the head's event nearest to a time", () => {
   assert.equal(message(() => R.timeOf(0, '@start~@floats')), `scene 1: cannot read the anchor "@start~@floats" — '~' takes the event of an anchor head that is nearest to a time, and "start" is not one (heads: tick, edge, beat, bar) — did you mean '@tick~@floats'?${FORM}`);
   assert.equal(message(() => R.timeOf(0, '@tick#2~@floats+0.1')), `scene 1: cannot read the anchor "@tick#2~@floats+0.1" — with '~' the head takes no '#2': the time after the '~' picks its event — did you mean '@tick~@floats+0.1'?${FORM}`);
   assert.equal(message(() => R.timeOf(0, '@tick~')), `scene 1: cannot read the anchor "@tick~" — nothing follows the '~' — did you mean '@tick~@word'?${FORM}`);
-  assert.equal(message(() => R.timeOf(0, '@tick~@lightr')), 'scene 1: the word anchor "@lightr" matches nothing in its narration "Ice floats. Ice is lighter." — closest: \'@lighter\'', 'the target is an anchor like any other');
+  assert.equal(message(() => R.timeOf(0, '@tick~@lightr')), 'scene 1: the word anchor "@lightr" (after the \'~\' of "@tick~@lightr") matches nothing in its narration "Ice floats. Ice is lighter." — closest: \'@lighter\'', 'the target is an anchor like any other, and its error names the whole anchor');
 });
 
 test('Reel.timeAt: global seconds from every form of a global time spec', () => {

@@ -2693,7 +2693,17 @@
       const names = Object.keys(HEADS).concat(Object.keys(RESERVED).filter(k => !(k in HEADS)));
       if (!head || builtin) throw cannot(`'~' takes the event of an anchor head that is nearest to a time, and ${quote(p.phrase)} is not one (heads: ${names.join(', ') || 'none'})`, `'@${names[0] || 'beat'}~${p.near}${offs}'`);
       if (mods) throw cannot(`with '~' the head takes no '${mods}': the time after the '~' picks its event`, `'@${p.phrase}~${p.near}${offs}'`);
-      const T = !HEADS[name] ? 0 : i == null ? timeAt(p.near) : timeOf(i, p.near); // a head nobody registered fails in headTime, whatever follows the '~'
+      let T = 0; // a head nobody registered fails in headTime, whatever follows the '~'
+      if (HEADS[name])
+        try {
+          T = i == null ? timeAt(p.near) : timeOf(i, p.near);
+        } catch (e) {
+          // the time after the '~' failed on its own: say which anchor it belongs to, and spell a spoken-word fix in full
+          const inner = /anchor ("[^"]*")/.exec(e.message);
+          if (inner && inner[1] !== quote(raw)) e.message = e.message.replace(inner[0], `${inner[0]} (after the '~' of ${quote(raw)})`);
+          e.message = e.message.replace(/ — the spoken word "([^"]+)" is '[^']*'$/, (m, w) => ` — the spoken word ${quote(w)} is '@${p.phrase}~${p.near.replace(new RegExp(`@${w}(?![a-z0-9])`), `@"${w}"`)}${offs}'`);
+          throw e;
+        }
       return Math.round((headTime(i, name, arg, p, raw, T) + p.off) * 1e6) / 1e6;
     }
     if (builtin) {

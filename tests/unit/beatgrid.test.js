@@ -156,6 +156,14 @@ test('anchors: what cannot resolve fails with the count, the form or the remedy'
   // scene 1 says "drop": an author who meant the word is told how to write it
   assert.match(message(() => R.timeOf(0, '@drop')), /^scene 1: the anchor "@drop" needs sections, and the generative score has none .* — time the moment with '@bar#N' instead — the spoken word "drop" is '@"drop"'$/);
   assert.match(message(() => R.timeOf(0, '@drop+0.2')), /the spoken word "drop" is '@"drop"\+0\.2'$/);
+  // …and after a '~' the fix is spelled in full: the whole anchor, with the word quoted
+  assert.equal(
+    message(() => R.timeOf(0, '@beat~@drop')),
+    "scene 1: the anchor \"@drop\" (after the '~' of \"@beat~@drop\") needs sections, and the generative score has none (its sections are the scenes: '@start') — time the moment with '@bar#N' instead — the spoken word \"drop\" is '@beat~@\"drop\"'",
+  );
+  assert.match(message(() => R.timeOf(0, '@bar~@drop.end+0.1')), /the spoken word "drop" is '@bar~@"drop"\.end\+0\.1'$/);
+  assert.match(message(() => R.timeAt('@beat~1:@drop')), /the spoken word "drop" is '@beat~1:@"drop"'$/);
+  assert.match(message(() => R.timeOf(1, '@beat~@dorp')), /^scene 2: the word anchor "@dorp" \(after the '~' of "@beat~@dorp"\) matches nothing/);
   assert.match(message(() => R.timeOf(1, '@drop')), /time the moment with '@bar#N' instead$/, 'scene 2 does not say "drop": no hint');
   assert.match(message(() => R.timeOf(0, '@section#2')), /needs sections/);
   assert.match(message(() => R.timeOf(1, '@beat#2~@lock')), /with '~' the head takes no '#2'/, "the engine's grammar still holds");
