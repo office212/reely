@@ -13,6 +13,7 @@ reely — one command line for the whole pipeline.
     reely qa videos/ice.scene.js                     automatic QA: sheet + layout, broken frames and loudness of the mp4
     reely render videos/ice.scene.js --proxy         a 540×960 fast proxy → out/ice/ice.proxy.mp4 (its own cache)
     reely judge videos/ice.scene.js                  the proxy measured against judge.bar.json (exit 0 when it clears)
+    reely reverse out/ice/ice.mp4                    the scene file back out of a recorded mp4; any other mp4 → a measured scaffold
     reely perfect videos/ice.scene.js                judge → safe mechanical fixes → judge again; the rest is listed
     reely concepts "Why does ice float?"             three competing concepts, scored (novelty against the ledger, cost, fit)
     reely direct videos/ice.scene.js --proxy-only    the whole pipeline unattended; stops where a person is needed

@@ -27,6 +27,9 @@ Pipeline
      limit, and pulled out as WAV
   6. segments are joined with the concat demuxer (-c copy) and the audio is muxed as
      AAC (-c:v copy). The result is verified with ffprobe.
+  7. the director's script (the scene file, its narration manifest, the hashes of the audio and manifests
+     they name) goes into one metadata tag of the mp4 by a -c copy remux whose streams are proven
+     unchanged; `reely reverse x.mp4` restores the files (tools/reverse.py). --no-script leaves it out.
 Segments are kept and every scene has a fingerprint (its own definition, its timing and
 words, the scene before it, the engine, the style, the encode settings), so a second run
 renders only the scenes that changed and reuses the rest (--no-cache renders them all;
@@ -464,6 +467,30 @@ def worker(job):
         q.put(("error", f"{type(e).__name__}: {e}"))
 
 
+def embed_script(mp4, html, scene, a, size):
+    """
+    The director's script into the finished file (tools/reverse.py: the scene file, its narration manifest, the names and
+    hashes of the audio and manifests it names, the page meta, these settings), in place: `mp4` is remuxed with every packet
+    copied and the streams proven unchanged. → {"bytes", "digest", "source", "streams"}, or None when it could not be
+    embedded — then the file stays as it was, and the reason is printed (the video itself is fine).
+    """
+    from tools import reverse
+    mp4 = Path(mp4)
+    tmp = mp4.with_name(mp4.stem + ".script.mp4")
+    try:
+        payload = reverse.payload_for(html, scene, {"fps": a.fps, "proxy": bool(a.proxy), "size": list(size), "crf": a.crf, "preset": a.preset},
+                                      style=getattr(a, "style", None), palette=getattr(a, "palette", None))
+        text = reverse.pack(payload)
+        info = reverse.embed(mp4, tmp, text)
+        os.replace(tmp, mp4)
+    except (reverse.ReverseError, OSError, UnicodeDecodeError) as e:
+        tmp.unlink(missing_ok=True)
+        print(f"  ! the director's script is not in the file ({e}) — `reely reverse` will measure it as any other mp4")
+        return None
+    return {"bytes": info["bytes"], "digest": reverse.digest_of(dict(payload, format=reverse.FORMAT)),
+            "source": payload["build"]["source"], "scene": payload["scene"]["file"], "streams": info["streams"]}
+
+
 def probe(path):
     r = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_entries", "stream=codec_type,codec_name,profile,pix_fmt,width,height,r_frame_rate,nb_read_frames,sample_rate,channels:format=duration,size",
                         "-of", "json", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -510,6 +537,9 @@ def main():
                          f"(crf {PROXY_CRF}, {PROXY_PRESET}) → out/<name>/<name>.proxy.mp4, with its own scene cache (.proxy/) apart from the full record's")
     ap.add_argument("--keep-frames", action="store_true", help="keep every frame as an image file (implies --capture png unless jpeg is chosen)")
     ap.add_argument("--no-audio", action="store_true")
+    ap.add_argument("--no-script", action="store_true",
+                    help="leave the director's script out of the file (by default the scene file, its narration manifest and the hashes of what they name "
+                         "go into one mp4 metadata tag, `reely reverse` restores them; the picture and sound are the same either way)")
     ap.add_argument("--stems", action="store_true",
                     help="also write each audio bus alone beside the mp4 - <name>.music.wav .fx.wav .voice.wav .bed.wav, at the mix's gain and before "
                          "its limiter, so they sum to the mix (the bus compressors aside)")
@@ -748,6 +778,7 @@ def main():
             # picture ends a fraction of a frame after the sound (the video's length rounded up to a whole frame), the sound is padded, not the last frame dropped
         else:
             ffmpeg(["-i", str(video), "-c", "copy", "-movflags", "+faststart", str(tmp)], "finalising")
+        script = None if a.no_script else embed_script(tmp, html, src if src.suffix == ".js" else None, a, size)
         os.replace(tmp, out)
     except RuntimeError as e:
         fail(str(e))
@@ -774,6 +805,8 @@ def main():
         print(f"  audio  {au.get('codec_name')} · {au.get('sample_rate')} Hz · {au.get('channels')} ch" + (f" · {audio['lufs']:.1f} LUFS / {audio['truePeakDb']:.1f} dBTP" if audio else ""))
     if stems:
         print(f"  stems  {' · '.join(f.name for f in stems)}  (each bus alone, at the mix's gain, before its limiter)")
+    if script:
+        print(f"  script {script['scene']} in the file ({script['bytes'] / 1024:,.1f} KB, digest {script['digest'][:12]}…; streams copied unchanged) · `reely reverse` restores it")
     print(f"  size   {mb:.1f} MB · recorded in {time.time() - t0:.0f}s" + (f" ({frames_todo / (time.time() - t0):.1f} frames/s overall)" if frames_todo else ""))
     if frames_todo:
         print("  page   no console errors, no page errors")  # any of either stops the run above
@@ -784,6 +817,7 @@ def main():
     report = {"video": name, "fps": a.fps, "workers": n_workers, "quality": a.stage3d, "renderer": renderer, "seconds": round(time.time() - t0, 1), "scenes": []}
     if a.proxy:
         report.update(proxy=True, size=list(size), file=str(out), page=page_hash)
+    report["script"] = script
     if took or reused:
         print("  scenes " + ("" if n_workers == 1 else f"(wall time inside one of {n_workers} parallel browsers)"))
     for sc in range(n_scenes):
