@@ -4,7 +4,7 @@
   "productions": [
     { "id": "01", "slug": "lighthouse", "title": "The Lighthouse", "scene": "showreel/01-lighthouse.scene.js", "loop": true, "deliver": "whatsapp" },
     { "id": "02", "slug": "hit", "title": "The Hit", "scene": "showreel/02-hit.scene.js", "loop": false, "deliver": "tiktok" },
-    { "id": "03", "slug": "ascent", "title": "The Ascent", "scene": "showreel/03-ascent.scene.js", "loop": false, "deliver": "whatsapp" },
+    { "id": "03", "slug": "ascent", "title": "The Ascent", "scene": "showreel/03-ascent.scene.js", "loop": true, "deliver": "whatsapp" },
     { "id": "04", "slug": "stop", "title": "Stop", "scene": "showreel/04-stop.scene.js", "loop": false, "deliver": "reels" },
     { "id": "05", "slug": "camera", "title": "The Camera", "scene": "showreel/05-camera.scene.js", "loop": false, "deliver": "whatsapp" },
     { "id": "06", "slug": "matchcut", "title": "Match Cut", "scene": "showreel/06-matchcut.scene.js", "loop": false, "deliver": "shorts" },
