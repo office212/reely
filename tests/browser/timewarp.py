@@ -74,3 +74,10 @@ def run(h):
     # the build's refusals reach the author as one line
     probs = "\n".join(h.problems(variant(h, src.replace("['4:0', '4:0', 'outQuad'],", ""), "timewarp_late")))
     h.check("runs 0.900 s behind the clock to the end" in probs and "'4:0'" in probs, f"a narrated video left late fails the build with the key to write: {probs[:300]}")
+
+    # record.py's scene cache: a clock span that shows another scene's world depends on that scene's definition
+    h.check(all(p.eval(f"Reel.timewarp.fingerprint({i})") == "" for i in range(4)), "the fixture's warps stay inside their scenes: no extra fingerprint")
+    ahead = plain_src.replace("    tracks: [", "    time: [['1:0.5', '1:0.5'], ['1:1.0', '2:0.5'], ['2:0.5', '2:0.5']],\n    tracks: [", 1)
+    f = h.open(variant(h, ahead, "timewarp_ahead"))
+    fp = f.eval("Reel.timewarp.fingerprint(0)")
+    h.check(fp.startswith("|timewarp:1=") and "Slow *motion*" in fp, f"scene 1's clock shows scene 2's world: its fingerprint names scene 2 ({fp[:80]})")

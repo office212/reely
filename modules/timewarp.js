@@ -470,6 +470,31 @@
       MAP = null;
       MAP = compile(env.video, envOf(env.video, env));
     },
+    /**
+     * record.py's scene cache: scene i's clock span may show the WORLD of other scenes (a freeze that runs late over the
+     * cut, a reverse back into the scene before, a catch-up ahead into the next). Its frames then depend on those scenes'
+     * definitions too — named here, so editing one re-records every segment that shows it. '' when the span shows only
+     * scene i and the one before it (the fingerprint has both already); the map itself is in it as the video key `time`.
+     */
+    fingerprint(i) {
+      if (!MAP || MAP.identity) return '';
+      const v = R._video,
+        S0 = R.SCENE_STARTS[i],
+        S1 = S0 + R.SCENE_DURS[i],
+        D = R.DURATION,
+        seen = new Set();
+      for (let c = S0; c < S1; c += 1 / 48) {
+        let w = worldAt(MAP, c);
+        w = MAP.loop ? ((w % D) + D) % D : Math.min(D, Math.max(0, w));
+        const j = R.internals.sceneAt(w);
+        if (j !== i) seen.add(j);
+        if (j > 0 && j - 1 !== i) seen.add(j - 1); // its incoming cut shows the scene before it
+      }
+      seen.delete(i - 1);
+      if (!seen.size || !v) return '';
+      const ser = x => JSON.stringify(x === undefined ? null : x, (k, val) => (typeof val === 'function' ? 'fn:' + val.toString() : val));
+      return `|timewarp:${[...seen].sort((a, b) => a - b).map(j => `${j}=${ser(v.scenes[j])}`).join(',')}`;
+    },
     /** The one question the engine asks (worldTime): the world at clock t. Nothing without a map. */
     time(w) {
       return MAP ? worldAt(MAP, w) : undefined;
