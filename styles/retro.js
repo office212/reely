@@ -7,8 +7,9 @@
  *                     register, overprinted (multiply), with a rough black key
  *                     line on top where it belongs.
  *   halftone          shading is a rotated screen of dots, never a gradient.
- *   on twos           the style's own motion steps at 12 fps, and the paper
- *                     grain jitters on the same beat.
+ *   on twos           the style's own motion steps at 12 fps. The paper grain
+ *                     holds still (it is the sheet the print lies on);
+ *                     //@texture live re-seats it on the same beat, as film weave.
  * Character: Dot, a geometric mascot.
  */
 (function (R) {
@@ -250,6 +251,34 @@
     ctx.restore();
   }
 
+  /**
+   * The paper grain, multiplied over the frame: one sprite, seated at the n-th of its weave positions, at `alpha` of its
+   * strength. Seat 0 at alpha 1 is the sheet at rest; seat floor(t * 12) is the weave.
+   */
+  function grain(ctx, n, alpha) {
+    if (!(alpha > 0)) return;
+    const g = sprite('retro:grain', W + 96, H + 96, (c, w, h) => {
+      const tile = sprite('retro:grain:tile', 256, 256, tc => {
+        const img = tc.createImageData(256, 256),
+          d = img.data,
+          r = rng(9);
+        for (let i = 0; i < d.length; i += 4) {
+          const v = 255 - Math.pow(r(), 2.6) * 72;
+          d[i] = v;
+          d[i + 1] = v * 0.99;
+          d[i + 2] = v * 0.95;
+          d[i + 3] = 255;
+        }
+        tc.putImageData(img, 0, 0);
+      });
+      c.fillStyle = c.createPattern(tile, 'repeat');
+      c.fillRect(0, 0, w, h);
+    });
+    ctx.globalAlpha = Math.min(1, alpha);
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(g, -Math.floor(noise.hash(n, 1, 0, 3) * 96), -Math.floor(noise.hash(n, 2, 0, 3) * 96));
+  }
+
   R.style({
     id: 'retro',
     palette: PAL,
@@ -315,28 +344,22 @@
       }
     },
 
-    /** Paper grain that re-seats itself twelve times a second, like film weave. */
+    // The paper grain is what this style IS, so by default it holds still (//@texture static): the print lies on one
+    // sheet, and a video encoder pays for the grain once. Re-seating it twelve times a second — film weave — is the
+    // accent: every re-seat changes all two million pixels, about ten times the bitrate of the same scene on still
+    // paper. //@texture live (or a scene's `texture: 'live'` / `{ accent, from, to }`) asks for it on purpose.
+    textureMode: 'static',
+    /** The sheet at rest: the grain exactly where the weave has it at t = 0. It steps back by what the accent takes over. */
+    identity(ctx, env) {
+      grain(ctx, 0, 1 - env.amount);
+    },
+    /** Film weave: the grain re-seats itself twelve times a second. At amount 1 this is the whole grain, as it always was. */
+    accent(ctx, t, amount) {
+      grain(ctx, Math.floor(t * 12), amount);
+    },
+    /** The classic entry point (the engine draws identity + accent instead): the full weave at time t. */
     texture(ctx, t) {
-      const g = sprite('retro:grain', W + 96, H + 96, (c, w, h) => {
-          const tile = sprite('retro:grain:tile', 256, 256, tc => {
-            const img = tc.createImageData(256, 256),
-              d = img.data,
-              r = rng(9);
-            for (let i = 0; i < d.length; i += 4) {
-              const v = 255 - Math.pow(r(), 2.6) * 72;
-              d[i] = v;
-              d[i + 1] = v * 0.99;
-              d[i + 2] = v * 0.95;
-              d[i + 3] = 255;
-            }
-            tc.putImageData(img, 0, 0);
-          });
-          c.fillStyle = c.createPattern(tile, 'repeat');
-          c.fillRect(0, 0, w, h);
-        }),
-        n = Math.floor(t * 12);
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.drawImage(g, -Math.floor(noise.hash(n, 1, 0, 3) * 96), -Math.floor(noise.hash(n, 2, 0, 3) * 96));
+      grain(ctx, Math.floor(t * 12), 1);
     },
 
     /** Orbit rings and a satellite — pure atomic-age garnish. */

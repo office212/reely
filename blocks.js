@@ -14,13 +14,18 @@
  * boxes to the layout QA. `draw(ctx, S)` on the scene remains the escape hatch
  * and runs after the blocks.
  *
- * Shared parameters (every block)
- *   at        when it starts: seconds into the scene, or a word anchor such as '@scatters' (default 1.0)
+ * Shared parameters (every block) — the list the catalog prints is SHARED, below
+ *   at        when its entrance STARTS: seconds into the scene, or a word anchor such as '@scatters' (default 1.0).
+ *             An `at` that resolves to 0 or less means: fully there on the scene's first frame, no entrance.
+ *   land      when its entrance ENDS, instead of `at`: the block starts its entrance length earlier (see `lands` below)
+ *   enter     'pop' (default) | 'none': there from the scene's first frame, whatever `at` says — `at` / `land` then
+ *             time only what happens inside the block (staggered items, a badge, the lens, the count, the highlight)
  *   stagger   seconds between its items when they carry no `at` of their own
  *   title     a small heading above the block
  *   slot      which part of the stage it takes: 'full' (default) | 'top' | 'bottom' | 'left' | 'right'
  *   box       { x, y, w, h } — an explicit rectangle instead of a slot
- * Items (steps, events, sides, layers, data points) accept `at` too, so each one can land on its own word.
+ * Items (steps, events, sides, layers, data points) accept `at` and `land` too, so each one can land on its own word.
+ * In a `//@loop on` video a block that gives no `at`, `land` or `enter` is there from the first frame.
  * Colours: a palette list index 0…5, 'accent', 'ink', 'white', or a literal '#rrggbb'.
  *
  * The catalog in CLAUDE.md is generated from the definitions below:  reely catalog
@@ -47,12 +52,81 @@
   }
   /** 0…1 progress of an entrance that starts at t0 (scene-local seconds). */
   const pop = (S, t0, dur = 0.5) => clamp((S.t - t0) / dur);
-  /** Start time of every item: its own `at`, else the block's start plus a stagger that fits the scene. */
+  /**
+   * "It was always there." A start time of −∞ makes every entrance that is timed from it complete on any frame:
+   * pop(S, PRESENT) is 1, PRESENT + 0.35 is still PRESENT — so a block that is present needs no second code path.
+   */
+  const PRESENT = -Infinity;
+  /** A time the author wrote as the start of an entrance: at the scene's first instant or before it means PRESENT. */
+  const startOf = (S, at) => {
+    const t = S.at(at);
+    return t > 0 ? t : PRESENT;
+  };
+  /**
+   * The start of an entrance of `len` seconds that must be OVER at `land`. Landing at or before the scene's first
+   * instant means PRESENT; otherwise the start may well be negative (the entrance is then under way on the first frame
+   * and still ends on time). A microsecond early, so the frame AT `land` is settled whatever the rounding.
+   */
+  const landOf = (S, land, len) => {
+    const t = S.at(land);
+    return t > 0 ? t - len - 1e-6 : PRESENT;
+  };
+  const timed = it => !!it && (it.at != null || it.land != null);
+  /** Start time of every item: its own `at` / `land`, else the block's start plus a stagger that fits the scene. */
   function itemTimes(S, spec, items, T) {
     const n = items.length,
       step = spec.stagger != null ? +spec.stagger : clamp((S.dur - T - 1.6) / Math.max(1, n), 0.25, 0.8);
     let auto = 0;
-    return items.map(it => (it && it.at != null ? S.at(it.at) : T + step * auto++));
+    return items.map(it => (it && it.at != null ? startOf(S, it.at) : it && it.land != null ? landOf(S, it.land, lengthOf(spec, false, S)) : T + step * auto++));
+  }
+  /**
+   * The factor a block's own default delays shrink by in a short beat — the badge after the block, the lens, the count,
+   * the highlight: 1 for a scene of 3.5 s or more (Reel.shortScale), so a full-length scene is timed as it always was.
+   * By the scene's LENGTH, not S.timeScale: a tightly paced scene of normal length arrives sooner but need not count faster.
+   */
+  const inner = S => (S && R.shortScale ? R.shortScale(S.dur) : 1);
+  /** Seconds one entrance of this block takes — the block's own, or one item's when it is made of items. */
+  const lengthOf = (spec, inside, S) => {
+    const def = types[spec.type];
+    return def && def.lands ? def.lands(spec, !!inside, inner(S)) : 0.5;
+  };
+  /**
+   * Seconds a block's entrance takes when it has to be over at `land` (scene-local seconds): its main picture, and for
+   * a block made of items every item that follows the block's clock. `inside`: the block is already there
+   * (`enter: 'none'`) and only what happens in it is timed.
+   */
+  function entrance(S, spec, land, inside) {
+    const def = types[spec.type] || {},
+      len = lengthOf(spec, inside, S),
+      items = (def.items && def.items(spec)) || [],
+      m = items.filter(it => !timed(it)).length; // the items that follow the block's clock
+    if (m < 2) return len;
+    // The default stagger depends on the start (itemTimes: the items share what is left of the scene) and the start on
+    // the stagger. With the end fixed at `land` the two meet at exactly one step — this one.
+    const step = spec.stagger != null ? +spec.stagger : clamp((S.dur - land + len - 1.6) / (items.length - m + 1), 0.25, 0.8);
+    return len + (m - 1) * step;
+  }
+  /** True when a part of the block has a time of its own at or before the scene's first instant: it is there before the block is. */
+  const early = (S, spec, def) => {
+    const here = v => v != null && !(S.at(v) > 0);
+    return Object.keys(spec).some(k => /.At$/.test(k) && here(spec[k])) || ((def.items && def.items(spec)) || []).some(it => it && (here(it.at) || here(it.land)));
+  };
+  const loops = () => (R.meta || root.__VIDEO_META__ || {}).loop === 'on';
+  /**
+   * When a block exists → { T, ev, present }.
+   *   T        the start of its own entrance, scene-local seconds (PRESENT when it is there from the first frame)
+   *   ev(d)    the start of something that happens inside it, d seconds into an ordinary entrance: T + d — but with
+   *            `enter: 'none'` there is no entrance to wait for, so it is the block's `at` itself (PRESENT without one)
+   *   present  true when the block is on the scene's first frame, complete
+   */
+  function timing(S, spec) {
+    const none = spec.enter === 'none' || (spec.enter == null && spec.at == null && spec.land == null && loops());
+    if (none) {
+      const E = spec.at != null ? startOf(S, spec.at) : spec.land != null ? landOf(S, spec.land, entrance(S, spec, S.at(spec.land), true)) : PRESENT;
+      return { T: PRESENT, ev: () => E, present: true };
+    }
+    const T = spec.land != null ? landOf(S, spec.land, entrance(S, spec, S.at(spec.land))) : startOf(S, spec.at == null ? 1.0 * (S.timeScale || 1) : spec.at); // the default start comes sooner in a short beat (engine.js shortScale)
+    return { T, ev: d => T + d * inner(S), present: T === PRESENT };
   }
   function slotBox(st, slot) {
     const g = 30;
@@ -113,7 +187,7 @@
       overflow: L.width > maxWidth + 1 || L.lines.length > maxLines,
       box: o.box || null,
       block: o.block || null,
-    });
+    }, ctx); // with the context: the QA stores where the label lands under the transform that is active right now
     ctx.save();
     ctx.translate(x, y);
     if (k < 1) {
@@ -139,8 +213,8 @@
     ctx.restore();
     return bx;
   }
-  /** Tell the layout QA that something important is drawn in this rectangle. */
-  const fig = (S, x, y, w, h, block) => R.qa.add({ kind: 'figure', scene: S.i, x, y, w, h, block: block || null });
+  /** Tell the layout QA that something important is drawn in this rectangle (in the coordinates the scene's context is drawing with). */
+  const fig = (S, x, y, w, h, block) => R.qa.add({ kind: 'figure', scene: S.i, x, y, w, h, block: block || null }, S.ctx);
   /** Draw-on arrow from a to b through the style's stroke brush. */
   function arrow(ctx, S, x0, y0, x1, y1, k, o = {}) {
     if (k <= 0) return;
@@ -183,7 +257,14 @@
    *   def.params    { name: 'description' } for the catalog
    *   def.example   a spec literal as a string, for the catalog
    *   def.check     (spec, fail) → call fail('message') for every problem (build-time validation)
-   *   def.draw      (ctx, S, spec, box, T) — T is the block's start time in scene-local seconds
+   *   def.draw      (ctx, S, spec, box, T, ev) — T is the block's start time in scene-local seconds (−Infinity when the
+   *                 block is present from the first frame: time everything from T and that case needs no code);
+   *                 ev(d) is when something inside it starts, d seconds into the entrance (see `timing`)
+   *   def.lands     (spec, inside, k) → seconds until its main picture has settled — what `land` counts back from
+   *                 (default 0.5). `inside`: the block is already there (`enter: 'none'`), only its events are timed
+   *                 k: the short-beat factor of the scene (1 at 3.5 s or more) its default delays shrink by
+   *   def.items     spec → the list of its staggered items, when it is made of items (`lands` is then ONE item's time)
+   *   def.entrance  one line for the catalog: what has landed when `land` says so
    */
   function define(name, def) {
     types[name] = Object.assign({ name }, def);
@@ -194,31 +275,42 @@
       const def = types[spec.type];
       if (!def) throw new Error(`scene ${S.i + 1}: unknown block type "${spec.type}" (have: ${Object.keys(types).join(', ')})`);
       const box = spec.box || slotBox(S.stage, spec.slot),
-        T = S.at(spec.at == null ? 1.0 : spec.at);
+        { T, ev } = timing(S, spec);
       R.qa.add({ kind: 'block', scene: S.i, block: spec.type, x: box.x, y: box.y, w: box.w, h: box.h });
-      if (S.t < T - 0.3) continue;
+      if (S.t < T - 0.3 && !early(S, spec, def)) continue;
       ctx.save();
-      def.draw(ctx, S, spec, heading(ctx, S, spec, box, T), T);
+      def.draw(ctx, S, spec, heading(ctx, S, spec, box, T), T, ev);
       ctx.restore();
     }
   }
-  /** Build-time validation of every block in a video: types, required parameters, object names, word anchors. */
+  /** Build-time validation of every block in a video: types, required parameters, object names, word anchors, `enter` / `land`. */
   function validate(video) {
-    const problems = [];
+    const problems = [],
+      show = v => JSON.stringify(v),
+      ENTER = ['none', 'pop'];
     (video.scenes || []).forEach((sc, i) => {
       if (!sc || typeof sc !== 'object') return;
       const where = `scene ${i + 1}`;
-      const anchors = (o, path) => {
+      /** A string where a time is expected must be readable as one (seconds or a word anchor this scene says). */
+      const time = (v, path, key, also = '') => {
+        try {
+          R.timeOf(i, v);
+        } catch (e) {
+          problems.push(`${path}.${key}: ${e.message.replace(/^scene \d+: /, '')}${also}`);
+        }
+      };
+      const anchors = (o, path, top) => {
         if (!o || typeof o !== 'object') return;
+        if (o.at != null && o.land != null) problems.push(`${path}: \`at\` and \`land\` cannot both be set (at: ${show(o.at)}, land: ${show(o.land)}) — \`at\` is when the entrance starts, \`land\` when it ends: keep one`);
         for (const key of Object.keys(o)) {
           const v = o[key];
-          if (/^(at|.+At|enter)$/.test(key) && typeof v === 'string') {
-            try {
-              R.timeOf(i, v);
-            } catch (e) {
-              problems.push(`${path}.${key}: ${e.message.replace(/^scene \d+: /, '')}`);
-            }
-          } else if (key === 'object' && typeof v === 'string' && !R.objects.has(v)) problems.push(`${path}: no object "${v}" in the library (have: ${R.objects.names().join(', ')})`);
+          if (key === 'enter' && v != null) {
+            // not a time: how the block comes to be there
+            if (!top) problems.push(`${path}.enter: \`enter\` belongs to the block, not to one of its parts (got ${show(v)}) — give the part \`at: 0\` to have it there from the first frame`);
+            else if (!ENTER.includes(v)) problems.push(`${path}: enter must be 'none' (there from the scene's first frame) or 'pop' (the default entrance), got ${show(v)} — a time goes in \`at\` or \`land\``);
+          } else if (/^(at|.+At|land)$/.test(key) && typeof v === 'string') time(v, path, key);
+          else if (key === 'land' && v != null && !(typeof v === 'number' && isFinite(v))) problems.push(`${path}.land: must be seconds or a word anchor such as '@word' (got ${show(v)})`);
+          else if (key === 'object' && typeof v === 'string' && !R.objects.has(v)) problems.push(`${path}: no object "${v}" in the library (have: ${R.objects.names().join(', ')})`);
           else if (Array.isArray(v)) v.forEach((x, n) => anchors(x, `${path}.${key}[${n}]`));
           else if (v && typeof v === 'object') anchors(v, `${path}.${key}`);
         }
@@ -229,10 +321,21 @@
         if (!def) return problems.push(`${where}: unknown block type "${spec && spec.type}" (have: ${Object.keys(types).join(', ')})`);
         if (spec.slot && !['full', 'top', 'bottom', 'left', 'right'].includes(spec.slot)) problems.push(`${path}: slot must be full, top, bottom, left or right`);
         if (def.check) def.check(spec, m => problems.push(`${path}: ${m}`));
-        anchors(spec, path);
+        anchors(spec, path, true);
       });
+      // `intro` is about the video's opening wipe from blank: only scene 1 has one. Elsewhere it would be ignored, silently.
+      if (i > 0 && sc.transition && typeof sc.transition === 'object' && sc.transition.intro === false)
+        problems.push(`${where} transition: intro: false only switches off the opening wipe of scene 1 — the cut into ${where} is not an intro; for no cut at all write transition: { type: 'cut' }`);
+      // The title and the actor can be there on the first frame too: `title: { text, at: 0 }` (or enter: 'none'), `actor: { enter: 0 }` (or 'none').
+      // A title's timing may sit in the scene's own `title: { … }` (text or placement) or in the video's `titles: […]`.
+      for (const ti of new Set([(video.titles || [])[i], sc.title])) {
+        if (!ti || typeof ti !== 'object') continue;
+        if (typeof ti.at === 'string') time(ti.at, `${where} title`, 'at');
+        if (ti.enter != null && !ENTER.includes(ti.enter)) problems.push(`${where} title: enter must be 'none' (there from the scene's first frame) or 'pop', got ${show(ti.enter)} — a time goes in \`at\``);
+      }
       if (sc.actor) {
-        anchors({ enter: sc.actor.enter }, `${where} actor`);
+        // the actor's `enter` is a time (it always was); 'none' and 'pop' are the two it can be called by name
+        if (typeof sc.actor.enter === 'string' && !ENTER.includes(sc.actor.enter)) time(sc.actor.enter, `${where} actor`, 'enter', ", or 'none' (standing in place from the scene's first frame) / 'pop' (the default entrance)");
         if (Array.isArray(sc.actor.pose))
           sc.actor.pose.forEach(([t]) => {
             try {
@@ -241,16 +344,11 @@
               problems.push(`${where} actor.pose: ${e.message.replace(/^scene \d+: /, '')}`);
             }
           });
+        if (sc.actor.rot != null && !Number.isFinite(sc.actor.rot)) problems.push(`${where} actor.rot: must be a number of radians, e.g. rot: -0.2 for a lean to the left (got ${JSON.stringify(sc.actor.rot)})`);
       }
     });
-    (video.sfx || []).forEach((e, n) => {
-      if (e && e.scene != null && e.at != null)
-        try {
-          R.timeOf(e.scene, e.at);
-        } catch (err) {
-          problems.push(`sfx[${n}]: ${err.message}`);
-        }
-    });
+    // Not here: the times of `sfx`, and every time under a key this walker does not know (a new block parameter, a
+    // scene key, the video level, anchors in draw() code). Reel.anchors.audit resolves all of them, for the whole video.
     return problems;
   }
   const need = (spec, fail, key, min, max) => {
@@ -267,15 +365,17 @@
       label: 'text under the object',
       note: 'smaller second line',
       badge: 'short text in a chip at the object\'s upper right ("?", "!", "×40")',
-      badgeAt: 'when the badge pops (default: 0.8 s after the block)',
+      badgeAt: "when the badge pops (default: 0.8 s after the block; with `enter: 'none'`, on the block's `at`)",
       size: 'edge of the object in px (default: as large as the stage allows, max 520)',
       params: 'parameters of a parametric object', colors: 'slot overrides, e.g. { a: 2 }', color: 'colour of the plain disc when no object is given',
     },
     example: "{ type: 'figure', object: 'sun', label: 'white light', badge: '?', at: '@sunlight' }",
+    entrance: '0.85 s — the object and its label have settled (0.7 s without a label); the note and the badge follow',
+    lands: (spec, inside) => (inside ? 0.5 : spec.label ? 0.85 : 0.7), // inside: the badge's pop
     check(spec, fail) {
       if (!spec.object && typeof spec.draw !== 'function') fail('needs `object` (a library object) or `draw`');
     },
-    draw(ctx, S, spec, box, T) {
+    draw(ctx, S, spec, box, T, ev = d => T + d) {
       const textH = (spec.label ? 100 : 0) + (spec.note ? 70 : 0),
         size = Math.min(spec.size || 560, box.w * 0.8, box.h - textH - 20),
         cx = box.x + box.w / 2,
@@ -287,7 +387,7 @@
         y += 80;
       }
       if (spec.note) text(ctx, S, spec.note, cx, y, { size: 50, font: 'body', maxWidth: box.w, k: pop(S, T + 0.6), box, block: 'figure' });
-      if (spec.badge != null) text(ctx, S, spec.badge, cx + size * 0.4, Math.max(box.y + Math.max(56, size * 0.22) * 0.8, cy - size * 0.36), { size: Math.max(56, size * 0.22), maxWidth: size, maxLines: 1, plate: true, k: pop(S, spec.badgeAt != null ? S.at(spec.badgeAt) : T + 0.8), box, block: 'figure' });
+      if (spec.badge != null) text(ctx, S, spec.badge, cx + size * 0.4, Math.max(box.y + Math.max(56, size * 0.22) * 0.8, cy - size * 0.36), { size: Math.max(56, size * 0.22), maxWidth: size, maxLines: 1, plate: true, k: pop(S, spec.badgeAt != null ? startOf(S, spec.badgeAt) : ev(0.8)), box, block: 'figure' });
     },
   });
 
@@ -302,12 +402,15 @@
       highlightAt: 'when the underline is drawn (default: 1.2 s after the second side)',
     },
     example: "{ type: 'comparison', left: { object: 'wave', params: { cycles: 2.5 }, label: 'red', note: 'long waves' }, right: { object: 'wave', params: { cycles: 7 }, label: 'blue', note: 'short waves', at: '@blue' }, highlight: 'right' }",
+    entrance: '0.8 s per side — its picture, value and label have settled; the second side follows by the stagger, and `land` waits for it',
+    items: spec => [spec.left, spec.right],
+    lands: () => 0.8,
     check(spec, fail) {
       for (const side of ['left', 'right']) if (!spec[side] || spec[side].label == null) fail(`\`${side}\` needs at least a label`);
     },
-    draw(ctx, S, spec, box, T) {
+    draw(ctx, S, spec, box, T, ev = d => T + d) {
       const sides = [spec.left, spec.right],
-        times = itemTimes(S, spec, sides, T),
+        times = itemTimes(S, spec, sides, ev(0)),
         gap = 40,
         cw = (box.w - gap) / 2,
         anyValue = sides.some(s => s.value != null && !s.big),
@@ -327,7 +430,7 @@
         }
         const lb = text(ctx, S, s.label, cx, y, { size: 66, maxWidth: cw, maxLines: 1, k: pop(S, t0 + 0.3), box: col, block: 'comparison' });
         if (spec.highlight === (i ? 'right' : 'left')) {
-          const th = spec.highlightAt != null ? S.at(spec.highlightAt) : Math.max(...times) + 1.2;
+          const th = spec.highlightAt != null ? startOf(S, spec.highlightAt) : Math.max(...times) + 1.2 * inner(S);
           S.paint.stroke(ctx, [[lb.x - 6, lb.y + lb.h + 8], [lb.x + lb.w + 6, lb.y + lb.h + 8]], { color: color(S, 'accent'), width: 10, progress: pop(S, th, 0.45), seed: 31 });
         }
         if (s.note) text(ctx, S, s.note, cx, y + 88, { size: 48, font: 'body', maxWidth: cw, maxLines: 2, k: pop(S, t0 + 0.5), box: col, block: 'comparison' });
@@ -352,9 +455,12 @@
       need(spec, fail, 'layers', 2, 6).forEach((l, i) => l && l.label == null && fail(`layers[${i}] needs a label`));
       if (spec.shape && !['bands', 'rings'].includes(spec.shape)) fail("shape must be 'bands' or 'rings'");
     },
-    draw(ctx, S, spec, box, T) {
+    entrance: '0.8 s per layer — its band, leader line and label have settled; `land` waits for the last layer',
+    items: spec => spec.layers,
+    lands: () => 0.8,
+    draw(ctx, S, spec, box, T, ev = d => T + d) {
       const L = spec.layers,
-        times = itemTimes(S, spec, L, T),
+        times = itemTimes(S, spec, L, ev(0)),
         left = spec.side === 'left',
         fw = box.w * 0.46,
         fx = left ? box.x + box.w - fw : box.x,
@@ -414,10 +520,13 @@
       st.forEach((s, i) => s && s.label == null && fail(`steps[${i}] needs a label`));
       if (spec.direction && !['down', 'right'].includes(spec.direction)) fail("direction must be 'down' or 'right'");
     },
-    draw(ctx, S, spec, box, T) {
+    entrance: '0.75 s per step — its node, number and label have settled; `land` waits for the last step',
+    items: spec => spec.steps,
+    lands: () => 0.75,
+    draw(ctx, S, spec, box, T, ev = d => T + d) {
       const st = spec.steps,
         n = st.length,
-        times = itemTimes(S, spec, st, T),
+        times = itemTimes(S, spec, st, ev(0)),
         across = spec.direction === 'right';
       const node = across ? Math.min(260, (box.w / n) * 0.78, box.h - 190) : Math.min(190, (box.h / n) * 0.7),
         cell = across ? box.w / n : box.h / n;
@@ -467,10 +576,12 @@
       if (!isFinite(+spec.to)) fail('`to` must be a number');
       if (spec.from != null && !isFinite(+spec.from)) fail('`from` must be a number');
     },
-    draw(ctx, S, spec, box, T) {
+    entrance: "`dur` (1.6 s) — the number has reached its value. With `enter: 'none'` the number waits at `from` and counts on `at`; present without an `at`, it shows its value",
+    lands: (spec, inside, k = 1) => spec.dur || 1.6 * k,
+    draw(ctx, S, spec, box, T, ev = d => T + d) {
       const d = spec.decimals || 0,
         str = v => (spec.prefix || '') + fmt(v, d) + (spec.suffix || ''),
-        k = pop(S, T, spec.dur || 1.6),
+        k = pop(S, ev(0), spec.dur || 1.6 * inner(S)),
         v = lerp(+spec.from || 0, +spec.to, ease.outCubic(k)),
         cx = box.x + box.w / 2,
         iconH = spec.object ? Math.min(240, box.h * 0.3) : 0,
@@ -503,10 +614,13 @@
       need(spec, fail, 'events', 2, spec.direction === 'right' ? 4 : 5).forEach((e, i) => e && e.label == null && e.when == null && fail(`events[${i}] needs \`when\` or \`label\``));
       if (spec.direction && !['down', 'right'].includes(spec.direction)) fail("direction must be 'down' or 'right'");
     },
-    draw(ctx, S, spec, box, T) {
+    entrance: '0.75 s per event — its dot, `when` and label have settled; `land` waits for the last event. A block that is present has its whole line drawn',
+    items: spec => spec.events,
+    lands: () => 0.75,
+    draw(ctx, S, spec, box, T, at = d => T + d) {
       const ev = spec.events,
         n = ev.length,
-        times = itemTimes(S, spec, ev, T),
+        times = itemTimes(S, spec, ev, at(0)),
         across = spec.direction === 'right',
         cell = (across ? box.w : box.h) / n,
         lineX = box.x + box.w * 0.34,
@@ -523,6 +637,7 @@
           k = pop(S, times[i] - 0.4, 0.5);
         reach = Math.max(reach, lerp(from, Math.min(1, to), k));
       });
+      if (T === PRESENT) reach = 1; // the block was always there: so was its line, and later events land on it
       S.paint.stroke(ctx, [a, b], { color: S.ink, width: 8, progress: reach, seed: 3 });
       fig(S, across ? box.x : lineX - 30, across ? lineY - 30 : box.y, across ? box.w : 60, across ? 60 : box.h, 'timeline');
       ev.forEach((e, i) => {
@@ -574,7 +689,7 @@
       detail: '{ object, count (default 1), arrange: single | ring | hex | grid | scatter, drift: true (the pieces jiggle), params, colors } or { draw(ctx, S, box, k) } — what the lens shows',
       label: 'text under the lens',
       sourceLabel: 'text beside the source',
-      zoomAt: 'when the lens opens (default: 0.9 s after the block)',
+      zoomAt: "when the lens opens (default: 0.9 s after the block; with `enter: 'none'`, on the block's `at`)",
       lens: "colour of the lens disc (default 'white')",
     },
     example: "{ type: 'zoom', object: 'cloud', target: [0.6, 0.5], detail: { object: 'molecule', count: 7, arrange: 'scatter', drift: true }, label: 'tiny molecules', zoomAt: '@molecules' }",
@@ -584,8 +699,14 @@
       else if (spec.detail.arrange && !ARRANGE[spec.detail.arrange]) fail(`detail.arrange must be one of ${Object.keys(ARRANGE).join(', ')}`);
       if (spec.target && !(Array.isArray(spec.target) && spec.target.length === 2)) fail('target must be [u, v]');
     },
-    draw(ctx, S, spec, box, T) {
-      const Tz = spec.zoomAt != null ? S.at(spec.zoomAt) : T + 0.9,
+    entrance: '2.0 s — the source is in, the lens is open, its detail and label have settled (0.06 s more for every detail piece after the fifth). With `zoomAt` the lens has its own time and the entrance is the source alone: 0.6 s',
+    lands(spec, inside, k = 1) {
+      const d = spec.detail || {},
+        lens = Math.max(spec.label ? 1.1 : 0.95, typeof d.draw === 'function' ? 0.95 : 0.85 + 0.06 * ((d.count || 1) - 1)); // from the moment the lens opens
+      return inside ? lens : spec.zoomAt != null ? (spec.sourceLabel ? 0.8 : 0.6) : 0.9 * k + lens;
+    },
+    draw(ctx, S, spec, box, T, ev = d => T + d) {
+      const Tz = spec.zoomAt != null ? startOf(S, spec.zoomAt) : ev(0.9),
         labelH = spec.label ? 100 : 0,
         src = Math.min(box.w * 0.36, box.h * 0.27),
         r = Math.min(box.w * 0.4, (box.h - src - labelH - 30) / 2),
@@ -652,10 +773,13 @@
       need(spec, fail, 'data', 2, 8).forEach((d, i) => d && !isFinite(+d.value) && fail(`data[${i}].value must be a number`));
       if (spec.kind && !['bar', 'line'].includes(spec.kind)) fail("kind must be 'bar' or 'line'");
     },
-    draw(ctx, S, spec, box, T) {
+    entrance: '0.85 s per bar — it has grown and its value is in (0.65 s per point of a line chart); `land` waits for the last one',
+    items: spec => spec.data,
+    lands: spec => (spec.kind === 'line' ? 0.65 : 0.85),
+    draw(ctx, S, spec, box, T, ev = d => T + d) {
       const D = spec.data,
         n = D.length,
-        times = itemTimes(S, spec, D, T),
+        times = itemTimes(S, spec, D, ev(0)),
         line = spec.kind === 'line',
         vals = D.map(d => +d.value),
         dec = spec.decimals != null ? spec.decimals : vals.some(v => v % 1) ? 1 : 0,
@@ -709,6 +833,23 @@
     },
   });
 
+  /** The parameters every block takes, and what goes with them — the head of the catalog (`reely catalog`). */
+  const SHARED = {
+    at: "when its entrance STARTS: seconds into the scene, or a word anchor like `'@word'` (default 1.0). An `at` of 0 or less (`0`, `'@start'`) means the block is fully there on the scene's first frame — nothing pops, a counter shows its value, a graph its grown bars",
+    land: "when its entrance ENDS, instead of `at` (giving both fails the build): the block starts its entrance length earlier — every block below says how long that is — so it has arrived as the word is said. `land: '@word'`",
+    enter: "`'pop'` (default) or `'none'`: there from the scene's first frame, whatever `at` says. `at` / `land` then time only what happens inside the block: its staggered items, a badge, the lens, the count",
+    stagger: 'seconds between its items when they carry no `at` of their own',
+    title: 'a small heading above the block',
+    slot: '`full` (default) `top` `bottom` `left` `right` — which part of the stage it takes',
+    box: '`{ x, y, w, h }` — an explicit rectangle instead of a slot',
+  };
+  const NOTES = [
+    'Items (steps, events, sides, layers, data points) take `at` or `land` too: each can land on its own word, and one with `at: 0` is there from the first frame.',
+    'In a `//@loop on` video nothing enters unless it is told to: a block without `at`, `land` or `enter`, a title without `at` and an actor without `enter` are there from the first frame of their scene. `enter: \'pop\'` brings the entrance back (block, title or actor), and so does a time: `at` / `land` on a block, `at` on a title, `enter: 0.3` on an actor.',
+    'Frame 0 of a scene is a picture when everything in it is there: the block (`at: 0` or `enter: \'none\'`), the title (`title: { text: \'…\', at: 0 }`) and the actor (`actor: { enter: 0 }`). The very first frame of the video — the poster frame — is also behind the style\'s opening wipe: `transition: { intro: false }` on scene 1 starts on the composed scene instead (it works with every transition type, and takes the wipe\'s sound with it).',
+    'In a short beat — a scene under 3.5 s — every default above shrinks with the scene (× its length / 3.5): the block starts sooner than 1.0 s (as it also does in a scene paced `tight`), and its badge, lens, count and highlight follow sooner. Times you write are kept as written.',
+  ];
+
   R.blocks = {
     define,
     render,
@@ -720,7 +861,11 @@
     pop,
     slotBox,
     types,
+    timing,
+    entrance,
+    PRESENT,
     names: () => Object.keys(types),
-    catalog: () => Object.values(types).map(t => ({ name: t.name, about: t.about, params: t.params || {}, example: t.example || '' })),
+    catalog: () => Object.values(types).map(t => ({ name: t.name, about: t.about, params: t.params || {}, example: t.example || '', entrance: t.entrance || '' })),
+    shared: () => ({ params: Object.assign({}, SHARED), notes: NOTES.slice() }),
   };
 })(typeof window !== 'undefined' ? window : globalThis);

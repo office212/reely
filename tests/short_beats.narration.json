@@ -1,0 +1,17 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 12.69,
+  "scenes": [
+    {"text": "Three.", "start": 0.0, "duration": 1.5, "lead": 0.15, "tail": 0.1, "words": [["Three.", 0.15, 0.59]]},
+    {"text": "Two.", "start": 1.5, "duration": 1.68, "lead": 0.3, "tail": 0.9, "words": [["Two.", 1.8, 2.064]]},
+    {"text": "One.", "start": 3.18, "duration": 2.08, "words": [["One.", 4.08, 4.344]]},
+    {"text": "Stop. Right there.", "start": 5.26, "duration": 2.62, "lead": 0.15, "tail": 0.8, "words": [["Stop.", 5.41, 5.762], ["Right", 5.982, 6.422], ["there.", 6.422, 6.862]]},
+    {"text": "Now the picture has time to breathe again.", "start": 7.88, "duration": 4.81, "words": [["Now", 8.78, 9.044], ["the", 9.044, 9.308], ["picture", 9.308, 9.924], ["has", 9.924, 10.188], ["time", 10.188, 10.54], ["to", 10.54, 10.715], ["breathe", 10.715, 11.331], ["again.", 11.331, 11.771]]}
+  ]
+}

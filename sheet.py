@@ -23,7 +23,8 @@ For every timestamp it
     the strips TikTok / Reels / Shorts cover with their own UI. Each failure names
     the scene, the time and what is wrong, and is outlined in red on the sheet.
 and writes one labelled contact sheet. The default timestamps are four per
-scene: mid-transition, while the title animates, early and late. The sheet is
+scene: mid-transition, while the title animates, early and late (in a scene
+shorter than 3.5 s the first two come sooner, as the cut and the title do). The sheet is
 written next to the page as sheet.latest.png (a shipped sheet.png is never
 overwritten) unless --out says otherwise. Exit code 1 on page errors or a
 determinism failure (and on budget overruns with --strict), and on layout errors in
@@ -34,6 +35,23 @@ LAYOUT  The title, the captions and every block report the rectangles they occup
 (player.layout(t)); raw draw code can join in with S.text(...) and S.mark(...).
 Contrast is measured on the rendered pixels (WCAG ratio, threshold 3 : 1 — all video
 text is large). The full report is also written next to the sheet as layout.latest.json.
+
+TRANSFORMS  A box is judged where it LANDS. Every report carries the canvas transform
+that was active when it was drawn: `quad` (its four corners in the frame), x / y / w / h
+(the upright bounds of that quad), `rot`, `sx`, `sy` and — when the transform moved it —
+`own` (the box in its own space). Frame, safe-zone, title and caption checks read the
+bounds; two boxes of which one is turned are compared as quads (a slanted label's bounds
+reach far past its corners); contrast is measured on the pixels inside the quad; "too
+small" is the size on screen (size × scale); "does not fit" and "overflows its box" stay
+in the text's own space; mirrored text is an error; the red outline is the quad.
+
+ENCODING COST  An encoder pays for change. For every scene a few runs of adjacent frames
+are compared (tools/_cost.py): how much moves, what x264 would spend on it at record.py's
+settings, and how much of that is the style's texture pass rather than anything directed
+(the same frames are rendered again with the texture held still). The table ends with the
+projected file size against the delivery budget — //@deliver whatsapp is 16 MB; without the
+key 16 MB is only a reference. "texture boils" and an over-budget projection are warnings,
+never failures; the numbers are in layout.latest.json under "cost". --no-cost skips it.
 """
 import argparse
 import io
@@ -83,6 +101,24 @@ def read_format(html):
     return n, [k * dur for k in range(n)] + [round(n * dur, 6)]
 
 
+SHORT_SCENE = 3.5  # below this the engine shrinks its default cut, title entrance and block start with the scene
+
+
+def short_scale(length):
+    """1 for a scene of 3.5 s or more, else the fraction of that it lasts — the rule of Reel.shortScale in engine.js."""
+    return 1.0 if length >= SHORT_SCENE else max(0.0, float(length)) / SHORT_SCENE
+
+
+def sample_offsets(length):
+    """
+    Where one scene is looked at for the contact sheet, in seconds into it: mid-transition, while the title animates, early
+    and late. A short beat (under 3.5 s) arrives sooner — its cut and its title shrink with it — so the first two looks
+    come sooner by the same factor; a full-length scene gets the times it always got.
+    """
+    k = short_scale(length)
+    return sorted({0.5 * k, min(1.5 * k, length * 0.3), length * 0.375, length * 0.825})
+
+
 def chrome_candidates():
     """Browsers to try after Playwright's own: $REELY_CHROME, the system ones, and a pre-installed Playwright browser."""
     import os
@@ -94,6 +130,10 @@ def chrome_candidates():
 # ── layout QA ──────────────────────────────────────────────────────────────
 MIN_CONTRAST = 3.0  # WCAG ratio for large text
 MIN_TEXT_PX = 30
+TRACK_TOL = 20  # a track's figure mark is its object's whole square (as the actor's is its whole pose): overlaps up to this are its margin
+CAMERA_CAUSES = ("frame", "safe", "title", "caption")  # findings where world content meets the frame's edge, its strips or the HUD: a camera can cause them
+# What the camera does to the world at t ('' at the authored framing, or without the camera module): asked only for a finding it can cause.
+CAMERA_JS = "t => (window.Reel && Reel.camera && typeof Reel.camera.describe === 'function') ? Reel.camera.describe(t) : ''"
 # Draw the frame, collect what reported a box, and measure the contrast of every piece of text on the real pixels.
 LAYOUT_JS = """t => {
   const L = player.layout(t), c = document.getElementById('rl-stage'), ctx = c.getContext('2d'), k = c.width / player.width;
@@ -106,21 +146,36 @@ LAYOUT_JS = """t => {
       w = Math.min(c.width - x, Math.ceil(it.w * k)), h = Math.min(c.height - y, Math.ceil(it.h * k));
     if (w < 4 || h < 4) continue;
     const d = ctx.getImageData(x, y, w, h).data, ls = [];
+    // A turned box (rotated, skewed): only the pixels inside its quad are the text's — the upright bounds around a
+    // slanted label are mostly something else. An upright box is read whole, as it always was.
+    const q = it.quad, flat = (a, b) => Math.abs(a - b) < 0.5;
+    let skip = null, n = d.length / 4;
+    if (q && !((flat(q[0][1], q[1][1]) && flat(q[1][0], q[2][0])) || (flat(q[0][0], q[1][0]) && flat(q[1][1], q[2][1])))) {
+      const ux = q[1][0] - q[0][0], uy = q[1][1] - q[0][1], vx = q[3][0] - q[0][0], vy = q[3][1] - q[0][1], det = ux * vy - uy * vx;
+      if (Math.abs(det) < 1e-6) continue;
+      skip = new Uint8Array(w * h); n = 0;
+      for (let j = 0, p = 0; j < h; j++) for (let c0 = 0; c0 < w; c0++, p++) {
+        const px = (x + c0 + 0.5) / k - q[0][0], py = (y + j + 0.5) / k - q[0][1], u = (px * vy - py * vx) / det, v = (ux * py - uy * px) / det;
+        if (u < 0 || u > 1 || v < 0 || v > 1) skip[p] = 1; else n++;
+      }
+      if (n < 16) continue;
+    }
     if (it.kind === 'text' && it.color && !it.plate) {
       // known ink colour: compare it with the pixels around the glyphs that are clearly not ink
       const r0 = parseInt(it.color.slice(1, 3), 16), g0 = parseInt(it.color.slice(3, 5), 16), b0 = parseInt(it.color.slice(5, 7), 16);
       let ink = 0;
       for (let i = 0; i < d.length; i += 4) {
+        if (skip && skip[i >> 2]) continue;
         const dist = Math.abs(d[i] - r0) + Math.abs(d[i + 1] - g0) + Math.abs(d[i + 2] - b0);
         if (dist < 60) ink++; else if (dist > 150) ls.push(lum(d[i], d[i + 1], d[i + 2]));
       }
       if (ls.length < 40) continue;
       ls.sort((a, b) => a - b);
-      it.ink = ink / (d.length / 4);
+      it.ink = ink / n;
       it.contrast = +ratio(lum(r0, g0, b0), ls[ls.length >> 1]).toFixed(2);
     } else {
       // styled lettering (title, chip): the lightest and darkest tenth of the box must differ enough to read
-      for (let i = 0; i < d.length; i += 4) ls.push(lum(d[i], d[i + 1], d[i + 2]));
+      for (let i = 0; i < d.length; i += 4) if (!(skip && skip[i >> 2])) ls.push(lum(d[i], d[i + 1], d[i + 2]));
       ls.sort((a, b) => a - b);
       it.contrast = +ratio(ls[Math.floor(ls.length * 0.03)], ls[Math.floor(ls.length * 0.97)]).toFixed(2);
     }
@@ -129,18 +184,89 @@ LAYOUT_JS = """t => {
 }"""
 
 
+def quad_of(it):
+    """The four corners of a reported box where they land in the frame: its `quad`, else the corners of its rectangle."""
+    q = it.get("quad")
+    if q and len(q) == 4:
+        return [(float(px), float(py)) for px, py in q]
+    x, y, w, h = it["x"], it["y"], it["w"], it["h"]
+    return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+
+
+def turned(it):
+    """True when a box does not stand upright in the frame (rotated or skewed): then its bounds x / y / w / h are larger than it is."""
+    q = it.get("quad")
+    if not q or len(q) != 4:
+        return False
+    flat = lambda a, b: abs(a - b) < 0.5  # noqa: E731 - a quarter turn is still upright
+    return not ((flat(q[0][1], q[1][1]) and flat(q[1][0], q[2][0])) or (flat(q[0][0], q[1][0]) and flat(q[1][1], q[2][1])))
+
+
+def reach(p, q):
+    """How far two convex polygons reach into each other, in px: the narrowest overlap of their shadows on any edge normal
+    (the separating-axis test). ≤ 0 when a line fits between them. For two upright rectangles: min(overlap width, height)."""
+    depth = float("inf")
+    for poly in (p, q):
+        for i in range(len(poly)):
+            (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % len(poly)]
+            nx, ny = y0 - y1, x1 - x0
+            n = (nx * nx + ny * ny) ** 0.5
+            if n < 1e-9:
+                continue
+            a = [(x * nx + y * ny) / n for x, y in p]
+            b = [(x * nx + y * ny) / n for x, y in q]
+            depth = min(depth, min(max(a), max(b)) - max(min(a), min(b)))
+    return depth
+
+
+def clip(subject, clipper):
+    """The part of convex polygon `subject` that lies inside convex polygon `clipper` (Sutherland–Hodgman): points, [] when apart."""
+    area2 = sum(clipper[i][0] * clipper[(i + 1) % len(clipper)][1] - clipper[(i + 1) % len(clipper)][0] * clipper[i][1] for i in range(len(clipper)))
+    if area2 < 0:  # a mirrored box lists its corners the other way round
+        clipper = clipper[::-1]
+    out = list(subject)
+    for i in range(len(clipper)):
+        (ax, ay), (bx, by) = clipper[i], clipper[(i + 1) % len(clipper)]
+        side = lambda pt: (bx - ax) * (pt[1] - ay) - (by - ay) * (pt[0] - ax)  # noqa: E731 - ≥ 0: on the inner side of this edge
+        src, out = out, []
+        for j in range(len(src)):
+            p, q = src[j], src[(j + 1) % len(src)]
+            sp, sq = side(p), side(q)
+            if sp >= 0:
+                out.append(p)
+            if (sp > 0 > sq) or (sp < 0 < sq):
+                t = sp / (sp - sq)
+                out.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
+        if not out:
+            return []
+    return out
+
+
 def overlap(a, b, tol=6):
-    """Overlap of two boxes in px (width, height) beyond a tolerance, or None."""
-    w = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
-    h = min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"])
-    return (w, h) if w > tol and h > tol else None
+    """Overlap of two boxes in px (width, height) beyond a tolerance, or None. Two upright boxes are compared as rectangles.
+    When either is turned, the quads themselves are compared — the bounds of a slanted label reach far past its corners, and
+    two slanted lines that never touch have bounds that do — and the size is that of the area they share."""
+    if not (turned(a) or turned(b)):
+        w = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
+        h = min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"])
+        return (w, h) if w > tol and h > tol else None
+    p, q = quad_of(a), quad_of(b)
+    if reach(p, q) <= tol:
+        return None
+    shared = clip(p, q)
+    if len(shared) < 3:
+        return None
+    xs, ys = [pt[0] for pt in shared], [pt[1] for pt in shared]
+    return (max(xs) - min(xs), max(ys) - min(ys))
 
 
-def layout_findings(L, t, title_at=1.6):
-    """Everything wrong with the layout of one frame: [(key, level, message, box)]."""
+def layout_findings(L, t, title_at=1.6, camera=None):
+    """Everything wrong with the layout of one frame: [(key, level, message, box)]. `camera()` → what the camera does to the
+    world at t, in words ('' at rest): called once, and only when there is a finding it can cause, which then says so."""
     out, z = [], L["zones"]
-    items = [it for it in L["items"] if it["w"] > 0 and it["h"] > 0]
-    name = lambda it: {"title": "the title", "caption": "the captions", "figure": f"the {it.get('block') or 'scene'} figure"}.get(it["kind"]) or f"the {it.get('block') or 'scene'} label “{it.get('text', '')[:40]}”"  # noqa: E731
+    items = [it for it in L["items"] if it["w"] > 0 and it["h"] > 0 and it["kind"] != "offscreen"]
+    # "the zoom figure", "the scene label “…”" — and a figure block's own figure is named once: "the figure"
+    name = lambda it: {"title": "the title", "caption": "the captions", "figure": "the figure" if it.get("block") == "figure" else f"the {it.get('block') or 'scene'} figure"}.get(it["kind"]) or f"the {it.get('block') or 'scene'} label “{it.get('text', '')[:40]}”"  # noqa: E731
     texts = [it for it in items if it["kind"] == "text"]
     content = [it for it in items if it["kind"] in ("text", "figure")]
     titles = [it for it in items if it["kind"] == "title"]
@@ -149,26 +275,57 @@ def layout_findings(L, t, title_at=1.6):
     def add(key, msg, box, level="error"):
         out.append((key, level, msg, box))
 
+    for it in L["items"]:
+        if it["kind"] == "offscreen":  # reported from a canvas that is not the frame: nobody knows where it ends up
+            what = f"the scene label “{(it.get('text') or '')[:40]}”" if it.get("of") == "text" else f"a {it.get('of') or 'mark'} mark"
+            add(("offscreen", it.get("of"), it.get("text")), f"{what} is drawn into an offscreen canvas, so the layout QA cannot see where it lands — draw it on the scene's own context, "
+                "or report its place there with S.mark('figure', x, y, w, h)", it, "warning")
     for it in texts:
+        own = it.get("own") or it  # the label in its own space: fitting is about the text, not about where a transform put it
         if it.get("overflow"):
-            add(("fit", it.get("text")), f"{name(it)} does not fit: still {it['w']:.0f} px wide at its smallest size ({it['size']:.0f} px) — shorten the text or give it fewer words", it)
+            add(("fit", it.get("text")), f"{name(it)} does not fit: still {own['w']:.0f} px wide at its smallest size ({it['size']:.0f} px) — shorten the text or give it fewer words", it)
         box = it.get("box")
         if box:
-            over = {"left": box["x"] - it["x"], "right": it["x"] + it["w"] - box["x"] - box["w"], "top": box["y"] - it["y"], "bottom": it["y"] + it["h"] - box["y"] - box["h"]}
+            over = {"left": box["x"] - own["x"], "right": own["x"] + own["w"] - box["x"] - box["w"], "top": box["y"] - own["y"], "bottom": own["y"] + own["h"] - box["y"] - box["h"]}
             side = max(over, key=over.get)
             if over[side] > 4:
                 add(("box", it.get("text")), f"{name(it)} overflows its box by {over[side]:.0f} px on the {side}", it)
-        if it.get("size", 99) < MIN_TEXT_PX:
-            add(("small", it.get("text")), f"{name(it)} is only {it['size']:.0f} px tall — too small to read on a phone (minimum {MIN_TEXT_PX})", it, "warning")
+        scale = min(abs(it.get("sx", 1)), abs(it.get("sy", 1)))  # how large the type is on screen: what a transform shrank is small, whatever its size says
+        if it.get("size", 99) * scale < MIN_TEXT_PX:
+            tall = f"{it['size']:.0f} px tall" if abs(scale - 1) < 1e-3 else f"{it['size'] * scale:.0f} px tall on screen ({it['size']:.0f} px type under a ×{scale:.2g} scale)"
+            add(("small", it.get("text")), f"{name(it)} is only {tall} — too small to read on a phone (minimum {MIN_TEXT_PX})", it, "warning")
+    for it in texts + titles:
+        if it.get("sx", 1) < 0:
+            add(("mirrored", it["kind"], it.get("text")), f"{name(it)} is mirrored: it is drawn inside a flipped transform (a negative ctx.scale) and reads backwards — draw it after the flip is restored", it)
     for it in content + titles + caps:
         f = z["frame"]
         if it["x"] < f["x"] - 2 or it["y"] < f["y"] - 2 or it["x"] + it["w"] > f["w"] + 2 or it["y"] + it["h"] > f["h"] + 2:
             add(("frame", it["kind"], it.get("text")), f"{name(it)} runs outside the {f['w']}×{f['h']} frame (x {it['x']:.0f}…{it['x'] + it['w']:.0f}, y {it['y']:.0f}…{it['y'] + it['h']:.0f})", it)
+    painted = {id(it): n for n, it in enumerate(L["items"])}  # the reports arrive in the order things are painted: a later one lies on top
     for ti in titles:
         for it in content:
+            if it.get("track") is not None and (painted[id(it)] > painted[id(ti)] or it.get("layer") == "under"):
+                continue  # a hud track painted over the title: "the hud track … covers the title", below. An under track is
+                # scenery beneath the blocks and the title, like the background: the contrast check judges the title over it
             o = overlap(ti, it)
             if o:
-                add(("title", it["kind"], it.get("text"), it.get("block")), f"the title collides with {name(it)} ({o[0]:.0f}×{o[1]:.0f} px overlap) — shorten the title or move the block down", it)
+                fix = "move the track (its keys or path) or shorten the title" if it.get("track") is not None else "shorten the title or move the block down"
+                add(("title", it["kind"], it.get("text"), it.get("block")), f"the title collides with {name(it)} ({o[0]:.0f}×{o[1]:.0f} px overlap) — {fix}", it)
+    # A track on top of a label strikes it through: an over track is painted above the blocks and their labels, a hud track
+    # above the title as well. Its figure (or a plated label of its own) covering any label painted before it is an error;
+    # two plain labels are the labels check's. An under track lies beneath the blocks and the title, so it covers neither
+    # (the contrast check judges a label over it). The captions are painted after every track: they are the captions check's.
+    for tk in [it for it in content if it.get("track") is not None]:
+        solid = tk["kind"] == "figure" or tk.get("plate")
+        for v in texts + titles:
+            if v is tk or v.get("track") == tk["track"] or painted[id(v)] > painted[id(tk)] or not (solid or v["kind"] == "title" or v.get("plate")):
+                continue
+            o = overlap(tk, v, TRACK_TOL if tk["kind"] == "figure" else 6)
+            if o:
+                layer = tk.get("layer") or "over"
+                what = f"the {layer} track '{tk['track']}'" + ("" if tk["kind"] == "figure" else f" label “{(tk.get('text') or '')[:40]}”")
+                instead = {"over": ", or put it on layer: 'under' (beneath the blocks)", "hud": ", or put it on layer: 'over' (beneath the title)" if v["kind"] == "title" else ", or put it on layer: 'under' (beneath the blocks)"}.get(layer, "")
+                add(("track", tk["track"], tk.get("text"), v["kind"], v.get("text")), f"{what} covers {name(v)} ({o[0]:.0f}×{o[1]:.0f} px overlap) — move the track (its keys, path or from / to){instead}", tk)
     for cp in caps:
         for it in content:
             o = overlap(cp, it)
@@ -196,12 +353,20 @@ def layout_findings(L, t, title_at=1.6):
             where = f"the top strip the apps cover (above y {s['y']}; it starts at y {it['y']:.0f})"
         elif it["y"] + it["h"] > s["y"] + s["h"] + 2:
             where = f"the bottom strip the apps cover (below y {s['y'] + s['h']}; it ends at y {it['y'] + it['h']:.0f})"
-        elif it["x"] + it["w"] > r["x"] + 2 and it["y"] + it["h"] > r["y"] + 2 and it["kind"] != "figure":
+        elif it["kind"] != "figure" and (overlap(it, {"x": r["x"], "y": r["y"], "w": 1e5, "h": 1e5}, 2) if turned(it) else it["x"] + it["w"] > r["x"] + 2 and it["y"] + it["h"] > r["y"] + 2):
             where = f"the button column on the lower right (x > {r['x']} below y {r['y']}; it reaches x {it['x'] + it['w']:.0f})"
         elif it["x"] < s["x"] - 2 or it["x"] + it["w"] > s["x"] + s["w"] + 2:
             where = f"the side margin (keep x within {s['x']}…{s['x'] + s['w']})"
         if where:
             add(("safe", it["kind"], it.get("text"), it.get("block")), f"{name(it)} is inside {where}", it, "error" if L["safe"] else "warning")
+    # A label the camera carried into a margin, out of the frame, under the title or the captions is the camera's doing: the
+    # finding names it, or the author goes looking at the block. Only world content moves with it (not the title, the
+    # captions or a hud track).
+    moved = [n for n, (key, _, _, box) in enumerate(out) if key[0] in CAMERA_CAUSES and box.get("kind") in ("text", "figure") and box.get("layer") != "hud"]
+    said = camera() if camera and moved else ""
+    for n in moved if said else ():
+        key, level, msg, box = out[n]
+        out[n] = (key, level, f"{msg} — {said}", box)
     if not L["safe"]:
         out = [(k, "warning", m, b) for k, _, m, b in out]
     return out
@@ -230,6 +395,24 @@ def open_player(browser, html, log, stage3d="auto"):
     err = page.evaluate("window.__error || null")
     if err:
         sys.exit(f"player failed to boot:\n{err}")
+    evaluate = page.evaluate
+
+    def guarded(*args, **kw):
+        # A frame that throws while it is drawn (an anchor only draw() code reads, a block that throws) is the video's
+        # error, and the engine has put its line in player.errors: stop on that line, not on a Playwright traceback.
+        try:
+            return evaluate(*args, **kw)
+        except Exception as e:  # noqa: BLE001 - whatever the page threw
+            try:
+                said = evaluate("(window.player && player.errors || []).slice(-1)[0] || null")
+            except Exception:  # noqa: BLE001 - the page is gone: the first error is the one to show
+                said = None
+            if not said or str(said) not in str(e):  # not a frame of the video: a tool or browser failure keeps its traceback
+                raise
+            print(f"  ✗ error: a frame could not be drawn — {said}\n  the check stopped at that frame: nothing after it was looked at", flush=True)
+            sys.exit(1)
+
+    page.evaluate = guarded
     return page
 
 
@@ -273,6 +456,44 @@ def frame_finding(im, t, duration):
     return None
 
 
+# ── encoding cost ──────────────────────────────────────────────────────────
+# A video encoder pays for change, so what moves in a scene — and whether anybody directed it to move — decides the size
+# of the file. tools/_cost.py holds the measurement, the model and its calibration; these two functions are sheet.py's
+# share: run the estimate on the page that is open anyway, and print it.
+def encoding_cost(page, starts, groups, soft3d):
+    """
+    The encoding-cost estimate of the video open in `page`: per scene the motion between adjacent frames, the bitrate
+    x264 would spend on it at record.py's settings, and the share of it that is the texture pass; then the projected
+    file size against the delivery budget. → the report (see tools/_cost.py `estimate`), or {"skipped": why}.
+    """
+    if groups is None:
+        groups = 0 if soft3d else -1
+    if groups == 0:
+        return {"skipped": "a 3D style on the CPU costs seconds per frame — pass --cost 2 to estimate anyway, or let `reely qa` measure the recorded file" if soft3d else "--no-cost"}
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from tools import _cost
+    meta = page.evaluate("window.__VIDEO_META__ || {}")
+    try:
+        return _cost.estimate(page, starts, meta, groups=_cost.GROUPS if groups < 0 else groups, attribute=not soft3d)
+    except Exception as e:  # the estimate is advice: when the page cannot be measured, say so and let the layout QA finish
+        return {"skipped": "the frames could not be measured", "error": (str(e).strip().splitlines() or [type(e).__name__])[0][:300]}
+
+
+def print_cost(cost):
+    """The estimate as report lines. Findings are warnings (`!`) and notes (`·`): they never fail the check."""
+    if not cost:
+        return
+    if cost.get("error"):
+        print(f"encoding cost  not estimated\n  ! cost: {cost['skipped']} — {cost['error']}")
+        return
+    if cost.get("skipped"):
+        print(f"encoding cost  not estimated: {cost['skipped']}")
+        return
+    from tools import _cost
+    for line in _cost.report_lines(cost):
+        print(line)
+
+
 def font(size):
     """A system sans for the labels: Linux, Windows and macOS names in turn, then Pillow's built-in face."""
     for name in ("DejaVuSans-Bold.ttf", "DejaVuSans.ttf", "LiberationSans-Bold.ttf", "arialbd.ttf", "arial.ttf", "segoeui.ttf", "Arial Bold.ttf", "Arial.ttf", "Helvetica.ttc"):
@@ -301,6 +522,8 @@ def main():
     ap.add_argument("--strict", action="store_true", help="exit 1 when any frame is over budget at full resolution")
     ap.add_argument("--no-layout", action="store_true", help="skip the layout checks")
     ap.add_argument("--layout-strict", action="store_true", help="layout warnings fail the run too")
+    ap.add_argument("--cost", type=int, metavar="N", help="encoding-cost estimate: runs of three adjacent frames measured per scene (default 7; a 3D style on a CPU: 0)")
+    ap.add_argument("--no-cost", dest="cost", action="store_const", const=0, help="skip the encoding-cost estimate")
     ap.add_argument("--chrome", help="path to a Chrome/Chromium binary")
     ap.add_argument("--gpu", action="store_true", help="time frames on the real GPU instead of the deterministic CPU rasteriser")
     ap.add_argument("--stage3d", "--quality", dest="stage3d", choices=["auto", "ultra", "full", "draft", "preview"], default="auto", help="3D styles — see record.py --help (default on a CPU: draft)")
@@ -328,6 +551,7 @@ def main():
     scene_dur = lengths[0]
     shape = f"{n_scenes} scenes × {scene_dur:.4g} s" if even else f"{n_scenes} scenes, {min(lengths):.3g}–{max(lengths):.3g} s each"
     scene_of = lambda t: max(k for k in range(n_scenes) if t + 1e-9 >= starts[k]) + 1  # noqa: E731
+    title_at = lambda L: 1.6 * short_scale(lengths[min(L["scene"], n_scenes - 1)])  # noqa: E731 — when a title has finished appearing (sooner in a short beat)
     default_set = not (a.times or a.every)
     if a.times:
         try:
@@ -337,7 +561,7 @@ def main():
     elif a.every:
         times = [round(i * a.every, 3) for i in range(int(duration / a.every))] if a.every > 0 else []
     else:  # every scene: mid-transition, while the title animates, early and late
-        times = [round(starts[s] + o, 2) for s in range(n_scenes) for o in sorted({0.5, min(1.5, lengths[s] * 0.3), lengths[s] * 0.375, lengths[s] * 0.825})]
+        times = [round(starts[s] + o, 2) for s in range(n_scenes) for o in sample_offsets(lengths[s])]
     times = [min(max(t, 0.0), duration - 1e-3) for t in times]
     if not times:
         sys.exit(f"no timestamps to check — pass --times 0.5,4,12.3 or --every with a step between 0 and {duration:g} seconds")
@@ -355,6 +579,8 @@ def main():
         browser = launch(p, a.chrome, a.gpu)
         page = open_player(browser, html, log, a.stage3d)
         title = page.evaluate("(window.__VIDEO_META__ || {}).title || document.title")
+        has_camera = page.evaluate("() => !!(window.Reel && Reel.camera && typeof Reel.camera.describe === 'function')")
+        camera_at = (lambda t: lambda: page.evaluate(CAMERA_JS, t)) if has_camera else (lambda t: None)  # noqa: E731
         info = page.evaluate(STYLE_JS)
         soft3d = info["gpu"] and not a.gpu  # a WebGL style on the CPU rasteriser: a frame costs seconds, so every one counts
         hashes = {}
@@ -382,7 +608,7 @@ def main():
                 rows[-1]["bad"].append({"x": 0, "y": 0, "w": W, "h": H})
             if check_layout:
                 L = page.evaluate(LAYOUT_JS.replace("const L = player.layout(t)", "const L = player.layout(t)" if not soft3d else "const L = Object.assign(player.lastLayout(), {})"), t)
-                for key, level, msg, box in layout_findings(L, t):
+                for key, level, msg, box in layout_findings(L, t, title_at(L), camera_at(t)):
                     f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
                     f["frames"] += 1
                     if level == "error":
@@ -394,7 +620,7 @@ def main():
                 # a 3D style on a CPU looks once more (the last moment); the sampled frames above already show it filled
                 for t in ((round(starts[s + 1] - 0.25, 2),) if soft3d else (round(starts[s] + lengths[s] * 0.6, 2), round(starts[s + 1] - 0.25, 2))):
                     L = page.evaluate(LAYOUT_JS, t)
-                    for key, level, msg, box in layout_findings(L, t):
+                    for key, level, msg, box in layout_findings(L, t, title_at(L), camera_at(t)):
                         f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
                         f["frames"] += 1
         mismatches = []
@@ -406,6 +632,7 @@ def main():
             back = {t: page.evaluate(HASH_JS, t) for t in reversed(times)}
             fwd = {t: page.evaluate(HASH_JS, t) for t in times}
             mismatches = [t for t in times if back[t] != fwd[t]]
+        cost = encoding_cost(page, starts, a.cost, soft3d)  # after every frame that is shown or hashed, before the stage is resized
         if live:  # last, so resizing the stage cannot touch a frame that was captured or hashed
             page.evaluate(SCALE_JS, LIVE_SCALE)
             for r in rows:
@@ -430,9 +657,17 @@ def main():
     for i, (im, r) in enumerate(zip(thumbs, rows)):
         x, y = pad + (i % cols) * (a.thumb + pad), head + (i // cols) * (th + lab + pad)
         sheet.paste(im, (x, y))
-        for b in r["bad"]:  # layout errors, outlined where they are
-            k = a.thumb / W
-            d.rectangle([x + b["x"] * k - 2, y + b["y"] * k - 2, x + (b["x"] + b["w"]) * k + 2, y + (b["y"] + b["h"]) * k + 2], outline=(255, 60, 60), width=3)
+        if r["bad"]:  # layout errors, outlined where they are — on a layer of their own: a box that leaves the frame must not run into the next thumbnail
+            k, m = a.thumb / W, 4
+            layer = Image.new("RGBA", (a.thumb + 2 * m, th + 2 * m), (0, 0, 0, 0))
+            dl = ImageDraw.Draw(layer)
+            for b in r["bad"]:
+                if turned(b):  # a turned box: its own outline, not the bounds around it
+                    pts = [(m + px * k, m + py * k) for px, py in quad_of(b)]
+                    dl.line(pts + pts[:2], fill=(255, 60, 60, 255), width=3, joint="curve")
+                else:
+                    dl.rectangle([m + b["x"] * k - 2, m + b["y"] * k - 2, m + (b["x"] + b["w"]) * k + 2, m + (b["y"] + b["h"]) * k + 2], outline=(255, 60, 60, 255), width=3)
+            sheet.paste(layer, (x - m, y - m), layer)
         hot = r["warm"] > BUDGET_MS
         d.rectangle([x, y + th, x + a.thumb, y + th + lab], fill=(92, 34, 34) if hot else (38, 40, 52))
         d.text((x + 8, y + th + 9), f"{r['t']:.2f}s  S{scene_of(r['t'])}", font=f_lab, fill=(240, 240, 245))
@@ -474,6 +709,7 @@ def main():
         print(f"  {'✗' if kind != 'warning' else '!'} {kind}: {text}")
     if not log:
         print("  ✓ no console errors or warnings")
+    print_cost(cost)
     layout_errors = []
     if check_layout:
         found = sorted(findings.values(), key=lambda f: (f["level"] != "error", f["scene"], f["t"]))
@@ -487,7 +723,7 @@ def main():
             print(f"  ! layout: {len(found)} warning(s) — this video does not use the safe layout, so they do not fail the check")
         report = out.parent / "layout.latest.json"
         report.write_text(json.dumps({"video": str(html), "errors": len([f for f in found if f["level"] == "error"]), "findings": found,
-                                      "brokenFrames": [{"t": t, "scene": scene_of(t), "message": m} for t, m in broken]}, indent=1, ensure_ascii=False), encoding="utf-8")
+                                      "brokenFrames": [{"t": t, "scene": scene_of(t), "message": m} for t, m in broken], "cost": cost}, indent=1, ensure_ascii=False), encoding="utf-8")
         print(f"layout report  {report}  ({len([f for f in found if f['level'] == 'error'])} errors, {len([f for f in found if f['level'] != 'error'])} warnings)")
     sys.exit(1 if errors or mismatches or (a.strict and over) or layout_errors or broken else 0)
 

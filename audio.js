@@ -901,7 +901,7 @@
     const ev = [],
       beat = S.beat,
       bar = beat * 4,
-      bars = Math.round(S.duration / bar),
+      bars = Math.max(1, Math.round(S.duration / bar)), // a video shorter than half a bar still gets its one chord (the stingers read it)
       r = rng(seedOf(S.seed, 'music')),
       key = S.key;
     let centre = 63;
@@ -1173,11 +1173,23 @@
     for (const e of o.video.sfx || [])
       ev.push({ type: 'fx', fx: e.fx, t: e.scene != null ? S.starts[e.scene] + e.t : e.t, pitch: e.pitch, gain: e.gain, pan: e.pan });
     if (auto) {
+      // No sound for a picture that is not there: the opening wipe a scene switched off (`transition: { intro: false }` on
+      // scene 1) and a title that is simply present on its scene's first frame (engine.js titleOf says which) are silent.
+      // The cut as the frame draws it (Reel.internals.transitionFor: after the extensions' transition hooks, which may turn
+      // a cut hard or switch the opening wipe off) — on top of what the scene file says, so a video without such a hook
+      // keeps exactly its old score.
+      const In = Reel.internals,
+        cutOf = i => (In && In.transitionFor && In.scene && In.scene(i) ? In.transitionFor(i) : null) || {}, // a session composed without a player (a unit test): the scene file's word
+        intro = o.style.transition.intro !== false && (((o.video.scenes || [])[0] || {}).transition || {}).intro !== false && cutOf(0).intro !== false,
+        here = i => !!Reel.titleOf && (Reel.titleOf(i) || {}).enter === 'none';
       for (let i = 0; i < S.scenes; i++) {
-        // the style's own sound for every cut and title
-        if (pal.transition && (i > 0 || o.style.transition.intro !== false))
-          ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.02, pan: i % 2 ? 0.2 : -0.2 }, pal.transition));
-        if (pal.title && o.video.titles[i]) ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.58, pitch: 1 + (i % 3) * 0.08 }, pal.title));
+        // the style's own sound for every cut and title — none for a hard cut (transition: { type: 'cut' }), and the
+        // title's sound lands with the title, which arrives sooner in a short beat (engine.js timeScale; × 1 otherwise)
+        const sc = (o.video.scenes || [])[i],
+          hard = !!(sc && sc.transition && sc.transition.type === 'cut') || cutOf(i).type === 'cut',
+          k = Reel.timeScale ? Reel.timeScale(i) : 1;
+        if (pal.transition && !hard && (i > 0 || intro)) ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.02, pan: i % 2 ? 0.2 : -0.2 }, pal.transition));
+        if (pal.title && o.video.titles[i] && !here(i)) ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.58 * k, pitch: 1 + (i % 3) * 0.08 }, pal.title));
       }
       if (!o.video.sfx && Reel.director && Reel.director.suggestSfx)
         for (const e of Reel.director.suggestSfx(o.beats, pal, { seed: o.seed, beat: S.beat })) ev.push(Object.assign({ type: 'fx' }, e));

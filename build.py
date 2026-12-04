@@ -8,16 +8,22 @@ build.py — bundle one scene file into a single self-contained, offline player.
 What it does
   1. reads the //@ meta block of the scene file and validates every key
   2. resolves the style module and its fonts (or the fonts the scene asks for)
-  3. base64-embeds the woff2 files, inlines engine + audio + director + style
-     (+ Three.js when the style needs it) + the scene into one index.html
+  3. base64-embeds the woff2 files, inlines engine + audio + director + objects +
+     blocks + every engine module (modules/*.js, alphabetical) + style (+ Three.js
+     when the style needs it) + the scene into one index.html
   4. loads the result in Node (when available) and checks the structure:
      one title and one scene per //@scenes (default 10), every sound effect
-     inside the video's length, every effect and pose actually exists
+     inside the video's length, every effect and pose actually exists, and
+     whatever the blocks and the engine modules check (Reel.validate)
 Anything missing or malformed stops the build with a non-zero exit code.
 
 Format: //@scenes N and //@sceneDuration S set the scene count and the seconds
 per scene (default 10 and 8). S may be a decimal or a fraction, so nine scenes
-of 70/9 s make a video of exactly 70 s.
+of 70/9 s make a video of exactly 70 s. //@durations 2.75, 4, 3.5, 6 gives every
+scene of a video without narration its own length instead.
+
+A scene lasts 1.5–60 s. One under 2.5 s is a short beat: it builds, with a
+one-line warning, so that a short scene is always a decision and never an accident.
 
 Narration-driven timing: //@narration <name>.narration.json points at a narration
 manifest (written by `reely narrate`): the audio file, the text of every scene and
@@ -40,13 +46,28 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 CORE = ["engine.js", "audio.js", "director.js", "objects.js", "blocks.js"]
+MODULES = ROOT / "modules"  # engine modules: each registers itself with Reel.extend({...}); every one goes into every build, after CORE
 REQUIRED = ["title", "bg", "ui", "style", "fonts", "music"]
-OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "palette", "loudness"]
+OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "durations", "palette", "loudness", "texture", "deliver", "beats"]
+PAGE_KEYS = ("seed", "loop", "autoplay", "outro", "sfx", "loudness", "texture", "deliver", "beats")  # optional meta keys the page (and Reel.validate) sees as written
+# planned, not built yet (unknown keys until their modules land): //@motion, //@analysis, //@fps; several styles in one build (the styleFor / styles hooks)
 LOUDNESS_RANGE = (-24.0, -9.0)  # //@loudness: the integrated loudness the mix is mastered to (LUFS); default −16
+TEXTURE_MODES = ("static", "live", "off")  # //@texture: the style's texture held still, moving, or not drawn (default: the style's own)
+# //@deliver: where the video is going. The size budget in MB (10⁶ bytes) the file must fit, or None where the platform takes
+# any file a short video can be and re-encodes it anyway. `<N>MB` sets a budget of one's own. `reely check` projects the
+# file size against it and `reely qa` measures the recorded file against it; the delivery encoder itself is a later tool.
+DELIVER = {"whatsapp": 16.0, "tiktok": None, "reels": None, "shorts": None}
+DELIVER_MB = (1.0, 4000.0)
 SPELLING = {"sceneduration": "sceneDuration"}  # keys are matched case-insensitively; this is how they are written
-SCENES_RANGE, SCENE_SECONDS_RANGE = (3, 40), (2, 60)
+SCENES_RANGE, SCENE_SECONDS_RANGE = (3, 40), (1.5, 60)
+SHORT_BEAT = 2.5  # a scene shorter than this is a "short beat": it builds, with a warning — a decision, not an accident
+LEAD, TAIL = 0.9, 0.7  # narration: seconds of picture before the first / after the last word of a scene (`reely narrate --lead / --tail`)
+PACES = {"beat": None, "tight": (0.15, 0.1)}  # scene key `pace`: None = the narration's own lead and tail; else (lead, tail) in seconds
 MUSIC_KEYS = {"mood", "key", "scale", "tempo", "arp", "sub", "level", "lock", "progression", "file"}
 MANIFEST_FORMAT = "reely-narration/1"
+BEATS_FORMAT = "reely-beats/1"  # //@beats <name>.beats.json: written by `reely beats` (tools/beats.py), read by modules/beats.js
+BEATS_DECLARED = {"tempo": (20.0, 400.0), "offset": (0.0, 60.0), "meter": (1, 12)}  # //@beats tempo=128 offset=0.05 meter=4: a grid the author declares
+FRAME = 1 / 24  # a cut more than one frame off the bar grid is heard as off the beat
 STYLE_HELPERS = {"kit", "models"}  # `requires` entries that are shared modules in styles/_<name>.js, not vendored libraries
 NOTES = {"C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"}
 HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
@@ -111,6 +132,65 @@ def parse_format(meta, problems):
             dur = Fraction(8)
             problems.append(f"//@sceneDuration must be {lo}–{hi} seconds, as a number or a fraction like 70/9 (got {meta['sceneduration']!r})")
     return n, dur
+
+
+def parse_durations(text, problems):
+    """//@durations 2.75, 4, 3.5, 6 -> [seconds per scene] (numbers, or fractions like 70/9); None after saying what is wrong."""
+    lo, hi = SCENE_SECONDS_RANGE
+    out = []
+    for k, x in enumerate([x for x in re.split(r"[,\s]+", text.strip()) if x]):
+        try:
+            d = float(Fraction(x))
+        except (ValueError, ZeroDivisionError):
+            problems.append(f"//@durations lists the seconds of every scene, separated by commas, e.g.  2.75, 4, 3.5, 6  (cannot read {x!r})")
+            return None
+        if not lo <= d <= hi:
+            problems.append(f"//@durations: scene {k + 1} would last {d:g} s — a scene must last {lo:g}–{hi:g} s"
+                            + (" (merge it into its neighbour, or time the moment inside one scene with `at`)" if d < lo else ""))
+        out.append(round(d, 6))
+    if not out:
+        problems.append("//@durations lists the seconds of every scene, separated by commas, e.g.  2.75, 4, 3.5, 6")
+    return out or None
+
+
+def short_beat_warning(durs):
+    """One line about the scenes shorter than SHORT_BEAT seconds (None when there are none): they build, but never unnoticed."""
+    short = [(i + 1, d) for i, d in enumerate(durs) if d < SHORT_BEAT - 1e-9]
+    if not short:
+        return None
+    if len(durs) > 1 and len(short) == len(durs) and max(durs) - min(durs) < 1e-9:
+        return f"every scene lasts {durs[0]:g} s — intentional short beats? fine — otherwise merge them"
+    if len(short) == 1:
+        return f"scene {short[0][0]} lasts {short[0][1]:g} s — intentional short beat? fine — otherwise merge it"
+    return (f"scenes {', '.join(str(i) for i, _ in short)} last {', '.join(f'{d:g}' for _, d in short)} s"
+            " — intentional short beats? fine — otherwise merge them")
+
+
+def scene_pace(said, lead=LEAD, tail=TAIL, where="scene"):
+    """
+    The lead and tail a scene asks its narration for: (lead, tail, problems). `said` is what the scene file says —
+    { lead, tail, pace }, each optional, or None for a scene that says nothing — and `lead` / `tail` are the narration's
+    defaults. `pace` names a pair ('tight' = 0.15 / 0.1, 'beat' = the defaults); seconds written out win over it.
+    """
+    problems = []
+    said = said or {}
+    pace = said.get("pace")
+    if pace is not None:
+        if not isinstance(pace, str) or pace not in PACES:
+            problems.append(f"{where}: pace must be {' or '.join(repr(p) for p in PACES)} (got {pace!r}) — or set lead / tail in seconds")
+        elif PACES[pace]:
+            lead, tail = PACES[pace]
+    for key in ("lead", "tail"):
+        x = said.get(key)
+        if x is None:
+            continue
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not 0 <= x <= SCENE_SECONDS_RANGE[1]:
+            problems.append(f"{where}: {key} must be seconds, 0 or more (got {x!r}) — the picture before the first word (lead) or after the last (tail)")
+        elif key == "lead":
+            lead = float(x)
+        else:
+            tail = float(x)
+    return lead, tail, problems
 
 
 MOOD_NAMES = ("day", "warm", "cool", "night", "soft", "vivid")
@@ -193,20 +273,50 @@ def style_names():
     return sorted(p.stem for p in (ROOT / "styles").glob("*.js") if not p.stem.startswith("_"))
 
 
+def module_files():
+    """Every engine module (modules/*.js), alphabetically — the order they are bundled in. The folder is optional."""
+    return sorted(MODULES.glob("*.js")) if MODULES.is_dir() else []
+
+
+def parse_deliver(value):
+    """
+    //@deliver as data: {"target": 'whatsapp' | 'tiktok' | 'reels' | 'shorts' | '<N>MB', "budgetMB": float or None}.
+    Raises ValueError with the one-line problem. The target is normalised ('25 mb' → '25MB'); budgetMB is None for a
+    platform without a size limit a short video can reach.
+    """
+    v = str(value or "").strip()
+    if v.lower() in DELIVER:
+        return {"target": v.lower(), "budgetMB": DELIVER[v.lower()]}
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*MB", v, re.I)
+    if m and DELIVER_MB[0] <= float(m.group(1)) <= DELIVER_MB[1]:
+        return {"target": f"{float(m.group(1)):g}MB", "budgetMB": float(m.group(1))}
+    raise ValueError(f"//@deliver must be {', '.join(DELIVER)} or a size budget such as 16MB ({DELIVER_MB[0]:g}–{DELIVER_MB[1]:g} MB) — got {value!r}")
+
+
 def read(path, what):
     if not path.is_file():
         raise BuildError(f"missing {what}: {path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}")
     return path.read_text(encoding="utf-8")
 
 
-NODE_PROBE = r"""
+# What a scene says about its narration pace — { lead, tail, pace } as written, or null. Shared by both probes below.
+PACE_JS = r"""
+const paceOf = s => s && typeof s === 'object' && (s.lead != null || s.tail != null || s.pace != null)
+  ? { lead: s.lead == null ? null : s.lead, tail: s.tail == null ? null : s.tail, pace: s.pace == null ? null : s.pace } : null;
+"""
+
+NODE_PROBE = PACE_JS + r"""
 const vm = require('vm'), fs = require('fs'), path = require('path');
-const args = process.argv.slice(-3), files = JSON.parse(args[0]), styleId = args[1], format = JSON.parse(args[2]);   // `node -e` passes no script path
+const args = process.argv.slice(-4), files = JSON.parse(args[0]), styleId = args[1], format = JSON.parse(args[2]), pageMeta = JSON.parse(args[3]);   // `node -e` passes no script path
+let extra = {}; try { extra = JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch (e) { /* no stdin: nothing extra */ }
 const noop = () => {};
 const box = { console: { log: noop, warn: noop, error: noop, info: noop }, performance: { now: () => 0 }, setTimeout: noop, clearTimeout: noop,
   setInterval: noop, clearInterval: noop, requestAnimationFrame: noop, addEventListener: noop, location: { search: '', hash: '' }, navigator: { userAgent: 'node' } };
 box.window = box.self = box.globalThis = box;
 box.__VIDEO_META__ = format;   // the engine and the director size themselves from //@scenes and //@sceneDuration
+box.__PAGE_META__ = pageMeta;  // the page's own //@ keys (music, beats, loop) for the modules that read them before validate runs (modules/beats.js)
+if (extra.beats) box.__BEATS__ = extra.beats;   // the beat grid the page embeds (//@beats)
+if (extra.file) box.__SCENE_FILE__ = extra.file;   // for the messages: `reely beats <this file>`
 vm.createContext(box);
 const out = { errors: [] };
 for (const f of files) {
@@ -223,13 +333,24 @@ if (st) {
 if (v) {
   const poses = [], trans = [];
   (v.scenes || []).forEach(s => { if (!s || typeof s !== 'object') return; const p = s.actor && s.actor.pose; if (typeof p === 'string') poses.push(p); else if (Array.isArray(p)) p.forEach(q => poses.push(q[1])); if (s.transition && s.transition.type) trans.push(s.transition.type); });
-  const starts = R.SCENE_STARTS || [], when = e => { try { return e.scene != null ? starts[e.scene] + R.timeOf(e.scene, e.at != null ? e.at : e.t) : e.t; } catch (err) { return null; } };
+  const when = e => { try { const t = R.anchors.sfxTime(e); return isFinite(t) ? t : null; } catch (err) { return null; } };   // null: the anchor audit below says why
   out.video = { titles: Array.isArray(v.titles) ? v.titles.length : -1, scenes: Array.isArray(v.scenes) ? v.scenes.length : -1,
-    sceneTypes: (v.scenes || []).map(s => typeof s === 'function' ? 'ok' : s && typeof s === 'object' && (typeof s.draw === 'function' || s.actor || s.stage || s.shot || Array.isArray(s.blocks)) ? 'ok' : 'bad'),
+    // a scene draws something: code, an actor, blocks, a shot — or it is a title card (a title on the style's background: the classic short beat)
+    sceneTypes: (v.scenes || []).map((s, i) => typeof s === 'function' ? 'ok' : s && typeof s === 'object' && (typeof s.draw === 'function' || s.actor || s.stage || s.shot || Array.isArray(s.blocks)
+      || (Array.isArray(v.titles) && v.titles[i] && String(v.titles[i].text != null ? v.titles[i].text : v.titles[i]).trim())) ? 'ok' : 'bad'),
     sfx: (v.sfx || []).map(e => ({ t: e && when(e), fx: e && e.fx })), captions: (v.captions || []).length, poses, trans,
-    say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null),
-    blocks: (R.blocks ? R.blocks.validate(v) : []).concat(st && typeof st.validate === 'function' ? st.validate(v) : []),
+    say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null), pace: (v.scenes || []).map(paceOf),
+    // the blocks' checks and every engine module's (Reel.validate: an extension that throws is one problem line, not a crash)
+    blocks: (R.validate ? R.validate(v, { style: st || null, meta: pageMeta }) : R.blocks ? R.blocks.validate(v) : [])
+      .concat(st && typeof st.validate === 'function' ? st.validate(v) : [], R.texture && R.texture.validate ? R.texture.validate(v) : []),
     music: v.music || null, beats: Array.isArray(v.beats) ? v.beats.length : null };
+  // every time written anywhere in the video — any key, the video level, anchor literals in draw() code — resolves now
+  out.video.blocks = R.anchors.audit(v, out.video.blocks);
+  // the beat grid's view, after the audit has resolved every anchor (which heads the video uses, the cuts off the bar grid)
+  try { out.beatgrid = R.beats && typeof R.beats.report === 'function' ? R.beats.report('bar') : null; } catch (e) { out.errors.push('beat grid: ' + e.message); }
+  // tracks whose cycle counts beats (modules/tracks.js reads Reel.beats.at every frame): they move to the beat too
+  const beatCycle = c => c && typeof c === 'object' && Object.keys(c).some(k => c[k] && typeof c[k] === 'object' && c[k].beats != null);
+  if (out.beatgrid) out.beatgrid.cycles = (Array.isArray(v.tracks) ? v.tracks : []).filter(t => t && typeof t === 'object' && beatCycle(t.cycle)).map(t => String(t.id));
 }
 out.audio = { fx: Object.keys(A.FX || {}), moods: Object.keys(A.MOODS || {}), scales: Object.keys(A.SCALES || {}), stingers: Object.keys(A.STINGERS || {}) };
 out.transitions = Object.keys(R.transitions || {});
@@ -238,17 +359,18 @@ process.stdout.write(JSON.stringify(out));
 """
 
 
-def node_probe(files, style_id, fmt):
+def node_probe(files, style_id, fmt, page_meta=None, beats=None, scene_file=None):
     node = shutil.which("node")
     if not node:
         return None
-    r = subprocess.run([node, "-e", NODE_PROBE, json.dumps([str(f) for f in files]), style_id, json.dumps(fmt)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    r = subprocess.run([node, "-e", NODE_PROBE, json.dumps([str(f) for f in files]), style_id, json.dumps(fmt), json.dumps(page_meta or {})],
+                       input=json.dumps({"beats": beats, "file": scene_file}), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     if r.returncode != 0:
         raise BuildError("node validation crashed:\n" + (r.stderr.strip() or r.stdout.strip()))
     return json.loads(r.stdout)
 
 
-SCRIPT_PROBE = r"""
+SCRIPT_PROBE = PACE_JS + r"""
 const vm = require('vm'), fs = require('fs');
 const files = JSON.parse(process.argv[process.argv.length - 1]), noop = () => {};
 const box = { console: { log: noop, warn: noop, error: noop, info: noop }, performance: { now: () => 0 }, setTimeout: noop, clearTimeout: noop, setInterval: noop,
@@ -257,20 +379,71 @@ box.window = box.self = box.globalThis = box; box.__VIDEO_META__ = {};
 vm.createContext(box);
 for (const f of files) vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f });
 const v = (box.Reel || {})._video || {};
-process.stdout.write(JSON.stringify({ titles: (v.titles || []).map(t => (t && t.text) || t || ''), say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null) }));
+process.stdout.write(JSON.stringify({ titles: (v.titles || []).map(t => (t && t.text) || t || ''), say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null), pace: (v.scenes || []).map(paceOf) }));
 """
 
 
 def read_script(scene_path):
-    """The narration script of a scene file: one `say` string (or None) per scene, read by running the file in Node."""
+    """The narration script of a scene file — one `say` string (or None) per scene, and what each says about its pace — read by running the file in Node."""
     node = shutil.which("node")
     if not node:
         raise BuildError("node is needed to read the narration script from a scene file")
-    files = [str(ROOT / f) for f in CORE] + [str(Path(scene_path).resolve())]
+    files = [str(ROOT / f) for f in CORE] + [str(f) for f in module_files()] + [str(Path(scene_path).resolve())]  # what the page loads before the scene file (minus the style)
     r = subprocess.run([node, "-e", SCRIPT_PROBE, json.dumps(files)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     if r.returncode != 0:
         raise BuildError("could not read the scene file:\n" + (r.stderr.strip().splitlines() or ["node failed"])[-1])
     return json.loads(r.stdout)
+
+
+# The beat grid as modules/beats.js computes it — for the tools that need it before a video can be built (`reely narrate
+# --grid` times the scenes the build will read). One scene as long as `horizon`: the grid covers that much music.
+GRID_PROBE = r"""
+const vm = require('vm'), fs = require('fs'), a = JSON.parse(fs.readFileSync(0, 'utf8')), noop = () => {};
+const box = { console: { log: noop, warn: noop, error: noop, info: noop }, performance: { now: () => 0 }, setTimeout: noop, clearTimeout: noop, setInterval: noop,
+  clearInterval: noop, requestAnimationFrame: noop, addEventListener: noop, location: { search: '', hash: '' }, navigator: { userAgent: 'node' } };
+box.window = box.self = box.globalThis = box;
+box.__VIDEO_META__ = a.format; box.__PAGE_META__ = a.page; box.__SCENE_FILE__ = a.file;
+if (a.beats) box.__BEATS__ = a.beats;
+vm.createContext(box);
+for (const f of a.files) vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f });
+const R = box.Reel, B = R.beats, g = B && B.grid;
+process.stdout.write(JSON.stringify(!B ? { none: 'modules/beats.js is not in this build' } : !g ? { none: B.report().none }
+  : { source: g.source, tempo: g.tempo, beat: g.beat, bar: g.bar, meter: g.meter, beats: g.beats, downbeats: g.downbeats, halves: g.halves }));
+"""
+
+
+def music_grid(scene_path, horizon=600.0):
+    """
+    The beat grid of a scene file's music over `horizon` seconds, computed by modules/beats.js itself: { source, tempo, beat, bar,
+    meter, beats, downbeats, halves }. The score plays its tempo as written (lock off: what `reely narrate --grid` records, and
+    the build then plays).
+    Raises BuildError with the author's remedy when there is none (a music file without //@beats).
+    """
+    scene_path = Path(scene_path).resolve()
+    node = shutil.which("node")
+    if not node:
+        raise BuildError("node is needed to compute the beat grid")
+    meta = parse_meta(read(scene_path, "scene file"))
+    music, problems = parse_kv(meta.get("music", "")), []
+    if not music.get("file"):
+        music["lock"] = "off"
+    beats = load_beats(scene_path, meta["beats"], music, problems) if meta.get("beats") else None
+    if problems:
+        raise BuildError(problems)
+    style_id = meta.get("style", "")
+    style_path = ROOT / "styles" / f"{style_id}.js"
+    needs = regex_probe(read(style_path, "style module"))["requires"]
+    files = ([ROOT / f for f in CORE] + module_files() + ([ROOT / "styles" / "_kit.js"] if "kit" in needs else [])
+             + [ROOT / "styles" / f"_{d}.js" for d in needs if d in STYLE_HELPERS and d != "kit"] + [style_path, scene_path])
+    page = {"title": meta.get("title", ""), "style": style_id, "music": music, **({"beats": meta["beats"]} if meta.get("beats") else {})}
+    arg = {"files": [str(f) for f in files], "format": {"scenes": 1, "sceneDuration": float(horizon)}, "page": page, "beats": beats, "file": scene_label(scene_path)}
+    r = subprocess.run([node, "-e", GRID_PROBE], input=json.dumps(arg), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    if r.returncode != 0:
+        raise BuildError("could not compute the beat grid:\n" + (r.stderr.strip().splitlines() or ["node failed"])[-1])
+    g = json.loads(r.stdout)
+    if g.get("none"):
+        raise BuildError(f"{scene_path.name}: this video {g['none']}")
+    return g
 
 
 def tidy(text):
@@ -303,10 +476,17 @@ def load_manifest(path, problems):
                             f"A new recording needs new word timings — run `reely narrate` again")
     lo, hi = SCENE_SECONDS_RANGE
     t = 0.0
+    for key in ("lead", "tail"):  # optional per scene (a short beat sets its own); the manifest-wide ones are the defaults
+        for i, sc in enumerate([m] + m["scenes"]):
+            x = sc.get(key) if isinstance(sc, dict) else None
+            if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0):
+                problems.append(f"//@narration: {'the manifest' if i == 0 else f'scene {i}'} has {key} {x!r} — it must be seconds, 0 or more (run `reely narrate` again)")
     for i, sc in enumerate(m["scenes"]):
         d = sc.get("duration")
-        if not isinstance(d, (int, float)) or not lo <= d <= hi:
-            problems.append(f"//@narration: scene {i + 1} lasts {d!r} s — every scene must last {lo}–{hi} s (split or merge its sentence)")
+        if isinstance(d, bool) or not isinstance(d, (int, float)) or not lo <= d <= hi:
+            problems.append(f"//@narration: scene {i + 1} lasts {d!r} s — every scene must last {lo:g}–{hi:g} s"
+                            + (" (merge its sentence into a neighbour, or give it more lead / tail)" if isinstance(d, (int, float)) and d < lo else " (split its sentence)"))
+            t += d if isinstance(d, (int, float)) and not isinstance(d, bool) and d > 0 else 0  # the scenes after it still sit where the manifest says
             continue
         for w in sc.get("words") or []:
             if not (isinstance(w, list) and len(w) == 3 and t - 1e-6 <= w[1] <= w[2] <= t + d + 1e-6):
@@ -314,6 +494,145 @@ def load_manifest(path, problems):
                 break
         t += d
     return m, audio
+
+
+def scene_label(scene_path):
+    """How a scene file is named in a command the author is told to run: relative to the working directory where it can be."""
+    p = Path(scene_path).resolve()
+    try:
+        return str(p.relative_to(Path.cwd()))
+    except ValueError:
+        return str(p)
+
+
+def track_seconds(path):
+    """The length of an audio file in seconds (ffprobe), or None when it cannot be measured."""
+    exe = shutil.which("ffprobe")
+    if not exe:
+        return None
+    r = subprocess.run([exe, "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(path)], capture_output=True, text=True)
+    try:
+        return float(r.stdout.strip())
+    except ValueError:
+        return None
+
+
+def load_beats(scene_path, value, music, problems):
+    """
+    //@beats as the beat grid modules/beats.js reads (window.__BEATS__: timing data only), or None after saying what is wrong.
+      //@beats x.beats.json                    a manifest `reely beats` wrote (reely-beats/1) for the //@music file= track:
+                                              refused when the track changed since (sha256), like a narration manifest
+      //@beats tempo=128 offset=0.05 meter=4  a grid the author declares: the line from the first downbeat (`offset`, s)
+    Either belongs to a music file: the generative score has its grid built in.
+    """
+    scene_path = Path(scene_path)
+    run = f"`reely beats {scene_label(scene_path)}`"
+    track = (scene_path.parent / music["file"]).resolve() if music.get("file") else None
+    if not track:
+        problems.append(f"//@beats {value}: a beat grid belongs to a music file, and //@music plays the generative score (no file=) — the score's grid is built in "
+                        "('@beat' and S.pulse work without //@beats): remove the line, or add file=<track> to //@music")
+        return None
+    if "=" in value:  # declared: tempo=… offset=… meter=…
+        kv, data = parse_kv(value), {"source": "meta", "audio": music["file"]}
+        for k, v in kv.items():
+            if k not in BEATS_DECLARED:
+                problems.append(f"//@beats: unknown option {k!r} — a declared grid is  tempo=<bpm> offset=<seconds to the first downbeat> meter=<beats to the bar>")
+                continue
+            lo, hi = BEATS_DECLARED[k]
+            try:
+                x = int(v) if k == "meter" else float(v)
+                if not lo <= x <= hi:
+                    raise ValueError
+            except ValueError:
+                problems.append(f"//@beats {k}={v!r} must be {'a whole number' if k == 'meter' else 'a number'} from {lo:g} to {hi:g}"
+                                + (" (beats per minute)" if k == "tempo" else " (seconds from the start of the track to its first downbeat)" if k == "offset" else ""))
+                continue
+            data[k] = x
+        if "tempo" not in data:
+            if not any(k == "tempo" for k in kv):
+                problems.append(f"//@beats {value}: a declared grid needs tempo=<bpm> (and offset=<s> when the first downbeat is not at 0) — or measure it: {run}")
+            return None
+        data.setdefault("offset", 0.0)
+        data.setdefault("meter", 4)
+        if track.is_file():
+            data["duration"] = track_seconds(track)  # the loop period, when the track is shorter than the video
+        return data
+    path = (scene_path.parent / value).resolve()
+    if not path.is_file():
+        return None  # said by the caller: no such file
+    try:
+        m = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        problems.append(f"//@beats: cannot read {path.name}: {e} — write it again with {run}")
+        return None
+    if not isinstance(m, dict) or m.get("format") != BEATS_FORMAT:
+        problems.append(f"//@beats: {path.name} is not a beat grid manifest (format {BEATS_FORMAT!r}) — write one with {run}")
+        return None
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)  # noqa: E731
+    times = lambda xs: isinstance(xs, list) and all(num(x) and x >= 0 for x in xs) and all(a <= b for a, b in zip(xs, xs[1:]))  # noqa: E731
+    bad = next((why for ok, why in (
+        (num(m.get("duration")) and m["duration"] > 0, "its duration"),
+        (m.get("tempo") is None or (num(m["tempo"]) and m["tempo"] > 0), "its tempo"),
+        (isinstance(m.get("meter"), int) and not isinstance(m.get("meter"), bool) and 1 <= m["meter"] <= 12, "its meter"),
+        (num(m.get("offset")), "its offset"),
+        (times(m.get("beats")), "its beats (seconds, in order)"),
+        (times(m.get("downbeats")), "its downbeats (seconds, in order)"),
+        (isinstance(m.get("onsets"), list) and all(isinstance(o, list) and len(o) == 2 and num(o[0]) and num(o[1]) for o in m["onsets"]), "its onsets ([t, strength] pairs)"),
+        (isinstance(m.get("sections"), list) and all(isinstance(x, dict) and num(x.get("t")) and isinstance(x.get("label"), str) for x in m["sections"]), "its sections ({ t, label })"),
+    ) if not ok), None)
+    if bad:
+        problems.append(f"//@beats: {path.name} is not a beat grid manifest ({bad} cannot be read) — write it again with {run}")
+        return None
+    if track.is_file() and m.get("audioSha256") != hashlib.sha256(track.read_bytes()).hexdigest():
+        was = f" (it was measured on {m['audio']})" if m.get("audio") and m["audio"] != music["file"] else ""
+        problems.append(f"//@beats: {music['file']} is not the track {path.name} was measured on (sha256 differs){was}. A new track needs a new beat grid — run {run} again")
+        return None
+    data = {"source": "manifest", "audio": m.get("audio") or music["file"]}
+    data.update({k: m[k] for k in ("duration", "tempo", "steady", "offset", "meter", "beats", "downbeats", "onsets", "sections")})
+    why = (m.get("analysis") or {}).get("why")
+    if why:
+        data["why"] = why
+    return data
+
+
+# motion driven by the music's pulse in a scene file's own code (modules/beats.js): it moves to the beat as much as an anchor does
+BEAT_DRIVERS = re.compile(r"\bS\.(pulse|beatPhase|barPhase|drive)\b|\bReel\.beats\.(at|pulse|drive|next|prev|nearest|snap|count)\b")
+COMMENTS = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+
+
+def beat_drivers(src):
+    """The pulse readers a scene file's code calls, comments left out: ['S.drive', 'Reel.beats.at', …], sorted."""
+    return sorted({("S." if m.group(1) else "Reel.beats.") + (m.group(1) or m.group(2)) for m in BEAT_DRIVERS.finditer(COMMENTS.sub(" ", src or ""))})
+
+
+def grid_warnings(grid, scene_path, narrated, padded=None, src=""):
+    """
+    The build's lines about the beat grid (printed with '!', never fatal): cuts off the bar grid in a video that moves to the
+    beat (a beat anchor, motion its code drives by the pulse: S.pulse, S.drive, Reel.beats.at …, or a track whose cycle counts
+    beats) or loops; words that are
+    also heads.
+    """
+    if not grid:
+        return []
+    out = list(grid.get("warnings") or [])
+    off = grid.get("offGrid") or []
+    drivers = beat_drivers(src) + [f"track '{t}' cycles in beats" for t in grid.get("cycles") or []]
+    uses = [f"'@{u}'" for u in grid.get("uses") or []] + drivers
+    if off and (uses or grid.get("loop")) and not grid.get("none"):
+        cuts = [o for o in off if o["scene"] != "wrap"]
+        wrap = next((o for o in off if o["scene"] == "wrap"), None)
+        what = []
+        if cuts:
+            what.append(f"the cut{'s' if len(cuts) > 1 else ''} into scene{'s' if len(cuts) > 1 else ''} {', '.join(str(o['scene']) for o in cuts)}")
+        if wrap:
+            what.append("the loop's wrap (its last frame → its first)")
+        by = ", ".join("no bar line near" if o["off"] is None else f"{o['off']:+.2f} s" for o in off)
+        why = f"this video times motion to the beat ({', '.join(uses)})" if uses else "a loop's cuts belong on the bar"
+        fix = (f"`reely narrate {scene_label(scene_path)} --grid bar` pads each scene's tail onto the next bar line"
+               + (" (--grid beat put them on beats)" if padded == "beat" else "") if narrated
+               else f"`reely beats {scene_label(scene_path)} --snap bar` proposes the scene lengths that land on it")
+        out.append(f"{' and '.join(what)} {'are' if len(off) > 1 else 'is'} off the bar grid ({by}; a frame is {FRAME:.3f} s) — {why}: {fix}")
+    return out
 
 
 def regex_probe(style_src):
@@ -343,7 +662,8 @@ def font_css(families, manifest, fonts_dir):
     return "\n".join(css), embedded
 
 
-def build(scene_path, style_override=None, name=None, out_dir=None, validate=True, quiet=False, palette_override=None):
+def build(scene_path, style_override=None, name=None, out_dir=None, validate=True, quiet=False, palette_override=None, report=None):
+    """Bundle a scene file → the path of its index.html. `report`, a dict, receives what the probe learnt: report["grid"] (modules/beats.js)."""
     scene_path = Path(scene_path).resolve()
     problems = []
     scene_src = read(scene_path, "scene file")
@@ -366,19 +686,31 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     n_scenes, scene_dur = parse_format(meta, problems)
     total = float(n_scenes * scene_dur)
     fmt = {"scenes": n_scenes, "sceneDuration": float(scene_dur)}
-    narr = nar_audio = None
+    narr = nar_audio = durs = None
+    if meta.get("durations"):  # a video without narration whose scenes have their own lengths
+        if meta.get("sceneduration"):
+            problems.append("//@durations and //@sceneDuration cannot both set the timing — keep one (//@durations gives every scene its own length)")
+        durs = parse_durations(meta["durations"], problems)
+        if durs:
+            if meta.get("scenes") and n_scenes != len(durs):
+                problems.append(f"//@scenes says {n_scenes} but //@durations lists {len(durs)} lengths — make them agree (or remove //@scenes)")
+            n_scenes, total = len(durs), round(sum(durs), 6)
+            fmt = {"scenes": n_scenes, "sceneDurations": durs}
     if meta.get("narration", "").lower().endswith(".json"):  # a narration manifest: per-scene durations and word timings
         narr, nar_audio = load_manifest((scene_path.parent / meta["narration"]).resolve(), problems)
         if narr:
-            if meta.get("sceneduration"):
-                problems.append("//@sceneDuration and a narration manifest cannot both set the timing — remove //@sceneDuration (each scene lasts as long as its sentence)")
-            if meta.get("scenes") and n_scenes != len(narr["scenes"]):
+            for k in ("sceneduration", "durations"):
+                if meta.get(k):
+                    problems.append(f"//@{SPELLING.get(k, k)} and a narration manifest cannot both set the timing — remove //@{SPELLING.get(k, k)} (each scene lasts as long as its sentence)")
+            if meta.get("scenes") and not meta.get("durations") and n_scenes != len(narr["scenes"]):
                 problems.append(f"//@scenes says {n_scenes} but the narration manifest has {len(narr['scenes'])} scenes — run `reely narrate` again")
             n_scenes = len(narr["scenes"])
             durs = [float(sc.get("duration") or 0) for sc in narr["scenes"]]
             total = round(sum(durs), 6)
             fmt = {"scenes": n_scenes, "sceneDurations": durs,
-                   "narration": {"scenes": [{"duration": d, "words": sc.get("words") or []} for d, sc in zip(durs, narr["scenes"])]}}
+                   # a scene's own lead goes along (only where the manifest has one): the player brings a tightly paced scene in sooner
+                   "narration": {"scenes": [{"duration": d, "words": sc.get("words") or [], **({"lead": sc["lead"]} if isinstance(sc.get("lead"), (int, float)) else {})}
+                                            for d, sc in zip(durs, narr["scenes"])]}}
     palette = parse_palette(meta.get("palette"), problems)
     music = parse_kv(meta.get("music", ""))
     if meta.get("music") and not music:
@@ -409,6 +741,31 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     for k in ("loop", "autoplay"):
         if meta.get(k) and meta[k] not in ("on", "off"):
             problems.append(f"//@{k} must be on or off")
+    if "texture" in meta:
+        meta["texture"] = meta["texture"].lower()
+        if meta["texture"] not in TEXTURE_MODES:
+            problems.append(f"//@texture must be static, live or off (got {meta['texture']!r}) — static holds the style's grain still, live lets it move, "
+                            f"off draws none; leave the key out for the style's own default")
+    if "deliver" in meta:
+        try:
+            meta["deliver"] = parse_deliver(meta["deliver"])["target"]
+        except ValueError as e:
+            problems.append(str(e))
+    beats = None
+    if "beats" in meta:  # the music's beat grid (modules/beats.js reads it): a manifest next to the scene file, or a declared line
+        grid, stem = meta["beats"], re.sub(r"\.scene$", "", scene_path.stem)
+        if not grid:
+            problems.append(f"//@beats needs the name of a beat grid manifest next to the scene file, e.g. //@beats {stem}.beats.json")
+        elif "=" not in grid and not (scene_path.parent / grid).is_file():
+            problems.append(f"//@beats {grid}: no such file next to {scene_path.name} — `reely beats {scene_path.name}` measures the //@music file= track and writes it")
+        else:
+            beats = load_beats(scene_path, grid, music, problems)
+    if narr and isinstance(narr.get("grid"), dict) and narr["grid"].get("source") == "score":
+        # `reely narrate --grid` padded the scenes onto the bar lines of the tempo as written: the composer plays that tempo
+        if music.get("lock") == "on":
+            problems.append(f"//@music lock=on, and the narration was padded onto the bar grid of the tempo as written (`reely narrate --grid`) — remove lock=on "
+                            f"(the narration's grid is the music's), or run `reely narrate {scene_path.name}` without --grid")
+        music["lock"] = "off"
     style_id = meta.get("style", "")
     style_path = ROOT / "styles" / f"{style_id}.js"
     if style_id and not style_path.is_file():
@@ -425,8 +782,10 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     needs = regex_probe(style_src)["requires"]
     kit = ROOT / "styles" / "_kit.js" if "kit" in needs else None  # shared painters for the kit-based styles
     helpers = [ROOT / "styles" / f"_{dep}.js" for dep in needs if dep in STYLE_HELPERS and dep != "kit"]  # e.g. the realistic object library
-    files = [ROOT / f for f in CORE] + ([kit] if kit else []) + helpers + [style_path, scene_path]
-    probe = node_probe(files, style_id, dict(fmt, palette=palette) if palette else fmt) if validate else None
+    modules = module_files()
+    files = [ROOT / f for f in CORE] + modules + ([kit] if kit else []) + helpers + [style_path, scene_path]
+    probe_meta = dict({"title": meta["title"], "bg": meta["bg"], "ui": meta["ui"], "style": style_id, "music": music}, **{k: meta[k] for k in PAGE_KEYS if meta.get(k)})
+    probe = node_probe(files, style_id, dict(fmt, palette=palette) if palette else fmt, probe_meta, beats, scene_label(scene_path)) if validate else None
     if probe is None:
         info = regex_probe(style_src)
         if validate and not quiet:
@@ -440,7 +799,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         v = probe.get("video")
         if not v:
             raise BuildError(f"{scene_path.name} never calls Reel.video({{…}})")
-        how = "the narration manifest" if narr else "//@scenes" if meta.get("scenes") else "the default; set //@scenes to change it"
+        how = "the narration manifest" if narr else "//@durations" if durs else "//@scenes" if meta.get("scenes") else "the default; set //@scenes to change it"
         problems.extend(v.get("blocks") or [])
         said = [x for x in v.get("say") or [] if x is not None]
         if said and not narr:
@@ -451,18 +810,35 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
                 if tidy(txt) != tidy(sc.get("text")):
                     problems.append(f"scene {i + 1}: the narration text changed since the manifest was written (scene file: {tidy(txt)!r} · manifest: {tidy(sc.get('text'))!r}) "
                                     f"— run `reely narrate {scene_path.name}` to re-record it")
+        # A scene's pace (lead / tail / pace) is an input of `reely narrate`, like its text: the manifest must be the one made from it.
+        says = v.get("say") or []
+        for i, ask in enumerate(v.get("pace") or []):
+            spoken = i < len(says) and says[i] is not None
+            sc = narr["scenes"][i] if narr and i < len(narr["scenes"]) else None
+            if ask and not spoken:
+                problems.append(f"scene {i + 1}: {' / '.join(k for k in ('lead', 'tail', 'pace') if ask.get(k) is not None)} paces the narration, and this scene has no `say`"
+                                " — in a video without narration, //@durations sets every scene's length")
+            elif spoken and sc is not None:
+                num = lambda x, d: float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else d  # noqa: E731
+                base = (num(narr.get("lead"), LEAD), num(narr.get("tail"), TAIL))
+                lead, tail, bad = scene_pace(ask, *base, where=f"scene {i + 1}")
+                have = (num(sc.get("lead"), base[0]), num(sc.get("tail"), base[1]))
+                problems.extend(bad)
+                if not bad and (abs(lead - have[0]) > 1e-6 or abs(tail - have[1]) > 1e-6):
+                    problems.append(f"scene {i + 1}: its pace changed since the manifest was written (scene file: lead {lead:g} s, tail {tail:g} s · manifest: lead {have[0]:g} s, "
+                                    f"tail {have[1]:g} s) — run `reely narrate {scene_path.name}` to time it again")
         if v["titles"] != n_scenes:
             problems.append(f"need exactly {n_scenes} titles ({how}), found {v['titles']}")
         if v["scenes"] != n_scenes:
             problems.append(f"need exactly {n_scenes} scenes ({how}), found {v['scenes']}")
         for i, t in enumerate(v["sceneTypes"]):
             if t != "ok":
-                problems.append(f"scene {i + 1} must be a function or an object with draw/actor/stage/shot/blocks")
+                problems.append(f"scene {i + 1} must be a function or an object with draw/actor/stage/shot/blocks (or just a title: a title card)")
         fx = set(probe["audio"]["fx"])
         for e in v["sfx"]:
             if e["fx"] not in fx:
                 problems.append(f"sfx at t={e['t']}: unknown effect {e['fx']!r}")
-            if not isinstance(e["t"], (int, float)) or not 0 <= e["t"] < total:
+            if e["t"] is not None and not 0 <= e["t"] < total:  # None: its time could not be read — the anchor audit has said why
                 problems.append(f"sfx {e['fx']!r}: time {e['t']!r} is outside 0–{total:g} s")
         for n in info["sfx"]:
             if n not in fx:
@@ -489,6 +865,19 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
                     problems.append(f"music.{what}: scene index {k!r} is outside 0–{n_scenes - 1}")
         if v["beats"] not in (None, n_scenes):
             problems.append(f"beats override must list {n_scenes} beats, found {v['beats']}")
+        grid, was = probe.get("beatgrid") or {}, (narr or {}).get("grid")
+        drivers = beat_drivers(scene_src)
+        if grid.get("none") and drivers:  # every frame that reads the pulse would throw: say it now, with the command that makes a grid
+            problems.append(f"{', '.join(drivers)}: this video {grid['none']}")
+        if isinstance(was, dict) and grid and not grid.get("none"):  # the grid `reely narrate --grid` padded the scenes onto is still the music's
+            now, then = grid.get("tempo"), was.get("tempo")
+            real = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)  # noqa: E731 — a hand-edited manifest is refused, not a crash
+            if was.get("source") != grid.get("source") or not real(now) or not real(then) or abs(then - now) > 1e-3:
+                problems.append(f"the narration was padded onto the {was.get('unit', 'bar')} grid of {'the score' if was.get('source') == 'score' else 'a music file'} at "
+                                f"{then} BPM, and the music now plays {'the score' if grid.get('source') == 'score' else 'a music file'} at {format(now, 'g') if real(now) else now} BPM — "
+                                f"run `reely narrate {scene_path.name} --grid {was.get('unit', 'bar')}` again")
+        if report is not None:
+            report["grid"] = grid
         if problems:
             raise BuildError(problems)
 
@@ -513,6 +902,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         scripts.append((f"vendor/{dep}.min.js", read(vendor, f"vendored dependency for style \"{style_id}\"")))
     for f in CORE:
         scripts.append((f, read(ROOT / f, "core module")))
+    for m in modules:
+        scripts.append((f"modules/{m.name}", read(m, "engine module")))
     if kit:
         scripts.append(("styles/_kit.js", read(kit, "style kit")))
     for h in helpers:
@@ -521,14 +912,16 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     scripts.append((scene_path.name, scene_src))
 
     page_meta = {"title": meta["title"], "bg": meta["bg"], "ui": meta["ui"], "style": style_id, "fonts": fonts, "music": music}
-    for k in ("seed", "loop", "autoplay", "outro", "sfx", "loudness"):
+    for k in PAGE_KEYS:
         if meta.get(k):
             page_meta[k] = meta[k]
-    if meta.get("scenes") or meta.get("sceneduration") or narr:  # the player, record.py and sheet.py all read the format from here
+    if meta.get("scenes") or meta.get("sceneduration") or narr or durs:  # the player, record.py and sheet.py all read the format from here
         page_meta.update(fmt)
     if palette:
         page_meta["palette"] = palette
     head_js = "window.__VIDEO_META__=" + json.dumps(page_meta, ensure_ascii=False) + ";"
+    if beats:
+        head_js += "window.__BEATS__=" + json.dumps(beats, separators=(",", ":")) + ";"  # timing data only (modules/beats.js)
     if music.get("file"):
         track = (scene_path.parent / music["file"]).resolve()
         head_js += "window.__MUSIC__=" + json.dumps(f"data:{MIME[track.suffix.lower()]};base64," + base64.b64encode(track.read_bytes()).decode("ascii")) + ";"
@@ -563,11 +956,19 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     if not quiet:
         kb = out.stat().st_size / 1024
         print(f"{tint(32, '✓')} {out}  ({kb:,.0f} KB)")
-        shape = f"{n_scenes} scenes, {min(durs):.3g}–{max(durs):.3g} s each (narration-timed) = {total:g} s" if narr else f"{n_scenes} scenes × {float(scene_dur):.4g} s = {total:g} s"
+        shape = (f"{n_scenes} scenes, {min(durs):.3g}–{max(durs):.3g} s each ({'narration-timed' if narr else '//@durations'}) = {total:g} s" if durs
+                 else f"{n_scenes} scenes × {float(scene_dur):.4g} s = {total:g} s")
         print(f"  {shape} · style {style_id}{' · palette ' + palette['name'] if palette else ''} · fonts {', '.join(embedded)} · {len(scripts)} scripts inlined"
               + (" · narration embedded" if meta.get("narration") and (nar_audio or not narr) else " · narration timings only (no audio)" if narr else "")
               + (" · music file embedded" if music.get("file") else "")
+              + (f" · beat grid {'embedded' if beats.get('source') == 'manifest' else 'declared'}" if beats else "")
               + (" · validated in node" if probe else ""))
+        short = short_beat_warning(durs or [float(scene_dur)] * n_scenes)
+        if short:
+            print(f"  ! {short}")
+        for line in grid_warnings((probe or {}).get("beatgrid"), scene_path, bool(narr), (narr or {}).get("grid", {}).get("unit") if isinstance((narr or {}).get("grid"), dict) else None,
+                                 scene_src):
+            print(f"  ! {line}")
         if style_id == "realistic":
             print("  ! realistic renders lit 3D shots. Without a GPU the player and the QA sheet use the draft tier; `reely render` records at full quality\n"
                   "    on the CPU at two to four seconds per frame, more on a slow CPU (`--gpu` uses a real GPU, `--quality draft` is two to three times faster). `reely preview` shows one frame.")

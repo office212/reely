@@ -11,27 +11,29 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ```
 ./reely new <name> --topic "…"        scaffold videos/<name>.scene.js from the director's arc
 ./reely script "…"                    just the director's brief (beats, word budgets) for a topic
-./reely narrate videos/<name>.scene.js   narration audio + word timings → videos/<name>.narration.json
+./reely narrate videos/<name>.scene.js   narration audio + word timings → videos/<name>.narration.json (--grid bar: cuts on bar lines)
+./reely beats videos/<name>.scene.js  the beat grid of a //@music file= track → videos/<name>.beats.json (--snap: cuts against the grid)
 ./reely dev videos/<name>.scene.js    live preview at http://127.0.0.1:4173 (rebuilds + refreshes on save)
-./reely preview videos/<name>.scene.js --scene 3 [--at @word]   one test frame → out/<name>/preview.png (seconds)
-./reely check videos/<name>.scene.js  QA sheet + layout checks → out/<name>/sheet.latest.png, layout.latest.json
+./reely preview videos/<name>.scene.js --scene 3 [--at @word]   one test frame → out/<name>/preview.png (--at alone: 12.5 · 3:@word+0.2)
+./reely check videos/<name>.scene.js  QA sheet + layout checks + encoding-cost estimate → out/<name>/sheet.latest.png, layout.latest.json
 ./reely render videos/<name>.scene.js record out/<name>/<name>.mp4 (unchanged scenes are reused; --no-cache)
 ./reely qa videos/<name>.scene.js     check + every frame and the loudness of the recorded mp4 → qa.latest.json
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
+./reely selftest [--quick] [words…]   the toolchain's own tests (unit, fixtures in tests/, browser); run after any change
 ```
 
 `/new-video "topic"` (`.claude/commands/new-video.md`) runs all of it: topic → script → narration → scenes
 from blocks → build → QA sheet → fix → record.
 
 `reely` is `reely.py`; `build` / `check` / `render` / `qa` hand their options to `build.py` / `sheet.py` / `record.py` / `qa.py`,
-which still work on their own. Needs Python 3.10+, Node, ffmpeg, Playwright + Pillow (`requirements.txt`).
+which still work on their own. Needs Python 3.10+, Node, ffmpeg, Playwright + Pillow + NumPy (`requirements.txt`).
 If Playwright's own Chromium is missing, set `REELY_CHROME=/path/to/chrome`.
 
 **Rules of the road:** work on a branch and open a PR — never push to `main`. CI (`.github/workflows/ci.yml`)
-builds every video, runs `styles.py` on all styles, runs the layout QA on the block-built videos and checks
-this file's catalog. Do not change the look of the existing styles or palettes. English only, 1080×1920 only.
+builds every video, runs `reely selftest`, runs `styles.py` on all styles, runs the layout QA on the block-built videos
+and checks this file's catalog. Do not change the look of the existing styles or palettes. English only, 1080×1920 only.
 
 ## A scene file
 
@@ -41,9 +43,12 @@ this file's catalog. Do not change the look of the existing styles or palettes. 
 //@ui #ffffff                         required — progress bar / caption highlight (hex)
 //@style flat                         required — one of styles/*.js
 //@palette arctic                     optional — a name from palettes.json (or key=value pairs)
+//@texture static                     optional — static | live | off (default: the style's own; see "Encoding cost")
+//@deliver whatsapp                   optional — whatsapp | tiktok | reels | shorts | <N>MB: the size budget
 //@fonts default                      required — or display=Rubik body=Rubik
 //@music mood=wonder key=D tempo=96 arp=on sub=on      required (see "Music")
 //@narration ice.narration.json       the narration manifest (see below)
+//@beats ice.beats.json               optional — the beat grid of a //@music file= track (see "Music")
 (function () {
   'use strict';
   Reel.video({
@@ -66,18 +71,23 @@ Per scene:
 | key | |
 |---|---|
 | `bg` | background mood. Styles draw their own world for each. |
-| `title` | the headline (string). Keep it to 3–6 words; it wraps to at most three lines. `''` for none. |
+| `title` | the headline (string). Keep it to 3–6 words; it wraps to at most three lines. `''` for none. `{ text, at }` times it: `at: 0` (or `enter: 'none'`) is there on the first frame. |
 | `say` | what the narrator says. Drives the scene's length, the captions and the word anchors. |
 | `block` / `blocks` | one block, or a list (give each a `slot`). See the catalog. |
 | `shot` | `//@style realistic` only: what the camera sees — a sentence or an object. See "Realistic videos". |
-| `actor` | the style's character: `pose` (name or `[[time, pose], …]` — `idle think point wow wave cheer`…), `x`, `y` (feet), `scale`, `from` (`left right bottom pop`), `enter`, `flip`, `front`. With an actor the stage is shorter (see "Layout"). Keep `y` ≈ 1390 and `scale` ≈ 0.6. |
-| `transition` | `{ type, duration }` to override the style's cut. |
+| `actor` | the style's character: `pose` (name or `[[time, pose], …]` — `idle think point wow wave cheer`…), `x`, `y` (feet), `scale`, `from` (`left right bottom pop`), `enter` (a time; `0` or `'none'`: standing there on the first frame), `flip`, `front`, `rot` (a lean in radians, about the feet). With an actor the stage is shorter (see "Layout"). Keep `y` ≈ 1390 and `scale` ≈ 0.6. |
+| `camera` | the virtual camera: a move (`'push-in'`), `{ move, amount, from, to, origin, dir, shake, blur, … }`, keyframes `[[time, { x, y, zoom, rot, look, frame, fill }, ease], …]` or `'continue'` — see "Camera moves" in the catalog. Titles and captions stay put (`title: { text, world: true }` lets the camera carry a title). |
+| `transition` | `{ type, duration }` to override the style's cut. `type: 'cut'` is a hard cut (no sound); `{ intro: false }` on scene 1 starts the video on the composed scene, without the opening wipe. |
+| `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
+| `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
 | `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
 | `setup(S)` | once per scene; its return value is passed to `draw` as the third argument. |
 
 Video-level keys next to `scenes`: `sfx` (omit it and the director scores the video automatically),
 `music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' } }`), `beats` (override the director's arc),
-`mix` (`{ music, fx, voice, duckDb }`), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`.
+`mix` (`{ music, fx, voice, duckDb }`), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
+`camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add) and `tracks`
+(layers on the video's timeline that live across cuts — see "Track keys" in the catalog).
 The older shape — a `titles: []` array beside `scenes`, `//@scenes N` + `//@sceneDuration S`, hand-written
 `draw` — still works unchanged (seed, salt, faceid, leaves are written that way).
 
@@ -113,8 +123,16 @@ Scenes are not equal length. Each scene lasts as long as its sentence takes to s
 transition) and a tail (0.7 s). The timings live in the narration manifest; nothing in a scene file should be
 tuned to a stopwatch.
 
-**Word anchors.** Wherever a time is expected (`at`, `zoomAt`, `badgeAt`, `highlightAt`, an item's `at`, an actor
-pose time, `actor.enter`, `S.seg(a, b)`, `S.at(x)`, an sfx `at`) you can write a string instead of seconds:
+A scene lasts 1.5–60 s; one under 2.5 s is a short beat, and the build says so in one warning line. A scene sets its
+own pace next to its `say`: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds. `reely narrate`
+reads them (narrate again after changing one: the build refuses a manifest timed for another pace) and holds a
+sentence shorter than 1.5 s to 1.5 s. In a scene under 3.5 s the cut into it, the title, the actor and a block's
+default timings shrink with it (× its length / 3.5: `S.timeScale`); times the file writes are kept. A video without
+narration gives every scene its own length with `//@durations 2.75, 4, 1.5, 3.5`.
+
+**Word anchors.** Wherever a time is expected (`at`, `land`, `zoomAt`, `badgeAt`, `highlightAt`, an item's `at`, a
+title's `at`, an actor pose time, `actor.enter`, `S.seg(a, b)`, `S.at(x)`, `S.keys`, an sfx `at`) you can write a
+string instead of seconds:
 
 | anchor | means (scene-local) |
 |---|---|
@@ -122,14 +140,27 @@ pose time, `actor.enter`, `S.seg(a, b)`, `S.at(x)`, an sfx `at`) you can write a
 | `'@gravity#2'` | its second occurrence |
 | `'@tiny molecules'` | when that phrase starts |
 | `'@gravity.end'` | when the word (or phrase) ends |
+| `'@gravity#2.end'` | when its second occurrence ends (`'@gravity.end#2'` is the same) |
 | `'@gravity+0.4'`, `'@gravity-0.3'` | with an offset in seconds |
 | `'@start'`, `'@end'`, `'@end-1'` | the scene's first / last instant |
+| `'@beat'`, `'@beat#3'`, `'@bar#2'`, `'@half#5'`, `'@beat:2#1'` | the music's beat grid: the first beat at or after the scene's start, the third, the second bar line, the fifth half-beat, the first beat 2 of a bar (see "Music") |
+| `'@beat~@word'`, `'@bar~@word'` | the beat (bar line) nearest to that word |
+| `'@onset#2'`, `'@onset:0.8'`, `'@drop'`, `'@section:break'` | the music's accents (the second; the first at least 0.8 strong) and a music file's sections (`'@section:start'`: where the music starts, in every grid — again at each pass of a looping track) |
+| `'@"beat"'` | a quoted phrase: always the spoken word, also for words that are anchor heads (`beat` `bar` `half` `onset` `drop` `section` `start` `end`) |
 
 Matching ignores case and punctuation. An anchor that names a word the scene does not say **fails the build**
 with the scene, the anchor and the sentence — so re-recording the narration can move an event but never lose it.
+So does one that cannot be read, with the spelling that works: `cannot read the anchor "@ice+0.3#2" — the offset +0.3
+must come last — did you mean '@ice#2+0.3'?` (the form is `@phrase[#n][.end][±seconds]`). The build reads every
+string that starts with `@`, under any key, as a time, and scans `draw` / `setup` for anchors handed to `S.at`,
+`S.seg`, `S.vis`, `S.spring` and `S.keys`. A key of your own that holds text starting with `@` is declared before
+`Reel.video`: `Reel.anchors.text('credit')`.
 Tip: lead a visual slightly (`'@word-0.3'`) so it is on screen as the word lands.
 
-Sound effects can be anchored too: `sfx: [{ scene: 3, at: '@bounce', fx: 'pop' }]` (`scene` is 0-based).
+Sound effects can be anchored too: `sfx: [{ scene: 3, at: '@bounce', fx: 'pop' }]` (`scene` is 0-based). Without
+`scene`, `at` is a time on the video's timeline: `'4:@bounce'` (scene 4, counted from 1 as in `reely preview --scene
+4`), `'4:1.5'`, `'@end-1'`, seconds, `'@beat#12'` / `'@bar#4'` (counted over the video), or `'@bounce'` when only one
+scene says it. `reely preview --at`, tracks and a video-level `camera` take the same.
 
 ### Narration manifest
 
@@ -158,10 +189,11 @@ audio it describes. Commit both. Format `reely-narration/1`:
 | `revision` | counts every re-record; `reely narrate` prints which scene durations changed |
 | `voice` | how the audio was made (for the record) |
 | `audio`, `audioSha256` | the audio file beside the manifest and its hash; `null` when the timings are estimated (`--estimate`) |
-| `lead`, `tail` | seconds of picture before the first / after the last word of each scene |
+| `lead`, `tail` | seconds of picture before the first / after the last word of each scene; a scene paced on its own carries `scenes[i].lead` / `.tail` |
 | `scenes[i].text` | the sentence the timings belong to — must equal the scene's `say` |
-| `scenes[i].start`, `.duration` | where the scene sits on the video's timeline (seconds). Durations must be 3.5–60 s |
+| `scenes[i].start`, `.duration` | where the scene sits on the video's timeline (seconds). Durations must be 1.5–60 s |
 | `scenes[i].words` | `[word, t0, t1]` in seconds **on the video's timeline** (the audio file starts at 0) |
+| `grid`, `scenes[i].grid` | only after `--grid`: `{ unit, source, tempo, lock }` of the beat grid the cuts were put on, and the seconds each scene's tail was padded by. The build refuses the manifest when the music's tempo or track has moved since |
 
 The contract:
 
@@ -180,7 +212,10 @@ Ways to narrate:
 | `… --audio voice.mp3 --words words.json` | a finished recording + word timestamps (Whisper / ElevenLabs JSON: `[{word,start,end}]`); scenes are cut at the sentence gaps |
 | `… --estimate` | no audio: words timed at a reading pace (`--rate`), for drafts and silent videos |
 
-Options: `--rate` (words per minute, default 155), `--lead`, `--tail`, `--voice`.
+Options: `--rate` (words per minute, default 155), `--lead`, `--tail` (the defaults; a scene's own pace wins),
+`--voice`, `--grid beat|bar` (pad each scene's tail forward so every cut lands on the music's next beat / bar line; the
+score then plays its tempo as written, `lock=off`; a finished recording moves each cut inside the silence between
+sentences). With a finished recording, `lead: 0` on a scene cuts exactly on its first word.
 
 ## Layout
 
@@ -199,8 +234,10 @@ Videos with `say` / blocks use this "safe" layout automatically (captions sit ab
 
 ### Layout QA — `reely check`
 
-`sheet.py` samples four frames per scene for the contact sheet (plus two more per scene for layout only) and
-checks, on each: console errors, render time, determinism, and the layout:
+`sheet.py` samples four frames per scene for the contact sheet (plus two more per scene for layout only; the first
+two come sooner in a short beat) and checks, on each: console errors, render time, determinism, and the layout. Every
+check reads a box where the canvas transform puts it: `S.text` and `S.mark` take the coordinates you draw with
+(`S.mark(null, …)`: frame coordinates), and a turned box is judged by its quad.
 
 | check | fails when |
 |---|---|
@@ -210,22 +247,45 @@ checks, on each: console errors, render time, determinism, and the layout:
 | captions | the caption chip overlaps a figure or label |
 | labels | two labels overlap each other |
 | actor | the actor stands on a label |
+| track | an `over` or `hud` track's figure (or plated label) lies on a label, or a `hud` track on the title |
 | contrast | text has less than 3 : 1 contrast against the pixels behind it (measured on the rendered frame) |
 | safe zones | a title, label, figure or caption is in the top strip, the bottom strip, the button column or the side margin |
-| small text | (warning) a label under 30 px |
+| mirrored | text is drawn under a negative `ctx.scale` and reads backwards |
+| small text | (warning) a label under 30 px on screen (its size × the transform's scale) |
+| offscreen | (warning) text or a mark is drawn into a private canvas, so the QA cannot see where it lands (what a sprite bake reports is dropped: mark the sprite where it is blitted) |
 | frame | a sampled frame is black, one flat colour or blown out |
 
 Every failure is one line — `✗ layout: scene 4 · t=23.24s (3.2s into the scene) · the flow label “…” overflows
 its box by 34 px on the right` — and is outlined in red on the sheet; `layout.latest.json` has them all as data.
+The QA judges the frame the viewer sees, through the camera: a finding the camera causes ends with what it does then
+(`— the camera (whip from 0.80 s, dir right) holds the world 540 px to the right until the whip starts …`), and a track's
+finding names the track (`the over track 'moon' covers the figure label “low tide”`).
 Exit code 1 on any layout error (in a legacy hand-drawn video the same findings are warnings).
 Always look at the sheet as well: the checks catch what is wrong, not what is dull.
 
+A frame that throws stops the check: `✗ error: a frame could not be drawn — …` (exit 1).
+
 `reely qa` adds the recorded file: every frame of the mp4 (black, flat, blown out, a brightness jump inside a scene,
-a picture frozen for 2 s) and the loudness (the target ± 1 LUFS — −16, or the scene's `//@loudness`, or `--lufs`; mix true peak ≤ −1 dBTP, encoded audio below full scale). Findings name the scene and the
-time; `out/<name>/qa.broken.png` shows the broken frames, `qa.latest.json` has everything as data.
+a picture frozen for 2 s), its size and bitrate per scene against `//@deliver`, and the loudness (the target ± 1 LUFS
+— −16, or the scene's `//@loudness`, or `--lufs`; mix true peak ≤ −1 dBTP, encoded audio below full scale). Findings
+name the scene and the time; `out/<name>/qa.broken.png` shows the broken frames, `qa.latest.json` has everything as data.
 
 Raw `draw` code joins the QA by using `S.text(ctx, str, x, y, opts)` for labels and
 `S.mark('figure', x, y, w, h)` for anything important it paints.
+
+### Encoding cost
+
+An encoder pays for pixels that change between frames, and a WhatsApp file has 16 MB. `reely check` estimates the
+cost before anything is recorded: per scene the mean difference of adjacent frames (under 2 cheap, 2–6 motion that
+earns its bits, above 6 for a second on end a warning), the predicted kbit/s and the texture's share of it, and the
+projected size against `//@deliver` (`whatsapp` 16 MB, `<N>MB`; `tiktok` `reels` `shorts` cap the picture at 12
+Mbit/s; without the key, 16 MB as a reference). A texture that moves while nothing directed does is a warning:
+`texture boils: 6× the bitrate for no directed motion (…) — use //@texture static`. `//@texture static | live | off`
+sets the video's texture (without it the style decides: `retro` static, every other style live); a scene's `texture`
+key wins, and `texture: { accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` spends moving texture for one beat
+(`accent` 0…1, default 1). `--cost N` sets the runs of frames measured per scene (default 7), `--no-cost` skips it; the
+numbers are in `layout.latest.json` under `cost`. These findings never fail the check; `reely qa` fails a deliverable
+(`<name>.<deliver>.mp4`) over its budget, or any file more than 4× over it.
 
 ## Engine API (for the escape hatch)
 
@@ -233,18 +293,23 @@ Inside `draw(ctx, S)`; everything must be a pure function of `S.t`.
 
 | | |
 |---|---|
-| time | `S.t` scene-local seconds · `S.T` global · `S.dur` this scene's length · `S.p` 0…1 · `S.at('@word')` · `S.seg(a, b, ease)` 0…1 between two times/anchors · `S.vis(a, b)` · `S.keys([[t, v, ease], …])` · `S.spring(at)` · `S.words` |
+| time | `S.t` scene-local seconds · `S.T` global · `S.dur` this scene's length · `S.p` 0…1 · `S.at('@word')` · `S.seg(a, b, ease)` 0…1 between two times/anchors · `S.vis(a, b)` · `S.keys([[t, v, ease], …])` · `S.spring(at)` · `S.words` · `S.timeScale` (1, or less in a short beat: multiply your own default delays by it) |
 | drawing | `S.paint.fill(ctx, points, { color, grow, alpha, seed })` · `S.paint.stroke(ctx, points, { color, width, progress })` · `S.paint.dot(ctx, x, y, r, { color })` — the style's own brushes |
 | library | `S.obj(ctx, 'sun', x, y, size, { k, colors, rot, flip, params })` · `S.text(ctx, 'label', x, y, { size, align, maxWidth, maxLines, k, plate, color })` · `Reel.blocks.arrow(ctx, S, x0, y0, x1, y1, k)` |
-| layout | `S.stage` `{ x, y, w, h }` · `Reel.ZONES` · `S.W`, `S.H` · `S.mark(kind, x, y, w, h)` |
+| layout | `S.stage` `{ x, y, w, h }` · `Reel.ZONES` · `S.W`, `S.H` · `S.mark(kind, x, y, w, h)` (in the coordinates you draw with; `S.mark(null, kind, …)`: frame coordinates) |
 | colour | `S.pal.list[0…5]`, `S.pal.accent`, `S.pal.white` (the active palette) · `S.ink` (always readable on the scene's background) · `Reel.blocks.color(S, role)` · `Reel.mix`, `Reel.shade`, `Reel.rgba` |
 | shapes | `Reel.pts.circle / rect / roundRect / arc / wave / star / arrow / drop / cloud / moon / …` return point lists for `S.paint` |
 | motion | `Reel.ease.*`, `Reel.lerp`, `Reel.clamp`, `Reel.spring`, `Reel.noise.wob(t, seed)` |
 | random | `S.rng(name)` — seeded, same sequence every frame. Never `Math.random()` or `Date.now()`. |
 | character | `S.char(ctx, pose, x, y, scale)` |
+| beat | `S.pulse` (1 on the beat, decaying) · `S.beatPhase` · `S.barPhase` · `S.grid` · `S.drive(value, 0.06)` → value × (1 + 0.06 · pulse) (or `{ amount, mode: 'add', sub: 'beat' \| 'bar' \| 'half' \| 'onset', decay }`) · `Reel.beats.at(T)` → `{ index, beat, bar, beatInBar, phase, barPhase, pulse, onset }` (`S.beat` is the director's beat) |
+| camera | `S.cam` · `Reel.camera.at(T)` → `{ x, y, zoom, rot, sx, sy, sr, shake }` · `Reel.tracks.state(id, T)` → where a track is |
 
-New block: `Reel.blocks.define(name, { about, params, example, check(spec, fail), draw(ctx, S, spec, box, T) })`
-in `blocks.js` — use `Reel.blocks.text` for every label so the QA sees it — then `reely catalog --write`.
+New block: `Reel.blocks.define(name, { about, params, example, check(spec, fail), draw(ctx, S, spec, box, T, ev),
+lands, items, entrance })` in `blocks.js` — time everything from `T` (−Infinity when the block is present) and `ev(d)`
+(d seconds into the entrance, shrunk in a short beat); `lands(spec, inside, k)` is what `land` counts back from,
+`items(spec)` its staggered items, `entrance` its catalog line; use `Reel.blocks.text` for every label so the QA sees it
+— then `reely catalog --write`.
 New object: `Reel.objects.define(name, { about, natural, parts })` in `objects.js` (parts are SVG path data in a
 100×100 box), or `Reel.objects.fromSVG(name, '<svg …>')`.
 
@@ -257,6 +322,16 @@ file). It is embedded in the build, level-matched (≈ −20 LUFS), looped if sh
 under the narration exactly like the generated music; sound effects still play. Without `file=` the generative
 music is used. `mood` is still required: it picks the style of the automatic sound effects.
 
+**The beat grid** (`modules/beats.js`). The generative score's grid is built in (its tempo after `lock`, a bar line
+every four beats from 0). A music file needs one: `reely beats videos/x.scene.js` measures the track (numpy, ffmpeg;
+`--plot`, `--click` to check it, `--tempo N` / `--meter 3` to pin it) into `x.beats.json` (`reely-beats/1`), which you
+name with `//@beats x.beats.json`; the build refuses it when the track changed. `//@beats tempo=128 offset=0.05 meter=4`
+declares a grid instead. Without one, a beat anchor or a pulse reader in a file-music video fails the build. When a
+video times motion to the beat and a cut is more than a frame off a bar line, the build warns:
+`reely beats … --snap [bar|beat]` prints each cut against the grid and the lengths that land on it, and
+`reely narrate … --grid bar` (or `beat`) pads each scene's tail onto the next line (the score then plays its tempo as
+written: `lock=off`). There is no `pulse:` key on blocks, tracks or the camera yet: drive motion from `draw` with `S.drive`.
+
 The final mix is normalised to −16 LUFS / −1 dBTP by `record.py`. `//@loudness -14` masters it to another target
 (−24 to −9 LUFS) instead; `reely qa` then checks the file against that target. A file loudness-normalised after
 the render is checked with `reely qa <file.mp4> --lufs -14`.
@@ -265,8 +340,25 @@ the render is checked with `reely qa <file.mp4> --lufs -14`.
 ### Block catalog
 
 Use a block as `block: { type: '…', … }` on a scene (or `blocks: [ … ]` for several, each with a `slot`).
-Shared parameters of every block: `at` (start: seconds or a word anchor like `'@word'`, default 1.0), `stagger`
-(seconds between items), `title` (a small heading), `slot` (`full` `top` `bottom` `left` `right`) or `box` (`{ x, y, w, h }`).
+Every block takes these — where it is, and when it is there:
+
+| shared parameter | |
+|---|---|
+| `at` | when its entrance STARTS: seconds into the scene, or a word anchor like `'@word'` (default 1.0). An `at` of 0 or less (`0`, `'@start'`) means the block is fully there on the scene's first frame — nothing pops, a counter shows its value, a graph its grown bars |
+| `land` | when its entrance ENDS, instead of `at` (giving both fails the build): the block starts its entrance length earlier — every block below says how long that is — so it has arrived as the word is said. `land: '@word'` |
+| `enter` | `'pop'` (default) or `'none'`: there from the scene's first frame, whatever `at` says. `at` / `land` then time only what happens inside the block: its staggered items, a badge, the lens, the count |
+| `stagger` | seconds between its items when they carry no `at` of their own |
+| `title` | a small heading above the block |
+| `slot` | `full` (default) `top` `bottom` `left` `right` — which part of the stage it takes |
+| `box` | `{ x, y, w, h }` — an explicit rectangle instead of a slot |
+
+Items (steps, events, sides, layers, data points) take `at` or `land` too: each can land on its own word, and one with `at: 0` is there from the first frame.
+
+In a `//@loop on` video nothing enters unless it is told to: a block without `at`, `land` or `enter`, a title without `at` and an actor without `enter` are there from the first frame of their scene. `enter: 'pop'` brings the entrance back (block, title or actor), and so does a time: `at` / `land` on a block, `at` on a title, `enter: 0.3` on an actor.
+
+Frame 0 of a scene is a picture when everything in it is there: the block (`at: 0` or `enter: 'none'`), the title (`title: { text: '…', at: 0 }`) and the actor (`actor: { enter: 0 }`). The very first frame of the video — the poster frame — is also behind the style's opening wipe: `transition: { intro: false }` on scene 1 starts on the composed scene instead (it works with every transition type, and takes the wipe's sound with it).
+
+In a short beat — a scene under 3.5 s — every default above shrinks with the scene (× its length / 3.5): the block starts sooner than 1.0 s (as it also does in a scene paced `tight`), and its badge, lens, count and highlight follow sooner. Times you write are kept as written.
 
 #### `figure`
 
@@ -278,11 +370,13 @@ One hero object in the middle of the stage, with an optional label, note and bad
 | `label` | text under the object |
 | `note` | smaller second line |
 | `badge` | short text in a chip at the object's upper right ("?", "!", "×40") |
-| `badgeAt` | when the badge pops (default: 0.8 s after the block) |
+| `badgeAt` | when the badge pops (default: 0.8 s after the block; with `enter: 'none'`, on the block's `at`) |
 | `size` | edge of the object in px (default: as large as the stage allows, max 520) |
 | `params` | parameters of a parametric object |
 | `colors` | slot overrides, e.g. { a: 2 } |
 | `color` | colour of the plain disc when no object is given |
+
+Entrance (what `land` counts back from): 0.85 s — the object and its label have settled (0.7 s without a label); the note and the badge follow.
 
 ```js
 { type: 'figure', object: 'sun', label: 'white light', badge: '?', at: '@sunlight' }
@@ -300,6 +394,8 @@ Side-by-side A vs B: two columns, each with a picture, a label, an optional valu
 | `highlight` | 'left' \| 'right' — underline the winner |
 | `highlightAt` | when the underline is drawn (default: 1.2 s after the second side) |
 
+Entrance (what `land` counts back from): 0.8 s per side — its picture, value and label have settled; the second side follows by the stagger, and `land` waits for it.
+
 ```js
 { type: 'comparison', left: { object: 'wave', params: { cycles: 2.5 }, label: 'red', note: 'long waves' }, right: { object: 'wave', params: { cycles: 7 }, label: 'blue', note: 'short waves', at: '@blue' }, highlight: 'right' }
 ```
@@ -314,6 +410,8 @@ A cross-section: stacked layers (or concentric rings) revealed one by one, each 
 | `shape` | 'bands' (default: a block cut through its layers) \| 'rings' (a ball cut through its centre) |
 | `side` | 'right' (default) \| 'left' — where the labels go |
 
+Entrance (what `land` counts back from): 0.8 s per layer — its band, leader line and label have settled; `land` waits for the last layer.
+
 ```js
 { type: 'cutaway', layers: [{ label: 'ice', note: '0 °C', color: 'white' }, { label: 'cold water', color: 5, object: 'fish' }, { label: '4 °C water', color: 4, size: 1.4 }] }
 ```
@@ -327,6 +425,8 @@ Numbered steps joined by arrows — top to bottom (default) or left to right for
 | `steps` | 2–5 of { label, object (an icon instead of the numbered disc), color, at, params, colors } |
 | `direction` | 'down' (default) \| 'right' (max 3 steps, labels under the nodes) |
 | `numbered` | false hides the numbers |
+
+Entrance (what `land` counts back from): 0.75 s per step — its node, number and label have settled; `land` waits for the last step.
 
 ```js
 { type: 'flow', steps: [{ label: 'Sunlight enters the air' }, { label: 'Blue scatters sideways', at: '@blue' }, { label: 'Red keeps going', at: '@red' }] }
@@ -349,6 +449,8 @@ A big number that counts up or down to its value, with a unit and a label under 
 | `object` | a library object above the number |
 | `color` | colour of the number (default: the readable ink) |
 
+Entrance (what `land` counts back from): `dur` (1.6 s) — the number has reached its value. With `enter: 'none'` the number waits at `from` and counts on `at`; present without an `at`, it shows its value.
+
 ```js
 { type: 'counter', to: 38, suffix: '×', unit: 'more air', label: 'at sunset than at noon', object: 'sun', at: '@thirty' }
 ```
@@ -361,6 +463,8 @@ Events along a line that draws itself: a date or time on one side, what happened
 |---|---|
 | `events` | 2–5 of { when (short: "1969", "noon"), label, object (an icon instead of the dot), color, at } |
 | `direction` | 'down' (default) \| 'right' (max 4 events, `when` above the line, label below) |
+
+Entrance (what `land` counts back from): 0.75 s per event — its dot, `when` and label have settled; `land` waits for the last event. A block that is present has its whole line drawn.
 
 ```js
 { type: 'timeline', events: [{ when: 'sunrise', label: 'red sky' }, { when: 'noon', label: 'blue sky', at: '@noon' }, { when: 'sunset', label: 'red again', at: '@sunset' }] }
@@ -377,8 +481,10 @@ Zoom into a detail: a source picture with a marked spot, and a large lens that o
 | `detail` | { object, count (default 1), arrange: single \| ring \| hex \| grid \| scatter, drift: true (the pieces jiggle), params, colors } or { draw(ctx, S, box, k) } — what the lens shows |
 | `label` | text under the lens |
 | `sourceLabel` | text beside the source |
-| `zoomAt` | when the lens opens (default: 0.9 s after the block) |
+| `zoomAt` | when the lens opens (default: 0.9 s after the block; with `enter: 'none'`, on the block's `at`) |
 | `lens` | colour of the lens disc (default 'white') |
+
+Entrance (what `land` counts back from): 2.0 s — the source is in, the lens is open, its detail and label have settled (0.06 s more for every detail piece after the fifth). With `zoomAt` the lens has its own time and the entrance is the source alone: 0.6 s.
 
 ```js
 { type: 'zoom', object: 'cloud', target: [0.6, 0.5], detail: { object: 'molecule', count: 7, arrange: 'scatter', drift: true }, label: 'tiny molecules', zoomAt: '@molecules' }
@@ -399,6 +505,8 @@ An animated chart: bars that grow one after another, or a line that draws itself
 | `highlight` | index of the bar / point to emphasise in the accent colour |
 | `values` | line charts: 'all' \| 'ends' (default) \| 'none' — which points get a value label (the highlight always does) |
 | `axis` | a caption under the chart ("temperature →") |
+
+Entrance (what `land` counts back from): 0.85 s per bar — it has grown and its value is in (0.65 s per point of a line chart); `land` waits for the last one.
 
 ```js
 { type: 'graph', data: [{ label: 'red', value: 1 }, { label: 'green', value: 3 }, { label: 'blue', value: 4.9, at: '@blue' }], unit: '×', highlight: 2 }
@@ -464,8 +572,8 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `bear` | a polar bear on all fours, heavy and soft-furred; it breathes and looks around |
 | `fish` | a reef fish swimming in place: orange with white bands. options: { color } |
 | `bird` | a small songbird (a robin): round body, red breast; it cocks its head |
-| `chick` | a penguin chick in thick down: dark cap, pale face, big amber eyes that catch the light, a white egg tooth on the bill; it blinks, shivers and looks around. options: { eyes, eggTooth: false | size } |
-| `egg` | an egg: an ovoid shell that can crack and pip. options: { color, crack: 0…1 or a track [[time or @word, 0…1], …], pip: true | time | @word, speckle } |
+| `chick` | a penguin chick in thick down: dark cap, pale face, big amber eyes that catch the light, a white egg tooth on the bill; it blinks, shivers and looks around. options: { eyes, eggTooth: false \| size } |
+| `egg` | an egg: an ovoid shell that can crack and pip. options: { color, crack: 0…1 or a track [[time or @word, 0…1], …], pip: true \| time \| @word, speckle } |
 | `star` | a small fallen star: it glows, lights what is near it and hangs a halo in the haze. options: { color, height } |
 | `sphere` | a polished ball |
 | `cube` | a rounded block |
@@ -537,4 +645,115 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `focus` | `'subject'` `'background'` `'foreground'`, a subject's index, or a track `[[time or '@word', target], …]` — every change is a rack focus |
 | `haze`, `gobo` | 0…1 of light-catching haze, and `blinds` `window` `leaves` between the key light and the subject (light shafts) |
 | `exposure` | stops, ±  |
+
+### Engine modules
+
+Every `modules/*.js` is bundled into every video (alphabetically, after the core and before the style) and plugs into the
+player through `Reel.extend({ id, order, about, keys, …hooks })` — the hook reference heads the extensions section of
+engine.js. A lower `order` runs first and wraps the rest. A scene file may register an extension of its own above `Reel.video`.
+
+| module | order | what it does | reads | hooks |
+|---|---|---|---|---|
+| `camera` | 20 | the virtual camera above every 2D scene: named moves (push-in pull-out drift orbit rise descend tilt-up static handheld whip settle), keyframes aimed at marks (look, frame), shake, `continue` across a cut; the background moves at `bgParallax` and never shows an edge, the title and captions stay put. `Reel.camera.at(T)`, `S.cam` | scene `camera` · video `camera` · meta `motion` `loop` | boot, scene, world, validate |
+| `beats` | 25 | the music's beat grid — Reel.beats.at(T), S.pulse, Reel.beats.drive; '@beat' '@bar' '@half' '@onset' '@drop' '@section' anchors | meta `music` `beats` `loop` | boot, scene, anchors `@beat` `@bar` `@half` `@onset` `@drop` `@section`, validate |
+| `tracks` | 30 | tracks: layers on the video's timeline (an object, a label, a draw() or a block) that live across scene cuts — keyframes, paths, follow-through, cycles; under / over the scene's world or on the hud | video `tracks` · meta `loop` | boot, transition, under, over, post, validate |
+
+#### Camera moves (`camera:` on a scene, or the video with global times)
+
+| move | amount | ease | what it does |
+|---|---|---|---|
+| `push-in` | 0.08 | ioSine | slowly closer: the zoom grows by `amount` about `origin` (default: the middle of the stage) |
+| `pull-out` | 0.1 | ioSine | starts `amount` closer and opens out to the authored framing |
+| `drift` | 0.06 | ioSine | a sideways glide of `amount` × the frame width, centred on the authored framing (`dir`: left right up down) |
+| `orbit` | 0.05 | ioSine | a slow arc: an `amount` × width glide on a shallow curve, a roll of 2° and a slight swell (`dir`: left right) |
+| `rise` | 0.05 | ioSine | crane up: the world sinks by `amount` × width, centred on the authored framing |
+| `descend` | 0.05 | ioSine | crane down: the world rises by `amount` × width, centred on the authored framing |
+| `tilt-up` | 0.1 | ioCubic | from the ground up to the subject: starts `amount` × width low and lands on the authored framing in 2.4 s |
+| `static` | — | linear | locked off — a decision, not an absence; carries a `shake` |
+| `handheld` | 0.008 | linear | a breathing handheld frame: a seeded low-frequency sway of `amount` × width and a fraction of a degree (`seed` varies it) |
+| `whip` | 0.5 | outQuint | a fast pan that lands: the world arrives from `dir`, `amount` × width away, in 0.55 s — cut into it |
+| `settle` | 0.08 | spring | overshoot and come to rest: the camera lands `amount` closer, dips past the framing once (at ≈ 0.5 s) and settles in 1.6 s |
+
+#### Camera keys
+
+| key | what it does |
+|---|---|
+| `move, amount, ease, from, to` | a named move, how far, its curve and when (default: the scene's whole time on screen; whip, settle and tilt-up are short gestures from `from`) |
+| `origin` | push-in / pull-out / settle zoom about it, orbit circles it: a target — 'figure', a label's text, { block: 1 }, [x, y] (default: the middle of the stage) |
+| `dir` | drift, whip: left right up down · orbit: left right |
+| `keys / [[time, { x, y, zoom, rot, look, frame, fill }, ease], …]` | keyframes: x, y the world point at the frame centre, zoom 0.5…4 (1 = as authored), rot in degrees; look aims at a target, frame aims and zooms so it fills `fill` (0.7) of the frame width; the ease shapes the segment into the key |
+| `shake` | [[time, strength 0…1, seconds], …] — seeded, decaying, the same every render; video-level shakes add to every scene |
+| `bgParallax` | the background's share of the travel (default 0.35): it is scaled just enough that its edge never shows |
+| `'continue'` | the previous scene's move runs on through this scene at the same speed: one gesture, continuous over the cut |
+| `seed` | varies the handheld sway and the shakes |
+| `blur` | motion blur on fast moves (whips, shakes): the shutter, 0…1 of a 1/24 s frame (default 0.5); false for none |
+
+```js
+camera: 'push-in'
+camera: { move: 'whip', from: '@boom-0.2', dir: 'left' }
+camera: [['@start', { zoom: 1 }], ['@drops', { frame: 'figure', fill: 0.45 }, 'ioCubic'], ['@end', { look: 'tiny drops', zoom: 1.3 }]]
+camera: { move: 'static', shake: [['@boom', 0.8, 0.6]] }
+
+// the layout QA judges the frame the viewer sees: a label the camera carries into a margin is an error at that time
+```
+
+#### Camera and the styles (a style module can say it itself: `camera: { decorate, bgParallax, snap, bitmap, frame }`)
+
+| style | decorate | what its decoration is |
+|---|---|---|
+| `blueprint` | on the lens | registration crosses at three frame corners, a set-square mark on the left ruler · on the lens too: the ruled border and its ticks (56 px); only the picture inside it moves |
+| `chalkboard` | in the world | chalk doodles drawn on the board |
+| `dotmatrix` | on the lens | corner brackets and a scale with its reading on the left edge: the display bezel |
+| `flat` | in the world | confetti floating in the margins of the place |
+| `glossy` | in the world | glints sparkling beside the scene · baked at 1×: soft past 2× zoom |
+| `halftone` | on the lens | comic speed lines centred on the frame (sparks in its margins) · on the lens too: the panel border (29 px); only the picture inside it moves |
+| `neon` | on the lens | two light trails circling the frame edge |
+| `noir` | on the lens | rain streaks and fog glows over the whole frame: weather on the lens |
+| `origami` | in the world | paper birds crossing the sky |
+| `papercut` | in the world | paper scraps tumbling down the margins · baked at 1×: soft past 2× zoom |
+| `pixel` | in the world | plus-shaped sparkles in the margins · moves in whole 12-px art pixels, its 1× plate scaled nearest-neighbour; never rolls, never smears |
+| `realistic` | on the lens | dark grades behind the title and the captions · the shot is the whole picture: a shake moves all of it (bgParallax 1); its own lens makes the moves |
+| `retro` | in the world | an atom emblem printed in a margin |
+| `space` | on the lens | a dark grade behind the title and a gold rule under it |
+| `stainedglass` | in the world | dust motes drifting in the light · on the lens too: the lead border of the window (16 px); only the picture inside it moves |
+| `three3d` | on the lens | dark grades behind the title and the captions |
+| `watercolor` | in the world | paint splatters on the paper · baked at 1×: soft past 2× zoom |
+| `woodcut` | in the world | birds crossing the sky · on the lens too: the paper margin and the ruled edge of the print (48 px); only the picture inside it moves |
+
+#### Track keys (`tracks: [ … ]` next to `scenes`; every time is on the video's timeline)
+
+| key | default | what it does |
+|---|---|---|
+| `id` | required | a name, unique: `follow`, `Reel.tracks.state(id, T)` and the layout QA name the track by it |
+| `from, to` | 0 · the video's end | global times: seconds, `'3:@word'` (scene 3, counted from 1), `'3:1.5'`, `'@start'`, `'@end'`, `'@bar#4'` (the beat grid, counted over the video) |
+| `layer` | 'over' | `'under'` · `'over'` · `'hud'` — where it is painted (the next table) |
+| `depth` | 1 | world layers under a camera: 1 moves with the content, 0 is at infinity, 2 is foreground (zoom^depth, travel × depth); a hud track has none |
+| `object · text · draw · block` | one of them | what it shows: `object` a library name, painted once into a sprite and moved as a bitmap · `text` a label that fits itself · `draw(ctx, K)` your own paint (return { x, y, w, h } or call K.mark, for the QA) · `block` { type: 'counter', … } on the track's own clock (seconds since `from`), in block.box or block.slot of the stage |
+| `size, color, colors, params, textStyle, sprite` | 180 (object) · 56 (text) · sprite: true | px; a colour or a palette role; the object's colour slots; its parameters; a text track's { size, color, font, weight, maxWidth, maxLines, minSize, lineHeight, align, plate, accent }; sprite: false paints an object live on every frame |
+| `keys` | — | { x, y, scale, rot, alpha, k }: a number, or keyframes [[time, value, ease], …] (ease 'ioCubic'); x, y and scale may name a layout-QA mark { at: 'figure' or words of a label, scene: N, nth, when } — "fly to the sun of scene 3"; k is the drawing progress 0…1 |
+| `path, along, orient` | along: from → to, 'ioSine' · orient: false | a smooth spline through [x, y] points (or marks); along [[time, 0…1, ease], …] is how far along it; orient: true turns the track to its direction of travel. No keys.x / keys.y beside it |
+| `cycle` | — | { x \| y \| scale \| rot \| alpha: { amp, period, phase } }: amp · sin(2π (t / period + phase)) on top of the keys (`beats` instead of `period` with the beat grid); a number n runs K.p n times over the track's life. Under //@loop on every period closes over the video |
+| `enter, exit` | enter 'pop' 0.45 s from `from` · exit 'fade' 0.35 s, ending at `to` | 'pop' 'fade' 'scale' 'none', or { type, at, dur }. A track that lasts to the video's end exits 'none'; under //@loop on one that is there at 0 s enters 'none' |
+| `follow` | lag 0.12 s | { track: 'id', lag } or 'id': trails the leader by `lag` seconds, smoothed (it cuts the corners the leader turns); keys.x / keys.y are offsets from there |
+| `sfx` | at: 'enter' | [{ at: 'enter' \| 'exit' \| <time>, fx: 'pop', gain, pitch, pan }]: joins the video's sound effects |
+
+#### Track layers
+
+| layer | where it is painted | what a camera does to it |
+|---|---|---|
+| `under` | in the world, right after the background: beneath the actor, the blocks, draw() and the title. It covers nothing (the contrast check judges a label over it) | moves it at its `depth`: 1 with the content; 0 at infinity — it rolls and shakes with the camera but neither travels nor zooms; 2 twice the travel |
+| `over` | in the world, above the actor, the blocks and draw(), beneath the title: its figure on a block label is a layout error. Every built-in transition is a mask, so it is drawn in both pictures; one that moves the pictures (a cut that says `moves: true`, or a function registered with `.moves = true`) holds it out of both and draws it once over the composite | the same as under |
+| `hud` | on the frame, once per frame: above the title, beneath the texture pass and the captions (its figure on the title is a layout error) | nothing: it is screen-fixed |
+
+```js
+tracks: [
+  { id: 'moon', object: 'moon', layer: 'under', depth: 0.4,
+    keys: { x: [['@start', 860], ['@end', 220, 'ioSine']], y: [['@start', 700], ['4:@falls', 420, 'outCubic']] } },
+  { id: 'trail', object: 'star', size: 90, follow: { track: 'moon', lag: 0.2 }, keys: { y: 90 } },
+  { id: 'count', from: '2:0', to: '4:@end', block: { type: 'counter', to: 100, dur: 6, unit: 'metres', at: 0.3 } },
+  { id: 'tag', text: 'one path', layer: 'hud', from: '3:0', sfx: [{ at: 'enter', fx: 'pop' }], keys: { x: 540, y: 1250 } },
+]
+
+// a track is a function of the video's time: the same in both pictures of a cut, so it never jumps
+```
 <!-- catalog:end -->

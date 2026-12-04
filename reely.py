@@ -12,10 +12,11 @@ reely — one command line for the whole pipeline.
     reely render videos/ice.scene.js                 record the mp4 (unchanged scenes are reused)
     reely qa videos/ice.scene.js                     automatic QA: sheet + layout, broken frames and loudness of the mp4
     reely build videos/ice.scene.js | --all          bundle one video, or every video in videos/
-    reely catalog [--write | --check]                the block and object catalog (generated from the code)
+    reely catalog [--write | --check]                the block, object and engine-module catalog (generated from the code)
 
 build / check / render pass every other option straight to build.py / sheet.py / record.py, which keep working
 on their own. The usual loop for a new video:  new → write the scenes → narrate → dev → check → render.
+Every tools/<name>.py with a HELP line and a main(argv) function is a subcommand as well (see find_tools).
 """
 import argparse
 import hashlib
@@ -37,7 +38,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 import build as builder  # noqa: E402
 
-MIN_SCENE, MAX_SCENE = 3.5, 60.0
+MIN_SCENE, MAX_SCENE = builder.SCENE_SECONDS_RANGE  # 1.5–60 s; under builder.SHORT_BEAT (2.5 s) a scene is a "short beat"
 STOP = re.compile(r"[.,!?;:…—–]$")
 
 
@@ -120,13 +121,28 @@ def chunks_of(text, by_phrase):
     return out
 
 
-def narrate_tts(scenes, a, work):
+def grid_snap(lines):
+    """
+    `reely narrate --grid`: a scene that starts at t0 and needs d seconds is held until the next line of the music's grid (a beat
+    or a bar line, global seconds) — (d on the grid, the seconds of tail it added). Past the last line nothing is added.
+    """
+    def snap(t0, d):
+        end = t0 + d
+        nxt = next((x for x in lines if x >= end - 1e-4), None)
+        if nxt is None:
+            return d, 0.0
+        held = round(nxt - t0, 6)
+        return held, round(held - d, 6)
+    return snap
+
+
+def narrate_tts(scenes, a, work, paces, snap=None):
     """Speak every scene chunk by chunk, measure each chunk, and lay the audio out on the video's timeline."""
     cmd, label = voice_command(a)
     sr_out, track, t, out = 44100, [], 0.0, []
     for i, text in enumerate(scenes):
         t0 = t
-        t += a.lead
+        t += paces[i]["lead"]
         words = []
         for j, (ws, gap) in enumerate(chunks_of(text, not a.tts_cmd)):
             wav = work / f"s{i:02d}_{j:02d}.wav"
@@ -143,10 +159,12 @@ def narrate_tts(scenes, a, work):
             dur = len(samples) / sr_out
             words += spread(ws, t, t + dur)
             t += dur + gap
-        t = t - gap + a.tail  # the last gap is the tail
-        d = max(MIN_SCENE, round(t - t0 + 0.004, 2))
+        t = t - gap + paces[i]["tail"]  # the last gap is the tail
+        need = round(t - t0 + 0.004, 2)
+        d = max(MIN_SCENE, need)  # a sentence shorter than the shortest scene is held: the rest is tail
+        d, grid = snap(t0, d) if snap else (d, 0.0)  # --grid: held on to the music's next line
         t = round(t0 + d, 6)
-        out.append({"text": text, "duration": d, "words": words})
+        out.append({"text": text, "duration": d, "words": words, "held": round(d - need - grid, 2), "grid": grid})
     track.extend([0.0] * (round(t * sr_out) - len(track)))
     wav = work / "narration.wav"
     with wave.open(str(wav), "wb") as w:
@@ -157,18 +175,20 @@ def narrate_tts(scenes, a, work):
     return out, wav, label
 
 
-def narrate_estimate(scenes, a):
+def narrate_estimate(scenes, a, paces, snap=None):
     """No audio: time the words at a reading pace. The video gets real per-scene durations and word anchors; a voice can replace it later."""
     t, out = 0.0, []
     per_weight = 60.0 / (a.rate * 4.4)  # calibrated against a real voice: an average English word weighs ≈ 4.4 (letters + its share of the pauses)
-    for text in scenes:
+    for text, pace in zip(scenes, paces):
         t0 = t
         ws = text.split()
         speech = sum(word_weights(ws)) * per_weight
-        words = spread(ws, t0 + a.lead, t0 + a.lead + speech)
-        d = max(MIN_SCENE, round(a.lead + speech + a.tail, 2))
+        words = spread(ws, t0 + pace["lead"], t0 + pace["lead"] + speech)
+        need = round(pace["lead"] + speech + pace["tail"], 2)
+        d = max(MIN_SCENE, need)  # a sentence shorter than the shortest scene is held: the rest is tail
+        d, grid = snap(t0, d) if snap else (d, 0.0)  # --grid: held on to the music's next line
         t = round(t0 + d, 6)
-        out.append({"text": text, "duration": d, "words": words})
+        out.append({"text": text, "duration": d, "words": words, "held": round(d - need - grid, 2), "grid": grid})
     return out, None, f"estimate {a.rate} wpm (no audio)"
 
 
@@ -176,8 +196,25 @@ def norm(w):
     return re.sub(r"[^\w]", "", str(w).lower())
 
 
-def narrate_external(scenes, a):
-    """A finished recording plus its word timestamps (Whisper, ElevenLabs, …): cut it into scenes at the sentence boundaries."""
+def cut_between(end, nxt, lead, tail=None, asked=False):
+    """
+    Where a finished recording is cut between two scenes: `end` is when the last word of the first one ends, `nxt` when the
+    first word of the second starts. `lead` — the second scene's — puts the cut that long before its word; a `tail` (given
+    only when the first scene wrote one and the second wrote no lead) puts it that long after the last word instead. The
+    cut always stays in the gap between the two words. A cut the scene file asked for (`asked`) may sit right on a word;
+    the default leaves a breath (0.1 s) after the last one where the gap has room for it.
+    """
+    want = end + tail if tail is not None else nxt - lead
+    return min(max(end if asked else end + 0.1, want), max(nxt, end))
+
+
+def narrate_external(scenes, a, paces, lines=None):
+    """
+    A finished recording plus its word timestamps (Whisper, ElevenLabs, …): cut it into scenes at the sentence boundaries.
+    One recording can be cut into short beats on its words: `lead: 0` on a scene starts it exactly on its first word.
+    `lines` (--grid): the music's beats or bar lines — a cut moves onto the one nearest to it inside the silence between the
+    two sentences (a recording cannot be stretched); where none falls in that gap the cut stays, and the table says so.
+    """
     try:
         raw = json.loads(Path(a.words).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -201,10 +238,24 @@ def narrate_external(scenes, a):
                  f"the recording says {got[n][0] if n < len(got) else '(nothing)'!r}. Re-align the recording or fix the `say` text.")
         k += len(ws)
         nxt = timed[k][1] if k < len(timed) else None
-        end = got[-1][2] + a.tail if nxt is None else max(got[-1][2] + 0.1, nxt - a.lead)
-        d = round(end - t0, 2)
-        out.append({"text": text, "duration": d, "words": [[w, round(g[1], 3), round(g[2], 3)] for w, g in zip(text.split(), got)]})
-        t0 = round(t0 + d, 6)
+        if nxt is None:
+            end = got[-1][2] + paces[i]["tail"]
+        else:
+            after = paces[i + 1] if i + 1 < len(paces) else {"lead": a.lead, "asked": ()}
+            own_tail = "tail" in paces[i]["asked"] and "lead" not in after["asked"]  # the next scene's lead wins where both are written
+            end = cut_between(got[-1][2], nxt, after["lead"], paces[i]["tail"] if own_tail else None, asked=own_tail or "lead" in after["asked"])
+        grid = 0.0
+        if lines is not None:  # --grid: the line nearest to the cut, inside the gap between this sentence and the next
+            lo, hi = max(got[-1][2], t0 + MIN_SCENE), (nxt if nxt is not None else float("inf"))
+            inside = [x for x in lines if lo - 1e-6 <= x <= hi + 1e-6 and (nxt is not None or x >= end - 1e-4)]
+            pick = min(inside, key=lambda x: abs(x - end)) if inside else None
+            grid = None if pick is None else round(pick - end, 6)
+            end = end if pick is None else pick
+        d = round(end - t0, 2) if grid is None or lines is None else round(end - t0, 6)  # a cut on the grid stays exactly on it
+        t1 = round(t0 + d, 6)
+        fit = lambda x: round(min(max(x, t0), t1), 3)  # noqa: E731 — a cut on a word is rounded to 10 ms: the word stays inside its scene
+        out.append({"text": text, "duration": d, "words": [[w, fit(g[1]), fit(g[2])] for w, g in zip(text.split(), got)], "held": 0.0, "grid": grid})
+        t0 = t1
     if k < len(timed):
         fail(f"--words has {len(timed) - k} more words than the script (first extra: {timed[k][0]!r})")
     return out, Path(a.audio), f"recording {Path(a.audio).name}"
@@ -222,6 +273,16 @@ def cmd_narrate(a):
     missing = [i + 1 for i, s in enumerate(scenes) if not s]
     if missing:
         fail(f"every scene needs narration text: add  say: '…'  to scene(s) {', '.join(map(str, missing))} of {scene.name}")
+    if a.lead < 0 or a.tail < 0:
+        fail("--lead and --tail are seconds, 0 or more")
+    # Every scene's own pace: `lead` / `tail` in seconds or `pace: 'tight'` next to `say`; --lead / --tail are the defaults.
+    paces, wrong = [], []
+    for i, ask in enumerate(script.get("pace") or [None] * len(scenes)):
+        lead, tail, bad = builder.scene_pace(ask, a.lead, a.tail, where=f"scene {i + 1}")
+        wrong += bad
+        paces.append({"lead": lead, "tail": tail, "asked": tuple(k for k, v in (("lead", lead), ("tail", tail)) if abs(v - getattr(a, k)) > 1e-9 or (ask or {}).get(k) is not None)})
+    if wrong:
+        fail("\n       ".join(wrong))
     stem = re.sub(r"\.scene$", "", scene.stem)
     manifest_path = scene.parent / f"{stem}.narration.json"
     old = None
@@ -232,18 +293,29 @@ def cmd_narrate(a):
             pass
     if bool(a.audio) != bool(a.words):
         fail("--audio and --words go together: the recording and its word timestamps")
+    grid = lines = snap = None
+    a.grid = getattr(a, "grid", None)  # a caller that builds its own arguments (the tests) may leave it out
+    if a.grid:  # the music's grid, as modules/beats.js computes it (the score at its tempo as written: lock off)
+        try:
+            grid = builder.music_grid(scene)
+        except builder.BuildError as e:
+            fail(f"--grid {a.grid}: " + "; ".join(e.args[0] if isinstance(e.args[0], list) else [str(e.args[0])]))
+        lines = grid["downbeats" if a.grid == "bar" else "beats"]
+        if not lines:
+            fail(f"--grid {a.grid}: the music has no {'bar lines' if a.grid == 'bar' else 'beats'} to land on — try --grid beat, or `reely beats {a.scene}` to see what it found")
+        snap = grid_snap(lines)
     with tempfile.TemporaryDirectory(prefix="reely-narrate-") as tmp:
         work = Path(tmp)
         if a.audio:
             if not Path(a.audio).is_file():
                 fail(f"not found: {a.audio}")
-            out, src, label = narrate_external(scenes, a)
+            out, src, label = narrate_external(scenes, a, paces, lines)
         elif a.estimate:
-            out, src, label = narrate_estimate(scenes, a)
+            out, src, label = narrate_estimate(scenes, a, paces, snap)
         else:
             if not shutil.which("ffmpeg"):
                 fail("ffmpeg is needed to assemble the narration audio")
-            out, src, label = narrate_tts(scenes, a, work)
+            out, src, label = narrate_tts(scenes, a, work, paces, snap)
         audio_name = sha = None
         if src:
             ext = src.suffix.lower() if a.audio else ".mp3"
@@ -259,8 +331,11 @@ def cmd_narrate(a):
                 if stale.name not in (audio_name, manifest_path.name):
                     stale.unlink()
     for i, sc in enumerate(out):
-        if not MIN_SCENE <= sc["duration"] <= MAX_SCENE:
-            fail(f"scene {i + 1} would last {sc['duration']} s — a scene must last {MIN_SCENE}–{MAX_SCENE:g} s. Split or merge its sentence.")
+        if sc["duration"] < MIN_SCENE:  # only a finished recording gets here: a spoken or estimated sentence is held to the minimum
+            fail(f"scene {i + 1} would last {sc['duration']} s — a scene must last {MIN_SCENE:g}–{MAX_SCENE:g} s. Merge its sentence into a neighbour "
+                 f"(one scene, with the moment timed to its word: at: '@{norm(sc['text'].split()[0])}'), or give it more lead.")
+        if sc["duration"] > MAX_SCENE:
+            fail(f"scene {i + 1} would last {sc['duration']} s — a scene must last {MIN_SCENE:g}–{MAX_SCENE:g} s. Split its sentence.")
     starts, t = [], 0.0
     for sc in out:
         starts.append(round(t, 6))
@@ -274,7 +349,13 @@ def cmd_narrate(a):
         "lead": a.lead,
         "tail": a.tail,
         "duration": round(t, 3),
-        "scenes": [{"text": sc["text"], "start": s, "duration": sc["duration"], "words": sc["words"]} for s, sc in zip(starts, out)],
+        # --grid: the cuts sit on this grid; the build plays the score at this tempo (lock off) and refuses a grid that moved
+        **({"grid": {"unit": a.grid, "source": grid["source"], "tempo": round(grid["tempo"], 6), **({"lock": "off"} if grid["source"] == "score" else {})}} if grid else {}),
+        # a scene carries its own lead / tail only where it differs from the manifest's: an old manifest reads the same as ever;
+        # `grid`: the seconds --grid added to its tail (a cut moved inside its gap, for a finished recording; may be negative)
+        "scenes": [{"text": sc["text"], "start": s, "duration": sc["duration"],
+                    **{k: pc[k] for k in ("lead", "tail") if abs(pc[k] - getattr(a, k)) > 1e-9},
+                    **({"grid": sc["grid"]} if sc.get("grid") else {}), "words": sc["words"]} for s, sc, pc in zip(starts, out, paces)],
     }
     same = old and {k: v for k, v in old.items() if k != "revision"} == {k: v for k, v in manifest.items() if k != "revision"}
     if same:
@@ -287,10 +368,20 @@ def cmd_narrate(a):
     say(f"  voice  {label}" + (f" → {audio_name}" if audio_name else ""))
     say(f"  total  {manifest['duration']} s in {len(out)} scenes" + ("" if 70 <= t <= 90 else "   ! outside the 70–90 s a Short should run"))
     prev = (old or {}).get("scenes") or []
-    for i, sc in enumerate(manifest["scenes"]):
+    if grid:
+        unit = "bar line" if a.grid == "bar" else "beat"
+        say(f"  grid   every cut on a {unit} of {'the score' if grid['source'] == 'score' else 'the music file'} at {grid['tempo']:g} BPM "
+            f"(a {unit} every {grid['bar' if a.grid == 'bar' else 'beat']:.3f} s)" + (" — played as written: the build sets lock=off" if grid["source"] == "score" else ""))
+    say("   #    start    length  lead  tail" + ("   grid" if grid else ""))
+    for i, (sc, pc, o) in enumerate(zip(manifest["scenes"], paces, out)):
         was = prev[i]["duration"] if i < len(prev) else None
         delta = "" if was is None or abs(was - sc["duration"]) < 0.005 else f"   (was {was} s)"
-        say(f"  {i + 1:2d}. {sc['start']:6.2f} s  {sc['duration']:5.2f} s  {len(sc['words']):2d} words  {sc['text'][:64]}{delta}")
+        beat = "" if sc["duration"] >= builder.SHORT_BEAT else "   · short beat" + (f" (held {o['held']:g} s to reach the {MIN_SCENE:g} s minimum)" if o["held"] > 0 else "")
+        pad = "" if not grid else "   none " if o.get("grid") is None else f"  {o['grid']:+5.2f}"
+        say(f"  {i + 1:2d}. {sc['start']:6.2f} s  {sc['duration']:5.2f} s  {pc['lead']:4.2f}  {pc['tail']:4.2f}{pad}  {len(sc['words']):2d} words  {sc['text'][:64]}{delta}{beat}")
+    if grid and any(o.get("grid") is None for o in out):
+        say(f"  ! {sum(o.get('grid') is None for o in out)} cut(s) marked 'none' found no {a.grid} line in the silence between their sentences: the recording "
+            "cannot be stretched — leave a longer pause there, or try --grid beat")
     meta = builder.parse_meta(scene.read_text(encoding="utf-8"))
     if meta.get("narration") != manifest_path.name:
         say(f"\n  ! add this line to the meta block of {scene.name}:   //@narration {manifest_path.name}")
@@ -418,7 +509,7 @@ def cmd_dev(a):
     state = {"version": 0, "error": "", "html": None}
 
     def watched():
-        files = [scene, ROOT / "palettes.json", *(ROOT / f for f in builder.CORE), *sorted((ROOT / "styles").glob("*.js")), *sorted(scene.parent.glob(re.sub(r"\.scene$", "", scene.stem) + ".narration.*"))]
+        files = [scene, ROOT / "palettes.json", *(ROOT / f for f in builder.CORE), *builder.module_files(), *sorted((ROOT / "styles").glob("*.js")), *sorted(scene.parent.glob(re.sub(r"\.scene$", "", scene.stem) + ".narration.*"))]
         return {str(f): f.stat().st_mtime_ns for f in files if f.is_file()}
 
     def rebuild():
@@ -490,15 +581,22 @@ def cmd_preview(a):
     n, starts = record.read_format(html)
     if a.scene_no is not None and not 1 <= a.scene_no <= n:
         fail(f"--scene must be 1–{n}")
-    at = a.at
+    at = a.at.strip() if a.at is not None else None
+    if at == "":
+        fail("--at is empty: give seconds, a word anchor ('@word', with --scene N or as '3:@word') or '@end-1'")
     if a.scene_no is not None:  # inside a scene: seconds from its start, a word anchor, or (default) 60 % in — everything is on screen by then
+        if at is not None and re.match(r"\d+\s*:", at):
+            fail(f"--at {at!r} names its own scene: leave out --scene {a.scene_no}, or write the part after the colon")
         local = at if at is not None else f"{(starts[a.scene_no] - starts[a.scene_no - 1]) * 0.6:.3f}"
         frame = f"{a.scene_no}:{local}"
     else:
         try:
             frame = f"{min(max(float(at if at is not None else starts[0] + (starts[1] - starts[0]) * 0.6), 0.0), starts[-1] - 0.01):.3f}"
         except ValueError:
-            fail(f"--at {at!r}: give seconds, or use --scene N with a word anchor such as --at @word")
+            # Not seconds: a time spec of the video's timeline — '3:@word+0.2', '3:1.5', '@end-1', a word only one scene
+            # says. The page reads it with the parser every scene file goes through (Reel.timeAt), so the same spelling
+            # means the same frame here and in a scene, and a spec it cannot read comes back with the parser's own line.
+            frame = at
     out = Path(a.out) if a.out else html.parent / "preview.png"
     from urllib.parse import quote
     url = html.as_uri() + f"?capture=1&stage3d={a.quality}&frame={quote(frame, safe=':@.')}"
@@ -513,7 +611,10 @@ def cmd_preview(a):
         page.wait_for_function("window.__ready === true || !!window.__error", timeout=180_000)
         err = page.evaluate("window.__error || null")
         if err:
-            fail("the player failed to boot:\n" + str(err).splitlines()[0])
+            line, asked = str(err).splitlines()[0], f"?frame={frame}: "
+            if a.at is not None and asked in line:  # the time could not be read: the parser's own line (what is wrong, the spelling it suggests)
+                fail(f"--at {a.at}: {line.split(asked, 1)[1]}")
+            fail("the player failed to boot:\n" + line)
         info = page.evaluate("({ t: player.time, scene: Reel.sceneAt(player.time) + 1, local: player.time - player.sceneStarts[Reel.sceneAt(player.time)], style: (window.__VIDEO_META__ || {}).style, tier: (Reel.styles[(window.__VIDEO_META__ || {}).style] || {}).tier || null })")
         t_frame = time.time() - t0 - t_build - t_launch
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -539,9 +640,18 @@ const box = { console: { log: noop, warn: noop, error: noop, info: noop }, perfo
   clearInterval: noop, requestAnimationFrame: noop, addEventListener: noop, location: { search: '', hash: '' }, navigator: { userAgent: 'node' } };
 box.window = box.self = box.globalThis = box; box.__VIDEO_META__ = {};
 vm.createContext(box);
-for (const f of files) vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f });
+const owner = {};   // extension id → the file that registered it (the engine modules, for their catalog)
+for (const f of files) {
+  const before = new Set(box.Reel && box.Reel.ext ? box.Reel.ext.all().map(d => d.id) : []);
+  vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f });
+  for (const d of box.Reel.ext ? box.Reel.ext.all() : []) if (!before.has(d.id)) owner[d.id] = f;
+}
+const HOOKS = ['boot', 'scene', 'anchors', 'transition', 'frame', 'world', 'under', 'over', 'hud', 'post', 'top', 'validate', 'qa'];
+const modules = (box.Reel.ext ? box.Reel.ext.all() : []).map(d => ({ id: d.id, order: d.order, about: d.about || '', file: owner[d.id] || '', keys: d.keys || {},
+  hooks: HOOKS.filter(h => d[h] != null && (h !== 'anchors' || Object.keys(d.anchors).length)), heads: Object.keys(d.anchors || {}),
+  tables: Array.isArray(d.catalog) ? d.catalog : [] }));
 const real = box.Reel.real || {}, list = t => Object.entries(real[t] || {}).map(([name, d]) => ({ name, about: d.about || '' }));
-process.stdout.write(JSON.stringify({ blocks: box.Reel.blocks.catalog(), objects: box.Reel.objects.catalog(), zones: box.Reel.ZONES,
+process.stdout.write(JSON.stringify({ blocks: box.Reel.blocks.catalog(), shared: box.Reel.blocks.shared(), objects: box.Reel.objects.catalog(), zones: box.Reel.ZONES, modules,
   real: { subjects: list('subjects'), sets: list('sets'), lights: list('lights'), particles: list('particles'), moves: list('moves'), looks: list('looks'),
     sizes: Object.keys(real.SIZES || {}), tiers: real.TIERS || {} } }));
 """
@@ -550,10 +660,17 @@ MARK = ("<!-- catalog:start (generated by `reely catalog --write` — do not edi
 
 
 def read_catalog():
-    r = subprocess.run([shutil.which("node") or "node", "-e", CATALOG_JS, json.dumps([str(ROOT / f) for f in builder.CORE + REAL_FILES])], capture_output=True, text=True, encoding="utf-8")
+    files = [str(ROOT / f) for f in builder.CORE] + [str(f) for f in builder.module_files()] + [str(ROOT / f) for f in REAL_FILES]
+    r = subprocess.run([shutil.which("node") or "node", "-e", CATALOG_JS, json.dumps(files)], capture_output=True, text=True, encoding="utf-8")
     if r.returncode != 0:
         fail("could not read the catalog:\n" + r.stderr.strip())
     return json.loads(r.stdout)
+
+
+def md_cell(v):
+    """Text for one cell of a generated Markdown table: a `|` would split the row on GitHub (escaped as `\\|`, also inside
+    code spans), a line break would end it."""
+    return re.sub(r"(?<!\\)\|", r"\\|", str(v).replace("\n", " "))
 
 
 def real_md(real):
@@ -566,7 +683,7 @@ def real_md(real):
                              ("sets", "set", "the ground and the distance"), ("lights", "light", "the light rig (default: from the scene's `bg` mood)"),
                              ("particles", "particles", "what is in the air — one name or a list"), ("moves", "camera.move", "how the camera moves, slowly, across the whole scene"),
                              ("looks", "look", "a colour grade on top of the light rig's own")):
-        out += [f"| `{title}` | {lead} |", "|---|---|"] + [f"| `{x['name']}` | {x['about']} |" for x in real[key]] + [""]
+        out += [f"| `{title}` | {lead} |", "|---|---|"] + [f"| `{md_cell(x['name'])}` | {md_cell(x['about'])} |" for x in real[key]] + [""]
     out += ["| other keys | |", "|---|---|",
             f"| `camera.size` | how much of the frame the subject fills: {', '.join('`' + x + '`' for x in real['sizes'])} — or `[from, to]` |",
             "| `camera.lens`, `camera.fstop` | focal length in mm (default 85) and aperture (default 4): a longer lens and a lower f-stop blur the background more |",
@@ -579,17 +696,51 @@ def real_md(real):
 
 def catalog_md():
     c = read_catalog()
+    cell = md_cell
     out = ["### Block catalog", "", "Use a block as `block: { type: '…', … }` on a scene (or `blocks: [ … ]` for several, each with a `slot`).",
-           "Shared parameters of every block: `at` (start: seconds or a word anchor like `'@word'`, default 1.0), `stagger`", "(seconds between items), `title` (a small heading), `slot` (`full` `top` `bottom` `left` `right`) or `box` (`{ x, y, w, h }`).", ""]
+           "Every block takes these — where it is, and when it is there:", "", "| shared parameter | |", "|---|---|"]
+    out += [f"| `{cell(k)}` | {cell(v)} |" for k, v in c["shared"]["params"].items()]
+    out += [""] + [x for note in c["shared"]["notes"] for x in (note, "")]
     for b in c["blocks"]:
         out += [f"#### `{b['name']}`", "", b["about"], "", "| parameter | |", "|---|---|"]
-        out += [f"| `{k}` | {v.replace('|', '\\|')} |" for k, v in b["params"].items()]
+        out += [f"| `{cell(k)}` | {cell(v)} |" for k, v in b["params"].items()]
+        out += (["", f"Entrance (what `land` counts back from): {b['entrance']}."] if b.get("entrance") else [])
         out += ["", "```js", b["example"], "```", ""]
     out += ["### Object catalog", "", "Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).",
             "Every object is drawn with the active style's brushes and takes its colours from the active palette.", "", "| object | what it is |", "|---|---|"]
-    out += [f"| `{o['name']}` | {o['about']}{' *(parametric)*' if o['parametric'] else ''} |" for o in c["objects"]]
-    out += [""] + real_md(c["real"])
+    out += [f"| `{cell(o['name'])}` | {cell(o['about'])}{' *(parametric)*' if o['parametric'] else ''} |" for o in c["objects"]]
+    out += [""] + real_md(c["real"]) + modules_md(c["modules"])
     return "\n".join(out).rstrip("\n") + "\n"
+
+
+def modules_md(mods):
+    """The engine modules: every modules/*.js and what it registers with Reel.extend. Fails on a module it cannot document."""
+    out = ["### Engine modules", "",
+           "Every `modules/*.js` is bundled into every video (alphabetically, after the core and before the style) and plugs into the",
+           "player through `Reel.extend({ id, order, about, keys, …hooks })` — the hook reference heads the extensions section of",
+           "engine.js. A lower `order` runs first and wraps the rest. A scene file may register an extension of its own above `Reel.video`.", ""]
+    names = {Path(m["file"]).name for m in mods if m["file"]}
+    bad = [f"modules/{f.name} registers no extension — every engine module calls Reel.extend({{ id, about, … }})" for f in builder.module_files() if f.name not in names]
+    bad += [f"modules/{Path(m['file']).name}: Reel.extend({{ id: '{m['id']}' }}) has no `about` — give it one line for this catalog" for m in mods if not m["about"].strip()]
+    if bad:
+        fail("the engine modules cannot be catalogued:\n  " + "\n  ".join(bad))
+    if not mods:
+        return out + ["No engine module is registered in this build yet: `modules/` holds none.", ""]
+    code = lambda xs: " ".join(f"`{x}`" for x in xs)  # noqa: E731
+    out += ["| module | order | what it does | reads | hooks |", "|---|---|---|---|---|"]
+    for m in mods:
+        reads = " · ".join(f"{where} {code(m['keys'][where])}" for where in ("scene", "video", "meta") if m["keys"].get(where)) or "—"
+        hooks = ", ".join(h if h != "anchors" else "anchors " + code("@" + x for x in m["heads"]) for h in m["hooks"]) or "—"
+        out.append(f"| `{md_cell(m['id'])}` | {m['order']:g} | {md_cell(m['about'].strip())} | {md_cell(reads)} | {md_cell(hooks)} |")
+    out.append("")
+    # a module's own vocabulary (its `catalog`: [{ title, columns, rows }]) — the names an author writes
+    cell = md_cell
+    for m in mods:
+        for tb in m.get("tables") or []:
+            out += [f"#### {tb['title']}", "", "| " + " | ".join(cell(x) for x in tb["columns"]) + " |", "|" + "---|" * len(tb["columns"])]
+            out += ["| " + " | ".join(f"`{cell(x)}`" if k == 0 else cell(x) for k, x in enumerate(r)) + " |" for r in tb["rows"]]
+            out += [""] + (["```js", *tb["example"].split("\n"), "```", ""] if tb.get("example") else [])
+    return out
 
 
 def cmd_real(a):
@@ -615,7 +766,7 @@ def cmd_catalog(a):
     if a.check:
         if new != text:
             fail("the catalog in CLAUDE.md is out of date — run `reely catalog --write` and commit the result")
-        say(f"{builder.tint(32, '✓')} the catalog in CLAUDE.md matches blocks.js and objects.js")
+        say(f"{builder.tint(32, '✓')} the catalog in CLAUDE.md matches blocks.js, objects.js, the realistic catalog and modules/")
     else:
         doc.write_text(new, encoding="utf-8")
         say(f"{builder.tint(32, '✓')} CLAUDE.md catalog updated")
@@ -641,6 +792,40 @@ def cmd_build(a, rest):
     sys.exit(1 if bad else 0)
 
 
+# ══════════════════════════ tools/ ══════════════════════════════════════════
+def find_tools():
+    """
+    tools/<name>.py with a module-level HELP string and a main(argv) function is the subcommand `reely <name> [args…]`.
+    The files are read, not imported (an AST scan): listing them costs nothing, and a broken tool cannot break the rest
+    of the command line — one that does not parse is still listed, with the reason, and fails only when it is run.
+    """
+    import ast
+    out = {}
+    for f in sorted((ROOT / "tools").glob("*.py")):
+        if f.stem.startswith("_"):  # _helpers and __init__ are not tools
+            continue
+        try:
+            body = ast.parse(f.read_text(encoding="utf-8")).body
+        except (OSError, SyntaxError, ValueError) as e:
+            out[f.stem] = f"(broken — {type(e).__name__}: {str(e).splitlines()[0]})"
+            continue
+        helps = [n.value.value for n in body if isinstance(n, (ast.Assign, ast.AnnAssign)) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)
+                 and any(isinstance(t, ast.Name) and t.id == "HELP" for t in (n.targets if isinstance(n, ast.Assign) else [n.target]))]
+        if helps and any(isinstance(n, ast.FunctionDef) and n.name == "main" for n in body):
+            out[f.stem] = " ".join(helps[0].split())
+    return out
+
+
+def run_plugin(name, argv):
+    """Import tools/<name>.py — only now, and only this one — and hand it everything after its name. What its main returns is the exit code."""
+    import importlib
+    try:
+        mod = importlib.import_module(f"tools.{name}")  # ROOT is on sys.path, so a tool can `import build, sheet, record`
+    except Exception as e:  # noqa: BLE001 - a broken tool reports itself; every other command still works
+        fail(f"tools/{name}.py cannot be loaded — {type(e).__name__}: {e}")
+    sys.exit(mod.main(argv) or 0)
+
+
 def main():
     builder.console()
     ap = argparse.ArgumentParser(prog="reely", description="Reely: scaffold, narrate, preview, check and render a video", formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
@@ -664,8 +849,9 @@ def main():
     p.add_argument("--tts-cmd", help="your own voice: a command with {text} and {out} that writes a WAV file")
     p.add_argument("--voice", default="en-us", help="espeak-ng voice (default en-us)")
     p.add_argument("--rate", type=int, default=155, help="words per minute (default 155)")
-    p.add_argument("--lead", type=float, default=0.9, help="seconds of picture before the first word of a scene (default 0.9: the transition)")
-    p.add_argument("--tail", type=float, default=0.7, help="seconds after the last word of a scene (default 0.7)")
+    p.add_argument("--lead", type=float, default=builder.LEAD, help="seconds of picture before the first word of a scene (default 0.9: the transition). A scene sets its own:  lead: 0.2")
+    p.add_argument("--tail", type=float, default=builder.TAIL, help="seconds after the last word of a scene (default 0.7). A scene sets its own:  tail: 0.1  — or both with  pace: 'tight'")
+    p.add_argument("--grid", choices=["beat", "bar"], help="pad each scene's tail so every cut lands on the music's next beat / bar line (the score plays its tempo as written: lock off)")
     p = sub.add_parser("dev", help="live preview: rebuild and refresh on every change")
     p.add_argument("scene")
     p.add_argument("--port", type=int, default=4173)
@@ -676,7 +862,7 @@ def main():
     p = sub.add_parser("preview", help="render one test frame to out/<name>/preview.png (a few seconds)")
     p.add_argument("scene", help="a *.scene.js file (or a built index.html)")
     p.add_argument("--scene", dest="scene_no", type=int, help="the scene to look at (1-based); default frame: 60 %% into it")
-    p.add_argument("--at", help="seconds on the video's timeline — or, with --scene, seconds into that scene or a word anchor ('@feathers')")
+    p.add_argument("--at", help="seconds on the video's timeline, or a time spec of it: '3:@word+0.2', '3:1.5' (scene 3), '@end-1' — or, with --scene, seconds into that scene or a word anchor ('@feathers', '@ice#2.end')")
     p.add_argument("--quality", choices=["preview", "draft", "full", "ultra"], default="preview", help="3D styles: preview (default, fastest) … ultra; 2D styles are always full quality")
     p.add_argument("--out", help="image path (.png or .jpg; default out/<name>/preview.png)")
     p.add_argument("--style")
@@ -695,6 +881,13 @@ def main():
     sub.add_parser("check", help="QA sheet + layout checks (sheet.py --layout-strict)", add_help=False)
     sub.add_parser("render", help="record the mp4 (record.py)", add_help=False)
     sub.add_parser("qa", help="automatic QA: sheet + layout, then every frame and the loudness of the recorded mp4 (qa.py)", add_help=False)
+    tools = {name: text for name, text in find_tools().items() if name not in sub.choices}  # a built-in subcommand wins a name clash
+    for name, text in tools.items():
+        sub.add_parser(name, help=text, add_help=False)
+    if tools:
+        ap.epilog += "\ntools/ (each has its own --help):\n\n" + "".join(f"    {'reely ' + name + ' …':<49}{text}\n" for name, text in tools.items())
+    if len(sys.argv) > 1 and sys.argv[1] in tools:
+        run_plugin(sys.argv[1], sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "check":
         run_tool("sheet.py", sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "render":

@@ -31,6 +31,9 @@
   });
   const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
   const smooth = k => k * k * (3 - 2 * k);
+  // A short beat (under 3.5 s) keeps a proportional share of the time a scene spends arriving and leaving; 1 otherwise.
+  // The engine's own rule when it is loaded (Reel.shortScale), repeated here so the module also runs without the engine.
+  const shortScale = len => (Reel.shortScale ? Reel.shortScale(len) : len >= 3.5 ? 1 : Math.max(0, len) / 3.5);
   // Self-contained seeded generator so the module also runs without the engine.
   function rngOf(seed) {
     if (Reel.rng) return Reel.rng(seed);
@@ -237,7 +240,8 @@
     const beats = arc(SCENES).map((a, i) => {
       const o = (Array.isArray(ov) ? ov[i] : ov[i] || ov[a.id]) || {};
       const b = Object.assign({}, a, o),
-        mood = b.mood || (b.music && b.music.mood) || null;
+        mood = b.mood || (b.music && b.music.mood) || null,
+        len = DURS ? DURS[i] : SCENE_DUR;
       return {
         i,
         id: b.id,
@@ -251,7 +255,8 @@
         stinger: b.stinger || null,
         title: b.title || null,
         transition: b.transition || null,
-        words: Math.round(((DURS ? DURS[i] : SCENE_DUR) - 1.6) * WORDS_PER_SECOND * (1.08 - b.intensity * 0.28)), // busier beats get fewer words
+        // busier beats get fewer words; 1.6 s of a full-length scene is lead and tail — a short beat keeps its share, and always a word
+        words: Math.max(1, Math.round((len - 1.6 * shortScale(len)) * WORDS_PER_SECOND * (1.08 - b.intensity * 0.28))),
         brief: String(b.brief).replace(/\{topic\}/g, t),
       };
     });
@@ -296,8 +301,9 @@
       out = [];
     for (const b of beats) {
       const slots = [],
-        len = beats.durations ? b.t1 - b.t0 : dur;
-      for (let t = 1.4; t < len - 0.6; t += grid) slots.push(Math.round(t / grid) * grid);
+        len = beats.durations ? b.t1 - b.t0 : dur,
+        k = shortScale(len); // a short beat keeps its accents clear of the cut in proportion (× 1 for a full-length scene)
+      for (let t = 1.4 * k; t < len - 0.6 * k; t += grid) slots.push(Math.round(t / grid) * grid);
       const pool = (b.fx || ['pop']).concat(sig.slice(0, 2));
       for (let n = 0; n < b.sfxDensity && slots.length; n++) {
         const at = slots.splice(Math.floor(r() * slots.length), 1)[0];

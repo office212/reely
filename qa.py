@@ -19,6 +19,9 @@ What it checks
   loudness integrated loudness at the target ± 1 LUFS (EBU R128, measured on the file) — the build's //@loudness, else
            −16; --lufs overrides it; true peak of the mix ≤ −1 dBTP and the
            encoded audio below full scale (AAC overshoots the mix by a few tenths of a dB); no long silence
+  size     the file's size and bitrate, and the picture's bitrate scene by scene (from the packet sizes). With a
+           //@deliver budget (whatsapp = 16 MB, or <N>MB) a file over it gets one line per scene that spends more than
+           the budget leaves for the picture; without one the size is set against WhatsApp's 16 MB as a note
 Every finding is one line with the scene and the time. The broken frames are put on one strip
 (out/<name>/qa.broken.png) and everything is written to out/<name>/qa.latest.json.
 Exit code 1 when anything is an error.
@@ -191,7 +194,24 @@ def check_video(mp4, html=None, target=None):
         for a, b in silences:
             if a > 0.5:
                 add("warning", "audio", f"{b - a:.1f} s of silence ({a:.2f}–{b:.2f} s)", round(a, 3), where(a))
+
+    # ── size and bitrate ───────────────────────────────────────────────────
+    cost = bitrate(mp4, info, starts, html, fps)
+    if cost:
+        facts["bitrate"] = cost
+        for f in cost["findings"]:
+            add(f["level"], f["kind"], f["message"], f.get("t"), f.get("scene"))
     return findings, facts
+
+
+def bitrate(mp4, info, starts, html, fps):
+    """
+    What the recorded file costs (tools/_cost.py): its size, its bitrates, the picture's bitrate per scene from the
+    packet sizes, and all of it against the delivery budget (//@deliver, else WhatsApp's 16 MB as a reference).
+    """
+    from tools import _cost
+    meta = read_meta(html) if html and Path(html).is_file() else None
+    return _cost.measure_file(mp4, starts, int(info.get("format", {}).get("size") or 0) or None, meta, fps)
 
 
 def broken_strip(mp4, broken, out, fps):
@@ -240,7 +260,7 @@ def main():
             print(tint(1, "\n── recording ──"))
             if subprocess.call([sys.executable, str(ROOT / "record.py"), str(src), "--out", str(mp4)]) != 0:
                 sys.exit(1)
-    print(tint(1, "\n── recorded file: frames and loudness ──"))
+    print(tint(1, "\n── recorded file: frames, loudness, size ──"))
     if not mp4.is_file():
         print(f"  ! {mp4} does not exist yet — record it (`reely render {src}`), or add --render, to check the frames and the loudness")
         report["video"] = {"ok": None, "missing": str(mp4)}
@@ -261,6 +281,10 @@ def main():
             ok = not any(f["kind"] == "loudness" and f["level"] == "error" for f in findings)
             mixed = f" · mix before encoding {facts['mix_true_peak']:.1f} dBTP" if facts.get("mix_true_peak") is not None else ""
             print(f"  {'✓' if ok else '✗'} loudness  {facts['lufs']:.1f} LUFS integrated · true peak {facts['true_peak']:.1f} dBTP{mixed}   (target {facts['target_lufs']:g} ± {LUFS_TOL:.0f} LUFS; mix ≤ {MAX_TP:.0f} dBTP)")
+        if facts.get("bitrate"):
+            from tools import _cost
+            mark, line = _cost.file_line(facts["bitrate"])
+            print(f"  {mark} size      {line}")
         report["video"] = {"ok": not errors, "file": str(mp4), **facts, "findings": findings}
         failed |= bool(errors)
     out = (html.parent if html.parent.is_dir() else mp4.parent) / "qa.latest.json"
