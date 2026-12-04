@@ -159,6 +159,12 @@ def test_off_grid(tmp):
     _, probs, said = build(scene(tmp, "off_pulse", meta, [pulsing, FIG % 1, FIG % 1]))
     warn = [ln for ln in said.splitlines() if "off the bar grid" in ln]
     check(not probs and len(warn) == 1 and "(S.drive)" in warn[0], f"S.drive in the scene's code earns the off-grid warning: {probs or warn or said}")
+    # a track whose cycle counts beats moves to the beat as well, even when nothing else in the video does
+    _, probs, said = build(scene(tmp, "off_track", meta, [FIG % 1] * 3, "tracks: [{ id: 'star', object: 'star', cycle: { y: { amp: 20, beats: 2 } } }], "))
+    warn = [ln for ln in said.splitlines() if "off the bar grid" in ln]
+    check(not probs and len(warn) == 1 and "(track 'star' cycles in beats)" in warn[0], f"a track cycling in beats earns the off-grid warning: {probs or warn or said}")
+    _, probs, said = build(scene(tmp, "off_track_period", meta, [FIG % 1] * 3, "tracks: [{ id: 'star', object: 'star', cycle: { y: { amp: 20, period: 1 } } }], "))
+    check(not probs and "off the bar grid" not in said, f"…a track cycling in seconds does not: {probs or said}")
     # a loop: its wrap is a cut too — warned without any beat in it
     _, probs, said = build(scene(tmp, "off_loop", "//@music mood=playful key=G tempo=120\n//@loop on\n//@durations 2, 3.5, 3\n", [FIG % 1] * 3))
     warn = [ln for ln in said.splitlines() if "off the bar grid" in ln]

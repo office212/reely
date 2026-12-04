@@ -348,6 +348,9 @@ if (v) {
   out.video.blocks = R.anchors.audit(v, out.video.blocks);
   // the beat grid's view, after the audit has resolved every anchor (which heads the video uses, the cuts off the bar grid)
   try { out.beatgrid = R.beats && typeof R.beats.report === 'function' ? R.beats.report('bar') : null; } catch (e) { out.errors.push('beat grid: ' + e.message); }
+  // tracks whose cycle counts beats (modules/tracks.js reads Reel.beats.at every frame): they move to the beat too
+  const beatCycle = c => c && typeof c === 'object' && Object.keys(c).some(k => c[k] && typeof c[k] === 'object' && c[k].beats != null);
+  if (out.beatgrid) out.beatgrid.cycles = (Array.isArray(v.tracks) ? v.tracks : []).filter(t => t && typeof t === 'object' && beatCycle(t.cycle)).map(t => String(t.id));
 }
 out.audio = { fx: Object.keys(A.FX || {}), moods: Object.keys(A.MOODS || {}), scales: Object.keys(A.SCALES || {}), stingers: Object.keys(A.STINGERS || {}) };
 out.transitions = Object.keys(R.transitions || {});
@@ -605,14 +608,15 @@ def beat_drivers(src):
 def grid_warnings(grid, scene_path, narrated, padded=None, src=""):
     """
     The build's lines about the beat grid (printed with '!', never fatal): cuts off the bar grid in a video that moves to the
-    beat (a beat anchor, or motion its code drives by the pulse: S.pulse, S.drive, Reel.beats.at …) or loops; words that are
+    beat (a beat anchor, motion its code drives by the pulse: S.pulse, S.drive, Reel.beats.at …, or a track whose cycle counts
+    beats) or loops; words that are
     also heads.
     """
     if not grid:
         return []
     out = list(grid.get("warnings") or [])
     off = grid.get("offGrid") or []
-    drivers = beat_drivers(src)
+    drivers = beat_drivers(src) + [f"track '{t}' cycles in beats" for t in grid.get("cycles") or []]
     uses = [f"'@{u}'" for u in grid.get("uses") or []] + drivers
     if off and (uses or grid.get("loop")) and not grid.get("none"):
         cuts = [o for o in off if o["scene"] != "wrap"]
