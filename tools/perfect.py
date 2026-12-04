@@ -1,0 +1,561 @@
+#!/usr/bin/env python3
+"""
+perfect.py — `reely perfect`: render the proxy, judge it, apply the safe mechanical fixes, again — until the video
+clears the bar or nothing safe is left. Then it prints what only a human (or an agent) can fix.
+
+    reely perfect videos/x.scene.js              loop: proxy → judge → fix → proxy … (at most --passes times, default 4)
+    reely perfect videos/x.scene.js --dry-run    judge once and print the diffs it would apply, without writing them
+    reely perfect videos/x.scene.js --undo       put back the files as they were before the last run's first edit
+
+The fixes — each a small edit of the scene file, printed as a diff and logged with the measure that caused it:
+  //@texture static      cost: "texture boils … for no directed motion" (the video's or the style's live texture)
+  pace: 'tight'          dead air: the voice is silent too long after a scene's last word (its tail); then re-narrate
+  land: '@word'          sync: a block whose `at: '@word'` makes it arrive after its word lands on the word instead
+  reely narrate          the build refuses a stale narration manifest: narrate again, the way the manifest was made
+                         (--estimate, the espeak voice, a --tts-cmd, --lead / --tail / --grid as it records them)
+It never edits narration text, titles or what a block shows. An edit it cannot place unambiguously (a scene built by a
+helper function, two blocks with the same anchor), an authored value it would override (a scene that writes `tail:`, a
+scene's own `texture:`) or a fix that did not help the first time is left to you, with the reason. Every edit is
+logged in out/<name>/perfect.latest.json; the files as they were before the first edit are kept in out/<name>/perfect.undo/.
+
+Exit codes: 0 the video clears the bar · 1 it does not (the list says what is left) · 2 cannot run.
+"""
+import argparse
+import difflib
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+HELP = "render the proxy → judge → apply the safe mechanical fixes → again, until the bar passes; then what only you can fix (--dry-run: the diffs)"
+
+
+# ── reading the scene file (pure: tests/unit/perfect_test.py) ──────────────
+def scan(src):
+    """
+    The scene file's text, classified → (code, strings): `code[i]` is True where character i is code (not inside a
+    string or a comment); `strings` maps the index of every string literal's opening quote to (end index past the
+    closing quote, its text). Template literals count as strings; a regular-expression literal is not recognised, so an
+    unbalanced quote inside one makes the scan wrong — every edit is checked by a build afterwards.
+    """
+    n, i = len(src), 0
+    code, strings = [True] * n, {}
+    while i < n:
+        c = src[i]
+        if c == "/" and src.startswith("//", i):
+            j = src.find("\n", i)
+            j = n if j < 0 else j
+            code[i:j] = [False] * (j - i)
+            i = j
+        elif c == "/" and src.startswith("/*", i):
+            j = src.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            code[i:j] = [False] * (j - i)
+            i = j
+        elif c in "'\"`":
+            j, out = i + 1, []
+            while j < n and src[j] != c:
+                if src[j] == "\\" and j + 1 < n:
+                    nxt = src[j + 1]
+                    out.append({"n": "\n", "t": "\t", "r": "\r"}.get(nxt, nxt))
+                    j += 2
+                    continue
+                if c != "`" and src[j] == "\n":
+                    break
+                out.append(src[j])
+                j += 1
+            j = min(n, j + 1)
+            code[i:j] = [False] * (j - i)
+            strings[i] = (j, "".join(out))
+            i = j
+        else:
+            i += 1
+    return code, strings
+
+
+def enclosing(src, code, pos):
+    """(a, b): the innermost `{ … }` of code that contains pos (a at '{', b past '}'), or None."""
+    depth, a = 0, None
+    for k in range(pos - 1, -1, -1):
+        if not code[k]:
+            continue
+        if src[k] == "}":
+            depth += 1
+        elif src[k] == "{":
+            if depth == 0:
+                a = k
+                break
+            depth -= 1
+    if a is None:
+        return None
+    depth = 0
+    for k in range(a, len(src)):
+        if not code[k]:
+            continue
+        if src[k] == "{":
+            depth += 1
+        elif src[k] == "}":
+            depth -= 1
+            if depth == 0:
+                return a, k + 1
+    return None
+
+
+KEY = re.compile(r"([A-Za-z_$][\w$]*)\s*:")
+
+
+def keys_of(src, code, strings, obj):
+    """The top-level keys of the object literal src[a:b] → {key: (key index, value index, string text or None)}."""
+    a, b = obj
+    out, depth, k = {}, 0, a
+    while k < b:
+        if not code[k]:
+            k = strings[k][0] if k in strings else k + 1
+            continue
+        c = src[k]
+        if c in "{[(":
+            depth += 1
+        elif c in "}])":
+            depth -= 1
+        elif depth == 1 and (c.isalpha() or c in "_$") and (k == 0 or not (src[k - 1].isalnum() or src[k - 1] in "_$")):
+            m = KEY.match(src, k)
+            prev = src[:k].rstrip()[-1:] if src[:k].rstrip() else ""
+            if m and prev in ("{", ","):
+                v = m.end()
+                while v < b and src[v] in " \t\r\n":
+                    v += 1
+                out.setdefault(m.group(1), (k, v, strings[v][1] if v in strings else None))
+                k = m.end()
+                continue
+            k = (m.end() if m else k + 1)
+            continue
+        k += 1
+    return out
+
+
+def tidy(text):
+    return " ".join(str(text or "").split())
+
+
+def scene_objects(src, says):
+    """
+    The object literal of every scene, found by its `say` → [(a, b) | None]: the i-th scene is the object whose
+    top-level `say` is a string equal to says[i] (whitespace aside), when exactly one object says it.
+    """
+    code, strings = scan(src)
+    found = []
+    for m in re.finditer(r"\bsay\s*:\s*", src):
+        k, v = m.start(), m.end()
+        if code[k] and v in strings:
+            obj = enclosing(src, code, k)
+            if obj and keys_of(src, code, strings, obj).get("say", (None,))[0] == k:
+                found.append((tidy(strings[v][1]), obj))
+    out = []
+    for text in says:
+        hits = [obj for t, obj in found if text is not None and t == tidy(text)]
+        out.append(hits[0] if len(hits) == 1 else None)
+    return out
+
+
+def diff(old, new, name):
+    """A unified diff of one file's two texts (3 lines of context)."""
+    return "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), f"a/{name}", f"b/{name}", n=2))
+
+
+# ── the fixes (pure: text in → text out, or None and the reason) ──────────
+def fix_texture(src):
+    """//@texture static: replace the video's //@texture line, or add one under //@style."""
+    lines = src.split("\n")
+    meta = [k for k, ln in enumerate(lines) if ln.startswith("//@")]
+    for k in meta:
+        m = re.match(r"//@texture\s+(\S+)", lines[k])
+        if m:
+            if m.group(1) == "static":
+                return None, "the video already says //@texture static"
+            lines[k] = re.sub(r"(//@texture\s+)\S+", r"\1static", lines[k], count=1)
+            return "\n".join(lines), None
+    if not meta:
+        return None, "the file has no //@ meta block to add //@texture static to"
+    at = next((k for k in meta if lines[k].startswith("//@style")), meta[-1])
+    lines.insert(at + 1, "//@texture static")
+    return "\n".join(lines), None
+
+
+def fix_pace(src, says, scene):
+    """pace: 'tight' on scene `scene` (1-based), written in front of its `say`."""
+    objs = scene_objects(src, says)
+    obj = objs[scene - 1] if 0 < scene <= len(objs) else None
+    if not obj:
+        return None, f"scene {scene}'s object cannot be found by its `say` text (a scene built by a function, or the same sentence twice)"
+    code, strings = scan(src)
+    keys = keys_of(src, code, strings, obj)
+    if "tail" in keys:
+        return None, f"scene {scene} writes its own `tail:` — an authored length; shorten it yourself"
+    if "pace" in keys:
+        return None, f"scene {scene} already says pace: {src[keys['pace'][1]:keys['pace'][1] + 12].split(',')[0].strip()}"
+    k = keys["say"][0]
+    return src[:k] + "pace: 'tight', " + src[k:], None
+
+
+def fix_land(src, says, scene, at, block_type):
+    """land: instead of at: on the block of type `block_type` in scene `scene` whose `at` is the string `at`."""
+    objs = scene_objects(src, says)
+    obj = objs[scene - 1] if 0 < scene <= len(objs) else None
+    if not obj:
+        return None, f"scene {scene}'s object cannot be found by its `say` text (a scene built by a function, or the same sentence twice)"
+    code, strings = scan(src)
+    hits = []
+    for m in re.finditer(r"\bat\s*:\s*", src[obj[0]:obj[1]]):
+        k, v = obj[0] + m.start(), obj[0] + m.end()
+        if not code[k] or v not in strings or strings[v][1] != at:
+            continue
+        own = enclosing(src, code, k)
+        keys = keys_of(src, code, strings, own) if own else {}
+        if keys.get("at", (None,))[0] == k and keys.get("type", (None, None, None))[2] == block_type and "land" not in keys:
+            hits.append(k)
+    if len(hits) != 1:
+        return None, (f"no {block_type} block with at: {at!r} is written in scene {scene}'s object" if not hits
+                      else f"{len(hits)} {block_type} blocks in scene {scene} start at {at!r} — which one is meant cannot be told from the text")
+    k = hits[0]
+    return src[:k] + "land" + src[k + 2:], None
+
+
+def narrate_args(manifest):
+    """The `reely narrate` options that made this manifest → (argv, None), or (None, why it cannot be repeated by itself)."""
+    voice = str(manifest.get("voice") or "")
+    args = []
+    m = re.match(r"estimate (\d+) wpm", voice)
+    if m:
+        args = ["--estimate", "--rate", m.group(1)]
+    elif voice.startswith("custom: "):
+        args = ["--tts-cmd", voice[len("custom: "):]]
+    elif re.match(r"(espeak-ng|espeak) (\S+) (\d+) wpm$", voice):
+        _, v, rate = voice.split()[:3]
+        args = ["--voice", v, "--rate", rate]
+    elif voice.startswith("recording "):
+        return None, f"the narration is a finished recording ({voice[len('recording '):]}): `reely narrate … --audio <file> --words <timestamps>` needs its word timestamps"
+    else:
+        return None, f"the manifest does not say how it was made (voice {voice!r})"
+    for k in ("lead", "tail"):
+        if isinstance(manifest.get(k), (int, float)) and not isinstance(manifest.get(k), bool):
+            args += [f"--{k}", f"{manifest[k]:g}"]
+    if isinstance(manifest.get("grid"), dict) and manifest["grid"].get("unit") in ("beat", "bar"):
+        args += ["--grid", manifest["grid"]["unit"]]
+    return args, None
+
+
+def stale_narration(problems):
+    """True when every build problem is one `reely narrate` fixes (the text, the pace or the grid moved since the manifest)."""
+    said = [p for p in problems if "`reely narrate" in p and "no narration manifest" not in p]
+    return bool(problems) and len(said) == len(problems)
+
+
+def plan(report):
+    """The judge's findings that carry a mechanical fix → [{measure, fix, finding}] in the order they are applied."""
+    out = []
+    for m in report["measures"]:
+        if m["pass"] is not False:
+            continue
+        for f in m.get("findings") or []:
+            if f.get("fix"):
+                out.append({"measure": m["id"], "fix": f["fix"], "finding": f})
+    seen, uniq = set(), []
+    for p in out:  # one //@texture static serves every scene the boil was found in
+        key = json.dumps({"type": "texture"} if p["fix"]["type"] == "texture" else p["fix"], sort_keys=True)
+        if key not in seen:
+            seen.add(key)
+            uniq.append(p)
+    return uniq
+
+
+def describe(fix):
+    t = fix["type"]
+    if t == "texture":
+        return "//@texture static"
+    if t == "pace":
+        return f"pace: 'tight' on scene {fix['scene']}"
+    if t == "land":
+        return f"land: {fix['at']!r} on scene {fix['scene']}'s {fix['blockType']} block"
+    return t
+
+
+def apply_fix(src, fix, says, scenes):
+    """One fix on the text → (new text, None) or (None, reason it is not safe)."""
+    t = fix["type"]
+    if t == "texture":
+        sc = fix.get("scene")
+        own = scenes[sc - 1].get("texture") if sc and sc <= len(scenes) else None
+        if own:
+            return None, f"scene {sc} sets its own texture ({own!r}) — change it there"
+        return fix_texture(src)
+    if t == "pace":
+        return fix_pace(src, says, fix["scene"])
+    if t == "land":
+        return fix_land(src, says, fix["scene"], fix["at"], fix["blockType"])
+    return None, f"no mechanical fix for {t!r}"
+
+
+# ── the loop ───────────────────────────────────────────────────────────────
+def manifest_of(scene):
+    """(the narration manifest's path, the audio beside it) named by //@narration, or (None, None)."""
+    import build as builder
+    meta = builder.parse_meta(Path(scene).read_text(encoding="utf-8"))
+    name = meta.get("narration")
+    if not name:
+        return None, None
+    path = Path(scene).parent / name
+    try:
+        audio = json.loads(path.read_text(encoding="utf-8")).get("audio")
+    except (OSError, ValueError):
+        audio = None
+    return path, (Path(scene).parent / audio if audio else None)
+
+
+class Run:
+    """One `reely perfect`: the scene file, its backups, the log."""
+
+    def __init__(self, scene, out, dry, say):
+        self.scene, self.out, self.dry, self.say = Path(scene), Path(out), dry, say
+        self.log, self.human, self.backed = [], [], False
+        self.undo = self.out / "perfect.undo"
+
+    def backup(self):
+        """Before the first write: the scene file, its manifest and its narration audio, as they are."""
+        if self.backed:
+            return
+        shutil.rmtree(self.undo, ignore_errors=True)
+        self.undo.mkdir(parents=True)
+        files = [self.scene] + [f for f in manifest_of(self.scene) if f is not None and f.is_file()]
+        (self.undo / "files.json").write_text(json.dumps([str(f.resolve()) for f in files], indent=1), encoding="utf-8")
+        for k, f in enumerate(files):
+            shutil.copyfile(f, self.undo / f"{k}.{f.name}")
+        self.backed = True
+
+    def edit(self, old, new, why, pass_no):
+        """Write the scene file (unless --dry-run), print and log the diff."""
+        d = diff(old, new, self.scene.name)
+        self.say(f"  ✎ {why['fix_text']}  ← {why['measure']}: {why['because']}")
+        for ln in d.rstrip("\n").splitlines():
+            self.say("      " + ln)
+        self.log.append({"pass": pass_no, "measure": why["measure"], "because": why["because"], "fix": why["fix"], "file": str(self.scene), "diff": d, "written": not self.dry})
+        if not self.dry:
+            self.backup()
+            self.scene.write_text(new, encoding="utf-8")
+
+    def narrate(self, why, pass_no):
+        """`reely narrate` the way the manifest was made → True when it ran."""
+        path, _ = manifest_of(self.scene)
+        try:
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, AttributeError):
+            self.human.append(f"the narration manifest is stale and cannot be read ({path}) — run `reely narrate {self.scene}`")
+            return False
+        args, reason = narrate_args(manifest)
+        if args is None:
+            self.human.append(f"the narration manifest is stale and {reason}")
+            return False
+        cmd = [sys.executable, str(ROOT / "reely.py"), "narrate", str(self.scene), *args]
+        shown = "reely narrate " + " ".join([str(self.scene), *args])
+        self.say(f"  ✎ {shown}  ← {why}")
+        self.log.append({"pass": pass_no, "measure": "build", "because": why, "fix": {"type": "narrate", "args": args}, "command": shown, "written": not self.dry})
+        if self.dry:
+            return True
+        self.backup()
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(ROOT))
+        if r.returncode != 0:
+            self.human.append(f"`{shown}` failed: " + " ".join((r.stderr or r.stdout).strip().splitlines()[-2:]))
+            return False
+        for ln in r.stdout.splitlines()[:3]:
+            self.say("      " + ln.strip())
+        return True
+
+
+def cause(p):
+    """Why a fix is made, in one line: the finding of its measure."""
+    f = p["finding"]
+    if p["measure"] == "deadAir":
+        return f"{f['seconds']:.1f} s of silence after the last word of scene {p['fix']['scene']}"
+    if p["measure"] == "sync":
+        return f"block {f['block']} of scene {f['scene']} arrives {f['late']:.2f} s after “{f['word'].lstrip('@')}”"
+    msg = f.get("message") or ""
+    return (f"scene {f['scene']}: " if f.get("scene") else "") + (msg if len(msg) <= 160 else msg[:157] + "…")
+
+
+def keep(scene):
+    """The scene file, its manifest and its audio as bytes, in memory → what put_back writes again."""
+    files = [Path(scene)] + [f for f in manifest_of(scene) if f is not None and f.is_file()]
+    return {str(f): f.read_bytes() for f in files}
+
+
+def put_back(kept, say=print):
+    for f, data in kept.items():
+        Path(f).write_bytes(data)
+        say(f"  ↺ {f}")
+
+
+def build_problems(scene):
+    import build as builder
+    try:
+        builder.build(Path(scene), quiet=True)
+        return []
+    except builder.BuildError as e:
+        return list(e.args[0]) if isinstance(e.args[0], list) else [str(e.args[0])]
+
+
+def perfect(a, say=print):
+    """The loop → (exit code, report)."""
+    from tools import judge as J
+    scene = Path(a.scene)
+    if not scene.is_file():
+        raise J.JudgeError(f"no such file {scene}")
+    name = re.sub(r"\.scene$", "", scene.stem)
+    out = Path(a.out) if a.out else ROOT / "out" / name
+    run = Run(scene, out, a.dry_run, say)
+    bar = J.load_bar(a.bar)
+    applied, rep, passes = set(), None, 0
+    for passes in range(1, a.passes + 1):
+        say(f"── pass {passes} ──")
+        probs = build_problems(scene)
+        if probs and stale_narration(probs):
+            if not run.narrate("the build refuses the narration manifest: " + probs[0], passes) or a.dry_run:
+                break
+            probs = build_problems(scene)
+        if probs:
+            run.human.append("the video does not build:\n    " + "\n    ".join(probs))
+            break
+        rep = J.judge(scene, bar, None, True, a.out, a.chrome, a.workers, False, say)
+        for m in rep["measures"]:
+            say(J.line(m))
+        say(f"  score {rep['score']:.0f}/100 · " + ("✓ clears the bar" if rep["pass"] else "✗ below the bar"))
+        if rep["pass"]:
+            break
+        says = [s.get("say") for s in rep["scenes"]]
+        wrote, narrate_after = False, False
+        src = scene.read_text(encoding="utf-8")
+        kept = keep(scene)  # this pass's starting point: what an edit that breaks the build goes back to
+        for p in plan(rep):
+            key, label, because = json.dumps(p["fix"], sort_keys=True), describe(p["fix"]), cause(p)
+            if key in applied:
+                run.human.append(f"{label} was applied and the {J.LABEL[p['measure']]} measure still fails there ({because}) — it needs a decision")
+                continue
+            new, reason = apply_fix(src, p["fix"], says, rep["scenes"])
+            if new is None:
+                run.human.append(f"{J.LABEL[p['measure']]}: {because} — {label} is not safe here: {reason}")
+                continue
+            applied.add(key)
+            run.edit(src, new, {"fix_text": label, "measure": J.LABEL[p["measure"]], "because": because, "fix": p["fix"]}, passes)
+            src, wrote = new, True
+            narrate_after |= p["fix"]["type"] == "pace"
+        if not wrote:
+            break
+        if a.dry_run:
+            if narrate_after:
+                say("  (then `reely narrate` again: a scene's pace is an input of the narration)")
+            break
+        probs = build_problems(scene)
+        if probs and stale_narration(probs):
+            if not run.narrate("the pace changed: " + probs[0], passes):
+                break
+            probs = build_problems(scene)
+        if probs:  # an edit that breaks the build is taken back
+            put_back(kept, say)
+            run.human.append("this pass's edits broke the build and were taken back:\n    " + "\n    ".join(probs))
+            for e in run.log:
+                if e["pass"] == passes:
+                    e["reverted"] = True
+            break
+    else:
+        rep = J.judge(scene, bar, None, True, a.out, a.chrome, a.workers, False, say) if not a.dry_run else rep
+    return finish(run, rep, passes, out, say)
+
+
+def finish(run, rep, passes, out, say):
+    """The verdict, what is left for a human, the log → exit code."""
+    from tools import judge as J
+    left = []
+    if rep:
+        fixable = {json.dumps(p["fix"], sort_keys=True) for p in plan(rep)}
+        for m in rep["measures"]:
+            if m["pass"] is False:
+                where = "; ".join((J.at_text(w) if w.get("scene") else "the whole video") + f" — {w.get('what', '')}" for w in m["where"][:3])
+                mech = all(json.dumps(f["fix"], sort_keys=True) in fixable for f in m.get("findings") or [] if f.get("fix")) and any(f.get("fix") for f in m.get("findings") or [])
+                if not (mech and run.dry):
+                    left.append(f"{m['name']}: {m['text']}" + (f"\n      {where}" if where else "") + (f"\n      → {m['advice']}" if m.get("advice") else ""))
+    ok = bool(rep and rep["pass"])
+    report = {"scene": str(run.scene), "passes": passes, "dryRun": run.dry, "pass": ok, "score": rep and rep["score"], "edits": run.log,
+              "human": run.human + left, "undo": str(run.undo) if run.backed else None}
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "perfect.latest.json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
+    say("── result ──")
+    wrote = [e for e in run.log if e["written"]]
+    say(f"  {len(wrote)} edit(s) written" + (f", {len(run.log)} proposed (--dry-run)" if run.dry else "") + f" in {passes} pass(es)"
+        + (f" · score {rep['score']:.0f}/100 · " + ("✓ clears the bar" if ok else "✗ below the bar") if rep else ""))
+    if report["human"]:
+        say("  only you can fix:" if not run.dry else "  left after these edits (judge again once they are written):")
+        for h in report["human"]:
+            say(f"  • {h}")
+    if run.backed:
+        say(f"  undo: reely perfect {run.scene} --undo   (the files before the first edit are in {run.undo})")
+    say(f"  → {out / 'perfect.latest.json'}")
+    return (0 if ok else 1), report
+
+
+def restore(undo, say=print):
+    """Put back the files a run backed up → the number restored."""
+    try:
+        files = json.loads((Path(undo) / "files.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    for k, f in enumerate(files):
+        src = Path(undo) / f"{k}.{Path(f).name}"
+        if src.is_file():
+            shutil.copyfile(src, f)
+            say(f"  ↺ {f}")
+    return len(files)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="reely perfect", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("scene", help="a scene file")
+    ap.add_argument("--dry-run", action="store_true", help="judge once and print the diffs, without writing anything")
+    ap.add_argument("--passes", type=int, default=4, help="render → judge → fix rounds at most (default 4)")
+    ap.add_argument("--undo", action="store_true", help="put back the scene file, its manifest and its audio as they were before the last run's first edit")
+    ap.add_argument("--bar", help="the bar (default judge.bar.json)")
+    ap.add_argument("--workers", type=int, default=2, help="browsers for the proxy render (default 2)")
+    ap.add_argument("--out", help="where the reports go (default: out/<name>/)")
+    ap.add_argument("--chrome", help="the Chromium to use (default: $REELY_CHROME, then record.py's search)")
+    a = ap.parse_args(argv)
+    try:
+        import build as builder
+        builder.console()
+    except Exception:  # noqa: BLE001
+        pass
+    if a.passes < 1:
+        print("reely perfect: --passes must be 1 or more", file=sys.stderr)
+        return 2
+    if a.undo:
+        name = re.sub(r"\.scene$", "", Path(a.scene).stem)
+        undo = (Path(a.out) if a.out else ROOT / "out" / name) / "perfect.undo"
+        n = restore(undo)
+        if not n:
+            print(f"reely perfect: nothing to undo — {undo} holds no backup", file=sys.stderr)
+            return 2
+        print(f"✓ {n} file(s) put back as they were before the last `reely perfect` of {a.scene}")
+        return 0
+    from tools import judge as J
+    try:
+        code, _ = perfect(a)
+    except J.JudgeError as e:
+        print(f"reely perfect: {e}", file=sys.stderr)
+        return 2
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
