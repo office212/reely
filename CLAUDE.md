@@ -145,7 +145,7 @@ string instead of seconds:
 | `'@start'`, `'@end'`, `'@end-1'` | the scene's first / last instant |
 | `'@beat'`, `'@beat#3'`, `'@bar#2'`, `'@half#5'`, `'@beat:2#1'` | the music's beat grid: the first beat at or after the scene's start, the third, the second bar line, the fifth half-beat, the first beat 2 of a bar (see "Music") |
 | `'@beat~@word'`, `'@bar~@word'` | the beat (bar line) nearest to that word |
-| `'@onset#2'`, `'@onset:0.8'`, `'@drop'`, `'@section:break'` | the music's accents (the second; the first at least 0.8 strong) and a music file's sections |
+| `'@onset#2'`, `'@onset:0.8'`, `'@drop'`, `'@section:break'` | the music's accents (the second; the first at least 0.8 strong) and a music file's sections (`'@section:start'`: where the music starts, in every grid — again at each pass of a looping track) |
 | `'@"beat"'` | a quoted phrase: always the spoken word, also for words that are anchor heads (`beat` `bar` `half` `onset` `drop` `section` `start` `end`) |
 
 Matching ignores case and punctuation. An anchor that names a word the scene does not say **fails the build**

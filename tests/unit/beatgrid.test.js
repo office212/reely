@@ -225,6 +225,23 @@ test('a steady manifest: the fitted line over the span the tracker heard, looped
   assert.equal(R.timeOf(0, '@drop.end'), 4, "a section ends where the next starts (here: the loop's start)");
   assert.match(message(() => R.timeOf(0, '@section:verse')), /no section label "verse": the labels are start, drop, break, change, end/);
   assert.match(message(() => R.timeOf(0, '@drop:big')), /'@drop' takes no ':big' — '@section:big' picks sections by label/);
+  // the music's start is a section of every grid: a manifest that lists only its start, one that lists none, a declared
+  // grid and the score — while '@section' and '@drop' still need a drop, break or change, and say where the start is
+  for (const sections of [[{ t: 0, label: 'start' }], []]) {
+    const S = withBeats(manifest({ beats: tracked, sections }));
+    assert.equal(S.timeOf(0, '@section:start'), 0, `'@section:start' with sections ${JSON.stringify(sections)}`);
+    assert.equal(S.timeAt('@section:start#3'), 8, '…at every pass of the 4 s loop');
+    assert.equal(S.timeOf(1, '@section:start.end'), 4, 'a start section ends at the next pass');
+    assert.equal(
+      message(() => S.timeOf(0, '@section')),
+      "scene 1: the anchor \"@section\" needs sections, and loop.wav lists none (tools/beats.py found no drop, break or change in it; its start is '@section:start') — time the moment with '@bar#N' instead",
+    );
+    assert.match(message(() => S.timeOf(0, '@drop')), /needs sections, and loop\.wav lists none .*its start is '@section:start'/);
+  }
+  const D = withBeats({ source: 'meta', tempo: 100, offset: 0, meter: 4, duration: 4.8 });
+  assert.equal(D.timeAt('@section:start#2'), 4.8, 'a declared grid starts again with every pass of its track');
+  assert.match(message(() => D.timeOf(0, '@section:drop')), /needs sections, and this beat grid lists none/);
+  assert.equal(narrated().timeOf(0, '@section:start'), 0, 'the score starts at 0');
   // a track as long as the video does not loop: its grid ends with it
   const once = withBeats(manifest({ beats: tracked, duration: 12, onsets: [[0.05, 1]] }));
   assert.equal(once.beats.grid.loop, null);

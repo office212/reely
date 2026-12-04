@@ -33,6 +33,7 @@
  *   '@bar#2' '@half#5'   the second bar line · the fifth half-beat                 '@bar#2.end' when that bar ends
  *   '@onset#2'           the second onset in the scene (score: composed accent)    '@onset:0.8' the first one at least 0.8 strong
  *   '@drop' '@section#2' a music file's sections ('@section:break' by label)       '@beat~@word' the beat nearest to the word
+ *   '@section:start'     where the music starts: in every grid (a looping track: each pass), sections or not
  * with ± seconds as everywhere. An anchor past the end of its scene fails the build and says how many there are.
  */
 (function (root) {
@@ -455,30 +456,52 @@
       if (!(num(min) && min >= 0 && min <= 1)) throw new Error(`${where}cannot read the anchor ${quote(ctx.spec)} — '@onset:S' keeps the onsets at least S strong, 0…1: '@onset:0.8'`);
       list = g.onsets.filter(o => o[1] >= min - EPS).map(o => o[0]);
     } else {
-      // sections: '@drop' (label drop), '@section' (any boundary but the file's start / end), '@section:break'
-      if (!g.sections.length)
-        throw new Error(
-          `${where}the anchor ${quote(ctx.spec)} needs sections, and ${g.source === 'score' ? "the generative score has none (its sections are the scenes: '@start')" : `${(g.track && g.track.audio) || 'this beat grid'} lists none (tools/beats.py found no drop, break or change in it)`} — time the moment with '@bar#N' instead${spoken(name, arg, ctx)}`,
-        );
+      // sections: '@drop' (label drop), '@section' (any boundary but the file's start / end), '@section:break'; the music's
+      // start is a section of every grid: '@section:start' (each pass of a looping track)
       const label = name === 'drop' ? 'drop' : arg;
       if (name === 'drop' && arg) throw new Error(`${where}cannot read the anchor ${quote(ctx.spec)} — '@drop' takes no ':${arg}' — '@section:${arg}' picks sections by label`);
       if (label && !LABELS.includes(label)) throw new Error(`${where}cannot read the anchor ${quote(ctx.spec)} — no section label ${quote(label)}: the labels are ${LABELS.join(', ')}`);
-      list = g.sections.filter(s => (label ? s.label === label : s.label !== 'start' && s.label !== 'end')).map(s => s.t);
+      const all = sectionsOf(g),
+        inner = s => s.label !== 'start' && s.label !== 'end';
+      list = all.filter(s => (label ? s.label === label : inner(s))).map(s => s.t);
+      if (label !== 'start' && !list.length && !all.some(inner))
+        throw new Error(
+          `${where}the anchor ${quote(ctx.spec)} needs sections, and ${g.source === 'score' ? "the generative score has none (its sections are the scenes: '@start')" : `${(g.track && g.track.audio) || 'this beat grid'} lists none (tools/beats.py found no drop, break or change in it; its start is '@section:start')`} — time the moment with '@bar#N' instead${spoken(name, arg, ctx)}`,
+        );
     }
     got = list.filter(t => t >= lo - EPS && t < hi - EPS);
     g.cache.set(key, got);
     return got;
+  }
+  /**
+   * The grid's sections, with the music's start among them: a grid that lists no 'start' (the score, a declared grid, a
+   * hand-written manifest) starts at 0, and a looping track again at every pass. Cached per grid.
+   */
+  function sectionsOf(g) {
+    g.cache = g.cache || new Map();
+    let all = g.cache.get('sections');
+    if (all) return all;
+    all = g.sections;
+    if (!all.some(s => s.label === 'start')) {
+      const P = g.loop && g.loop.period > 0 ? g.loop.period : 0,
+        starts = [{ t: 0, label: 'start', loop: 0 }];
+      if (P) for (let k = 1; k * P < R.DURATION - EPS; k++) starts.push({ t: r6(k * P), label: 'start', loop: k });
+      all = starts.concat(all).sort((a, b) => a.t - b.t);
+    }
+    g.cache.set('sections', all);
+    return all;
   }
   /** When a grid event ends: the next one of its kind (a bar's next bar line), for '.end'. */
   function endOf(g, name, t, ctx) {
     const where = ctx.i == null ? '' : `scene ${ctx.i + 1}: `;
     if (name === 'onset') throw new Error(`${where}cannot read the anchor ${quote(ctx.spec)} — an onset is an instant and has no '.end': write '${ctx.spec.replace(/\.end/, '')}'`);
     if (name === 'drop' || name === 'section') {
-      const k = idx(
-        g.sections.map(s => s.t),
-        t,
-      );
-      return k + 1 < g.sections.length ? g.sections[k + 1].t : ctx.DURATION;
+      const all = sectionsOf(g),
+        k = idx(
+          all.map(s => s.t),
+          t,
+        );
+      return k + 1 < all.length ? all[k + 1].t : ctx.DURATION;
     }
     const list = name === 'bar' ? g.downbeats : name === 'half' ? g.halves : g.beats,
       k = idx(list, t);
