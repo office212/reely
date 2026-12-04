@@ -822,6 +822,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `worlds` | 50 | living styles — `worlds: [{ from, to, style, palette, via }]` (global times) or a scene's `world: 'pixel'` hand stretches of the video to other styles; a change is a transition between universes: the same scene painted in both worlds through a mask (bloom, pixelate, paper-tear, scan or any transition), at a cut the cut itself; every style lookup answers per frame | scene `world` · video `worlds` | boot, transition, validate, styleFor, styles |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
+| `timewarp` | 95 | time as material — `time: [[clock, world, ease], …]` (freeze, ramp, reverse; { stutter: { at, len, repeats } }) and a scene's `rewind: { at, back, dur }` part the world's time from the clock's: the picture, the music and the effects follow the world (a freeze is a tape-stop, a ramp varispeed), the narration and the captions keep the clock | scene `rewind` · video `time` | boot, post, validate, time |
 
 #### Motion signatures (`//@motion style` moves blocks, the actor, track entrances and the camera by the style; `//@motion <style id>` borrows one; a video-level `motion: { … }` overrides fields)
 
@@ -1000,4 +1001,15 @@ tracks: [
 | `stainedglass` | bloom |
 | `watercolor` | bloom |
 | `woodcut` | paper-tear |
+
+#### Time warps (`time: [[clock, world, ease], …]` next to `scenes`, global times; a scene's `rewind`)
+
+| warp | write | the picture | the music and the effects |
+|---|---|---|---|
+| `freeze` | [['2:@stop', '2:@stop'], ['2:@stop+0.6', '2:@stop']] | holds the frame (a declared hold for `reely judge`) | a tape-stop: pitch and speed fall together over 0.25 s |
+| `ramp` | [['3:0', '3:0'], ['3:2', '3:0.8']] | slow motion (0.4×) or, covering more world than clock, a speed-up | varispeed: slower is lower |
+| `reverse` | [['3:2', '3:2'], ['3:3', '3:1']] | runs backwards | plays backwards |
+| `catch up` | ['4:0', '4:0', 'outExpo'] | brings the world back to the clock (needed before the end of a narrated video) | a fast spin back into step |
+| `stutter` | { stutter: { at: '@bar#4', len: 'beat', repeats: 4 } } | repeats [at, at + len) and runs on in step | a grain looped at zero crossings |
+| `rewind` | scene: { rewind: { at: '@word', back: 1.5, dur: 0.6 } } | a VHS rewind of the last `back` seconds, then the replay; back on the clock at the next cut | the tape scrubbed backwards |
 <!-- catalog:end -->

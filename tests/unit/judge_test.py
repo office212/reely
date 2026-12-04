@@ -81,6 +81,13 @@ def main():
     check(m["pass"] is True, f"motion: a held ending is not a dead stretch: {m['where']}")
     d = {k: (0.0 if 72 <= k < 110 else 1.0) for k in range(1, n)}  # 1.6 s still: under the 2 s a dead stretch needs
     check(J.m_motion(*J.samples(n, d), fps, starts, cfg["motion"])["pass"] is True, "motion: a 1.6 s hold is a beat, not a dead stretch")
+    # a declared hold (a `time` freeze, Reel.timewarp.holds()) is still on purpose: the 4 s stretch passes when a freeze covers it…
+    d = {k: (0.0 if 72 <= k < 168 else 1.0) for k in range(1, n)}
+    m = J.m_motion(*J.samples(n, d), fps, starts, cfg["motion"], [[3.0, 7.0]])
+    check(m["pass"] is True and "held on purpose" in m["text"], f"motion: a `time` freeze is a declared hold: {m['text']} {m['where']}")
+    # …but not when it covers only half of it: the 2 s left over are dead
+    m = J.m_motion(*J.samples(n, d), fps, starts, cfg["motion"], [[3.0, 4.9]])
+    check(m["pass"] is False, f"motion: a freeze over part of a dead stretch leaves the rest dead: {m['where']}")
 
     # ── dead air ──
     scenes = [{"start": 0.0, "end": 4.0, "cut": 0.8, "words": [["a", 0.9, 1.4], ["b", 1.5, 2.0]]},  # tail 2.0
@@ -93,6 +100,8 @@ def main():
     m = J.m_dead_air(scenes, [0.0, 4.0, 7.0, 10.0], cfg["deadAir"])
     fixes = [f.get("fix") for f in m["findings"]]
     check(m["pass"] is False and {"type": "pace", "scene": 1} in fixes and abs(m["value"] - 2.0) < 1e-6, f"dead air: {m['value']} {fixes}")
+    m = J.m_dead_air(scenes, [0.0, 4.0, 7.0, 10.0], cfg["deadAir"], [[2.0, 4.0], [5.2, 6.0]])
+    check(m["pass"] is True, f"dead air: silences covered by `time` freezes are declared: {m['where']}")
     lead = [{"start": 0.0, "end": 4.0, "cut": 0.5, "words": [["a", 2.0, 3.4]]}]
     check([g["kind"] for g in J.voice_gaps(lead, cfg["deadAir"])] == ["lead"], "dead air: a lead of 1.5 s after a 0.5 s cut is dead air")
     lead[0]["cut"] = 1.2

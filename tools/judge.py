@@ -186,8 +186,17 @@ def skipped(key, cfg, why):
 
 
 # ── the measures (pure: tests/unit/judge_test.py) ──────────────────────────
-def m_motion(val, has, fps, starts, cfg):
-    """Dead stretches: runs of `window`-second windows whose mean directed diff is under `floor`, lasting `seconds` or more."""
+def declared_seconds(a, b, holds):
+    """How much of [a, b) (seconds) the declared holds cover: the `time` freezes (modules/timewarp.js, Reel.timewarp.holds())."""
+    return sum(max(0.0, min(b, y) - max(a, x)) for x, y in holds or ())
+
+
+def m_motion(val, has, fps, starts, cfg, holds=()):
+    """
+    Dead stretches: runs of `window`-second windows whose mean directed diff is under `floor`, lasting `seconds` or more.
+    A frame inside a declared hold (`holds`: [[from, to]] seconds, a `time` freeze) is still on purpose: it is never part
+    of a dead stretch.
+    """
     import numpy as np
     n = len(val)
     w = max(1, round(cfg["window"] * fps))
@@ -197,6 +206,11 @@ def m_motion(val, has, fps, starts, cfg):
     for k, m in enumerate(means):
         if k + w <= last and m == m and m < cfg["floor"]:
             still[k:k + w] = True
+    declared = 0
+    for x, y in holds or ():
+        a, b = max(0, int(np.floor(x * fps + 1e-6))), min(n, int(np.ceil(y * fps - 1e-6)) + 1)  # +1: a frame's diff is against the one before
+        declared += int(np.sum(still[a:b]))
+        still[a:b] = False
     spans = []
     for a, b in runs_of(still):  # a window that straddles the stretch's edge is still by its mean: trim the frames that move themselves
         while a < b and has[a] and val[a] >= cfg["floor"]:
@@ -211,7 +225,7 @@ def m_motion(val, has, fps, starts, cfg):
     where = [place(a, starts, b, f"nothing directed moves for {b - a:.1f} s") for a, b in dead]
     ok = not dead
     text = (f"longest still stretch {longest:.1f} s (a dead stretch lasts {cfg['seconds']:g} s or more with every {cfg['window']:g} s window under "
-            f"{cfg['floor']:g}) · mean motion {mean:.2f} a frame")
+            f"{cfg['floor']:g}) · mean motion {mean:.2f} a frame" + (f" · {declared / fps:.1f} s held on purpose (a `time` freeze)" if declared else ""))
     advice = None if ok else ("give the still stretch a directed move: a camera move ('push-in', 'drift'), a block or an item that enters on a word, "
                               "a pulse on the beat — or cut the scene shorter")
     return result("motion", cfg, round(longest, 2), cfg["seconds"], ok, text, where, advice, unit="s")
@@ -240,11 +254,14 @@ def voice_gaps(scenes, cfg):
     return [dict(g, **{k: round(g[k], 3) for k in ("from", "to", "seconds")}) for g in out]
 
 
-def m_dead_air(scenes, starts, cfg):
-    """Dead air: the voice is silent longer than `seconds` outside a cut (see voice_gaps)."""
+def m_dead_air(scenes, starts, cfg, holds=()):
+    """
+    Dead air: the voice is silent longer than `seconds` outside a cut (see voice_gaps). The part of a silence that a declared
+    hold covers (`holds`: a `time` freeze) is a pause on purpose: only the rest of it counts.
+    """
     if not any(sc.get("words") for sc in scenes):
         return skipped("deadAir", cfg, "n/a — no narration: nothing is said, so nothing can fall silent")
-    gaps = voice_gaps(scenes, cfg)
+    gaps = [g for g in voice_gaps(scenes, cfg) if g["seconds"] - declared_seconds(g["from"], g["to"], holds) > cfg["seconds"] + 1e-9]
     said = {"lead": "before the first word, after the cut", "gap": "between two words", "tail": "after the last word"}
     where, findings = [], []
     for g in gaps:
@@ -521,6 +538,7 @@ PAGE_JS = """([times, hook]) => {
     lead: d.lead == null ? null : d.lead, tail: d.tail == null ? null : d.tail, texture: d.texture == null ? null : (typeof d.texture === 'string' ? d.texture : 'window') }; });
   const T = Reel.texture, st = Reel.styles[meta.style] || {}, info = T.info();
   out.texture = Object.assign(info, { timed: info.split || info.driven || (st.texture ? st.texture.length > 1 : false) });
+  out.holds = Reel.timewarp && Reel.timewarp.holds ? Reel.timewarp.holds() : [];   // declared holds: the `time` freezes
   out.tension = { active: !!(Reel.tension && Reel.tension.active && Reel.tension.active()), curve: times.map(t => (Reel.tension ? Reel.tension.at(t) : 0.5)) };
   const L = player.layout(Math.min(hook, player.duration - 1e-3));
   out.title = (L.items || []).some(it => it.kind === 'title' && String(it.text || '').trim());
@@ -644,8 +662,8 @@ def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
     times = facts["times"]
     measures = [
         m_hook(val, has, frame0, facts["title"], first, FPS, cfg["hook"]),
-        m_motion(val, has, FPS, starts, cfg["motion"]),
-        m_dead_air(scenes, starts, cfg["deadAir"]),
+        m_motion(val, has, FPS, starts, cfg["motion"], facts.get("holds")),
+        m_dead_air(scenes, starts, cfg["deadAir"], facts.get("holds")),
         m_cost((layout or {}).get("cost"), starts, cfg["cost"]),
         m_loop(looprep, cfg["loop"]),
         m_loudness(curve, target, D, starts, cfg["loudness"]),

@@ -29,12 +29,12 @@ test('a video written with the keys the engine and its modules read has no key p
 
 test('planned names say so; near misses get their spelling; the rest lists what is taken and how to add a key', () => {
   const R = load({ meta: META });
-  const got = problems(R, two({ rewind: 1, camra: 'push-in' }, { Title: 'x', sparkle: 1 }, { thesis: 'x', captionstyle: {}, mix: { muzic: 1, wobble: 2 } }));
+  const got = problems(R, two({ thesis: 1, camra: 'push-in' }, { Title: 'x', sparkle: 1 }, { thesis: 'x', captionstyle: {}, mix: { muzic: 1, wobble: 2 } }));
   assert.equal(got[0], 'video: the key \'thesis\' — the video\'s thesis (one sentence `reely check` asks for) — is planned and not built yet: nothing would read it, so the build refuses it. Leave it out for now');
   assert.match(got[1], /^video: unknown key 'captionstyle' — did you mean 'captionStyle'\? \(a video takes: autoSfx, beats, camera, captionStyle, /);
   assert.equal(got[2], "mix: unknown key 'muzic' — did you mean 'music'? (`mix` takes: bed, duck, duckDb, fx, lanes, master, music, mute, stingers, voice)");
   assert.equal(got[3], '`mix` takes: bed, duck, duckDb, fx, lanes, master, music, mute, stingers, voice'.replace(/^/, "mix: unknown key 'wobble' — "), 'nothing near: the list, and no recipe for a mix key of your own');
-  assert.match(got[4], /^scene 1: unknown key 'rewind' — /, "a planned video key is no scene key: there it is simply unknown");
+  assert.match(got[4], /^scene 1: unknown key 'thesis' — /, "a planned video key is no scene key: there it is simply unknown");
   assert.match(got[5], /^scene 1: unknown key 'camra' — did you mean 'camera'\?/);
   assert.match(got[6], /^scene 2: unknown key 'Title' — did you mean 'title'\?/);
   assert.match(got[7], /^scene 2: unknown key 'sparkle' — a scene takes: actor, bg, .* — a key of your own: declare it above Reel\.video with Reel\.extend\(\{ id: 'mine', keys: \{ scene: \['sparkle'\] \} \}\), or Reel\.anchors\.text\('sparkle'\) when it holds text$/);

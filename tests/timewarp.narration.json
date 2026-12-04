@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 2,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "timewarp.narration.mp3",
+  "audioSha256": "d40a1da86a2a37b4b389426b159589e4d1593c0f1c5399caeb466cbe85409035",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 11.13,
+  "scenes": [
+    {"text": "Watch the ball stop, then go on.", "start": 0.0, "duration": 3.25, "lead": 0.4, "tail": 0.45, "words": [["Watch", 0.4, 0.75], ["the", 0.75, 0.961], ["ball", 0.961, 1.241], ["stop,", 1.241, 1.521], ["then", 1.896, 2.24], ["go", 2.24, 2.411], ["on.", 2.411, 2.583]]},
+    {"text": "Now slow it right down.", "start": 3.25, "duration": 2.31, "lead": 0.4, "tail": 0.45, "words": [["Now", 3.65, 3.863], ["slow", 3.863, 4.147], ["it", 4.147, 4.289], ["right", 4.289, 4.645], ["down.", 4.645, 4.929]]},
+    {"text": "Play it backwards, then stutter.", "start": 5.56, "duration": 2.97, "lead": 0.4, "tail": 0.45, "words": [["Play", 5.96, 6.217], ["it", 6.217, 6.346], ["backwards,", 6.346, 6.924], ["then", 7.285, 7.52], ["stutter.", 7.52, 7.931]]},
+    {"text": "Rewind that once again.", "start": 8.53, "duration": 2.6, "lead": 0.4, "tail": 0.45, "words": [["Rewind", 8.93, 9.416], ["that", 9.416, 9.74], ["once", 9.74, 10.064], ["again.", 10.064, 10.469]]}
+  ]
+}
