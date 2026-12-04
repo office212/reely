@@ -187,12 +187,13 @@ def main():
         title = f"Style “{style}” in {len(names)} palettes"
     else:
         names = [x.strip() for x in a.styles.split(",") if x.strip()] if a.styles else everything
-        unknown = [n for n in names if n not in everything]
+        genomes = {f"genome:{g.stem}" for g in (ROOT / "styles" / "genomes").glob("*.json")}  # a style genome: styles/_genome.js paints it
+        unknown = [n for n in names if n not in everything and n not in genomes]
         if unknown:
             sys.exit(f"unknown style(s): {', '.join(unknown)} (have: {', '.join(everything)})")
         jobs = [(n, n, a.palette) for n in names]
         out = a.out or str(ROOT / "out" / "styles.png")
-        title = f"{len(names)} styles, same scenes" + (f" · palette {a.palette}" if a.palette else "")
+        title = f"{len(names)} style{'' if len(names) == 1 else 's'}, same scenes" + (f" · palette {a.palette}" if a.palette else "")
     t0 = time.time()
     with tempfile.TemporaryDirectory(prefix="reel-styles-") as tmp:
         work = [(re.sub(r"[^\w.-]+", "-", label), a.scene, style, pal, times, tmp, a.chrome, a.gpu, a.thumb) for label, style, pal in jobs]
