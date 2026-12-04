@@ -613,10 +613,14 @@
     }
     return { c, Z, so, sa, k };
   }
+  // The video's opening has no scene before it to carry (the build refuses a match or morph authored on scene 1 without
+  // a loop): asked to open the video anyway — a style's default, a test of every type — it fades in from the blank page.
+  const opening = (ctx, B, env) => env.from < 0 && (R.transitions.dissolve(ctx, B, env), true);
   function match(ctx, B, env) {
-    glue(ctx, B, env);
+    if (!opening(ctx, B, env)) glue(ctx, B, env);
   }
   function morph(ctx, B, env) {
+    if (opening(ctx, B, env)) return;
     const G = glue(ctx, B, env),
       tr = env.opts,
       f = endOf(tr.from),
