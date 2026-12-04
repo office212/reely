@@ -1,0 +1,16 @@
+{
+  "format": "reely-showreel/1",
+  "about": "The ten-production benchmark: each entry is one video the engine must carry unattended — build, 0 layout errors, a proxy render, the judge's bar, and the seam when it loops. `reely showreel` runs them.",
+  "productions": [
+    { "id": "01", "slug": "lighthouse", "title": "The Lighthouse", "scene": "showreel/01-lighthouse.scene.js", "loop": true, "deliver": "whatsapp" },
+    { "id": "02", "slug": "hit", "title": "The Hit", "scene": "showreel/02-hit.scene.js", "loop": false, "deliver": "tiktok" },
+    { "id": "03", "slug": "ascent", "title": "The Ascent", "scene": "showreel/03-ascent.scene.js", "loop": false, "deliver": "whatsapp" },
+    { "id": "04", "slug": "stop", "title": "Stop", "scene": "showreel/04-stop.scene.js", "loop": false, "deliver": "reels" },
+    { "id": "05", "slug": "camera", "title": "The Camera", "scene": "showreel/05-camera.scene.js", "loop": false, "deliver": "whatsapp" },
+    { "id": "06", "slug": "matchcut", "title": "Match Cut", "scene": "showreel/06-matchcut.scene.js", "loop": false, "deliver": "shorts" },
+    { "id": "07", "slug": "pulse", "title": "Pulse", "scene": "showreel/07-pulse.scene.js", "loop": true, "deliver": "tiktok" },
+    { "id": "08", "slug": "twoworlds", "title": "Two Worlds", "scene": "showreel/08-twoworlds.scene.js", "loop": false, "deliver": "whatsapp" },
+    { "id": "09", "slug": "invented", "title": "An Invented Style", "scene": "showreel/09-invented.scene.js", "loop": false, "deliver": "whatsapp" },
+    { "id": "10", "slug": "director", "title": "The Director", "scene": "showreel/10-director.scene.js", "loop": false, "deliver": "whatsapp" }
+  ]
+}

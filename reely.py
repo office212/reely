@@ -938,13 +938,14 @@ def cmd_build(a, rest):
             fail("give a scene file, or --all")
         run_tool("build.py", [a.scene, *rest])
     bad = 0
-    for scene in sorted((ROOT / "videos").glob("*.scene.js")):
+    for scene in sorted((ROOT / "videos").glob("*.scene.js")) + sorted((ROOT / "showreel").glob("*.scene.js")):  # showreel/: once produced
+        shown = scene.name if scene.parent.name == "videos" else f"{scene.parent.name}/{scene.name}"
         try:
             builder.build(scene, quiet=True)
-            say(f"  {builder.tint(32, '✓')} {scene.name}")
+            say(f"  {builder.tint(32, '✓')} {shown}")
         except builder.BuildError as e:
             bad += 1
-            say(f"  {builder.tint(31, '✗')} {scene.name}")
+            say(f"  {builder.tint(31, '✗')} {shown}")
             for p in e.args[0] if isinstance(e.args[0], list) else [e.args[0]]:
                 say(f"      {p}")
     say(f"\n{'every video builds' if not bad else f'{bad} video(s) failed to build'}")
