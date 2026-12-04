@@ -1,0 +1,20 @@
+{
+  "format": "reely-narration/1",
+  "revision": 2,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "05-camera.narration.mp3",
+  "audioSha256": "fe94597c029666db9325041d6937bc63f812c0e697d4308d564523bd4c13326d",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 50.31,
+  "scenes": [
+    {"text": "Every storm plays the same trick on you. First the flash, and only then the thunder.", "start": 0.0, "duration": 7.22, "words": [["Every", 0.9, 1.267], ["storm", 1.267, 1.634], ["plays", 1.634, 2.002], ["the", 2.002, 2.222], ["same", 2.222, 2.516], ["trick", 2.516, 2.883], ["on", 2.883, 3.03], ["you.", 3.03, 3.25], ["First", 3.774, 4.101], ["the", 4.101, 4.297], ["flash,", 4.297, 4.625], ["and", 4.988, 5.183], ["only", 5.183, 5.443], ["then", 5.443, 5.703], ["the", 5.703, 5.898], ["thunder.", 5.898, 6.352]]},
+    {"text": "Yet both are born in the very same instant, inside one bolt of lightning.", "start": 7.22, "duration": 6.18, "words": [["Yet", 8.12, 8.326], ["both", 8.326, 8.6], ["are", 8.6, 8.806], ["born", 8.806, 9.081], ["in", 9.081, 9.218], ["the", 9.218, 9.424], ["very", 9.424, 9.698], ["same", 9.698, 9.973], ["instant,", 9.973, 10.453], ["inside", 10.825, 11.248], ["one", 11.248, 11.46], ["bolt", 11.46, 11.743], ["of", 11.743, 11.884], ["lightning.", 11.884, 12.52]]},
+    {"text": "But light is almost a million times faster than sound.", "start": 13.4, "duration": 4.82, "words": [["But", 14.3, 14.503], ["light", 14.503, 14.842], ["is", 14.842, 14.977], ["almost", 14.977, 15.384], ["a", 15.384, 15.519], ["million", 15.519, 15.993], ["times", 15.993, 16.332], ["faster", 16.332, 16.738], ["than", 16.738, 17.009], ["sound.", 17.009, 17.347]]},
+    {"text": "Across one kilometre, light arrives at once. Sound needs three whole seconds.", "start": 18.22, "duration": 6.89, "words": [["Across", 19.12, 19.507], ["one", 19.507, 19.701], ["kilometre,", 19.701, 20.282], ["light", 20.644, 20.987], ["arrives", 20.987, 21.467], ["at", 21.467, 21.605], ["once.", 21.605, 21.879], ["Sound", 22.391, 22.732], ["needs", 22.732, 23.073], ["three", 23.073, 23.415], ["whole", 23.415, 23.756], ["seconds.", 23.756, 24.234]]},
+    {"text": "So the thunder falls behind, three seconds for every kilometre of air.", "start": 25.11, "duration": 6.16, "words": [["So", 26.01, 26.154], ["the", 26.154, 26.37], ["thunder", 26.37, 26.873], ["falls", 26.873, 27.232], ["behind,", 27.232, 27.664], ["three", 28.044, 28.39], ["seconds", 28.39, 28.874], ["for", 28.874, 29.082], ["every", 29.082, 29.428], ["kilometre", 29.428, 30.05], ["of", 30.05, 30.189], ["air.", 30.189, 30.396]]},
+    {"text": "Here is the trick. See the flash, count the seconds, and divide by three.", "start": 31.27, "duration": 6.6, "words": [["Here", 32.17, 32.418], ["is", 32.418, 32.542], ["the", 32.542, 32.728], ["trick.", 32.728, 33.039], ["See", 33.534, 33.727], ["the", 33.727, 33.919], ["flash,", 33.919, 34.24], ["count", 34.601, 34.93], ["the", 34.93, 35.127], ["seconds,", 35.127, 35.587], ["and", 35.952, 36.148], ["divide", 36.148, 36.542], ["by", 36.542, 36.674], ["three.", 36.674, 37.002]]},
+    {"text": "Why so slow? Sound is air shoving the air beside it, one molecule at a time.", "start": 37.87, "duration": 6.78, "words": [["Why", 38.77, 39.003], ["so", 39.003, 39.158], ["slow?", 39.158, 39.468], ["Sound", 40.002, 40.337], ["is", 40.337, 40.472], ["air", 40.472, 40.673], ["shoving", 40.673, 41.143], ["the", 41.143, 41.344], ["air", 41.344, 41.546], ["beside", 41.546, 41.948], ["it,", 41.948, 42.083], ["one", 42.45, 42.66], ["molecule", 42.66, 43.218], ["at", 43.218, 43.357], ["a", 43.357, 43.497], ["time.", 43.497, 43.775]]},
+    {"text": "Count nine, and the storm is three kilometres away. Boom.", "start": 44.65, "duration": 5.66, "words": [["Count", 45.55, 45.927], ["nine,", 45.927, 46.229], ["and", 46.617, 46.808], ["the", 46.808, 46.999], ["storm", 46.999, 47.318], ["is", 47.318, 47.445], ["three", 47.445, 47.764], ["kilometres", 47.764, 48.4], ["away.", 48.4, 48.655], ["Boom.", 49.154, 49.432]]}
+  ]
+}
