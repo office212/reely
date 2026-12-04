@@ -78,7 +78,7 @@ def _blur(a, sigma):
     import numpy as np
     if sigma <= 0:
         return a
-    r = max(1, int(math.ceil(sigma * 3)))
+    r = max(1, math.ceil(sigma * 3))
     k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
     k /= k.sum()
     p = np.pad(a, ((r, r), (0, 0)), mode="edge")
@@ -360,8 +360,8 @@ THUMB_JS = """([t, w, h]) => { player.layout(t); const c = document.getElementBy
   x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, w, h); return s.toDataURL('image/jpeg', 0.85).split(',')[1]; }"""
 
 
-def collect(p, fps=FPS, thumbs=None, say=None):
-    """From an open Player: the sampled frames (items + the grid image), the cuts, and optional thumbnails {t: PIL image}."""
+def collect(p, fps=FPS, say=None):
+    """From an open Player: the scenes' starts (+ the end), the sampled frames (items + the grid image) and the cuts."""
     import numpy as np
     starts = list(p.starts)
     if abs(starts[-1] - p.duration) > 1e-6:
@@ -375,23 +375,23 @@ def collect(p, fps=FPS, thumbs=None, say=None):
         if say and k and k % 240 == 0:
             say(f"  {k}/{len(times)} frames")
     cuts = p.eval(CUTS_JS)
-    shots = {}
-    if thumbs:
-        import io
-        from PIL import Image
-        for t in thumbs:
-            data = base64.b64decode(p.eval(THUMB_JS, [t, THUMB_W, THUMB_H]))
-            shots[t] = Image.open(io.BytesIO(data)).convert("RGB")
     if p.errors:
         raise RuntimeError(p.errors[0][:300])
-    return starts, frames, cuts, shots
+    return starts, frames, cuts
+
+
+def thumbnails(p, times):
+    """{t: PIL image} of THUMB_W × THUMB_H frames from an open Player."""
+    import io
+    from PIL import Image
+    return {t: Image.open(io.BytesIO(base64.b64decode(p.eval(THUMB_JS, [t, THUMB_W, THUMB_H])))).convert("RGB") for t in sorted(set(times))}
 
 
 def measure(p, fps=6, jump=JUMP):
     """What `reely judge` asks: the analysis on an open Player → {cuts, unsettled, findings}."""
-    starts, frames, cuts, _ = collect(p, fps)
+    starts, frames, cuts = collect(p, fps)
     _, findings = trace(frames, starts, cuts, jump)
-    return {"jump": jump, "findings": findings, "cuts": sum(f["kind"] == "cut" for f in findings),
+    return {"jump": jump, "starts": starts, "findings": findings, "cuts": sum(f["kind"] == "cut" for f in findings),
             "unsettled": sum(f["kind"] == "unsettled" for f in findings)}
 
 
@@ -400,7 +400,7 @@ THUMB_W, THUMB_H = 216, 384
 PER_ROW = 4
 
 
-def thumb_times(starts, rows, findings):
+def thumb_times(starts, rows):
     """Per scene four frames: its attention peak in the opening, a third and two thirds through, and its last frame."""
     out = {}
     for i in range(len(starts) - 1):
@@ -526,16 +526,10 @@ def run(a):
         try:
             page, errs = record.open_player(br, html, "auto")
             p = Player(page, errs, html)
-            starts, frames, cuts, _ = collect(p, a.fps, say=print)
+            starts, frames, cuts = collect(p, a.fps, say=print)
             rows, findings = trace(frames, starts, cuts, a.jump, a.peaks, a.seconds)
-            ttimes = thumb_times(starts, rows, findings)
-            shots = {}
-            import io
-            from PIL import Image
-            for ts in ttimes.values():
-                for t in ts:
-                    if t not in shots:
-                        shots[t] = Image.open(io.BytesIO(base64.b64decode(p.eval(THUMB_JS, [t, THUMB_W, THUMB_H])))).convert("RGB")
+            ttimes = thumb_times(starts, rows)
+            shots = thumbnails(p, [t for ts in ttimes.values() for t in ts])
             if p.errors:
                 raise RuntimeError(p.errors[0][:300])
         except RuntimeError as e:

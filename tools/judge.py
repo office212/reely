@@ -21,10 +21,12 @@ its weight in the score. Every measure has a value, a threshold, a verdict and w
   layout    `reely check`'s layout QA (sheet.py): its error count and broken frames
   tension   a video with a tension curve: the designed curve against the measured one (tools/tension.py's measures)
   sync      blocks whose `at` names a word and that arrive after it (`land:` lands them on it)
+  eyetrace  where the eye is across every cut (tools/eyetrace.py's saliency model): a cut that makes the gaze jump more
+            than `jump` of the frame diagonal (not a match / morph, no camera lead), a scene whose attention never settles
 
 It reuses what the other tools measure: the frames and the loudness of the file (qa.py), the layout QA and the cost
 estimate (sheet.py → layout.latest.json — reused while the build is the same), the loop seam (loopqa.measure) and the
-tension curve's spread / smooth / disagreements (tools/tension.py). The proxy is record.py --proxy (540×960).
+tension curve's spread / smooth / disagreements (tools/tension.py) and the gaze model (tools/eyetrace.measure). The proxy is record.py --proxy (540×960).
 
 Exit codes: 0 the video clears the bar · 1 it does not · 2 cannot run (no such file, the video does not build, no proxy).
 """
@@ -42,14 +44,14 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-HELP = "score a video against the bar (judge.bar.json): hook, motion, dead air, cost, loop seam, loudness arc, layout, tension, sync → out/<name>/judge.latest.json"
+HELP = "score a video against the bar (judge.bar.json): hook, motion, dead air, cost, loop seam, loudness arc, layout, tension, sync, eyetrace → out/<name>/judge.latest.json"
 
 FPS = 24
 BAR = ROOT / "judge.bar.json"
 BAR_FORMAT = "reely-bar/1"
-MEASURES = ("hook", "motion", "deadAir", "cost", "loop", "loudness", "layout", "tension", "sync")
+MEASURES = ("hook", "motion", "deadAir", "cost", "loop", "loudness", "layout", "tension", "sync", "eyetrace")
 LABEL = {"hook": "hook", "motion": "motion", "deadAir": "dead air", "cost": "cost", "loop": "loop seam", "loudness": "loudness",
-         "layout": "layout", "tension": "tension", "sync": "sync"}
+         "layout": "layout", "tension": "tension", "sync": "sync", "eyetrace": "eyetrace"}
 SAMPLE_STEP = 3  # where the texture moves, the page measures every third frame pair (odd: both phases of anything on twos)
 EDGE = 0.6  # seconds at both ends where the loudness may be anything (the fade-in of the bounce, the closing fade)
 BLACK, FLAT_SPREAD, FLAT_RANGE, BLOWN = 6, 3, 12, 245  # qa.py's frame thresholds (on 0…255 luma)
@@ -115,6 +117,7 @@ DEFAULTS = {
     "layout": {"required": True, "weight": 15, "errors": 0},
     "tension": {"required": False, "weight": 10, "r": 0.6, "step": 0.5},
     "sync": {"required": True, "weight": 5, "late": 0.35},
+    "eyetrace": {"required": False, "weight": 5, "jump": 0.45, "fps": 6, "flags": 0},
 }
 
 
@@ -452,6 +455,21 @@ def m_sync(blocks, starts, cfg):
     return result("sync", cfg, len(late), 0, ok, text, where, advice, findings)
 
 
+def m_eyetrace(rep, cfg):
+    """tools/eyetrace.py on the judge's page: the cuts that make the gaze jump and the scenes that never settle."""
+    if rep is None:
+        return skipped("eyetrace", cfg, "n/a — the gaze model did not run")
+    fs = rep.get("findings") or []
+    where = [{"scene": f["scene"], "t": f["t"], "local": 0.0 if f["kind"] == "cut" else round(f["t"] - rep["starts"][f["scene"] - 1], 3),
+              **({"to": f["to"]} if "to" in f else {}), "what": f["text"].split(": ", 1)[-1]} for f in fs]
+    n = len(fs)
+    ok = n <= cfg["flags"]
+    text = (f"{rep['cuts']} cut(s) make the eye jump over {cfg['jump'] * 100:.0f} % of the diagonal, {rep['unsettled']} stretch(es) never settle" if fs
+            else f"every cut keeps the eye within {cfg['jump'] * 100:.0f} % of the diagonal (or moves it on purpose); every scene settles")
+    advice = None if ok else "run `reely eyetrace` for the gaze path: move B's block toward the eye, a match cut from 'figure' to 'figure', or camera: 'continue'"
+    return result("eyetrace", cfg, n, cfg["flags"], ok, text, where, advice, fs)
+
+
 def verdict(measures, bar):
     """→ (score 0…100, passes, [ids of failed required measures])."""
     live = [m for m in measures if m["pass"] is not None]
@@ -611,6 +629,10 @@ def collect(p, bar, n_frames, file_diffs=None, loop=False, out=None, say=print):
     if loop:
         from tools import loopqa
         looprep = loopqa.measure(p, {"scene": str(p.html), "fps": FPS, "errors": [], "warnings": []}, out=out)
+    et = bar["measures"].get("eyetrace") or {}
+    if et and not et.get("off"):
+        from tools import eyetrace
+        facts["eyetrace"] = eyetrace.measure(p, et["fps"] or eyetrace.FPS, et["jump"])
     if p.errors:
         raise JudgeError(f"page error while measuring: {p.errors[0][:300]}")
     return facts, diffs, looprep
@@ -670,6 +692,7 @@ def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
         m_layout(layout, starts, cfg["layout"]),
         m_tension(times, designed, measured_curve(times, val, has, curve) if designed is not None else None, starts, cfg["tension"]),
         m_sync(facts["sync"], starts, cfg["sync"]),
+        m_eyetrace(facts.get("eyetrace"), cfg["eyetrace"]),
     ]
     return [m if not cfg[m["id"]]["off"] else skipped(m["id"], cfg[m["id"]], "not judged — the bar leaves it out") for m in measures]
 

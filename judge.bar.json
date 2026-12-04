@@ -45,6 +45,11 @@
       "about": "a block whose `at` names a word starts its entrance on the word and arrives later: it arrives more than `late` seconds after the word (land: '@word' lands it on the word)",
       "required": true, "weight": 5,
       "late": 0.35
+    },
+    "eyetrace": {
+      "about": "where the eye is across every cut (tools/eyetrace.py's saliency model, sampled at `fps` frames a second): at most `flags` findings - a cut where the predicted gaze must jump more than `jump` of the frame diagonal from the last frame of A to the attention peak of B (a match or morph cut, or a whip / continue camera on B, is exempt), or a scene with three or more competing attention peaks for over 1.5 s",
+      "required": false, "weight": 5,
+      "jump": 0.45, "fps": 6, "flags": 0
     }
   }
 }

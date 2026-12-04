@@ -109,6 +109,17 @@ def main():
     check(not found, f"the same cut as a match is not ({[f['text'] for f in found]})")
     check(E.sample_times([0.0, 4.0, 8.0], 8)[31:34] == [3.875, 3.9583, 4.0], f"sample times hold each scene's last frame ({E.sample_times([0.0, 4.0, 8.0], 8)[30:34]})")
 
+    # ── the judge measure
+    from tools import judge as J
+    cfg = J.load_bar()["measures"]["eyetrace"]
+    check(cfg["required"] is False and cfg["jump"] == 0.45 and not cfg["off"], f"judge.bar.json has eyetrace, not required ({cfg})")
+    _, found = E.trace(frames(), starts, [{"type": "wipe", "camera": None}] * 2)
+    m = J.m_eyetrace({"starts": starts, "findings": found, "cuts": 1, "unsettled": 0}, cfg)
+    check(m["pass"] is False and m["value"] == 1 and m["where"][0]["scene"] == 2, f"judge: the bad cut fails the measure ({m['text']})")
+    m = J.m_eyetrace({"starts": starts, "findings": [], "cuts": 0, "unsettled": 0}, cfg)
+    check(m["pass"] is True, "judge: no findings pass")
+    check(J.m_eyetrace(None, cfg)["pass"] is None, "judge: no report is n/a")
+
     if FAILS:
         print(f"eyetrace_test: {len(FAILS)} failure(s)")
         return 1
