@@ -563,13 +563,17 @@
       const prop = (k, get) => {
         if (!(k in S)) Object.defineProperty(S, k, { get, configurable: true, enumerable: false });
       };
-      prop('pulse', () => pulseAt(need(`scene ${S.i + 1}: S.pulse`), S.T, null));
+      const where = `scene ${S.i + 1}: S.`,
+        lp = where + 'pulse', // the labels for the messages are made once per scene, never per frame
+        lb = where + 'beatPhase',
+        lr = where + 'barPhase';
+      prop('pulse', () => pulseAt(need(lp), S.T, null));
       prop('beatPhase', () => {
-        const g = need(`scene ${S.i + 1}: S.beatPhase`);
+        const g = need(lb);
         return phaseIn(g.beats, S.T, g.beat);
       });
       prop('barPhase', () => {
-        const g = need(`scene ${S.i + 1}: S.barPhase`);
+        const g = need(lr);
         return phaseIn(g.downbeats.length ? g.downbeats : g.beats, S.T, g.downbeats.length ? g.bar : g.beat);
       });
       prop('grid', () => api.grid);
