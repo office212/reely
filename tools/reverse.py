@@ -136,7 +136,26 @@ def unpack(text):
         f = payload.get(key)
         if f and f.get("text") is not None and sha256_bytes(f["text"].encode("utf-8")) != f.get("sha256"):
             return payload, f"the embedded {key} file {f.get('file')} does not match its own sha256"
+    # the names decide where files are written: a file from elsewhere must not reach outside the folder it is restored into
+    names = [("the scene file", payload["scene"].get("file"), True), ("the narration manifest", (payload.get("narration") or {}).get("file", "x"), False),
+             ("the recorded path", (payload.get("build") or {}).get("path") or "x.scene.js", False)]
+    names += [(f"the {r.get('role')} reference", r.get("file"), False) for r in payload.get("refs") or [] if isinstance(r, dict)]
+    for what, name, plain in names:
+        if not safe_name(name, plain):
+            return payload, f"{what} is named {str(name)[:80]!r} — a path that would leave the folder it is restored into; refused"
+    if not str(payload["scene"]["file"]).endswith(".scene.js") or not str((payload.get("build") or {}).get("path") or ".scene.js").endswith(".scene.js"):
+        return payload, f"the scene file is named {payload['scene']['file']!r}, not <name>.scene.js; refused"
     return payload, None
+
+
+def safe_name(name, plain=False):
+    """A relative path that stays inside its folder (no `..`, not absolute, no drive); `plain`: a bare file name."""
+    if not isinstance(name, str) or not name or "\0" in name or "\\" in name:
+        return False
+    p = Path(name)
+    if p.is_absolute() or name.startswith("/") or ":" in name or any(part in ("..", "") for part in name.split("/")):
+        return False
+    return len(p.parts) == 1 if plain else True
 
 
 def ffmetadata_escape(s):
@@ -342,6 +361,9 @@ REF_ADVICE = {
 
 
 def say_restore(rep, scene):
+    over = {k: v for k, v in (rep.get("build") or {}).items() if k in ("style", "palette") and v}
+    if over:  # record.py --style / --palette: the file says otherwise
+        say("  ! it was recorded with " + " ".join(f"--{k} {v}" for k, v in over.items()) + " — record it the same way to get the same picture")
     for f in rep["files"]:
         mark = tint(32, "✓") if f["ok"] else tint(31, "✗")
         what = {"written": "restored", "unchanged": "already there, byte for byte", "differs": "is there and differs — not overwritten (--force)"}[f["state"]]
@@ -352,7 +374,7 @@ def say_restore(rep, scene):
         elif r["found"]:
             say(f"  ! {r['role']:9s} {r['path']}  is there but is not the file this video was recorded with (sha256 {str(r.get('sha256'))[:12]}…)")
         else:
-            say(f"  ! {r['role']:9s} {r['path']}  not here (sha256 {str(r.get('sha256'))[:12]}…) — " + REF_ADVICE[r["role"]].format(scene=scene))
+            say(f"  ! {r['role']:9s} {r['path']}  not here ({'sha256 ' + r['sha256'][:12] + '…' if r.get('sha256') else 'its hash was not recorded'}) — " + REF_ADVICE[r["role"]].format(scene=scene))
 
 
 # ══════════════════════════ any other mp4: measure ══════════════════════════
@@ -775,7 +797,7 @@ def target(out, default_name):
     if p.is_dir() or str(out).endswith(("/", "\\")):
         return p / default_name
     if not p.name.endswith(".scene.js"):
-        raise ReverseError(f"--out {out}: a scene file is named <name>.scene.js — e.g. --out videos/{stem_of(p)}.scene.js")
+        raise ReverseError(f"--out {out}: a scene file is named <name>.scene.js — e.g. --out {p.with_name(stem_of(p) + ".scene.js")}")
     return p
 
 

@@ -94,6 +94,23 @@ def run(tmp):
     raw["digest"] = R.digest_of(raw)  # a forger who fixes the digest still trips the file's own sha256
     bad = R.PREFIX + base64.b64encode(zlib.compress(R.canonical(raw).encode("utf-8"))).decode()
     check("sha256" in (R.unpack(bad)[1] or ""), f"…and with the digest redone, the scene's own sha256: {R.unpack(bad)[1]}")
+    for bad_names in ({"scene": "../../evil.scene.js"}, {"scene": "/etc/x.scene.js"}, {"narration": "../../.bashrc"}, {"narration": "/tmp/x.json"},
+                      {"path": "/etc/cron.d/x.scene.js"}, {"path": "videos/../../x.scene.js"}, {"scene": "x.js"}, {"ref": "..\\..\\x.mp3"}, {"narration": "C:/x.json"}):
+        evil = json.loads(json.dumps(payload))
+        if "scene" in bad_names:
+            evil["scene"]["file"] = bad_names["scene"]
+        if "narration" in bad_names:
+            evil["narration"] = {"file": bad_names["narration"], "text": "{}", "sha256": R.sha256_bytes(b"{}")}
+        if "path" in bad_names:
+            evil["build"] = {"path": bad_names["path"]}
+        if "ref" in bad_names:
+            evil["refs"] = [{"role": "music", "file": bad_names["ref"], "sha256": None}]
+        problem = R.unpack(R.pack(evil))[1]
+        check(problem and "refused" in problem, f"a crafted name is refused (a valid digest does not make it safe): {bad_names} → {problem}")
+    ok_names = json.loads(json.dumps(payload))
+    ok_names["narration"] = {"file": "voice/odd.narration.json", "text": "{}", "sha256": R.sha256_bytes(b"{}")}
+    ok_names["build"] = {"path": "videos/odd.scene.js"}
+    check(R.unpack(R.pack(ok_names))[1] is None, "a manifest in a subfolder and a repository path are fine")
     check("reely-script/9" in (R.unpack("reely-script/9:abc")[1] or ""), "another format is refused, naming it")
     check("cannot be read" in (R.unpack(R.PREFIX + "!!!")[1] or ""), "garbage is refused")
 
