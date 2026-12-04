@@ -26,6 +26,8 @@
  * default the scene that owns T — mid-transition each scene renders with ITS camera); S.cam inside draw(). Modules add
  * energy with Reel.camera.modify(id, (state, T, S) => state); tracks and other layers place themselves at a depth with
  * Reel.camera.matrix(S, depth) / Reel.camera.layer(ctx, S, depth) (1 = content, bgParallax = background, 0 = screen).
+ * Reel.camera.describe(T) says in words what the camera does to the world at T ('' at the authored framing): `reely check`
+ * adds it to a finding the camera causes — a label carried into a margin, out of the frame, under the title or captions.
  */
 (function (root) {
   'use strict';
@@ -525,6 +527,9 @@
   function compile(ps, env) {
     const o = ps.opts,
       rig = { kind: ps.kind, move: ps.move, shakes: [], keys: null, parallax: o.bgParallax, blur: o.blur, seed: o.seed == null ? 0 : o.seed };
+    // what describe() names: where the camera was written (the video, or the scene a move starts in) and as what
+    rig.level = env.level;
+    rig.head = env.i;
     const where = env.where || (env.level === 'video' ? 'camera' : `scene ${env.i + 1}: camera`),
       at = spec => env.time(spec),
       aim = (target, T, what) => {
@@ -547,6 +552,9 @@
       rig.amount = a;
       rig.ease = easeFn(o.ease || (ps.move !== 'settle' && ps.move !== 'static' && ps.move !== 'handheld' && sig.ease) || M.ease);
       rig.dir = DIRS[o.dir || M.dir || 'right'];
+      rig.from = o.from;
+      rig.to = o.to;
+      rig.dirName = DIR_MOVES[ps.move] ? o.dir || M.dir : null;
       const box = o.origin != null ? aim(o.origin, rig.t0, 'origin') : env.stage;
       rig.origin = [box.x + box.w / 2, box.y + box.h / 2];
       if (ps.move === 'handheld')
@@ -557,7 +565,7 @@
       rig.keys = ps.keys.map((row, n) => {
         const t = at(row[0]),
           p = row[1],
-          k = { t, x: prev.x, y: prev.y, lz: prev.lz, rot: prev.rot, e: easeFn(row[2] || 'ioCubic') };
+          k = { t, x: prev.x, y: prev.y, lz: prev.lz, rot: prev.rot, e: easeFn(row[2] || 'ioCubic'), spec: row[0] };
         if (t < last)
           throw new Error(
             `${where}[${n}]: the key at ${quote(row[0])} (${t.toFixed(2)} s) comes before the key above it (${last.toFixed(2)} s) — keys run in time order`,
@@ -581,7 +589,15 @@
     for (const [t, s, d] of ps.shake) {
       const t0 = at(t),
         sd = R.seedOf('camera:shake', env.seed, rig.seed, t0.toFixed(4), s);
-      rig.shakes.push({ t0, s, d, wx: waves(sd + 1, [6.5, 15], false), wy: waves(sd + 2, [6.5, 15], false), wr: waves(sd + 3, [4.5, 10], false) });
+      rig.shakes.push({
+        t0,
+        s,
+        d,
+        spec: t,
+        wx: waves(sd + 1, [6.5, 15], false),
+        wy: waves(sd + 2, [6.5, 15], false),
+        wr: waves(sd + 3, [4.5, 10], false),
+      });
     }
     return rig;
   }
@@ -890,6 +906,7 @@
       if (p.shake.length) extra.push(...compile({ kind: 'none', opts: {}, shake: p.shake }, compileEnv('scene', k, t0, t1)).shakes);
     }
     rig.shakes = rig.shakes.concat(extra);
+    rig.last = last;
     rigs.chain.set(h, rig);
     return rig;
   }
@@ -960,6 +977,96 @@
       sc.T = T;
     }
     return sc.st;
+  }
+
+  // ── the camera in words (the layout QA names it in the findings it causes) ──
+  const REST_PX = 4, // the authored framing, give or take: the stage centre within 4 px, the zoom within 0.5 %, no roll
+    REST_ZOOM = 0.005,
+    REST_DEG = 0.05,
+    LANDS = { whip: 'lands', 'tilt-up': 'lands', settle: 'comes to rest', 'pull-out': 'opens out to the authored framing' }; // the moves that arrive at it
+  /**
+   * What scene i's camera does to the world at global T, as a clause for a layout finding — '' while the world is where it
+   * was authored. "the camera (whip from 0.80 s, dir right) has the world 486 px to the right at this time; the whip lands
+   * at 1.35 s". Before a move's `from` the world waits where the move starts (a whip, a pull-out start away from the
+   * framing): the clause says so, and what to write instead. Times are seconds into scene i (the video's own camera:
+   * on the video's timeline). Pure; it allocates, so ask it only when there is a finding.
+   */
+  function describe(T, i) {
+    if (!num(T)) return '';
+    const n = i == null ? R.sceneAt(clamp(T, 0, R.DURATION)) : i,
+      sc = Number.isInteger(n) && n >= 0 && n < R.SCENES ? rigOf(n) : null;
+    if (!sc) return '';
+    const S = host.scene(n),
+      st = stateOf(sc, S, T, identity()),
+      m = matrix(st, 1, [1, 0, 0, 1, 0, 0]),
+      box = (S && S.stage) || R.ZONES.stage,
+      px = box.x + box.w / 2,
+      py = box.y + box.h / 2,
+      dx = m[0] * px + m[2] * py + m[4] - px, // where the middle of the stage went
+      dy = m[1] * px + m[3] * py + m[5] - py,
+      roll = st.rot + st.sr,
+      moved = [];
+    if (Math.hypot(dx, dy) > REST_PX) {
+      if (Math.round(dx)) moved.push(`${Math.abs(Math.round(dx))} px to the ${dx > 0 ? 'right' : 'left'}`);
+      if (Math.round(dy)) moved.push(`${Math.abs(Math.round(dy))} px ${dy > 0 ? 'down' : 'up'}`);
+    }
+    if (Math.abs(st.zoom - 1) > REST_ZOOM) moved.push(`zoomed ${st.zoom > 1 ? 'in' : 'out'} to ${st.zoom.toFixed(2)}×`);
+    if (Math.abs(roll) > REST_DEG) moved.push(`turned ${Math.abs(roll).toFixed(1)}° ${roll > 0 ? 'clockwise' : 'anticlockwise'}`);
+    if (!moved.length) return '';
+    const rig = sc.rig,
+      video = rig.level === 'video',
+      chained = !video && rig.head != null && rig.head !== n,
+      sec = Tg => (video ? `${Tg.toFixed(2)} s on the video's timeline` : `${(Tg - R.SCENE_STARTS[n]).toFixed(2)} s`),
+      when = (Tg, spec) => (typeof spec === 'string' ? `'${spec}' (${sec(Tg)})` : sec(Tg)),
+      what = [];
+    if (rig.kind === 'move')
+      what.push(
+        chained
+          ? `scene ${rig.head + 1}'s ${rig.move}, carried on here by 'continue'`
+          : `${rig.move}${rig.from != null ? ` from ${when(rig.t0, rig.from)}` : ''}${rig.dirName ? `, dir ${rig.dirName}` : ''}`,
+      );
+    else if (rig.kind === 'keys') {
+      const K = rig.keys;
+      let k = 0;
+      while (k < K.length && T > K[k].t) k++;
+      what.push(
+        k === 0
+          ? `keyframes, before the first key at ${when(K[0].t, K[0].spec)}`
+          : k >= K.length
+            ? `keyframes, held at the last key (${when(K[K.length - 1].t, K[K.length - 1].spec)})`
+            : `keyframes, between the keys at ${when(K[k - 1].t, K[k - 1].spec)} and ${when(K[k].t, K[k].spec)}`,
+      );
+    }
+    let shake = null;
+    for (const s of sc.shakes) if (T >= s.t0 && T < s.t0 + s.d && (!shake || s.s > shake.s)) shake = s;
+    if (shake) what.push(`a shake at ${when(shake.t0, shake.spec)}, strength ${shake.s}`);
+    if (MODS.size) what.push(`modified by ${[...MODS.keys()].map(q => `'${q}'`).join(', ')}`);
+    if (!what.length) what.push('static');
+    const head = `${video ? "the video's camera" : 'the camera'} (${what.join('; ')})`,
+      list = moved.length > 1 ? `${moved.slice(0, -1).join(', ')} and ${moved[moved.length - 1]}` : moved[0];
+    if (rig.kind !== 'move' || chained || rig.move === 'static' || rig.move === 'handheld') return `${head} has the world ${list} at this time`;
+    const mv = rig.move,
+      land = LANDS[mv];
+    if (T < rig.t0)
+      return (
+        `${head} holds the world ${list} until the ${mv} starts at ${sec(rig.t0)}` +
+        (land
+          ? ` — a ${mv} starts away and arrives on the authored framing at ${sec(rig.t1)}: leave \`from\` out (or write from: '@start') to begin on it, or cut into this scene where the ${mv} begins`
+          : '')
+      );
+    const runs =
+      T >= rig.t1
+        ? `ended at ${sec(rig.t1)} and holds there`
+        : land
+          ? `${land} at ${sec(rig.t1)}`
+          : rig.to != null
+            ? `runs until ${sec(rig.t1)}`
+            : video
+              ? 'runs to the end of the video'
+              : rig.last > n
+                ? `runs on into scene ${rig.last + 1} (camera: 'continue')`
+                : 'runs until the scene leaves the screen';
+    return `${head} has the world ${list} at this time; the ${mv} ${runs}`;
   }
 
   // the pixel matrices of one frame of one scene (reused: no allocation per frame)
@@ -1177,6 +1284,14 @@
       if (!host.ready()) throw new Error('Reel.camera.at: the player is not ready — ask while a frame is drawn, or after boot');
       return stateAt(T, i);
     },
+    /**
+     * Reel.camera.describe(T, i?) → what scene i's camera does to the world at global T, as a clause for a layout finding
+     * ("the camera (whip from 0.80 s, dir right) has the world 486 px to the right at this time; the whip lands at 1.35 s"),
+     * or '' while the world is where it was authored. reely check asks it only when a finding exists.
+     */
+    describe(T, i) {
+      return host.ready() ? describe(T, i) : '';
+    },
     /** Reel.camera.modify(id, fn(state, T, S) → state): add energy to every scene's camera (null removes it). */
     modify(id, fn) {
       if (typeof id !== 'string' || !id) throw new Error('Reel.camera.modify(id, fn): id must be a name');
@@ -1221,6 +1336,7 @@
         videoRig = undefined;
       },
       at: (T, i) => stateAt(T, i),
+      describe,
       /** Scene i's compiled camera (rig, shakes, parallax, blur, cover…), or null. */
       rig: i => rigOf(i),
       /** How far (frame px) the frame travels during scene i's shutter at T — the smear's length (0: left sharp). */

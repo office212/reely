@@ -483,6 +483,72 @@ test('motion blur: on by default for a fast move, off on a snapping style, and a
   assert.equal(smear(13.05, 2), smear(13.05, 2), 'a pure function of T');
 });
 
+test('describe: the camera in words for a layout finding — empty at the authored framing, the cause and the cure otherwise', () => {
+  let R = session([{ camera: { move: 'whip', from: 0.8 } }, { camera: { move: 'whip', from: 0.8, dir: 'left', amount: 0.3 } }, {}]);
+  const say = (T, i) => R.camera.describe(T, i);
+  // a whip whose `from` is after the scene's start: the world waits where the whip starts — by design, and now said
+  assert.equal(
+    say(0.43),
+    "the camera (whip from 0.80 s, dir right) holds the world 540 px to the right until the whip starts at 0.80 s — a whip starts away and arrives on the authored framing at 1.35 s: leave `from` out (or write from: '@start') to begin on it, or cut into this scene where the whip begins",
+  );
+  assert.match(say(1.0), /^the camera \(whip from 0\.80 s, dir right\) has the world \d+ px to the right at this time; the whip lands at 1\.35 s$/);
+  assert.equal(say(1.4), '', 'landed: the authored framing, nothing to say');
+  assert.equal(say(3), '');
+  assert.match(
+    say(6.3),
+    /^the camera \(whip from 0\.80 s, dir left\) holds the world 324 px to the left until/,
+    'scene-local times, its own dir and amount',
+  );
+  assert.equal(say(14), '', 'a scene without a camera');
+  // the other shapes: a 'continue' chain, keyframes with an anchor, a video-level shake, the video's own camera
+  R = session(
+    [
+      { camera: 'push-in' },
+      { camera: 'continue' },
+      {
+        camera: [
+          [0, { zoom: 1 }],
+          [1.5, { zoom: 2, x: 300 }],
+          ['@end', { zoom: 1 }],
+        ],
+      },
+    ],
+    {
+      camera: { shake: [['2:1', 0.6, 0.5]] },
+    },
+  );
+  assert.equal(say(0.1), '', 'a push-in barely started: within 0.5 % of the framing');
+  assert.equal(say(5.9), "the camera (push-in) has the world zoomed in to 1.06× at this time; the push-in runs on into scene 2 (camera: 'continue')");
+  assert.match(
+    say(7.1),
+    /^the camera \(scene 1's push-in, carried on here by 'continue'; a shake at '2:1' \(1\.00 s\), strength 0\.6\) has the world zoomed in to 1\.\d\d× and turned 0\.\d° (anti)?clockwise at this time$/,
+  );
+  assert.match(
+    say(13.5),
+    /^the camera \(keyframes, between the keys at 0\.00 s and 1\.50 s\) has the world 480 px to the right, \d+ px up and zoomed in to 2\.00× at this time$/,
+  );
+  assert.match(say(16), /between the keys at 1\.50 s and '@end' \(6\.00 s\)\)/, 'an anchor is quoted as written, with the time it resolved to');
+  R = session([{}, { camera: { move: 'pull-out', from: 2, amount: 0.2 } }, { camera: 'settle' }], { camera: { move: 'drift', amount: 0.2 } });
+  assert.equal(
+    say(0.05),
+    "the video's camera (drift, dir right) has the world 108 px to the right at this time; the drift runs to the end of the video",
+  );
+  assert.match(
+    say(7),
+    /^the camera \(pull-out from 2\.00 s\) holds the world zoomed in to 1\.20× until the pull-out starts at 2\.00 s — a pull-out starts away/,
+  );
+  assert.match(say(8.5), /; the pull-out opens out to the authored framing at 6\.90 s$/);
+  assert.match(
+    say(12.1),
+    /^the camera \(settle\) has the world \d+ px up and zoomed in to 1\.\d\d× at this time; the settle comes to rest at 1\.60 s$/,
+  );
+  assert.equal(say(12.1), say(12.1), 'a pure function of T');
+  assert.equal(say(NaN), '');
+  // without a camera module answering (the page not ready) it says nothing rather than throw
+  R.camera.core.session({ titles: [''], scenes: [{ camera: 'whip' }] }, { ready: () => false });
+  assert.equal(R.camera.describe(0.1), '');
+});
+
 test('validate: a realistic scene keeps its own lens; a static camera may shake it', () => {
   const R = load({ meta: { scenes: 2, sceneDuration: 6 } }),
     lines = load.plain(

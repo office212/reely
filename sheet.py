@@ -131,6 +131,9 @@ def chrome_candidates():
 MIN_CONTRAST = 3.0  # WCAG ratio for large text
 MIN_TEXT_PX = 30
 TRACK_TOL = 20  # a track's figure mark is its object's whole square (as the actor's is its whole pose): overlaps up to this are its margin
+CAMERA_CAUSES = ("frame", "safe", "title", "caption")  # findings where world content meets the frame's edge, its strips or the HUD: a camera can cause them
+# What the camera does to the world at t ('' at the authored framing, or without the camera module): asked only for a finding it can cause.
+CAMERA_JS = "t => (window.Reel && Reel.camera && typeof Reel.camera.describe === 'function') ? Reel.camera.describe(t) : ''"
 # Draw the frame, collect what reported a box, and measure the contrast of every piece of text on the real pixels.
 LAYOUT_JS = """t => {
   const L = player.layout(t), c = document.getElementById('rl-stage'), ctx = c.getContext('2d'), k = c.width / player.width;
@@ -257,8 +260,9 @@ def overlap(a, b, tol=6):
     return (max(xs) - min(xs), max(ys) - min(ys))
 
 
-def layout_findings(L, t, title_at=1.6):
-    """Everything wrong with the layout of one frame: [(key, level, message, box)]."""
+def layout_findings(L, t, title_at=1.6, camera=None):
+    """Everything wrong with the layout of one frame: [(key, level, message, box)]. `camera()` → what the camera does to the
+    world at t, in words ('' at rest): called once, and only when there is a finding it can cause, which then says so."""
     out, z = [], L["zones"]
     items = [it for it in L["items"] if it["w"] > 0 and it["h"] > 0 and it["kind"] != "offscreen"]
     name = lambda it: {"title": "the title", "caption": "the captions", "figure": f"the {it.get('block') or 'scene'} figure"}.get(it["kind"]) or f"the {it.get('block') or 'scene'} label “{it.get('text', '')[:40]}”"  # noqa: E731
@@ -353,6 +357,14 @@ def layout_findings(L, t, title_at=1.6):
             where = f"the side margin (keep x within {s['x']}…{s['x'] + s['w']})"
         if where:
             add(("safe", it["kind"], it.get("text"), it.get("block")), f"{name(it)} is inside {where}", it, "error" if L["safe"] else "warning")
+    # A label the camera carried into a margin, out of the frame, under the title or the captions is the camera's doing: the
+    # finding names it, or the author goes looking at the block. Only world content moves with it (not the title, the
+    # captions or a hud track).
+    moved = [n for n, (key, _, _, box) in enumerate(out) if key[0] in CAMERA_CAUSES and box.get("kind") in ("text", "figure") and box.get("layer") != "hud"]
+    said = camera() if camera and moved else ""
+    for n in moved if said else ():
+        key, level, msg, box = out[n]
+        out[n] = (key, level, f"{msg} — {said}", box)
     if not L["safe"]:
         out = [(k, "warning", m, b) for k, _, m, b in out]
     return out
@@ -565,6 +577,8 @@ def main():
         browser = launch(p, a.chrome, a.gpu)
         page = open_player(browser, html, log, a.stage3d)
         title = page.evaluate("(window.__VIDEO_META__ || {}).title || document.title")
+        has_camera = page.evaluate("() => !!(window.Reel && Reel.camera && typeof Reel.camera.describe === 'function')")
+        camera_at = (lambda t: lambda: page.evaluate(CAMERA_JS, t)) if has_camera else (lambda t: None)  # noqa: E731
         info = page.evaluate(STYLE_JS)
         soft3d = info["gpu"] and not a.gpu  # a WebGL style on the CPU rasteriser: a frame costs seconds, so every one counts
         hashes = {}
@@ -592,7 +606,7 @@ def main():
                 rows[-1]["bad"].append({"x": 0, "y": 0, "w": W, "h": H})
             if check_layout:
                 L = page.evaluate(LAYOUT_JS.replace("const L = player.layout(t)", "const L = player.layout(t)" if not soft3d else "const L = Object.assign(player.lastLayout(), {})"), t)
-                for key, level, msg, box in layout_findings(L, t, title_at(L)):
+                for key, level, msg, box in layout_findings(L, t, title_at(L), camera_at(t)):
                     f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
                     f["frames"] += 1
                     if level == "error":
@@ -604,7 +618,7 @@ def main():
                 # a 3D style on a CPU looks once more (the last moment); the sampled frames above already show it filled
                 for t in ((round(starts[s + 1] - 0.25, 2),) if soft3d else (round(starts[s] + lengths[s] * 0.6, 2), round(starts[s + 1] - 0.25, 2))):
                     L = page.evaluate(LAYOUT_JS, t)
-                    for key, level, msg, box in layout_findings(L, t, title_at(L)):
+                    for key, level, msg, box in layout_findings(L, t, title_at(L), camera_at(t)):
                         f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
                         f["frames"] += 1
         mismatches = []

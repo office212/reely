@@ -8,11 +8,13 @@
 //
 // expect: layout-error the figure label “a label that the camera carries away” is inside the button column
 // expect: layout-error the figure label “a label that the camera carries away” runs outside the 1080×1920 frame
+// expect: layout-error — the camera (keyframes, between the keys at 1.00 s and 1.80 s) has the world
 //
 // The layout QA judges the frame the viewer sees, through the camera. Scene 1's layout is fine where the blocks put it —
 // at its first and last frame the label sits in the middle of the stage — but the camera swings left in the middle of
 // the scene and carries the label into the button column and out of the frame. The QA must report it at a sampled time
-// inside the move, in frame coordinates. Scene 2 is the same block without the swing: no finding.
+// inside the move, in frame coordinates, and say that the camera carried it there. Scene 2 is the same block without the
+// swing: no finding.
 (function () {
   'use strict';
   Reel.video({
