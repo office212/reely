@@ -18,7 +18,8 @@ A section, line or cell marked **Planned — not built yet.** describes the targ
 names do not exist yet (the build refuses an unknown `//@` key or transition, an unknown key of the video, a scene or
 `mix`, and every planned one of those: 8.7).
 Built so far: the engine, blocks and objects, the styles, the camera, tracks and the beat grid (modules `camera`
-`tracks` `beats`), and the commands of `./reely --help`.
+`tracks` `beats`), motion, loop mode, sound and synth (wave 1), match cuts, morphs, push and slide, the tension curve and
+audio-reactive visuals (wave 2: modules `morph` `tension` `reactive`, `reely analyze`, `reely tension`), and the commands of `./reely --help`.
 
 ## 1. Purpose and quality bar
 
@@ -49,7 +50,7 @@ Study the named work before drawing; take the stated thing, not the surface.
 | pixel, dotmatrix | 8/16-bit game art (*Super Metroid*, *Chrono Trigger*), *Celeste*, *Hyper Light Drifter* | motion on twos and threes (`Reel.motion.hold`, `//@motion style`), whole-pixel steps, tiny palettes, dithering, sub-pixel animation instead of tweening |
 | flat, glossy, papercut explainers | Kurzgesagt, Ordinary Folk, Buck, Giant Ant | shape language, overlapping action (`Reel.motion.follow`), secondary motion everywhere, the camera as narrator (5.7) |
 | watercolor, origami, chalkboard, stainedglass | Lotte Reiniger, Yuri Norstein (*Hedgehog in the Fog*), Frédéric Back, Kazuo Oga's Ghibli backgrounds | material truth: paint blooms once, paper casts a shadow, the texture belongs to the surface and stays there (`identity`, 7.4) |
-| loops, audio-reactive, abstract | Oskar Fischinger (*An Optical Poem*, *Studie Nr. 7*), Norman McLaren (*Synchromy*, *Begone Dull Care*, *Dots*), Len Lye, John Whitney | visual music: the picture is the score, form follows sound exactly (`S.cycle`; **Planned — not built yet.** `S.audio.*`, `react`) |
+| loops, audio-reactive, abstract | Oskar Fischinger (*An Optical Poem*, *Studie Nr. 7*), Norman McLaren (*Synchromy*, *Begone Dull Care*, *Dots*), Len Lye, John Whitney | visual music: the picture is the score, form follows sound exactly (`S.cycle`, `S.audio.*`, `react`: 5.10) |
 | blueprint, neon, data scenes | Charles and Ray Eames (*Powers of Ten*), Josef Müller-Brockmann, Syd Mead | the grid as a stage, one idea per frame, scale as drama (a camera `zoom` key) |
 | realistic | BBC Natural History Unit photography, Roger Deakins' motivated lighting | one light with a reason, a long lens, slow moves, focus as storytelling (`shot`: `light`, `camera.lens`, `focus`) |
 | endless tension | the Shepard tone in Christopher Nolan's films (Hans Zimmer's *Dunkirk* score; Richard King's Batpod in *The Dark Knight*) | a rise that never arrives: the natural sound of a loop (`Reel.synth.shepard`, 6.9) |
@@ -66,7 +67,7 @@ automatic check and shows one of them is not done.
 | the same centred layout, scene after scene | No layout twice in one video and none that was already delivered (9.2). Compose off-centre; reframe with the camera |
 | elements pop in the same way, then sit dead | Vary the verb: slide, draw on, unfold, cut, or be there already (`enter: 'none'`). Then everything on screen is alive or leaves: a held object breathes, follows through, answers the beat, or exits |
 | the draft voice | espeak-ng is for timing drafts. A delivered video has a real voice or none (2.4) |
-| music that ignores the picture | One clock: cuts on bars, entrances on beats (6.6), the tension curve drives the score, the mix is automated (5.9; **Planned — not built yet.** the tension curve) |
+| music that ignores the picture | One clock: cuts on bars, entrances on beats (6.6), the tension curve drives the score, the mix is automated (5.9, 6.7) |
 | a sound on every cut and every entrance | Score the three or four moments that matter (6.9), and switch the automatic sounds off: a hand-written `sfx` list silences only the director's accents (5.9) |
 | texture that boils for no reason | Identity texture is static. Moving texture is an accent, spent where tension peaks, and paid for in bitrate (2.5) |
 | linear, camera-less scenes | Every scene has a camera decision, and `static` is a decision. Moves ease, and continue across cuts (5.7) |
@@ -219,11 +220,11 @@ then the same with `-pass 2 -c:a aac -b:a 96k -movflags +faststart <name>.whatsa
 
 ## 3. Repo anatomy
 
-**Planned — not built yet.** Parts of this tree: the modules `tension` `reactive` `morph` `worlds`; the
-tools `analyze` `judge` `perfect` `reverse` `encode` `concepts` `direct` `showreel`, and the commands
-`reely tension` and `reely fingerprint`; `record.py --proxy`; `videos/.ledger.json` and `showreel/`. Built today: the
-modules `motion` `camera` `beats` `tracks` `loop` `synth` `sound`, the tools `golden` `selftest` `beats` `loopqa`,
-`record.py --stems`, and the buses, lanes, buffer events and stems in `audio.js`.
+**Planned — not built yet.** Parts of this tree: the module `worlds`; the
+tools `judge` `perfect` `reverse` `encode` `concepts` `direct` `showreel`, and the command
+`reely fingerprint`; `record.py --proxy`; `videos/.ledger.json` and `showreel/`. Built today: the
+modules `motion` `tension` `camera` `beats` `tracks` `loop` `reactive` `morph` `synth` `sound`, the tools `golden` `selftest`
+`beats` `loopqa` `analyze` `tension`, `record.py --stems`, and the buses, lanes, buffer events and stems in `audio.js`.
 
 ```
 engine.js      the player, in ten numbered sections (easing, rng, colour, sprites, shapes, type, timeline, physics,
@@ -274,10 +275,10 @@ Do not move on until the gate shows what it must. Below, `F=videos/<name>.scene.
 | 0 | **Planned — not built yet.** `./reely concepts "topic"` (today: `./reely script "topic"` prints the director's brief, and the three concepts are yours) | three competing concepts, one chosen: the thesis in one sentence (9.1), the tension arc drawn (6.7), the rewind moment named (9.5), the style chosen for the thesis (9.4) |
 | 1 | `./reely new <name> --topic "…"`, then write `$F` | every scene is needed by the thesis; the scaffold is no longer recognisable (9.2) |
 | 2 | `./reely narrate $F` with a real voice (2.4). With music: `--grid bar` (or `beat`) puts every cut on the grid (6.6). Loops: `--lead 0.3 --tail 0.25` | the duration table: an explainer runs 70–90 s, a loop 6–15 s (anything between needs its reason in the hand-over); no scene under 1.5 s (warning under 2.5 s); loops: total × 24 is a whole number |
-| 3 | `./reely build $F` (first `./reely beats $F` for `//@music file=`, plus the `//@beats` line it prints; **Planned — not built yet.** `./reely analyze $F` for `react` / `S.audio`) | 0 problems: anchors resolve, manifests match their audio, every key validates |
+| 3 | `./reely build $F` (first `./reely beats $F` for `//@music file=`, plus the `//@beats` line it prints; `./reely analyze $F` for `react` / `S.audio`, plus `//@analysis <name>.audio.json` — again after every change to the sound or the timing) | 0 problems: anchors resolve, manifests match their audio, every key validates |
 | 4 | `./reely check $F --no-live`, then **Planned — not built yet.** `./reely fingerprint $F` | 0 `✗` and 0 `!` (2.3), `✓ deterministic`, render times near 16 ms, encoding cost inside the budget; `$O/sheet.latest.png` opened; no layout repeats a delivered one (9.2) |
 | 5 | `./reely preview $F --at 0 --out $O/f0.png` · `--scene N --at @word --out $O/rewind.png` · `--scene N --at 0.45 --out $O/cutN.png` | looked at: frame 0, the rewind moment, the inside of every transition, the emptiest frame |
-| 6 | loops: `./reely loopqa $F`. **Planned — not built yet.** (today: `./reely preview` the moments and read `./reely check`'s sheet) `./reely render $F --proxy`, `./reely judge $F --proxy`, `./reely tension $F`; then `./reely perfect $F` | `✓ clears the bar` on `$O/<name>.proxy.mp4` (540×960); in `$O/tension.latest.png` the measured curve follows the designed one; `$O/loopqa.latest.json` passes; the strips below were looked at |
+| 6 | loops: `./reely loopqa $F`; a video with a `tension` curve: `./reely tension $F`. **Planned — not built yet.** (today: `./reely preview` the moments and read `./reely check`'s sheet) `./reely render $F --proxy`, `./reely judge $F --proxy`; then `./reely perfect $F` | `✓ clears the bar` on `$O/<name>.proxy.mp4` (540×960); in `$O/tension.latest.png` the measured curve follows the designed one; `$O/loopqa.latest.json` passes; the strips below were looked at |
 | 7 | `./reely render $F` (`--stems` when the sound is mixed or analysed elsewhere) | the summary: 1080×1920, frame count = round(length × 24), an audio stream, no page errors |
 | 8 | `./reely qa $F`, then **Planned — not built yet.** `./reely judge $F` | `QA passed`; `✓ clears the bar` on the full file |
 | 9 | **Planned — not built yet.** (today: the two-pass command of 2.5) `./reely encode $F` (target from `//@deliver`, or `--deliver whatsapp`) | `$O/<name>.<deliver>.mp4` is inside its byte limit, passes `./reely qa $O/<name>.<deliver>.mp4 --lufs <target>` and the picture gate (2.5) |
@@ -285,7 +286,7 @@ Do not move on until the gate shows what it must. Below, `F=videos/<name>.scene.
 
 **Watching without a player.** Make the first strip for the picture alone (does it tell the story with the sound off?),
 the second for every cut and for the rewind moment, and read the loudness curve in `$O/tension.latest.png` against them
-(**Planned — not built yet.** the proxy and `tension.latest.png`; today make the strips from the full render `$O/<name>.mp4`):
+(**Planned — not built yet.** the proxy; today make the strips from the full render `$O/<name>.mp4`):
 
 ```
 ffmpeg -i $O/<name>.proxy.mp4 -vf "fps=4,scale=135:-1,tile=16x4" $O/strip-%02d.png                 # the whole video, 16 s per sheet
@@ -322,7 +323,7 @@ script of a Reely mp4 and scaffolds a scene file from any other mp4: to study a 
 So keep scenes as data and they stay cached. The blind spot: top-level code in the scene file (`Reel.objects.define`, a
 patched style) counts only for scenes that contain a function: after editing it, render with `--no-cache`. Sound-only
 edits (`mix`, `music`, `sfx`) re-render no picture; an edit of `sound` does (today it re-renders every scene, a
-scene's own `sound` that scene and the next: over-cautious, the pictures come out the same), unless the video is audio-reactive (**Planned — not built yet.** `react`, `S.audio`) or
+scene's own `sound` that scene and the next: over-cautious, the pictures come out the same), unless the video is audio-reactive (`react`, `S.audio`: its analysis's signature is in every scene's fingerprint) or
 reads the beat grid and the tempo moved.
 
 ### 4.3 Profiling a slow scene
@@ -379,8 +380,8 @@ A video is data: scenes with a title, a sentence and blocks, plus video-level la
 
 A syntax reference for the keys of this section. Do not copy its layout (9.2).
 
-**Planned — not built yet.** In this example `//@analysis`, `thesis`, `rewind`, `tension` and `react` belong to modules not built yet:
-the build refuses each of them today (`… is planned and not built yet`). `//@motion`, `sound`, `mix.lanes` and `mix.mute` are built.
+**Planned — not built yet.** In this example `thesis` and `rewind` belong to modules not built yet:
+the build refuses each of them today (`… is planned and not built yet`). `//@analysis`, `tension`, `react`, `//@motion`, `sound`, `mix.lanes` and `mix.mute` are built.
 
 ```js
 //@title The Countdown That Never Lands
@@ -425,17 +426,17 @@ Reel.video({
 | key | |
 |---|---|
 | `title: { text, at, out, x, y, maxWidth, maxLines }` | the object form of a title: when it enters (seconds or an anchor; `at: 0` or `enter: 'none'`: complete on the first frame) and leaves, where it sits. `world: true` puts it into the world, so the camera moves it (by default titles and captions are HUD: screen-fixed) |
-| `transition: { type, duration, … }` | the cut INTO this scene. `type: 'cut'` is a hard cut, with no cut sound (`{ duration: 0 }` cuts too, but keeps the style's whoosh); `{ intro: false }` on scene 1 opens on the composed scene, without the wipe from blank or its sound (on any other scene it fails the build); `type: 'match'` and `type: 'morph'` are in 6.5 (**Planned — not built yet.** both: a build error today) |
+| `transition: { type, duration, … }` | the cut INTO this scene. `type: 'cut'` is a hard cut, with no cut sound (`{ duration: 0 }` cuts too, but keeps the style's whoosh); `{ intro: false }` on scene 1 opens on the composed scene, without the wipe from blank or its sound (on any other scene it fails the build); `type: 'push'` / `'slide'` (`dir`, `shadow`), `'match'` and `'morph'` are in 6.5 |
 | `pace` · `lead` · `tail` | how the narration is timed around `say`: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or seconds of picture before the first word and after the last. Inputs of `reely narrate`, like the text: narrate again after changing them (8.3) |
 | `texture` | this scene's texture: `'static'`, `'live'`, `'off'`, or an accent window `{ accent, from, to, fade }` (2.5) |
 | `actor.rot` | a lean in radians about the feet (`-0.2` leans left); the QA box leans with it. `actor.enter` is seconds or an anchor, `0` or `'none'` = standing there on the first frame |
 | `decor: false` | no style garnish in this scene (honoured by every style except `realistic` and `three3d`) |
-| `camera` · `tension` | this scene's camera: a named move, keyframes, or `'continue'` (5.7) · **Planned — not built yet.** a number 0…1: this scene's level when no video-level curve is given (6.7) |
+| `camera` · `tension` | this scene's camera: a named move, keyframes, or `'continue'` (5.7) · a number 0…1: this scene's level, a point in its middle that replaces the video's points inside the scene (6.7) |
 | `world` | **Planned — not built yet.** the style that renders this scene, e.g. `world: 'watercolor'` (living styles, 6.5). Not `S.world()`, the physics world of `draw` code |
-| `react` | **Planned — not built yet.** audio-reactive behaviour: `{ camera: { shake: 'bass', amount: 0.4 }, world: { freeze: 'silence' } }`. Needs `//@analysis` |
+| `react` | audio-reactive behaviour for this scene (its parts win over the video's): `{ camera: { shake: 'bass', amount: 0.4 }, block: { scale: 'onset', amount: 0.05 }, world: { freeze: 'silence' } }`. Needs `//@analysis` (5.10) |
 
-**Planned — not built yet.** `thesis`, `rewind`, `tension`, `time`, `worlds` and `react` are not built: the build refuses them
-today (8.7). Built: `camera`, `tracks`, `sound`, `motion` (video level) and `pulse` (on blocks, tracks and cameras); `mix` takes
+**Planned — not built yet.** `thesis`, `rewind`, `time` and `worlds` are not built: the build refuses them
+today (8.7). Built: `camera`, `tracks`, `sound`, `motion`, `tension`, `react` (video level) and `pulse` (on blocks, tracks and cameras); `mix` takes
 `music` `fx` `voice` `master` `bed` `duckDb` `duck` `lanes` `mute` `stingers`.
 Video-level keys next to `scenes`: `thesis`, `rewind`, `camera`, `tracks`, `tension`, `sound`, `mix`, `time`, `worlds`,
 `motion`, and the existing `sfx`, `autoSfx`, `music`, `beats`, `captionStyle`, `captions`, `layout`; each is validated
@@ -483,7 +484,7 @@ a narration manifest (`reely narrate`, or `--estimate` without audio); beat anch
 the last event of its scene fails the build with the count (`this scene has 10 '@beat' events (#1–#10)`).
 
 **Global times** (the video-level rows) are what tracks, video `camera` keys, `mix` lanes / mutes / stingers, `tension`
-points, `sound` beds and cues, `worlds`, `time` and `rewind` take (**Planned — not built yet.** `tension`, `worlds`, `time`, `rewind`); `Reel.timeAt(spec)` resolves them. Two conventions
+points, `sound` beds and cues, `worlds`, `time` and `rewind` take (**Planned — not built yet.** `worlds`, `time`, `rewind`); `Reel.timeAt(spec)` resolves them. Two conventions
 meet here: global specs count scenes from 1; the older `sfx: [{ scene: 3, at: '@word', fx: 'pop' }]` and the keys of
 `music.scenes`, `music.stingers` and `beats` count from 0. An `sfx` entry without `scene` takes a global spec
 (`{ at: '4:@word', fx: 'pop' }`), and so does `reely preview --at '4:@word+0.2'`. `'N:s'` is seconds into scene N,
@@ -513,7 +514,7 @@ whatever the transform. A mark lasts one frame: call it on every frame the thing
 or a mark made on a private canvas is reported as `offscreen` (a warning): draw it on the scene's context, or mark it
 there. Only the kind `'figure'` is judged by the layout checks;
 other kinds are recorded and ignored. A mark is a box the QA protects from titles and captions, a target the camera can
-aim at (`look: 'figure'`), and an anchor a match cut travels between (6.5; **Planned — not built yet.** the match cut).
+aim at (`look: 'figure'`), and an anchor a match cut travels between (6.5).
 
 ### 5.6 Titles, captions, actor
 
@@ -615,7 +616,7 @@ mix: { music: 0.42, fx: 1.5, voice: 1, bed: 1,                                  
 
 ### 5.10 Sound design as data
 
-**Planned — not built yet.** `reely analyze`, `//@analysis`, `S.audio` and `react` (the reactive module), and a bed from an audio file
+**Planned — not built yet.** A bed from an audio file
 (`file:`: a build error today — make the bed with `synth`, or use `//@music file=` for a whole track).
 
 The automatic score (generative music from `//@music`, effects from the director and the style's `sfxPalette`) is a
@@ -637,9 +638,29 @@ Every mistake is one build line (`sound.beds[0].synth.type: no synth "shepherd" 
 `normalize`, `seamless(buffer, xfade)`. A `synth: { type, … }` object names one of them and passes the rest as its options;
 a `samples` entry (`{ from: 'narration', cut: [t0, t1], zeroCross, loop: 1–64, fade }` or `{ synth: { … } }`) cuts a piece
 out of the narration's own audio (a `reely narrate` recording; an `--estimate` manifest has none), and a cue plays it by
-name. **Planned — not built yet.** To make the picture follow the sound, run `reely analyze $F`
-(it writes `videos/<name>.audio.json`, named in `//@analysis`; the build refuses a stale one) and read
-`S.audio.level()`, `.band('bass')`, `.onset()`, `.wave(n)`, `.silent()`, or declare `react` (5.2).
+name.
+
+**The picture follows the sound.** `reely analyze $F` bounces the mix and each stem (music, fx, voice, bed) headlessly,
+exactly as `reely render` would, and writes `videos/<name>.audio.json` (`reely-audio/1`: per frame at 24 fps the level,
+bass 20–250 Hz, mid 250–2000 Hz, high 2–16 kHz, onset strength, and 4 waveform min/max columns; `--columns N`,
+`--mix-only`). Name it with `//@analysis <name>.audio.json`. Its `audioSignature` hashes the event list the page composes
+(notes, effects, cues, mix, lanes, mutes, duck, timings) and the bytes of the narration audio and the music file: change
+any of them and the build refuses the file — `//@analysis: <name>.audio.json was measured on another soundtrack … run
+\`reely analyze $F\``. A reader without the file fails the build with the same command. Readers (pure lookups, 0…1
+normalised to each stream's loudest frame; `bus` is `'mix'` (default) `'music'` `'fx'` `'voice'` `'bed'`):
+`S.audio.level(bus)`, `.band('bass' | 'mid' | 'high', bus)`, `.onset(bus)`, `.db(bus)`, `.silent(threshold = -45, bus)`,
+`.wave(n, bus, span = 1)` (a reused Float32Array of n min/max pairs in −1…1: copy it to keep it); `Reel.reactive.at(T, bus)`
+the same at any global time. Declared instead of coded:
+
+```js
+react: { camera: { shake: 'bass', amount: 0.4 },        // 0…2 (1: a strength-1 shake), seeded; bus optional
+         block:  { scale: 'onset', amount: 0.05 },      // 0…0.5: every block grows by amount × the feature, about its box
+         world:  { freeze: 'silence', threshold: -45, min: 0.25 } },   // the whole frame holds while the mix is silent
+```
+
+`react` goes next to `scenes` or on a scene (whose parts win); a feature is `level` `bass` `mid` `high` `onset`. The freeze
+holds the picture of the instant the sound fell silent for `min` seconds or more (not in the silence before the first
+sound or after the last), title and captions included, and the picture is where the clock is when the sound returns.
 
 ### 5.11 Outro and loop directives
 
@@ -734,19 +755,35 @@ A cut is a joint, not a gap. Something must carry across every one:
 
 - **A track** (5.8): the moon, the line, the counter that does not care that the scene changed.
 - **The camera**: `camera: 'continue'` keeps the move going through the cut. Two scenes, one gesture.
-- **Planned — not built yet.** **A match cut**: `transition: { type: 'match', from: 'figure', to: 'figure' }`. A's marked box travels and scales into
-  B's, and the cut hides inside the movement.
-- **Planned — not built yet.** **A morph**: `transition: { type: 'morph', from: 'sun', to: 'globe' }` resamples two library objects' paths and
-  interpolates them, colours in Lab (`Reel.morph.path(a, b, k)` for hand-built ones).
+- **A match cut**: `transition: { type: 'match', from: 'figure', to: 'figure', duration: 1 }`. A's marked box travels and
+  scales into B's, both pictures glued to it, and the cut hides inside the movement. A target is a mark as the camera aims
+  at one: `'figure'` (the default), a label's words, `{ kind, n }`, `{ block: n }` or `[x, y]`. `from` is read off the
+  outgoing scene at its end, `to` off the incoming scene's FIRST frame — so the block it names must be there then (`at: 0`
+  or `enter: 'none'`; else `the cut lands on "figure", which is not on scene 2's first frame yet … give that block at: 0`).
+  A match or morph into scene 1 needs `//@loop on` (it then carries the last scene across the wrap).
+- **A morph**: `transition: { type: 'morph', from: 'sun', to: 'globe', duration: 1.2 }` does the same move and turns one
+  library object into the other over it: paths resampled to equal point counts, start point and winding matched, fills
+  paired with fills and strokes with strokes, leftovers shrinking to points, colours through Lab, the style's brushes.
+  Each object is found in its scene's blocks (a figure, a comparison side, a flow step) or given as `{ object, at:
+  <target>, params, colors }`. `Reel.morph.path(a, b, k, { closed, n })` interpolates two point lists of your own
+  (`Reel.morph.shapes`, `.draw(ctx, S, from, to, k, x, y, size)`, `.lab(a, b, k)`).
+- **A push or a slide**: `transition: { type: 'push', dir: 'left' }` (the new picture pushes the old one off toward `dir`:
+  left right up down) and `{ type: 'slide', dir: 'up', shadow: true }` (the new picture slides over the old one, which holds
+  still, casting a 46 px shadow ahead of its edge; `shadow: false` for none). In a framed style (blueprint, woodcut,
+  stainedglass, halftone) only the picture inside the border moves and the border crossfades.
+  Push, slide, match and morph move the pictures (`moves = true`): an over track is held out of both and drawn once on
+  top, the incoming scene's labels and captions travel with their picture (the QA marks them `carried` and does not judge
+  their meetings with the frame's edges, strips and captions mid-move), and each carries a whoosh of its own, added
+  beside the style's cut sound unless that is a whoosh already.
 - **Eye-trace and sound**: B's subject appears where the viewer was looking when A ended, or A's exit direction is B's
-  entrance; B's sound arrives a few frames before B's picture (`cues: [{ at: '4:@start-0.15', … }]`; **Planned — not built yet.** `cues`; today an `sfx` entry at that time).
+  entrance; B's sound arrives a few frames before B's picture (`sound: { cues: [{ at: '4:@start-0.15', fx: 'whoosh' }] }`).
 - **Planned — not built yet.** **A world change**:
   `worlds: [{ from: '@start', to: '6:@but', style: 'pixel' }, { from: '6:@but', style: 'watercolor', via: { type: 'bloom', duration: 1.6 } }]`,
   or `world:` per scene. The same scene is rendered in both styles and composited through a mask: a transition between
   universes, the strongest device there is. Once per video, on the turn.
 
 Transitions carry meaning: an iris closes a thought, a wipe travels, a dissolve lets time pass, a hard cut is a blow
-(`transition: { type: 'cut' }`). Types: `cut` `wipe` `iris` `dissolve` `brush` `tear` in every style; `dots` `pixels`
+(`transition: { type: 'cut' }`). Types: `cut` `wipe` `iris` `dissolve` `brush` `tear` `push` `slide` `match` `morph` in every style; `dots` `pixels`
 `blinds` `clock` `scan` `split` `diamonds` only in the styles that require the kit (blueprint chalkboard dotmatrix
 halftone noir origami pixel space stainedglass woodcut), a build error elsewhere. The style's default on every cut is a
 tell. During a transition both scenes render, and the outgoing one runs past its own end (8.6).
@@ -786,14 +823,21 @@ build naming the key: `scene 1 block 1 (figure).pulse: this video needs the beat
 
 ### 6.7 The tension curve
 
-**Planned — not built yet.** The tension module: the `tension` key, `Reel.tension`, `S.tension`, `reely tension`. Today the director's
-per-scene intensity (`beats`) and per-scene moods (`music.scenes`) are the curve, and the craft below is done by hand.
+Built (modules/tension.js): `tension: 'rise-break-release' | 'slow-burn' | 'pulse' | 'hook-hold' | 'crescendo' | 'decay' |
+'steady'` next to `scenes`, or points `[[time | '3:@word' | '@end', 0…1, ease], …]`, or a scene's `tension: 0.8` (a point
+in that scene's middle that replaces the video's points inside it); under `//@loop on` it wraps. `Reel.tension.at(T)`
+(0.5 without a curve), `S.tension`, `.active()`, `.points()`. Every driver is exactly 1 at 0.5, so `'steady'` looks as
+authored: the score's intensity (each bar and arpeggio note reads the curve instead of the director's per-scene step),
+the camera's energy (0.4 + 1.2·z × a named move's deviation; keyframes are left alone), entrance speed (min(1, 1.3 − 0.6·z):
+it only ever speeds an entrance up), the captions' pop (0.4 + 1.2·z, unless `captionStyle.pop` is set), the accent texture,
+and each cut's length (× (1.35 − 0.7·z), not a `'cut'` and not a transition whose `duration` the scene writes). Without a
+curve nothing is installed. A curve point above 1 fails the build: `tension[1]: the value is a number from 0 (calm) to 1 (the peak) — got 1.2`.
 
 The best videos of the production night this file is built on were made by hand on a tension arc: rising, breaking,
-releasing. Draw the curve before the scenes: `tension: 'rise-break-release'` (the one named arc), or points
+releasing. Draw the curve before the scenes: `tension: 'rise-break-release'` (or another named arc), or points
 `[[time, value, ease], …]` with global times, or a number per scene. `Reel.tension.at(T)` and `S.tension` are 0…1. A
 curve replaces the director's per-scene step and drives music intensity, camera energy, entrance speed, caption rhythm
-(chunk size, pop strength), the amount of accent texture and transition length.
+(pop strength), the amount of accent texture and transition length.
 
 In practice: start at 0.2–0.3 (a hook is not a climax); climb by tightening the frame, shortening the scenes and raising
 the bed; put the break where the idea turns and change everything at once (palette, sound, pace, camera); release into
@@ -811,7 +855,7 @@ A loop is not a video that restarts. It is a form with no end, and the viewer's 
 - **Every layer closes** (5.11): motion in whole cycles, noise on a circle (`Reel.loop.noise`), tracks with `cycle`, lanes and curves that
   end where they start, a camera that returns to its first pose or turns by whole revolutions; the sound: 6.9, 8.6.
 - **Hide the seam in motion, not in rest.** A seam at a rest reads as a restart; in the middle of a movement it is
-  invisible. The wrap is a cut like any other: a match cut (**Planned — not built yet.**) from the last image into the first hides it best, a hard cut
+  invisible. The wrap is a cut like any other: a match cut (or a morph) from the last image into the first hides it best, a hard cut
   (`transition: { type: 'cut' }` on scene 1) makes it a blow. Frame 0 is a full picture either way.
 - **Kinds of loop**: the cycle (everything periodic), the endless rise (a Shepard zoom or barber pole: the state repeats
   while the viewer feels progress), the hand-over (the last sentence completes the first), the palindrome (cheap and
@@ -821,7 +865,7 @@ A loop is not a video that restarts. It is a form with no end, and the viewer's 
 
 - At most three layers at once: a bed, one tonal event, one transient. At most four accents in ten seconds.
 - Sound leads its picture by two or three frames (`at: '@word-0.1'` on the cue); the picture never leads the sound.
-- The bed's lane follows the tension curve (**Planned — not built yet.** the curve; today write the lane by hand). Contrast is the only source of emphasis: a loud moment needs a quiet one
+- The bed's lane follows the tension curve (the curve drives the score, not a bed: write the bed's lane by hand along it). Contrast is the only source of emphasis: a loud moment needs a quiet one
   before it, and the hardest cut of the video has no event within ± 0.25 s of it.
 - **The Shepard bed.** One bed of the loop's length D rises a whole number n of octaves: partial k runs at base · 2^(k +
   n·t/D) under a raised-cosine envelope over log-frequency, so at the wrap every partial lands on the pitch and level of
@@ -848,8 +892,8 @@ identity, titleStyle, transition, sfxPalette, motion, character.
 | `id`, `requires` | the file is `styles/<id>.js`, with an entry in `styles/styles.json` (`look`, `ground`: `light` or `dark`, `character`, `topics`). `requires: ['kit']` inlines `styles/_kit.js` (`K.*`: palette, moods, brushes, patterns, grain, plates, mascot, extra transitions) |
 | `palette`, `fonts` | `{ paper, ink, accent, colors: [six], white }`, built with `K.palette(own)` so `//@palette` replaces it (7.2) · `{ display, body }`, families from `fonts/fonts.json` |
 | `background(ctx, S, t)` · `sfxPalette` · `motion` | the world for the scene's mood (7.3) · the style's sounds and its room (7.6) · the motion signature (7.7) |
-| `identity(ctx, env)` · `accent(ctx, t, amount, env)` | a pair, or neither. The static texture, what the style *is* (paper tooth, grain, a pixel grid), never a function of time (`env`: `W H t i local amount mode`) · the moving texture, called only while `amount` (0…1: a scene's `texture` window, or a driver registered with `Reel.texture.drive`, such as the tension curve: **Planned — not built yet.**) is above 0 (7.4). `texture(ctx, t)` is the old single layer for both: a style without the pair goes through it, called at t = 0 when the texture is static |
-| `decorate(ctx, S, t)` | garnish above the blocks and under the title (rain, sparkles, orbit rings). On the lens (screen-fixed) unless the style's `camera` says `decorate: 'world'` (or it sets `decorateInWorld: true`). Honour `S.def.decor === false`, stay out of the stage centre, scale with `S.tension` (**Planned — not built yet.**) |
+| `identity(ctx, env)` · `accent(ctx, t, amount, env)` | a pair, or neither. The static texture, what the style *is* (paper tooth, grain, a pixel grid), never a function of time (`env`: `W H t i local amount mode`) · the moving texture, called only while `amount` (0…1: a scene's `texture` window, or a driver registered with `Reel.texture.drive`, such as the tension curve's) is above 0 (7.4). `texture(ctx, t)` is the old single layer for both: a style without the pair goes through it, called at t = 0 when the texture is static |
+| `decorate(ctx, S, t)` | garnish above the blocks and under the title (rain, sparkles, orbit rings). On the lens (screen-fixed) unless the style's `camera` says `decorate: 'world'` (or it sets `decorateInWorld: true`). Honour `S.def.decor === false`, stay out of the stage centre, scale with `S.tension` (0.5 without a curve) |
 | `character` | `{ name, draw(ctx, pose, t), poses }` with at least 5 poses; the standard seven are `idle wave point think wow cheer sleepy` (`R.POSES`); `K.mascot(spec)` returns its `draw` |
 | `titleStyle` | `font`, `weight`, `size`, `lineHeight`, `tracking`, `effect` (`pop` `slide` `blur` `fade`), `stagger`, `dur`, `color`, `accent`, `y`, `maxWidth`, and `paint(ctx, word, t)` for lettering of its own (7.5) |
 | `transition` | `{ type, duration, ease, … }` from the engine's or the kit's set, or its own `render(ctx, B, env)` on `R.reveal` (7.5) |
@@ -1099,6 +1143,20 @@ their tests (every test whose name contains one of those words).
 - **Glows shrank under a zoom.** Live shadows (`Reel.shadow`) and blur filters (`Reel.setBlur`) now scale with the camera's zoom
   (`ctx.__zoom`, set while the camera paints the world), so a neon glow keeps its size in the world.
 
+### 8.8 Fixed in wave 2: morphs, match cuts and the analysis
+
+- **A morph was a swap.** The shape's progress was an S-curve on top of the transition's own ease: the sun was still a
+  sun at 45 % of the cut and a globe at 55 %. **Fixed**: the shape turns on the cut's clock, eased once, and the two
+  pictures around it cross around its middle.
+- **A match cut framed the frame.** With two boxes of one size the top picture covers the frame, but its soft edges were
+  erased along the frame's own edges: the other picture showed as a pale border for most of the cut. **Fixed**: only
+  edges that lie inside the frame are feathered.
+- **A stale analysis passed after a cut changed.** The whoosh of a push / slide / match / morph was read off the drawn cut,
+  which the build's node probe cannot see: a push that became a wipe kept its old `audioSignature`. **Fixed**: the
+  director reads the scene's own `transition`, in the page and in the probe. Re-run `reely analyze $F` after changing a cut.
+- **A freeze held the opening.** `react.world.freeze` treated the silence before the first sound and after the last as a
+  pause. **Fixed**: outside a loop those are not frozen.
+
 ## 9. Creativity is mandatory
 
 Sections 1–8 make a video correct. This section makes it worth watching, and it is not optional: a correct video without
@@ -1160,13 +1218,13 @@ topic into a demonstration of that style. Eighteen styles are a starting kit, no
 material none of them has (a thermal camera, embroidery, a receipt printer, a child's crayon), write the style (Section
 7). That is expected, and it is how the library grows; choosing the nearest existing style because it is there is
 template drift at the scale of a video. The same holds for every feature in this file: the camera, the tension curve,
-living styles, morphs and reactive visuals (**Planned — not built yet.** all but the camera) exist to carry an idea. Used because they exist, they are the newest tells.
+living styles, morphs and reactive visuals (**Planned — not built yet.** living styles) exist to carry an idea. Used because they exist, they are the newest tells.
 
 ### 9.5 The rewind moment
 
 A rewind moment is a change the viewer understands but cannot fully see in one pass. `rewind: '<global time>'` marks it
 (**Planned — not built yet.** the key; today name its global time in the hand-over).
-Kinds that work here (**Planned — not built yet.** `match`, `morph` and `time`): the hidden cut (a `match` or `morph` transition where nobody can say when A became B); the
+Kinds that work here (**Planned — not built yet.** `time`): the hidden cut (a `match` or `morph` transition where nobody can say when A became B); the
 recontextualisation (the last image changes what frame 0 meant: a loop's wrap does it for free); the stop (a `time`
 freeze plus `mix.mute` `'all'` on a word, 12–20 frames, then release); the scale jump (four times or more in eight
 frames or fewer, onto a detail planted earlier); the world change on the turn (6.5); the seam nobody can find (6.8).
@@ -1185,7 +1243,7 @@ A video is finished when every line is true. Run it top to bottom; do not report
 - [ ] One item from the courage list (9.3) is in the video on purpose, and declared where the tools would misread it.
 - [ ] **Craft.** Frame 0 is a finished picture; the first 36 frames move and give a reason to stay.
 - [ ] No tell from 1.3 survives the strips, viewed with the list in hand; every cut has a motive; no layout repeats.
-- [ ] The tension curve was designed, and **Planned — not built yet.** `reely tension` shows the measured curve following it.
+- [ ] The tension curve was designed, and `reely tension` shows the measured curve following it.
 - [ ] The sound was written for this video: `//@sfx off` or `autoSfx: false`, a mix that moves, a real voice or none.
 - [ ] The blind test returned nothing: a reader who has not seen the scene file (a fresh subagent) was given the proxy
       strips and asked what tells them it was generated. Every answer is a 1.3 defect, fixed.
