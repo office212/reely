@@ -1,0 +1,18 @@
+{
+  "format": "reely-narration/1",
+  "revision": 2,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "02-hit.narration.mp3",
+  "audioSha256": "eaed972c3bbf3c924d0d09410ef85cd2da28a0e0a321b8ccfc10cc888aff107b",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 15.0,
+  "grid": {"unit": "beat", "source": "score", "tempo": 72, "lock": "off"},
+  "groove": {"unit": "beat", "source": "score", "tempo": 72, "lock": "off", "stretch": 0.06, "before": 0, "after": 0.636},
+  "scenes": [
+    {"text": "Your heart just beat.", "start": 0.0, "duration": 2.5, "lead": 0.25, "tail": 0.35, "grid": 0.3, "words": [["Your", 0.563, 0.826], ["heart", 0.826, 1.154], ["just", 1.154, 1.417], ["beat.", 1.417, 1.679]]},
+    {"text": "And again. And again. And again.", "start": 2.5, "duration": 3.333333, "lead": 0.15, "tail": 0.1, "grid": 0.373333, "words": [["And", 2.983, 3.186], ["again.", 3.186, 3.523], ["And", 3.817, 4.019], ["again.", 4.019, 4.356], ["And", 4.65, 4.852], ["again.", 4.852, 5.19]]},
+    {"text": "That is a hundred thousand beats, every single day.", "start": 5.833333, "duration": 5.0, "tail": 0.35, "grid": 0.17, "words": [["That", 6.863, 7.116], ["is", 7.116, 7.243], ["a", 7.243, 7.37], ["hundred", 7.37, 7.813], ["thousand", 7.813, 8.319], ["beats,", 8.319, 8.635], ["every", 9.1, 9.466], ["single", 9.466, 9.906], ["day.", 9.906, 10.126]]},
+    {"text": "There. Did you feel that?", "start": 10.833333, "duration": 4.166667, "lead": 1.0, "grid": 0.316667, "words": [["There.", 11.833, 12.139], ["Did", 12.883, 13.082], ["you", 13.082, 13.28], ["feel", 13.28, 13.545], ["that?", 13.545, 13.81]]}
+  ]
+}
