@@ -667,6 +667,12 @@ def read_catalog():
     return json.loads(r.stdout)
 
 
+def md_cell(v):
+    """Text for one cell of a generated Markdown table: a `|` would split the row on GitHub (escaped as `\\|`, also inside
+    code spans), a line break would end it."""
+    return re.sub(r"(?<!\\)\|", r"\\|", str(v).replace("\n", " "))
+
+
 def real_md(real):
     """The realistic render mode's vocabulary: everything a `shot` can name."""
     out = ["### Realistic catalog (`//@style realistic`)", "",
@@ -677,7 +683,7 @@ def real_md(real):
                              ("sets", "set", "the ground and the distance"), ("lights", "light", "the light rig (default: from the scene's `bg` mood)"),
                              ("particles", "particles", "what is in the air — one name or a list"), ("moves", "camera.move", "how the camera moves, slowly, across the whole scene"),
                              ("looks", "look", "a colour grade on top of the light rig's own")):
-        out += [f"| `{title}` | {lead} |", "|---|---|"] + [f"| `{x['name']}` | {x['about']} |" for x in real[key]] + [""]
+        out += [f"| `{title}` | {lead} |", "|---|---|"] + [f"| `{md_cell(x['name'])}` | {md_cell(x['about'])} |" for x in real[key]] + [""]
     out += ["| other keys | |", "|---|---|",
             f"| `camera.size` | how much of the frame the subject fills: {', '.join('`' + x + '`' for x in real['sizes'])} — or `[from, to]` |",
             "| `camera.lens`, `camera.fstop` | focal length in mm (default 85) and aperture (default 4): a longer lens and a lower f-stop blur the background more |",
@@ -690,19 +696,19 @@ def real_md(real):
 
 def catalog_md():
     c = read_catalog()
-    cell = lambda v: v.replace("|", "\\|")
+    cell = md_cell
     out = ["### Block catalog", "", "Use a block as `block: { type: '…', … }` on a scene (or `blocks: [ … ]` for several, each with a `slot`).",
            "Every block takes these — where it is, and when it is there:", "", "| shared parameter | |", "|---|---|"]
-    out += [f"| `{k}` | {cell(v)} |" for k, v in c["shared"]["params"].items()]
+    out += [f"| `{cell(k)}` | {cell(v)} |" for k, v in c["shared"]["params"].items()]
     out += [""] + [x for note in c["shared"]["notes"] for x in (note, "")]
     for b in c["blocks"]:
         out += [f"#### `{b['name']}`", "", b["about"], "", "| parameter | |", "|---|---|"]
-        out += [f"| `{k}` | {cell(v)} |" for k, v in b["params"].items()]
+        out += [f"| `{cell(k)}` | {cell(v)} |" for k, v in b["params"].items()]
         out += (["", f"Entrance (what `land` counts back from): {b['entrance']}."] if b.get("entrance") else [])
         out += ["", "```js", b["example"], "```", ""]
     out += ["### Object catalog", "", "Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).",
             "Every object is drawn with the active style's brushes and takes its colours from the active palette.", "", "| object | what it is |", "|---|---|"]
-    out += [f"| `{o['name']}` | {o['about']}{' *(parametric)*' if o['parametric'] else ''} |" for o in c["objects"]]
+    out += [f"| `{cell(o['name'])}` | {cell(o['about'])}{' *(parametric)*' if o['parametric'] else ''} |" for o in c["objects"]]
     out += [""] + real_md(c["real"]) + modules_md(c["modules"])
     return "\n".join(out).rstrip("\n") + "\n"
 
@@ -725,14 +731,13 @@ def modules_md(mods):
     for m in mods:
         reads = " · ".join(f"{where} {code(m['keys'][where])}" for where in ("scene", "video", "meta") if m["keys"].get(where)) or "—"
         hooks = ", ".join(h if h != "anchors" else "anchors " + code("@" + x for x in m["heads"]) for h in m["hooks"]) or "—"
-        about = m["about"].strip().replace("|", "\\|")
-        out.append(f"| `{m['id']}` | {m['order']:g} | {about} | {reads} | {hooks} |")
+        out.append(f"| `{md_cell(m['id'])}` | {m['order']:g} | {md_cell(m['about'].strip())} | {md_cell(reads)} | {md_cell(hooks)} |")
     out.append("")
     # a module's own vocabulary (its `catalog`: [{ title, columns, rows }]) — the names an author writes
-    cell = lambda v: str(v).replace("|", "\\|").replace("\n", " ")  # noqa: E731
+    cell = md_cell
     for m in mods:
         for tb in m.get("tables") or []:
-            out += [f"#### {tb['title']}", "", "| " + " | ".join(tb["columns"]) + " |", "|" + "---|" * len(tb["columns"])]
+            out += [f"#### {tb['title']}", "", "| " + " | ".join(cell(x) for x in tb["columns"]) + " |", "|" + "---|" * len(tb["columns"])]
             out += ["| " + " | ".join(f"`{cell(x)}`" if k == 0 else cell(x) for k, x in enumerate(r)) + " |" for r in tb["rows"]]
             out += [""] + (["```js", *tb["example"].split("\n"), "```", ""] if tb.get("example") else [])
     return out

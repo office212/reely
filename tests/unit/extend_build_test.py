@@ -196,4 +196,19 @@ with modules({}):
     md = reely.modules_md(reely.read_catalog()["modules"])
     check("No engine module is registered in this build yet: `modules/` holds none." in md, f"the catalog without modules: {md[-2:]}")
 
+# ── every generated table row has as many cells as its header: a `|` in the text is escaped (the egg and chick rows) ──
+check(reely.md_cell("pip: true | time\nor @word") == "pip: true \\| time or @word" and reely.md_cell("a \\| b") == "a \\| b",
+      f"md_cell escapes a bare pipe once and joins lines: {reely.md_cell('pip: true | time')!r}")
+cells = lambda row: len(re.findall(r"(?<!\\)\|", row))  # noqa: E731
+want, bad = None, []
+for row in reely.catalog_md().split("\n"):
+    if not row.startswith("|"):
+        want = None
+    elif want is None:
+        want = cells(row)
+    elif cells(row) != want:
+        bad.append(row[:120])
+check(not bad, f"generated table rows with a stray `|`: {bad}")
+check(any(r.startswith("| `egg` |") and "pip: true \\| time \\| @word" in r for r in reely.catalog_md().split("\n")), "the egg row of the realistic catalog escapes its pipes")
+
 sys.exit(1 if failures else 0)

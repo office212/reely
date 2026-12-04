@@ -572,8 +572,8 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `bear` | a polar bear on all fours, heavy and soft-furred; it breathes and looks around |
 | `fish` | a reef fish swimming in place: orange with white bands. options: { color } |
 | `bird` | a small songbird (a robin): round body, red breast; it cocks its head |
-| `chick` | a penguin chick in thick down: dark cap, pale face, big amber eyes that catch the light, a white egg tooth on the bill; it blinks, shivers and looks around. options: { eyes, eggTooth: false | size } |
-| `egg` | an egg: an ovoid shell that can crack and pip. options: { color, crack: 0…1 or a track [[time or @word, 0…1], …], pip: true | time | @word, speckle } |
+| `chick` | a penguin chick in thick down: dark cap, pale face, big amber eyes that catch the light, a white egg tooth on the bill; it blinks, shivers and looks around. options: { eyes, eggTooth: false \| size } |
+| `egg` | an egg: an ovoid shell that can crack and pip. options: { color, crack: 0…1 or a track [[time or @word, 0…1], …], pip: true \| time \| @word, speckle } |
 | `star` | a small fallen star: it glows, lights what is near it and hangs a halo in the haze. options: { color, height } |
 | `sphere` | a polished ball |
 | `cube` | a rounded block |
