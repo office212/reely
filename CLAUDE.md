@@ -697,7 +697,7 @@ camera: { move: 'static', shake: [['@boom', 0.8, 0.6]] }
 | key | default | what it does |
 |---|---|---|
 | `id` | required | a name, unique: `follow`, `Reel.tracks.state(id, T)` and the layout QA name the track by it |
-| `from, to` | 0 · the video's end | global times: seconds, `'3:@word'` (scene 3, counted from 1), `'3:1.5'`, `'@start'`, `'@end'` |
+| `from, to` | 0 · the video's end | global times: seconds, `'3:@word'` (scene 3, counted from 1), `'3:1.5'`, `'@start'`, `'@end'`, `'@bar#4'` (the beat grid, counted over the video) |
 | `layer` | 'over' | `'under'` · `'over'` · `'hud'` — where it is painted (the next table) |
 | `depth` | 1 | world layers under a camera: 1 moves with the content, 0 is at infinity, 2 is foreground (zoom^depth, travel × depth); a hud track has none |
 | `object · text · draw · block` | one of them | what it shows: `object` a library name, painted once into a sprite and moved as a bitmap · `text` a label that fits itself · `draw(ctx, K)` your own paint (return { x, y, w, h } or call K.mark, for the QA) · `block` { type: 'counter', … } on the track's own clock (seconds since `from`), in block.box or block.slot of the stage |

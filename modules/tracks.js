@@ -1186,7 +1186,7 @@
         columns: ['key', 'default', 'what it does'],
         rows: [
           ['id', 'required', 'a name, unique: `follow`, `Reel.tracks.state(id, T)` and the layout QA name the track by it'],
-          ['from, to', "0 · the video's end", "global times: seconds, `'3:@word'` (scene 3, counted from 1), `'3:1.5'`, `'@start'`, `'@end'`"],
+          ['from, to', "0 · the video's end", "global times: seconds, `'3:@word'` (scene 3, counted from 1), `'3:1.5'`, `'@start'`, `'@end'`, `'@bar#4'` (the beat grid, counted over the video)"],
           ['layer', "'over'", "`'under'` · `'over'` · `'hud'` — where it is painted (the next table)"],
           ['depth', '1', 'world layers under a camera: 1 moves with the content, 0 is at infinity, 2 is foreground (zoom^depth, travel × depth); a hud track has none'],
           [
