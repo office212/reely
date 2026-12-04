@@ -39,9 +39,14 @@
     const M = embedded();
     for (const name of Object.keys(M).sort()) {
       if (parsed[name]) continue;
+      const e = M[name];
+      if (e.type === 'maps') {
+        // texture maps shared by several models (the Vitruvian cast's skin atlas: assets/vitruvian/*.jpg)
+        parsed[name] = { maps: await decodeMaps(T3, name, e.maps) };
+        continue;
+      }
       if (!T3.GLTFLoader) throw new Error(`model ${name}: the page has no glTF loader (build.py adds vendor/gltf.min.js when a shot names a model)`);
-      const e = M[name],
-        files = e.files || {},
+      const files = e.files || {},
         manager = new T3.LoadingManager();
       manager.setURLModifier(url => {
         const k = decodeURIComponent(String(url).replace(/^\.?\//, ''));
@@ -52,22 +57,28 @@
       const data = e.type === 'glb' ? bytes(e.data) : new TextDecoder().decode(new Uint8Array(bytes(e.data)));
       const g = await new Promise((res, rej) => loader.parse(data, '', res, err => rej(new Error(`model ${name}: ${(err && err.message) || err}`))));
       // texture maps that ride with a model (the MakeHuman cast's skin_*.jpg): decoded here, so no frame waits on one
-      g.maps = {};
-      for (const k of Object.keys(e.maps || {}).sort()) {
-        const img = new Image();
-        img.src = e.maps[k];
-        await img.decode();
-        const tex = new T3.Texture(img);
-        tex.name = name + ':' + k;
-        if (k === 'albedo') tex.colorSpace = T3.SRGBColorSpace;
-        tex.flipY = false; // glTF's UV convention (tools/makehuman.py writes v flipped)
-        tex.wrapS = tex.wrapT = T3.ClampToEdgeWrapping;
-        tex.anisotropy = 4;
-        tex.needsUpdate = true;
-        g.maps[k] = tex;
-      }
+      g.maps = await decodeMaps(T3, name, e.maps);
       parsed[name] = g;
     }
+  }
+  /** { key: data URL } → { key: texture } (decoded; colour maps — albedo, light, dark, mouth — in sRGB; v as glTF has it). */
+  async function decodeMaps(T3, name, maps) {
+    const out = {};
+    for (const k of Object.keys(maps || {}).sort()) {
+      const img = new Image();
+      img.src = maps[k];
+      await img.decode();
+      const tex = new T3.Texture(img);
+      tex.name = name + ':' + k;
+      if (/^(albedo|light|dark|mouth)$/.test(k)) tex.colorSpace = T3.SRGBColorSpace;
+      tex.flipY = false; // glTF's UV convention (tools/makehuman.py writes v flipped)
+      tex.wrapS = tex.wrapT = T3.ClampToEdgeWrapping;
+      tex.anisotropy = 4;
+      tex.needsUpdate = true;
+      tex.userData.image = img; // the source pixels (styles/_cast.js blends two of them into a tone)
+      out[k] = tex;
+    }
+    return out;
   }
 
   // the rig's channels → names a model may use for them (first found wins); several names add up

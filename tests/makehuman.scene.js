@@ -11,8 +11,10 @@
 // shot of every person. `reely preview tests/makehuman.scene.js --scene N` (1–4 headshots, 5–8 full length).
 (function () {
   'use strict';
-  const head = (object, options) => ({ bg: 'soft', title: '', shot: { subject: { object, options }, light: 'studio', camera: { move: 'static', size: 'headshot', lens: 85, fstop: 4 } } });
-  const full = (object, options) => ({ bg: 'soft', title: '', shot: { subject: { object, options }, set: 'studio', light: 'studio', camera: { move: 'static', size: 'full' } } });
+  // options.base: 'makehuman' — the Vitruvian cast (assets/vitruvian/) is the default for man, woman and elder
+  const mh = o => Object.assign({ base: 'makehuman' }, o);
+  const head = (object, options) => ({ bg: 'soft', title: '', shot: { subject: { object, options: mh(options) }, light: 'studio', camera: { move: 'static', size: 'headshot', lens: 85, fstop: 4 } } });
+  const full = (object, options) => ({ bg: 'soft', title: '', shot: { subject: { object, options: mh(options) }, set: 'studio', light: 'studio', camera: { move: 'static', size: 'full' } } });
   Reel.video({
     scenes: [
       head('woman', { eyes: 'green', face: { smile: 0.3 } }),
