@@ -22,7 +22,8 @@
  *                             default a quarter of the unit), attack (s before the event it rises over, default 0) }
  *   Reel.beats.next(T, unit) · .prev(T, unit) · .nearest(T, unit) · .snap(T, unit) · .count(a, b, unit)   unit 'beat' | 'bar' | 'half'
  *   Reel.beats.drive(value, T, spec)   value scaled by the pulse: spec 0.06 → value × (1 + 0.06 · pulse); { amount, mode: 'add',
- *                             sub, decay, attack } — the motion driver blocks, tracks and the camera can read as `pulse: 0.06`
+ *                             sub, decay, attack } — call it (or S.drive(value, spec)) from draw code; a declarative
+ *                             `pulse: 0.06` key on blocks, tracks and the camera is planned, not built: nothing reads one yet
  *   On a scene: S.pulse · S.beatPhase · S.barPhase · S.grid · S.drive(value, spec)   (S.beat stays the director's beat)
  *   `Reel.beats[i]` is still the director's beat of scene i: at boot the engine sets Reel.beats to that array and this module
  *   puts its functions on it.
@@ -358,9 +359,10 @@
       return b <= a ? 0 : idx(list, b - 2 * EPS) - idx(list, a - 2 * EPS);
     },
     /**
-     * A value driven by the pulse — the declarative motion driver: `pulse: 0.06` on a block, a track or a camera key means
-     * drive(value, T, 0.06) = value × (1 + 0.06 · pulse). spec: a number (the amount), or { amount (default 0.05), mode:
-     * 'scale' (default) | 'add', sub, decay, attack }. null, false or 0 return the value as it is.
+     * A value driven by the pulse: drive(value, T, 0.06) = value × (1 + 0.06 · pulse). Call it from draw code (on a scene:
+     * S.drive(value, spec), which passes S.T). spec: a number (the amount), or { amount (default 0.05), mode: 'scale'
+     * (default) | 'add', sub, decay, attack }. null, false or 0 return the value as it is. A declarative `pulse: 0.06` key
+     * on blocks, tracks and the camera is planned, not built: no block, track or camera reads one yet.
      */
     drive(value, T, spec) {
       if (spec == null || spec === false || spec === 0) return value;
