@@ -1377,7 +1377,8 @@
     let ch = null;
     for (const c of chunks) if (T >= c.t0 - lead && T < c.t1 + tail) ch = c;
     if (!ch) return;
-    const base = o.size || 62;
+    const pm = o.place ? o.place(ch) : null, // inside a transition that moves the pictures: the matrix of the picture these words belong to
+      base = o.size || 62;
     const L = layoutText(ctx, ch.text, {
       font: o.font || 'body',
       weight: o.weight || 800,
@@ -1395,6 +1396,7 @@
       bw = L.width + padX * 2,
       bh = L.height + padY * 2;
     ctx.save();
+    if (pm) ctx.transform(pm[0], pm[1], pm[2], pm[3], pm[4], pm[5]);
     const cx = o.x == null ? W / 2 : o.x,
       cy = o.bottom != null ? o.bottom - bh / 2 : o.y == null ? 1590 : o.y; // o.bottom pins the chip's lower edge (safe layout)
     ctx.translate(cx, cy);
@@ -1437,7 +1439,9 @@
         ctx.fillText(w.text, w.x, w.y + s * 0.03);
       }
     ctx.restore();
-    return { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh, text: ch.text, alpha: clamp(kin * 1.5) * kout };
+    const out = { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh, text: ch.text, alpha: clamp(kin * 1.5) * kout };
+    if (pm) out.m = pm;
+    return out;
   }
   const type = { layout: layoutText, title: drawTitle, captions: drawCaptions, paintWord, measure, fonts, cues, words: normWords };
 
@@ -2373,7 +2377,88 @@
         },
       );
     },
+    /** The pictures move: the incoming one pushes the outgoing one off the frame toward opts.dir (left right up down). */
+    push(ctx, B, env) {
+      travel(ctx, B, env, true);
+    },
+    /** The incoming picture slides in from the opposite side of opts.dir and comes to rest over the outgoing one, which holds still. */
+    slide(ctx, B, env) {
+      travel(ctx, B, env, false);
+    },
   };
+  // ── transitions that MOVE the pictures (push, slide; modules/morph.js adds match and morph) ──
+  // A mask leaves every pixel where its scene put it; these carry whole pictures across the frame. Three things follow, and
+  // env.carry() tells the engine about them: the layout QA judges the incoming scene's labels where the move has put them,
+  // the captions travel with the picture they belong to, and over-layer tracks are held out of both pictures and drawn once
+  // on top (modules/tracks.js reads `moves`). A style whose sheet has a border of its own (blueprint, woodcut, …: env.frame
+  // px deep) keeps the border on the lens: only the picture inside it travels, and the border crossfades to the new scene's.
+  const TRAVEL = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+  /** Draw `src` (a full-frame canvas) at whole-device-pixel offset (dx, dy), only its part inside the sheet border m. */
+  function blitInside(ctx, src, dx, dy, m) {
+    if (!m) return ctx.drawImage(src, dx, dy, W, H);
+    const k = src.width / W;
+    ctx.drawImage(src, m * k, m * k, (W - 2 * m) * k, (H - 2 * m) * k, m + dx, m + dy, W - 2 * m, H - 2 * m);
+  }
+  /** Clip ctx to the inside (inner: true) or to the ring (inner: false) of a sheet border m px deep. */
+  function clipSheet(ctx, m, inner) {
+    ctx.beginPath();
+    if (!inner) ctx.rect(0, 0, W, H);
+    ctx.rect(m, m, W - 2 * m, H - 2 * m);
+    ctx.clip(inner ? 'nonzero' : 'evenodd');
+  }
+  /** The new scene's border fades in over the old one's while the pictures inside it move (a framed style only). */
+  function borderFade(ctx, B, env) {
+    if (!env.frame || env.k <= 0) return;
+    ctx.save();
+    clipSheet(ctx, env.frame, false);
+    ctx.globalAlpha = clamp(env.k);
+    ctx.drawImage(B, 0, 0, W, H);
+    ctx.restore();
+  }
+  /** push (both pictures travel) and slide (the new one travels over the old). */
+  function travel(ctx, B, env, both) {
+    const d = TRAVEL[env.opts.dir || 'left'] || TRAVEL.left,
+      m = env.frame,
+      span = d[0] ? W - 2 * m : H - 2 * m,
+      dev = B.width / W || 1,
+      snap = v => Math.round(v * dev) / dev, // whole device pixels: a fractional blit is resampled (blurred, and ~6× the cost on a CPU)
+      k = clamp(env.k),
+      ox = both ? snap(d[0] * span * k) : 0,
+      oy = both ? snap(d[1] * span * k) : 0,
+      ix = snap(-d[0] * span * (1 - k)),
+      iy = snap(-d[1] * span * (1 - k));
+    const A = both ? env.outgoing() : null;
+    ctx.save();
+    if (m) clipSheet(ctx, m, true);
+    if (A) blitInside(ctx, A, ox, oy, m);
+    else if (env.opts.shadow !== false && k < 1) {
+      // slide: the arriving sheet casts a soft shadow on the one it covers, just ahead of its leading edge
+      const ex = d[0] < 0 ? m + ix : m + span + ix, // the leading edge of the arriving sheet
+        ey = d[1] < 0 ? m + iy : m + span + iy,
+        sw = 46,
+        s = d[0] || d[1], // the shadow falls ahead of it, on the sheet it covers
+        g = d[0] ? grad.linear(ctx, ex, 0, ex + s * sw, 0, ['rgba(0,0,0,.26)', 'rgba(0,0,0,0)']) : grad.linear(ctx, 0, ey, 0, ey + s * sw, ['rgba(0,0,0,.26)', 'rgba(0,0,0,0)']);
+      ctx.fillStyle = g;
+      ctx.globalAlpha = Math.min(1, (1 - k) * 6);
+      if (d[0]) ctx.fillRect(s > 0 ? ex : ex - sw, 0, sw, H);
+      else ctx.fillRect(0, s > 0 ? ey : ey - sw, W, sw);
+      ctx.globalAlpha = 1;
+    }
+    blitInside(ctx, B, ix, iy, m);
+    ctx.restore();
+    borderFade(ctx, B, env);
+    env.carry([1, 0, 0, 1, ix, iy], [1, 0, 0, 1, ox, oy]);
+    if (qa.on) {
+      // where the incoming scene shows: its sheet, moved (the layout QA judges a label's contrast where that covers it)
+      const L = env.layer(0);
+      L.fillStyle = '#000';
+      L.fillRect(Math.max(m, m + ix), Math.max(m, m + iy), W - 2 * m - Math.abs(ix), H - 2 * m - Math.abs(iy));
+      env.reveal(L.canvas);
+    }
+  }
+  transitions.push.moves = transitions.slide.moves = true; // modules/tracks.js: hold the over tracks out of both pictures
+  transitions.push.sfx = { fx: 'whoosh', gain: 0.6, pitch: 0.9 }; // director.js suggestSfx: the cut's own sound, on top of the style's
+  transitions.slide.sfx = { fx: 'whoosh', gain: 0.5, pitch: 1.15 };
   // Heavy one-off precomputation, so it can happen before the transition is on screen.
   transitions.brush.prepare = (seed, o) => brushField(seed, o.strokes || 6);
   transitions.dissolve.prepare = (seed, o) => noiseField(seed, o.scale || 0.045);
@@ -4031,6 +4116,32 @@
     c.__scale = cw / W;
     return c;
   }
+  /**
+   * A moving transition's state for the rest of the frame (captions, QA): the incoming scene i and the outgoing o, and the
+   * matrices their pictures were drawn under. CARRY.opt is the captions' option: a chunk of words follows its own scene.
+   */
+  const CARRY = {
+    on: false,
+    i: -1,
+    o: -1,
+    mi: null,
+    mo: null,
+    opt: {
+      place: ch => {
+        const s = sceneAt(ch.t0),
+          m = s === CARRY.i ? CARRY.mi : s === CARRY.o ? CARRY.mo : null;
+        return m && (m[0] !== 1 || m[1] || m[2] || m[3] !== 1 || m[4] || m[5]) ? m : null; // a picture that holds still keeps its words still
+      },
+    },
+  };
+  /** The depth (frame px) of the border of the style's sheet, which stays on the lens (modules/camera.js knows each style's), or 0. */
+  function sheetInset() {
+    const C = Reel.camera && Reel.camera.core,
+      tr = C && typeof C.traits === 'function' ? C.traits(style) : null,
+      own = style && style.camera && style.camera.frame;
+    const m = tr ? tr.frame : own;
+    return typeof m === 'number' && m > 0 ? m : 0;
+  }
   function transitionFor(i) {
     const own = scenes[i].def.transition || {},
       o = Object.assign(
@@ -4287,6 +4398,7 @@
     const tr = transitionFor(i),
       loops = meta.loop === 'on',
       wrap = i === 0 && loops && SCENES > 1; // a loop's scene 1 is cut into from its LAST scene: the wrap is a cut like any other
+    CARRY.on = false;
     if (local < tr.duration && (i > 0 || tr.intro) && (i > 0 || wrap || !loops)) {
       // outgoing scene straight onto the frame, incoming scene offscreen, then the mask
       if (i > 0 || wrap) {
@@ -4303,7 +4415,8 @@
         ctx.fillRect(0, 0, W, H);
       }
       const B = buffer(1),
-        p = local / tr.duration;
+        p = local / tr.duration,
+        q0 = qa.items.length; // the incoming scene's reports start here (the outgoing scene was muted)
       renderScene(B, i, local);
       const env = {
         k: E(tr.ease)(p),
@@ -4321,19 +4434,64 @@
           a.drawImage(canvas, 0, 0, W, H);
           return a.canvas;
         },
+        // for the transitions that MOVE the pictures (see TRAVEL): which scene is leaving (-1: the opening, from the blank
+        // page), the depth of the style's sheet border, the outgoing picture as a canvas, and carry(mIn, mOut) — the frame
+        // matrices [a, b, c, d, e, f] the incoming and the outgoing picture were drawn under — and reveal(mask) (QA only).
+        from: i > 0 ? i - 1 : wrap ? SCENES - 1 : -1,
+        get frame() {
+          return sheetInset();
+        },
+        outgoing: () => {
+          const a = buffer(0);
+          a.drawImage(ctx.canvas, 0, 0, W, H);
+          return a.canvas;
+        },
+        carry: (mIn, mOut) => {
+          CARRY.on = true;
+          CARRY.mi = mIn;
+          CARRY.mo = mOut || null;
+        },
+        reveal: c => {
+          if (qa.on) qa.revealed = c;
+        },
+        bg: meta.bg || '#000',
+        border: () => borderFade(ctx, B.canvas, env), // a framed style: the new scene's sheet border fades in over the old one's
       };
       ctx.save();
       if (tr.render) tr.render(ctx, B.canvas, env, transitions);
       else (transitions[tr.type] || transitions.dissolve)(ctx, B.canvas, env);
       ctx.restore();
+      if (CARRY.on) {
+        CARRY.i = i;
+        CARRY.o = env.from;
+        // the layout QA judges the incoming scene where the move has put it; `carried` says the transition did it
+        if (qa.on)
+          for (let n = q0; n < qa.items.length; n++) {
+            const it = qa.items[n];
+            if (it.kind === 'offscreen') continue;
+            qa.place(it, CARRY.mi);
+            it.carried = true;
+          }
+      }
     } else renderScene(ctx, i, local);
     if (HOOK.post.length) frameHooks(HOOK.post, 'post', ctx);
     texture.draw(ctx, t, i, local);
     if (words && words.length) {
       ctx.save();
-      const box = drawCaptions(ctx, words, t, Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, video.captionStyle));
+      const box = drawCaptions(ctx, words, t, Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, video.captionStyle, CARRY.on ? CARRY.opt : null));
       ctx.restore();
-      if (box && box.alpha > 0.5) qa.add(Object.assign({ kind: 'caption', scene: i }, box), ctx);
+      if (box && box.alpha > 0.5) {
+        const it = Object.assign({ kind: 'caption', scene: i }, box);
+        if (it.m) {
+          const m = it.m;
+          delete it.m;
+          if (qa.on) {
+            qa.place(it, m);
+            it.carried = true;
+          }
+        }
+        qa.add(it, ctx);
+      }
     }
     if (HOOK.top.length) frameHooks(HOOK.top, 'top', ctx);
     if (HOOK.qa.length && qa.on && !qa.mute) qaHooks();

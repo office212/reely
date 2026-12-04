@@ -317,6 +317,18 @@
       }
       if (b.id === 'turn' && b.i > 0) out.push({ t: b.t0 - 1.12, fx: 'riser', gain: 0.6 }, { t: b.t0 + 0.02, fx: 'thud', gain: 0.9, pitch: 0.7 });
     }
+    // A cut that moves the pictures (push, slide, match, morph) carries its own sound — a whoosh, on top of the style's sound
+    // for every cut: Reel.transitions[type].sfx, read off the cut as the frame draws it. No random draw: the accents above
+    // stay exactly where they were.
+    const In = Reel.internals,
+      T = Reel.transitions || {};
+    if (In && In.transitionFor && In.scene)
+      for (const b of beats) {
+        if (!(b.i > 0) || !In.scene(b.i)) continue;
+        const cut = In.transitionFor(b.i),
+          fx = cut && cut.type !== 'cut' && T[cut.type] && T[cut.type].sfx;
+        if (fx && fx.fx !== (palette.transition && palette.transition.fx)) out.push(Object.assign({ t: b.t0 + 0.02, pan: b.i % 2 ? -0.3 : 0.3 }, fx));
+      }
     return out.sort((a, b) => a.t - b.t);
   }
 

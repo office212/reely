@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 12.63,
+  "scenes": [
+    {"text": "Here is the first picture on the screen.", "start": 0.0, "duration": 3.29, "lead": 0.15, "tail": 0.1, "words": [["Here", 0.15, 0.502], ["is", 0.502, 0.678], ["the", 0.678, 0.942], ["first", 0.942, 1.382], ["picture", 1.382, 1.998], ["on", 1.998, 2.173], ["the", 2.173, 2.437], ["screen.", 2.437, 2.965]]},
+    {"text": "The new picture pushes the old one away.", "start": 3.29, "duration": 3.29, "lead": 0.15, "tail": 0.1, "words": [["The", 3.44, 3.704], ["new", 3.704, 3.968], ["picture", 3.968, 4.584], ["pushes", 4.584, 5.112], ["the", 5.112, 5.375], ["old", 5.375, 5.639], ["one", 5.639, 5.903], ["away.", 5.903, 6.255]]},
+    {"text": "This one slides over the last picture.", "start": 6.58, "duration": 3.2, "lead": 0.15, "tail": 0.1, "words": [["This", 6.73, 7.082], ["one", 7.082, 7.346], ["slides", 7.346, 7.874], ["over", 7.874, 8.226], ["the", 8.226, 8.49], ["last", 8.49, 8.841], ["picture.", 8.841, 9.457]]},
+    {"text": "And this one pushes it back again.", "start": 9.78, "duration": 2.85, "lead": 0.15, "tail": 0.1, "words": [["And", 9.93, 10.194], ["this", 10.194, 10.546], ["one", 10.546, 10.81], ["pushes", 10.81, 11.338], ["it", 11.338, 11.514], ["back", 11.514, 11.865], ["again.", 11.865, 12.305]]}
+  ]
+}

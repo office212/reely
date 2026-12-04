@@ -241,7 +241,8 @@ test('the catalog: every key a track takes, with the defaults compile() gives, a
   assert.deepEqual(layers.rows.map(r => r[0]).sort(), ['hud', 'over', 'under']);
   assert.match(layers.rows.find(r => r[0] === 'under')[2], /0 at infinity — it rolls and shakes with the camera but neither travels nor zooms/);
   assert.match(layers.example, /^tracks: \[/);
-  assert.ok(!/\b(push|slide|whip|match|morph)\b|zoom transition/.test(JSON.stringify(tables)), 'no transition the engine does not have');
+  assert.ok(!/\b(whip)\b|zoom transition/.test(JSON.stringify(tables)), 'no transition the engine does not have');
+  assert.match(JSON.stringify(tables), /push, slide, match and morph/, 'the over layer names the cuts that move');
 });
 
 test('the API before boot, and what it says', () => {
@@ -249,21 +250,22 @@ test('the API before boot, and what it says', () => {
   assert.deepEqual(load.plain(R0.tracks.list), []);
   assert.equal(R0.tracks.moves({ type: 'dissolve' }), false);
   assert.equal(R0.tracks.moves({ type: 'dissolve', moves: true }), true, "a spec's own word wins");
-  // the transitions that move are the ones that say so: no name stands for a transition the engine does not have
-  assert.equal(R0.tracks.moves({ type: 'push' }), false, 'push is no transition of the engine: nothing to hold for');
+  // the transitions that move are the ones that say so: push and slide (engine.js), match and morph (modules/morph.js)
+  assert.equal(R0.tracks.moves({ type: 'push' }), true, 'push moves both pictures');
+  assert.equal(R0.tracks.moves({ type: 'nosuch' }), false, 'a name the build does not have holds nothing');
   const R = load({ meta: META }),
     built = R.tracks.MOVES;
-  assert.ok(['cut', 'wipe', 'iris', 'dissolve', 'brush', 'tear'].every(k => built[k] === false), `every built-in transition is a mask: ${JSON.stringify(built)}`);
+  assert.ok(['cut', 'wipe', 'iris', 'dissolve', 'brush', 'tear'].every(k => built[k] === false), `the masks stay masks: ${JSON.stringify(built)}`);
   assert.deepEqual(
-    Object.keys(built).filter(k => built[k]),
-    [],
-    'MOVES lists only what this build has, and none of it moves',
+    Object.keys(built).filter(k => built[k]).sort(),
+    ['match', 'morph', 'push', 'slide'],
+    'MOVES lists what this build has, and exactly the moving cuts move',
   );
   assert.deepEqual(Object.keys(built).sort(), Object.keys(R.transitions).sort());
-  R.transitions.push = () => {};
-  R.transitions.push.moves = true; // what a scene file that registers a moving transition writes
-  assert.equal(R.tracks.moves({ type: 'push' }), true);
-  assert.equal(R.tracks.MOVES.push, true, 'a transition a scene file registers is listed, read when asked');
+  R.transitions.zoomer = () => {};
+  R.transitions.zoomer.moves = true; // what a scene file that registers a moving transition writes
+  assert.equal(R.tracks.moves({ type: 'zoomer' }), true);
+  assert.equal(R.tracks.MOVES.zoomer, true, 'a transition a scene file registers is listed, read when asked');
   assert.equal(R.tracks.moves({ type: 'push', moves: false }), false, "…and a spec's own word still wins");
   const s = set([{ id: 'a', object: 'sun', keys: { x: { at: 'figure', scene: 2 } } }]);
   assert.throws(() => s.state('a', 1), /needs the player/);

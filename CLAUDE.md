@@ -720,6 +720,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `beats` | 25 | the music's beat grid — Reel.beats.at(T), S.pulse, Reel.beats.drive; '@beat' '@bar' '@half' '@onset' '@drop' '@section' anchors | meta `music` `beats` `loop` | boot, scene, anchors `@beat` `@bar` `@half` `@onset` `@drop` `@section`, validate |
 | `tracks` | 30 | tracks: layers on the video's timeline (an object, a label, a draw() or a block) that live across scene cuts — keyframes, paths, follow-through, cycles; under / over the scene's world or on the hud | video `tracks` · meta `loop` | boot, transition, under, over, post, validate |
 | `loop` | 40 | loop mode, the picture side: S.cycle(n) / Reel.loop.phase(T, n) and Reel.loop.noise(T, { seed, speed }) close over the video; Reel.loop.audit() names every layer that does not close its cycle (`reely loopqa` measures the seam) | meta `loop` `outro` | boot, scene, validate |
+| `morph` | 50 | match cuts and morphs — transition: { type: 'match', from, to } glues the outgoing scene's marked box to the incoming scene's and carries both pictures with it; { type: 'morph', from: 'sun', to: 'globe' } turns one library object into the other over that movement (paths resampled and matched, colours in Lab, the style's brushes); Reel.morph.path(a, b, k) for draw() code and tracks | — | validate |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
 
@@ -846,7 +847,7 @@ camera: [['@start', { zoom: 1 }], ['@sun', { zoom: 4, look: 'figure', crop: true
 | layer | where it is painted | what a camera does to it |
 |---|---|---|
 | `under` | in the world, right after the background: beneath the actor, the blocks, draw() and the title. It covers nothing (the contrast check judges a label over it) | moves it at its `depth`: 1 with the content; 0 at infinity — it rolls and shakes with the camera but neither travels nor zooms; 2 twice the travel |
-| `over` | in the world, above the actor, the blocks and draw(), beneath the title: its figure on a block label is a layout error. Every built-in transition is a mask, so it is drawn in both pictures; one that moves the pictures (a cut that says `moves: true`, or a function registered with `.moves = true`) holds it out of both and draws it once over the composite | the same as under |
+| `over` | in the world, above the actor, the blocks and draw(), beneath the title: its figure on a block label is a layout error. A mask transition (wipe, dissolve, iris, …) draws it in both pictures; one that moves the pictures — push, slide, match and morph, a cut that says `moves: true`, or a function registered with `.moves = true` — holds it out of both and draws it once over the composite | the same as under |
 | `hud` | on the frame, once per frame: above the title, beneath the texture pass and the captions (its figure on the title is a layout error) | nothing: it is screen-fixed |
 
 ```js

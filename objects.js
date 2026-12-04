@@ -541,6 +541,18 @@
     parsePath,
     nearest,
     has: n => defs.has(n),
+    /** An object's compiled parts in its 100 × 100 box (a parametric one made with `params`): [{ fill, stroke, width, dot, subs: [{ pts, closed }] }] — read only (modules/morph.js). */
+    parts(name, params) {
+      const def = defs.get(name);
+      if (!def) throw new Error(`object "${name}" is not in the library (have: ${[...defs.keys()].join(', ')})`);
+      return def.make ? def.make(params || {}) : def.parts;
+    },
+    /** The colour a role of an object takes in scene S ('a', 'ink', 2, '#hex'; `over` = opts.colors) — what draw() paints it with. */
+    colour(S, name, role, over) {
+      const def = defs.get(name);
+      if (!def) throw new Error(`object "${name}" is not in the library (have: ${[...defs.keys()].join(', ')})`);
+      return colourOf(S, def, role, over);
+    },
     names: () => [...defs.keys()],
     catalog: () => [...defs.values()].map(d => ({ name: d.name, about: d.about, parametric: !!d.make })),
   };

@@ -419,6 +419,12 @@ def layout_findings(L, t, title_at=1.6, camera=None):
     # scene's first frame under a wipe that has revealed none of it yet (where its content meets the frame's edges, strips
     # and captions is not on screen; its own geometry — fit, boxes, labels on labels — is judged there as everywhere).
     drop = set(moved) if L.get("smear", 0) >= SMEAR_PX else set()
+    # Inside a transition that MOVES the pictures (push, slide, match, morph: engine.js marks what it carried `carried`), a
+    # label on its way across the frame meets the frame's edges, the app strips and the other picture's captions on
+    # purpose, and a picture scaled down by a match cut shows its type small: those meetings are the move, not the
+    # layout, and the scene's resting frames judge them. Its own geometry (fit, boxes, labels on labels, the title over its
+    # own blocks) and the contrast where it has arrived are judged as everywhere.
+    drop |= {n for n, (key, _, _, box) in enumerate(out) if key[0] in ("frame", "safe", "caption", "small") and (box.get("carried") or (key[0] == "caption" and any(c.get("carried") for c in caps)))}
     if hidden:
         drop |= {n for n, (key, _, _, box) in enumerate(out) if key[0] in ("frame", "safe", "caption") and box.get("kind") != "caption"}
     if drop:
