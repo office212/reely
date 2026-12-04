@@ -9,6 +9,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ## The pipeline
 
 ```
+./reely concepts "…"                  three competing concepts for a topic, scored (novelty against videos/.ledger.json, cost, fit);
+                                      --scaffold <name> --pick N writes videos/<name>.scene.js from one
 ./reely new <name> --topic "…"        scaffold videos/<name>.scene.js from the director's arc
 ./reely script "…"                    just the director's brief (beats, word budgets) for a topic
 ./reely narrate videos/<name>.scene.js   narration audio + word timings → videos/<name>.narration.json (--grid bar: cuts on bar lines)
@@ -21,6 +23,12 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely judge videos/<name>.scene.js  score the video against judge.bar.json on its proxy (rendered when missing or stale) → judge.latest.json
 ./reely perfect videos/<name>.scene.js   proxy → judge → safe edits → judge again, until the bar passes (--dry-run, --undo)
 ./reely qa videos/<name>.scene.js     check + every frame and the loudness of the recorded mp4 → qa.latest.json
+./reely direct videos/<name>.scene.js   deliver → narrate → build → check → perfect → render → qa → fingerprint, unattended;
+                                      stops where a person is needed (exit code per step; --proxy-only) → direct.latest.json
+./reely fingerprint videos/<name>.scene.js   each scene's layout against the delivered ones in videos/.ledger.json (exit 1 on
+                                      an equal layout, a warning from 80 % shared cells; --add records a delivered video)
+./reely reverse out/<name>/<name>.mp4   the scene file + narration manifest back out of a Reely mp4, byte for byte (record.py
+                                      embeds them; --no-script leaves them out); any other mp4 → a measured scaffold
 ./reely loopqa videos/<name>.scene.js  a //@loop on video's seam: picture (frame D vs 0, the wrap's step) and sound → loopqa.latest.json
 ./reely analyze videos/<name>.scene.js   the soundtrack per frame (mix + stems: level, bass/mid/high, onset, waveform) → videos/<name>.audio.json (//@analysis)
 ./reely tension videos/<name>.scene.js   the designed tension curve against the measured one (motion + loudness) → out/<name>/tension.latest.png
@@ -31,7 +39,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ```
 
 `/new-video "topic"` (`.claude/commands/new-video.md`) runs all of it: topic → script → narration → scenes
-from blocks → build → QA sheet → fix → record.
+from blocks → build → QA sheet → fix → record. `/direct "topic"` (`.claude/commands/direct.md`): three concepts → one
+chosen for a reason → the scene file → `reely direct` until it is green.
 
 `reely` is `reely.py`; `build` / `check` / `render` / `qa` hand their options to `build.py` / `sheet.py` / `record.py` / `qa.py`,
 which still work on their own. Needs Python 3.10+, Node, ffmpeg, Playwright + Pillow + NumPy (`requirements.txt`).

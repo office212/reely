@@ -2,8 +2,8 @@
 
 Every option of the scripts behind `reely` (`reely build / check / render / qa` pass their options straight through).
 For the new commands — `preview`, `qa`, `real`, `new`, `narrate` (`--grid beat|bar`), `dev`, `catalog`, `beats` (`--snap`,
-`--plot`, `--click`, `--tempo`, `--meter`, `--mix`), `loopqa` (`--pairs N`, `--no-audio`), `analyze` (`--out`, `--fps`, `--columns N`, `--mix-only`, `--chrome`), `tension` (`--step S`, `--no-audio`, `--out`, `--chrome`), `judge` (`--proxy FILE`, `--bar FILE`, `--no-render`, `--fresh`, `--workers N`, `--out`, `--json`, `--chrome`), `perfect` (`--dry-run`, `--passes N`, `--undo`, `--bar`, `--workers N`, `--out`, `--chrome`), `selftest` — run `./reely <command> --help`;
-`record.py` also takes `--no-cache`, `--workers` and `--quality ultra|full|draft|preview` (see [recording-and-qa.md](recording-and-qa.md)).
+`--plot`, `--click`, `--tempo`, `--meter`, `--mix`), `loopqa` (`--pairs N`, `--no-audio`), `analyze` (`--out`, `--fps`, `--columns N`, `--mix-only`, `--chrome`), `tension` (`--step S`, `--no-audio`, `--out`, `--chrome`), `judge` (`--proxy FILE`, `--bar FILE`, `--no-render`, `--fresh`, `--workers N`, `--out`, `--json`, `--chrome`), `perfect` (`--dry-run`, `--passes N`, `--undo`, `--bar`, `--workers N`, `--out`, `--chrome`), `concepts` (`--n 1…6`, `--seed N`, `--deliver T`, `--ledger FILE`, `--json`, `--scaffold NAME --pick K [--force]`), `direct` (`--deliver T`, `--proxy-only`, `--estimate`, `--passes N`, `--bar FILE`, `--ledger FILE`, `--workers N`, `--out`, `--chrome`), `fingerprint` (`--check`, `--add`, `--baseline`, `--force`, `--ledger FILE`, `--json`, `--chrome`), `reverse` (`--out`, `--force`, `--show`, `--foreign`, `--title`), `selftest` — run `./reely <command> --help`;
+`record.py` also takes `--no-script` (leave the director's script out of the mp4), `--no-cache`, `--workers` and `--quality ultra|full|draft|preview` (see [recording-and-qa.md](recording-and-qa.md)).
 
 **`build.py <scene.js>`**
 

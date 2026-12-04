@@ -183,7 +183,7 @@ python styles.py                           # → out/styles.png             cont
 
 `reely` is one front door: `build`, `check`, `render` and `qa` hand over to `build.py`, `sheet.py`, `record.py`
 and `qa.py`, which also run on their own (the option tables below are theirs). `./reely --help` lists the rest:
-`new`, `script`, `narrate`, `dev`, `real`, `catalog`, and eight tools from `tools/`:
+`new`, `script`, `narrate`, `dev`, `real`, `catalog`, and twelve tools from `tools/`:
 
 ```sh
 ./reely beats    videos/x.scene.js         # the beat grid of a //@music file= track → videos/x.beats.json (--plot, --click, --snap, --mix)
@@ -192,6 +192,10 @@ and `qa.py`, which also run on their own (the option tables below are theirs). `
 ./reely tension  videos/x.scene.js         # the designed tension curve against the measured one → out/x/tension.latest.png
 ./reely judge    videos/x.scene.js         # score the video against judge.bar.json on its proxy → out/x/judge.latest.json (exit 0 clears the bar)
 ./reely perfect  videos/x.scene.js         # proxy → judge → safe edits → judge again, until the bar passes (--dry-run, --undo)
+./reely concepts "Why do cats purr?"       # three competing concepts, scored (novelty against videos/.ledger.json, cost, fit); --scaffold x --pick 1
+./reely direct   videos/x.scene.js         # narrate → build → check → perfect → render → qa → fingerprint, unattended (--proxy-only; exit code per step)
+./reely fingerprint videos/x.scene.js      # each scene's layout against the delivered ones (exit 1 on an equal layout; --add records it)
+./reely reverse  out/x/x.mp4               # the scene file and its manifest back out of a recorded mp4; any other mp4 → a measured scaffold
 ./reely selftest [--quick]                 # the toolchain's own tests: unit, every build, the fixtures, browser (run after any change)
 ./reely golden   check                     # sampled frames and audio bounces against the saved baseline (save | check | against <ref> | list)
 ```
@@ -828,7 +832,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `videos/ice.scene.js` · `penguin.scene.js` | block-built, narration-timed videos; `penguin` is the realistic example |
 | `reely.py` | the command line: `new` `script` `narrate` `dev` `preview` `check` `render` `qa` `real` `catalog` `build`, plus every `tools/<name>.py` |
 | `build.py` · `record.py` · `sheet.py` · `qa.py` · `styles.py` | bundle · render to mp4 (scene cache) · QA sheet + layout + encoding cost · QA of the recorded file · style contact sheet |
-| `tools/` | `beats.py` (`reely beats`) · `loopqa.py` (`reely loopqa`) · `analyze.py` (`reely analyze`) · `tension.py` (`reely tension`) · `judge.py` (`reely judge`, the bar in `judge.bar.json`) · `perfect.py` (`reely perfect`) · `selftest.py` · `golden.py` · `_harness.py` (pixels and sound of a built page, for tests) · `_cost.py` (the encoding-cost estimate) |
+| `tools/` | `beats.py` (`reely beats`) · `loopqa.py` (`reely loopqa`) · `analyze.py` (`reely analyze`) · `tension.py` (`reely tension`) · `judge.py` (`reely judge`, the bar in `judge.bar.json`) · `perfect.py` (`reely perfect`) · `concepts.py` · `direct.py` · `fingerprint.py` · `reverse.py` · `selftest.py` · `golden.py` · `_harness.py` (pixels and sound of a built page, for tests) · `_cost.py` (the encoding-cost estimate) |
 | `tests/` | fixtures (small scene files that each pin one behaviour), `tests/unit/` (Node and Python), `tests/browser/` |
 | `docs/` | the GitHub Pages site and the built demo; `realistic.md`, `recording-and-qa.md`, `realism-audit.md` |
 | `CLAUDE.md` · `SKILL.md` | the working notes for agents: scene format, block / object / realistic / module catalogs, word anchors, layout QA · the craft: quality bar, workflow, motion and sound |
@@ -1056,6 +1060,7 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 - ✅ **Tension and audio-reactive visuals:** `tension: 'rise-break-release'` (or points, or per scene) drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture and the cuts' length; `reely analyze` measures the soundtrack once so `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }` and `S.audio.*` are pure lookups; `reely tension` plots designed against measured
 - ✅ **Living styles:** `worlds: [{ from: '2:0', style: 'pixel' }, { from: '3:@paint', style: 'watercolor', via: 'bloom' }]` (or a scene's `world:`) moves one video between styles — at a cut the cut is the change, inside a scene the scene is painted in both styles through a mask (bloom, pixelate, scan, paper-tear or any transition); fonts, palette, actor, captions, texture and camera follow the world on screen, and the QA and the cost estimate judge each world
 - ✅ **Proxy, judge, perfect:** `reely render --proxy` draws the video at 540×960 about 3× faster; `reely judge` scores it against `judge.bar.json` (hook, motion, dead air, cost, loop seam, loudness arc, layout, tension, sync — one line each, with where); `reely perfect` applies the four safe fixes (static texture, tight pace, `land:`, re-narrate) until the bar passes and lists the rest
+- ✅ **Director tools:** `reely concepts` gives three competing concepts for a topic (style, palette, sound, tension arc, loop or not, rewind moment, scored); `reely direct` runs the pipeline unattended and stops with what to do; `reely fingerprint` refuses a layout already delivered (`videos/.ledger.json`); every recorded mp4 carries its scene file, and `reely reverse` restores it byte for byte or measures any other mp4 into a scaffold
 - ✅ **Format and palettes:** any scene count and length; twelve named palettes, every style takes any of them
 
 **Not there yet**
@@ -1069,7 +1074,6 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 
 **Next** (planned, in no promised order)
 
-- **Director tools:** competing concepts for a topic, a scene file recovered from an mp4, a layout fingerprint against repeats.
 - **The bar's last rows:** a `rewind` moment `reely judge` verifies, declared holds and silences.
 - **A showreel benchmark:** ten reference productions of rising difficulty, built and judged unattended.
 
