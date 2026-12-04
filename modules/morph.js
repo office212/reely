@@ -587,10 +587,12 @@
           L.fillStyle = gr;
           L.fillRect(rx, ry, rw, rh);
         };
-        ramp(x0, 0, x0 + f, 0, x0 - 1, y0 - 1, f + 1, y1 - y0 + 2);
-        ramp(x1, 0, x1 - f, 0, x1 - f, y0 - 1, f + 1, y1 - y0 + 2);
-        ramp(0, y0, 0, y0 + f, x0 - 1, y0 - 1, x1 - x0 + 2, f + 1);
-        ramp(0, y1, 0, y1 - f, x0 - 1, y1 - f, x1 - x0 + 2, f + 1);
+        // only the edges that lie inside the sheet: an edge on (or past) the frame's is not seen, and softening it showed the
+        // other picture as a pale border round the whole frame (two boxes of one size: the top picture covers the frame)
+        if (x0 > m + 0.5) ramp(x0, 0, x0 + f, 0, x0 - 1, y0 - 1, f + 1, y1 - y0 + 2);
+        if (x1 < W - m - 0.5) ramp(x1, 0, x1 - f, 0, x1 - f, y0 - 1, f + 1, y1 - y0 + 2);
+        if (y0 > m + 0.5) ramp(0, y0, 0, y0 + f, x0 - 1, y0 - 1, x1 - x0 + 2, f + 1);
+        if (y1 < H - m - 0.5) ramp(0, y1, 0, y1 - f, x0 - 1, y1 - f, x1 - x0 + 2, f + 1);
         L.restore();
       }
       ctx.drawImage(L.canvas, 0, 0, W, H);
