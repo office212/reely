@@ -126,14 +126,15 @@ def likeness(a, b):
     return shared, bool(union) and A == B and a.get("blocks") == b.get("blocks")
 
 
-def compare(fp, ledger, warn=WARN):
+def compare(fp, ledger, warn=WARN, baseline=False):
     """
     Every scene of the fingerprint `fp` against every scene of every other video in the ledger → findings
     [{level: 'error' | 'warning', scene, video, otherScene, shared, equal, blocks, message, advisory}], one per scene at most
-    (its closest delivered scene). The video's own entry is skipped; a baseline video's errors become advisory warnings.
+    (its closest delivered scene). The video's own entry is skipped; a baseline video's errors (one in the ledger, or one
+    being recorded with `baseline`) become advisory warnings.
     """
     own = next((v for v in ledger.get("videos", []) if v.get("name") == fp["name"]), None)
-    advisory = bool(own and own.get("baseline"))
+    advisory = bool(baseline or (own and own.get("baseline")))
     out = []
     for sp in fp["scenes"]:
         if not judged(sp):
@@ -310,7 +311,7 @@ def run(scenes, ledger_path=None, add=False, baseline=False, force=False, chrome
     led = load_ledger(ledger_path)
     results, code = [], 0
     for fp in measure(scenes, chrome, say):
-        findings = compare(fp, led)
+        findings = compare(fp, led, baseline=add and baseline)
         errs = report(fp, findings, say)
         recorded = None
         if errs:

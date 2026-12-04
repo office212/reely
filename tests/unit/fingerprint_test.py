@@ -91,6 +91,8 @@ led2 = {"format": F.FORMAT, "cell": F.CELL, "videos": [video("a", [sp], baseline
 fs = F.compare({"name": "a", "scenes": [sp]}, led2)
 check(len(fs) == 1 and fs[0]["level"] == "warning" and fs[0]["advisory"] and "advisory" in fs[0]["message"],
       f"two baseline videos that are equal: advisory, not an error ({fs})")
+fs = F.compare({"name": "new", "scenes": [sp]}, led, baseline=True)
+check(len(fs) == 1 and fs[0]["level"] == "warning" and fs[0]["advisory"], f"a video being seeded as a baseline: advisory too ({fs})")
 fs = F.compare({"name": "c", "scenes": [blank]}, led)
 check(fs == [], "a title card is not judged")
 fs = F.compare({"name": "c", "scenes": [moved, dict(sp, scene=2)]}, {"format": F.FORMAT, "cell": F.CELL, "videos": [video("x", [moved]), video("y", [far, sp])]})
