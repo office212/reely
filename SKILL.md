@@ -801,12 +801,14 @@ lens: { focus: [[0, 'leaves'], ['@cabin-0.5', 'leaves'], ['@cabin+0.4', 'figure'
 The lens: `focus` (1: a depth, `'figure'`, `'near'`, `'far'`, a plane's id, or a rack `[[time, target, ease], …]`; a camera
 key's `focus` racks it too — not both), `aperture` (0.5: a plane blurs |depth − focus| × aperture × 24 px, at most 64),
 `bokeh` (`'disc'` · `'hex'` · `false`: a blurred plane's isolated highlights), `haze` (`{ color: the page colour, amount 0.5 }`:
-a plane at d < 1 is tinted by amount × (1 − d)), `vignette` (0), `grain` (0: it moves every pixel, `reely check` warns).
+a plane at d < 1 is tinted by amount × (1 − d)), `vignette` (0), `grain` (`false`; 0…1 moves every pixel on every frame: `reely check` warns and its cost estimate pays for it).
 Text is never blurred (a plane's labels are replayed sharp; contrast is judged on the blurred pixels). papercut and
 origami keep their planes sharp and give them cut-out shadows instead (`style.planes = { blur: 'shadow' }`). A scene with
 neither key is painted exactly as before. Refused with one line each: a depth outside 0…3, two pictures on one plane, a
 plane id that is a focus word, a rack written twice, a camera `focus` without a lens, a droste on the same scene, a 3D style.
-`Reel.multiplane.focus(i, t)`, `.radius(depth, focus, aperture)`, `.matrix(state, depth)`.
+`Reel.multiplane.focus(i, local)`, `.radius(depth, focus, aperture)`, `.matrix(state, depth)`. A plane and a lens cost
+50–90 ms a frame (up to 160 ms inside a world blend), the grade another 20–40 ms: `reely check` names them as budget
+warnings, not errors.
 
 **The colour script.** Next to `scenes`: `colorscript: 'auto'` follows the tension curve (calm: cool, desaturated, soft,
 lifted; the peak: hot, saturated, contrasty, accent-heavy, vignetted; the release after it: warm and light) — without a
@@ -1408,6 +1410,30 @@ their tests (every test whose name contains one of those words).
   - A rewind's VHS streak tears the whole frame, title and captions included; its `◀◀` mark is not a layout-QA label.
   - The beat grid's `S.pulse` and the tension curve follow the world (the warped music), not the clock; beat anchors in
     `time` itself are times on the unwarped score.
+
+### 8.12 Fixed in wave 6: multiplane and the colour script
+
+`./reely selftest multiplane colorscript cross_wave6` runs their tests (`--slow` adds the judge of `cross_wave6`).
+
+- **A plane called `far` or `near` was refused.** They are focus words (`near far figure content foreground background`).
+  **Fixed**: the refusal names a free id (`… call the plane something else, such as 'far-trees'`); call it `treeline`.
+- **The world was blank on the main canvas under planes.** A `draw()` closure kept the first call's ctx. **Fixed**: the
+  module keeps its state per level and paints through the level's own ctx.
+- **Rack frames were slow.** Seven full-frame blurs a frame in JS. **Fixed in part**: row-ordered passes and a coarser
+  scale-down; a rack still costs 50–90 ms a frame (about 25 ms with a lens alone).
+- **A label the clamp called readable failed the QA at 3 : 1.** The outro fade is painted after the grade. **Fixed**: the
+  clamp measures the faded ground with the ink unfaded, as the QA does.
+- **The grade was held back over a label still fading in under a cut** (a false `reely check` warning). **Fixed**: the
+  clamp's warning waits, like the contrast check, until the label has settled or is ≥ 90 % revealed.
+- **The release did not read warm on light frames.** Temperature was a matrix before the tone curve and red was already at
+  its ceiling. **Fixed**: temperature is a white-balance gain after the curve.
+- **Every `S.ink` read refitted the palette move.** **Fixed**: the slots are memoised, so the transform cache hits.
+- **Still true**:
+  - `pixel` blurs its planes with a smooth Gaussian, which is not pixel-like: give a pixel video shallow apertures, or
+    `style.planes = { blur: 'shadow' }` in `styles/pixel.js` (not set today).
+  - A colour script on `three3d` is accepted (it grades the drawn frame) but has not been checked by eye.
+  - Contrast over a blurred plane is judged on the blurred pixels: a label over a busy far plane can fail where the sharp
+    picture would pass.
 
 ## 9. Creativity is mandatory
 
