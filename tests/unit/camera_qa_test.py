@@ -105,6 +105,32 @@ check(by(out, "safe") and all(m.endswith(SAID) for m in by(out, "safe")), f"an o
 out = sheet.layout_findings({"scene": 0, "local": 0.43, "safe": False, "zones": ZONES, "items": [figure(950, 755, 260, 260)]}, 0.43, 1.6, Camera())
 check(out and all(lv == "warning" and m.endswith(SAID) for _, lv, m, _ in out), f"a legacy video's warnings carry it too — {out}")
 
+# A deliberate crop (Reel.camera.crop → { crop: true }): a figure the camera carries past the frame or into the strips is
+# the crop — its frame / safe findings go, and so does the title over it, once it is cropped that way. Text never goes.
+HINT = "the camera crops it on purpose? add crop: true to the key at 1.50 s"
+CROP = {"said": SAID, "crop": {"crop": True, "hint": ""}}
+NOCROP = {"said": SAID, "crop": {"crop": False, "hint": HINT}}
+big = lambda: figure(-60, 250, 1200, 1300)  # noqa: E731 - a sun at 4×: past the frame, into both strips, under the title
+out = findings([title(), big()], Camera(CROP))
+check(out == [], f"a figure cropped on purpose: no frame, safe or title finding — got {[m for _, _, m, _ in out]}")
+out = findings([title(), big(), caption()], Camera(CROP))
+check(out == [], f"…nor the captions over it — got {[m for _, _, m, _ in out]}")
+out = findings([title(), big(), label(-200, 1450, 600, 80, "cut off")], Camera(CROP))
+check(sorted(k[0] for k, _, _, _ in out) == ["frame", "safe"] and all(b["kind"] == "text" for _, _, _, b in out),
+      f"a label the crop carries off the frame is still an error (frame and safe) — got {[m for _, _, m, _ in out]}")
+check(all(m.endswith(" — " + SAID + " — " + sheet.CROP_TEXT) for _, _, m, _ in out), f"…and says that crop covers figures, never text — {[m for _, _, m, _ in out]}")
+out = findings([title(), figure(380, 300, 320, 320)], Camera(CROP))
+check(by(out, "title") and not by(out, "frame"), f"a figure the camera has NOT cropped under the title is still a collision under crop — got {[m for _, _, m, _ in out]}")
+# Without crop: every figure finding the camera causes asks whether it is on purpose, after the camera's clause.
+out = findings([title(), big()], Camera(NOCROP))
+check(sorted({k[0] for k, _, _, _ in out}) == ["frame", "safe", "title"], f"without crop: frame, safe and title findings — got {[k for k, _, _, _ in out]}")
+check(all(m.endswith(" — " + SAID + " — " + HINT) for _, _, m, _ in out), f"…each ending with the hint — {[m for _, _, m, _ in out]}")
+out = findings([title(), label(862, 1031, 436, 84, "carried away")], Camera(NOCROP))
+check(out and all(HINT not in m and m.endswith(SAID) for _, _, m, _ in out), f"a label gets no crop hint: crop does not cover text — {[m for _, _, m, _ in out]}")
+out = findings([title(), big()], Camera({"said": "", "crop": {"crop": True, "hint": ""}}))
+check(sorted({k[0] for k, _, _, _ in out}) == ["frame", "safe", "title"] and all(" — " not in m.split("overlap)")[-1] for _, _, m, _ in out if m.startswith("the figure")),
+      "a camera at rest crops nothing: the findings are as they were")
+
 if FAILED:
     sys.exit(1)
-print("✓ camera_qa: the findings a camera causes name it; nothing else changes")
+print("✓ camera_qa: the findings a camera causes name it; a crop on purpose lets figures go, never text; nothing else changes")

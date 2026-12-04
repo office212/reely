@@ -557,9 +557,12 @@
     fn(ctx);
     ctx.restore();
   }
-  /** Canvas shadows ignore the transform; this keeps them resolution-independent. */
+  /**
+   * Canvas shadows ignore the transform; this keeps them resolution-independent — and the size of the world they are
+   * cast in: ctx.__zoom is the camera's zoom while it paints the world (modules/camera.js; unset without a camera).
+   */
   function shadow(ctx, color, blur = 0, dx = 0, dy = 0) {
-    const s = ctx.__scale || state.scale;
+    const s = (ctx.__scale || state.scale) * (ctx.__zoom || 1);
     ctx.shadowColor = color;
     ctx.shadowBlur = blur * s;
     ctx.shadowOffsetX = dx * s;
@@ -572,9 +575,9 @@
     ctx.shadowOffsetY = 0;
   };
   const hasFilter = () => typeof CanvasRenderingContext2D !== 'undefined' && 'filter' in CanvasRenderingContext2D.prototype;
-  /** Resolution-independent blur filter (no-op where ctx.filter is missing). */
+  /** Resolution-independent blur filter (no-op where ctx.filter is missing); under the camera's zoom like shadow(). */
   function setBlur(ctx, px) {
-    if ('filter' in ctx) ctx.filter = px > 0.2 ? `blur(${(px * (ctx.__scale || state.scale)).toFixed(2)}px)` : 'none';
+    if ('filter' in ctx) ctx.filter = px > 0.2 ? `blur(${(px * (ctx.__scale || state.scale) * (ctx.__zoom || 1)).toFixed(2)}px)` : 'none';
   }
 
   // ══════════════════════════ 5. splines, blobs, shapes ═════════════════════

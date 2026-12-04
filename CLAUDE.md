@@ -687,12 +687,14 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `'continue'` | the previous scene's move runs on through this scene at the same speed: one gesture, continuous over the cut |
 | `seed` | varies the handheld sway and the shakes |
 | `blur` | motion blur on fast moves (whips, shakes): the shutter, 0…1 of a 1/24 s frame (default 0.5); false for none |
+| `crop` | true: the camera crops on purpose — on a key (`[1.5, { zoom: 4, look: 'figure', crop: true }]`) for the moves into and out of it, on the camera object for all of it. The layout QA then lets a figure leave the frame and the safe zones (and lie under the title and captions once it has); text is never exempt |
 
 ```js
 camera: 'push-in'
 camera: { move: 'whip', from: '@boom-0.2', dir: 'left' }
 camera: [['@start', { zoom: 1 }], ['@drops', { frame: 'figure', fill: 0.45 }, 'ioCubic'], ['@end', { look: 'tiny drops', zoom: 1.3 }]]
 camera: { move: 'static', shake: [['@boom', 0.8, 0.6]] }
+camera: [['@start', { zoom: 1 }], ['@sun', { zoom: 4, look: 'figure', crop: true }, 'ioCubic']]   // a crop on purpose
 
 // the layout QA judges the frame the viewer sees: a label the camera carries into a margin is an error at that time
 ```

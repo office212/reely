@@ -597,3 +597,48 @@ test('Reel.camera.modify: other modules add energy, the state stays finite', () 
   R.camera.modify('test-kick', null);
   assert.equal(at(R, 8, 1).sx, 0);
 });
+
+test('crop: true — on a key it covers the moves into and out of it; on the camera, all of it; elsewhere a hint names the key', () => {
+  const R = session([
+    {
+      camera: [
+        [0, { zoom: 1 }],
+        [1.5, { zoom: 4, look: 'figure', crop: true }],
+        [3, { zoom: 4 }],
+        [4.5, { zoom: 1 }],
+      ],
+    },
+    { camera: { move: 'push-in', amount: 2, crop: true } },
+    { camera: [[0, { zoom: 1 }], ['@end', { zoom: 3 }]] },
+  ]);
+  const crop = (T, i) => R.camera.core.crop(T, i);
+  assert.equal(crop(0.7, 0).crop, true, 'the move into a crop key');
+  assert.equal(crop(1.5, 0).crop, true, 'the crop key itself');
+  assert.equal(crop(2.2, 0).crop, true, 'the move out of it (to the next key)');
+  assert.equal(crop(3.6, 0).crop, false, 'two keys on: no longer the crop — `crop` does not hold like x / zoom');
+  assert.match(crop(3.6, 0).hint, /^the camera crops it on purpose\? add crop: true to the key at 3\.00 s$/, 'the hint names the closer key of the pair');
+  assert.equal(crop(9, 1).crop, true, 'crop: true on the camera object covers the whole move');
+  const h = crop(16, 2);
+  assert.equal(h.crop, false);
+  assert.match(h.hint, /add crop: true to the key at '@end' \(6\.\d\d s\)/, 'an anchored key is named by its anchor');
+  assert.equal(crop(12.01, 2).hint, '', 'at the authored framing (zoom 1) nothing is offered');
+  const W = session([{ camera: 'whip' }, {}, {}]);
+  assert.equal(W.camera.core.crop(0.1, 0).hint, '', 'a whip carrying a figure off is not a crop');
+  assert.equal(W.camera.core.crop(8, 1), null, 'no camera in that scene');
+  const P = session([{ camera: { move: 'push-in', amount: 1.5 } }, {}, {}]);
+  assert.match(P.camera.core.crop(5, 0).hint, /add crop: true to the camera \(\{ move: 'push-in', …, crop: true \}\)/);
+  const V = session([{}, {}, {}], { camera: [[0, { zoom: 1 }], [10, { zoom: 2.5 }]] });
+  assert.match(V.camera.core.crop(9, 1).hint, /add crop: true to the video camera's key at 10\.00 s on the video's timeline/);
+});
+
+test('crop: validated — a boolean, on a camera that moves', () => {
+  const R = session([{}, {}, {}]),
+    parse = spec => R.camera.core.parse(spec, 'scene 1: camera', 'scene').problems;
+  assert.equal(parse([[0, { zoom: 2, crop: true }]]).length, 0);
+  assert.equal(parse({ move: 'push-in', crop: true }).length, 0);
+  assert.equal(parse({ keys: [[0, { zoom: 2 }]], crop: false }).length, 0);
+  assert.match(parse([[0, { zoom: 2, crop: 'yes' }]])[0], /^scene 1: camera\[0\]\.crop: true says this key crops the figures on purpose .* got "yes"$/);
+  assert.match(parse({ move: 'push-in', crop: 1 })[0], /^scene 1: camera\.crop: true says the camera crops .* got 1$/);
+  assert.match(parse({ shake: [[1, 0.5]], crop: true })[0], /\.crop: belongs to a camera that moves/);
+  assert.match(parse({ move: 'continue', crop: true })[0], /'continue' runs the previous scene's move on as it is — crop cannot change it here/);
+});

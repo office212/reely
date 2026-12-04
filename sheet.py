@@ -156,8 +156,13 @@ MIN_TEXT_PX = 30
 TRACK_TOL = 20  # a track's figure mark is its object's whole square (as the actor's is its whole pose): overlaps up to this are its margin
 SMEAR_PX = 40  # a camera that carries the frame this far in one shutter (here or on the next frame) is a whip in flight: its frames are a smear
 CAMERA_CAUSES = ("frame", "safe", "title", "caption")  # findings where world content meets the frame's edge, its strips or the HUD: a camera can cause them
-# What the camera does to the world at t ('' at the authored framing, or without the camera module): asked only for a finding it can cause.
-CAMERA_JS = "t => (window.Reel && Reel.camera && typeof Reel.camera.describe === 'function') ? Reel.camera.describe(t) : ''"
+# What the camera does to the world at t ('' at the authored framing, or without the camera module), and whether it crops on
+# purpose there (`crop: true`; else a hint saying how to say so): asked only for a finding it can cause.
+CAMERA_JS = """t => { const C = window.Reel && Reel.camera;
+  if (!C || typeof C.describe !== 'function') return '';
+  return { said: C.describe(t), crop: typeof C.crop === 'function' ? C.crop(t) : null }; }"""
+# A text finding under a crop: crop: true lets figures go, never words.
+CROP_TEXT = "crop: true covers figures, never text: a label the camera crops is lost — pull back before it leaves, or move the label"
 # Draw the frame, collect what reported a box, and measure the contrast of every piece of text on the real pixels.
 LAYOUT_JS = """t => {
   const L = player.layout(t), c = document.getElementById('rl-stage'), ctx = c.getContext('2d'), k = c.width / player.width;
@@ -401,10 +406,21 @@ def layout_findings(L, t, title_at=1.6, camera=None):
     if drop:
         out = [f for n, f in enumerate(out) if n not in drop]
         moved = [n for n, (key, _, _, box) in enumerate(out) if key[0] in CAMERA_CAUSES and box.get("kind") in ("text", "figure") and box.get("layer") != "hud"]
-    said = camera() if camera and moved else ""
+    cam = camera() if camera and moved else ""
+    said, crop = (cam.get("said") or "", cam.get("crop") or {}) if isinstance(cam, dict) else (cam or "", {})
+    # A deliberate crop (`crop: true` on the camera or a key): a figure the camera carries past the frame edge or into the
+    # app-covered strips is the crop, and so is the title or the captions over a figure it has cropped that way — a frame
+    # filled by one figure lies under them by intent, and the contrast check still judges the title on the real pixels. A
+    # figure the camera has NOT cropped under the title is still a collision; text is never exempt.
+    cropped = set()
+    if said and crop.get("crop"):
+        edge = {id(out[n][3]) for n in moved if out[n][0][0] in ("frame", "safe") and out[n][3].get("kind") == "figure"}
+        cropped = {n for n in moved if out[n][3].get("kind") == "figure" and id(out[n][3]) in edge}
     for n in moved if said else ():
         key, level, msg, box = out[n]
-        out[n] = (key, level, f"{msg} — {said}", box)
+        extra = crop.get("hint") if box.get("kind") == "figure" else CROP_TEXT if crop.get("crop") else ""
+        out[n] = (key, level, f"{msg} — {said}" + (f" — {extra}" if extra else ""), box)
+    out = [f for n, f in enumerate(out) if n not in cropped]
     if not L["safe"]:
         out = [(k, "warning", m, b) for k, _, m, b in out]
     return out
