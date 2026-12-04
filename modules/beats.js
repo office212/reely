@@ -403,7 +403,8 @@
     out.offGrid = [];
     for (const c of cuts) {
       const k = idx(list, c.t),
-        to = [list[k], list[k + 1]].filter(num).sort((a, b) => Math.abs(a - c.t) - Math.abs(b - c.t))[0];
+        // the wrap is also time 0 of the next pass: the first line after 0 (a measured grid's downbeat a few ms in) counts as D + it
+        to = [list[k], list[k + 1], c.scene === 'wrap' && num(list[0]) ? list[0] + R.DURATION : null].filter(num).sort((a, b) => Math.abs(a - c.t) - Math.abs(b - c.t))[0];
       if (to == null || Math.abs(to - c.t) > FRAME + EPS) out.offGrid.push({ scene: c.scene, t: r6(c.t), off: to == null ? null : r6(c.t - to), to: to == null ? null : to });
     }
     return Object.assign(out, {
