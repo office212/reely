@@ -6,6 +6,8 @@ Every HOP seconds, in a window of WINDOW seconds centred on that instant (mono, 
 
   amp   the RMS level against the recording's own loud speech (its 98th percentile of the frames over the floor) → 0…99
   cen   the spectral centroid of 80 Hz – 8 kHz, in steps of CEN_STEP Hz → 0…160 (0 where the frame is silent)
+  pitch only for modules/voicescore.js (`voice_of(path, pitch=True)`): the voice's fundamental in half-semitones —
+        2 × its MIDI note, 0 where the frame is silent or unvoiced (normalised autocorrelation over PITCH_WINDOW, 70–400 Hz)
 
 A pure function of the file's bytes: the same recording gives the same numbers (tests/unit/voice_test.py).
 """
@@ -21,7 +23,12 @@ FLOOR = 0.004  # RMS under this (about −48 dBFS) is silence: no centroid
 FORMAT = "reely-voice/1"
 
 # A scene file that reads the voice: a kinetic block or scene key, an actor that acts or moves its lips.
-VOICE_READERS = re.compile(r"""\bkinetic\b|\bact\s*:|\blips\s*:""")
+VOICE_READERS = re.compile(r"""\bkinetic\b|\bact\s*:|\blips\s*:|\bvoicescore\s*:""")
+# A scene file whose score listens to the voice (modules/voicescore.js): it needs the pitch as well.
+PITCH_READERS = re.compile(r"""\bvoicescore\s*:""")
+PITCH_WINDOW = 0.04  # two periods of a 50 Hz voice
+PITCH_RANGE = (70.0, 400.0)
+VOICED = 0.45  # the normalised autocorrelation's peak a voiced frame reaches
 
 
 class VoiceError(Exception):
@@ -65,7 +72,54 @@ def measure(mono, sr=SR, hop=HOP, window=WINDOW):
     return amp.tolist(), cq.tolist()
 
 
-def voice_of(path):
-    """window.__VOICE__ for a narration recording: { format, hop, cenStep, amp: [...], cen: [...] }."""
-    amp, cen = measure(decode(path))
-    return {"format": FORMAT, "hop": HOP, "cenStep": CEN_STEP, "amp": amp, "cen": cen}
+def pitch_track(mono, sr=SR, hop=HOP, window=PITCH_WINDOW):
+    """The fundamental per hop of `mono` in half-semitones (2 × MIDI note, rounded); 0 where silent or unvoiced. Pure."""
+    import numpy as np
+    mono = np.asarray(mono, dtype=np.float64)
+    n = max(8, int(round(window * sr)))
+    step = hop * sr
+    count = int(len(mono) / step) + 1
+    pad = np.concatenate([np.zeros(n), mono, np.zeros(n)])
+    starts = (np.arange(count) * step).round().astype(np.int64) + n - n // 2
+    lo, hi = int(sr / PITCH_RANGE[1]), int(np.ceil(sr / PITCH_RANGE[0]))
+    size = 1 << int(np.ceil(np.log2(2 * n)))
+    w = np.hanning(n)
+    wac = np.array([np.dot(w[:n - k], w[k:]) for k in range(hi + 2)])
+    wac = np.maximum(wac / wac[0], 1e-3)  # the window's own autocorrelation divides out: a steady tone reads ≈ 1 at its period
+    out = np.zeros(count, dtype=int)
+    for a in range(0, count, 2048):  # in blocks: a long narration needs no huge matrix
+        idx = starts[a:a + 2048, None] + np.arange(n)[None, :]
+        fr = pad[idx]
+        fr = fr - fr.mean(axis=1, keepdims=True)
+        rms = np.sqrt((fr ** 2).mean(axis=1))
+        spec = np.fft.rfft(fr * w[None, :], size, axis=1)
+        ac = np.fft.irfft(np.abs(spec) ** 2, size, axis=1)[:, :hi + 2]
+        r = ac / np.maximum(ac[:, :1], 1e-12) / wac[None, :]
+        seg = r[:, lo:hi + 1]
+        k = seg.argmax(axis=1)
+        rows = np.arange(len(k))
+        peak = seg[rows, k]
+        ia = np.clip(k + lo, 1, hi)
+        y0, y1, y2 = r[rows, ia - 1], r[rows, ia], r[rows, ia + 1]
+        den = y0 - 2 * y1 + y2
+        safe = np.where(np.abs(den) > 1e-9, den, 1.0)
+        lag = ia + np.where(np.abs(den) > 1e-9, 0.5 * (y0 - y2) / safe, 0.0)  # the peak between two lags
+        midi = 69 + 12 * np.log2(sr / np.maximum(lag, 1.0) / 440.0)
+        ok = (peak > VOICED) & (rms > FLOOR)
+        out[a:a + len(k)] = np.where(ok, np.clip(np.round(midi * 2), 1, 255), 0)
+    smooth = out.copy()  # a stray frame (an octave slip) takes the median of its voiced neighbours
+    for i in range(2, count - 2):
+        near = [x for x in out[i - 2:i + 3] if x]
+        if out[i] and len(near) >= 3:
+            smooth[i] = int(np.median(near))
+    return smooth.tolist()
+
+
+def voice_of(path, pitch=False):
+    """window.__VOICE__ for a narration recording: { format, hop, cenStep, amp, cen } (+ pitch, for modules/voicescore.js)."""
+    mono = decode(path)
+    amp, cen = measure(mono)
+    out = {"format": FORMAT, "hop": HOP, "cenStep": CEN_STEP, "amp": amp, "cen": cen}
+    if pitch:
+        out["pitch"] = pitch_track(mono)
+    return out

@@ -44,6 +44,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 import build as builder  # noqa: E402
+from tools import groove as G  # noqa: E402
 
 MIN_SCENE, MAX_SCENE = builder.SCENE_SECONDS_RANGE  # 1.5–60 s; under builder.SHORT_BEAT (2.5 s) a scene is a "short beat"
 STOP = re.compile(r"[.,!?;:…—–]$")
@@ -143,14 +144,16 @@ def grid_snap(lines):
     return snap
 
 
-def narrate_tts(scenes, a, work, paces, snap=None):
-    """Speak every scene chunk by chunk, measure each chunk, and lay the audio out on the video's timeline."""
+def narrate_tts(scenes, a, work, paces, snap=None, groove=None):
+    """
+    Speak every scene chunk by chunk, measure each chunk, and lay the audio out on the video's timeline. `groove`
+    ({ lines, unit, stretch }, `--groove`): each chunk is placed (and time-stretched, ±6 %) so its stressed onsets land on
+    the grid's lines (tools/groove.py); out[0]["groove"] then holds the share on the grid before and after.
+    """
     cmd, label = voice_command(a)
-    sr_out, track, t, out = 44100, [], 0.0, []
+    sr_out, spoken = 44100, []
     for i, text in enumerate(scenes):
-        t0 = t
-        t += paces[i]["lead"]
-        words = []
+        chunks = []
         for j, (ws, gap) in enumerate(chunks_of(text, not a.tts_cmd)):
             wav = work / f"s{i:02d}_{j:02d}.wav"
             r = subprocess.run(cmd(" ".join(ws).replace("*", ""), wav), capture_output=True, text=True)  # *emphasis* is for the eye: the voice does not read the stars
@@ -158,28 +161,78 @@ def narrate_tts(scenes, a, work, paces, snap=None):
                 fail(f"the voice command failed on scene {i + 1}: {(r.stderr or r.stdout).strip()[-400:]}")
             pcm = work / f"s{i:02d}_{j:02d}.pcm.wav"  # whatever the voice wrote → 44.1 kHz mono 16-bit
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(wav), "-ac", "1", "-ar", str(sr_out), "-c:a", "pcm_s16le", str(pcm)], check=True)
-            samples = trim(read_wav(pcm)[0], sr_out)
-            at = len(track)
-            want = round(t * sr_out)
-            track.extend([0.0] * (want - at))
-            track.extend(samples)
-            dur = len(samples) / sr_out
+            chunks.append((ws, gap, trim(read_wav(pcm)[0], sr_out)))
+        spoken.append(chunks)
+    out, pieces, before, end = tts_layout(spoken, paces, sr_out, snap, measure=bool(groove))
+    if groove:
+        out, pieces, after, end = tts_layout(spoken, paces, sr_out, snap, groove)
+        out[0]["groove"] = {"before": G.fraction(before, groove["lines"]), "after": G.fraction(after, groove["lines"]), "onsets": len(after)}
+    for sc, text in zip(out, scenes):
+        sc["text"] = text
+    end = round(end * sr_out)
+    wav = work / "narration.wav"
+    write_wav(wav, pieces, end, sr_out)
+    return out, wav, label
+
+
+def write_wav(path, pieces, length, sr):
+    """Mono 16-bit WAV of `length` samples with every piece (start in seconds, samples) laid in."""
+    import numpy as np
+    track = np.zeros(length)
+    for t, x in pieces:
+        x = np.asarray(x, dtype=np.float64)
+        at = round(t * sr)
+        n = max(0, min(len(x), length - at))
+        track[at:at + n] += x[:n]
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(np.clip(np.round(track * 32767), -32767, 32767).astype("<i2").tobytes())
+
+
+def chunk_onsets(ws, samples, sr):
+    """A spoken chunk's stressed onsets, in seconds from its start (tools/groove.py on the chunk's own level)."""
+    from tools import _voice
+    amp = _voice.measure(samples, sr=sr)[0]
+    return G.stressed_onsets([[w, t0, t1] for w, t0, t1 in spread(ws, 0.0, len(samples) / sr)], amp, _voice.HOP)
+
+
+def tts_layout(spoken, paces, sr, snap=None, groove=None, measure=False):
+    """
+    Lay the spoken chunks out on the timeline → (scenes [{text, duration, words, held, grid}], pieces [(start, samples)],
+    stressed onsets in seconds). Without `groove`: each chunk follows the one before after its gap (the classic layout).
+    With it: each chunk's start moves inside the silence before it (never closer than tools/groove.MIN_GAP to the chunk
+    before; the first of a scene at most 0.15 s into its lead) or up to one grid unit later, and it is stretched ±6 %.
+    """
+    t, out, pieces, onsets, prev_end = 0.0, [], [], [], -1e9
+    for i, chunks in enumerate(spoken):
+        t0 = t
+        t += paces[i]["lead"]
+        words, gap = [], 0.0
+        for j, (ws, gap, samples) in enumerate(chunks):
+            natural, f = t, 1.0
+            ons = chunk_onsets(ws, samples, sr) if groove or measure else []
+            if groove:
+                early = min(0.15, 0.3 * paces[i]["lead"]) if j == 0 else max(0.0, natural - prev_end - G.MIN_GAP)
+                lo = max(prev_end + G.MIN_GAP, natural - early)
+                start, f, _ = G.place(ons, natural, lo, natural + groove["unit"], groove["lines"], groove["unit"], groove["stretch"])
+                if f != 1.0:
+                    samples = G.wsola(samples, f, sr)
+                t = start
+            dur = len(samples) / sr
+            pieces.append((t, samples))
             words += spread(ws, t, t + dur)
+            onsets += [round(t + f * o, 4) for o in ons]
+            prev_end = t + dur
             t += dur + gap
         t = t - gap + paces[i]["tail"]  # the last gap is the tail
         need = round(t - t0 + 0.004, 2)
         d = max(MIN_SCENE, need)  # a sentence shorter than the shortest scene is held: the rest is tail
         d, grid = snap(t0, d) if snap else (d, 0.0)  # --grid: held on to the music's next line
         t = round(t0 + d, 6)
-        out.append({"text": text, "duration": d, "words": words, "held": round(d - need - grid, 2), "grid": grid})
-    track.extend([0.0] * (round(t * sr_out) - len(track)))
-    wav = work / "narration.wav"
-    with wave.open(str(wav), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(sr_out)
-        w.writeframes(struct.pack(f"<{len(track)}h", *(max(-32767, min(32767, round(s * 32767))) for s in track)))
-    return out, wav, label
+        out.append({"text": None, "duration": d, "words": words, "held": round(d - need - grid, 2), "grid": grid})
+    return out, pieces, onsets, t
 
 
 def narrate_estimate(scenes, a, paces, snap=None):
@@ -215,13 +268,8 @@ def cut_between(end, nxt, lead, tail=None, asked=False):
     return min(max(end if asked else end + 0.1, want), max(nxt, end))
 
 
-def narrate_external(scenes, a, paces, lines=None):
-    """
-    A finished recording plus its word timestamps (Whisper, ElevenLabs, …): cut it into scenes at the sentence boundaries.
-    One recording can be cut into short beats on its words: `lead: 0` on a scene starts it exactly on its first word.
-    `lines` (--grid): the music's beats or bar lines — a cut moves onto the one nearest to it inside the silence between the
-    two sentences (a recording cannot be stretched); where none falls in that gap the cut stays, and the table says so.
-    """
+def read_timed(a):
+    """The word timestamps of --words: [(word, t0, t1)] (Whisper segments, ElevenLabs words, or [word, t0, t1] lists)."""
     try:
         raw = json.loads(Path(a.words).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -234,6 +282,69 @@ def narrate_external(scenes, a, paces, lines=None):
         w, t0, t1 = (x[0], x[1], x[2]) if isinstance(x, list) else (x.get("word", x.get("w", x.get("text"))), x.get("start", x.get("t0")), x.get("end", x.get("t1")))
         if norm(w):
             timed.append((str(w).strip(), float(t0), float(t1)))
+    return timed
+
+
+def groove_recording(path, timed, groove, sr=44100):
+    """
+    `--groove` on a finished recording: each phrase (words closer than tools/groove.PHRASE_GAP) moves inside the silences
+    around it so its stressed onsets land on the grid — never closer than MIN_GAP to its neighbours, never past the next
+    phrase as recorded — and is time-stretched only with --stretch (groove["stretch"] > 0). Each phrase carries half of
+    the silence on either side (15 ms fades); what lies between them is silence.
+    → (timed words as moved, samples, { before, after, onsets }).
+    """
+    import numpy as np
+    from tools import _voice
+    try:
+        mono = _voice.decode(path, sr=sr)
+    except _voice.VoiceError as e:
+        fail(f"--groove: {e}")
+    amp = _voice.measure(mono, sr=sr)[0]
+    phrases = G.phrases_of(timed)
+    lines, unit = groove["lines"], groove["unit"]
+    new, pieces, before, after, prev_end = list(timed), [], [], [], -1e9
+    total = len(mono) / sr
+    for n, (a, b) in enumerate(phrases):
+        p0, p1 = timed[a][1], timed[b][2]
+        ons = [o - p0 for o in G.stressed_onsets([list(w) for w in timed[a:b + 1]], amp, _voice.HOP)]
+        before += [p0 + o for o in ons]
+        nxt = timed[phrases[n + 1][0]][1] if n + 1 < len(phrases) else None
+        prv = timed[phrases[n - 1][1]][2] if n else 0.0
+        stretch = groove["stretch"]
+        lo = max(prev_end + G.MIN_GAP, 0.0, p0 - unit)
+        hi = (nxt - G.MIN_GAP - (p1 - p0) * (1 + stretch)) if nxt is not None else p0 + unit
+        hi = min(hi, p0 + unit)
+        s, f, _ = G.place(ons, p0, lo, max(lo, hi), lines, unit, stretch)
+        pre = min(0.25, (p0 - prv) / 2) if n else min(0.25, p0)
+        post = min(0.25, ((nxt - p1) / 2) if nxt is not None else total - p1)
+        seg = mono[max(0, round((p0 - pre) * sr)):round((p1 + post) * sr)]
+        if f != 1.0:
+            seg = G.wsola(seg, f, sr)
+        fade = min(len(seg) // 2, round(0.015 * sr))
+        if fade:
+            ramp = np.linspace(0, 1, fade)
+            seg = seg.copy()
+            seg[:fade] *= ramp
+            seg[-fade:] *= ramp[::-1]
+        pieces.append((max(0.0, s - f * pre), seg))
+        for i in range(a, b + 1):
+            w, t0, t1 = timed[i]
+            new[i] = (w, round(s + f * (t0 - p0), 3), round(s + f * (t1 - p0), 3))
+        after += [s + f * o for o in ons]
+        prev_end = s + f * (p1 - p0)
+    end = max([total] + [t + len(x) / sr for t, x in pieces])
+    return new, pieces, end, {"before": G.fraction(before, lines), "after": G.fraction(after, lines), "onsets": len(after)}
+
+
+def narrate_external(scenes, a, paces, lines=None, timed=None):
+    """
+    A finished recording plus its word timestamps (Whisper, ElevenLabs, …): cut it into scenes at the sentence boundaries.
+    One recording can be cut into short beats on its words: `lead: 0` on a scene starts it exactly on its first word.
+    `lines` (--grid): the music's beats or bar lines — a cut moves onto the one nearest to it inside the silence between the
+    two sentences (a recording cannot be stretched); where none falls in that gap the cut stays, and the table says so.
+    `timed`: the words as `--groove` moved them (groove_recording), instead of reading --words.
+    """
+    timed = read_timed(a) if timed is None else timed
     out, k, t0 = [], 0, 0.0
     for i, text in enumerate(scenes):
         ws = [w for w in text.split() if norm(w)]
@@ -311,28 +422,56 @@ def cmd_narrate(a):
         if not lines:
             fail(f"--grid {a.grid}: the music has no {'bar lines' if a.grid == 'bar' else 'beats'} to land on — try --grid beat, or `reely beats {a.scene}` to see what it found")
         snap = grid_snap(lines)
+    # --groove (or the scene file's voicescore: { groove }): the stressed syllables onto the music's beats / half-beats
+    vs = script.get("voicescore") or {}
+    a.groove = getattr(a, "groove", None) or vs.get("groove")
+    groove = None
+    if a.groove:
+        if a.groove not in ("beat", "half"):
+            fail(f"voicescore.groove: 'beat' or 'half' — got {a.groove!r}")
+        if a.estimate:
+            fail("--groove moves the voice's own stressed syllables onto the beat: it needs a voice — leave out --estimate (or --groove)")
+        try:
+            gg = grid or builder.music_grid(scene)
+        except builder.BuildError as e:
+            fail(f"--groove {a.groove}: " + "; ".join(e.args[0] if isinstance(e.args[0], list) else [str(e.args[0])]))
+        glines = gg["halves" if a.groove == "half" else "beats"]
+        if not glines:
+            fail(f"--groove {a.groove}: the music has no beats to land on — `reely beats {a.scene}` shows what it found")
+        stretch = G.MAX_STRETCH if (not a.audio or getattr(a, "stretch", False)) else 0.0
+        groove = {"lines": glines, "unit": gg["beat"] / (2 if a.groove == "half" else 1), "stretch": stretch, "grid": gg}
     with tempfile.TemporaryDirectory(prefix="reely-narrate-") as tmp:
         work = Path(tmp)
         if a.audio:
             if not Path(a.audio).is_file():
                 fail(f"not found: {a.audio}")
-            out, src, label = narrate_external(scenes, a, paces, lines)
+            if groove:
+                moved, pieces, end, stats = groove_recording(Path(a.audio), read_timed(a), groove)
+                out, _, label = narrate_external(scenes, a, paces, lines, moved)
+                src = work / "grooved.wav"
+                write_wav(src, pieces, round(end * 44100), 44100)
+                label += " (grooved" + (", stretched" if groove["stretch"] else "") + ")"
+                out[0]["groove"] = stats
+            else:
+                out, src, label = narrate_external(scenes, a, paces, lines)
         elif a.estimate:
             out, src, label = narrate_estimate(scenes, a, paces, snap)
         else:
             if not shutil.which("ffmpeg"):
                 fail("ffmpeg is needed to assemble the narration audio")
-            out, src, label = narrate_tts(scenes, a, work, paces, snap)
+            out, src, label = narrate_tts(scenes, a, work, paces, snap, groove)
         audio_name = sha = None
         if src:
-            ext = src.suffix.lower() if a.audio else ".mp3"
+            copy = a.audio and not groove
+            ext = src.suffix.lower() if copy else ".mp3"
             audio_name = f"{stem}.narration{ext}"
             dest = scene.parent / audio_name
-            if a.audio:
+            if copy:
                 if src.resolve() != dest.resolve():
                     shutil.copyfile(src, dest)
-            else:  # mono speech: 96 kb/s mp3 is transparent and keeps the built page small
-                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-c:a", "libmp3lame", "-b:a", "96k", "-ac", "1", str(dest)], check=True)
+            else:  # mono speech: 96 kb/s mp3 is transparent and keeps the built page small (a grooved recording: 160 kb/s)
+                rate = "160k" if a.audio else "96k"
+                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-c:a", "libmp3lame", "-b:a", rate, "-ac", "1", str(dest)], check=True)
             sha = hashlib.sha256(dest.read_bytes()).hexdigest()
             for stale in scene.parent.glob(f"{stem}.narration.*"):
                 if stale.name not in (audio_name, manifest_path.name):
@@ -358,6 +497,11 @@ def cmd_narrate(a):
         "duration": round(t, 3),
         # --grid: the cuts sit on this grid; the build plays the score at this tempo (lock off) and refuses a grid that moved
         **({"grid": {"unit": a.grid, "source": grid["source"], "tempo": round(grid["tempo"], 6), **({"lock": "off"} if grid["source"] == "score" else {})}} if grid else {}),
+        # --groove: the stressed onsets were moved onto this grid (the same rule: the build plays the tempo as written, and
+        # refuses a grid that moved); before / after: the share of stressed onsets within 40 ms of a line
+        **({"groove": {"unit": a.groove, "source": groove["grid"]["source"], "tempo": round(groove["grid"]["tempo"], 6),
+                       **({"lock": "off"} if groove["grid"]["source"] == "score" else {}), "stretch": groove["stretch"],
+                       "before": round(out[0]["groove"]["before"] or 0, 3), "after": round(out[0]["groove"]["after"] or 0, 3)}} if groove else {}),
         # a scene carries its own lead / tail only where it differs from the manifest's: an old manifest reads the same as ever;
         # `grid`: the seconds --grid added to its tail (a cut moved inside its gap, for a finished recording; may be negative)
         "scenes": [{"text": sc["text"], "start": s, "duration": sc["duration"],
@@ -379,6 +523,12 @@ def cmd_narrate(a):
         unit = "bar line" if a.grid == "bar" else "beat"
         say(f"  grid   every cut on a {unit} of {'the score' if grid['source'] == 'score' else 'the music file'} at {grid['tempo']:g} BPM "
             f"(a {unit} every {grid['bar' if a.grid == 'bar' else 'beat']:.3f} s)" + (" — played as written: the build sets lock=off" if grid["source"] == "score" else ""))
+    if groove:
+        st = out[0]["groove"]
+        pct = lambda x: "—" if x is None else f"{x * 100:.0f} %"  # noqa: E731
+        say(f"  groove stressed onsets within {G.TOL * 1000:.0f} ms of a {'half-beat' if a.groove == 'half' else 'beat'} ({groove['grid']['tempo']:g} BPM): "
+            f"{pct(st['before'])} before → {pct(st['after'])} after  ({st['onsets']} onsets; "
+            + (f"phrases moved in their silences and stretched ≤ ±{groove['stretch'] * 100:.0f} %)" if groove["stretch"] else "phrases moved in their silences, not stretched — --stretch allows ±6 %)"))
     say("   #    start    length  lead  tail" + ("   grid" if grid else ""))
     for i, (sc, pc, o) in enumerate(zip(manifest["scenes"], paces, out)):
         was = prev[i]["duration"] if i < len(prev) else None
@@ -861,6 +1011,8 @@ def main():
     p.add_argument("--lead", type=float, default=builder.LEAD, help="seconds of picture before the first word of a scene (default 0.9: the transition). A scene sets its own:  lead: 0.2")
     p.add_argument("--tail", type=float, default=builder.TAIL, help="seconds after the last word of a scene (default 0.7). A scene sets its own:  tail: 0.1  — or both with  pace: 'tight'")
     p.add_argument("--grid", choices=["beat", "bar"], help="pad each scene's tail so every cut lands on the music's next beat / bar line (the score plays its tempo as written: lock off)")
+    p.add_argument("--groove", nargs="?", const="beat", choices=["beat", "half"], help="land the stressed syllables on the music's beats (or half-beats): each phrase moves in its silence and is stretched ±6 %% (a recording: --stretch). The scene file's voicescore: { groove } sets it too")
+    p.add_argument("--stretch", action="store_true", help="with --audio and --groove: time-stretch the recording's phrases too (±6 %%, pitch kept)")
     p = sub.add_parser("dev", help="live preview: rebuild and refresh on every change")
     p.add_argument("scene")
     p.add_argument("--port", type=int, default=4173)

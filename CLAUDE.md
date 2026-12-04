@@ -941,6 +941,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
 | `foley` | 62 | automatic foley and spatial sound — `foley: 'auto' \| { density, palette, gain }` listens to the picture (Reel.marks, the camera, the tracks, the cuts, the world changes) and places Reel.synth taps, knocks, ticks, swishes, thumps and air at their exact times on the fx bus, never doubling a sound the video makes; every foley sound (and an sfx, cue or bed with a `source`) is panned where its cause is on screen and placed at its depth; `mix: { spatial: false }` turns that off | video `foley` | validate |
+| `voicescore` | 64 | the score listens to the narrator — `voicescore: { follow: true }`: the generative score thins its pad and drops the arpeggio under every phrase, plays a pickup into each breath, and resolves a sentence that rises (a question) to a suspended chord and one that falls home (the voice's pitch: window.__VOICE__.pitch); `groove: 'beat' \| 'half'` is `reely narrate --groove`: the stressed syllables on the beat grid | video `voicescore` · meta `narration` `music` | validate |
 | `timewarp` | 95 | time as material — `time: [[clock, world, ease], …]` (freeze, ramp, reverse; { stutter: { at, len, repeats } }) and a scene's `rewind: { at, back, dur }` part the world's time from the clock's: the picture, the music and the effects follow the world (a freeze is a tape-stop, a ramp varispeed), the narration and the captions keep the clock | scene `rewind` · video `time` | boot, post, validate, time |
 | `colorscript` | 97 | the colour script — `colorscript: 'auto'` (the colour follows the tension curve: calm cool and soft, the peak hot and contrasty, the release warm and light) or keys [[time, { palette, hue, sat, light, temp, grade, accent }, ease], …]: palette slots blended in OKLab and a grade (lift, gamma, gain, contrast, temperature, vignette) on the drawn frame; S.ink re-derived per frame, a label that would drop under 3 : 1 has the grade pulled back over it (reported), the captions keep their chip | video `colorscript` | boot, post, validate |
 
@@ -1183,6 +1184,16 @@ tracks: [
 | `stainedglass` | bloom |
 | `watercolor` | bloom |
 | `woodcut` | paper-tear |
+
+#### Voicescore (`voicescore: { … }` next to `scenes`; `reely narrate … --groove` reads `groove`)
+
+| key | default | what it does |
+|---|---|---|
+| `follow` | false | the generative score listens to the narration: space under phrases, fills in breaths, harmony after sentences (the duck stays) |
+| `space` | 0.7 | 0…1: how far the pad's upper voices fall under a phrase (the arpeggio always steps out) |
+| `fill` | true | a pickup of 1–4 notes in every breath of 0.3 s or more, climbing into the next phrase’s chord |
+| `harmony` | true | a sentence ending on a rising pitch resolves to a suspended chord, a falling one to the tonic |
+| `groove` | — | 'beat' · 'half': `reely narrate` lands the stressed syllables within 40 ms of the grid (phrases nudged in their silences, stretched ±6 %) |
 
 #### Time warps (`time: [[clock, world, ease], …]` next to `scenes`, global times; a scene's `rewind`)
 

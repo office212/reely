@@ -495,7 +495,8 @@ box.window = box.self = box.globalThis = box; box.__VIDEO_META__ = {};
 vm.createContext(box);
 for (const f of files) vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f });
 const v = (box.Reel || {})._video || {};
-process.stdout.write(JSON.stringify({ titles: (v.titles || []).map(t => (t && t.text) || t || ''), say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null), pace: (v.scenes || []).map(paceOf) }));
+process.stdout.write(JSON.stringify({ titles: (v.titles || []).map(t => (t && t.text) || t || ''), say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null), pace: (v.scenes || []).map(paceOf),
+  voicescore: v.voicescore && typeof v.voicescore === 'object' ? { groove: typeof v.voicescore.groove === 'string' ? v.voicescore.groove : null } : null }));
 """
 
 
@@ -967,12 +968,14 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     analysis = None
     if "analysis" in meta and not analysis_pass:  # the soundtrack's per-frame analysis (modules/reactive.js reads it)
         analysis = load_audio(scene_path, meta["analysis"], problems)
-    if narr and isinstance(narr.get("grid"), dict) and narr["grid"].get("source") == "score":
-        # `reely narrate --grid` padded the scenes onto the bar lines of the tempo as written: the composer plays that tempo
-        if music.get("lock") == "on":
-            problems.append(f"//@music lock=on, and the narration was padded onto the bar grid of the tempo as written (`reely narrate --grid`) — remove lock=on "
-                            f"(the narration's grid is the music's), or run `reely narrate {scene_path.name}` without --grid")
-        music["lock"] = "off"
+    for how in ("grid", "groove"):
+        if narr and isinstance(narr.get(how), dict) and narr[how].get("source") == "score":
+            # `reely narrate --grid` padded the scenes onto the bar lines of the tempo as written (--groove put the stressed
+            # syllables on its beats): the composer plays that tempo
+            if music.get("lock") == "on":
+                problems.append(f"//@music lock=on, and the narration was {'padded onto the bar grid' if how == 'grid' else 'grooved onto the beats'} of the tempo as written "
+                                f"(`reely narrate --{how}`) — remove lock=on (the narration's grid is the music's), or run `reely narrate {scene_path.name}` without --{how}")
+            music["lock"] = "off"
     style_id = meta.get("style", "")
     style_path = ROOT / "styles" / f"{style_id}.js"
     if style_id and not style_path.is_file():
@@ -1085,7 +1088,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
                     problems.append(f"music.{what}: scene index {k!r} is outside 0–{n_scenes - 1}")
         if v["beats"] not in (None, n_scenes):
             problems.append(f"beats override must list {n_scenes} beats, found {v['beats']}")
-        grid, was = probe.get("beatgrid") or {}, (narr or {}).get("grid")
+        grid, was = probe.get("beatgrid") or {}, (narr or {}).get("grid") or (narr or {}).get("groove")
         drivers = beat_drivers(scene_src)
         if grid.get("none") and drivers:  # every frame that reads the pulse would throw: say it now, with the command that makes a grid
             problems.append(f"{', '.join(drivers)}: this video {grid['none']}")
@@ -1093,9 +1096,10 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             now, then = grid.get("tempo"), was.get("tempo")
             real = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)  # noqa: E731 — a hand-edited manifest is refused, not a crash
             if was.get("source") != grid.get("source") or not real(now) or not real(then) or abs(then - now) > 1e-3:
-                problems.append(f"the narration was padded onto the {was.get('unit', 'bar')} grid of {'the score' if was.get('source') == 'score' else 'a music file'} at "
+                how = "grid" if isinstance((narr or {}).get("grid"), dict) else "groove"
+                problems.append(f"the narration was {'padded' if how == 'grid' else 'grooved'} onto the {was.get('unit', 'bar')} grid of {'the score' if was.get('source') == 'score' else 'a music file'} at "
                                 f"{then} BPM, and the music now plays {'the score' if grid.get('source') == 'score' else 'a music file'} at {format(now, 'g') if real(now) else now} BPM — "
-                                f"run `reely narrate {scene_path.name} --grid {was.get('unit', 'bar')}` again")
+                                f"run `reely narrate {scene_path.name} --{how} {was.get('unit', 'bar')}` again")
         if report is not None:
             report["grid"] = grid
         readers, stem = audio_readers(scene_src), re.sub(r"\.scene$", "", scene_path.stem)
@@ -1176,7 +1180,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             head_js += "window.__NARRATION__=" + json.dumps(f"data:{MIME[nar_audio.suffix.lower()]};base64," + base64.b64encode(nar_audio.read_bytes()).decode("ascii")) + ";"
             if _voice.VOICE_READERS.search(scene_src):  # modules/kinetic.js: the voice's level and colour per 10 ms, for lip-sync and stress
                 try:
-                    head_js += "window.__VOICE__=" + json.dumps(_voice.voice_of(nar_audio), separators=(",", ":")) + ";"
+                    # modules/voicescore.js: the score follows the voice's pitch contour as well
+                    head_js += "window.__VOICE__=" + json.dumps(_voice.voice_of(nar_audio, pitch=bool(_voice.PITCH_READERS.search(scene_src))), separators=(",", ":")) + ";"
                 except _voice.VoiceError as e:
                     raise BuildError(f"//@narration: {e}")
     elif meta.get("narration"):

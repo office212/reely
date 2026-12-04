@@ -828,6 +828,7 @@
       lv = ev.wave === 'soft' ? [0.9, 0.6] : [0.7, 0.55];
     ev.notes.forEach((m, i) => {
       const vg = g.gain(0.5 / Math.sqrt(n));
+      if (ev.thin && i >= 2) thin(vg.gain, ev, t, skip, end, 0.5 / Math.sqrt(n)); // modules/voicescore.js: the upper voices step back under a phrase
       types.forEach((ty, k) => {
         const o = g.osc(ty, mtof(m) * (ev.wave === 'dark' && k ? 0.5 : 1), t, end);
         o.detune.value = (k ? 1 : -1) * (5 + i * 1.5);
@@ -837,6 +838,19 @@
     });
     g.link(f, amp, g.music);
     g.link(amp, g.gain(ev.rev), g.send.music);
+  }
+  /** A pad's upper voice under the narration's phrases (ev.thin: { regions: [[t0, t1]], depth }): down to 1 − depth, back after. */
+  function thin(param, ev, t, skip, end, level) {
+    const toCtx = tl => t + (tl - ev.t - skip),
+      low = level * (1 - ev.thin.depth);
+    for (const [a, b] of ev.thin.regions) {
+      const c0 = toCtx(a - 0.12),
+        c1 = toCtx(b + 0.05);
+      if (c1 <= t || c0 >= end) continue;
+      if (c0 <= t) param.setValueAtTime(low, Math.max(0, t));
+      else param.setTargetAtTime(low, c0, 0.05);
+      if (c1 < end) param.setTargetAtTime(level, c1, 0.18);
+    }
   }
   function subVoice(g, ev, t, skip) {
     const hold = Math.max(0.1, ev.dur - skip),
@@ -948,7 +962,7 @@
       });
       const notes = [...new Set([48 + rootPc - (rootPc > 6 ? 12 : 0), ...upper])].sort((x, y) => x - y);
       centre = lerp(centre, upper.reduce((s, m) => s + m, 0) / upper.length, 0.5); // voice-leading: stay near the last voicing
-      chordAt.push({ t, notes });
+      chordAt.push(S.voicescore ? { t, notes, d, chord: M.chord, upper, scale: M.scale } : { t, notes });
       ev.push({
         type: 'pad',
         t,
@@ -1018,7 +1032,33 @@
       if (STINGERS[S.stingers[k]] && i < S.scenes) ev.push({ type: 'sting', name: S.stingers[k], t, notes: c.notes, gain: 0.8 });
     }
     S.chords = chordAt; // the chord of every bar: mix.stingers ring in it
-    return ev;
+    return S.voicescore ? listen(ev, chordAt, beat, bar) : ev;
+  }
+  /**
+   * modules/voicescore.js: the score listens to the narration — space under the phrases, pickups in the breaths, the
+   * harmony after a sentence (its pitch: window.__VOICE__.pitch). Only with `voicescore: { follow: true }`.
+   */
+  function listen(ev, chords, beat, bar) {
+    const VS = Reel.voicescore,
+      words = VS.words(),
+      P = VS.plan({ words: words.length ? words : S.words, voice: root.__VOICE__ || null, narrationAt: S.narrationAt, beat, duration: S.duration });
+    const voicing = (c, d, chord) => {
+      const sc = SCALES[c.scale],
+        rootPc = (((S.key + degree(sc, d)) % 12) + 12) % 12,
+        centre = c.upper.reduce((s, m) => s + m, 0) / c.upper.length,
+        upper = CHORDS[chord].map(o => {
+          let m = 60 + ((((S.key + degree(sc, d + o)) % 12) + 12) % 12);
+          while (m < centre - 6) m += 12;
+          while (m >= centre + 6) m -= 12;
+          return m;
+        });
+      return { rootPc, upper, notes: [...new Set([48 + rootPc - (rootPc > 6 ? 12 : 0), ...upper])].sort((x, y) => x - y) };
+    };
+    const M = t => S.sceneMusic[S.sceneAt(t)];
+    const out = VS.apply(ev, { cfg: S.voicescore, plan: P, bar, beat, chords, voicing, arpGain: t => M(t).arp.gain, reverb: t => M(t).reverb, duckDb: S.mix.duckDb });
+    S.voiceplan = P; // what the score heard: its phrases and turns (the tests read it)
+    for (const c of chords) c.notes = (out.find(e => e.type === 'pad' && Math.abs(e.t - c.t) < 1e-6) || c).notes; // a stinger rings in the turned chord
+    return out;
   }
   /**
    * The intensity hook: the tension curve's Reel.tension.at (global seconds → 0…1) when the video has one, else null —
@@ -1327,6 +1367,8 @@
       mix: Object.assign({ music: 0.42, fx: 1.5, voice: 1, master: 1, duckDb: 9 }, o.video.mix),
       normGain: 1,
       voiceBuffer: null,
+      voicescore: Reel.voicescore ? Reel.voicescore.active(o.video) : null, // modules/voicescore.js: the score listens to the voice
+      voiceplan: null,
     });
     // Scene start times: the engine's own list when scenes have different lengths (narration-driven timing).
     S.starts = Array.isArray(o.sceneStarts) ? o.sceneStarts : Array.from({ length: S.scenes + 1 }, (_, i) => i * sd);

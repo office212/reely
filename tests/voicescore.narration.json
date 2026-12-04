@@ -1,0 +1,17 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "voicescore.narration.mp3",
+  "audioSha256": "43b50b7eefebad63b47758a12284f9931603d3dbf86da3b15befd368e22e3b0e",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 24.26,
+  "groove": {"unit": "half", "source": "score", "tempo": 96, "lock": "off", "stretch": 0.06, "before": 0.32, "after": 0.76},
+  "scenes": [
+    {"text": "Ice is just frozen water. So why does it float?", "start": 0.0, "duration": 5.14, "words": [["Ice", 0.916, 1.156], ["is", 1.156, 1.315], ["just", 1.315, 1.635], ["frozen", 1.635, 2.114], ["water.", 2.114, 2.513], ["So", 3.083, 3.229], ["why", 3.229, 3.449], ["does", 3.449, 3.743], ["it", 3.743, 3.889], ["float?", 3.889, 4.256]]},
+    {"text": "Most things shrink when they get cold. Water does too, until four degrees.", "start": 5.14, "duration": 6.69, "words": [["Most", 6.04, 6.32], ["things", 6.32, 6.74], ["shrink", 6.74, 7.16], ["when", 7.16, 7.44], ["they", 7.44, 7.721], ["get", 7.721, 7.931], ["cold.", 7.931, 8.211], ["Water", 8.66, 9.011], ["does", 9.011, 9.292], ["too,", 9.292, 9.503], ["until", 9.812, 10.166], ["four", 10.166, 10.449], ["degrees.", 10.449, 10.945]]},
+    {"text": "Below that, the molecules lock into open rings. Can you guess what happens next?", "start": 11.83, "duration": 6.78, "words": [["Below", 12.762, 13.063], ["that,", 13.063, 13.304], ["the", 13.56, 13.769], ["molecules", 13.769, 14.397], ["lock", 14.397, 14.676], ["into", 14.676, 14.955], ["open", 14.955, 15.234], ["rings.", 15.234, 15.583], ["Can", 16.047, 16.243], ["you", 16.243, 16.438], ["guess", 16.438, 16.763], ["what", 16.763, 17.023], ["happens", 17.023, 17.478], ["next?", 17.478, 17.739]]},
+    {"text": "The ice takes up more room, so it is lighter, and it floats.", "start": 18.61, "duration": 5.65, "words": [["The", 19.537, 19.761], ["ice", 19.761, 19.985], ["takes", 19.985, 20.359], ["up", 20.359, 20.508], ["more", 20.508, 20.807], ["room,", 20.807, 21.105], ["so", 21.535, 21.655], ["it", 21.655, 21.776], ["is", 21.776, 21.896], ["lighter,", 21.896, 22.317], ["and", 22.615, 22.824], ["it", 22.824, 22.963], ["floats.", 22.963, 23.38]]}
+  ]
+}
