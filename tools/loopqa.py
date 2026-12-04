@@ -11,13 +11,16 @@ A loop is judged where it wraps. D is the video's length, f the frame rate (24):
   seam      frame(D) against frame(0): the frame after the last one IS the first one, so they must be identical
             (a wrap that is a hard cut — scene 1 with transition { type: 'cut' } or { intro: false } — skips this: its
             frame 0 is a new picture by design)
-  step      the change from the last frame, frame(D − 1/f), to frame(0) against the median change between adjacent frames
-            (mean absolute difference over RGB, 0…255): at most 1.5 × the median. A hard-cut wrap: at most the largest
-            step at another cut of the video (with no other cut: the median rule)
+  step      the change from the last frame, frame(D − 1/f), to frame(0) against what the video does elsewhere (mean absolute
+            difference over RGB, 0…255): at most the largest of 1.5 × the median adjacent step, the step at another cut
+            (with several scenes the wrap is a transition from the last scene into the first, like every other cut) and
+            the step on another beat line of the first or the last scene (a pulse jumps on every beat, the wrap's too). A hard-cut wrap: at most the
+            largest step at another cut of the video (with no other cut: the median rule)
   audio     the sample step across the wrap (the bounce's last sample of the video → its first) against the largest
             step within 50 ms on either side of it: no larger (a click otherwise). The level either side of the wrap
             (50 ms RMS) is compared too: more than 6 dB apart is a warning (a fade at the end of the sound). When the
-            sound engine provides Reel.audio.seam(), its own measurement is used instead of a bounce.
+            sound engine folds its loop bounce (audio.js, //@loop on), its own measurement of that bounce is the verdict
+            (Reel.audio.seam(): the click, a level jump over 6 dB between the last and first 100 ms, a dip at the wrap).
   layers    Reel.loop.audit(): every layer that does not close its cycle (the frame count, the video's camera, the
             tracks, the beat grid, the narration's dead air across the wrap, a moving texture) — warnings, by name.
             When the seam or the step fails, the frame is measured again with the texture held still and the tracks
@@ -67,13 +70,23 @@ def median_step(steps):
     return nz[n // 2] if n % 2 else (nz[n // 2 - 1] + nz[n // 2]) / 2
 
 
-def judge_step(wrap, median, cut_steps, hard):
-    """→ (ok, limit, rule): the wrap's step against the median (a continuous wrap) or the other cuts (a hard cut)."""
+def judge_step(wrap, median, cut_steps, hard, beat_steps=()):
+    """
+    → (ok, limit, rule): the wrap's step against what the video does elsewhere at the same kind of moment. A hard-cut
+    wrap: the largest step at another cut. Otherwise the largest of 1.5 × the median adjacent step, the step at another
+    cut (with several scenes the wrap is itself a transition from the last scene into the first: the same cut as the
+    others) and the step on another beat (a pulse: what jumps on every beat jumps at the wrap too).
+    """
     if hard and cut_steps:
         limit = max(cut_steps)
         return wrap <= limit + 1e-9, limit, "the largest step at another cut"
     limit = STEP_RATIO * median if median > 0 else 0.5
-    return wrap <= limit + 1e-9, limit, f"{STEP_RATIO} × the median adjacent step" if median > 0 else "a still video: no step at all"
+    rule = f"{STEP_RATIO} × the median adjacent step" if median > 0 else "a still video: no step at all"
+    if cut_steps and max(cut_steps) > limit:
+        limit, rule = max(cut_steps), "the largest step at another cut (the wrap is a cut from the last scene)"
+    if beat_steps and max(beat_steps) > limit:
+        limit, rule = max(beat_steps), "the largest step on another beat (what moves on the beat moves at the wrap too)"
+    return wrap <= limit + 1e-9, limit, rule
 
 
 def audio_seam(x, sr, duration, window=AUDIO_WINDOW):
@@ -99,12 +112,112 @@ def audio_seam(x, sr, duration, window=AUDIO_WINDOW):
     return {"step": step, "near": near, "ok": step <= near + 1e-6, "level_end": round(le, 2), "level_start": round(ls, 2), "level_gap": round(abs(le - ls), 2)}
 
 
+def measure(p, report, pairs=48, no_audio=False, out=None):
+    """Measure the seam of the loop open in Player `p` into `report` (errors, warnings, seam, step, audio) → report.
+    `out`: where loopqa.seam.png goes (None: no picture). tests/browser/ calls this on a page of its own."""
+    import numpy as np
+    from tools._harness import read_wav
+    report.setdefault("errors", [])
+    report.setdefault("warnings", [])
+    a = argparse.Namespace(pairs=pairs, no_audio=no_audio)
+    D = p.duration
+    n = int(round(D * FPS))
+    info = p.eval("""() => { const tr = Reel.internals.transitionFor(0);
+      return { scenes: Reel.SCENES, type: tr.type, duration: tr.duration, intro: tr.intro !== false }; }""")
+    hard = info["scenes"] > 1 and (info["type"] == "cut" or info["duration"] <= 0 or not info["intro"])
+    f0, fD, fL = p.pixels(0.0), p.pixels(D), p.pixels((n - 1) / FPS)
+    seam, seam_max = mad(fD, f0), int(np.max(np.abs(fD[..., :3].astype(np.int16) - f0[..., :3].astype(np.int16))))
+    wrap = mad(fL, f0)
+    steps = []
+    for k in pair_frames(n, a.pairs):
+        steps.append(mad(p.pixels(k / FPS), p.pixels((k + 1) / FPS)))
+    med = median_step(steps)
+    cut_steps = []
+    for s in p.starts[1:]:
+        k = int(np.ceil(s * FPS - 1e-6))
+        if 0 < k < n:
+            cut_steps.append(mad(p.pixels((k - 1) / FPS), p.pixels(k / FPS)))
+    # the steps on the beat lines (k − 1 → k at a beat that is not a cut) of the first and the last scene: S.pulse and
+    # the pulse key jump there, and at the wrap
+    beat_steps, cut_frames = [], {int(np.ceil(s * FPS - 1e-6)) for s in p.starts[:info["scenes"]]}
+    beats = p.eval("() => { const B = Reel.beats; if (!B || !B.has || !B.has()) return [];"
+                   " return Array.from(B.grid.beats || []).filter(t => t > 1e-6 && t < Reel.DURATION); }")
+    # only the scenes that meet at the wrap: what pulses there is what pulses in them
+    # (a beat inside a transition is the transition's step, not the beat's)
+    starts = p.starts[:info["scenes"]]
+    trans = list(zip(starts, p.eval("n => Array.from({ length: n }, (_, i) => Reel.internals.transitionFor(i).duration || 0)", len(starts))))
+    in_cut = lambda t: any(s - 1e-6 <= t < s + d + 1 / FPS for s, d in trans)  # noqa: E731
+    near_wrap = [t for t in beats if (len(starts) < 2 or t < starts[1] or t >= starts[-1]) and not in_cut(t)]
+    for t in near_wrap[:16]:
+        k = int(np.ceil(t * FPS - 1e-6))
+        if 0 < k < n and k not in cut_frames:
+            beat_steps.append(mad(p.pixels((k - 1) / FPS), p.pixels(k / FPS)))
+    ok_step, limit, rule = judge_step(wrap, med, cut_steps, hard, beat_steps)
+    report.update({"duration": D, "frames": n, "hardCut": hard, "cut": info,
+                   "seam": {"mean": round(seam, 4), "max": seam_max, "ok": hard or seam <= SEAM_MEAN, "skipped": hard},
+                   "step": {"wrap": round(wrap, 4), "median": round(med, 4), "limit": round(limit, 4), "rule": rule, "ok": ok_step,
+                            "cuts": [round(c, 4) for c in cut_steps], "beats": [round(c, 4) for c in beat_steps], "pairs": len(steps)}})
+    if not report["seam"]["ok"]:
+        report["errors"].append(f"seam: frame(D = {D:.3f} s) differs from frame(0) — mean {seam:.3f}, max {seam_max} (0…255): the frame after the last is the first, so they must be identical")
+    if not ok_step:
+        report["errors"].append(f"step: the wrap (frame {n - 1} → frame 0) changes the picture by {wrap:.3f}, more than {limit:.3f} ({rule}) — the loop jumps there")
+    # which layer opens the seam: measure again with the texture still and the tracks hidden
+    culprits = []
+    if not report["seam"]["ok"] or not ok_step:
+        def again():
+            return mad(p.pixels(D), p.pixels(0.0)) if not hard else mad(p.pixels((n - 1) / FPS), p.pixels(0.0))
+        base = seam if not hard else wrap
+        p.eval("() => Reel.texture.force('static')")
+        if again() < base * 0.5:
+            culprits.append("the texture: held still, the seam closes — //@texture static")
+        p.eval("() => Reel.texture.force(null)")
+        ids = p.eval("() => Reel.tracks ? Reel.tracks.list.map(t => t.id) : []")
+        for tid in ids:
+            p.eval("id => Reel.tracks.hide(id)", tid)
+            if again() < base * 0.5:
+                culprits.append(f"the track '{tid}': hidden, the seam closes")
+            p.eval("() => Reel.tracks.hide(null)")
+    audit = p.eval("() => Reel.loop ? Reel.loop.audit() : []")
+    for it in audit:
+        report["warnings"].append(f"{it['layer']} does not close: {it['what']}")
+    for c in culprits:
+        report["warnings"].append(f"seam opened by {c}")
+    # the sound across the wrap: the bounce (a //@loop on bounce renders past the end and folds its tail onto the head)
+    if not a.no_audio:
+        stats, data = p.audio_bytes()
+        sr, x = read_wav(data)
+        own = (stats.get("loop") or {}).get("seam")
+        if own is not None:  # the sound engine's own measurement of its loop bounce (Reel.audio.seam)
+            report["audio"] = {"ok": bool(own["ok"]), "source": "Reel.audio.seam", "step": own["step"], "near": own["localMaxStep"],
+                               "level_jump": own["levelJumpDb"], "dip": own["dipDb"], "why": list(own["why"]), "sampleRate": sr}
+        else:  # an engine without the fold: the same measurement on the file
+            try:
+                r = audio_seam(x, sr, D)
+                report["audio"] = dict(r, source="bounce", sampleRate=sr)
+            except ValueError as e:
+                report["audio"] = {"ok": False, "source": "bounce", "error": str(e)}
+        au = report["audio"]
+        if au.get("error"):
+            report["errors"].append(f"audio: {au['error']}")
+        elif au.get("why"):
+            report["errors"].extend(f"audio: {w}" for w in au["why"])
+        elif not au.get("ok", True):
+            report["errors"].append(f"audio: the wrap jumps by {au['step']:.4f} of full scale, more than any step within {AUDIO_WINDOW * 1000:.0f} ms of it ({au['near']:.4f}) — a click at every pass")
+        if au.get("level_gap", 0) > LEVEL_DB:
+            report["warnings"].append(f"audio: the level is {au['level_end']} dBFS before the wrap and {au['level_start']} dBFS after it — the sound fades out at the end (the loop's audio fold is the sound engine's)")
+    if out is not None:
+        strip(p, [(n - 2) / FPS, (n - 1) / FPS, D, 0.0, 1 / FPS], Path(out) / "loopqa.seam.png")
+    if p.errors:
+        report["errors"].append(f"page error: {p.errors[0][:300]}")
+    report["ok"] = not report["errors"]
+    return report
+
+
 # ── the run ────────────────────────────────────────────────────────────────
 def run(a):
-    import numpy as np
     import build as builder
     import record
-    from tools._harness import Player, read_wav
+    from tools._harness import Player
     scene = Path(a.scene)
     if not scene.is_file():
         print(f"reely loopqa: no such file {a.scene}", file=sys.stderr)
@@ -127,77 +240,7 @@ def run(a):
         br = record.launch(pw, a.chrome)
         page, errs = record.open_player(br, html, "auto")
         p = Player(page, errs, html)
-        D = p.duration
-        n = int(round(D * FPS))
-        info = p.eval("""() => { const tr = Reel.internals.transitionFor(0);
-          return { scenes: Reel.SCENES, type: tr.type, duration: tr.duration, intro: tr.intro !== false }; }""")
-        hard = info["scenes"] > 1 and (info["type"] == "cut" or info["duration"] <= 0 or not info["intro"])
-        f0, fD, fL = p.pixels(0.0), p.pixels(D), p.pixels((n - 1) / FPS)
-        seam, seam_max = mad(fD, f0), int(np.max(np.abs(fD[..., :3].astype(np.int16) - f0[..., :3].astype(np.int16))))
-        wrap = mad(fL, f0)
-        steps = []
-        for k in pair_frames(n, a.pairs):
-            steps.append(mad(p.pixels(k / FPS), p.pixels((k + 1) / FPS)))
-        med = median_step(steps)
-        cut_steps = []
-        for s in p.starts[1:]:
-            k = int(np.ceil(s * FPS - 1e-6))
-            if 0 < k < n:
-                cut_steps.append(mad(p.pixels((k - 1) / FPS), p.pixels(k / FPS)))
-        ok_step, limit, rule = judge_step(wrap, med, cut_steps, hard)
-        report.update({"duration": D, "frames": n, "hardCut": hard, "cut": info,
-                       "seam": {"mean": round(seam, 4), "max": seam_max, "ok": hard or seam <= SEAM_MEAN, "skipped": hard},
-                       "step": {"wrap": round(wrap, 4), "median": round(med, 4), "limit": round(limit, 4), "rule": rule, "ok": ok_step,
-                                "cuts": [round(c, 4) for c in cut_steps], "pairs": len(steps)}})
-        if not report["seam"]["ok"]:
-            report["errors"].append(f"seam: frame(D = {D:.3f} s) differs from frame(0) — mean {seam:.3f}, max {seam_max} (0…255): the frame after the last is the first, so they must be identical")
-        if not ok_step:
-            report["errors"].append(f"step: the wrap (frame {n - 1} → frame 0) changes the picture by {wrap:.3f}, more than {limit:.3f} ({rule}) — the loop jumps there")
-        # which layer opens the seam: measure again with the texture still and the tracks hidden
-        culprits = []
-        if not report["seam"]["ok"] or not ok_step:
-            def again():
-                return mad(p.pixels(D), p.pixels(0.0)) if not hard else mad(p.pixels((n - 1) / FPS), p.pixels(0.0))
-            base = seam if not hard else wrap
-            p.eval("() => Reel.texture.force('static')")
-            if again() < base * 0.5:
-                culprits.append("the texture: held still, the seam closes — //@texture static")
-            p.eval("() => Reel.texture.force(null)")
-            ids = p.eval("() => Reel.tracks ? Reel.tracks.list.map(t => t.id) : []")
-            for tid in ids:
-                p.eval("id => Reel.tracks.hide(id)", tid)
-                if again() < base * 0.5:
-                    culprits.append(f"the track '{tid}': hidden, the seam closes")
-                p.eval("() => Reel.tracks.hide(null)")
-        audit = p.eval("() => Reel.loop ? Reel.loop.audit() : []")
-        for it in audit:
-            report["warnings"].append(f"{it['layer']} does not close: {it['what']}")
-        for c in culprits:
-            report["warnings"].append(f"seam opened by {c}")
-        # the sound across the wrap
-        if not a.no_audio:
-            own = p.eval("() => !!(Reel.audio && typeof Reel.audio.seam === 'function')")
-            if own:
-                r = p.eval("() => Reel.audio.seam()")
-                report["audio"] = dict(r, source="Reel.audio.seam")
-            else:
-                stats, data = p.audio_bytes()
-                sr, x = read_wav(data)
-                try:
-                    r = audio_seam(x, sr, D)
-                    report["audio"] = dict(r, source="bounce", sampleRate=sr)
-                except ValueError as e:
-                    report["audio"] = {"ok": False, "source": "bounce", "error": str(e)}
-            au = report["audio"]
-            if au.get("error"):
-                report["errors"].append(f"audio: {au['error']}")
-            elif not au.get("ok", True):
-                report["errors"].append(f"audio: the wrap jumps by {au['step']:.4f} of full scale, more than any step within {AUDIO_WINDOW * 1000:.0f} ms of it ({au['near']:.4f}) — a click at every pass")
-            if au.get("level_gap", 0) > LEVEL_DB:
-                report["warnings"].append(f"audio: the level is {au['level_end']} dBFS before the wrap and {au['level_start']} dBFS after it — the sound fades out at the end (the loop's audio fold is the sound engine's)")
-        strip(p, [(n - 2) / FPS, (n - 1) / FPS, D, 0.0, 1 / FPS], out / "loopqa.seam.png")
-        if p.errors:
-            report["errors"].append(f"page error: {p.errors[0][:300]}")
+        measure(p, report, a.pairs, a.no_audio, out)
         p.close()
         br.close()
     report["ok"] = not report["errors"]
@@ -226,7 +269,8 @@ def say(r, out):
     print(f"  {tick(st['ok'])} step   last frame → frame 0: {st['wrap']} (limit {st['limit']}: {st['rule']}; median of {st['pairs']} steps {st['median']})")
     if "audio" in r:
         au = r["audio"]
-        line = au.get("error") or f"step {au['step']:.4f} vs {au['near']:.4f} within {AUDIO_WINDOW * 1000:.0f} ms · level {au['level_end']} → {au['level_start']} dBFS ({au['source']})"
+        level = f"level jump {au['level_jump']:+.1f} dB, dip {au['dip']:+.1f} dB" if "level_jump" in au else f"level {au.get('level_end')} → {au.get('level_start')} dBFS"
+        line = au.get("error") or f"step {au['step']:.4f} vs {au['near']:.4f} within {AUDIO_WINDOW * 1000:.0f} ms · {level} ({au['source']})"
         print(f"  {tick(au.get('ok', True) and not au.get('error'))} audio  {line}")
     for e in r["errors"]:
         print(f"  ✗ {e}")

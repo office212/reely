@@ -377,9 +377,12 @@ def layout_findings(L, t, title_at=1.6, camera=None):
             if o:
                 add(("labels", a.get("text"), b.get("text")), f"{name(a)} and {name(b)} overlap ({o[0]:.0f}×{o[1]:.0f} px)", a)
     hidden = L.get("cut") is not None and L["cut"] <= 0  # the cut into the scene has revealed nothing yet: what is behind its labels is the scene before
+    # inside the cut into the scene, a label that is there from its first frame (a loop, enter: 'none', at: 0) may still lie
+    # under the part of the mask that shows the scene before: its contrast is judged on the frames after the cut
+    mid_cut = L.get("cut") is not None and L["cut"] < 1
     for it in texts + titles:
         c = it.get("contrast")
-        if c is not None and c < MIN_CONTRAST and it.get("settled", True) and not hidden and not (it["kind"] == "title" and L["local"] < title_at):  # judged once it has finished appearing
+        if c is not None and c < MIN_CONTRAST and it.get("settled", True) and not hidden and not mid_cut and not (it["kind"] == "title" and L["local"] < title_at):  # judged once it has finished appearing
             add(("contrast", it["kind"], it.get("text")), f"{name(it)} has a contrast of {c:.1f} : 1 against what is behind it (minimum {MIN_CONTRAST:g} : 1)", it)
     s, r = z["safe"], z["right"]
     for it in content + titles + caps:

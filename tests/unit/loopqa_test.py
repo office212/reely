@@ -53,6 +53,11 @@ ok, limit, rule = loopqa.judge_step(30, 1.0, [20, 35], True)
 check(ok and limit == 35 and "cut" in rule, "judge_step: a hard-cut wrap is held to the largest other cut")
 check(not loopqa.judge_step(40, 1.0, [20, 35], True)[0], "judge_step: a hard-cut wrap above every other cut fails")
 check(loopqa.judge_step(0.3, 0.0, [], False)[0] and not loopqa.judge_step(0.6, 0.0, [], False)[0], "judge_step: a still video allows no visible step")
+ok, limit, rule = loopqa.judge_step(1.2, 0.1, [2.0], False)
+check(ok and limit == 2.0 and "cut" in rule, f"judge_step: a wrap that is a transition from the last scene may step like the other cuts ({ok}, {limit}, {rule})")
+ok, limit, rule = loopqa.judge_step(1.2, 0.1, [], False, [0.2, 1.5])
+check(ok and limit == 1.5 and "beat" in rule, f"judge_step: what jumps on the beat may jump at the wrap ({ok}, {limit}, {rule})")
+check(not loopqa.judge_step(1.6, 0.1, [0.5], False, [1.5])[0], "judge_step: a wrap above the median, the cuts and the beats fails")
 
 # audio_seam
 sr, D = 48000, 2.0
