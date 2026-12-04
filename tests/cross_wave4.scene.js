@@ -12,11 +12,11 @@
 // expect: ok
 //
 // Wave 4 across its two halves (tools/concepts.py, tools/direct.py, tools/fingerprint.py · record.py's embedded script,
-// tools/reverse.py), the way a producer starts on day one: `reely concepts "why do cats purr"` names the concept, this
-// file follows it (concept 1, the hidden cut: pixel in sunset, the playful score in F, the 'crescendo' arc, a
-// 'shine' cue on the turn, and the match cut that carries one shape into the last scene), and
-// `reely direct --proxy-only` takes it from the narration to the fingerprint, green. Its proxy carries this file:
-// `reely reverse` writes it and its manifest back byte for byte, and no layout of it is one already delivered
+// tools/reverse.py), the way a producer starts on day one: `reely concepts "why do cats purr"` against the ledger's
+// baseline videos names the concept, and this file follows concept 1 (the hidden cut: pixel in sunset, the playful
+// score in F, the 'crescendo' arc, a 'shine' cue on the turn, and the match cut that carries one shape into the last
+// scene). `reely direct --proxy-only` takes it from the narration to the fingerprint, green. Its proxy carries this
+// file: `reely reverse` writes it and its manifest back byte for byte, and no layout of it is one already delivered
 // (tests/browser/cross_wave4.py).
 (function () {
   'use strict';

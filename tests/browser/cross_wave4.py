@@ -23,6 +23,16 @@ def reely(h, *args, timeout=900):
     return r.returncode, r.stdout + r.stderr
 
 
+def pinned_ledger(h):
+    """The ledger's baseline entries only (the videos delivered before it existed): the concepts this file was chosen from
+    stay the same when a later video is delivered."""
+    led = json.loads((h.root / "videos/.ledger.json").read_text(encoding="utf-8"))
+    led["videos"] = [v for v in led["videos"] if v.get("baseline")]
+    path = h.tmp / "baseline.ledger.json"
+    path.write_text(json.dumps(led), encoding="utf-8")
+    return path
+
+
 def run(h):
     scene = h.root / SCENE
     src = scene.read_bytes()
@@ -30,8 +40,8 @@ def run(h):
     ledger = (h.root / "videos/.ledger.json").read_bytes()
 
     # ── concepts: three, deterministic, and this file is concept 1 ──
-    c1, out1 = reely(h, "concepts", "why do cats purr", "--json")
-    c2, out2 = reely(h, "concepts", "why do cats purr", "--json")
+    c1, out1 = reely(h, "concepts", "why do cats purr", "--json", "--ledger", pinned_ledger(h))
+    c2, out2 = reely(h, "concepts", "why do cats purr", "--json", "--ledger", pinned_ledger(h))
     h.check(c1 == 0 and out1 == out2, "concepts: the same output twice")
     try:
         got = json.loads(out1)
