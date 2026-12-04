@@ -16,8 +16,9 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely dev videos/<name>.scene.js    live preview at http://127.0.0.1:4173 (rebuilds + refreshes on save)
 ./reely preview videos/<name>.scene.js --scene 3 [--at @word]   one test frame → out/<name>/preview.png (--at alone: 12.5 · 3:@word+0.2)
 ./reely check videos/<name>.scene.js  QA sheet + layout checks + encoding-cost estimate → out/<name>/sheet.latest.png, layout.latest.json
-./reely render videos/<name>.scene.js record out/<name>/<name>.mp4 (unchanged scenes are reused; --no-cache)
+./reely render videos/<name>.scene.js record out/<name>/<name>.mp4 (unchanged scenes are reused; --no-cache; --stems: each bus as a WAV)
 ./reely qa videos/<name>.scene.js     check + every frame and the loudness of the recorded mp4 → qa.latest.json
+./reely loopqa videos/<name>.scene.js  a //@loop on video's seam: picture (frame D vs 0, the wrap's step) and sound → loopqa.latest.json
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
@@ -85,11 +86,11 @@ Per scene:
 
 Video-level keys next to `scenes`: `sfx` (omit it and the director scores the video automatically),
 `music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' } }`), `beats` (override the director's arc),
-`mix` (`{ music, fx, voice, duckDb }`), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
+`mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add) and `tracks`
 (layers on the video's timeline that live across cuts — see "Track keys" in the catalog).
 Every key of the video, a scene and `mix` must be one the engine or a module reads: an unknown one fails the build with
-a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`tension`, `thesis`, `sound`,
+a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`tension`, `thesis`, `rewind`,
 `worlds`, …) says it is not built yet. A key of your own: `Reel.anchors.text('credit')` or `Reel.extend({ id, keys: { scene: […] } })`.
 The older shape — a `titles: []` array beside `scenes`, `//@scenes N` + `//@sceneDuration S`, hand-written
 `draw` — still works unchanged (seed, salt, faceid, leaves are written that way).
@@ -340,7 +341,52 @@ declares a grid instead. Without one, a beat anchor or a pulse reader in a file-
 video times motion to the beat and a cut is more than a frame off a bar line, the build warns:
 `reely beats … --snap [bar|beat]` prints each cut against the grid and the lengths that land on it, and
 `reely narrate … --grid bar` (or `beat`) pads each scene's tail onto the next line (the score then plays its tempo as
-written: `lock=off`). There is no `pulse:` key on blocks, tracks or the camera yet: drive motion from `draw` with `S.drive`.
+written: `lock=off`). `pulse: 0.06` (or `{ amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }`) on a block,
+a track or a camera makes it breathe with the beat (`Reel.beats.drive`); in `draw`, `S.drive`. Without a grid it fails
+the build: `scene 1 block 1 (figure).pulse: this video needs the beat grid of the music file …`.
+
+### Sound (modules/sound.js, modules/synth.js, audio.js)
+
+```js
+sound: {
+  beds: [{ id: 'rise', synth: { type: 'shepard', partials: 10, direction: 'up', base: 20 }, gain: 0.5, lanes: [['@start', -12], ['3:0', 0, 'inQuad']] }],
+  cues: [{ at: '2:@stop', synth: { type: 'noise', color: 'white', dur: 0.18 }, gain: 0.7 }, { at: '3:@again-0.1', fx: 'glassPing' },
+         { at: '1:@start', sample: 'count', bus: 'bed', gain: 0.25 }],
+  samples: { count: { from: 'narration', cut: ['2:@three', '2:@one.end'], zeroCross: true, loop: 2 } },
+},
+mix: { music: 0.42, fx: 1.5, voice: 1, bed: 1, master: 1, duckDb: 9, duck: { attack: 0.045, release: 0.2, lead: 0.14, hold: 0.16 },
+       lanes: { music: [['2:0', 0], ['2:0.5', -9]], master: [['@end-2', 0], ['@end', -3]] },   // [time, dB, ease]
+       mute: [['2:1.9', '2:2.5', 'all']], stingers: [{ at: '3:0.1', name: 'bloom' }] },
+```
+
+Four buses: `music` `fx` `voice` `bed`. A bed (`{ id, synth, from, to, gain, bus: 'bed', pan, fade, lanes, rate }`) runs
+the whole video by default (on a scene: the whole scene); a cue plays one `synth`, `fx` (+ `pitch`) or `sample` (+ `rate`)
+at `at`; `samples` (video level only) are cuts of the narration's recorded audio or `{ synth }`. Video-level times are
+global (`'3:@word'`), a scene's own `sound.cues` scene-local. `Reel.synth` types: `additive noise sub swell shepard`.
+A cue or stinger at `'@end'` fails the build (it would never sound). A bed from a file (`file:`) is not built yet.
+A video that uses none of these keys sounds exactly as before. `reely render … --stems` also writes
+`<name>.music.wav .fx.wav .voice.wav .bed.wav` beside the mp4 (each bus at the mix's gain, before the limiter: they sum to
+the mix). `Reel.audio.grid()` → `{ tempo, beat, bar, meter, offset, lock, authored, mood, bars, track }` of the score.
+
+### Motion (modules/motion.js)
+
+`//@motion classic` (the default: the historic outBack pop, pixel for pixel) · `//@motion style` (the video's style's
+signature) · `//@motion noir` (borrow one). A video-level `motion: { overshoot: 0 }` overrides fields (`ease enter exit
+overshoot anticipation settle follow twos stagger entrance camera`; it means `style` without `//@motion` and fails the build
+with `classic`). Blocks' entrances, the actor's entrance, tracks' default enter / exit and the camera's named moves follow
+it; in a short beat (under 3.5 s) a slow signature plays at the classic tempo. In `draw`: `S.move(at, opts)` →
+`{ k, x, y, scale, rot, alpha }` (offsets from rest), `Reel.motion.anticipate / overshoot / follow / arc / hold(t, 2)`.
+The signatures are in the catalog below.
+
+### Loop mode (`//@loop on`, modules/loop.js)
+
+No opening wipe from blank and no closing fade, in picture or sound; scene 1 is cut into from the LAST scene; the bounce
+renders 4 s past the end and folds them onto the head (lanes and mutes wrap too); blocks, titles and actors are there from
+their scene's first frame; the video's camera and the tracks wrap. `S.cycle(n)`, `Reel.loop.phase(T, n)`,
+`Reel.loop.noise(T, { seed, speed, period })` close over the video; `Reel.loop.audit()` lists what does not.
+`//@outro` with `//@loop on` fails the build. `reely loopqa` passes when frame(D) is frame(0), the wrap's step is no
+larger than the median step × 1.5, a step at another cut or on another beat of the first / last scene, and the sound's
+seam (`Reel.audio.seam()`: no click, no level jump over 6 dB, no dip) is ok. A one-scene loop must close by itself.
 
 The final mix is normalised to −16 LUFS / −1 dBTP by `record.py`. `//@loudness -14` masters it to another target
 (−24 to −9 LUFS) instead; `reely qa` then checks the file against that target. A file loudness-normalised after
