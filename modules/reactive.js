@@ -338,6 +338,10 @@
       const parts = used();
       if (parts.size) need('react'); // a `react` without an analysis cannot be drawn: say it before the first frame
       RUNS = freezeRuns();
+      // a re-boot (another video on the same page) starts clean
+      if (R.camera && R.camera.modify) R.camera.modify('reactive', null);
+      const sc = R.blocks && R.blocks.scalers;
+      if (sc && sc.includes(blockScale)) sc.splice(sc.indexOf(blockScale), 1);
       if (parts.has('camera') && R.camera && R.camera.modify) R.camera.modify('reactive', shakeMod);
       if (parts.has('block') && R.blocks && R.blocks.scalers && !R.blocks.scalers.includes(blockScale)) R.blocks.scalers.push(blockScale);
     },

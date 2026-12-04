@@ -158,6 +158,7 @@
     return state;
   }
   let undrive = null;
+  const entrancePace = (S, t0) => pace(at(R.SCENE_STARTS[S.i] + t0));
 
   const api = { at, active, points: () => (points() || []).map(p => Object.assign({}, p)), compile, valueOf, ARCS, drivers: { camEnergy, pace, popOf, cutOf } };
   const def = R.extend({
@@ -170,10 +171,14 @@
       CACHE = { video: null, D: NaN, pts: null };
       if (undrive) undrive();
       undrive = null;
+      // a re-boot (another video on the same page) starts clean: no modifier, no pace left over from the last one
+      if (R.camera && R.camera.modify) R.camera.modify('tension', null);
+      const paces = R.blocks && R.blocks.paces;
+      if (paces && paces.includes(entrancePace)) paces.splice(paces.indexOf(entrancePace), 1);
       if (!points()) return; // no curve: nothing changes anywhere
       const video = env.video;
       if (R.camera && R.camera.modify) R.camera.modify('tension', cameraMod);
-      if (R.blocks && R.blocks.paces) R.blocks.paces.push((S, t0) => pace(at(R.SCENE_STARTS[S.i] + t0)));
+      if (paces) paces.push(entrancePace);
       if (R.texture && R.texture.drive)
         undrive = R.texture.drive((i, local, a, spec) => {
           const z = at(R.SCENE_STARTS[i] + local);
