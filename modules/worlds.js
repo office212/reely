@@ -230,6 +230,7 @@
     retro: 'scan',
     neon: 'scan',
     dotmatrix: 'scan',
+    thermal: 'scan',
     papercut: 'paper-tear',
     woodcut: 'paper-tear',
     origami: 'paper-tear',

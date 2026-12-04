@@ -89,6 +89,7 @@
     stainedglass: { ease: 'ioSine', enter: 0.85, exit: 0.55, overshoot: 0, anticipation: 0, settle: 0, follow: 0.15, twos: false, stagger: 1.25, entrance: 'bloom', camera: { ease: 'ioSine', amount: 0.05 } },
     noir: { ease: 'outQuart', enter: 0.95, exit: 0.6, overshoot: 0, anticipation: 0, settle: 0, follow: 0.16, twos: false, stagger: 1.4, entrance: 'fade', camera: { ease: 'ioQuart', amount: 0.045 } },
     space: { ease: 'outQuint', enter: 0.8, exit: 0.5, overshoot: 0, anticipation: 0, settle: 0, follow: 0.14, twos: false, stagger: 1.2, entrance: 'rise', camera: { ease: 'ioSine', amount: 0.07 } },
+    thermal: { ease: 'outExpo', enter: 0.55, exit: 0.3, overshoot: 0, anticipation: 0, settle: 0, follow: 0.05, twos: 2, stagger: 0.8, entrance: 'fade', camera: { ease: 'ioQuad', amount: 0.04 } },
     three3d: { ease: 'outCubic', enter: 0.55, exit: 0.35, overshoot: 0.12, anticipation: 0.04, settle: 0.4, follow: 0.1, twos: false, stagger: 1, entrance: 'pop', camera: { ease: 'ioSine', amount: 0.08 } },
     realistic: { ease: 'outQuint', enter: 0.8, exit: 0.5, overshoot: 0, anticipation: 0, settle: 0, follow: 0.15, twos: false, stagger: 1.2, entrance: 'fade', camera: { ease: 'ioSine', amount: 0.06 } },
   };

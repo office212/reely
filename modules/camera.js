@@ -142,6 +142,7 @@
     retro: { decorate: 'world', why: 'an atom emblem printed in a margin' },
     space: { decorate: 'hud', why: 'a dark grade behind the title and a gold rule under it' },
     stainedglass: { decorate: 'world', frame: 16, why: 'dust motes drifting in the light', sheet: 'the lead border of the window' },
+    thermal: { decorate: 'hud', why: 'the tear bar\'s teeth along the top and a printed cut line at the foot: the printer\'s mouth' },
     three3d: { decorate: 'hud', why: 'dark grades behind the title and the captions' },
     watercolor: { decorate: 'world', bitmap: true, why: 'paint splatters on the paper' },
     woodcut: { decorate: 'world', frame: 48, why: 'birds crossing the sky', sheet: 'the paper margin and the ruled edge of the print' },

@@ -686,6 +686,27 @@
       const out = strip(g, o, 0.05);
       for (let i = 0; i < 16; i++) tick(g, t + r() * 0.85, out, r.range(0.15, 0.6), r, r.range(1500, 4500) * (o.pitch || 1), 0.003);
     },
+    /** A thermal printer feeding a few lines: the stepper motor's buzz, chopped into steps, under the head's ticks. o.dur (0.55 s). */
+    printFeed(g, t, o, r) {
+      const p = o.pitch || 1,
+        d = o.dur || 0.55,
+        out = strip(g, o, 0.03),
+        s = g.osc('square', 196 * p, t, t + d + 0.05),
+        bp = g.filter('bandpass', 1400 * p, 1.6),
+        a = g.gain(0),
+        steps = Math.round(d * 38);
+      curve(a.gain, t, d, steps * 2, u => (Math.floor(u * steps * 2) % 2 ? 0.05 : 0.22) * Math.min(1, (1 - u) * 8, u * 30));
+      g.link(s, bp, a, out);
+      for (let i = 0; i < steps; i += 2) tick(g, t + (i / steps) * d, out, r.range(0.18, 0.32), r, 5200 * p, 0.002);
+    },
+    /** The head clicking once against the platen. */
+    headTick(g, t, o, r) {
+      const p = o.pitch || 1,
+        out = strip(g, o, 0.02);
+      tick(g, t, out, 0.55, r, 4200 * p, 0.003);
+      tick(g, t + 0.026, out, 0.3, r, 3000 * p, 0.003);
+      ping(g, t, 1650 * p, 0.12, 0.02, out, 'square');
+    },
     bloop(g, t, o) {
       const p = o.pitch || 1,
         out = strip(g, o, 0.08),

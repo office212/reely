@@ -1094,6 +1094,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `retro` | outCubic | 0.5 · 0.33 | 0.12 · 0.06 · 0 | 0.1 | twos | 1 | pop | ioCubic 0.07 |
 | `space` | outQuint | 0.8 · 0.5 | 0 · 0 · 0 | 0.14 | ones | 1.2 | rise | ioSine 0.07 |
 | `stainedglass` | ioSine | 0.85 · 0.55 | 0 · 0 · 0 | 0.15 | ones | 1.25 | bloom | ioSine 0.05 |
+| `thermal` | outExpo | 0.55 · 0.3 | 0 · 0 · 0 | 0.05 | twos | 0.8 | fade | ioQuad 0.04 |
 | `three3d` | outCubic | 0.55 · 0.35 | 0.12 · 0.04 · 0.4 | 0.1 | ones | 1 | pop | ioSine 0.08 |
 | `watercolor` | outSine | 0.95 · 0.6 | 0 · 0 · 0 | 0.18 | ones | 1.3 | bloom | ioSine 0.06 |
 | `woodcut` | outQuart | 0.6 · 0.4 | 0.04 · 0 · 0 | 0.12 | twos | 1.15 | stamp | ioCubic 0.06 |
@@ -1214,6 +1215,7 @@ camera: [['@start', { zoom: 1 }], ['@sun', { zoom: 4, look: 'figure', crop: true
 | `retro` | in the world | an atom emblem printed in a margin |
 | `space` | on the lens | a dark grade behind the title and a gold rule under it |
 | `stainedglass` | in the world | dust motes drifting in the light · on the lens too: the lead border of the window (16 px); only the picture inside it moves |
+| `thermal` | on the lens | the tear bar's teeth along the top and a printed cut line at the foot: the printer's mouth |
 | `three3d` | on the lens | dark grades behind the title and the captions |
 | `watercolor` | in the world | paint splatters on the paper · baked at 1×: soft past 2× zoom |
 | `woodcut` | in the world | birds crossing the sky · on the lens too: the paper margin and the ruled edge of the print (48 px); only the picture inside it moves |
@@ -1312,6 +1314,7 @@ tracks: [
 | `pixel` | pixelate |
 | `retro` | scan |
 | `stainedglass` | bloom |
+| `thermal` | scan |
 | `watercolor` | bloom |
 | `woodcut` | paper-tear |
 
