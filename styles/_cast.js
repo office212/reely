@@ -656,10 +656,10 @@
           key: 'hair' + sp.hair.style,
           geometry: groomGeo,
           color: sp.hair.color,
-          tip: '#f2e6da', // a multiplier of the hair's colour toward the ends (realistic.js's fur shader)
+          tip: '#a8988c', // a multiplier of the hair's colour toward the ends (realistic.js's fur shader)
           length: (sp.hair.style === 'buzz' ? 0.008 : long ? 0.03 : sp.hair.style === 'curly' ? 0.04 : 0.022) * sp.hair.length,
           curl: sp.hair.curl,
-          gloss: 0.6,
+          gloss: 0.4,
           droop: long ? 1 : 0.85,
           mask: scalpMask(sp),
         });
