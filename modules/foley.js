@@ -66,10 +66,10 @@
     // how much of what happens is heard: an event is kept when its priority is at least 1 − density
     PRIORITY = { whip: 1, world: 0.95, cut: 0.95, shake: 0.9, 'track-hit': 0.9, block: 0.85, bar: 0.8, figure: 0.75, arrow: 0.65, 'track-start': 0.7,
       'track-stop': 0.55, 'track-move': 0.5, item: 0.5, 'whip-land': 0.45, tick: 0.42, label: 0.3, land: 0.15 },
-    // the level of each kind of sound before size, speed and distance (linear, on the fx bus)
     // seconds a label is reported after the picture it belongs to starts (blocks.js: a graph's labels pop at times[i] + 0.1,
     // after their bar; a flow step's number at times[i] + 0.1, after its node)
     LEAD = { graph: 0.1, flow: 0.1 },
+    // the level of each kind of sound before size, speed and distance (linear, on the fx bus)
     LEVEL = { tap: 0.32, knock: 0.42, tick: 0.16, swish: 0.3, thump: 0.42, air: 0.2 },
     num = v => typeof v === 'number' && isFinite(v),
     clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v),
@@ -294,7 +294,8 @@
         prev = now;
       }
     }
-    // the first sound of each block in a scene is its entrance (heard in the order of the marks, so found here): a knock
+    // the first sound of each block in a scene is its entrance — the earliest of its events once every onset is refined (the
+    // order the marks were reported in is not the order the eye sees them): a knock
     const firsts = new Map();
     for (const e of out) if (e.block && e.what !== 'land' && e.what !== 'arrow' && e.what !== 'tick') {
       const k = e.scene + '|' + e.block,
@@ -604,14 +605,10 @@
   }
   /** The style that paints global T (a living-styles video changes material with its world). */
   function styleAt(T) {
-    const In = R.internals;
-    try {
-      const i = In.sceneAt(T),
-        st = In.styleOf(i, T - R.SCENE_STARTS[i]);
-      return (st && st.id) || null;
-    } catch (e) {
-      return null;
-    }
+    const In = R.internals,
+      i = In.sceneAt(T),
+      st = In.styleOf(i, T - R.SCENE_STARTS[i]);
+    return (st && st.id) || null;
   }
 
   /**
