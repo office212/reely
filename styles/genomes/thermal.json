@@ -1,0 +1,93 @@
+{
+  "format": "reely-genome/1",
+  "name": "thermal",
+  "origin": {
+    "bred": {
+      "a": "dotmatrix",
+      "b": "retro",
+      "seed": 9
+    },
+    "finished": "by hand into a thermal receipt: two-colour thermal paper (black + red), 1-bit dither, mono type; the hand-written style is styles/thermal.js"
+  },
+  "palette": {
+    "name": "thermal",
+    "paper": "#f4f2ec",
+    "ink": "#151515",
+    "accent": "#c3202a",
+    "colors": [
+      "#b9b5ab",
+      "#d8d3c8",
+      "#e6b8b2",
+      "#b3b8ba",
+      "#3a3a3a",
+      "#cfc8b8"
+    ]
+  },
+  "fonts": {
+    "display": "JetBrains Mono",
+    "body": "JetBrains Mono",
+    "weight": 700
+  },
+  "brush": {
+    "width": 10,
+    "jitter": 0,
+    "grain": 0.0,
+    "edge": "pixel",
+    "shadow": 0,
+    "outline": 0
+  },
+  "shape": {
+    "round": 0,
+    "wobble": 0
+  },
+  "background": {
+    "kind": "paper",
+    "scale": 90.0,
+    "alpha": 0.066,
+    "angle": 0.0,
+    "count": 3,
+    "ground": false,
+    "drift": 0,
+    "moods": {}
+  },
+  "texture": {
+    "kind": "halftone",
+    "amount": 0.1,
+    "mode": "static"
+  },
+  "motion": {
+    "ease": "outExpo",
+    "enter": 0.55,
+    "exit": 0.3,
+    "overshoot": 0,
+    "anticipation": 0,
+    "settle": 0,
+    "follow": 0.05,
+    "twos": 2,
+    "stagger": 0.8,
+    "entrance": "fade",
+    "camera": {
+      "ease": "ioQuad",
+      "amount": 0.04
+    }
+  },
+  "decoration": {
+    "kind": "none",
+    "density": 0
+  },
+  "transition": {
+    "type": "scan",
+    "duration": 0.8,
+    "ease": "ioCubic"
+  },
+  "title": {
+    "effect": "fade",
+    "size": 100,
+    "stroke": 0.06
+  },
+  "character": {
+    "body": "hex",
+    "color": 0
+  },
+  "sound": "chip"
+}

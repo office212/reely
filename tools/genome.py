@@ -6,6 +6,7 @@ tools/genome.py — visual styles as data: invent one, breed two, extract one fr
     reely style breed flat woodcut --seed 3 [--name x]  mix two genomes (or hand-written styles, read as approximations) and mutate
     reely style sheet ember                             styles.py's contact sheet of the genome → out/genome-ember.png
     reely style show ember | list | check [name…]       print one, list them, validate them
+    reely style distance ember                          its distance to every style and genome (exit 1 when it is not new)
 
 A video paints with one as  //@style genome:ember . styles/_genome.js renders any genome through the interface every
 style implements (brushes, background per mood, texture, character, decoration, title, captions, transition, sound,
@@ -580,6 +581,63 @@ def style_script(name):
     return g, "window.Reel.genome = { spec: " + json.dumps(spec, separators=(",", ":")) + " };"
 
 
+# ══════════════════════════ distance ════════════════════════════════════════
+def _col_d(a, b):
+    return min(1.0, math.dist(to_lab(a), to_lab(b)) / 0.4)
+
+
+def distance(a, b):
+    """0…1 between two genomes: the mean of eleven gene distances (palette, fonts, brush, shape, ground, texture, motion, …)."""
+    pa, pb = a["palette"], b["palette"]
+    ca, cb = sorted(pa["colors"], key=lightness), sorted(pb["colors"], key=lightness)
+    pal = (_col_d(pa["paper"], pb["paper"]) + _col_d(pa["ink"], pb["ink"]) + _col_d(pa["accent"], pb["accent"])
+           + sum(_col_d(x, y) for x, y in zip(ca, cb)) / 6) / 4
+
+    def nums(sec, keys):
+        out = []
+        for k in keys:
+            lo, hi = NUM[f"{sec}.{k}"]
+            out.append(abs(float(a[sec][k]) - float(b[sec][k])) / (hi - lo))
+        return sum(out) / len(out)
+    same = lambda x, y: 0.0 if x == y else 1.0  # noqa: E731
+    fonts = (same(a["fonts"]["display"], b["fonts"]["display"]) + same(a["fonts"]["body"], b["fonts"]["body"])) / 2
+    brush = (nums("brush", ("width", "jitter", "grain", "shadow", "outline")) + same(a["brush"]["edge"], b["brush"]["edge"])) / 2
+    mo_a, mo_b = a["motion"], b["motion"]
+    motion = (nums("motion", ("enter", "overshoot", "anticipation", "settle", "stagger")) + same(mo_a["entrance"], mo_b["entrance"])
+              + same(mo_a.get("twos") or False, mo_b.get("twos") or False) + same(mo_a["ease"], mo_b["ease"])) / 4
+    genes = {
+        "palette": pal, "fonts": fonts, "brush": brush, "shape": nums("shape", ("round", "wobble")),
+        "ground": same(a["background"]["kind"], b["background"]["kind"]), "texture": same(a["texture"]["kind"], b["texture"]["kind"]),
+        "motion": motion, "decoration": same(a["decoration"]["kind"], b["decoration"]["kind"]),
+        "transition": same(a["transition"]["type"], b["transition"]["type"]), "title": same(a["title"]["effect"], b["title"]["effect"]),
+        "sound": same(a["sound"], b["sound"]),
+    }
+    return sum(genes.values()) / len(genes), genes
+
+
+def distance_report(name):
+    """→ (lines, ok): the genome against every hand-written 2D style and every other genome, nearest first. It is new when its
+    nearest neighbour is at least as far as the closest two hand-written styles are from each other."""
+    g = load(name)
+    others = {s: extract(s) for s in TRAITS}
+    hand = list(others.items())
+    bar = min(distance(x, y)[0] for i, (_, x) in enumerate(hand) for _, y in hand[i + 1:])
+    for f in sorted(GENOMES.glob("*.json")):
+        if f.stem != name:
+            try:
+                others["genome:" + f.stem] = load(f.stem)
+            except GenomeError:
+                pass
+    rows = sorted((distance(g, o) + (k,) for k, o in others.items() if k != name), key=lambda r: r[0])
+    lines = [f"{name}: distance to every style (0 = the same genes, 1 = nothing shared); the bar is {bar:.3f}, the closest two hand-written styles"]
+    for d, genes, k in rows[:6]:
+        shared = [gk for gk, v in genes.items() if v < 0.15]
+        lines.append(f"  {k:<20} {d:.3f}" + (f"   shares: {', '.join(shared)}" if shared else ""))
+    ok = rows[0][0] >= bar
+    lines.append(("✓ new" if ok else "✗ not new") + f": nearest is {rows[0][2]} at {rows[0][0]:.3f} (bar {bar:.3f})")
+    return lines, ok
+
+
 def describe(g):
     p = g["palette"]
     worst = min(r / need for _, _, r, need in contrast_report(p))
@@ -612,6 +670,8 @@ def main(argv):
     sub.add_parser("list", help="the genomes in styles/genomes/")
     p = sub.add_parser("check", help="validate genomes (default: all)")
     p.add_argument("names", nargs="*")
+    p = sub.add_parser("distance", help="how far a genome is from every style and genome; exit 1 when it is not new")
+    p.add_argument("name")
     a = ap.parse_args(argv)
     try:
         if a.cmd in ("invent", "breed"):
@@ -625,6 +685,10 @@ def main(argv):
         if a.cmd == "show":
             print(json.dumps(load(a.name), indent=2))
             return 0
+        if a.cmd == "distance":
+            lines, ok = distance_report(a.name)
+            print("\n".join(lines))
+            return 0 if ok else 1
         if a.cmd == "list":
             for f in sorted(GENOMES.glob("*.json")) if GENOMES.is_dir() else []:
                 try:
