@@ -598,7 +598,8 @@ mix: { music: 0.42, fx: 1.5, voice: 1, bed: 1,                                  
 - `reely render $F --stems` writes `<name>.music.wav`, `.fx.wav`, `.voice.wav` and `.bed.wav` beside the mp4: each bus alone
   through the same graph, at the gain the mix was normalised by and before its limiter, so they sum to the mix (the bus
   compressors aside). The master is still normalised to the loudness target: lanes shape the arc, not the level. A lane's
-  ease shapes the segment into its row (linear in dB without one); a mute closes and opens in 5 ms. In a `//@loop on`
+  ease shapes the segment into its row (linear in dB without one); a mute closes and opens in 5 ms, and on `music` or
+  `fx` it silences that bus's reverb tail too (an automated bus has a reverb of its own). In a `//@loop on`
   video lanes and mutes wrap with the picture (the folded tail is heard under the head's automation). Sample-level sound
   enters as buffer events: `{ type: 'buffer', key, t, end, gain, loop, bus, pan, rate, fadeIn, fadeOut, lanes }`. A video
   that uses none of `bed` `lanes` `mute` `stingers` `duck` `sound` builds the same audio graph as before, node for node.
