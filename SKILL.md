@@ -1198,6 +1198,20 @@ on every light mood; invent and breed repair the palette deterministically, a ha
 with one line per problem. Then follow 7.8 from step 2 (`styles.py --styles genome:<name>`). Fixtures:
 `tests/genome.scene.js` (zuba), `tests/genome_zutaul.scene.js`, `tests/genome_flatcut.scene.js`.
 
+### 7.10 Characters in the realistic style (styles/_cast.js, styles/_gltf.js, styles/_hair.js, styles/_skin.js)
+
+`//@style realistic` has a cast: `man` `woman` `elder` `child` `dog` `cat` `horse` (`options: { tone, age, build, hair,
+outfit, eyes, seed }`). A person has a sculpted head with ten morph targets, eyeballs that look at the lens with saccades,
+lids, teeth, groomed strand hair with brows and lashes (stubble with a beard) and the skin model (subsurface scatter by
+curvature, two specular lobes, pores); `lips: true` speaks the narration's visemes, `act: 'auto'` acts the say,
+`face: { smile: 0.6 }` holds rig weights. Animals wear a groomed coat, blink, breathe and wag. Hair is Kajiya-Kay shaded
+strands that swing with the head as a pure function of t and thin to cards on smaller shots and cheaper tiers; the old
+fur shells survive only behind `shells: true`. Frame the face with `camera: { size: 'headshot' }` (or `portrait`). A
+model file (`subject: { model: 'x.glb', options: { clip, pose, morphs, lips, height } }`, beside the scene file, 48 MB per
+video) plays its clip at scene time; ARKit / Oculus morph names drive the same rig. Close up the faces hold up as lit
+sculptures, not as photographs: keep a person to a headshot or a medium shot, and budget 4–8 s of building per cast
+scene and ≈ 1.6 s per full-quality frame on a CPU. Look at one frame per member with `reely preview … --quality draft`.
+
 ## 8. Known pitfalls
 
 The first five were hit in real production, in one night of three loop videos, and are fixed: each entry says what

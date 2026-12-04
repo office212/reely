@@ -346,12 +346,13 @@ A word the shot does not know, or a focus anchor the narration never says, fails
 
 What is rendered: physically based materials with procedural detail, soft shadows, light scattered in haze, a
 glowing subject that lights its surroundings, depth of field with bokeh, motion blur from several shutter samples,
-shell fur and down, catchlights in the eyes, bloom, grade and film grain — every frame a pure function of time.
+groomed strand hair, fur and down, a skin model, refracting eyes with catchlights, bloom, grade and film grain — every frame a pure function of time.
 `./reely preview <file> --scene 3` shows one frame in about 7 s; `--quality draft` rehearses a record.
 
 **Where it stops.** This is a lit 3D render, not photography and not a hand-animated film. Subjects are sculpted
 from soft shapes in code: the eye, the brain and the chick hold up, the penguin and the bear read as careful
-models, the face still looks like a bust. Fur is a stack of shells, not groomed strands, and nothing acts.
+models, and the cast (`man` `woman` `elder` `child` `dog` `cat` `horse`, or a glTF model file) blinks, breathes, speaks
+the narration's visemes and acts the say — but close up a face is a lit sculpture, not a photograph.
 Without a GPU a full-quality frame costs about 2–4 s on a 4-core machine (three to four times that on a slow or shared
 CPU), so the 84 s example took 77 minutes to record.
 **[docs/realistic.md](docs/realistic.md)** has the whole guide: every shot key, how each effect is done, the
@@ -1049,7 +1050,7 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 - ✅ **Beat grid:** exact for the generative score, measured from a music file by `reely beats` (NumPy only); beat, bar, onset and section anchors, `S.pulse`; cuts put on the bar by `narrate --grid` and `beats --snap`
 - ✅ **Engine modules:** `Reel.extend` with twelve hook points and anchor heads; the camera, tracks and the beat grid are built on it, and a scene file can add its own
 - ✅ **Regression harness:** `reely selftest` (unit tests, fixtures that declare their outcome, browser tests on real pixels and sound) and `reely golden` (sampled frames and audio bounces against a baseline); CI runs the selftest
-- ✅ **Realistic render mode:** 15 subjects, 8 sets, 10 light rigs, 8 kinds of particles, 9 camera moves; depth of field with rack focus on a word, volumetric light, motion blur, shell fur, catchlights
+- ✅ **Realistic render mode:** 15 subjects, 8 sets, 10 light rigs, 8 kinds of particles, 9 camera moves; depth of field with rack focus on a word, volumetric light, motion blur, groomed hair and fur, a skin model, a cast with a facial rig, glTF model files, catchlights
 - ✅ **Preview:** one frame in ≈ 1 s (2D) or ≈ 7.5 s (realistic)
 - ✅ **Recording:** only changed scenes are rendered (ice after a one-scene edit: 33 s instead of 74 s); one browser per core; render time per scene; seed (80 s) in 1 min 43 s *2-CPU*
 - ✅ **Automatic QA of the file:** black, flat, blown-out and jumping frames, frozen pictures, loudness and true peak
@@ -1068,7 +1069,7 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 
 **Not there yet**
 
-- 🐧 **Realistic is a render look, not photography or character animation.** Sculpted subjects, shell fur, no acting; the face reads as a bust. [docs/realistic.md](docs/realistic.md) compares it plainly with a reference clip.
+- 🐧 **Realistic is a render look, not photography or character animation.** Sculpted subjects with groomed hair and a facial rig that speaks and acts, but a close-up face is a lit sculpture, not a photograph. [docs/realistic.md](docs/realistic.md) compares it plainly with a reference clip.
 - 🐢 **Realistic is slow without a GPU:** 2–6 s per frame at full quality, 77 minutes for the 84 s example. `--gpu` is implemented for all three 3D styles and still untested on real GPU hardware.
 - 🗣️ **The penguin example has no voice:** its word timings are estimated (`reely narrate --estimate`); record a narration to replace them.
 - 🎨 **More styles are planned.** Eighteen cover eighteen videos with no repeat (fifteen without the GPU styles); the goal is fifty.

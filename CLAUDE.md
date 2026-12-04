@@ -153,9 +153,41 @@ word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene
 - Use a block scene (with a quiet shot such as `'snow, overcast, mist, drift'` behind it) for numbers and diagrams;
   keep the subject out of scenes whose block fills the stage.
 - Look at a frame before recording: `./reely preview videos/x.scene.js --scene 3` takes a few seconds; a full
-  record on a CPU takes over an hour (`--quality draft` for a rehearsal). A shot with a furry subject (`chick`, `bear`,
-  `bird`) costs the most; on a CPU the recorder runs one browser for 3D styles (see `record.py --help`). No `actor` in realistic videos.
+  record on a CPU takes over an hour (`--quality draft` for a rehearsal). A shot with a groomed subject (`face`, `chick`,
+  `bear`, the cast) costs the most; on a CPU the recorder runs one browser for 3D styles (see `record.py --help`). No `actor` in realistic videos.
 - A new subject is sculpted in `styles/_models.js` (`Reel.real.subject`), then `reely catalog --write`.
+
+### Characters (styles/_cast.js, styles/_gltf.js, styles/_hair.js, styles/_skin.js)
+
+```js
+shot: { subject: { object: 'woman', options: { lips: true, act: 'auto', eyes: 'green', tone: 'light', hair: 'bob' } },
+        set: 'studio', light: 'studio', camera: { move: 'static', size: 'headshot' } }
+shot: { subject: { model: 'hero.glb', options: { clip: 'Walk', speed: 1, height: 1.7, lips: true } } }
+shot: { subject: { object: 'face', options: { groom: { style: 'bob', color: '#3b2416' }, tone: 3, age: 30, freckles: 0.4, beard: 'stubble', wear: 'knit' } } }
+```
+
+**The cast**: `man` `woman` `elder` `child` `dog` `cat` `horse`. People take `tone` (`porcelain fair light medium olive tan
+brown dark deep` or `#hex`), `age` (greys the hair), `build` (`slim average heavy`), `hair` (`short long bob bun curly buzz
+bald` or `{ style, color, length, curl }`), `outfit` (`casual shirt tee dress coat`), `eyes` (`brown blue green hazel grey`),
+`seed`, and the facial rig: `lips: true` (the mouth on the narration's visemes; needs `//@narration` and a `say`),
+`act: 'auto'` (expressions from the say), `face: { smile: 0.6 }` (held weights of `jawOpen mouthClose mouthWide mouthRound
+mouthFV mouthTeeth smile browUp browDown squint blinkL blinkR`), `blink: false`. Every person wears strand (or card) hair,
+brows, lashes on the lids and, with a beard, stubble, over the skin model; animals wear a groomed coat, blink, breathe and
+wag (no lips). `shells: true` keeps the old fur shells and plain skin (cheaper). Camera sizes `portrait` and `headshot`
+(sentence: `head and shoulders`, `head shot`) frame the head.
+**Model files**: `subject: { model: 'x.glb' | 'x.gltf', options: { clip, speed, pose: [clip, t], morphs, lips, act, face,
+blink, height } }` — the file (a .gltf with its buffers and images) beside the scene file, no folders, at most 48 MB per
+video; build.py embeds it (`window.__MODELS__`, vendor/gltf.min.js only then). Morph names (ARKit, Oculus visemes, the
+rig's) drive the rig; materials named skin / hair / eye get the skin, hair and eye materials. `model` and `object` on one
+subject fail the build.
+**Hair and skin** (`face`, `hand`, `chick`, `bear`, `bird` and the cast): the `face` takes `groom` (a style — `short crop bob
+long curly bun braid bald` — or a spec `{ style, color, length, density, curl, part, … }`; an unknown style fails with the
+list), `tone` (Fitzpatrick 1–6 or `#hex`), `age`, `oil`, `freckles`, `beard: 'stubble'`, `wear` (`knit cloth leather none`),
+`eyes`; `hand` takes `tone age oil`. Hair is Kajiya-Kay shaded strands that swing with the head (a pure function of t)
+and thin to cards as the subject shrinks or the tier drops (full 80 %, draft 40 %, preview 25 %).
+**Cost** (4-core CPU, ms per frame full / draft): face close-up with hair ≈ 1620 / 650, chick ≈ 1290 / 540, bear medium
+≈ 890 / 400, hand ≈ 1110 / 450; a cast member adds 4–8 s of one-time building per scene (≈ 7–8 s draft boot + first frame).
+Fixtures: `tests/cast.scene.js`, `tests/realistic_groom.scene.js`; `python3 tests/model_glb.py` writes `tests/model.glb`.
 
 ## Timing: narration first
 
