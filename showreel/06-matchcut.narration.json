@@ -1,0 +1,19 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "06-matchcut.narration.mp3",
+  "audioSha256": "7ec061a548e517d589dfe3adeda03357fa84dd0a12ec66c98be7f5c9e59e53bc",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 21.54,
+  "scenes": [
+    {"text": "Every light you have ever switched on started up here.", "start": 0.0, "duration": 3.66, "lead": 0.3, "tail": 0.2, "words": [["Every", 0.3, 0.64], ["light", 0.64, 0.979], ["you", 0.979, 1.183], ["have", 1.183, 1.455], ["ever", 1.455, 1.727], ["switched", 1.727, 2.27], ["on", 2.27, 2.406], ["started", 2.406, 2.882], ["up", 2.882, 3.018], ["here.", 3.018, 3.289]]},
+    {"text": "A leaf caught it,", "start": 3.66, "duration": 2.05, "lead": 1.0, "tail": 0.15, "words": [["A", 4.66, 4.768], ["leaf", 4.768, 4.984], ["caught", 4.984, 5.309], ["it,", 5.309, 5.417]]},
+    {"text": "a tree kept it as wood,", "start": 5.71, "duration": 2.62, "lead": 1.0, "tail": 0.15, "words": [["a", 6.71, 6.853], ["tree", 6.853, 7.14], ["kept", 7.14, 7.426], ["it", 7.426, 7.57], ["as", 7.57, 7.713], ["wood,", 7.713, 8.0]]},
+    {"text": "and fire set it free.", "start": 8.33, "duration": 2.62, "lead": 1.0, "tail": 0.2, "words": [["and", 9.33, 9.559], ["fire", 9.559, 9.865], ["set", 9.865, 10.095], ["it", 10.095, 10.248], ["free.", 10.248, 10.554]]},
+    {"text": "A turbine spun it into current,", "start": 10.95, "duration": 2.8, "tail": 0.15, "words": [["A", 11.85, 11.973], ["turbine", 11.973, 12.401], ["spun", 12.401, 12.646], ["it", 12.646, 12.769], ["into", 12.769, 13.014], ["current,", 13.014, 13.443]]},
+    {"text": "and a bulb gave it back to you.", "start": 13.75, "duration": 3.07, "lead": 1.0, "tail": 0.3, "words": [["and", 14.75, 14.95], ["a", 14.95, 15.083], ["bulb", 15.083, 15.349], ["gave", 15.349, 15.616], ["it", 15.616, 15.749], ["back", 15.749, 16.015], ["to", 16.015, 16.148], ["you.", 16.148, 16.348]]},
+    {"text": "It was sunlight, the whole time.", "start": 16.82, "duration": 4.72, "lead": 1.4, "tail": 1.2, "words": [["It", 18.22, 18.343], ["was", 18.343, 18.526], ["sunlight,", 18.526, 19.017], ["the", 19.37, 19.569], ["whole", 19.569, 19.902], ["time.", 19.902, 20.167]]}
+  ]
+}
