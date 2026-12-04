@@ -235,7 +235,7 @@ then the same with `-pass 2 -c:a aac -b:a 96k -movflags +faststart <name>.whatsa
 
 **Planned — not built yet.** Parts of this tree: the
 tools `encode` and `showreel`, and `showreel/`. Built today: the
-modules `motion` `tension` `camera` `beats` `tracks` `loop` `reactive` `morph` `synth` `sound` `worlds`, the tools `golden` `selftest`
+modules `motion` `tension` `droste` `camera` `beats` `tracks` `loop` `reactive` `morph` `synth` `sound` `worlds` `timewarp`, the tools `golden` `selftest`
 `beats` `loopqa` `analyze` `tension` `judge` `perfect` (with `judge.bar.json`) `concepts` `direct` `fingerprint` `reverse`,
 `videos/.ledger.json`, `record.py --stems`, `--proxy` and the director's script it embeds in every mp4, and the buses,
 lanes, buffer events and stems in `audio.js`.
@@ -249,8 +249,8 @@ objects.js     library objects: SVG-path parts drawn with the active style's bru
 director.js    the narrative arc per scene (intensity, sound density, mood, stinger, word budget): a draft, not a law.
 styles/        one module per style; _kit.js (shared brushes, textures, transitions, mascot builder), _models.js
                (realistic subjects), styles.json (look, ground, character, topics).
-modules/       engine modules, auto-bundled, each on Reel.extend() hooks: motion camera tracks beats tension loop
-               synth sound reactive morph worlds.
+modules/       engine modules, auto-bundled, each on Reel.extend() hooks: motion tension droste camera beats tracks loop
+               reactive morph worlds synth sound timewarp.
 tools/         tools/<name>.py is `reely <name>`: golden selftest beats analyze loopqa tension judge perfect concepts
                direct fingerprint reverse (encode showreel: planned); _cost.py and _harness.py are shared helpers.
 tests/         fixtures (*.scene.js with an `// expect:` line), unit/ (node and python), browser/ (real pixels and audio).
@@ -456,15 +456,19 @@ Reel.video({
 | `camera` · `tension` | this scene's camera: a named move, keyframes, or `'continue'` (5.7) · a number 0…1: this scene's level, a point in its middle that replaces the video's points inside the scene (6.7) |
 | `world` | the style that renders this whole scene, e.g. `world: 'watercolor'` or `{ style: 'pixel', palette: 'arctic', via: 'pixelate' }` (living styles, 6.5; no `from` / `to` here). Not `S.world()`, the physics world of `draw` code |
 | `react` | audio-reactive behaviour for this scene (a part it names replaces the video's whole part): `{ camera: { shake: 'bass', amount: 0.4 }, block: { scale: 'onset', amount: 0.05 }, world: { freeze: 'silence' } }`. Needs `//@analysis` (5.10) |
+| `droste` | the scene shows itself inside itself: `{ frame: 'figure' \| { block: n } \| [x, y, w, h], depth: 4, zoom: 0 \| n \| 'loop', rot: 0, lag: 0, at, inset, sound: 'shepard' }`; `droste: false` turns a video-level droste off here (5.12) |
+| `rewind` | a tape rewind in this scene: `{ at: '@word', back: 1.5, dur: 0.6, ease: 'ioSine' }` — the picture runs `back` s backwards in `dur` s of clock under a VHS streak, replays, and rejoins the clock at the next cut (5.12). Not the video-level `rewind` moment (9.5), which is still planned |
 
-**Planned — not built yet.** `thesis`, `rewind` and `time` are not built: the build refuses them
-today (8.7). Built: `camera`, `tracks`, `sound`, `motion`, `tension`, `react`, `worlds` (video level) and `pulse` (on blocks, tracks and cameras); `mix` takes
+**Planned — not built yet.** `thesis` and the video-level `rewind` (the rewind moment, 9.5) are not built: the build refuses them
+today (8.7). Built: `camera`, `tracks`, `sound`, `motion`, `tension`, `react`, `worlds`, `droste`, `time` (video level), a scene's
+`droste` and `rewind` (the tape rewind) and `pulse` (on blocks, tracks and cameras); `mix` takes
 `music` `fx` `voice` `master` `bed` `duckDb` `duck` `lanes` `mute` `stingers`.
-Video-level keys next to `scenes`: `thesis`, `rewind`, `camera`, `tracks`, `tension`, `sound`, `mix`, `time`, `worlds`,
+Video-level keys next to `scenes`: `thesis`, `rewind`, `camera`, `tracks`, `tension`, `sound`, `mix`, `time`, `droste`, `worlds`,
 `motion`, and the existing `sfx`, `autoSfx`, `music`, `beats`, `captionStyle`, `captions`, `layout`; each is validated
-at build time. `beats` overrides the director's arc; it is not the beat grid (`//@beats`, 6.6). `time` is the time-warp,
-keys `[[clock time, world time, ease], …]` in global times: a freeze is two keys with the same world time, and a later
-key must bring the world back to the clock, or everything after it runs late against the narration:
+at build time. `beats` overrides the director's arc; it is not the beat grid (`//@beats`, 6.6). `time` is the time warp
+(5.12), keys `[[clock time, world time, ease], …]` in global times: a freeze is two keys with the same world time, and in a
+narrated video a later key must bring the world back to the clock, or the build refuses it (everything after it would run
+late against the narration):
 `time: [['2:@stop', '2:@stop'], ['2:@stop.end', '2:@stop'], ['3:@start', '3:@start', 'outExpo']]`.
 
 ### 5.3 Blocks
@@ -506,7 +510,8 @@ a narration manifest (`reely narrate`, or `--estimate` without audio); beat anch
 the last event of its scene fails the build with the count (`this scene has 10 '@beat' events (#1–#10)`).
 
 **Global times** (the video-level rows) are what tracks, video `camera` keys, `mix` lanes / mutes / stingers, `tension`
-points, `sound` beds and cues, `worlds`, `time` and `rewind` take (**Planned — not built yet.** `time`, `rewind`); `Reel.timeAt(spec)` resolves them. Two conventions
+points, `sound` beds and cues, `worlds`, `time` and the video's `rewind` take (**Planned — not built yet.** the video's `rewind`); a
+scene's `rewind.at` and `droste.at` are scene-local. `Reel.timeAt(spec)` resolves them. Two conventions
 meet here: global specs count scenes from 1; the older `sfx: [{ scene: 3, at: '@word', fx: 'pop' }]` and the keys of
 `music.scenes`, `music.stingers` and `beats` count from 0. An `sfx` entry without `scene` takes a global spec
 (`{ at: '4:@word', fx: 'pop' }`), and so does `reely preview --at '4:@word+0.2'`. `'N:s'` is seconds into scene N,
@@ -709,6 +714,64 @@ changes all of this:
   step on the other beats of the first and last scenes; the sound by the engine's own seam of its folded bounce (a
   click, a level jump over 6 dB, a dip). → `out/<name>/loopqa.latest.json` and `loopqa.seam.png`; exit 0 / 1 / 2
   (passes / fails / cannot run). `--no-audio`, `--pairs N`.
+
+### 5.12 Droste and time (modules/droste.js, modules/timewarp.js)
+
+**Droste: the video that contains itself.** On a scene, or next to `scenes` for every scene:
+
+```js
+droste: { frame: 'figure', depth: 4, zoom: 'loop', rot: 0, sound: 'shepard' }
+```
+
+| key | default | |
+|---|---|---|
+| `frame` | `'figure'` | where the picture goes: the scene's first figure mark (at its settled end), `{ block: n }` (the figure in block n, from 1) or `[x, y, w, h]` in frame px. A `phone` figure frames its screen; `inset: [l, t, r, b]` (0…1 of the figure's box) frames any other part |
+| `depth` | 4 | levels inside the outer one, 0…8; a level under half a pixel is not painted |
+| `zoom` | 0 | `n` levels flown into the frame over the span (the video for a video-level droste, the scene for a scene's own; negative flies out), −8…8; `'loop'`: one level over the video — under `//@loop on` frame(D) is frame(0), an endless zoom. `'loop'` on one scene of several fails: put it next to `scenes` |
+| `rot` | 0 | degrees each level turns against the one around it (−180…180): a turning tunnel; the turned picture is contained in the frame, so a turned zoom loop still closes |
+| `lag` | 0 | seconds each level runs behind the one around it (0…10): the deeper you look, the earlier. Not with a zoom |
+| `at` | the frame's block has landed | when the inner picture fades in (0.35 s); from the first frame for a present block, a rect or a `draw()` figure. Not written with a zoom: the outer level zooms from the first frame and the inner levels wait for the block |
+| `sound` | — | `'shepard'` or `{ gain: 0.5, partials: 9, base: 30 }`: a Shepard bed `{ id: 'droste' }` over the span that rises one octave per level of zoom (falls when it flies out) and closes on itself |
+
+The title, the hud and the captions are on the outer level only; the layout QA judges the outer level as authored and
+the inner levels as one figure mark over the frame (`droste: 1`). A droste paints its scene's world itself, so these fail
+the build with one line each: a `camera` on the scene (`a droste paints this scene's world itself (its zoom is the camera
+move), so its camera would never run — remove camera here, or droste: false`), a video `camera` over it, a `react.camera`,
+`lag` with a zoom, `at` with a zoom, a non-whole zoom with `sound`, `spiral: true` (the Escher spiral is not built), a
+frame at 95 % of the picture or more, and a 3D style. A zooming droste moves every pixel: `reely check` warns once.
+In draw code: `Reel.droste.solve(rect, rot)`, `.power(sol, t)`, `.levels(u, depth, sol, moving)`;
+`Reel.internals.renderWorld(ctx, i, local)` paints a scene's world without its title, hud and captions.
+
+**Time as material.** The clock (the playhead: the narration, the voice, the captions, the outro fade, the duck) and the
+WORLD (everything drawn, the music, the effects, the beds, the tension curve, `S.pulse`) part:
+
+```js
+time: [
+  ['2:@stop', '2:@stop'], ['2:@stop+0.6', '2:@stop'],          // freeze 0.6 s (a declared hold for reely judge)
+  ['3:0', '3:0', 'inQuad'], ['3:2', '3:0.8'],                   // catch up by the cut, then 0.4× slow motion
+  ['3:2.6', '3:0.4'], ['4:0', '4:0', 'outQuad'],                // reverse, then catch up by the next cut
+  { stutter: { at: '@bar#4', len: 'beat', repeats: 4 } },      // a beat repeat: [at, at + len) four times
+],
+scenes: [ …, { …, rewind: { at: '@again', back: 1, dur: 0.5 } } ],   // a VHS tape rewind inside one scene
+```
+
+Keys are `[clock, world, ease]` in global times (the ease shapes the segment into its key, default `linear`); before the
+first and after the last the world runs at the clock's speed at the offset that key leaves. A stutter's `len` is seconds
+(≥ 0.03) or `'beat'` `'half'` `'bar'` of the beat grid, `repeats` 2…64 (default 4); the skipped world is skipped. A rewind
+takes `{ at, back, dur: 0.6, ease: 'ioSine' }` (scene-local `at`, `back` no further than the scene's start, `dur` ≥ 0.1 and
+inside the scene). In the sound a freeze is a tape-stop (pitch and speed fall together over 0.25 s, then silence), a ramp
+varispeed, a reverse plays backwards, a stutter loops a grain cut at zero crossings; the voice is never warped. A map that
+keeps the clock is no warp: byte for byte the video without it. Refused with one line each: a clock time that does not
+come after the key above it (`… clock times only go forward, one key each; a jump back in the picture is a { stutter } or a
+scene's rewind`), a narrated video left late (`time: after its last key (…) the world runs 0.900 s behind the clock to
+the end — … end with a key that brings the world back (e.g. ['4:0', '4:0', 'outExpo']), or put the last key at '@end'`), a
+`//@loop on` map that does not close (`… the wrap would jump: end with a key that puts the world back at the clock`),
+overlapping stutters and rewinds, and an unknown ease. In draw code and tools: `Reel.timewarp.at(c)`, `.holds()`,
+`.active()`, `Reel.internals.worldTime(t)`; extensions get a `time(w, t)` hook (engine.js).
+
+A droste under a time map: every level reads the world time, so a freeze holds the whole recursion at once and a rewind
+runs it back (`tests/cross_wave5.scene.js`: a droste loop with a freeze and a stutter on the beat grid that passes `reely
+loopqa` and `reely judge`; `tests/cross_wave5_droste_timewarp.scene.js`: a lagged droste in slow motion, a zooming one rewound).
 
 ## 6. Motion design principles
 
@@ -1158,8 +1221,8 @@ their tests (every test whose name contains one of those words).
   - **Fixed**: every key of the video, a scene and `mix` is one the engine or a module reads, or the build fails:
     `scene 3: unknown key 'camra' — did you mean 'camera'? (a scene takes: …)`; a key a later round will build says so:
     `video: the key 'thesis' — the video's thesis (one sentence `reely check` asks for) — is planned and not built yet:
-    nothing would read it, so the build refuses it. Leave it out for now` (likewise `rewind` and `time`; `sound`, `motion` and `mix.lanes` `bed` `duck` `mute` `stingers` were refused the same way
-    until wave 1 built them, `tension` and `react` until wave 2, `worlds` and scene `world` until wave 3). A key of your own: `Reel.anchors.text('credit')` (text), or
+    nothing would read it, so the build refuses it. Leave it out for now` (likewise the video-level `rewind`; `sound`, `motion` and `mix.lanes` `bed` `duck` `mute` `stingers` were refused the same way
+    until wave 1 built them, `tension` and `react` until wave 2, `worlds` and scene `world` until wave 3, `time` until wave 5). A key of your own: `Reel.anchors.text('credit')` (text), or
     `Reel.extend({ id: 'mine', keys: { scene: ['mine'] } })` above `Reel.video`. `Reel.validate.keys('scene')` lists them.
 - **A deliberate crop failed the QA.**
   - **Fixed**: `crop: true` on a camera key (`[2.4, { zoom: 3.5, look: 'figure', crop: true }, 'ioCubic']`: the move
@@ -1273,6 +1336,23 @@ their tests (every test whose name contains one of those words).
     100 BPM placeholder; a clip under 1.5 s becomes a 1.5 s scene, longer than its source. A tag survives no re-encode
     and no remux without `use_metadata_tags`: the file is then measured as any other mp4.
 
+### 8.11 Fixed in wave 5: droste and time
+
+`./reely selftest droste timewarp cross_wave5` runs their tests (`--slow` adds the proxy judge of `cross_wave5`).
+
+- **A zooming droste showed its screen before the phone.** The frame rect is solved at the scene's end, so a zoom whose
+  phone pops in drew the nested picture in an empty rectangle for the first second. **Fixed**: the inner levels of a zoom
+  wait for the block that holds the frame, as they do without a zoom; the outer level still zooms from the first frame.
+- **A re-record kept stale segments under a time map.** record.py reuses a scene's segment while its fingerprint holds,
+  and a time map can show another scene's world in a scene's clock span (a late freeze over a cut, a reverse into the scene
+  before). **Fixed**: the timewarp module names those scenes in the fingerprint.
+- **Still true**:
+  - Flat's background drifts without closing over a one-scene loop, droste or not (`reely loopqa` seam ≈ 1.6): loop a
+    one-scene droste in a style whose world closes (origami does), or give it a second scene.
+  - A rewind's VHS streak tears the whole frame, title and captions included; its `◀◀` mark is not a layout-QA label.
+  - The beat grid's `S.pulse` and the tension curve follow the world (the warped music), not the clock; beat anchors in
+    `time` itself are times on the unwarped score.
+
 ## 9. Creativity is mandatory
 
 Sections 1–8 make a video correct. This section makes it worth watching, and it is not optional: a correct video without
@@ -1329,8 +1409,10 @@ Do at least one thing per video that a template never would. The courage list:
 
 Courage is not noise: every item on the list removes something. Two rules keep it from reading as a fault. A near-empty
 frame is not a flat frame: keep the identity texture and one element at least 12 luma levels from the field, or the
-frame check fails it. And a hold or a silence is **declared** (**Planned — not built yet.**) when a `time` freeze, a `mix.mute` span or a tension point
-≤ 0.1 covers it: declared, it is exempt from "motion" and "dead air" (1.4); undeclared, it fails them.
+frame check fails it. And a hold or a silence is **declared** when a `time` freeze covers it (built: `reely judge` reads
+`Reel.timewarp.holds()`, and its motion and dead-air lines say `· 0.5 s held on purpose (a \`time\` freeze)`; **Planned —
+not built yet.** a `mix.mute` span or a tension point ≤ 0.1 as a declaration, and `reely qa`'s frozen-picture warning reading
+them): declared, it is exempt from "motion" and "dead air" (1.4); undeclared, it fails them.
 
 ### 9.4 The style serves the idea, and is invented when none fits
 

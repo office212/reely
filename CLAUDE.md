@@ -98,6 +98,7 @@ Per scene:
 | `transition` | `{ type, duration }` to override the style's cut. `type: 'cut'` is a hard cut (no sound); `{ intro: false }` on scene 1 starts the video on the composed scene, without the opening wipe. `push` / `slide` / `match` / `morph` move the pictures (see "Cuts that move"). |
 | `world` | the style that paints this whole scene: `'watercolor'` or `{ style, palette, via }` (see "Living styles"). |
 | `tension` · `react` | this scene's tension (0…1: a point in its middle, see "Tension") · its own `react` parts (see "Reactive"). |
+| `droste` · `rewind` | the scene inside itself: `{ frame: 'figure', depth: 4, zoom, rot, lag }` (`false`: the video's droste off here) · a tape rewind: `{ at: '@word', back: 1.5, dur: 0.6 }` (see "Droste and time"). |
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
 | `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
 | `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
@@ -108,10 +109,10 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
 (layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive")
-and `worlds` (see "Living styles").
+`worlds` (see "Living styles"), `droste` and `time` (see "Droste and time").
 Every key of the video, a scene and `mix` must be one the engine or a module reads: an unknown one fails the build with
-a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`, `rewind`,
-`time`) says it is not built yet. A key of your own: `Reel.anchors.text('credit')` or `Reel.extend({ id, keys: { scene: […] } })`.
+a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`, the video-level
+`rewind`) says it is not built yet. A key of your own: `Reel.anchors.text('credit')` or `Reel.extend({ id, keys: { scene: […] } })`.
 The older shape — a `titles: []` array beside `scenes`, `//@scenes N` + `//@sceneDuration S`, hand-written
 `draw` — still works unchanged (seed, salt, faceid, leaves are written that way).
 
@@ -449,6 +450,28 @@ path. The layout QA judges a frame in the world it shows most of (`L.world`; fin
 `reely check` prints a cost line per world. Refused with one line each: an unknown style (did-you-mean), a 3D or GPU style
 (realistic, three3d, space), overlapping worlds, a change that cannot fit its scene (it says the longest via that fits),
 an unknown via / ease / key, a moving cut inside a scene, an actor pose missing in one of the scene's worlds.
+
+### Droste and time (modules/droste.js, modules/timewarp.js)
+
+```js
+droste: { frame: 'figure', depth: 4, zoom: 'loop', rot: 0, sound: 'shepard' },   // next to `scenes`, or on a scene
+time: [['2:@stop', '2:@stop'], ['2:@stop+0.6', '2:@stop'], ['3:0', '3:0', 'inQuad'],   // a freeze, caught up by the cut
+       { stutter: { at: '@bar#4', len: 'beat', repeats: 4 } }],                          // a beat repeat
+// on a scene: rewind: { at: '@again', back: 1, dur: 0.5 }                               // a VHS tape rewind
+```
+
+**Droste**: the scene's world, at the same instant, inside its own `frame` (`'figure'` — a `phone` frames its screen —
+`{ block: n }` or `[x, y, w, h]`), `depth` levels down (0…8). `zoom: n` flies n levels in over the span (−8…8),
+`zoom: 'loop'` one level over a `//@loop on` video: an endless zoom whose frame(D) is frame(0); `rot` turns each level
+(degrees); `lag` runs each level that many seconds behind (not with a zoom); `at` times the inner picture's fade (default:
+once the frame's block has landed); `sound: 'shepard'` (or `{ gain, partials, base }`) adds a Shepard bed `{ id: 'droste' }`
+that rises an octave a level. Title, hud and captions stay on the outer level; the QA sees the inner levels as one figure.
+Refused: a scene `camera`, a video camera or `react.camera` on a droste scene, lag or `at` with a zoom, `spiral`, 3D styles.
+**Time**: `time: [[clock, world, ease], …]` (global times) parts the world (the picture, the music, the effects, the beds)
+from the clock (the narration, the voice, the captions): a freeze (two keys, one world time — a tape-stop in the sound and
+a declared hold for `reely judge`), a ramp (varispeed), a reverse; a `stutter` (`len`: seconds or `'beat' 'half' 'bar'`);
+a scene's `rewind`. A narrated video must end back on the clock, a loop's map must close — the build says which key to
+write. A droste under a time map holds and rewinds every level at once. `Reel.timewarp.at(c)`, `Reel.internals.worldTime(t)`.
 
 ### Judging a video (tools/judge.py, tools/perfect.py, judge.bar.json)
 
