@@ -784,8 +784,12 @@ def main():
             sheet.paste(layer, (x - m, y - m), layer)
         hot = r["warm"] > BUDGET_MS
         d.rectangle([x, y + th, x + a.thumb, y + th + lab], fill=(92, 34, 34) if hot else (38, 40, 52))
-        d.text((x + 8, y + th + 9), f"{r['t']:.2f}s  S{scene_of(r['t'])}" + (f" {r['world']}" if r.get("world") and r["world"] != info["id"] else ""), font=f_lab, fill=(240, 240, 245))
         txt = f"{r['warm']:.1f} ms"
+        left = f"{r['t']:.2f}s  S{scene_of(r['t'])}" + (f" {r['world']}" if r.get("world") and r["world"] != info["id"] else "")
+        room = a.thumb - 24 - d.textlength(txt, font=f_lab)  # a long world name ('watercolor', 'blueprint@arctic') is cut short of the time
+        while len(left) > 4 and d.textlength(left, font=f_lab) > room:
+            left = left[:-2] + "…"
+        d.text((x + 8, y + th + 9), left, font=f_lab, fill=(240, 240, 245))
         d.text((x + a.thumb - 8 - d.textlength(txt, font=f_lab), y + th + 9), txt, font=f_lab, fill=(255, 170, 160) if hot else (150, 220, 170))
     out.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out)

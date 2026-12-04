@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "cross_wave3.narration.mp3",
+  "audioSha256": "32413324bc796b22d9f54fa84c23c8da3976295cc0404c220c036fa546231d7c",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 17.07,
+  "scenes": [
+    {"text": "Our sun starts as clean flat shapes.", "start": 0.0, "duration": 4.15, "words": [["Our", 0.9, 1.142], ["sun", 1.142, 1.384], ["starts", 1.384, 1.869], ["as", 1.869, 2.03], ["clean", 2.03, 2.434], ["flat", 2.434, 2.757], ["shapes.", 2.757, 3.242]]},
+    {"text": "Then the sun becomes a tiny pixel planet.", "start": 4.15, "duration": 4.24, "words": [["Then", 5.05, 5.339], ["the", 5.339, 5.555], ["sun", 5.555, 5.771], ["becomes", 5.771, 6.276], ["a", 6.276, 6.421], ["tiny", 6.421, 6.709], ["pixel", 6.709, 7.07], ["planet.", 7.07, 7.503]]},
+    {"text": "Now watch the blocks soak into wet paint.", "start": 8.39, "duration": 4.22, "words": [["Now", 9.29, 9.511], ["watch", 9.511, 9.881], ["the", 9.881, 10.102], ["blocks", 10.102, 10.545], ["soak", 10.545, 10.84], ["into", 10.84, 11.136], ["wet", 11.136, 11.357], ["paint.", 11.357, 11.726]]},
+    {"text": "One video, three worlds, one story.", "start": 12.61, "duration": 4.46, "words": [["One", 13.51, 13.742], ["video,", 13.742, 14.128], ["three", 14.521, 14.845], ["worlds,", 14.845, 15.233], ["one", 15.595, 15.815], ["story.", 15.815, 16.182]]}
+  ]
+}
