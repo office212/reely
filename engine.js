@@ -3182,9 +3182,15 @@
   Reel.anchors = anchors;
   Reel.timeAt = timeAt;
   /** Layout QA: while `on`, the title, the captions and every block report the boxes they occupy in the current frame. */
+  /**
+   * Where a module re-derives a colour the style hands out (modules/colorscript.js): ink(c, S) → the S.ink that reads
+   * under the frame's grade. null: the style's own, untouched.
+   */
+  const colorHooks = { ink: null };
   const qa = {
     on: false,
     mute: false,
+    always: false, // a module reads where the text of every frame is (modules/colorscript.js): render() collects it outside the layout QA too
     items: [],
     bake: 0, // > 0 while Reel.sprite paints a sprite
     rec: null, // S.still's bake keeps its reports here: { depth, items }
@@ -3901,9 +3907,10 @@
       get paint() {
         return style.paint;
       },
-      /** A line/label colour that reads on this scene's background, whatever the style. */
+      /** A line/label colour that reads on this scene's background, whatever the style (and under a colour script's grade). */
       get ink() {
-        return style.contrast ? style.contrast(S) : style.palette.ink;
+        const c = style.contrast ? style.contrast(S) : style.palette.ink;
+        return colorHooks.ink ? colorHooks.ink(c, S) : c;
       },
       /** Where blocks draw: the frame between the title and the captions (shorter when an actor stands below). */
       get stage() {
@@ -4630,11 +4637,25 @@
     FR.T = w; // the world: everything drawn
     FR.i = i;
     FR.local = local;
-    if (HOOK.frame.length) {
-      ctx.fillStyle = meta.bg || '#fff'; // a frame hook may move or shrink the frame: the edges it uncovers are the page colour
-      ctx.fillRect(0, 0, W, H);
-      frameLevel(0);
-    } else paintFrameBody(ctx, w, i, local);
+    const own = qa.always && !qa.on; // collect the frame's reports for a module that reads them (qa.always), as the layout QA would
+    if (own) {
+      qa.items = [];
+      qa.revealed = null;
+      qa.on = true;
+    }
+    try {
+      if (HOOK.frame.length) {
+        ctx.fillStyle = meta.bg || '#fff'; // a frame hook may move or shrink the frame: the edges it uncovers are the page colour
+        ctx.fillRect(0, 0, W, H);
+        frameLevel(0);
+      } else paintFrameBody(ctx, w, i, local);
+    } finally {
+      if (own) {
+        qa.on = false;
+        qa.items = [];
+        qa.revealed = null;
+      }
+    }
     const ms = performance.now() - p0,
       st = state.stats;
     st.last = ms;
@@ -5329,6 +5350,7 @@
     sink,
     palette: PALETTE,
     makePalette: resolvePalette,
+    colorHooks,
     mix,
     shade,
     mixVal,

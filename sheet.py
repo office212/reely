@@ -405,6 +405,10 @@ def layout_findings(L, t, title_at=1.6, camera=None):
         c = it.get("contrast")
         if c is not None and c < MIN_CONTRAST and it.get("settled", True) and not hidden and it.get("revealed", 1) >= 0.9 and not (it["kind"] == "title" and L["local"] < title_at):  # judged once it has finished appearing
             add(("contrast", it["kind"], it.get("text")), f"{name(it)} has a contrast of {c:.1f} : 1 against what is behind it (minimum {MIN_CONTRAST:g} : 1)", it)
+        g = it.get("grade")  # modules/colorscript.js held its grade back over this label so that it still reads
+        if g and g.get("k", 1) < 1 and not hidden:
+            add(("grade", it["kind"], it.get("text")), f"the colour script's grade is held back to {round(g['k'] * 100)} % over {name(it)} so that it reads "
+                f"({g['contrast'][0]:.1f} : 1 at full strength → {g['contrast'][1]:.1f} : 1) — lighten the grade there (lift, light, contrast) or give the label a plate", it, "warning")
     s, r = z["safe"], z["right"]
     for it in content + titles + caps:
         where = None

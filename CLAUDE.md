@@ -847,6 +847,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
 | `timewarp` | 95 | time as material — `time: [[clock, world, ease], …]` (freeze, ramp, reverse; { stutter: { at, len, repeats } }) and a scene's `rewind: { at, back, dur }` part the world's time from the clock's: the picture, the music and the effects follow the world (a freeze is a tape-stop, a ramp varispeed), the narration and the captions keep the clock | scene `rewind` · video `time` | boot, post, validate, time |
+| `colorscript` | 97 | the colour script — `colorscript: 'auto'` (the colour follows the tension curve: calm cool and soft, the peak hot and contrasty, the release warm and light) or keys [[time, { palette, hue, sat, light, temp, grade, accent }, ease], …]: palette slots blended in OKLab and a grade (lift, gamma, gain, contrast, temperature, vignette) on the drawn frame; S.ink re-derived per frame, a label that would drop under 3 : 1 has the grade pulled back over it (reported), the captions keep their chip | video `colorscript` | boot, post, validate |
 
 #### Motion signatures (`//@motion style` moves blocks, the actor, track entrances and the camera by the style; `//@motion <style id>` borrows one; a video-level `motion: { … }` overrides fields)
 
@@ -1067,4 +1068,17 @@ tracks: [
 | `catch up` | ['4:0', '4:0', 'outExpo'] | brings the world back to the clock (needed before the end of a narrated video) | a fast spin back into step |
 | `stutter` | { stutter: { at: '@bar#4', len: 'beat', repeats: 4 } } | repeats [at, at + len) and runs on in step | a grain looped at zero crossings |
 | `rewind` | scene: { rewind: { at: '@word', back: 1.5, dur: 0.6 } } | a VHS rewind of the last `back` seconds, then the replay; back on the clock at the next cut | the tape scrubbed backwards |
+
+#### Colour script (`colorscript: 'auto'` next to `scenes` — it follows the tension curve — or keys `[[time, { … }, ease], …]`)
+
+| field | range | what it does |
+|---|---|---|
+| `palette` | a palettes.json name | where the style's palette slots go (six colours, accent, ink, paper), each blended in OKLab between keys; without it the style's own (a world's own) |
+| `hue` | −180…180 | degrees the whole picture turns |
+| `sat` | 0…2 | chroma × (1 as authored) |
+| `light` | −0.5…0.5 | darker … lighter mid-tones |
+| `temp` | −1…1 | cool (blue) … warm (amber) |
+| `accent` | 0…1 | the accent and the slots of its hue pushed to full chroma, the picture a little richer |
+| `grade` | { lift, gamma, gain, contrast, vignette } or 'soft' 'film' 'punch' | lift −0.2…0.2 · gamma 0.5…2 · gain 0.5…1.5 · contrast 0.5…2 (an S-curve) · vignette 0…1; soft: lifted blacks, gentle contrast: a matte, quiet picture; film: a print look: a touch of lift, a firmer S-curve, a soft vignette; punch: deep blacks, hard contrast, bright whites, a strong vignette |
+| `auto` | colorscript: 'auto' | calm (low tension): cool, desaturated, soft · the peak: hot, saturated, contrasty, accent-heavy, vignetted · the release after the peak: warm and light |
 <!-- catalog:end -->
