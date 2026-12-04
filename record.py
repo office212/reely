@@ -491,6 +491,28 @@ def embed_script(mp4, html, scene, a, size):
             "source": payload["build"]["source"], "scene": payload["scene"]["file"], "streams": info["streams"]}
 
 
+def attach_poster(mp4, png):
+    """
+    --poster: the image as the mp4's cover art — a second video stream marked attached_pic (JPEG), by a remux that copies
+    every other stream and the metadata (the director's script included). → the image's name, or None when it is missing
+    or the remux failed (the file stays as it was; the reason is printed).
+    """
+    mp4, png = Path(mp4), Path(png)
+    if not png.is_file():
+        print(f"  ! --poster: {png} is missing — `reely poster` writes it; the mp4 has no cover art")
+        return None
+    tmp = mp4.with_name(mp4.stem + ".cover.mp4")
+    try:
+        ffmpeg(["-i", str(mp4), "-i", str(png), "-map", "0", "-map", "1", "-map_metadata", "0", "-c", "copy", "-c:v:1", "mjpeg", "-q:v:1", "2",
+                "-disposition:v:1", "attached_pic", "-movflags", "+faststart+use_metadata_tags", str(tmp)], "attaching the poster")  # use_metadata_tags: the script tag survives
+        os.replace(tmp, mp4)
+    except (RuntimeError, OSError) as e:
+        tmp.unlink(missing_ok=True)
+        print(f"  ! --poster: the cover art could not be attached ({e})")
+        return None
+    return png.name
+
+
 def probe(path):
     r = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_entries", "stream=codec_type,codec_name,profile,pix_fmt,width,height,r_frame_rate,nb_read_frames,sample_rate,channels:format=duration,size",
                         "-of", "json", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -543,6 +565,8 @@ def main():
     ap.add_argument("--stems", action="store_true",
                     help="also write each audio bus alone beside the mp4 - <name>.music.wav .fx.wav .voice.wav .bed.wav, at the mix's gain and before "
                          "its limiter, so they sum to the mix (the bus compressors aside)")
+    ap.add_argument("--poster", nargs="?", const="auto", metavar="PNG",
+                    help="set the mp4's cover art (an attached picture) from out/<name>/poster.png (`reely poster` writes it) or this image")
     ap.add_argument("--style", help="(scene file input) override //@style")
     ap.add_argument("--palette", help="(scene file input) override //@palette: a name from palettes.json, key=value pairs, or 'none'")
     ap.add_argument("--name", help="(scene file input) output folder name")
@@ -779,6 +803,7 @@ def main():
         else:
             ffmpeg(["-i", str(video), "-c", "copy", "-movflags", "+faststart", str(tmp)], "finalising")
         script = None if a.no_script else embed_script(tmp, html, src if src.suffix == ".js" else None, a, size)
+        cover = attach_poster(tmp, html.parent / "poster.png" if a.poster == "auto" else Path(a.poster)) if a.poster else None
         os.replace(tmp, out)
     except RuntimeError as e:
         fail(str(e))
@@ -805,6 +830,8 @@ def main():
         print(f"  audio  {au.get('codec_name')} · {au.get('sample_rate')} Hz · {au.get('channels')} ch" + (f" · {audio['lufs']:.1f} LUFS / {audio['truePeakDb']:.1f} dBTP" if audio else ""))
     if stems:
         print(f"  stems  {' · '.join(f.name for f in stems)}  (each bus alone, at the mix's gain, before its limiter)")
+    if cover:
+        print(f"  cover  {cover} (attached picture)")
     if script:
         print(f"  script {script['scene']} in the file ({script['bytes'] / 1024:,.1f} KB, digest {script['digest'][:12]}…; streams copied unchanged) · `reely reverse` restores it")
     print(f"  size   {mb:.1f} MB · recorded in {time.time() - t0:.0f}s" + (f" ({frames_todo / (time.time() - t0):.1f} frames/s overall)" if frames_todo else ""))

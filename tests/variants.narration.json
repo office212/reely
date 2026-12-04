@@ -1,0 +1,15 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 14.48,
+  "scenes": [
+    {"text": "Ice is just solid water, and yet it floats.", "start": 0.0, "duration": 4.94, "words": [["Ice", 0.9, 1.164], ["is", 1.164, 1.34], ["just", 1.34, 1.692], ["solid", 1.692, 2.132], ["water,", 2.132, 2.572], ["and", 2.791, 3.055], ["yet", 3.055, 3.319], ["it", 3.319, 3.495], ["floats.", 3.495, 4.023]]},
+    {"text": "Frozen water takes up 9 percent more room.", "start": 4.94, "duration": 4.9, "words": [["Frozen", 5.84, 6.368], ["water", 6.368, 6.808], ["takes", 6.808, 7.248], ["up", 7.248, 7.424], ["9", 7.424, 7.6], ["percent", 7.6, 8.215], ["more", 8.215, 8.567], ["room.", 8.567, 8.919]]},
+    {"text": "Its molecules lock into open hexagons.", "start": 9.84, "duration": 4.64, "words": [["Its", 10.74, 11.004], ["molecules", 11.004, 11.796], ["lock", 11.796, 12.148], ["into", 12.148, 12.5], ["open", 12.5, 12.851], ["hexagons.", 12.851, 13.555]]}
+  ]
+}
