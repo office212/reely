@@ -257,7 +257,9 @@ fast moves get motion blur (`blur`, the shutter, `false` for none); each style s
 world (flat's confetti) or stays on the lens (blueprint's ruled border). A layout error the camera causes says so:
 `… the captions cover the figure label “tiny drops” — the camera (keyframes, between the keys at '@start' (0.00 s) and
 '@drops' (2.57 s)) has the world 82 px down and zoomed in to 1.16× at this time`. The stage has about 80 px of slack:
-keep the zoom under about 1.15 on a block that fills it.
+keep the zoom under about 1.15 on a block that fills it. A crop on purpose says so: `crop: true` on a key
+(`[2.4, { zoom: 3.5, look: 'figure', crop: true }]`) or on the camera lets a figure leave the frame — a label never.
+In a bordered style (woodcut, halftone, blueprint, stainedglass) a moving camera keeps the world inside the border.
 
 **Tracks** are layers on the video's timeline, next to `scenes`: they do not cut when the scenes do.
 
@@ -958,7 +960,7 @@ How to read it:
 
 ### The layout checks
 
-`reely check` also reads every box a scene reports on six frames per scene, where the viewer sees it: through the
+`reely check` also reads every box a scene reports on seven frames per scene (its first frame among them, and the poster frame t = 0), where the viewer sees it: through the
 canvas transform (a turned box is judged by its quad) and through the camera. Each failure is one line that names the
 scene, the time and the text, is outlined in red on the sheet and is listed in `layout.latest.json`; any one is exit 1.
 
@@ -1070,7 +1072,9 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 | *the cut into scene N is off the bar grid* | the video times something to the beat: `./reely narrate <file> --grid bar` (or `beat`) pads each tail onto the next line |
 | `'@beat'` fails: *has no beat grid* | a `//@music file=` track needs one: `./reely beats <file>` writes `<name>.beats.json`, then add `//@beats <name>.beats.json` |
 | *texture boils* in `reely check` | a moving texture costs bitrate where nothing is directed: `//@texture static`, or `texture: { accent: … }` for one beat |
-| a layout error ending in *— the camera … at this time* | the camera carries a label into a margin or under the captions at that moment: zoom less, or `frame` the target with a lower `fill` |
+| a layout error ending in *— the camera … at this time* | the camera carries a label into a margin or under the captions at that moment: zoom less, or `frame` the target with a lower `fill`; a figure cropped on purpose: `crop: true` on that key |
+| `BUILD FAILED` … *unknown key* / *is planned and not built yet* | a key of the video, a scene or `mix` that nothing reads: fix the spelling it suggests, or leave the planned key out |
+| `BUILD FAILED` … *written like a clock's seconds* | `'9:00'` is scene 9, not 9 minutes: write `'9:0'` / `'9:@start'`, or seconds (`540`) |
 | `BUILD FAILED` … *shot: did not understand* | a shot sentence uses a word that is not in the realistic catalog: run `./reely real`, or write the shot as an object |
 | `reely qa` reports *black*, *flat* or *jump* frames | open `out/<name>/qa.broken.png`: it shows those frames; the report names the scene and the time |
 | `deterministic: no` on the sheet | a scene uses `Math.random()`, `Date.now()` or state kept between frames: use `S.rng(name)` and make `draw` a function of `S.t` only |

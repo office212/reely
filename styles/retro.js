@@ -431,6 +431,7 @@
           B,
           env,
           m => {
+            let any = false;
             m.fillStyle = '#000';
             m.beginPath();
             for (let y = 0, row = 0; y <= H + sp; y += sp * 0.866, row++)
@@ -440,9 +441,11 @@
                 if (rr > 0.5) {
                   m.moveTo(x + rr, y);
                   m.arc(x, y, rr, 0, TAU);
+                  any = true;
                 }
               }
             m.fill();
+            return any; // false: no dot has printed yet — the old scene stays whole (an empty fill would show all of the new one)
           },
           { single: true },
         );

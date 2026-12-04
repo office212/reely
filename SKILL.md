@@ -15,7 +15,8 @@ actor placement, sound density): `/new-video` and the director's ten-beat arc pr
 unchanged fails 9.2. Where this file and the code disagree, one of them has a bug: fix it in the same change.
 
 A section, line or cell marked **Planned — not built yet.** describes the target, not this checkout: the commands, keys and modules it
-names do not exist yet (the build refuses an unknown `//@` key or transition, and ignores an unknown scene or video key).
+names do not exist yet (the build refuses an unknown `//@` key or transition, an unknown key of the video, a scene or
+`mix`, and every planned one of those: 8.7).
 Built so far: the engine, blocks and objects, the styles, the camera, tracks and the beat grid (modules `camera`
 `tracks` `beats`), and the commands of `./reely --help`.
 
@@ -133,7 +134,8 @@ off the sound.
 
 ### 2.3 Green layout QA
 
-`reely check` must end with zero `✗` lines. It samples four frames per scene (plus two for layout only) and judges every
+`reely check` must end with zero `✗` lines. It samples the poster frame (t = 0) and four frames per scene (plus, for layout only, every scene's first frame
+and two more) and judges every
 title, caption, label and mark where it lands in the frame, transforms included, against the zones and checks of
 `CLAUDE.md` ("Layout"); a black, flat or blown-out sample, a console error, a frame that throws or a determinism
 mismatch fails the run too. The checks find what is wrong, not what is dull: open `out/<name>/sheet.latest.png` every
@@ -376,8 +378,8 @@ A video is data: scenes with a title, a sentence and blocks, plus video-level la
 
 A syntax reference for the keys of this section. Do not copy its layout (9.2).
 
-**Planned — not built yet.** In this example `//@analysis` and `//@motion` (the build refuses both today), and `thesis`, `rewind`,
-`tension`, `sound`, `mix.lanes`, `mix.mute` and `react` (the build ignores them today) belong to modules not built yet.
+**Planned — not built yet.** In this example `//@analysis`, `//@motion`, `thesis`, `rewind`, `tension`, `sound`, `mix.lanes`,
+`mix.mute` and `react` belong to modules not built yet: the build refuses each of them today (`… is planned and not built yet`).
 
 ```js
 //@title The Countdown That Never Lands
@@ -431,8 +433,9 @@ Reel.video({
 | `world` | **Planned — not built yet.** the style that renders this scene, e.g. `world: 'watercolor'` (living styles, 6.5). Not `S.world()`, the physics world of `draw` code |
 | `react` | **Planned — not built yet.** audio-reactive behaviour: `{ camera: { shake: 'bass', amount: 0.4 }, world: { freeze: 'silence' } }`. Needs `//@analysis` |
 
-**Planned — not built yet.** `thesis`, `rewind`, `tension`, `sound`, `time`, `worlds`, `motion` and the automation in `mix` (lanes, mutes,
-buses beyond `music` `fx` `voice`) are not built: the build ignores them today. Built: `camera`, `tracks`.
+**Planned — not built yet.** `thesis`, `rewind`, `tension`, `sound`, `time`, `worlds`, `motion`, `react` and the automation in `mix`
+(`lanes` `bed` `duck` `mute` `stingers`) are not built: the build refuses them today (8.7). Built: `camera`, `tracks`;
+`mix` takes `music` `fx` `voice` `master` `duckDb`.
 Video-level keys next to `scenes`: `thesis`, `rewind`, `camera`, `tracks`, `tension`, `sound`, `mix`, `time`, `worlds`,
 `motion`, and the existing `sfx`, `autoSfx`, `music`, `beats`, `captionStyle`, `captions`, `layout`; each is validated
 at build time. `beats` overrides the director's arc; it is not the beat grid (`//@beats`, 6.6). `time` is the time-warp,
@@ -482,7 +485,8 @@ the last event of its scene fails the build with the count (`this scene has 10 '
 points, `sound` beds and cues, `worlds`, `time` and `rewind` take (**Planned — not built yet.** all but tracks and `camera`); `Reel.timeAt(spec)` resolves them. Two conventions
 meet here: global specs count scenes from 1; the older `sfx: [{ scene: 3, at: '@word', fx: 'pop' }]` and the keys of
 `music.scenes`, `music.stingers` and `beats` count from 0. An `sfx` entry without `scene` takes a global spec
-(`{ at: '4:@word', fx: 'pop' }`), and so does `reely preview --at '4:@word+0.2'`.
+(`{ at: '4:@word', fx: 'pop' }`), and so does `reely preview --at '4:@word+0.2'`. `'N:s'` is seconds into scene N,
+never a clock: `'9:00'` and seconds past the scene's end fail the build (8.7); write `'9:0'`, `'9:@start'` or `540`.
 
 ### 5.5 Text and marks
 
@@ -542,11 +546,15 @@ the shutter as a share of a frame; `false` for none). A video-level `camera` tak
 that spans scenes; a scene's own camera wins in its scene, and video-level shakes add to every scene. The background
 moves at `bgParallax` (default 0.35) and is scaled so that an edge never shows. A `realistic` scene takes only
 `{ move: 'static', shake }` (its shot has its own lens), and a scene that paints with `S.still` takes none.
+In a bordered style (woodcut, halftone, blueprint, stainedglass) a camera that moves the world keeps it inside the
+border. Glows zoom with the world when they go through `Reel.shadow(ctx, color, blur, dx, dy)` / `Reel.setBlur(ctx, px)`
+(a hand-set `ctx.shadowBlur` keeps its screen size).
 
 The layout QA judges the frame the viewer sees, through the camera, and says so: a finding the camera causes ends with
 what it does at that time (`— the camera (keyframes, between the keys at '@start' (0.00 s) and '@drops' (3.54 s)) has the
 world 222 px to the right … at this time`). The stage has about 80 px of slack sideways: keep the zoom under about 1.15 on
-full-stage blocks, or `frame` a smaller target with a lower `fill` (8.6).
+full-stage blocks, or `frame` a smaller target with a lower `fill` (8.6). A crop on purpose is said with `crop: true` on
+the key (or the camera): the QA then lets a figure leave the frame, never a label (8.7).
 
 ### 5.8 Tracks
 
@@ -994,8 +1002,8 @@ their tests (every test whose name contains one of those words).
   (`✗ error: a frame could not be drawn — …`) and `reely render` (`RECORD FAILED`).
 - **Still true**:
   - Text that starts with `@` (a handle) under a key the engine does not know as text fails as an anchor: declare the
-    key before `Reel.video`, `Reel.anchors.text('credit')`. The same holds at video level for clock text such as
-    `from: '9:00'`, which reads as scene 9.
+    key before `Reel.video`, `Reel.anchors.text('credit')`. (A time written like a clock at video level, `from: '9:00'`,
+    no longer reads as scene 9: it fails the build, 8.7.)
   - A word that is also a head is quoted: `'@"beat"'`, `'@"end"#2'`. A trailing `-number` is an offset:
     `'@covid-19'` is "covid" minus 19 s; write `'@"covid-19"'`.
   - An anchor that is computed, glued with `+` or handed through a helper is seen only when a frame reads it, and a
@@ -1008,12 +1016,63 @@ their tests (every test whose name contains one of those words).
 | two things called beats | `beats:` and `Reel.beats[i]` are the director's arc; `//@beats`, `Reel.beats.at(T)`, `S.pulse` and `S.beatPhase` are the music's grid (modules/beats.js puts its functions on the director's array, which stays indexable). A music file without `//@beats` has no grid: every beat anchor and every pulse reader in the code fails the build with the command that makes one | `reely beats $F`, then `//@beats <name>.beats.json` (or declare `//@beats tempo=<bpm> offset=<s>`) |
 | a head is not the spoken word | `beat` `bar` `half` `onset` `drop` `section` are heads: in a narrated scene that says "drop", `'@drop'` is the music's drop (a build error on the score, which has no sections, naming `'@"drop"'`); a scene that uses a head and says the word gets a warning | `'@"drop"'` is the word; inside `~` write `'@beat~@"drop"'` |
 | a new tempo after `narrate --grid` | the scenes were padded onto the bar lines of one tempo; a changed `//@music` tempo or track, or `lock=on`, fails the build (`the narration was padded onto the bar grid of the score at …`) | `reely narrate $F --grid bar` again |
-| the camera carries a label off the frame | `✗ layout: … runs outside the 1080×1920 frame` (or the button column) in a scene that passes without its camera: a `look`, a drift or a zoom took a label into a margin; a whip whose `from` is after the scene start holds the world `amount` × width aside until then. The finding ends with what the camera does at that time | frame a smaller target or a lower `fill`, zoom under about 1.15 on full-stage blocks, leave a whip's `from` out (or cut into the scene where it begins). A deliberate crop (`zoom: 4` on a figure) still fails the QA, and is not yet exempt |
+| the camera carries a label off the frame | `✗ layout: … runs outside the 1080×1920 frame` (or the button column) in a scene that passes without its camera: a `look`, a drift or a zoom took a label into a margin; a whip whose `from` is after the scene start holds the world `amount` × width aside until then. The finding ends with what the camera does at that time | frame a smaller target or a lower `fill`, zoom under about 1.15 on full-stage blocks, leave a whip's `from` out (or cut into the scene where it begins). A deliberate crop (`zoom: 4` on a figure): `crop: true` on that key or on the camera (8.7); a label is never exempt |
 | contrast mid-whip | a contrast finding on a frame sampled mid-whip or at a shake's peak: the motion blur really smears the label there | move the whip or shake off the word, lower `blur`, or `blur: false` |
 | `--mix` is not the score's grid | `reely beats $F --mix` hears the bounced score about 24 ms after the composer's grid (compressor look-ahead, attacks), and calls a soft ambient bed pulseless | anchor generated music to its analytic grid; `--mix` is a check. A file that reads unsteady: `--plot`, then `--tempo N` when the tempo is known |
 | transitions render two scenes | for the first 0.8–1.1 s of a scene (less in a short beat, none after a hard cut) the outgoing scene is still drawn, at a local time beyond its own length | those frames cost double; never assume `S.t ≤ S.dur` (`S.p` clamps at 1); global state (a style's current mood, a module's cache) must tolerate two scenes per frame; the layout QA judges only the incoming one |
 | AAC priming and loops | the mp4's sound is AAC (192 kbit/s): priming samples at the head and padding at the tail can put a few milliseconds of gap into a player's repeat, even when the bounce is sample-continuous | **Planned — not built yet.** `reely loopqa` proves the bounce, not the player: keep the wrap inside sustained sound with no transient within 50 ms of it, and listen to the delivered file looping in the target app |
 | loop seams without loop mode | scene 1 wipes in from blank; the end fades (picture `//@outro` 0.45 s, sound 1.1 s); today `//@loop on` only restarts the live player (and makes blocks, titles and actors present) | picture: `//@outro 0` and `transition: { intro: false }` on scene 1. Sound: `./reely render $F --no-audio`, then mux a loop built by hand: `ffmpeg -i $O/<name>.mp4 -i loop.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k $O/<name>.loop.mp4` |
+
+### 8.7 Fixed in wave 0: the first frame, clock times, unknown keys, the camera's crop and border
+
+- **The wipe leaked the new scene for 1–3 frames.**
+  - **Symptom**: in retro, pixel, dotmatrix and stainedglass the whole incoming scene flashed on the first frame(s) of
+    every wipe, and the poster frame showed the composed scene behind an opening wipe that had not started.
+  - **Cause**: those masks (retro's halftone screen, the kit's `dots` `pixels` `diamonds`) are a path, empty while the
+    wipe is near 0; Chromium skips the fill of an empty path, so the `destination-in` cut cleared nothing.
+  - **Fixed**: a mask built as a path returns `false` while it is empty and `reveal()` then leaves the incoming scene
+    out. Those four styles' poster frame is now the blank page of the opening wipe, as intended: write
+    `transition: { intro: false }` on scene 1 to open on the composed scene.
+- **The QA never looked at t = 0.**
+  - **Symptom**: a block at `at: 0`, a title at 0 or an actor entering at 0 could sit in a margin on frame 0 unseen.
+  - **Fixed**: `reely check` samples the poster frame (t = 0, on the sheet) and runs the layout on every scene's first
+    frame. While the cut into a scene has revealed none of it (`player.layout(t).cut` is 0) the frame still shows the
+    scene before: contrast, the frame / safe-strip findings and the captions over the hidden scene are not judged there;
+    its own geometry (fit, boxes, labels on labels, the title on a figure) and the captions' own place are. A whip in flight (the camera carries the frame 40 px or more in
+    one shutter, on this frame or the next) is not judged for what the camera causes; where it lands is.
+- **`'9:00'` read as scene 9.**
+  - **Symptom**: `from: '9:00'` meant 9 minutes to the author and scene 9 at 0 s to the engine; `'4:10'` in an 8 s scene
+    silently landed in a later scene.
+  - **Fixed**: every time on the video's timeline (an sfx without `scene`, a track's `from` / `to`, the video camera,
+    `reely preview --at`) refuses a clock's two-digit seconds and seconds past the scene's end, naming both readings:
+    `cannot read the time "2:00" — "00" is written like a clock's seconds, but 'N:…' is scene N and the seconds into it:
+    for the start of scene 2 write '2:0' or '2:@start'; for 2 min 0 s on the video's timeline write seconds: 120`;
+    `"3:10" — scene 3 lasts 3 s, so 10 s into it is past its end: for its last instant write '3:@end'; …`.
+    `'4:1.5'`, `'4:0'`, `'4:0.600'`, `'4:@word'` keep their meaning. `reely preview $F --scene 3 --at 05` reads 5 s.
+- **Unknown keys were ignored.**
+  - **Symptom**: `tension: 0.8` on a scene, `captionstyle` on the video or `muzic` in `mix` built and did nothing.
+  - **Fixed**: every key of the video, a scene and `mix` is one the engine or a module reads, or the build fails:
+    `scene 3: unknown key 'camra' — did you mean 'camera'? (a scene takes: …)`; a key a later round will build says so:
+    `video: the key 'tension' — the tension curve — is planned and not built yet: nothing would read it, so the build
+    refuses it. Leave it out for now` (likewise `thesis` `rewind` `sound` `worlds` `time` `motion` `react`, scene
+    `world`, `mix.lanes` `bed` `duck` `mute` `stingers`). A key of your own: `Reel.anchors.text('credit')` (text), or
+    `Reel.extend({ id: 'mine', keys: { scene: ['mine'] } })` above `Reel.video`. `Reel.validate.keys('scene')` lists them.
+- **A deliberate crop failed the QA.**
+  - **Fixed**: `crop: true` on a camera key (`[2.4, { zoom: 3.5, look: 'figure', crop: true }, 'ioCubic']`: the move
+    into that key, its hold and the move out of it; it does not carry on to later keys) or on the camera object
+    (`{ move: 'push-in', amount: 2.5, origin: 'figure', crop: true }`, also the video camera) lets a FIGURE leave the
+    frame and the safe strips, and lie under the title and the captions once it has. Text never: `crop: true covers
+    figures, never text: a label the camera crops is lost — pull back before it leaves, or move the label`. Without it,
+    a zoomed-in finding ends with the fix: `— the camera crops it on purpose? add crop: true to the key at 1.50 s`.
+    `crop: 'yes'` fails the build; `crop` on a camera that only shakes too (`camera.crop: belongs to a camera that moves`).
+- **The world slid over the sheet's border.**
+  - **Symptom**: in woodcut (48 px), halftone (29), blueprint (56) and stainedglass (16) a camera move carried the actor,
+    blocks and tracks over the paper margin / panel rule / lead border.
+  - **Fixed**: in a scene whose camera moves the world (a move, keys that leave the framing, a shake) the content, `draw()`,
+    under / over tracks and a world decoration are clipped inside the border; the title, captions and hud stay on top.
+    A scene without a camera (or a `static` one with no shake) paints exactly as before.
+- **Glows shrank under a zoom.** Live shadows (`Reel.shadow`) and blur filters (`Reel.setBlur`) now scale with the camera's zoom
+  (`ctx.__zoom`, set while the camera paints the world), so a neon glow keeps its size in the world.
 
 ## 9. Creativity is mandatory
 

@@ -557,9 +557,12 @@
     fn(ctx);
     ctx.restore();
   }
-  /** Canvas shadows ignore the transform; this keeps them resolution-independent. */
+  /**
+   * Canvas shadows ignore the transform; this keeps them resolution-independent — and the size of the world they are
+   * cast in: ctx.__zoom is the camera's zoom while it paints the world (modules/camera.js; unset without a camera).
+   */
   function shadow(ctx, color, blur = 0, dx = 0, dy = 0) {
-    const s = ctx.__scale || state.scale;
+    const s = (ctx.__scale || state.scale) * (ctx.__zoom || 1);
     ctx.shadowColor = color;
     ctx.shadowBlur = blur * s;
     ctx.shadowOffsetX = dx * s;
@@ -572,9 +575,9 @@
     ctx.shadowOffsetY = 0;
   };
   const hasFilter = () => typeof CanvasRenderingContext2D !== 'undefined' && 'filter' in CanvasRenderingContext2D.prototype;
-  /** Resolution-independent blur filter (no-op where ctx.filter is missing). */
+  /** Resolution-independent blur filter (no-op where ctx.filter is missing); under the camera's zoom like shadow(). */
   function setBlur(ctx, px) {
-    if ('filter' in ctx) ctx.filter = px > 0.2 ? `blur(${(px * (ctx.__scale || state.scale)).toFixed(2)}px)` : 'none';
+    if ('filter' in ctx) ctx.filter = px > 0.2 ? `blur(${(px * (ctx.__scale || state.scale) * (ctx.__zoom || 1)).toFixed(2)}px)` : 'none';
   }
 
   // ══════════════════════════ 5. splines, blobs, shapes ═════════════════════
@@ -2077,25 +2080,30 @@
    * Composite B over ctx through a mask.
    *   drawMask(c)   paint opaque where B should show. With {single:true} the
    *                 mask is ONE draw call and is cut straight into B
-   *                 (destination-in), saving a full-frame layer.
+   *                 (destination-in), saving a full-frame layer. Return
+   *                 false when the mask is empty (a path that got no shape
+   *                 yet, at k ≈ 0): Chromium skips the fill of an empty path,
+   *                 and 'destination-in' then clears NOTHING — the whole
+   *                 incoming scene would show. Then B is not drawn at all.
    *   under / over  optional passes beneath / above the incoming scene.
    */
   function reveal(ctx, B, env, drawMask, extra = {}) {
     if (extra.under) extra.under(ctx);
     const b = B.getContext('2d');
+    let shown;
     b.save();
     b.imageSmoothingEnabled = true;
     if (extra.single) {
       b.globalCompositeOperation = 'destination-in';
-      drawMask(b);
+      shown = drawMask(b);
     } else {
       const m = env.layer(0);
-      drawMask(m);
+      shown = drawMask(m);
       b.globalCompositeOperation = 'destination-in';
       b.drawImage(m.canvas, 0, 0, W, H);
     }
     b.restore();
-    ctx.drawImage(B, 0, 0, W, H);
+    if (shown !== false) ctx.drawImage(B, 0, 0, W, H);
     if (extra.over) extra.over(ctx);
   }
   const fields = new Map();
@@ -2764,8 +2772,23 @@
     if (isFinite(+str)) return +str;
     const m = /^(\d+)\s*:\s*(.+)$/.exec(str);
     if (m) {
-      if (+m[1] < 1 || +m[1] > SCENES) throw new Error(`cannot read the time ${quote(spec)} — there is no scene ${+m[1]}: the video has ${SCENES} scene${SCENES > 1 ? 's' : ''}, counted from 1`);
-      return STARTS[m[1] - 1] + timeOf(m[1] - 1, m[2]);
+      const n = +m[1],
+        local = m[2].trim(),
+        secs = /^\d+(\.\d*)?$/.test(local) ? +local : null;
+      // '9:00' and '1:05' are written like a clock (minutes:seconds), but 'N:…' is scene N and the seconds into it: the
+      // two readings are far apart (9 min, or scene 9's start), so a clock's two-digit seconds are refused, not guessed.
+      const clock = secs !== null && /^0\d/.test(local),
+        has = `the video has ${SCENES} scene${SCENES > 1 ? 's' : ''}, counted from 1`;
+      if (clock && n >= 1 && n <= SCENES && secs > DURS[n - 1] + 1e-6)
+        throw new Error(`cannot read the time ${quote(spec)} — ${quote(local)} is written like a clock's seconds, and scene ${n} lasts only ${+DURS[n - 1].toFixed(2)} s: for ${n} min ${secs} s on the video's timeline write seconds: ${n * 60 + secs}; for the end of scene ${n} write '${n}:@end'`);
+      if (clock && n >= 1 && n <= SCENES)
+        throw new Error(`cannot read the time ${quote(spec)} — ${quote(local)} is written like a clock's seconds, but 'N:…' is scene N and the seconds into it: for ${secs ? `${secs} s into scene ${n} write '${n}:${secs}'` : `the start of scene ${n} write '${n}:0' or '${n}:@start'`}; for ${n} min ${secs} s on the video's timeline write seconds: ${n * 60 + secs}`);
+      if (clock || (secs !== null && secs < 60 && /^\d\d(\.\d*)?$/.test(local) && (n < 1 || n > SCENES))) throw new Error(`cannot read the time ${quote(spec)} — there is no scene ${n} (${has}), and ${quote(local)} is written like a clock's seconds: for ${n} min ${secs} s on the video's timeline write seconds: ${n * 60 + secs}`);
+      if (n < 1 || n > SCENES) throw new Error(`cannot read the time ${quote(spec)} — there is no scene ${n}: ${has}`);
+      // seconds past the scene's end would land in a later scene — or were meant as a clock ('4:10' = 250 s)
+      if (secs !== null && secs > DURS[n - 1] + 1e-6)
+        throw new Error(`cannot read the time ${quote(spec)} — scene ${n} lasts ${+DURS[n - 1].toFixed(2)} s, so ${secs} s into it is past its end: for its last instant write '${n}:@end'; for a time on the video's timeline write seconds (${secs}, or ${n * 60 + secs} for ${n} min ${secs} s)`);
+      return STARTS[n - 1] + timeOf(n - 1, m[2]);
     }
     if (str[0] === '@') return anchorTime(null, str, spec);
     throw cannot();
@@ -3023,9 +3046,12 @@
       const name = p.quoted ? `"${p.phrase}"` : p.phrase;
       return Object.assign(p, { canonical: p.near != null ? `@${name}~${p.near}${p.off ? signed(p.off) : ''}` : spell(name, p.nth, p.edge, p.off) });
     },
-    /** More keys whose string values are text, not times (see TEXT_KEYS). */
+    /** More keys whose string values are text, not times (see TEXT_KEYS). A key named here is also a legal key of the video and of a scene (see KEYS). */
     text(...keys) {
-      for (const k of keys) TEXT_KEYS.add(k);
+      for (const k of keys) {
+        TEXT_KEYS.add(k);
+        OWN_KEYS.add(k);
+      }
     },
     TEXT_KEYS,
     FORM,
@@ -3173,13 +3199,17 @@
    *     id: 'camera',               unique: a letter, then letters, digits, '-' or '_'
    *     order: 20,                  lower = earlier / outermost; default 100 (after the engine modules). Ties: by id.
    *     about: 'the virtual camera',   one line — the "Engine modules" catalog in CLAUDE.md prints it (required in modules/)
-   *     keys: { scene: ['camera'], video: ['camera'], meta: [] },   the keys it reads — printed by the catalog
+   *     keys: { scene: ['camera'], video: ['camera'], meta: [] },   the keys it reads — printed by the catalog. Registering
+   *                                 a scene, video or mix key is what makes it legal: the build refuses every key of the
+   *                                 video, a scene or `mix` that neither the engine nor an extension reads (see KEYS)
    *     …the hooks below. Any other key is the module's own API: Reel.ext('camera').at(T).
    *   })                            → the def. Throws on a bad id / order / hook, on a planned hook, and on an id that is
    *                                   taken (in the browser outside a build a second def replaces the first, with a warning)
    *   Reel.ext(id)                  → the registered def, or undefined
    *   Reel.ext.all()                → every registered def, in hook order
-   *   Reel.validate(video, env)     → the build's problems: Reel.blocks.validate + every extension's validate
+   *   Reel.validate(video, env)     → the build's problems: unknown keys + Reel.blocks.validate + every extension's validate
+   *   Reel.validate.keys(where)     → the keys 'video' | 'scene' | 'mix' takes now (the engine's + the extensions' + the
+   *                                   file's own); Reel.validate.planned[where] → { name: what it will be } (refused today)
    *
    * HOOKS — all optional; `this` is the def. A hook no extension uses costs nothing: the engine takes the old code path.
    *   boot(env)                once, in Reel.boot: after meta, video, style and the director's beats are resolved and the
@@ -3367,8 +3397,8 @@
       throw new Error(`${who}: anchors must be an object of functions { head(arg, ctx) → seconds }`);
     if (def.about != null && typeof def.about !== 'string') throw new Error(`${who}: about must be one line of text`);
     if (def.keys != null) {
-      const bad = typeof def.keys !== 'object' || Object.entries(def.keys).some(([k, v]) => !['scene', 'video', 'meta'].includes(k) || !Array.isArray(v) || v.some(x => typeof x !== 'string'));
-      if (bad) throw new Error(`${who}: keys must be { scene: ['…'], video: ['…'], meta: ['…'] } — the names of the keys it reads`);
+      const bad = typeof def.keys !== 'object' || Object.entries(def.keys).some(([k, v]) => !['scene', 'video', 'meta', 'mix'].includes(k) || !Array.isArray(v) || v.some(x => typeof x !== 'string'));
+      if (bad) throw new Error(`${who}: keys must be { scene: ['…'], video: ['…'], mix: ['…'], meta: ['…'] } — the names of the keys it reads (and so makes legal: a scene, video or mix key nobody registers fails the build)`);
     }
     if (state.ready && (def.boot || def.scene)) throw new Error(`${who}: the player has booted — its boot / scene hooks would never run. Register extensions before Reel.boot() (in a module, or above Reel.video in the scene file)`);
     if (busy) throw new Error(`${who} was called from inside a hook — the hook lists cannot change while they run. Register every extension up front: in a module, or above Reel.video in the scene file`);
@@ -3405,10 +3435,88 @@
   /** Which part of the bundle registered `id`: 'modules/camera.js', the scene file's name, or null where unknown. */
   ext.source = id => EXT_SRC.get(id) || null;
 
-  /** Build time: every problem the blocks and the extensions find in a video, as one-line strings. */
+  // ── the keys a video, a scene and `mix` may have ─────────────────────────
+  // A key nothing reads used to be ignored without a word (`tension: 0.8` looked as if it did something). Now every key
+  // is one the engine reads (KEYS), one an extension registers (Reel.extend({ keys: { video, scene, mix } })), one the
+  // scene file declared as its own text (Reel.anchors.text) — or a build error: a near miss gets its spelling, and a name
+  // a later round will build (PLANNED_KEYS) says so. A module of a later round makes its keys legal by registering them.
+  const KEYS = {
+      video: 'scenes titles sfx autoSfx music beats mix captions captionStyle layout narrationAt',
+      scene: 'bg title say block blocks shot actor transition pace lead tail texture draw setup decor stage',
+      mix: 'music fx voice master duckDb',
+    },
+    PLANNED_KEYS = {
+      video: {
+        tension: 'the tension curve',
+        sound: 'sound design as data (beds, cues, samples)',
+        worlds: 'living styles (a style per stretch of the video)',
+        thesis: "the video's thesis (one sentence `reely check` asks for)",
+        rewind: 'the moment built to be rewound',
+        time: 'the time warp (clock time → world time)',
+        motion: 'motion signatures',
+        react: 'audio-reactive visuals',
+      },
+      scene: {
+        tension: "this scene's level on the tension curve",
+        world: 'the style that renders this scene (living styles; not S.world(), the physics world of draw code)',
+        sound: 'sound design as data (beds, cues, samples)',
+        react: 'audio-reactive visuals',
+      },
+      mix: {
+        lanes: 'mix automation lanes',
+        bed: 'the bed bus',
+        duck: "the ducking envelope (attack, release, lead, hold — today only duckDb)",
+        mute: 'mutes as events',
+        stingers: 'stingers at global times (today: music.stingers, keyed by 0-based scene)',
+      },
+    },
+    OWN_KEYS = new Set(); // Reel.anchors.text: keys of the scene file's own
+  for (const k of Object.keys(KEYS)) KEYS[k] = KEYS[k].split(' ');
+  /** The keys a `where` ('video' | 'scene' | 'mix') takes right now: the engine's, every extension's, the file's own. */
+  function knownKeys(where) {
+    const out = new Set(KEYS[where]);
+    for (const d of EXT) for (const k of (d.keys && d.keys[where]) || []) out.add(k);
+    if (where !== 'mix') for (const k of OWN_KEYS) out.add(k);
+    return out;
+  }
+  /** One line per key of the video, a scene or `mix` that nothing reads. */
+  function keyProblems(v) {
+    const out = [],
+      check = (o, where, label) => {
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return;
+        const known = knownKeys(where),
+          planned = PLANNED_KEYS[where];
+        for (const k of Object.keys(o)) {
+          if (known.has(k)) continue;
+          if (Object.prototype.hasOwnProperty.call(planned, k)) {
+            out.push(`${label}: the key '${k}' — ${planned[k]} — is planned and not built yet: nothing would read it, so the build refuses it. Leave it out for now`);
+            continue;
+          }
+          const names = [...known].sort(),
+            low = k.toLowerCase(),
+            near = names
+              .map(n => [n, n.toLowerCase() === low ? 0 : lev(low, n.toLowerCase())])
+              .filter(([n, d]) => d <= (Math.min(k.length, n.length) <= 4 ? 1 : 2))
+              .sort((a, b) => a[1] - b[1])[0];
+          out.push(
+            `${label}: unknown key '${k}' — ${near ? `did you mean '${near[0]}'? (` : ''}${where === 'video' ? 'a video takes' : where === 'scene' ? 'a scene takes' : '`mix` takes'}: ${names.join(', ')}${near ? ')' : ''}` +
+              (near || where === 'mix' ? '' : ` — a key of your own: declare it above Reel.video with Reel.extend({ id: 'mine', keys: { ${where}: ['${k}'] } }), or Reel.anchors.text('${k}') when it holds text`),
+          );
+        }
+      };
+    if (!v || typeof v !== 'object') return out;
+    check(v, 'video', 'video');
+    if (v.mix != null && (typeof v.mix !== 'object' || Array.isArray(v.mix)))
+      out.push(`mix: must be an object of bus levels, e.g. mix: { music: 0.42, fx: 1.5, voice: 1, duckDb: 9 } — got ${JSON.stringify(v.mix)}`);
+    check(v.mix, 'mix', 'mix');
+    (Array.isArray(v.scenes) ? v.scenes : []).forEach((sc, i) => check(sc, 'scene', `scene ${i + 1}`));
+    return out;
+  }
+
+  /** Build time: every problem the keys, the blocks and the extensions find in a video, as one-line strings. */
   function validate(video, extra) {
     const v = video || Reel._video,
-      out = Reel.blocks && Reel.blocks.validate ? Reel.blocks.validate(v).slice() : [];
+      out = keyProblems(v).concat(Reel.blocks && Reel.blocks.validate ? Reel.blocks.validate(v) : []);
     if (!HOOK.validate.length) return out;
     const env = Object.assign({ meta: meta && meta.style ? meta : FORMAT, style, W, H, SCENES, DURS, STARTS, DURATION, narration: NARRATION, timeOf, timeAt }, extra);
     for (const h of HOOK.validate) {
@@ -3428,6 +3536,9 @@
     }
     return out;
   }
+
+  validate.keys = where => [...knownKeys(where)].sort();
+  validate.planned = PLANNED_KEYS;
 
   /** Run per-scene layer hooks (under / over / hud), each in its own save / restore. */
   function layerHooks(list, name, ctx, S, local) {
@@ -4861,8 +4972,14 @@
       } finally {
         qa.on = false;
       }
-      const i = sceneAt(clamp(+t || 0, 0, DURATION));
-      return (state.lastLayout = { scene: i, local: +(clamp(+t || 0, 0, DURATION) - STARTS[i]).toFixed(3), safe: safeLayout, zones: ZONES, items: qa.items });
+      const i = sceneAt(clamp(+t || 0, 0, DURATION)),
+        local = +(clamp(+t || 0, 0, DURATION) - STARTS[i]).toFixed(3),
+        tr = transitionFor(i),
+        L = { scene: i, local, safe: safeLayout, zones: ZONES, items: qa.items };
+      // inside the cut into this scene: how far the mask has revealed it (0 on its first frame: the frame still shows the
+      // scene before it, or the blank page of the opening wipe — the pixels behind its labels are not its own yet)
+      if (local < tr.duration && (i > 0 || tr.intro)) L.cut = E(tr.ease)(local / tr.duration);
+      return (state.lastLayout = L);
     },
     /** The result of the last layout(t), without drawing the frame again (a 3D frame on a CPU costs seconds). */
     lastLayout: () => state.lastLayout,

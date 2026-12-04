@@ -588,6 +588,8 @@ def cmd_preview(a):
         if at is not None and re.match(r"\d+\s*:", at):
             fail(f"--at {at!r} names its own scene: leave out --scene {a.scene_no}, or write the part after the colon")
         local = at if at is not None else f"{(starts[a.scene_no] - starts[a.scene_no - 1]) * 0.6:.3f}"
+        if re.fullmatch(r"\d+(\.\d*)?", local):  # plain seconds inside the scene ('05' is 5 s here): no clock to mistake it for
+            local = f"{float(local):g}"
         frame = f"{a.scene_no}:{local}"
     else:
         try:

@@ -19,6 +19,11 @@
  * that kind), a label's text ('tiny molecules'), { kind: 'figure', n: 2 }, { block: 1 } (the first block, or its type),
  * { text: '…' } or [x, y]. Targets are read from the scene's own layout report at its settled end, before any camera
  * (Reel.marks — rendered once per scene). The ease on a key shapes the segment INTO it; missing properties hold.
+ * `crop: true` on a key (or on the camera object) says the camera crops on purpose: the layout QA lets a FIGURE leave the
+ * frame there (in the moves into and out of a crop key too); a label never. In a style whose sheet has a border (woodcut,
+ * halftone, blueprint, stainedglass) a scene whose camera moves the world has the world clipped to the inside of the
+ * border. Live shadows and blur filters (Reel.shadow, Reel.setBlur) read ctx.__zoom, which the camera sets while it
+ * paints the world, so a glow keeps its size in the world under a zoom.
  * A fast move (a whip, a shake) smears like film: `blur` is the shutter (0.5 of a 1/24 s frame; false: none); a slow
  * move stays sharp. A snapping style (pixel) never smears.
  *
@@ -101,8 +106,8 @@
   const SHORT = new Set(['tilt-up', 'whip', 'settle']); // gestures: they land, so there is nothing to 'continue'
   const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] },
     DIR_MOVES = { drift: ['left', 'right', 'up', 'down'], whip: ['left', 'right', 'up', 'down'], orbit: ['left', 'right'] };
-  const OBJECT_KEYS = ['move', 'amount', 'ease', 'from', 'to', 'origin', 'dir', 'shake', 'keys', 'bgParallax', 'seed', 'blur'],
-    KEY_PROPS = ['x', 'y', 'zoom', 'rot', 'look', 'frame', 'fill'];
+  const OBJECT_KEYS = ['move', 'amount', 'ease', 'from', 'to', 'origin', 'dir', 'shake', 'keys', 'bgParallax', 'seed', 'blur', 'crop'],
+    KEY_PROPS = ['x', 'y', 'zoom', 'rot', 'look', 'frame', 'fill', 'crop'];
   // what a target can name without a picture to look at: the kinds every scene may report (S.mark may add others)
   const KINDS = ['figure', 'text', 'block', 'actor'];
 
@@ -350,6 +355,12 @@
         bad(`.blur: the motion blur's shutter — true, false, or 0 (none) … 1 (a whole 1/24 s frame; default ${BLUR}) — got ${quote(spec.blur)}`);
       else o.blur = spec.blur;
     }
+    if (spec.crop != null) {
+      if (typeof spec.crop !== 'boolean')
+        bad(`.crop: true says the camera crops the figures on purpose (the layout QA then lets them leave the frame) — got ${quote(spec.crop)}`);
+      else if (out.kind === 'move' || out.kind === 'keys') o.crop = spec.crop;
+      else if (out.kind === 'none') bad(`.crop: belongs to a camera that moves — give it a move or keys (a shake alone never crops)`);
+    }
     if (spec.shake != null) {
       if (!Array.isArray(spec.shake) || !spec.shake.every(Array.isArray))
         bad(`.shake: a list of [time, strength 0…1, seconds] rows, e.g. shake: [['@boom', 0.8, 0.5]] — got ${quote(spec.shake)}`);
@@ -377,6 +388,8 @@
         for (const k of Object.keys(p))
           if (!KEY_PROPS.includes(k)) bad(`${at}: unknown key property '${k}'${near(k, KEY_PROPS)} — a key takes ${KEY_PROPS.join(', ')}`);
         for (const k of ['x', 'y', 'rot']) if (p[k] != null && !num(p[k])) bad(`${at}.${k}: must be a number — got ${quote(p[k])}`);
+        if (p.crop != null && typeof p.crop !== 'boolean')
+          bad(`${at}.crop: true says this key crops the figures on purpose (the moves into and out of it too) — got ${quote(p.crop)}`);
         if (p.zoom != null && (!num(p.zoom) || p.zoom < ZMIN || p.zoom > ZMAX))
           bad(`${at}.zoom: must be ${ZMIN}…${ZMAX} (1 is the authored framing) — got ${quote(p.zoom)}`);
         if (p.look != null && p.frame != null) bad(`${at}: look and frame both aim — keep one (frame also chooses the zoom)`);
@@ -526,7 +539,16 @@
    */
   function compile(ps, env) {
     const o = ps.opts,
-      rig = { kind: ps.kind, move: ps.move, shakes: [], keys: null, parallax: o.bgParallax, blur: o.blur, seed: o.seed == null ? 0 : o.seed };
+      rig = {
+        kind: ps.kind,
+        move: ps.move,
+        shakes: [],
+        keys: null,
+        parallax: o.bgParallax,
+        blur: o.blur,
+        seed: o.seed == null ? 0 : o.seed,
+        crop: !!o.crop,
+      };
     // what describe() names: where the camera was written (the video, or the scene a move starts in) and as what
     rig.level = env.level;
     rig.head = env.i;
@@ -575,6 +597,7 @@
         if (p.y != null) k.y = p.y;
         if (p.zoom != null) k.lz = Math.log(p.zoom);
         if (p.rot != null) k.rot = p.rot;
+        k.crop = p.crop === true; // a key's own: it does not hold into the next key
         const target = p.look != null ? p.look : p.frame;
         if (target != null) {
           const b = aim(target, t, `[${n}].${p.look != null ? 'look' : 'frame'}`);
@@ -848,6 +871,7 @@
         frame: tr.frame,
         bitmap: tr.bitmap,
         cover: 1,
+        moves: false, // the camera moves the world somewhere in this scene (set with the cover)
         st: identity(),
         A: [CX, CY],
         T: NaN,
@@ -926,8 +950,11 @@
     const times = [];
     for (let s = 0; s <= n; s++) times.push(a + ((b - a) * s) / n);
     if (sc.rig.keys) for (const key of sc.rig.keys) if (key.t >= a && key.t <= b) times.push(key.t);
+    // whether the camera moves the world anywhere in the scene's time on screen (a shake or a modifier may: say yes)
+    sc.moves = px > 0 || deg > 0 || MODS.size > 0;
     for (const T of times) {
       pose(sc.rig, T, st);
+      if (!sc.moves && (Math.abs(st.x - CX) + Math.abs(st.y - CY) > 1e-3 || Math.abs(st.zoom - 1) > 1e-6 || Math.abs(st.rot) > 1e-6)) sc.moves = true;
       k = Math.max(k, coverOf(st, sc.parallax, bgCentre(st, sc.parallax, A), px, deg, sc.frame));
     }
     return k > 1 ? k * 1.002 : 1;
@@ -1069,6 +1096,45 @@
     return `${head} has the world ${list} at this time; the ${mv} ${runs}`;
   }
 
+  /**
+   * Whether scene i's camera crops on purpose at global T — `crop: true` on the camera, or on a key next to T (a crop key
+   * covers the move into it, its hold and the move out of it) — and, when it does not, where to say so: { crop, hint },
+   * hint '' unless the camera is zoomed in at T (a whip or a drift carrying a figure off is not a crop). null without a
+   * camera. `reely check` asks it with describe(): under a crop a FIGURE may leave the frame and the safe zones (and lie
+   * under the title and captions once it does); text never may.
+   */
+  function cropOf(T, i) {
+    if (!num(T)) return null;
+    const n = i == null ? R.sceneAt(clamp(T, 0, R.DURATION)) : i,
+      sc = Number.isInteger(n) && n >= 0 && n < R.SCENES ? rigOf(n) : null;
+    if (!sc) return null;
+    const rig = sc.rig,
+      video = rig.level === 'video',
+      chained = !video && rig.head != null && rig.head !== n,
+      sec = Tg => (video ? `${Tg.toFixed(2)} s on the video's timeline` : `${(Tg - R.SCENE_STARTS[n]).toFixed(2)} s`),
+      when = (Tg, spec) => (typeof spec === 'string' ? `'${spec}' (${sec(Tg)})` : sec(Tg));
+    let crop = !!rig.crop,
+      key = null;
+    if (rig.kind === 'keys') {
+      const K = rig.keys;
+      let k = 0;
+      while (k < K.length && T > K[k].t) k++;
+      const a = K[Math.max(0, k - 1)],
+        b = K[Math.min(K.length - 1, k)];
+      crop = crop || a.crop || b.crop;
+      key = b.lz > a.lz ? b : a.lz > b.lz ? a : b; // the crop is where the camera is closest
+    }
+    if (crop) return { crop: true, hint: '' };
+    const st = stateOf(sc, host.scene(n), T, identity());
+    if (!(st.zoom > 1 + REST_ZOOM) || rig.kind === 'none') return { crop: false, hint: '' };
+    const where = chained
+      ? `scene ${rig.head + 1}'s camera (its ${rig.move || 'keys'} runs on here by 'continue')`
+      : key
+        ? `${video ? "the video camera's key" : 'the key'} at ${when(key.t, key.spec)}`
+        : `${video ? "the video's camera" : 'the camera'} ({ move: '${rig.move}', …, crop: true })`;
+    return { crop: false, hint: `the camera crops it on purpose? add crop: true to ${where}` };
+  }
+
   // the pixel matrices of one frame of one scene (reused: no allocation per frame)
   const MB = [1, 0, 0, 1, 0, 0],
     MC = [1, 0, 0, 1, 0, 0],
@@ -1101,6 +1167,12 @@
     return MC;
   }
   const apply = (ctx, m) => ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+  /** Clip ctx (at the frame's base transform) to the inside of a sheet's border m px deep. */
+  function inside(ctx, m) {
+    ctx.beginPath();
+    ctx.rect(m, m, W - 2 * m, H - 2 * m);
+    ctx.clip();
+  }
   const ML = [1, 0, 0, 1, 0, 0]; // Reel.camera.layer's scratch (it runs per frame, per layer)
 
   // motion blur: where the world point now at the frame's centre was one shutter ago (frame px) → SM
@@ -1254,12 +1326,17 @@
           ["'continue'", "the previous scene's move runs on through this scene at the same speed: one gesture, continuous over the cut"],
           ['seed', 'varies the handheld sway and the shakes'],
           ['blur', 'motion blur on fast moves (whips, shakes): the shutter, 0…1 of a 1/24 s frame (default 0.5); false for none'],
+          [
+            'crop',
+            "true: the camera crops on purpose — on a key (`[1.5, { zoom: 4, look: 'figure', crop: true }]`) for the moves into and out of it, on the camera object for all of it. The layout QA then lets a figure leave the frame and the safe zones (and lie under the title and captions once it has); text is never exempt",
+          ],
         ],
         example: [
           "camera: 'push-in'",
           "camera: { move: 'whip', from: '@boom-0.2', dir: 'left' }",
           "camera: [['@start', { zoom: 1 }], ['@drops', { frame: 'figure', fill: 0.45 }, 'ioCubic'], ['@end', { look: 'tiny drops', zoom: 1.3 }]]",
           "camera: { move: 'static', shake: [['@boom', 0.8, 0.6]] }",
+          "camera: [['@start', { zoom: 1 }], ['@sun', { zoom: 4, look: 'figure', crop: true }, 'ioCubic']]   // a crop on purpose",
           '',
           '// the layout QA judges the frame the viewer sees: a label the camera carries into a margin is an error at that time',
         ].join('\n'),
@@ -1293,6 +1370,14 @@
      */
     describe(T, i) {
       return host.ready() ? describe(T, i) : '';
+    },
+    /**
+     * Reel.camera.crop(T, i?) → { crop, hint } or null (no camera in that scene): whether the camera crops on purpose at
+     * global T (`crop: true` on the camera or on a key next to T), and otherwise — while it is zoomed in — the sentence
+     * that tells the author how to say so. reely check asks it with describe(), only when a finding exists.
+     */
+    crop(T, i) {
+      return host.ready() ? cropOf(T, i) : null;
     },
     /** Reel.camera.modify(id, fn(state, T, S) → state): add energy to every scene's camera (null removes it). */
     modify(id, fn) {
@@ -1339,6 +1424,7 @@
       },
       at: (T, i) => stateAt(T, i),
       describe,
+      crop: cropOf,
       /** Scene i's compiled camera (rig, shakes, parallax, blur, cover…), or null. */
       rig: i => rigOf(i),
       /** How far (frame px) the frame travels during scene i's shutter at T — the smear's length (0: left sharp). */
@@ -1404,31 +1490,47 @@
       if (!sc) return false; // no camera: the engine paints the scene exactly as before
       const st = stateOf(sc, S, clockOf(S), sc.st);
       sc.T = clockOf(S);
-      ctx.save();
-      if (sc.frame) {
-        // a sheet with a border of its own (a print's margin, a panel's rule): the border stays on the lens, the
-        // picture inside it moves — the sheet as authored, then the moving picture clipped to the inside of the border
+      // the sheet's border is on the lens: whatever the camera moves stays inside it — the background always (it is
+      // scaled to cover the frame), and the content and a world decoration in a scene whose camera moves the world
+      // (an actor's entrance, a block, a track slide under the border, not over the paper margin). A scene whose camera
+      // never moves paints exactly as without one. The title, the captions and the hud are painted after: on top.
+      const z0 = ctx.__zoom; // live shadows and blur filters read it (Reel.shadow, Reel.setBlur): a glow zooms with the world
+      try {
+        ctx.save();
+        if (sc.frame) {
+          // a sheet with a border of its own (a print's margin, a panel's rule): the sheet as authored, then the moving
+          // picture clipped to the inside of the border
+          draw.background();
+          inside(ctx, sc.frame);
+        }
+        const B = bgMatrix(sc, st);
+        apply(ctx, B);
+        ctx.__zoom = Math.hypot(B[0], B[1]);
+        if (sc.snap) ctx.imageSmoothingEnabled = false;
         draw.background();
-        ctx.beginPath();
-        ctx.rect(sc.frame, sc.frame, W - 2 * sc.frame, H - 2 * sc.frame);
-        ctx.clip();
+        ctx.restore();
+        const M = contentMatrix(sc, st),
+          T = sc.T,
+          clip = sc.frame && sc.moves;
+        ctx.save();
+        if (clip) inside(ctx, sc.frame);
+        apply(ctx, M);
+        ctx.__zoom = Math.hypot(M[0], M[1]);
+        draw.content();
+        ctx.restore();
+        if (sc.blur && !sc.decorWorld) smear(ctx, sc, S, T, M);
+        ctx.save();
+        if (sc.decorWorld) {
+          if (clip) inside(ctx, sc.frame);
+          apply(ctx, M);
+        } else ctx.__zoom = z0; // a hud decoration is on the lens: its glows keep the frame's size
+        draw.decorate();
+        ctx.restore();
+        if (sc.blur && sc.decorWorld) smear(ctx, sc, S, T, M);
+      } finally {
+        if (z0 === undefined) delete ctx.__zoom;
+        else ctx.__zoom = z0;
       }
-      apply(ctx, bgMatrix(sc, st));
-      if (sc.snap) ctx.imageSmoothingEnabled = false;
-      draw.background();
-      ctx.restore();
-      const M = contentMatrix(sc, st),
-        T = sc.T;
-      ctx.save();
-      apply(ctx, M);
-      draw.content();
-      ctx.restore();
-      if (sc.blur && !sc.decorWorld) smear(ctx, sc, S, T, M);
-      ctx.save();
-      if (sc.decorWorld) apply(ctx, M);
-      draw.decorate();
-      ctx.restore();
-      if (sc.blur && sc.decorWorld) smear(ctx, sc, S, T, M);
     },
     validate(video, e) {
       const out = [],

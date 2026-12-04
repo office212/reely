@@ -25,9 +25,11 @@
 // may reach a frame: the build stops with one line each — where it is, the anchor as written, what is wrong, and the
 // spelling that works. They sit in block keys, in an actor's pose track, in `sfx`, and under keys no validator knows
 // (`anyNewKey` in a scene, `anyVideoKey` at video level): the build walks the whole video, not a list of key names.
-// It shares the narration of tests/anchor_orders.scene.js (same sentences).
+// Those two are an extension's keys, registered below (an unregistered key is a build error of its own: see
+// tests/keys_unknown_bad.scene.js). It shares the narration of tests/anchor_orders.scene.js (same sentences).
 (function () {
   'use strict';
+  Reel.extend({ id: 'anybad', keys: { scene: ['anyNewKey'], video: ['anyVideoKey'] } }); // a module of a later round, in miniature
   Reel.video({
     scenes: [
       {

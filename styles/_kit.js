@@ -431,7 +431,8 @@
 
   // ── more transitions ─────────────────────────────────────────────────────
   // Same contract as the engine's: the outgoing scene is on ctx, the incoming one is canvas B, env.k runs 0 → 1.
-  // Each mask is a single fill, cut straight into B.
+  // Each mask is a single fill, cut straight into B; a mask built as a path returns false while the path is still empty
+  // (see reveal() in engine.js: an empty fill would leave the whole incoming scene showing).
   const T = R.transitions,
     one = { single: true };
   /** Halftone: dots swell on a 45° screen until they merge. opts.gap */
@@ -443,6 +444,7 @@
       B,
       env,
       m => {
+        let any = false;
         m.fillStyle = '#000';
         m.beginPath();
         for (let row = 0, y = -gap; y < H + gap; y += gap / 2, row++)
@@ -451,9 +453,11 @@
             if (r > 0.5) {
               m.moveTo(x + r, y);
               m.arc(x, y, r, 0, TAU);
+              any = true;
             }
           }
         m.fill();
+        return any; // false: no dot yet — reveal() leaves the incoming scene out
       },
       one,
     );
@@ -469,12 +473,17 @@
       B,
       env,
       m => {
+        let any = false;
         m.fillStyle = '#000';
         m.beginPath();
         for (let j = 0; j < rows; j++)
           for (let i = 0; i < cols; i++)
-            if (noise.hash(i, j, 0, env.seed % 9973) * 0.8 + (j / rows) * 0.2 < k) m.rect(i * cell, j * cell, cell + 1, cell + 1);
+            if (noise.hash(i, j, 0, env.seed % 9973) * 0.8 + (j / rows) * 0.2 < k) {
+              m.rect(i * cell, j * cell, cell + 1, cell + 1);
+              any = true;
+            }
         m.fill();
+        return any; // false: no square yet — reveal() leaves the incoming scene out
       },
       one,
     );
@@ -572,6 +581,7 @@
       B,
       env,
       m => {
+        let any = false;
         m.fillStyle = '#000';
         m.beginPath();
         for (let y = 0; y < H + gap; y += gap)
@@ -583,9 +593,11 @@
               m.lineTo(x, y + r);
               m.lineTo(x - r, y);
               m.closePath();
+              any = true;
             }
           }
         m.fill();
+        return any; // false: no diamond yet — reveal() leaves the incoming scene out
       },
       one,
     );
