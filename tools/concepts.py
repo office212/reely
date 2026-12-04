@@ -58,7 +58,7 @@ EXPLAINER_S, LOOP_S = 80.0, 12.0  # the length a concept is costed at: an explai
 # calibration clips put within ± 30 % for most scenes). It ranks the styles; `reely check` estimates the video itself.
 STYLE_KBPS = {
     "blueprint": 5501, "chalkboard": 4691, "dotmatrix": 4386, "flat": 1192, "glossy": 1402, "halftone": 5264, "neon": 4298,
-    "noir": 9659, "origami": 2587, "papercut": 2968, "pixel": 1060, "retro": 5340, "stainedglass": 3237, "watercolor": 2264,
+    "noir": 9659, "origami": 2587, "papercut": 2968, "pixel": 1060, "retro": 5340, "stainedglass": 3237, "thermal": 1113, "watercolor": 2264,
     "woodcut": 3987,
 }
 

@@ -57,7 +57,7 @@ test('the module registers as the camera, order 20, and is Reel.camera', () => {
     'whip',
     'settle',
   ]);
-  assert.equal(Object.keys(R.camera.STYLES).length, 18, 'every style is classified (decorate: hud or world)');
+  assert.equal(Object.keys(R.camera.STYLES).length, 19, 'every style is classified (decorate: hud or world)');
 });
 
 test('a scene without a camera has none: the authored framing, and no rig at all', () => {

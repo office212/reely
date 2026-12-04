@@ -15,8 +15,9 @@
 //
 // Thesis: a receipt is a picture made of heat, so this whole video is printed by a head that can only say "hot" —
 // and the turn is a flame that says "hot" everywhere at once.
-// Rewind moment: scene 5, '@black' — the heat front crosses the whole frame in eight frames, the music cuts out, and
-// the next scene is printed in negative on the burned paper.
+// Rewind moment: 24.0 s (scene 5, '@black') — the heat front that rose from the foot of the frame since '@under'
+// reaches the top, every heater's dot burns at once, the music cuts to nothing (mix.mute 'all'), and the next scene is
+// printed in negative on the burned paper. Courage: the kill of the music, and a scene that ends with no picture left.
 (function () {
   'use strict';
 
@@ -70,20 +71,23 @@
 
   /** Scene 5's turn: a heat front crosses the frame from the bottom, burning every heater's dot at once. */
   function flood(ctx, S) {
-    const k = S.seg('@black-0.12', '@black+0.22', 'inQuad');
+    const k = S.seg('@under', '@black+0.4', 'linear');
     if (k <= 0) return;
-    const front = Reel.H * (1 - k) - 40,
-      DOT = 6,
-      r = S.rng('scorch');
+    const DOT = 6,
+      front = Math.round((Reel.H * (1 - k) - 40) / DOT) * DOT; // the head's rows: whole 6-px steps
     ctx.save();
-    ctx.fillStyle = 'rgba(12,11,10,0.93)';
-    ctx.fillRect(0, front + 60, Reel.W, Reel.H);
-    // the ragged front: dots denser toward the burn
+    ctx.fillStyle = 'rgba(30,24,20,0.8)';
+    ctx.fillRect(0, front + 72, Reel.W, Reel.H);
+    // the ragged front: each heater's dot burns once the front is close enough to it — fixed on the paper, so it holds still
     ctx.fillStyle = '#151515';
     for (let row = 0; row < 12; row++) {
       const y = front + row * DOT,
-        p = row / 12;
-      for (let x = 0; x < Reel.W; x += DOT) if (r() < p) ctx.fillRect(x, y, DOT - 1, DOT - 1);
+        iy = y / DOT,
+        p = (row + 1) / 13;
+      for (let x = 0, ix = 0; x < Reel.W; x += DOT, ix++) {
+        const h = Math.sin(ix * 12.9898 + iy * 78.233) * 43758.5453;
+        if (h - Math.floor(h) < p) ctx.fillRect(x, y, DOT - 1, DOT - 1);
+      }
     }
     ctx.fillStyle = 'rgba(195,32,42,0.75)'; // red-hot where it is burning now
     if (k < 1) ctx.fillRect(0, front - 4, Reel.W, 5);
@@ -120,7 +124,7 @@
         title: 'The head is *heaters*',
         say: 'The print head is one row of three hundred eighty-four tiny heaters.',
         camera: { move: 'drift', dir: 'left', amount: 0.04 },
-        block: { type: 'counter', to: 384, dur: 1.4, unit: 'tiny heaters', label: 'in one row, 8 per mm', object: 'bolt', land: '@heaters', box: { x: 120, y: 760, w: 840, h: 570 } },
+        block: { type: 'counter', to: 384, dur: 1.4, unit: 'tiny heaters', label: 'in one row, 8 per mm', object: 'bolt', land: '@heaters', box: { x: 120, y: 700, w: 840, h: 630 } },
       },
       {
         bg: 'day',
@@ -141,13 +145,14 @@
         title: '',
         say: 'So hold a flame under it, and every dot turns black at once.',
         block: { type: 'figure', object: 'flame', size: 380, land: '@flame' },
-        camera: { move: 'static', shake: [['@black', 0.35, 0.5]] },
+        camera: 'static',
         draw: flood,
-        sound: { cues: [{ at: '@black-0.14', fx: 'printFeed', gain: 0.9, pitch: 0.62 }] },
+        sound: { cues: [{ at: '@under', fx: 'printFeed', gain: 0.8, pitch: 0.62 }, { at: '@black', fx: 'printFeed', gain: 0.9, pitch: 0.5 }] },
       },
       {
         bg: 'night',
         transition: { type: 'cut' },
+        camera: { move: 'push-in', amount: 0.12 },
         title: { text: 'Already *fading*', at: 0.2 },
         say: 'Light and years undo it slowly. Your receipt is fading as you read this.',
         block: {
@@ -167,6 +172,10 @@
         },
       },
     ],
-    mix: { mute: [['5:@once.end+0.05', '6:0.4', 'all']] },
+    tension: [[0, 0.3], ['2:0', 0.45], ['4:0', 0.65], ['5:@black', 1], ['5:@once.end', 0.15], ['@end', 0.3]],
+    mix: {
+      mute: [['5:@once.end+0.05', '6:0.4', 'all']],
+      lanes: { music: [['1:0', -9], ['4:0', -2, 'ioSine'], ['5:@black', 4, 'inQuad'], ['6:0.4', -11], ['@end', -13]], master: [['1:0', -3], ['4:0', 0, 'ioSine'], ['6:0.4', -4], ['@end', -5]] },
+    },
   });
 })();
