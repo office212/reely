@@ -767,6 +767,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `loop` | 40 | loop mode, the picture side: S.cycle(n) / Reel.loop.phase(T, n) and Reel.loop.noise(T, { seed, speed }) close over the video; Reel.loop.audit() names every layer that does not close its cycle (`reely loopqa` measures the seam) | meta `loop` `outro` | boot, scene, validate |
 | `reactive` | 45 | audio-reactive visuals — S.audio.level / band / onset / wave / silent read `reely analyze`'s per-frame analysis of the mix and the stems (//@analysis x.audio.json), a pure lookup at the frame's time; `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }` | scene `react` · video `react` · meta `analysis` | boot, scene, validate |
 | `morph` | 50 | match cuts and morphs — transition: { type: 'match', from, to } glues the outgoing scene's marked box to the incoming scene's and carries both pictures with it; { type: 'morph', from: 'sun', to: 'globe' } turns one library object into the other over that movement (paths resampled and matched, colours in Lab, the style's brushes); Reel.morph.path(a, b, k) for draw() code and tracks | — | validate |
+| `worlds` | 50 | living styles — `worlds: [{ from, to, style, palette, via }]` (global times) or a scene's `world: 'pixel'` hand stretches of the video to other styles; a change is a transition between universes: the same scene painted in both worlds through a mask (bloom, pixelate, paper-tear, scan or any transition), at a cut the cut itself; every style lookup answers per frame | scene `world` · video `worlds` | boot, transition, validate, styleFor, styles |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
 
@@ -919,4 +920,32 @@ tracks: [
 
 // a track is a function of the video's time: the same in both pictures of a cut, so it never jumps
 ```
+
+#### World changes (`worlds: [{ from, to, style, palette, via }]`, a scene's `world:`; `via` — or `out`, back to the video's style — takes these and every transition type)
+
+| via | default length | what it does |
+|---|---|---|
+| `bloom` | 1.6 s | ink soaking through: the new world spreads from seeded blots with frayed edges and a darker tide line (opts: blots, rim) |
+| `pixelate` | 1.2 s | the old world resolves into blocks, the blocks turn into the new world, and shrink until it is sharp (opts: block) |
+| `scan` | 1 s | a CRT line: a bright beam sweeps the frame and the new world is on the tube behind it (opts: color, dir up \| down) |
+| `paper-tear` | 1.1 s | the old world's sheet is torn away (the engine's tear; alias tear — opts: tilt, jag, rim, paper, shadow) |
+
+#### The mask a world arrives through when its `via` is not written (by the style it enters; any other: dissolve)
+
+| style | via |
+|---|---|
+| `blueprint` | wipe |
+| `chalkboard` | brush |
+| `dotmatrix` | scan |
+| `flat` | iris |
+| `glossy` | iris |
+| `halftone` | paper-tear |
+| `neon` | scan |
+| `origami` | paper-tear |
+| `papercut` | paper-tear |
+| `pixel` | pixelate |
+| `retro` | scan |
+| `stainedglass` | bloom |
+| `watercolor` | bloom |
+| `woodcut` | paper-tear |
 <!-- catalog:end -->

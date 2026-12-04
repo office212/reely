@@ -140,8 +140,8 @@
     }
     const w = Math.max(1, Math.round(W / b)),
       h = Math.max(1, Math.round(H / b));
-    if (!PX.c) {
-      PX.c = R.makeCanvas(Math.ceil(W / 2), Math.ceil(H / 2)); // made once; the blocks are at least 2 px, so half the frame is room enough
+    if (!PX.c || PX.c.width < Math.ceil(W / 2) || PX.c.height < Math.ceil(H / 2)) {
+      PX.c = R.makeCanvas(Math.ceil(W / 2), Math.ceil(H / 2)); // made once per frame size; the blocks are at least 2 px, so half the frame is room enough
       PX.x = PX.c.getContext('2d');
     }
     PX.x.imageSmoothingEnabled = true;

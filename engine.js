@@ -3657,7 +3657,7 @@
   /**
    * Build time: the styles the extensions' styles(video) hooks say this video needs besides //@style — what build.py
    * bundles — as [{ style, palette? , from }] (one per style and palette; `from` names the extension). A hook that throws
-   * is one problem in `problems` (when given), never a crash.
+   * is one problem in `problems` (when given; without a list it throws, blamed on the extension).
    */
   function stylesWanted(video, problems) {
     const out = [],
@@ -3669,7 +3669,8 @@
       try {
         got = h.fn(v, { meta: meta && meta.style ? meta : FORMAT, timeAt, timeOf, SCENES, DURS, STARTS, DURATION });
       } catch (e) {
-        if (problems) problems.push((e && e.message) || String(e));
+        if (!problems) throw blame(e, h.id, 'styles');
+        problems.push((e && e.message) || String(e));
         continue;
       } finally {
         busy--;
@@ -4138,7 +4139,7 @@
     if (!w && style === STY.base && !STY.per) return renderSceneIn(ctx, i, local, hooks); // the video's own style: the classic path
     if (w && w.from && hooks === false) w = dominant(w); // a raw render (Reel.marks) has no mask: the world that dominates
     STY.depth++;
-    const top = STY.per && STY.depth === 1,
+    const top = STY.per && STY.depth === 1 && hooks !== false, // a raw render (Reel.marks) needs no texture
       prev = style,
       mute = qa.mute;
     try {

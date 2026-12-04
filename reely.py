@@ -648,7 +648,7 @@ for (const f of files) {
   vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f });
   for (const d of box.Reel.ext ? box.Reel.ext.all() : []) if (!before.has(d.id)) owner[d.id] = f;
 }
-const HOOKS = ['boot', 'scene', 'anchors', 'transition', 'frame', 'world', 'under', 'over', 'hud', 'post', 'top', 'validate', 'qa'];
+const HOOKS = ['boot', 'scene', 'anchors', 'transition', 'frame', 'world', 'under', 'over', 'hud', 'post', 'top', 'validate', 'qa', 'styleFor', 'styles'];
 const modules = (box.Reel.ext ? box.Reel.ext.all() : []).map(d => ({ id: d.id, order: d.order, about: d.about || '', file: owner[d.id] || '', keys: d.keys || {},
   hooks: HOOKS.filter(h => d[h] != null && (h !== 'anchors' || Object.keys(d.anchors).length)), heads: Object.keys(d.anchors || {}),
   tables: Array.isArray(d.catalog) ? d.catalog : [] }));
