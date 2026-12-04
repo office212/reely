@@ -209,6 +209,41 @@ test('validation: one line per problem — where, which track, what was found, w
   assert.deepEqual(load.plain(R.validate({ scenes: scenes(4), titles: ['', '', '', ''] }, { meta: {} })), [], 'a video without tracks: nothing to say');
 });
 
+test('the catalog: every key a track takes, with the defaults compile() gives, and every layer', () => {
+  const ext = R0.ext('tracks'),
+    tables = load.plain(ext.catalog);
+  assert.ok(Array.isArray(tables) && tables.length === 2, 'two tables for CLAUDE.md: the keys and the layers');
+  for (const tb of tables) {
+    assert.ok(tb.title && Array.isArray(tb.columns) && Array.isArray(tb.rows) && tb.rows.length, `a table is { title, columns, rows }: ${tb.title}`);
+    for (const r of tb.rows) assert.equal(r.length, tb.columns.length, `${tb.title}: the row ${r[0]} has a cell per column`);
+  }
+  const [keys, layers] = tables,
+    named = keys.rows.flatMap(r => r[0].split(/\s*[,·]\s*/)),
+    want = ['id', 'from', 'to', 'layer', 'depth', 'object', 'text', 'draw', 'block', 'size', 'color', 'colors', 'params', 'textStyle', 'sprite', 'keys', 'path', 'along', 'orient', 'cycle', 'enter', 'exit', 'follow', 'sfx'];
+  assert.deepEqual(named.slice().sort(), want.slice().sort(), 'the keys table names every key a track takes, once');
+  for (const k of want) assert.ok(!problems([{ id: 'a', object: 'sun', [k]: undefined }]).some(l => /has no key/.test(l)), `${k} is a key compile() knows`);
+  // the defaults it states are the ones compile() gives
+  const row = k => keys.rows.find(r => r[0].split(/\s*[,·]\s*/).includes(k)),
+    s = set([
+      { id: 'o', object: 'sun', from: 1, to: 5 },
+      { id: 't', text: 'words', from: 1, to: 5 },
+      { id: 'f', object: 'star', follow: 'o', from: 1, to: 5 },
+    ]),
+    [o, t, f] = s.tracks;
+  assert.equal(o.layer, 'over');
+  assert.match(row('layer')[1], new RegExp(`'${o.layer}'`));
+  assert.equal(row('depth')[1], String(o.depth));
+  assert.match(row('size')[1], new RegExp(`^${o.size} \\(object\\) · ${t.size} \\(text\\)`));
+  assert.match(row('enter')[1], new RegExp(`enter '${o.enter.type}' ${o.enter.dur} s .* exit '${o.exit.type}' ${o.exit.dur} s`));
+  assert.match(row('follow')[1], new RegExp(`lag ${f.follow.lag} s`));
+  assert.equal(s.tracks.every(x => x.sprite !== undefined), true);
+  assert.equal(o.sprite, true, 'an object track is a sprite unless it says sprite: false');
+  assert.deepEqual(layers.rows.map(r => r[0]).sort(), ['hud', 'over', 'under']);
+  assert.match(layers.rows.find(r => r[0] === 'under')[2], /0 at infinity — it rolls and shakes with the camera but neither travels nor zooms/);
+  assert.match(layers.example, /^tracks: \[/);
+  assert.ok(!/\b(push|slide|whip|match|morph)\b|zoom transition/.test(JSON.stringify(tables)), 'no transition the engine does not have');
+});
+
 test('the API before boot, and what it says', () => {
   assert.throws(() => R0.tracks.state('a', 1), /has not booted/);
   assert.deepEqual(load.plain(R0.tracks.list), []);

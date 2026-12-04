@@ -691,4 +691,41 @@ camera: { move: 'static', shake: [['@boom', 0.8, 0.6]] }
 | `three3d` | on the lens | dark grades behind the title and the captions |
 | `watercolor` | in the world | paint splatters on the paper · baked at 1×: soft past 2× zoom |
 | `woodcut` | in the world | birds crossing the sky · on the lens too: the paper margin and the ruled edge of the print (48 px); only the picture inside it moves |
+
+#### Track keys (`tracks: [ … ]` next to `scenes`; every time is on the video's timeline)
+
+| key | default | what it does |
+|---|---|---|
+| `id` | required | a name, unique: `follow`, `Reel.tracks.state(id, T)` and the layout QA name the track by it |
+| `from, to` | 0 · the video's end | global times: seconds, `'3:@word'` (scene 3, counted from 1), `'3:1.5'`, `'@start'`, `'@end'` |
+| `layer` | 'over' | `'under'` · `'over'` · `'hud'` — where it is painted (the next table) |
+| `depth` | 1 | world layers under a camera: 1 moves with the content, 0 is at infinity, 2 is foreground (zoom^depth, travel × depth); a hud track has none |
+| `object · text · draw · block` | one of them | what it shows: `object` a library name, painted once into a sprite and moved as a bitmap · `text` a label that fits itself · `draw(ctx, K)` your own paint (return { x, y, w, h } or call K.mark, for the QA) · `block` { type: 'counter', … } on the track's own clock (seconds since `from`), in block.box or block.slot of the stage |
+| `size, color, colors, params, textStyle, sprite` | 180 (object) · 56 (text) · sprite: true | px; a colour or a palette role; the object's colour slots; its parameters; a text track's { size, color, font, weight, maxWidth, maxLines, minSize, lineHeight, align, plate, accent }; sprite: false paints an object live on every frame |
+| `keys` | — | { x, y, scale, rot, alpha, k }: a number, or keyframes [[time, value, ease], …] (ease 'ioCubic'); x, y and scale may name a layout-QA mark { at: 'figure' or words of a label, scene: N, nth, when } — "fly to the sun of scene 3"; k is the drawing progress 0…1 |
+| `path, along, orient` | along: from → to, 'ioSine' · orient: false | a smooth spline through [x, y] points (or marks); along [[time, 0…1, ease], …] is how far along it; orient: true turns the track to its direction of travel. No keys.x / keys.y beside it |
+| `cycle` | — | { x \| y \| scale \| rot \| alpha: { amp, period, phase } }: amp · sin(2π (t / period + phase)) on top of the keys (`beats` instead of `period` with the beat grid); a number n runs K.p n times over the track's life. Under //@loop on every period closes over the video |
+| `enter, exit` | enter 'pop' 0.45 s from `from` · exit 'fade' 0.35 s, ending at `to` | 'pop' 'fade' 'scale' 'none', or { type, at, dur }. A track that lasts to the video's end exits 'none'; under //@loop on one that is there at 0 s enters 'none' |
+| `follow` | lag 0.12 s | { track: 'id', lag } or 'id': trails the leader by `lag` seconds, smoothed (it cuts the corners the leader turns); keys.x / keys.y are offsets from there |
+| `sfx` | at: 'enter' | [{ at: 'enter' \| 'exit' \| <time>, fx: 'pop', gain, pitch, pan }]: joins the video's sound effects |
+
+#### Track layers
+
+| layer | where it is painted | what a camera does to it |
+|---|---|---|
+| `under` | in the world, right after the background: beneath the actor, the blocks, draw() and the title. It covers nothing (the contrast check judges a label over it) | moves it at its `depth`: 1 with the content; 0 at infinity — it rolls and shakes with the camera but neither travels nor zooms; 2 twice the travel |
+| `over` | in the world, above the actor, the blocks and draw(), beneath the title: its figure on a block label is a layout error. A transition that moves the pictures (`moves: true`) holds it out of both and draws it once over the composite | the same as under |
+| `hud` | on the frame, once per frame: above the title, beneath the texture pass and the captions (its figure on the title is a layout error) | nothing: it is screen-fixed |
+
+```js
+tracks: [
+  { id: 'moon', object: 'moon', layer: 'under', depth: 0.4,
+    keys: { x: [['@start', 860], ['@end', 220, 'ioSine']], y: [['@start', 700], ['4:@falls', 420, 'outCubic']] } },
+  { id: 'trail', object: 'star', size: 90, follow: { track: 'moon', lag: 0.2 }, keys: { y: 90 } },
+  { id: 'count', from: '2:0', to: '4:@end', block: { type: 'counter', to: 100, dur: 6, unit: 'metres', at: 0.3 } },
+  { id: 'tag', text: 'one path', layer: 'hud', from: '3:0', sfx: [{ at: 'enter', fx: 'pop' }], keys: { x: 540, y: 1250 } },
+]
+
+// a track is a function of the video's time: the same in both pictures of a cut, so it never jumps
+```
 <!-- catalog:end -->
