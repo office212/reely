@@ -183,11 +183,24 @@ subject fail the build.
 **Hair and skin** (`face`, `hand`, `chick`, `bear`, `bird` and the cast): the `face` takes `groom` (a style — `short crop bob
 long curly bun braid bald` — or a spec `{ style, color, length, density, curl, part, … }`; an unknown style fails with the
 list), `tone` (Fitzpatrick 1–6 or `#hex`), `age`, `oil`, `freckles`, `beard: 'stubble'`, `wear` (`knit cloth leather none`),
-`eyes`; `hand` takes `tone age oil`. Hair is Kajiya-Kay shaded strands that swing with the head (a pure function of t)
-and thin to cards as the subject shrinks or the tier drops (full 80 %, draft 40 %, preview 25 %).
-**Cost** (4-core CPU, ms per frame full / draft): face close-up with hair ≈ 1620 / 650, chick ≈ 1290 / 540, bear medium
-≈ 890 / 400, hand ≈ 1110 / 450; a cast member adds 4–8 s of one-time building per scene (≈ 7–8 s draft boot + first frame).
-Fixtures: `tests/cast.scene.js`, `tests/realistic_groom.scene.js`; `python3 tests/model_glb.py` writes `tests/model.glb`.
+`eyes`; `hand` takes `tone age oil`. Hair is Kajiya-Kay shaded ribbons (at least `minPx` 1.6 px wide, alpha = true
+coverage, no dithered speckle) drawn in two passes — an opaque core that writes depth, the thin rest blended over it — that
+swing with the head (a pure function of t) and thin to wider cards as the subject shrinks or the tier drops (full 80 %,
+draft 40 %, preview 25 %). Groom keys: `crown` (denser roots where the skull faces up), `scalp: false` (no hair-coloured
+scalp layer under the roots), `quality` 0.1…1 (fewer, wider strands; `Reel.real.hair.quality = 0.5` above `Reel.video` sets
+every groom), `coat` (`fur-short fur-long down` are coats: the skin gets a streaked fur shader and the strands show at the
+silhouette and in tufts; `coatLayer: false` keeps the plain skin). Skin pores and lines are sized in metres (a fine grain in a
+headshot, gone at a medium shot).
+**Anatomy**: the people are built from anthropometric canons (`Reel.real.cast.CANON`: the face's thirds, the eye line at
+half the head, almond lids with lashes, a nose with wings and nostrils, lips with a philtrum, teeth / gums / tongue behind
+an open mouth, rolled ears; `BODY`: 7½ heads for an adult, ≈ 6 for a child, elbows, knees, hands) and wear their clothes as
+separate cloth / knit / leather meshes (top and trousers or a dress, shoes); men, women, the child and the elder differ in
+brow, jaw, cheeks and lips. The animals follow `BREED`: jointed legs on paws or hooves, a muzzle with a stop, lids that blink.
+**Cost** (SwiftShader, 4-core CPU, ms per frame draft / full; headshot · full length): man 1120 / 2750 · 620 / 1530, woman
+1910 / 5520 · 940 / 2620, elder 1010 / 2680 · 650 / 1490, child 1540 / 4460 · 870 / 2480, dog 520 / 1430 · 420 / 1000, cat
+620 / 1430 · 460 / 1060, horse 560 / 1330 · 970 / 2400 (long hair costs the most); face close-up ≈ 1620 / 650 full / draft,
+chick ≈ 1290 / 540; a cast member adds 4–8 s of one-time building per scene.
+Fixtures: `tests/cast.scene.js`, `tests/castbody.scene.js` (every member close and whole), `tests/coats.scene.js`, `tests/realistic_groom.scene.js`; `python3 tests/model_glb.py` writes `tests/model.glb`.
 
 ## Timing: narration first
 

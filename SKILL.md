@@ -1209,8 +1209,31 @@ strands that swing with the head as a pure function of t and thin to cards on sm
 fur shells survive only behind `shells: true`. Frame the face with `camera: { size: 'headshot' }` (or `portrait`). A
 model file (`subject: { model: 'x.glb', options: { clip, pose, morphs, lips, height } }`, beside the scene file, 48 MB per
 video) plays its clip at scene time; ARKit / Oculus morph names drive the same rig. Close up the faces hold up as lit
-sculptures, not as photographs: keep a person to a headshot or a medium shot, and budget 4–8 s of building per cast
-scene and ≈ 1.6 s per full-quality frame on a CPU. Look at one frame per member with `reely preview … --quality draft`.
+sculptures, not as photographs: keep a person to a headshot or a medium shot. Look at one frame per member with
+`reely preview … --quality draft`.
+
+**Anatomy (wave 10b).** Proportions are data in `Reel.real.cast`: `CANON` (the head in mm above the chin, `[male, female]`:
+thirds, eye line at half the head, ears from brow to nose base), `BODY` (landmark heights as fractions of stature: 7½ heads
+adult, ≈ 6 child; ANSUR II widths), `BREED` (retriever, cat, horse); `EYE`, `MOUTH`, `JAW` derive from `CANON`. Faces have
+almond lids (`lidEdge`, `LID`) with lashes and a tear line, a nose with wings and nostrils, lips with a philtrum and a
+red border, teeth on an arch (`dentalArch`, `TEETH`), gums, tongue and throat behind an open mouth, rolled ears
+(`earParts`); sex, child and elder change brow, jaw, cheeks, lips, sagging and lines. Clothes are separate meshes
+(`bodyParts(sp).garments`: top / bottom / dress / shoes in cloth, knit, leather). Animals have jointed legs on paws or
+hooves and lids that blink (`eyes.lid`). The API and options are unchanged. Fixture `tests/castbody.scene.js` (13 shots);
+`node --test tests/unit/castanatomy.test.js`.
+
+**Hair and fur (wave 10b).** No dithered alpha: every strand is a ribbon at least `minPx` (1.6) px wide whose alpha is
+its coverage, tapering to 22 % at the tip, drawn in two passes (an opaque core that writes depth, the rest blended over it
+in a child mesh, renderOrder 2): no sort, nothing accumulates, render(t) stays pure. Groom keys: `crown` (denser roots on
+top of the skull), `scalp` (a hair-coloured, comb-streaked layer under the roots; `false` turns it off), `coat`
+(`fur-short fur-long down`: the skin is rebuilt with the `coat` patch — streaks along the comb, a sheen — and the strands
+show at the silhouette and in tufts, 22 % facing the lens; `coatLayer: false`), `quality` 0.1…1 (fewer, wider strands;
+`Reel.real.hair.quality = 0.5` sets it for every groom). Skin detail is metric (pores ≈ 0.4 mm) and fades once a pixel
+covers a third of a cell. Fixture `tests/coats.scene.js`.
+
+**Cost** (SwiftShader, ms per frame, draft / full; headshot · full length): man 1120 / 2750 · 620 / 1530; woman 1910 /
+5520 · 940 / 2620; elder 1010 / 2680 · 650 / 1490; child 1540 / 4460 · 870 / 2480; dog 520 / 1430 · 420 / 1000; cat
+620 / 1430 · 460 / 1060; horse 560 / 1330 · 970 / 2400 — plus 4–8 s of building per cast scene. Long hair costs the most.
 
 ## 8. Known pitfalls
 
