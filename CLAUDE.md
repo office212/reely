@@ -45,6 +45,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
+./reely showreel [--only 03,07] [--list]   the ten reference productions in showreel/: build → check → proxy → judge
+                                      (→ loopqa) each, unattended → out/showreel/showreel.latest.json
 ./reely selftest [--quick] [words…]   the toolchain's own tests (unit, fixtures in tests/, browser); run after any change
 ```
 

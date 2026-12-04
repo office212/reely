@@ -717,6 +717,34 @@ Reel.director.plan(topic, overrides)        // the same plan, in the browser
 | `videos/faceid.scene.js` | How Does a Phone See Your Face in the Dark? | 5 × 8 s = 40 s | `dotmatrix` | a short format written for one style's own helpers |
 | `videos/penguin.scene.js` | How Do Penguins Survive the Cold? | 10 scenes, narration-timed ≈ 84 s | `realistic` | the realistic render mode: shots, a huddle of eight subjects, rack focus on words, blocks over shots |
 
+## Showreel
+
+`showreel/` holds ten reference productions of rising difficulty, each built to prove one thing the engine can do.
+`showreel/showreel.json` lists them; `reely showreel` builds, checks, renders the proxy, judges (and, for a loop, runs
+`loopqa`) every one, unattended.
+
+| # | production | thesis |
+|---|---|---|
+| 01 | `01-lighthouse` · Fog Signal | the seamless loop: a 12 s wordless noir loop, one beam turning through fog that only ever finds a ship that was there all along |
+| 02 | `02-hit` · Your Heart Just Beat | the fifteen-second hit: one heart-monitor trace runs under every scene, the cuts fall on its spikes, and when it flatlines picture and sound go with it |
+| 03 | `03-ascent` · The Ascent | the endless ascent: a door marked ENOUGH opens onto the same stairs, picture (droste) and tone (Shepard) rising for ever |
+| 04 | `04-stop` · Stop | the countdown and the freeze: on "Stop" the strip becomes one printed comic panel, the drop held above the water while the voice runs on |
+| 05 | `05-camera` · Why Is Thunder Late? | the camera-directed explainer: the camera flies with the light while the sound crawls along every frame until it reaches the house on "boom" |
+| 06 | `06-matchcut` · Match Cut | the match-cut chain: sunlight changes shape seven times (sun, leaf, tree, flame, bolt, bulb, sun) and the picture never cuts |
+| 07 | `07-pulse` · Pulse | the audio-reactive piece: the paper hills are the last two seconds of sound, and when the music stops, gravity stops |
+| 08 | `08-twoworlds` · Two Worlds | two worlds: a sunset counted in pixels until the word "eye", soaked in watercolor from then on |
+| 09 | `09-invented` · The Receipt Has No Ink | the invented style: `thermal`, bred from dotmatrix × retro and finished by hand, a 1-bit receipt burned by a print head |
+| 10 | `10-director` · Why Do Onions Make You Cry? | the director piece: three concepts from a topic, one picked by its judged hook, then `reely direct`, unattended |
+
+```sh
+./reely showreel                  # all ten: build → check → proxy → judge (→ loopqa), one line per step, a table at the end
+./reely showreel --only 03,07     # only these productions
+./reely showreel --list           # what is there; runs nothing
+```
+
+Exit 0 when every selected production passes, 1 when one fails, 2 when it cannot run; the run is written to
+`out/showreel/showreel.latest.json`. Proxy renders only (540×960): a run over all ten takes a while on a CPU.
+
 ## The player
 
 The built `index.html` is a complete player: no server, no network, no dependencies.
