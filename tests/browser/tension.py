@@ -86,7 +86,7 @@ def run(h):
         if r.returncode:
             continue
         rep = json.loads((out / "tension.latest.json").read_text(encoding="utf-8"))
-        h.check((out / "tension.png").is_file(), f"reely tension ({name}) wrote no tension.png")
+        h.check((out / "tension.latest.png").is_file(), f"reely tension ({name}) wrote no tension.latest.png")
         h.check(len(rep["measured"]) == len(rep["times"]) == 24, f"reely tension ({name}): {len(rep['measured'])} measured samples for {len(rep['times'])} times")
         if scene:
             h.check(rep["active"] and rep["designed"] and max(rep["designed"]) > 0.95, "reely tension: the designed curve is missing or never peaks")

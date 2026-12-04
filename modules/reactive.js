@@ -293,7 +293,10 @@
       while (e < n && silent(e / d.fps, th)) e++;
       const a = k / d.fps,
         b = e < n ? e / d.fps : R.DURATION;
-      if (b - a >= min - 1e-9) out.push({ a, b });
+      // the silence before the first sound and after the last (the opening, the closing fade) is not a pause: freezing
+      // there would hold the opening wipe on its first frame, or the last picture over the fade-out
+      const edge = metaOf().loop !== 'on' && (k === 0 || e >= n);
+      if (!edge && b - a >= min - 1e-9) out.push({ a, b });
       k = e;
     }
     return out;

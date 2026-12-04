@@ -2,7 +2,7 @@
 """
 tension.py — `reely tension`: the tension the video was designed to have against the tension it shows.
 
-    reely tension videos/x.scene.js            → out/<name>/tension.png + tension.latest.json, and where the two part
+    reely tension videos/x.scene.js            → out/<name>/tension.latest.png + tension.latest.json, and where the two part
     reely tension videos/x.scene.js --step 0.25   sample the picture every 0.25 s (default 0.5)
     reely tension videos/x.scene.js --no-audio    the picture only
 
@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-HELP = "the designed tension curve against the measured one (motion + loudness) → out/<name>/tension.png, and where they part"
+HELP = "the designed tension curve against the measured one (motion + loudness) → out/<name>/tension.latest.png, and where they part"
 
 FPS = 24
 APART = 0.35  # designed and measured further apart than this …
@@ -192,7 +192,7 @@ def run(a):
     spec = info["spec"]
     label = (f"'{spec}'" if isinstance(spec, str) else "points" if spec is not None else "per-scene levels") if info["active"] else "no curve"
     title = f"{name} · designed: {label} · measured: motion{'' if a.no_audio else ' + loudness'} · every {a.step:g} s"
-    png = out / "tension.png"
+    png = out / "tension.latest.png"
     plot(png, times, designed, measured, motion, loud, starts + [D], found, title)
     rnd = lambda v: None if v is None else [round(float(x), 3) for x in v]  # noqa: E731
     report = {"scene": str(scene), "duration": D, "step": a.step, "designed": rnd(designed), "measured": rnd(measured), "motion": rnd(motion),
@@ -216,7 +216,7 @@ def main(argv=None):
     ap.add_argument("scene", help="a scene file")
     ap.add_argument("--step", type=float, default=0.5, help="seconds between the motion samples (default 0.5)")
     ap.add_argument("--no-audio", action="store_true", help="the picture only: no bounce")
-    ap.add_argument("--out", help="where tension.png and tension.latest.json go (default: out/<name>/)")
+    ap.add_argument("--out", help="where tension.latest.png and tension.latest.json go (default: out/<name>/)")
     ap.add_argument("--chrome", help="the Chromium to use (default: $REELY_CHROME, then record.py's search)")
     a = ap.parse_args(argv)
     if not 0.05 <= a.step <= 5:
