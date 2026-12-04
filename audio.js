@@ -168,6 +168,7 @@
     };
     const nd = noiseData(ctx.sampleRate);
     g.buffers = {};
+    g.abuf = new Map(); // buffer events: key → AudioBuffer on this context
     for (const k in nd) {
       const b = ctx.createBuffer(1, nd[k].length, ctx.sampleRate);
       b.getChannelData(0).set(nd[k]);
@@ -196,6 +197,7 @@
     g.link(g.fx, g.filter('highshelf', 3500, 0.7, pal.tone || 0), g.duck);
     g.music.connect(g.duck);
     g.revIn = G(1);
+    g.send = { music: g.revIn, fx: g.revIn }; // where a voice's reverb send joins: the reverb itself, unless its bus is automated
     const conv = ctx.createConvolver();
     conv.buffer = impulse(ctx, pal.reverb.size || 1.6, S.seed);
     g.link(g.revIn, conv, G((pal.reverb.wet == null ? 0.2 : pal.reverb.wet) * 2.2), g.duck);
@@ -208,6 +210,27 @@
     g.link(g.delayIn, dl, dlp, fb, dl);
     g.link(dlp, G(0.55), g.music);
     g.buses = new Set([g.fx, g.music, g.revIn, g.delayIn]); // every voice ends in one or more of these
+    // ── the opt-in parts: a video that uses none of them gets the graph above, node for node ──
+    if (S.uses.bed) {
+      g.bed = G(mix.bed == null ? 1 : mix.bed); // the bed bus: sustained sound design, ducked like the music
+      g.bed.connect(g.duck);
+      g.buses.add(g.bed);
+    }
+    for (const b of ['music', 'fx']) {
+      const level = mix[b];
+      if (S.auto[b] && level > 1e-4) {
+        // an automated bus has a reverb of its own whose return runs back through the bus: its lane and its mutes shape the
+        // wet signal too, the tails of notes struck before a mute included (scaled by 1 / the bus level, so the wet sits
+        // where the shared reverb puts it)
+        const n = G(1),
+          cv = ctx.createConvolver();
+        cv.buffer = conv.buffer;
+        g.link(n, cv, G(((pal.reverb.wet == null ? 0.2 : pal.reverb.wet) * 2.2) / level), g[b]);
+        g.send[b] = n;
+        g.buses.add(n);
+      }
+    }
+    if (S.uses.buffers) g.buses.add(g.voice); // a buffer event may play on the voice bus
     g.glue = ctx.createDynamicsCompressor();
     g.glue.threshold.value = -20;
     g.glue.knee.value = 14;
@@ -252,7 +275,7 @@
     const a = g.gain(o.gain == null ? 1 : o.gain),
       p = g.pan(o.pan);
     g.link(a, p, bus || g.fx);
-    if (rev) g.link(p, g.gain(rev), g.revIn);
+    if (rev) g.link(p, g.gain(rev), g.send.fx);
     a.pan = p.pan;
     return a;
   }
@@ -812,7 +835,7 @@
       g.link(vg, g.pan(n > 1 ? lerp(-0.6, 0.6, i / (n - 1)) : 0), f);
     });
     g.link(f, amp, g.music);
-    g.link(amp, g.gain(ev.rev), g.revIn);
+    g.link(amp, g.gain(ev.rev), g.send.music);
   }
   function subVoice(g, ev, t, skip) {
     const hold = Math.max(0.1, ev.dur - skip),
@@ -849,7 +872,7 @@
     g.link(g.osc('triangle', f, t, t + dur + 0.1), a);
     g.link(g.osc('sine', f * 2, t, t + dur + 0.1), g.gain(0.3 * bright), a);
     g.link(a, lp, p, g.music);
-    if (rev) g.link(p, g.gain(rev), g.revIn);
+    if (rev) g.link(p, g.gain(rev), g.send.music);
     if (delay) g.link(p, g.gain(delay), g.delayIn);
   }
   // Short musical accents at scene starts. ev.notes = current chord (low → high).
@@ -895,7 +918,7 @@
   };
 
   // ══════════════════════════ timeline ══════════════════════════════════════
-  const S = { ready: false, events: [], mix: {}, palette: { reverb: {} } }; // the composed session
+  const S = { ready: false, events: [], mix: {}, palette: { reverb: {} }, uses: {}, auto: {}, recipes: {}, data: new Map() }; // the composed session
   /** Write the music as data: pads, sub, arpeggio notes and stingers for the whole video. */
   function compose() {
     const ev = [],
@@ -912,7 +935,7 @@
         M = S.sceneMusic[i],
         I = S.intensity[i],
         sc = SCALES[M.scale],
-        last = b === bars - 1;
+        last = !S.loop && b === bars - 1; // a loop has no last bar: its final chord leads back into the first
       const d = (last ? 1 : M.prog[b % M.prog.length]) - 1,
         rootPc = (((key + degree(sc, d)) % 12) + 12) % 12;
       const upper = CHORDS[M.chord].map(o => {
@@ -991,12 +1014,14 @@
         c = chordAt.filter(x => x.t <= t + 1e-3).pop() || chordAt[0];
       if (STINGERS[S.stingers[k]] && i < S.scenes) ev.push({ type: 'sting', name: S.stingers[k], t, notes: c.notes, gain: 0.8 });
     }
+    S.chords = chordAt; // the chord of every bar: mix.stingers ring in it
     return ev;
   }
   /** Start one event on a graph. `when` = context time, `skip` = seconds already elapsed (seek into a sustained event). */
   function fire(g, ev, when, skip) {
+    if (g.stem && busOf(ev) !== g.stem) return; // a stem: only the events of its bus play
     const r = rng(seedOf(S.seed, ev.type, ev.id)),
-      held = ev.type === 'pad' || ev.type === 'sub';
+      held = ev.type === 'pad' || ev.type === 'sub' || (ev.type === 'buffer' && ev.bed);
     if (skip > 0 && !held) return; // one-shots that already started are not replayed
     if (g.offline) g.cur = { end: when, exits: [] }; // the bounce notes where the voice plugs in and when its last source stops
     if (ev.type === 'pad') padVoice(g, ev, when, skip);
@@ -1004,11 +1029,90 @@
     else if (ev.type === 'arp') bell(g, when, ev.note, ev.gain, ev.dur, ev.pan, ev.bright, ev.rev, ev.delay);
     else if (ev.type === 'sting') STINGERS[ev.name](g, when, ev, r);
     else if (ev.type === 'fx') FX[ev.fx](g, when, ev, r);
+    else if (ev.type === 'buffer') bufferVoice(g, ev, when, skip);
     if (g.cur) {
       g.voices.push(g.cur);
       g.cur = null;
     }
   }
+  /** The bus an event is heard on — what a stem keeps (a stinger is music, even the ones that borrow an effect). */
+  const busOf = ev => (ev.type === 'fx' ? 'fx' : ev.type === 'buffer' ? ev.bus || 'fx' : 'music');
+  /** The node a bus name plays into. */
+  const busNode = (g, name) => (name === 'bed' ? g.bed : g[name]) || g.fx;
+
+  // ══════════════════════════ buffer events ═════════════════════════════════
+  /**
+   * The samples of a buffer event's key, { sr, channels } (Reel.synth's shape) — made once: a synth recipe with Reel.synth
+   * (the same bytes everywhere), a narration sample from the decoded narration (cut, trimmed like the voice, looped).
+   * null when it cannot be made here (a narration sample before the narration is decoded, in the live player).
+   */
+  function bufferData(g, key) {
+    const rc = S.recipes[key];
+    if (!rc) throw new Error(`audio: no buffer '${key}' — a buffer event names a key that sound.js (or Reel.audio.buffers) made`);
+    if (rc.kind === 'data') return rc.data;
+    if (rc.kind === 'synth') {
+      if (!S.data.has(key)) {
+        let b = Reel.synth.make(rc.spec);
+        if (rc.seamless) b = Reel.synth.seamless(b, rc.seamless);
+        if (rc.fade) b = Reel.synth.fade(b, { in: rc.fade, out: rc.fade });
+        if (rc.loop > 1) b = Reel.synth.loop(b, rc.loop);
+        S.data.set(key, b);
+      }
+      return S.data.get(key);
+    }
+    const voice = g.voiceBuf || S.voiceBuffer;
+    if (!voice) return null;
+    const cache = voice.samples || (voice.samples = new Map());
+    if (!cache.has(key)) {
+      const chs = [];
+      for (let c = 0; c < voice.numberOfChannels; c++) chs.push(voice.getChannelData(c));
+      const k = voice.trim || (voice.trim = voiceTrim(voice)),
+        src = { sr: voice.sampleRate, channels: chs };
+      let b = Reel.synth.cut(src, rc.t0 - S.narrationAt, rc.t1 - S.narrationAt, { zeroCross: rc.zeroCross });
+      b = Reel.synth.gain(b, k);
+      if (rc.fade) b = Reel.synth.fade(b, { in: rc.fade, out: rc.fade });
+      if (rc.loop > 1) b = Reel.synth.loop(b, rc.loop);
+      cache.set(key, b);
+    }
+    return cache.get(key);
+  }
+  /** A buffer event's gain at timeline time T: its level × its fades × its own lane. */
+  function bufferEnv(ev, T, end) {
+    let v = ev.gain == null ? 1 : ev.gain;
+    if (ev.fadeIn > 0 && T < ev.t + ev.fadeIn) v *= clamp((T - ev.t) / ev.fadeIn);
+    if (ev.fadeOut > 0 && T > end - ev.fadeOut) v *= clamp((end - T) / ev.fadeOut);
+    if (ev.lanes) v *= dB(laneDb(ev.lanes, T));
+    return v;
+  }
+  /** Play one buffer event: source → gain (fades, lane) → pan → its bus. `skip`: seconds of it already past (a seek). */
+  function bufferVoice(g, ev, when, skip) {
+    const data = bufferData(g, ev.key);
+    if (!data) return;
+    let ab = g.abuf.get(ev.key);
+    if (!ab) {
+      ab = g.ctx.createBuffer(data.channels.length, Math.max(1, data.channels[0].length), data.sr);
+      data.channels.forEach((c, k) => ab.copyToChannel(c, k));
+      g.abuf.set(ev.key, ab);
+    }
+    const rate = ev.rate || 1,
+      end = ev.end != null ? ev.end : ev.t + ab.duration / rate, // a bed ends at its `to`; a cue when its buffer does
+      span = end - ev.t;
+    if (skip >= span - 1e-4 || (!ev.loop && skip * rate >= ab.duration)) return;
+    const src = g.ctx.createBufferSource(),
+      a = g.gain(bufferEnv(ev, ev.t + skip, end)),
+      p = g.pan(ev.pan);
+    src.buffer = ab;
+    src.loop = !!ev.loop;
+    if (rate !== 1) src.playbackRate.value = rate;
+    if (ev.fadeIn > 0 || ev.fadeOut > 0 || ev.lanes) automate(a.gain, T => bufferEnv(ev, T, end), ev.t + skip, end, T => when + (T - ev.t - skip));
+    g.link(src, a, p, busNode(g, ev.bus));
+    const stop = when + (span - skip);
+    src.start(Math.max(0, when), ev.loop ? (skip * rate) % ab.duration : skip * rate);
+    src.stop(Math.max(0.01, stop));
+    if (g.cur && stop > g.cur.end) g.cur.end = stop;
+    g.track(src);
+  }
+
   /** Bounce only: unplug the voices that fell silent a while ago, so the renderer stops visiting their nodes. */
   function release(g, T) {
     g.voices = g.voices.filter(v => {
@@ -1050,18 +1154,34 @@
    */
   function scheduleDuck(g, T0, toCtx, regions) {
     regions = regions || S.regions;
-    const p = g.duck.gain,
+    const P = S.duckP || DUCK,
+      p = g.duck.gain,
       depth = dB(-S.mix.duckDb),
-      lead = 0.14,
-      tail = 0.16,
+      lead = P.lead,
+      tail = P.hold,
       now = Math.max(0, toCtx(T0));
     p.cancelScheduledValues(0);
     const inside = regions.some(r => T0 >= r.t0 - lead && T0 < r.t1 + tail);
     p.setValueAtTime(inside ? depth : 1, now);
     for (const r of regions) {
       if (r.t1 + tail <= T0) continue;
-      if (r.t0 - lead > T0) p.setTargetAtTime(depth, toCtx(r.t0 - lead), 0.045);
-      p.setTargetAtTime(1, toCtx(r.t1 + tail), 0.2);
+      if (r.t0 - lead > T0) p.setTargetAtTime(depth, toCtx(r.t0 - lead), P.attack);
+      p.setTargetAtTime(1, toCtx(r.t1 + tail), P.release);
+    }
+    // the mix's automation, on the bus levels themselves (and on an automated bus's reverb send): lanes and mutes
+    for (const b of BUSES)
+      if (S.auto[b] && b !== 'master') {
+        const node = busNode(g, b),
+          level = b === 'bed' ? (S.mix.bed == null ? 1 : S.mix.bed) : S.mix[b],
+          end = autoEnd(b);
+        automate(node.gain, T => level * laneGain(b, T), T0, end, toCtx);
+      }
+    if (S.auto.master || S.loop) {
+      // a master lane (or mute 'all') and the closing fade in one curve; a loop has no closing fade
+      const D = S.duration,
+        fade = T => (S.loop || T <= D - 1.1 ? 1 : clamp((D - T) / 1.1));
+      automate(g.master.gain, T => S.mix.master * laneGain('master', T) * fade(T), T0, S.loop ? autoEnd('master') : Math.max(D, autoEnd('master')), toCtx);
+      return;
     }
     const m = g.master.gain,
       fadeAt = S.duration - 1.1; // closing fade on the master
@@ -1084,7 +1204,7 @@
     return isFinite(l) ? dB(clamp(-18 - l, -14, 14)) : 1;
   }
   function playNarration(g, buf, when, skip) {
-    if (!buf || skip >= buf.duration) return;
+    if (!buf || skip >= buf.duration || (g.stem && g.stem !== 'voice')) return;
     const s = g.ctx.createBufferSource();
     s.buffer = buf;
     g.link(s, g.gain(buf.trim || (buf.trim = voiceTrim(buf))), g.voice);
@@ -1097,7 +1217,7 @@
    * when it is shorter than the video, and fed into the same duck as the generated music, so narration still wins.
    */
   function playTrack(g, buf, when, skip) {
-    if (!buf) return;
+    if (!buf || (g.stem && g.stem !== 'music')) return;
     const s = g.ctx.createBufferSource();
     s.buffer = buf;
     s.loop = buf.duration < S.duration;
@@ -1107,10 +1227,50 @@
       const l = loudness(chs.length === 1 ? [chs[0], chs[0]] : chs, buf.sampleRate) - (chs.length === 1 ? 3.01 : 0);
       buf.trackTrim = isFinite(l) ? dB(clamp(-20 - l, -20, 20)) : 1;
     }
-    g.link(s, g.gain(buf.trackTrim * (S.mix.music / 0.42)), g.duck);
+    if (S.auto.music) g.link(s, g.gain(buf.trackTrim / 0.42), g.music); // through the music bus, whose level carries the lane
+    else g.link(s, g.gain(buf.trackTrim * (S.mix.music / 0.42)), g.duck);
     const at = Math.max(0, skip);
     s.start(Math.max(0, when), s.loop ? at % buf.duration : Math.min(at, buf.duration));
     g.track(s);
+  }
+
+  /**
+   * The composer's tempo rule: //@music tempo= (or the video's music.tempo), else the mood's; with lock=on (the default)
+   * rounded so a whole number of bars (1–6) fills a //@sceneDuration — every cut lands on a bar line. `o.lock` overrides
+   * //@music lock (what `reely narrate --grid` asks for). → { tempo, authored, lock, mood }
+   */
+  function tempoRule(o = {}) {
+    const meta = o.meta || {},
+      mm = meta.music || {},
+      vm = (o.video && o.video.music) || {},
+      mood = vm.mood || mm.mood || Object.assign({ mood: 'dreamy' }, o.style && o.style.sfxPalette).mood,
+      authored = +(vm.tempo || mm.tempo || (MOODS[mood] && MOODS[mood].tempo)),
+      lock = o.lock != null ? !!o.lock : (mm.lock || 'on') !== 'off',
+      sd = o.sceneDuration;
+    let tempo = authored;
+    if (lock && isFinite(tempo)) tempo = (clamp(Math.round((sd * tempo) / 240), 1, 6) * 240) / sd;
+    return { tempo, authored, lock, mood };
+  }
+  /**
+   * The generative score's grid, from the composer itself: { tempo, beat, bar, meter, offset, lock, authored, mood, bars,
+   * track }. After init it is the session's own (what is playing); before it — or with `o` ({ meta, video, style, lock,
+   * sceneDuration }, each optional) — the same rule on the page's //@ keys and the registered video. Beat k is at
+   * offset + k · beat; a bar line every `meter` beats from `offset` (0: the score starts on a downbeat). `track`: a
+   * //@music file= replaces the score (its grid is modules/beats.js's measured one, not this).
+   */
+  function grid(o) {
+    let t;
+    if (!o && S.ready) t = { tempo: S.tempo, authored: S.authoredTempo, lock: S.lock, mood: S.mood };
+    else {
+      const meta = (o && o.meta) || root.__PAGE_META__ || root.__VIDEO_META__ || {},
+        video = (o && o.video) || Reel._video || {},
+        style = o && o.style !== undefined ? o.style : (Reel.styles || {})[meta.style];
+      t = tempoRule({ meta, video, style, lock: o ? o.lock : null, sceneDuration: (o && o.sceneDuration) || Reel.SCENE_DUR });
+    }
+    const beat = 60 / t.tempo,
+      bar = beat * 4,
+      D = S.ready ? S.duration : Reel.DURATION;
+    return { tempo: t.tempo, beat, bar, meter: 4, offset: 0, lock: t.lock, authored: t.authored, mood: t.mood, bars: Math.max(1, Math.round(D / bar)), track: !!(S.ready ? S.track : root.__MUSIC__) };
   }
 
   /** Called by the engine at boot. Composes the whole session as data; no AudioContext yet. */
@@ -1121,12 +1281,18 @@
       vm = o.video.music || {},
       pal = Object.assign({ tone: 0, mood: 'dreamy' }, o.style.sfxPalette);
     pal.reverb = Object.assign({ size: 1.6, wet: 0.2 }, pal.reverb);
-    const base = vm.mood || mm.mood || pal.mood,
-      lock = (mm.lock || 'on') !== 'off',
-      sd = o.sceneDuration;
-    let tempo = +(vm.tempo || mm.tempo || MOODS[base].tempo);
-    if (lock) tempo = (clamp(Math.round((sd * tempo) / 240), 1, 6) * 240) / sd; // whole bars per scene: every cut lands on a bar line
+    const sd = o.sceneDuration,
+      rule = tempoRule({ meta, video: o.video, style: o.style, sceneDuration: sd }),
+      base = rule.mood,
+      lock = rule.lock,
+      tempo = rule.tempo;
+    if (!MOODS[base]) throw new Error(`//@music mood=${base}: no such mood — use one of ${Object.keys(MOODS).join(' ')}`);
     Object.assign(S, {
+      authoredTempo: rule.authored,
+      lock,
+      mood: base,
+      loop: meta.loop === 'on', // //@loop on: no closing fade, the tail folds onto the head (renderOffline)
+      chords: null,
       ready: true,
       seed: o.seed,
       duration: o.duration,
@@ -1198,7 +1364,195 @@
     S.events.forEach((e, i) => {
       e.id = i;
     });
-    S.regions = speechRegions(S.words);
+    // ── what a video opts into: mix automation, stingers at global times, sound design (modules/sound.js). These events
+    // take ids of their own ('x0', 'x1', …), so adding a cue never reshuffles the seeded voices of the score around it.
+    const mx = resolveMix(o.video.mix || {}, { timeAt: Reel.timeAt, DURATION: S.duration });
+    if (mx.problems.length) throw new Error(mx.problems[0]);
+    Object.assign(S, { lanes: mx.lanes, mutes: mx.mutes, duckP: mx.duck, auto: {}, recipes: {}, uses: {} });
+    const more = mx.stingers.map(st => ({ type: 'sting', name: st.name, t: st.t, notes: chordAt(st.t), gain: 0.8 }));
+    const snd = Reel.sound && Reel.ext && Reel.ext('sound') ? Reel.sound.plan(o.video, { voice: !!S.narration, loop: S.loop, DURATION: S.duration, meta }) : null;
+    if (snd) {
+      if (snd.problems.length) throw new Error(snd.problems[0]);
+      more.push(...snd.events);
+      S.recipes = snd.recipes;
+    }
+    const kept = more.filter(e => e.t >= 0 && e.t < S.duration && (e.type !== 'fx' || FX[e.fx]));
+    kept.forEach((e, k) => {
+      e.id = 'x' + k;
+    });
+    if (kept.length) S.events = S.events.concat(kept).sort((a, b) => a.t - b.t);
+    for (const b in S.lanes) S.auto[b] = true;
+    for (const m of S.mutes) S.auto[m.bus] = true;
+    S.uses = { bed: S.mix.bed != null || !!S.auto.bed || kept.some(e => e.bus === 'bed'), buffers: kept.some(e => e.type === 'buffer') };
+    S.data = new Map(); // synth buffers, made the first time a graph needs them
+    S.regions = loopRegions(speechRegions(S.words));
+  }
+  /** In a loop the speech before the wrap is also speech after it (and the other way round): the duck runs through the seam. */
+  function loopRegions(r) {
+    if (!S.loop) return r;
+    const D = S.duration,
+      shift = k => r.map(x => ({ t0: x.t0 + k * D, t1: x.t1 + k * D }));
+    return shift(-1).concat(r, shift(1));
+  }
+  /** The chord sounding at timeline time t (a stinger rings in it); a music file has none: the key's major triad. */
+  function chordAt(t) {
+    const c = (S.chords || []).filter(x => x.t <= t + 1e-3).pop() || (S.chords || [])[0];
+    return c ? c.notes : [48 + S.key, 60 + S.key, 64 + S.key, 67 + S.key];
+  }
+
+  // ══════════════════════════ mix automation ════════════════════════════════
+  const BUSES = ['music', 'fx', 'voice', 'bed'],
+    DUCK = { attack: 0.045, release: 0.2, lead: 0.14, hold: 0.16 }, // the duck's defaults: the numbers it always had
+    MUTE_RAMP = 0.005, // seconds a mute takes to close and to open: no click
+    AUTO_RATE = 200; // automation curves are sampled this often (per second) and ramped linearly between the points
+  const isNum = v => typeof v === 'number' && isFinite(v);
+  /**
+   * Lane rows [[time, dB, ease], …] → { rows: [[T, dB, ease]], problems }. `time(spec, path)` resolves a time (undefined
+   * when it reported why). The ease shapes the segment INTO a row (Reel.ease names; default linear in dB).
+   */
+  function resolveLane(rows, path, time) {
+    const out = { rows: [], problems: [] };
+    if (!Array.isArray(rows) || !rows.length) {
+      out.problems.push(`${path}: rows [[time, dB, ease], …] — e.g. [['@start', -12], ['3:@word', 0, 'inQuad']] — got ${JSON.stringify(rows)}`);
+      return out;
+    }
+    rows.forEach((r, k) => {
+      const p = `${path}[${k}]`;
+      if (!Array.isArray(r) || r.length < 2 || r.length > 3) return out.problems.push(`${p}: a row is [time, dB] or [time, dB, ease] — got ${JSON.stringify(r)}`);
+      const T = time(r[0], `${p}[0]`);
+      if (!isNum(r[1]) || r[1] < -96 || r[1] > 24) return out.problems.push(`${p}[1]: a level in dB, −96…24 (0 = the bus as set; −6 ≈ half) — got ${JSON.stringify(r[1])}`);
+      if (r[2] != null && !(typeof r[2] === 'string' && Reel.ease && Reel.ease[r[2]]))
+        return out.problems.push(`${p}[2]: no ease ${JSON.stringify(r[2])} — use one of Reel.ease: ${Object.keys(Reel.ease || {}).join(' ')}`);
+      if (T === undefined) return;
+      const last = out.rows[out.rows.length - 1];
+      if (last && T < last[0] - 1e-9) return out.problems.push(`${p}[0]: ${JSON.stringify(r[0])} is ${T.toFixed(3)} s, before the row above it (${last[0].toFixed(3)} s) — rows run forward in time`);
+      out.rows.push([T, r[1], r[2] || 'linear']);
+    });
+    return out;
+  }
+  /**
+   * The `mix` object → { lanes: { bus | 'master': rows }, mutes: [{ t0, t1, bus }], stingers: [{ t, name }], duck, problems }.
+   * ctx = { timeAt, DURATION }. Problems are one line each, named by their path (mix.lanes.music[2][0]: …).
+   */
+  function resolveMix(mix, ctx) {
+    const out = { lanes: {}, mutes: [], stingers: [], duck: DUCK, problems: [] },
+      bad = p => out.problems.push(p),
+      time = (v, path) => {
+        try {
+          if (isNum(v)) return v;
+          if (typeof v !== 'string') throw new Error(`a time — seconds on the video's timeline, '3:@word', '@start' or '@end' — got ${JSON.stringify(v)}`);
+          return ctx.timeAt(v);
+        } catch (e) {
+          bad(`${path}: ${e.message}`);
+          return undefined;
+        }
+      };
+    if (!mix || typeof mix !== 'object') return out;
+    for (const k of ['music', 'fx', 'voice', 'master', 'bed'])
+      if (mix[k] != null && !(isNum(mix[k]) && mix[k] >= 0 && mix[k] <= 8)) bad(`mix.${k}: a linear level 0–8 (the defaults: music 0.42, fx 1.5, voice 1, bed 1, master 1) — got ${JSON.stringify(mix[k])}`);
+    if (mix.duckDb != null && !(isNum(mix.duckDb) && mix.duckDb >= 0 && mix.duckDb <= 40)) bad(`mix.duckDb: how far music, fx and bed drop under the voice, 0–40 dB (default 9) — got ${JSON.stringify(mix.duckDb)}`);
+    if (mix.duck != null) {
+      if (typeof mix.duck !== 'object' || Array.isArray(mix.duck)) bad(`mix.duck: { attack, release, lead, hold } in seconds — got ${JSON.stringify(mix.duck)}`);
+      else {
+        out.duck = Object.assign({}, DUCK);
+        for (const [k, v] of Object.entries(mix.duck)) {
+          if (!(k in DUCK)) bad(`mix.duck: no key '${k}' — it takes attack (${DUCK.attack}: the time constant of the drop), release (${DUCK.release}: of the recovery), lead (${DUCK.lead}: how long before a phrase it starts), hold (${DUCK.hold}: how long after it lasts)`);
+          else if (!(isNum(v) && v >= (k === 'attack' || k === 'release' ? 0.001 : 0) && v <= 5)) bad(`mix.duck.${k}: seconds, ${k === 'attack' || k === 'release' ? '0.001' : '0'}–5 — got ${JSON.stringify(v)}`);
+          else out.duck[k] = v;
+        }
+      }
+    }
+    if (mix.lanes != null) {
+      if (typeof mix.lanes !== 'object' || Array.isArray(mix.lanes)) bad(`mix.lanes: { music: [[time, dB, ease], …], bed: […], master: […] } — got ${JSON.stringify(mix.lanes)}`);
+      else
+        for (const [bus, rows] of Object.entries(mix.lanes)) {
+          if (!BUSES.includes(bus) && bus !== 'master') {
+            bad(`mix.lanes: no bus '${bus}' — a lane belongs to ${BUSES.join(', ')} or master`);
+            continue;
+          }
+          const r = resolveLane(rows, `mix.lanes.${bus}`, time);
+          r.problems.forEach(bad);
+          if (r.rows.length) out.lanes[bus] = r.rows;
+        }
+    }
+    if (mix.mute != null) {
+      if (!Array.isArray(mix.mute)) bad(`mix.mute: a list of spans [[from, to, bus | 'all'], …] — got ${JSON.stringify(mix.mute)}`);
+      else
+        mix.mute.forEach((m, k) => {
+          const p = `mix.mute[${k}]`;
+          if (!Array.isArray(m) || m.length !== 3) return bad(`${p}: [from, to, bus] — the bus one of ${BUSES.join(', ')} or 'all' — got ${JSON.stringify(m)}`);
+          if (!BUSES.includes(m[2]) && m[2] !== 'all') return bad(`${p}[2]: no bus ${JSON.stringify(m[2])} — use one of ${BUSES.join(', ')} or 'all'`);
+          const t0 = time(m[0], `${p}[0]`),
+            t1 = time(m[1], `${p}[1]`);
+          if (t0 === undefined || t1 === undefined) return;
+          if (!(t1 > t0)) return bad(`${p}: from ${t0.toFixed(3)} s to ${t1.toFixed(3)} s is empty — a mute ends after it starts`);
+          out.mutes.push({ t0, t1, bus: m[2] === 'all' ? 'master' : m[2] });
+        });
+    }
+    if (mix.stingers != null) {
+      if (!Array.isArray(mix.stingers)) bad(`mix.stingers: a list [{ at: '9:@start', name: 'bloom' }, …] — got ${JSON.stringify(mix.stingers)}`);
+      else
+        mix.stingers.forEach((st, k) => {
+          const p = `mix.stingers[${k}]`;
+          if (!st || typeof st !== 'object' || Array.isArray(st)) return bad(`${p}: { at, name } — got ${JSON.stringify(st)}`);
+          for (const key of Object.keys(st)) if (key !== 'at' && key !== 'name') bad(`${p}: a stinger has no key '${key}' — it takes at and name`);
+          if (!STINGERS[st.name]) return bad(`${p}.name: no stinger ${JSON.stringify(st.name)} — use one of ${Object.keys(STINGERS).join(' ')}`);
+          if (st.at == null) return bad(`${p}.at: when it plays is missing — e.g. at: '9:@start'`);
+          const t = time(st.at, `${p}.at`);
+          if (t === undefined) return;
+          if (isNum(ctx.DURATION) && !(t >= 0 && t < ctx.DURATION - 1e-6))
+            return bad(`${p}.at: ${JSON.stringify(st.at)} is ${t.toFixed(3)} s — the video runs 0–${ctx.DURATION.toFixed(3)} s, so it would never sound; write a time inside it (e.g. '@end-1')`);
+          out.stingers.push({ t, name: st.name });
+        });
+    }
+    return out;
+  }
+  /** A lane's level in dB at T: the rows' value, eased into each row, held before the first and after the last. */
+  function laneDb(rows, T) {
+    if (!rows || !rows.length) return 0;
+    if (T <= rows[0][0]) return rows[0][1];
+    for (let k = 1; k < rows.length; k++)
+      if (T < rows[k][0]) {
+        const [t0, v0] = rows[k - 1],
+          [t1, v1, e] = rows[k],
+          f = (Reel.ease && Reel.ease[e]) || (u => u);
+        return v0 + (v1 - v0) * f((T - t0) / (t1 - t0));
+      }
+    return rows[rows.length - 1][1];
+  }
+  /** 0 inside a mute of `bus` ('master': the 'all' mutes), 1 outside, a 5 ms ramp on either side. */
+  function muteGain(bus, T) {
+    let g = 1;
+    for (const m of S.mutes || [])
+      if (m.bus === bus) g *= T <= m.t0 - MUTE_RAMP || T >= m.t1 + MUTE_RAMP ? 1 : T < m.t0 ? (m.t0 - T) / MUTE_RAMP : T > m.t1 ? (T - m.t1) / MUTE_RAMP : 0;
+    return g;
+  }
+  /** The automation of a bus ('master' too) at timeline time T, as a linear factor on its level. */
+  const laneGain = (bus, T) => {
+    if (S.loop && T >= S.duration) T %= S.duration; // the tail a loop renders past its end is heard after the wrap: under the head's automation
+    return dB(laneDb((S.lanes || {})[bus], T)) * muteGain(bus, T);
+  };
+  /** When a bus's automation stops changing: its last row or the end of its last mute (a loop: the end of its folded tail). */
+  function autoEnd(bus) {
+    if (S.loop && S.auto[bus]) return S.duration + loopTail();
+    let e = 0;
+    const rows = (S.lanes || {})[bus];
+    if (rows) e = rows[rows.length - 1][0];
+    for (const m of S.mutes || []) if (m.bus === bus) e = Math.max(e, m.t1 + MUTE_RAMP);
+    return e;
+  }
+  /** Write f(T) on an AudioParam from timeline T0 to T1, sampled at AUTO_RATE and ramped between the samples (then held). */
+  function automate(param, f, T0, T1, toCtx) {
+    param.cancelScheduledValues(0);
+    const at = Math.max(0, toCtx(T0));
+    if (!(T1 > T0 + 2 / AUTO_RATE)) {
+      param.setValueAtTime(f(Math.max(T0, T1)), at);
+      return;
+    }
+    const n = Math.ceil((T1 - T0) * AUTO_RATE) + 1,
+      c = new Float32Array(n);
+    for (let i = 0; i < n; i++) c[i] = f(T0 + ((T1 - T0) * i) / (n - 1));
+    param.setValueCurveAtTime(c, at, T1 - T0);
   }
 
   // ══════════════════════════ live transport ════════════════════════════════
@@ -1240,7 +1594,7 @@
       decodeDataUrl(live.ctx, S.narration)
         .then(b => {
           S.voiceBuffer = b;
-          S.regions = regionsFromBuffer(b, S.narrationAt);
+          S.regions = loopRegions(regionsFromBuffer(b, S.narrationAt));
           if (live.playing) {
             const t = time();
             scheduleDuck(live.g, t, toCtx);
@@ -1344,13 +1698,20 @@
    */
   async function renderOffline(o = {}) {
     const sr = o.sampleRate || 48000,
-      ctx = new OfflineAudioContext(2, Math.ceil(S.duration * sr), sr),
+      tail = loopTail(), // a loop renders past its end: what rings on there is folded onto its head
+      length = S.duration + tail,
+      ctx = new OfflineAudioContext(2, Math.ceil(length * sr), sr),
       g = makeGraph(ctx, S, true);
+    if (o.stem) {
+      if (!BUSES.includes(o.stem)) throw new Error(`Reel.audio: no stem '${o.stem}' — the stems are ${BUSES.join(' ')}`);
+      g.stem = o.stem;
+    }
     let voice = null,
       regions = S.regions;
     if (S.narration) {
       voice = await decodeDataUrl(ctx, S.narration);
-      regions = regionsFromBuffer(voice, S.narrationAt);
+      regions = loopRegions(regionsFromBuffer(voice, S.narrationAt));
+      g.voiceBuf = voice; // narration samples are cut from this decoded copy (the context's own rate)
     }
     scheduleDuck(g, 0, t => t, regions);
     playNarration(g, voice, S.narrationAt, 0);
@@ -1371,7 +1732,7 @@
     };
     if (ctx.suspend) {
       fireUntil(STEP + LEAD);
-      for (let T = STEP; T < S.duration - 0.01; T += STEP)
+      for (let T = STEP; T < length - 0.01; T += STEP)
         ctx.suspend(T).then(() => {
           release(g, T);
           fireUntil(T + STEP + LEAD);
@@ -1380,7 +1741,76 @@
     } else fireUntil(Infinity);
     const buf = await ctx.startRendering();
     if (failed) throw failed;
-    return buf;
+    return tail ? fold(ctx, buf, Math.ceil(S.duration * sr)) : buf;
+  }
+  /** Seconds a //@loop on bounce renders past the video's end (reverb, pad releases, delays): 4 s, or the whole video if shorter. 0 otherwise. */
+  const loopTail = () => (S.loop ? Math.min(4, S.duration) : 0);
+  /**
+   * The loop's seam: the samples past the end (the bounce's overrun) are added onto the head, so what rings on over the
+   * wrap is heard after it — the sound runs on through the seam instead of stopping there. → a buffer of n samples.
+   */
+  function fold(ctx, buf, n) {
+    const out = ctx.createBuffer(buf.numberOfChannels, n, buf.sampleRate);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const x = buf.getChannelData(c),
+        y = out.getChannelData(c);
+      y.set(x.subarray(0, n));
+      for (let i = n; i < x.length; i++) y[(i - n) % n] += x[i];
+    }
+    return out;
+  }
+  /**
+   * How a loop's wrap sounds, measured on the samples (the last sample runs into the first):
+   *   step          the largest jump across the wrap, max over channels of |x[0] − x[n−1]|
+   *   localMaxStep  the largest jump between neighbours within 50 ms on either side (the wrap's own left out)
+   *   medianStep    the median of those jumps; ratio = step / medianStep
+   *   levelJumpDb   the RMS of the first 100 ms against the last 100 ms (0 where both are silent)
+   *   dipDb         the RMS of the 200 ms around the wrap against the 2 s around it: a fade or a gap at the seam is negative
+   *   ok            step ≤ localMaxStep (+ one 16-bit step), |levelJumpDb| ≤ 6 and dipDb ≥ −6; `why` says what failed
+   * `input`: { sr, channels } or an array of channels (+ sr). Without it: the last bounce's seam (null before a bounce).
+   */
+  function seam(input, rate) {
+    if (input == null) return S.seam || null;
+    const chs = Array.isArray(input) ? input : input.channels,
+      sr = Array.isArray(input) ? rate : input.sampleRate || input.sr,
+      n = chs[0].length,
+      w = Math.max(2, Math.round(0.05 * sr)),
+      steps = [];
+    let step = 0;
+    for (const x of chs) {
+      step = Math.max(step, Math.abs(x[0] - x[n - 1]));
+      for (let i = n - 1 - w; i < n - 1; i++) if (i >= 0) steps.push(Math.abs(x[i + 1] - x[i]));
+      for (let i = 0; i < Math.min(w, n - 1); i++) steps.push(Math.abs(x[i + 1] - x[i]));
+    }
+    steps.sort((a, b) => a - b);
+    const localMaxStep = steps[steps.length - 1] || 0,
+      medianStep = steps[steps.length >> 1] || 0,
+      rms = (a, b) => {
+        // RMS over samples a…b−1 of the loop (indices wrap)
+        let s2 = 0,
+          k = 0;
+        for (const x of chs)
+          for (let i = a; i < b; i++) {
+            const v = x[((i % n) + n) % n];
+            s2 += v * v;
+            k++;
+          }
+        return Math.sqrt(s2 / Math.max(1, k));
+      },
+      h = Math.round(0.1 * sr),
+      head = rms(0, h),
+      last = rms(n - h, n),
+      around = rms(n - h, n + h),
+      wide = rms(n - 10 * h, n + 10 * h),
+      quiet = 1e-4,
+      levelJumpDb = head < quiet && last < quiet ? 0 : toDb(head) - toDb(last),
+      dipDb = wide < quiet ? 0 : toDb(around) - toDb(wide),
+      why = [];
+    if (step > localMaxStep + 1.5 / 32768) why.push(`the wrap jumps ${step.toFixed(5)}, more than any step within 50 ms of it (${localMaxStep.toFixed(5)}): a click`);
+    if (Math.abs(levelJumpDb) > 6) why.push(`the level jumps ${levelJumpDb.toFixed(1)} dB across the wrap (the last 100 ms against the first)`);
+    if (dipDb < -6) why.push(`the sound dips ${dipDb.toFixed(1)} dB at the wrap (a fade or a gap: 200 ms around it against the 2 s around it)`);
+    const r4 = v => +v.toFixed(6);
+    return { step: r4(step), localMaxStep: r4(localMaxStep), medianStep: r4(medianStep), ratio: +(medianStep > 0 ? step / medianStep : 0).toFixed(2), levelJumpDb: +levelJumpDb.toFixed(2), dipDb: +dipDb.toFixed(2), ok: !why.length, why };
   }
   function biquad(x, b0, b1, b2, a1, a2) {
     const y = new Float32Array(x.length);
@@ -1570,6 +2000,7 @@
   async function bounce(o = {}) {
     const target = o.lufs != null ? o.lufs : S.target != null ? S.target : TARGET_LUFS,
       ceiling = o.ceiling == null ? CEILING_DB : o.ceiling;
+    if (o.stem) return bounceStem(o);
     const buf = await renderOffline(o),
       sr = buf.sampleRate,
       chs = [buf.getChannelData(0).slice(), buf.getChannelData(1).slice()];
@@ -1588,7 +2019,7 @@
         const k = dB(gdb);
         for (const x of chs) for (let i = 0; i < x.length; i++) x[i] *= k;
         stats.gainDb += gdb;
-        stats.limitedDb = Math.max(stats.limitedDb, limit(chs, sr, ceiling));
+        stats.limitedDb = Math.max(stats.limitedDb, S.loop ? limitLoop(chs, sr, ceiling) : limit(chs, sr, ceiling));
         fresh = false;
       }
       peak = peakDb(chs);
@@ -1604,9 +2035,54 @@
     stats.truePeakDb = +(peak == null ? peakDb(chs) : peak).toFixed(2);
     stats.gainDb = +stats.gainDb.toFixed(2);
     stats.limitedDb = +stats.limitedDb.toFixed(2);
+    S.mixGainDb = stats.gainDb; // the stems are bounced at the mix's gain
+    if (S.loop) {
+      S.seam = seam(chs, sr);
+      stats.loop = { tail: loopTail(), seam: S.seam };
+    }
     S.wav = wav16(chs, sr, S.seed);
     stats.bytes = S.wav.length;
     return stats;
+  }
+  /** The limiter on a loop: run over the wrap (the last 0.25 s before the head, the first after the end), so its gain closes too. */
+  function limitLoop(chs, sr, ceiling) {
+    const n = chs[0].length,
+      p = Math.min(n, Math.round(0.25 * sr)),
+      ext = chs.map(x => {
+        const y = new Float32Array(n + 2 * p);
+        y.set(x.subarray(n - p), 0);
+        y.set(x, p);
+        y.set(x.subarray(0, p), n + p);
+        return y;
+      }),
+      got = limit(ext, sr, ceiling);
+    ext.forEach((y, c) => chs[c].set(y.subarray(p, p + n)));
+    return got;
+  }
+  /**
+   * One stem: the events of one bus (music, fx, voice, bed) through the same graph — the duck still follows the voice —
+   * at the gain the whole mix was normalised by, and NOT limited: the stems sum to the mix before its limiter (the bus
+   * compressors see less signal alone, so ≈, not =). The WAV is fetched with wavChunk() like the mix's.
+   */
+  async function bounceStem(o) {
+    if (!BUSES.includes(o.stem)) throw new Error(`Reel.audio.bounce: no stem '${o.stem}' — the stems are ${BUSES.join(' ')}`);
+    const sr = o.sampleRate || 48000;
+    let gdb = o.gainDb != null ? o.gainDb : S.mixGainDb;
+    if (gdb == null) gdb = (await bounce({ sampleRate: sr })).gainDb; // the mix first: its gain is the stems' gain
+    const buf = await renderOffline(o),
+      chs = [buf.getChannelData(0).slice(), buf.getChannelData(1).slice()],
+      k = dB(gdb);
+    let peak = 0,
+      clipped = 0;
+    for (const x of chs)
+      for (let i = 0; i < x.length; i++) {
+        x[i] *= k;
+        const a = Math.abs(x[i]);
+        if (a > peak) peak = a;
+        if (a > 1) clipped++;
+      }
+    S.wav = wav16(chs, sr, S.seed);
+    return { stem: o.stem, sampleRate: sr, duration: buf.duration, gainDb: +gdb.toFixed(2), peakDb: +toDb(peak).toFixed(2), clipped, silent: peak < 1e-5, bytes: S.wav.length };
   }
   function wavChunk(i, size) {
     const a = S.wav.subarray(i * size, (i + 1) * size);
@@ -1628,6 +2104,13 @@
     renderOffline,
     loudness,
     compose,
+    grid,
+    seam,
+    resolveMix,
+    resolveLane,
+    laneDb,
+    tempoRule,
+    BUSES,
     running: () => !!live.ctx && live.playing,
     audible: () => !!live.ctx && live.ctx.state === 'running' && !live.muted,
     describe: () => ({

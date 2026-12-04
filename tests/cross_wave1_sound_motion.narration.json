@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 2,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 12.17,
+  "scenes": [
+    {"text": "Clouds are water. Why does rain fall?", "start": 0.0, "duration": 3.69, "lead": 0.4, "tail": 0.3, "words": [["Clouds", 0.4, 0.928], ["are", 0.928, 1.192], ["water.", 1.192, 1.632], ["Why", 1.852, 2.116], ["does", 2.116, 2.467], ["rain", 2.467, 2.819], ["fall?", 2.819, 3.171]]},
+    {"text": "Their tiny droplets are too light.", "start": 3.69, "duration": 3.28, "lead": 0.3, "tail": 0.3, "words": [["Their", 3.99, 4.43], ["tiny", 4.43, 4.782], ["droplets", 4.782, 5.486], ["are", 5.486, 5.75], ["too", 5.75, 6.013], ["light.", 6.013, 6.453]]},
+    {"text": "They bump and merge.", "start": 6.97, "duration": 1.88, "lead": 0.15, "tail": 0.1, "words": [["They", 7.12, 7.472], ["bump", 7.472, 7.824], ["and", 7.824, 8.088], ["merge.", 8.088, 8.528]]},
+    {"text": "A million make one heavy drop.", "start": 8.85, "duration": 3.32, "lead": 0.3, "tail": 0.6, "words": [["A", 9.15, 9.326], ["million", 9.326, 9.942], ["make", 9.942, 10.294], ["one", 10.294, 10.558], ["heavy", 10.558, 10.998], ["drop.", 10.998, 11.349]]}
+  ]
+}

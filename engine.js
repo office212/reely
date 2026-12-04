@@ -2104,6 +2104,7 @@
     }
     b.restore();
     if (shown !== false) ctx.drawImage(B, 0, 0, W, H);
+    if (qa.on) qa.revealed = shown !== false ? B : 'none'; // the layout QA: B's alpha is where the incoming scene shows
     if (extra.over) extra.over(ctx);
   }
   const fields = new Map();
@@ -3448,27 +3449,18 @@
     PLANNED_KEYS = {
       video: {
         tension: 'the tension curve',
-        sound: 'sound design as data (beds, cues, samples)',
         worlds: 'living styles (a style per stretch of the video)',
         thesis: "the video's thesis (one sentence `reely check` asks for)",
         rewind: 'the moment built to be rewound',
         time: 'the time warp (clock time → world time)',
-        motion: 'motion signatures',
         react: 'audio-reactive visuals',
       },
       scene: {
         tension: "this scene's level on the tension curve",
         world: 'the style that renders this scene (living styles; not S.world(), the physics world of draw code)',
-        sound: 'sound design as data (beds, cues, samples)',
         react: 'audio-reactive visuals',
       },
-      mix: {
-        lanes: 'mix automation lanes',
-        bed: 'the bed bus',
-        duck: "the ducking envelope (attack, release, lead, hold — today only duckDb)",
-        mute: 'mutes as events',
-        stingers: 'stingers at global times (today: music.stingers, keyed by 0-based scene)',
-      },
+      mix: {},
     },
     OWN_KEYS = new Set(); // Reel.anchors.text: keys of the scene file's own
   for (const k of Object.keys(KEYS)) KEYS[k] = KEYS[k].split(' ');
@@ -3887,7 +3879,8 @@
   function drawActor(ctx, S) {
     const a = S.def.actor,
       at = a.enter == null ? 0.3 * S.timeScale : a.enter,
-      k = at <= 0 ? 1 : ease.outBack(prog(S.t, at, at + 0.7 * S.timeScale)); // enter ≤ 0: standing in place on the scene's first frame — no entrance to be caught in
+      g = Reel.motion && Reel.motion.sigIn(S), // the active motion signature (modules/motion.js; a short beat's, in a short beat); null: the historic entrance
+      k = at <= 0 ? 1 : g ? Reel.motion.shape(Reel.motion.progress(S.t, at, 0.7 * S.timeScale, g), g) : ease.outBack(prog(S.t, at, at + 0.7 * S.timeScale)); // enter ≤ 0: standing in place on the scene's first frame — no entrance to be caught in
     if (S.t < at) return;
     let x = a.x == null ? W / 2 : a.x,
       y = a.y == null ? 1380 : a.y,
@@ -4291,12 +4284,15 @@
   }
   /** Everything a frame paints, in order (the frame hooks wrap all of it): scene or transition → POST → texture → captions → TOP → QA → fade. */
   function paintFrameBody(ctx, t, i, local) {
-    const tr = transitionFor(i);
-    if (local < tr.duration && (i > 0 || tr.intro)) {
+    const tr = transitionFor(i),
+      loops = meta.loop === 'on',
+      wrap = i === 0 && loops && SCENES > 1; // a loop's scene 1 is cut into from its LAST scene: the wrap is a cut like any other
+    if (local < tr.duration && (i > 0 || tr.intro) && (i > 0 || wrap || !loops)) {
       // outgoing scene straight onto the frame, incoming scene offscreen, then the mask
-      if (i > 0) {
+      if (i > 0 || wrap) {
+        const o = i > 0 ? i - 1 : SCENES - 1;
         qa.mute = true; // the outgoing scene is on its way out: layout QA judges the scene that owns this frame
-        renderScene(ctx, i - 1, DURS[i - 1] + local);
+        renderScene(ctx, o, DURS[o] + local);
         qa.mute = false;
       } else if (style.blank) {
         ctx.save();
@@ -4341,7 +4337,8 @@
     }
     if (HOOK.top.length) frameHooks(HOOK.top, 'top', ctx);
     if (HOOK.qa.length && qa.on && !qa.mute) qaHooks();
-    const fade = prog(t, DURATION - (meta.outro == null ? 0.45 : +meta.outro), DURATION);
+    // a loop has no end to fade out of: its last frame runs into its first
+    const fade = loops ? 0 : prog(t, DURATION - (meta.outro == null ? 0.45 : +meta.outro), DURATION);
     if (fade > 0) {
       ctx.globalAlpha = smooth(fade);
       ctx.fillStyle = meta.bg || '#000';
@@ -4930,6 +4927,8 @@
       },
       buffer,
       transitionFor,
+      /** After player.layout(t) inside a masked cut: the incoming scene's buffer (its alpha is the mask), 'none' when the mask is empty, else null. */
+      revealed: () => qa.revealed || null,
       styleOf: () => style,
       sceneAt,
       scene: i => scenes[i],
@@ -4966,6 +4965,7 @@
     /** Layout QA: draw the frame at t and return what the title, captions and blocks reported (see sheet.py). */
     layout(t) {
       qa.items = [];
+      qa.revealed = null;
       qa.on = true;
       try {
         render(t, true);
@@ -4978,7 +4978,7 @@
         L = { scene: i, local, safe: safeLayout, zones: ZONES, items: qa.items };
       // inside the cut into this scene: how far the mask has revealed it (0 on its first frame: the frame still shows the
       // scene before it, or the blank page of the opening wipe — the pixels behind its labels are not its own yet)
-      if (local < tr.duration && (i > 0 || tr.intro)) L.cut = E(tr.ease)(local / tr.duration);
+      if (local < tr.duration && (i > 0 || tr.intro) && (i > 0 || meta.loop !== 'on' || SCENES > 1)) L.cut = E(tr.ease)(local / tr.duration); // a one-scene loop has no cut into it
       return (state.lastLayout = L);
     },
     /** The result of the last layout(t), without drawing the frame again (a 3D frame on a CPU costs seconds). */

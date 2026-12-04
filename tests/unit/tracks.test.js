@@ -219,7 +219,7 @@ test('the catalog: every key a track takes, with the defaults compile() gives, a
   }
   const [keys, layers] = tables,
     named = keys.rows.flatMap(r => r[0].split(/\s*[,·]\s*/)),
-    want = ['id', 'from', 'to', 'layer', 'depth', 'object', 'text', 'draw', 'block', 'size', 'color', 'colors', 'params', 'textStyle', 'sprite', 'keys', 'path', 'along', 'orient', 'cycle', 'enter', 'exit', 'follow', 'sfx'];
+    want = ['id', 'from', 'to', 'layer', 'depth', 'object', 'text', 'draw', 'block', 'size', 'color', 'colors', 'params', 'textStyle', 'sprite', 'keys', 'path', 'along', 'orient', 'cycle', 'enter', 'exit', 'follow', 'sfx', 'pulse'];
   assert.deepEqual(named.slice().sort(), want.slice().sort(), 'the keys table names every key a track takes, once');
   for (const k of want) assert.ok(!problems([{ id: 'a', object: 'sun', [k]: undefined }]).some(l => /has no key/.test(l)), `${k} is a key compile() knows`);
   // the defaults it states are the ones compile() gives

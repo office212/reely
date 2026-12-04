@@ -106,7 +106,7 @@
   const SHORT = new Set(['tilt-up', 'whip', 'settle']); // gestures: they land, so there is nothing to 'continue'
   const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] },
     DIR_MOVES = { drift: ['left', 'right', 'up', 'down'], whip: ['left', 'right', 'up', 'down'], orbit: ['left', 'right'] };
-  const OBJECT_KEYS = ['move', 'amount', 'ease', 'from', 'to', 'origin', 'dir', 'shake', 'keys', 'bgParallax', 'seed', 'blur', 'crop'],
+  const OBJECT_KEYS = ['move', 'amount', 'ease', 'from', 'to', 'origin', 'dir', 'shake', 'keys', 'bgParallax', 'seed', 'blur', 'crop', 'pulse'],
     KEY_PROPS = ['x', 'y', 'zoom', 'rot', 'look', 'frame', 'fill', 'crop'];
   // what a target can name without a picture to look at: the kinds every scene may report (S.mark may add others)
   const KINDS = ['figure', 'text', 'block', 'actor'];
@@ -361,6 +361,16 @@
       else if (out.kind === 'move' || out.kind === 'keys') o.crop = spec.crop;
       else if (out.kind === 'none') bad(`.crop: belongs to a camera that moves — give it a move or keys (a shake alone never crops)`);
     }
+    if (spec.pulse != null) {
+      // a zoom punch on the beat: only ever closer (a zoom out would uncover the background's edge between beats)
+      const M = R.motion,
+        e = M ? M.pulseProblem(spec.pulse, 0.3) : 'needs modules/motion.js, which is not in this build',
+        a = num(spec.pulse) ? spec.pulse : spec.pulse && spec.pulse.amount;
+      if (e) bad(`.pulse: ${e}`);
+      else if (a != null && !(a > 0)) bad(`.pulse: the camera punches in on the beat — the amount must be above 0 (0.02–0.05 reads as a pulse) — got ${quote(a)}`);
+      else if (out.kind === 'continue') bad(`.pulse: belongs to the scene the move starts in — 'continue' runs that camera on as it is`);
+      else o.pulse = spec.pulse;
+    }
     if (spec.shake != null) {
       if (!Array.isArray(spec.shake) || !spec.shake.every(Array.isArray))
         bad(`.shake: a list of [time, strength 0…1, seconds] rows, e.g. shake: [['@boom', 0.8, 0.5]] — got ${quote(spec.shake)}`);
@@ -548,6 +558,7 @@
         blur: o.blur,
         seed: o.seed == null ? 0 : o.seed,
         crop: !!o.crop,
+        pulse: o.pulse == null ? null : o.pulse, // the zoom breathes with the music's pulse (Reel.beats.drive)
       };
     // what describe() names: where the camera was written (the video, or the scene a move starts in) and as what
     rig.level = env.level;
@@ -870,6 +881,7 @@
         snap: tr.snap,
         frame: tr.frame,
         bitmap: tr.bitmap,
+        pulse: rig && rig.pulse != null ? rig.pulse : vr && vr.pulse != null ? vr.pulse : null, // the scene's own pulse, else the video's
         cover: 1,
         moves: false, // the camera moves the world somewhere in this scene (set with the cover)
         st: identity(),
@@ -951,7 +963,7 @@
     for (let s = 0; s <= n; s++) times.push(a + ((b - a) * s) / n);
     if (sc.rig.keys) for (const key of sc.rig.keys) if (key.t >= a && key.t <= b) times.push(key.t);
     // whether the camera moves the world anywhere in the scene's time on screen (a shake or a modifier may: say yes)
-    sc.moves = px > 0 || deg > 0 || MODS.size > 0;
+    sc.moves = px > 0 || deg > 0 || MODS.size > 0 || sc.pulse != null;
     for (const T of times) {
       pose(sc.rig, T, st);
       if (!sc.moves && (Math.abs(st.x - CX) + Math.abs(st.y - CY) > 1e-3 || Math.abs(st.zoom - 1) > 1e-6 || Math.abs(st.rot) > 1e-6)) sc.moves = true;
@@ -962,7 +974,10 @@
   const STATE_KEYS = ['x', 'y', 'zoom', 'rot', 'sx', 'sy', 'sr'];
   /** Scene S's camera state at global T, into `out` (base pose + shakes + modifiers). */
   function stateOf(sc, S, T, out) {
-    pose(sc.rig, T, out);
+    // a loop's video-level camera is periodic: the outgoing picture of the cut into scene 1 (the last scene at D + local)
+    // and the frame at D read it at T − D, the instant the loop is at
+    pose(sc.rig, env.loop && sc.rig.level === 'video' && T >= R.DURATION - 1e-9 ? T - R.DURATION : T, out);
+    if (sc.pulse != null) out.zoom = clamp(out.zoom * R.motion.pulseScale(sc.pulse, T), ZMIN, ZMAX);
     out.sx = out.sy = out.sr = out.shake = 0;
     if (sc.shakes.length) shakeAt(sc.shakes, T, out);
     if (MODS.size) {
@@ -1330,6 +1345,7 @@
             'crop',
             "true: the camera crops on purpose — on a key (`[1.5, { zoom: 4, look: 'figure', crop: true }]`) for the moves into and out of it, on the camera object for all of it. The layout QA then lets a figure leave the frame and the safe zones (and lie under the title and captions once it has); text is never exempt",
           ],
+          ['pulse', "`0.03` or { amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }: the zoom punches in on the music's pulse (Reel.beats.drive; at most 0.3 either way: a negative one pulls out on the beat); on the video's camera it pulses every scene without a pulse of its own. Needs a beat grid"],
         ],
         example: [
           "camera: 'push-in'",
@@ -1450,6 +1466,35 @@
      * camera (its fingerprints stay as they were), else every camera, the cuts that set where a move ends, and — when the
      * video-level camera aims at marks — the scenes it reads them from.
      */
+    /**
+     * A //@loop on video's seam, from the camera's side: [{ layer, what }] for the video-level camera when its pose (or a
+     * shake of its own) just before the end is not its pose at 0 — the wrap would jump there. A scene's own camera is
+     * cut away from at the wrap like at any cut, so it need not close. [] when the camera closes or there is none.
+     */
+    closes() {
+      const out = [],
+        D = R.DURATION,
+        vr = videoLevel();
+      if (!vr) return out;
+      const a = identity(),
+        b = identity();
+      pose(vr, D - 1e-6, a);
+      pose(vr, 0, b);
+      if (vr.shakes.length) {
+        shakeAt(vr.shakes, D - 1e-6, a);
+        shakeAt(vr.shakes, 0, b);
+      }
+      const r = v => +v.toFixed(3),
+        dx = Math.hypot(a.x + a.sx - b.x - b.sx, a.y + a.sy - b.y - b.sy),
+        dz = Math.abs(a.zoom - b.zoom),
+        dr = Math.abs(a.rot + a.sr - b.rot - b.sr);
+      if (dx > 0.5 || dz > 1e-3 || dr > 0.02)
+        out.push({
+          layer: "the video's camera",
+          what: `it ends at zoom ${r(a.zoom)}, centre [${r(a.x + a.sx)}, ${r(a.y + a.sy)}], rot ${r(a.rot + a.sr)}° and starts at zoom ${r(b.zoom)}, [${r(b.x + b.sx)}, ${r(b.y + b.sy)}], ${r(b.rot + b.sr)}° — the wrap jumps: end on the first key's pose (keys that return), use a move that cycles (handheld), or move the camera per scene`,
+        });
+      return out;
+    },
     fingerprint(i) {
       const v = env.video || R._video || {},
         cams = (v.scenes || []).map(s => (s && typeof s === 'object' ? s.camera : undefined));

@@ -22,8 +22,8 @@
  *                             default a quarter of the unit), attack (s before the event it rises over, default 0) }
  *   Reel.beats.next(T, unit) · .prev(T, unit) · .nearest(T, unit) · .snap(T, unit) · .count(a, b, unit)   unit 'beat' | 'bar' | 'half'
  *   Reel.beats.drive(value, T, spec)   value scaled by the pulse: spec 0.06 → value × (1 + 0.06 · pulse); { amount, mode: 'add',
- *                             sub, decay, attack } — call it (or S.drive(value, spec)) from draw code; a declarative
- *                             `pulse: 0.06` key on blocks, tracks and the camera is planned, not built: nothing reads one yet
+ *                             sub, decay, attack } — call it (or S.drive(value, spec)) from draw code, or declare
+ *                             `pulse: 0.06` on a block, a track or the camera (modules/motion.js checks it)
  *   On a scene: S.pulse · S.beatPhase · S.barPhase · S.grid · S.drive(value, spec)   (S.beat stays the director's beat)
  *   `Reel.beats[i]` is still the director's beat of scene i: at boot the engine sets Reel.beats to that array and this module
  *   puts its functions on it.
@@ -54,29 +54,26 @@
   const metaOf = () => root.__PAGE_META__ || root.__VIDEO_META__ || {};
   const st = { grid: undefined, key: null, used: new Set(), warned: new Set(), reads: undefined, readsOf: null };
   // what in a video's data or code reads the grid (the serialised video, functions by their source): a beat head ('@beat#3',
-  // not the quoted word '@"beat"'), a pulse reader, a track cycle counted in beats — for record.py's scene cache
-  const READS = /@(?:beat|bar|half|onset|drop|section)(?!\w)|\bS\.(?:pulse|beatPhase|barPhase|drive|grid)\b|\bReel\.beats\.(?!length\b)\w+|"beats":\s*[\d.]/;
+  // not the quoted word '@"beat"'), a pulse reader, a track cycle counted in beats, a `pulse:` key — for record.py's scene cache
+  const READS = /@(?:beat|bar|half|onset|drop|section)(?!\w)|\bS\.(?:pulse|beatPhase|barPhase|drive|grid)\b|\bReel\.beats\.(?!length\b)\w+|"beats":\s*[\d.]|"pulse":/;
   const same = (a, b) => a && b && a.length === b.length && a.every((x, k) => x === b[k]);
 
   /**
-   * The generative score's tempo, by audio.js's own rule (init(): mood → tempo, then lock): { tempo, authored, lock, mood }.
-   * lock=on rounds the tempo so a whole number of bars (1–6) fills a //@sceneDuration (8 s when the scenes have lengths of
-   * their own — a multiple of 30 BPM). `o.lock` false overrides //@music (what `reely narrate --grid` asks for).
+   * The generative score's tempo, read from the composer itself (Reel.audio.grid: after Reel.audio.init the tempo it is
+   * playing, before it the same rule on the page's //@ keys): { tempo, authored, lock, mood }. lock=on rounds the tempo so a
+   * whole number of bars (1–6) fills a //@sceneDuration (8 s when the scenes have lengths of their own — a multiple of
+   * 30 BPM). `o` overrides what the rule reads: meta, video, style, sceneDuration, and lock (false: what `reely narrate
+   * --grid` asks for). Without audio.js in the bundle there is no score: tempo NaN.
    */
   function scoreTempo(o = {}) {
-    const meta = o.meta || metaOf(),
-      video = o.video || R._video || {},
-      style = o.style !== undefined ? o.style : (R.styles || {})[meta.style],
-      mm = meta.music || {},
-      vm = video.music || {},
-      moods = (R.audio && R.audio.MOODS) || {},
-      mood = vm.mood || mm.mood || Object.assign({ mood: 'dreamy' }, style && style.sfxPalette).mood,
-      authored = +(vm.tempo || mm.tempo || (moods[mood] && moods[mood].tempo)),
-      lock = o.lock != null ? !!o.lock : (mm.lock || 'on') !== 'off',
-      sd = o.sceneDuration || R.SCENE_DUR;
-    let tempo = authored;
-    if (lock && num(tempo)) tempo = (Math.min(6, Math.max(1, Math.round((sd * tempo) / 240))) * 240) / sd;
-    return { tempo, authored, lock, mood };
+    const A = R.audio;
+    if (!A || typeof A.grid !== 'function') return { tempo: NaN, authored: NaN, lock: o.lock !== false, mood: null };
+    const own = !Object.keys(o).length,
+      meta = o.meta || metaOf(),
+      g = own
+        ? A.grid()
+        : A.grid({ meta, video: o.video || R._video || {}, style: o.style !== undefined ? o.style : (R.styles || {})[meta.style], lock: o.lock, sceneDuration: o.sceneDuration || R.SCENE_DUR });
+    return { tempo: g.tempo, authored: g.authored, lock: g.lock, mood: g.mood };
   }
 
   /** A grid of evenly spaced beats from `offset` (a downbeat), restricted to [lo, hi): { beats, downbeats } in one pass. */
@@ -363,7 +360,7 @@
      * A value driven by the pulse: drive(value, T, 0.06) = value × (1 + 0.06 · pulse). Call it from draw code (on a scene:
      * S.drive(value, spec), which passes S.T). spec: a number (the amount), or { amount (default 0.05), mode: 'scale'
      * (default) | 'add', sub, decay, attack }. null, false or 0 return the value as it is. A declarative `pulse: 0.06` key
-     * on blocks, tracks and the camera is planned, not built: no block, track or camera reads one yet.
+     * on a block, a track or the camera reads it too.
      */
     drive(value, T, spec) {
       if (spec == null || spec === false || spec === 0) return value;

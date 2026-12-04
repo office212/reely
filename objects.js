@@ -255,6 +255,11 @@
   }
 
   // ── drawing ──────────────────────────────────────────────────────────────
+  /** A dot's radius factor at progress k: outBack, or the active motion signature's curve (modules/motion.js). */
+  function grow(k) {
+    const g = R.motion ? R.motion.sig() : null;
+    return g ? R.motion.grow(k, g) : R.ease.outBack(k);
+  }
   /** Draw a library object through the style's brushes. Returns its box { x, y, w, h }. */
   function draw(ctx, S, name, x, y, size, o = {}) {
     const def = defs.get(name);
@@ -284,7 +289,7 @@
     P.forEach((q, n) => {
       const p = q.p;
       if (q.dot) {
-        S.paint.dot(ctx, q.dot[0], q.dot[1], q.dot[2] * (k < 1 ? R.ease.outBack(k) : 1), { color: colourOf(S, def, p.fill || 'a', o.colors), seed: seed + n, shadow: p.shadow });
+        S.paint.dot(ctx, q.dot[0], q.dot[1], q.dot[2] * (k < 1 ? grow(k) : 1), { color: colourOf(S, def, p.fill || 'a', o.colors), seed: seed + n, shadow: p.shadow });
         return;
       }
       for (const sub of q.subs) {

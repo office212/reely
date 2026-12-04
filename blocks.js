@@ -50,8 +50,26 @@
     if (c === 'accent') return pal.accent || list[0];
     return c;
   }
-  /** 0…1 progress of an entrance that starts at t0 (scene-local seconds). */
-  const pop = (S, t0, dur = 0.5) => clamp((S.t - t0) / dur);
+  /**
+   * The active motion signature (modules/motion.js), or null under //@motion classic — then every entrance below takes
+   * exactly the historic code path.
+   */
+  const sigOf = S => (R.motion ? (S ? R.motion.sigIn(S) : R.motion.sig()) : null);
+  /** 0…1 progress of an entrance that starts at t0 (scene-local seconds) — on the signature's clock (its tempo, its twos). */
+  const pop = (S, t0, dur = 0.5) => {
+    const g = sigOf(S);
+    return g ? R.motion.progress(S.t, t0, dur, g) : clamp((S.t - t0) / dur);
+  };
+  /** A dot's radius factor at progress k: outBack, or the signature's curve. */
+  const grow = k => {
+    const g = sigOf();
+    return g ? R.motion.grow(k, g) : ease.outBack(k);
+  };
+  /** The signature's factor on the default stagger between items (1 under classic). */
+  const staggerF = S => {
+    const g = sigOf(S);
+    return g ? g.stagger : 1;
+  };
   /**
    * "It was always there." A start time of −∞ makes every entrance that is timed from it complete on any frame:
    * pop(S, PRESENT) is 1, PRESENT + 0.35 is still PRESENT — so a block that is present needs no second code path.
@@ -75,7 +93,8 @@
   /** Start time of every item: its own `at` / `land`, else the block's start plus a stagger that fits the scene. */
   function itemTimes(S, spec, items, T) {
     const n = items.length,
-      step = spec.stagger != null ? +spec.stagger : clamp((S.dur - T - 1.6) / Math.max(1, n), 0.25, 0.8);
+      f = staggerF(S),
+      step = spec.stagger != null ? +spec.stagger : f === 1 ? clamp((S.dur - T - 1.6) / Math.max(1, n), 0.25, 0.8) : f * clamp((S.dur - T - 1.6) / Math.max(1, n), 0.25, 0.8);
     let auto = 0;
     return items.map(it => (it && it.at != null ? startOf(S, it.at) : it && it.land != null ? landOf(S, it.land, lengthOf(spec, false, S)) : T + step * auto++));
   }
@@ -87,8 +106,12 @@
   const inner = S => (S && R.shortScale ? R.shortScale(S.dur) : 1);
   /** Seconds one entrance of this block takes — the block's own, or one item's when it is made of items. */
   const lengthOf = (spec, inside, S) => {
-    const def = types[spec.type];
-    return def && def.lands ? def.lands(spec, !!inside, inner(S)) : 0.5;
+    const def = types[spec.type],
+      len = def && def.lands ? def.lands(spec, !!inside, inner(S)) : 0.5,
+      g = sigOf(S);
+    // a slower signature stretches every pop of the entrance (not the offsets between them): counting back from the
+    // stretched whole lands it on time or a little early, never late
+    return g && g.tempo > 1 ? len * g.tempo : len;
   };
   /**
    * Seconds a block's entrance takes when it has to be over at `land` (scene-local seconds): its main picture, and for
@@ -103,7 +126,15 @@
     if (m < 2) return len;
     // The default stagger depends on the start (itemTimes: the items share what is left of the scene) and the start on
     // the stagger. With the end fixed at `land` the two meet at exactly one step — this one.
-    const step = spec.stagger != null ? +spec.stagger : clamp((S.dur - land + len - 1.6) / (items.length - m + 1), 0.25, 0.8);
+    const f = staggerF(S);
+    let step;
+    if (spec.stagger != null) step = +spec.stagger;
+    else if (f === 1) step = clamp((S.dur - land + len - 1.6) / (items.length - m + 1), 0.25, 0.8);
+    else {
+      // the signature scales the fitted step by f: step = f · (dur − T − 1.6) / n with T = land − len − (m − 1) · step
+      const den = items.length - f * (m - 1);
+      step = den > 0 ? clamp((f * (S.dur - land + len - 1.6)) / den, 0.25 * f, 0.8 * f) : 0.8 * f;
+    }
     return len + (m - 1) * step;
   }
   /** True when a part of the block has a time of its own at or before the scene's first instant: it is there before the block is. */
@@ -191,9 +222,18 @@
     ctx.save();
     ctx.translate(x, y);
     if (k < 1) {
-      const s = lerp(0.72, 1, ease.outBack(k));
-      ctx.scale(s, s);
-      ctx.globalAlpha *= clamp(k * 2.2);
+      const g = sigOf();
+      if (g) {
+        const s = R.motion.scaleIn(k, 0.72, g),
+          dy = R.motion.dyIn(k, g);
+        if (dy) ctx.translate(0, dy);
+        ctx.scale(s, s);
+        ctx.globalAlpha *= R.motion.alphaIn(k, g);
+      } else {
+        const s = lerp(0.72, 1, ease.outBack(k));
+        ctx.scale(s, s);
+        ctx.globalAlpha *= clamp(k * 2.2);
+      }
     }
     if (o.alpha != null) ctx.globalAlpha *= clamp(o.alpha);
     if (o.plate) {
@@ -239,7 +279,7 @@
       ctx.restore();
     } else if (it.object) S.obj(ctx, it.object, cx, cy, size * (it.scale || 1), { k, params: it.params, colors: it.colors, rot: it.rot, flip: it.flip, seed: i });
     else if (it.value != null && it.big) text(ctx, S, it.value, cx, cy, { size: size * 0.5, maxWidth: size * 1.3, maxLines: 1, k, color: color(S, it.color, i), block });
-    else S.paint.dot(ctx, cx, cy, size * 0.36 * (k < 1 ? ease.outBack(k) : 1), { color: color(S, it.color, i), seed: i });
+    else S.paint.dot(ctx, cx, cy, size * 0.36 * (k < 1 ? grow(k) : 1), { color: color(S, it.color, i), seed: i });
     fig(S, box.x, box.y, box.w, box.h, block);
     return box;
   }
@@ -279,6 +319,15 @@
       R.qa.add({ kind: 'block', scene: S.i, block: spec.type, x: box.x, y: box.y, w: box.w, h: box.h });
       if (S.t < T - 0.3 && !early(S, spec, def)) continue;
       ctx.save();
+      if (spec.pulse != null) {
+        // pulse: the whole block breathes with the beat, about the centre of its box (Reel.beats.drive)
+        const z = R.motion.pulseScale(spec.pulse, S.T),
+          cx = box.x + box.w / 2,
+          cy = box.y + box.h / 2;
+        ctx.translate(cx, cy);
+        ctx.scale(z, z);
+        ctx.translate(-cx, -cy);
+      }
       def.draw(ctx, S, spec, heading(ctx, S, spec, box, T), T, ev);
       ctx.restore();
     }
@@ -320,6 +369,10 @@
           def = spec && types[spec.type];
         if (!def) return problems.push(`${where}: unknown block type "${spec && spec.type}" (have: ${Object.keys(types).join(', ')})`);
         if (spec.slot && !['full', 'top', 'bottom', 'left', 'right'].includes(spec.slot)) problems.push(`${path}: slot must be full, top, bottom, left or right`);
+        if (spec.pulse != null && R.motion) {
+          const e = R.motion.pulseProblem(spec.pulse);
+          if (e) problems.push(`${path}.pulse: ${e}`);
+        }
         if (def.check) def.check(spec, m => problems.push(`${path}: ${m}`));
         anchors(spec, path, true);
       });
@@ -482,7 +535,7 @@
         let ax, ay; // where the leader touches the layer
         if (rings) {
           const r = R0 * (1 - a0);
-          if (k > 0) S.paint.dot(ctx, ccx, ccy, r * (k < 1 ? ease.outBack(k) : 1), { color: color(S, l.color, i), seed: i });
+          if (k > 0) S.paint.dot(ctx, ccx, ccy, r * (k < 1 ? grow(k) : 1), { color: color(S, l.color, i), seed: i });
           const rm = R0 * (1 - (a0 + a1) / 2) * (i === L.length - 1 ? 0.3 : 1),
             ang = lerp(-0.9, 0.9, L.length > 1 ? i / (L.length - 1) : 0.5);
           ax = ccx + (left ? -1 : 1) * Math.cos(ang) * rm;
@@ -542,7 +595,7 @@
         }
         if (s.object || typeof s.draw === 'function') figure(ctx, S, s, cx, cy, node, k, i, 'flow');
         else {
-          S.paint.dot(ctx, cx, cy, (node / 2) * (k < 1 ? ease.outBack(k) : 1), { color: color(S, s.color, i), seed: i });
+          S.paint.dot(ctx, cx, cy, (node / 2) * (k < 1 ? grow(k) : 1), { color: color(S, s.color, i), seed: i });
           fig(S, cx - node / 2, cy - node / 2, node, node, 'flow');
         }
         if (spec.numbered !== false) {
@@ -645,7 +698,7 @@
           k = pop(S, times[i], 0.45),
           r = 28;
         if (e.object) S.obj(ctx, e.object, x, y, across ? Math.min(190, cell * 0.78) : Math.min(150, cell * 0.7), { k, params: e.params, colors: e.colors, seed: i });
-        else S.paint.dot(ctx, x, y, r * (k < 1 ? ease.outBack(k) : 1), { color: color(S, e.color == null ? 'accent' : e.color, i), seed: i });
+        else S.paint.dot(ctx, x, y, r * (k < 1 ? grow(k) : 1), { color: color(S, e.color == null ? 'accent' : e.color, i), seed: i });
         const off = e.object ? (across ? Math.min(190, cell * 0.78) : Math.min(150, cell * 0.7)) / 2 + 18 : 54;
         if (across) {
           const col = { x: x - cell / 2, y: box.y, w: cell, h: box.h };
@@ -812,7 +865,7 @@
         D.forEach((d, i) => {
           const k = pop(S, times[i], 0.4),
             hi = spec.highlight === i;
-          S.paint.dot(ctx, P[i][0], P[i][1], (hi ? 24 : 16) * (k < 1 ? ease.outBack(k) : 1), { color: hi ? color(S, 'accent') : color(S, d.color == null ? (spec.color == null ? 0 : spec.color) : d.color), seed: i });
+          S.paint.dot(ctx, P[i][0], P[i][1], (hi ? 24 : 16) * (k < 1 ? grow(k) : 1), { color: hi ? color(S, 'accent') : color(S, d.color == null ? (spec.color == null ? 0 : spec.color) : d.color), seed: i });
           if (hi || which === 'all' || (which === 'ends' && (i === 0 || i === n - 1)))
             text(ctx, S, lab(vals[i]), P[i][0], P[i][1] - 62, { size: hi ? 58 : 46, maxWidth: cell * 1.6, maxLines: 1, k: pop(S, times[i] + 0.15), plate: hi, box, block: 'graph' });
           if (d.label != null) text(ctx, S, d.label, P[i][0], base + 48, { size: 46, font: 'body', maxWidth: cell - 8, maxLines: 1, k: pop(S, times[i] + 0.1), box, block: 'graph' });
@@ -842,6 +895,7 @@
     title: 'a small heading above the block',
     slot: '`full` (default) `top` `bottom` `left` `right` — which part of the stage it takes',
     box: '`{ x, y, w, h }` — an explicit rectangle instead of a slot',
+    pulse: "`0.06` or `{ amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }` — the block scales with the music's pulse about the centre of its box (`Reel.beats.drive`); needs a beat grid",
   };
   const NOTES = [
     'Items (steps, events, sides, layers, data points) take `at` or `land` too: each can land on its own word, and one with `at: 0` is there from the first frame.',
