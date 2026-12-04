@@ -32,7 +32,7 @@ correct video easy. A correct video is not the goal: correct and generic is exac
 |---|---|---|
 | frame 0 | a finished picture: the subject on screen, composed and lit. Never blank, never "about to start". It is the thumbnail, and in a loop it is the frame every pass returns to | hook; `./reely preview <file> --at 0` |
 | the first 1.5 s (36 frames) | motion from the first frame, one focal point, and a reason to stay (a question, an anomaly, a threat) that reads with the sound off | hook |
-| every second | something is alive (a breath, a drift, the light, the camera) and exactly one thing asks for attention | alive, dead air |
+| every second | something is alive (a breath, a drift, the light, the camera) and exactly one thing asks for attention | motion, dead air |
 | every cut | a motive: a word, a beat, a movement that carries across, or the eye already resting where the next subject appears. "The sentence ended" is not a motive | the cut strips (4.1) |
 | the sound | picture and sound on one clock; a mix that moves; at least once the sound leads and the picture answers; silence on purpose (6.9) | loudness arc |
 | the whole | an arc: tension rises, breaks, releases; colour, tempo and camera energy follow it (6.7) | tension fit |
@@ -262,6 +262,7 @@ styles.py      every style on the same scenes; soundness and determinism per sty
 reely.py       the CLI (`./reely`): new script narrate dev preview check render qa real catalog build + tools/.
 videos/        scene files, their manifests (narration, beats, audio) and audio, .ledger.json (delivered layouts).
 showreel/      ten reference productions and their pass criteria (`reely showreel`).   palettes.json (12)   fonts/ (29)
+judge.bar.json the bar `reely judge` scores against (1.4).
 out/<name>/    never committed: the build, the sheets and reports (*.latest.*), the proxy, the master, the deliverable, stems.
 ```
 
@@ -270,11 +271,11 @@ The order a frame is drawn in (module hook points in capitals), which is also wh
 ```
 per scene, the WORLD (moved by the camera):  background → UNDER → actor → blocks → draw() → front actor → OVER
 per scene, screen-fixed:                     style decorate (on the lens, or in the world: CLAUDE.md, camera and styles) → title → HUD
-per frame:  scene, or outgoing + incoming scene through the transition mask → POST (hud tracks) → style texture → captions → TOP → outro fade
+per frame:  scene, or outgoing + incoming scene through the transition mask (a world change inside a scene: the scene in both worlds through the via's) → POST (hud tracks) → style texture → captions → TOP → outro fade
 ```
 
 A module is one `Reel.extend({ id, order, about, keys, …hooks })`; the hook reference heads the extensions section of
-engine.js, and `./reely catalog` lists the modules built so far (`camera` `beats` `tracks`) with what each reads. A scene
+engine.js, and `./reely catalog` lists every module with what each reads. A scene
 file may register an extension of its own above `Reel.video` (record.py then treats every scene as code: 4.2).
 
 ## 4. Workflow
@@ -1198,13 +1199,51 @@ their tests (every test whose name contains one of those words).
 - **A block's reactive scale jittered in a test.** The reactive camera shake moved the figure being measured:
   `Reel.camera.modify('reactive', null)` in the test page turns the shake off before measuring the block.
 
+### 8.9 Fixed in wave 3: living styles, the proxy and the judge
+
+`./reely selftest worlds judge perfect proxy` runs their tests.
+
+- **A world dropped the scene's own transition.**
+  - **Symptom**: scene 2 wrote `transition: { type: 'morph', from: 'sun', to: 'globe' }` and a world began at `'2:0'`:
+    the cut was the world's `pixelate`, and the morph was gone without a word.
+  - **Fixed**: the scene's own transition is the change; a world's default via fills in only where the scene writes
+    none. A `via` written beside it fails the build: `worlds[0].via: the change into pixel at 3.00 s is the cut into
+    scene 2, and scene 2 writes its own transition ("morph") — one cut, one transition: drop the via (the scene's morph
+    then changes the world) or the scene's transition`.
+- **The scan left its beam on the frame.** At k = 0 its glow covered the top rows and at k = 1 its trail still crossed
+  the bottom ones: every scan popped on, and a loop whose wrap changed the world through it failed `reely loopqa`.
+  **Fixed**: beam and trail fade over the first and last 6 % of the change; every world mask is the old picture at 0 and
+  the new one at 1 (tests/browser/worlds.py checks a wrap through scan, bloom, pixelate and paper-tear).
+- **A world's labels in the old world's font.** The text-layout cache was keyed on the role (`'display'`). **Fixed**:
+  the key holds the font stacks.
+- **Smaller ones, fixed**: the refusal of a GPU world (`style 'space' draws on the GPU (WebGL) …`) listed space among
+  the 2D styles; a long world name on the contact sheet ran over the frame time (it is cut with "…").
+- **The judge failed almost every older video at the hook.** Frame 0 is the blank behind the style's opening wipe, a
+  flat colour. Not a bug of the judge: write `transition: { intro: false }` on scene 1 with the block, title and actor
+  present at 0 (8.1).
+- **Sync flagged most `at: '@word'` blocks** (sky: 3). A figure's entrance takes 0.85 s after its `at`, so it arrives
+  after the word. Write `land: '@word'`; `reely perfect` makes that edit.
+- **A dead stretch cut in two at every key frame.** A key frame differs from the frame before by codec noise alone.
+  **Fixed**: the judge leaves key-frame differences unmeasured (they neither break nor extend a still run).
+- **Still true**:
+  - The loudness arc is hard to reach in a narrated video: the voice dominates the short-term range (music lanes from
+    −10 to +3 dB still measured 1.4 LU). It is not required, but it costs 10 of the score; mix lanes and a tension curve
+    help.
+  - `reely judge` and `reely tension` measure the curve differently (window means with the texture held still and the
+    file's loudness, against one frame pair per step with the live texture): on one video r = 0.50 against 0.73. The
+    judge's number is the one the bar reads.
+  - The judge's texture facts are the base style's: in a worlds video whose world moves its grain while the base holds
+    still, that grain may count as motion.
+  - `reely preview` prints the video's own `· style` for a frame another world paints; `out/<name>/perfect.undo` is
+    shared by two scene files of the same name.
+
 ## 9. Creativity is mandatory
 
 Sections 1–8 make a video correct. This section makes it worth watching, and it is not optional: a correct video without
 an idea fails the bar exactly as a broken one does.
 
 **Planned — not built yet.** The `thesis` and `rewind` keys and the tools in the "checked by" column (`reely check`'s thesis warning,
-`reely direct`, `reely fingerprint`, `reely judge`). Today the hand-over and the reviewer check all five.
+`reely direct`, `reely fingerprint`, the rewind row of `reely judge`). Today the hand-over and the reviewer check all five.
 
 | rule | declared as | checked by | when it fails |
 |---|---|---|---|
@@ -1250,7 +1289,7 @@ Do at least one thing per video that a template never would. The courage list:
 Courage is not noise: every item on the list removes something. Two rules keep it from reading as a fault. A near-empty
 frame is not a flat frame: keep the identity texture and one element at least 12 luma levels from the field, or the
 frame check fails it. And a hold or a silence is **declared** (**Planned — not built yet.**) when a `time` freeze, a `mix.mute` span or a tension point
-≤ 0.1 covers it: declared, it is exempt from "alive" and "dead air" (1.4); undeclared, it fails them.
+≤ 0.1 covers it: declared, it is exempt from "motion" and "dead air" (1.4); undeclared, it fails them.
 
 ### 9.4 The style serves the idea, and is invented when none fits
 
