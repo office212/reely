@@ -2022,7 +2022,7 @@
   }
 
   // ── the catalog ─────────────────────────────────────────────────────────
-  const HUMAN_OPTS = 'options: { tone, age, build, muscle, ethnicity, hair, outfit, eyes, lips: true (speaks the say), act: \'auto\', face, gaze, body: \'sculpt\' }';
+  const HUMAN_OPTS = 'options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: \'auto\', face, gaze, body: \'sculpt\' }';
   const human = (name, about) =>
     REAL.subject(name, {
       about: `${about}; MakeHuman's CC0 body (its skeleton, its expression units: visemes, blinks, brows, smile). ${HUMAN_OPTS}`,
@@ -2063,6 +2063,7 @@
       if (o.ethnicity != null && !(typeof o.ethnicity === 'string' ? ETHNIC.includes(o.ethnicity) : o.ethnicity && typeof o.ethnicity === 'object' && Object.keys(o.ethnicity).every(k => ETHNIC.includes(k)))) out.push(`${where}: subject ${name} options.ethnicity — ${ETHNIC.join(' ')}, or a mix { african, asian, caucasian }`);
       if (o.body != null && o.body !== 'sculpt' && o.body !== 'makehuman') out.push(`${where}: subject ${name} options.body "${o.body}" — 'makehuman' (default) or 'sculpt'`);
       if (o.muscle != null && !(typeof o.muscle === 'number' && o.muscle >= 0 && o.muscle <= 1)) out.push(`${where}: subject ${name} options.muscle — a number 0…1`);
+      if (o.detail != null && !(typeof o.detail === 'number' && o.detail >= 0 && o.detail <= 3)) out.push(`${where}: subject ${name} options.detail — the scan skin's depth, a number 0…3`);
       if (o.face && !Array.isArray(o.face)) for (const k of Object.keys(o.face)) if (!RIG.includes(k)) out.push(`${where}: subject ${name} options.face.${k} — the rig has ${RIG.join(' ')}`);
     }
     return out;
