@@ -539,7 +539,16 @@
    */
   function compile(ps, env) {
     const o = ps.opts,
-      rig = { kind: ps.kind, move: ps.move, shakes: [], keys: null, parallax: o.bgParallax, blur: o.blur, seed: o.seed == null ? 0 : o.seed, crop: !!o.crop };
+      rig = {
+        kind: ps.kind,
+        move: ps.move,
+        shakes: [],
+        keys: null,
+        parallax: o.bgParallax,
+        blur: o.blur,
+        seed: o.seed == null ? 0 : o.seed,
+        crop: !!o.crop,
+      };
     // what describe() names: where the camera was written (the video, or the scene a move starts in) and as what
     rig.level = env.level;
     rig.head = env.i;
@@ -1158,6 +1167,12 @@
     return MC;
   }
   const apply = (ctx, m) => ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+  /** Clip ctx (at the frame's base transform) to the inside of a sheet's border m px deep. */
+  function inside(ctx, m) {
+    ctx.beginPath();
+    ctx.rect(m, m, W - 2 * m, H - 2 * m);
+    ctx.clip();
+  }
   const ML = [1, 0, 0, 1, 0, 0]; // Reel.camera.layer's scratch (it runs per frame, per layer)
 
   // motion blur: where the world point now at the frame's centre was one shutter ago (frame px) → SM
@@ -1479,11 +1494,6 @@
       // scaled to cover the frame), and the content and a world decoration in a scene whose camera moves the world
       // (an actor's entrance, a block, a track slide under the border, not over the paper margin). A scene whose camera
       // never moves paints exactly as without one. The title, the captions and the hud are painted after: on top.
-      const inside = () => {
-        ctx.beginPath();
-        ctx.rect(sc.frame, sc.frame, W - 2 * sc.frame, H - 2 * sc.frame);
-        ctx.clip();
-      };
       const z0 = ctx.__zoom; // live shadows and blur filters read it (Reel.shadow, Reel.setBlur): a glow zooms with the world
       try {
         ctx.save();
@@ -1491,7 +1501,7 @@
           // a sheet with a border of its own (a print's margin, a panel's rule): the sheet as authored, then the moving
           // picture clipped to the inside of the border
           draw.background();
-          inside();
+          inside(ctx, sc.frame);
         }
         const B = bgMatrix(sc, st);
         apply(ctx, B);
@@ -1503,7 +1513,7 @@
           T = sc.T,
           clip = sc.frame && sc.moves;
         ctx.save();
-        if (clip) inside();
+        if (clip) inside(ctx, sc.frame);
         apply(ctx, M);
         ctx.__zoom = Math.hypot(M[0], M[1]);
         draw.content();
@@ -1511,7 +1521,7 @@
         if (sc.blur && !sc.decorWorld) smear(ctx, sc, S, T, M);
         ctx.save();
         if (sc.decorWorld) {
-          if (clip) inside();
+          if (clip) inside(ctx, sc.frame);
           apply(ctx, M);
         } else ctx.__zoom = z0; // a hud decoration is on the lens: its glows keep the frame's size
         draw.decorate();

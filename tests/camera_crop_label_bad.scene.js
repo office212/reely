@@ -20,7 +20,13 @@
         bg: 'day',
         title: 'A *crop*',
         block: { type: 'figure', object: 'sun', label: 'a label the crop cuts off', size: 300, at: 0 },
-        camera: { keys: [[0, { zoom: 1 }], [1.5, { zoom: 3, look: 'figure' }, 'ioCubic']], crop: true },
+        camera: {
+          keys: [
+            [0, { zoom: 1 }],
+            [1.5, { zoom: 3, look: 'figure' }, 'ioCubic'],
+          ],
+          crop: true,
+        },
       },
     ],
   });

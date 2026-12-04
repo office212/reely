@@ -12,14 +12,16 @@ SRC = (Path(__file__).resolve().parent.parent / "camera_border.scene.js").read_t
 STYLES = ("woodcut", "halftone", "blueprint", "stainedglass")
 # scene 1: the actor walks in from the left under a drift, a track rides along; scene 2: a whip carries the actor and
 # the tree in across the left margin
-TIMES = ("1:0.15", "1:0.35", "1:0.6", "1:3.0", "2:0.02", "2:0.05", "2:0.1", "2:0.2", "2:1.2")
+TIMES = ("1:0.35", "1:0.45", "1:0.5", "1:0.6", "1:3.0", "2:0.02", "2:0.05", "2:0.1", "2:0.2", "2:1.2")
 
 
 def bare(src):
     """The same file without its content: no actor, no block, no track (the camera and everything else as they were)."""
-    src = re.sub(r"^\s*actor: \{.*\},\n", "", src, flags=re.M)
-    src = re.sub(r"^\s*block: \{.*\},\n", "", src, flags=re.M)
-    return re.sub(r"^\s*tracks: \[.*\],\n", "", src, flags=re.M)
+    src, a = re.subn(r"^\s*actor: \{.*\},\n", "", src, flags=re.M)
+    src, b = re.subn(r"^\s*block: \{.*\},\n", "", src, flags=re.M)
+    src, c = re.subn(r"^    tracks: \[\n.*?^    \],\n", "", src, flags=re.M | re.S)
+    assert (a, b, c) == (3, 3, 1), f"tests/camera_border.scene.js changed shape: took out {a} actors, {b} blocks, {c} track lists (want 3, 3, 1)"
+    return src
 
 
 def run(h):

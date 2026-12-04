@@ -163,6 +163,8 @@ CAMERA_JS = """t => { const C = window.Reel && Reel.camera;
   return { said: C.describe(t), crop: typeof C.crop === 'function' ? C.crop(t) : null }; }"""
 # A text finding under a crop: crop: true lets figures go, never words.
 CROP_TEXT = "crop: true covers figures, never text: a label the camera crops is lost — pull back before it leaves, or move the label"
+# A figure finding under a crop that the crop does not cover: the figure is still inside the frame and the strips.
+CROP_INSIDE = "crop: true covers a figure the camera carries past the frame or into the strips — this one is still inside them: move the block or shorten the title"
 # Draw the frame, collect what reported a box, and measure the contrast of every piece of text on the real pixels.
 LAYOUT_JS = """t => {
   const L = player.layout(t), c = document.getElementById('rl-stage'), ctx = c.getContext('2d'), k = c.width / player.width;
@@ -418,7 +420,7 @@ def layout_findings(L, t, title_at=1.6, camera=None):
         cropped = {n for n in moved if out[n][3].get("kind") == "figure" and id(out[n][3]) in edge}
     for n in moved if said else ():
         key, level, msg, box = out[n]
-        extra = crop.get("hint") if box.get("kind") == "figure" else CROP_TEXT if crop.get("crop") else ""
+        extra = (CROP_INSIDE if crop.get("crop") else crop.get("hint")) if box.get("kind") == "figure" else CROP_TEXT if crop.get("crop") else ""
         out[n] = (key, level, f"{msg} — {said}" + (f" — {extra}" if extra else ""), box)
     out = [f for n, f in enumerate(out) if n not in cropped]
     if not L["safe"]:

@@ -121,6 +121,7 @@ check(sorted(k[0] for k, _, _, _ in out) == ["frame", "safe"] and all(b["kind"] 
 check(all(m.endswith(" — " + SAID + " — " + sheet.CROP_TEXT) for _, _, m, _ in out), f"…and says that crop covers figures, never text — {[m for _, _, m, _ in out]}")
 out = findings([title(), figure(380, 300, 320, 320)], Camera(CROP))
 check(by(out, "title") and not by(out, "frame"), f"a figure the camera has NOT cropped under the title is still a collision under crop — got {[m for _, _, m, _ in out]}")
+check(all(m.endswith(" — " + SAID + " — " + sheet.CROP_INSIDE) for m in by(out, "title")), f"…and says why crop does not cover it — {by(out, 'title')}")
 # Without crop: every figure finding the camera causes asks whether it is on purpose, after the camera's clause.
 out = findings([title(), big()], Camera(NOCROP))
 check(sorted({k[0] for k, _, _, _ in out}) == ["frame", "safe", "title"], f"without crop: frame, safe and title findings — got {[k for k, _, _, _ in out]}")

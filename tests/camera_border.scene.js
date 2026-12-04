@@ -39,6 +39,21 @@
         transition: { type: 'cut' },
       },
     ],
-    tracks: [{ id: 'bird', object: 'star', size: 110, from: '1:0', to: '1:@end', keys: { x: [['1:0', 120], ['1:@end', 960]], y: 600 } }],
+    tracks: [
+      {
+        id: 'bird',
+        object: 'star',
+        size: 110,
+        from: '1:0',
+        to: '1:@end',
+        keys: {
+          x: [
+            ['1:0', 120],
+            ['1:@end', 960],
+          ],
+          y: 600,
+        },
+      },
+    ],
   });
 })();
