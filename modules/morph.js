@@ -511,7 +511,7 @@
    * reaches the frame. Both are zoomed a little more (Z, about the glue point) wherever an edge would show. → { c, Z, so,
    * k } for the morph to draw on.
    */
-  function glue(ctx, B, env) {
+  function glue(ctx, B, env, mix) {
     const { A: a, B: b } = geometry(env),
       k = clamp01(env.k),
       m = env.frame,
@@ -523,7 +523,7 @@
       c = [cA[0] + (cB[0] - cA[0]) * k, cA[1] + (cB[1] - cA[1]) * k],
       so = Math.pow(rho, k),
       si = Math.pow(rho, k - 1),
-      v = smooth(0.25, 0.9, k), // how much of the incoming picture shows
+      v = mix == null ? smooth(0.25, 0.9, k) : mix, // how much of the incoming picture shows (a morph says: on its shape's clock)
       outBase = rho >= 1,
       at = outBase ? v : 1 - v; // the opacity of the picture on top
     // the zoom a picture (scale s, glued at its own point gp) needs to cover the sheet — the frame, or inside a framed
@@ -621,7 +621,12 @@
   }
   function morph(ctx, B, env) {
     if (opening(ctx, B, env)) return;
-    const G = glue(ctx, B, env),
+    // the shape turns on the cut's own clock, eased once: env.k is already the transition's ease (ioCubic, ioQuart, …), and
+    // a second S-curve on top of it packed the whole change into a tenth of the cut — a swap, not a morph. The pictures
+    // around it cross on the same clock, around its middle: the outgoing object shows round a shape that is still near it,
+    // the incoming one round a shape that has nearly arrived.
+    const u = smooth(0.06, 0.94, env.p == null ? clamp01(env.k) : env.p),
+      G = glue(ctx, B, env, smooth(0.3, 0.7, u)), // the pictures cross while the shape is between the two objects
       tr = env.opts,
       f = endOf(tr.from),
       t = endOf(tr.to),
@@ -630,8 +635,7 @@
       So = In.scene(env.from),
       Si = In.scene(env.i),
       edge = G.Z * G.so * Math.max(a.w, a.h),
-      u = R.ease.ioSine(smooth(0.12, 0.88, G.k)),
-      alpha = Math.min(1, G.k / 0.12, (1 - G.k) / 0.12);
+      alpha = Math.min(1, u / 0.1, (1 - u) / 0.1);
     if (alpha <= 0) return;
     ctx.save();
     if (env.frame) {
