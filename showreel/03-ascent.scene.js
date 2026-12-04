@@ -1,7 +1,7 @@
 //@title The Ascent
 //@bg #232846
 //@ui #ffffff
-//@style papercut
+//@style flat
 //@fonts default
 //@music mood=tense key=D tempo=120 arp=off sub=on lock=off
 //@durations 16
@@ -16,8 +16,9 @@
 // The flight starts at the frame's bottom-left corner, which the droste maps onto the doorway's bottom-left corner: the
 // stairs run on through the door into the next flight, level after level, with no landing. zoom: 2 flies two levels
 // through the door over the 16 s loop (8 s a flight, 4 bars at 120 BPM); the Shepard bed rises two octaves over the same
-// span and closes on itself. The style's own world (drifting clouds, breathing hills) does not close over 16 s, so the
-// scene paints its own: everything still except what turns a whole number of times over the loop.
+// span and closes on itself; the score swells into each doorway and a chime marks the threshold. The style's own world
+// (drifting confetti and clouds) does not close over 16 s, so the scene paints its own: everything still except what
+// turns a whole number of times over the loop.
 (function () {
   'use strict';
   const DOOR = [560, 780, 270, 480]; // x, y, w, h — 9:16: s = 1/4 a level
@@ -26,6 +27,19 @@
     TOWER = '#4a3566'; // dark: whatever the zoom carries up behind the title stays dark
   Reel.video({
     droste: { frame: DOOR, depth: 5, zoom: 2, sound: { gain: 0.55, partials: 10, base: 20 } },
+    // the score swells toward each door and falls back as the next flight opens (twice a loop, closing on itself);
+    // the Shepard bed breathes with it, 6 dB — the rise in pitch is the bed's and never stops, the hope is the score's
+    mix: {
+      music: 0.6,
+      lanes: {
+        music: [[0, -15], [7.3, 2, 'inQuad'], [8, -15, 'outQuad'], [15.3, 2, 'inQuad'], [16, -15, 'outQuad']],
+        bed: [[0, -6], [7.3, 0, 'inQuad'], [8, -6, 'outQuad'], [15.3, 0, 'inQuad'], [16, -6, 'outQuad']],
+      },
+    },
+    sfx: [
+      { at: 7.85, fx: 'chime', gain: 0.5 },
+      { at: 15.85, fx: 'chime', gain: 0.5 },
+    ],
     scenes: [
       {
         bg: 'night',
