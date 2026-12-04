@@ -916,8 +916,8 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 |---|---|
 | `eye` | a human eye up close: wet sclera, fibrous iris under a clear cornea; the pupil breathes. options: { color } |
 | `brain` | a human brain: two folded hemispheres, cerebellum and stem; it turns slowly |
-| `hand` | an open human hand, palm to the camera. options: { color } for the skin tone |
-| `face` | a human head and shoulders, sculpted like a portrait bust, with living eyes. options: { color, eyes, hair } |
+| `hand` | an open human hand, palm to the camera. options: { tone (Fitzpatrick 1–6 or a colour), age, oil, color } |
+| `face` | a human head and shoulders, sculpted like a portrait bust, with living eyes. options: { tone (Fitzpatrick 1–6 or a colour), age, oil, freckles, eyes, groom: { style: 'short' \| 'crop' \| 'bob' \| 'long' \| 'curly' \| 'bun' \| 'braid' \| 'bald', color, melanin, … }, beard: 'stubble', wear: 'knit' \| 'cloth' \| 'leather' \| 'none', color, hair } |
 | `penguin` | an emperor penguin standing: black back, white front, gold at the neck; it shifts its weight and blinks |
 | `bear` | a polar bear on all fours, heavy and soft-furred; it breathes and looks around |
 | `fish` | a reef fish swimming in place: orange with white bands. options: { color } |

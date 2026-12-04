@@ -208,15 +208,22 @@
       position = new Float32Array(pos),
       normal = new Float32Array(n * 3),
       color = new Float32Array(n * 3),
+      curv = new Float32Array(n),
       col = [0, 0, 0],
       e = cell * 0.6;
     for (let v = 0; v < n; v++) {
       const x = position[v * 3],
         y = position[v * 3 + 1],
         z = position[v * 3 + 2];
-      let gx = field(parts, x + e, y, z, null, def.warp) - field(parts, x - e, y, z, null, def.warp),
-        gy = field(parts, x, y + e, z, null, def.warp) - field(parts, x, y - e, z, null, def.warp),
-        gz = field(parts, x, y, z + e, null, def.warp) - field(parts, x, y, z - e, null, def.warp);
+      const fx1 = field(parts, x + e, y, z, null, def.warp), fx0 = field(parts, x - e, y, z, null, def.warp),
+        fy1 = field(parts, x, y + e, z, null, def.warp), fy0 = field(parts, x, y - e, z, null, def.warp),
+        fz1 = field(parts, x, y, z + e, null, def.warp), fz0 = field(parts, x, y, z - e, null, def.warp);
+      let gx = fx1 - fx0,
+        gy = fy1 - fy0,
+        gz = fz1 - fz0;
+      // mean curvature from the same six samples (the field's Laplacian; the vertex sits on the zero level): the skin
+      // model scatters light further where the surface curves tightly (a nose, an ear, a finger)
+      curv[v] = (fx1 + fx0 + fy1 + fy0 + fz1 + fz0) / (2 * e * e);
       const l = Math.hypot(gx, gy, gz) || 1;
       normal[v * 3] = gx / l;
       normal[v * 3 + 1] = gy / l;
@@ -227,7 +234,7 @@
       color[v * 3 + 1] = col[1];
       color[v * 3 + 2] = col[2];
     }
-    return { position, normal, color, index: n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx) };
+    return { position, normal, color, curv, index: n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx) };
   }
   const cache = new Map();
   /** A THREE mesh of a sculpture (the geometry is built once per `key`). */
@@ -239,6 +246,7 @@
       g.setAttribute('position', new T3.BufferAttribute(s.position, 3));
       g.setAttribute('normal', new T3.BufferAttribute(s.normal, 3));
       g.setAttribute('color', new T3.BufferAttribute(s.color, 3));
+      g.setAttribute('curv', new T3.BufferAttribute(s.curv, 1));
       g.setIndex(new T3.BufferAttribute(s.index, 1));
       g.computeBoundingSphere();
       cache.set(key, g);
@@ -313,10 +321,16 @@
     const open = Math.asin(ir / radius) * 0.97, // the sclera is a ball with a round window at the front
       ball = new T3.SphereGeometry(radius, 72, 48, 0, Math.PI * 2, open, Math.PI - open);
     ball.rotateX(Math.PI / 2);
-    const sclera = new T3.Mesh(ball, mat('wet', { color: o.sclera || '#e9e2dc', roughness: 0.2, vary: 0.12, scale: 4 / radius, bump: radius * 0.002, sss: 0.35, sssCol: '#ff8a70' }));
+    // the sclera: veined toward the corners (styles/_skin.js) — not on a dark animal eye, where there is none to see
+    const sc = o.sclera || '#e9e2dc',
+      light = parseInt(sc.slice(1, 3), 16) > 120,
+      sTex = light && REAL.eyes ? REAL.eyes.sclera(T3, sc, seed, o.veins == null ? 1 : o.veins) : null;
+    const sclera = new T3.Mesh(ball, mat('wet', Object.assign({ color: sTex ? '#ffffff' : sc, roughness: 0.2, vary: 0.12, scale: 4 / radius, bump: radius * 0.002, sss: 0.35, sssCol: '#ff8a70' }, sTex ? { map: sTex } : null)));
     const tex = irisTexture(T3, colour, seed),
-      // an iris gathers light through the cornea from all sides: it never goes black, so it carries a little light of its own
-      iris = new T3.Mesh(new T3.CircleGeometry(ir, 64), new T3.MeshStandardMaterial({ map: tex, roughness: 0.55, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: o.lit == null ? 0.12 : o.lit }));
+      // an iris gathers light through the cornea from all sides: it never goes black, so it carries a little light of its own;
+      // seen through the cornea it slides against the limbus with the view, and the cornea focuses a caustic on it
+      irisMat = REAL.eyes ? REAL.eyes.iris(T3, tex, { lit: o.lit, depth: o.depth }) : new T3.MeshStandardMaterial({ map: tex, roughness: 0.55, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: o.lit == null ? 0.12 : o.lit }),
+      iris = new T3.Mesh(new T3.CircleGeometry(ir, 64), irisMat);
     iris.position.z = z - radius * 0.05;
     const pupil = new T3.Mesh(new T3.CircleGeometry(ir * (o.pupil || 0.36), 48), new T3.MeshBasicMaterial({ color: 0x010101 }));
     pupil.position.z = z - radius * 0.045;
@@ -352,6 +366,14 @@
       a.subVectors(cam.position, a).normalize().applyQuaternion(q); // to the camera, in the eye's own space
       b.copy(key || zAxis).applyQuaternion(q);
       b.multiplyScalar(0.42).add(a).add(zAxis).normalize(); // …pulled toward the light and kept on the front of the eye
+      if (irisMat.userData.view) {
+        // the iris's parallax and caustic, and the pupil sliding with the iris it sits in
+        irisMat.userData.view.copy(a);
+        irisMat.userData.light.copy(key || zAxis).applyQuaternion(q);
+        const k = (irisMat.userData.depth.value * 2 * ir) / Math.max(a.z, 0.3);
+        pupil.position.x = a.x * k;
+        pupil.position.y = a.y * k;
+      }
       g1.position.copy(b).multiplyScalar(rr);
       g1.quaternion.setFromUnitVectors(zAxis, b);
       b.set(-b.x * 0.7, -b.y * 0.9 - 0.25, Math.abs(b.z) + 0.6).normalize(); // the small one opposite, low
@@ -410,10 +432,10 @@
   });
   // prettier-ignore
   REAL.subject('hand', {
-    about: 'an open human hand, palm to the camera. options: { color } for the skin tone',
+    about: 'an open human hand, palm to the camera. options: { tone (Fitzpatrick 1–6 or a colour), age, oil, color }',
     height: 1.42, focus: [0, 0.8, 0.1], floating: true,
     build({ T3, mat, o }) {
-      const skin = o.color || '#d6a07f', parts = [
+      const skin = o.color || (o.tone != null ? REAL.skin.tone(o.tone) : '#d6a07f'), parts = [
         { s: 'ell', at: [0, 0.6, 0], r: [0.25, 0.25, 0.08], color: skin },                                   // palm
         { s: 'ell', at: [-0.13, 0.5, 0.045], r: [0.11, 0.17, 0.07], color: skin, k: 0.05 },                   // thenar (thumb pad)
         { s: 'ell', at: [0.15, 0.5, 0.035], r: [0.08, 0.16, 0.06], color: skin, k: 0.05 },                    // hypothenar
@@ -436,7 +458,8 @@
       parts.push({ s: 'cap', at: [-0.2, 0.47, 0.05], to: [-0.34, 0.62, 0.1], r: [0.068, 0.058], color: skin, limb: 4, k: 0.07 });
       parts.push({ s: 'cap', at: [-0.34, 0.62, 0.1], to: [-0.41, 0.79, 0.12], r: [0.055, 0.045], color: skin, limb: 4, k: 0.07 });
       parts.push({ s: 'sph', at: [-0.34, 0.62, 0.1], r: 0.06, color: '#cf9173', limb: 4, k: 0.07 });
-      const m = REAL.sculpture(T3, 'hand' + skin, { res: 112, min: [-0.52, -0.02, -0.2], max: [0.36, 1.46, 0.3], parts }, mat('skin', { color: '#ffffff', vertexColors: true, bump: 0.0015 }));
+      // the skin model (styles/_skin.js): scattered light, an oily and a sheen lobe, pores and creases
+      const m = REAL.sculpture(T3, 'hand' + skin, { res: 112, min: [-0.52, -0.02, -0.2], max: [0.36, 1.46, 0.3], parts }, mat('skin', Object.assign(REAL.skin.params({ tone: skin, age: o.age, oil: o.oil == null ? 0.25 : o.oil, vertexColors: true }), { vertexColors: true })));
       const root = new T3.Group();
       root.add(m);
       return { root, update(t) { root.rotation.y = Math.sin(t * 0.3) * 0.22; root.rotation.x = Math.sin(t * 0.23 + 1) * 0.05; } };
@@ -444,10 +467,14 @@
   });
   // prettier-ignore
   REAL.subject('face', {
-    about: 'a human head and shoulders, sculpted like a portrait bust, with living eyes. options: { color, eyes, hair }',
+    about: "a human head and shoulders, sculpted like a portrait bust, with living eyes. options: { tone (Fitzpatrick 1–6 or a colour), age, oil, freckles, eyes, groom: { style: 'short' | 'crop' | 'bob' | 'long' | 'curly' | 'bun' | 'braid' | 'bald', color, melanin, … }, beard: 'stubble', wear: 'knit' | 'cloth' | 'leather' | 'none', color, hair }",
     height: 1.5, focus: [0, 1.06, 0.3],
-    build({ T3, mat, o, rng, fur }) {
-      const skin = o.color || '#c69a7d', lip = '#a9685c', hair = o.hair || '#2a1e17', parts = [
+    build({ T3, mat, o, rng, hair: groom }) {
+      const H = REAL.hair, SK = REAL.skin,
+        skin = o.color || SK.tone(o.tone == null ? '#c69a7d' : o.tone),
+        gs = H.spec(Object.assign({ style: 'short', color: o.hair || '#2a1e17', seed: 11 }, typeof o.groom === 'string' ? { style: o.groom } : o.groom || {})),
+        bald = gs.style === 'bald', hairCol = gs.color, lip = '#a9685c';
+      const parts = [
         { s: 'ell', at: [0, 1.14, -0.03], r: [0.275, 0.31, 0.32], color: skin },                                   // skull
         { s: 'ell', at: [0, 0.97, 0.06], r: [0.235, 0.27, 0.25], color: skin, k: 0.1 },                            // face mass
         { s: 'ell', at: [0, 0.79, 0.1], r: [0.19, 0.13, 0.18], color: skin, k: 0.09 },                             // jaw
@@ -465,25 +492,64 @@
         { s: 'cap', at: [0, 0.76, -0.04], to: [0, 0.36, -0.06], r: [0.125, 0.15], color: skin, k: 0.09 },          // neck
         { s: 'ell', at: [0, 0.2, -0.05], r: [0.58, 0.19, 0.24], color: skin, k: 0.16 },                            // shoulders
         { s: 'box', at: [0, -0.26, 0], r: [1, 0.25, 1], round: 0, cut: true, k: 0.02 },                            // cut flat at the base
-        { s: 'ell', at: [0.15, 0.92, 0.24], r: [0.07, 0.06, 0.05], color: '#c9836f', paint: 0.3, blend: 0.06, mirror: true }, // warmth in the cheeks
-        { s: 'ell', at: [0, 1.2, -0.07], r: [0.292, 0.3, 0.335], k: 0.03 },                                        // hair: a close cap of it
-        { s: 'ell', at: [0, 1.21, -0.08], r: [0.3, 0.3, 0.345], color: hair, paint: 0.96, blend: 0.012 },
-        { s: 'ell', at: [0.105, 1.13, 0.275], r: [0.075, 0.014, 0.03], color: hair, paint: 0.85, blend: 0.012, mirror: true, rot: [0, 0, -0.1] }, // eyebrows
+        // blood under thin skin: cheeks, the nose and the ears redder (styles/_skin.js)
+        ...SK.regions(skin, { cheeks: [0.15, 0.93, 0.24], nose: [0, 0.95, 0.37], ears: [0.29, 1.03, -0.02] }),
+        { s: 'ell', at: [0, 1.2, -0.07], r: [0.292, 0.3, 0.335], k: 0.03 },                                        // the scalp under the hair
+        ...(bald ? [] : [{ s: 'ell', at: [0, 1.21, -0.08], r: [0.3, 0.3, 0.345], color: hairCol, paint: 0.85, blend: 0.012 }]),
       ];
-      const m = REAL.sculpture(T3, 'face' + skin + hair, { res: 120, min: [-0.62, -0.02, -0.42], max: [0.62, 1.5, 0.46], parts }, mat('skin', { color: '#ffffff', vertexColors: true, sss: 0.3, bump: 0.0012 }));
-      const root = new T3.Group(), eyes = [], seed = Math.floor(rng() * 1e5);
+      const skinMat = mat('skin', Object.assign(SK.params({ tone: skin, age: o.age, oil: o.oil, freckles: o.freckles, vertexColors: true,
+        freckleAt: [[0.13, 0.97, 0.25, 0.11], [-0.13, 0.97, 0.25, 0.11], [0, 0.99, 0.36, 0.07], [0, 0, 0, 0]] }), { vertexColors: true }));
+      const m = REAL.sculpture(T3, 'face' + skin + hairCol + bald, { res: 120, min: [-0.62, -0.02, -0.42], max: [0.62, 1.5, 0.46], parts }, skinMat);
+      const root = new T3.Group(), eyes = [], seed = Math.floor(rng() * 1e5), lidMat = mat('skin', SK.params({ tone: skin, age: o.age, oil: o.oil }));
+      const browCol = o.brows || (bald ? '#3a2c22' : hairCol), lashCol = o.brows || H.melanin(Math.max(0.85, gs.melanin == null ? 0.85 : gs.melanin));
       for (const sx of [1, -1]) {
         const e = eyeball(T3, mat, 0.043, o.eyes || '#5a4632', seed, { glint: 0.07 });
         e.position.set(0.105 * sx, 1.056, 0.252);
         eyes.push(e);
         // lids: two soft shells over the top and bottom of the eyeball
-        const lid = (a0, a1, col) => { const l = new T3.Mesh(new T3.SphereGeometry(0.0475, 32, 16, 0, Math.PI * 2, a0, a1), mat('skin', { color: col, sss: 0.3, bump: 0.0012 })); l.rotation.x = -0.1; l.position.copy(e.position); l.castShadow = false; root.add(l); return l; };
-        e.userData.lid = lid(0, 1.42, skin);
-        lid(1.98, 1.2, skin);
+        const lid = (a0, a1) => { const l = new T3.Mesh(new T3.SphereGeometry(0.0475, 32, 16, 0, Math.PI * 2, a0, a1), lidMat); l.rotation.x = -0.1; l.position.copy(e.position); l.castShadow = false; root.add(l); return l; };
+        const upper = (e.userData.lid = lid(0, 1.42)), lower = lid(1.98, 1.2);
+        // lashes: a small groom on each lid's edge — the upper one moves with the blink
+        const edge = (th, n, down) => Array.from({ length: n }, (_, i) => {
+          const ph = (i / (n - 1) - 0.5) * 2.3, R0 = 0.0476 * Math.sin(th), y = 0.0476 * Math.cos(th), out = [Math.sin(ph), down, Math.cos(ph)];
+          return { p: [R0 * Math.sin(ph), y, R0 * Math.cos(ph)], n: out, dir: out };
+        });
+        upper.add(groom(null, { style: 'lash', roots: edge(1.42, 46, -0.25), length: 0.021, color: lashCol, swing: 0, seed: 3 + sx }));
+        lower.add(groom(null, { style: 'lash', roots: edge(1.98, 26, -0.6), length: 0.011, upcurl: -0.4, color: lashCol, swing: 0, seed: 5 + sx }));
+        // the tear line along the lower lid and the caruncle in the inner corner: the wet edges that make an eye look alive
+        const tearGeo = new T3.TorusGeometry(0.0476 * Math.sin(1.98) * 0.985, 0.0017, 6, 40, Math.PI);
+        tearGeo.rotateX(Math.PI / 2);
+        const tear = new T3.Mesh(tearGeo, mat('wet', { color: '#f0c4b4', roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, vary: 0, bump: 0, sss: 0 }));
+        tear.position.y = 0.0476 * Math.cos(1.98) + 0.0008;
+        tear.castShadow = false; tear.userData.cast = false;
+        lower.add(tear);
+        const car = new T3.Mesh(new T3.SphereGeometry(0.0085, 16, 10), mat('wet', { color: '#d98c86', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, sss: 0.4, sssCol: '#ff5040' }));
+        car.scale.set(0.8, 1.1, 0.7);
+        car.position.set(e.position.x - sx * 0.036, e.position.y - 0.004, e.position.z + 0.019);
+        car.castShadow = false; car.userData.cast = false;
+        root.add(car);
       }
-      // hair: short, dense, combed down — only where the scalp is painted, fading out at the hairline
+      const add = [m, ...eyes];
+      // hair: strands grown from the painted scalp, resting on the skull, the face and the shoulders
       const scalp = (x, y, z) => { const dx = x / 0.3, dy = (y - 1.21) / 0.3, dz = (z + 0.08) / 0.345, d = Math.sqrt(dx * dx + dy * dy + dz * dz); return clamp((1.04 - d) / 0.06) * clamp((y - 0.98) / 0.1 + (z < 0.1 ? 0.6 : 0)); };
-      root.add(m, fur(m, { key: 'hair', length: 0.024, droop: 0.9, wind: 0.02, freq: 8.5, lean: 0.06, thin: 0.56, gloss: 1.2, tip: '#3a2c22', lenAt: scalp }), ...eyes);
+      const collide = [{ at: [0, 1.2, -0.07], r: [0.3, 0.31, 0.345] }, { at: [0, 0.97, 0.06], r: [0.25, 0.28, 0.26] }, { at: [0, 0.98, 0.14], r: [0.21, 0.24, 0.28] }, { at: [0, 0.79, 0.08], r: [0.2, 0.14, 0.19] }, { at: [0, 0.2, -0.05], r: [0.6, 0.21, 0.26] }, { at: [0, 0.55, -0.05], r: [0.15, 0.3, 0.16] }];
+      add.push(groom(m, Object.assign({}, gs, { region: bald ? (x, y, z) => scalp(x, y, z) * clamp((1.16 - y) / 0.05) : scalp, collide, center: [0, 1.14, -0.03],
+        bunAt: gs.bunAt || (gs.style === 'braid' ? [0, 1.02, -0.36] : [0, 1.36, -0.25]) })));
+      // brows: short hairs combed out along the brow ridge
+      add.push(groom(m, { style: 'brow', color: browCol, seed: 21, swing: 0, comb: p => [Math.sign(p[0]), 0.3, 0], lift: 0.08, children: 6, region: (x, y, z) => { const dx = (Math.abs(x) - 0.105) / 0.07, dy = (y - 1.128 + (Math.abs(x) - 0.105) * 0.1) / 0.016; return z > 0.2 && dx * dx + dy * dy < 1 ? 1 : 0; } }));
+      if (o.beard) add.push(groom(m, { style: 'stubble', color: browCol, seed: 23, swing: 0, region: (x, y, z) => (z > 0.02 && y < 0.95 && y > 0.66 && !(y > 0.78 && y < 0.86 && Math.abs(x) < 0.09 && z > 0.25) ? clamp((0.95 - y) / 0.05) : 0) }));
+      // clothes: a knit (or woven, or leather) top over the shoulders, up to a crew neck
+      const wear = o.wear == null ? 'knit' : o.wear;
+      if (wear && wear !== 'none') {
+        const top = REAL.sculpture(T3, 'face-wear', { res: 104, min: [-0.66, -0.02, -0.34], max: [0.66, 0.62, 0.26], parts: [
+          { s: 'ell', at: [0, 0.2, -0.05], r: [0.6, 0.212, 0.262], k: 0.16 },
+          { s: 'cap', at: [0, 0.6, -0.05], to: [0, 0.34, -0.06], r: [0.148, 0.17], k: 0.1 },                      // the collar…
+          { s: 'box', at: [0, 0.8, 0], r: [1, 0.25, 1], round: 0, cut: true, k: 0.008 },                          // …cut flat round the neck
+          { s: 'box', at: [0, -0.26, 0], r: [1, 0.25, 1], round: 0, cut: true, k: 0.02 },
+        ] }, mat({ knit: 1, cloth: 1, leather: 1 }[wear] ? wear : 'knit', o.wearColor ? { color: o.wearColor } : undefined));
+        add.push(top);
+      }
+      root.add(...add);
       return { root, update(t, env) {
         const gx = (noise.n1(t * 0.3, 21) - 0.5) * 0.35, gy = (noise.n1(t * 0.27, 22) - 0.5) * 0.14, cyc = (t + 1.3) % 3.7, blink = cyc < 0.16 ? Math.sin((cyc / 0.16) * PI) : 0;
         root.rotation.y = Math.sin(t * 0.25) * 0.1;
@@ -528,7 +594,7 @@
   REAL.subject('bear', {
     about: 'a polar bear on all fours, heavy and soft-furred; it breathes and looks around',
     height: 1.0, focus: [0, 0.74, 0.9], turn: 38, wide: 1.9,
-    build({ T3, mat, fur: coat }) {
+    build({ T3, mat, hair: groom }) {
       const fur = '#ece6d6', parts = [
         { s: 'ell', at: [0, 0.6, -0.05], r: [0.31, 0.3, 0.6], color: fur },                                  // barrel
         { s: 'ell', at: [0, 0.66, 0.38], r: [0.27, 0.27, 0.3], color: fur, k: 0.12 },                        // shoulders
@@ -548,7 +614,9 @@
       const body = REAL.sculpture(T3, 'bear', { res: 112, min: [-0.5, -0.02, -0.95], max: [0.5, 1.0, 1.4], parts }, mat('fur', { color: '#ffffff', vertexColors: true, sheenColor: '#fffaf0', sssCol: '#ffe2b8', bump: 0.003, scale: 110, vary: 0.12 }));
       const root = new T3.Group(), eyes = [1, -1].map(sx => bead(T3, mat, [0.07 * sx, 0.79, 1.065], 0.016));
       // short on the muzzle and the paws, long on the body
-      root.add(body, coat(body, { length: 0.05, droop: 0.7, freq: 8, lean: 0.3, thin: 0.6, tip: '#fffdf6', lenAt: (x, y, z) => clamp((1.22 - z) / 0.25) * clamp(y / 0.14) * (z > 0.85 ? 0.5 : 1) * (Math.hypot(Math.abs(x) - 0.07, y - 0.79, z - 1.06) < 0.035 ? 0 : 1) }), ...eyes);
+      // a groomed coat (styles/_hair.js): long on the body, combed back and down, short on the muzzle and the paws
+      const lenAt = (x, y, z) => clamp((1.22 - z) / 0.25) * clamp(y / 0.14) * (z > 0.85 ? 0.5 : 1) * (Math.hypot(Math.abs(x) - 0.07, y - 0.79, z - 1.06) < 0.035 ? 0 : 1);
+      root.add(body, groom(body, { style: 'fur-long', color: 'surface', tip: '#fffdf4', length: 0.06, comb: [0, -0.7, -1], seed: 31, region: (x, y, z) => (lenAt(x, y, z) > 0.05 ? 1 : 0), lenAt }), ...eyes);
       return { root, update(t) {
         root.scale.set(1 + Math.sin(t * 1.1) * 0.008, 1 + Math.sin(t * 1.1) * 0.01, 1);
         root.rotation.y = Math.sin(t * 0.28) * 0.08;
@@ -588,7 +656,7 @@
   REAL.subject('bird', {
     about: 'a small songbird (a robin): round body, red breast; it cocks its head',
     height: 0.62, focus: [0, 0.42, 0.14], turn: 40,
-    build({ T3, mat, fur }) {
+    build({ T3, mat, hair: groom }) {
       const brown = '#6b5a45', D = 0.1, parts0 = [
         { s: 'ell', at: [0, 0.34, 0], r: [0.17, 0.19, 0.23], color: brown, rot: [-0.35, 0, 0] },                 // body
         { s: 'sph', at: [0, 0.56, 0.12], r: 0.115, color: brown, k: 0.07 },                                      // head
@@ -605,7 +673,8 @@
       const parts = parts0.map(p => (p.at[1] < 0.21 && p.s !== 'ell' ? p : p.at[1] < 0.02 ? p : Object.assign({}, p, { at: [p.at[0], p.at[1] - D, p.at[2]], to: p.to && [p.to[0], p.to[1] - D, p.to[2]] })));
       const body = REAL.sculpture(T3, 'bird', { res: 104, min: [-0.26, -0.01, -0.5], max: [0.26, 0.64, 0.36], parts }, mat('feather', { color: '#ffffff', vertexColors: true, sheenColor: '#e8d8c0', scale: 70, bump: 0.004 }));
       const root = new T3.Group(), eyes = [1, -1].map(sx => bead(T3, mat, [0.078 * sx, 0.485, 0.175], 0.017));
-      root.add(body, fur(body, { length: 0.022, droop: 0.5, freq: 14, lean: 0.3, thin: 0.58, lenAt: (x, y, z) => clamp((y - 0.1) / 0.08) * clamp((0.2 - z) / 0.04 + (y < 0.42 ? 1 : 0)) * (Math.hypot(Math.abs(x) - 0.078, y - 0.485, z - 0.175) < 0.03 ? 0 : 1) }), ...eyes);
+      const lenAt = (x, y, z) => clamp((y - 0.1) / 0.08) * clamp((0.2 - z) / 0.04 + (y < 0.42 ? 1 : 0)) * (Math.hypot(Math.abs(x) - 0.078, y - 0.485, z - 0.175) < 0.03 ? 0 : 1);
+      root.add(body, groom(body, { style: 'fur-short', color: 'surface', tip: '#fff4e4', length: 0.022, comb: [0, -0.5, -1], gd: 4200, seed: 37, region: (x, y, z) => (lenAt(x, y, z) > 0.05 ? 1 : 0), lenAt }), ...eyes);
       return { root, update(t) {
         const s = Math.floor(t * 0.9), k = clamp((t * 0.9 - s) / 0.12);         // quick, held head-cocks — the whole bird, it is tiny
         root.rotation.y = lerp((noise.n1(s, 31) - 0.5) * 0.5, (noise.n1(s + 1, 31) - 0.5) * 0.5, k * k * (3 - 2 * k));
@@ -618,7 +687,7 @@
   REAL.subject('chick', {
     about: 'a penguin chick in thick down: dark cap, pale face, big amber eyes that catch the light, a white egg tooth on the bill; it blinks, shivers and looks around. options: { eyes, eggTooth: false | size }',
     height: 0.95, focus: [0, 0.68, 0.2], turn: 14,
-    build({ T3, mat, o, rng, fur }) {
+    build({ T3, mat, o, rng, hair: groom }) {
       const down = '#d6d9e0', cap = '#161b2a', parts = [
         { s: 'ell', at: [0, 0.3, 0], r: [0.27, 0.29, 0.25], color: down },                                   // body
         { s: 'ell', at: [0, 0.22, 0.03], r: [0.25, 0.2, 0.24], color: '#e4e1da', k: 0.1 },                   // belly
@@ -663,10 +732,12 @@
       }
       const feet = [1, -1].map(sx => { const f = new T3.Mesh(new T3.SphereGeometry(0.07, 20, 12), mat('horn', { color: '#22252d', roughness: 0.6 })); f.scale.set(1, 0.35, 1.5); f.position.set(0.11 * sx, 0.02, 0.13); return f; });
       // down: long on the body, shorter on the head, none on the eyes and the beak
-      const coat = fur(body, { geometry: REAL.coarse(T3, 'chick', shape, 60), length: 0.07, droop: 0.28, wind: 0.2, freq: 8, lean: 0.12, thin: 0.6, tip: '#ffffff', lenAt: (x, y, z) => {
+      const lenAt = (x, y, z) => {
         const eye = Math.hypot(Math.abs(x) - 0.11, y - 0.69, (z - 0.17) * 0.8), bk = Math.hypot(x, y - 0.62, z - 0.24);
         return clamp((eye - 0.082) / 0.05) * clamp((bk - 0.035) / 0.05) * (y > 0.5 ? 0.55 : 1) * clamp(y / 0.06 + 0.3);
-      } });
+      };
+      // down: a groom of soft, curling, frizzy strands in the colours of the skin they grow from (styles/_hair.js)
+      const coat = groom(body, { style: 'down', color: 'surface', tip: '#ffffff', length: 0.07, seed: 41, region: (x, y, z) => (lenAt(x, y, z) > 0.05 ? 1 : 0), lenAt });
       root.add(body, coat, ...eyes, ...lids, beak, tooth, ...feet);
       return { root, update(t, env) {
         const cyc = (t + 1.7) % 3.9, blink = cyc < 0.2 ? Math.sin((cyc / 0.2) * PI) : 0, s = Math.floor(t * 0.5), k = clamp((t * 0.5 - s) / 0.3), e2 = k * k * (3 - 2 * k);

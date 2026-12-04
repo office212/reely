@@ -238,17 +238,28 @@
     horn:    { color: '#e08a2a', roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.25, bump: 0.003, scale: 30, vary: 0.2 },
     leaf:    { color: '#3f7a3a', roughness: 0.55, bump: 0.004, scale: 25, vary: 0.3, sss: 0.7, sssCol: '#b6ff5a', side: 2 },
     glow:    { color: '#000000', emissive: '#ffffff', emissiveIntensity: 4, roughness: 1 },
+    // clothing and props (styles/_skin.js has the woven micro-normal): cloth has a sheen lobe, leather a waxy coat
+    cloth:   { color: '#3d4a5e', roughness: 0.88, sheen: 1, sheenColor: '#8f9cb3', sheenRoughness: 0.5, vary: 0.08, scale: 30, patch: 'weave', weave: 0.6, weaveScale: 1600 },
+    knit:    { color: '#4d5d72', roughness: 0.95, sheen: 1, sheenColor: '#d6b89c', sheenRoughness: 0.75, vary: 0.12, scale: 24, patch: 'weave', weave: 0.7, weaveScale: 1100 },
+    leather: { color: '#4a2c1e', roughness: 0.46, clearcoat: 0.35, clearcoatRoughness: 0.42, bump: 0.003, scale: 160, vary: 0.18, roughVar: 0.35 },
+    steel:   { color: '#c4c8ce', roughness: 0.3, metalness: 1, bump: 0.002, scale: 80, roughVar: 0.2 },
+    gold:    { color: '#e2b04f', roughness: 0.22, metalness: 1, bump: 0.0015, scale: 80, roughVar: 0.15 },
   };
   const INJECT_KEYS = ['bump', 'scale', 'vary', 'roughVar', 'sss', 'sssCol', 'sparkle', 'world', 'env'];
   const PHYSICAL = ['clearcoat', 'sheen', 'ior', 'transmission', 'iridescence'];
-  /** A material by kind with overrides: mat('skin', { color: '#8d5a3c' }). Cached; vertexColors when asked. */
+  /**
+   * A material by kind with overrides: mat('skin', { color: '#8d5a3c' }). Cached; vertexColors when asked. A texture
+   * (map) is keyed by its name. `patch: 'skin' | 'weave'` adds a shader patch of Reel.real.patches (styles/_skin.js).
+   */
   function mat(kind, over) {
     const o = Object.assign({}, MATS[kind] || MATS.matte, over),
-      key = kind + JSON.stringify(over || {});
+      key = kind + JSON.stringify(over || {}, (k, v) => (v && v.isTexture ? 'tex:' + v.name : v));
     let m = G.mats.get(key);
     if (m) return m;
+    const patch = o.patch && (REAL.patches || {})[o.patch];
+    if (o.patch && !patch) throw new Error(`material patch "${o.patch}" is unknown (have: ${Object.keys(REAL.patches || {}).join(', ')})`);
     const std = {};
-    for (const k in o) if (!INJECT_KEYS.includes(k)) std[k] = o[k];
+    for (const k in o) if (!INJECT_KEYS.includes(k) && !(patch && patch.keys.includes(k))) std[k] = o[k];
     for (const k of ['color', 'emissive', 'sheenColor']) if (std[k] != null) std[k] = new T3.Color(std[k]);
     if (std.side === 2) std.side = T3.DoubleSide;
     // The physical lobes (clear coat, sheen) and image-based reflections cost about as much again as the base
@@ -269,7 +280,8 @@
       uKeyCol: G.uKeyCol,
       tNoise: G.uNoise,
     };
-    const flags = (o.bump || o.vary || o.roughVar ? '#define R_NOISE\n' : '') + (o.bump ? '#define R_BUMP\n' : '') + (o.sss ? '#define R_SSS\n' : '') + (o.sparkle ? '#define R_SPARKLE\n' : '');
+    if (patch) Object.assign(u, patch.uniforms(T3, o));
+    const flags = (o.bump || o.vary || o.roughVar ? '#define R_NOISE\n' : '') + (o.bump ? '#define R_BUMP\n' : '') + (o.sss ? '#define R_SSS\n' : '') + (o.sparkle ? '#define R_SPARKLE\n' : '') + (patch ? `#define ${patch.define}\n` : '');
     if (flags) m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, u);
       sh.vertexShader =
@@ -320,6 +332,8 @@
               totalEmissiveRadiance += uKeyCol * uSparkle * tw * pow(max(0.0, sin(dot(geometryViewDir, vec3(37.0, 51.0, 43.0)) + gl2.x * 300.0)), 4.0) * 1.6 * max(dot(normal, uKeyDir), 0.0); }
             #endif`,
           );
+      if (patch) sh.fragmentShader = patch.apply(sh.fragmentShader, T3);
+      if (patch && patch.vertex) sh.vertexShader = patch.vertex(sh.vertexShader);
     };
     m.customProgramCacheKey = () => 'reely-real:' + flags;
     m.envMapIntensity = 1;
@@ -516,6 +530,13 @@
     m.rotation.copy(base.rotation);
     m.scale.copy(base.scale);
     return m;
+  }
+  /**
+   * A groom on a mesh (styles/_hair.js): hair(mesh, { style: 'short', color, … }) → the ribbons to add next to it (same
+   * transform). The renderer picks strands or cards and how many each frame (Reel.real.hair.lod) and swings them.
+   */
+  function hair(base, spec) {
+    return REAL.hair.mesh({ T3, G, tier: G.tier }, base, spec);
   }
   function particleCloud(def, seed) {
     if (def.streak) {
@@ -734,7 +755,7 @@
     sh.subjects.forEach((s, n) => {
       const def = REAL.subjects[s.object],
         key = s.object + JSON.stringify(s.options || {}),
-        ctx = { T3, mat, mesh, lump, fur, rng: rng(seed + n * 31), o: s.options || s, noise, R, real: REAL, S },
+        ctx = { T3, mat, mesh, lump, fur, hair, rng: rng(seed + n * 31), o: s.options || s, noise, R, real: REAL, S },
         made = def.build(ctx),
         holder = new T3.Group(),
         at = s.at || [lay[n], 0, 0],
@@ -783,13 +804,14 @@
     w.soft = [];
     w.envMats = [];
     w.furs = [];
-    w.subs.forEach(sub => sub.holder.traverse(o => o.userData && o.userData.shell && w.furs.push({ mesh: o, sub })));
+    w.grooms = [];
+    w.subs.forEach(sub => sub.holder.traverse(o => o.userData && (o.userData.shell ? w.furs.push({ mesh: o, sub }) : o.userData.groom && w.grooms.push({ mesh: o, sub }))));
     grp.traverse(o => {
       if (o.isMesh && o.material && o.material.userData.env && !w.envMats.includes(o.material)) {
         w.envMats.push(o.material);
         o.material.envMap = envFor(sh.lightName, sh.L); // set before the first compile
       }
-      if (o.isPoints || o.isLineSegments || o.userData.shell || (o.isMesh && o.material && (o.material.transparent || o.material.depthWrite === false))) w.soft.push(o);
+      if (o.isPoints || o.isLineSegments || o.userData.shell || o.userData.groom || (o.isMesh && o.material && (o.material.transparent || o.material.depthWrite === false))) w.soft.push(o);
     });
     grp.visible = false;
     G.scene.add(grp);
@@ -992,8 +1014,41 @@
       s.holder.position.y = s.base.y + (s.def.floating || w.floating ? Math.sin(t * 0.7 + s.base.x) * 0.035 * s.height : 0);
       if (s.made.update) s.made.update(t, { S, cam, aim: c.aim, R, key: w.keyDir });
     }
+    if (w.grooms && w.grooms.length) swing(S, w, t, c);
     if (w.sh.set.animate) w.sh.set.animate(w.grp, t);
     return c;
+  }
+  /**
+   * Secondary motion of the grooms: each groom's tip point is followed back over the last ~1.2 s of its subject's own
+   * motion (update(t − τ) is a pure function of time, so the past is recomputed, never remembered) and fed through
+   * four damped springs (Reel.real.hair.swing). The subjects are left posed at t.
+   */
+  const _m4 = () => new T3.Matrix4();
+  function swing(S, w, t, c) {
+    const subs = [...new Set(w.grooms.map(g => g.sub))];
+    for (const sub of subs) {
+      const gs = w.grooms.filter(g => g.sub === sub),
+        inv = gs.map(g => (g.mesh.updateWorldMatrix(true, false), _m4().copy(g.mesh.matrixWorld).invert())),
+        at = gs.map(g => _v().fromArray(g.mesh.userData.groom.swingAt)),
+        past = gs.map(() => [[0, 0, 0]]),
+        tau = [];
+      for (let k = 1; k <= REAL.hair.SWING.steps; k++) tau.push((k / REAL.hair.SWING.steps) * REAL.hair.SWING.span);
+      for (const tk of tau) {
+        if (sub.made.update) sub.made.update(t - tk);
+        gs.forEach((g, i) => {
+          g.mesh.updateWorldMatrix(true, false);
+          const p = at[i].clone().applyMatrix4(g.mesh.matrixWorld).applyMatrix4(inv[i]).sub(at[i]);
+          past[i].push([p.x, p.y, p.z]);
+        });
+      }
+      if (sub.made.update) sub.made.update(t, { S, cam: G.camera, aim: c.aim, R, key: w.keyDir });
+      gs.forEach((g, i) => {
+        const sw = REAL.hair.swing(tk => past[i][Math.round((tk / REAL.hair.SWING.span) * REAL.hair.SWING.steps)], g.mesh.userData.groom.gain),
+          u = g.mesh.material.uniforms.uSwing.value,
+          lim = g.mesh.userData.groom.spec.length * 0.5;
+        sw.forEach((v, k) => u[k].set(clamp(v[0], -lim, lim), clamp(v[1], -lim, lim), clamp(v[2], -lim, lim)));
+      });
+    }
   }
   const px = new Uint8Array(4);
   let last = 0;
@@ -1110,6 +1165,13 @@
         k = Math.max(Math.min(4, n), Math.min(n, Math.round(n * clamp(frac / 0.45)))); // full count from about half the frame up
       f.mesh.geometry.instanceCount = k;
       f.mesh.material.uniforms.uShells.value = k;
+    }
+    // grooms: strands or cards, and how many, by the subject's size on screen and the tier (Reel.real.hair.lod)
+    const pxScale = G.h / (2 * Math.tan((c0.fov * PI) / 360));
+    for (const gm of w.grooms) {
+      const sub = gm.sub,
+        d = Math.max(0.1, cam.position.distanceTo(sub.holder.position));
+      REAL.hair.apply(gm.mesh, REAL.hair.lod({ frac: sub.height / (2 * d * Math.tan((c0.fov * PI) / 360)), tier: G.tier, total: gm.mesh.userData.groom.total }), pxScale);
     }
     // 1 the shutter: several moments, each a sub-pixel apart, averaged
     const N = Q.sub,
@@ -1299,7 +1361,7 @@
 
   R.style({
     id: 'realistic',
-    requires: ['three', 'models'],
+    requires: ['three', 'hair', 'skin', 'models'],
     gpu: true, // a real GPU renders it live; on a CPU the tiers above keep previews quick and `record.py` still renders at full quality
     palette: PAL,
     fonts: { display: 'Playfair Display', body: 'Space Grotesk' },
