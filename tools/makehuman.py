@@ -226,6 +226,22 @@ def skeleton(data, pos):
     return out, idx
 
 
+def joint_anchor(pos, verts, first, pool, k=6):
+    """A joint (the mean of its vertices, which may be the dropped joint cubes) as the inverse-distance mix of the k
+    nearest kept vertices plus an offset: { v: [[part, vertex, weight], …], off: [x, y, z] (m) } — so a macro target
+    that moves the skin moves the joint with it. Ties are broken by vertex number."""
+    c = pos[verts].mean(axis=0)
+    d = np.linalg.norm(pos[pool] - c, axis=1)
+    order = np.lexsort((pool, d))[:k]
+    near, dist = pool[order], d[order]
+    w = 1.0 / np.maximum(dist, 1e-3)
+    w = w / w.sum()
+    w = np.round(w, 6)
+    w[0] += 1.0 - w.sum()
+    off = (c - (pos[near] * w[:, None]).sum(axis=0)) * 0.1
+    return {"v": [[int(first[int(v)][0]), int(first[int(v)][1]), float(f"{x:.6f}")] for v, x in zip(near, w)], "off": r6(off)}
+
+
 # ── writing ───────────────────────────────────────────────────────────────────
 class GLB:
     """Accumulates bufferViews and accessors into one binary buffer, every view 4-byte aligned."""
@@ -372,8 +388,10 @@ def build(data, commit="unknown"):
         acc = g.accessor({"bufferView": g.view(np.array(ibm, dtype="<f4").tobytes()), "componentType": FLOAT, "count": len(bones), "type": "MAT4"})
         nodes[1]["skin"] = 0
         doc["skins"] = [{"name": "makehuman-default", "joints": [b0 + i for i in range(len(bones))], "skeleton": b0, "inverseBindMatrices": acc}]
+        kept = np.array(sorted(first), dtype=np.int64)
+        body_kept = np.array(sorted(v for v, (pi, _) in first.items() if parts[pi]["name"] == "body"), dtype=np.int64)
         for b in bones:
-            rig.append({"name": b["name"], "parent": b["parent"], "head": [list(first[v]) for v in b["headVerts"] if v in first], "tail": [list(first[v]) for v in b["tailVerts"] if v in first]})
+            rig.append({"name": b["name"], "parent": b["parent"], "head": joint_anchor(pos, b["headVerts"], first, body_kept if len(body_kept) else kept), "tail": joint_anchor(pos, b["tailVerts"], first, body_kept if len(body_kept) else kept)})
     doc["nodes"] = nodes
     doc["asset"]["extras"] = {
         "reely": {

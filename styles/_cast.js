@@ -37,6 +37,15 @@
  *   eyes    brown hazel green blue grey amber, or a hex colour
  * OPTIONS of an animal: { color, eyes, coat (fur length ×), mood: 'calm' | 'happy' (a dog's tail) }
  *
+ * THE MAKEHUMAN BODY. When build.py embeds assets/makehuman/human.glb (tools/makehuman.py: MakeHuman's CC0 hm08 mesh,
+ * its helpers, default skeleton and skin weights, macro and expression targets) — it does for every realistic video that
+ * names a person — the people are that mesh instead of the sculpture: MakeHuman's macro targets weighted as its
+ * humanmodifier.py weighs them (sex → gender, age → child · young · old, tone or options.ethnicity → the african / asian /
+ * caucasian mix, build → weight, options.muscle), skinned to its skeleton (arms lowered from the A pose; breath, weight
+ * shift and head turns move the bones), the rig's channels through its expression units (MH_UNITS), its teeth, tongue and
+ * tights / skirt helpers (the clothes), the eyeballs of styles/_models.js where its eye helpers are, strands grown on the
+ * scalp and the brows. options.body: 'sculpt' keeps the sculpted person.
+ *
  * Hair and skin come from Reel.real.hair.groom(mesh, spec) and Reel.real.skin.material(opts) when the hair & skin library
  * is loaded; until it is, the stubs below give the same call signatures (fur shells and the physical skin material).
  *
@@ -1487,10 +1496,11 @@
       });
       parts[name] = pos;
     }
-    const at = list => {
-      const v = [0, 0, 0];
-      for (const [pi, i] of list) for (let k = 0; k < 3; k++) v[k] += parts[src.names[pi]][i * 3 + k];
-      return v.map(x => x / Math.max(1, list.length));
+    // a joint: the weighted mix of the skin vertices near it, plus its offset (tools/makehuman.py's joint_anchor)
+    const at = a => {
+      const v = a.off.slice();
+      for (const [pi, i, w] of a.v) for (let k = 0; k < 3; k++) v[k] += parts[src.names[pi]][i * 3 + k] * w;
+      return v;
     };
     const joints = src.bones.map(b => ({ name: b.name, parent: b.parent, head: at(b.head), tail: at(b.tail) }));
     const out = { parts, joints, byName: Object.fromEntries(joints.map((j, i) => [j.name, i])) };
@@ -1666,11 +1676,11 @@
         hand = mhBoneShare(src, 'tights', /^(wrist|finger|metacarpal)/),
         region = i => (tp[i * 3 + 1] < ankleY ? 2 : tp[i * 3 + 1] < waistY ? 1 : 0), // 0 top · 1 bottom · 2 shoes
         neck = mhBoneShare(src, 'tights', /^(neck|head)/),
-        clavY = jn('clavicle.L').head[1],
-        frontZ = jn('neck01').head[2],
-        // the neckline: a scoop for a dress, a crew neck for a tee, a collar for a shirt or a coat
-        neckAt = z => clavY + (of.dress ? -0.03 - (z > frontZ ? 0.05 : 0) : of.sleeves === 'short' ? 0.015 - (z > frontZ ? 0.02 : 0) : of.coat ? 0.045 : 0.03 - (z > frontZ ? 0.025 : 0)),
-        drop = i => hand[i] > 0.3 || neck[i] > 0.55 || tp[i * 3 + 1] > neckAt(tp[i * 3 + 2]) || (of.sleeves === 'short' && (arm[i] > 0.3 || upper[i] > 0.6)) || (of.dress && region(i) === 1),
+        nk = jn('neck01').head,
+        // the neckline about the neck's base: a collar for a shirt or a coat, a crew neck for a tee, a scoop for a dress
+        [nb0, scoop] = of.dress ? [-0.035, 0.09] : of.coat ? [0.01, 0.05] : of.sleeves === 'short' ? [-0.025, 0.04] : [-0.02, 0.035],
+        neckAt = (x, z) => nk[1] + nb0 - (z > nk[2] ? scoop * Math.max(0, 1 - Math.abs(x) / 0.13) : 0),
+        drop = i => hand[i] > 0.3 || neck[i] > 0.55 || tp[i * 3 + 1] > neckAt(tp[i * 3], tp[i * 3 + 2]) || (of.sleeves === 'short' && (arm[i] > 0.3 || upper[i] > 0.6)) || (of.dress && region(i) === 1),
         lists = [[], [], []];
       for (let t = 0; t < ti.length; t += 3) {
         const a = ti[t], b = ti[t + 1], c = ti[t + 2]; // prettier-ignore
@@ -1743,11 +1753,13 @@
     };
     const hairStyle = GROOM[sp.hair.style] || 'short';
     if (strands && hairStyle !== 'bald') {
-      const pts = bodyL.filter((p, i) => headShare[i] > 0.5 && p[1] > eyeC[1]),
-        lo = [0, 1, 2].map(k => Math.min(...pts.map(p => p[k]))),
-        hi = [0, 1, 2].map(k => Math.max(...pts.map(p => p[k]))),
-        skullC = lo.map((v, k) => ((v + hi[k]) / 2) * F),
-        skullR = lo.map((v, k) => ((hi[k] - v) / 2) * F * 1.03),
+      // the cranium as an ellipsoid: its width and depth in a band above the ears, its height from the crown down past the eyes
+      const band = bodyL.filter((p, i) => headShare[i] > 0.5 && p[1] > eyeC[1] + 0.02 && p[1] < eyeC[1] + 0.06),
+        lo = [0, 2].map(k => Math.min(...band.map(p => p[k]))),
+        hi = [0, 2].map(k => Math.max(...band.map(p => p[k]))),
+        ry = (topY - (eyeC[1] - 0.035)) / 2,
+        skullC = [((lo[0] + hi[0]) / 2) * F, (topY - ry) * F, ((lo[1] + hi[1]) / 2) * F],
+        skullR = [((hi[0] - lo[0]) / 2) * F * 1.02, ry * F * 1.02, ((hi[1] - lo[1]) / 2) * F * 1.02],
         neck = local(jn('neck02').head).map(v => v * F),
         chest = local(jn('spine01').head).map(v => v * F),
         hb = REAL.hair.spec({ style: hairStyle });
@@ -2010,10 +2022,10 @@
   }
 
   // ── the catalog ─────────────────────────────────────────────────────────
-  const HUMAN_OPTS = 'options: { tone, age, build, hair, outfit, eyes, lips: true (speaks the say), act: \'auto\', face, gaze }';
+  const HUMAN_OPTS = 'options: { tone, age, build, muscle, ethnicity, hair, outfit, eyes, lips: true (speaks the say), act: \'auto\', face, gaze, body: \'sculpt\' }';
   const human = (name, about) =>
     REAL.subject(name, {
-      about: `${about}; a facial rig (visemes, blinks, brows, smile). ${HUMAN_OPTS}`,
+      about: `${about}; MakeHuman's CC0 body (its skeleton, its expression units: visemes, blinks, brows, smile). ${HUMAN_OPTS}`,
       height: humanSpec(name, {}).H,
       wide: 0.42,
       cast: true,
@@ -2048,10 +2060,13 @@
       const hs = typeof o.hair === 'object' && o.hair ? o.hair.style : o.hair;
       if (hs != null && !['short', 'long', 'bob', 'bun', 'curly', 'buzz', 'bald'].includes(hs)) out.push(`${where}: subject ${name} options.hair "${hs}" — short long bob bun curly buzz bald, or { style, color, length, curl }`);
       if (typeof o.outfit === 'string' && !OUTFITS[o.outfit]) out.push(`${where}: subject ${name} options.outfit "${o.outfit}" — ${Object.keys(OUTFITS).join(' ')}, or { top, bottom, shoes, dress, sleeves }`);
+      if (o.ethnicity != null && !(typeof o.ethnicity === 'string' ? ETHNIC.includes(o.ethnicity) : o.ethnicity && typeof o.ethnicity === 'object' && Object.keys(o.ethnicity).every(k => ETHNIC.includes(k)))) out.push(`${where}: subject ${name} options.ethnicity — ${ETHNIC.join(' ')}, or a mix { african, asian, caucasian }`);
+      if (o.body != null && o.body !== 'sculpt' && o.body !== 'makehuman') out.push(`${where}: subject ${name} options.body "${o.body}" — 'makehuman' (default) or 'sculpt'`);
+      if (o.muscle != null && !(typeof o.muscle === 'number' && o.muscle >= 0 && o.muscle <= 1)) out.push(`${where}: subject ${name} options.muscle — a number 0…1`);
       if (o.face && !Array.isArray(o.face)) for (const k of Object.keys(o.face)) if (!RIG.includes(k)) out.push(`${where}: subject ${name} options.face.${k} — the rig has ${RIG.join(' ')}`);
     }
     return out;
   }
 
-  REAL.cast = { MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);
