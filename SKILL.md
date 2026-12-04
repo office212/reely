@@ -1198,10 +1198,10 @@ on every light mood; invent and breed repair the palette deterministically, a ha
 with one line per problem. Then follow 7.8 from step 2 (`styles.py --styles genome:<name>`). Fixtures:
 `tests/genome.scene.js` (zuba), `tests/genome_zutaul.scene.js`, `tests/genome_flatcut.scene.js`.
 
-### 7.10 Characters in the realistic style (styles/_cast.js, styles/_gltf.js, styles/_hair.js, styles/_skin.js)
+### 7.10 Characters in the realistic style (styles/_cast.js, styles/_gltf.js, styles/_hair.js, styles/_skin.js, assets/makehuman/)
 
 `//@style realistic` has a cast: `man` `woman` `elder` `child` `dog` `cat` `horse` (`options: { tone, age, build, hair,
-outfit, eyes, seed }`). A person has a sculpted head with ten morph targets, eyeballs that look at the lens with saccades,
+outfit, eyes, seed }`). A person is MakeHuman's mesh (below); with `body: 'sculpt'` it has a sculpted head with ten morph targets, eyeballs that look at the lens with saccades,
 lids, teeth, groomed strand hair with brows and lashes (stubble with a beard) and the skin model (subsurface scatter by
 curvature, two specular lobes, pores); `lips: true` speaks the narration's visemes, `act: 'auto'` acts the say,
 `face: { smile: 0.6 }` holds rig weights. Animals wear a groomed coat, blink, breathe and wag. Hair is Kajiya-Kay shaded
@@ -1212,7 +1212,27 @@ video) plays its clip at scene time; ARKit / Oculus morph names drive the same r
 sculptures, not as photographs: keep a person to a headshot or a medium shot. Look at one frame per member with
 `reely preview … --quality draft`.
 
-**Anatomy (wave 10b).** Proportions are data in `Reel.real.cast`: `CANON` (the head in mm above the chin, `[male, female]`:
+**The MakeHuman people (wave 10c).** `man` `woman` `elder` `child` are MakeHuman's CC0 hm08 base mesh,
+`assets/makehuman/human.glb` (4.8 MB; `python3 tools/makehuman.py --source <makehuman repo> --out assets/makehuman/`,
+byte-identical on a rerun): one skinned mesh of 11 parts (body, tights, skirt, hair, eyes, teeth, tongue, lashes), 163
+bones, 36 macro and 34 expression targets, quantized. build.py embeds it in every realistic file that quotes a person's
+name or names one in a shot sentence. Options on top of the cast's: `muscle` 0…1 (0.56 for an adult man, else 0.5),
+`ethnicity` ('african' 'asian' 'caucasian' or a mix; default from `tone` by `TONE_ETHNIC`), `detail` (the scan skin, 0…3),
+`body: 'sculpt'` (the sculpted person). `age` in years maps as humanmodifier.py does (1 y → 0, 25 y → 0.5, 90 y → 1; under
+10 y the child shape), `build` sets weight = 0.5 + (build − 0.45) × 1.2. The rig's channels drive MakeHuman's expression
+units (`MH_UNITS`; `jawOpen` carries the teeth and tongue), so `lips`, blinks and `act: 'auto'` work unchanged; the idle
+moves the skeleton; clothes are the tights (top / trousers / shoes, a neckline per outfit) and skirt (dress, coat) helpers.
+
+**Scan skin (wave 10c).** `tools/bake_scan.py --scan <LeePerrySmith dir> --base <base.obj> --out assets/makehuman/` bakes the
+Lee Perry-Smith head scan (CC BY 3.0; CREDITS.md) into MakeHuman's UVs (landmarks, ICP, a non-rigid fit; ≈ 100 s,
+byte-identical reruns): `skin_detail_normal.jpg` and `skin_cavity.jpg` 2048², `skin_albedo_var.jpg` and `skin_spec.jpg`
+1024² (blue = head weight), with `skin_bake.json`. build.py embeds them (≈ 750 KB, `window.__SKIN_MAPS__`) with the
+MakeHuman cast or when a realistic scene file says `makehuman`; `Reel.real.skin.params({ …, maps: 'makehuman', detail })`
+then uses patch `skinmap` — scan pores and lines on the head, the procedural skin on the body — and the plain `skin` patch
+otherwise. A person's `detail` defaults by age (0.3 at 15 y, 1 from 50 y: the scan is a man in his forties); a model
+subject with MakeHuman UVs takes `options.skin`. Fixtures `tests/makehuman.scene.js`, `tests/skinscan.scene.js`.
+
+**Anatomy (wave 10b, `body: 'sculpt'`).** Proportions are data in `Reel.real.cast`: `CANON` (the head in mm above the chin, `[male, female]`:
 thirds, eye line at half the head, ears from brow to nose base), `BODY` (landmark heights as fractions of stature: 7½ heads
 adult, ≈ 6 child; ANSUR II widths), `BREED` (retriever, cat, horse); `EYE`, `MOUTH`, `JAW` derive from `CANON`. Faces have
 almond lids (`lidEdge`, `LID`) with lashes and a tear line, a nose with wings and nostrils, lips with a philtrum and a
@@ -1231,7 +1251,8 @@ show at the silhouette and in tufts, 22 % facing the lens; `coatLayer: false`), 
 `Reel.real.hair.quality = 0.5` sets it for every groom). Skin detail is metric (pores ≈ 0.4 mm) and fades once a pixel
 covers a third of a cell. Fixture `tests/coats.scene.js`.
 
-**Cost** (SwiftShader, ms per frame, draft / full; headshot · full length): man 1120 / 2750 · 620 / 1530; woman 1910 /
+**Cost** (SwiftShader, ms per frame, draft / full; headshot · full length): a MakeHuman person ≈ 1400 / 4100 · 700 /
+1750 (long hair at the top). Sculpted (`body: 'sculpt'`): man 1120 / 2750 · 620 / 1530; woman 1910 /
 5520 · 940 / 2620; elder 1010 / 2680 · 650 / 1490; child 1540 / 4460 · 870 / 2480; dog 520 / 1430 · 420 / 1000; cat
 620 / 1430 · 460 / 1060; horse 560 / 1330 · 970 / 2400 — plus 4–8 s of building per cast scene. Long hair costs the most.
 

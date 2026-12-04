@@ -159,7 +159,7 @@ word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene
   `bear`, the cast) costs the most; on a CPU the recorder runs one browser for 3D styles (see `record.py --help`). No `actor` in realistic videos.
 - A new subject is sculpted in `styles/_models.js` (`Reel.real.subject`), then `reely catalog --write`.
 
-### Characters (styles/_cast.js, styles/_gltf.js, styles/_hair.js, styles/_skin.js)
+### Characters (styles/_cast.js, styles/_gltf.js, styles/_hair.js, styles/_skin.js, assets/makehuman/)
 
 ```js
 shot: { subject: { object: 'woman', options: { lips: true, act: 'auto', eyes: 'green', tone: 'light', hair: 'bob' } },
@@ -171,7 +171,7 @@ shot: { subject: { object: 'face', options: { groom: { style: 'bob', color: '#3b
 **The cast**: `man` `woman` `elder` `child` `dog` `cat` `horse`. People take `tone` (`porcelain fair light medium olive tan
 brown dark deep` or `#hex`), `age` (greys the hair), `build` (`slim average heavy`), `hair` (`short long bob bun curly buzz
 bald` or `{ style, color, length, curl }`), `outfit` (`casual shirt tee dress coat`), `eyes` (`brown blue green hazel grey`),
-`seed`, and the facial rig: `lips: true` (the mouth on the narration's visemes; needs `//@narration` and a `say`),
+`seed`, `muscle`, `ethnicity`, `body`, `detail` (see below), and the facial rig: `lips: true` (the mouth on the narration's visemes; needs `//@narration` and a `say`),
 `act: 'auto'` (expressions from the say), `face: { smile: 0.6 }` (held weights of `jawOpen mouthClose mouthWide mouthRound
 mouthFV mouthTeeth smile browUp browDown squint blinkL blinkR`), `blink: false`. Every person wears strand (or card) hair,
 brows, lashes on the lids and, with a beard, stubble, over the skin model; animals wear a groomed coat, blink, breathe and
@@ -193,12 +193,29 @@ scalp layer under the roots), `quality` 0.1…1 (fewer, wider strands; `Reel.rea
 every groom), `coat` (`fur-short fur-long down` are coats: the skin gets a streaked fur shader and the strands show at the
 silhouette and in tufts; `coatLayer: false` keeps the plain skin). Skin pores and lines are sized in metres (a fine grain in a
 headshot, gone at a medium shot).
-**Anatomy**: the people are built from anthropometric canons (`Reel.real.cast.CANON`: the face's thirds, the eye line at
+**The MakeHuman people**: `man` `woman` `elder` `child` are MakeHuman's CC0 hm08 base mesh (`assets/makehuman/human.glb`,
+4.8 MB: 19 k vertices, 163 bones, 36 macro + 34 expression targets, quantized), which build.py embeds in every realistic file
+that quotes a person's name or names one in a shot sentence. The macros follow MakeHuman's humanmodifier.py: `age` (years:
+1 y → 0, 25 y → 0.5, 90 y → 1), sex, `build` (→ weight), `muscle` (0…1; 0.56 for an adult man, else 0.5) and the african /
+asian / caucasian mix from the `tone` (or `ethnicity`: a name or `{ african, asian, caucasian }`). The rig's channels drive
+its expression units (`Reel.real.cast.MH_UNITS`: `jawOpen` is mouth-open and carries the teeth and tongue), the idle moves
+the skeleton (breath, weight shift, head turn); clothes are its tights (top / trousers / shoes) and skirt (dress, coat)
+helpers. `body: 'sculpt'` keeps the sculpted person below. `python3 tools/makehuman.py --source <makehuman repo> --out
+assets/makehuman/` remakes the asset, byte-identical on a rerun.
+**Scan skin**: the Lee Perry-Smith head scan (CC BY 3.0, see CREDITS.md) baked into MakeHuman's UV space by
+`tools/bake_scan.py --scan <dir> --base <base.obj> --out assets/makehuman/` (≈ 100 s, deterministic): `skin_detail_normal`
+and `skin_cavity` (2048²), `skin_albedo_var` and `skin_spec` (1024²; its blue channel is the head weight), ≈ 750 KB as
+`window.__SKIN_MAPS__`, embedded with the MakeHuman cast or when a realistic scene file says `makehuman`.
+`Reel.real.skin.params({ …, maps: 'makehuman', detail })` (and `options.skin` on a model subject with MakeHuman UVs) puts
+pores and fine lines on the head and keeps the procedural skin on the body; a person's `detail` (0…3) defaults by age
+(0.3 at 15 y, 1 from 50 y). Fixtures: `tests/makehuman.scene.js`, `tests/skinscan.scene.js`.
+**Anatomy** (`body: 'sculpt'`): the people are built from anthropometric canons (`Reel.real.cast.CANON`: the face's thirds, the eye line at
 half the head, almond lids with lashes, a nose with wings and nostrils, lips with a philtrum, teeth / gums / tongue behind
 an open mouth, rolled ears; `BODY`: 7½ heads for an adult, ≈ 6 for a child, elbows, knees, hands) and wear their clothes as
 separate cloth / knit / leather meshes (top and trousers or a dress, shoes); men, women, the child and the elder differ in
 brow, jaw, cheeks and lips. The animals follow `BREED`: jointed legs on paws or hooves, a muzzle with a stop, lids that blink.
-**Cost** (SwiftShader, 4-core CPU, ms per frame draft / full; headshot · full length): man 1120 / 2750 · 620 / 1530, woman
+**Cost** (SwiftShader, 4-core CPU, ms per frame draft / full; headshot · full length): a MakeHuman person ≈ 1400 / 4100 ·
+700 / 1750 (long hair at the top of that range); the sculpted people (`body: 'sculpt'`): man 1120 / 2750 · 620 / 1530, woman
 1910 / 5520 · 940 / 2620, elder 1010 / 2680 · 650 / 1490, child 1540 / 4460 · 870 / 2480, dog 520 / 1430 · 420 / 1000, cat
 620 / 1430 · 460 / 1060, horse 560 / 1330 · 970 / 2400 (long hair costs the most); face close-up ≈ 1620 / 650 full / draft,
 chick ≈ 1290 / 540; a cast member adds 4–8 s of one-time building per scene.
@@ -972,10 +989,10 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `chick` | a penguin chick in thick down: dark cap, pale face, big amber eyes that catch the light, a white egg tooth on the bill; it blinks, shivers and looks around. options: { eyes, eggTooth: false \| size } |
 | `egg` | an egg: an ovoid shell that can crack and pip. options: { color, crack: 0…1 or a track [[time or @word, 0…1], …], pip: true \| time \| @word, speckle } |
 | `star` | a small fallen star: it glows, lights what is near it and hangs a halo in the haze. options: { color, height } |
-| `man` | a man in his thirties, standing: shirt, trousers, short hair, light stubble; MakeHuman's CC0 body (its skeleton, its expression units: visemes, blinks, brows, smile). options: { tone, age, build, muscle, ethnicity, hair, outfit, eyes, lips: true (speaks the say), act: 'auto', face, gaze, body: 'sculpt' } |
-| `woman` | a woman in her thirties, standing: a dress, long hair; MakeHuman's CC0 body (its skeleton, its expression units: visemes, blinks, brows, smile). options: { tone, age, build, muscle, ethnicity, hair, outfit, eyes, lips: true (speaks the say), act: 'auto', face, gaze, body: 'sculpt' } |
-| `elder` | an older man in his seventies: a coat, white hair, a lined face; MakeHuman's CC0 body (its skeleton, its expression units: visemes, blinks, brows, smile). options: { tone, age, build, muscle, ethnicity, hair, outfit, eyes, lips: true (speaks the say), act: 'auto', face, gaze, body: 'sculpt' } |
-| `child` | a child of about eight: a T-shirt and jeans, a bob of dark hair; MakeHuman's CC0 body (its skeleton, its expression units: visemes, blinks, brows, smile). options: { tone, age, build, muscle, ethnicity, hair, outfit, eyes, lips: true (speaks the say), act: 'auto', face, gaze, body: 'sculpt' } |
+| `man` | a man in his thirties, standing: shirt, trousers, short hair, light stubble; MakeHuman's CC0 body (its skeleton, its expression units: visemes, blinks, brows, smile). options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: 'auto', face, gaze, body: 'sculpt' } |
+| `woman` | a woman in her thirties, standing: a dress, long hair; MakeHuman's CC0 body (its skeleton, its expression units: visemes, blinks, brows, smile). options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: 'auto', face, gaze, body: 'sculpt' } |
+| `elder` | an older man in his seventies: a coat, white hair, a lined face; MakeHuman's CC0 body (its skeleton, its expression units: visemes, blinks, brows, smile). options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: 'auto', face, gaze, body: 'sculpt' } |
+| `child` | a child of about eight: a T-shirt and jeans, a bob of dark hair; MakeHuman's CC0 body (its skeleton, its expression units: visemes, blinks, brows, smile). options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: 'auto', face, gaze, body: 'sculpt' } |
 | `dog` | a dog (a retriever) standing: short soft coat, floppy ears, wet nose, a tail that wags. options: { color: golden \| black \| chocolate \| white \| grey, eyes, mood: calm \| happy } |
 | `cat` | a cat sitting upright, tail around its paws: slit pupils, a pink nose. options: { color: tabby \| ginger \| black \| grey \| white, eyes } |
 | `horse` | a horse standing in profile: sleek coat, dark mane and tail, a white star. options: { color: bay \| chestnut \| black \| grey \| white, eyes } |
