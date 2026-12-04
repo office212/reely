@@ -18,7 +18,7 @@
 //   bar  4     the backbeat (claps on 2 and 4) and a swell that climbs…
 //   bar  5     …a sixteenth-note roll, and at 10.75 s (the and of beat 2) EVERYTHING STOPS: 1.25 s of true silence
 //   bars 6–9   the drop on 12.0 s: sub boom, crash, kick, sixteenth hats, eighth bass, claps, chord stabs
-//   bars 10–11 back to the opening texture, so the wrap is the opening again
+//   bars 10–11 back to the opening texture, and a swell into the wrap: the end runs into the opening again
 //
 // Bounce it with  python3 showreel/score/bounce.py  → showreel/07-pulse.score.ogg (the //@music file= of the video).
 (function () {
@@ -87,7 +87,9 @@
     autoSfx: false,
     mix: { music: 0, fx: 1.5, bed: 1, mute: [[STOP, BACK, 'all']] },
     sound: {
-      beds: [{ id: 'climb', synth: { type: 'swell', f: 73.42, notes: [1, 1.5, 2, 3], from: 180, to: 5200, curve: 2.2, release: 0.01 }, from: 8, to: STOP, gain: 0.9 }],
+      beds: [{ id: 'climb', synth: { type: 'swell', f: 73.42, notes: [1, 1.5, 2, 3], from: 180, to: 5200, curve: 2.2, release: 0.01 }, from: 8, to: STOP, gain: 0.9 },
+        // the pickup into the wrap: a short swell that peaks on the last sample, so the loop's end runs into its first kick
+        { id: 'wrap', synth: { type: 'swell', f: 65.41, notes: [1, 1.5, 2], from: 300, to: 3600, curve: 2.5, release: 0.004 }, from: 22.5, to: 24, gain: 0.8 }],
       cues,
     },
     scenes: [{ bg: 'night', title: 'Pulse — the score' }],
