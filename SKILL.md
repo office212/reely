@@ -251,8 +251,8 @@ styles/        one module per style; _kit.js (shared brushes, textures, transiti
                (realistic subjects), styles.json (look, ground, character, topics).
 modules/       engine modules, auto-bundled, each on Reel.extend() hooks: motion camera tracks beats tension loop
                synth sound reactive morph worlds.
-tools/         tools/<name>.py is `reely <name>`: golden selftest beats analyze loopqa judge perfect reverse encode
-               concepts direct showreel; `reely tension` and `reely fingerprint` are commands too.
+tools/         tools/<name>.py is `reely <name>`: golden selftest beats analyze loopqa tension judge perfect concepts
+               direct fingerprint reverse (encode showreel: planned); _cost.py and _harness.py are shared helpers.
 tests/         fixtures (*.scene.js with an `// expect:` line), unit/ (node and python), browser/ (real pixels and audio).
 build.py       scene file → one offline out/<name>/index.html. Validates meta keys, manifests, anchors, blocks.
 sheet.py       `reely check`: contact sheet, render times, determinism, layout QA, encoding-cost estimate.
@@ -1243,6 +1243,36 @@ their tests (every test whose name contains one of those words).
   - `reely preview` prints the video's own `· style` for a frame another world paints; `out/<name>/perfect.undo` is
     shared by two scene files of the same name.
 
+### 8.10 Fixed in wave 4: the director tools and the script in the file
+
+`./reely selftest concepts direct fingerprint reverse` runs their tests (`--slow` adds the recorded ones;
+`./reely selftest --slow cross_wave4` runs the two cross-feature videos).
+
+- **The script would not fit on the command line.** `ffmpeg -metadata reely_script=<300 KB>` failed with `Argument list
+  too long` (one argument is capped at 128 KB). **Fixed**: record.py passes the tag through an `-f ffmetadata` input
+  file, remuxes with `-c copy`, and proves the stream hashes unchanged and the tag read back; otherwise the file keeps no
+  tag and says so (`! the director's script is not in the file (…)`).
+- **A Reely video's cuts were found late.** A style's wipe spreads the frame difference over about 0.6 s, so `reely
+  reverse` placed the cut at the wipe's end. **Fixed**: a cut carries `kind` (`hard`: 1–2 changed frames; `soft`: a wipe
+  or dissolve, with its `span`) in `reverse.latest.json`. A frame-exact cut is `transition: { type: 'cut' }`.
+- **A scaffold with a `say` did not build** (`the scenes have narration text … but there is no narration manifest`).
+  **Fixed**: the scaffold writes each TODO `say` as a comment; uncomment it, switch to `//@narration`
+  and run `reely narrate`. A shot sampled once (its middle frame) no longer divides by zero.
+- **Seeding the ledger refused its own videos.** `reely fingerprint a b --add --baseline` judged b strictly against a.
+  **Fixed**: the video being seeded with `--baseline` is compared advisorily, like the baseline entries.
+- **`reely direct` ended with exit 1 and no log** when a frame threw: a tool it imports calls `sys.exit`. **Fixed**: a
+  tool's exit or a timeout (30 min a step) is a logged stop with exit 2; a tool's own `✗` line is printed with one mark.
+- **Still true**:
+  - Equal layouts are common for the common shapes: a full-stage `comparison` under a two-line title equalled sky's
+    scene 4 in another style. Change the composition (a slot, a `box:`, the title's length or place), not the style.
+  - `reely concepts` reads the ledger: concept 1 for a topic changes when a video is added, and `--n` changes the draw
+    (`--n 3` and `--n 6` may rank another concept first). Pin `--ledger` in a test.
+  - A concept's loop scaffold has every block present and nothing moving: `reely judge` fails it on hook and motion
+    until the scenes are written.
+  - `reely reverse` hears no pulse in a slow, soft score (the dreamy mood at 63 BPM: confidence 0.04) and writes a
+    100 BPM placeholder; a clip under 1.5 s becomes a 1.5 s scene, longer than its source. A tag survives no re-encode
+    and no remux without `use_metadata_tags`: the file is then measured as any other mp4.
+
 ## 9. Creativity is mandatory
 
 Sections 1–8 make a video correct. This section makes it worth watching, and it is not optional: a correct video without
@@ -1278,7 +1308,8 @@ a concept are yours to fill; the same topic, `--n`, `--seed`, `--deliver` and le
 ### 9.2 No template drift
 
 Never reuse a layout that was already delivered. A scene's layout is its block types and slots, its mark boxes quantised
-to 90 px cells, and the positions of its title and actor. `reely fingerprint $F` fails (exit 1) when a scene's layout equals a
+to 90 px cells (its figures and labels, not the captions, on the frames at 60 % and 82.5 % of the scene and at its end),
+and the cells of its title and actor; a scene with neither block nor mark is not judged. `reely fingerprint $F` fails (exit 1) when a scene's layout equals a
 delivered scene's in `videos/.ledger.json`, and warns from 80 % of shared cells; `--add` records a delivered video
 (refused on an equal layout unless `--force`). The ledger was seeded with what had shipped
 (`./reely fingerprint videos/*.scene.js --add --baseline`): those baseline videos are only compared advisorily. Inside one video: no block type
