@@ -174,7 +174,12 @@
         const kinds = ['synth', 'fx', 'sample'].filter(x => c[x] != null);
         if (kinds.length !== 1) return bad(`${p}: a cue plays one sound — fx: 'pop', synth: { type, … } or sample: 'name' — ${kinds.length ? `got ${kinds.join(' and ')}` : 'got none'}`);
         if (c.at == null) return bad(`${p}.at: when it sounds is missing — e.g. at: '${i == null ? '2:@word' : '@word'}'`);
-        const t = time(c.at, `${p}.at`);
+        let t = time(c.at, `${p}.at`);
+        if (t !== undefined && !(t >= 0 && t < ctx.DURATION - 1e-6)) {
+          // a sound at (or past) the video's last instant would never be heard: say so instead of dropping it
+          bad(`${p}.at: ${quote(c.at)} is ${t.toFixed(3)} s — the video runs 0–${ctx.DURATION.toFixed(3)} s, so it would never sound; write a time inside it (e.g. '@end-0.3')`);
+          t = undefined;
+        }
         common(out, c, p, 'cue');
         if (c.fx != null) {
           const FX = (R.audio && R.audio.FX) || {};

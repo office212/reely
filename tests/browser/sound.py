@@ -116,5 +116,13 @@ def run(h):
     report["loop"] = {"seam": seam, "wrap": wrap, "around": around, "headLoop": head_loop, "headOpen": db(y[:int(0.25 * sr2)]), "openSeam": open_seam}
     h.check(head_loop > db(y[:int(0.25 * sr2)]) + 1, "the head of the loop carries the folded tail (louder than the open file's head)")
 
+    # a mute at the head of a loop also silences what the tail folds onto it: the automation wraps with the picture
+    muted_src = src.replace("Reel.video({", "Reel.video({ mix: { mute: [[0.3, 1.2, 'all']] },", 1)
+    pm = h.open(h.scene(muted_src, "loop_audio_mute"))
+    sr3, z = pm.audio()
+    head_mute = db(z[int(0.35 * sr3):int(1.15 * sr3)])
+    h.check(head_mute < -70, f"a mute 'all' at the head of a loop is silence, folded tail and all: {head_mute:.1f} dBFS")
+    report["loop"]["headMute"] = head_mute
+
     out = h.out("report.json")
     out.write_text(json.dumps(report, indent=2, default=float), encoding="utf-8")

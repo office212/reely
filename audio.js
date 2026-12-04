@@ -1494,7 +1494,10 @@
           if (!STINGERS[st.name]) return bad(`${p}.name: no stinger ${JSON.stringify(st.name)} — use one of ${Object.keys(STINGERS).join(' ')}`);
           if (st.at == null) return bad(`${p}.at: when it plays is missing — e.g. at: '9:@start'`);
           const t = time(st.at, `${p}.at`);
-          if (t !== undefined) out.stingers.push({ t, name: st.name });
+          if (t === undefined) return;
+          if (isNum(ctx.DURATION) && !(t >= 0 && t < ctx.DURATION - 1e-6))
+            return bad(`${p}.at: ${JSON.stringify(st.at)} is ${t.toFixed(3)} s — the video runs 0–${ctx.DURATION.toFixed(3)} s, so it would never sound; write a time inside it (e.g. '@end-1')`);
+          out.stingers.push({ t, name: st.name });
         });
     }
     return out;
@@ -1520,9 +1523,13 @@
     return g;
   }
   /** The automation of a bus ('master' too) at timeline time T, as a linear factor on its level. */
-  const laneGain = (bus, T) => dB(laneDb((S.lanes || {})[bus], T)) * muteGain(bus, T);
-  /** When a bus's automation stops changing: its last row or the end of its last mute. */
+  const laneGain = (bus, T) => {
+    if (S.loop && T >= S.duration) T %= S.duration; // the tail a loop renders past its end is heard after the wrap: under the head's automation
+    return dB(laneDb((S.lanes || {})[bus], T)) * muteGain(bus, T);
+  };
+  /** When a bus's automation stops changing: its last row or the end of its last mute (a loop: the end of its folded tail). */
   function autoEnd(bus) {
+    if (S.loop && S.auto[bus]) return S.duration + loopTail();
     let e = 0;
     const rows = (S.lanes || {})[bus];
     if (rows) e = rows[rows.length - 1][0];

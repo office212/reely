@@ -10,6 +10,7 @@
 // expect: build-error sound.beds[1].file: a bed from an audio file is not built yet
 // expect: build-error sound.cues[0].fx: no sound effect 'popp' — did you mean 'pop'?
 // expect: build-error sound.cues[1].sample: no sample 'count'
+// expect: build-error sound.cues[2].at: '@end' is 5.000 s — the video runs 0–5.000 s, so it would never sound
 // expect: build-error sound.samples.voice: from: 'narration' cuts the narration's audio, and this video has none
 // expect: build-error scene 2 sound.cues[0]: a cue plays one sound
 // expect: build-error mix.lanes.music[1][0]: 1 is 1.000 s, before the row above it (2.000 s) — rows run forward in time
@@ -24,7 +25,7 @@
   Reel.video({
     sound: {
       beds: [{ synth: { type: 'shepherd' } }, { file: 'room.wav' }],
-      cues: [{ at: 1, fx: 'popp' }, { at: 1, sample: 'count' }],
+      cues: [{ at: 1, fx: 'popp' }, { at: 1, sample: 'count' }, { at: '@end', fx: 'pop' }],
       samples: { voice: { from: 'narration', cut: ['1:0.5', '1:1.5'] } },
     },
     mix: { lanes: { music: [[2, -6], [1, 0]] }, mute: [[1, 2, 'drums']], stingers: [{ at: '2:0', name: 'boom' }], duck: { decay: 0.3 } },
