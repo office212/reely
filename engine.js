@@ -2667,7 +2667,8 @@
     if (num(t)) return t;
     let count = 0;
     while (count < 20000 && num(fn(arg, ctx(count + 1)))) count++;
-    throw new Error(`${where}the anchor ${quote(raw)} names nothing: ${here} has ${count ? `${count} '@${name}' event${count > 1 ? 's' : ''} (#1${count > 1 ? '–#' + count : ''})` : `no '@${name}' event`} — ${word}`);
+    const says = i != null && sceneWords(i).some(w => w.key === name); // the quoted form helps only a scene that says the word
+    throw new Error(`${where}the anchor ${quote(raw)} names nothing: ${here} has ${count ? `${count} '@${name}' event${count > 1 ? 's' : ''} (#1${count > 1 ? '–#' + count : ''})` : `no '@${name}' event`}${says ? ` — ${word}` : ''}`);
   }
   /**
    * The time of an anchor string ('@…'): scene-local seconds in scene i, or — with i == null, the video level —

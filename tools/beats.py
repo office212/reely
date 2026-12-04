@@ -1218,8 +1218,11 @@ def snap_scene(scene, unit):
         new.append(round(x - prev, 6))
         prev = x
     count, prev = [], 0.0
-    for d in new:
-        count.append(sum(1 for x in lines if prev - 1e-6 <= x < prev + d - 1e-6))
+    for i, d in enumerate(new):
+        k = sum(1 for x in lines if prev - 1e-6 <= x < prev + d - 1e-6)
+        if i == n - 1 and not loop and abs(d / period - round(d / period)) > 1e-3:  # the last scene kept its length: a fraction of a bar
+            k = f"{d / period:.2f}".rstrip("0")
+        count.append(k)
         prev += d
     say(f"\n  these lengths put every cut on a {name} — " + ("replace the //@durations line with:" if meta.get("durations") else
                                                          "in the meta block, write (it replaces //@scenes and //@sceneDuration):") + "\n")

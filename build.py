@@ -593,7 +593,13 @@ def load_beats(scene_path, value, music, problems):
 
 
 # motion driven by the music's pulse in a scene file's own code (modules/beats.js): it moves to the beat as much as an anchor does
-BEAT_DRIVERS = re.compile(r"\bS\.(pulse|beatPhase|barPhase|drive)\b|\bReel\.beats\.(at|pulse|drive)\b")
+BEAT_DRIVERS = re.compile(r"\bS\.(pulse|beatPhase|barPhase|drive)\b|\bReel\.beats\.(at|pulse|drive|next|prev|nearest|snap|count)\b")
+COMMENTS = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+
+
+def beat_drivers(src):
+    """The pulse readers a scene file's code calls, comments left out: ['S.drive', 'Reel.beats.at', …], sorted."""
+    return sorted({("S." if m.group(1) else "Reel.beats.") + (m.group(1) or m.group(2)) for m in BEAT_DRIVERS.finditer(COMMENTS.sub(" ", src or ""))})
 
 
 def grid_warnings(grid, scene_path, narrated, padded=None, src=""):
@@ -606,7 +612,7 @@ def grid_warnings(grid, scene_path, narrated, padded=None, src=""):
         return []
     out = list(grid.get("warnings") or [])
     off = grid.get("offGrid") or []
-    drivers = sorted({("S." if m.group(1) else "Reel.beats.") + (m.group(1) or m.group(2)) for m in BEAT_DRIVERS.finditer(src or "")})
+    drivers = beat_drivers(src)
     uses = [f"'@{u}'" for u in grid.get("uses") or []] + drivers
     if off and (uses or grid.get("loop")) and not grid.get("none"):
         cuts = [o for o in off if o["scene"] != "wrap"]
@@ -856,6 +862,9 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         if v["beats"] not in (None, n_scenes):
             problems.append(f"beats override must list {n_scenes} beats, found {v['beats']}")
         grid, was = probe.get("beatgrid") or {}, (narr or {}).get("grid")
+        drivers = beat_drivers(scene_src)
+        if grid.get("none") and drivers:  # every frame that reads the pulse would throw: say it now, with the command that makes a grid
+            problems.append(f"{', '.join(drivers)}: this video {grid['none']}")
         if isinstance(was, dict) and grid and not grid.get("none"):  # the grid `reely narrate --grid` padded the scenes onto is still the music's
             now, then = grid.get("tempo"), was.get("tempo")
             real = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)  # noqa: E731 — a hand-edited manifest is refused, not a crash

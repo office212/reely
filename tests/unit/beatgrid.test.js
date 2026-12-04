@@ -144,7 +144,9 @@ test('anchors: every head, scene-local and global, with #n, :arg, .end, ~ and of
 
 test('anchors: what cannot resolve fails with the count, the form or the remedy', () => {
   const R = narrated();
-  assert.equal(message(() => R.timeOf(1, '@beat#11')), "scene 2: the anchor \"@beat#11\" names nothing: this scene has 10 '@beat' events (#1–#10) — the spoken word \"beat\" is '@\"beat\"#11'");
+  assert.equal(message(() => R.timeOf(1, '@beat#11')), "scene 2: the anchor \"@beat#11\" names nothing: this scene has 10 '@beat' events (#1–#10)");
+  // scene 3 says "beat": an author who meant the word is told how to write it
+  assert.equal(message(() => R.timeOf(2, '@beat#9+0.1')), "scene 3: the anchor \"@beat#9+0.1\" names nothing: this scene has 8 '@beat' events (#1–#8) — the spoken word \"beat\" is '@\"beat\"#9+0.1'");
   assert.match(message(() => R.timeOf(1, '@bar#4')), /^scene 2: the anchor "@bar#4" names nothing: this scene has 3 '@bar' events \(#1–#3\)/);
   assert.match(message(() => R.timeAt('@bar#99')), /^the anchor "@bar#99" names nothing: the video has 7 '@bar' events \(#1–#7\)/);
   assert.match(message(() => R.timeOf(1, '@beat:5')), /'@beat:N' names a beat of the bar, 1–4 \(this music has 4 to the bar\)/);

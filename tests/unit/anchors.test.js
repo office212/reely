@@ -262,7 +262,8 @@ test('anchors: a head registered by a module — #n, an argument, .end, the offs
   assert.deepEqual(load.plain(calls[1]), { arg: '', i: 0, nth: 3, n: 3, end: false, off: 0, words: 5, near: null, spec: '@tick#3' });
   assert.deepEqual(load.plain(calls[2]), { arg: '', i: 0, nth: 3, n: 3, end: false, off: 0.1, words: 5, near: null, spec: '@tick#3+0.1' });
   assert.equal(calls[5].arg, 'fast');
-  assert.equal(message(() => R.timeOf(0, '@tick#9')), "scene 1: the anchor \"@tick#9\" names nothing: this scene has 6 '@tick' events (#1–#6) — the spoken word \"tick\" is '@\"tick\"#9'");
+  // scene 1 does not say "tick": the count, and no talk of a spoken word
+  assert.equal(message(() => R.timeOf(0, '@tick#9')), "scene 1: the anchor \"@tick#9\" names nothing: this scene has 6 '@tick' events (#1–#6)");
   // without a narration too: a head needs no words
   const plain = load({ meta: { scenes: 3, sceneDuration: 4 }, modules: false });
   plain.anchors.define('half', (arg, ctx) => (ctx.i == null ? ctx.DURATION : ctx.DURS[ctx.i]) / 2);

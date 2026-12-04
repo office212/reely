@@ -544,9 +544,19 @@
      * pulseless grid is said where it is used (the anchors, S.pulse), so a video that never asks for the beat builds as it
      * always did.
      */
-    validate() {
-      const g = resolve();
-      return st.used.size && g.none && !['file', 'pulseless'].includes(g.none) ? [`the beat grid: this video ${missing(g)}`] : [];
+    validate(video) {
+      const g = resolve(),
+        out = st.used.size && g.none && !['file', 'pulseless'].includes(g.none) ? [`the beat grid: this video ${missing(g)}`] : [];
+      // a track's cycle counted in beats (modules/tracks.js reads Reel.beats.at every frame): without a grid every frame would throw
+      if (g.none && video && Array.isArray(video.tracks))
+        video.tracks.forEach((tr, k) => {
+          const c = tr && tr.cycle;
+          if (c && typeof c === 'object')
+            for (const p of Object.keys(c))
+              if (c[p] && typeof c[p] === 'object' && c[p].beats != null)
+                out.push(`tracks[${k}]${tr.id ? ` '${tr.id}'` : ''}.cycle.${p}.beats: this video ${missing(g)} — or write period: <seconds> instead`);
+        });
+      return out;
     },
   });
   for (const k of Object.keys(api)) if (k !== 'grid' && !(k in def)) def[k] = api[k];

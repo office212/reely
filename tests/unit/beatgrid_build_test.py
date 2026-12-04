@@ -236,7 +236,7 @@ def test_narrate_external():
 def test_snap(tmp):
     code, said = snap(ROOT / "tests" / "durations.scene.js")
     line = next((ln for ln in said.splitlines() if ln.startswith("//@durations")), None)
-    check(code == 0 and line == "//@durations 2.666667, 5.333333, 2.666667, 3.5" and "// bars per scene: 1, 2, 1, 2" in said,
+    check(code == 0 and line == "//@durations 2.666667, 5.333333, 2.666667, 3.5" and "// bars per scene: 1, 2, 1, 1.31  (the last scene keeps its length" in said,
           f"--snap on a //@durations video proposes the line that lands on the bar lines: {line} {said[-500:]}")
     if line:  # …and the build agrees: no cut is off the grid any more
         src = (ROOT / "tests" / "durations.scene.js").read_text(encoding="utf-8").replace("//@durations 2.75, 4, 1.5, 3.5", line)
@@ -274,6 +274,23 @@ def test_music_grid(tmp):
         check(False, "music_grid of a music file without //@beats should fail")
     except builder.BuildError as e:
         check("run `reely beats" in str(e.args[0]), f"music_grid without //@beats: {e.args[0]}")
+    # code that reads the pulse of a music file without a grid: every frame would throw — the build says so, with the command
+    meta = "//@music mood=playful file=beats_file.flac\n//@scenes 3\n//@sceneDuration 4\n"
+    pulsing = FIG[:-2] % 1 + ", draw(ctx, S) { S.paint.dot(ctx, 540, 1400, S.drive(30, 0.4), { color: S.pal.accent }); } }"
+    _, probs, _ = build(scene(tmp, "nogrid_pulse", meta, [pulsing, FIG % 1, FIG % 1]))
+    check(len(probs) == 1 and probs[0].startswith("S.drive: this video needs the beat grid of the music file") and "run `reely beats" in probs[0],
+          f"S.drive on a music file without //@beats fails the build with the remedy: {probs}")
+    # … a comment that names S.pulse is not code
+    quiet = FIG[:-2] % 1 + ", draw(ctx, S) { /* no S.pulse here */ S.paint.dot(ctx, 540, 1400, 30, { color: S.pal.accent }); // nor S.drive\n } }"
+    _, probs, _ = build(scene(tmp, "nogrid_comment", meta, [quiet, FIG % 1, FIG % 1]))
+    check(not probs, f"a comment naming S.pulse is not a pulse reader: {probs}")
+    # a track whose cycle counts beats reads the grid every frame (modules/tracks.js): the same, said at the track
+    _, probs, _ = build(scene(tmp, "nogrid_track", meta, [FIG % 1] * 3, "tracks: [{ id: 'bob', object: 'sun', cycle: { y: { amp: 20, beats: 2 } } }], "))
+    check(len(probs) == 1 and probs[0].startswith("tracks[0] 'bob'.cycle.y.beats: this video needs the beat grid of the music file") and probs[0].endswith("or write period: <seconds> instead"),
+          f"a cycle in beats on a music file without //@beats fails the build at the track: {probs}")
+    music_file(tmp)
+    _, probs, _ = build(scene(tmp, "grid_track", meta + "//@beats beats_file.beats.json\n", [FIG % 1] * 3, "tracks: [{ id: 'bob', object: 'sun', cycle: { y: { amp: 20, beats: 2 } } }], "))
+    check(not probs, f"…and builds once the grid is there: {probs}")
 
 
 def main():
