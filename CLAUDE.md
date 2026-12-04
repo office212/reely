@@ -50,6 +50,8 @@ and checks this file's catalog. Do not change the look of the existing styles or
 //@music mood=wonder key=D tempo=96 arp=on sub=on      required (see "Music")
 //@narration ice.narration.json       the narration manifest (see below)
 //@beats ice.beats.json               optional — the beat grid of a //@music file= track (see "Music")
+//@motion style                       optional — classic (default) | style | <style id> (see "Motion")
+//@loop on                            optional — a seamless loop (see "Loop mode")
 (function () {
   'use strict';
   Reel.video({
@@ -386,7 +388,9 @@ their scene's first frame; the video's camera and the tracks wrap. `S.cycle(n)`,
 `Reel.loop.noise(T, { seed, speed, period })` close over the video; `Reel.loop.audit()` lists what does not.
 `//@outro` with `//@loop on` fails the build. `reely loopqa` passes when frame(D) is frame(0), the wrap's step is no
 larger than the median step × 1.5, a step at another cut or on another beat of the first / last scene, and the sound's
-seam (`Reel.audio.seam()`: no click, no level jump over 6 dB, no dip) is ok. A one-scene loop must close by itself.
+seam (`Reel.audio.seam()`: no click, no level jump over 6 dB, no dip) is ok — exit 0 / 1 / 2 (passes / fails / cannot
+run). A one-scene loop must close by itself: a style decoration that enters with the scene (origami's birds, pixel's
+sparkles) fails the seam and is not named — `decor: false` on the scene, or a second scene.
 
 The final mix is normalised to −16 LUFS / −1 dBTP by `record.py`. `//@loudness -14` masters it to another target
 (−24 to −9 LUFS) instead; `reely qa` then checks the file against that target. A file loudness-normalised after
@@ -784,7 +788,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `seed` | varies the handheld sway and the shakes |
 | `blur` | motion blur on fast moves (whips, shakes): the shutter, 0…1 of a 1/24 s frame (default 0.5); false for none |
 | `crop` | true: the camera crops on purpose — on a key (`[1.5, { zoom: 4, look: 'figure', crop: true }]`) for the moves into and out of it, on the camera object for all of it. The layout QA then lets a figure leave the frame and the safe zones (and lie under the title and captions once it has); text is never exempt |
-| `pulse` | `0.03` or { amount, sub: 'beat' \| 'bar' \| 'half' \| 'onset', decay, attack }: the zoom punches in on the music's pulse (Reel.beats.drive; above 0, at most 0.3); on the video's camera it pulses every scene without a pulse of its own. Needs a beat grid |
+| `pulse` | `0.03` or { amount, sub: 'beat' \| 'bar' \| 'half' \| 'onset', decay, attack }: the zoom punches in on the music's pulse (Reel.beats.drive; at most 0.3 either way: a negative one pulls out on the beat); on the video's camera it pulses every scene without a pulse of its own. Needs a beat grid |
 
 ```js
 camera: 'push-in'

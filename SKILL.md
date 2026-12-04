@@ -91,7 +91,7 @@ difference of 8-bit luma between adjacent frames; a hold or a silence is "declar
 | loudness arc | short-term loudness (3 s windows) across the video | a range of at least 4 LU, around an integrated level within ± 1 LUFS of the target |
 | tension fit | Pearson r of the designed curve against the measured one (half motion, half loudness, 0.5 s windows) | r ≥ 0.6 |
 | rewind | the change of the measured curve within ± 0.5 s of `rewind` | among the three largest changes of the video, up or down (9.5) |
-| loop seam (`reely loopqa`) | frame(D) against frame(0); the step from the last frame to frame 0 against the median non-zero step; the sound across the wrap | identical pixels; a step of at most 1.5 × the median (a wrap that is a hard cut: at most the largest step at another cut); a sample step no larger than the largest within 50 ms of the wrap, and a synth bed whose closure error is ≤ 1e-4 of full scale (the production bed: 2e-5) |
+| loop seam (`reely loopqa`) | frame(D) against frame(0); the step from the last frame to frame 0 against the median step; the sound across the wrap (`Reel.audio.seam()` of the folded bounce) | identical pixels; a step of at most 1.5 × the median, or the largest step at another cut or on another beat of the first / last scene (a wrap that is a hard cut: the largest step at another cut); a sample step no more than 1.5/32768 above the largest within 50 ms of the wrap, no level jump over 6 dB between the last and first 100 ms, no dip over 6 dB at the wrap, and a synth bed whose closure error is ≤ 1e-4 of full scale (the production bed: 2e-5) |
 | score | the rows above, weighted 0–100 | 80 or more prints `✓ clears the bar`; below it the exit code is 1 |
 
 ## 2. Non-negotiables
@@ -310,18 +310,19 @@ script of a Reely mp4 and scaffolds a scene file from any other mp4: to study a 
   (still on screen during the transition): editing scene 4 re-renders 4 and 5 (all from 4 on when its length changes);
 - what all scenes share: every other script in the page (engine, `audio.js`, `director.js`, modules, blocks, objects,
   kit, style, vendor libraries), the meta keys that draw (`//@title` `//@bg` `//@ui` `//@style` `//@fonts` `//@palette`
-  `//@seed` `//@outro`, and `//@loop` `//@texture` when set), every video-level key an engine module reads, when set
-  (`camera`, `tracks`), `captions`, `captionStyle`, `layout`, the encode settings and the frame size (proxy and full
+  `//@seed` `//@outro`, and `//@loop` `//@texture` `//@motion` when set), every video-level key an engine module reads, when set
+  (`camera`, `tracks`, `motion`, `sound`), `captions`, `captionStyle`, `layout`, the encode settings and the frame size (proxy and full
   segments never mix; **Planned — not built yet.** the proxy);
 - what a module adds through its `fingerprint(i)`: the camera every camera of the video and the cuts (a `'continue'`
-  chain, a whip into the next scene); the beat grid a digest of the grid, only in a video that reads it (a beat anchor,
+  chain, a whip into the next scene); the loop, in a `//@loop on` video, the last scene for scene 1 (the wrap cuts into it from there); the beat grid a digest of the grid, only in a video that reads it (a beat anchor,
   `S.pulse` / `S.drive`, a track `cycle` in beats), so a new `//@beats` manifest or `//@music` tempo re-renders those;
 - for a scene with a function in it (`draw`, `setup`, a block's `draw`): the whole file, helpers and all; a function in a
   video-level key (a track's `draw`) or an extension the scene file registers makes every scene count as code.
 
 So keep scenes as data and they stay cached. The blind spot: top-level code in the scene file (`Reel.objects.define`, a
 patched style) counts only for scenes that contain a function: after editing it, render with `--no-cache`. Sound-only
-edits (`mix`, `sound`, `music`, `sfx`) re-render no picture, unless the video is audio-reactive (**Planned — not built yet.** `react`, `S.audio`) or
+edits (`mix`, `music`, `sfx`) re-render no picture; an edit of `sound` does (today it re-renders every scene, a
+scene's own `sound` that scene and the next: over-cautious, the pictures come out the same), unless the video is audio-reactive (**Planned — not built yet.** `react`, `S.audio`) or
 reads the beat grid and the tempo moved.
 
 ### 4.3 Profiling a slow scene
@@ -771,7 +772,7 @@ T, 0.06)` → value × (1 + 0.06 · pulse). In `draw`: `S.pulse`, `S.beatPhase`,
 spec)` (`S.beat` is still the director's beat, and `Reel.beats[i]` the director's beat of scene i). A track cycles in
 beats with `cycle: { y: { amp, beats } }`. The declarative `pulse:` key goes on a block (it scales about its box's centre),
 a track (its scale) and a camera (its zoom): `pulse: 0.06`, or `{ amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay,
-attack }` (a negative amount shrinks on the beat), read through `Reel.beats.drive`. Without a beat grid it fails the
+attack }` (not 0, at most 0.5 either way, 0.3 on a camera, none on a `'continue'` one; a negative amount shrinks on the beat), read through `Reel.beats.drive`. Without a beat grid it fails the
 build naming the key: `scene 1 block 1 (figure).pulse: this video needs the beat grid of the music file …`.
 
 - Cuts on bar lines, entrances on beats, at most one off-beat accent per phrase. When a video times anything to the beat
@@ -916,7 +917,7 @@ default of `//@music`. A new style differs from every row below in cut, letterin
 
 Every built-in style has a row in modules/motion.js's table (the catalog in CLAUDE.md prints it); a style module's own
 `motion: { … }` wins field by field. `enter` / `exit` are seconds, `stagger` a factor on the blocks' fitted stagger
-(0.25–3), `twos` false · 2 · 3, `entrance` one of `pop rise fade bloom stamp step flicker`.
+(0.25–3), `twos` false · true (= 2) · 2 · 3, `entrance` one of `pop rise fade bloom stamp step flicker`.
 
 ```js
 motion: { ease: 'outQuart', enter: 0.5, exit: 0.32, overshoot: 0, anticipation: 0.15, settle: 0.4, follow: 0.1,
@@ -1045,7 +1046,7 @@ their tests (every test whose name contains one of those words).
 | `--mix` is not the score's grid | `reely beats $F --mix` hears the bounced score about 24 ms after the composer's grid (compressor look-ahead, attacks), and calls a soft ambient bed pulseless | anchor generated music to its analytic grid; `--mix` is a check. A file that reads unsteady: `--plot`, then `--tempo N` when the tempo is known |
 | transitions render two scenes | for the first 0.8–1.1 s of a scene (less in a short beat, none after a hard cut) the outgoing scene is still drawn, at a local time beyond its own length | those frames cost double; never assume `S.t ≤ S.dur` (`S.p` clamps at 1); global state (a style's current mood, a module's cache) must tolerate two scenes per frame; the layout QA judges only the incoming one |
 | AAC priming and loops | the mp4's sound is AAC (192 kbit/s): priming samples at the head and padding at the tail can put a few milliseconds of gap into a player's repeat, even when the bounce is sample-continuous | `reely loopqa` proves the bounce, not the player: keep the wrap inside sustained sound with no transient within 50 ms of it, and listen to the delivered file looping in the target app |
-| a loop that does not close by itself | `//@loop on` cuts scene 1 in from the last scene and folds the sound's tail onto its head, but a one-scene loop has no cut: a style decoration that enters with the scene (origami's birds, pixel's sparkles) or a live texture is new at the wrap | `reely loopqa $F` names it (seam, step); give a loop two scenes or more, `//@texture static`, or `decor: false` on that scene (the style's decoration off) |
+| a loop that does not close by itself | `//@loop on` cuts scene 1 in from the last scene and folds the sound's tail onto its head, but a one-scene loop has no cut: a style decoration that enters with the scene (origami's birds, pixel's sparkles) or a live texture is new at the wrap | `reely loopqa $F` fails the seam and the step (a 4 s one-scene origami loop: mean 0.18, max 178) and names a texture or track whose removal closes it, but not the style's decoration (`Reel.loop.audit()` does not see it): `decor: false` on that scene (the same loop then passes with max 0), two scenes or more, `//@texture static` |
 
 ### 8.7 Fixed in wave 0: the first frame, clock times, unknown keys, the camera's crop and border
 

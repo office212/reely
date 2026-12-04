@@ -582,6 +582,7 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `//@narration` | | a narration manifest `<name>.narration.json` written by `reely narrate` (audio + word timings: per-scene durations, captions and word anchors — see CLAUDE.md), or simply an audio file next to the scene file (`.mp3` `.wav` `.m4a` `.ogg` `.webm` `.flac`); it is embedded in the page, level-matched, and drives the ducking |
 | `//@sfx` | | `off` stops the director from scoring sound effects automatically |
 | `//@loop` | | `on`: a seamless loop — no opening wipe or closing fade, scene 1 cut in from the last scene, the sound's tail folded onto its head; `./reely loopqa` measures the seam |
+| `//@motion` | | `classic` (default: the historic motion), `style` (the style's motion signature: its ease, overshoot, cadence and stagger) or a style id to borrow one; a video-level `motion: { … }` overrides fields |
 | `//@autoplay` | | `on` or `off`: start playing on load (default on) |
 | `//@outro` | | length of the fade at the very end, in seconds (default 0.45) |
 | `//@loudness` | | the loudness the mix is mastered to, −24 to −9 LUFS (default −16); `reely qa` checks against it |

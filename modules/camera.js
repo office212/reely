@@ -1345,7 +1345,7 @@
             'crop',
             "true: the camera crops on purpose — on a key (`[1.5, { zoom: 4, look: 'figure', crop: true }]`) for the moves into and out of it, on the camera object for all of it. The layout QA then lets a figure leave the frame and the safe zones (and lie under the title and captions once it has); text is never exempt",
           ],
-          ['pulse', "`0.03` or { amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }: the zoom punches in on the music's pulse (Reel.beats.drive; above 0, at most 0.3); on the video's camera it pulses every scene without a pulse of its own. Needs a beat grid"],
+          ['pulse', "`0.03` or { amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }: the zoom punches in on the music's pulse (Reel.beats.drive; at most 0.3 either way: a negative one pulls out on the beat); on the video's camera it pulses every scene without a pulse of its own. Needs a beat grid"],
         ],
         example: [
           "camera: 'push-in'",

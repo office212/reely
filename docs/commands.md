@@ -2,7 +2,7 @@
 
 Every option of the scripts behind `reely` (`reely build / check / render / qa` pass their options straight through).
 For the new commands — `preview`, `qa`, `real`, `new`, `narrate` (`--grid beat|bar`), `dev`, `catalog`, `beats` (`--snap`,
-`--plot`, `--click`, `--tempo`, `--meter`, `--mix`), `selftest` — run `./reely <command> --help`;
+`--plot`, `--click`, `--tempo`, `--meter`, `--mix`), `loopqa` (`--pairs N`, `--no-audio`), `selftest` — run `./reely <command> --help`;
 `record.py` also takes `--no-cache`, `--workers` and `--quality ultra|full|draft|preview` (see [recording-and-qa.md](recording-and-qa.md)).
 
 **`build.py <scene.js>`**
@@ -28,6 +28,7 @@ For the new commands — `preview`, `qa`, `real`, `new`, `narrate` (`--grid beat
 | `--stage3d auto` · `full` · `draft` | 3D tier for the GPU styles (default `auto`: full quality on a GPU, half-resolution draft on a software renderer) |
 | `--gpu` | render on the real GPU: much faster for the 3D styles, pixels may differ slightly between machines |
 | `--no-audio` · `--keep-frames` | skip the soundtrack · keep every frame as an image file (implies `--capture png` unless JPEG is chosen) |
+| `--stems` | also write each bus alone beside the mp4: `<name>.music.wav` `.fx.wav` `.voice.wav` `.bed.wav`, at the mix's gain and before its limiter (they sum to the mix); not with `--no-audio` or `--scenes` |
 | `--style` · `--palette` · `--name` · `--out` · `--chrome` | style override · palette · folder name · output mp4 · browser binary |
 
 **`sheet.py <index.html | scene.js>`** (a scene file is built first, like `record.py`)
