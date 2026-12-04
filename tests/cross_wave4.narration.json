@@ -1,0 +1,15 @@
+{
+  "format": "reely-narration/1",
+  "revision": 2,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "cross_wave4.narration.mp3",
+  "audioSha256": "38f7f4ee14a502a7e2f314fc0380e8975a6c3257de74a9f6260156f9a767d78f",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 11.61,
+  "scenes": [
+    {"text": "A happy cat purrs.", "start": 0.0, "duration": 2.9, "words": [["A", 0.9, 1.048], ["happy", 1.048, 1.418], ["cat", 1.418, 1.641], ["purrs.", 1.641, 2.011]]},
+    {"text": "Muscles in the throat open and close the voice box.", "start": 2.9, "duration": 4.73, "words": [["Muscles", 3.8, 4.303], ["in", 4.303, 4.446], ["the", 4.446, 4.662], ["throat", 4.662, 5.093], ["open", 5.093, 5.38], ["and", 5.38, 5.595], ["close", 5.595, 5.954], ["the", 5.954, 6.17], ["voice", 6.17, 6.529], ["box.", 6.529, 6.744]]},
+    {"text": "That hum may even help bones heal.", "start": 7.63, "duration": 3.98, "words": [["That", 8.53, 8.852], ["hum", 8.852, 9.093], ["may", 9.093, 9.334], ["even", 9.334, 9.656], ["help", 9.656, 9.978], ["bones", 9.978, 10.38], ["heal.", 10.38, 10.701]]}
+  ]
+}

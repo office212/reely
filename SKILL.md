@@ -234,10 +234,10 @@ then the same with `-pass 2 -c:a aac -b:a 96k -movflags +faststart <name>.whatsa
 ## 3. Repo anatomy
 
 **Planned — not built yet.** Parts of this tree: the
-tools `reverse` `encode` `concepts` `direct` `showreel`, and the command
-`reely fingerprint`; `videos/.ledger.json` and `showreel/`. Built today: the
+tools `encode` and `showreel`, and `showreel/`. Built today: the
 modules `motion` `tension` `camera` `beats` `tracks` `loop` `reactive` `morph` `synth` `sound` `worlds`, the tools `golden` `selftest`
-`beats` `loopqa` `analyze` `tension` `judge` `perfect` (with `judge.bar.json`), `record.py --stems` and `--proxy`, and the buses,
+`beats` `loopqa` `analyze` `tension` `judge` `perfect` (with `judge.bar.json`) `concepts` `direct` `fingerprint` `reverse`,
+`videos/.ledger.json`, `record.py --stems`, `--proxy` and the director's script it embeds in every mp4, and the buses,
 lanes, buffer events and stems in `audio.js`.
 
 ```
@@ -251,8 +251,8 @@ styles/        one module per style; _kit.js (shared brushes, textures, transiti
                (realistic subjects), styles.json (look, ground, character, topics).
 modules/       engine modules, auto-bundled, each on Reel.extend() hooks: motion camera tracks beats tension loop
                synth sound reactive morph worlds.
-tools/         tools/<name>.py is `reely <name>`: golden selftest beats analyze loopqa judge perfect reverse encode
-               concepts direct showreel; `reely tension` and `reely fingerprint` are commands too.
+tools/         tools/<name>.py is `reely <name>`: golden selftest beats analyze loopqa tension judge perfect concepts
+               direct fingerprint reverse (encode showreel: planned); _cost.py and _harness.py are shared helpers.
 tests/         fixtures (*.scene.js with an `// expect:` line), unit/ (node and python), browser/ (real pixels and audio).
 build.py       scene file → one offline out/<name>/index.html. Validates meta keys, manifests, anchors, blocks.
 sheet.py       `reely check`: contact sheet, render times, determinism, layout QA, encoding-cost estimate.
@@ -287,17 +287,17 @@ Do not move on until the gate shows what it must. Below, `F=videos/<name>.scene.
 
 | # | command | the gate: what must be true before moving on |
 |---|---|---|
-| 0 | **Planned — not built yet.** `./reely concepts "topic"` (today: `./reely script "topic"` prints the director's brief, and the three concepts are yours) | three competing concepts, one chosen: the thesis in one sentence (9.1), the tension arc drawn (6.7), the rewind moment named (9.5), the style chosen for the thesis (9.4) |
+| 0 | `./reely concepts "topic"` (three by default; `--scaffold <name> --pick N` writes `videos/<name>.scene.js` from one; `./reely script "topic"` prints the director's brief) | three competing concepts, one chosen: the thesis in one sentence (9.1), the tension arc drawn (6.7), the rewind moment named (9.5), the style chosen for the thesis (9.4) |
 | 1 | `./reely new <name> --topic "…"`, then write `$F` | every scene is needed by the thesis; the scaffold is no longer recognisable (9.2) |
 | 2 | `./reely narrate $F` with a real voice (2.4). With music: `--grid bar` (or `beat`) puts every cut on the grid (6.6). Loops: `--lead 0.3 --tail 0.25` | the duration table: an explainer runs 70–90 s, a loop 6–15 s (anything between needs its reason in the hand-over); no scene under 1.5 s (warning under 2.5 s); loops: total × 24 is a whole number |
 | 3 | `./reely build $F` (first `./reely beats $F` for `//@music file=`, plus the `//@beats` line it prints; `./reely analyze $F` for `react` / `S.audio`, plus `//@analysis <name>.audio.json` — again after every change to the sound or the timing) | 0 problems: anchors resolve, manifests match their audio, every key validates |
-| 4 | `./reely check $F --no-live`, then **Planned — not built yet.** `./reely fingerprint $F` | 0 `✗` and 0 `!` (2.3), `✓ deterministic`, render times near 16 ms, encoding cost inside the budget; `$O/sheet.latest.png` opened; no layout repeats a delivered one (9.2) |
+| 4 | `./reely check $F --no-live`, then `./reely fingerprint $F` | 0 `✗` and 0 `!` (2.3), `✓ deterministic`, render times near 16 ms, encoding cost inside the budget; `$O/sheet.latest.png` opened; no layout repeats a delivered one (9.2) |
 | 5 | `./reely preview $F --at 0 --out $O/f0.png` · `--scene N --at @word --out $O/rewind.png` · `--scene N --at 0.45 --out $O/cutN.png` | looked at: frame 0, the rewind moment, the inside of every transition, the emptiest frame |
 | 6 | loops: `./reely loopqa $F`; a video with a `tension` curve: `./reely tension $F`. `./reely judge $F` (it renders `$O/<name>.proxy.mp4` when it is missing or stale; `./reely render $F --proxy` makes one by hand); then `./reely perfect $F` (`--dry-run` first) | `✓ clears the bar` on `$O/<name>.proxy.mp4` (540×960); in `$O/tension.latest.png` the measured curve follows the designed one; `$O/loopqa.latest.json` passes; the strips below were looked at |
 | 7 | `./reely render $F` (`--stems` when the sound is mixed or analysed elsewhere) | the summary: 1080×1920, frame count = round(length × 24), an audio stream, no page errors |
 | 8 | `./reely qa $F`, then `./reely judge $F --proxy $O/<name>.mp4` (the full record instead of the proxy) | `QA passed`; `✓ clears the bar` on the full file |
 | 9 | **Planned — not built yet.** (today: the two-pass command of 2.5) `./reely encode $F` (target from `//@deliver`, or `--deliver whatsapp`) | `$O/<name>.<deliver>.mp4` is inside its byte limit, passes `./reely qa $O/<name>.<deliver>.mp4 --lufs <target>` and the picture gate (2.5) |
-| 10 | **Planned — not built yet.** `./reely fingerprint $F --add`; commit on a branch, open a PR | the layout is in `videos/.ledger.json`; scene file, manifests and their audio are committed together |
+| 10 | `./reely fingerprint $F --add`; commit on a branch, open a PR | the layout is in `videos/.ledger.json`; scene file, manifests and their audio are committed together |
 
 **Watching without a player.** Make the first strip for the picture alone (does it tell the story with the sound off?),
 the second for every cut and for the rewind moment, and read the loudness curve in `$O/tension.latest.png` against them
@@ -313,10 +313,16 @@ look at something a preview or the proxy can show. Run long records detached
 (`setsid nohup ./reely render $F > $O/record.log 2>&1 &`) and continue an interrupted one with `--resume`.
 
 **Unattended.** `reely perfect` repeats proxy → judge → mechanical fix (the four edits of 1.4) until the bar passes or
-nothing safe is left, then prints what only you can fix: it never changes an idea. **Planned — not built yet.** `reely
-direct` (and the `/direct` command) runs the whole sequence; the creative steps (0, 1 and every "look at it") stay yours.
-`reely reverse <file.mp4>` restores the director's script of a Reely mp4 and scaffolds a scene file from any other mp4:
-to study a reference, never to copy a layout.
+nothing safe is left, then prints what only you can fix: it never changes an idea. `reely direct $F` (and the `/direct`
+command) runs the whole sequence — deliver (`--deliver T` writes `//@deliver T` when the file has none) → narrate (only a
+missing or stale manifest) → build → check → perfect → render (`--proxy-only`: the proxy) → qa → fingerprint — and stops
+at the first step that needs a person, with what was found and what to do: exit 0 done · 2 cannot run · 3 narrate ·
+4 build or a `//@deliver` conflict · 5 check · 6 perfect · 7 render · 8 qa · 9 fingerprint; the log is
+`$O/direct.latest.json`. It never writes the ledger (step 10 is yours). The creative steps (0, 1 and every "look at it")
+stay yours. Every mp4 `record.py` writes (full or proxy; `--no-script` leaves it out) carries the director's script in one
+metadata tag (`reely_script`): `reely reverse <file.mp4>` writes the scene file and its narration manifest back byte for
+byte (`--out`, `--force`, `--show`), and measures any other mp4 (cuts, palette, motion, loudness, tempo) into a scaffold
+that builds: to study a reference, never to copy a layout.
 
 ### 4.2 The per-scene cache
 
@@ -1237,13 +1243,44 @@ their tests (every test whose name contains one of those words).
   - `reely preview` prints the video's own `· style` for a frame another world paints; `out/<name>/perfect.undo` is
     shared by two scene files of the same name.
 
+### 8.10 Fixed in wave 4: the director tools and the script in the file
+
+`./reely selftest concepts direct fingerprint reverse` runs their tests (`--slow` adds the recorded ones;
+`./reely selftest --slow cross_wave4` runs the two cross-feature videos).
+
+- **The script would not fit on the command line.** `ffmpeg -metadata reely_script=<300 KB>` failed with `Argument list
+  too long` (one argument is capped at 128 KB). **Fixed**: record.py passes the tag through an `-f ffmetadata` input
+  file, remuxes with `-c copy`, and proves the stream hashes unchanged and the tag read back; otherwise the file keeps no
+  tag and says so (`! the director's script is not in the file (…)`).
+- **A Reely video's cuts were found late.** A style's wipe spreads the frame difference over about 0.6 s, so `reely
+  reverse` placed the cut at the wipe's end. **Fixed**: a cut carries `kind` (`hard`: 1–2 changed frames; `soft`: a wipe
+  or dissolve, with its `span`) in `reverse.latest.json`. A frame-exact cut is `transition: { type: 'cut' }`.
+- **A scaffold with a `say` did not build** (`the scenes have narration text … but there is no narration manifest`).
+  **Fixed**: the scaffold writes each TODO `say` as a comment; uncomment it, switch to `//@narration`
+  and run `reely narrate`. A shot sampled once (its middle frame) no longer divides by zero.
+- **Seeding the ledger refused its own videos.** `reely fingerprint a b --add --baseline` judged b strictly against a.
+  **Fixed**: the video being seeded with `--baseline` is compared advisorily, like the baseline entries.
+- **`reely direct` ended with exit 1 and no log** when a frame threw: a tool it imports calls `sys.exit`. **Fixed**: a
+  tool's exit or a timeout (30 min a step) is a logged stop with exit 2; a tool's own `✗` line is printed with one mark.
+- **Still true**:
+  - Equal layouts are common for the common shapes: a full-stage `comparison` under a two-line title equalled sky's
+    scene 4 in another style. Change the composition (a slot, a `box:`, the title's length or place), not the style.
+  - `reely concepts` reads the ledger: concept 1 for a topic changes when a video is added, and `--n` changes the draw
+    (`--n 3` and `--n 6` may rank another concept first). Pin `--ledger` in a test.
+  - A concept's loop scaffold has every block present and nothing moving: `reely judge` fails it on hook and motion
+    until the scenes are written.
+  - `reely reverse` hears no pulse in a slow, soft score (the dreamy mood at 63 BPM: confidence 0.04) and writes a
+    100 BPM placeholder; a clip under 1.5 s becomes a 1.5 s scene, longer than its source. A tag survives no re-encode
+    and no remux without `use_metadata_tags`: the file is then measured as any other mp4.
+
 ## 9. Creativity is mandatory
 
 Sections 1–8 make a video correct. This section makes it worth watching, and it is not optional: a correct video without
 an idea fails the bar exactly as a broken one does.
 
-**Planned — not built yet.** The `thesis` and `rewind` keys and the tools in the "checked by" column (`reely check`'s thesis warning,
-`reely direct`, `reely fingerprint`, the rewind row of `reely judge`). Today the hand-over and the reviewer check all five.
+**Planned — not built yet.** The `thesis` and `rewind` keys and the checks that read them (`reely check`'s thesis warning,
+`reely direct` stopping on it, the rewind row of `reely judge`). Built: `reely fingerprint` (9.2) and `reely direct`.
+Today the hand-over and the reviewer check the thesis, the courage item, the style and the rewind moment.
 
 | rule | declared as | checked by | when it fails |
 |---|---|---|---|
@@ -1263,15 +1300,19 @@ to repeat and what to leave out. A scene the thesis does not need is cut, howeve
 Getting there: (1) state the fact plainly; (2) find the tension inside it: what is surprising, backwards or impossible;
 (3) find one image that holds that tension without words: a metaphor, a scale shift, a transformation, a rule the
 picture obeys; (4) say it in one sentence; (5) find where it breaks or pays off: that is the rewind moment: build the
-video backwards from it. **Planned — not built yet.** `reely concepts "topic"` produces three competing concepts (thesis, style, palette, sound,
-tension arc, loop or not, rewind moment) and scores them: always three, because the first idea is the one everybody has.
+video backwards from it. `reely concepts "topic"` produces three competing concepts (thesis, style, palette, sound,
+tension arc, loop or not, rewind moment) and scores them (40 % novelty against `videos/.ledger.json`, 25 % encoding cost
+against `--deliver`, 35 % fit to the topic): always three, because the first idea is the one everybody has. The `<…>` in
+a concept are yours to fill; the same topic, `--n`, `--seed`, `--deliver` and ledger give the same concepts.
 
 ### 9.2 No template drift
 
 Never reuse a layout that was already delivered. A scene's layout is its block types and slots, its mark boxes quantised
-to 90 px cells, and the positions of its title and actor. **Planned — not built yet.** `reely fingerprint $F` fails when a scene's layout equals a
-delivered scene's in `videos/.ledger.json`, and warns from 80 % of shared cells; `--add` records a delivered video (seed
-the ledger once with what has shipped: `./reely fingerprint videos/*.scene.js --add`). Inside one video: no block type
+to 90 px cells (its figures and labels, not the captions, on the frames at 60 % and 82.5 % of the scene and at its end),
+and the cells of its title and actor; a scene with neither block nor mark is not judged. `reely fingerprint $F` fails (exit 1) when a scene's layout equals a
+delivered scene's in `videos/.ledger.json`, and warns from 80 % of shared cells; `--add` records a delivered video
+(refused on an equal layout unless `--force`). The ledger was seeded with what had shipped
+(`./reely fingerprint videos/*.scene.js --add --baseline`): those baseline videos are only compared advisorily. Inside one video: no block type
 twice in a row, no two neighbouring scenes with the same composition, not the same entrance verb three times running. If
 the scaffold from `reely new` is still recognisable in the finished file, the video has not been directed yet.
 
@@ -1328,12 +1369,12 @@ A video is finished when every line is true. Run it top to bottom; do not report
 - [ ] The blind test returned nothing: a reader who has not seen the scene file (a fresh subagent) was given the proxy
       strips and asked what tells them it was generated. Every answer is a 1.3 defect, fixed.
 - [ ] **Gates.** Every gate of 4.1 showed what it must on the final files: 0 problems, 0 `✗`, 0 `!`, `✓ deterministic`,
-      a clear fingerprint before the first render (**Planned — not built yet.**), `QA passed`, `✓ clears the bar` on the full render (`reely judge $F --proxy $O/<name>.mp4`), the deliverable
+      a clear fingerprint before the first render, `QA passed`, `✓ clears the bar` on the full render (`reely judge $F --proxy $O/<name>.mp4`), the deliverable
       inside its byte limit and through the picture gate (2.5). No espeak-ng voice.
 - [ ] Loops: `./reely loopqa` passes (picture, sound, every layer closes); total × 24 is a whole number; no black at
       either end; the delivered file was heard looping in the target app.
 - [ ] `./reely golden check`: 0 unexpected differences (whenever engine, module, block, object or style code changed).
-- [ ] **Hand-over.** **Planned — not built yet.** `./reely fingerprint --add` updated the ledger; scene file, manifests (narration, beats, audio) and
+- [ ] **Hand-over.** `./reely fingerprint $F --add` updated the ledger; scene file, manifests (narration, beats, audio) and
       their audio are committed together on a branch; PR opened.
 - [ ] The report names the thesis, the rewind time, the courage item and its global time, why this style, what was
       worked around, and what the tooling should learn from it.
