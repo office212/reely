@@ -10,6 +10,8 @@
 · tests/multiplane_papercut.scene.js: the rack written as camera keys racks the same focus; a paper style is not
   blurred (the cabin is as sharp at the start as at the end) and its planes cast shadows.
 · tests/multiplane_loop.scene.js: frame(D) is frame(0) and tools/loopqa.py's measurement passes.
+· A track shown on a plane (planes: [{ track: 'moon', depth }]): the plane paints it in its scene and the track's own layer
+  leaves it out there (one mark, not two); in a scene without the plane the track is in its own layer as before.
 """
 import numpy as np
 
@@ -54,6 +56,29 @@ LABEL = r"""//@title Far Label
           S.text(ctx, 'far away', 540, 1180, { size: 64, align: 'center', color: '#101820' });
         } }],
         block: { type: 'figure', object: 'sun', size: 200, at: 0, box: { x: 760, y: 560, w: 200, h: 200 } } },
+    ],
+  });
+})();
+"""
+
+TRACK = r"""//@title Track Plane
+//@bg #ffffff
+//@ui #000000
+//@style flat
+//@fonts default
+//@music mood=calm key=C tempo=90 arp=on sub=on
+//@durations 4, 4
+//@texture static
+(function () {
+  'use strict';
+  Reel.video({
+    tracks: [{ id: 'moon', object: 'moon', size: 200, keys: { x: [[0, 300], [8, 800]], y: 700 } }],
+    scenes: [
+      { bg: 'day', title: 'Moon far', camera: { move: 'push-in', amount: 0.3 }, transition: { intro: false },
+        lens: { aperture: 0.8 }, PLANES
+        block: { type: 'figure', object: 'tree', label: 'an oak', at: 0 } },
+      { bg: 'day', title: 'Moon near', camera: { move: 'push-in', amount: 0.3 }, transition: { type: 'cut' },
+        block: { type: 'figure', object: 'tree', label: 'an oak', at: 0 } },
     ],
   });
 })();
@@ -157,3 +182,16 @@ def run(h):
     rep = loopqa.measure(lp, {}, pairs=12, out=h.out(""))
     h.check(rep["ok"], f"loopqa passes on the multiplane loop: {rep['errors']}")
     lp.strip([0.0, 2.0, 4.0, 6.0, lp.duration - 1 / 24], h.out("loop.png"))
+
+    # ── a track on a plane ──
+    tp = h.open(h.scene(TRACK.replace("PLANES", "planes: [{ depth: 0.3, track: 'moon' }],"), "mp_track"))
+    tn = h.open(h.scene(TRACK.replace("PLANES", ""), "mp_track_none"))
+    h.check(tp.eval("() => Reel.multiplane.claimed('moon', 0)") and not tp.eval("() => Reel.multiplane.claimed('moon', 1)"), "the plane claims the track in scene 1 only")
+    for t in (1.0, 3.5, "2:1.0"):
+        moons = [it for it in tp.layout(t)["items"] if it.get("track") == "moon"]
+        h.equal(len(moons), 1, f"one moon at {t} (the plane's, not the layer's as well)")
+    a = next(it for it in tp.layout(3.5)["items"] if it.get("track") == "moon")
+    b = next(it for it in tn.layout(3.5)["items"] if it.get("track") == "moon")
+    h.check(a["w"] < b["w"] - 20, f"on the far plane the moon zooms less than on its own layer at depth 1 ({a['w']:.0f} against {b['w']:.0f} px)")
+    h.equal(tp.hash("2:1.0"), tn.hash("2:1.0"), "scene 2 (no plane): the track paints as before, byte for byte")
+    h.check(not tp.errors, f"no console errors: {tp.errors}")
