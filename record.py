@@ -395,16 +395,25 @@ def worker(job):
             if lead:  # what the style says about itself, before the first frame
                 q.put(("style", page.evaluate("(() => { const s = Reel.styles[(window.__VIDEO_META__ || {}).style] || {}; return { id: s.id, gpu: !!s.gpu, tier: s.tier || null }; })()")))
             if audio:  # the page renders its own soundtrack offline, exactly as scheduled for playback
+                def bounce(options, target):
+                    stats = page.evaluate("o => Reel.audio.bounce(o)", options)
+                    size, data = 1 << 20, bytearray()
+                    for i in range((stats["bytes"] + size - 1) // size):
+                        data += base64.b64decode(page.evaluate("([i, s]) => Reel.audio.wavChunk(i, s)", [i, size]))
+                    tmp = target.with_name(target.stem + ".tmp.wav")
+                    tmp.write_bytes(data)
+                    os.replace(tmp, target)
+                    return stats
                 t0 = time.time()
-                stats = page.evaluate("Reel.audio.bounce({ sampleRate: 48000 })")
-                size, data = 1 << 20, bytearray()
-                for i in range((stats["bytes"] + size - 1) // size):
-                    data += base64.b64decode(page.evaluate("([i, s]) => Reel.audio.wavChunk(i, s)", [i, size]))
-                tmp = work / "audio.tmp.wav"
-                tmp.write_bytes(data)
-                os.replace(tmp, work / "audio.wav")
+                stats = bounce({"sampleRate": 48000}, work / "audio.wav")
                 stats["seconds"] = round(time.time() - t0, 1)
                 q.put(("audio", stats))
+                if audio == "stems":  # each bus alone, at the gain the mix was normalised by and without its limiter: they sum to the mix
+                    for bus in page.evaluate("Reel.audio.BUSES"):
+                        t0 = time.time()
+                        st = bounce({"sampleRate": 48000, "stem": bus}, work / f"stem.{bus}.wav")
+                        st["seconds"] = round(time.time() - t0, 1)
+                        q.put(("stem", st))
             current = [0]
             sink = FrameSink(lambda n: q.put(("tick", current[0], n)) if n % TICK_EVERY == 0 else None) if mode == "raw" else None
             if sink:  # can this browser reach the recorder at all? If not, fall back to screenshots rather than fail.
@@ -480,6 +489,9 @@ def main():
     ap.add_argument("--preset", default="medium")
     ap.add_argument("--keep-frames", action="store_true", help="keep every frame as an image file (implies --capture png unless jpeg is chosen)")
     ap.add_argument("--no-audio", action="store_true")
+    ap.add_argument("--stems", action="store_true",
+                    help="also write each audio bus alone beside the mp4 - <name>.music.wav .fx.wav .voice.wav .bed.wav, at the mix's gain and before "
+                         "its limiter, so they sum to the mix (the bus compressors aside)")
     ap.add_argument("--style", help="(scene file input) override //@style")
     ap.add_argument("--palette", help="(scene file input) override //@palette: a name from palettes.json, key=value pairs, or 'none'")
     ap.add_argument("--name", help="(scene file input) output folder name")
@@ -577,7 +589,11 @@ def main():
     after = sorted(set(have) | set(todo))
     complete = len(after) == n_scenes  # will every scene have a segment when this run ends?
     wav = work / "audio.wav"
-    want_audio = not a.no_audio and complete and not (a.resume and wav.is_file() and have)
+    if a.stems and a.no_audio:
+        fail("--stems and --no-audio: the stems are the audio, one bus at a time — drop one of them")
+    if a.stems and not complete:
+        fail("--stems bounces the whole soundtrack: record every scene (drop --scenes, or finish with --resume first)")
+    want_audio = not a.no_audio and complete and (a.stems or not (a.resume and wav.is_file() and have))
 
     frames_todo = sum(bounds[s + 1] - bounds[s] for s in todo)
     todo.sort(key=lambda s: -(bounds[s + 1] - bounds[s]))  # longest scene first, so the browsers finish together
@@ -605,7 +621,7 @@ def main():
             jobs.put((s, bounds[s], bounds[s + 1] - bounds[s]))
         for _ in range(n_workers):
             jobs.put(None)
-        procs = [ctx.Process(target=worker, args=((str(html), str(work), jobs, a.fps, mode, a.crf, a.preset, a.chrome, i == 0 and want_audio, a.keep_frames, a.gpu, a.stage3d, i == 0, q),))
+        procs = [ctx.Process(target=worker, args=((str(html), str(work), jobs, a.fps, mode, a.crf, a.preset, a.chrome, i == 0 and want_audio and ("stems" if a.stems else True), a.keep_frames, a.gpu, a.stage3d, i == 0, q),))
                  for i in range(n_workers)]
         for p in procs:
             p.start()
@@ -646,6 +662,10 @@ def main():
                     audio = msg[1]
                     stats.write_text(json.dumps(audio), encoding="utf-8")
                     print(f"  ♪ audio   {audio['lufs']:.1f} LUFS · true peak {audio['truePeakDb']:.1f} dBTP · {audio['events']} events · {audio['tempo']:.0f} bpm · {audio['seconds']}s")
+                elif msg[0] == "stem":
+                    st = msg[1]
+                    level = "silent" if st["silent"] else f"peak {st['peakDb']:.1f} dBFS"
+                    print(f"  ♪ stem    {st['stem']:5s}  {level}" + (f" · {st['clipped']} samples clipped" if st["clipped"] else "") + f" · {st['seconds']}s")
                 elif msg[0] == "renderer":
                     renderer = msg[1]
                 elif msg[0] in ("tick", "scene"):
@@ -704,6 +724,14 @@ def main():
     except RuntimeError as e:
         fail(str(e))
     video.unlink(missing_ok=True)
+    stems = []
+    if a.stems:  # beside the mp4: <name>.music.wav …
+        for f in sorted(work.glob("stem.*.wav")):
+            if f.stem.endswith(".tmp"):
+                continue
+            dst = out.with_name(f"{out.stem}.{f.stem.split('.', 1)[1]}.wav")
+            shutil.copyfile(f, dst)
+            stems.append(dst)
 
     # ── verify ─────────────────────────────────────────────────────────────
     info = probe(out)
@@ -716,6 +744,8 @@ def main():
     print(f"  video  {v.get('codec_name')} {v.get('profile')} · {v.get('pix_fmt')} · {v.get('width')}×{v.get('height')} · {v.get('r_frame_rate')} fps · {got} frames · {dur:.2f}s")
     if au:
         print(f"  audio  {au.get('codec_name')} · {au.get('sample_rate')} Hz · {au.get('channels')} ch" + (f" · {audio['lufs']:.1f} LUFS / {audio['truePeakDb']:.1f} dBTP" if audio else ""))
+    if stems:
+        print(f"  stems  {' · '.join(f.name for f in stems)}  (each bus alone, at the mix's gain, before its limiter)")
     print(f"  size   {mb:.1f} MB · recorded in {time.time() - t0:.0f}s" + (f" ({frames_todo / (time.time() - t0):.1f} frames/s overall)" if frames_todo else ""))
     if frames_todo:
         print("  page   no console errors, no page errors")  # any of either stops the run above

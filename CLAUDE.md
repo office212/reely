@@ -667,6 +667,8 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `camera` | 20 | the virtual camera above every 2D scene: named moves (push-in pull-out drift orbit rise descend tilt-up static handheld whip settle), keyframes aimed at marks (look, frame), shake, `continue` across a cut; the background moves at `bgParallax` and never shows an edge, the title and captions stay put. `Reel.camera.at(T)`, `S.cam` | scene `camera` · video `camera` · meta `motion` `loop` | boot, scene, world, validate |
 | `beats` | 25 | the music's beat grid — Reel.beats.at(T), S.pulse, Reel.beats.drive; '@beat' '@bar' '@half' '@onset' '@drop' '@section' anchors | meta `music` `beats` `loop` | boot, scene, anchors `@beat` `@bar` `@half` `@onset` `@drop` `@section`, validate |
 | `tracks` | 30 | tracks: layers on the video's timeline (an object, a label, a draw() or a block) that live across scene cuts — keyframes, paths, follow-through, cycles; under / over the scene's world or on the hud | video `tracks` · meta `loop` | boot, transition, under, over, post, validate |
+| `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
+| `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
 
 #### Camera moves (`camera:` on a scene, or the video with global times)
 

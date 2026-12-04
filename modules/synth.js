@@ -59,7 +59,7 @@
   const duration = b => length(b) / b.sr;
   /** Throw unless `b` is a buffer (the one shape every function here takes). */
   function need(b, who) {
-    if (!b || !num(b.sr) || b.sr <= 0 || !Array.isArray(b.channels) || !b.channels.length || b.channels.some(c => !(c instanceof Float32Array) || c.length !== b.channels[0].length))
+    if (!b || !num(b.sr) || b.sr <= 0 || !Array.isArray(b.channels) || !b.channels.length || b.channels.some(c => Object.prototype.toString.call(c) !== '[object Float32Array]' || c.length !== b.channels[0].length))
       throw new Error(`Reel.synth.${who}: expected a buffer { sr, channels: [Float32Array, …] } with channels of one length — got ${b && typeof b === 'object' ? `{ ${Object.keys(b).join(', ')} }` : typeof b}`);
     return b;
   }

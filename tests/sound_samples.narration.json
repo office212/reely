@@ -1,0 +1,14 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "sound_samples.narration.mp3",
+  "audioSha256": "4f3f392f379f2b54c0f0702ad84af920fc3a6132234c4937409a090f18b2fc29",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 6.38,
+  "scenes": [
+    {"text": "Three, two, one.", "start": 0.0, "duration": 3.16, "words": [["Three,", 0.9, 1.155], ["two,", 1.483, 1.666], ["one.", 2.019, 2.255]]},
+    {"text": "And again, and again.", "start": 3.16, "duration": 3.22, "words": [["And", 4.06, 4.262], ["again,", 4.262, 4.598], ["and", 4.966, 5.168], ["again.", 5.168, 5.505]]}
+  ]
+}

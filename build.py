@@ -710,7 +710,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             fmt = {"scenes": n_scenes, "sceneDurations": durs,
                    # a scene's own lead goes along (only where the manifest has one): the player brings a tightly paced scene in sooner
                    "narration": {"scenes": [{"duration": d, "words": sc.get("words") or [], **({"lead": sc["lead"]} if isinstance(sc.get("lead"), (int, float)) else {})}
-                                            for d, sc in zip(durs, narr["scenes"])]}}
+                                            for d, sc in zip(durs, narr["scenes"])],
+                                 **({"audio": True} if nar_audio else {})}}  # modules/sound.js: a sample cut from the narration needs its audio
     palette = parse_palette(meta.get("palette"), problems)
     music = parse_kv(meta.get("music", ""))
     if meta.get("music") and not music:

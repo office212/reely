@@ -74,14 +74,14 @@ test('scenes written as functions (the oldest shape) are left to the other check
   assert.deepEqual(problems(R, { titles: ['', ''], scenes: [function () {}, null] }), []);
 });
 
-test('every video and fixture in the repo uses only known keys (the fixture of this test aside)', () => {
+test('every video and fixture in the repo uses only known keys (the fixtures made of key mistakes aside)', () => {
   const fs = require('fs'),
     path = require('path'),
     root = path.resolve(__dirname, '..', '..');
   let checked = 0;
   const files = ['videos', 'tests'].flatMap(d => fs.readdirSync(path.join(root, d)).filter(f => f.endsWith('.scene.js')).map(f => path.join(d, f)));
   for (const f of files) {
-    if (f.endsWith('keys_unknown_bad.scene.js')) continue;
+    if (f.endsWith('keys_unknown_bad.scene.js') || f.endsWith('sound_bad.scene.js')) continue; // fixtures made of mistakes
     const src = fs.readFileSync(path.join(root, f), 'utf8'),
       style = (/^\/\/@style\s+(\S+)/m.exec(src) || [])[1];
     let R;
