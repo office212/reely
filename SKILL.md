@@ -433,7 +433,7 @@ Reel.video({
 | `decor: false` | no style garnish in this scene (honoured by every style except `realistic` and `three3d`) |
 | `camera` · `tension` | this scene's camera: a named move, keyframes, or `'continue'` (5.7) · a number 0…1: this scene's level, a point in its middle that replaces the video's points inside the scene (6.7) |
 | `world` | **Planned — not built yet.** the style that renders this scene, e.g. `world: 'watercolor'` (living styles, 6.5). Not `S.world()`, the physics world of `draw` code |
-| `react` | audio-reactive behaviour for this scene (its parts win over the video's): `{ camera: { shake: 'bass', amount: 0.4 }, block: { scale: 'onset', amount: 0.05 }, world: { freeze: 'silence' } }`. Needs `//@analysis` (5.10) |
+| `react` | audio-reactive behaviour for this scene (a part it names replaces the video's whole part): `{ camera: { shake: 'bass', amount: 0.4 }, block: { scale: 'onset', amount: 0.05 }, world: { freeze: 'silence' } }`. Needs `//@analysis` (5.10) |
 
 **Planned — not built yet.** `thesis`, `rewind`, `time` and `worlds` are not built: the build refuses them
 today (8.7). Built: `camera`, `tracks`, `sound`, `motion`, `tension`, `react` (video level) and `pulse` (on blocks, tracks and cameras); `mix` takes
@@ -658,7 +658,8 @@ react: { camera: { shake: 'bass', amount: 0.4 },        // 0…2 (1: a strength-
          world:  { freeze: 'silence', threshold: -45, min: 0.25 } },   // the whole frame holds while the mix is silent
 ```
 
-`react` goes next to `scenes` or on a scene (whose parts win); a feature is `level` `bass` `mid` `high` `onset`. The freeze
+`react` goes next to `scenes` or on a scene (a part it names replaces the video's whole part: `block: { scale: 'onset',
+amount: 0 }` turns it off there); a feature is `level` `bass` `mid` `high` `onset`. The freeze
 holds the picture of the instant the sound fell silent for `min` seconds or more (not in the silence before the first
 sound or after the last), title and captions included, and the picture is where the clock is when the sound returns.
 
@@ -1122,9 +1123,10 @@ their tests (every test whose name contains one of those words).
   - **Symptom**: `tension: 0.8` on a scene, `captionstyle` on the video or `muzic` in `mix` built and did nothing.
   - **Fixed**: every key of the video, a scene and `mix` is one the engine or a module reads, or the build fails:
     `scene 3: unknown key 'camra' — did you mean 'camera'? (a scene takes: …)`; a key a later round will build says so:
-    `video: the key 'tension' — the tension curve — is planned and not built yet: nothing would read it, so the build
-    refuses it. Leave it out for now` (likewise `thesis` `rewind` `worlds` `time` `react` and scene `world`; `sound`,
-    `motion` and `mix.lanes` `bed` `duck` `mute` `stingers` were refused the same way until wave 1 built them). A key of your own: `Reel.anchors.text('credit')` (text), or
+    `video: the key 'thesis' — the video's thesis (one sentence `reely check` asks for) — is planned and not built yet:
+    nothing would read it, so the build refuses it. Leave it out for now` (likewise `rewind` `worlds` `time` and scene
+    `world`; `sound`, `motion` and `mix.lanes` `bed` `duck` `mute` `stingers` were refused the same way until wave 1 built
+    them, `tension` and `react` until wave 2). A key of your own: `Reel.anchors.text('credit')` (text), or
     `Reel.extend({ id: 'mine', keys: { scene: ['mine'] } })` above `Reel.video`. `Reel.validate.keys('scene')` lists them.
 - **A deliberate crop failed the QA.**
   - **Fixed**: `crop: true` on a camera key (`[2.4, { zoom: 3.5, look: 'figure', crop: true }, 'ioCubic']`: the move
@@ -1145,17 +1147,30 @@ their tests (every test whose name contains one of those words).
 
 ### 8.8 Fixed in wave 2: morphs, match cuts and the analysis
 
-- **A morph was a swap.** The shape's progress was an S-curve on top of the transition's own ease: the sun was still a
-  sun at 45 % of the cut and a globe at 55 %. **Fixed**: the shape turns on the cut's clock, eased once, and the two
-  pictures around it cross around its middle.
-- **A match cut framed the frame.** With two boxes of one size the top picture covers the frame, but its soft edges were
-  erased along the frame's own edges: the other picture showed as a pale border for most of the cut. **Fixed**: only
-  edges that lie inside the frame are feathered.
-- **A stale analysis passed after a cut changed.** The whoosh of a push / slide / match / morph was read off the drawn cut,
-  which the build's node probe cannot see: a push that became a wipe kept its old `audioSignature`. **Fixed**: the
-  director reads the scene's own `transition`, in the page and in the probe. Re-run `reely analyze $F` after changing a cut.
-- **A freeze held the opening.** `react.world.freeze` treated the silence before the first sound and after the last as a
-  pause. **Fixed**: outside a loop those are not frozen.
+- **A morph was a swap.**
+  - **Symptom**: the sun was still a sun at 45 % of the cut and a globe at 55 %.
+  - **Cause**: the shape's progress was an S-curve on top of the transition's own ease.
+  - **Fixed**: the shape turns on the cut's clock, eased once, and the two pictures around it cross around its middle.
+    Not fixed: mid-way, the objects of both pictures still show around the shape (it is drawn over them, not cut out
+    of them).
+- **A match cut framed the frame.**
+  - **Symptom**: with two boxes of one size the other picture showed as a pale border for most of the cut.
+  - **Cause**: the top picture's soft edges were erased along the frame's own edges, which it covers.
+  - **Fixed**: only edges that lie inside the frame are feathered.
+- **A stale analysis passed after a cut changed.**
+  - **Symptom**: a push that became a wipe kept its old `audioSignature`, so `react` read a soundtrack the page no longer plays.
+  - **Cause**: the whoosh of a push / slide / match / morph was read off the drawn cut, which the build's node probe cannot see.
+  - **Fixed**: the director reads the scene's own `transition`, in the page and in the probe; the build refuses the old
+    analysis. Re-run `reely analyze $F` after changing a cut. In a style whose cut sound is a whoosh already (flat) a
+    moving cut adds none, and the analysis stays valid.
+- **A freeze held the opening.**
+  - **Symptom**: `react.world.freeze` held frame 0, or the last picture through the fade-out.
+  - **Cause**: the silence before the first sound and after the last counted as a pause.
+  - **Fixed**: outside a loop those are not frozen. A pause that should freeze is a `mix.mute` span or a rest in the score.
+- **A silent stem measured as live.** The bounce's dither (±1 LSB) is not sound: `reely analyze` treats a stream under
+  4 sixteen-bit steps as `{ silent: true }`, and a reader of it returns 0 (`db` −120).
+- **A block's reactive scale jittered in a test.** The reactive camera shake moved the figure being measured:
+  `Reel.camera.modify('reactive', null)` in the test page turns the shake off before measuring the block.
 
 ## 9. Creativity is mandatory
 
