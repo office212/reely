@@ -835,7 +835,11 @@
       my = -148 + ly * 0.5;
     ctx.lineWidth = 4.4;
     ctx.fillStyle = PAL.ink;
-    if (p.mouth === 'smile') {
+    const v = R.talking && R.talking(); // lip-sync (modules/kinetic.js): the engine's viseme mouth, in this brush's ink
+    if (v) {
+      ctx.strokeStyle = PAL.ink;
+      R.talkMouth(ctx, v, mx, my, 1, { tongue: PAL.coral });
+    } else if (p.mouth === 'smile') {
       ctx.beginPath();
       ctx.arc(mx, my - 9, 15, PI * 0.2, PI * 0.8);
       ctx.stroke();

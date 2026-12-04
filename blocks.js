@@ -167,6 +167,8 @@
    *   present  true when the block is on the scene's first frame, complete
    */
   function timing(S, spec) {
+    // a block timed by its own words (kinetic type): it is there from the first frame, and its words land as they are said
+    if (spec.type === 'kinetic') return { T: PRESENT, ev: () => PRESENT, present: true };
     const none = spec.enter === 'none' || (spec.enter == null && spec.at == null && spec.land == null && loops());
     if (none) {
       const E = spec.at != null ? startOf(S, spec.at) : spec.land != null ? landOf(S, spec.land, entrance(S, spec, S.at(spec.land), true)) : PRESENT;
@@ -910,6 +912,33 @@
         });
       }
       if (spec.axis) text(ctx, S, spec.axis, box.x + box.w / 2, base + labelH + 30, { size: 42, font: 'body', maxWidth: box.w, maxLines: 1, k: pop(S, T + 0.2), box, block: 'graph', alpha: 0.8 });
+    },
+  });
+
+  // ── kinetic ──────────────────────────────────────────────────────────────
+  // The narration's words as moving type. The layout, the timing and the drawing live in modules/kinetic.js (R.kinetic),
+  // which also turns the scene key `kinetic: 'slam'` into this block and takes the captions away where it is.
+  define('kinetic', {
+    about: "The scene's narration as moving type: every word lands in the stage as it is said, sized and broken into lines that fit, emphasised words bigger and in the accent. The captions step aside (the type is the caption).",
+    params: {
+      style: "'pop' (default) | 'slam' | 'type' | 'wave' | 'stack' | 'split' — how a word arrives (see the module catalog)",
+      emphasis: "['@word', …] — words set bigger and in the accent (or star them in the say: `*float*`; the stars are not spoken)",
+      stress: 'true (default): a word the voice stresses (measured in the narration audio) is set heavier and a little larger; false: none',
+      beat: "true | 'beat' | 'half' | 'bar' — each word lands on the nearest line of the music's grid (within the word)",
+      from: 'only the words said from this time or anchor on',
+      to: '…and before this one',
+      size: 'the largest type size in px (default: as large as the stage allows, at most 150)',
+      color: 'colour of the words (default: the readable ink)',
+      accent: 'colour of the emphasised words (default: the accent)',
+      captions: 'true keeps the caption chip under the type (default: no captions in this scene)',
+    },
+    example: "{ type: 'kinetic', style: 'slam', emphasis: ['@float'] }",
+    check: (spec, fail) => R.kinetic && R.kinetic.check(spec, fail),
+    entrance: 'none of its own — it is there from the first frame, and each word lands as it is said (its first sound, less 0.05 s; or the nearest grid line with `beat`); `at`, `land` and `enter` are refused',
+    lands: () => 0,
+    draw(ctx, S, spec, box) {
+      if (!R.kinetic) throw new Error(`scene ${S.i + 1}: the kinetic block needs modules/kinetic.js in the build`);
+      R.kinetic.draw(ctx, S, spec, box);
     },
   });
 

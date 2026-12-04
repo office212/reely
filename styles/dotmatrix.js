@@ -348,7 +348,7 @@
       pitch: p.lookY * 0.22 + g.tilt * 1.5,
       scan: (t * 0.32) % 1.3,
       eyes: g.eyes,
-      mouth: p.mouth,
+      mouth: (R.talking && R.mouthName(R.talking())) || p.mouth, // lip-sync (modules/kinetic.js): the dots take the viseme's mouth
     });
     ctx.restore();
   }

@@ -719,6 +719,29 @@ Entrance (what `land` counts back from): 0.85 s per bar — it has grown and its
 { type: 'graph', data: [{ label: 'red', value: 1 }, { label: 'green', value: 3 }, { label: 'blue', value: 4.9, at: '@blue' }], unit: '×', highlight: 2 }
 ```
 
+#### `kinetic`
+
+The scene's narration as moving type: every word lands in the stage as it is said, sized and broken into lines that fit, emphasised words bigger and in the accent. The captions step aside (the type is the caption).
+
+| parameter | |
+|---|---|
+| `style` | 'pop' (default) \| 'slam' \| 'type' \| 'wave' \| 'stack' \| 'split' — how a word arrives (see the module catalog) |
+| `emphasis` | ['@word', …] — words set bigger and in the accent (or star them in the say: `*float*`; the stars are not spoken) |
+| `stress` | true (default): a word the voice stresses (measured in the narration audio) is set heavier and a little larger; false: none |
+| `beat` | true \| 'beat' \| 'half' \| 'bar' — each word lands on the nearest line of the music's grid (within the word) |
+| `from` | only the words said from this time or anchor on |
+| `to` | …and before this one |
+| `size` | the largest type size in px (default: as large as the stage allows, at most 150) |
+| `color` | colour of the words (default: the readable ink) |
+| `accent` | colour of the emphasised words (default: the accent) |
+| `captions` | true keeps the caption chip under the type (default: no captions in this scene) |
+
+Entrance (what `land` counts back from): none of its own — it is there from the first frame, and each word lands as it is said (its first sound, less 0.05 s; or the nearest grid line with `beat`); `at`, `land` and `enter` are refused.
+
+```js
+{ type: 'kinetic', style: 'slam', emphasis: ['@float'] }
+```
+
 ### Object catalog
 
 Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).
@@ -868,6 +891,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `camera` | 20 | the virtual camera above every 2D scene: named moves (push-in pull-out drift orbit rise descend tilt-up static handheld whip settle), keyframes aimed at marks (look, frame), shake, `continue` across a cut; the background moves at `bgParallax` and never shows an edge, the title and captions stay put. `Reel.camera.at(T)`, `S.cam` | scene `camera` · video `camera` · meta `motion` `loop` | boot, scene, world, validate |
 | `beats` | 25 | the music's beat grid — Reel.beats.at(T), S.pulse, Reel.beats.drive; '@beat' '@bar' '@half' '@onset' '@drop' '@section' anchors | meta `music` `beats` `loop` | boot, scene, anchors `@beat` `@bar` `@half` `@onset` `@drop` `@section`, validate |
 | `tracks` | 30 | tracks: layers on the video's timeline (an object, a label, a draw() or a block) that live across scene cuts — keyframes, paths, follow-through, cycles; under / over the scene's world or on the hud | video `tracks` · meta `loop` | boot, transition, under, over, post, validate |
+| `kinetic` | 35 | kinetic type and acting — a `kinetic` block (or scene key) sets the say's words as moving type on their narration timings (pop slam type wave stack split; *emphasis*, stress measured in the voice, beat snapping; the captions step aside); `actor: { act: 'auto' }` acts the say by rules (think wow point wave count) and `lips` moves the mouth with the voice | scene `kinetic` · meta `narration` | boot, scene, validate |
 | `loop` | 40 | loop mode, the picture side: S.cycle(n) / Reel.loop.phase(T, n) and Reel.loop.noise(T, { seed, speed }) close over the video; Reel.loop.audit() names every layer that does not close its cycle (`reely loopqa` measures the seam) | meta `loop` `outro` | boot, scene, validate |
 | `reactive` | 45 | audio-reactive visuals — S.audio.level / band / onset / wave / silent read `reely analyze`'s per-frame analysis of the mix and the stems (//@analysis x.audio.json), a pure lookup at the frame's time; `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }` | scene `react` · video `react` · meta `analysis` | boot, scene, validate |
 | `morph` | 50 | match cuts and morphs — transition: { type: 'match', from, to } glues the outgoing scene's marked box to the incoming scene's and carries both pictures with it; { type: 'morph', from: 'sun', to: 'globe' } turns one library object into the other over that movement (paths resampled and matched, colours in Lab, the style's brushes); Reel.morph.path(a, b, k) for draw() code and tracks | — | validate |
@@ -1057,6 +1081,37 @@ tracks: [
 
 // a track is a function of the video's time: the same in both pictures of a cut, so it never jumps
 ```
+
+#### Kinetic type (`block: { type: 'kinetic', style }` or a scene's `kinetic: 'slam'`; the scene shows no captions unless the block says `captions: true`)
+
+| style | how a word arrives |
+|---|---|
+| `pop` | each word pops up in place as it is said (the motion signature’s pop) |
+| `slam` | each word slams down from twice its size; an emphasised one jolts the whole page |
+| `type` | typewritten: the letters arrive across the word’s own duration, a cursor after them |
+| `wave` | each word rises into place and the line keeps a slow wave running through it |
+| `stack` | one short line at a time, each sized to fill the stage’s width, stacked down the stage |
+| `split` | each word arrives in two halves — the top from the left, the bottom from the right — that meet |
+
+#### Acting rules (`actor: { act: 'auto' }`: the pose track from the say, earlier rules win; a gesture starts 0.25 s before its word, lasts 1.2 s at least, and the actor rests in idle when the next is over 0.6 s away; `pose:` written on the actor wins)
+
+| rule | when | pose |
+|---|---|---|
+| `greeting` | a word: hi hello hey welcome greetings howdy bye goodbye | wave |
+| `list` | a list's items: first firstly second secondly third thirdly…, or a series "a, b and c" | count1 · count2 · count3 in turn (point where the style has none) |
+| `question` | a sentence ending in ? (its first word to its last) | think |
+| `exclamation` | a sentence ending in ! (its first word to its last) | wow |
+| `emphasis` | an emphasised (*starred*) word | wow |
+| `pointing` | a word: you your youre yours yourself this these here look see | point |
+
+#### Lip-sync visemes (`actor: { lips: true }`, the default with act: 'auto'; between words the mouth is the pose's)
+
+| viseme | with audio (level, spectral centroid) | without audio (letters) |
+|---|---|---|
+| `closed` | level under 0.1 | m b p |
+| `round` | centroid under 1100 Hz | o u w |
+| `wide` | centroid over 2300 Hz | e i y |
+| `open` | anything else, as wide as the voice is loud | a (and, a little, every other letter) |
 
 #### World changes (`worlds: [{ from, to, style, palette, via }]`, a scene's `world:`; `via` — or `out`, back to the video's style — takes these and every transition type)
 

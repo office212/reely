@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "kinetic.narration.mp3",
+  "audioSha256": "cf49b5873d6e4a3f0ec99fe83615e4a03a3799583c1cf89d764d324c751e794e",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 8.07,
+  "scenes": [
+    {"text": "Ice is *lighter* than water.", "start": 0.0, "duration": 1.67, "lead": 0.15, "tail": 0.1, "words": [["Ice", 0.15, 0.331], ["is", 0.331, 0.452], ["*lighter*", 0.452, 0.875], ["than", 0.875, 1.117], ["water.", 1.117, 1.419]]},
+    {"text": "So it floats on top.", "start": 1.67, "duration": 1.77, "lead": 0.15, "tail": 0.1, "words": [["So", 1.82, 1.994], ["it", 1.994, 2.167], ["floats", 2.167, 2.689], ["on", 2.689, 2.862], ["top.", 2.862, 3.123]]},
+    {"text": "It traps air. That keeps it light.", "start": 3.44, "duration": 2.9, "lead": 0.15, "tail": 0.1, "words": [["It", 3.59, 3.756], ["traps", 3.756, 4.171], ["air.", 4.171, 4.42], ["That", 4.968, 5.242], ["keeps", 5.242, 5.584], ["it", 5.584, 5.721], ["light.", 5.721, 6.063]]},
+    {"text": "Even in the coldest sea.", "start": 6.34, "duration": 1.73, "lead": 0.15, "tail": 0.1, "words": [["Even", 6.49, 6.764], ["in", 6.764, 6.901], ["the", 6.901, 7.107], ["coldest", 7.107, 7.586], ["sea.", 7.586, 7.792]]}
+  ]
+}

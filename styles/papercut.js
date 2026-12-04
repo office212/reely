@@ -263,8 +263,9 @@
     );
     for (const s of [-1, 1]) part(ctx, EYE, PAL.white, 'eye', s * 42 + p.lookX * 4, -232 + p.lookY * 3);
     R.face(ctx, g, { x: 0, y: -232, eye: 42, size: 1.25, ink: PAL.ink, white: PAL.white, mouth: false, line: 5 });
-    const open = p.mouth === 'open' || p.mouth === 'grin' || p.mouth === 'o' ? 1 : 0;
-    if (open) part(ctx, BEAK, '#c04a22', 'beak2', p.lookX * 4, -176, 0.12, 0.8, 1);
+    const v = R.talking && R.talking(), // lip-sync: the beak opens as far as the voice does (modules/kinetic.js)
+      open = v ? (v.shape === 'closed' ? 0 : clamp(v.open)) : p.mouth === 'open' || p.mouth === 'grin' || p.mouth === 'o' ? 1 : 0;
+    if (open > 0.12) part(ctx, BEAK, '#c04a22', 'beak2', p.lookX * 4, -176 - (1 - open) * 8, 0.12, 0.8, 1);
     part(ctx, BEAK, PAL.gold, 'beak', p.lookX * 4, -190 - open * 6);
     ctx.restore();
   }

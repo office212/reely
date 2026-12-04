@@ -45,6 +45,8 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
+from tools import _voice  # the narration's voice measured for lip-sync and stress (modules/kinetic.js)
+
 ROOT = Path(__file__).resolve().parent
 CORE = ["engine.js", "audio.js", "director.js", "objects.js", "blocks.js"]
 MODULES = ROOT / "modules"  # engine modules: each registers itself with Reel.extend({...}); every one goes into every build, after CORE
@@ -1170,6 +1172,11 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     if narr:
         if nar_audio:
             head_js += "window.__NARRATION__=" + json.dumps(f"data:{MIME[nar_audio.suffix.lower()]};base64," + base64.b64encode(nar_audio.read_bytes()).decode("ascii")) + ";"
+            if _voice.VOICE_READERS.search(scene_src):  # modules/kinetic.js: the voice's level and colour per 10 ms, for lip-sync and stress
+                try:
+                    head_js += "window.__VOICE__=" + json.dumps(_voice.voice_of(nar_audio), separators=(",", ":")) + ";"
+                except _voice.VoiceError as e:
+                    raise BuildError(f"//@narration: {e}")
     elif meta.get("narration"):
         nar = (scene_path.parent / meta["narration"]).resolve()
         if not nar.is_file():

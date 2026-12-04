@@ -1,0 +1,132 @@
+/**
+ * kinetic.test.js — modules/kinetic.js without a browser: the line fitter (every word on one line, in order, inside the
+ * box; a sentence end turns the page; emphasis is larger), the landing times (lead, the grid, never backwards), the act
+ * rules (greeting → wave, question → think, a list counted off, an explicit fallback where a style has no count poses),
+ * the viseme mapping (level and centroid → closed / open / wide / round; the letters without audio), the stress measure,
+ * the scene key folded into a block, and every bad spec as one build line.
+ * Run with `reely selftest kinetic` (or `node --test tests/unit/kinetic.test.js`).
+ */
+'use strict';
+const test = require('node:test'),
+  assert = require('node:assert/strict'),
+  load = require('./_load');
+
+const R = load({ files: ['styles/_kit.js', 'styles/flat.js'] }),
+  K = R.kinetic;
+const words = list => list.map(([w, t0, t1]) => ({ w, t0, t1 }));
+const mono = (str, size) => str.length * size * 0.55; // a monospace stand-in for measureText
+
+test('fit: every word on exactly one line, in order, inside the box; a sentence end turns the page', () => {
+  const items = 'Ice is lighter than water. So it floats on top of the sea, every time.'.split(' ').map(text => ({ text, scale: 1 })),
+    box = { x: 120, y: 540, w: 840, h: 790 },
+    F = K.fit(items, box, {}, mono);
+  const seen = [];
+  for (const pg of F.pages) {
+    let h = 0;
+    for (const ln of pg.lines) {
+      seen.push(...ln.items);
+      h += ln.h;
+      assert.ok(ln.w <= box.w + 0.5, `a line is ${ln.w} px wide in a ${box.w} px box`);
+    }
+    assert.ok(h <= box.h + 0.5, `a page is ${h} px tall in a ${box.h} px box`);
+  }
+  assert.deepEqual(seen, items.map((_, n) => n));
+  assert.equal(F.pages[0].lines.flatMap(l => l.items).pop(), 4, 'the first page ends at "water."');
+  assert.ok(F.size <= 150 && F.size >= 56, `size ${F.size}`);
+  const at = K.place(items, box, F, mono);
+  for (const p of at) assert.ok(p.x - p.w / 2 >= box.x - 0.5 && p.x + p.w / 2 <= box.x + box.w + 0.5, 'placed inside the box');
+});
+
+test('fit: a word too wide shrinks the type; an emphasised word is larger; stack lines fill the width', () => {
+  const box = { x: 0, y: 0, w: 600, h: 800 },
+    long = K.fit([{ text: 'incomprehensibilities', scale: 1 }], box, { size: 150 }, mono);
+  assert.ok(mono('incomprehensibilities', long.size) <= 600 || long.size === 56, `shrunk to ${long.size}`);
+  const items = [{ text: 'so', scale: 1 }, { text: 'big', scale: K.EM }],
+    F = K.fit(items, box, { size: 100 }, mono),
+    at = K.place(items, box, F, mono);
+  assert.ok(at[1].size > at[0].size * 1.2, 'the emphasised word is set larger');
+  const S = K.fit('one two three four five'.split(' ').map(text => ({ text, scale: 1 })), box, { mode: 'stack' }, mono);
+  for (const pg of S.pages) for (const ln of pg.lines) assert.ok(ln.size >= S.size && ln.w <= box.w + 0.5 && ln.items.length <= 3);
+});
+
+test('landTimes: a hair before the word, onto the grid within the word, never backwards', () => {
+  const ws = [{ t0: 1, t1: 1.3 }, { t0: 1.32, t1: 1.6 }, { t0: 2, t1: 2.4 }];
+  assert.deepEqual(load.plain(K.landTimes(ws).map(x => +x.toFixed(3))), [0.95, 1.27, 1.95]);
+  const grid = t => Math.round(t * 2) / 2; // half-second lines
+  assert.deepEqual(load.plain(K.landTimes(ws, grid).map(x => +x.toFixed(3))), [1, 1.27, 2], "snapped to the nearest line where it lies within the word (1.5 is 0.18 s after the second: not taken)");
+  // a line too far from the word is not taken; a landing before the one before it is held
+  assert.deepEqual(load.plain(K.landTimes([{ t0: 1, t1: 1.05 }, { t0: 1.02, t1: 1.1 }], () => 0).map(x => +x.toFixed(3))), [0.95, 0.97]);
+});
+
+test('marked: *a span* of emphasis across words, stars stripped', () => {
+  const m = K.marked(words([['the', 0, 1], ['*tiny', 1, 2], ['molecules*,', 2, 3], ['here', 3, 4], ['*float*', 4, 5]]));
+  assert.deepEqual(load.plain(m.map(w => [w.text, w.em])), [['the', false], ['tiny', true], ['molecules,', true], ['here', false], ['float', true]]);
+});
+
+test('act: greeting waves, a question thinks, a list is counted, back to idle; the rules are data', () => {
+  const poses = Object.keys(R.POSES),
+    ws = words([['Hello', 0.9, 1.2], ['there!', 1.25, 1.6], ['Why', 2.0, 2.2], ['does', 2.25, 2.4], ['ice', 2.45, 2.7], ['float?', 2.75, 3.2],
+      ['Look', 3.6, 3.8], ['at', 3.85, 3.9], ['red,', 4.0, 4.3], ['green,', 4.4, 4.7], ['and', 5.0, 5.1], ['blue.', 5.2, 5.6]]);
+  const tr = load.plain(K.act(ws, poses));
+  assert.deepEqual(tr[0], [0, 'idle']);
+  const at = p => (tr.find(x => x[1] === p) || [])[0];
+  assert.equal(at('wave'), 0.65, 'the greeting waves 0.25 s before "Hello"');
+  assert.ok(at('think') >= 1.75 && at('think') < 2.75, 'the question thinks');
+  assert.deepEqual(tr.filter(x => /^count/.test(x[1])).map(x => x[1]), ['count1', 'count2', 'count3'], 'red, green and blue are counted off');
+  assert.equal(tr[tr.length - 1][1], 'idle', 'and the actor rests after');
+  for (let n = 1; n < tr.length; n++) assert.ok(tr[n][0] > tr[n - 1][0], 'times rise');
+  // a style without counting poses points instead
+  const plain = K.act(ws, ['idle', 'think', 'point', 'wow', 'wave', 'cheer', 'sleepy']);
+  assert.ok(!plain.some(x => /^count/.test(x[1])) && plain.some(x => x[1] === 'point'));
+  // an exclamation is a wow; "you" points; the same input gives the same track
+  const ex = K.act(words([['That', 0.9, 1.1], ['is', 1.1, 1.2], ['huge!', 1.25, 1.7], ['You', 2.6, 2.8], ['saw', 2.8, 3.0], ['it.', 3.0, 3.3]]), poses);
+  assert.deepEqual(load.plain(ex.map(x => x[1])), ['idle', 'wow', 'point', 'idle']);
+  assert.deepEqual(load.plain(K.act(ws, poses)), tr);
+  assert.ok(Array.isArray(K.ACT.rules) && K.ACT.rules.every(r => r.id && (r.pose || r.poses)));
+});
+
+test('visemes: level and centroid → closed / round / wide / open; the letters without audio', () => {
+  assert.equal(K.visemeOf(0.02, 1500).shape, 'closed');
+  assert.equal(K.visemeOf(0.6, 700).shape, 'round');
+  assert.equal(K.visemeOf(0.6, 3200).shape, 'wide');
+  assert.equal(K.visemeOf(0.6, 1600).shape, 'open');
+  assert.ok(K.visemeOf(0.9, 1600).open > K.visemeOf(0.3, 1600).open, 'louder opens wider');
+  const ws = words([['map', 1, 1.3], ['zoo', 1.5, 1.8]]);
+  assert.equal(K.visemeLetters(ws, 0.5), null, 'silent before the words');
+  assert.equal(K.visemeLetters(ws, 1.05).shape, 'closed', 'm closes the lips');
+  assert.equal(K.visemeLetters(ws, 1.15).shape, 'open', 'a opens');
+  assert.equal(K.visemeLetters(ws, 1.7).shape, 'round', 'o rounds');
+  assert.deepEqual(load.plain(K.speaking(words([['a', 0, 1], ['b', 1.2, 2], ['c', 3, 4]]))), [[0, 2], [3, 4]]);
+  // the engine's helpers: the pose mouth nearest a viseme, nothing while silent
+  assert.equal(R.mouthName({ shape: 'round', open: 0.5 }), 'o');
+  assert.equal(R.mouthName({ shape: 'closed', open: 0 }), 'flat');
+  assert.equal(R.mouthName(null), null);
+  assert.equal(R.talking(), null);
+});
+
+test('stress: a word much louder than the median, in the loudest fifth', () => {
+  const amp = new Array(500).fill(0);
+  const ws = words([['a', 0, 0.5], ['b', 0.6, 1], ['c', 1.1, 1.5], ['d', 1.6, 2], ['e', 2.1, 2.5]]);
+  ws.forEach((w, n) => {
+    for (let k = Math.round(w.t0 * 100); k < Math.round(w.t1 * 100); k++) amp[k] = n === 3 ? 95 : 50;
+  });
+  assert.deepEqual(load.plain(K.stressOf(ws, { hop: 0.01, amp }, 0)), [false, false, false, true, false]);
+  assert.deepEqual(load.plain(K.stressOf(ws, null, 0)), [false, false, false, false, false], 'no audio: no stress');
+});
+
+test('the scene key folds into a block; bad specs are one line each', () => {
+  const R2 = load({ files: ['styles/_kit.js', 'styles/flat.js'] });
+  const v = R2.video({ scenes: [{ bg: 'day', title: 'x', kinetic: 'slam' }, { bg: 'day', title: 'y', block: { type: 'figure', object: 'sun' }, kinetic: { style: 'wave', slot: 'top' } }] });
+  assert.deepEqual(load.plain(v.scenes[0].blocks), [{ type: 'kinetic', style: 'slam' }]);
+  assert.equal(v.scenes[0].kinetic, undefined);
+  assert.deepEqual(load.plain(v.scenes[1].blocks.map(b => b.type)), ['figure', 'kinetic']);
+  const probs = [];
+  K.check({ type: 'kinetic', style: 'bounce', at: '@x', beat: 'quarter', emphasis: 'float', colour: 'red', size: 12 }, m => probs.push(m));
+  assert.equal(probs.length, 6, probs.join('\n'));
+  assert.ok(probs.some(p => /style 'bounce' is not a kinetic style — use 'pop'/.test(p)));
+  assert.ok(probs.some(p => /`at`: kinetic type is timed by its words/.test(p)));
+  assert.ok(probs.some(p => /unknown key 'colour'/.test(p)));
+  // no narration: the build says what to run
+  const out = R2.validate(v).join('\n');
+  assert.match(out, /scene 1: kinetic type sets the words the scene says, and it has no `say`/);
+});

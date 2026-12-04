@@ -1,0 +1,15 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "acting.narration.mp3",
+  "audioSha256": "be99c63e7fe722f449fee25d23573a299e26ecd781cd377e0dfa730a5368a3fb",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 11.57,
+  "scenes": [
+    {"text": "Hello there! Do you know why ice floats?", "start": 0.0, "duration": 4.3, "words": [["Hello", 0.9, 1.226], ["there!", 1.226, 1.552], ["Do", 2.056, 2.187], ["you", 2.187, 2.384], ["know", 2.384, 2.647], ["why", 2.647, 2.844], ["ice", 2.844, 3.041], ["floats?", 3.041, 3.435]]},
+    {"text": "It is cold, light, and full of air!", "start": 4.3, "duration": 4.28, "words": [["It", 5.2, 5.356], ["is", 5.356, 5.512], ["cold,", 5.512, 5.823], ["light,", 6.218, 6.496], ["and", 6.836, 7.051], ["full", 7.051, 7.339], ["of", 7.339, 7.483], ["air!", 7.483, 7.699]]},
+    {"text": "Look at the frozen lake.", "start": 8.58, "duration": 2.99, "words": [["Look", 9.48, 9.738], ["at", 9.738, 9.867], ["the", 9.867, 10.06], ["frozen", 10.06, 10.447], ["lake.", 10.447, 10.705]]}
+  ]
+}

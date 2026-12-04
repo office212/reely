@@ -1625,6 +1625,10 @@
     wow:    { aL: [2.05, -0.25], aR: [2.05, -0.25], eyes: 'wide',   mouth: 'o',     tilt: 0,     lift: 14, squash: -0.06, perk: 0.55,  lookX: 0,    lookY: -0.2, brow: 1,    blush: 0.8,  bounce: 0, wave: 0 },
     cheer:  { aL: [2.8, 0.25],   aR: [2.8, 0.25],   eyes: 'happy',  mouth: 'grin',  tilt: 0,     lift: 34, squash: -0.03, perk: 0.6,   lookX: 0,    lookY: -0.3, brow: 0.5,  blush: 0.9,  bounce: 1, wave: 0 },
     sleepy: { aL: [0.15, 0.1],   aR: [0.15, 0.1],   eyes: 'closed', mouth: 'flat',  tilt: 0.12,  lift: 0,  squash: 0.06,  perk: -0.75, lookX: 0,    lookY: 0.3,  brow: -0.3, blush: 0.65, bounce: 0, wave: 0 },
+    // counting gestures (actor act: 'auto' ticks off a list with them, modules/kinetic.js): one hand up, the other, both
+    count1: { aL: [0.3, 0.25],   aR: [2.55, 0.35],  eyes: 'dot',    mouth: 'smile', tilt: 0.06,  lift: 0,  squash: 0,     perk: 0.25,  lookX: 0.35, lookY: -0.3, brow: 0.45, blush: 0.6,  bounce: 0, wave: 0 },
+    count2: { aL: [2.55, 0.35],  aR: [0.3, 0.25],   eyes: 'dot',    mouth: 'smile', tilt: -0.06, lift: 0,  squash: 0,     perk: 0.25,  lookX: -0.35, lookY: -0.3, brow: 0.45, blush: 0.6, bounce: 0, wave: 0 },
+    count3: { aL: [2.4, 0.45],   aR: [2.4, 0.45],   eyes: 'happy',  mouth: 'smile', tilt: 0,     lift: 6,  squash: -0.02, perk: 0.4,   lookX: 0,    lookY: -0.3, brow: 0.5,  blush: 0.7,  bounce: 0, wave: 0 },
   };
   /**
    * Resolve a pose into joint positions for a two-armed figure at time t.
@@ -1662,6 +1666,46 @@
    * and mouth (smile | open | o | flat | grin), in the style's own colours.
    * o = { x, y, eye (half spacing), size, ink, white, line, mouthY, sclera, tongue, eyes:false, mouth:false }
    */
+  /**
+   * The actor's mouth while it speaks — { shape: 'closed' | 'open' | 'wide' | 'round', open: 0…1 } — or null. drawActor
+   * sets it around S.char from S.mouth(t) (modules/kinetic.js: lip-sync from the narration) and clears it after, so a
+   * character drawn anywhere else, or an actor that is not speaking, has the mouth its pose gives it. face() draws it;
+   * a style that draws its own mouth reads Reel.talking() (and Reel.mouthName(v): the pose mouth nearest the viseme).
+   */
+  let TALK = null;
+  const talking = () => TALK,
+    mouthName = v => (!v ? null : v.shape === 'closed' ? 'flat' : v.shape === 'round' ? 'o' : v.shape === 'wide' ? (v.open > 0.45 ? 'grin' : 'smile') : v.open > 0.25 ? 'open' : 'flat');
+  /** The viseme mouth at (mx, my) in the shared face's own strokes: a closed line, an open mouth, a wide one, a round one. */
+  function talkMouth(ctx, v, mx, my, s, o) {
+    const k = clamp(+v.open || 0);
+    if (v.shape === 'closed' || k < 0.06) {
+      ctx.beginPath();
+      ctx.moveTo(mx - 11 * s, my + s);
+      ctx.quadraticCurveTo(mx, my + 2.5 * s, mx + 11 * s, my + s);
+      ctx.stroke();
+      return;
+    }
+    if (v.shape === 'round') {
+      ctx.beginPath();
+      ctx.ellipse(mx, my + 2 * s, (5 + 3.5 * k) * s, (5 + 8 * k) * s, 0, 0, TAU);
+      ctx.fill();
+      return;
+    }
+    const w = (v.shape === 'wide' ? 19 : 13) * s,
+      hh = (v.shape === 'wide' ? 3 + 9 * k : 4 + 13 * k) * s;
+    ctx.beginPath();
+    ctx.moveTo(mx - w, my - 3 * s);
+    ctx.quadraticCurveTo(mx, my - s, mx + w, my - 3 * s);
+    ctx.quadraticCurveTo(mx + w * 0.7, my + hh, mx, my + hh);
+    ctx.quadraticCurveTo(mx - w * 0.7, my + hh, mx - w, my - 3 * s);
+    ctx.fill();
+    if (o.tongue && hh > 9 * s) {
+      ctx.fillStyle = o.tongue;
+      ctx.beginPath();
+      ctx.ellipse(mx, my + hh - 3.5 * s, w * 0.4, 3.5 * s, 0, 0, TAU);
+      ctx.fill();
+    }
+  }
   function face(ctx, rg, o = {}) {
     const p = rg.p,
       s = o.size || 1,
@@ -1717,7 +1761,8 @@
     ctx.fillStyle = ink;
     if (o.mouth === false) {
       /* the style draws its own (a beak, a visor…) */
-    } else if (p.mouth === 'smile') {
+    } else if (TALK) talkMouth(ctx, TALK, mx, my, s, o);
+    else if (p.mouth === 'smile') {
       ctx.beginPath();
       ctx.arc(mx, my - 9 * s, 15 * s, PI * 0.2, PI * 0.8);
       ctx.stroke();
@@ -2478,6 +2523,7 @@
     scenes = [],
     beats = [],
     words = null,
+    capWords = null, // the words the captions show: `words`, less the scenes whose captions are off (Reel.internals.captionsOff)
     canvas = null,
     mctx = null,
     wrap = null;
@@ -4061,7 +4107,15 @@
     else if (from === 'right') x += (1 - k) * 760;
     else if (from === 'pop') sc *= Math.max(0.001, k);
     else y += (1 - k) * 720;
-    S.char(ctx, a.pose || 'idle', x, y, sc, { flip: a.flip, rot: a.rot });
+    if (S.mouth) {
+      // lip-sync (modules/kinetic.js): the mouth the narration gives the actor at this instant, for this one drawing
+      TALK = S.mouth(S.t);
+      try {
+        S.char(ctx, a.pose || 'idle', x, y, sc, { flip: a.flip, rot: a.rot });
+      } finally {
+        TALK = null;
+      }
+    } else S.char(ctx, a.pose || 'idle', x, y, sc, { flip: a.flip, rot: a.rot });
     // roughly where the character stands: 270 × 350 of its own units above its feet (a flip mirrors that box onto itself; `rot` leans it about the feet)
     if (k >= 1) qa.add({ kind: 'actor', scene: S.i, x: x - 135 * sc, y: y - 350 * sc, w: 270 * sc, h: 350 * sc }, ctx, a.rot ? { rot: a.rot, x, y } : null);
   }
@@ -4784,9 +4838,9 @@
     } else renderScene(ctx, i, local);
     if (HOOK.post.length) frameHooks(HOOK.post, 'post', ctx);
     if (!STY.per) texture.draw(ctx, t, i, local); // where worlds meet, each picture has had its own
-    if (words && words.length) {
+    if (capWords && capWords.length) {
       ctx.save();
-      const box = drawCaptions(ctx, words, FR.t, Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, video.captionStyle, CARRY.on ? CARRY.opt : null));
+      const box = drawCaptions(ctx, capWords, FR.t, Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, video.captionStyle, CARRY.on ? CARRY.opt : null));
       ctx.restore();
       if (box && box.alpha > 0.5) {
         const it = Object.assign({ kind: 'caption', scene: i }, box);
@@ -5219,6 +5273,7 @@
       Reel.beats = beats;
       // Captions: the scene file's own list, else the words of the narration manifest (video.captions: false turns them off).
       words = normWords(video.captions || (video.captions !== false && NARRATION ? NARRATION.scenes.flatMap(s => s.words || []) : null));
+      capWords = words;
       safeLayout = video.layout ? video.layout === 'safe' : video.scenes.some(s => s && typeof s === 'object' && (s.blocks || s.say != null));
       Reel.safeLayout = safeLayout;
       mount();
@@ -5380,6 +5435,9 @@
     POSES,
     rig,
     face,
+    talking,
+    mouthName,
+    talkMouth,
     physics,
     World,
     transitions,
@@ -5416,6 +5474,16 @@
       baseStyle: () => STY.base,
       sceneAt,
       scene: i => scenes[i],
+      /**
+       * The captions leave scene i out (a module's boot or scene hook: modules/kinetic.js, whose type is the caption).
+       * The narration, its ducking and the word anchors are untouched: only what the caption chip shows.
+       */
+      captionsOff: i => {
+        if (!words || !(i >= 0 && i < SCENES)) return;
+        const a = STARTS[i],
+          b = i + 1 < SCENES ? STARTS[i + 1] : Infinity;
+        capWords = capWords.filter(w => !(w.t0 >= a && w.t0 < b));
+      },
       /** The world time the picture is drawn at for clock time t (worldTime: t itself without a time hook). */
       worldTime: t => worldTime(clamp(+t || 0, 0, DURATION)),
     },

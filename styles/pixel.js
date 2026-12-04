@@ -158,7 +158,8 @@
   function face(ctx, g, api) {
     const open = g.eyes !== 'closed' && g.eyes !== 'happy',
       lx = Math.round(g.p.lookX) * C,
-      m = g.p.mouth;
+      v = R.talking && R.talking(), // lip-sync (modules/kinetic.js): the pose mouth nearest the viseme, as tall as the voice is loud
+      m = v ? R.mouthName(v) : g.p.mouth;
     for (const s of [-1, 1])
       api.fill(pts.roundRect(s * 42 - 14 + lx, open ? -268 : -248, 28, open ? (g.eyes === 'wide' ? 44 : 32) : 12, 0, 1), INK, {
         smooth: false,
@@ -166,7 +167,7 @@
         raw: true,
       });
     const w = m === 'grin' ? 76 : m === 'o' ? 26 : 52,
-      h = m === 'open' || m === 'o' || m === 'grin' ? 28 : 12;
+      h = v ? (v.shape === 'closed' ? 12 : 12 + 4 * Math.round(v.open * 5)) : m === 'open' || m === 'o' || m === 'grin' ? 28 : 12;
     api.fill(pts.roundRect(-w / 2 + lx, -206, w, h, 0, 1), m === 'flat' ? INK : P.accent, { smooth: false, flat: true, raw: true });
     if (m === 'smile')
       for (const s of [-1, 1]) api.fill(pts.roundRect(s * 32 - 6 + lx, -218, 12, 12, 0, 1), P.accent, { smooth: false, flat: true, raw: true });

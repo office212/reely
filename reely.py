@@ -153,7 +153,7 @@ def narrate_tts(scenes, a, work, paces, snap=None):
         words = []
         for j, (ws, gap) in enumerate(chunks_of(text, not a.tts_cmd)):
             wav = work / f"s{i:02d}_{j:02d}.wav"
-            r = subprocess.run(cmd(" ".join(ws), wav), capture_output=True, text=True)
+            r = subprocess.run(cmd(" ".join(ws).replace("*", ""), wav), capture_output=True, text=True)  # *emphasis* is for the eye: the voice does not read the stars
             if r.returncode != 0 or not wav.is_file():
                 fail(f"the voice command failed on scene {i + 1}: {(r.stderr or r.stdout).strip()[-400:]}")
             pcm = work / f"s{i:02d}_{j:02d}.pcm.wav"  # whatever the voice wrote → 44.1 kHz mono 16-bit
