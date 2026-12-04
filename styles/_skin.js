@@ -71,7 +71,48 @@
       freckle: clamp(o.freckles == null ? 0 : +o.freckles),
       freckleAt: fz,
       freckleCol: mixHex(t, '#5a2d14', 0.55),
+      // the scan-baked maps in MakeHuman's UV space (when the mesh has those UVs and the build embedded the maps)
+      ...(o.maps === 'makehuman' && SKIN.mapsReady() ? { patch: 'skinmap', detail: clamp(o.detail == null ? 1 : +o.detail, 0, 3), mapAge: a } : {}),
     };
+  };
+
+  // ── the scan-baked maps (tools/bake_scan.py → assets/makehuman/skin_*.jpg; build.py embeds window.__SKIN_MAPS__) ──
+  // normal: high-frequency detail in MakeHuman tangent space · cavity: pores and creases (white = open skin) · albedo:
+  // the de-lit colour variation around grey (×1 at 128) · spec: R the oiliness around grey, G the roughness variation,
+  // B the head weight (the procedural pores fade in by 1 − B: the body and the neck seam).
+  const mapImages = {};
+  let mapTex = null;
+  const mapData = () => (typeof window !== 'undefined' && window.__SKIN_MAPS__) || null;
+  SKIN.MAP_ROLES = ['normal', 'cavity', 'albedo', 'spec'];
+  /** true while the embedded maps are still to be decoded (realistic.js awaits preload() before the first frame) */
+  SKIN.pending = () => !!mapData() && SKIN.MAP_ROLES.some(k => !mapImages[k]);
+  /** Decode the embedded maps (once). */
+  SKIN.preload = async function () {
+    const D = mapData();
+    if (!D) return;
+    for (const k of SKIN.MAP_ROLES) {
+      if (mapImages[k] || !D[k]) continue;
+      const img = new Image();
+      img.src = D[k];
+      await img.decode();
+      mapImages[k] = img;
+    }
+  };
+  /** true when every map is decoded: `maps: 'makehuman'` then uses them, otherwise the procedural skin as before */
+  SKIN.mapsReady = () => SKIN.MAP_ROLES.every(k => mapImages[k]);
+  /** The maps as textures (linear data, mip-mapped, v up as in an OBJ). */
+  SKIN.mapTextures = function (T3) {
+    if (mapTex || !SKIN.mapsReady()) return mapTex;
+    mapTex = {};
+    for (const k of SKIN.MAP_ROLES) {
+      const t = new T3.Texture(mapImages[k]);
+      t.colorSpace = T3.NoColorSpace;
+      t.anisotropy = 8;
+      t.name = 'skinmap:' + k;
+      t.needsUpdate = true;
+      mapTex[k] = t;
+    }
+    return mapTex;
   };
 
   /**
@@ -154,6 +195,69 @@
               vec3 sp = -vViewPosition, dp1 = dFdx(sp), dp2 = dFdy(sp); float dhx = dFdx(hh), dhy = dFdy(hh);
               vec3 r1 = cross(dp2, normal), r2 = cross(normal, dp1); float det = dot(dp1, r1);
               normal = normalize(abs(det) * normal - 0.00004 * sign(det) * (dhx * r1 + dhy * r2)); }`,
+          )
+      );
+    },
+  };
+  // the skin with the scan-baked maps (MakeHuman UVs): the skin patch, the maps on the head, the procedural detail on
+  // the body, the two crossfaded by the head weight. A separate patch, so its program never mixes with the plain skin's.
+  PATCH.skinmap = {
+    define: 'R_SKIN_MAP',
+    keys: PATCH.skin.keys.concat(['detail', 'mapAge']),
+    uniforms: (T3, o) => {
+      const tx = SKIN.mapTextures(T3) || {};
+      return Object.assign(PATCH.skin.uniforms(T3, o), {
+        tSkinN: { value: tx.normal || null },
+        tSkinC: { value: tx.cavity || null },
+        tSkinA: { value: tx.albedo || null },
+        tSkinS: { value: tx.spec || null },
+        uDetail: { value: o.detail == null ? 1 : o.detail },
+        uMapAge: { value: o.mapAge || 0 },
+      });
+    },
+    vertex: vs => 'varying vec2 vSkinUv;\n' + PATCH.skin.vertex(vs).replace('#include <begin_vertex>', '#include <begin_vertex>\n vSkinUv = uv;'),
+    apply(fs, T3) {
+      const skinned = PATCH.skin.apply(fs.replace('#include <color_fragment>', '#include <r_skinmap_color>\n#include <color_fragment>'), T3)
+        // the procedural pores, lines and mottling give way to the scan's on the head
+        .replace('float hh = -pore * uPore * pf * 0.6 + (wr - 0.5) * uWrinkle * wf * 0.5;', 'float hh = (-pore * uPore * pf * 0.6 + (wr - 0.5) * uWrinkle * wf * 0.5) * rSkinProc;')
+        .replace('diffuseColor.rgb *= 1.0 + uMottle * (texture(tNoise, mq).r - 0.5) * 2.0 * mw;', 'diffuseColor.rgb *= 1.0 + uMottle * (texture(tNoise, mq).r - 0.5) * 2.0 * mw * mix(1.0, 0.35, 1.0 - rSkinProc);');
+      return (
+        '#define R_SKIN\nuniform sampler2D tSkinN, tSkinC, tSkinA, tSkinS; uniform float uDetail, uMapAge; varying vec2 vSkinUv; float rSkinProc = 1.0, rSkinCav = 1.0; vec4 rSkinSpec = vec4(0.5, 0.5, 0.0, 1.0);\n' +
+        skinned
+          .replace(
+            '#include <r_skinmap_color>',
+            `{ // the scan's colour variation (de-lit, around grey: ×1 at 0.5) and its cavities, faded to the body by the head weight
+              rSkinSpec = texture2D(tSkinS, vSkinUv); rSkinProc = 1.0 - rSkinSpec.b;
+              vec3 av = 1.0 + (texture2D(tSkinA, vSkinUv).rgb - 0.5) * 0.5;
+              diffuseColor.rgb *= av;
+              rSkinCav = texture2D(tSkinC, vSkinUv).r;
+              diffuseColor.rgb *= mix(1.0, rSkinCav, 0.3); }`,
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+            roughnessFactor = clamp(roughnessFactor + (rSkinSpec.g - 0.5) * 0.5 - (rSkinSpec.r - 0.5) * 0.3, 0.08, 1.0);`,
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            `#include <normal_fragment_maps>
+            { // the scan's detail normal in the mesh's UV tangent frame (three's derivative frame, as for a normalMap);
+              // deeper with age, faded to flat once a texel is smaller than a pixel's tenth (never a shimmer)
+              vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 st0 = dFdx(vSkinUv), st1 = dFdy(vSkinUv);
+              vec3 N = normal, q1p = cross(q1, N), q0p = cross(N, q0);
+              vec3 T = q1p * st0.x + q0p * st1.x, B = q1p * st0.y + q0p * st1.y;
+              float det = max(dot(T, T), dot(B, B)), sc = det == 0.0 ? 0.0 : inversesqrt(det);
+              float tpp = length(vec2(textureSize(tSkinN, 0)) * fwidth(vSkinUv));      // texels per pixel
+              vec3 dn = texture2D(tSkinN, vSkinUv).xyz * 2.0 - 1.0;
+              dn.xy *= uDetail * (0.85 + uMapAge * 0.5) * (1.0 - smoothstep(4.0, 12.0, tpp)) * faceDirection;
+              normal = normalize(mat3(T * sc, B * sc, N) * dn); }`,
+          )
+          .replace(
+            '#include <lights_physical_fragment>',
+            `#include <lights_physical_fragment>
+            #ifdef USE_CLEARCOAT
+              material.clearcoat *= clamp(0.5 + rSkinSpec.r, 0.3, 1.6) * mix(1.0, rSkinCav, 0.6);   // the oily T-zone, none in the pores
+            #endif`,
           )
       );
     },

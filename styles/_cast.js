@@ -990,7 +990,7 @@
   const strandsOn = ctx => !!(ctx.hair && REAL.hair && typeof REAL.hair.mesh === 'function' && !(ctx.o && ctx.o.shells));
   const skinOf = (ctx, o) =>
     strandsOn(ctx) && REAL.skin && typeof REAL.skin.params === 'function'
-      ? ctx.mat('skin', Object.assign(REAL.skin.params({ tone: o.tone, age: o.age, oil: o.oil, freckles: o.freckles, vertexColors: !!o.vertexColors }), o.vertexColors ? { vertexColors: true } : {}))
+      ? ctx.mat('skin', Object.assign(REAL.skin.params({ tone: o.tone, age: o.age, oil: o.oil, freckles: o.freckles, vertexColors: !!o.vertexColors, maps: o.maps, detail: o.detail }), o.vertexColors ? { vertexColors: true } : {}))
       : skinAPI().material(o);
   // the cast's hair styles → the groom styles
   const GROOM = { short: 'short', long: 'long', bob: 'bob', bun: 'bun', curly: 'curly', buzz: 'crop', bald: 'bald' };
@@ -1577,7 +1577,7 @@
     const tone = new T3.Color(sp.skin),
       lipC = new T3.Color(mixHex(sp.skin, '#9a4646', 0.38)),
       cheekC = new T3.Color(mixHex(sp.skin, '#c4574a', 0.12)),
-      skinMat = skinOf(ctx, { tone: sp.skin, age: sp.age, oil: o.oil, freckles: o.freckles, vertexColors: true, sss: 0.32, bump: 0.0012, name: 'skin' }),
+      skinMat = skinOf(ctx, { tone: sp.skin, age: sp.age, oil: o.oil, freckles: o.freckles, vertexColors: true, sss: 0.32, bump: 0.0012, name: 'skin', maps: 'makehuman', detail: o.detail }),
       maps = (REAL.gltf.parsed[MH_FILE] || {}).maps || {};
     let bodyMat = skinMat;
     if (maps.albedo || maps.normal || maps.roughness) {

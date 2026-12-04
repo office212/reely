@@ -918,8 +918,26 @@ def makehuman_asset(scene_src, root=None):
     maps = {}
     for f in sorted(d.glob("skin_*.jpg")):
         key = f.stem[len("skin_"):].lower()
+        if key not in SKIN_MAP_KEYS:
+            continue  # the scan bake's maps (SKIN_MAP_FILES) go in window.__SKIN_MAPS__, not here
         maps[SKIN_MAP_KEYS.get(key, key)] = "data:image/jpeg;base64," + base64.b64encode(f.read_bytes()).decode("ascii")
     return {MAKEHUMAN_NAME: {"type": "glb", "data": base64.b64encode(raw).decode("ascii"), "maps": maps}}, []
+
+
+# the scan-baked skin detail in MakeHuman UV space (tools/bake_scan.py → assets/makehuman/skin_*.jpg): a realistic video
+# whose scene file names MakeHuman (`maps: 'makehuman'` on a skin, a MakeHuman cast) embeds them as data: URLs
+# (window.__SKIN_MAPS__); styles/_skin.js decodes them before the first frame. Without the files nothing is embedded
+# and the skin keeps its procedural detail.
+SKIN_MAPS_RE = re.compile(r"makehuman", re.I)
+SKIN_MAP_FILES = {"normal": "skin_detail_normal.jpg", "cavity": "skin_cavity.jpg", "albedo": "skin_albedo_var.jpg", "spec": "skin_spec.jpg"}
+
+
+def skin_maps():
+    """{ role: data URL } of assets/makehuman/skin_*.jpg, or {} when they are not all there. A pure read of the files."""
+    d = ROOT / "assets" / "makehuman"
+    if not all((d / f).is_file() for f in SKIN_MAP_FILES.values()):
+        return {}
+    return {k: "data:image/jpeg;base64," + base64.b64encode((d / f).read_bytes()).decode("ascii") for k, f in SKIN_MAP_FILES.items()}
 
 
 def genome_style(name):
@@ -1288,6 +1306,10 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         head_js += "window.__AUDIO__=" + json.dumps(analysis, separators=(",", ":")) + ";"  # features per frame only (modules/reactive.js)
     if beats:
         head_js += "window.__BEATS__=" + json.dumps(beats, separators=(",", ":")) + ";"  # timing data only (modules/beats.js)
+    if style_id == "realistic" and (SKIN_MAPS_RE.search(scene_src) or MAKEHUMAN_NAME in models):  # a MakeHuman cast wears the scan too
+        maps = skin_maps()
+        if maps:
+            head_js += "window.__SKIN_MAPS__=" + json.dumps(maps, separators=(",", ":")) + ";"  # styles/_skin.js decodes them at init
     if models:
         head_js += "window.__MODELS__=" + json.dumps(models, separators=(",", ":")) + ";"  # styles/_gltf.js parses them at init
     if music.get("file"):

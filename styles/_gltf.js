@@ -16,6 +16,7 @@
  *            name (ARKit: jawOpen mouthFunnel mouthPucker mouthSmileLeft eyeBlinkLeft browInnerUp …; Oculus visemes:
  *            viseme_aa viseme_O viseme_E viseme_PP viseme_FF viseme_SS; or the rig's own names)
  *   act      'auto': expressions from the acting rules · blink: false · face: held rig weights
+ *   skin     { tone, age, oil, freckles, maps: 'makehuman', detail }: the skin model on the …skin… materials (Reel.real.skin.params)
  *   height · turn (in the subject) · scale
  * Materials named …skin…, …hair…, …eye… are handed to Reel.real.skin.material / given the hair and eye treatment.
  * Everything is a function of the scene time: an AnimationMixer is set to t on every call (mixer.setTime).
@@ -100,6 +101,10 @@
     return out;
   }
 
+  const isSkin = (m, name) => {
+    const n = (name + ' ' + (m.name || '')).toLowerCase();
+    return /skin|body|face/.test(n) && !/hair|eye|lash|brow/.test(n);
+  };
   /** A model's material made for its name: skin, hair, eye (others are kept as the file has them). */
   function treat(T3, m, name) {
     const n = (name + ' ' + (m.name || '')).toLowerCase(),
@@ -161,7 +166,11 @@
         scene.traverse(n => {
           if (!n.isMesh) return;
           n.castShadow = n.receiveShadow = true;
-          n.material = Array.isArray(n.material) ? n.material.map(m => treat(T3, m, n.name)) : treat(T3, n.material, n.name);
+          // options.skin: { tone, age, oil, freckles, maps: 'makehuman', detail } — the skin model of styles/_skin.js on the
+          // model's skin materials (a MakeHuman-UV'd mesh wears the scan-baked maps); without it, as the file has them
+          const sk = opt.skin && REAL.skin && REAL.skin.params ? ctx.mat('skin', REAL.skin.params(opt.skin)) : null,
+            tr = m => (sk && isSkin(m, n.name) ? sk : treat(T3, m, n.name));
+          n.material = Array.isArray(n.material) ? n.material.map(tr) : tr(n.material);
           if (n.morphTargetDictionary) morphMeshes.push(n);
         });
         scene.updateMatrixWorld(true);

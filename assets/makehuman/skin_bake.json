@@ -1,0 +1,88 @@
+{
+ "format": "reely-skinbake/1",
+ "source": "Infinite, 3D Head Scan by Lee Perry-Smith, CC BY 3.0, based on a work at www.triplegangers.com",
+ "base": "MakeHuman hm08 base.obj (CC0), group 'body'",
+ "neck": [
+  5.7,
+  6.2
+ ],
+ "scale": 0.484145,
+ "fit_median_mm": 1.5,
+ "slope_fit": 0.003354,
+ "slope_corr": 0.233,
+ "slope_strength": 0.093324,
+ "disp_agrees": 0.643,
+ "landmarks_scan": [
+  [
+   -0.0669,
+   3.9725,
+   -0.0894
+  ],
+  [
+   -0.0878,
+   1.0975,
+   2.5904
+  ],
+  [
+   -1.8967,
+   1.5056,
+   -0.162
+  ],
+  [
+   1.723,
+   1.5018,
+   -0.1618
+  ],
+  [
+   -0.0656,
+   2.051,
+   -1.9874
+  ]
+ ],
+ "landmarks_mh": [
+  [
+   0.0,
+   8.4913,
+   0.6961
+  ],
+  [
+   0.0,
+   6.909,
+   1.6807
+  ],
+  [
+   -0.8793,
+   7.2405,
+   0.3754
+  ],
+  [
+   0.8793,
+   7.2405,
+   0.3754
+  ],
+  [
+   0.0,
+   7.442,
+   -0.3916
+  ]
+ ],
+ "icp_median_mm": 3.03,
+ "files": {
+  "skin_detail_normal.jpg": {
+   "size": 2048,
+   "bytes": 190717
+  },
+  "skin_cavity.jpg": {
+   "size": 2048,
+   "bytes": 390832
+  },
+  "skin_albedo_var.jpg": {
+   "size": 1024,
+   "bytes": 70368
+  },
+  "skin_spec.jpg": {
+   "size": 1024,
+   "bytes": 114768
+  }
+ }
+}

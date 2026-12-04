@@ -949,6 +949,7 @@
     }; // prettier-ignore
     resize(W, H);
     if (REAL.gltf && REAL.gltf.pending()) await REAL.gltf.preload(T3); // model files (styles/_gltf.js): parsed before the first frame
+    if (REAL.skin && REAL.skin.pending && REAL.skin.pending()) await REAL.skin.preload(T3); // the scan-baked skin maps (styles/_skin.js)
   }
   /** A 48³ tiling noise volume (half float, trilinear). .r: octaves of 4, 8 and 16 cycles; .g: 12 and 24 cycles. */
   function noiseTexture() {
