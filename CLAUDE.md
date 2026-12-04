@@ -159,7 +159,7 @@ word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene
   `bear`, the cast) costs the most; on a CPU the recorder runs one browser for 3D styles (see `record.py --help`). No `actor` in realistic videos.
 - A new subject is sculpted in `styles/_models.js` (`Reel.real.subject`), then `reely catalog --write`.
 
-### Characters (styles/_cast.js, styles/_gltf.js, styles/_hair.js, styles/_skin.js, assets/makehuman/)
+### Characters (styles/_cast.js, styles/_gltf.js, styles/_hair.js, styles/_skin.js, assets/vitruvian/, assets/animals/, assets/makehuman/)
 
 ```js
 shot: { subject: { object: 'woman', options: { lips: true, act: 'auto', eyes: 'green', tone: 'light', hair: 'bob' } },
@@ -193,9 +193,34 @@ scalp layer under the roots), `quality` 0.1…1 (fewer, wider strands; `Reel.rea
 every groom), `coat` (`fur-short fur-long down` are coats: the skin gets a streaked fur shader and the strands show at the
 silhouette and in tufts; `coatLayer: false` keeps the plain skin). Skin pores and lines are sized in metres (a fine grain in a
 headshot, gone at a medium shot).
-**The MakeHuman people**: `man` `woman` `elder` `child` are MakeHuman's CC0 hm08 base mesh (`assets/makehuman/human.glb`,
-4.8 MB: 19 k vertices, 163 bones, 36 macro + 34 expression targets, quantized), which build.py embeds in every realistic file
-that quotes a person's name or names one in a shot sentence. The macros follow MakeHuman's humanmodifier.py: `age` (years:
+**The Vitruvian people** (the default): `man` `woman` `elder` `child` are the CC0 Vitruvian character (after Antonia
+Polygon; CREDITS.md) morphed through CharMorph: `assets/vitruvian/<member>.glb` (≈ 2 MB each: the body, CC0 shirt and pants,
+the rigify DEF skeleton, 66 blendshapes — ARKit 52 + Oculus visemes — lash and brow ribbons; gltfpack-compressed) and shared
+skin atlases (`skin_light skin_dark skin_normal skin_normal_old skin_rough mouth` .jpg; `cast.json` has sizes and sha256).
+build.py embeds only the members a realistic scene names (`vitruvian/<n>.glb`) and `vitruvian/maps` once (`normal_old` only
+with the elder). `tone` blends the light and dark albedo, `age` > 55 takes the aged normal map, `outfit` colours the shirt,
+pants and shoes, `hair` is grown on the scalp (over a scalp cap in the hair's colour), `face` / `act` / `lips` drive the
+blendshapes (`Reel.real.cast.VIT_RIG`). No body morph yet (`build` is ignored). `options.base: 'makehuman' | 'sculpt'` (or
+`body:`) picks another body; an adult with `age` under 14 falls back to MakeHuman (use `child`). Regenerate offline (bpy 5.3,
+a CharMorph and a CharMorph-Vitruvian checkout, gltfpack): `python tools/vitruvian.py --vitruvian DIR --charmorph DIR --out
+assets/vitruvian --gltfpack BIN [--only man,child] [--skip-textures]` — deterministic (seed 1729). Fixture:
+`tests/vitruvian.scene.js` (1–4 headshots, 5–8 full length).
+**Licensed animals**: `dog` `cat` `horse` play `assets/animals/<kind>.glb` when it is there (build.py embeds it with its
+`reely-animal/1` sidecar `<kind>.json` into a realistic video that names the animal), else their sculpture; `options.model:
+'fox'` plays another file of the folder (`tests/animalmodel.scene.js`: the Khronos Fox, CC BY 4.0). On a model: `pose`
+(`idle` · `walk` · `look` · a source clip's name · `[clip, seconds]` held), `coat` (a coat name or `#hex`: a tint), `mood:
+'happy'` (a fast wag), `fur: false`, `body: 'sculpt'`; the idle clip loops at the scene time (no clip: the channels breathe,
+turn the head, swing the tail), blinks and ear twitches are seeded, and a groom grows over the model per bone (none when the
+sidecar says `hairless`). **Adding a licensed model**: put the .glb in `assets/incoming/` (not committed); once, outside the
+repo, `python3.13 -m venv ~/bpy-venv && ~/bpy-venv/bin/pip install bpy`; then `~/bpy-venv/bin/python tools/animal_import.py
+assets/incoming/x.glb --name horse --kind horse --tris 30000 --tex 1024 --height 1.6 --credit "…" --license CC-BY-4.0
+--source <url>` (`--clips idle=…,walk=…,look=…`, `--hairless`, `--out`, `--credits`): it decimates (shapekeys kept), scales
+the textures, keeps and renames the clips, maps the channels (head neck jaw ears eyes eyelids tail breath), measures the
+rest pose and writes `<name>.glb`, `<name>.json` and the CREDITS.md entry. Preview, then commit all three. Never Mixamo or
+Ready Player Me assets (their licences forbid committing them).
+**The MakeHuman people** (`base: 'makehuman'`, the fallback): MakeHuman's CC0 hm08 base mesh (`assets/makehuman/human.glb`,
+4.8 MB: 19 k vertices, 163 bones, 36 macro + 34 expression targets, quantized), which build.py embeds when a realistic file
+says `makehuman`, gives someone an age under 14, or names a member whose Vitruvian GLB is missing. The macros follow MakeHuman's humanmodifier.py: `age` (years:
 1 y → 0, 25 y → 0.5, 90 y → 1), sex, `build` (→ weight), `muscle` (0…1; 0.56 for an adult man, else 0.5) and the african /
 asian / caucasian mix from the `tone` (or `ethnicity`: a name or `{ african, asian, caucasian }`). The rig's channels drive
 its expression units (`Reel.real.cast.MH_UNITS`: `jawOpen` is mouth-open and carries the teeth and tongue), the idle moves

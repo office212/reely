@@ -1198,10 +1198,10 @@ on every light mood; invent and breed repair the palette deterministically, a ha
 with one line per problem. Then follow 7.8 from step 2 (`styles.py --styles genome:<name>`). Fixtures:
 `tests/genome.scene.js` (zuba), `tests/genome_zutaul.scene.js`, `tests/genome_flatcut.scene.js`.
 
-### 7.10 Characters in the realistic style (styles/_cast.js, styles/_gltf.js, styles/_hair.js, styles/_skin.js, assets/makehuman/)
+### 7.10 Characters in the realistic style (styles/_cast.js, styles/_gltf.js, styles/_hair.js, styles/_skin.js, assets/vitruvian/, assets/animals/, assets/makehuman/)
 
 `//@style realistic` has a cast: `man` `woman` `elder` `child` `dog` `cat` `horse` (`options: { tone, age, build, hair,
-outfit, eyes, seed }`). A person is MakeHuman's mesh (below); with `body: 'sculpt'` it has a sculpted head with ten morph targets, eyeballs that look at the lens with saccades,
+outfit, eyes, seed }`). A person is the Vitruvian body (below; MakeHuman's with `base: 'makehuman'`); with `body: 'sculpt'` it has a sculpted head with ten morph targets, eyeballs that look at the lens with saccades,
 lids, teeth, groomed strand hair with brows and lashes (stubble with a beard) and the skin model (subsurface scatter by
 curvature, two specular lobes, pores); `lips: true` speaks the narration's visemes, `act: 'auto'` acts the say,
 `face: { smile: 0.6 }` holds rig weights. Animals wear a groomed coat, blink, breathe and wag. Hair is Kajiya-Kay shaded
@@ -1212,11 +1212,34 @@ video) plays its clip at scene time; ARKit / Oculus morph names drive the same r
 sculptures, not as photographs: keep a person to a headshot or a medium shot. Look at one frame per member with
 `reely preview … --quality draft`.
 
-**The MakeHuman people (wave 10c).** `man` `woman` `elder` `child` are MakeHuman's CC0 hm08 base mesh,
+**The Vitruvian people (wave 10d, the default).** `man` `woman` `elder` `child` are the CC0 Vitruvian character (Antonia
+Polygon's, relicensed; CREDITS.md) morphed by CharMorph in headless Blender: `assets/vitruvian/<member>.glb` (≈ 2 MB: body,
+CC0 shirt and pants, rigify DEF skeleton, ARKit 52 + 14 viseme blendshapes, lash and brow ribbons; gltfpack-compressed) and
+shared 2K skin atlases (`skin_light skin_dark skin_normal skin_normal_old skin_rough mouth`; `cast.json`: sizes, sha256).
+build.py embeds only the members a scene names, plus `vitruvian/maps` once (`normal_old` only with the elder). `tone` blends
+the light and dark albedo, `age` > 55 takes the aged normal, `outfit` colours shirt / pants / shoes, `hair` grows on the
+scalp over a hair-coloured scalp cap, `face` / `act` / `lips` drive the blendshapes (`VIT_RIG`). No body morph: `build` is
+ignored. `base: 'makehuman' | 'sculpt'` (or `body:`) picks another body; an adult with `age` < 14 falls back to MakeHuman —
+use `child`. Regenerate: `python tools/vitruvian.py --vitruvian DIR --charmorph DIR --out assets/vitruvian --gltfpack BIN
+[--only man,child] [--skip-textures]` (bpy 5.3; seeded, byte-identical). Fixture `tests/vitruvian.scene.js` (1–4 headshots,
+5–8 full). Cost: draft ≈ 1.9 / 1.1 s, full ≈ 5.3 / 2.6 s per frame (headshot / full length).
+
+**Licensed animal models (wave 10d).** `dog` `cat` `horse` play `assets/animals/<kind>.glb` (+ its `reely-animal/1` sidecar
+`.json`) when it is there, else their sculpture; `options.model: 'fox'` plays another file of the folder
+(`tests/animalmodel.scene.js`, the Khronos Fox). Options: `pose` (`idle` · `walk` · `look` · a source clip · `[clip, s]`
+held), `coat` (a coat name or `#hex` tint), `mood: 'happy'`, `fur: false`, `body: 'sculpt'`. The idle clip loops at scene
+time (none: the channels breathe and drift), blinks and ear twitches are seeded, a groom grows per bone over the model
+unless `hairless`. To add one: the .glb in `assets/incoming/` (not committed), then with bpy in a venv outside the repo
+`tools/animal_import.py assets/incoming/x.glb --name horse --kind horse --tris 30000 --tex 1024 --height 1.6 --credit "…"
+--license CC-BY-4.0 --source <url>` (`--clips`, `--hairless`): decimate, clips, channels, rest pose → `<name>.glb`,
+`<name>.json` and the CREDITS.md entry; preview, commit all three. Never Mixamo or Ready Player Me assets. Errors are one
+line (`options.model 'zebra': no assets/animals/zebra.glb (have: fox) …`).
+
+**The MakeHuman people (wave 10c, the fallback: `base: 'makehuman'`).** `man` `woman` `elder` `child` are MakeHuman's CC0 hm08 base mesh,
 `assets/makehuman/human.glb` (4.8 MB; `python3 tools/makehuman.py --source <makehuman repo> --out assets/makehuman/`,
 byte-identical on a rerun): one skinned mesh of 11 parts (body, tights, skirt, hair, eyes, teeth, tongue, lashes), 163
-bones, 36 macro and 34 expression targets, quantized. build.py embeds it in every realistic file that quotes a person's
-name or names one in a shot sentence. Options on top of the cast's: `muscle` 0…1 (0.56 for an adult man, else 0.5),
+bones, 36 macro and 34 expression targets, quantized. build.py embeds it when a realistic file says `makehuman`, gives
+someone an age under 14, or names a member whose Vitruvian GLB is missing. Options on top of the cast's: `muscle` 0…1 (0.56 for an adult man, else 0.5),
 `ethnicity` ('african' 'asian' 'caucasian' or a mix; default from `tone` by `TONE_ETHNIC`), `detail` (the scan skin, 0…3),
 `body: 'sculpt'` (the sculpted person). `age` in years maps as humanmodifier.py does (1 y → 0, 25 y → 0.5, 90 y → 1; under
 10 y the child shape), `build` sets weight = 0.5 + (build − 0.45) × 1.2. The rig's channels drive MakeHuman's expression
