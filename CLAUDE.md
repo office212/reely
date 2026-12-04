@@ -32,6 +32,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely loopqa videos/<name>.scene.js  a //@loop on video's seam: picture (frame D vs 0, the wrap's step) and sound → loopqa.latest.json
 ./reely analyze videos/<name>.scene.js   the soundtrack per frame (mix + stems: level, bass/mid/high, onset, waveform) → videos/<name>.audio.json (//@analysis)
 ./reely tension videos/<name>.scene.js   the designed tension curve against the measured one (motion + loudness) → out/<name>/tension.latest.png
+./reely colorscript videos/<name>.scene.js   the colour script as one strip: thumbnails, the palette per moment, the tension curve
+                                      → out/<name>/colorscript.latest.png + .json (--frames N, --out DIR)
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
@@ -99,6 +101,7 @@ Per scene:
 | `world` | the style that paints this whole scene: `'watercolor'` or `{ style, palette, via }` (see "Living styles"). |
 | `tension` · `react` | this scene's tension (0…1: a point in its middle, see "Tension") · its own `react` parts (see "Reactive"). |
 | `droste` · `rewind` | the scene inside itself: `{ frame: 'figure', depth: 4, zoom, rot, lag }` (`false`: the video's droste off here) · a tape rewind: `{ at: '@word', back: 1.5, dur: 0.6 }` (see "Droste and time"). |
+| `planes` · `lens` | depth planes around the scene, moving with the camera by their depth (`false`: the video's off here) · the lens over them: focus, depth of field, bokeh, haze (see "Multiplane"). |
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
 | `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
 | `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
@@ -109,7 +112,8 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
 (layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive")
-`worlds` (see "Living styles"), `droste` and `time` (see "Droste and time").
+`worlds` (see "Living styles"), `droste` and `time` (see "Droste and time"), `planes` and `lens` (see "Multiplane"),
+`colorscript` (see "Colour script").
 Every key of the video, a scene and `mix` must be one the engine or a module reads: an unknown one fails the build with
 a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`, the video-level
 `rewind`) says it is not built yet. A key of your own: `Reel.anchors.text('credit')` or `Reel.extend({ id, keys: { scene: […] } })`.
@@ -489,6 +493,30 @@ the video clears the bar when every applicable required measure passes and the w
 at its tail, `at:` → `land:` on a late block, `reely narrate` again when the manifest is stale — prints each diff and logs
 it with its measure in `perfect.latest.json`, then lists what a person must fix. `--dry-run` writes nothing; `--undo`
 puts back the files of its last run.
+
+### Multiplane (modules/multiplane.js)
+
+```js
+planes: [{ id: 'hills', depth: 0.12, object: 'mountain', at: [150, 1200], size: 560 },
+         { id: 'leaves', depth: 2.6, objects: [{ object: 'leaf', at: [70, 1640], size: 260 }] }],
+lens: { focus: [[0, 'leaves'], ['@cabin+0.4', 'figure', 'ioCubic']], aperture: 0.6, haze: { amount: 0.5 }, vignette: 0.25 },
+```
+
+On a scene or next to `scenes` (global times). A plane's `depth` is 0 (infinity) … 1 (the scene itself) … 3 (at the lens);
+under a camera it travels × depth and zooms ^depth. It shows one `object`, `objects`, `draw(ctx, S, plane)`, `block` or
+`track`. The lens blurs each plane by |depth − focus| × aperture × 24 px (aperture 0.5, at most 64); `focus` is a depth,
+`'figure'`, `'near'`, `'far'`, a plane's `id` or a rack `[[time, target, ease], …]` (or a camera key's `focus`). Text stays
+sharp; papercut and origami cast cut-out shadows instead of blurring. Without `planes` and `lens` nothing changes.
+The keys are in the catalog ("Planes", "The lens").
+
+### Colour script (modules/colorscript.js)
+
+`colorscript: 'auto'` next to `scenes` grades the video along its tension curve (calm cool and soft, the peak hot and
+contrasty, the release warm and light; it needs `tension`), or keys
+`[[time, { palette, hue, sat, light, temp, accent, grade }, ease], …]` on the video's timeline. The drawn frame is graded
+(before the texture and the captions): every style, world, plane and sprite moves with it. A label the grade would drop
+under 3 : 1 gets the grade held back over it and `reely check` warns. `reely colorscript` paints the strip. Fields in the
+catalog ("Colour script").
 
 ### Tension (modules/tension.js)
 

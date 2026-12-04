@@ -190,6 +190,7 @@ and `qa.py`, which also run on their own (the option tables below are theirs). `
 ./reely loopqa   videos/x.scene.js         # a //@loop on video's seam, picture and sound → out/x/loopqa.latest.json
 ./reely analyze  videos/x.scene.js         # the soundtrack frame by frame (mix + stems) → videos/x.audio.json, for react / S.audio (//@analysis)
 ./reely tension  videos/x.scene.js         # the designed tension curve against the measured one → out/x/tension.latest.png
+./reely colorscript videos/x.scene.js      # the colour script as one strip (thumbnails, palette per moment, tension) → out/x/colorscript.latest.png
 ./reely judge    videos/x.scene.js         # score the video against judge.bar.json on its proxy → out/x/judge.latest.json (exit 0 clears the bar)
 ./reely perfect  videos/x.scene.js         # proxy → judge → safe edits → judge again, until the bar passes (--dry-run, --undo)
 ./reely concepts "Why do cats purr?"       # three competing concepts, scored (novelty against videos/.ledger.json, cost, fit); --scaffold x --pick 1
@@ -832,7 +833,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `videos/ice.scene.js` · `penguin.scene.js` | block-built, narration-timed videos; `penguin` is the realistic example |
 | `reely.py` | the command line: `new` `script` `narrate` `dev` `preview` `check` `render` `qa` `real` `catalog` `build`, plus every `tools/<name>.py` |
 | `build.py` · `record.py` · `sheet.py` · `qa.py` · `styles.py` | bundle · render to mp4 (scene cache) · QA sheet + layout + encoding cost · QA of the recorded file · style contact sheet |
-| `tools/` | `beats.py` (`reely beats`) · `loopqa.py` (`reely loopqa`) · `analyze.py` (`reely analyze`) · `tension.py` (`reely tension`) · `judge.py` (`reely judge`, the bar in `judge.bar.json`) · `perfect.py` (`reely perfect`) · `concepts.py` · `direct.py` · `fingerprint.py` · `reverse.py` · `selftest.py` · `golden.py` · `_harness.py` (pixels and sound of a built page, for tests) · `_cost.py` (the encoding-cost estimate) |
+| `tools/` | `beats.py` (`reely beats`) · `loopqa.py` (`reely loopqa`) · `analyze.py` (`reely analyze`) · `tension.py` (`reely tension`) · `judge.py` (`reely judge`, the bar in `judge.bar.json`) · `perfect.py` (`reely perfect`) · `concepts.py` · `direct.py` · `fingerprint.py` · `reverse.py` · `colorscript.py` (`reely colorscript`) · `selftest.py` · `golden.py` · `_harness.py` (pixels and sound of a built page, for tests) · `_cost.py` (the encoding-cost estimate) |
 | `tests/` | fixtures (small scene files that each pin one behaviour), `tests/unit/` (Node and Python), `tests/browser/` |
 | `docs/` | the GitHub Pages site and the built demo; `realistic.md`, `recording-and-qa.md`, `realism-audit.md` |
 | `CLAUDE.md` · `SKILL.md` | the working notes for agents: scene format, block / object / realistic / module catalogs, word anchors, layout QA · the craft: quality bar, workflow, motion and sound |
@@ -1062,6 +1063,7 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 - ✅ **Proxy, judge, perfect:** `reely render --proxy` draws the video at 540×960 about 3× faster; `reely judge` scores it against `judge.bar.json` (hook, motion, dead air, cost, loop seam, loudness arc, layout, tension, sync — one line each, with where); `reely perfect` applies the four safe fixes (static texture, tight pace, `land:`, re-narrate) until the bar passes and lists the rest
 - ✅ **Director tools:** `reely concepts` gives three competing concepts for a topic (style, palette, sound, tension arc, loop or not, rewind moment, scored); `reely direct` runs the pipeline unattended and stops with what to do; `reely fingerprint` refuses a layout already delivered (`videos/.ledger.json`); every recorded mp4 carries its scene file, and `reely reverse` restores it byte for byte or measures any other mp4 into a scaffold
 - ✅ **Droste and time:** `droste: { frame: 'figure', depth: 4, zoom: 'loop', sound: 'shepard' }` puts the video inside its own phone screen, levels deep, turned (`rot`) or each level later (`lag`), and flies into it for ever with a Shepard rise that closes on itself; `time: [[clock, world, ease], …]` freezes, ramps, reverses and stutters the picture, the music and the effects (a tape-stop, varispeed, a looped grain) while the narration and captions keep the clock, and a scene's `rewind` runs the tape back under a VHS streak; a `time` freeze is a declared hold for `reely judge`
+- ✅ **Multiplane and the colour script:** `planes: [{ depth: 0.12, object: 'mountain' }, { depth: 2.6, objects: [...] }]` stacks scenery in front of and behind a scene that moves with the camera by its depth, and `lens: { focus: [[0, 'leaves'], ['@cabin', 'figure']], aperture: 0.6, haze: { amount: 0.5 } }` racks focus over it (depth of field, bokeh, aerial haze; text stays sharp; papercut and origami cast paper shadows instead); `colorscript: 'auto'` grades the whole video along its tension curve — cool and soft when calm, hot and contrasty at the peak, warm and light in the release — or follows keys of palettes and grades, holding the grade back wherever a label would stop reading; `reely colorscript` paints the strip
 - ✅ **Format and palettes:** any scene count and length; twelve named palettes, every style takes any of them
 
 **Not there yet**
@@ -1071,7 +1073,7 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 - 🗣️ **The penguin example has no voice:** its word timings are estimated (`reely narrate --estimate`); record a narration to replace them.
 - 🎨 **More styles are planned.** Eighteen cover eighteen videos with no repeat (fifteen without the GPU styles); the goal is fifty.
 - 📉 **Live 60 fps at full 1080×1920 is not reached on a CPU.** The adaptive governor keeps playback usable by lowering the resolution; recording is unaffected.
-- 🥁 **The example videos do not use the 2D camera, tracks, the beat grid, sound design, motion signatures, loop mode, match cuts, morphs, tension, reactive visuals, living styles, droste or time warps yet;** the fixtures in `tests/` do. A sound bed from an audio file (`file:`) is not built: beds are synthesised.
+- 🥁 **The example videos do not use the 2D camera, tracks, the beat grid, sound design, motion signatures, loop mode, match cuts, morphs, tension, reactive visuals, living styles, droste, time warps, multiplane or a colour script yet;** the fixtures in `tests/` do. A sound bed from an audio file (`file:`) is not built: beds are synthesised.
 
 **Next** (planned, in no promised order)
 
