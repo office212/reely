@@ -858,7 +858,20 @@
   /** Scene i's rig (its own, a 'continue' chain's, or the video's), with the style's traits and the cover — or null. */
   function rigOf(i) {
     if (!rigs) rigs = [];
+    // living styles (modules/worlds.js): a scene painted in another world than the video's own gets that style's traits
+    // (its border, its pixel snap, where its decoration lives) — one rig per style the scene is painted in
+    const now = host.styleOf(i);
+    if (now && env.style && now !== env.style) {
+      const by = rigs.by || (rigs.by = new Map());
+      let list = by.get(now);
+      if (!list) by.set(now, (list = []));
+      if (list[i] === undefined) list[i] = rigFor(i, now);
+      return list[i];
+    }
     if (rigs[i] !== undefined) return rigs[i];
+    return (rigs[i] = rigFor(i, now));
+  }
+  function rigFor(i, now) {
     const own = defOf(i).camera,
       vr = videoLevel();
     let rig = null,
@@ -869,8 +882,8 @@
       rig = chainRig(i, parsed.spec);
     } else if (vr) rig = vr;
     const vshakes = vr && rig !== vr ? vr.shakes : [];
-    if (!rig && !MODS.size) return (rigs[i] = null); // no camera here: the engine paints the scene as it always has
-    const st = host.styleOf(i),
+    if (!rig && !MODS.size) return null; // no camera here: the engine paints the scene as it always has
+    const st = now,
       tr = traits(st),
       sc = {
         rig: rig || { kind: 'none', shakes: [] },
@@ -889,7 +902,7 @@
         T: NaN,
       };
     sc.cover = coverConst(i, sc);
-    return (rigs[i] = sc);
+    return sc;
   }
   /**
    * The rig of scene i's own camera. A 'continue' chain (a move, then scenes that say 'continue') shares ONE rig whose

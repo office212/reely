@@ -34,6 +34,7 @@ an explicit step. See "Narration manifest" in CLAUDE.md.
 """
 import argparse
 import base64
+import difflib
 import hashlib
 import json
 import os
@@ -52,7 +53,10 @@ OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "
 PAGE_KEYS = ("seed", "loop", "autoplay", "outro", "sfx", "loudness", "texture", "deliver", "beats", "motion", "analysis")  # optional meta keys the page (and Reel.validate) sees as written
 # //@motion classic | style | <style id> is read and checked by modules/motion.js (Reel.validate)
 # //@analysis <name>.audio.json: the soundtrack's per-frame analysis (`reely analyze`, tools/analyze.py), read by modules/reactive.js
-# planned, not built yet (unknown keys until their modules land): //@fps; several styles in one build (the styleFor / styles hooks)
+# planned, not built yet (unknown keys until their modules land): //@fps
+# several styles in one build: modules/worlds.js (`worlds`, a scene's `world`) names them through the styles hook; see world_styles
+WORLDS_RE = re.compile(r"\bworlds?\s*:")  # a scene file that may name worlds (only then is the extra probe run: other builds stay as they were)
+THREE_D_STYLES = ("realistic", "three3d")  # 3D stages: never a world (a world change paints a scene twice through a mask)
 LOUDNESS_RANGE = (-24.0, -9.0)  # //@loudness: the integrated loudness the mix is mastered to (LUFS); default −16
 TEXTURE_MODES = ("static", "live", "off")  # //@texture: the style's texture held still, moving, or not drawn (default: the style's own)
 # //@deliver: where the video is going. The size budget in MB (10⁶ bytes) the file must fit, or None where the platform takes
@@ -325,10 +329,13 @@ if (extra.file) box.__SCENE_FILE__ = extra.file;   // for the messages: `reely b
 vm.createContext(box);
 const out = { errors: [] };
 for (const f of files) {
-  try { vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f }); }
-  catch (e) { out.errors.push(path.basename(f) + ': ' + e.message + ' (' + String(e.stack || '').split('\n').slice(1, 2).join('').trim() + ')'); }
+  const name = typeof f === 'string' ? f : f.name;   // { name, code }: a line build.py writes into the page itself (a world's palette)
+  try { vm.runInContext(typeof f === 'string' ? fs.readFileSync(f, 'utf8') : f.code, box, { filename: name }); }
+  catch (e) { out.errors.push(path.basename(name) + ': ' + e.message + ' (' + String(e.stack || '').split('\n').slice(1, 2).join('').trim() + ')'); }
 }
 const R = box.Reel || {}, st = (R.styles || {})[styleId], v = R._video, A = R.audio || {};
+// living styles: every other style the page registers (a world's), as build.py needs to embed its fonts
+out.worlds = Object.keys(R.styles || {}).filter(k => k !== styleId).map(k => { const w = R.styles[k]; return { key: k, id: w.id, fonts: w.fonts, poses: Object.keys((w.character || {}).poses || {}) }; });
 if (st) {
   const names = [];
   const walk = x => { if (!x) return; if (typeof x === 'string') names.push(x); else if (Array.isArray(x)) x.forEach(walk); else if (typeof x === 'object' && x.fx) names.push(x.fx); };
@@ -388,11 +395,83 @@ def node_probe(files, style_id, fmt, page_meta=None, beats=None, scene_file=None
     node = shutil.which("node")
     if not node:
         return None
-    r = subprocess.run([node, "-e", NODE_PROBE, json.dumps([str(f) for f in files]), style_id, json.dumps(fmt), json.dumps(page_meta or {})],
+    r = subprocess.run([node, "-e", NODE_PROBE, json.dumps([f if isinstance(f, dict) else str(f) for f in files]), style_id, json.dumps(fmt), json.dumps(page_meta or {})],
                        input=json.dumps({"beats": beats, "file": scene_file, "signature": signature}), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     if r.returncode != 0:
         raise BuildError("node validation crashed:\n" + (r.stderr.strip() or r.stdout.strip()))
     return json.loads(r.stdout)
+
+
+# The styles a video's worlds name (modules/worlds.js answers through the engine's styles hook: Reel.validate.styles), read
+# before the page is put together — build.py must bundle them. Only run for a scene file that mentions worlds.
+WORLDS_PROBE = r"""
+const vm = require('vm'), fs = require('fs'), a = JSON.parse(fs.readFileSync(0, 'utf8')), noop = () => {};
+const box = { console: { log: noop, warn: noop, error: noop, info: noop }, performance: { now: () => 0 }, setTimeout: noop, clearTimeout: noop, setInterval: noop,
+  clearInterval: noop, requestAnimationFrame: noop, addEventListener: noop, location: { search: '', hash: '' }, navigator: { userAgent: 'node' } };
+box.window = box.self = box.globalThis = box;
+box.__VIDEO_META__ = a.format; box.__PAGE_META__ = a.page;
+vm.createContext(box);
+let failed = null;
+for (const f of a.files) { try { vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f }); } catch (e) { failed = e.message; break; } }
+const R = box.Reel || {}, problems = [];
+const got = !failed && R.validate && R.validate.styles && R._video ? R.validate.styles(R._video, problems) : [];
+process.stdout.write(JSON.stringify({ styles: got, problems, failed }));
+"""
+
+
+def world_styles(scene_path, fmt, page, problems):
+    """
+    The other styles a video's worlds name (modules/worlds.js): [{"key", "style", "palette" (resolved, or None for the style's
+    own colours), "instance" (True: the style is loaded once more under `key`, made with that palette), "path"}]. Problems
+    (an unknown style, a 3D style, a palette that cannot be read) go into `problems`. A scene file that the probe cannot run
+    gives [] here: the main probe says why.
+    """
+    node = shutil.which("node")
+    if not node:
+        return []
+    files = [str(ROOT / f) for f in CORE] + [str(f) for f in module_files()] + [str(Path(scene_path).resolve())]
+    r = subprocess.run([node, "-e", WORLDS_PROBE], input=json.dumps({"files": files, "format": fmt, "page": page}), capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=60)
+    if r.returncode != 0:
+        return []
+    got = json.loads(r.stdout)
+    out, seen, have = [], set(), style_names()
+    for w in got.get("styles") or []:
+        sid, key, raw = w.get("style"), w.get("key") or w.get("style"), w.get("palette")
+        where = w.get("where") or "worlds"
+        if key in seen or (key == page.get("style") and raw is None):
+            continue  # the video's own style, as it is: nothing to add
+        seen.add(key)
+        if sid not in have:
+            near = difflib.get_close_matches(str(sid), have, n=1)
+            problems.append(f"{where}: style {sid!r} not found in styles/{' — did you mean ' + repr(near[0]) + '?' if near else ''} (have: {', '.join(have)})")
+            continue
+        path = ROOT / "styles" / f"{sid}.js"
+        if sid in THREE_D_STYLES or regex_probe(read(path, "style module"))["gpu"]:
+            problems.append(f"{where}: style {sid!r} is a 3D stage (lit WebGL shots), and a world change paints a scene twice through a mask — a world must be a 2D style "
+                            f"({', '.join(x for x in have if x not in THREE_D_STYLES)})")
+            continue
+        pal = None
+        if raw is not None and str(raw).strip().lower() not in ("none", "off"):
+            sub = []
+            pal = parse_palette(str(raw), sub)
+            problems.extend(f"{where}: {p.replace('//@palette', 'palette').lstrip(': ')}" for p in sub)
+        out.append({"key": key, "style": sid, "palette": pal, "instance": raw is not None, "path": path})
+    return out
+
+
+def world_scripts(worlds):
+    """The page scripts of the worlds' styles, in order: a style as it is, or wrapped in Reel.styleInstance(key, palette) … (null)."""
+    out = []
+    for w in worlds:
+        src = read(w["path"], "style module")
+        if w["instance"]:
+            out.append((f"world:{w['key']}", f"Reel.styleInstance({json.dumps(w['key'])}, {json.dumps(w['palette'])});"))
+            out.append((f"styles/{w['style']}.js", src))
+            out.append((f"world:{w['key']}:end", "Reel.styleInstance(null);"))
+        else:
+            out.append((f"styles/{w['style']}.js", src))
+    return out
 
 
 SCRIPT_PROBE = PACE_JS + r"""
@@ -890,17 +969,25 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     for f in CORE:
         if not (ROOT / f).is_file():
             problems.append(f"missing core module {f}")
+    probe_meta = dict({"title": meta["title"], "bg": meta["bg"], "ui": meta["ui"], "style": style_id, "music": music}, **{k: meta[k] for k in PAGE_KEYS if meta.get(k)})
+    # living styles (modules/worlds.js): the other styles the video's worlds name are bundled after its own
+    worlds = world_styles(scene_path, dict(fmt, palette=palette) if palette else fmt, probe_meta, problems) if WORLDS_RE.search(scene_src) and not problems else []
+    if worlds and style_id in THREE_D_STYLES:
+        problems.append(f"worlds: the video's own style {style_id!r} is a 3D stage, and a world change paints a scene twice through a mask — living styles need a 2D //@style")
     if problems:
         raise BuildError(problems)
 
     # ── 2. probe the modules (fonts, dependencies, structure) ──────────────
     style_src = read(style_path, "style module")
     needs = regex_probe(style_src)["requires"]
+    for w in worlds:  # a world's style may need the kit (or a helper) the video's own does not
+        needs = needs + [d for d in regex_probe(read(w["path"], "style module"))["requires"] if d not in needs]
     kit = ROOT / "styles" / "_kit.js" if "kit" in needs else None  # shared painters for the kit-based styles
     helpers = [ROOT / "styles" / f"_{dep}.js" for dep in needs if dep in STYLE_HELPERS and dep != "kit"]  # e.g. the realistic object library
     modules = module_files()
-    files = [ROOT / f for f in CORE] + modules + ([kit] if kit else []) + helpers + [style_path, scene_path]
-    probe_meta = dict({"title": meta["title"], "bg": meta["bg"], "ui": meta["ui"], "style": style_id, "music": music}, **{k: meta[k] for k in PAGE_KEYS if meta.get(k)})
+    extra = world_scripts(worlds)
+    files = [ROOT / f for f in CORE] + modules + ([kit] if kit else []) + helpers + [style_path] + [
+        ROOT / n if n.startswith("styles/") else {"name": n, "code": c} for n, c in extra] + [scene_path]
     if analysis_pass:
         probe_meta["analysis"] = meta.get("analysis") or "(being analysed)"
     sign = signature or "analysis" in meta  # the soundtrack's signature: an analysis must be the one of this soundtrack
@@ -962,7 +1049,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         for n in info["sfx"]:
             if n not in fx:
                 problems.append(f"style sfxPalette names unknown effect {n!r}")
-        for p in v["poses"]:
+        for p in ([] if worlds else v["poses"]):  # with worlds, modules/worlds.js checks each pose against every world the scene is in
             if p not in info["poses"]:
                 problems.append(f"actor pose {p!r} does not exist in style \"{style_id}\" (has: {', '.join(info['poses'])})")
         for t in v["trans"] + ([info["transition"]] if info.get("transition") else []):
@@ -1016,17 +1103,22 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     fonts_dir = ROOT / "fonts"
     manifest = json.loads(read(fonts_dir / "fonts.json", "font manifest"))
     fonts = dict(info["fonts"])
-    if meta["fonts"].lower() != "default":
+    own_fonts = meta["fonts"].lower() != "default"
+    if own_fonts:
         over = parse_kv(meta["fonts"])
         bad = [k for k in over if k not in ("display", "body")]
         if bad or not over:
             raise BuildError("//@fonts must be 'default' or  display=<family> body=<family>")
         fonts.update(over)
-    css, embedded = font_css(list(dict.fromkeys([fonts["display"], fonts["body"]])), manifest, fonts_dir)
+    families = [fonts["display"], fonts["body"]]
+    if not own_fonts:  # every world speaks in its own style's fonts (with //@fonts named, all of them in those)
+        for w in (probe or {}).get("worlds") or []:
+            families += [f for f in ((w.get("fonts") or {}).get("display"), (w.get("fonts") or {}).get("body")) if f]
+    css, embedded = font_css(list(dict.fromkeys(families)), manifest, fonts_dir)
 
     # ── 4. assemble ────────────────────────────────────────────────────────
     scripts = []
-    for dep in info.get("requires", []):
+    for dep in list(dict.fromkeys(info.get("requires", []) + [d for d in needs if d not in STYLE_HELPERS])):
         if dep in STYLE_HELPERS:
             continue
         vendor = ROOT / "vendor" / f"{dep}.min.js"
@@ -1040,6 +1132,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     for h in helpers:
         scripts.append((f"styles/{h.name}", read(h, "style helper")))
     scripts.append((f"styles/{style_id}.js", style_src))
+    scripts.extend(extra)  # the worlds' styles (modules/worlds.js)
     scripts.append((scene_path.name, scene_src))
 
     page_meta = {"title": meta["title"], "bg": meta["bg"], "ui": meta["ui"], "style": style_id, "fonts": fonts, "music": music}
@@ -1050,6 +1143,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         page_meta.update(fmt)
     if palette:
         page_meta["palette"] = palette
+    if worlds and own_fonts:
+        page_meta["fontsOwn"] = True  # //@fonts names the fonts: every world speaks in them
     head_js = "window.__VIDEO_META__=" + json.dumps(page_meta, ensure_ascii=False) + ";"
     if analysis_pass:
         head_js += "window.__AUDIO_PENDING__=1;"  # reely analyze: the readers read silence while the soundtrack is bounced
@@ -1093,7 +1188,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         print(f"{tint(32, '✓')} {out}  ({kb:,.0f} KB)")
         shape = (f"{n_scenes} scenes, {min(durs):.3g}–{max(durs):.3g} s each ({'narration-timed' if narr else '//@durations'}) = {total:g} s" if durs
                  else f"{n_scenes} scenes × {float(scene_dur):.4g} s = {total:g} s")
-        print(f"  {shape} · style {style_id}{' · palette ' + palette['name'] if palette else ''} · fonts {', '.join(embedded)} · {len(scripts)} scripts inlined"
+        print(f"  {shape} · style {style_id}{' · palette ' + palette['name'] if palette else ''}{' · worlds ' + ', '.join(w['key'] for w in worlds) if worlds else ''} · fonts {', '.join(embedded)} · {len(scripts)} scripts inlined"
               + (" · narration embedded" if meta.get("narration") and (nar_audio or not narr) else " · narration timings only (no audio)" if narr else "")
               + (" · music file embedded" if music.get("file") else "")
               + (f" · beat grid {'embedded' if beats.get('source') == 'manifest' else 'declared'}" if beats else "")

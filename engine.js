@@ -515,7 +515,9 @@
   const sprites = new Map();
   let spritePx = 0;
   const config = { spriteBudget: 48e6, adaptive: true, width: W, height: H, scenes: SCENES, sceneDuration: SCENE_DUR, sceneDurations: DURS, sceneStarts: STARTS, duration: DURATION };
+  let spriteNS = ''; // living styles (modules/worlds.js): while a world other than the video's own style paints, its sprites are its own
   function sprite(key, w, h, draw, dom) {
+    if (spriteNS) key = spriteNS + key;
     let s = sprites.get(key);
     if (s) {
       sprites.delete(key);
@@ -1023,6 +1025,7 @@
   // ══════════════════════════ 6. typography ═════════════════════════════════
   const fonts = { display: 'sans-serif', body: 'sans-serif' }; // real stacks are set at boot
   const RTL_RE = /[֐-ࣿיִ-﷿ﹰ-ﻼ]/;
+  const fontStack = n => `"${n}", system-ui, -apple-system, "Segoe UI", sans-serif`;
   const fontOf = (o, size) => `${o.italic ? 'italic ' : ''}${o.weight || 700} ${(+size).toFixed(2)}px ${fonts[o.font] || o.font || fonts.display}`;
   const mcache = new Map(),
     lcache = new Map();
@@ -1104,6 +1107,8 @@
       o.balance,
       o.dir,
       o.italic,
+      fonts.display, // 'display' / 'body' name a role: a living-styles video gives each world its own fonts
+      fonts.body,
     ].join('|');
     let L = lcache.get(key);
     if (L) return L;
@@ -2495,8 +2500,33 @@
     // A split style without the classic entry point still answers texture(ctx, t) — the whole texture at full accent — for
     // whatever calls it directly. The engine itself draws identity and accent (Reel.texture.draw).
     if (!def.texture) def.texture = (ctx, t) => Reel.texture.classic(def, ctx, t);
+    if (instance) {
+      // a world's own copy of a style (modules/worlds.js: a world with a palette of its own): build.py loads the style's
+      // source once more between Reel.styleInstance(key, palette) and Reel.styleInstance(null), so everything the style
+      // read from Reel.palette while it was made is that world's
+      def.key = instance.key;
+      def.__palette = instance.palette;
+      Reel.styles[instance.key] = def;
+      return def;
+    }
     Reel.styles[def.id] = def;
     return def;
+  };
+  let instance = null; // the world copy being registered (see Reel.styleInstance), or null
+  /**
+   * Reel.styleInstance(key, palette) … the style's source … Reel.styleInstance(null): register the style in between under
+   * `key` ('pixel@arctic') instead of its id, made with `palette` (a //@palette value as build.py resolves it; null: the
+   * style's own colours) as Reel.palette. Only build.py writes these lines, around a world that carries its own palette.
+   */
+  Reel.styleInstance = (key, palette) => {
+    if (key == null) {
+      instance = null;
+      Reel.palette = PALETTE;
+      return;
+    }
+    if (typeof key !== 'string' || !key) throw new Error('Reel.styleInstance(key, palette): the key must be a name such as "pixel@arctic"');
+    instance = { key, palette: resolvePalette(palette) };
+    Reel.palette = instance.palette;
   };
   /** Register the video (called once by the scene file). */
   Reel.video = def => {
@@ -3346,9 +3376,22 @@
    *                            timeOf, timeAt }
    *   qa(F)                    while the layout QA runs (player.layout): return extra items { kind, x, y, w, h, text?,
    *                            scene? } in frame coordinates (scene defaults to F.i).
+   *   styleFor(i, local)       which style renders scene i at scene-local `local` (living styles, modules/worlds.js): nothing
+   *                            (the video's own //@style), a style module or its registry key (Reel.styles[key]), or a
+   *                            change in flight { from, to, k, p, render(ctx, B, env), opts }: the scene is painted in both
+   *                            styles — `from` onto ctx, `to` into a scratch frame B — and render() composites B over ctx
+   *                            through a mask (a transition's signature: env = { k, p, t, i, seed, opts, W, H, style, layer(n),
+   *                            outgoing(), from, frame, … }). Asked for every render of a scene, also off-screen ones
+   *                            (Reel.marks: the world that dominates). While a style paints, everything that asks "which
+   *                            style" answers with it: S.style / S.pal / S.paint / S.ink, the actor, the title's and the
+   *                            captions' fonts, Reel.palette, the texture pass, the camera's traits, the motion signature
+   *                            (Reel.internals.activeStyle()), and its sprites are its own (keys namespaced) — except the
+   *                            video's own style, which paints exactly as it does alone.
+   *   styles(video)            build time (the node probe): the styles a video names besides //@style, for build.py to bundle —
+   *                            [{ style: 'pixel', palette?: <a //@palette value> }]. A world with a palette of its own is
+   *                            registered as Reel.styles['pixel@<palette>'] (Reel.styleInstance).
    *   PLANNED, not built yet — Reel.extend refuses them, so nothing is silently ignored: time(t, env) (clock → world time,
-   *   S.clockT), sceneTime(S, local) (a scene's world on twos, S.clock), styleFor(i) (the style of scene i, per-style fonts
-   *   and textures), styles(video) (extra styles build.py bundles).
+   *   S.clockT), sceneTime(S, local) (a scene's world on twos, S.clock).
    *
    * THE RULES. Hooks are pure functions of their arguments and of time — no Math.random, Date.now, performance.now, and no
    * state that depends on which frames were drawn before. Every per-scene hook runs for BOTH scenes of a transition (the
@@ -3382,16 +3425,17 @@
    *                            2 + n (transition layer n, env.layer(n)), 'marks' (Reel.marks). A module uses a string key
    *                            named after itself: buffer('camera:bg').
    *   Reel.internals.transitionFor(i)   the cut into scene i as the frame draws it (after the transition hooks)
-   *   Reel.internals.styleOf(i)         the style module that renders scene i (the video's style this round)
+   *   Reel.internals.styleOf(i, local)  the style module that renders scene i: while scene i is painted, the one painting
+   *                            it now; otherwise the one that dominates it at scene-local `local` (default 0)
+   *   Reel.internals.activeStyle()      the style painting right now (the video's own between renders; null before boot)
+   *   Reel.internals.baseStyle()        the video's own style (//@style)
    *   Reel.internals.sceneAt(T)         the scene index at global time T
    *   Reel.internals.scene(i)           the scene object S of scene i (after boot)
    */
-  const HOOKS = ['boot', 'scene', 'transition', 'frame', 'world', 'under', 'over', 'hud', 'post', 'top', 'validate', 'qa'],
+  const HOOKS = ['boot', 'scene', 'transition', 'frame', 'world', 'under', 'over', 'hud', 'post', 'top', 'validate', 'qa', 'styleFor', 'styles'],
     PLANNED = {
       time: 'the time warp (clock → world time)',
       sceneTime: "a scene's own world time (on twos)",
-      styleFor: 'a style per scene (living styles)',
-      styles: 'extra styles for the build to bundle',
     },
     EXT = [], // the registered defs, in hook order
     HOOK = {}, // hook name → [{ id, fn }] in hook order: rebuilt by Reel.extend, read every frame
@@ -3536,14 +3580,11 @@
     },
     PLANNED_KEYS = {
       video: {
-        worlds: 'living styles (a style per stretch of the video)',
         thesis: "the video's thesis (one sentence `reely check` asks for)",
         rewind: 'the moment built to be rewound',
         time: 'the time warp (clock time → world time)',
       },
-      scene: {
-        world: 'the style that renders this scene (living styles; not S.world(), the physics world of draw code)',
-      },
+      scene: {},
       mix: {},
     },
     OWN_KEYS = new Set(); // Reel.anchors.text: keys of the scene file's own
@@ -3613,6 +3654,37 @@
     return out;
   }
 
+  /**
+   * Build time: the styles the extensions' styles(video) hooks say this video needs besides //@style — what build.py
+   * bundles — as [{ style, palette? , from }] (one per style and palette; `from` names the extension). A hook that throws
+   * is one problem in `problems` (when given), never a crash.
+   */
+  function stylesWanted(video, problems) {
+    const out = [],
+      seen = new Set(),
+      v = video || Reel._video;
+    for (const h of HOOK.styles) {
+      let got;
+      busy++;
+      try {
+        got = h.fn(v, { meta: meta && meta.style ? meta : FORMAT, timeAt, timeOf, SCENES, DURS, STARTS, DURATION });
+      } catch (e) {
+        if (problems) problems.push((e && e.message) || String(e));
+        continue;
+      } finally {
+        busy--;
+      }
+      for (const w of Array.isArray(got) ? got : []) {
+        if (!w || typeof w.style !== 'string') continue;
+        const k = w.style + '|' + JSON.stringify(w.palette === undefined ? null : w.palette);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push(Object.assign({ from: h.id }, w));
+      }
+    }
+    return out;
+  }
+  validate.styles = stylesWanted;
   validate.keys = where => [...knownKeys(where)].sort();
   validate.planned = PLANNED_KEYS;
 
@@ -4003,8 +4075,145 @@
    * render, Reel.internals.renderScene(…, { hooks: false })). With no world / under / over / hud hook registered this is
    * exactly the engine's classic order: background → back actor → blocks → draw() → front actor → decorate → title.
    */
+  // ── living styles: which style paints (modules/worlds.js answers through the styleFor hook) ──────────────────────
+  // One style is the video's own (//@style, STY.base). A styleFor hook may hand a scene to another style that build.py
+  // bundled (a "world"), or to two of them with a mask between (a world change in flight). While a style paints, the
+  // engine's one `style` binding, the fonts, Reel.palette and the sprite namespace are its; afterwards they are put back.
+  // A video whose hooks name no world never leaves the first branch of renderScene: it paints exactly as before.
+  const STY = { base: null, depth: 0, per: false, t: 0, cur: -1, fonts: new Map(), own: null };
+  /** Scene i's world at scene-local `local`: null (the video's own style), a style module, or a change { from, to, k, p, render, opts }. */
+  function worldOf(i, local) {
+    for (const h of HOOK.styleFor) {
+      let r;
+      busy++;
+      try {
+        r = h.fn(i, local);
+      } catch (e) {
+        throw blame(e, h.id, `styleFor, scene ${i + 1}`);
+      } finally {
+        busy--;
+      }
+      if (r == null || r === false) continue;
+      if (typeof r === 'string') {
+        const st = Reel.styles[r];
+        if (!st) throw new Error(`extension '${h.id}' (styleFor, scene ${i + 1}): no style ${quote(r)} is loaded (have: ${Object.keys(Reel.styles).join(', ')}) — build.py bundles the styles its styles(video) hook names`);
+        return st === STY.base ? null : st;
+      }
+      if (typeof r === 'object' && r.from && r.to && typeof r.render === 'function') return r;
+      if (typeof r === 'object' && typeof r.background === 'function') return r === STY.base ? null : r;
+      throw new Error(`extension '${h.id}' (styleFor, scene ${i + 1}): return nothing, a style module (or its key in Reel.styles) or a change { from, to, k, p, render } — got ${quote(r)}`);
+    }
+    return null;
+  }
+  /** The style a world answer shows most of: a change's `from` until it is half done, then its `to`. */
+  const dominant = w => (!w ? STY.base || style : w.from ? (w.k < 0.5 ? w.from : w.to) : w);
+  /** The style that dominates scene i at `local` (the video's own without a styleFor hook). */
+  const styleAt = (i, local) => (HOOK.styleFor.length && STY.base ? dominant(worldOf(i, local)) : style);
+  /** The font stacks a style paints with: the //@fonts the scene file names (fontsOwn), else the style's own. */
+  function fontStacks(st) {
+    const f = st === STY.base || STY.own ? STY.own || Object.assign({}, st.fonts, meta.fonts || {}) : st.fonts || {};
+    return { display: fontStack(f.display), body: fontStack(f.body || f.display) };
+  }
+  /** Make `st` the style that paints: S.style / pal / paint / ink, the fonts, Reel.palette, the sprite namespace. → the style it replaces. */
+  function useStyle(st) {
+    const prev = style;
+    if (!st || st === style) return prev;
+    style = st;
+    let f = STY.fonts.get(st);
+    if (!f) STY.fonts.set(st, (f = fontStacks(st)));
+    fonts.display = f.display;
+    fonts.body = f.body;
+    Reel.palette = st.__palette !== undefined ? st.__palette : PALETTE;
+    spriteNS = st === STY.base ? '' : 'w:' + (st.key || st.id) + '|';
+    return prev;
+  }
+  /**
+   * Paint scene i at `local` in its world. With a change in flight the scene is painted twice — in the world it leaves onto
+   * ctx, in the one it enters into a scratch frame — and the change's render() composites the second over the first. The
+   * layout QA hears the world that shows most of the frame (the other render is muted). A top-level picture of a frame in
+   * which worlds meet (STY.per) carries its own texture pass: each world's grain stays with its own picture.
+   */
   function renderScene(ctx, i, local, hooks) {
-    const S = scenes[i];
+    let w = HOOK.styleFor.length && STY.base ? worldOf(i, local) : null;
+    if (!w && style === STY.base && !STY.per) return renderSceneIn(ctx, i, local, hooks); // the video's own style: the classic path
+    if (w && w.from && hooks === false) w = dominant(w); // a raw render (Reel.marks) has no mask: the world that dominates
+    STY.depth++;
+    const top = STY.per && STY.depth === 1,
+      prev = style,
+      mute = qa.mute;
+    try {
+      if (!w || !w.from) {
+        useStyle(w || STY.base);
+        renderSceneIn(ctx, i, local, hooks);
+        if (top) texture.draw(ctx, STY.t, i, local);
+        return;
+      }
+      // read the change before anything paints: a render inside this one (Reel.marks) may ask the hook again
+      const { from, to, k, p: wp, render: mask, opts, seed } = w,
+        B = buffer('worlds:' + STY.depth, true),
+        late = k >= 0.5;
+      useStyle(from);
+      qa.mute = mute || late;
+      renderSceneIn(ctx, i, local, hooks);
+      if (top) texture.draw(ctx, STY.t, i, local);
+      useStyle(to);
+      qa.mute = mute || !late;
+      renderSceneIn(B, i, local, hooks);
+      if (top) texture.draw(B, STY.t, i, local);
+      qa.mute = mute;
+      const rev = qa.revealed,
+        env = {
+          k,
+          p: wp,
+          t: local,
+          i,
+          seed: seed != null ? seed : seedOf(Reel.seed, 'world', i),
+          opts: opts || {},
+          W,
+          H,
+          style: to,
+          layer: n => buffer('worlds:L' + n, true),
+          snapshot: () => {
+            const a = buffer('worlds:out');
+            a.drawImage(ctx.canvas, 0, 0, W, H);
+            return a.canvas;
+          },
+          outgoing: () => env.snapshot(),
+          from: i,
+          frame: sheetInset(to),
+          carry: () => {},
+          reveal: () => {},
+          bg: meta.bg || '#000',
+          border: () => {},
+          styles: [from, to],
+        };
+      ctx.save();
+      try {
+        mask(ctx, B.canvas, env, transitions);
+      } catch (e) {
+        throw blame(e, null);
+      } finally {
+        ctx.restore();
+        qa.revealed = rev; // a mask inside one scene reveals nothing of another: the cut's own reveal (if any) stands
+      }
+    } finally {
+      qa.mute = mute;
+      useStyle(prev);
+      STY.depth--;
+    }
+  }
+  /** Paint scene i at `local` in the style that is painting now. */
+  function renderSceneIn(ctx, i, local, hooks) {
+    const S = scenes[i],
+      cur = STY.cur;
+    STY.cur = i;
+    try {
+      paintSceneNow(ctx, S, i, local, hooks);
+    } finally {
+      STY.cur = cur;
+    }
+  }
+  function paintSceneNow(ctx, S, i, local, hooks) {
     S.t = local;
     S.T = STARTS[i] + local;
     S.p = clamp(local / DURS[i]);
@@ -4134,10 +4343,11 @@
     },
   };
   /** The depth (frame px) of the border of the style's sheet, which stays on the lens (modules/camera.js knows each style's), or 0. */
-  function sheetInset() {
+  function sheetInset(st) {
+    if (st === undefined) st = style;
     const C = Reel.camera && Reel.camera.core,
-      tr = C && typeof C.traits === 'function' ? C.traits(style) : null,
-      own = style && style.camera && style.camera.frame;
+      tr = C && typeof C.traits === 'function' ? C.traits(st) : null,
+      own = st && st.camera && st.camera.frame;
     const m = tr ? tr.frame : own;
     return typeof m === 'number' && m > 0 ? m : 0;
   }
@@ -4145,7 +4355,7 @@
     const own = scenes[i].def.transition || {},
       o = Object.assign(
         { type: 'dissolve', duration: 0.9, ease: 'ioCubic', intro: true },
-        style.transition,
+        styleAt(i, 0).transition, // the style of the world the cut leads into (the video's own: //@style)
         (beats[i] && beats[i].transition) || {},
         own,
       ),
@@ -4396,9 +4606,46 @@
   function paintFrameBody(ctx, t, i, local) {
     const tr = transitionFor(i),
       loops = meta.loop === 'on',
-      wrap = i === 0 && loops && SCENES > 1; // a loop's scene 1 is cut into from its LAST scene: the wrap is a cut like any other
+      wrap = i === 0 && loops && SCENES > 1, // a loop's scene 1 is cut into from its LAST scene: the wrap is a cut like any other
+      cutting = local < tr.duration && (i > 0 || tr.intro) && (i > 0 || wrap || !loops);
     CARRY.on = false;
-    if (local < tr.duration && (i > 0 || tr.intro) && (i > 0 || wrap || !loops)) {
+    // living styles: the world this frame shows most of (its captions, texture and frame hooks are that world's), and
+    // whether two worlds meet in it (then every picture carries its own texture). Without a world: the video's own style.
+    let shows = style;
+    STY.per = false;
+    if (HOOK.styleFor.length && STY.base) {
+      const wi = worldOf(i, local);
+      shows = dominant(wi);
+      STY.per = !!(wi && wi.from);
+      if (cutting && (i > 0 || wrap)) {
+        const o = i > 0 ? i - 1 : SCENES - 1,
+          wo = worldOf(o, DURS[o] + local),
+          so = dominant(wo);
+        if (so !== shows || (wo && wo.from)) {
+          STY.per = true;
+          if (E(tr.ease)(local / tr.duration) < 0.5) shows = so;
+        }
+      }
+      STY.t = t;
+    }
+    STY.shown = shows;
+    if (shows !== style) {
+      const prev = useStyle(shows);
+      try {
+        paintFrameIn(ctx, t, i, local, tr, loops, wrap, cutting);
+      } finally {
+        useStyle(prev);
+        STY.per = false;
+      }
+    } else
+      try {
+        paintFrameIn(ctx, t, i, local, tr, loops, wrap, cutting);
+      } finally {
+        STY.per = false;
+      }
+  }
+  function paintFrameIn(ctx, t, i, local, tr, loops, wrap, cutting) {
+    if (cutting) {
       // outgoing scene straight onto the frame, incoming scene offscreen, then the mask
       if (i > 0 || wrap) {
         const o = i > 0 ? i - 1 : SCENES - 1;
@@ -4426,7 +4673,7 @@
         opts: tr,
         W,
         H,
-        style,
+        style: HOOK.styleFor.length && STY.base ? styleAt(i, local) : style, // the incoming scene's (its world's)
         layer: n => buffer(2 + n, true),
         snapshot: () => {
           const a = buffer(0);
@@ -4438,7 +4685,7 @@
         // matrices [a, b, c, d, e, f] the incoming and the outgoing picture were drawn under — and reveal(mask) (QA only).
         from: i > 0 ? i - 1 : wrap ? SCENES - 1 : -1,
         get frame() {
-          return sheetInset();
+          return sheetInset(env.style);
         },
         outgoing: () => {
           const a = buffer(0);
@@ -4474,7 +4721,7 @@
       }
     } else renderScene(ctx, i, local);
     if (HOOK.post.length) frameHooks(HOOK.post, 'post', ctx);
-    texture.draw(ctx, t, i, local);
+    if (!STY.per) texture.draw(ctx, t, i, local); // where worlds meet, each picture has had its own
     if (words && words.length) {
       ctx.save();
       const box = drawCaptions(ctx, words, t, Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, video.captionStyle, CARRY.on ? CARRY.opt : null));
@@ -4858,6 +5105,7 @@
       canvas.width = cw;
       canvas.height = ch;
       if (style.resize) style.resize(cw, ch);
+      for (const st of Object.values(Reel.styles)) if (st !== style && st.resize) st.resize(cw, ch);
     }
     if (state.ready && quiet !== true) render(state.time, true); // quiet: the frame loop is about to draw anyway
   }
@@ -4898,9 +5146,11 @@
       Reel.seed = meta.seed != null ? +meta.seed || hashStr(String(meta.seed)) : hashStr(String(meta.title || 'reel'));
       state.capture = /[?#&]capture\b/.test(root.location.search + root.location.hash);
       const f = Object.assign({}, style.fonts, meta.fonts || {});
-      const stack = n => `"${n}", system-ui, -apple-system, "Segoe UI", sans-serif`;
-      fonts.display = stack(f.display);
-      fonts.body = stack(f.body || f.display);
+      fonts.display = fontStack(f.display);
+      fonts.body = fontStack(f.body || f.display);
+      STY.base = style;
+      STY.own = meta.fontsOwn ? f : null; // //@fonts names the fonts: every world speaks in them (else each world its style's own)
+      STY.fonts.set(style, { display: fonts.display, body: fonts.body });
       beats = Reel.director
         ? Reel.director.plan(meta.title, video.beats, { seed: Reel.seed, scenes: SCENES, sceneDuration: SCENE_DUR, durations: VARIABLE ? DURS : null })
         : Array.from({ length: SCENES }, (_, i) => ({ i, id: 'beat' + i, intensity: 0.5 }));
@@ -4945,11 +5195,13 @@
         });
       // Fonts must be resolved before the first frame or text metrics would differ between runs.
       if (document.fonts && document.fonts.load) {
-        const fams = [...new Set([f.display, f.body].filter(Boolean))];
+        const all = Object.values(Reel.styles).filter(st => st !== style && st.fonts && !STY.own), // a living-styles video: every bundled world's fonts too
+          fams = [...new Set([f.display, f.body].concat(...all.map(st => [st.fonts.display, st.fonts.body])).filter(Boolean))];
         await Promise.all(fams.flatMap(n => [400, 500, 600, 700, 800, 900].map(w => document.fonts.load(`${w} 40px "${n}"`).catch(() => null))));
         await document.fonts.ready;
       }
       if (style.init) await style.init({ W, H, meta, seed: Reel.seed });
+      for (const st of Object.values(Reel.styles)) if (st !== style && st.init) await st.init({ W, H, meta, seed: Reel.seed }); // the other worlds' styles
       if (audio())
         audio().init({ meta, style, video, beats, duration: DURATION, sceneDuration: SCENE_DUR, sceneStarts: STARTS, words, seed: Reel.seed, capture: state.capture });
       state.ready = true;
@@ -5086,7 +5338,9 @@
       transitionFor,
       /** After player.layout(t) inside a masked cut: the incoming scene's buffer (its alpha is the mask), 'none' when the mask is empty, else null. */
       revealed: () => qa.revealed || null,
-      styleOf: () => style,
+      styleOf: (i, local) => (STY.cur === i || !STY.base || !scenes[i] ? style : styleAt(i, local == null ? 0 : local)),
+      activeStyle: () => (STY.base ? style : null),
+      baseStyle: () => STY.base,
       sceneAt,
       scene: i => scenes[i],
     },
@@ -5133,6 +5387,7 @@
         local = +(clamp(+t || 0, 0, DURATION) - STARTS[i]).toFixed(3),
         tr = transitionFor(i),
         L = { scene: i, local, safe: safeLayout, zones: ZONES, items: qa.items };
+      if (STY.shown && STY.base && STY.shown !== STY.base) L.world = STY.shown.key || STY.shown.id; // living styles: the world this frame shows (absent: the video's own)
       // inside the cut into this scene: how far the mask has revealed it (0 on its first frame: the frame still shows the
       // scene before it, or the blank page of the opening wipe — the pixels behind its labels are not its own yet)
       if (local < tr.duration && (i > 0 || tr.intro) && (i > 0 || meta.loop !== 'on' || SCENES > 1)) L.cut = E(tr.ease)(local / tr.duration); // a one-scene loop has no cut into it

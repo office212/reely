@@ -185,6 +185,12 @@
   const st = { key: null, sig: null, err: null, table: new Map() };
   /** The style module of the video (the build's probe and the page both register it in Reel.styles). */
   const styleOf = meta => (R.styles || {})[meta && meta.style] || null;
+  /** The style painting right now — another world's in a living-styles video (modules/worlds.js) — else the video's. */
+  const paintingOf = meta => {
+    const In = R.internals,
+      now = In && typeof In.activeStyle === 'function' ? In.activeStyle() : null;
+    return now || styleOf(meta);
+  };
   /** A style id's signature before the video's overrides: the table row, the style module's own `motion` over it. */
   function base(id) {
     const own = styleOf({ style: id }),
@@ -193,12 +199,12 @@
     return Object.assign({}, row || CLASSIC, own && plain(own.motion) ? own.motion : null);
   }
   /** Which signature the page asks for: { mode, id } (id null: classic). Throws a build-style line on a bad value. */
-  function modeOf(meta, video) {
+  function modeOf(meta, video, style) {
     const raw = meta && meta.motion,
       over = video && video.motion;
     const mode = raw == null || raw === '' ? (over != null ? 'style' : 'classic') : String(raw).trim();
     if (mode === 'classic') return { mode, id: null };
-    const id = mode === 'style' ? meta && meta.style : mode;
+    const id = mode === 'style' ? (style && style.id) || (meta && meta.style) : mode; // `style`: the world's own signature
     return { mode, id };
   }
   /**
@@ -208,17 +214,28 @@
   function active() {
     const meta = metaOf(),
       video = R._video || null,
-      style = styleOf(meta),
+      style = paintingOf(meta),
       k = st.key;
     if (k && k[0] === meta && k[1] === video && k[2] === style) {
       if (st.err) throw st.err;
       return st.sig;
     }
+    // several worlds take turns (modules/worlds.js): one signature per style, kept, so a frame that paints two worlds
+    // does not rebuild one
+    if (k && k[0] === meta && k[1] === video && st.by && st.by.has(style)) {
+      const got = st.by.get(style);
+      st.key = [meta, video, style];
+      st.sig = got.sig;
+      st.err = got.err;
+      if (st.err) throw st.err;
+      return st.sig;
+    }
+    if (!k || k[0] !== meta || k[1] !== video) st.by = new Map();
     st.key = [meta, video, style];
     st.sig = null;
     st.err = null;
     try {
-      const { id } = modeOf(meta, video);
+      const { id } = modeOf(meta, video, style);
       if (id) {
         const b = base(id);
         if (!b) throw new Error(`//@motion ${meta.motion}: no motion signature for the style ${quote(id)} — write classic, style or one of ${Object.keys(SIGNATURES).join(', ')}`);
@@ -227,8 +244,10 @@
       }
     } catch (e) {
       st.err = e;
+      st.by.set(style, { sig: null, err: e });
       throw e;
     }
+    st.by.set(style, { sig: st.sig, err: null });
     return st.sig;
   }
   /** The normalised signature of a style id (the active one when it is that id: the video's overrides included). */
@@ -553,6 +572,7 @@
       st.key = null;
       st.sig = null;
       st.err = null;
+      st.by = null;
       st.table.clear();
     },
   };
