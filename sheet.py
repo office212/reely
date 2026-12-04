@@ -154,6 +154,7 @@ def chrome_candidates():
 MIN_CONTRAST = 3.0  # WCAG ratio for large text
 MIN_TEXT_PX = 30
 TRACK_TOL = 20  # a track's figure mark is its object's whole square (as the actor's is its whole pose): overlaps up to this are its margin
+SMEAR_PX = 40  # a camera that carries the frame this far in one shutter (here or on the next frame) is a whip in flight: its frames are a smear
 CAMERA_CAUSES = ("frame", "safe", "title", "caption")  # findings where world content meets the frame's edge, its strips or the HUD: a camera can cause them
 # What the camera does to the world at t ('' at the authored framing, or without the camera module): asked only for a finding it can cause.
 CAMERA_JS = "t => (window.Reel && Reel.camera && typeof Reel.camera.describe === 'function') ? Reel.camera.describe(t) : ''"
@@ -203,6 +204,9 @@ LAYOUT_JS = """t => {
       it.contrast = +ratio(ls[Math.floor(ls.length * 0.03)], ls[Math.floor(ls.length * 0.97)]).toFixed(2);
     }
   }
+  // how far the camera carries the frame in one shutter, here or on the next frame (0 without a camera): a whip in flight
+  const cam = window.Reel && Reel.camera && Reel.camera.core;
+  L.smear = cam && typeof cam.smearAt === 'function' ? Math.max(cam.smearAt(t, L.scene), cam.smearAt(t + 1 / 24, L.scene)) : 0;
   return L;
 }"""
 
@@ -387,6 +391,16 @@ def layout_findings(L, t, title_at=1.6, camera=None):
     # finding names it, or the author goes looking at the block. Only world content moves with it (not the title, the
     # captions or a hud track).
     moved = [n for n, (key, _, _, box) in enumerate(out) if key[0] in CAMERA_CAUSES and box.get("kind") in ("text", "figure") and box.get("layer") != "hud"]
+    # Frames nobody reads as a layout: inside a fast camera move (a whip: the first frame of the gesture and the smear after
+    # it — where it LANDS is judged, and a camera that holds the world off before its whip starts is still an error), and a
+    # scene's first frame under a wipe that has revealed none of it yet (where its content meets the frame's edges, strips
+    # and captions is not on screen; its own geometry — fit, boxes, labels on labels — is judged there as everywhere).
+    drop = set(moved) if L.get("smear", 0) >= SMEAR_PX else set()
+    if hidden:
+        drop |= {n for n, (key, _, _, box) in enumerate(out) if key[0] in ("frame", "safe", "caption") and box.get("kind") != "caption"}
+    if drop:
+        out = [f for n, f in enumerate(out) if n not in drop]
+        moved = [n for n, (key, _, _, box) in enumerate(out) if key[0] in CAMERA_CAUSES and box.get("kind") in ("text", "figure") and box.get("layer") != "hud"]
     said = camera() if camera and moved else ""
     for n in moved if said else ():
         key, level, msg, box = out[n]

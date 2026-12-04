@@ -5,8 +5,10 @@ thumbnail on the sheet) and every scene's first frame (a layout look). A block a
 there from the first frame — that frame is a picture, so the layout QA judges it.
 
 Under a wipe a scene's first frame still shows the scene before it (or the blank page of the opening wipe): player.layout
-says so with `cut` (how far the mask has revealed the scene: 0 there). Its labels' geometry is judged; their contrast is
-not — the pixels behind them are not the scene's own yet. Plain script: exit code 0 = pass, one ✗ line per failure.
+says so with `cut` (how far the mask has revealed the scene: 0 there). Its own geometry is judged (fit, boxes, labels on
+labels); their contrast and where they meet the frame's edges and strips are not — none of it is on screen yet. And a
+whip in flight (`smear`: how far the camera carries the frame in one shutter) is a smear, not a layout: what the camera
+causes there is not judged; where the whip lands is. Plain script: exit code 0 = pass, one ✗ line per failure.
 """
 import sys
 from pathlib import Path
@@ -56,6 +58,17 @@ check(kinds({"items": [label()], "cut": 0.0}) == [], "inside a wipe that has rev
 check(kinds({"items": [label()], "cut": 0.3}) == ["contrast"], "once the wipe shows part of the scene, contrast is judged as on any sampled frame")
 check(kinds({"items": [label()]}) == ["contrast"], "a hard cut (no `cut` in the report): the first frame is the scene's own, and contrast is judged")
 check(kinds({"items": [label(), label(x=320, text="high tide")], "cut": 0.0}) == ["labels"], "geometry is the scene's own: two labels on each other are an error on its first frame too")
-check(kinds({"items": [label(y=1600)], "cut": 0.0}) == ["safe"], "a label in the bottom strip on the first frame is an error")
+check(kinds({"items": [label(y=1600, contrast=None)], "cut": 0.0}) == [], "where a hidden scene's label meets the frame's strips is not on screen yet")
+check(kinds({"items": [label(y=1600, contrast=None)], "cut": 0.2}) == ["safe"], "…and is judged as soon as the wipe shows the scene")
+check(kinds({"items": [label(y=1600, contrast=None)]}) == ["safe"], "a hard cut: the first frame is the scene's own, strips included")
+cap = {"kind": "caption", "scene": 1, "x": 200, "y": 1600, "w": 600, "h": 90}
+check(kinds({"items": [cap], "cut": 0.0}) == ["safe"], "the captions are the frame's, not the hidden scene's: judged on every frame")
+
+# ── a whip in flight ───────────────────────────────────────────────────────
+off = label(x=1003, y=1181, w=154, h=84, contrast=None)  # carried into the button column by the camera
+check(kinds({"items": [off], "local": 0.5, "smear": 82.0}) == [], "a whip's frames are a smear: where a label passes is not a layout")
+check(kinds({"items": [off], "local": 0.5, "smear": 21.5}) == ["frame", "safe"], "a slower swing (a keyframe move) is judged frame by frame")
+check(kinds({"items": [off], "local": 0.5, "smear": 0}) == ["frame", "safe"], "a camera at rest that holds a label in the column: an error")
+check(kinds({"items": [off, label(x=1010, y=1190, w=100, h=60, text="other", contrast=None)], "local": 0.5, "smear": 82.0}) == ["labels"], "two labels on each other are not the camera's doing: judged in a whip too")
 
 sys.exit(1 if FAILED else 0)
