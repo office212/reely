@@ -592,7 +592,7 @@ def load_beats(scene_path, value, music, problems):
     return data
 
 
-def grid_warnings(grid, scene_path, narrated):
+def grid_warnings(grid, scene_path, narrated, padded=None):
     """The build's lines about the beat grid (printed with '!', never fatal): cuts off the bar grid, words that are also heads."""
     if not grid:
         return []
@@ -608,7 +608,8 @@ def grid_warnings(grid, scene_path, narrated):
             what.append("the loop's wrap (its last frame → its first)")
         by = ", ".join("no bar line near" if o["off"] is None else f"{o['off']:+.2f} s" for o in off)
         why = ("this video times motion to the beat (" + ", ".join(f"'@{u}'" for u in grid["uses"]) + ")") if grid.get("uses") else "a loop's cuts belong on the bar"
-        fix = (f"`reely narrate {scene_label(scene_path)} --grid bar` pads each scene's tail onto the next bar line" if narrated
+        fix = (f"`reely narrate {scene_label(scene_path)} --grid bar` pads each scene's tail onto the next bar line"
+               + (" (--grid beat put them on beats)" if padded == "beat" else "") if narrated
                else f"`reely beats {scene_label(scene_path)} --snap bar` proposes the //@durations that land on it")
         out.append(f"{' and '.join(what)} {'are' if len(off) > 1 else 'is'} off the bar grid ({by}; a frame is {FRAME:.3f} s) — {why}: {fix}")
     return out
@@ -846,10 +847,11 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             problems.append(f"beats override must list {n_scenes} beats, found {v['beats']}")
         grid, was = probe.get("beatgrid") or {}, (narr or {}).get("grid")
         if isinstance(was, dict) and grid and not grid.get("none"):  # the grid `reely narrate --grid` padded the scenes onto is still the music's
-            now = grid.get("tempo")
-            if was.get("source") != grid.get("source") or now is None or abs(float(was.get("tempo") or 0) - now) > 1e-3:
+            now, then = grid.get("tempo"), was.get("tempo")
+            real = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)  # noqa: E731 — a hand-edited manifest is refused, not a crash
+            if was.get("source") != grid.get("source") or not real(now) or not real(then) or abs(then - now) > 1e-3:
                 problems.append(f"the narration was padded onto the {was.get('unit', 'bar')} grid of {'the score' if was.get('source') == 'score' else 'a music file'} at "
-                                f"{was.get('tempo')} BPM, and the music now plays {'the score' if grid.get('source') == 'score' else 'a music file'} at {now:g} BPM — "
+                                f"{then} BPM, and the music now plays {'the score' if grid.get('source') == 'score' else 'a music file'} at {format(now, 'g') if real(now) else now} BPM — "
                                 f"run `reely narrate {scene_path.name} --grid {was.get('unit', 'bar')}` again")
         if report is not None:
             report["grid"] = grid
@@ -941,7 +943,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         short = short_beat_warning(durs or [float(scene_dur)] * n_scenes)
         if short:
             print(f"  ! {short}")
-        for line in grid_warnings((probe or {}).get("beatgrid"), scene_path, bool(narr)):
+        for line in grid_warnings((probe or {}).get("beatgrid"), scene_path, bool(narr), (narr or {}).get("grid", {}).get("unit") if isinstance((narr or {}).get("grid"), dict) else None):
             print(f"  ! {line}")
         if style_id == "realistic":
             print("  ! realistic renders lit 3D shots. Without a GPU the player and the QA sheet use the draft tier; `reely render` records at full quality\n"

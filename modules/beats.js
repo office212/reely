@@ -50,6 +50,7 @@
   // and hands the page's keys over as __PAGE_META__ (blocks resolve their anchors before any extension's validate runs).
   const metaOf = () => root.__PAGE_META__ || root.__VIDEO_META__ || {};
   const st = { grid: undefined, key: null, used: new Set(), warned: new Set() };
+  const same = (a, b) => a && b && a.length === b.length && a.every((x, k) => x === b[k]);
 
   /**
    * The generative score's tempo, by audio.js's own rule (init(): mood → tempo, then lock): { tempo, authored, lock, mood }.
@@ -191,12 +192,17 @@
     return g;
   }
 
-  /** The video's grid (built once), or { none: why } when there is none. */
+  /**
+   * The video's grid (built once), or { none: why } when there is none. Every frame asks (S.pulse): the check is a
+   * comparison of what the grid was built from, by identity — no string, no allocation.
+   */
   function resolve() {
     if (!R._video) return build(); // the scene file has not run yet: nothing to cache
     const meta = metaOf(),
-      key = JSON.stringify([meta.music || null, meta.beats || null, meta.style || null, R.DURATION]);
-    if (st.key !== key || st.grid === undefined) {
+      k = st.key;
+    if (st.grid !== undefined && k && k[0] === meta && k[1] === root.__BEATS__ && k[2] === R.DURATION && k[3] === R._video) return st.grid;
+    const key = [meta, root.__BEATS__, R.DURATION, R._video];
+    if (!same(key, k) || st.grid === undefined) {
       st.key = key;
       st.grid = build();
     }
@@ -277,12 +283,12 @@
       decay = o && o.decay != null ? +o.decay : span(g, sub === 'onset' ? 'beat' : sub) / 4,
       attack = o && o.attack ? +o.attack : 0,
       k = idx(list, T),
-      height = n => (sub === 'onset' ? g.onsets[n][1] : 1);
+      onset = sub === 'onset'; // an onset's pulse is as high as it is strong
     if (!(decay > 0)) throw new Error(`Reel.beats.pulse: decay must be seconds above 0 — got ${quote(o.decay)}`);
-    let v = k >= 0 ? Math.exp(-(T - list[k]) / decay) * height(k) : 0;
+    let v = k >= 0 ? Math.exp(-(T - list[k]) / decay) * (onset ? g.onsets[k][1] : 1) : 0;
     if (attack > 0 && k + 1 < list.length) {
       const x = 1 - (list[k + 1] - T) / attack;
-      if (x > 0) v = Math.max(v, x * x * (3 - 2 * x) * height(k + 1));
+      if (x > 0) v = Math.max(v, x * x * (3 - 2 * x) * (onset ? g.onsets[k + 1][1] : 1));
     }
     return v;
   }
@@ -354,12 +360,12 @@
      */
     drive(value, T, spec) {
       if (spec == null || spec === false || spec === 0) return value;
-      const o = num(spec) ? { amount: spec } : spec;
-      if (!o || typeof o !== 'object' || (o.amount != null && !num(o.amount)) || (o.mode != null && o.mode !== 'scale' && o.mode !== 'add'))
+      const o = num(spec) ? null : spec; // a bare amount: the beat's default pulse (nothing allocated per frame)
+      if (!num(spec) && (!o || typeof o !== 'object' || (o.amount != null && !num(o.amount)) || (o.mode != null && o.mode !== 'scale' && o.mode !== 'add')))
         throw new Error(`Reel.beats.drive: the pulse spec ${quote(spec)} must be an amount (0.06: 6 % on every beat) or { amount, mode: 'scale' | 'add', sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }`);
       const p = pulseAt(need('pulse'), timeOfT(T, 'Reel.beats.drive'), o),
-        k = o.amount == null ? 0.05 : o.amount;
-      return o.mode === 'add' ? value + k * p : value * (1 + k * p);
+        k = o ? (o.amount == null ? 0.05 : o.amount) : spec;
+      return o && o.mode === 'add' ? value + k * p : value * (1 + k * p);
     },
     /** The composer's tempo rule, for the tools (`reely narrate --grid`): see scoreTempo above. */
     scoreTempo,
@@ -529,12 +535,13 @@
       if (!('drive' in S)) S.drive = (value, spec) => api.drive(value, S.T, spec);
     },
     /**
-     * Build time: a grid that cannot be made at all is one problem here; a missing or pulseless grid is said where it is used
-     * (the anchors, S.pulse), so a video that never asks for the beat builds as it always did.
+     * Build time: a grid that cannot be made at all is one problem here, for a video whose anchors ask for it; a missing or
+     * pulseless grid is said where it is used (the anchors, S.pulse), so a video that never asks for the beat builds as it
+     * always did.
      */
     validate() {
       const g = resolve();
-      return g.none && !['file', 'pulseless'].includes(g.none) ? [`the beat grid: this video ${missing(g)}`] : [];
+      return st.used.size && g.none && !['file', 'pulseless'].includes(g.none) ? [`the beat grid: this video ${missing(g)}`] : [];
     },
   });
   for (const k of Object.keys(api)) if (k !== 'grid' && !(k in def)) def[k] = api[k];
