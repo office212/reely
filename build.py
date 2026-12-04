@@ -924,6 +924,49 @@ def makehuman_asset(scene_src, root=None):
     return {MAKEHUMAN_NAME: {"type": "glb", "data": base64.b64encode(raw).decode("ascii"), "maps": maps}}, []
 
 
+# the Vitruvian cast (tools/vitruvian.py → assets/vitruvian/: man.glb woman.glb elder.glb and the shared skin atlas
+# skin_light / skin_dark / skin_rough / skin_normal[_old] / mouth .jpg): a realistic shot that names one of those people
+# embeds that person's GLB and, once, the maps (window.__MODELS__['vitruvian/maps'], a maps-only entry). The MakeHuman
+# body then stays out unless the scene asks for it (options.base: 'makehuman') or gives an age under 14.
+VITRUVIAN_MEMBERS = ("man", "woman", "elder", "child")
+VITRUVIAN_MAPS = {"light": "skin_light.jpg", "dark": "skin_dark.jpg", "rough": "skin_rough.jpg", "normal": "skin_normal.jpg",
+                  "normal_old": "skin_normal_old.jpg", "mouth": "mouth.jpg"}
+
+
+def names_person(scene_src, name):
+    """Whether a scene names a cast person: a quoted name, or the word in a shot sentence."""
+    q = "['\"`]"
+    return bool(re.search(q + name + q + r"|\bshot\s*:\s*" + q + "[^'\"`]*\\b" + name + r"\b", scene_src))
+
+
+def vitruvian_assets(scene_src, root=None):
+    """The Vitruvian people a realistic scene names → ({ 'vitruvian/<name>.glb': …, 'vitruvian/maps': … }, MakeHuman still needed)."""
+    if not CAST_RE.search(scene_src):
+        return {}, False
+    d = Path(root or ROOT) / "assets" / "vitruvian"
+    out = {}
+    adults = [n for n in VITRUVIAN_MEMBERS if names_person(scene_src, n)]
+    for name in adults:
+        f = d / f"{name}.glb"
+        if f.is_file():
+            raw = f.read_bytes()
+            if raw[:4] != b"glTF":
+                raise BuildError(f"assets/vitruvian/{name}.glb: not a binary glTF — run tools/vitruvian.py again")
+            out[f"vitruvian/{name}.glb"] = {"type": "glb", "data": base64.b64encode(raw).decode("ascii")}
+    if out:
+        maps = {}
+        for k, fn in VITRUVIAN_MAPS.items():
+            if k == "normal_old" and "vitruvian/elder.glb" not in out:
+                continue
+            if (d / fn).is_file():
+                maps[k] = "data:image/jpeg;base64," + base64.b64encode((d / fn).read_bytes()).decode("ascii")
+        out["vitruvian/maps"] = {"type": "maps", "maps": maps}
+    young = any(int(a) < 14 for a in re.findall(r"\bage\s*:\s*(\d+)", scene_src))
+    need_mh = (not out or young or bool(re.search(r"makehuman", scene_src, re.I))
+               or any(f"vitruvian/{n}.glb" not in out for n in adults))
+    return out, need_mh
+
+
 # the scan-baked skin detail in MakeHuman UV space (tools/bake_scan.py → assets/makehuman/skin_*.jpg): a realistic video
 # whose scene file names MakeHuman (`maps: 'makehuman'` on a skin, a MakeHuman cast) embeds them as data: URLs
 # (window.__SKIN_MAPS__); styles/_skin.js decodes them before the first frame. Without the files nothing is embedded
@@ -1267,10 +1310,13 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         if bad:
             raise BuildError(bad)
     if style_id == "realistic":
-        mh, bad = makehuman_asset(scene_src)
-        if bad:
-            raise BuildError(bad)
-        models.update(mh)
+        vit, need_mh = vitruvian_assets(scene_src)
+        models.update(vit)
+        if need_mh:
+            mh, bad = makehuman_asset(scene_src)
+            if bad:
+                raise BuildError(bad)
+            models.update(mh)
     if models:
         scripts.append(("vendor/gltf.min.js", read(ROOT / "vendor" / "gltf.min.js", "vendored glTF loader")))
     for f in CORE:

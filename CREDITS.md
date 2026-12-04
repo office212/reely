@@ -9,6 +9,23 @@ Third-party assets bundled with Reely, and what their licences ask.
   targets and the default skeleton with its weights — CC0 1.0 (the licence as shipped: `assets/makehuman/LICENSE.txt`).
   Converted by `tools/makehuman.py` (quantized, sparse targets); no attribution is required.
 
+## The Vitruvian cast (`assets/vitruvian/`: `man.glb`, `woman.glb`, `elder.glb`, `child.glb`, `skin_*.jpg`, `mouth.jpg`)
+
+- Vitruvian for CharMorph (<https://github.com/Upliner/CharMorph-Vitruvian>, commit c252d1f) — CC0 1.0. By Sean Buckley
+  (shape, morphs, blendshapes, UVs, textures, rigging) and Olaf Delgado-Friedrichs (the original Antonia, topology), with
+  SirMaxim (skin LUT), Upliner (the original Antonia rigging), AgentA1CR (node help, the eyebrows' conversion), Benjamin
+  McDonnell (feedback) and Mindfront (the original eyebrow geometry). Based on a modified version of Antonia Polygon
+  (<https://sites.google.com/site/antoniapolygon/>), relicensed CC0 with its original author's permission. Used: the
+  character mesh and its morphs, the FACS / phoneme expression shape keys (baked into ARKit and viseme blendshapes), the
+  modified Rigify rig and its weights, the particle eyelashes and the default eyebrows (`mind_eyebrows_11_Default`,
+  geometry by Mindfront), and the 4K UDIM skin and mouth textures (resampled into one atlas).
+- The clothing `Pants` and `Shirt` (Vitruvian's `assets/Pants.blend`, `assets/Shirt.blend`) — CC0, by Hope
+  (`assets/authors.yaml`). Fitted and decimated; their own textures are not used.
+- CharMorph (<https://github.com/Upliner/CharMorph>, commit ec5e13d, GPL-3.0): the Blender add-on `tools/vitruvian.py`
+  drives to morph, fit, finalize and rig the character. It is a build tool only: no CharMorph code is bundled with Reely.
+  Converted by `tools/vitruvian.py` (Blender's glTF exporter, then gltfpack: quantized, meshopt-compressed); no
+  attribution is required by CC0 — it is given gladly.
+
 ## Skin detail (`assets/makehuman/skin_*.jpg`)
 
 - Infinite, 3D Head Scan by Lee Perry-Smith, CC BY 3.0, based on a work at www.triplegangers.com
