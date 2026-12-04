@@ -3448,7 +3448,6 @@
     PLANNED_KEYS = {
       video: {
         tension: 'the tension curve',
-        sound: 'sound design as data (beds, cues, samples)',
         worlds: 'living styles (a style per stretch of the video)',
         thesis: "the video's thesis (one sentence `reely check` asks for)",
         rewind: 'the moment built to be rewound',
@@ -3459,16 +3458,9 @@
       scene: {
         tension: "this scene's level on the tension curve",
         world: 'the style that renders this scene (living styles; not S.world(), the physics world of draw code)',
-        sound: 'sound design as data (beds, cues, samples)',
         react: 'audio-reactive visuals',
       },
-      mix: {
-        lanes: 'mix automation lanes',
-        bed: 'the bed bus',
-        duck: "the ducking envelope (attack, release, lead, hold — today only duckDb)",
-        mute: 'mutes as events',
-        stingers: 'stingers at global times (today: music.stingers, keyed by 0-based scene)',
-      },
+      mix: {},
     },
     OWN_KEYS = new Set(); // Reel.anchors.text: keys of the scene file's own
   for (const k of Object.keys(KEYS)) KEYS[k] = KEYS[k].split(' ');

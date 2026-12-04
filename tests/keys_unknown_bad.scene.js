@@ -10,17 +10,13 @@
 // expect: build-error video: the key 'worlds' — living styles
 // expect: build-error video: the key 'thesis'
 // expect: build-error video: the key 'rewind'
-// expect: build-error video: the key 'sound'
 // expect: build-error video: the key 'time' — the time warp
 // expect: build-error video: the key 'motion' — motion signatures
 // expect: build-error video: the key 'react'
 // expect: build-error video: unknown key 'captionstyle' — did you mean 'captionStyle'?
-// expect: build-error mix: the key 'lanes' — mix automation lanes — is planned and not built yet
-// expect: build-error mix: the key 'duck'
 // expect: build-error mix: unknown key 'muzic' — did you mean 'music'?
 // expect: build-error scene 1: the key 'tension' — this scene's level on the tension curve — is planned and not built yet
 // expect: build-error scene 1: the key 'world' — the style that renders this scene
-// expect: build-error scene 2: the key 'sound'
 // expect: build-error scene 2: the key 'react'
 // expect: build-error scene 3: unknown key 'camra' — did you mean 'camera'?
 // expect: build-error scene 3: unknown key 'sparkle' — a scene takes

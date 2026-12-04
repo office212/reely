@@ -59,24 +59,21 @@
   const same = (a, b) => a && b && a.length === b.length && a.every((x, k) => x === b[k]);
 
   /**
-   * The generative score's tempo, by audio.js's own rule (init(): mood → tempo, then lock): { tempo, authored, lock, mood }.
-   * lock=on rounds the tempo so a whole number of bars (1–6) fills a //@sceneDuration (8 s when the scenes have lengths of
-   * their own — a multiple of 30 BPM). `o.lock` false overrides //@music (what `reely narrate --grid` asks for).
+   * The generative score's tempo, read from the composer itself (Reel.audio.grid: after Reel.audio.init the tempo it is
+   * playing, before it the same rule on the page's //@ keys): { tempo, authored, lock, mood }. lock=on rounds the tempo so a
+   * whole number of bars (1–6) fills a //@sceneDuration (8 s when the scenes have lengths of their own — a multiple of
+   * 30 BPM). `o` overrides what the rule reads: meta, video, style, sceneDuration, and lock (false: what `reely narrate
+   * --grid` asks for). Without audio.js in the bundle there is no score: tempo NaN.
    */
   function scoreTempo(o = {}) {
-    const meta = o.meta || metaOf(),
-      video = o.video || R._video || {},
-      style = o.style !== undefined ? o.style : (R.styles || {})[meta.style],
-      mm = meta.music || {},
-      vm = video.music || {},
-      moods = (R.audio && R.audio.MOODS) || {},
-      mood = vm.mood || mm.mood || Object.assign({ mood: 'dreamy' }, style && style.sfxPalette).mood,
-      authored = +(vm.tempo || mm.tempo || (moods[mood] && moods[mood].tempo)),
-      lock = o.lock != null ? !!o.lock : (mm.lock || 'on') !== 'off',
-      sd = o.sceneDuration || R.SCENE_DUR;
-    let tempo = authored;
-    if (lock && num(tempo)) tempo = (Math.min(6, Math.max(1, Math.round((sd * tempo) / 240))) * 240) / sd;
-    return { tempo, authored, lock, mood };
+    const A = R.audio;
+    if (!A || typeof A.grid !== 'function') return { tempo: NaN, authored: NaN, lock: o.lock !== false, mood: null };
+    const own = !Object.keys(o).length,
+      meta = o.meta || metaOf(),
+      g = own
+        ? A.grid()
+        : A.grid({ meta, video: o.video || R._video || {}, style: o.style !== undefined ? o.style : (R.styles || {})[meta.style], lock: o.lock, sceneDuration: o.sceneDuration || R.SCENE_DUR });
+    return { tempo: g.tempo, authored: g.authored, lock: g.lock, mood: g.mood };
   }
 
   /** A grid of evenly spaced beats from `offset` (a downbeat), restricted to [lo, hi): { beats, downbeats } in one pass. */

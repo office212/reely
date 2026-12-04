@@ -21,24 +21,24 @@ test('a video written with the keys the engine and its modules read has no key p
     { sfx: [], autoSfx: false, music: { scenes: {} }, beats: undefined, mix: { music: 0.4, fx: 1, voice: 1, master: 1, duckDb: 9 }, captions: false, captionStyle: {}, layout: 'safe', camera: 'drift', tracks: [], narrationAt: 0 },
   );
   assert.deepEqual(problems(R, v), []);
-  assert.deepEqual(load.plain(R.validate.keys('mix')), ['duckDb', 'fx', 'master', 'music', 'voice']);
+  assert.deepEqual(load.plain(R.validate.keys('mix')), ['bed', 'duck', 'duckDb', 'fx', 'lanes', 'master', 'music', 'mute', 'stingers', 'voice'], 'the engine\'s bus levels and what modules/sound.js registers');
+  assert.ok(R.validate.keys('video').includes('sound') && R.validate.keys('scene').includes('sound'), "modules/sound.js registers 'sound' at both levels");
   assert.ok(R.validate.keys('scene').includes('camera'), "modules/camera.js registers the scene key 'camera'");
   assert.ok(R.validate.keys('video').includes('tracks'), "modules/tracks.js registers the video key 'tracks'");
 });
 
 test('planned names say so; near misses get their spelling; the rest lists what is taken and how to add a key', () => {
   const R = load({ meta: META });
-  const got = problems(R, two({ tension: 0.8, camra: 'push-in' }, { Title: 'x', sparkle: 1 }, { thesis: 'x', captionstyle: {}, mix: { lanes: {}, muzic: 1, wobble: 2 } }));
+  const got = problems(R, two({ tension: 0.8, camra: 'push-in' }, { Title: 'x', sparkle: 1 }, { thesis: 'x', captionstyle: {}, mix: { muzic: 1, wobble: 2 } }));
   assert.equal(got[0], 'video: the key \'thesis\' — the video\'s thesis (one sentence `reely check` asks for) — is planned and not built yet: nothing would read it, so the build refuses it. Leave it out for now');
   assert.match(got[1], /^video: unknown key 'captionstyle' — did you mean 'captionStyle'\? \(a video takes: autoSfx, beats, camera, captionStyle, /);
-  assert.match(got[2], /^mix: the key 'lanes' — mix automation lanes — is planned and not built yet/);
-  assert.equal(got[3], "mix: unknown key 'muzic' — did you mean 'music'? (`mix` takes: duckDb, fx, master, music, voice)");
-  assert.equal(got[4], '`mix` takes: duckDb, fx, master, music, voice'.replace(/^/, "mix: unknown key 'wobble' — "), 'nothing near: the list, and no recipe for a mix key of your own');
-  assert.match(got[5], /^scene 1: the key 'tension' — this scene's level on the tension curve — is planned/);
-  assert.match(got[6], /^scene 1: unknown key 'camra' — did you mean 'camera'\?/);
-  assert.match(got[7], /^scene 2: unknown key 'Title' — did you mean 'title'\?/);
-  assert.match(got[8], /^scene 2: unknown key 'sparkle' — a scene takes: actor, bg, .* — a key of your own: declare it above Reel\.video with Reel\.extend\(\{ id: 'mine', keys: \{ scene: \['sparkle'\] \} \}\), or Reel\.anchors\.text\('sparkle'\) when it holds text$/);
-  assert.equal(got.length, 9);
+  assert.equal(got[2], "mix: unknown key 'muzic' — did you mean 'music'? (`mix` takes: bed, duck, duckDb, fx, lanes, master, music, mute, stingers, voice)");
+  assert.equal(got[3], '`mix` takes: bed, duck, duckDb, fx, lanes, master, music, mute, stingers, voice'.replace(/^/, "mix: unknown key 'wobble' — "), 'nothing near: the list, and no recipe for a mix key of your own');
+  assert.match(got[4], /^scene 1: the key 'tension' — this scene's level on the tension curve — is planned/);
+  assert.match(got[5], /^scene 1: unknown key 'camra' — did you mean 'camera'\?/);
+  assert.match(got[6], /^scene 2: unknown key 'Title' — did you mean 'title'\?/);
+  assert.match(got[7], /^scene 2: unknown key 'sparkle' — a scene takes: actor, bg, .* — a key of your own: declare it above Reel\.video with Reel\.extend\(\{ id: 'mine', keys: \{ scene: \['sparkle'\] \} \}\), or Reel\.anchors\.text\('sparkle'\) when it holds text$/);
+  assert.equal(got.length, 8);
   // every name the plan reserves is refused as planned, at its level
   for (const where of ['video', 'scene', 'mix'])
     for (const name of Object.keys(R.validate.planned[where])) {
@@ -49,10 +49,10 @@ test('planned names say so; near misses get their spelling; the rest lists what 
 
 test('a module registers its keys: they become legal — the planned ones too, once something reads them', () => {
   const R = load({ meta: META });
-  const v = two({ tension: 0.5, glow: 1 }, {}, { tension: 'rise-break-release', mix: { lanes: {} } });
+  const v = two({ tension: 0.5, glow: 1 }, {}, { tension: 'rise-break-release', mix: { reverb: 0.3 } });
   assert.equal(problems(R, v).length, 4);
   R.extend({ id: 't-tension', keys: { video: ['tension'], scene: ['tension'] } });
-  R.extend({ id: 't-mixer', keys: { mix: ['lanes'] } });
+  R.extend({ id: 't-mixer', keys: { mix: ['reverb'] } });
   assert.deepEqual(
     problems(R, v).map(p => p.split(' — ')[0]),
     ["scene 1: unknown key 'glow'"],
