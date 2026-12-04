@@ -3419,6 +3419,8 @@
    *                            (one from buffer()); hooks: false leaves every extension hook out. The scene's own state
    *                            (S.t, S.ctx, its timeline) is restored afterwards. It reports to the layout QA like any
    *                            scene: set Reel.qa.mute around it when the frame will not show what it paints.
+   *   Reel.internals.renderWorld(ctx, i, local)   the same, the world alone: background → UNDER → content → OVER →
+   *                            decorate, without the world hooks, the title and the hud (a level of a droste frame)
    *   Reel.internals.buffer(n, clear)   a pooled full-frame scratch canvas → its 2D context, already scaled to frame
    *                            coordinates (a frame context: QA reports drawn into it land where they would on the frame).
    *                            The engine's own: 0 (transition snapshot), 1 (the incoming scene of a transition; warm()),
@@ -4139,7 +4141,7 @@
     if (!w && style === STY.base && !STY.per) return renderSceneIn(ctx, i, local, hooks); // the video's own style: the classic path
     if (w && w.from && hooks === false) w = dominant(w); // a raw render (Reel.marks) has no mask: the world that dominates
     STY.depth++;
-    const top = STY.per && STY.depth === 1 && hooks !== false, // a raw render (Reel.marks) needs no texture
+    const top = STY.per && STY.depth === 1 && hooks !== false && hooks !== 'world', // a raw render (Reel.marks) or a world alone needs no texture
       prev = style,
       mute = qa.mute;
     try {
@@ -4225,8 +4227,10 @@
     }
     S.tl.apply(local);
     for (const w of S.worlds) w.seek(local);
-    const ext = hooks !== false && sceneHooked,
-      ti = titleOf(S);
+    // hooks === 'world' (Reel.internals.renderWorld): the world alone — under / over hooks yes; no world hook, no title, no hud
+    const only = hooks === 'world',
+      ext = hooks !== false && sceneHooked,
+      ti = only ? null : titleOf(S);
     ctx.save();
     if (ext) {
       // the world through the extensions: the pass a world hook's draw() paints from, kept per scene and put back
@@ -4239,7 +4243,7 @@
       ps.local = local;
       ps.ti = ti;
       try {
-        if (!HOOK.world.length || !worldHooks(ctx, S, local, ps)) {
+        if (only || !HOOK.world.length || !worldHooks(ctx, S, local, ps)) {
           paintBackground(ctx, S, local);
           paintContent(ctx, S, local, ti, true);
           paintDecorate(ctx, S, local);
@@ -4255,7 +4259,7 @@
       paintDecorate(ctx, S, local);
     }
     if (ti && !ti.world) paintTitle(ctx, S, local, ti);
-    if (ext && HOOK.hud.length) layerHooks(HOOK.hud, 'hud', ctx, S, local);
+    if (ext && !only && HOOK.hud.length) layerHooks(HOOK.hud, 'hud', ctx, S, local);
     ctx.restore();
   }
   /** The world's three parts — what draw.background(), draw.content() and draw.decorate() paint. */
@@ -5337,6 +5341,16 @@
         if (!scenes[i]) throw new Error(`Reel.internals.renderScene: no scene ${quote(i)} — scenes count from 0 (0–${SCENES - 1}), after boot`);
         if (!(typeof local === 'number' && isFinite(local))) throw new Error(`Reel.internals.renderScene: local must be scene-local seconds — got ${quote(local)} (an outgoing scene runs past its end: DURS[i] + t)`);
         renderAside(ctx, i, local, !(o && o.hooks === false));
+      },
+      /**
+       * Paint scene i's WORLD at scene-local `local` into a frame context: the background, the content with the under /
+       * over hooks, the decoration — no world hook, no title, no hud (a picture of the place, as a level of a droste
+       * frame shows it: modules/droste.js). The scene's own state is restored afterwards, as with renderScene.
+       */
+      renderWorld: (ctx, i, local) => {
+        if (!scenes[i]) throw new Error(`Reel.internals.renderWorld: no scene ${quote(i)} — scenes count from 0 (0–${SCENES - 1}), after boot`);
+        if (!(typeof local === 'number' && isFinite(local))) throw new Error(`Reel.internals.renderWorld: local must be scene-local seconds — got ${quote(local)}`);
+        renderAside(ctx, i, local, 'world');
       },
       buffer,
       transitionFor,
