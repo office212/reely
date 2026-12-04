@@ -151,7 +151,10 @@ test('anchors: what cannot resolve fails with the count, the form or the remedy'
   assert.match(message(() => R.timeOf(1, '@bar:2')), /'@bar' takes no ':2' \(it counts every bar line: '@bar#2'\)/);
   assert.match(message(() => R.timeOf(1, '@onset:loud')), /'@onset:S' keeps the onsets at least S strong, 0…1: '@onset:0\.8'/);
   assert.match(message(() => R.timeOf(1, '@onset#2.end')), /an onset is an instant and has no '\.end': write '@onset#2'/);
-  assert.match(message(() => R.timeOf(0, '@drop')), /^scene 1: the anchor "@drop" needs sections, and the generative score has none .* — time the moment with '@bar#N' instead$/);
+  // scene 1 says "drop": an author who meant the word is told how to write it
+  assert.match(message(() => R.timeOf(0, '@drop')), /^scene 1: the anchor "@drop" needs sections, and the generative score has none .* — time the moment with '@bar#N' instead — the spoken word "drop" is '@"drop"'$/);
+  assert.match(message(() => R.timeOf(0, '@drop+0.2')), /the spoken word "drop" is '@"drop"\+0\.2'$/);
+  assert.match(message(() => R.timeOf(1, '@drop')), /time the moment with '@bar#N' instead$/, 'scene 2 does not say "drop": no hint');
   assert.match(message(() => R.timeOf(0, '@section#2')), /needs sections/);
   assert.match(message(() => R.timeOf(1, '@beat#2~@lock')), /with '~' the head takes no '#2'/, "the engine's grammar still holds");
   // a word that is also a head: the head wins, and the build is told (warnings in the report)

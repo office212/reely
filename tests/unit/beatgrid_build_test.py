@@ -154,6 +154,16 @@ def test_off_grid(tmp):
     # the same cuts in a video that does not move to the beat: nothing to say
     _, probs, said = build(scene(tmp, "off_quiet", meta, [FIG % 1] * 3))
     check(not probs and "off the bar grid" not in said, f"no warning for a video that never asks for the beat: {said}")
+    # motion its own code drives by the pulse moves to the beat as much as an anchor does
+    pulsing = FIG[:-2] % 1 + ", draw(ctx, S) { S.paint.dot(ctx, 540, 1400, S.drive(30, 0.4), { color: S.pal.accent }); } }"
+    _, probs, said = build(scene(tmp, "off_pulse", meta, [pulsing, FIG % 1, FIG % 1]))
+    warn = [ln for ln in said.splitlines() if "off the bar grid" in ln]
+    check(not probs and len(warn) == 1 and "(S.drive)" in warn[0], f"S.drive in the scene's code earns the off-grid warning: {probs or warn or said}")
+    # a loop: its wrap is a cut too — warned without any beat in it
+    _, probs, said = build(scene(tmp, "off_loop", "//@music mood=playful key=G tempo=120\n//@loop on\n//@durations 2, 3.5, 3\n", [FIG % 1] * 3))
+    warn = [ln for ln in said.splitlines() if "off the bar grid" in ln]
+    check(not probs and len(warn) == 1 and "the cut into scene 3 and the loop's wrap" in warn[0] and "a loop's cuts belong on the bar" in warn[0],
+          f"a loop off the bar grid: one line naming the cut and the wrap: {probs or warn or said}")
 
 
 def test_narrate_grid(tmp):

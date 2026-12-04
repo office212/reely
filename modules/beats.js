@@ -363,7 +363,7 @@
       const o = num(spec) ? null : spec; // a bare amount: the beat's default pulse (nothing allocated per frame)
       if (!num(spec) && (!o || typeof o !== 'object' || (o.amount != null && !num(o.amount)) || (o.mode != null && o.mode !== 'scale' && o.mode !== 'add')))
         throw new Error(`Reel.beats.drive: the pulse spec ${quote(spec)} must be an amount (0.06: 6 % on every beat) or { amount, mode: 'scale' | 'add', sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }`);
-      const p = pulseAt(need('pulse'), timeOfT(T, 'Reel.beats.drive'), o),
+      const p = pulseAt(need('Reel.beats.drive'), timeOfT(T, 'Reel.beats.drive'), o),
         k = o ? (o.amount == null ? 0.05 : o.amount) : spec;
       return o && o.mode === 'add' ? value + k * p : value * (1 + k * p);
     },
@@ -417,6 +417,11 @@
   }
 
   // ── anchors ──────────────────────────────────────────────────────────────
+  /** " — the spoken word "drop" is '@"drop"'" when this scene says the head's word: what an author who meant the word writes. */
+  function spoken(name, arg, ctx) {
+    if (arg || ctx.i == null || !ctx.words || !ctx.words.some(w => w.key === name)) return '';
+    return ` — the spoken word ${quote(name)} is '${String(ctx.spec).replace('@' + name, `@"${name}"`)}'`;
+  }
   /** The events a head counts in scene i (or the video, i null): global times, sorted. Cached per grid. */
   function events(g, name, arg, ctx) {
     const where = ctx.i == null ? '' : `scene ${ctx.i + 1}: `,
@@ -445,7 +450,7 @@
       // sections: '@drop' (label drop), '@section' (any boundary but the file's start / end), '@section:break'
       if (!g.sections.length)
         throw new Error(
-          `${where}the anchor ${quote(ctx.spec)} needs sections, and ${g.source === 'score' ? "the generative score has none (its sections are the scenes: '@start')" : `${(g.track && g.track.audio) || 'this beat grid'} lists none (tools/beats.py found no drop, break or change in it)`} — time the moment with '@bar#N' instead`,
+          `${where}the anchor ${quote(ctx.spec)} needs sections, and ${g.source === 'score' ? "the generative score has none (its sections are the scenes: '@start')" : `${(g.track && g.track.audio) || 'this beat grid'} lists none (tools/beats.py found no drop, break or change in it)`} — time the moment with '@bar#N' instead${spoken(name, arg, ctx)}`,
         );
       const label = name === 'drop' ? 'drop' : arg;
       if (name === 'drop' && arg) throw new Error(`${where}cannot read the anchor ${quote(ctx.spec)} — '@drop' takes no ':${arg}' — '@section:${arg}' picks sections by label`);
@@ -477,7 +482,7 @@
       st.used.add(name);
       const g = resolve(),
         where = ctx.i == null ? '' : `scene ${ctx.i + 1}: `;
-      if (g.none && !(name === 'onset' && g.onsets)) throw new Error(`${where}the anchor ${quote(ctx.spec)} ${missing(g)}`);
+      if (g.none && !(name === 'onset' && g.onsets)) throw new Error(`${where}the anchor ${quote(ctx.spec)} ${missing(g)}${spoken(name, arg, ctx)}`);
       if (ctx.i != null && ctx.words && ctx.words.some(w => w.key === name))
         st.warned.add(`scene ${ctx.i + 1}: '@${name}' is the music's ${name === 'drop' || name === 'section' ? name : name + ' grid'}, and this scene also says "${name}" — '@"${name}"' is the spoken word`);
       const list = events(g, name, arg, ctx),

@@ -592,13 +592,23 @@ def load_beats(scene_path, value, music, problems):
     return data
 
 
-def grid_warnings(grid, scene_path, narrated, padded=None):
-    """The build's lines about the beat grid (printed with '!', never fatal): cuts off the bar grid, words that are also heads."""
+# motion driven by the music's pulse in a scene file's own code (modules/beats.js): it moves to the beat as much as an anchor does
+BEAT_DRIVERS = re.compile(r"\bS\.(pulse|beatPhase|barPhase|drive)\b|\bReel\.beats\.(at|pulse|drive)\b")
+
+
+def grid_warnings(grid, scene_path, narrated, padded=None, src=""):
+    """
+    The build's lines about the beat grid (printed with '!', never fatal): cuts off the bar grid in a video that moves to the
+    beat (a beat anchor, or motion its code drives by the pulse: S.pulse, S.drive, Reel.beats.at …) or loops; words that are
+    also heads.
+    """
     if not grid:
         return []
     out = list(grid.get("warnings") or [])
     off = grid.get("offGrid") or []
-    if off and (grid.get("uses") or grid.get("loop")) and not grid.get("none"):
+    drivers = sorted({("S." if m.group(1) else "Reel.beats.") + (m.group(1) or m.group(2)) for m in BEAT_DRIVERS.finditer(src or "")})
+    uses = [f"'@{u}'" for u in grid.get("uses") or []] + drivers
+    if off and (uses or grid.get("loop")) and not grid.get("none"):
         cuts = [o for o in off if o["scene"] != "wrap"]
         wrap = next((o for o in off if o["scene"] == "wrap"), None)
         what = []
@@ -607,10 +617,10 @@ def grid_warnings(grid, scene_path, narrated, padded=None):
         if wrap:
             what.append("the loop's wrap (its last frame → its first)")
         by = ", ".join("no bar line near" if o["off"] is None else f"{o['off']:+.2f} s" for o in off)
-        why = ("this video times motion to the beat (" + ", ".join(f"'@{u}'" for u in grid["uses"]) + ")") if grid.get("uses") else "a loop's cuts belong on the bar"
+        why = f"this video times motion to the beat ({', '.join(uses)})" if uses else "a loop's cuts belong on the bar"
         fix = (f"`reely narrate {scene_label(scene_path)} --grid bar` pads each scene's tail onto the next bar line"
                + (" (--grid beat put them on beats)" if padded == "beat" else "") if narrated
-               else f"`reely beats {scene_label(scene_path)} --snap bar` proposes the //@durations that land on it")
+               else f"`reely beats {scene_label(scene_path)} --snap bar` proposes the scene lengths that land on it")
         out.append(f"{' and '.join(what)} {'are' if len(off) > 1 else 'is'} off the bar grid ({by}; a frame is {FRAME:.3f} s) — {why}: {fix}")
     return out
 
@@ -943,7 +953,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         short = short_beat_warning(durs or [float(scene_dur)] * n_scenes)
         if short:
             print(f"  ! {short}")
-        for line in grid_warnings((probe or {}).get("beatgrid"), scene_path, bool(narr), (narr or {}).get("grid", {}).get("unit") if isinstance((narr or {}).get("grid"), dict) else None):
+        for line in grid_warnings((probe or {}).get("beatgrid"), scene_path, bool(narr), (narr or {}).get("grid", {}).get("unit") if isinstance((narr or {}).get("grid"), dict) else None,
+                                 scene_src):
             print(f"  ! {line}")
         if style_id == "realistic":
             print("  ! realistic renders lit 3D shots. Without a GPU the player and the QA sheet use the draft tier; `reely render` records at full quality\n"
