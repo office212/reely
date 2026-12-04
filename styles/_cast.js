@@ -2234,6 +2234,18 @@
         });
         if (hm) {
           grp.add(hm);
+          // a scalp cap in the hair's colour under the roots: the skin between strands reads as hair, not bare scalp
+          const capI = [],
+            P = sub.pos,
+            on = v => scalpAt(P[v * 3] / F, P[v * 3 + 1] / F, P[v * 3 + 2] / F) > 0.5;
+          for (let t = 0; t < sub.index.length; t += 3) if (on(sub.index[t]) && on(sub.index[t + 1]) && on(sub.index[t + 2])) capI.push(sub.index[t], sub.index[t + 1], sub.index[t + 2]);
+          if (capI.length) {
+            const gc = g0.clone();
+            gc.setIndex(capI);
+            const cap = new T3.Mesh(gc, new T3.MeshStandardMaterial({ color: mixHex(sp.hair.color, '#000000', 0.25), roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+            cap.name = 'scalp-cap';
+            grp.add(cap);
+          }
           grp.name = 'hair';
           onHead.add(grp);
         }
