@@ -104,7 +104,7 @@
   };
 
   Reel.video({
-    tension: [['1:0', 0.35], ['3:0', 0.45], ['3:@white', 0.55], ['4:0', 0.5], ['4:@eye', 0.6], ['4:@eye+0.9', 0.95], ['5:0', 0.6], ['6:0', 0.45], ['@end', 0.3]],
+    tension: [['1:0', 0.4], ['3:0', 0.5], ['4:0', 0.55], ['4:@eye', 0.7], ['4:@eye+0.9', 0.95], ['5:0', 0.25], ['5:2.5', 0.45], ['6:0', 0.45], ['@end', 0.2]],
     colorscript: [
       ['1:0', { temp: -0.15, sat: 0.95, grade: 'film' }],
       ['4:@eye', { temp: -0.25, sat: 0.9, grade: 'punch' }],
@@ -113,7 +113,7 @@
     ],
     music: { scenes: { 0: { mood: 'playful' }, 1: { mood: 'playful' }, 2: { mood: 'playful' }, 3: { mood: 'playful' }, 4: { mood: 'dreamy' }, 5: { mood: 'dreamy' } } },
     mix: {
-      lanes: { music: [['1:0', -2], ['3:0', 2], ['4:@eye-0.4', 3], ['5:0', -16], ['5:1.5', 3, 'ioSine'], ['6:0', 0], ['@end', -12, 'ioSine']] },
+      lanes: { music: [['1:0', 0], ['3:0', 3], ['4:@eye-0.4', 4], ['5:0', -18], ['5:2.5', 2, 'ioSine'], ['6:0', 0], ['@end', -14, 'ioSine']] },
       mute: [['4:@eye-0.15', '5:0.2', 'music']],
     },
     sound: {
@@ -199,7 +199,7 @@
         tail: 1.3,
         camera: 'pull-out',
         block: {
-          type: 'comparison', vs: '',
+          type: 'comparison', vs: '', box: { x: 150, y: 700, w: 780, h: 600 },
           left: { object: 'phone', label: 'the photo', note: '256 steps' },
           right: { object: 'eye', label: 'your eye', note: 'no steps', land: '@bigger' },
           highlight: 'right',
