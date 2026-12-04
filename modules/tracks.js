@@ -640,8 +640,6 @@
     if (c.period) return (T - tr.from) / c.period + c.phase;
     const B = R.beats && typeof R.beats.at === 'function' ? R.beats.at(T) : null; // modules/beats.js, when it is in the build
     if (B && num(B.beat)) return (B.beat + (B.phase || 0)) / c.beats + c.phase;
-    const G = R.audio && typeof R.audio.grid === 'function' ? R.audio.grid() : null;
-    if (G && G.beat > 0) return (T - (G.offset || 0)) / (G.beat * c.beats) + c.phase;
     throw new Error(`track '${tr.id}': cycle.${c.p}.beats needs the beat grid (modules/beats.js), and there is none — write period: <seconds> instead`);
   }
   /** The leader's position averaged over the follow-through taps → f.x, f.y. */
