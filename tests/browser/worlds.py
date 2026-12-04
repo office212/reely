@@ -13,6 +13,8 @@ living styles (modules/worlds.js) on real pixels — tests/worlds.scene.js and t
   framed      in the push into blueprint (a framed sheet) both pictures travel; woodcut's paper-tear and scan out differ
               from both of their neighbours
   determinism the same mid-change instant twice, and after visiting other times, is the same frame
+  ends        every world mask is the old world's own picture at k = 0 (a //@loop on wrap: frame(D) is frame(0)) — the scan's
+              beam and trail warm up and cool down, they were on the first and the last frame of the change
 """
 import re
 
@@ -81,3 +83,11 @@ def run(h):
         x0, x1, xm = (f.pixels(x)[..., :3].astype(int) for x in (t0, t1, tm))
         h.check(np.abs(xm - x0).mean() > 4 and np.abs(xm - x1).mean() > 4, f"framed: mid-{name} differs from the frames on both sides of it")
     f.strip([f2 + 0.3, f2 + 0.6, "3:1.5", "3:1.9", f4 + 0.2, f4 + 0.5], h.out("worlds_framed.png"))
+
+    # ── ends: a change through each world mask starts on the old world's picture (a loop's wrap: frame D is frame 0) ──
+    for via in ("scan", "bloom", "pixelate", "paper-tear"):
+        src = (h.root / SCENE).read_text(encoding="utf-8").replace("//@durations 3, 3.5, 4.5", "//@durations 3, 3.5, 4.5\n//@loop on\n//@texture static")
+        src = re.sub(r"    worlds: \[.*?\n    \],\n", f"    worlds: [{{ from: '2:0', style: 'pixel' }}, {{ from: '3:1.0', style: 'watercolor', via: '{via}' }}],\n", src, flags=re.S)
+        L = h.open(h.scene(src, f"worlds_loop_{via.replace('-', '_')}"))
+        d = np.abs(L.pixels(L.duration)[..., :3].astype(int) - L.pixels(0)[..., :3].astype(int)).max(2)
+        h.check(d.max() == 0, f"ends: a loop whose wrap changes the world through {via}: frame(D) is frame(0) (max difference {d.max()} in {(d > 0).sum()} px)")

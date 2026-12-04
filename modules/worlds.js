@@ -192,6 +192,9 @@
         single: true,
         over: c => {
           c.save();
+          // the tube warms up and cools down: at k = 0 and k = 1 nothing of the beam or its trail is on the frame, so the
+          // change starts on the old world's own picture and ends on the new one's (a loop's wrap frame is frame 0)
+          c.globalAlpha = R.clamp(Math.min(k, 1 - k) / 0.06);
           // the rows the beam has just drawn: scan lines that fade behind it
           const trail = 220,
             a0 = up ? edge : edge - trail,
