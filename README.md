@@ -23,7 +23,7 @@ seventeen stylised looks or lit, lensed 3D shots, fully synthesised sound, frame
 ![Web Audio](https://img.shields.io/badge/web_audio-−16_LUFS-8a5cf6?style=flat-square)
 ![Runtime dependencies](https://img.shields.io/badge/player-zero_dependencies,_offline-2ea44f?style=flat-square)
 
-[Demo](#see-it) · [Quick start](#quick-start) · [Blocks](#the-authoring-layer-videos-from-blocks) · [Realistic](#the-realistic-render-mode) · [Styles](#eighteen-styles-one-interface) · [Recording](#recording) · [QA](#automatic-qa-reely-qa) · [Status](#status)
+[Demo](#see-it) · [Quick start](#quick-start) · [Blocks](#the-authoring-layer-videos-from-blocks) · [Camera and beat](#camera-tracks-and-the-beat) · [Realistic](#the-realistic-render-mode) · [Styles](#eighteen-styles-one-interface) · [Recording](#recording) · [QA](#automatic-qa-reely-qa) · [Status](#status)
 
 </div>
 
@@ -36,6 +36,7 @@ seventeen stylised looks or lit, lensed 3D shots, fully synthesised sound, frame
 - [Why Reely](#why-reely)
 - [Quick start](#quick-start) (install, the `reely` commands)
 - [The authoring layer: videos from blocks](#the-authoring-layer-videos-from-blocks)
+- [Camera, tracks and the beat](#camera-tracks-and-the-beat) (moves and keyframes, layers across cuts, the beat grid)
 - [The realistic render mode](#the-realistic-render-mode) (shots, subjects, light, lens)
 - [Make your first video](#make-your-first-video) (from a topic to an mp4, step by step)
 - [Eighteen styles, one interface](#eighteen-styles-one-interface)
@@ -47,7 +48,7 @@ seventeen stylised looks or lit, lensed 3D shots, fully synthesised sound, frame
 - [The example videos](#the-example-videos)
 - [The player](#the-player)
 - [Recording](#recording) (capture modes, the scene cache, long records, the 3D tiers)
-- [How it works](#how-it-works) (files, architecture decisions, the QA sheet, `reely qa`)
+- [How it works](#how-it-works) (files, engine modules, architecture decisions, the QA sheet, `reely qa`, the tests)
 - [Status](#status)
 - [Troubleshooting](#troubleshooting)
 - [Publishing the demo](#publishing-the-demo)
@@ -58,10 +59,11 @@ seventeen stylised looks or lit, lensed 3D shots, fully synthesised sound, frame
 <br>
 
 > [!NOTE]
-> **An early version that already does a lot:** videos written as data (blocks, word-anchored narration), 18 styles
-> and twelve palettes, a realistic render mode with sculpted subjects, a one-frame preview, a recorder that renders
-> only what changed, and automatic QA of the finished file. [Status](#status) says exactly what works and what
-> does not — including where "realistic" stops.
+> **An early version that already does a lot:** videos written as data (blocks, word-anchored narration), a virtual
+> camera, layers that live across cuts and a beat grid, 18 styles and twelve palettes, a realistic render mode with
+> sculpted subjects, a one-frame preview, a recorder that renders only what changed, automatic QA of the finished
+> file and a regression baseline of its pictures and sound. [Status](#status) says exactly what works and what does not —
+> including where "realistic" stops.
 
 ## See it
 
@@ -180,10 +182,17 @@ python styles.py                           # → out/styles.png             cont
 
 `reely` is one front door: `build`, `check`, `render` and `qa` hand over to `build.py`, `sheet.py`, `record.py`
 and `qa.py`, which also run on their own (the option tables below are theirs). `./reely --help` lists the rest:
-`new`, `script`, `narrate`, `dev`, `real`, `catalog`.
+`new`, `script`, `narrate`, `dev`, `real`, `catalog`, and three tools from `tools/`:
+
+```sh
+./reely beats    videos/x.scene.js         # the beat grid of a //@music file= track → videos/x.beats.json (--plot, --click, --snap, --mix)
+./reely selftest [--quick]                 # the toolchain's own tests: unit, every build, the fixtures, browser (run after any change)
+./reely golden   check                     # sampled frames and audio bounces against the saved baseline (save | check | against <ref> | list)
+```
 
 **Requirements:** Python 3.9+, a Chromium, and `ffmpeg` on the `PATH`. Node is optional; when present,
-`build.py` uses it for deeper structural checks. `build.py` alone needs nothing but Python. Use a
+`build.py` uses it for deeper structural checks (blocks, anchors, and every engine module's own checks), and
+`reely selftest` needs it for the unit tests. `build.py` alone needs nothing but Python. Use a
 virtual environment: most current Linux systems mark the system Python as externally managed (PEP 668)
 and a plain `pip install` stops there.
 
@@ -211,9 +220,83 @@ their sentence, events are anchored to spoken words (`at: '@molecules'`), and `r
 `./reely new ice --topic "Why does ice float?"` scaffolds such a video from the director's arc; `narrate`, `dev`,
 `preview`, `check`, `render` and `qa` take it from there (see [Quick start](#quick-start)).
 
+What a scene can say about time and about its first frame:
+
+| | |
+|---|---|
+| **Scene length** | 1.5–60 s: the sentence plus a lead (0.9 s, the cut) and a tail (0.7 s); `pace: 'tight'` (0.15 / 0.1 s) or `lead` / `tail` per scene. Under 2.5 s the build calls it a short beat (one warning line); under 3.5 s the cut, the title, the actor and a block's default timings shrink with it (`S.timeScale`). Without narration: `//@durations 2.75, 4, 1.5, 3.5` |
+| **Word anchors** | `'@phrase[#n][.end][±s]'`, e.g. `'@ice#2.end+0.3'`; `'@"beat"'` is always the spoken word; `'4:@bounce'` is a time on the video's timeline (scene 4, counted from 1). A word the scene does not say fails the build; an anchor written in the wrong order fails with the spelling that works |
+| **Frame 0** | `at: 0` (or `enter: 'none'`) on a block, `title: { text, at: 0 }` and `actor: { enter: 0 }` are there on the scene's first frame; `land: '@word'` ends an entrance on the word instead of starting it there; `transition: { intro: false }` on scene 1 makes the poster frame the composed scene |
+| **Texture and size** | `//@texture static` holds a style's grain still (moving grain multiplies the bitrate); `//@deliver whatsapp` (16 MB) is the budget `reely check` projects and `reely qa` measures |
+
 [`CLAUDE.md`](CLAUDE.md) is the reference: the scene format, the block and object catalogs, word anchors, the
 narration manifest and the layout checks. `videos/sky.scene.js` and `videos/ice.scene.js` are built this way.
 Everything below (the classic scene file, `build.py`, `sheet.py`, `record.py`) keeps working unchanged.
+
+## Camera, tracks and the beat
+
+Three engine modules add motion that is not a block: `modules/camera.js`, `modules/tracks.js` and `modules/beats.js`.
+All three are pure functions of time, take word anchors, and are judged by the layout QA in the frame the viewer sees.
+`tests/cross_part3_beats.scene.js` uses them together; the full lists of moves, keys, layers and defaults are generated
+into [`CLAUDE.md`](CLAUDE.md) (`./reely catalog`).
+
+**The camera** moves the world (background, actor, blocks, `draw`) and leaves the title and the captions where they are.
+
+```js
+camera: 'push-in',                                                          // a named move across the whole scene
+camera: 'continue',                                                         // the previous scene's move runs on over the cut
+camera: [['@start', { zoom: 1 }], ['@drops', { frame: 'figure', fill: 0.45 }, 'ioCubic']],   // keyframes aimed at a mark
+camera: { move: 'static', shake: [['@thunder', 0.8, 0.6]] },               // locked off, one seeded, decaying shake
+camera: { move: 'whip', from: '@start', dir: 'left' },                     // a fast pan that lands in 0.55 s: cut into it
+```
+
+The moves are the realistic catalog's (`push-in` `pull-out` `drift` `orbit` `rise` `descend` `tilt-up` `static`
+`handheld`) plus `whip` and `settle`. `look` and `frame` aim at what the scene reports to the QA: `'figure'`, a label's
+text, `{ block: 1 }` or `[x, y]`. The background moves at `bgParallax` (0.35) and is scaled so its edge never shows;
+fast moves get motion blur (`blur`, the shutter, `false` for none); each style says whether its decoration rides in the
+world (flat's confetti) or stays on the lens (blueprint's ruled border). A layout error the camera causes says so:
+`… the captions cover the figure label “tiny drops” — the camera (keyframes, between the keys at '@start' (0.00 s) and
+'@drops' (2.57 s)) has the world 82 px down and zoomed in to 1.16× at this time`. The stage has about 80 px of slack:
+keep the zoom under about 1.15 on a block that fills it.
+
+**Tracks** are layers on the video's timeline, next to `scenes`: they do not cut when the scenes do.
+
+```js
+tracks: [
+  { id: 'moon', object: 'moon', size: 140, layer: 'under', depth: 0.4, from: '@start', to: '@end',
+    keys: { x: [['@start', 860], ['@end', 220, 'ioSine']], y: 640 } },              // crosses the sky over every cut
+  { id: 'drop', object: 'drop', size: 60, from: '3:@beat', keys: { x: 880, y: 1180 },
+    cycle: { y: { amp: 20, beats: 1 } } },                                          // bobs once a beat from scene 3 on
+],
+```
+
+A track shows an `object`, `text`, a `draw(ctx, K)` or a `block`, placed by `keys` (numbers or `[[time, value,
+ease], …]` in global time; `x` and `y` may name a mark, `{ at: 'figure', scene: 3 }`), along a `path`, or by `follow`ing
+another track; `cycle` adds a sine in seconds or beats. `under` (after the background) and `over` (the default: above
+the blocks, below the title) are in the world, where `depth` is the parallax; `hud` is screen-fixed. A track draws the
+same thing in both pictures of a transition, so it never jumps at a cut. An `over` or `hud` track that covers a label is
+a layout error that names it: `the over track 'moon' covers the figure label “low tide”`.
+
+**The beat grid** puts picture and sound on one clock. The generative score's grid is exact (its own tempo, a bar line
+every four beats). A `//@music file=` track is measured by `./reely beats videos/x.scene.js` (tempo, beats, downbeats,
+onsets, sections → `videos/x.beats.json`, `reely-beats/1`; `--plot` and `--click` to see and hear it) and named with
+`//@beats x.beats.json`, or declared without analysis: `//@beats tempo=128 offset=0.05 meter=4`.
+
+```js
+block: { type: 'counter', to: 120, suffix: ' BPM', label: 'one drop a beat', land: '@bar#2' },   // lands on bar line 2
+draw(ctx, S) {
+  const r = S.drive(36, 0.5);                                   // 36 px, half as large again on every beat
+  S.paint.dot(ctx, 540, 1250, r, { color: S.pal.accent });
+  S.mark('figure', 540 - r, 1250 - r, 2 * r, 2 * r);
+},
+```
+
+Beat anchors work wherever a time does: `'@beat'` `'@beat#3'` `'@bar#2'` `'@half#5'` `'@onset#2'` `'@onset:0.8'`, a music
+file's `'@drop'` and `'@section#2'`, and `'@beat~@word'` (the beat nearest a spoken word); at video level they count
+over the whole video (`'@beat#12'`). In `draw`: `S.pulse` (1 on the beat, decaying), `S.beatPhase`, `S.barPhase`,
+`S.drive(value, amount)`, `Reel.beats.at(T)`. When a video times anything to the beat and a cut lies off the bar, the
+build warns once and names the fix: `./reely narrate x.scene.js --grid bar` (or `beat`) pads every tail onto the next
+line, and `./reely beats x.scene.js --snap` prints the `//@durations` that land on it.
 
 ## The realistic render mode
 
@@ -293,7 +376,7 @@ python build.py videos/cats.scene.js       # → out/cats/index.html, open it in
 
 A mistake stops the build with a plain message and a non-zero exit code: an unknown `//@` key, a
 colour that isn't hex, a font that isn't in `fonts/fonts.json`, a title count that doesn't match
-`//@scenes`, a sound effect or pose that doesn't exist.
+`//@scenes`, a sound effect or pose that doesn't exist, an anchor that names a word the scene never says.
 
 **4. Run the QA sheet.** One image shows four moments of every scene, what each frame cost to render,
 any console errors, and whether the video is deterministic.
@@ -449,6 +532,7 @@ Reel.video({
       bg: 'day',                                   // day | warm | cool | night | soft | vivid, or { mood, …overrides }
       actor: { pose: [[0, 'idle'], [2, 'wave']], x: 300, y: 1400, scale: 1, from: 'left' },   // optional, style-agnostic
       transition: { type: 'iris', duration: 1.1 }, // optional per-scene override
+      camera: 'push-in',                           // optional: see Camera, tracks and the beat
       setup(S) { /* once: timelines, physics, data */ return state; },
       draw(ctx, S, state) { /* pure function of S.t */ },
   } ],
@@ -457,6 +541,7 @@ Reel.video({
   music: { scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise', 8: 'bloom' } },
   captions: [{ w: 'A', t0: 0.6, t1: 0.71 }, …],    // word timestamps — or Reel.cues([[t0, t1, 'phrase'], …])
   beats: { 6: { intensity: 1 } },                  // optional override of the director's arc
+  tracks: [{ id: 'moon', object: 'moon', keys: { x: [[0, 860], [40, 220]], y: 640 } }],   // layers across the cuts
   mix: { music: 0.42, fx: 1.5, voice: 1, duckDb: 9 },
 });
 ```
@@ -465,11 +550,12 @@ Inside `draw`, the scene context `S` gives you:
 
 | | |
 |---|---|
-| **time** | `S.t` (scene-local seconds) · `S.T` (global) · `S.seg(a, b, ease)` · `S.vis(a, b)` · `S.keys([...])` · `S.tl` (timeline) |
+| **time** | `S.t` (scene-local seconds) · `S.T` (global) · `S.dur` · `S.at('@word')` · `S.seg(a, b, ease)` · `S.vis(a, b)` · `S.keys([...])` · `S.tl` (timeline) · `S.timeScale` (1, or less in a short beat) |
 | **randomness** | `S.rng(name)`: seeded, re-created per frame |
 | **simulation** | `S.world(opts)`: fixed-step physics |
 | **drawing** | `S.paint.fill / stroke / dot` (the style's native brush) · `S.char(ctx, pose, x, y, scale)` · `S.still(ctx, key, readyAt, draw)` |
-| **context** | `S.ink` · `S.pal` · `S.beat` |
+| **context** | `S.ink` · `S.pal` · `S.beat` (the director's beat) · `S.stage` · `S.text(…)` and `S.mark(…)` (labels and figures the layout QA sees) |
+| **camera and music** | `S.cam` (the camera at this frame) · `S.pulse` · `S.beatPhase` · `S.barPhase` · `S.drive(value, amount)` |
 
 ### Meta keys
 
@@ -509,10 +595,11 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `scale` | `major` `minor` `dorian` `lydian` `mixolydian` `phrygian` `harmonic` |
 | `tempo` | 40 to 200 bpm |
 | `arp` · `sub` | `on` or `off`: the arpeggio and the sub bass |
-| `lock` | `on` (default) nudges the tempo so every scene is a whole number of bars and every cut lands on a bar line; `off` keeps the tempo exactly as written |
+| `lock` | `on` (default) nudges the tempo so every scene is a whole number of bars and every cut lands on a bar line; `off` keeps the tempo exactly as written (`reely narrate --grid` sets it and pads the scenes onto the bar instead) |
 | `level` · `progression` | music level and chord progression overrides |
 
-The total length is simply scenes × duration: `//@scenes 9` with `//@sceneDuration 70/9` is exactly
+With a narration manifest every scene lasts as long as its sentence. Without one the total length is
+scenes × duration, or the sum of `//@durations`: `//@scenes 9` with `//@sceneDuration 70/9` is exactly
 70.00 s, and the fraction is kept exact so the last frame lands where it should. A scene file that
 reads its timing from the engine (`R.SCENE_DUR`) can be re-timed by changing only those two lines.
 
@@ -550,7 +637,7 @@ Varela Round also ship a Hebrew subset. To add a family, drop its `woff2` files 
 | **Signature sets** | `brushDab` `brushSweep` `waterDrip` · `paperRustle` `paperTear` · `neonBuzz` `neonFlick` · `crackle` · `bloop` `slide` · `squeak` `shine` · `boom` `swell` `glassPing` |
 | **Moods** | `dreamy` `playful` `tense` `wonder` `calm` |
 | **Stingers** | `rise` `hit` `bloom` `resolve` `question` `sparkle` |
-| **Transitions** | `wipe` `iris` `dissolve` `brush` `tear` |
+| **Transitions** | `wipe` `iris` `dissolve` `brush` `tear` `cut` (a hard cut, no sound) |
 
 </details>
 
@@ -637,7 +724,7 @@ await Reel.audio.bounce()               // { lufs, truePeakDb, … } — WAV via
 
 `record.py` takes a scene file (it builds first) or a built page and produces the mp4:
 
-1. **The format comes from the page:** N scenes of S seconds. Frame *k* of the video is the picture at
+1. **The format comes from the page:** its scenes and their lengths. Frame *k* of the video is the picture at
    exactly *k* / fps seconds.
 2. **Capture.** Headless Chromium opens the page in capture mode and calls `window.seek(k / fps)` for
    every frame. Because the player is a pure function of time, several browsers capture different
@@ -713,6 +800,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `styles/*.js` | the eighteen style modules (`_kit.js` is the shared kit for the ten newest) |
 | `styles/realistic.js` · `styles/_models.js` | the realistic render mode: renderer, light rigs, lens, particles · the sculpting kit and the subjects |
 | `blocks.js` · `objects.js` | the block catalog (comparison, flow, graph…) and the icon library every style draws in its own look |
+| `modules/*.js` | engine modules bundled into every video: `camera.js` (the virtual camera), `tracks.js` (layers across cuts), `beats.js` (the beat grid) |
 | `palettes.json` | twelve named palettes; every style takes any palette |
 | `videos/seed.scene.js` | the proof video (watercolor, 10 × 8 s) |
 | `videos/leaves.scene.js` | 9 scenes × 70/9 s = 70 s (papercut) |
@@ -722,10 +810,45 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `fonts/` | woff2 files + `fonts.json` manifest (all SIL OFL, licences included) |
 | `vendor/three.min.js` | Three.js r187 as one classic script (MIT), inlined only for the 3D styles |
 | `videos/ice.scene.js` · `penguin.scene.js` | block-built, narration-timed videos; `penguin` is the realistic example |
-| `reely.py` | the command line: `new` `script` `narrate` `dev` `preview` `check` `render` `qa` `real` `catalog` `build` |
-| `build.py` · `record.py` · `sheet.py` · `qa.py` · `styles.py` | bundle · render to mp4 (scene cache) · QA sheet + layout · QA of the recorded file · style contact sheet |
+| `reely.py` | the command line: `new` `script` `narrate` `dev` `preview` `check` `render` `qa` `real` `catalog` `build`, plus every `tools/<name>.py` |
+| `build.py` · `record.py` · `sheet.py` · `qa.py` · `styles.py` | bundle · render to mp4 (scene cache) · QA sheet + layout + encoding cost · QA of the recorded file · style contact sheet |
+| `tools/` | `beats.py` (`reely beats`) · `selftest.py` · `golden.py` · `_harness.py` (pixels and sound of a built page, for tests) · `_cost.py` (the encoding-cost estimate) |
+| `tests/` | fixtures (small scene files that each pin one behaviour), `tests/unit/` (Node and Python), `tests/browser/` |
 | `docs/` | the GitHub Pages site and the built demo; `realistic.md`, `recording-and-qa.md`, `realism-audit.md` |
-| `CLAUDE.md` | the working notes for agents: scene format, block / object / realistic catalogs, word anchors, layout QA |
+| `CLAUDE.md` · `SKILL.md` | the working notes for agents: scene format, block / object / realistic / module catalogs, word anchors, layout QA · the craft: quality bar, workflow, motion and sound |
+
+<details>
+<summary><b>🧩 Engine modules: <code>Reel.extend</code> and the hook points</b></summary>
+
+<br>
+
+**Everything past the core plugs in the same way.** Every `modules/*.js` is bundled into every video (alphabetically,
+after engine, audio, director, objects and blocks, before the style) and registers itself with `Reel.extend({ id,
+order, about, keys, …hooks })`; a lower `order` wraps the rest (camera 20, beats 25, tracks 30). A scene file may
+register one of its own above `Reel.video`:
+
+```js
+Reel.extend({
+  id: 'horizon',
+  about: 'a thin line across the world, under the blocks',
+  under(ctx, S) { S.paint.stroke(ctx, [[120, 1300], [960, 1300]], { color: S.pal.accent, width: 6 }); },
+});
+```
+
+The hook points of a frame, in capitals:
+
+```
+FRAME( the scene — or the outgoing and incoming scene through the mask → POST → texture → captions → TOP → QA → fade )
+a scene: WORLD( background → UNDER → back actor → blocks → draw() → front actor → OVER → decorate ) → title → HUD
+```
+
+Besides these: `boot(env)` and `scene(S)` once, `anchors` (new `'@heads'`, so the build's anchor audit knows them),
+`transition(i, tr)`, `validate(video, env)` (build time: one-line problems that name the scene and the key) and `qa(F)`
+(extra boxes for the layout QA). Hooks obey the rule everything else does — pure functions of time — and an exception
+names its extension (`extension 'camera' (world, scene 3): …`). A hook nobody uses costs nothing. The reference is the
+extensions section of `engine.js`; `./reely catalog` lists the modules, what they read and which hooks they use.
+
+</details>
 
 <details>
 <summary><b>🎞️ Picture: determinism, physics, performance, transitions</b></summary>
@@ -742,9 +865,9 @@ steps forward, or restores the nearest snapshot and re-steps, to exactly `floor(
 seeds its own generator from the step number. The draw pass only interpolates between the last two
 states, so nothing can drift however the playhead moves.
 
-**Canvas 2D for fifteen styles, WebGL for two.** 2D gives exact text, blend modes that map onto print and
-paint (multiply is subtractive pigment), and offscreen compositing. The 3D style renders through
-Three.js into its own canvas and is blitted into the same frame, so titles, captions and transitions
+**Canvas 2D for fifteen styles, WebGL for three.** 2D gives exact text, blend modes that map onto print and
+paint (multiply is subtractive pigment), and offscreen compositing. The 3D styles render through
+Three.js into their own canvas, which is blitted into the same frame, so titles, captions and transitions
 are shared code.
 
 **Expensive artwork is painted once.** Procedural washes, paper pieces and glossy forms are cached
@@ -833,24 +956,78 @@ How to read it:
   final render.
 - The sheet is written as `sheet.latest.png`, so a shipped `sheet.png` is never overwritten.
 
+### The layout checks
+
+`reely check` also reads every box a scene reports on six frames per scene, where the viewer sees it: through the
+canvas transform (a turned box is judged by its quad) and through the camera. Each failure is one line that names the
+scene, the time and the text, is outlined in red on the sheet and is listed in `layout.latest.json`; any one is exit 1.
+
+| check | fails when |
+|---|---|
+| fit · box | a label is too wide at its smallest size, or leaves its block's rectangle or the frame |
+| title · captions · labels · actor | the title, the caption chip, two labels or the actor overlap a figure or a label |
+| tracks | an `over` or `hud` track covers a label (a `hud` one also the title); the line names the track |
+| contrast | text has less than 3 : 1 against the pixels behind it, measured on the rendered frame |
+| safe zones | a title, label, figure or caption is in the top or bottom strip, the button column or the side margin |
+| mirrored | text is drawn under a negative scale and reads backwards |
+| frame | a sampled frame is black, one flat colour or blown out |
+
+Two more are warnings: *small text* (under 30 px on screen) and *offscreen* (text drawn into a private canvas, where
+the QA cannot place it). A finding the camera causes ends with what the camera is doing at that moment. The same run
+estimates the **encoding cost** before anything is recorded: per scene the mean difference of adjacent frames, the
+predicted bitrate and the texture's share of it, and the projected size against `//@deliver`; a texture that moves
+while nothing directed does is a warning (`texture boils: … — use //@texture static`).
+
 ### Automatic QA: `reely qa`
 
 `./reely qa videos/ice.scene.js` runs the page checks above and then measures the recorded mp4: every frame (black,
-flat, blown out, a brightness jump inside a scene, a frozen picture) and the loudness (−16 ± 1 LUFS, true peak).
-Findings name the scene and the time; exit code 1 on any error. Details: [docs/recording-and-qa.md](docs/recording-and-qa.md).
+flat, blown out, a brightness jump inside a scene, a picture frozen for 2 s), its size and bitrate per scene against
+`//@deliver` (a deliverable over its budget fails, any file more than 4× over it), and the loudness (the target ± 1 LUFS
+— −16 or `//@loudness`; true peak ≤ −1 dBTP). Findings name the scene and the time; exit code 1 on any error. Details:
+[docs/recording-and-qa.md](docs/recording-and-qa.md).
+
+### Testing: `reely selftest` and `reely golden`
+
+Run `./reely selftest` after any change (`--quick`: no browser, a few seconds). It runs the unit tests
+(`tests/unit/*.test.js` under `node --test`, `tests/unit/*_test.py`), bundles every fixture and every video, puts each
+fixture in `tests/` through the layout QA and compares the outcome with what the fixture expects, and runs the browser
+tests in `tests/browser/`, which measure real pixels and the real audio bounce through `tools/_harness.py`. A fixture
+is a small scene file that pins one behaviour and says what it expects in a plain comment line:
+
+```js
+// expect: ok                                        it builds and the layout QA passes (the default)
+// expect: layout-error covers the figure label      the layout QA fails with a line that contains this text
+// expect: build-error unknown effect                the build fails with a problem that contains this text
+```
+
+`./reely golden` is the regression baseline: a hash of sampled frames of every video, of `sky` in every other style and
+of every fixture, and a signature of each audio bounce that ignores Chromium's one-step rounding noise. `golden save`
+writes it, `golden check` renders again and names every frame that changed (`--diff-dir` draws baseline | now | where),
+`golden against main` says what the working tree changed in a temporary worktree, and `golden save --update 'sky@retro'`
+accepts an intended change. CI builds every video and runs `reely selftest`, `reely catalog --check`, `styles.py`, the
+layout QA of `sky` and `ice` and one realistic preview frame.
 
 ## Status
 
 Last verified 2026-12-01 on Linux, Chromium, 4 CPU cores, no GPU: every video builds, `styles.py` is green on all
 18 styles, the layout QA passes on the block-built videos, and all seven example videos were recorded and pass
-`reely qa`. Numbers marked *2-CPU* are the author's earlier measurements on a smaller box.
+`reely qa`. Numbers marked *2-CPU* are the author's earlier measurements on a smaller box. On 2026-12-04, after the
+camera, tracks and the beat grid landed, `reely selftest` passed all 94 of its checks (unit tests, every build, the
+fixtures' layout expectations, the browser tests); the example videos were not recorded again.
 
 **Working**
 
 - ✅ **Build:** under a second, byte-identical output; a broken scene file fails with every problem listed
 - ✅ **Determinism:** identical pixels whatever the seek order, checked by `reely check` and `styles.py` for every style — including the realistic mode with fur, particles and haze
-- ✅ **Videos as data:** eight blocks, 33 library objects, scenes timed by their narration, events anchored to words; a missing word fails the build
-- ✅ **Layout QA:** fit, overflow, overlaps, contrast and the app-covered strips, measured on rendered frames
+- ✅ **Videos as data:** eight blocks, 33 library objects, scenes of 1.5–60 s timed by their narration (short beats, `pace: 'tight'`), events anchored to words, beats and bars; a missing word fails the build, a misspelt anchor is answered with the spelling that works
+- ✅ **Frame 0 is a picture:** block, title and actor can all be there on a scene's first frame, and the poster frame can skip the opening wipe
+- ✅ **Layout QA:** fit, overflow, overlaps, contrast and the app-covered strips, measured on rendered frames through the canvas transform and the camera; mirrored, tiny and offscreen text; tracks over labels
+- ✅ **Encoding cost:** the file size projected per scene against `//@deliver` before anything is recorded; `//@texture static` stops a boiling texture
+- ✅ **Camera:** eleven named moves, keyframes aimed at what a scene shows, seeded shake, a move that runs on over a cut, motion blur; each style says whether its decoration rides with the world
+- ✅ **Tracks:** layers on the video's timeline that live across cuts — keys, paths, follow, cycles in seconds or beats — under, over or on the hud
+- ✅ **Beat grid:** exact for the generative score, measured from a music file by `reely beats` (NumPy only); beat, bar, onset and section anchors, `S.pulse`; cuts put on the bar by `narrate --grid` and `beats --snap`
+- ✅ **Engine modules:** `Reel.extend` with twelve hook points and anchor heads; the camera, tracks and the beat grid are built on it, and a scene file can add its own
+- ✅ **Regression harness:** `reely selftest` (unit tests, fixtures that declare their outcome, browser tests on real pixels and sound) and `reely golden` (sampled frames and audio bounces against a baseline); CI runs the selftest
 - ✅ **Realistic render mode:** 15 subjects, 8 sets, 10 light rigs, 8 kinds of particles, 9 camera moves; depth of field with rack focus on a word, volumetric light, motion blur, shell fur, catchlights
 - ✅ **Preview:** one frame in ≈ 1 s (2D) or ≈ 7.5 s (realistic)
 - ✅ **Recording:** only changed scenes are rendered (ice after a one-scene edit: 33 s instead of 74 s); one browser per core; render time per scene; seed (80 s) in 1 min 43 s *2-CPU*
@@ -865,6 +1042,15 @@ Last verified 2026-12-01 on Linux, Chromium, 4 CPU cores, no GPU: every video bu
 - 🗣️ **The penguin example has no voice:** its word timings are estimated (`reely narrate --estimate`); record a narration to replace them.
 - 🎨 **More styles are planned.** Eighteen cover eighteen videos with no repeat (fifteen without the GPU styles); the goal is fifty.
 - 📉 **Live 60 fps at full 1080×1920 is not reached on a CPU.** The adaptive governor keeps playback usable by lowering the resolution; recording is unaffected.
+- 🥁 **No `pulse:` key yet** on blocks, tracks or the camera: drive them to the beat from `draw` (`S.pulse`, `S.drive`). The example videos do not use the 2D camera, tracks or the beat grid yet; the fixtures in `tests/` do.
+
+**Next** (planned, in no promised order)
+
+- **Mix automation:** four buses (`music` `fx` `voice` `bed`), gain lanes and mutes written as data, and stems beside the mp4.
+- **Loop mode:** a seamless `//@loop on` — no intro wipe or outro fade, the sound folded over the seam, phases that close, and a QA of the wrap.
+- **The wow layer:** a sound-design engine, visuals that react to the mix, a tension curve, a change of style inside one video, match cuts and morphs, a motion signature per style.
+- **Director tools:** competing concepts for a topic, a fast proxy render and a judge that scores a cut, a scene file recovered from an mp4.
+- **A showreel benchmark:** ten reference productions of rising difficulty, built and judged unattended.
 
 ## Troubleshooting
 
@@ -873,12 +1059,18 @@ Last verified 2026-12-01 on Linux, Chromium, 4 CPU cores, no GPU: every video bu
 | `pip install` stops with *externally-managed-environment* | the system Python is protected (PEP 668): use the virtual environment from [Quick start](#quick-start) |
 | `BUILD FAILED` with a list | every problem is listed at once: fix the named `//@` key, colour, font, sound effect or pose and rebuild |
 | *node not found — structural validation skipped* | not an error: meta, fonts and files were still checked. Install Node for the deeper check of titles, scenes, effects and poses |
-| the browser can't be found | run `playwright install chromium`, or point `--chrome` at any installed Chrome or Chromium |
+| the browser can't be found | run `playwright install chromium`, or point `--chrome` (or `REELY_CHROME`) at any installed Chrome or Chromium |
 | `ffmpeg` not found | `record.py` needs `ffmpeg` (and `ffprobe`) on the `PATH`; `build.py`, `sheet.py` and `styles.py` do not |
 | a record was interrupted | nothing is lost: run the same command with `--resume` |
 | the record is very slow | check the first lines of output for the worker count and renderer; a GPU style on CPU should say *draft*. Record in `--scenes` chunks, detached |
 | *recording in draft quality* | a GPU style on a software renderer: add `--gpu` on a machine with a GPU, or `--stage3d full` to force full quality on the CPU |
 | a realistic record takes an hour | expected on a CPU: rehearse with `--quality draft`, look at single frames with `reely preview`, and rely on the scene cache — only edited scenes are rendered again |
+| `BUILD FAILED` … *cannot read the anchor* | an anchor's parts come in one order, `@phrase[#n][.end][±s]`; the message gives the spelling that works |
+| *scene N lasts 1.8 s — intentional short beat?* | a warning, not an error: keep it if the beat is meant, otherwise merge the scene with its neighbour |
+| *the cut into scene N is off the bar grid* | the video times something to the beat: `./reely narrate <file> --grid bar` (or `beat`) pads each tail onto the next line |
+| `'@beat'` fails: *has no beat grid* | a `//@music file=` track needs one: `./reely beats <file>` writes `<name>.beats.json`, then add `//@beats <name>.beats.json` |
+| *texture boils* in `reely check` | a moving texture costs bitrate where nothing is directed: `//@texture static`, or `texture: { accent: … }` for one beat |
+| a layout error ending in *— the camera … at this time* | the camera carries a label into a margin or under the captions at that moment: zoom less, or `frame` the target with a lower `fill` |
 | `BUILD FAILED` … *shot: did not understand* | a shot sentence uses a word that is not in the realistic catalog: run `./reely real`, or write the shot as an object |
 | `reely qa` reports *black*, *flat* or *jump* frames | open `out/<name>/qa.broken.png`: it shows those frames; the report names the scene and the time |
 | `deterministic: no` on the sheet | a scene uses `Math.random()`, `Date.now()` or state kept between frames: use `S.rng(name)` and make `draw` a function of `S.t` only |
