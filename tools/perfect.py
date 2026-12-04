@@ -387,6 +387,18 @@ def cause(p):
     return (f"scene {f['scene']}: " if f.get("scene") else "") + (msg if len(msg) <= 160 else msg[:157] + "…")
 
 
+def can_renarrate(scene):
+    """(True, None) when `reely narrate` can time the video again the way its manifest was made (or it has none), else (False, why)."""
+    path, _ = manifest_of(scene)
+    if path is None:
+        return True, None
+    try:
+        args, why = narrate_args(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError, AttributeError):
+        return False, f"the manifest cannot be read ({path.name})"
+    return (True, None) if args is not None else (False, why)
+
+
 def keep(scene):
     """The scene file, its manifest and its audio as bytes, in memory → what put_back writes again."""
     files = [Path(scene)] + [f for f in manifest_of(scene) if f is not None and f.is_file()]
@@ -439,12 +451,15 @@ def perfect(a, say=print):
         wrote, narrate_after = False, False
         src = scene.read_text(encoding="utf-8")
         kept = keep(scene)  # this pass's starting point: what an edit that breaks the build goes back to
+        renarrate = can_renarrate(scene)
         for p in plan(rep):
             key, label, because = json.dumps(p["fix"], sort_keys=True), describe(p["fix"]), cause(p)
             if key in applied:
                 run.human.append(f"{label} was applied and the {J.LABEL[p['measure']]} measure still fails there ({because}) — it needs a decision")
                 continue
             new, reason = apply_fix(src, p["fix"], says, rep["scenes"])
+            if new is not None and p["fix"]["type"] == "pace" and not renarrate[0]:
+                new, reason = None, f"the pace is an input of the narration and {renarrate[1]}"
             if new is None:
                 run.human.append(f"{J.LABEL[p['measure']]}: {because} — {label} is not safe here: {reason}")
                 continue
@@ -459,11 +474,9 @@ def perfect(a, say=print):
                 say("  (then `reely narrate` again: a scene's pace is an input of the narration)")
             break
         probs = build_problems(scene)
-        if probs and stale_narration(probs):
-            if not run.narrate("the pace changed: " + probs[0], passes):
-                break
+        if probs and stale_narration(probs) and run.narrate("the pace changed: " + probs[0], passes):
             probs = build_problems(scene)
-        if probs:  # an edit that breaks the build is taken back
+        if probs:  # an edit that breaks the build (or a narration that could not follow it) is taken back
             put_back(kept, say)
             run.human.append("this pass's edits broke the build and were taken back:\n    " + "\n    ".join(probs))
             for e in run.log:

@@ -11,10 +11,13 @@ perfect_test.py — tools/perfect.py's edits on scene-file text (the loop itself
   narrate         the options that made a manifest come back (estimate, espeak, a tts command, lead / tail / grid);
                   a finished recording is refused with the reason
   plan            only failing measures' findings with a fix, once each
+  renarrate       a pace edit is refused when the manifest cannot be made again (a finished recording, unreadable)
 
 Run: python3 tests/unit/perfect_test.py   (reely selftest runs it). Exit code 0 = pass; one ✗ line per failure.
 """
+import json
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -108,6 +111,18 @@ def main():
     check(got == [{"type": "texture", "scene": 1}, {"type": "pace", "scene": 2}], f"plan: one texture fix serves every scene, each fix once: {got}")
     new, why = P.apply_fix(SRC, {"type": "texture", "scene": 2}, SAYS, [{}, {"texture": "live"}, {}])
     check(new is None and "own texture" in why, f"apply: a scene's own texture is the author's ({why})")
+    with tempfile.TemporaryDirectory() as d:
+        sc = Path(d) / "x.scene.js"
+        sc.write_text(SRC.replace("//@fonts default", "//@fonts default\n//@narration x.narration.json"), encoding="utf-8")
+        ok, why = P.can_renarrate(sc)
+        check(not ok and "cannot be read" in why, f"renarrate: a missing manifest ({why})")
+        (Path(d) / "x.narration.json").write_text(json.dumps({"voice": "recording take3.mp3"}), encoding="utf-8")
+        ok, why = P.can_renarrate(sc)
+        check(not ok and "finished recording" in why, f"renarrate: a finished recording cannot follow a pace edit ({why})")
+        (Path(d) / "x.narration.json").write_text(json.dumps({"voice": "estimate 155 wpm (no audio)", "lead": 0.9, "tail": 0.7}), encoding="utf-8")
+        check(P.can_renarrate(sc) == (True, None), "renarrate: an estimate can")
+        sc.write_text(SRC, encoding="utf-8")
+        check(P.can_renarrate(sc) == (True, None), "renarrate: no manifest at all (//@durations): nothing to follow")
     print(f"perfect_test: {'all passed' if not FAILS else f'{len(FAILS)} failed'}")
     return 1 if FAILS else 0
 
