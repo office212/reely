@@ -341,3 +341,24 @@ test('the report: cuts off the bar grid, the wrap of a loop, the heads a video u
   K.video({ scenes: scenes(3) });
   assert.deepEqual(load.plain(K.beats.report().offGrid), []);
 });
+
+test("record.py's scene cache: a video that reads the grid depends on it; one that does not stays as it was", () => {
+  const make = (tempo, scenesOf) => {
+    const R = load({ meta: { scenes: 3, sceneDuration: 4, title: 'Cache', style: 'flat', music: { mood: 'calm', tempo: String(tempo), lock: 'off' } } });
+    R.video({ scenes: scenesOf() });
+    return R.ext('beats');
+  };
+  const plain = () => scenes(3),
+    quoted = () => scenes(3).map(s => Object.assign(s, { anyKey: { at: '@"beat"' } })),
+    anchored = () => scenes(3).map((s, i) => (i === 1 ? Object.assign(s, { anyKey: { at: '@beat#3-0.1' } }) : s)),
+    pulsing = () => scenes(3).map((s, i) => (i === 2 ? Object.assign(s, { draw: (ctx, S) => S.pulse }) : s));
+  assert.equal(make(120, plain).fingerprint(0), '', 'no grid read: nothing appended');
+  assert.equal(make(120, quoted).fingerprint(1), '', "the quoted word '@\"beat\"' is a word, not the grid");
+  const a = make(120, anchored),
+    b = make(100, anchored);
+  assert.ok(a.fingerprint(0).startsWith('["beats","score",120'), a.fingerprint(0));
+  assert.equal(a.fingerprint(0), a.fingerprint(2), 'every scene: video-level times and tracks cross the cuts');
+  assert.notEqual(a.fingerprint(1), b.fingerprint(1), 'a new tempo moves the anchor: the scene is drawn again');
+  assert.notEqual(make(120, pulsing).fingerprint(0), '', 'S.pulse in a draw() reads the grid');
+  assert.equal(make(120, anchored).fingerprint(1), a.fingerprint(1), 'the same grid, the same key');
+});

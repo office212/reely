@@ -3,8 +3,9 @@
  * ONE grid per video, built the first time something asks for it:
  *   the generative score   analytic: the composer's own tempo (the same rule audio.js applies: //@music tempo, else the
  *                          mood's; with lock=on rounded so whole bars fill a //@sceneDuration — a multiple of 30 BPM in a
- *                          narrated video), beat k at k · 60 / tempo, bar lines every four beats from 0, the accents it
- *                          composes (every chord change, and the accented arpeggio steps between).          source 'score'
+ *                          narrated video), beat k at k · 60 / tempo, bar lines every four beats from 0, and its metrical
+ *                          accents as onsets: every chord change (pad + sub, strength 1) and beats 2–4 of every bar that has
+ *                          an arpeggio (0.5 — the arpeggio's dice may still skip the note there).          source 'score'
  *   //@music file= with //@beats <name>.beats.json   the measured grid that build.py embeds (window.__BEATS__): a steady
  *                          track keeps its fitted line (offset + n · 60 / tempo over the span the tracker heard), any other
  *                          keeps the tracked beats as listed; onsets and sections as measured. A track shorter than the video
@@ -49,7 +50,10 @@
   // The page's //@ keys: the browser has them as __VIDEO_META__; the build's node probe sizes the engine from the format alone
   // and hands the page's keys over as __PAGE_META__ (blocks resolve their anchors before any extension's validate runs).
   const metaOf = () => root.__PAGE_META__ || root.__VIDEO_META__ || {};
-  const st = { grid: undefined, key: null, used: new Set(), warned: new Set() };
+  const st = { grid: undefined, key: null, used: new Set(), warned: new Set(), reads: undefined, readsOf: null };
+  // what in a video's data or code reads the grid (the serialised video, functions by their source): a beat head ('@beat#3',
+  // not the quoted word '@"beat"'), a pulse reader, a track cycle counted in beats — for record.py's scene cache
+  const READS = /@(?:beat|bar|half|onset|drop|section)(?!\w)|\bS\.(?:pulse|beatPhase|barPhase|drive|grid)\b|\bReel\.beats\.(?!length\b)\w+|"beats":\s*[\d.]/;
   const same = (a, b) => a && b && a.length === b.length && a.every((x, k) => x === b[k]);
 
   /**
@@ -377,6 +381,8 @@
       st.key = null;
       st.used.clear();
       st.warned.clear();
+      st.reads = undefined;
+      st.readsOf = null;
     },
     UNITS,
     LABELS,
@@ -521,6 +527,36 @@
       if (!arr || typeof arr !== 'object') return;
       for (const k of Object.keys(api)) if (k !== 'grid') Object.defineProperty(arr, k, { value: api[k], configurable: true, writable: true, enumerable: false });
       Object.defineProperty(arr, 'grid', { get: () => api.grid, configurable: true, enumerable: false });
+    },
+    /**
+     * What record.py's scene cache must know beyond the scene's own definition: '' for a video that never reads the grid (its
+     * fingerprints stay as they were), else the grid itself — a new //@beats manifest or a new //@music tempo moves '@beat#3'
+     * and S.pulse while the scene's text stays the same. A video reads the grid when its data or code names a beat head, a
+     * pulse reader or a track cycle in beats; then every scene depends on it (video-level times and tracks cross the cuts).
+     */
+    fingerprint() {
+      const v = R._video;
+      if (!v) return '';
+      if (st.reads === undefined || st.readsOf !== v) {
+        const text = JSON.stringify(v, (k, x) => (typeof x === 'function' ? String(x) : x)) || '';
+        st.readsOf = v;
+        st.reads = READS.test(text);
+      }
+      if (!st.reads) return '';
+      const g = resolve();
+      if (g.none) return JSON.stringify(['beats', g.none, g.file || g.audio || null]);
+      let h = 2166136261; // FNV-1a over every time of the grid, to the microsecond
+      const mix = x => {
+        let v32 = Math.round(x * 1e6) | 0;
+        for (let b = 0; b < 4; b++, v32 >>>= 8) h = Math.imul(h ^ (v32 & 255), 16777619);
+      };
+      for (const list of [g.beats, g.downbeats, g.onsetT]) {
+        mix(list.length);
+        for (const t of list) mix(t);
+      }
+      for (const o of g.onsets) mix(o[1]);
+      for (const s of g.sections) mix(s.t);
+      return JSON.stringify(['beats', g.source, g.tempo, g.meter, g.offset, (h >>> 0).toString(16), g.sections.map(s => s.label).join(',')]);
     },
     /** S.pulse · S.beatPhase · S.barPhase · S.grid · S.drive(value, spec) — at the scene's global time S.T. */
     scene(S) {
