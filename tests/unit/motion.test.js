@@ -111,7 +111,7 @@ test('validation: //@motion, the video-level motion, the pulse key', () => {
   assert.match(lines({}, { motion: { twos: 5 } }).join('\n'), /motion\.twos: false \(ones\)/);
   assert.match(lines({}, { motion: { entrance: 'popp' } }).join('\n'), /did you mean 'pop'/);
   const R = boot({}, { scenes: [{ bg: 'day', title: 'a', block: { type: 'figure', object: 'sun', pulse: 2 } }, { bg: 'day', title: 'b' }, { bg: 'day', title: 'c' }] });
-  assert.match(load.plain(R.validate(R._video)).join('\n'), /scene 1 block 1 \(figure\)\.pulse: the amount must be above 0 and at most 0\.5/);
+  assert.match(load.plain(R.validate(R._video)).join('\n'), /scene 1 block 1 \(figure\)\.pulse: the amount is a share of the size, not 0 and at most 0\.5 either way/);
   const ok = boot({ music: { mood: 'calm' } }, { scenes: [{ bg: 'day', title: 'a', block: { type: 'figure', object: 'sun', pulse: { amount: 0.05, sub: 'bar' } } }, { bg: 'day', title: 'b' }, { bg: 'day', title: 'c' }] });
   assert.deepEqual(load.plain(ok.validate(ok._video)), [], 'a pulse on the score: fine');
   const file = boot({ music: { mood: 'calm', file: 'x.mp3' } }, { scenes: [{ bg: 'day', title: 'a', block: { type: 'figure', object: 'sun', pulse: 0.05 } }, { bg: 'day', title: 'b' }, { bg: 'day', title: 'c' }] });

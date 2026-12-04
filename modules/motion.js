@@ -489,11 +489,11 @@
   /** What is wrong with a `pulse:` value ('' when nothing): an amount, or { amount, sub, decay, attack }. max: the largest amount. */
   function pulseProblem(v, max = 0.5) {
     const want = `an amount (0.06: 6 % bigger on every beat) or { amount, sub: ${SUBS.map(s => `'${s}'`).join(' | ')}, decay, attack }`;
-    if (num(v)) return v !== 0 && Math.abs(v) <= max ? '' : `the amount must be above 0 and at most ${max} (0.03–0.08 reads as a pulse) — got ${quote(v)}`;
+    if (num(v)) return v !== 0 && Math.abs(v) <= max ? '' : `the amount is a share of the size, not 0 and at most ${max} either way (0.03–0.08 reads as a pulse; a negative one shrinks on the beat) — got ${quote(v)}`;
     if (!plain(v)) return `${want} — got ${quote(v)}`;
     const odd = Object.keys(v).filter(k => !['amount', 'sub', 'decay', 'attack'].includes(k));
     if (odd.length) return `has no ${quote(odd[0])}${near(odd[0], ['amount', 'sub', 'decay', 'attack'])} — it is ${want}`;
-    if (v.amount != null && !(num(v.amount) && v.amount !== 0 && Math.abs(v.amount) <= max)) return `.amount must be above 0 and at most ${max} — got ${quote(v.amount)}`;
+    if (v.amount != null && !(num(v.amount) && v.amount !== 0 && Math.abs(v.amount) <= max)) return `.amount is a share of the size, not 0 and at most ${max} either way (a negative one shrinks on the beat) — got ${quote(v.amount)}`;
     if (v.sub != null && !SUBS.includes(v.sub)) return `.sub is ${SUBS.map(s => `'${s}'`).join(', ')} — got ${quote(v.sub)}`;
     if (v.decay != null && !(num(v.decay) && v.decay > 0 && v.decay <= 4)) return `.decay is seconds above 0, at most 4 (default a quarter of the unit) — got ${quote(v.decay)}`;
     if (v.attack != null && !(num(v.attack) && v.attack >= 0 && v.attack <= 2)) return `.attack is seconds, 0 … 2 — got ${quote(v.attack)}`;
