@@ -11,7 +11,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ```
 ./reely new <name> --topic "…"        scaffold videos/<name>.scene.js from the director's arc
 ./reely script "…"                    just the director's brief (beats, word budgets) for a topic
-./reely narrate videos/<name>.scene.js   narration audio + word timings → videos/<name>.narration.json
+./reely narrate videos/<name>.scene.js   narration audio + word timings → videos/<name>.narration.json (--grid bar: cuts on bar lines)
+./reely beats videos/<name>.scene.js  the beat grid of a //@music file= track → videos/<name>.beats.json (--snap: cuts against the grid)
 ./reely dev videos/<name>.scene.js    live preview at http://127.0.0.1:4173 (rebuilds + refreshes on save)
 ./reely preview videos/<name>.scene.js --scene 3 [--at @word]   one test frame → out/<name>/preview.png (--at alone: 12.5 · 3:@word+0.2)
 ./reely check videos/<name>.scene.js  QA sheet + layout checks + encoding-cost estimate → out/<name>/sheet.latest.png, layout.latest.json
@@ -47,6 +48,7 @@ and checks this file's catalog. Do not change the look of the existing styles or
 //@fonts default                      required — or display=Rubik body=Rubik
 //@music mood=wonder key=D tempo=96 arp=on sub=on      required (see "Music")
 //@narration ice.narration.json       the narration manifest (see below)
+//@beats ice.beats.json               optional — the beat grid of a //@music file= track (see "Music")
 (function () {
   'use strict';
   Reel.video({
@@ -74,6 +76,7 @@ Per scene:
 | `block` / `blocks` | one block, or a list (give each a `slot`). See the catalog. |
 | `shot` | `//@style realistic` only: what the camera sees — a sentence or an object. See "Realistic videos". |
 | `actor` | the style's character: `pose` (name or `[[time, pose], …]` — `idle think point wow wave cheer`…), `x`, `y` (feet), `scale`, `from` (`left right bottom pop`), `enter` (a time; `0` or `'none'`: standing there on the first frame), `flip`, `front`, `rot` (a lean in radians, about the feet). With an actor the stage is shorter (see "Layout"). Keep `y` ≈ 1390 and `scale` ≈ 0.6. |
+| `camera` | the virtual camera: a move (`'push-in'`), `{ move, amount, from, to, origin, dir, shake, blur, … }`, keyframes `[[time, { x, y, zoom, rot, look, frame, fill }, ease], …]` or `'continue'` — see "Camera moves" in the catalog. Titles and captions stay put (`title: { text, world: true }` lets the camera carry a title). |
 | `transition` | `{ type, duration }` to override the style's cut. `type: 'cut'` is a hard cut (no sound); `{ intro: false }` on scene 1 starts the video on the composed scene, without the opening wipe. |
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
 | `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
@@ -82,7 +85,9 @@ Per scene:
 
 Video-level keys next to `scenes`: `sfx` (omit it and the director scores the video automatically),
 `music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' } }`), `beats` (override the director's arc),
-`mix` (`{ music, fx, voice, duckDb }`), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`.
+`mix` (`{ music, fx, voice, duckDb }`), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
+`camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add) and `tracks`
+(layers on the video's timeline that live across cuts — see "Track keys" in the catalog).
 The older shape — a `titles: []` array beside `scenes`, `//@scenes N` + `//@sceneDuration S`, hand-written
 `draw` — still works unchanged (seed, salt, faceid, leaves are written that way).
 
@@ -138,7 +143,10 @@ string instead of seconds:
 | `'@gravity#2.end'` | when its second occurrence ends (`'@gravity.end#2'` is the same) |
 | `'@gravity+0.4'`, `'@gravity-0.3'` | with an offset in seconds |
 | `'@start'`, `'@end'`, `'@end-1'` | the scene's first / last instant |
-| `'@"beat"'` | a quoted phrase: always the spoken word, also for words that are anchor heads (`beat` `bar` `start` `end`) |
+| `'@beat'`, `'@beat#3'`, `'@bar#2'`, `'@half#5'`, `'@beat:2#1'` | the music's beat grid: the first beat at or after the scene's start, the third, the second bar line, the fifth half-beat, the first beat 2 of a bar (see "Music") |
+| `'@beat~@word'`, `'@bar~@word'` | the beat (bar line) nearest to that word |
+| `'@onset#2'`, `'@onset:0.8'`, `'@drop'`, `'@section:break'` | the music's accents (the second; the first at least 0.8 strong) and a music file's sections |
+| `'@"beat"'` | a quoted phrase: always the spoken word, also for words that are anchor heads (`beat` `bar` `half` `onset` `drop` `section` `start` `end`) |
 
 Matching ignores case and punctuation. An anchor that names a word the scene does not say **fails the build**
 with the scene, the anchor and the sentence — so re-recording the narration can move an event but never lose it.
@@ -151,7 +159,8 @@ Tip: lead a visual slightly (`'@word-0.3'`) so it is on screen as the word lands
 
 Sound effects can be anchored too: `sfx: [{ scene: 3, at: '@bounce', fx: 'pop' }]` (`scene` is 0-based). Without
 `scene`, `at` is a time on the video's timeline: `'4:@bounce'` (scene 4, counted from 1 as in `reely preview --scene
-4`), `'4:1.5'`, `'@end-1'`, seconds, or `'@bounce'` when only one scene says it. `reely preview --at` takes the same.
+4`), `'4:1.5'`, `'@end-1'`, seconds, `'@beat#12'` / `'@bar#4'` (counted over the video), or `'@bounce'` when only one
+scene says it. `reely preview --at`, tracks and a video-level `camera` take the same.
 
 ### Narration manifest
 
@@ -184,6 +193,7 @@ audio it describes. Commit both. Format `reely-narration/1`:
 | `scenes[i].text` | the sentence the timings belong to — must equal the scene's `say` |
 | `scenes[i].start`, `.duration` | where the scene sits on the video's timeline (seconds). Durations must be 1.5–60 s |
 | `scenes[i].words` | `[word, t0, t1]` in seconds **on the video's timeline** (the audio file starts at 0) |
+| `grid`, `scenes[i].grid` | only after `--grid`: `{ unit, source, tempo, lock }` of the beat grid the cuts were put on, and the seconds each scene's tail was padded by. The build refuses the manifest when the music's tempo or track has moved since |
 
 The contract:
 
@@ -203,7 +213,9 @@ Ways to narrate:
 | `… --estimate` | no audio: words timed at a reading pace (`--rate`), for drafts and silent videos |
 
 Options: `--rate` (words per minute, default 155), `--lead`, `--tail` (the defaults; a scene's own pace wins),
-`--voice`. With a finished recording, `lead: 0` on a scene cuts exactly on its first word.
+`--voice`, `--grid beat|bar` (pad each scene's tail forward so every cut lands on the music's next beat / bar line; the
+score then plays its tempo as written, `lock=off`; a finished recording moves each cut inside the silence between
+sentences). With a finished recording, `lead: 0` on a scene cuts exactly on its first word.
 
 ## Layout
 
@@ -235,6 +247,7 @@ check reads a box where the canvas transform puts it: `S.text` and `S.mark` take
 | captions | the caption chip overlaps a figure or label |
 | labels | two labels overlap each other |
 | actor | the actor stands on a label |
+| track | an `over` or `hud` track's figure (or plated label) lies on a label, or a `hud` track on the title |
 | contrast | text has less than 3 : 1 contrast against the pixels behind it (measured on the rendered frame) |
 | safe zones | a title, label, figure or caption is in the top strip, the bottom strip, the button column or the side margin |
 | mirrored | text is drawn under a negative `ctx.scale` and reads backwards |
@@ -244,6 +257,9 @@ check reads a box where the canvas transform puts it: `S.text` and `S.mark` take
 
 Every failure is one line — `✗ layout: scene 4 · t=23.24s (3.2s into the scene) · the flow label “…” overflows
 its box by 34 px on the right` — and is outlined in red on the sheet; `layout.latest.json` has them all as data.
+The QA judges the frame the viewer sees, through the camera: a finding the camera causes ends with what it does then
+(`— the camera (whip from 0.80 s, dir right) holds the world 540 px to the right until the whip starts …`), and a track's
+finding names the track (`the over track 'moon' covers the figure label “low tide”`).
 Exit code 1 on any layout error (in a legacy hand-drawn video the same findings are warnings).
 Always look at the sheet as well: the checks catch what is wrong, not what is dull.
 
@@ -286,6 +302,8 @@ Inside `draw(ctx, S)`; everything must be a pure function of `S.t`.
 | motion | `Reel.ease.*`, `Reel.lerp`, `Reel.clamp`, `Reel.spring`, `Reel.noise.wob(t, seed)` |
 | random | `S.rng(name)` — seeded, same sequence every frame. Never `Math.random()` or `Date.now()`. |
 | character | `S.char(ctx, pose, x, y, scale)` |
+| beat | `S.pulse` (1 on the beat, decaying) · `S.beatPhase` · `S.barPhase` · `S.grid` · `S.drive(value, 0.06)` → value × (1 + 0.06 · pulse) (or `{ amount, mode: 'add', sub: 'beat' \| 'bar' \| 'half' \| 'onset', decay }`) · `Reel.beats.at(T)` → `{ index, beat, bar, beatInBar, phase, barPhase, pulse, onset }` (`S.beat` is the director's beat) |
+| camera | `S.cam` · `Reel.camera.at(T)` → `{ x, y, zoom, rot, sx, sy, sr, shake }` · `Reel.tracks.state(id, T)` → where a track is |
 
 New block: `Reel.blocks.define(name, { about, params, example, check(spec, fail), draw(ctx, S, spec, box, T, ev),
 lands, items, entrance })` in `blocks.js` — time everything from `T` (−Infinity when the block is present) and `ev(d)`
@@ -303,6 +321,16 @@ New object: `Reel.objects.define(name, { about, natural, parts })` in `objects.j
 file). It is embedded in the build, level-matched (≈ −20 LUFS), looped if shorter than the video, and ducked
 under the narration exactly like the generated music; sound effects still play. Without `file=` the generative
 music is used. `mood` is still required: it picks the style of the automatic sound effects.
+
+**The beat grid** (`modules/beats.js`). The generative score's grid is built in (its tempo after `lock`, a bar line
+every four beats from 0). A music file needs one: `reely beats videos/x.scene.js` measures the track (numpy, ffmpeg;
+`--plot`, `--click` to check it, `--tempo N` / `--meter 3` to pin it) into `x.beats.json` (`reely-beats/1`), which you
+name with `//@beats x.beats.json`; the build refuses it when the track changed. `//@beats tempo=128 offset=0.05 meter=4`
+declares a grid instead. Without one, a beat anchor or a pulse reader in a file-music video fails the build. When a
+video times motion to the beat and a cut is more than a frame off a bar line, the build warns:
+`reely beats … --snap [bar|beat]` prints each cut against the grid and the lengths that land on it, and
+`reely narrate … --grid bar` (or `beat`) pads each scene's tail onto the next line (the score then plays its tempo as
+written: `lock=off`). There is no `pulse:` key on blocks, tracks or the camera yet: drive motion from `draw` with `S.drive`.
 
 The final mix is normalised to −16 LUFS / −1 dBTP by `record.py`. `//@loudness -14` masters it to another target
 (−24 to −9 LUFS) instead; `reely qa` then checks the file against that target. A file loudness-normalised after

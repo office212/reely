@@ -497,6 +497,7 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `//@loudness` | | the loudness the mix is mastered to, −24 to −9 LUFS (default −16); `reely qa` checks against it |
 | `//@texture` | | `static`, `live` or `off`: the style's texture held still, moving, or not drawn (default: the style's own — `retro` static, the others live) |
 | `//@deliver` | | `whatsapp` (16 MB), `tiktok`, `reels`, `shorts` (picture capped at 12 Mbit/s) or `<N>MB`: the size budget `reely check` and `reely qa` hold the video against |
+| `//@beats` | | the beat grid of a `//@music file=` track: `<name>.beats.json`, written by `reely beats` (the build refuses it when the track changed), or a grid you declare, `tempo=128 offset=0.05 meter=4`. The generative score needs none |
 
 **`//@music` options**
 

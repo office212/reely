@@ -1,7 +1,8 @@
 # Command-line options
 
 Every option of the scripts behind `reely` (`reely build / check / render / qa` pass their options straight through).
-For the new commands — `preview`, `qa`, `real`, `new`, `narrate`, `dev`, `catalog` — run `./reely <command> --help`;
+For the new commands — `preview`, `qa`, `real`, `new`, `narrate` (`--grid beat|bar`), `dev`, `catalog`, `beats` (`--snap`,
+`--plot`, `--click`, `--tempo`, `--meter`, `--mix`), `selftest` — run `./reely <command> --help`;
 `record.py` also takes `--no-cache`, `--workers` and `--quality ultra|full|draft|preview` (see [recording-and-qa.md](recording-and-qa.md)).
 
 **`build.py <scene.js>`**
