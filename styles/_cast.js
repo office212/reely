@@ -1268,6 +1268,650 @@
     };
   }
 
+  // ── the MakeHuman cast: the CC0 base mesh (assets/makehuman/human.glb, made by tools/makehuman.py) ─────────────
+  // The four people are MakeHuman's hm08 mesh: its own topology and UVs, its helpers (tights, skirt, eyes, teeth, tongue,
+  // lashes), its default skeleton and skin weights. A person's shape is MakeHuman's macro system evaluated here, as
+  // MakeHuman's humanmodifier.py does it: every macro target weighs gender × age × ethnicity (× muscle × weight for the
+  // universal ones), from the options. The face is the expression units (FACS-like) under the rig's channels; the head,
+  // the breath and the weight shift move the skeleton. build.py embeds the asset when a shot names a person.
+  const MH_FILE = 'makehuman/human.glb';
+  /** Years → MakeHuman's age value 0…1 (1 y → 0, 25 y → 0.5, 90 y → 1), as human.py's setAgeYears. */
+  const mhAgeValue = years => (years < 25 ? (clamp(years, 1, 25) - 1) / 48 : 0.5 + (Math.min(years, 90) - 25) / 130);
+  /** MakeHuman's three-level split of a 0…1 macro variable: { min, average, max } summing to 1. */
+  function mhLevels(x) {
+    const max = Math.max(0, x * 2 - 1),
+      min = Math.max(0, 1 - x * 2);
+    return { min, average: 1 - max - min, max };
+  }
+  /** The age value → { child, young, old } (human.py's _setAgeVals; the asset has no baby: the youngest shape is 10 years). */
+  function mhAges(v) {
+    v = clamp(v, 0.1875, 1);
+    if (v < 0.5) {
+      const young = (v - 0.1875) * 3.2;
+      return { child: Math.max(0, Math.min(1, 5.333 * v) - young), young, old: 0 };
+    }
+    const old = v * 2 - 1;
+    return { child: 0, young: 1 - old, old };
+  }
+  // a skin tone → the ethnic mix of MakeHuman's macro targets [african, asian, caucasian]
+  const TONE_ETHNIC = { porcelain: [0, 0.1, 0.9], fair: [0, 0.15, 0.85], light: [0.04, 0.24, 0.72], medium: [0.12, 0.38, 0.5], olive: [0.14, 0.46, 0.4], tan: [0.3, 0.45, 0.25], brown: [0.62, 0.2, 0.18], dark: [0.8, 0.1, 0.1], deep: [0.9, 0.05, 0.05] };
+  const ETHNIC = ['african', 'asian', 'caucasian'];
+  /** The ethnic mix { african, asian, caucasian } (summing to 1) of options.ethnicity (a name or a mix) or of the tone. */
+  function ethnicMix(o, skinHex) {
+    let v;
+    const e = o && o.ethnicity;
+    if (typeof e === 'string' && ETHNIC.includes(e)) v = ETHNIC.map(n => (n === e ? 1 : 0));
+    else if (e && typeof e === 'object') v = ETHNIC.map(n => Math.max(0, +e[n] || 0));
+    else if (o && typeof o.tone === 'string' && TONE_ETHNIC[o.tone]) v = TONE_ETHNIC[o.tone];
+    else {
+      // a hex tone: the named tone nearest in lightness
+      const lum = c => hexRGB(c).reduce((a, x, i) => a + x * [0.299, 0.587, 0.114][i], 0),
+        L = lum(skinHex);
+      let best = 'medium';
+      for (const n in TONE_ETHNIC) if (Math.abs(lum(TONES[n]) - L) < Math.abs(lum(TONES[best]) - L)) best = n;
+      v = TONE_ETHNIC[best];
+    }
+    const s = v.reduce((a, b) => a + b, 0) || 1;
+    return Object.fromEntries(ETHNIC.map((n, i) => [n, v[i] / s]));
+  }
+  /** A cast person's MakeHuman macro variables: { gender (1 male), age (0…1), ethnic, weight, muscle } from humanSpec + options. Pure. */
+  function mhMacro(kind, o = {}) {
+    const sp = humanSpec(kind, o),
+      b = sp.build;
+    return {
+      gender: 1 - sp.sex,
+      age: mhAgeValue(sp.age),
+      ethnic: ethnicMix(o, sp.skin),
+      weight: clamp(0.5 + (b - 0.45) * 1.2),
+      muscle: typeof o.muscle === 'number' ? clamp(o.muscle) : sp.sex < 0.5 && !sp.child ? 0.56 : 0.5,
+    };
+  }
+  /**
+   * The weight of every target of the asset for macro variables m (targets: asset.extras.reely.targets, in order):
+   * {ethnic}-{gender}-{age} weighs ethnic × gender × age; universal-{gender}-{age}-{muscle}-{weight} weighs gender × age ×
+   * muscle × weight (humanmodifier.py's getTargetWeights). A muscle × weight corner the asset does not carry (both off
+   * average) is approximated by its muscle target plus its weight target. Expression units weigh 0. Pure.
+   */
+  function macroWeights(targets, m) {
+    const G = { male: m.gender, female: 1 - m.gender },
+      A = mhAges(m.age),
+      M = mhLevels(m.muscle),
+      W = mhLevels(m.weight),
+      have = new Set(targets.map(t => t.name)),
+      out = new Array(targets.length).fill(0),
+      at = new Map(targets.map((t, i) => [t.name, i]));
+    const add = (name, w) => {
+      if (w > 0 && at.has(name)) out[at.get(name)] += w;
+    };
+    for (const g of ['female', 'male'])
+      for (const a of ['child', 'young', 'old']) {
+        const ga = G[g] * A[a];
+        if (!(ga > 0)) continue;
+        for (const e of ETHNIC) add(`${e}-${g}-${a}`, ga * (m.ethnic[e] || 0));
+        for (const mk of ['min', 'average', 'max'])
+          for (const wk of ['min', 'average', 'max']) {
+            const w = ga * M[mk] * W[wk];
+            if (!(w > 0) || (mk === 'average' && wk === 'average')) continue;
+            const name = `universal-${g}-${a}-${mk}muscle-${wk}weight`;
+            if (have.has(name)) add(name, w);
+            else if (mk !== 'average' && wk !== 'average') {
+              add(`universal-${g}-${a}-${mk}muscle-averageweight`, w);
+              add(`universal-${g}-${a}-averagemuscle-${wk}weight`, w);
+            }
+          }
+      }
+    return out;
+  }
+  // the rig's channels → MakeHuman's expression units ('expr-<unit>') and how much of each
+  const MH_UNITS = {
+    jawOpen: [['mouth-open', 0.85]], // the jaw: mouth-open carries the chin, the lower teeth and the tongue
+    mouthClose: [['mouth-compression', 0.9]],
+    mouthWide: [['mouth-retraction', 0.75], ['mouth-corner-puller', 0.25]],
+    mouthRound: [['mouth-pursing', 0.7], ['mouth-protusion', 0.55]],
+    mouthFV: [['mouth-upward-retraction', 0.55], ['mouth-compression', 0.3]],
+    mouthTeeth: [['mouth-part-later', 0.6], ['mouth-retraction', 0.35]],
+    smile: [['mouth-corner-puller', 0.75], ['mouth-elevation', 0.35]],
+    browUp: [['eyebrows-left-up', 0.8], ['eyebrows-right-up', 0.8], ['eyebrows-left-inner-up', 0.3], ['eyebrows-right-inner-up', 0.3]],
+    browDown: [['eyebrows-left-down', 0.85], ['eyebrows-right-down', 0.85]],
+    squint: [['eye-left-slit', 0.7], ['eye-right-slit', 0.7]],
+    blinkL: [['eye-left-closure', 1]],
+    blinkR: [['eye-right-closure', 1]],
+  };
+  const MH_USED = [...new Set(Object.values(MH_UNITS).flatMap(l => l.map(u => u[0])))];
+  /** Rig weights { channel: 0…1 } → expression unit weights { unit: w } (summed, at most 1). Pure. */
+  function mhUnitWeights(W) {
+    const out = {};
+    for (const ch in MH_UNITS) {
+      const w = W[ch] || 0;
+      if (w) for (const [u, k] of MH_UNITS[ch]) out[u] = (out[u] || 0) + w * k;
+    }
+    for (const u in out) out[u] = clamp(out[u]);
+    return out;
+  }
+
+  // the asset, once: the parsed glTF's primitives as plain arrays (metres), the targets, the bones
+  let MHS = null;
+  function mhSource() {
+    if (MHS) return MHS;
+    const g = REAL.gltf && REAL.gltf.parsed && REAL.gltf.parsed[MH_FILE];
+    if (!g) return null;
+    const meta = g.asset && g.asset.extras && g.asset.extras.reely;
+    if (!meta || !/^reely-makehuman\//.test(meta.format || '')) throw new Error(`${MH_FILE}: not a tools/makehuman.py asset (no asset.extras.reely)`);
+    const Q = meta.quant,
+      meshes = [];
+    g.scene.traverse(n => n.isMesh && meshes.push(n));
+    const parts = {};
+    meta.parts.forEach((name, pi) => {
+      const m = meshes.find(x => x.geometry.userData && x.geometry.userData.name === name) || meshes[pi],
+        geo = m.geometry,
+        P = geo.attributes.position,
+        n = P.count,
+        pos = new Float32Array(n * 3),
+        uv = new Float32Array(n * 2),
+        si = new Uint16Array(n * 4),
+        sw = new Float32Array(n * 4),
+        UV = geo.attributes.uv,
+        J = geo.attributes.skinIndex,
+        Wt = geo.attributes.skinWeight;
+      for (let i = 0; i < n; i++) {
+        pos[i * 3] = P.getX(i) * Q;
+        pos[i * 3 + 1] = P.getY(i) * Q;
+        pos[i * 3 + 2] = P.getZ(i) * Q;
+        if (UV) (uv[i * 2] = UV.getX(i)), (uv[i * 2 + 1] = UV.getY(i));
+        for (let k = 0; k < 4; k++) {
+          si[i * 4 + k] = J ? J.getComponent(i, k) : 0;
+          sw[i * 4 + k] = Wt ? Wt.getComponent(i, k) : k === 0 ? 1 : 0;
+        }
+      }
+      const morph = (geo.morphAttributes.position || []).map(a => {
+        const arr = a.array;
+        for (let j = 0; j < arr.length; j++) if (arr[j]) return arr; // the dense Int16 deltas (0.1 mm)
+        return null; // this target does not touch this part
+      });
+      parts[name] = { name, n, pos, uv, si, sw, index: geo.index.array, morph };
+    });
+    MHS = { meta, Q, parts, targets: meta.targets, bones: meta.bones, names: meta.parts };
+    return MHS;
+  }
+  /** Normals of a triangle mesh (area-weighted, per vertex). */
+  function mhNormals(pos, index, out) {
+    const nr = out || new Float32Array(pos.length);
+    nr.fill(0);
+    for (let t = 0; t < index.length; t += 3) {
+      const a = index[t] * 3, b = index[t + 1] * 3, c = index[t + 2] * 3; // prettier-ignore
+      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2]; // prettier-ignore
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; // prettier-ignore
+      for (const v of [a, b, c]) (nr[v] += nx), (nr[v + 1] += ny), (nr[v + 2] += nz);
+    }
+    for (let i = 0; i < nr.length; i += 3) {
+      const l = Math.hypot(nr[i], nr[i + 1], nr[i + 2]) || 1;
+      nr[i] /= l;
+      nr[i + 1] /= l;
+      nr[i + 2] /= l;
+    }
+    return nr;
+  }
+  /** The normals of the body across its UV seams: vertices at one place share one normal. */
+  function mhSmoothSeams(pos, nr) {
+    const key = i => `${Math.round(pos[i * 3] * 1e5)},${Math.round(pos[i * 3 + 1] * 1e5)},${Math.round(pos[i * 3 + 2] * 1e5)}`,
+      groups = new Map();
+    for (let i = 0; i < pos.length / 3; i++) {
+      const k = key(i);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(i);
+    }
+    for (const l of groups.values()) {
+      if (l.length < 2) continue;
+      let x = 0, y = 0, z = 0; // prettier-ignore
+      for (const i of l) (x += nr[i * 3]), (y += nr[i * 3 + 1]), (z += nr[i * 3 + 2]);
+      const len = Math.hypot(x, y, z) || 1;
+      for (const i of l) (nr[i * 3] = x / len), (nr[i * 3 + 1] = y / len), (nr[i * 3 + 2] = z / len);
+    }
+    return nr;
+  }
+  const mhShapes = new Map();
+  /** A person's shape: every part's positions with the macro targets applied (metres, MakeHuman's frame), the joints. */
+  function mhShape(src, m) {
+    const key = JSON.stringify(m);
+    if (mhShapes.has(key)) return mhShapes.get(key);
+    const w = macroWeights(src.targets, m),
+      parts = {};
+    for (const name of src.names) {
+      const p = src.parts[name],
+        pos = Float32Array.from(p.pos);
+      w.forEach((wi, ti) => {
+        const d = p.morph[ti];
+        if (!wi || !d) return;
+        const k = wi * src.Q;
+        for (let j = 0; j < pos.length; j++) if (d[j]) pos[j] += d[j] * k;
+      });
+      parts[name] = pos;
+    }
+    const at = list => {
+      const v = [0, 0, 0];
+      for (const [pi, i] of list) for (let k = 0; k < 3; k++) v[k] += parts[src.names[pi]][i * 3 + k];
+      return v.map(x => x / Math.max(1, list.length));
+    };
+    const joints = src.bones.map(b => ({ name: b.name, parent: b.parent, head: at(b.head), tail: at(b.tail) }));
+    const out = { parts, joints, byName: Object.fromEntries(joints.map((j, i) => [j.name, i])) };
+    mhShapes.set(key, out);
+    return out;
+  }
+  /** The centre and radius of a part (an eye). */
+  function mhSphere(pos) {
+    const n = pos.length / 3,
+      c = [0, 0, 0];
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) c[k] += pos[i * 3 + k] / n;
+    let r = 0;
+    for (let i = 0; i < n; i++) r += Math.hypot(pos[i * 3] - c[0], pos[i * 3 + 1] - c[1], pos[i * 3 + 2] - c[2]) / n;
+    return { c, r };
+  }
+  /** How much of each vertex's skin belongs to bones whose names match `re` (0…1). */
+  function mhBoneShare(src, part, re) {
+    const p = src.parts[part],
+      hit = src.bones.map(b => re.test(b.name)),
+      out = new Float32Array(p.n);
+    for (let i = 0; i < p.n; i++) for (let k = 0; k < 4; k++) if (hit[p.si[i * 4 + k]]) out[i] += p.sw[i * 4 + k];
+    return out;
+  }
+  /** A sub-mesh of a part: the triangles whose three vertices pass keep(i) → { pos, index } in `xf`'s frame. */
+  function mhSubMesh(pos, index, keep, xf) {
+    const map = new Map(),
+      P = [],
+      I = [];
+    for (let t = 0; t < index.length; t += 3) {
+      const a = index[t], b = index[t + 1], c = index[t + 2]; // prettier-ignore
+      if (!keep(a) || !keep(b) || !keep(c)) continue;
+      for (const v of [a, b, c]) {
+        if (!map.has(v)) {
+          map.set(v, P.length / 3);
+          P.push(...xf([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]]));
+        }
+        I.push(map.get(v));
+      }
+    }
+    return { pos: new Float32Array(P), index: I };
+  }
+
+  /** A human on the MakeHuman base mesh: { root, update, head } — see the header of this section. */
+  function buildMakeHuman(kind, ctx) {
+    const { T3, mat, o, rng, S } = ctx,
+      src = mhSource(),
+      sp = humanSpec(kind, o),
+      macro = mhMacro(kind, o),
+      shape = mhShape(src, macro),
+      J = shape.joints,
+      jn = n => J[shape.byName[n]],
+      strands = strandsOn(ctx),
+      seed = Math.floor(rng() * 1e5),
+      root = new T3.Group(),
+      rig = new T3.Group(); // MakeHuman's frame (metres, y up, facing +z); root scales it to the person's height
+    // ── the skeleton, its joints where this shape puts them (bones carry no rotation: the world's frame)
+    const bones = J.map(j => {
+      const b = new T3.Bone();
+      b.name = j.name;
+      return b;
+    });
+    J.forEach((j, i) => {
+      const par = j.parent >= 0 ? J[j.parent].head : [0, 0, 0];
+      bones[i].position.set(j.head[0] - par[0], j.head[1] - par[1], j.head[2] - par[2]);
+      if (j.parent >= 0) bones[j.parent].add(bones[i]);
+      else rig.add(bones[i]);
+    });
+    rig.updateMatrixWorld(true);
+    const skeleton = new T3.Skeleton(bones),
+      bone = n => bones[shape.byName[n]],
+      headJ = jn('head').head,
+      local = (p, of = headJ) => [p[0] - of[0], p[1] - of[1], p[2] - of[2]];
+    // ── colours and materials
+    const tone = new T3.Color(sp.skin),
+      lipC = new T3.Color(mixHex(sp.skin, '#9a4646', 0.38)),
+      cheekC = new T3.Color(mixHex(sp.skin, '#c4574a', 0.12)),
+      skinMat = skinOf(ctx, { tone: sp.skin, age: sp.age, oil: o.oil, freckles: o.freckles, vertexColors: true, sss: 0.32, bump: 0.0012, name: 'skin' }),
+      maps = (REAL.gltf.parsed[MH_FILE] || {}).maps || {};
+    let bodyMat = skinMat;
+    if (maps.albedo || maps.normal || maps.roughness) {
+      // the scan's detail maps (assets/makehuman/skin_*.jpg, baked on MakeHuman's UVs): a copy of the skin material carries them
+      bodyMat = skinMat.clone();
+      bodyMat.onBeforeCompile = skinMat.onBeforeCompile;
+      bodyMat.customProgramCacheKey = () => (skinMat.customProgramCacheKey ? skinMat.customProgramCacheKey() : '') + ':mh-maps';
+      bodyMat.userData = Object.assign({}, skinMat.userData);
+      if (maps.albedo) bodyMat.map = maps.albedo;
+      if (maps.normal) bodyMat.normalMap = maps.normal;
+      if (maps.roughness) bodyMat.roughnessMap = maps.roughness;
+    }
+    // ── the meshes: every part skinned to the one skeleton
+    const meshes = {};
+    const skinned = (name, pos, material, extra) => {
+      const p = src.parts[name],
+        g = new T3.BufferGeometry();
+      g.setAttribute('position', new T3.BufferAttribute(pos, 3));
+      const nr = mhNormals(pos, p.index);
+      if (name === 'body') mhSmoothSeams(pos, nr);
+      g.setAttribute('normal', new T3.BufferAttribute(nr, 3));
+      g.setAttribute('uv', new T3.BufferAttribute(p.uv, 2));
+      g.setAttribute('skinIndex', new T3.BufferAttribute(p.si, 4));
+      g.setAttribute('skinWeight', new T3.BufferAttribute(p.sw, 4));
+      g.setIndex(new T3.BufferAttribute(extra && extra.index ? extra.index : p.index, 1));
+      if (extra && extra.color) g.setAttribute('color', new T3.BufferAttribute(extra.color, 3));
+      if (extra && extra.groups) for (const gr of extra.groups) g.addGroup(gr[0], gr[1], gr[2]);
+      // the expression units this part has, as relative morph targets (positions and the normals they turn)
+      const units = [],
+        mp = [],
+        mn = [];
+      src.targets.forEach((t, ti) => {
+        const u = t.expression,
+          d = p.morph[ti];
+        if (!u || !d || !MH_USED.includes(u)) return;
+        const dp = new Float32Array(pos.length);
+        for (let j = 0; j < dp.length; j++) dp[j] = d[j] * src.Q;
+        const moved = Float32Array.from(pos);
+        for (let j = 0; j < dp.length; j++) moved[j] += dp[j];
+        const n2 = mhNormals(moved, p.index);
+        if (name === 'body') mhSmoothSeams(moved, n2);
+        for (let j = 0; j < n2.length; j++) n2[j] -= nr[j];
+        units.push(u);
+        mp.push(new T3.BufferAttribute(dp, 3));
+        mn.push(new T3.BufferAttribute(n2, 3));
+      });
+      if (units.length) {
+        g.morphAttributes.position = mp;
+        g.morphAttributes.normal = mn;
+        g.morphTargetsRelative = true;
+      }
+      g.computeBoundingSphere();
+      g.boundingSphere.radius *= 1.3; // the pose moves the arms out of the bind pose's sphere
+      const m = new T3.SkinnedMesh(g, material);
+      m.name = 'mh-' + name;
+      m.castShadow = m.receiveShadow = true;
+      if (units.length) {
+        m.morphTargetInfluences = new Array(units.length).fill(0);
+        m.morphTargetDictionary = Object.fromEntries(units.map((u, i) => [u, i]));
+      }
+      m.frustumCulled = false;
+      rig.add(m);
+      m.bind(skeleton, m.matrixWorld);
+      meshes[(extra && extra.key) || name] = m;
+      return m;
+    };
+    // the skin: the tone, the lips (the oris muscles' share of a vertex), a little blood in the cheeks
+    const B = shape.parts.body,
+      nb = B.length / 3,
+      lips = mhBoneShare(src, 'body', /^oris/),
+      cheeks = mhBoneShare(src, 'body', /^(levator0[56]|risorius0[23])/),
+      col = new Float32Array(nb * 3);
+    for (let i = 0; i < nb; i++) {
+      const l = sm(0.35, 0.75, lips[i]),
+        ch = sm(0.2, 0.7, cheeks[i]) * 0.6,
+        c = tone.clone().lerp(cheekC, ch).lerp(lipC, l);
+      col.set([c.r, c.g, c.b], i * 3);
+    }
+    skinned('body', B, bodyMat, { color: col });
+    // clothes: the tights helper as the top, the trousers and the shoes (by height on the body: the waist, the ankles),
+    // the skirt helper as a dress's or a coat's skirt; pushed 4 mm out along their normals so the skin never shows through
+    const of = sp.outfit,
+      waistY = (jn('pelvis.L').head[1] + jn('spine05').head[1]) / 2 + 0.02,
+      ankleY = jn('foot.L').head[1] + 0.012,
+      inflate = (name, mm) => {
+        const p = Float32Array.from(shape.parts[name]),
+          nr = mhNormals(p, src.parts[name].index);
+        for (let j = 0; j < p.length; j++) p[j] += nr[j] * mm * 0.001;
+        return p;
+      };
+    {
+      const tp = inflate('tights', 4),
+        ti = src.parts.tights.index,
+        arm = mhBoneShare(src, 'tights', /^(lowerarm|wrist|finger|metacarpal)/),
+        upper = mhBoneShare(src, 'tights', /^upperarm02/),
+        hand = mhBoneShare(src, 'tights', /^(wrist|finger|metacarpal)/),
+        region = i => (tp[i * 3 + 1] < ankleY ? 2 : tp[i * 3 + 1] < waistY ? 1 : 0), // 0 top · 1 bottom · 2 shoes
+        neck = mhBoneShare(src, 'tights', /^(neck|head)/),
+        clavY = jn('clavicle.L').head[1],
+        frontZ = jn('neck01').head[2],
+        // the neckline: a scoop for a dress, a crew neck for a tee, a collar for a shirt or a coat
+        neckAt = z => clavY + (of.dress ? -0.03 - (z > frontZ ? 0.05 : 0) : of.sleeves === 'short' ? 0.015 - (z > frontZ ? 0.02 : 0) : of.coat ? 0.045 : 0.03 - (z > frontZ ? 0.025 : 0)),
+        drop = i => hand[i] > 0.3 || neck[i] > 0.55 || tp[i * 3 + 1] > neckAt(tp[i * 3 + 2]) || (of.sleeves === 'short' && (arm[i] > 0.3 || upper[i] > 0.6)) || (of.dress && region(i) === 1),
+        lists = [[], [], []];
+      for (let t = 0; t < ti.length; t += 3) {
+        const a = ti[t], b = ti[t + 1], c = ti[t + 2]; // prettier-ignore
+        if (drop(a) || drop(b) || drop(c)) continue;
+        const r = Math.round((region(a) + region(b) + region(c)) / 3);
+        lists[r].push(a, b, c);
+      }
+      // one mesh per cloth (the renderer reads one material per mesh), sharing the inflated positions
+      const topKind = of.coat ? 'knit' : of.sleeves === 'short' && !of.dress ? 'knit' : 'cloth',
+        mats = [mat(topKind, { color: of.top }), mat('cloth', { color: of.bottom || of.top }), mat('leather', { color: of.shoes || '#1d1a18' })];
+      lists.forEach((l, r) => l.length && skinned('tights', tp, mats[r], { index: new Uint32Array(l), key: 'tights' + r }));
+    }
+    if (of.dress || of.coat) skinned('skirt', inflate('skirt', 7), mat(of.coat ? 'knit' : 'cloth', { color: of.top }));
+    // the mouth: the teeth and the tongue are MakeHuman's helpers (mouth-open carries the lower ones)
+    const wet = (color, sss) => mat('wet', { color, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, vary: 0, bump: 0, sss: sss || 0, sssCol: '#ff5040' });
+    skinned('teeth.upper', shape.parts['teeth.upper'], REAL.mat('plastic', { color: sp.age > 60 ? '#d9cdb2' : '#ece6d6', roughness: 0.3 }));
+    skinned('teeth.lower', shape.parts['teeth.lower'], REAL.mat('plastic', { color: sp.age > 60 ? '#d9cdb2' : '#ece6d6', roughness: 0.3 }));
+    skinned('tongue', shape.parts.tongue, wet('#b4545e', 0.5));
+    // lashes: the eyelash helpers, dark and thin (they close with the lids: eye-*-closure moves them)
+    const lashCol = mixHex(sp.hair.color, '#000000', 0.65);
+    if (o.lashMesh) for (const n of ['lashes.L', 'lashes.R']) skinned(n, shape.parts[n], new T3.MeshStandardMaterial({ color: lashCol, roughness: 0.6, side: T3.DoubleSide }));
+    // ── the head's attachments ride the head bone: eyes, hair, brows, the frame's anchor
+    const headBone = bone('head'),
+      onHead = new T3.Group();
+    headBone.add(onHead);
+    const eyes = [];
+    for (const side of ['L', 'R']) {
+      const s = mhSphere(shape.parts['eye.' + side]),
+        e = REAL.eyeball(T3, mat, s.r * 0.97, sp.eyes, seed + (side === 'L' ? 0 : 1), { glint: 0.07 });
+      e.position.set(...local(s.c));
+      onHead.add(e);
+      eyes.push(e);
+    }
+    const eyeC = [0, local(mhSphere(shape.parts['eye.L']).c)[1], local(mhSphere(shape.parts['eye.L']).c)[2]];
+    // the head's landmarks (head-bone frame, metres)
+    const bodyL = [];
+    for (let i = 0; i < nb; i++) bodyL.push(local([B[i * 3], B[i * 3 + 1], B[i * 3 + 2]]));
+    const headShare = mhBoneShare(src, 'body', /^(head|jaw|special0|oris|levator|risorius|temporalis|oculi|orbicularis|tongue|eye)/),
+      topY = Math.max(...bodyL.map(p => p[1])),
+      chinY = Math.min(...bodyL.filter((p, i) => headShare[i] > 0.5 && Math.abs(p[0]) < 0.015 && p[2] > eyeC[2] - 0.03).map(p => p[1])),
+      mouthY = local(jn('special04').head)[1],
+      F = MM * 1000; // metres → face units (the groom's scale: a skull ≈ 0.6)
+    // the scalp: above the hairline in front, down to the nape behind, not on the ears (head-bone frame, metres)
+    const browY = eyeC[1] + 0.022,
+      earZ = eyeC[2] - 0.085,
+      hairline = browY + (sp.sex > 0.5 ? 0.052 : 0.048) - (sp.age > 50 && sp.sex < 0.5 ? 0.012 : 0),
+      scalpAt = (x, y, z) => {
+        const front = sm(earZ - 0.01, earZ + 0.03, z),
+          line = lerp(mouthY + 0.02, hairline - Math.min(0.025, Math.abs(x) * 0.25), front),
+          ear = Math.abs(x) > 0.055 && y < eyeC[1] + 0.02 && y > eyeC[1] - 0.05 && z > earZ - 0.04 && z < earZ + 0.035 ? 0 : 1;
+        return sm(line, line + 0.008, y) * ear;
+      };
+    const grow = (name, keep, spec, side) => {
+      const sub = mhSubMesh(B, src.parts.body.index, keep, p => local(p).map(v => v * F));
+      if (!sub.index.length) return null;
+      const g = new T3.BufferGeometry();
+      g.setAttribute('position', new T3.BufferAttribute(sub.pos, 3));
+      g.setIndex(sub.index);
+      g.computeVertexNormals();
+      const base = new T3.Mesh(g, skinMat),
+        grp = new T3.Group();
+      grp.scale.setScalar(1 / F);
+      const hm = ctx.hair(base, spec);
+      if (!hm) return null;
+      grp.add(hm);
+      grp.name = name;
+      grp.userData.side = side;
+      onHead.add(grp);
+      return grp;
+    };
+    const hairStyle = GROOM[sp.hair.style] || 'short';
+    if (strands && hairStyle !== 'bald') {
+      const pts = bodyL.filter((p, i) => headShare[i] > 0.5 && p[1] > eyeC[1]),
+        lo = [0, 1, 2].map(k => Math.min(...pts.map(p => p[k]))),
+        hi = [0, 1, 2].map(k => Math.max(...pts.map(p => p[k]))),
+        skullC = lo.map((v, k) => ((v + hi[k]) / 2) * F),
+        skullR = lo.map((v, k) => ((hi[k] - v) / 2) * F * 1.03),
+        neck = local(jn('neck02').head).map(v => v * F),
+        chest = local(jn('spine01').head).map(v => v * F),
+        hb = REAL.hair.spec({ style: hairStyle });
+      grow(
+        'hair',
+        i => headShare[i] > 0.5 && bodyL[i][1] > mouthY - 0.01,
+        {
+          style: hairStyle,
+          color: sp.hair.color,
+          length: hb.length * sp.hair.length,
+          curl: sp.hair.curl ? Math.max(hb.curl, sp.hair.curl) : hb.curl,
+          seed: 7,
+          region: (x, y, z) => scalpAt(x / F, y / F, z / F),
+          collide: [{ at: skullC, r: skullR }, { at: [neck[0], neck[1], neck[2]], r: [0.2, 0.3, 0.22] }, { at: [chest[0], chest[1] + 0.05, chest[2] - 0.05], r: [0.62, 0.22, 0.3] }],
+          center: [skullC[0], skullC[1] + skullR[1] * 0.2, skullC[2]],
+          bunAt: [0, skullC[1] + skullR[1] * 0.75, skullC[2] - skullR[2] * 0.95],
+        },
+      );
+    }
+    // brows: grown where MakeHuman's eyebrow units move the skin; each rides its brow's units (a translation per frame)
+    const browOf = side => {
+      const set = new Float32Array(nb),
+        ti = src.targets.map((t, i) => [t, i]).filter(([t]) => t.expression && new RegExp(`^eyebrows-${side}-`).test(t.expression));
+      for (const [, i] of ti) {
+        const d = src.parts.body.morph[i];
+        if (d) for (let v = 0; v < nb; v++) if (Math.hypot(d[v * 3], d[v * 3 + 1], d[v * 3 + 2]) > 20) set[v] = 1; // > 2 mm
+      }
+      // the mean delta of each of this side's units over the brow (metres): the groom's offset at weight 1
+      const mean = {};
+      for (const [t, i] of ti) {
+        const d = src.parts.body.morph[i],
+          acc = [0, 0, 0];
+        let n = 0;
+        if (d) for (let v = 0; v < nb; v++) if (set[v]) (acc[0] += d[v * 3]), (acc[1] += d[v * 3 + 1]), (acc[2] += d[v * 3 + 2]), n++;
+        mean[t.expression] = acc.map(x => (x / Math.max(1, n)) * src.Q);
+      }
+      return { set, mean };
+    };
+    const brows = [];
+    if (strands) {
+      const browCol = mixHex(sp.hair.color, '#2a201a', 0.3);
+      for (const side of ['left', 'right']) {
+        const bo = browOf(side),
+          // the brow proper: the upper rim of the orbit, not the whole moving patch
+          keep = i => bo.set[i] > 0 && bodyL[i][1] > eyeC[1] + 0.008 && bodyL[i][1] < eyeC[1] + 0.03,
+          grp = grow('brow-' + side, keep, { style: 'brow', color: browCol, seed: side === 'left' ? 21 : 22, swing: 0, comb: p => [Math.sign(p[0]), 0.3, 0], lift: 0.08, children: 6 }, side);
+        if (grp) brows.push({ grp, mean: bo.mean });
+      }
+      if (sp.beard > 0.3) {
+        const noseY = mouthY + 0.025;
+        grow('stubble', i => headShare[i] > 0.4 && bodyL[i][2] > earZ + 0.02 && bodyL[i][1] < noseY && bodyL[i][1] > chinY - 0.03 && lips[i] < 0.25, { style: 'stubble', color: browColOf(sp), seed: 23, swing: 0 });
+      }
+    }
+    // the frame's anchor: the face (between the eyes and the mouth) and the head's height, menton to vertex
+    const anchor = new T3.Object3D();
+    onHead.add(anchor);
+    // the person stands on y = 0 at their height (root scale); MakeHuman's feet are at the body's lowest point
+    let minY = Infinity,
+      maxY = -Infinity;
+    for (let i = 1; i < B.length; i += 3) (minY = Math.min(minY, B[i])), (maxY = Math.max(maxY, B[i]));
+    const k = sp.H / (maxY - minY);
+    rig.position.y = -minY;
+    root.scale.setScalar(k);
+    root.add(rig);
+    // ── the rest pose: arms down from MakeHuman's A pose, elbows a little bent, hands relaxed
+    const Qa = new T3.Quaternion(),
+      rest = new Map();
+    const aim = (name, toName, want) => {
+      const a = jn(name).head,
+        b = jn(toName).head,
+        cur = new T3.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+      rest.set(name, new T3.Quaternion().setFromUnitVectors(cur, new T3.Vector3(...want).normalize()));
+    };
+    for (const [s, sx] of [['L', 1], ['R', -1]]) {
+      aim(`upperarm01.${s}`, `lowerarm01.${s}`, [sx * 0.16, -1, -0.02]);
+      rest.set(`lowerarm01.${s}`, new T3.Quaternion().setFromEuler(new T3.Euler(-0.22, 0, 0)));
+      rest.set(`wrist.${s}`, new T3.Quaternion().setFromEuler(new T3.Euler(0, sx * 0.25, 0)));
+      for (const f of [2, 3, 4, 5]) for (const seg of [1, 2, 3]) rest.set(`finger${f}-${seg}.${s}`, new T3.Quaternion().setFromEuler(new T3.Euler(seg === 1 ? 0.25 : 0.32, 0, 0)));
+    }
+    const restOf = n => rest.get(n) || null;
+    // ── the face's drivers (the rig of this file: visemes, blinks, act, held keys)
+    const lipsTrack = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
+      poses = o.act === 'auto' && R.kinetic && S && S.words ? R.kinetic.act(S.words, Object.keys(EXPR)) : null,
+      face = { mouth: lipsTrack, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false },
+      gaze = o.gaze || 'camera',
+      breathe = 3.9 + (seed % 7) * 0.1,
+      morphed = Object.values(meshes).filter(m => m.morphTargetDictionary),
+      E = new T3.Euler(),
+      Qt = new T3.Quaternion(),
+      pose = (name, x, y, z) => {
+        const b = bone(name);
+        if (!b) return;
+        E.set(x, y, z);
+        Qt.setFromEuler(E);
+        const r = restOf(name);
+        if (r) b.quaternion.copy(r).premultiply(Qt);
+        else b.quaternion.copy(Qt);
+      };
+    root.userData.rig = face;
+    root.userData.makehuman = { macro, height: sp.H, scale: k };
+    const headSpanM = topY - chinY;
+    anchor.position.set(0, (eyeC[1] + mouthY) / 2 - 0.005, eyeC[2]);
+    return {
+      root,
+      head: { node: anchor, at: [0, 0, 0], span: headSpanM },
+      update(t, env) {
+        const F2 = faceAt(face, t),
+          W = F2.weights,
+          U = mhUnitWeights(W);
+        for (const m of morphed) {
+          const inf = m.morphTargetInfluences,
+            dict = m.morphTargetDictionary;
+          for (const u in dict) inf[dict[u]] = U[u] || 0;
+        }
+        for (const b of brows) {
+          const off = [0, 0, 0];
+          for (const u in b.mean) for (let q = 0; q < 3; q++) off[q] += (U[u] || 0) * b.mean[u][q];
+          b.grp.position.set(off[0], off[1], off[2]);
+        }
+        // the body's life: the breath (chest and shoulders), the weight from foot to foot, the head (more while talking)
+        const br = Math.sin((t / breathe) * PI * 2),
+          sway = Math.sin(t * 0.37 + seed),
+          nz = R.noise,
+          live = 1 + F2.talking * 1.6,
+          wob = (q, s2) => (nz ? (nz.n1(t * s2, seed + q) - 0.5) * 2 : Math.sin(t * s2 + q));
+        pose('root', 0, 0, sway * 0.012);
+        for (const s of ['L', 'R']) pose(`upperleg01.${s}`, 0, 0, -sway * 0.012);
+        bone('root').position.x = J[shape.byName.root].head[0] + sway * 0.008;
+        pose('spine03', -br * 0.008, 0, -sway * 0.006);
+        pose('spine01', -br * 0.012, 0, 0);
+        for (const [s, sx] of [['L', 1], ['R', -1]]) {
+          pose(`clavicle.${s}`, 0, 0, sx * br * 0.012);
+          pose(`upperarm01.${s}`, 0.02 + br * 0.006, 0, sx * (0.01 + sway * 0.004));
+          pose(`lowerarm01.${s}`, 0, 0, 0);
+          pose(`wrist.${s}`, 0, 0, 0);
+          for (const f of [2, 3, 4, 5]) for (const seg of [1, 2, 3]) pose(`finger${f}-${seg}.${s}`, 0, 0, 0);
+        }
+        const nod = F2.head.nod + wob(1, 0.35) * 0.025 * live,
+          turn = F2.head.turn + wob(2, 0.22) * 0.05,
+          tilt = F2.head.tilt + wob(3, 0.27) * 0.02 * live;
+        for (const n of ['neck01', 'neck02', 'neck03']) pose(n, nod * 0.2, turn * 0.22, tilt * 0.22);
+        pose('head', nod * 0.4, turn * 0.34, tilt * 0.34);
+        // the eyes find the lens (with small saccades together), or look away
+        if (env && env.cam) {
+          root.updateWorldMatrix(true, true);
+          for (const e of eyes) {
+            if (gaze === 'camera') e.lookAt(env.cam.position);
+            else {
+              const gz = Array.isArray(gaze) ? gaze : [0.6, -0.1];
+              e.rotation.set(-gz[1] * 0.35, gz[0] * 0.45, 0);
+            }
+            const sac = Math.floor(t * 1.7);
+            e.rotateY((hash(seed, sac) - 0.5) * 0.05);
+            e.rotateX((hash(seed + 5, sac) - 0.5) * 0.04);
+            if (e.userData.look) e.userData.look(env.cam, env.key);
+          }
+        }
+      },
+    };
+  }
+  const browColOf = sp => mixHex(sp.hair.color, '#2a201a', 0.3);
+  /** Whether a cast person is built on the MakeHuman mesh: the asset is embedded, and the options do not ask for the sculpt. */
+  const useMakeHuman = o => !(o && o.body === 'sculpt') && !!(REAL.gltf && REAL.gltf.parsed && REAL.gltf.parsed[MH_FILE]);
+
   /** An animal: { root, update, head }. */
   function buildAnimal(kind, ctx) {
     const { T3, mat, o, rng } = ctx,
@@ -1375,7 +2019,7 @@
       cast: true,
       sizeOf: o => humanSpec(name, o || {}).H,
       focusOf: o => [0, +(humanSpec(name, o || {}).H * 0.9).toFixed(3), 0.1], // the eyes
-      build: ctx => buildHuman(name, ctx),
+      build: ctx => (useMakeHuman(ctx.o) ? buildMakeHuman(name, ctx) : buildHuman(name, ctx)), // the MakeHuman mesh when build.py embedded it
     });
   human('man', 'a man in his thirties, standing: shirt, trousers, short hair, light stubble');
   human('woman', 'a woman in her thirties, standing: a dress, long hair');
@@ -1409,5 +2053,5 @@
     return out;
   }
 
-  REAL.cast = { headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);

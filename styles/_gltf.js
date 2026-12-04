@@ -49,7 +49,23 @@
       const loader = new T3.GLTFLoader(manager);
       if (T3.MeshoptDecoder) loader.setMeshoptDecoder(T3.MeshoptDecoder);
       const data = e.type === 'glb' ? bytes(e.data) : new TextDecoder().decode(new Uint8Array(bytes(e.data)));
-      parsed[name] = await new Promise((res, rej) => loader.parse(data, '', res, err => rej(new Error(`model ${name}: ${(err && err.message) || err}`))));
+      const g = await new Promise((res, rej) => loader.parse(data, '', res, err => rej(new Error(`model ${name}: ${(err && err.message) || err}`))));
+      // texture maps that ride with a model (the MakeHuman cast's skin_*.jpg): decoded here, so no frame waits on one
+      g.maps = {};
+      for (const k of Object.keys(e.maps || {}).sort()) {
+        const img = new Image();
+        img.src = e.maps[k];
+        await img.decode();
+        const tex = new T3.Texture(img);
+        tex.name = name + ':' + k;
+        if (k === 'albedo') tex.colorSpace = T3.SRGBColorSpace;
+        tex.flipY = false; // glTF's UV convention (tools/makehuman.py writes v flipped)
+        tex.wrapS = tex.wrapT = T3.ClampToEdgeWrapping;
+        tex.anisotropy = 4;
+        tex.needsUpdate = true;
+        g.maps[k] = tex;
+      }
+      parsed[name] = g;
     }
   }
 

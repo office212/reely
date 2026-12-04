@@ -895,6 +895,33 @@ def model_assets(scene_path, scene_src, limit_mb=MODEL_LIMIT_MB):
     return out, problems
 
 
+# the realistic cast's people (styles/_cast.js) stand on the MakeHuman CC0 base mesh: assets/makehuman/human.glb (made by
+# tools/makehuman.py), plus the skin detail maps assets/makehuman/skin_*.jpg when they are there. Part of the build, not
+# beside the scene file: a realistic shot that names man / woman / elder / child gets it.
+CAST_HUMANS = ("man", "woman", "elder", "child")
+CAST_RE = re.compile(r"""(?:['"`](?:man|woman|elder|child)['"`])|(?:\bshot\s*:\s*['"`][^'"`]*\b(?:man|woman|elder|child)\b)""")  # a quoted name, or a shot sentence
+MAKEHUMAN_NAME = "makehuman/human.glb"  # the key styles/_cast.js looks for in window.__MODELS__
+SKIN_MAP_KEYS = {"albedo": "albedo", "diffuse": "albedo", "color": "albedo", "basecolor": "albedo", "normal": "normal", "nrm": "normal", "roughness": "roughness", "rough": "roughness"}
+
+
+def makehuman_asset(scene_src, root=None):
+    """The MakeHuman asset when a realistic scene names a cast person → ({ MAKEHUMAN_NAME: { type, data, maps } } or {}, problems)."""
+    if not CAST_RE.search(scene_src):
+        return {}, []
+    d = Path(root or ROOT) / "assets" / "makehuman"
+    glb = d / "human.glb"
+    if not glb.is_file():
+        return {}, []  # the cast falls back to its sculpted people
+    raw = glb.read_bytes()
+    if raw[:4] != b"glTF":
+        return {}, [f"assets/makehuman/human.glb: not a binary glTF — run tools/makehuman.py again"]
+    maps = {}
+    for f in sorted(d.glob("skin_*.jpg")):
+        key = f.stem[len("skin_"):].lower()
+        maps[SKIN_MAP_KEYS.get(key, key)] = "data:image/jpeg;base64," + base64.b64encode(f.read_bytes()).decode("ascii")
+    return {MAKEHUMAN_NAME: {"type": "glb", "data": base64.b64encode(raw).decode("ascii"), "maps": maps}}, []
+
+
 def genome_style(name):
     """//@style genome:<name> → (script name, the page script that sets Reel.genome.spec, the fonts / requires a regex probe would give)."""
     from tools import genome as _genome  # only a genome video loads it
@@ -1221,6 +1248,12 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         models, bad = model_assets(scene_path, scene_src)
         if bad:
             raise BuildError(bad)
+    if style_id == "realistic":
+        mh, bad = makehuman_asset(scene_src)
+        if bad:
+            raise BuildError(bad)
+        models.update(mh)
+    if models:
         scripts.append(("vendor/gltf.min.js", read(ROOT / "vendor" / "gltf.min.js", "vendored glTF loader")))
     for f in CORE:
         scripts.append((f, read(ROOT / f, "core module")))
