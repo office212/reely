@@ -925,6 +925,13 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `chick` | a penguin chick in thick down: dark cap, pale face, big amber eyes that catch the light, a white egg tooth on the bill; it blinks, shivers and looks around. options: { eyes, eggTooth: false \| size } |
 | `egg` | an egg: an ovoid shell that can crack and pip. options: { color, crack: 0…1 or a track [[time or @word, 0…1], …], pip: true \| time \| @word, speckle } |
 | `star` | a small fallen star: it glows, lights what is near it and hangs a halo in the haze. options: { color, height } |
+| `man` | a man in his thirties, standing: shirt, trousers, short hair, light stubble; a facial rig (visemes, blinks, brows, smile). options: { tone, age, build, hair, outfit, eyes, lips: true (speaks the say), act: 'auto', face, gaze } |
+| `woman` | a woman in her thirties, standing: a dress, long hair; a facial rig (visemes, blinks, brows, smile). options: { tone, age, build, hair, outfit, eyes, lips: true (speaks the say), act: 'auto', face, gaze } |
+| `elder` | an older man in his seventies: a coat, white hair, a lined face; a facial rig (visemes, blinks, brows, smile). options: { tone, age, build, hair, outfit, eyes, lips: true (speaks the say), act: 'auto', face, gaze } |
+| `child` | a child of about eight: a T-shirt and jeans, a bob of dark hair; a facial rig (visemes, blinks, brows, smile). options: { tone, age, build, hair, outfit, eyes, lips: true (speaks the say), act: 'auto', face, gaze } |
+| `dog` | a dog (a retriever) standing: short soft coat, floppy ears, wet nose, a tail that wags. options: { color: golden \| black \| chocolate \| white \| grey, eyes, mood: calm \| happy } |
+| `cat` | a cat sitting upright, tail around its paws: slit pupils, a pink nose. options: { color: tabby \| ginger \| black \| grey \| white, eyes } |
+| `horse` | a horse standing in profile: sleek coat, dark mane and tail, a white star. options: { color: bay \| chestnut \| black \| grey \| white, eyes } |
 | `sphere` | a polished ball |
 | `cube` | a rounded block |
 | `boulder` | a weathered rock |
@@ -989,7 +996,7 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 
 | other keys | |
 |---|---|
-| `camera.size` | how much of the frame the subject fills: `wide`, `full`, `medium`, `close`, `macro` — or `[from, to]` |
+| `camera.size` | how much of the frame the subject fills: `wide`, `full`, `medium`, `close`, `macro`, `portrait`, `headshot` — or `[from, to]` |
 | `camera.lens`, `camera.fstop` | focal length in mm (default 85) and aperture (default 4): a longer lens and a lower f-stop blur the background more |
 | `camera.angle`, `camera.height` | where the camera stands: degrees around the subject, and `low` `eye` `high` `top` |
 | `focus` | `'subject'` `'background'` `'foreground'`, a subject's index, or a track `[[time or '@word', target], …]` — every change is a rack focus |

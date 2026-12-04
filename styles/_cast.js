@@ -847,13 +847,13 @@
   human('man', 'a man in his thirties, standing: shirt, trousers, short hair, light stubble');
   human('woman', 'a woman in her thirties, standing: a dress, long hair');
   human('elder', 'an older man in his seventies: a coat, white hair, a lined face');
-  human('child', 'a child of about eight: a T-shirt and shorts, a bob of dark hair');
+  human('child', 'a child of about eight: a T-shirt and jeans, a bob of dark hair');
   const animal = (name, about) => {
     const A = animalParts(name, {});
     REAL.subject(name, { about, height: A.height, wide: A.wide, turn: A.turn, focus: A.focus, cast: true, build: ctx => buildAnimal(name, ctx) });
   };
   animal('dog', 'a dog (a retriever) standing: short soft coat, floppy ears, wet nose, a tail that wags. options: { color: golden | black | chocolate | white | grey, eyes, mood: calm | happy }');
-  animal('cat', 'a cat sitting upright, tail around its paws: slit pupils, whiskered muzzle. options: { color: tabby | ginger | black | grey | white, eyes }');
+  animal('cat', 'a cat sitting upright, tail around its paws: slit pupils, a pink nose. options: { color: tabby | ginger | black | grey | white, eyes }');
   animal('horse', 'a horse standing in profile: sleek coat, dark mane and tail, a white star. options: { color: bay | chestnut | black | grey | white, eyes }');
 
   /** Build-time checks of a cast subject's options (realistic.js's validate calls it). */

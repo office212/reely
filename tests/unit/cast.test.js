@@ -1,0 +1,108 @@
+/**
+ * cast.test.js — the pure parts of styles/_cast.js and styles/_gltf.js: the specs and the mesh generator (deterministic,
+ * vertex counts in range, the narrow band the same as the full grid near the surface), the facial rig (viseme → weights,
+ * consonants, seeded blinks, expressions cross-faded, the voice's mouth winning over the expression's), the blendshape
+ * fields (the jaw drops the chin, leaves the brow), and a model's morph names mapped onto the rig.
+ * Run with `reely selftest cast` (or `node --test tests/unit/cast.test.js`).
+ */
+'use strict';
+const test = require('node:test'),
+  assert = require('node:assert/strict'),
+  load = require('./_load');
+
+const R = load({ files: ['styles/_models.js', 'styles/_gltf.js', 'styles/_cast.js'] }),
+  C = R.real.cast;
+
+test('the cast is registered, with a height per member; a child is shorter than an adult', () => {
+  for (const n of ['man', 'woman', 'elder', 'child', 'dog', 'cat', 'horse']) assert.ok(R.real.subjects[n] && R.real.subjects[n].cast, n);
+  assert.ok(C.humanSpec('child', {}).H < 1.4 && C.humanSpec('man', {}).H > 1.7);
+  assert.ok(C.humanSpec('man', { age: 70 }).hair.color !== C.humanSpec('man', {}).hair.color, 'age greys the hair');
+  assert.equal(C.humanSpec('woman', { tone: 'deep' }).skin, C.TONES.deep);
+  assert.deepEqual(load.plain(C.humanSpec('man', { build: 'heavy' })), load.plain(C.humanSpec('man', { build: 'heavy' })));
+});
+
+test('the mesh generator is deterministic and its vertex counts are in range', () => {
+  const sp = C.humanSpec('woman', {}),
+    hp = C.headParts(sp),
+    def = { band: true, res: 36, min: hp.min, max: hp.max, parts: hp.parts },
+    a = R.real.sculpt(def),
+    b = R.real.sculpt(def);
+  assert.deepEqual(Array.from(a.position), Array.from(b.position));
+  assert.deepEqual(Array.from(a.index), Array.from(b.index));
+  const n = a.position.length / 3;
+  assert.ok(n > 1500 && n < 8000, `head at res 36: ${n} vertices`);
+  // the narrow band gives the same mesh as the full grid (the same vertices, within 2 % of a cell: the culled parts)
+  const full = R.real.sculpt(Object.assign({}, def, { band: false })),
+    cell = Math.max(...hp.max.map((v, i) => v - hp.min[i])) / 36;
+  assert.equal(full.position.length, a.position.length);
+  assert.deepEqual(Array.from(full.index), Array.from(a.index));
+  for (let i = 0; i < a.position.length; i++) assert.ok(Math.abs(full.position[i] - a.position[i]) < cell * 0.02, `vertex coordinate ${i}`);
+  const body = R.real.sculpt(Object.assign({ band: true, res: 32 }, C.bodyParts(C.humanSpec('man', {}))));
+  assert.ok(body.position.length / 3 > 500, 'a body');
+  for (const k of ['dog', 'cat', 'horse']) assert.ok(R.real.sculpt(Object.assign({ band: true }, C.animalParts(k, {}).head, { res: 24 })).position.length > 0, k);
+});
+
+test('blendshape weights from a viseme track', () => {
+  assert.deepEqual(load.plain(C.visemeWeights(null)), {});
+  assert.equal(C.visemeWeights({ shape: 'closed', open: 0 }).mouthClose, 1);
+  const open = C.visemeWeights({ shape: 'open', open: 1 });
+  assert.ok(open.jawOpen > 0.7);
+  assert.ok(C.visemeWeights({ shape: 'round', open: 0.5 }).mouthRound > 0.5);
+  assert.ok(C.visemeWeights({ shape: 'wide', open: 0.5 }).mouthWide > 0.5);
+  assert.equal(C.visemeWeights({ shape: 'open', open: 1 }, 'fv').mouthFV, 1);
+  assert.ok(C.visemeWeights({ shape: 'open', open: 1 }, 'teeth').mouthTeeth > 0.5);
+  const words = [{ w: 'five', t0: 1, t1: 1.4 }];
+  assert.equal(C.consonantAt(words, 1.01), 'fv');
+  assert.equal(C.consonantAt(words, 2), null);
+  // through faceAt: the mouth over a word, at rest outside it; smoothing never overshoots
+  const mouth = t => (t >= 1 && t < 1.4 ? { shape: 'open', open: 1 } : null),
+    rig = { mouth, words: [{ w: 'ah', t0: 1, t1: 1.4 }], blink: false };
+  assert.ok(C.faceAt(rig, 1.2).weights.jawOpen > 0.7);
+  assert.equal(C.faceAt(rig, 3).weights.jawOpen || 0, 0);
+  for (let t = 0; t < 2; t += 0.01) for (const v of Object.values(C.faceAt(rig, t).weights)) assert.ok(v >= 0 && v <= 1);
+  // the voice's mouth wins over a held smile's mouth channels, the smile stays
+  const both = C.faceAt(Object.assign({}, rig, { face: { smile: 0.6, mouthClose: 1 } }), 1.2).weights;
+  assert.ok(both.smile > 0.5 && both.mouthClose < 0.2);
+});
+
+test('blinks are seeded, 2–5 s apart, and closed only briefly', () => {
+  const at = t => C.blinkAt(t, 42);
+  assert.equal(at(7.3), C.blinkAt(7.3, 42));
+  let closed = 0,
+    blinks = 0,
+    was = false;
+  for (let t = 0; t < 60; t += 0.01) {
+    const b = at(t) > 0.9;
+    if (b) closed++;
+    if (b && !was) blinks++;
+    was = b;
+  }
+  assert.ok(blinks >= 12 && blinks <= 30, `${blinks} blinks a minute`);
+  assert.ok(closed / 6000 < 0.06, 'the eyes are mostly open');
+  const sum = seed => Array.from({ length: 2000 }, (_, i) => C.blinkAt(i * 0.01, seed)).reduce((x, y) => x + y, 0);
+  assert.notEqual(sum(1), sum(2), 'another seed blinks at other times');
+});
+
+test('act expressions cross-fade; the jaw field drops the chin and leaves the brow', () => {
+  const track = [[0, 'idle'], [1, 'wow'], [3, 'wave']];
+  assert.equal(C.expressionAt(track, 0.5).browUp || 0, 0);
+  assert.ok(C.expressionAt(track, 1.5).browUp > 0.9);
+  const mid = C.expressionAt(track, 3.15);
+  assert.ok(mid.smile > 0 && mid.smile < 0.85, 'half way into the smile');
+  const chin = C.morphAt('jawOpen', 0, 0.72, 0.25),
+    brow = C.morphAt('jawOpen', 0.1, 1.13, 0.28),
+    lip = C.morphAt('jawOpen', 0, 0.84, 0.33);
+  assert.ok(chin[1] < -0.03, 'the chin goes down');
+  assert.ok(Array.from(brow).every(v => Math.abs(v) < 1e-9), 'the brow stays');
+  assert.ok(Math.abs(lip[1]) < 0.005, 'the upper lip stays');
+  assert.ok(C.morphAt('smile', 0.075, 0.82, 0.3)[1] > 0.01, 'a smile lifts the corners');
+});
+
+test('a model file: its morph names are found for the rig', () => {
+  const m = load.plain(R.real.gltf.rigMap(['jawOpen', 'eyeBlinkLeft', 'eyeBlinkRight', 'mouthSmileLeft', 'mouthSmileRight', 'viseme_O']));
+  assert.deepEqual(m.jawOpen, ['jawOpen']);
+  assert.deepEqual(m.smile, ['mouthSmileLeft', 'mouthSmileRight']);
+  assert.deepEqual(m.mouthRound, ['viseme_O']);
+  assert.deepEqual(m.blinkL, ['eyeBlinkLeft']);
+  assert.equal(m.browUp, undefined);
+});
