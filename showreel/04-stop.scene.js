@@ -83,7 +83,7 @@
   }
   const pool = { draw(ctx, S) { water(ctx, S, null); } };
   Reel.video({
-    tension: [['@start', 0.3], ['4:@stop-0.05', 1, 'inQuad'], ['4:@stop', 0.04], ['5:@go', 0.04], ['5:@go+0.15', 0.9], ['@end', 0.25, 'outSine']],
+    tension: [['@start', 0.3], ['4:@stop-0.05', 1, 'inQuad'], ['4:@stop', 0.2], ['5:@go', 0.2], ['5:@go+0.15', 0.9], ['@end', 0.25, 'outSine']],
     time: [
       ['4:@stop', '4:@stop'], // the world stops on the word…
       ['5:@go', '4:@stop'], // …and holds through the rest of the sentence and "Now"
@@ -95,7 +95,7 @@
         keys: { x: DROP_X, y: [['@start', 520], ['4:@stop', WATER - 120, 'inSine'], [LAND, WATER - 20, 'inQuad']] } },
     ],
     sound: {
-      beds: [{ id: 'rise', synth: { type: 'shepard', partials: 9, direction: 'up', base: 30 }, from: '@start', to: '4:@stop+0.4', gain: 0.35,
+      beds: [{ id: 'rise', synth: { type: 'shepard', partials: 9, direction: 'up', base: 30 }, from: '@start', to: '4:@stop+0.4', gain: 0.6,
                lanes: [['@start', -14], ['4:@stop', 0, 'inQuad']] }],
       cues: [
         { at: '1:@three', fx: 'thud', gain: 0.9 },
@@ -105,7 +105,7 @@
         { at: LAND, fx: 'boom', gain: 1 },
       ],
     },
-    mix: { music: 0.5, duckDb: 6, lanes: { music: [['@start', -7], ['4:@stop', 0, 'inQuad'], ['5:@go', 0], ['@end', -9, 'outSine']] }, stingers: [{ at: LAND, name: 'bloom' }] },
+    mix: { music: 0.5, duckDb: 6, lanes: { music: [['@start', -12], ['4:@stop', 0, 'inQuad'], ['5:@go', 3], ['@end', -12, 'outSine']] }, stingers: [{ at: LAND, name: 'bloom' }] },
     scenes: [
       { bg: 'night', title: { text: 'On my *count*', at: 0.12 }, transition: { intro: false }, lead: 0.5, tail: 0.85,
         say: 'Three.', block: { type: 'kinetic', style: 'slam', box: { x: 120, y: 600, w: 500, h: 420 } },
@@ -113,14 +113,14 @@
       { bg: 'cool', title: '', transition: { type: 'cut' }, lead: 0.45, tail: 0.8, say: 'Two.',
         block: { type: 'counter', from: 3, to: 2, dur: 0.35, land: '@two', label: 'seconds left', box: { x: 120, y: 580, w: 500, h: 460 } },
         actor: { pose: 'count2', x: 250, y: 1390, scale: 0.6, enter: 0, rot: -0.05 }, ...pool },
-      { bg: 'warm', title: '', transition: { type: 'cut' }, lead: 0.45, tail: 0.7,
+      { bg: 'vivid', title: '', transition: { type: 'cut' }, lead: 0.45, tail: 0.7,
         say: 'One.', block: { type: 'kinetic', style: 'split', box: { x: 120, y: 600, w: 500, h: 420 } },
         actor: { pose: 'count1', x: 250, y: 1390, scale: 0.6, enter: 0, rot: -0.1 }, ...pool },
       { bg: 'night', title: { text: '*Stop!*', at: '@stop-0.3' }, transition: { type: 'cut' }, lead: 0.55, tail: 0.4,
         say: 'Stop. Hold it right there. Nothing moves. Not the drop, not the clock, not even the music.',
         block: { type: 'counter', from: 1, to: 0, decimals: 2, dur: 1.4, at: 0.04, enter: 'none', label: 'seconds', box: { x: 120, y: 600, w: 480, h: 360 } },
         ...pool },
-      { bg: 'night', title: { text: '*Go!*', at: '@go+0.2' }, transition: { type: 'cut' }, lead: 0.1, tail: 0.6, say: 'Now. Go!', camera: { move: 'static', shake: [['@go+0.25', 0.9, 0.7]] },
+      { bg: 'night', title: { text: '*Go!*', at: '@go+0.2' }, transition: { type: 'cut' }, lead: 0.1, tail: 0.6, say: 'Now. Go!', camera: { move: 'static', shake: [['@go+0.25', 0.5, 0.45]] },
         actor: { pose: [[0, 'wow'], ['@go+0.25', 'cheer']], x: 250, y: 1390, scale: 0.6, enter: '@go+0.2', from: 'left' },
         draw(ctx, S) { water(ctx, S, S.at('@go+0.25')); } },
       { bg: 'vivid', title: { text: 'Time *waits*', at: 0 }, transition: { type: 'cut' }, lead: 0.1, tail: 1.25,
