@@ -13,7 +13,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       --scaffold <name> --pick N writes videos/<name>.scene.js from one
 ./reely new <name> --topic "…"        scaffold videos/<name>.scene.js from the director's arc
 ./reely script "…"                    just the director's brief (beats, word budgets) for a topic
-./reely narrate videos/<name>.scene.js   narration audio + word timings → videos/<name>.narration.json (--grid bar: cuts on bar lines)
+./reely narrate videos/<name>.scene.js   narration audio + word timings → videos/<name>.narration.json (--grid bar: cuts on bar lines;
+                                      --groove beat|half: the stressed syllables onto the beat grid)
 ./reely beats videos/<name>.scene.js  the beat grid of a //@music file= track → videos/<name>.beats.json (--snap: cuts against the grid)
 ./reely dev videos/<name>.scene.js    live preview at http://127.0.0.1:4173 (rebuilds + refreshes on save)
 ./reely preview videos/<name>.scene.js --scene 3 [--at @word]   one test frame → out/<name>/preview.png (--at alone: 12.5 · 3:@word+0.2)
@@ -34,6 +35,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely tension videos/<name>.scene.js   the designed tension curve against the measured one (motion + loudness) → out/<name>/tension.latest.png
 ./reely colorscript videos/<name>.scene.js   the colour script as one strip: thumbnails, the palette per moment, the tension curve
                                       → out/<name>/colorscript.latest.png + .json (--frames N, --out DIR)
+./reely style invent --seed N | breed a b | sheet <name> | show | list | check   style genomes: a visual style as data
+                                      → styles/genomes/<name>.json, used with //@style genome:<name> (see "Style genomes")
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
@@ -58,7 +61,7 @@ and checks this file's catalog. Do not change the look of the existing styles or
 //@title Why Does Ice Float?          required
 //@bg #0d1b2a                         required — page colour behind the stage (hex)
 //@ui #ffffff                         required — progress bar / caption highlight (hex)
-//@style flat                         required — one of styles/*.js
+//@style flat                         required — one of styles/*.js, or genome:<name> (see "Style genomes")
 //@palette arctic                     optional — a name from palettes.json (or key=value pairs)
 //@texture static                     optional — static | live | off (default: the style's own; see "Encoding cost")
 //@deliver whatsapp                   optional — whatsapp | tiktok | reels | shorts | <N>MB: the size budget
@@ -114,7 +117,7 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
 (layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive")
 `worlds` (see "Living styles"), `droste` and `time` (see "Droste and time"), `planes` and `lens` (see "Multiplane"),
-`colorscript` (see "Colour script"), `foley` (see "Foley and spatial sound").
+`colorscript` (see "Colour script"), `foley` (see "Foley and spatial sound"), `voicescore` (see "Voicescore").
 Every key of the video, a scene and `mix` must be one the engine or a module reads: an unknown one fails the build with
 a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`, the video-level
 `rewind`) says it is not built yet. A key of your own: `Reel.anchors.text('credit')` or `Reel.extend({ id, keys: { scene: […] } })`.
@@ -244,7 +247,7 @@ Ways to narrate:
 | `… --audio voice.mp3 --words words.json` | a finished recording + word timestamps (Whisper / ElevenLabs JSON: `[{word,start,end}]`); scenes are cut at the sentence gaps |
 | `… --estimate` | no audio: words timed at a reading pace (`--rate`), for drafts and silent videos |
 
-Options: `--rate` (words per minute, default 155), `--lead`, `--tail` (the defaults; a scene's own pace wins),
+Options: `--groove beat|half` (stressed syllables onto the grid; see "Voicescore"), `--rate` (words per minute, default 155), `--lead`, `--tail` (the defaults; a scene's own pace wins),
 `--voice`, `--grid beat|bar` (pad each scene's tail forward so every cut lands on the music's next beat / bar line; the
 score then plays its tempo as written, `lock=off`; a finished recording moves each cut inside the silence between
 sentences). With a finished recording, `lead: 0` on a scene cuts exactly on its first word.
@@ -583,6 +586,38 @@ stay. **Spatial**: on with foley, with `mix: { spatial: true }` or with any `sou
 pan = (x − 540) / 540 × 0.8 at the cause's screen x through the camera (automated for a moving source), depth < 1 quieter
 and duller, the camera's zoom ± 4 dB; an sfx without `pan` takes the pan of the nearest heard event within 0.15 s. The voice
 is never panned. `Reel.audio.describe().foley`, `Reel.foley.last` show what was heard.
+
+### Voicescore (modules/voicescore.js, tools/groove.py)
+
+```js
+voicescore: { follow: true, groove: 'half', space: 0.7, fill: true, harmony: true },   // next to scenes
+```
+
+`follow: true` makes the generative score listen to the narration (the duck stays): under each phrase (words ≤ 0.15 s
+apart) the pad's upper voices fall to 1 − `space` and the arpeggio stops; every pause of 0.3 s or more gets a 1–4 note
+pickup (`fill`) rising into the next phrase's chord; a sentence end whose voice rises ≥ 1.5 semitones turns its chord
+`sus`, a fall brings it to the tonic (`harmony`, on the first beat after the last word, or the next bar line). The pitch
+comes from the narration audio (`tools/_voice.pitch_track`, embedded only when the file uses `voicescore`); without audio
+the punctuation decides (`?` rises). Needs `//@narration` and the generative score (`//@music file=` fails the build).
+`groove: 'beat' | 'half'` is what `reely narrate --groove` uses: each phrase moves inside its silence (never closer than
+0.08 s to the one before) and stretches ≤ ± 6 % (WSOLA, pitch kept) so the most stressed onsets land within 40 ms of a
+grid line; with `--audio … --words …` phrases only move (`--stretch` adds the stretch); not with `--estimate`. The manifest
+gets a `groove` record (`unit source tempo lock: off stretch before after`); the score then plays its tempo as written
+(`lock=on` fails) and the build refuses the manifest when the tempo or track moves. Grooving runs before `--grid`.
+`Reel.voicescore`, `Reel.audio.session.voiceplan` → `{ phrases, turns, inside(t, pad) }`.
+
+### Style genomes (tools/genome.py, styles/_genome.js)
+
+`//@style genome:zuba` paints the video with a style written as data: `styles/genomes/<name>.json` (`reely-genome/1`:
+palette with explicit colours, fonts, brush, shape, a background per mood, texture, motion signature, decoration,
+transition, title, character body, sound palette), drawn by the generic `styles/_genome.js` through the same style
+interface, so every engine feature works on it. `reely style invent --seed N [--name x]` makes one at random;
+`breed a b [--seed N]` crosses two genomes or hand-written 2D styles (read as approximations: `show flat`);
+`sheet <name>` → `out/genome-<name>.png` (also `styles.py --styles genome:<name>`); `show`, `list`, `check` (exit 1 on a
+bad one). Every write and every build checks the contrast bounds: on each of the six moods the text colour reaches
+4.5 : 1 against both ends of the background, the accent 3 : 1 on every light mood (invent and breed repair a palette
+deterministically). A missing or invalid genome fails the build with one line (`//@style genome:x: no
+styles/genomes/x.json (have: …)`). Hand-written styles are untouched. Fixtures: `tests/genome*.scene.js`.
 
 <!-- catalog:start (generated by `reely catalog --write` — do not edit by hand) -->
 ### Block catalog

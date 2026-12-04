@@ -1031,6 +1031,21 @@ A loop is not a video that restarts. It is a form with no end, and the viewer's 
 - **Spoken loops.** Cut at zero crossings (`zeroCross: true`) and repeat the identical buffer (`loop: n`; in production
   a phrase looped five times bit-identically): any crossfade is audible as a breath.
 
+### 6.10 The score listens to the voice (modules/voicescore.js, tools/groove.py)
+
+`voicescore: { follow: true, groove: 'half' }` next to `scenes` (keys `follow` `space` 0.7 `fill` `harmony` `groove`; the
+catalog table "Voicescore"). With `follow` the generative score leaves room for the narrator: under each phrase (words
+≤ 0.15 s apart) the pad's upper voices fall to 1 − `space` and the arpeggio stops (the duck still runs); each pause of
+0.3 s or more gets a 1–4 note pickup on ½- or ¼-beats rising into the next phrase's chord (under the duck it gets duckDb/2
+back); a sentence end whose pitch rises ≥ 1.5 semitones turns its bar's chord `sus`, a fall sends it to the tonic, on the
+first beat after the last word (or the next bar line). Pitch comes from `tools/_voice.pitch_track` on the narration audio,
+embedded only when the file uses `voicescore`; without audio `?` rises, everything else falls. `reely narrate --groove
+beat|half` (or `groove`) moves each phrase inside its silence (≥ 0.08 s after the one before) and stretches it ≤ ± 6 %
+(WSOLA) so the most stressed onsets land within 40 ms of a grid line; it prints the share before → after and writes a
+`groove` record to the manifest (the score then plays lock=off; the build refuses it when the tempo or track moves). A
+recording only moves (`--stretch` adds the stretch); `--estimate` refuses it. It needs `//@narration` and the generative
+score (`//@music file=` fails). Example: `tests/voicescore.scene.js`.
+
 ## 7. A guide for writing a new style
 
 Write a style when no existing one can carry the thesis (9.4). A style is a world with rules, not a filter: decide its
@@ -1143,6 +1158,20 @@ other style, which is the first tell in 1.3.
    `./reely render videos/sky.scene.js --style <id> --name sky-<id> --proxy` and the same for `flat`: more than about
    twice flat's size means something moves that should not.
 5. Make one real video with it before calling it a style. A style nobody has directed a video in is a demo.
+
+### 7.9 A style as data: genomes (`reely style`, tools/genome.py, styles/_genome.js)
+
+Before writing a module, try a genome: `styles/genomes/<name>.json` (`reely-genome/1`), painted by the generic
+`styles/_genome.js` through the same interface, used as `//@style genome:<name>`. Its genes: `palette` (explicit colours),
+`fonts` (`weight` one the display face ships), `brush` (width jitter grain edge clean|rough|torn|pixel shadow outline),
+`shape`, `background` (gradient bands paper grid dots noise, per-mood overrides, `drift` costs bits), `texture`
+(none paper grain halftone scanline, static|live), `motion` (a full signature), `decoration`, `transition`, `title`,
+`character` (a body), `sound` (one of eight palettes). `reely style invent --seed N`, `breed a b --seed N` (a parent may be
+a hand-written 2D style, read as an approximation), `sheet <name>` → `out/genome-<name>.png`, `show`, `list`, `check`.
+Every write and build enforces the contrast bounds: text 4.5 : 1 on both ends of every mood's gradient, the accent 3 : 1
+on every light mood; invent and breed repair the palette deterministically, a hand-edited genome that fails is refused
+with one line per problem. Then follow 7.8 from step 2 (`styles.py --styles genome:<name>`). Fixtures:
+`tests/genome.scene.js` (zuba), `tests/genome_zutaul.scene.js`, `tests/genome_flatcut.scene.js`.
 
 ## 8. Known pitfalls
 
