@@ -422,7 +422,7 @@
     if (!s) {
       const pick = {};
       for (const k of ['ease', 'overshoot', 'anticipation', 'settle', 'twos']) if (o[k] != null) pick[k] = o[k];
-      const bad = fieldProblems(pick, where + ' opts');
+      const bad = fieldProblems(pick, where() + ' opts');
       if (bad.length) throw new Error(bad[0]);
       s = normalise(Object.assign({}, b, pick, { camera: b.camera }), b.id);
       if (MOVE_SIGS.size > 200) MOVE_SIGS.clear();
@@ -435,17 +435,17 @@
    * added, scale multiplies), shaped by the active signature. A fresh object per call.
    */
   function move(S, at, o) {
-    const where = `scene ${S.i + 1}: S.move(${quote(at)})`;
+    const where = () => `scene ${S.i + 1}: S.move(${quote(at)})`; // made only for an error: S.move runs every frame
     o = o || {};
-    if (!plain(o)) throw new Error(`${where}: the options are an object { ${MOVE_OPTS.join(', ')} } — got ${quote(o)}`);
-    for (const k of Object.keys(o)) if (!MOVE_OPTS.includes(k)) throw new Error(`${where}: unknown option '${k}'${near(k, MOVE_OPTS)} — S.move takes ${MOVE_OPTS.join(', ')}`);
+    if (!plain(o)) throw new Error(`${where()}: the options are an object { ${MOVE_OPTS.join(', ')} } — got ${quote(o)}`);
+    for (const k of Object.keys(o)) if (!MOVE_OPTS.includes(k)) throw new Error(`${where()}: unknown option '${k}'${near(k, MOVE_OPTS)} — S.move takes ${MOVE_OPTS.join(', ')}`);
     const sig = moveSig(o, where),
       part = o.part == null ? 0 : o.part;
-    if (!(Number.isInteger(part) && part >= 0)) throw new Error(`${where}: part is which attached part this is — 0 (the lead), 1, 2 … — got ${quote(o.part)}`);
-    if (o.dur != null && !(num(o.dur) && o.dur > 0)) throw new Error(`${where}: dur is seconds, more than 0 — got ${quote(o.dur)}`);
-    if (o.arc != null && !num(o.arc)) throw new Error(`${where}: arc is how far the path bows, a share of the distance (0.2) — got ${quote(o.arc)}`);
+    if (!(Number.isInteger(part) && part >= 0)) throw new Error(`${where()}: part is which attached part this is — 0 (the lead), 1, 2 … — got ${quote(o.part)}`);
+    if (o.dur != null && !(num(o.dur) && o.dur > 0)) throw new Error(`${where()}: dur is seconds, more than 0 — got ${quote(o.dur)}`);
+    if (o.arc != null && !num(o.arc)) throw new Error(`${where()}: arc is how far the path bows, a share of the distance (0.2) — got ${quote(o.arc)}`);
     const from = o.from == null ? FROM[sig.entrance] || FROM.pop : o.from;
-    if (!plain(from)) throw new Error(`${where}: from is { x, y, scale, rot } — where it starts, relative to rest — got ${quote(o.from)}`);
+    if (!plain(from)) throw new Error(`${where()}: from is { x, y, scale, rot } — where it starts, relative to rest — got ${quote(o.from)}`);
     const t0 = S.at(at) + part * sig.follow,
       dur = o.dur != null ? o.dur : sig.enter,
       lin = clamp((hold(S.t, sig.n) - t0) / dur),
