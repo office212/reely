@@ -29,6 +29,8 @@ jobs:
         run: |
           pip install -r requirements.txt
           python -m playwright install --with-deps chromium
+          # ffmpeg decodes audio for `reely beats` and its tests (the runner image does not promise it)
+          sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Build every video
         run: python reely.py build --all
       - name: Selftest (unit tests, fixtures, browser tests)

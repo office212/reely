@@ -1170,7 +1170,7 @@ def snap_scene(scene, unit):
         bad = abs(t - x) > FRAME + 1e-6
         off += bad
         what = f"→ {who:>2}" if who != "wrap" else "wrap"
-        say(f"  {what:>6}  {t:8.3f}s  {x:16.3f}s  {(t - x) * 1000:+6.0f} ms  " + (tint(33, "✗ off") if bad else tint(32, "✓")))
+        say(f"  {what:>6}  {t:8.3f}s  {x:16.3f}s  {round((t - x) * 1000) + 0:+6.0f} ms  " + (tint(33, "✗ off") if bad else tint(32, "✓")))
     if not cuts:
         say("  one scene and no loop: there is no cut to put on the grid")
         return 0
