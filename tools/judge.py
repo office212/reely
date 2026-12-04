@@ -329,9 +329,16 @@ def m_cost(cost, starts, cfg):
     ok = fits and not warn
     name = f"//@deliver {b['target']}" if b.get("declared") else "the 16 MB reference"
     text = f"projected {cost.get('sizeMB', 0):.1f} MB against {b.get('budgetMB', 16):g} MB ({name})" + (f" · {len(warn)} warning(s)" if warn else "")
+    worlds = cost.get("worlds") or []  # living styles (modules/worlds.js): what each world costs, so the dear one is named
+    if worlds:
+        dear = max(worlds, key=lambda w: w.get("kbps") or 0)
+        text += " · per world: " + ", ".join(f"{w['world']} {w.get('sizeMB', 0):.1f} MB" for w in worlds) + f" (dearest: {dear['world']}, ~{dear.get('kbps', 0):,.0f} kbit/s)"
     advice = None if ok else ("in this order: //@texture static (a boil), fewer moving pixels (hold the camera, calm the background, shorten the transitions), "
-                              "then the encoder — see `reely check`'s cost lines")
-    return result("cost", cfg, round(cost.get("sizeMB", 0.0), 2), b.get("budgetMB"), ok, text, where, advice, findings, unit="MB")
+                              "then the encoder — see `reely check`'s cost lines" + (" (and its per-world lines: the dearest world first)" if worlds else ""))
+    out = result("cost", cfg, round(cost.get("sizeMB", 0.0), 2), b.get("budgetMB"), ok, text, where, advice, findings, unit="MB")
+    if worlds:
+        out["worlds"] = worlds
+    return out
 
 
 def m_layout(layout, starts, cfg):

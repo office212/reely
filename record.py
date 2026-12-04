@@ -69,9 +69,11 @@ STALL_AFTER = 300  # seconds without a single new frame before the run says so
 # apart from the full record's (.proxy/ beside .record/): the two never mix.
 PROXY_SCALE = 0.5
 PROXY_CRF, PROXY_PRESET = 26, "veryfast"
-# The stage at another size, the way sheet.py's live-floor timing does it: the backing store, and the style's own buffers.
-SCALE_JS = """s => { const c = document.getElementById('rl-stage'), st = Reel.styles[(window.__VIDEO_META__ || {}).style] || {};
-  c.width = Math.round(player.width * s); c.height = Math.round(player.height * s); if (st.resize) st.resize(c.width, c.height); return [c.width, c.height]; }"""
+# The stage at another size, the way sheet.py's live-floor timing does it: the backing store, and every loaded style's own
+# buffers (a living-styles video has one style per world, as the engine's own resize tells them all).
+SCALE_JS = """s => { const c = document.getElementById('rl-stage');
+  c.width = Math.round(player.width * s); c.height = Math.round(player.height * s);
+  for (const st of Object.values(Reel.styles || {})) if (st && st.resize) st.resize(c.width, c.height); return [c.width, c.height]; }"""
 
 
 def console():

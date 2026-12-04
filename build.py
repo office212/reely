@@ -448,8 +448,9 @@ def world_styles(scene_path, fmt, page, problems):
             continue
         path = ROOT / "styles" / f"{sid}.js"
         if sid in THREE_D_STYLES or regex_probe(read(path, "style module"))["gpu"]:
-            problems.append(f"{where}: style {sid!r} is a 3D stage (lit WebGL shots), and a world change paints a scene twice through a mask — a world must be a 2D style "
-                            f"({', '.join(x for x in have if x not in THREE_D_STYLES)})")
+            flat = [x for x in have if x not in THREE_D_STYLES and not regex_probe(read(ROOT / "styles" / f"{x}.js", "style module"))["gpu"]]
+            problems.append(f"{where}: style {sid!r} {'is a 3D stage (lit WebGL shots)' if sid in THREE_D_STYLES else 'draws on the GPU (WebGL)'}, and a world change paints a scene twice through a mask — a world must be a 2D style "
+                            f"({', '.join(flat)})")
             continue
         pal = None
         if raw is not None and str(raw).strip().lower() not in ("none", "off"):

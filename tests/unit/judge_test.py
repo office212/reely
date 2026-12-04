@@ -121,6 +121,9 @@ def main():
     cost.update(squeeze=0.5, findings=[], sizeMB=8.0)
     check(J.m_cost(cost, starts, cfg["cost"])["pass"] is True, "cost: fits, no warning")
     check(J.m_cost(None, starts, cfg["cost"])["pass"] is None, "cost: n/a without an estimate")
+    cost["worlds"] = [{"world": "flat", "seconds": 3.0, "kbps": 780.0, "sizeMB": 0.3, "scenes": [1]}, {"world": "pixel", "seconds": 5.0, "kbps": 2400.0, "sizeMB": 1.5, "scenes": [2, 3]}]
+    m = J.m_cost(cost, starts, cfg["cost"])
+    check("per world: flat 0.3 MB, pixel 1.5 MB (dearest: pixel" in m["text"] and m["worlds"] == cost["worlds"], f"cost: a living-styles video names each world's cost — {m['text']}")
 
     # ── loudness ──
     t = [round(0.1 * k, 1) for k in range(1, 101)]  # 10 s

@@ -518,9 +518,10 @@ RENDERER_JS = """() => { try { const gl = document.createElement('canvas').getCo
 BENCH_JS = """([t, n]) => { const end = player.duration - 0.01, a = performance.now(); player.render(t); player.flush(); const cold = performance.now() - a; let sum = 0, max = 0;
   for (let i = 1; i <= n; i++) { const b = performance.now(); player.render(Math.min(end, t + i / 60)); player.flush(); const d = performance.now() - b; sum += d; if (d > max) max = d; }
   return { cold, warm: n ? sum / n : cold, max }; }"""
-# Give the stage canvas another backing size, exactly as the live player's governor does (the style is told, so WebGL targets follow).
-SCALE_JS = """s => { const c = document.getElementById('rl-stage'), st = Reel.styles[(window.__VIDEO_META__ || {}).style] || {};
-  c.width = Math.round(player.width * s); c.height = Math.round(player.height * s); if (st.resize) st.resize(c.width, c.height); }"""
+# Give the stage canvas another backing size, exactly as the live player's governor does (every loaded style is told — a living-styles video has one per world — so WebGL targets follow).
+SCALE_JS = """s => { const c = document.getElementById('rl-stage');
+  c.width = Math.round(player.width * s); c.height = Math.round(player.height * s);
+  for (const st of Object.values(Reel.styles || {})) if (st && st.resize) st.resize(c.width, c.height); }"""
 # Living styles (modules/worlds.js): which world paints which stretch of each scene — null for a video of one style.
 WORLDS_JS = "(() => (window.Reel && Reel.worlds && Reel.worlds.active() ? { spans: Reel.worlds.spans(), keys: [...new Set(Reel.worlds.spans().flat().map(s => s.world))] } : null))()"
 
