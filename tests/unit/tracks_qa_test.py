@@ -81,7 +81,10 @@ got = findings([dict(sun, layer="under"), ti])
 check(not any(k[0] in ("title", "track") for k, _, _, _ in got), f"an under track behind the title is reported: {[m for _, _, m, _ in got]}")
 # a block figure under the title keeps its old message
 got = of([ti, {"kind": "figure", "scene": 0, "x": 455, "y": 245, "w": 170, "h": 170, "block": "figure"}], "title")
-check(got == ["the title collides with the figure figure (170×115 px overlap) — shorten the title or move the block down"], f"the title message for a block changed: {got}")
+check(got == ["the title collides with the figure (170×115 px overlap) — shorten the title or move the block down"], f"the title message for a block changed: {got}")
+# …named once ("the figure", not "the figure figure"); another block's figure keeps its block's name
+got = of([ti, {"kind": "figure", "scene": 0, "x": 455, "y": 245, "w": 170, "h": 170, "block": "zoom"}], "title")
+check(got == ["the title collides with the zoom figure (170×115 px overlap) — shorten the title or move the block down"], f"the title message for a zoom block: {got}")
 
 # labels of tracks: two plain labels are the labels check's (said once); a plated label is solid, and so is a plated victim under plain text
 tag = track("text", "tag", "hud", 420, 1190, 240, 64, text="high tide")

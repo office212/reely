@@ -265,7 +265,8 @@ def layout_findings(L, t, title_at=1.6, camera=None):
     world at t, in words ('' at rest): called once, and only when there is a finding it can cause, which then says so."""
     out, z = [], L["zones"]
     items = [it for it in L["items"] if it["w"] > 0 and it["h"] > 0 and it["kind"] != "offscreen"]
-    name = lambda it: {"title": "the title", "caption": "the captions", "figure": f"the {it.get('block') or 'scene'} figure"}.get(it["kind"]) or f"the {it.get('block') or 'scene'} label “{it.get('text', '')[:40]}”"  # noqa: E731
+    # "the zoom figure", "the scene label “…”" — and a figure block's own figure is named once: "the figure"
+    name = lambda it: {"title": "the title", "caption": "the captions", "figure": "the figure" if it.get("block") == "figure" else f"the {it.get('block') or 'scene'} figure"}.get(it["kind"]) or f"the {it.get('block') or 'scene'} label “{it.get('text', '')[:40]}”"  # noqa: E731
     texts = [it for it in items if it["kind"] == "text"]
     content = [it for it in items if it["kind"] in ("text", "figure")]
     titles = [it for it in items if it["kind"] == "title"]
