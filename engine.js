@@ -1401,7 +1401,9 @@
       cy = o.bottom != null ? o.bottom - bh / 2 : o.y == null ? 1590 : o.y; // o.bottom pins the chip's lower edge (safe layout)
     ctx.translate(cx, cy);
     ctx.globalAlpha *= clamp(kin * 1.5) * kout;
-    const sc = lerp(0.88, 1, kin);
+    // o.pop: how hard the chip and the highlight pop (1: as always) — a number, or a function of T (the tension curve's)
+    const pop = o.pop == null ? null : Math.max(0, typeof o.pop === 'function' ? +o.pop(T) || 0 : +o.pop || 0),
+      sc = pop == null ? lerp(0.88, 1, kin) : lerp(1 - 0.12 * pop, 1, kin);
     ctx.scale(sc, sc);
     shadow(ctx, 'rgba(0,0,0,.28)', 26, 0, 10);
     shapes.roundRect(ctx, -bw / 2, -bh / 2, bw, bh, o.radius == null ? s * 0.52 : o.radius);
@@ -1424,7 +1426,8 @@
             hx = s * 0.2;
           ctx.save();
           ctx.translate(w.x + w.w / 2, w.y);
-          ctx.scale(lerp(0.94, 1, kp), lerp(0.55, 1, kp));
+          if (pop == null) ctx.scale(lerp(0.94, 1, kp), lerp(0.55, 1, kp));
+          else ctx.scale(lerp(1 - 0.06 * pop, 1, kp), lerp(1 - 0.45 * pop, 1, kp));
           ctx.globalAlpha *= clamp(kp * 1.6);
           shapes.roundRect(ctx, -w.w / 2 - hx, -s * 0.6, w.w + hx * 2, s * 1.2, s * 0.3);
           ctx.fillStyle = o.highlight || '#ffd84d';
@@ -3533,17 +3536,13 @@
     },
     PLANNED_KEYS = {
       video: {
-        tension: 'the tension curve',
         worlds: 'living styles (a style per stretch of the video)',
         thesis: "the video's thesis (one sentence `reely check` asks for)",
         rewind: 'the moment built to be rewound',
         time: 'the time warp (clock time → world time)',
-        react: 'audio-reactive visuals',
       },
       scene: {
-        tension: "this scene's level on the tension curve",
         world: 'the style that renders this scene (living styles; not S.world(), the physics world of draw code)',
-        react: 'audio-reactive visuals',
       },
       mix: {},
     },
