@@ -26,6 +26,10 @@ def run(h):
     h.check(rep.get("audio", {}).get("ok") is True, f"the sound's seam is clean (Reel.audio.seam): {rep.get('audio')}")
     beds = p.eval("() => Reel.audio.session.events.filter(e => e.type === 'buffer' && e.bus === 'bed').map(e => ({ t: e.t, end: e.end, key: e.key }))")
     h.check(len(beds) == 1 and abs(beds[0]["t"]) < 1e-9 and abs(beds[0]["end"] - D) < 1e-9, f"one Shepard bed from 0 to D: {beds}")
+    # a turned zoom over two levels closes too: the turned frame is contained in its rect, so level 2 at D fills the
+    # screen exactly as level 0 did at 0
+    turn = h.open(h.scene((h.root / "tests/droste.scene.js").read_text().replace("zoom: 'loop', sound", "zoom: 2, rot: 15, sound"), "droste_turn_loop"))
+    h.equal(turn.hash(turn.duration), turn.hash(0.0), "a turned two-level zoom: frame(D) is frame(0)")
 
     # the levels nest: the screen (level 1, the frame contained in the screen rect) holds frame(0) scaled — its world,
     # without the title, so compare away from the title's rows
@@ -86,3 +90,11 @@ def run(h):
       const d = B.getImageData(0, 220, B.canvas.width, 260).data; let s = 0, s2 = 0, n = d.length / 4;
       for (let k = 0; k < d.length; k += 4) { s += d[k]; s2 += d[k] * d[k]; } const m = s / n; return Math.sqrt(s2 / n - m * m); }""")
     h.check(world_top < top_frame * 0.5, f"renderWorld paints no title: the title's rows are calm (σ {world_top:.1f})")
+
+    # a frame that pops in: the inner picture waits until the phone has landed (blocks.js timing), then fades in
+    pop = src.replace("label: 'three levels down', at: 0 }", "label: 'three levels down', at: 1 }")
+    a = h.open(h.scene(pop, "droste_pop"))
+    b = h.open(h.scene(pop.replace("        droste: { frame: 'figure', depth: 3, rot: 9 },\n", ""), "droste_pop_none"))
+    h.check(all(a.hash(t) == b.hash(t) for t in (0.5, 1.2, 1.7)), "while the phone pops in (1.0–1.85 s) the droste waits: the frames are the plain world's")
+    h.check(all(a.hash(t) != b.hash(t) for t in (2.0, 3.0)), "once it has landed, the screen holds the video")
+    a.strip([0.5, 1.2, 1.9, 2.3], h.out("pop.png"))

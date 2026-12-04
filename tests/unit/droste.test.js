@@ -42,6 +42,12 @@ test('solve: the frame lands contained and centred in the rect, and the fixed po
     same(D.power(s2, 1), s2.m, 1e-9, `M^1 is M at ${rot}°`);
     same(mul(D.power(s2, -1), D.power(s2, 1)), [1, 0, 0, 1, 0, 0], 1e-9, `M^−1 · M = I at ${rot}°`);
     same(mul(D.power(s2, 0.3), D.power(s2, 0.7)), s2.m, 1e-9, `M^0.3 · M^0.7 = M at ${rot}°`);
+    // a turned frame is contained too (so the level needs no clip and the loop's seam is exact), touching R on one axis
+    const cs = [[0, 0], [W, 0], [W, H], [0, H]].map(c => apply(s2.m, c)),
+      xs = cs.map(c => c[0]),
+      ys = cs.map(c => c[1]);
+    assert.ok(Math.min(...xs) >= 380 - 1e-9 && Math.max(...xs) <= 700 + 1e-9 && Math.min(...ys) >= 738 - 1e-9 && Math.max(...ys) <= 1250 + 1e-9, `turned frame contained at ${rot}°`);
+    assert.ok(Math.abs(Math.max(...xs) - Math.min(...xs) - 320) < 1e-6 || Math.abs(Math.max(...ys) - Math.min(...ys) - 512) < 1e-6, `as large as fits at ${rot}°`);
   }
   assert.throws(() => D.solve([0, 0, 0, 10]), /\[x, y, w, h\] with w, h above 0/);
 });
@@ -121,7 +127,24 @@ test('the sound: a Shepard bed over the span that rises one octave per level, pl
 test('validate: every bad droste is one line that says what to write', () => {
   const R = video({ scenes: 2, sceneDuration: 3 }, { scenes: [{ bg: 'day', title: 'a' }, { bg: 'day', title: 'b' }] }),
     probs = (v, meta) => load.plain(R.validate(Object.assign({ scenes: [{ bg: 'day', block: { type: 'figure', object: 'phone' } }, { bg: 'day' }] }, v), { meta: meta || {} })).filter(l => /droste/.test(l));
-  assert.deepEqual(probs({ droste: { frame: 'figure', depth: 3, zoom: 'loop', sound: 'shepard' } }), [], 'a good video-level droste');
+  const good = { droste: { frame: 'figure', depth: 3, zoom: 'loop', sound: 'shepard' } };
+  assert.deepEqual(probs(Object.assign({ scenes: [{ bg: 'day', block: { type: 'figure', object: 'phone' } }, { bg: 'day', droste: false }] }, good)), [], 'a good video-level droste');
+  assert.ok(
+    probs(good).some(l => /^scene 2: droste\.frame \(the video's droste\) 'figure' — this scene has no block and no draw\(\) to show one: .* or droste: false on this scene$/.test(l)),
+    "a video-level 'figure' frame on a scene with nothing to frame",
+  );
+  assert.ok(
+    probs({ droste: { depth: 2 }, react: { camera: { shake: 'bass' } }, scenes: [{ bg: 'day', block: { type: 'figure', object: 'phone' }, react: { block: { scale: 'onset' } } }, { bg: 'day', droste: false }] }).some(l =>
+      /^scene 1: react\.camera shakes the camera/.test(l),
+    ),
+    "the video's react camera still applies to a scene whose react names other parts",
+  );
+  const R3 = load({ meta: { title: 'D', style: 'three3d', scenes: 1, sceneDuration: 3 } });
+  R3.video({ scenes: [{ bg: 'day' }] });
+  assert.ok(
+    load.plain(R3.validate({ droste: { frame: [300, 600, 480, 640] }, scenes: [{ bg: 'day' }] }, { meta: {}, style: { id: 'three3d' } })).some(l => /^droste: \/\/@style three3d is a 3D stage/.test(l)),
+    'no droste in a 3D style',
+  );
   assert.deepEqual(probs({ scenes: [{ bg: 'day', droste: { frame: [300, 600, 480, 640], depth: 3, rot: -6, lag: 0.4 } }, { bg: 'day', droste: false }] }), []);
   const lines = [
     [{ droste: { frmae: 'figure' } }, /no key 'frmae' — did you mean 'frame'\?/],
@@ -150,4 +173,12 @@ test('validate: every bad droste is one line that says what to write', () => {
   assert.deepEqual(probs({ droste: { depth: 0 } }), [], 'depth 0 is allowed (no droste at all)');
   assert.equal(R.droste.specOf({ droste: { depth: 0 }, scenes: [{}] }, 0).depth, 0);
   assert.equal(R.droste.specOf({ droste: { depth: 3 }, scenes: [{ droste: false }] }, 0), null, 'droste: false on a scene turns it off there');
+});
+
+test("record.py's scene cache: a lagged scene depends on every scene (its levels show earlier times); others add nothing", () => {
+  const R = video({ scenes: 2, sceneDuration: 3 }, { scenes: [{ bg: 'day', title: 'a' }, { bg: 'day', droste: { frame: [300, 620, 480, 640], depth: 2, lag: 0.5 } }] });
+  assert.equal(R.droste.fingerprint(0), '', 'a scene without a droste');
+  assert.match(R.droste.fingerprint(1), /^\|droste-lag:\[/, 'the lagged scene carries the scenes');
+  const S = video({ scenes: 1, sceneDuration: 3 }, { droste: { frame: [300, 620, 480, 640] }, scenes: [{ bg: 'day' }] });
+  assert.equal(S.droste.fingerprint(0), '', 'a video-level droste is in the fingerprint already (keys.video)');
 });

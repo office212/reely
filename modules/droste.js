@@ -15,7 +15,9 @@
  *           a //@loop on video's length D it carries frame(D) onto frame(0): an endless zoom.
  *   rot     degrees each level turns against the one around it (default 0): a turning tunnel.
  *   lag     seconds each level runs behind the one around it (default 0: every level is the frame at T). Not with a zoom.
- *   at      when the inner picture fades in (0.35 s; default: there from the first frame). Not with a zoom.
+ *   at      when the inner picture fades in (0.35 s). Default: when the block that holds the frame has landed (blocks.js
+ *           timing), from the first frame for a present block, a rect or a draw() figure. Not with a zoom (its levels are
+ *           there all along).
  *   sound   'shepard' or { gain, partials, base }: a Shepard-tone bed over the droste's span that rises one octave per
  *           level of zoom (falls when the zoom flies out) — its loop point is the span, so a //@loop on video's picture and
  *           sound are both endless. The bed joins `sound.beds` (modules/sound.js) as { id: 'droste', … }.
@@ -23,13 +25,15 @@
  *   droste: false on a scene turns a video-level droste off there.
  *
  * THE MATHS. The frame rectangle R gets the whole frame F = [0, W] × [0, H] contained and centred in it, turned by rot:
- * a similarity M(p) = c_R + s · Rot(rot) · (p − c_F), with s = min(w / W, h / H) < 1. Its fixed point p* solves
+ * a similarity M(p) = c_R + s · Rot(rot) · (p − c_F), with s the largest scale whose turned frame fits in R
+ * (min(w / W, h / H) without a turn) — s < 1. Its fixed point p* solves
  * (I − s · Rot) p* = c_R − s · Rot · c_F. Level k is the world drawn under M^k = p* + s^k Rot(k · rot) (p − p*), a
  * similarity about p*, so the levels nest around p* for ever. The zoom at phase u (u = n · t / span) views everything
  * through M^−u: level k sits under M^(k − u), magnified s^−u — zoom(t) = s^(−t / D) for 'loop'. At u = 1 level 1 stands
  * exactly where level 0 stood at u = 0 (M^0 = identity): the picture at D is the picture at 0, shifted one level.
- * Contained, not covering: the part of R that the frame's aspect leaves over shows the world's own frame (the screen's
- * glass), and only so is the picture exactly self-similar (a cover-fit level would spill out of R).
+ * Contained, not covering: the part of R that the frame's aspect (or its turn) leaves over shows the world's own frame
+ * (the screen's glass), and only so is the picture exactly self-similar: a level that spilled out of R would have to be
+ * clipped to it, and at u = 1 the clipped level 1 would not fill the screen that level 0 filled at u = 0.
  *
  * PAINTING — bounded and deterministic. The world at T is painted once into a pooled frame buffer (draw(), the scene's
  * world without its title, hud and captions: those stay on the outer level). The levels are then painted outermost
@@ -73,6 +77,7 @@
     MIN_PX = 0.5, // a level narrower than this (frame px) is not painted
     // the screen of a library object that has one, as [l, t, r, b] of its 100 × 100 box (objects.js)
     SCREENS = { phone: [0.3, 0.16, 0.7, 0.8] },
+    THREE_D = { realistic: 1, three3d: 1, space: 1 }, // 3D stages (lit WebGL shots): no droste
     num = v => typeof v === 'number' && isFinite(v),
     quote = v => (typeof v === 'string' ? `'${v}'` : JSON.stringify(v)),
     isObj = v => v && typeof v === 'object' && !Array.isArray(v),
@@ -88,8 +93,11 @@
     if (!(Array.isArray(rect) && rect.length === 4 && rect.every(num) && rect[2] > 0 && rect[3] > 0))
       throw new Error(`droste: a frame rect is [x, y, w, h] with w, h above 0 — got ${quote(rect)}`);
     const [x, y, w, h] = rect,
-      s = Math.min(w / W, h / H),
       th = (num(rot) ? rot : 0) * DEG,
+      cs = Math.abs(Math.cos(th)),
+      sn = Math.abs(Math.sin(th)),
+      // the turned frame's bounding box contained in R: M(F) ⊂ R, so a level never needs R's clip to stay in its screen
+      s = Math.min(w / (W * cs + H * sn), h / (W * sn + H * cs)),
       a = s * Math.cos(th),
       b = s * Math.sin(th),
       e = x + w / 2 - (a * W) / 2 + (b * H) / 2,
@@ -111,12 +119,13 @@
     m[5] = sol.py - (b * sol.px + a * sol.py);
     return m;
   }
-  const CORNERS = [
+  const TMP = [0, 0, 0, 0, 0, 0],
+    CORNERS = [
     [0, 0],
     [W, 0],
     [W, H],
     [0, H],
-  ];
+    ];
   /**
    * Whether level k at phase u covers the whole frame: every corner of the frame, mapped back through M^(u − k), lies in
    * the frame — and, for an inner level (clipped to its frame rect R one level up), mapped back through M^(u − k + 1), in R.
@@ -142,7 +151,7 @@
    */
   function levels(u, depth, sol, moving, out) {
     const list = out || [],
-      tmp = [0, 0, 0, 0, 0, 0],
+      tmp = TMP,
       fl = Math.floor(u);
     list.length = 0;
     let k0 = fl;
@@ -157,8 +166,8 @@
     return list;
   }
   /**
-   * The zoom's phase u for droste `d` (normalised) in scene i: n levels over the span — the video (global T, wrapped into
-   * [0, D) in a loop) or the scene (scene-local seconds). 0 without a zoom.
+   * The zoom's phase u for droste `d` (normalised) in scene i: n levels over the span — the video (global T) or the scene
+   * (scene-local seconds). 0 without a zoom.
    */
   function phase(d, i, T, local) {
     if (!d.zoom) return 0;
@@ -178,7 +187,7 @@
       zoom: z,
       rot: num(spec.rot) ? spec.rot : 0,
       lag: num(spec.lag) ? spec.lag : 0,
-      at: spec.at == null ? 0 : spec.at,
+      at: spec.at == null ? null : spec.at,
       inset: spec.inset || null,
       sound: spec.sound || null,
     };
@@ -197,6 +206,7 @@
   // ══════════════════════════ the player side ═══════════════════════════════
   const SPECS = [], // per scene: the normalised spec (boot)
     FRAMES = new Map(), // scene → { sol, rect } (resolved on the first frame that needs it)
+    ARRIVE = new Map(), // scene → when its inner picture fades in, scene-local
     LV = [],
     MX = [0, 0, 0, 0, 0, 0];
   let ready = false;
@@ -261,10 +271,32 @@
     if (metaOf().loop === 'on') return T - D * Math.floor(T / D);
     return T < 0 ? 0 : T > D ? D : T;
   }
-  /** The inner picture's fade-in at `at` (1 when there from the first frame). */
+  /**
+   * When the inner picture starts to fade in, scene-local: `at` as written; without it, when the block that holds the frame
+   * has landed (its start + its entrance, blocks.js) — a phone that pops in shows the video once it is there — and 0 for a
+   * block that is present, a rect frame or a draw() figure. Cached per scene.
+   */
+  function arrivalAt(d, S) {
+    if (ARRIVE.has(S.i)) return ARRIVE.get(S.i);
+    let t0 = 0;
+    if (d.at != null) t0 = d.level === 'video' ? R.timeAt(d.at) - R.SCENE_STARTS[S.i] : S.at(d.at);
+    else if (!Array.isArray(d.frame) && R.blocks && typeof R.blocks.timing === 'function') {
+      const blocks = blocksOf(S.def),
+        spec = d.frame === 'figure' ? blocks.find(b => b && b.object) || blocks[0] : blocks[d.frame.block - 1];
+      if (spec) {
+        const { T, present } = R.blocks.timing(S, spec),
+          def = (R.blocks.types || {})[spec.type] || {},
+          len = typeof def.lands === 'function' ? def.lands(spec, false, 1) : 0.8;
+        t0 = present ? 0 : T + len * (S.timeScale || 1);
+      }
+    }
+    ARRIVE.set(S.i, t0);
+    return t0;
+  }
+  /** The inner picture's fade-in (1 when it is there from the first frame). A zoom's levels are there all along. */
   function arrival(d, S, local) {
-    if (!d.at) return 1;
-    const t0 = d.level === 'video' ? R.timeAt(d.at) - R.SCENE_STARTS[S.i] : S.at(d.at);
+    if (d.zoom) return 1;
+    const t0 = arrivalAt(d, S);
     if (!(t0 > 0)) return 1;
     const k = clamp01((local - t0) / FADE);
     return k * k * (3 - 2 * k);
@@ -284,7 +316,7 @@
     draw(B);
     if (a > 0 && list.some(L => L.k >= 1)) {
       // the inner levels, for the layout QA: one figure over the frame's region (level 1, as authored)
-      // (the picture contained in the frame rect; a turned one is clipped to the rect)
+      // (the picture contained in the frame rect; a turned one is marked by the rect around it)
       if (sol.th) qa.add({ kind: 'figure', scene: S.i, x: sol.rect[0], y: sol.rect[1], w: sol.rect[2], h: sol.rect[3], droste: 1 }, B);
       else {
         B.save();
@@ -475,8 +507,8 @@
     if (sc.camera != null) out.push(`scene ${i + 1}: a droste paints this scene's world itself (its zoom is the camera move), so its camera would never run — remove camera here, or droste: false`);
     else if (video.camera != null)
       out.push(`scene ${i + 1}: a droste paints this scene's world itself, so the video's camera would not move it — put the camera on the scenes without a droste, or droste: false on this one`);
-    const react = sc.react != null ? sc.react : video.react;
-    if (isObj(react) && isObj(react.camera) && !(react.camera.amount === 0))
+    const cam = isObj(sc.react) && 'camera' in sc.react ? sc.react.camera : isObj(video.react) ? video.react.camera : null; // a scene's part replaces the video's
+    if (isObj(cam) && !(cam.amount === 0))
       out.push(`scene ${i + 1}: react.camera shakes the camera, and a droste paints this scene's world itself — turn it off here (react: { camera: { shake: 'bass', amount: 0 } }) or droste: false`);
     return out;
   }
@@ -489,6 +521,7 @@
     keys: { scene: ['droste'], video: ['droste'] },
     boot(env) {
       FRAMES.clear();
+      ARRIVE.clear();
       SPECS.length = 0;
       for (let i = 0; i < env.SCENES; i++) SPECS.push(specOf(env.video, i));
       ready = true;
@@ -498,10 +531,22 @@
           `droste: the zoom of scene${moving.length > 1 ? 's' : ''} ${moving.join(', ')} moves every pixel on every frame — the encoder pays for the whole picture (the cost estimate measures it), and each frame paints the world twice plus one resample per level`,
         );
     },
+    /**
+     * record.py's scene cache: a lagged level shows the video at an earlier time, which may be another scene (the one
+     * before; in a loop, the last) — such a scene depends on every scene's definition. '' otherwise: a video-level
+     * droste is in the fingerprint already (keys.video), and a scene's own is part of the scene.
+     */
+    fingerprint(i) {
+      const v = R._video,
+        d = v ? specOf(v, i) : null;
+      if (!active(d) || !(d.lag > 0) || d.zoom) return '';
+      const ser = x => JSON.stringify(x === undefined ? null : x, (k, val) => (typeof val === 'function' ? 'fn:' + val.toString() : val));
+      return `|droste-lag:${ser(v.scenes)}`;
+    },
     world(ctx, S, local, draw) {
       const d = ready ? SPECS[S.i] : null;
       if (!active(d)) return false; // no droste here: the camera, or the engine, paints the scene as before
-      if (!d.zoom && arrival(d, S, local) <= 0) return false; // before `at`: the world alone, as without a droste
+      if (arrival(d, S, local) <= 0) return false; // before it arrives: the world alone, as without a droste
       paint(ctx, S, local, draw, d);
     },
     validate(video, env) {
@@ -514,9 +559,21 @@
       scenes.forEach((sc, i) => {
         if (sc && typeof sc === 'object' && sc.droste != null) out.push(...check(sc.droste, i, video, env));
       });
+      const st = env && env.style && env.style.id;
       scenes.forEach((sc, i) => {
-        if (active(specOf(video, i))) out.push(...cameraClash(video, i));
+        const d = specOf(video, i);
+        if (!active(d)) return;
+        out.push(...cameraClash(video, i));
+        const s = sc && typeof sc === 'object' ? sc : {},
+          n = blocksOf(s).length,
+          where = `scene ${i + 1}: droste.frame${d.level === 'video' ? " (the video's droste)" : ''}`;
+        if (d.frame === 'figure' && !n && typeof s.draw !== 'function')
+          out.push(`${where} 'figure' — this scene has no block and no draw() to show one: give it a figure block, or write the frame as [x, y, w, h]${d.level === 'video' ? ', or droste: false on this scene' : ''}`);
+        if (isObj(d.frame) && Number.isInteger(d.frame.block) && d.level === 'video' && d.frame.block > n)
+          out.push(`${where}: { block: ${d.frame.block} } — this scene has ${n} block${n === 1 ? '' : 's'}: count from 1, or droste: false on this scene`);
       });
+      if (st && THREE_D[st] && scenes.some((sc, i) => active(specOf(video, i))))
+        out.push(`droste: //@style ${st} is a 3D stage (seconds a frame on the CPU), and a droste paints the world again for every magnified level — use a 2D style for the droste`);
       return out;
     },
   });
