@@ -56,6 +56,8 @@ def kinds(L):
 
 check(kinds({"items": [label()], "cut": 0.0}) == [], "inside a wipe that has revealed nothing, a label's contrast is not judged (the pixels are the scene before)")
 check(kinds({"items": [label()], "cut": 0.3}) == ["contrast"], "once the wipe shows part of the scene, contrast is judged as on any sampled frame")
+check(kinds({"items": [label(revealed=0.2)], "cut": 0.4}) == [], "a label the mask still hides (revealed 0.2 of its box) is not judged against the scene before")
+check(kinds({"items": [label(revealed=1.0)], "cut": 0.4}) == ["contrast"], "a label the mask has uncovered is judged inside the cut")
 check(kinds({"items": [label()]}) == ["contrast"], "a hard cut (no `cut` in the report): the first frame is the scene's own, and contrast is judged")
 check(kinds({"items": [label(), label(x=320, text="high tide")], "cut": 0.0}) == ["labels"], "geometry is the scene's own: two labels on each other are an error on its first frame too")
 check(kinds({"items": [label(y=1600, contrast=None)], "cut": 0.0}) == [], "where a hidden scene's label meets the frame's strips is not on screen yet")

@@ -171,8 +171,21 @@ LAYOUT_JS = """t => {
   const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
   const lum = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  // inside a masked cut: how much of each label's box the mask has revealed (the incoming scene's buffer, alpha = mask)
+  const RB = L.cut != null && L.cut < 1 && Reel.internals.revealed ? Reel.internals.revealed() : null;
+  const shown = it => {
+    if (RB === 'none') return 0;
+    const kb = RB.width / player.width, bx = Math.max(0, Math.floor(it.x * kb)), by = Math.max(0, Math.floor(it.y * kb)),
+      bw = Math.min(RB.width - bx, Math.ceil(it.w * kb)), bh = Math.min(RB.height - by, Math.ceil(it.h * kb));
+    if (bw < 1 || bh < 1) return 0;
+    const a = RB.getContext('2d').getImageData(bx, by, bw, bh).data;
+    let s = 0;
+    for (let i = 3; i < a.length; i += 4) s += a[i];
+    return +(s / (255 * (a.length / 4))).toFixed(3);
+  };
   for (const it of L.items) {
     if (it.kind !== 'text' && it.kind !== 'title') continue;
+    if (RB) it.revealed = shown(it);
     const x = Math.max(0, Math.floor(it.x * k)), y = Math.max(0, Math.floor(it.y * k)),
       w = Math.min(c.width - x, Math.ceil(it.w * k)), h = Math.min(c.height - y, Math.ceil(it.h * k));
     if (w < 4 || h < 4) continue;
@@ -377,12 +390,12 @@ def layout_findings(L, t, title_at=1.6, camera=None):
             if o:
                 add(("labels", a.get("text"), b.get("text")), f"{name(a)} and {name(b)} overlap ({o[0]:.0f}×{o[1]:.0f} px)", a)
     hidden = L.get("cut") is not None and L["cut"] <= 0  # the cut into the scene has revealed nothing yet: what is behind its labels is the scene before
-    # inside the cut into the scene, a label that is there from its first frame (a loop, enter: 'none', at: 0) may still lie
-    # under the part of the mask that shows the scene before: its contrast is judged on the frames after the cut
-    mid_cut = L.get("cut") is not None and L["cut"] < 1
+    # inside a masked cut, a label that is there from its first frame (a loop, enter: 'none', at: 0) may still lie under the
+    # part of the mask that shows the scene before (`revealed`: how much of its box the mask shows, < 0.9): its pixels
+    # are not on screen yet, so its contrast is judged where the mask has uncovered it
     for it in texts + titles:
         c = it.get("contrast")
-        if c is not None and c < MIN_CONTRAST and it.get("settled", True) and not hidden and not mid_cut and not (it["kind"] == "title" and L["local"] < title_at):  # judged once it has finished appearing
+        if c is not None and c < MIN_CONTRAST and it.get("settled", True) and not hidden and it.get("revealed", 1) >= 0.9 and not (it["kind"] == "title" and L["local"] < title_at):  # judged once it has finished appearing
             add(("contrast", it["kind"], it.get("text")), f"{name(it)} has a contrast of {c:.1f} : 1 against what is behind it (minimum {MIN_CONTRAST:g} : 1)", it)
     s, r = z["safe"], z["right"]
     for it in content + titles + caps:

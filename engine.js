@@ -2104,6 +2104,7 @@
     }
     b.restore();
     if (shown !== false) ctx.drawImage(B, 0, 0, W, H);
+    if (qa.on) qa.revealed = shown !== false ? B : 'none'; // the layout QA: B's alpha is where the incoming scene shows
     if (extra.over) extra.over(ctx);
   }
   const fields = new Map();
@@ -4926,6 +4927,8 @@
       },
       buffer,
       transitionFor,
+      /** After player.layout(t) inside a masked cut: the incoming scene's buffer (its alpha is the mask), 'none' when the mask is empty, else null. */
+      revealed: () => qa.revealed || null,
       styleOf: () => style,
       sceneAt,
       scene: i => scenes[i],
@@ -4962,6 +4965,7 @@
     /** Layout QA: draw the frame at t and return what the title, captions and blocks reported (see sheet.py). */
     layout(t) {
       qa.items = [];
+      qa.revealed = null;
       qa.on = true;
       try {
         render(t, true);
