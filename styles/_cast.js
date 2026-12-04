@@ -113,7 +113,7 @@
   const JAW = [0, 0.985, -0.02]; // the jaw's hinge
   const EYE = { x: 0.105, y: 1.056, z: 0.252, r: 0.045 };
   /** The sculpture of a head for a spec: { parts, min, max }. Pure. */
-  function headParts(sp) {
+  function headParts(sp, opt = {}) {
     const f = sp.sex,
       kid = sp.child ? 1 : 0,
       old = clamp((sp.age - 50) / 30),
@@ -166,7 +166,7 @@
     const cap = hs !== 'bald';
     // (a paint is a little larger than its shape: a shape melted into the skull swells past its own outline)
     if (cap) parts.push({ s: 'ell', at: [0, 1.2, -0.07], r: [0.292 * sk, 0.3 * sk, 0.335 * sk], k: 0.03 }, { s: 'ell', at: [0, 1.21, -0.08], r: [0.31 * sk, 0.305 * sk, 0.35 * sk], color: hair, paint: hs === 'buzz' ? 0.6 : 0.97, blend: 0.012 });
-    if (hs === 'long' || hs === 'bob') {
+    if (!opt.strands && (hs === 'long' || hs === 'bob')) {
       const low = hs === 'long' ? lerp(0.62, 0.42, clamp(L - 0.5)) : 0.74;
       parts.push(
         { s: 'cap', at: [0, 1.14, -0.13], to: [0, low, -0.19], r: [0.285 * sk, 0.2], color: hair, k: 0.05 },
@@ -175,8 +175,8 @@
         { s: 'cap', at: [0.2, 1.1, -0.03], to: [0.2, low + 0.08, -0.06], r: [0.095, 0.07], color: hair, paint: 0.97, blend: 0.012, mirror: true },
       );
     }
-    if (hs === 'bun') parts.push({ s: 'sph', at: [0, 1.36, -0.27], r: 0.11, color: hair, k: 0.04 }, { s: 'sph', at: [0, 1.36, -0.27], r: 0.12, color: hair, paint: 0.96, blend: 0.012 });
-    if (hs === 'curly') parts.push({ s: 'ell', at: [0, 1.24, -0.06], r: [0.34, 0.33, 0.37], color: hair, k: 0.04 }, { s: 'ell', at: [0, 1.25, -0.06], r: [0.35, 0.34, 0.38], color: hair, paint: 0.96, blend: 0.012 });
+    if (!opt.strands && hs === 'bun') parts.push({ s: 'sph', at: [0, 1.36, -0.27], r: 0.11, color: hair, k: 0.04 }, { s: 'sph', at: [0, 1.36, -0.27], r: 0.12, color: hair, paint: 0.96, blend: 0.012 });
+    if (!opt.strands && hs === 'curly') parts.push({ s: 'ell', at: [0, 1.24, -0.06], r: [0.34, 0.33, 0.37], color: hair, k: 0.04 }, { s: 'ell', at: [0, 1.25, -0.06], r: [0.35, 0.34, 0.38], color: hair, paint: 0.96, blend: 0.012 });
     const brow = mixHex(hair, '#2a201a', 0.3);
     parts.push({ s: 'ell', at: [EYE.x, 1.13 + f * 0.006, 0.28], r: [0.075 - f * 0.008, 0.014 - f * 0.004, 0.03], color: brow, paint: 0.85, blend: 0.012, mirror: true, rot: [0, 0, -0.1 - f * 0.08] });
     const top = hs === 'curly' ? 1.6 : hs === 'bun' ? 1.5 : 1.52;
@@ -591,6 +591,18 @@
   };
   const hairAPI = () => (REAL.hair && typeof REAL.hair.groom === 'function' ? REAL.hair : STUB_HAIR);
   const skinAPI = () => (REAL.skin && typeof REAL.skin.material === 'function' ? REAL.skin : STUB_SKIN);
+  /**
+   * The hair & skin library (styles/_hair.js, styles/_skin.js) when it is bundled: strands and cards through the build
+   * ctx's hair(mesh, spec), the skin model through mat('skin', Reel.real.skin.params(…)). `shells: true` on the subject's
+   * options keeps the old fur shells and the plain skin (a cheaper fallback).
+   */
+  const strandsOn = ctx => !!(ctx.hair && REAL.hair && typeof REAL.hair.mesh === 'function' && !(ctx.o && ctx.o.shells));
+  const skinOf = (ctx, o) =>
+    strandsOn(ctx) && REAL.skin && typeof REAL.skin.params === 'function'
+      ? ctx.mat('skin', Object.assign(REAL.skin.params({ tone: o.tone, age: o.age, oil: o.oil, freckles: o.freckles, vertexColors: !!o.vertexColors }), o.vertexColors ? { vertexColors: true } : {}))
+      : skinAPI().material(o);
+  // the cast's hair styles → the groom styles
+  const GROOM = { short: 'short', long: 'long', bob: 'bob', bun: 'bun', curly: 'curly', buzz: 'crop', bald: 'bald' };
 
   // ── building (THREE from here on) ───────────────────────────────────────
   const geo = new Map();
@@ -602,6 +614,7 @@
     g.setAttribute('position', new T3.BufferAttribute(s.position, 3));
     g.setAttribute('normal', new T3.BufferAttribute(s.normal, 3));
     g.setAttribute('color', new T3.BufferAttribute(s.color, 3));
+    if (s.curv) g.setAttribute('curv', new T3.BufferAttribute(s.curv, 1)); // the skin model's scatter (styles/_skin.js)
     g.setIndex(new T3.BufferAttribute(s.index, 1));
     if (morphs) {
       const mt = morphTargets(s.position);
@@ -628,11 +641,12 @@
   function buildHuman(kind, ctx) {
     const { T3, mat, o, rng, S } = ctx,
       sp = humanSpec(kind, o),
-      key = JSON.stringify(sp),
-      skinMat = skinAPI().material({ tone: sp.skin, vertexColors: true, sss: 0.32, bump: 0.0012, name: 'skin' }),
+      strands = strandsOn(ctx),
+      key = JSON.stringify(sp) + (strands ? ':strands' : ''),
+      skinMat = skinOf(ctx, { tone: sp.skin, age: sp.age, oil: o.oil, freckles: o.freckles, vertexColors: true, sss: 0.32, bump: 0.0012, name: 'skin' }),
       body = meshOf(T3, geometry(T3, 'body' + key, Object.assign({ res: { preview: 112, draft: 128, full: 150, ultra: 170 }[tier()] || 128 }, bodyParts(sp))), skinMat),
       bp = bodyParts(sp),
-      hp = headParts(sp),
+      hp = headParts(sp, { strands }),
       res = headRes(),
       headGeo = geometry(T3, 'head' + res + key, { res, min: hp.min, max: hp.max, parts: hp.parts }, true),
       head = meshOf(T3, headGeo, skinMat),
@@ -649,7 +663,19 @@
     pivot.add(hg);
     root.add(body, pivot);
     // hair
-    if (sp.hair.style !== 'bald') {
+    if (strands) {
+      // strands from the painted scalp, resting on the skull, the face and the shoulders (as the `face` subject's)
+      const sk = sp.child ? 1.07 : 1, scalp = (x, y, z) => { const dx = x / (0.3 * sk), dy = (y - 1.21) / (0.3 * sk), dz = (z + 0.08) / (0.345 * sk), d = Math.sqrt(dx * dx + dy * dy + dz * dz); return clamp((1.04 - d) / 0.06) * clamp((y - 0.98) / 0.1 + (z < 0.1 ? 0.6 : 0)); }; // prettier-ignore
+      const collide = [{ at: [0, 1.2, -0.07], r: [0.3 * sk, 0.31 * sk, 0.345 * sk] }, { at: [0, 0.97, 0.06], r: [0.25, 0.28, 0.26] }, { at: [0, 0.98, 0.14], r: [0.21, 0.24, 0.28] }, { at: [0, 0.79, 0.08], r: [0.2, 0.14, 0.19] }, { at: [0, 0.2, -0.05], r: [0.6, 0.21, 0.26] }, { at: [0, 0.55, -0.05], r: [0.15, 0.3, 0.16] }]; // prettier-ignore
+      const gs = GROOM[sp.hair.style] || 'short';
+      if (gs !== 'bald') {
+        const base = REAL.hair.spec({ style: gs });
+        hg.add(ctx.hair(head, { style: gs, color: sp.hair.color, length: base.length * sp.hair.length, curl: sp.hair.curl ? Math.max(base.curl, sp.hair.curl) : base.curl, seed: 7, region: scalp, collide, center: [0, 1.14, -0.03], bunAt: [0, 1.36, -0.25] }));
+      }
+      const browCol = mixHex(sp.hair.color, '#2a201a', 0.3);
+      hg.add(ctx.hair(head, { style: 'brow', color: browCol, seed: 21, swing: 0, comb: p => [Math.sign(p[0]), 0.3, 0], lift: 0.08, children: 6, region: (x, y, z) => { const dx = (Math.abs(x) - EYE.x) / 0.07, dy = (y - 1.128 + (Math.abs(x) - EYE.x) * 0.1) / 0.016; return z > 0.2 && dx * dx + dy * dy < 1 ? 1 : 0; } })); // prettier-ignore
+      if (sp.beard > 0.3) hg.add(ctx.hair(head, { style: 'stubble', color: browCol, seed: 23, swing: 0, region: (x, y, z) => (z > 0.02 && y < 0.95 && y > 0.66 && !(y > 0.78 && y < 0.86 && Math.abs(x) < 0.09 && z > 0.25) ? clamp((0.95 - y) / 0.05) : 0) }));
+    } else if (sp.hair.style !== 'bald') {
       const groomGeo = REAL.coarse ? REAL.coarse(T3, 'hairbase' + key, { band: true, min: hp.min, max: hp.max, parts: hp.parts }, 96) : null,
         long = sp.hair.style === 'long' || sp.hair.style === 'bob',
         strands = hairAPI().groom(head, {
@@ -669,14 +695,15 @@
     const seed = Math.floor(rng() * 1e5),
       eyes = [],
       lids = [],
-      eyeR = EYE.r * (sp.child ? 1.06 : 1);
+      eyeR = EYE.r * (sp.child ? 1.06 : 1),
+      lidMat = skinOf(ctx, { tone: sp.skin, age: sp.age, oil: o.oil, sss: 0.3, bump: 0.0012, name: 'lid' });
     for (const sx of [1, -1]) {
       const e = REAL.eyeball(T3, mat, eyeR, sp.eyes, seed, { glint: 0.07 });
       e.position.set(EYE.x * sx, EYE.y, EYE.z);
       eyes.push(e);
       hg.add(e);
       const lid = (a0, a1) => {
-        const l = new T3.Mesh(new T3.SphereGeometry(eyeR * 1.105, 40, 16, 0, PI * 2, a0, a1), skinAPI().material({ tone: sp.skin, sss: 0.3, bump: 0.0012, name: 'lid' }));
+        const l = new T3.Mesh(new T3.SphereGeometry(eyeR * 1.105, 40, 16, 0, PI * 2, a0, a1), lidMat);
         l.rotation.x = -0.1;
         l.position.copy(e.position);
         l.castShadow = false;
@@ -685,6 +712,19 @@
       };
       const up = lid(0, 1.42),
         lo = lid(1.98, 1.2);
+      if (strands) {
+        // lashes: a small groom on each lid's edge — the upper one moves with the blink
+        const lr = eyeR * 1.106,
+          edge = (th, n, down) => Array.from({ length: n }, (_, i) => {
+            const ph = (i / (n - 1) - 0.5) * 2.3, out = [Math.sin(ph), down, Math.cos(ph)]; // prettier-ignore
+            return { p: [lr * Math.sin(th) * Math.sin(ph), lr * Math.cos(th), lr * Math.sin(th) * Math.cos(ph)], n: out, dir: out };
+          }),
+          lashCol = mixHex(sp.hair.color, '#000000', 0.6);
+        up.add(ctx.hair(null, { style: 'lash', roots: edge(1.42, 46, -0.25), length: 0.021, color: lashCol, swing: 0, seed: 3 + sx }));
+        lo.add(ctx.hair(null, { style: 'lash', roots: edge(1.98, 26, -0.6), length: 0.011, upcurl: -0.4, color: lashCol, swing: 0, seed: 5 + sx }));
+        lids.push({ up, lo });
+        continue;
+      }
       const lash = new T3.Mesh(new T3.TorusGeometry(eyeR * 1.1 * Math.sin(1.42), eyeR * 0.075, 6, 28, PI), new T3.MeshStandardMaterial({ color: mixHex(sp.hair.color, '#000000', 0.6), roughness: 0.7 }));
       lash.rotation.x = PI / 2;
       lash.position.y = eyeR * 1.1 * Math.cos(1.42);
@@ -777,13 +817,22 @@
     hp.add(head);
     root.add(body, hp);
     const len = (o.coat == null ? 1 : +o.coat) * A.fur.length,
+      strands = strandsOn(ctx),
+      // a groomed coat (styles/_hair.js): short and combed back and down; the shells are the fallback (`shells: true`)
+      COAT = { dog: { style: 'fur-short', length: 0.03, width: 0.0016, gd: 4200, density: 1 }, cat: { style: 'fur-short', length: 0.02, width: 0.0012, gd: 5000, density: 1 }, horse: { style: 'fur-short', length: 0.01, width: 0.001, gd: 2500, density: 0.6 } }[kind],
       groom = (mesh, k, extra) => {
+        if (strands) {
+          const x = extra || {},
+            g = ctx.hair(mesh, { style: COAT.style, color: 'surface', tip: '#f6efe4', length: COAT.length * (o.coat == null ? 1 : +o.coat) * (x.scale || 1), density: COAT.density, width: COAT.width, gd: COAT.gd, comb: [0, -0.6, -1], seed: 31 + k.length, region: x.mask || (() => 1), ...(x.droop ? { gravity: 1 } : {}) });
+          mesh.parent.add(g);
+          return;
+        }
         const g = hairAPI().groom(mesh, Object.assign({ key: k, color: A.coat, tip: A.fur.tip, gloss: 0.3, length: len, droop: A.fur.droop, freq: A.fur.freq, lean: A.fur.lean, density: 1 - A.fur.thin }, extra));
         if (g) mesh.parent.add(g);
       };
     const near = (c, r) => (x, y, z) => (Math.hypot(x - c[0], y - c[1], z - c[2]) < r ? 0 : 1);
     groom(body, kind + 'body');
-    groom(head, kind + 'head', { length: len * 0.6, mask: near(A.eyes.at, A.eyes.r * 1.4) });
+    groom(head, kind + 'head', { length: len * 0.6, scale: 0.6, mask: near(A.eyes.at, A.eyes.r * 1.4) });
     // eyes
     const seed = Math.floor(rng() * 1e5),
       eyes = [];
@@ -806,7 +855,7 @@
       tm.position.copy(tp).multiplyScalar(-1);
       tail.add(tm);
       root.add(tail);
-      groom(tm, kind + 'tail', { length: len * (kind === 'horse' ? 10 : 1.6), droop: 1 });
+      groom(tm, kind + 'tail', { length: len * (kind === 'horse' ? 10 : 1.6), scale: kind === 'horse' ? 12 : 1.6, droop: 1 });
     }
     const happy = o.mood === 'happy';
     return {
