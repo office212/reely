@@ -108,56 +108,202 @@
     };
   }
 
-  // ── the head (face units: chin ≈ 0.655, crown ≈ 1.45; the bust of _models.js's `face`, made to move) ──────────────
-  const MOUTH = { y: 0.821, z: 0.335, w: 0.075 }; // the line between the lips, its depth, half its width
-  const JAW = [0, 0.985, -0.02]; // the jaw's hinge
-  const EYE = { x: 0.105, y: 1.056, z: 0.252, r: 0.045 };
+  // ── the head, from the anthropometric canons ─────────────────────────────
+  // Face units: menton (the underside of the chin) at y 0.655, the vertex at 1.45, the face toward +z; the head turns on
+  // the neck. A face unit is 230 mm of a real adult head (menton–vertex, Farkas 1994), so MM turns the canon's millimetres
+  // into face units. Heights are measured up from the menton, depths forward of the cornea's apex (CORNEA_Z), half widths
+  // from the midline. [male, female] where the sexes differ; every value is a population mean of young adults.
+  const MM = 0.795 / 230,
+    Y0 = 0.655,
+    CORNEA_Z = 0.2965;
+  const CANON = {
+    // heights (mm above the menton). The classical thirds: trichion–glabella ≈ glabella–subnasale ≈ subnasale–menton
+    // (≈ 62 mm each); the eye line halves the head; the stomion sits a third of the way down the lower face; the ear
+    // spans the brow to the nose base.
+    trichion: 186, // the hairline
+    brow: 133, // the eyebrow's lower edge over the pupil
+    glabella: 127,
+    nasion: 120, // the root of the nose, in the eyes' inner corners' line
+    eye: 115, // half of 230: the eye line
+    tip: 74, // pronasale, the nose tip
+    subnasale: 65, // the nose base
+    stomion: 45, // where the lips meet: sn–sto ≈ 20 mm, the upper lip
+    sulcus: 29, // the mentolabial fold under the lower lip
+    pogonion: 13, // the chin's most forward point
+    gonion: 55, // the jaw's angle
+    earTop: 131, // ≈ the brow
+    earLobe: 66, // ≈ the nose base: the ear is 62–65 mm long
+    condyle: 104, // the jaw's hinge, in front of the ear
+    // half widths (mm from the midline)
+    head: [76, 72], // eu–eu 152 / 144 mm: the skull's breadth
+    zygion: [66, 62], // the cheekbones: the face's width (132 / 124 mm)
+    gonionW: [51, 46], // the jaw's angles (102 / 92 mm): a man's jaw is square, a woman's tapers
+    eyeX: 31.5, // half the interpupillary distance (63 mm)
+    endocanthion: 16, // the inner corners: 32 mm apart, one eye's width
+    exocanthion: 46, // the outer corners: the opening is 30 mm wide, a fifth of the face's width
+    alar: [17, 15.5], // the nostril wings: 34 / 31 mm, about the inner corners' distance
+    cheilion: [26, 24.5], // the mouth corners: 52 / 49 mm, under the irises' inner edges
+    neck: [60, 52], // the neck's half width with the sternocleidomastoids
+    // depths (mm forward of the cornea's apex; negative behind it)
+    glabellaZ: [10, 5], // the brow ridge: a man's stands proud of the eye
+    nasionZ: [7, 5],
+    tipZ: [33, 30], // the nose's projection
+    subnasaleZ: 14,
+    labraleSZ: [16, 17], // the upper lip's front
+    labraleIZ: [13, 14], // the lower lip's front
+    sulcusZ: 4,
+    pogonionZ: [4, 1], // the chin
+    zygionZ: -14, // the cheekbone's front
+    gonionZ: -70,
+    tragusZ: -78, // the ear's front
+    // lips (mm): the vermilion's height and the mouth's depth
+    vermilionS: [7.5, 9], // the upper red lip
+    vermilionI: [9.5, 11], // the lower red lip
+    // the eyeball: 24 mm across (a child's is nearly the adult's size: a child's eyes look large)
+    eyeball: 12,
+  };
+  const sexed = (v, f) => (Array.isArray(v) ? lerp(v[0], v[1], f) : v);
+  const hY = mm => Y0 + mm * MM, // a height → face units
+    hZ = mm => CORNEA_Z + mm * MM; // a depth → face units
+  const MOUTH = { y: +hY(CANON.stomion).toFixed(4), z: +hZ(15).toFixed(4), w: +(25.5 * MM).toFixed(4) }; // the line between the lips, its depth, half its width
+  const JAW = [0, +hY(CANON.condyle).toFixed(4), +hZ(-62).toFixed(4)]; // the jaw's hinge (the condyle)
+  const EYE = { x: +(CANON.eyeX * MM).toFixed(4), y: +hY(CANON.eye).toFixed(4), z: +(CORNEA_Z - CANON.eyeball * MM).toFixed(4), r: +(CANON.eyeball * MM).toFixed(4) };
+
+  /**
+   * The external ear, in its own plane: helix (the rolled rim) from the crus over the top and down the back, the antihelix
+   * (the inner Y ridge), the concha (the bowl round the canal), the tragus and the lobe — as parts. (u back, v up, w out)
+   * in mm, mapped onto the head's side with the ear's flare and its backward tilt. Pure.
+   */
+  function earParts(skin, sk, old, skullX) {
+    const len = 1 + old * 0.12, // ears keep growing: an old man's are longer
+      vc = (CANON.earTop + CANON.earLobe) / 2,
+      O = [skullX * 0.84, hY(vc), hZ(CANON.tragusZ) + 0.004],
+      fl = 0.32, // the ear stands 18° out from the head at its back
+      tilt = 0.26, // and leans back 15°
+      P = (u, v, w) => {
+        u *= MM;
+        v *= MM * len;
+        w *= MM;
+        const uu = u * Math.cos(tilt) + v * Math.sin(tilt),
+          vv = -u * Math.sin(tilt) + v * Math.cos(tilt);
+        return [+(O[0] + uu * Math.sin(fl) + w * Math.cos(fl)).toFixed(4), +(O[1] + vv).toFixed(4), +(O[2] - uu * Math.cos(fl) + w * Math.sin(fl)).toFixed(4)];
+      },
+      chain = (pts, r0, r1, w, k) =>
+        pts.slice(1).map((p, i) => ({ s: 'cap', at: P(pts[i][0], pts[i][1], w), to: P(p[0], p[1], w), r: [lerp(r0, r1, i / (pts.length - 1)) * MM, lerp(r0, r1, (i + 1) / (pts.length - 1)) * MM], color: skin, k, mirror: true })),
+      // the helix's path (mm): from the crus above the canal, up and over, down the back to the lobe
+      helix = [[2, 6], [3, 18], [9, 28], [19, 32], [27, 26], [31, 14], [31, 0], [28, -12], [22, -22]],
+      out = [];
+    // the ear's body: a plate fanned from the concha to the rim, thin at the edge
+    for (const h of helix) out.push({ s: 'cap', at: P(12, 2, 1.5), to: P(h[0] * 0.92 + 1, h[1] * 0.92, 3), r: [7 * MM, 3.4 * MM], color: skin, k: 0.008, mirror: true });
+    out.push(...chain(helix, 2.6, 2.2, 5, 0.006)); // the rolled rim
+    out.push(...chain([[21, 18], [22, 8], [18, -4], [13, -12]], 2.2, 2.0, 4.5, 0.006)); // the antihelix…
+    out.push(...chain([[21, 18], [10, 22]], 1.8, 1.6, 4, 0.006)); // …and its upper crus
+    out.push({ s: 'ell', at: P(17, -25, 2), r: [7.5 * MM, 8 * MM * len, 3.2 * MM], color: skin, k: 0.008, mirror: true }); // the lobe
+    out.push({ s: 'sph', at: P(1, -6, 5), r: 4.5 * MM, color: skin, k: 0.006, mirror: true }); // the tragus
+    out.push({ s: 'sph', at: P(12, -3, 9), r: 8.5 * MM, cut: true, k: 0.005, mirror: true }); // the concha
+    out.push({ s: 'sph', at: P(5, -5, 1), r: 3.2 * MM, cut: true, k: 0.004, mirror: true }); // the canal
+    out.push({ s: 'sph', at: P(15, 15, 8), r: 5 * MM, cut: true, k: 0.004, mirror: true }); // the fossa inside the rim
+    out.push({ s: 'ell', at: P(14, 0, 4), r: [16 * MM, 26 * MM, 6 * MM], color: mixHex(skin, '#c9606a', 0.25), paint: 0.4, blend: 0.02, mirror: true }); // thin skin: the light shines through it red
+    return out;
+  }
+
   /** The sculpture of a head for a spec: { parts, min, max }. Pure. */
   function headParts(sp, opt = {}) {
     const f = sp.sex,
-      kid = sp.child ? 1 : 0,
-      old = clamp((sp.age - 50) / 30),
+      m = 1 - f,
+      kid = sp.child ? clamp((14 - sp.age) / 10) : 0, // 0 an adult … 1 a four-year-old
+      old = clamp((sp.age - 45) / 35), // 0 … 1 at 80: the face sags and thins
       b = sp.build,
       skin = sp.skin,
-      lip = mixHex(mixHex(skin, '#9e4f55', 0.45), '#000000', 0.08 + old * 0.05),
+      C = CANON,
+      S = v => sexed(v, f),
+      lipFull = (1 + f * 0.12 + kid * 0.1) * (1 - old * 0.35), // lips thin with age
+      lip = mixHex(mixHex(skin, '#a3525a', 0.42 + f * 0.06), '#000000', 0.06 + old * 0.06),
       hair = sp.hair.color,
-      sk = 1 + kid * 0.07, // a child's cranium is large against the face
-      fc = 1 - kid * 0.1,
+      sk = 1 + kid * 0.12, // a child's cranium is large against its face (the face grows into it)
+      fc = 1 - kid * 0.12, // and the face is small: a short nose, a small jaw
+      x = mm => mm * MM,
+      sag = old * 0.012, // soft tissue slides down with age
+      eyeY = EYE.y,
+      sto = MOUTH.y,
+      sn = hY(C.subnasale - kid * 4),
+      tipY = hY(C.tip - kid * 4) - sag * 0.6,
+      tipZ = hZ(S(C.tipZ) - 3 - kid * 8 + old * 2),
+      nW = x(S(C.alar)) * fc * (1 + old * 0.08),
+      mW = MOUTH.w * fc,
+      gW = x(S(C.gonionW)) * fc * (1 + b * 0.08),
+      zyW = x(S(C.zygion)) * (1 + b * 0.04),
+      chinZ = hZ(S(C.pogonionZ) - kid * 4),
       parts = [
-        { s: 'ell', at: [0, 1.14 + kid * 0.02, -0.03], r: [0.275 * sk, 0.31 * sk, 0.32 * sk], color: skin }, // skull
-        { s: 'ell', at: [0, 0.97, 0.06], r: [(0.235 - f * 0.02) * fc + b * 0.015, 0.27 * fc, 0.25 * fc], color: skin, k: 0.1 }, // face mass
-        { s: 'ell', at: [0, 0.79 - old * 0.012, 0.1], r: [(0.19 - f * 0.03 - kid * 0.03 + b * 0.025) * (1 + old * 0.04), 0.13 * fc - f * 0.01, 0.18], color: skin, k: 0.09 }, // jaw
-        { s: 'sph', at: [0, 0.725 + kid * 0.02, 0.21], r: 0.07 - f * 0.01 - kid * 0.012, color: skin, k: 0.07 }, // chin
-        { s: 'ell', at: [0.15 - f * 0.01, 0.97, 0.17], r: [0.09 + b * 0.01 - f * 0.008, 0.08, 0.09 + kid * 0.01], color: skin, k: 0.09, mirror: true }, // cheekbones
-        { s: 'ell', at: [0.1, 1.125 + f * 0.006, 0.25], r: [0.1, 0.03 - f * 0.008 - kid * 0.008, 0.055], color: skin, k: 0.05, mirror: true, rot: [0, 0, -0.1] }, // brow ridge
-        { s: 'cap', at: [0, 1.09, 0.285], to: [0, 0.955 + kid * 0.012, 0.385 - kid * 0.025], r: [0.032 - kid * 0.006, 0.044 - f * 0.004 + old * 0.004], color: skin, k: 0.05 }, // nose bridge → tip
-        { s: 'sph', at: [0, 0.94 + kid * 0.012, 0.375 - kid * 0.025], r: (0.046 - f * 0.008 - kid * 0.01) * (1 + old * 0.1), color: skin, k: 0.03 },
-        { s: 'sph', at: [0.04 - f * 0.005, 0.932 + kid * 0.012, 0.335 - kid * 0.02], r: 0.03 - f * 0.004 - kid * 0.006, color: skin, k: 0.03, mirror: true }, // nostril wings
-        { s: 'ell', at: [0.024, 0.918 + kid * 0.012, 0.36 - kid * 0.02], r: [0.011, 0.006, 0.012], cut: true, k: 0.008, mirror: true }, // nostrils
-        { s: 'ell', at: [EYE.x, EYE.y + 0.002, 0.3], r: [0.052, 0.03, 0.05], cut: true, k: 0.03, mirror: true }, // eye sockets
-        { s: 'ell', at: [0, 0.84, 0.3], r: [0.082 - kid * 0.01, 0.02 + f * 0.004 - old * 0.004, 0.04], color: lip, k: 0.025, blend: 0.012 }, // upper lip
-        { s: 'ell', at: [0, 0.801, 0.297], r: [0.072 - kid * 0.01, 0.026 + f * 0.004 - old * 0.005, 0.042], color: lip, k: 0.025, blend: 0.012 }, // lower lip
-        { s: 'ell', at: [0, MOUTH.y, 0.31], r: [MOUTH.w - kid * 0.01, 0.0085, 0.07], cut: true, k: 0.008 }, // the mouth: a slit…
-        { s: 'ell', at: [0, MOUTH.y - 0.006, 0.225], r: [0.062, 0.03, 0.06], cut: true, k: 0.02 }, // …into a cavity
-        { s: 'ell', at: [0, MOUTH.y - 0.004, 0.24], r: [0.07, 0.04, 0.075], color: '#2a1012', paint: 0.96, blend: 0.01 }, // dark inside
-        { s: 'ell', at: [0.285 * sk, 1.03, -0.02], r: [0.03, 0.08 * (1 + old * 0.15), 0.05], color: skin, k: 0.03, mirror: true, rot: [0, -0.35, 0] }, // ears
-        { s: 'cap', at: [0, 0.8, -0.04], to: [0, 0.45, -0.06], r: [0.15 - f * 0.015, 0.165 - f * 0.015], color: skin, k: 0.09 }, // neck
-        { s: 'box', at: [0, 0.2, 0], r: [1, 0.25, 1], round: 0, cut: true, k: 0.02 }, // cut under the neck (inside the body)
-        { s: 'ell', at: [0.15, 0.92, 0.24], r: [0.07, 0.06, 0.05], color: mixHex(skin, '#c9606a', 0.35), paint: 0.3 + f * 0.1 + kid * 0.1, blend: 0.06, mirror: true }, // warmth in the cheeks
-        { s: 'ell', at: [0, 1.04, 0.37], r: [0.04, 0.06, 0.04], color: mixHex(skin, '#c9606a', 0.2), paint: 0.25, blend: 0.04 }, // and the nose
-        { s: 'ell', at: [EYE.x, EYE.y - 0.03, 0.27], r: [0.05, 0.02, 0.04], color: mixHex(skin, '#5a3a4a', 0.25), paint: 0.25 + old * 0.2, blend: 0.03, mirror: true }, // under the eyes
+        // the cranium (a man's broader), and the face's mass in front of it: the planes the features sit on
+        { s: 'ell', at: [0, 1.14 + kid * 0.03, -0.03], r: [x(S(C.head)) * 1.05 * sk, 0.31 * sk, 0.32 * sk], color: skin },
+        { s: 'ell', at: [0, 0.97, 0.06], r: [zyW * 1.03 * fc, 0.27 * fc, 0.25 * fc], color: skin, k: 0.1 },
+        // the jaw: a soft mass, then the mandible's body from the chin to the angle (square in a man, tapering in a woman)
+        { s: 'ell', at: [0, 0.79 - sag, 0.1], r: [gW * 1.05 * (1 + old * 0.04), 0.13 * fc - f * 0.01, 0.18], color: skin, k: 0.09 },
+        { s: 'cap', at: [x(16), hY(14), chinZ - x(12)], to: [gW - x(10), hY(C.gonion) + old * 0.006, hZ(C.gonionZ)], r: [x(12 + m * 2), x(12 + m * 5) * (1 + b * 0.2)], color: skin, k: 0.05 + f * 0.02, mirror: true },
+        // the dental arch under the lips: the mouth's gentle muzzle
+        { s: 'ell', at: [0, sto + 0.006, hZ(-10)], r: [x(26) * fc, 0.07 * fc, 0.06], color: skin, k: 0.08 },
+        // the chin: a man's broad and square, a woman's small and rounded, a child's soft
+        { s: 'sph', at: [0, hY(C.pogonion + 7), chinZ - x(20)], r: x(20 - f * 3 - kid * 4), color: skin, k: 0.07 },
+        { s: 'sph', at: [x(8), hY(C.pogonion), chinZ - x(9)], r: x(8 + m * 2) * fc, color: skin, k: 0.03, mirror: true }, // the mental tubercles
+        // the brow ridge and the glabella: heavy in a man, all but absent in a woman and a child
+        { s: 'ell', at: [x(29), hY(C.glabella + 2 + f * 2), hZ(S(C.glabellaZ) - 16)], r: [x(25), x(9.5 - f * 2 - kid * 2), x(16)], color: skin, k: 0.05, mirror: true, rot: [0, 0, -0.1] },
+        { s: 'sph', at: [0, hY(C.glabella), hZ(S(C.glabellaZ) - 12 - kid * 4)], r: x(12), color: skin, k: 0.04 },
+        // the orbits: room for the eyeball and the lids, and the fold of skin over the upper lid's crease
+        { s: 'ell', at: [EYE.x, eyeY + x(1.5), hZ(2)], r: [x(15), x(12 + f), x(15)], cut: true, k: 0.02, mirror: true },
+        { s: 'ell', at: [EYE.x + x(1), eyeY + x(11) - sag * 0.4, hZ(-6)], r: [x(15), x(3 + old * 2), x(7)], color: skin, k: 0.016, mirror: true }, // the lid fold (heavier with age)
+        // the cheekbones (zygomas) and the cheek's fat pad: fuller in a woman, round in a child, falling with age
+        { s: 'ell', at: [zyW * 0.66, eyeY - x(22), hZ(-34)], r: [x(26 + b * 3), x(22), x(26)], color: skin, k: 0.09, mirror: true },
+        { s: 'ell', at: [x(30), eyeY - x(32) - sag * 1.5, hZ(-24)], r: [x(14 + f * 3 + kid * 4), x(14 + kid * 3), x(13 + f * 2 + kid * 3)], color: skin, k: 0.06, mirror: true },
+        // the nose: root, bridge (concave in a child), side walls, the tip's domes, the alar wings, the columella, nostrils
+        { s: 'cap', at: [0, hY(C.nasion), hZ(S(C.nasionZ) - kid * 3)], to: [0, tipY + x(6), tipZ - x(5)], r: [x(6.5 - kid * 1.5), x(7.5 + m)], color: skin, k: 0.025 },
+        { s: 'cap', at: [x(6), hY(C.nasion - 6), hZ(S(C.nasionZ) - 8)], to: [nW * 0.7, sn + x(8), hZ(6)], r: [x(4), x(6.5)], color: skin, k: 0.03, mirror: true },
+        { s: 'sph', at: [x(4), tipY, tipZ - x(6.5)], r: x(6.5 + m * 0.8 + old * 0.8) * fc, color: skin, k: 0.014, mirror: true },
+        { s: 'ell', at: [nW - x(5), sn + x(5), hZ(7)], r: [x(6), x(5.5), x(7.5)], color: skin, k: 0.012, mirror: true }, // the alae
+        { s: 'cap', at: [0, tipY - x(5), tipZ - x(8)], to: [0, sn + x(1), hZ(C.subnasaleZ - 2)], r: [x(3.6), x(3.4)], color: skin, k: 0.008 }, // the columella
+        { s: 'ell', at: [x(6.5) * fc, sn + x(2.5), hZ(C.subnasaleZ + 6) - kid * x(4)], r: [x(3.6), x(2.2), x(6)], cut: true, k: 0.005, mirror: true, rot: [0.3, 0.35, 0] }, // the nostrils, seen from below
+        { s: 'sph', at: [nW + x(0.5), sn + x(7), hZ(3)], r: x(2.5), cut: true, k: 0.008, mirror: true }, // the alar crease
+        // the lips. The upper lip: the skin from the nose down, the philtrum's two columns and the groove between, the red
+        // lip with its cupid's bow and its tubercle; the lower lip fuller; the corners tucked in; the fold under the lip
+        { s: 'ell', at: [0, sto + x(12), hZ(4)], r: [mW * 1.05, x(15), x(12)], color: skin, k: 0.03 },
+        { s: 'cap', at: [x(5), sn - x(2), hZ(C.subnasaleZ - 1)], to: [x(6), sto + x(8), hZ(S(C.labraleSZ) - 2)], r: [x(2.2), x(2.8)], color: skin, k: 0.008, mirror: true },
+        { s: 'cap', at: [mW * 0.98, sto, hZ(-6)], to: [x(7), sto + x(S(C.vermilionS) * 0.62) * lipFull, hZ(S(C.labraleSZ) - 4)], r: [x(1.4), x(4.2) * lipFull], color: skin, k: 0.012, mirror: true, lip: true },
+        { s: 'ell', at: [0, sto + x(3.2) * lipFull, hZ(S(C.labraleSZ) - 4.5)], r: [x(8), x(4.6) * lipFull, x(4.5)], color: skin, k: 0.008 }, // the tubercle
+        { s: 'cap', at: [mW * 0.96, sto - x(0.5), hZ(-6)], to: [x(10), sto - x(S(C.vermilionI) * 0.5) * lipFull, hZ(S(C.labraleIZ) - 5.5)], r: [x(1.5), x(5.6) * lipFull], color: skin, k: 0.016, mirror: true, lip: true },
+        { s: 'sph', at: [mW + x(1.5), sto, hZ(-3)], r: x(2.6), cut: true, k: 0.01, mirror: true }, // the corners tuck in (the modiolus)
+        { s: 'ell', at: [0, hY(C.sulcus + 2) - sag * 0.3, hZ(C.sulcusZ + 4)], r: [x(17), x(3.5), x(4)], cut: true, k: 0.014 }, // the mentolabial fold
+        { s: 'ell', at: [0, sn - x(7), hZ(C.subnasaleZ + 3)], r: [x(2.5), x(8), x(2)], cut: true, k: 0.008 }, // the philtrum's groove
+        { s: 'ell', at: [0, sto, hZ(8)], r: [mW, x(1.6), x(14)], cut: true, k: 0.005 }, // the mouth: a slit…
+        { s: 'ell', at: [0, sto - x(3), hZ(-16)], r: [mW * 0.92, x(13), x(19)], cut: true, k: 0.012 }, // …into the mouth
+        { s: 'ell', at: [0, sto - x(3), hZ(-16)], r: [mW, x(15), x(22)], color: '#3a1518', paint: 0.97, blend: 0.006 }, // its walls: dark and wet
+        // the nasolabial fold: the cheek meets the lip in a crease (deep with age)
+        { s: 'cap', at: [nW + x(3), sn + x(6), hZ(-1)], to: [mW + x(6), sto - x(4), hZ(-6)], r: [x(1.6 + old * 1.6), x(1.2 + old * 1.4)], cut: true, k: 0.012 + old * 0.006, mirror: true },
+        // the neck: the column, the two sternocleidomastoids from behind the ear to the breastbone, a man's larynx
+        { s: 'cap', at: [0, hY(40), -0.06], to: [0, 0.44, -0.035], r: [x(S(C.neck)) * 0.82 * (1 + b * 0.1), x(S(C.neck)) * 0.9 * (1 + b * 0.1)], color: skin, k: 0.07 },
+        { s: 'cap', at: [x(S(C.head)) * 0.72, hY(70), hZ(-108)], to: [x(12), 0.45, hZ(-62)], r: [x(9 + m * 2), x(8 + m)], color: skin, k: 0.06, mirror: true },
+        { s: 'box', at: [0, 0.18, 0], r: [1, 0.25, 1], round: 0, cut: true, k: 0.02 }, // cut under the neck (inside the body)
+        // blood under thin skin and the shadows of the face, painted
+        { s: 'ell', at: [x(34), eyeY - x(30), hZ(-4)], r: [x(20), x(16), x(14)], color: mixHex(skin, '#c9606a', 0.35), paint: 0.28 + f * 0.1 + kid * 0.12, blend: 0.05, mirror: true }, // the cheeks
+        { s: 'ell', at: [0, tipY, tipZ - x(8)], r: [x(11), x(14), x(10)], color: mixHex(skin, '#c9606a', 0.22), paint: 0.3, blend: 0.03 }, // the nose's tip
+        { s: 'ell', at: [EYE.x, eyeY - x(9), hZ(-3)], r: [x(14), x(5), x(10)], color: mixHex(skin, '#5a3a4a', 0.28), paint: 0.2 + old * 0.25, blend: 0.025, mirror: true }, // under the eyes
+        { s: 'ell', at: [EYE.x, eyeY + x(8), hZ(-3)], r: [x(14), x(4), x(10)], color: mixHex(skin, '#6a4048', 0.18), paint: 0.3, blend: 0.02, mirror: true }, // the lid's crease
+        { s: 'ell', at: [x(6.5) * fc, sn + x(2.5), hZ(C.subnasaleZ + 6) - kid * x(4)], r: [x(4.5), x(3), x(6.5)], color: '#2a1414', paint: 0.85, blend: 0.004, mirror: true }, // inside the nostrils
+        ...earParts(skin, sk, old, x(S(C.head)) * 1.03 * sk),
       ];
+    // the red lips: the same shapes, a little larger, as paint — the vermilion border is a sharp line
+    for (const p of parts.slice()) if (p.lip) parts.push(Object.assign({}, p, { color: lip, paint: 0.94, blend: 0.003, k: undefined, r: p.r.map(v => v + x(0.7)) }));
+    parts.push({ s: 'ell', at: [0, sto + x(3.2) * lipFull, hZ(S(C.labraleSZ) - 4.5)], r: [x(8.6), x(5.2) * lipFull, x(5)], color: lip, paint: 0.92, blend: 0.0035 });
+    if (m > 0.4) parts.push({ s: 'ell', at: [0, hY(-30), hZ(-46)], r: [x(8 * m), x(10 * m), x(6 * m)], color: skin, k: 0.03 }); // the Adam's apple
     if (old > 0)
       parts.push(
-        { s: 'ell', at: [0.14, 0.775, 0.15], r: [0.05, 0.04, 0.05], color: skin, k: 0.06, mirror: true }, // jowls
+        { s: 'ell', at: [gW * 0.78, hY(C.gonion - 16) - sag, hZ(-40)], r: [x(12), x(10) * (0.5 + old * 0.6), x(14)], color: skin, k: 0.07, mirror: true }, // jowls
+        { s: 'ell', at: [0, hY(-14), hZ(-40)], r: [x(26), x(10) * old, x(18)], color: skin, k: 0.05 }, // the slack under the chin
       );
     if (sp.beard > 0) {
       const stub = mixHex(skin, sp.age > 50 ? '#8a8a8a' : '#20242a', 0.55);
       parts.push(
-        { s: 'ell', at: [0, 0.78, 0.18], r: [0.22, 0.12, 0.2], color: stub, paint: sp.beard * 0.75, blend: 0.03 },
-        { s: 'ell', at: [0, 0.865, 0.33], r: [0.07, 0.022, 0.03], color: stub, paint: sp.beard * 0.6, blend: 0.012 },
-        { s: 'ell', at: [0, 0.84, 0.31], r: [0.078, 0.016, 0.05], color: lip, paint: 0.95, blend: 0.008 }, // the lips stay lips
-        { s: 'ell', at: [0, 0.801, 0.31], r: [0.07, 0.022, 0.05], color: lip, paint: 0.95, blend: 0.008 },
+        { s: 'ell', at: [0, hY(28), hZ(-40)], r: [gW * 1.15, x(42), x(62)], color: stub, paint: sp.beard * 0.6, blend: 0.03 },
+        { s: 'ell', at: [0, sto + x(13), hZ(14)], r: [mW * 1.05, x(6), x(9)], color: stub, paint: sp.beard * 0.55, blend: 0.01 },
       );
     }
     // hair: the shape (melted into the skull), its colour, and the brows
@@ -178,9 +324,14 @@
     if (!opt.strands && hs === 'bun') parts.push({ s: 'sph', at: [0, 1.36, -0.27], r: 0.11, color: hair, k: 0.04 }, { s: 'sph', at: [0, 1.36, -0.27], r: 0.12, color: hair, paint: 0.96, blend: 0.012 });
     if (!opt.strands && hs === 'curly') parts.push({ s: 'ell', at: [0, 1.24, -0.06], r: [0.34, 0.33, 0.37], color: hair, k: 0.04 }, { s: 'ell', at: [0, 1.25, -0.06], r: [0.35, 0.34, 0.38], color: hair, paint: 0.96, blend: 0.012 });
     const brow = mixHex(hair, '#2a201a', 0.3);
-    parts.push({ s: 'ell', at: [EYE.x, 1.13 + f * 0.006, 0.28], r: [0.075 - f * 0.008, 0.014 - f * 0.004, 0.03], color: brow, paint: 0.85, blend: 0.012, mirror: true, rot: [0, 0, -0.1 - f * 0.08] });
+    parts.push({ s: 'ell', at: [EYE.x, hY(C.brow + 4 + f * 2), hZ(S(C.glabellaZ) - 4)], r: [x(26 - f * 3), x(4.5 - f * 1.2), x(10)], color: brow, paint: opt.strands ? 0.35 : 0.85, blend: 0.01, mirror: true, rot: [0, 0, -0.08 - f * 0.1] });
     const top = hs === 'curly' ? 1.6 : hs === 'bun' ? 1.5 : 1.52;
-    return { parts, min: [-0.4, 0.38, -0.47], max: [0.4, top, 0.46] };
+    return { parts, min: [-0.4, 0.38, -0.47], max: [0.4, top, 0.46], warp: old > 0.25 ? foreheadLines(old) : null };
+  }
+  /** An old forehead's horizontal lines, as a relief on the distance field (face units; 0 off the forehead). Pure. */
+  function foreheadLines(old) {
+    const amp = 0.0018 * old;
+    return (x, y, z) => (z > 0.18 && y > 1.12 && y < 1.3 && Math.abs(x) < 0.16 ? amp * Math.max(0, Math.sin((y - 1.12) * 260)) ** 3 * sm(0.16, 0.09, Math.abs(x)) * sm(1.12, 1.15, y) * sm(1.3, 1.26, y) : 0);
   }
   /** Where a groom grows on a head (face units) → 0…1: the scalp (and the long hair's shape), never the face. Pure. */
   function scalpMask(sp) {
@@ -200,66 +351,212 @@
     };
   }
 
-  // ── the body (metres; feet on y = 0, facing +z) ─────────────────────────
-  /** The sculpture of a body for a spec: { parts, min, max, neck: [x, y, z] (where the head sits) }. Pure. */
+  // ── the eyelids and the teeth: shapes as pure data ───────────────────────
+  // The lids' opening, as the polar angle (from +y, about the eyeball's centre) of a lid's edge at azimuth φ round the
+  // eyeball (0 straight ahead; x = sin φ). An almond, not a circle: the upper lid's edge stands `up` rad above the pupil, so
+  // it covers the iris's top 1–2 mm; the lower one just touches the iris's bottom; the corners meet at ±span (the outer
+  // one `tilt` higher: the canthal tilt of 4°). With 12 mm of eyeball an opening is ≈ 27 × 10 mm.
+  const LID = { span: 1.42, up: 0.36, lo: 0.47, tilt: 0.07 };
+  /** θ of the upper (or lower) lid's edge at φ; `outer` is the sign of φ toward the outer corner. Pure. */
+  function lidEdge(phi, upper, outer = 1) {
+    const u = clamp(Math.abs(phi) / LID.span),
+      c = Math.cos((u * PI) / 2) ** 0.8,
+      corner = PI / 2 + 0.05 - (phi * outer > 0 ? LID.tilt * u : 0);
+    return upper ? lerp(corner, PI / 2 - LID.up, c) : lerp(corner, PI / 2 + LID.lo, c);
+  }
+  // The teeth, 7 a side (central and lateral incisors, canine, two premolars, two molars): crown widths and heights in mm
+  // (Wheeler's dental anatomy, means), laid along an elliptic arch — half width at the molars `A`, depth from the incisors'
+  // faces to the molars `B` — the lower arch inside the upper (the overjet) and its edges above the upper's (the overbite).
+  const TEETH = {
+    upper: { w: [8.5, 6.5, 7.5, 7, 6.5, 10, 9], h: [10.5, 9, 10, 8.5, 7.5, 7, 6.5], d: [7, 6, 8, 9, 9, 11, 10.5], A: 27, B: 40, edge: -2.5, front: 3 }, // the upper incisors show 2–3 mm under a parted lip
+    lower: { w: [5, 5.5, 7, 7, 7, 11, 10.5], h: [9, 9, 10, 8, 8, 7.5, 7], d: [6, 6, 7.5, 8, 8, 10.5, 10], A: 24.5, B: 37, edge: -0.6, front: -1.5 },
+  };
+  /** The crowns of one arch: [{ x, y, z, w, h, d, rot }] in face units (the right side; mirror x for the left). Pure. */
+  function dentalArch(upper, scale = 1) {
+    const T = TEETH[upper ? 'upper' : 'lower'],
+      A = T.A * scale,
+      B = T.B * scale,
+      pt = t => [A * Math.sin(t), -B * (1 - Math.cos(t))],
+      out = [];
+    let t = 0,
+      s = 0;
+    for (let i = 0; i < T.w.length; i++) {
+      const w = T.w[i] * scale,
+        target = s + w / 2;
+      // walk the arch to the tooth's middle (arc length), then on to its far side
+      let p = pt(t);
+      while (s < target && t < PI / 2) {
+        const q = pt(t + 0.002);
+        s += Math.hypot(q[0] - p[0], q[1] - p[1]);
+        t += 0.002;
+        p = q;
+      }
+      const tan = [A * Math.cos(t), -B * Math.sin(t)],
+        rot = Math.atan2(-tan[1], tan[0]), // the crown's face turns with the arch (a turn about y)
+        h = T.h[i] * scale,
+        d = T.d[i] * scale,
+        nx = Math.sin(t) * B,
+        nz = Math.cos(t) * A,
+        nl = Math.hypot(nx, nz) || 1;
+      out.push({
+        x: +((p[0] - (nx / nl) * (d / 2)) * MM).toFixed(5),
+        y: +(MOUTH.y + (T.edge + (upper ? h / 2 : -h / 2)) * MM).toFixed(5),
+        z: +(hZ(T.front) + (p[1] - (nz / nl) * (d / 2)) * MM).toFixed(5),
+        w: +(w * 0.94 * MM).toFixed(5),
+        h: +(h * MM).toFixed(5),
+        d: +(d * MM).toFixed(5),
+        rot: +rot.toFixed(4),
+      });
+      while (s < target + w / 2 && t < PI / 2) {
+        const q = pt(t + 0.002);
+        s += Math.hypot(q[0] - p[0], q[1] - p[1]);
+        t += 0.002;
+        p = q;
+      }
+    }
+    return out;
+  }
+
+  // ── the body (metres; feet on y = 0, facing +z), from the figure canons ───
+  // Landmark heights as fractions of the stature: an adult is 7½ heads (the chin one head down, the nipples two, the
+  // navel three, the crotch four — half the height; Loomis, and the ANSUR II means), a child of eight about six heads,
+  // with short legs. Half widths and depths as fractions of the stature, [male, female] (ANSUR II, Gordon et al. 2014).
+  const BODY = {
+    adult: { neck: 0.835, shoulder: 0.818, chest: 0.72, waist: 0.615, hip: 0.52, crotch: 0.47, knee: 0.285, ankle: 0.039, elbow: 0.63, wrist: 0.485 },
+    child: { neck: 0.815, shoulder: 0.795, chest: 0.69, waist: 0.6, hip: 0.52, crotch: 0.45, knee: 0.27, ankle: 0.04, elbow: 0.6, wrist: 0.47 },
+    acromion: [0.112, 0.102], // biacromial breadth 400 / 340 mm: the shoulders
+    chestW: [0.09, 0.083], chestD: [0.06, 0.056], // the ribcage
+    waistW: [0.077, 0.066], waistD: [0.054, 0.05],
+    hipW: [0.092, 0.104], hipD: [0.06, 0.066], // a woman's hips are wider than her shoulders
+    neckR: [0.034, 0.03],
+    upperArm: [0.024, 0.021], forearm: [0.02, 0.017], wristR: [0.0135, 0.0115],
+    thigh: [0.047, 0.05], knee: [0.027, 0.026], calf: [0.029, 0.028], ankleR: [0.0125, 0.011],
+    hand: 0.108, // a hand is 10.8 % of the stature (wrist crease to fingertip)
+    foot: 0.152, // a foot 15.2 %
+  };
+  /** The sculpture of a body for a spec: { parts, min, max, neck, shY, garments: [{ name, kind, color, parts, min, max }] }. Pure. */
   function bodyParts(sp) {
     const H = sp.H,
       hh = sp.hh,
       f = sp.sex,
       kid = sp.child,
-      w = sp.width * (0.9 + sp.build * 0.3),
-      wl = sp.width * (0.92 + sp.build * 0.2), // limbs
+      B = kid ? BODY.child : BODY.adult,
+      S = v => sexed(v, f) * H,
+      g = (kid ? 0.92 : 1) * (0.9 + sp.build * 0.28), // girth
+      gl = (kid ? 0.9 : 1) * (0.93 + sp.build * 0.2), // the limbs' girth
+      bone = kid ? 0.93 : 1,
       skin = sp.skin,
       O = sp.outfit,
-      P = kid ? { chest: 0.69, waist: 0.6, hip: 0.52, crotch: 0.45, knee: 0.27, elbow: 0.6, wrist: 0.47, tip: 0.385 } : { chest: 0.725, waist: 0.62, hip: 0.53, crotch: 0.47, knee: 0.285, elbow: 0.615, wrist: 0.485, tip: 0.38 },
       y = k => +(k * H).toFixed(4),
-      shY = H - hh * (kid ? 1.3 : 1.42),
       st = sp.stoop * 0.05,
-      sw = (0.19 - f * 0.02) * sp.width * (0.95 + sp.build * 0.12), // the shoulder joint's x
-      ax = sw + 0.035 * wl + f * 0.005 + (O.dress ? 0.04 : 0), // the arm hangs a little away from the body
-      top = O.top,
-      bottom = O.dress ? skin : O.bottom,
+      shY = y(B.shoulder),
+      ac = S(BODY.acromion) * bone, // the shoulder joint's x
+      ax = ac + 0.012 * H, // the elbow hangs a little out from the shoulder
+      wx = ax + 0.004 * H,
+      neckR = S(BODY.neckR) * (1 + sp.build * 0.12),
+      legX = 0.05 * H * (f > 0.5 ? 1.04 : 1),
+      P = (o, gr) => Object.assign(o, { color: skin, g: gr }),
       parts = [
-        { s: 'ell', at: [0, y(P.chest), -st], r: [(0.165 - f * 0.012) * w, 0.17 * (H / 1.78), (0.112 + f * 0.005) * w], color: top }, // chest
-        { s: 'ell', at: [0, y(P.waist), 0.005 - st * 0.5], r: [(0.142 - f * 0.02) * w, 0.12 * (H / 1.78), (0.1 + sp.build * 0.05) * w], color: top, k: 0.1 }, // abdomen
-        { s: 'ell', at: [0, y(P.hip), -0.005], r: [(0.16 + f * 0.025) * w, 0.1 * (H / 1.78), 0.108 * w], color: bottom, k: 0.1 }, // pelvis
-        { s: 'cap', at: [-sw + 0.02, shY - 0.025, -0.015 - st], to: [sw - 0.02, shY - 0.025, -0.015 - st], r: [0.058 * w, 0.058 * w], color: top, k: 0.08 }, // shoulders
-        { s: 'sph', at: [sw - 0.005, shY - 0.045, -st], r: 0.052 * wl, color: top, k: 0.06, mirror: true }, // deltoids
-        { s: 'cap', at: [0, shY - 0.04, -0.02 - st], to: [0, H - hh * 0.82, 0.005 - st * 2.2], r: [0.062 * sp.width, 0.052 * sp.width], color: skin, k: 0.05 }, // neck
-        { s: 'ell', at: [0.07 * w, y(P.hip) - 0.05, -0.06], r: [0.08 * w, 0.09, 0.07], color: bottom, k: 0.08, mirror: true }, // seat
-        // arms (limb 0): they melt into the shoulder, never into the side or a hand into a thigh
-        { s: 'cap', at: [sw, shY - 0.045, -st], to: [ax, y(P.elbow), -0.025 - st * 0.5], r: [0.048 * wl, 0.038 * wl], color: top, k: 0.03, mirror: true, limb: 0 },
-        { s: 'cap', at: [ax, y(P.elbow), -0.025 - st * 0.5], to: [ax + 0.012, y(P.wrist), 0.02], r: [0.038 * wl, 0.027 * wl], color: O.sleeves === 'short' ? skin : top, k: 0.03, mirror: true, limb: 0 },
-        { s: 'ell', at: [ax + 0.014, y(P.wrist) - 0.035 * (H / 1.78), 0.028], r: [0.017 * wl, 0.048 * (H / 1.78), 0.04 * wl], color: skin, k: 0.02, mirror: true, limb: 0, rot: [0.1, 0, 0.05] }, // palm
-        { s: 'cap', at: [ax + 0.014, y(P.wrist) - 0.06 * (H / 1.78), 0.03], to: [ax + 0.01, y(P.tip), 0.04], r: [0.016 * wl, 0.011 * wl], color: skin, k: 0.015, mirror: true, limb: 0 }, // fingers
-        { s: 'cap', at: [ax + 0.004, y(P.wrist) - 0.02, 0.05], to: [ax - 0.006, y(P.wrist) - 0.06 * (H / 1.78), 0.07], r: [0.011 * wl, 0.009 * wl], color: skin, k: 0.012, mirror: true, limb: 0 }, // thumb
-        // legs (limb 1): into the hips, not into each other
-        { s: 'cap', at: [0.09 * w, y(P.crotch) + 0.04, 0], to: [0.095 * wl, y(P.knee), 0.012], r: [(0.085 + f * 0.006) * wl, 0.055 * wl], color: bottom, k: 0.06, mirror: true, limb: 1 },
-        { s: 'cap', at: [0.095 * wl, y(P.knee), 0.012], to: [0.1 * wl, 0.075, -0.012], r: [0.052 * wl, 0.034 * wl], color: bottom, k: 0.03, mirror: true, limb: 1 },
-        { s: 'ell', at: [0.1 * wl, y(P.knee) - 0.1 * (H / 1.78), -0.03], r: [0.047 * wl, 0.09 * (H / 1.78), 0.045 * wl], color: bottom, k: 0.05, mirror: true, limb: 1 }, // calf
-        { s: 'ell', at: [0.105 * wl, 0.04, 0.045], r: [0.047 * wl, 0.042, 0.125 * (H / 1.78)], color: O.shoes, k: 0.03, mirror: true, limb: 1 }, // shoe
-        { s: 'box', at: [0, -0.25, 0], r: [1, 0.25, 1], round: 0, cut: true, k: 0.01 }, // flat soles
+        // the torso: the ribcage leaning back a little, the chest (a man's pectorals, a woman's breasts), the belly, the pelvis
+        P({ s: 'ell', at: [0, y((B.chest + B.shoulder) / 2 - 0.012), -0.004 - st], r: [S(BODY.chestW) * g, 0.085 * H, S(BODY.chestD) * g], rot: [-0.06, 0, 0] }, 'torso'),
+        P({ s: 'ell', at: [0, y(B.waist + 0.012), 0.004 - st * 0.5], r: [S(BODY.waistW) * g, 0.068 * H, S(BODY.waistD) * g * (1 + sp.build * 0.35)], k: 0.08 }, 'torso'),
+        P({ s: 'ell', at: [0, y(B.hip + 0.012), -0.004], r: [S(BODY.hipW) * g * 0.93, 0.056 * H, S(BODY.hipD) * g], k: 0.08 }, 'pelvis'),
+        P({ s: 'ell', at: [0.042 * H, y(B.hip - 0.012), -S(BODY.hipD) * g * 0.42], r: [0.046 * H * g, 0.05 * H, 0.042 * H * g], k: 0.05, mirror: true }, 'pelvis'), // the glutes
+        P({ s: 'cap', at: [0, shY - 0.012 * H, -0.012 * H - st], to: [0, H - hh * 0.82, 0.004 - st * 2.2], r: [neckR * 1.06, neckR], k: 0.05 }, 'neck'),
+        P({ s: 'cap', at: [0.016 * H, y(B.neck + 0.02), -0.024 * H - st], to: [ac * 0.88, shY + 0.003 * H, -0.01 * H - st], r: [0.02 * H, 0.016 * H], k: 0.05, mirror: true }, 'torso'), // the trapezius
+        P({ s: 'cap', at: [0.014 * H, shY - 0.013 * H, 0.03 * H - st], to: [ac * 0.9, shY + 0.002 * H, 0.004 * H - st], r: [0.0058 * H, 0.0052 * H], k: 0.022, mirror: true }, 'torso'), // the clavicles
+        P({ s: 'ell', at: [ac, shY - 0.02 * H, -0.004 * H - st], r: [0.022 * H * gl, 0.032 * H, 0.025 * H * gl], k: 0.05, mirror: true }, 'torso'), // the deltoids
       ];
-    // the outfit: crisp edges between the top and the bottom (painted, not blended), a waistband, a collar, a dress
+    if (f > 0.5) parts.push(P({ s: 'ell', at: [0.044 * H, y(B.chest + 0.004), S(BODY.chestD) * g * 0.55 - st], r: [0.037 * H * g, 0.034 * H * g, 0.03 * H * g], k: 0.05, mirror: true, rot: [0.25, 0.25, 0] }, 'torso'));
+    else if (!kid) parts.push(P({ s: 'ell', at: [0.045 * H, y(B.chest + 0.03), S(BODY.chestD) * g * 0.62 - st], r: [0.048 * H * gl, 0.03 * H, 0.016 * H], k: 0.06, mirror: true, rot: [0, 0, -0.12] }, 'torso'));
+    // arms (limb 0): they melt into the shoulder, never into the side, nor a hand into a thigh. Biceps, the elbow's point,
+    // the forearm's muscles near the elbow, a tapering wrist; the hand hangs palm in: a palm, the fingers' mass, a thumb
+    const eY = y(B.elbow), wY = y(B.wrist), hand = BODY.hand * H;
     parts.push(
-      { s: 'ell', at: [0, y(P.chest), -st], r: [0.2 * w, 0.2 * (H / 1.78), 0.16 * w], color: top, paint: 0.97, blend: 0.01 },
-      { s: 'ell', at: [0, y(P.waist), 0], r: [0.17 * w, 0.14 * (H / 1.78), 0.16 * w], color: top, paint: 0.97, blend: 0.01 },
+      P({ s: 'cap', at: [ac + 0.003 * H, shY - 0.022 * H, -0.006 * H - st], to: [ax, eY, -0.014 * H - st * 0.5], r: [S(BODY.upperArm) * gl, S(BODY.upperArm) * gl * 0.78], k: 0.03, mirror: true, limb: 0 }, 'armUp'),
+      P({ s: 'ell', at: [(ac + ax) / 2 + 0.002 * H, (shY + eY) / 2 - 0.01 * H, 0.004 * H], r: [0.0145 * H * gl, 0.042 * H, 0.0155 * H * gl], k: 0.025, mirror: true, limb: 0 }, 'armUp'),
+      P({ s: 'sph', at: [ax, eY, -0.017 * H], r: 0.016 * H * gl, k: 0.02, mirror: true, limb: 0 }, 'armLow'),
+      P({ s: 'cap', at: [ax, eY, -0.012 * H], to: [wx, wY, 0.008 * H], r: [S(BODY.forearm) * gl, S(BODY.wristR) * gl], k: 0.025, mirror: true, limb: 0 }, 'armLow'),
+      P({ s: 'ell', at: [ax + 0.002 * H, eY - 0.04 * H, -0.004 * H], r: [0.02 * H * gl, 0.05 * H, 0.019 * H * gl], k: 0.02, mirror: true, limb: 0 }, 'armLow'),
+      P({ s: 'ell', at: [wx, wY - hand * 0.24, 0.012 * H], r: [0.0105 * H, hand * 0.27, hand * 0.24], k: 0.015, mirror: true, limb: 0 }, 'hand'),
+      P({ s: 'ell', at: [wx - 0.002 * H, wY - hand * 0.68, 0.011 * H], r: [0.0085 * H, hand * 0.33, hand * 0.2], k: 0.015, mirror: true, limb: 0, rot: [0.08, 0, 0] }, 'hand'),
+      P({ s: 'cap', at: [wx - 0.004 * H, wY - hand * 0.12, 0.028 * H], to: [wx - 0.008 * H, wY - hand * 0.46, 0.036 * H], r: [0.0062 * H, 0.0048 * H], k: 0.012, mirror: true, limb: 0 }, 'hand'),
     );
-    if (!O.dress)
+    // legs (limb 1): the thigh into the hip, the knee's cap, the calf's swell behind the shin, the ankle, the foot and heel
+    const kY = y(B.knee), aY = y(B.ankle), foot = BODY.foot * H;
+    parts.push(
+      P({ s: 'cap', at: [legX, y(B.crotch + 0.04), 0.002], to: [legX * 0.96, kY + 0.012 * H, 0.008 * H], r: [S(BODY.thigh) * g, S(BODY.knee) * 1.18 * gl], k: 0.05, mirror: true, limb: 1 }, 'thigh'),
+      P({ s: 'sph', at: [legX * 0.96, kY, 0.012 * H], r: S(BODY.knee) * gl, k: 0.03, mirror: true, limb: 1 }, 'thigh'),
+      P({ s: 'cap', at: [legX * 0.96, kY, 0.006 * H], to: [legX, aY + 0.012 * H, -0.004 * H], r: [S(BODY.knee) * 0.85 * gl, S(BODY.ankleR) * gl], k: 0.03, mirror: true, limb: 1 }, 'shin'),
+      P({ s: 'ell', at: [legX * 0.98, kY - 0.075 * H, -0.012 * H], r: [S(BODY.calf) * 0.9 * gl, 0.08 * H, S(BODY.calf) * gl], k: 0.04, mirror: true, limb: 1 }, 'shin'),
+      P({ s: 'ell', at: [legX * 1.04, 0.017 * H, foot * 0.25], r: [0.021 * H, 0.017 * H, foot * 0.5], k: 0.03, mirror: true, limb: 1, rot: [0, 0.08, 0] }, 'foot'),
+      P({ s: 'sph', at: [legX, 0.021 * H, -0.016 * H], r: 0.02 * H, k: 0.03, mirror: true, limb: 1 }, 'foot'),
+      { s: 'box', at: [0, -0.25, 0], r: [1, 0.25, 1], round: 0, cut: true, k: 0.01 }, // flat soles
+    );
+    const min = [-(wx + 0.06), -0.01, -0.22],
+      max = [wx + 0.06, H - hh * 0.7, 0.26];
+    return { parts, min, max, neck: [0, H - hh, 0.0 - st * 2.2], shY, garments: garmentParts(sp, parts, { H, shY, neckR, B, st, eY, wY, kY, aY, min, max }) };
+  }
+  /**
+   * The clothes over a body: each garment is the body's own parts in the regions it covers, inflated by the cloth's
+   * thickness, cut at the neckline, the cuffs and the hem. kind: cloth · knit · leather (realistic.js's materials). Pure.
+   */
+  function garmentParts(sp, body, L) {
+    const O = sp.outfit,
+      H = L.H,
+      out = [],
+      pick = (groups, t, k) =>
+        body.filter(p => groups.includes(p.g)).map(p => {
+          const q = Object.assign({}, p, { k: (p.k == null ? 0.06 : p.k) + (k || 0.01), color: undefined, g: undefined });
+          q.r = p.s === 'sph' ? p.r + t : p.r.map(v => v + t);
+          return q;
+        }),
+      cutY = (yy, below) => ({ s: 'box', at: [0, below ? yy - 2 : yy + 2, 0], r: [2, 2, 2], round: 0, cut: true, k: 0.006 }),
+      cuff = (a, b, r) => ({ s: 'cap', at: a, to: b, r: [r, r], cut: true, k: 0.004, mirror: true }),
+      neckCut = O.dress
+        ? { s: 'ell', at: [0, L.shY - 0.004 * H, 0.04 * H], r: [0.058 * H, 0.04 * H, 0.05 * H], cut: true, k: 0.008 } // a scoop
+        : { s: 'cap', at: [0, L.shY - 0.03 * H, -0.012 * H - L.st], to: [0, H, 0.004 - L.st * 2.2], r: [L.neckR + 0.006, L.neckR + 0.006], cut: true, k: 0.006 }, // a crew neck
+      sleeve = (t, long) => {
+        // the sleeve's opening: a cut across the arm, short at mid upper arm, long at the wrist
+        const arm = body.find(p => p.g === 'armUp' && p.s === 'cap'),
+          fore = body.find(p => p.g === 'armLow' && p.s === 'cap'),
+          end = long ? fore.to : arm.to.map((v, i) => lerp(arm.at[i], v, 0.55)),
+          dir = long ? fore.to.map((v, i) => v - fore.at[i]) : arm.to.map((v, i) => v - arm.at[i]),
+          dl = Math.hypot(...dir),
+          u = dir.map(v => v / dl);
+        return cuff(end, end.map((v, i) => v + u[i] * 0.3), (long ? fore.r[1] : arm.r[0]) + t + 0.01);
+      },
+      g = (name, kind, color, parts, lo, hi) => out.push({ name, kind, color, parts, min: [L.min[0], lo, -0.24], max: [L.max[0], hi, 0.26] });
+    if (O.dress) {
+      const t = 0.007,
+        parts = pick(['torso', 'pelvis', 'armUp'], t);
       parts.push(
-        { s: 'ell', at: [0, y(P.hip), -0.01], r: [0.2 * w, 0.1 * (H / 1.78) + 0.02, 0.16 * w], color: bottom, paint: 0.97, blend: 0.01 },
-        { s: 'cap', at: [0.09 * w, y(P.crotch) + 0.04, 0], to: [0.1 * wl, 0.08, 0], r: [0.1 * wl, 0.07 * wl], color: bottom, paint: 0.97, blend: 0.01, mirror: true },
+        { s: 'cap', at: [0, L.B.waist * H, 0], to: [0, L.kY + 0.03 * H, 0.01], r: [sexed(BODY.waistW, sp.sex) * H * 1.08, 0.135 * H], k: 0.06 }, // an A-line skirt
+        neckCut,
+        sleeve(t, false),
+        cutY(L.kY + 0.035 * H, true),
       );
-    if (!O.dress) parts.push({ s: 'cap', at: [-0.15 * w, y(P.waist) - 0.055, 0.003], to: [0.15 * w, y(P.waist) - 0.055, 0.003], r: [0.105 * w, 0.105 * w], color: mixHex(bottom, '#000000', 0.35), k: 0.04, paint: 0.5, blend: 0.012 });
-    if (O.coat) parts.push({ s: 'cap', at: [0, y(P.chest) + 0.05, 0.02 - st], to: [0, y(P.hip) - 0.08, 0.02], r: [0.15 * w, 0.165 * w], color: top, k: 0.06 }); // the coat's skirt over the hips
-    if (O.dress)
-      parts.push(
-        { s: 'cap', at: [0, y(P.waist), 0], to: [0, y(P.knee) + 0.06, 0.01], r: [0.165 * w, 0.19 * w], color: top, k: 0.04 },
-        { s: 'cap', at: [0, y(P.waist), 0], to: [0, y(P.knee) + 0.06, 0.01], r: [0.175 * w, 0.2 * w], color: top, paint: 0.97, blend: 0.01 },
-        { s: 'ell', at: [0, y(P.hip), 0], r: [0.2 * w, 0.12, 0.13 * w], color: top, paint: 0.97, blend: 0.01 },
-      );
-    parts.push({ s: 'ell', at: [0, shY - 0.01, 0.0 - st], r: [0.075 * sp.width, 0.022, 0.07 * sp.width], color: mixHex(top, '#ffffff', 0.1), k: 0.03 }); // collar
-    return { parts, min: [-0.36 * sp.width - 0.06, -0.01, -0.22], max: [0.36 * sp.width + 0.06, H - hh * 0.7, 0.24], neck: [0, H - hh, 0.0 - st * 2.2], shY };
+      g('dress', 'cloth', O.top, parts, L.kY, L.shY + 0.05 * H);
+    } else {
+      const t = O.coat ? 0.02 : O.sleeves === 'short' ? 0.006 : 0.009,
+        long = O.sleeves !== 'short',
+        parts = pick(['torso', 'pelvis', 'armUp'].concat(long ? ['armLow'] : []), t, O.coat ? 0.02 : 0.01),
+        hem = O.coat ? L.B.crotch * H - 0.13 * H : L.B.hip * H + 0.012 * H;
+      if (O.coat) parts.push({ s: 'cap', at: [0, L.B.waist * H, 0], to: [0, hem + 0.02, 0.0], r: [sexed(BODY.waistW, sp.sex) * H * 1.15, sexed(BODY.hipW, sp.sex) * H * 1.25], k: 0.08 });
+      if (O.coat || /^#[ef]/i.test(O.top)) parts.push({ s: 'cap', at: [0, L.shY - 0.014 * H, -0.012 * H - L.st], to: [0, L.shY + 0.024 * H, -0.004 * H - L.st], r: [L.neckR + 0.012, L.neckR + 0.009], k: 0.012 }); // a collar
+      parts.push(neckCut, sleeve(t, long), cutY(hem, true));
+      if (O.coat || /^#[ef]/i.test(O.top)) parts.push(cutY(L.shY + 0.022 * H, false));
+      g('top', O.coat ? 'cloth' : O.sleeves === 'short' ? 'cloth' : 'knit', O.top, parts, hem - 0.02, L.shY + 0.06 * H);
+      // trousers: from the waistband over the hips and down both legs to the ankle
+      const tb = 0.008,
+        pants = pick(['pelvis', 'thigh', 'shin'], tb);
+      pants.push({ s: 'ell', at: [0, L.B.waist * H - 0.01 * H, 0.004], r: [sexed(BODY.waistW, sp.sex) * H * 1.02 + tb, 0.04 * H, sexed(BODY.waistD, sp.sex) * H + tb], k: 0.06 }, cutY(L.B.waist * H + 0.004 * H, false), cutY(L.aY + 0.02 * H, true));
+      g('bottom', 'cloth', O.bottom, pants, L.aY, L.B.waist * H + 0.03);
+    }
+    const shoes = pick(['foot'], 0.008, 0.01);
+    shoes.push(cutY(L.aY + 0.005 * H, false));
+    g('shoes', 'leather', O.shoes, shoes, -0.01, L.aY + 0.04 * H);
+    return out;
   }
 
   // ── the facial rig: pure weights ────────────────────────────────────────
@@ -396,8 +693,8 @@
       lips = sm(MOUTH.w + 0.03, MOUTH.w - 0.01, ax) * g2(dyM, 0.045) * front;
     switch (name) {
       case 'jawOpen': {
-        const ytop = 0.836 + 0.1 * sm(MOUTH.w - 0.005, 0.2, ax),
-          k = sm(ytop, 0.812, y) * sm(0.56, 0.68, y) * sm(-0.14, 0.04, z),
+        const ytop = MOUTH.y + 0.015 + 0.1 * sm(MOUTH.w - 0.005, 0.2, ax),
+          k = sm(ytop, MOUTH.y - 0.009, y) * sm(0.56, 0.68, y) * sm(-0.14, 0.04, z),
           a = 0.3,
           py = y - JAW[1],
           pz = z - JAW[2],
@@ -414,13 +711,13 @@
       case 'mouthRound':
         return [-x * 0.32 * lips, dyM * 0.3 * lips, 0.02 * lips];
       case 'mouthFV': {
-        const k = sm(MOUTH.y, MOUTH.y - 0.02, y) * sm(0.765, 0.79, y) * sm(MOUTH.w + 0.02, MOUTH.w - 0.02, ax) * front;
+        const k = sm(MOUTH.y, MOUTH.y - 0.02, y) * sm(MOUTH.y - 0.056, MOUTH.y - 0.031, y) * sm(MOUTH.w + 0.02, MOUTH.w - 0.02, ax) * front;
         return [0, 0.013 * k, -0.014 * k];
       }
       case 'mouthTeeth':
         return [0, (dyM > 0 ? 0.007 : -0.004) * lips, 0];
       case 'smile': {
-        const c = g2(ax - 0.075, 0.035) * g2(dyM, 0.035) * front,
+        const c = g2(ax - MOUTH.w * 0.95, 0.035) * g2(dyM, 0.035) * front,
           ch = g2(Math.hypot(ax - 0.15, y - 0.93, (z - 0.22) * 0.8), 0.07);
         return [sx * 0.012 * c + sx * 0.004 * ch, 0.016 * c + 0.009 * ch, -0.008 * c + 0.006 * ch];
       }
@@ -644,16 +941,22 @@
       strands = strandsOn(ctx),
       key = JSON.stringify(sp) + (strands ? ':strands' : ''),
       skinMat = skinOf(ctx, { tone: sp.skin, age: sp.age, oil: o.oil, freckles: o.freckles, vertexColors: true, sss: 0.32, bump: 0.0012, name: 'skin' }),
-      body = meshOf(T3, geometry(T3, 'body' + key, Object.assign({ res: { preview: 112, draft: 128, full: 150, ultra: 170 }[tier()] || 128 }, bodyParts(sp))), skinMat),
       bp = bodyParts(sp),
+      body = new T3.Group(), // the skin and the clothes over it: they breathe together
+      skinBody = meshOf(T3, geometry(T3, 'body' + key, { res: { preview: 112, draft: 128, full: 150, ultra: 170 }[tier()] || 128, min: bp.min, max: bp.max, parts: bp.parts }), skinMat),
       hp = headParts(sp, { strands }),
       res = headRes(),
-      headGeo = geometry(T3, 'head' + res + key, { res, min: hp.min, max: hp.max, parts: hp.parts }, true),
+      headGeo = geometry(T3, 'head' + res + key, { res, min: hp.min, max: hp.max, parts: hp.parts, warp: hp.warp || undefined }, true),
       head = meshOf(T3, headGeo, skinMat),
       s = sp.hh / 0.795, // face units → metres
       root = new T3.Group(),
       pivot = new T3.Group(), // the neck: the head turns about it
       hg = new T3.Group(); // the head in face units
+    body.add(skinBody);
+    for (const gm of bp.garments) {
+      const span = Math.max(...gm.max.map((v, i) => v - gm.min[i]));
+      body.add(meshOf(T3, geometry(T3, gm.name + key, { res: Math.round(clamp(span / 0.0065, 64, { preview: 120, draft: 140, full: 170, ultra: 190 }[tier()] || 140)), min: gm.min, max: gm.max, parts: gm.parts }), mat(gm.kind, { color: gm.color })));
+    }
     head.morphTargetInfluences = new Array(MORPHS.length).fill(0);
     head.morphTargetDictionary = Object.fromEntries(MORPHS.map((n, i) => [n, i]));
     pivot.position.set(0, bp.shY + 0.035, bp.neck[2]);
@@ -691,65 +994,144 @@
         });
       if (strands) hg.add(strands);
     }
-    // eyes, lids and lashes, teeth
+    // eyes; lids with a thickness, an almond opening and lashes on their margins; the tear line and the caruncle
     const seed = Math.floor(rng() * 1e5),
       eyes = [],
       lids = [],
       eyeR = EYE.r * (sp.child ? 1.06 : 1),
-      lidMat = skinOf(ctx, { tone: sp.skin, age: sp.age, oil: o.oil, sss: 0.3, bump: 0.0012, name: 'lid' });
+      lidR = eyeR * 1.1,
+      lidMat = skinOf(ctx, { tone: sp.skin, age: sp.age, oil: o.oil, sss: 0.3, bump: 0.0012, name: 'lid' }),
+      wet = (color, sss) => mat('wet', { color, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04, vary: 0, bump: 0, sss: sss || 0, sssCol: '#ff5040' }),
+      onLid = (th, ph, r) => new T3.Vector3(r * Math.sin(th) * Math.sin(ph), r * Math.cos(th), r * Math.sin(th) * Math.cos(ph));
     for (const sx of [1, -1]) {
       const e = REAL.eyeball(T3, mat, eyeR, sp.eyes, seed, { glint: 0.07 });
       e.position.set(EYE.x * sx, EYE.y, EYE.z);
       eyes.push(e);
       hg.add(e);
-      const lid = (a0, a1) => {
-        const l = new T3.Mesh(new T3.SphereGeometry(eyeR * 1.105, 40, 16, 0, PI * 2, a0, a1), lidMat);
-        l.rotation.x = -0.1;
+      // a lid: the band of a sphere round the eyeball between the fornix (deep in the socket) and its edge at lidEdge(φ)
+      const lid = upper => {
+        const NP = 30, NT = 7, pos = [], idx = [], uv = [];
+        for (let i = 0; i <= NP; i++) {
+          const ph = (i / NP - 0.5) * 2 * LID.span, edge = lidEdge(ph, upper, sx), deep = upper ? 0.35 : PI - 0.45; // prettier-ignore
+          for (let j = 0; j <= NT; j++) {
+            const th = lerp(deep, edge, j / NT),
+              p = onLid(th, ph, lidR * (1 + 0.04 * Math.sin((j / NT) * PI))); // a little fuller over the tarsus
+            pos.push(p.x, p.y, p.z);
+            uv.push(i / NP, j / NT);
+          }
+        }
+        for (let i = 0; i < NP; i++)
+          for (let j = 0; j < NT; j++) {
+            const a = i * (NT + 1) + j, b = a + NT + 1; // prettier-ignore
+            if (upper) idx.push(a, a + 1, b, b, a + 1, b + 1); // facing out of the socket
+            else idx.push(a, b, a + 1, b, b + 1, a + 1);
+          }
+        const g = new T3.BufferGeometry();
+        g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+        g.setAttribute('uv', new T3.Float32BufferAttribute(uv, 2));
+        g.setIndex(idx);
+        g.computeVertexNormals();
+        const l = new T3.Mesh(g, lidMat);
         l.position.copy(e.position);
         l.castShadow = false;
+        // the margin: the lid's thickness, a rounded rim along its edge (1.2 mm)
+        const pts = [];
+        for (let i = 0; i <= 24; i++) {
+          const ph = (i / 24 - 0.5) * 2 * LID.span * 0.98;
+          pts.push(onLid(lidEdge(ph, upper, sx) + (upper ? -0.02 : 0.02), ph, lidR * 0.985));
+        }
+        const rim = new T3.Mesh(new T3.TubeGeometry(new T3.CatmullRomCurve3(pts), 48, 1.25 * MM, 6, false), lidMat);
+        rim.castShadow = false;
+        l.add(rim);
         hg.add(l);
-        return l;
+        return { l, pts };
       };
-      const up = lid(0, 1.42),
-        lo = lid(1.98, 1.2);
+      const U = lid(true),
+        Lo = lid(false),
+        up = U.l,
+        lo = Lo.l;
+      // the tear line: a wet rim inside the lower lid's margin
+      const tear = new T3.Mesh(new T3.TubeGeometry(new T3.CatmullRomCurve3(Lo.pts.map(p => p.clone().multiplyScalar(0.975))), 40, 0.6 * MM, 5, false), wet('#e8b8ac'));
+      tear.castShadow = false;
+      lo.add(tear);
+      // the caruncle: the pink fold in the inner corner
+      const car = new T3.Mesh(new T3.SphereGeometry(2.6 * MM, 12, 8), wet('#d0817c', 0.4));
+      car.scale.set(0.8, 1.15, 0.75);
+      const cp = onLid(PI / 2 + 0.04, -sx * LID.span * 0.97, lidR * 0.92);
+      car.position.copy(e.position).add(cp);
+      car.castShadow = false;
+      hg.add(car);
       if (strands) {
-        // lashes: a small groom on each lid's edge — the upper one moves with the blink
-        const lr = eyeR * 1.106,
-          edge = (th, n, down) => Array.from({ length: n }, (_, i) => {
-            const ph = (i / (n - 1) - 0.5) * 2.3, out = [Math.sin(ph), down, Math.cos(ph)]; // prettier-ignore
-            return { p: [lr * Math.sin(th) * Math.sin(ph), lr * Math.cos(th), lr * Math.sin(th) * Math.cos(ph)], n: out, dir: out };
-          }),
+        // lashes: a small groom on each lid's margin — the upper one moves with the blink
+        const edge = (upper, n, down) =>
+            Array.from({ length: n }, (_, i) => {
+              const ph = (i / (n - 1) - 0.5) * 2 * LID.span * 0.86, th = lidEdge(ph, upper, sx), p = onLid(th, ph, lidR * 1.01), out = [Math.sin(ph), down, Math.cos(ph)]; // prettier-ignore
+              return { p: [p.x, p.y, p.z], n: out, dir: out };
+            }),
           lashCol = mixHex(sp.hair.color, '#000000', 0.6);
-        up.add(ctx.hair(null, { style: 'lash', roots: edge(1.42, 46, -0.25), length: 0.021, color: lashCol, swing: 0, seed: 3 + sx }));
-        lo.add(ctx.hair(null, { style: 'lash', roots: edge(1.98, 26, -0.6), length: 0.011, upcurl: -0.4, color: lashCol, swing: 0, seed: 5 + sx }));
-        lids.push({ up, lo });
-        continue;
+        up.add(ctx.hair(null, { style: 'lash', roots: edge(true, 46, -0.25), length: 0.021 * (1 + sp.sex * 0.15), color: lashCol, swing: 0, seed: 3 + sx }));
+        lo.add(ctx.hair(null, { style: 'lash', roots: edge(false, 26, -0.6), length: 0.011, upcurl: -0.4, color: lashCol, swing: 0, seed: 5 + sx }));
+      } else {
+        const lash = new T3.Mesh(new T3.TubeGeometry(new T3.CatmullRomCurve3(U.pts.map(p => p.clone().multiplyScalar(1.01))), 40, 0.9 * MM, 4, false), new T3.MeshStandardMaterial({ color: mixHex(sp.hair.color, '#000000', 0.6), roughness: 0.7 }));
+        up.add(lash);
       }
-      const lash = new T3.Mesh(new T3.TorusGeometry(eyeR * 1.1 * Math.sin(1.42), eyeR * 0.075, 6, 28, PI), new T3.MeshStandardMaterial({ color: mixHex(sp.hair.color, '#000000', 0.6), roughness: 0.7 }));
-      lash.rotation.x = PI / 2;
-      lash.position.y = eyeR * 1.1 * Math.cos(1.42);
-      lash.scale.set(1, 1, 1);
-      up.add(lash);
       lids.push({ up, lo });
     }
-    const enamel = REAL.mat('plastic', { color: '#e9e3d6', roughness: 0.3 }),
-      teeth = (y, r, tube, arc) => {
-        // a torus arc in the XY plane, turned flat (local z → down) with the middle of the arc toward +z
-        const m = new T3.Mesh(new T3.TorusGeometry(r, tube, 8, 24, arc), enamel);
-        m.rotation.set(PI / 2, 0, PI / 2 - arc / 2);
-        m.scale.set(1, 1, 1.6);
-        m.position.set(0, y, MOUTH.z - 0.03 - r);
-        m.castShadow = false;
-        return m;
+    // the mouth: the teeth on their arches (the lower ones and the tongue ride the jaw), the gums, a dark throat behind
+    const enamel = REAL.mat('plastic', { color: sp.age > 60 ? '#ddd2b8' : '#ebe4d4', roughness: 0.28 }),
+      gumMat = wet('#b0545c', 0.5),
+      // a crown: a rounded box (a superellipsoid), thin at its biting edge, full at the gum
+      crownGeo = upper => {
+        const g = new T3.SphereGeometry(0.5, 14, 10), p = g.attributes.position; // prettier-ignore
+        for (let i = 0; i < p.count; i++) {
+          const sq = c => 0.5 * Math.sign(c) * Math.abs(2 * c) ** 0.45,
+            y = p.getY(i),
+            edge = upper ? 0.5 - y : 0.5 + y; // 0 at the edge … 1 at the gum
+          p.setXYZ(i, sq(p.getX(i)) * (0.85 + 0.15 * edge), sq(y), sq(p.getZ(i)) * (0.35 + 0.65 * edge));
+        }
+        g.computeVertexNormals();
+        return g;
       },
-      upperT = teeth(MOUTH.y + 0.016, 0.052, 0.0075, PI * 0.62),
-      jaw = new T3.Group(),
-      lowerT = teeth(MOUTH.y - 0.017, 0.048, 0.007, PI * 0.58);
+      fcT = sp.child ? 0.86 : 1,
+      frontGeo = [crownGeo(true), crownGeo(false)],
+      backGeo = new T3.SphereGeometry(0.5, 12, 9),
+      arch = upper => {
+        const g = new T3.Group(),
+          crowns = dentalArch(upper, fcT);
+        for (const sx of [1, -1])
+          for (const [i, c] of crowns.entries()) {
+            const m = new T3.Mesh(i < 3 ? frontGeo[upper ? 0 : 1] : backGeo, enamel);
+            m.scale.set(c.w, c.h, c.d);
+            m.position.set(c.x * sx, c.y, c.z);
+            m.rotation.y = c.rot * sx;
+            m.castShadow = false;
+            g.add(m);
+          }
+        // the gum along the crowns' roots
+        const side = crowns.map(c => new T3.Vector3(c.x, c.y + (upper ? 0.5 : -0.5) * c.h, c.z));
+        const pts = side.slice().reverse().map(p => new T3.Vector3(-p.x, p.y, p.z)).concat(side);
+        const gum = new T3.Mesh(new T3.TubeGeometry(new T3.CatmullRomCurve3(pts), 64, 3.2 * MM * fcT, 6, false), gumMat);
+        gum.castShadow = false;
+        g.add(gum);
+        return g;
+      },
+      upperT = arch(true),
+      lowerT = arch(false),
+      tongue = new T3.Mesh(new T3.SphereGeometry(1, 24, 14), wet('#b4545e', 0.5)),
+      throat = new T3.Mesh(new T3.SphereGeometry(1, 20, 12), new T3.MeshStandardMaterial({ color: 0x1c0708, roughness: 0.75 })),
+      jaw = new T3.Group();
+    tongue.scale.set(21 * MM * fcT, 6.5 * MM, 26 * MM * fcT);
+    tongue.position.set(0, MOUTH.y - 9.5 * MM, hZ(-24));
+    throat.scale.set(17 * MM, 15 * MM, 16 * MM);
+    throat.position.set(0, MOUTH.y - 4 * MM, hZ(-30));
+    for (const m of [tongue, throat]) m.castShadow = false;
     jaw.position.set(JAW[0], JAW[1], JAW[2]);
-    lowerT.position.y -= JAW[1];
-    lowerT.position.z -= JAW[2];
-    jaw.add(lowerT);
-    hg.add(upperT, jaw);
+    for (const m of [lowerT, tongue]) {
+      m.position.y -= JAW[1];
+      m.position.z -= JAW[2];
+      jaw.add(m);
+    }
+    hg.add(upperT, jaw, throat);
     // the drivers
     const lips = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
       poses = o.act === 'auto' && R.kinetic && S && S.words ? R.kinetic.act(S.words, Object.keys(EXPR)) : null,
@@ -768,11 +1150,11 @@
         lids.forEach((l, i) => {
           const b = i === 0 ? W.blinkL || 0 : W.blinkR || 0,
             sq = W.squint || 0;
-          l.up.rotation.x = -0.2 + b * 0.88 - (W.browUp || 0) * 0.12 + sq * 0.12;
-          l.lo.rotation.x = -0.1 - sq * 0.16 - b * 0.05;
+          l.up.rotation.x = b * 0.82 - (W.browUp || 0) * 0.1 + sq * 0.1;
+          l.lo.rotation.x = -sq * 0.14 - b * 0.03;
         });
         jaw.rotation.x = 0.3 * (W.jawOpen || 0);
-        upperT.visible = lowerT.visible = (W.jawOpen || 0) + (W.mouthTeeth || 0) + (W.mouthWide || 0) > 0.02;
+        upperT.visible = lowerT.visible = tongue.visible = (W.jawOpen || 0) + (W.mouthTeeth || 0) + (W.mouthWide || 0) > 0.02;
         // idle: breathing, weight from foot to foot, the head's small life (larger while talking), the expression's tilt
         const br = Math.sin((t / breathe) * PI * 2);
         body.scale.set(1 + br * 0.004, 1 + br * 0.002, 1 + br * 0.007);
@@ -925,5 +1307,5 @@
     return out;
   }
 
-  REAL.cast = { TONES, HAIR, EYES, OUTFITS, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);
