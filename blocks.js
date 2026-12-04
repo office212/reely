@@ -54,10 +54,10 @@
    * The active motion signature (modules/motion.js), or null under //@motion classic — then every entrance below takes
    * exactly the historic code path.
    */
-  const sigOf = () => (R.motion ? R.motion.sig() : null);
+  const sigOf = S => (R.motion ? (S ? R.motion.sigIn(S) : R.motion.sig()) : null);
   /** 0…1 progress of an entrance that starts at t0 (scene-local seconds) — on the signature's clock (its tempo, its twos). */
   const pop = (S, t0, dur = 0.5) => {
-    const g = sigOf();
+    const g = sigOf(S);
     return g ? R.motion.progress(S.t, t0, dur, g) : clamp((S.t - t0) / dur);
   };
   /** A dot's radius factor at progress k: outBack, or the signature's curve. */
@@ -66,8 +66,8 @@
     return g ? R.motion.grow(k, g) : ease.outBack(k);
   };
   /** The signature's factor on the default stagger between items (1 under classic). */
-  const staggerF = () => {
-    const g = sigOf();
+  const staggerF = S => {
+    const g = sigOf(S);
     return g ? g.stagger : 1;
   };
   /**
@@ -93,7 +93,7 @@
   /** Start time of every item: its own `at` / `land`, else the block's start plus a stagger that fits the scene. */
   function itemTimes(S, spec, items, T) {
     const n = items.length,
-      f = staggerF(),
+      f = staggerF(S),
       step = spec.stagger != null ? +spec.stagger : f === 1 ? clamp((S.dur - T - 1.6) / Math.max(1, n), 0.25, 0.8) : f * clamp((S.dur - T - 1.6) / Math.max(1, n), 0.25, 0.8);
     let auto = 0;
     return items.map(it => (it && it.at != null ? startOf(S, it.at) : it && it.land != null ? landOf(S, it.land, lengthOf(spec, false, S)) : T + step * auto++));
@@ -108,7 +108,7 @@
   const lengthOf = (spec, inside, S) => {
     const def = types[spec.type],
       len = def && def.lands ? def.lands(spec, !!inside, inner(S)) : 0.5,
-      g = sigOf();
+      g = sigOf(S);
     // a slower signature stretches every pop of the entrance (not the offsets between them): counting back from the
     // stretched whole lands it on time or a little early, never late
     return g && g.tempo > 1 ? len * g.tempo : len;
@@ -126,7 +126,7 @@
     if (m < 2) return len;
     // The default stagger depends on the start (itemTimes: the items share what is left of the scene) and the start on
     // the stagger. With the end fixed at `land` the two meet at exactly one step — this one.
-    const f = staggerF();
+    const f = staggerF(S);
     let step;
     if (spec.stagger != null) step = +spec.stagger;
     else if (f === 1) step = clamp((S.dur - land + len - 1.6) / (items.length - m + 1), 0.25, 0.8);

@@ -141,3 +141,22 @@ test('loop: phase and noise close over the video; S.cycle; no //@outro in a loop
   const lines = load.plain(R.validate(R._video, { meta: { title: 'M', style: 'flat', loop: 'on', outro: 0.45 } }));
   assert.match(lines.join('\n'), /\/\/@outro 0\.45 fades the last frame .* — remove \/\/@outro/);
 });
+
+test('a short beat plays a slow signature at the classic tempo and stagger; its look stays', () => {
+  const R = boot({ motion: 'noir', style: 'flat' });
+  const g = R.motion.sig();
+  assert.ok(g.tempo > 1 && g.stagger > 1, 'noir is slow');
+  assert.equal(R.motion.sigIn({ timeScale: 1 }), g, 'a scene of 3.5 s or more: the signature as it is');
+  const s = R.motion.sigIn({ timeScale: 0.46 });
+  assert.equal(s.tempo, 1);
+  assert.equal(s.stagger, 1);
+  assert.equal(s.entrance, g.entrance);
+  assert.equal(s.ease, g.ease);
+  assert.equal(R.motion.sigIn({ timeScale: 0.46 }), s, 'cached: one object per signature and scale');
+  const fast = boot({ motion: 'halftone' }).motion;
+  assert.equal(fast.sigIn({ timeScale: 0.46 }), fast.sig(), 'a fast signature is kept');
+  assert.equal(boot({}).motion.sigIn({ timeScale: 0.46 }), null, 'classic stays null');
+  // the blocks' clock: an entrance of 0.5 s at 1.0 is over by 1.5 in a short beat, as in classic
+  assert.equal(R.blocks.pop({ t: 1.5, timeScale: 0.46 }, 1, 0.5), 1);
+  assert.ok(R.blocks.pop({ t: 1.5, timeScale: 1 }, 1, 0.5) < 1, 'noir takes longer in a full scene');
+});

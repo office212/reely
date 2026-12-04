@@ -3879,7 +3879,7 @@
   function drawActor(ctx, S) {
     const a = S.def.actor,
       at = a.enter == null ? 0.3 * S.timeScale : a.enter,
-      g = Reel.motion && Reel.motion.sig(), // the active motion signature (modules/motion.js); null: the historic entrance
+      g = Reel.motion && Reel.motion.sigIn(S), // the active motion signature (modules/motion.js; a short beat's, in a short beat); null: the historic entrance
       k = at <= 0 ? 1 : g ? Reel.motion.shape(Reel.motion.progress(S.t, at, 0.7 * S.timeScale, g), g) : ease.outBack(prog(S.t, at, at + 0.7 * S.timeScale)); // enter ≤ 0: standing in place on the scene's first frame — no entrance to be caught in
     if (S.t < at) return;
     let x = a.x == null ? W / 2 : a.x,

@@ -351,6 +351,25 @@
   }
 
   // ── entrances: what blocks.js, the actor and tracks ask ─────────────────
+  /**
+   * The signature as a short beat plays it. In a scene under 3.5 s (S.timeScale < 1) the engine shrinks every default
+   * timing with the scene, which the classic entrances are fitted to; a slow signature plays there at the classic tempo
+   * and stagger (its curve, its overshoot and its look stay), so its entrances still land inside the scene. A fast or
+   * tight signature is kept as it is. Cached.
+   */
+  const SHORT = new WeakMap();
+  function forScene(sig, S) {
+    const k = S && num(S.timeScale) && S.timeScale < 1 ? S.timeScale : 1;
+    if (!sig || k === 1 || (sig.tempo <= 1 && sig.stagger <= 1)) return sig;
+    let m = SHORT.get(sig);
+    if (!m) SHORT.set(sig, (m = new Map()));
+    let s = m.get(k);
+    if (!s) {
+      const toward = v => Math.min(v, 1);
+      m.set(k, (s = Object.freeze(Object.assign({}, sig, { tempo: toward(sig.tempo), stagger: toward(sig.stagger) }))));
+    }
+    return s;
+  }
   /** Linear progress of an entrance starting at t0 that takes dur seconds at the classic tempo — on the signature's clock. */
   function progress(t, t0, dur, sig) {
     const d = dur * sig.tempo;
@@ -511,6 +530,9 @@
     arc,
     signature,
     sig: active,
+    /** The active signature in scene S (a short beat shrinks a slow one: see forScene); null under classic. */
+    sigIn: S => forScene(active(), S),
+    forScene,
     /** Linear progress of an entrance on the signature's clock (blocks.js pop): null under classic. */
     progress,
     scaleIn,
