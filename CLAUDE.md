@@ -716,10 +716,12 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | module | order | what it does | reads | hooks |
 |---|---|---|---|---|
 | `motion` | 10 | motion signatures — //@motion classic \| style \| <style id> and a video-level `motion` give blocks' entrances, the actor, tracks' enter / exit and the camera the style's ease, overshoot, anticipation, settle, twos and stagger; S.move(at, opts), Reel.motion.anticipate / overshoot / follow / arc / hold; the `pulse:` key's checks | video `motion` · meta `motion` | boot, scene, validate |
+| `tension` | 15 | the tension curve — `tension: 'rise-break-release'` (a named arc), points [[time, value, ease], …] or a scene's `tension: 0.8`; Reel.tension.at(T), S.tension; it drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture's accent and the cuts' length | scene `tension` · video `tension` | boot, scene, transition, validate |
 | `camera` | 20 | the virtual camera above every 2D scene: named moves (push-in pull-out drift orbit rise descend tilt-up static handheld whip settle), keyframes aimed at marks (look, frame), shake, `continue` across a cut; the background moves at `bgParallax` and never shows an edge, the title and captions stay put. `Reel.camera.at(T)`, `S.cam` | scene `camera` · video `camera` · meta `motion` `loop` | boot, scene, world, validate |
 | `beats` | 25 | the music's beat grid — Reel.beats.at(T), S.pulse, Reel.beats.drive; '@beat' '@bar' '@half' '@onset' '@drop' '@section' anchors | meta `music` `beats` `loop` | boot, scene, anchors `@beat` `@bar` `@half` `@onset` `@drop` `@section`, validate |
 | `tracks` | 30 | tracks: layers on the video's timeline (an object, a label, a draw() or a block) that live across scene cuts — keyframes, paths, follow-through, cycles; under / over the scene's world or on the hud | video `tracks` · meta `loop` | boot, transition, under, over, post, validate |
 | `loop` | 40 | loop mode, the picture side: S.cycle(n) / Reel.loop.phase(T, n) and Reel.loop.noise(T, { seed, speed }) close over the video; Reel.loop.audit() names every layer that does not close its cycle (`reely loopqa` measures the seam) | meta `loop` `outro` | boot, scene, validate |
+| `reactive` | 45 | audio-reactive visuals — S.audio.level / band / onset / wave / silent read `reely analyze`'s per-frame analysis of the mix and the stems (//@audio x.audio.json), a pure lookup at the frame's time; `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }` | scene `react` · video `react` · meta `audio` | boot, scene, validate |
 | `morph` | 50 | match cuts and morphs — transition: { type: 'match', from, to } glues the outgoing scene's marked box to the incoming scene's and carries both pictures with it; { type: 'morph', from: 'sun', to: 'globe' } turns one library object into the other over that movement (paths resampled and matched, colours in Lab, the style's brushes); Reel.morph.path(a, b, k) for draw() code and tracks | — | validate |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
@@ -758,6 +760,18 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `stamp` | pressed down onto the page from 1.28 |
 | `step` | scales in with no fade (a sprite has no alpha) |
 | `flicker` | a tube striking: on, off, on, then steady |
+
+#### Tension arcs (`tension: '<name>'` next to `scenes`; or points `[[time, value, ease], …]`, or a scene's `tension: 0.8`)
+
+| arc | shape | points (share of the video, value) |
+|---|---|---|
+| `rise-break-release` | climbs to a peak at two thirds, breaks, and settles lower than it started | 0 → 0.25 · 0.64 → 1 · 0.72 → 0.3 · 1 → 0.15 |
+| `slow-burn` | starts almost still and builds the whole way, steepest at the end | 0 → 0.1 · 0.85 → 0.85 · 1 → 1 |
+| `pulse` | three waves, each higher than the last | 0 → 0.3 · 0.2 → 0.75 · 0.35 → 0.35 · 0.55 → 0.85 · 0.7 → 0.4 · 0.9 → 1 · 1 → 0.5 |
+| `hook-hold` | opens on a high hook, holds the middle, lifts again for the ending | 0 → 0.9 · 0.15 → 0.5 · 0.8 → 0.6 · 1 → 0.9 |
+| `crescendo` | one straight climb from calm to the peak at the end | 0 → 0.2 · 1 → 1 |
+| `decay` | starts at the peak and lets go | 0 → 1 · 1 → 0.2 |
+| `steady` | level at 0.5: everything as authored, a fixed reference | 0 → 0.5 · 1 → 0.5 |
 
 #### Camera moves (`camera:` on a scene, or the video with global times)
 
