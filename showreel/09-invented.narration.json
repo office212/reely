@@ -1,0 +1,18 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "09-invented.narration.mp3",
+  "audioSha256": "a805c8570dee13fef86a423b1e83148d6d3b0d964935ccf16d197d3c8d1e8fe8",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 31.65,
+  "scenes": [
+    {"text": "This receipt was printed without a drop of ink.", "start": 0.0, "duration": 4.27, "words": [["This", 0.9, 1.157], ["receipt", 1.157, 1.606], ["was", 1.606, 1.798], ["printed", 1.798, 2.247], ["without", 2.247, 2.697], ["a", 2.697, 2.825], ["drop", 2.825, 3.082], ["of", 3.082, 3.21], ["ink.", 3.21, 3.402]]},
+    {"text": "The paper holds its own ink: a dye and an acid, sealed apart.", "start": 4.27, "duration": 6.03, "words": [["The", 5.17, 5.398], ["paper", 5.398, 5.777], ["holds", 5.777, 6.156], ["its", 6.156, 6.384], ["own", 6.384, 6.612], ["ink:", 6.612, 6.839], ["a", 7.229, 7.384], ["dye", 7.384, 7.616], ["and", 7.616, 7.849], ["an", 7.849, 8.003], ["acid,", 8.003, 8.313], ["sealed", 8.707, 9.101], ["apart.", 9.101, 9.43]]},
+    {"text": "The print head is one row of three hundred eighty-four tiny heaters.", "start": 10.3, "duration": 3.93, "lead": 0.15, "tail": 0.1, "words": [["The", 10.45, 10.642], ["print", 10.642, 10.961], ["head", 10.961, 11.217], ["is", 11.217, 11.345], ["one", 11.345, 11.536], ["row", 11.536, 11.728], ["of", 11.728, 11.856], ["three", 11.856, 12.176], ["hundred", 12.176, 12.623], ["eighty-four", 12.623, 13.262], ["tiny", 13.262, 13.518], ["heaters.", 13.518, 13.965]]},
+    {"text": "A heater flashes hot, the coat melts, and the dye turns black.", "start": 14.23, "duration": 5.85, "words": [["A", 15.13, 15.263], ["heater", 15.263, 15.663], ["flashes", 15.663, 16.129], ["hot,", 16.129, 16.329], ["the", 16.695, 16.915], ["coat", 16.915, 17.209], ["melts,", 17.209, 17.576], ["and", 17.959, 18.157], ["the", 18.157, 18.355], ["dye", 18.355, 18.553], ["turns", 18.553, 18.882], ["black.", 18.882, 19.212]]},
+    {"text": "So hold a flame under it, and every dot turns black at once.", "start": 20.08, "duration": 5.7, "words": [["So", 20.98, 21.121], ["hold", 21.121, 21.404], ["a", 21.404, 21.545], ["flame", 21.545, 21.898], ["under", 21.898, 22.251], ["it,", 22.251, 22.392], ["and", 22.769, 23.004], ["every", 23.004, 23.395], ["dot", 23.395, 23.63], ["turns", 23.63, 24.022], ["black", 24.022, 24.413], ["at", 24.413, 24.57], ["once.", 24.57, 24.883]]},
+    {"text": "Light and years undo it slowly. Your receipt is fading as you read this.", "start": 25.78, "duration": 5.87, "words": [["Light", 26.68, 27.005], ["and", 27.005, 27.201], ["years", 27.201, 27.526], ["undo", 27.526, 27.786], ["it", 27.786, 27.917], ["slowly.", 27.917, 28.307], ["Your", 28.81, 29.058], ["receipt", 29.058, 29.491], ["is", 29.491, 29.615], ["fading", 29.615, 29.987], ["as", 29.987, 30.111], ["you", 30.111, 30.297], ["read", 30.297, 30.545], ["this.", 30.545, 30.793]]}
+  ]
+}
