@@ -48,7 +48,12 @@
     split: 'each word arrives in two halves — the top from the left, the bottom from the right — that meet',
   };
   const KEYS = ['type', 'style', 'emphasis', 'stress', 'beat', 'from', 'to', 'size', 'color', 'accent', 'captions', 'slot', 'box', 'title', 'pulse'];
-  const SPELL = { at: "kinetic type is timed by its words — each lands as it is said; `from: '@word'` starts the type at a word", land: "kinetic type is timed by its words — each lands as it is said; `to: '@word'` ends it", enter: 'kinetic type has no entrance of its own: each word is its entrance', stagger: 'the words land on their own timings, not on a stagger' };
+  const SPELL = {
+    at: "kinetic type is timed by its words — each lands as it is said; `from: '@word'` starts the type at a word",
+    land: "kinetic type is timed by its words — each lands as it is said; `to: '@word'` ends it",
+    enter: 'kinetic type has no entrance of its own: each word is its entrance',
+    stagger: 'the words land on their own timings, not on a stagger',
+  };
   const LH = 1.26; // line height: a word's box is 1.14 × its size (Reel.blocks.text), the rest is the air the wave bobs in
   const EM = 1.3, // an emphasised word's size
     STRESS = 1.1; // a stressed one's
@@ -215,7 +220,7 @@
 
   // ── the block ──────────────────────────────────────────────────────────
   const fits = new WeakMap(); // spec → { key, items, F, at, lands }: the layout of a block, made once per fonts and stage
-  const muted = (fn) => {
+  const muted = fn => {
     const was = R.qa.mute;
     R.qa.mute = true;
     try {
@@ -389,13 +394,19 @@
       if (SPELL[k]) fail(`\`${k}\`: ${SPELL[k]}`);
       else fail(`unknown key '${k}' — kinetic type takes ${KEYS.filter(x => x !== 'type').join(', ')}`);
     }
-    if (spec.style != null && !STYLES[spec.style]) fail(`style ${quote(spec.style)} is not a kinetic style — use ${Object.keys(STYLES).map(quote).join(', ')}`);
+    if (spec.style != null && !STYLES[spec.style])
+      fail(`style ${quote(spec.style)} is not a kinetic style — use ${Object.keys(STYLES).map(quote).join(', ')}`);
     if (spec.emphasis != null && !(Array.isArray(spec.emphasis) && spec.emphasis.every(a => typeof a === 'string' && a[0] === '@')))
-      fail(`emphasis must be a list of word anchors such as ['@float', '@water'] — got ${quote(spec.emphasis)} (or star the words in the say: *float*)`);
-    if (spec.beat != null && ![true, false, 'beat', 'half', 'bar'].includes(spec.beat)) fail(`beat must be true, 'beat', 'half' or 'bar' — got ${quote(spec.beat)}`);
-    if (spec.size != null && !(typeof spec.size === 'number' && spec.size >= 40 && spec.size <= 300)) fail(`size is the largest type size in px, 40–300 — got ${quote(spec.size)}`);
+      fail(
+        `emphasis must be a list of word anchors such as ['@float', '@water'] — got ${quote(spec.emphasis)} (or star the words in the say: *float*)`,
+      );
+    if (spec.beat != null && ![true, false, 'beat', 'half', 'bar'].includes(spec.beat))
+      fail(`beat must be true, 'beat', 'half' or 'bar' — got ${quote(spec.beat)}`);
+    if (spec.size != null && !(typeof spec.size === 'number' && spec.size >= 40 && spec.size <= 300))
+      fail(`size is the largest type size in px, 40–300 — got ${quote(spec.size)}`);
     if (spec.stress != null && typeof spec.stress !== 'boolean') fail(`stress must be true or false — got ${quote(spec.stress)}`);
-    if (spec.captions != null && typeof spec.captions !== 'boolean') fail(`captions must be true (keep the caption chip) or false — got ${quote(spec.captions)}`);
+    if (spec.captions != null && typeof spec.captions !== 'boolean')
+      fail(`captions must be true (keep the caption chip) or false — got ${quote(spec.captions)}`);
   }
 
   // ── automatic acting ───────────────────────────────────────────────────
@@ -405,7 +416,7 @@
    * it lasts to) }.
    *   words     the word (lower case, punctuation off) triggers it
    *   sentence  the sentence ends in this mark: from its first word to its last
-   *   starred   an emphasised word (*starred* in the say, or kinetic emphasis)
+   *   starred   an emphasised word (*starred* in the say; a kinetic block's emphasis: anchors are for the type only)
    *   list      the items of a list: ordinals (first, second, then, finally…) or a series "a, b and c" — counted off
    */
   const ACT = {
@@ -462,7 +473,8 @@
         joined = ['and', 'or'].includes(keys[lastSeg[0]]) || /,$/.test(W[segs[segs.length - 2][1]].text);
       if (!joined) continue;
       segs.forEach(([x, y], j) => {
-        if (j === 0) items.add(y); // the first item is the first segment's last word ("Ice is cold,")
+        if (j === 0)
+          items.add(y); // the first item is the first segment's last word ("Ice is cold,")
         else {
           let m = x;
           while (m < y && ['and', 'or'].includes(keys[m])) m++;
@@ -493,13 +505,19 @@
     });
     // each gesture as a span [a, b) of scene time; walk them in time, an earlier rule winning an overlap
     const spans = gestures
-      .map(g => ({ pri: g.pri, pose: g.pose, a: Math.max(0, W[g.at].t0 - lead), b: Math.max(W[g.at].t0 - lead + g.hold, g.until != null ? W[g.until].t1 : -Infinity) }))
+      .map(g => ({
+        pri: g.pri,
+        pose: g.pose,
+        a: Math.max(0, W[g.at].t0 - lead),
+        b: Math.max(W[g.at].t0 - lead + g.hold, g.until != null ? W[g.until].t1 : -Infinity),
+      }))
       .sort((x, y) => x.a - y.a || x.pri - y.pri);
     const kept = [];
     for (const sp of spans) {
       const prev = kept[kept.length - 1];
       if (!prev || sp.a >= prev.b) kept.push(sp);
-      else if (sp.pose === prev.pose) prev.b = Math.max(prev.b, sp.b); // the same gesture again: held on
+      else if (sp.pose === prev.pose)
+        prev.b = Math.max(prev.b, sp.b); // the same gesture again: held on
       else if (sp.pri < prev.pri || (sp.pri === prev.pri && sp.a - prev.a >= 0.3)) {
         // a stronger rule cuts in, or the same rule's next moment (a list's next item) takes over: the one before ends
         // there (or goes, if it had hardly begun)
@@ -597,7 +615,14 @@
 
   // ── the extension ──────────────────────────────────────────────────────
   /** The kinetic spec of scene `sc`: its block's, or its scene key's ('slam' → { style: 'slam' }); null without. */
-  const keySpec = v => (v == null || v === false ? null : typeof v === 'string' ? { type: 'kinetic', style: v } : v && typeof v === 'object' ? Object.assign({ type: 'kinetic' }, v) : v);
+  const keySpec = v =>
+    v == null || v === false
+      ? null
+      : typeof v === 'string'
+        ? { type: 'kinetic', style: v }
+        : v && typeof v === 'object'
+          ? Object.assign({ type: 'kinetic' }, v)
+          : v;
   const blocksOf = sc => (Array.isArray(sc.blocks) ? sc.blocks : sc.block ? [sc.block] : []);
   /**
    * The scene key is shorthand for a block: Reel.video folds `kinetic: 'slam'` into the scene's blocks (after its own
@@ -625,7 +650,8 @@
     keys: { scene: ['kinetic'], video: [], meta: ['narration'] },
     catalog: [
       {
-        title: "Kinetic type (`block: { type: 'kinetic', style }` or a scene's `kinetic: 'slam'`; the scene shows no captions unless the block says `captions: true`)",
+        title:
+          "Kinetic type (`block: { type: 'kinetic', style }` or a scene's `kinetic: 'slam'`; the scene shows no captions unless the block says `captions: true`)",
         columns: ['style', 'how a word arrives'],
         rows: Object.keys(STYLES).map(k => [k, STYLES[k]]),
       },
@@ -680,7 +706,8 @@
         const where = `scene ${i + 1}`,
           own = keySpec(sc.kinetic),
           kin = blocksOf(sc).filter(b => b && b.type === 'kinetic');
-        if (sc.kinetic != null && sc.kinetic !== false && !(own && typeof own === 'object')) out.push(`${where} kinetic: a style name such as 'slam' or { style, emphasis, beat, … } — got ${quote(sc.kinetic)}`);
+        if (sc.kinetic != null && sc.kinetic !== false && !(own && typeof own === 'object'))
+          out.push(`${where} kinetic: a style name such as 'slam' or { style, emphasis, beat, … } — got ${quote(sc.kinetic)}`);
         if (own && typeof own === 'object') {
           check(own, m => out.push(`${where} kinetic: ${m}`));
           kin.push(own);
@@ -688,16 +715,24 @@
         const N = env.narration;
         if (kin.length || (sc.actor && (sc.actor.act != null || sc.actor.lips))) {
           const what = kin.length ? 'kinetic type sets' : 'the actor acts';
-          if (sc.say == null) out.push(`${where}: ${what} the words the scene says, and it has no \`say\` — add the sentence (say: '…') and run \`reely narrate\``);
-          else if (!N || !N.scenes || !N.scenes[i]) out.push(`${where}: ${what} the narration's words on their timings, and this video has no narration manifest — run \`reely narrate\` (--estimate without a voice) and set //@narration <name>.narration.json`);
+          if (sc.say == null)
+            out.push(`${where}: ${what} the words the scene says, and it has no \`say\` — add the sentence (say: '…') and run \`reely narrate\``);
+          else if (!N || !N.scenes || !N.scenes[i])
+            out.push(
+              `${where}: ${what} the narration's words on their timings, and this video has no narration manifest — run \`reely narrate\` (--estimate without a voice) and set //@narration <name>.narration.json`,
+            );
         }
         for (const b of kin)
           if (b.beat && b.beat !== false && !(R.beats && typeof R.beats.has === 'function' && R.beats.has()))
-            out.push(`${where} kinetic.beat: this video has no beat grid to land the words on — remove beat, or give the music one (the generative score has one; a //@music file= needs //@beats)`);
+            out.push(
+              `${where} kinetic.beat: this video has no beat grid to land the words on — remove beat, or give the music one (the generative score has one; a //@music file= needs //@beats)`,
+            );
         const a = sc.actor;
         if (a && typeof a === 'object') {
-          if (a.act != null && a.act !== 'auto' && a.act !== false) out.push(`${where} actor.act: 'auto' (act the say by the rules) or false — got ${quote(a.act)}`);
-          if (a.lips != null && typeof a.lips !== 'boolean') out.push(`${where} actor.lips: true (the mouth moves with the narration) or false — got ${quote(a.lips)}`);
+          if (a.act != null && a.act !== 'auto' && a.act !== false)
+            out.push(`${where} actor.act: 'auto' (act the say by the rules) or false — got ${quote(a.act)}`);
+          if (a.lips != null && typeof a.lips !== 'boolean')
+            out.push(`${where} actor.lips: true (the mouth moves with the narration) or false — got ${quote(a.lips)}`);
         }
       });
       return out;
@@ -705,15 +740,42 @@
     /** record.py's scene cache: the voice the mouths and the stress read, and the grid a beat-snapped block lands on. */
     fingerprint() {
       const v = R._video;
-      if (!v || !(v.scenes || []).some(sc => sc && typeof sc === 'object' && (sc.kinetic || blocksOf(sc).some(b => b && b.type === 'kinetic') || (sc.actor && (sc.actor.act || sc.actor.lips))))) return '';
+      if (
+        !v ||
+        !(v.scenes || []).some(
+          sc =>
+            sc &&
+            typeof sc === 'object' &&
+            (sc.kinetic || blocksOf(sc).some(b => b && b.type === 'kinetic') || (sc.actor && (sc.actor.act || sc.actor.lips))),
+        )
+      )
+        return '';
       const voice = root.__VOICE__;
       let h = 2166136261;
-      if (voice && voice.amp)
-        for (const list of [voice.amp, voice.cen]) for (const x of list) h = Math.imul(h ^ (x & 255), 16777619);
+      if (voice && voice.amp) for (const list of [voice.amp, voice.cen]) for (const x of list) h = Math.imul(h ^ (x & 255), 16777619);
       const g = R.beats && R.beats.has && R.beats.has() ? R.beats.grid : null;
       return JSON.stringify(['kinetic', (h >>> 0).toString(16), g ? [g.tempo, g.offset, (g.beats || []).length] : null]);
     },
   });
 
-  R.kinetic = { STYLES, ACT, LH, EM, STRESS, marked, fit, place, landTimes, stressOf, act, visemeOf, visemeLetters, speaking, mouthOf, draw, check, layoutOf };
+  R.kinetic = {
+    STYLES,
+    ACT,
+    LH,
+    EM,
+    STRESS,
+    marked,
+    fit,
+    place,
+    landTimes,
+    stressOf,
+    act,
+    visemeOf,
+    visemeLetters,
+    speaking,
+    mouthOf,
+    draw,
+    check,
+    layoutOf,
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

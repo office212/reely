@@ -65,6 +65,14 @@ def run(h):
         a.eval(f"() => {{ const S = Reel.internals.scene({i}); S.__m = S.mouth; S.mouth = null; }}")
         h.equal(a.hash(t), h0, f"scene {i + 1}: a silent actor looks as it did before lip-sync")
         a.eval(f"() => {{ const S = Reel.internals.scene({i}); S.mouth = S.__m; }}")
+    # without audio (`reely narrate --estimate`): the letters move the mouth
+    a.eval("() => { window.__V = window.__VOICE__; window.__VOICE__ = undefined; for (const i of [0, 1, 2]) { const S = Reel.internals.scene(i); S.mouth = Reel.kinetic.mouthOf(S); } }")
+    moved = 0
+    for spec in ("1:@hello+0.05", "1:@there+0.05", "2:@cold+0.05", "2:@full+0.05", "3:@frozen+0.05"):
+        t = when(a, spec)
+        moved += int(abs(face(t) - face(t + 1 / 24)).max() > 40)
+    h.check(moved >= 3, f"without audio, the letters move the mouth mid-word (in {moved} of 5 words)")
+    a.eval("() => { window.__VOICE__ = window.__V; for (const i of [0, 1, 2]) { const S = Reel.internals.scene(i); S.mouth = Reel.kinetic.mouthOf(S); } }")
     a.strip([when(a, s) for s in ("1:@hello+0.1", "1:@floats+0.1", "2:@cold+0.1", "2:@air+0.1", "3:@frozen+0.1")], h.out("acting_strip.png"))
 
     # a video without kinetic type or acting: the same bytes with modules/kinetic.js taken out of the page
