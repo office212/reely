@@ -7,7 +7,7 @@
 //@durations 4, 4, 4
 //@loop on
 //@texture static
-//@audio cross_wave2_morph_reactive.audio.json
+//@analysis cross_wave2_morph_reactive.audio.json
 //
 // expect: ok
 //

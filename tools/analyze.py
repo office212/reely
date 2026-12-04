@@ -20,7 +20,7 @@ frame is drawn. Per frame k (the instant k / fps, a window of 2048 samples centr
 A stream that is silent throughout is stored as { silent: true }. The file carries an `audioSignature`: a hash of the
 soundtrack it was measured on — the event list the page composes (notes, effects, cues, the mix, its lanes, the duck,
 the scene timings) and the bytes of the narration and the music file. build.py refuses an analysis whose signature is
-not the soundtrack's any more, and says to run this again. `//@audio x.audio.json` embeds it in the page.
+not the soundtrack's any more, and says to run this again. `//@analysis x.audio.json` embeds it in the page.
 
 Exit codes: 0 written · 1 the bounce failed · 2 cannot run (no such file, the video does not build).
 """
@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-HELP = "the soundtrack frame by frame — level, bass / mid / high, onsets, waveform of the mix and every stem → <name>.audio.json (//@audio)"
+HELP = "the soundtrack frame by frame — level, bass / mid / high, onsets, waveform of the mix and every stem → <name>.audio.json (//@analysis)"
 
 FORMAT = "reely-audio/1"
 FPS = 24
@@ -237,9 +237,9 @@ def run(a):
     live = [k for k, v in streams.items() if not v.get("silent")]
     print(f"  {m['frames']} frames at {a.fps} fps · streams {', '.join(live)}" + (f" · silent: {', '.join(k for k in streams if k not in live)}" if len(live) < len(streams) else ""))
     print(f"✓ {target}  ({len(text.encode('utf-8')) / 1024:,.1f} KB)  audioSignature {sig[:12]}…")
-    have = meta.get("audio")
+    have = meta.get("analysis")
     if have != target.name and target.parent.resolve() == scene.parent.resolve():
-        print(f"  → add  //@audio {target.name}  to {scene.name}" + (f" (it names {have} now)" if have else ""))
+        print(f"  → add  //@analysis {target.name}  to {scene.name}" + (f" (it names {have} now)" if have else ""))
     return 0
 
 

@@ -71,17 +71,17 @@ test('a loop reads across its wrap', () => {
 test('without an analysis every reader names reely analyze', () => {
   const R = load({ meta: { scenes: 1, sceneDuration: 2 } });
   assert.strictEqual(R.reactive.has(), false);
-  assert.throws(() => R.reactive.level(0), /no audio analysis — run `reely analyze .*` .*\/\/@audio/);
+  assert.throws(() => R.reactive.level(0), /no audio analysis — run `reely analyze .*` .*\/\/@analysis/);
   const R2 = withData({ streams: { mix: analysis().streams.mix } });
   assert.throws(() => R2.reactive.level(0, 'music'), /no music stream \(it was made with --mix-only\)/);
   assert.throws(() => R2.reactive.level(0, 'drums'), /no bus "drums"/);
   assert.throws(() => R2.reactive.band(0, 'treble'), /no band "treble"/);
 });
 
-test('react: every part, key and value is checked, and it needs //@audio', () => {
+test('react: every part, key and value is checked, and it needs //@analysis', () => {
   const R = load({ meta: { scenes: 2, sceneDuration: 2 } });
   const v = s => ({ titles: ['', ''], scenes: [{ bg: 'day' }, { bg: 'day', react: s }] });
-  const lines = x => R.validate(v(x), { meta: { audio: 'x.audio.json' } }).join('\n');
+  const lines = x => R.validate(v(x), { meta: { analysis: 'x.audio.json' } }).join('\n');
   assert.strictEqual(lines({ camera: { shake: 'bass', amount: 0.4 }, block: { scale: 'onset', amount: 0.05 }, world: { freeze: 'silence' } }), '');
   assert.match(lines({ cam: {} }), /scene 2: react\.cam: react has camera, block and world/);
   assert.match(lines({ camera: { shake: 'treble' } }), /react\.camera\.shake: the feature it follows — level, bass, mid, high, onset/);

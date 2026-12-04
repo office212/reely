@@ -3,7 +3,7 @@
  * The picture may answer the sound — a camera that shakes on the bass, a block that jumps on every hit, a world that
  * holds still while the music drops out. The sound is never measured in the browser (that would make a frame depend
  * on the machine): `reely analyze videos/x.scene.js` bounces the mix and each stem once, offline, and writes
- * videos/x.audio.json (reely-audio/1); `//@audio x.audio.json` embeds it. Every reader below is a pure lookup in that
+ * videos/x.audio.json (reely-audio/1); `//@analysis x.audio.json` embeds it. Every reader below is a pure lookup in that
  * file at the scene's global time, interpolated between the video's frames.
  *
  *   S.audio.level(bus)              0…1 loudness (RMS) of the mix or a bus — normalised per bus: 1 is that bus's loudest frame
@@ -26,7 +26,7 @@
  * A feature is level · bass · mid · high · onset. The frozen frame is the whole frame (world, title, captions, texture):
  * a freeze-frame, and when the sound comes back the picture is where the clock is.
  *
- * Without //@audio a reader (S.audio.*, Reel.reactive.*, `react:`) fails the build with the command that makes the
+ * Without //@analysis a reader (S.audio.*, Reel.reactive.*, `react:`) fails the build with the command that makes the
  * file; a stale file (the soundtrack changed since it was analysed: its audioSignature) is refused by build.py.
  */
 (function (root) {
@@ -53,7 +53,7 @@
         .split(/[\\/]/)
         .pop()
         .replace(/\.scene\.js$/, '');
-    return `run \`reely analyze ${file}\` (it bounces the soundtrack once and writes ${name}.audio.json) and add //@audio ${name}.audio.json to the scene file`;
+    return `run \`reely analyze ${file}\` (it bounces the soundtrack once and writes ${name}.audio.json) and add //@analysis ${name}.audio.json to the scene file`;
   }
 
   // ── the data ─────────────────────────────────────────────────────────────
@@ -333,8 +333,8 @@
     id: 'reactive',
     order: 45,
     about:
-      "audio-reactive visuals — S.audio.level / band / onset / wave / silent read `reely analyze`'s per-frame analysis of the mix and the stems (//@audio x.audio.json), a pure lookup at the frame's time; `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }`",
-    keys: { video: ['react'], scene: ['react'], meta: ['audio'] },
+      "audio-reactive visuals — S.audio.level / band / onset / wave / silent read `reely analyze`'s per-frame analysis of the mix and the stems (//@analysis x.audio.json), a pure lookup at the frame's time; `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }`",
+    keys: { video: ['react'], scene: ['react'], meta: ['analysis'] },
     boot() {
       DATA = undefined;
       WAVES.clear();
@@ -368,7 +368,7 @@
       out.push(...reactProblems(video.react, 'react'));
       (Array.isArray(video.scenes) ? video.scenes : []).forEach((s, i) => plain(s) && out.push(...reactProblems(s.react, `scene ${i + 1}: react`)));
       const meta = (env && env.meta) || metaOf();
-      if (!out.length && used(video).size && !meta.audio) out.push(`react: reads the soundtrack, and this video has no audio analysis — ${how()}`);
+      if (!out.length && used(video).size && !meta.analysis) out.push(`react: reads the soundtrack, and this video has no audio analysis — ${how()}`);
       return out;
     },
     /** record.py's scene cache: the analysis a reactive frame reads ('' without one: fingerprints stay as they were). */
@@ -381,7 +381,7 @@
   R.reactive = def;
 
   // The freeze is a frame hook: it exists only in a build that carries an analysis (a frame hook changes how every frame
-  // is painted — the page colour first — so a video without //@audio must not have one).
+  // is painted — the page colour first — so a video without //@analysis must not have one).
   if (root.__AUDIO__)
     R.extend({
       id: 'reactive-freeze',

@@ -5,7 +5,7 @@
 //@fonts default
 //@music mood=playful key=E tempo=120 arp=on sub=on
 //@durations 3.5, 3.5, 3.5
-//@audio reactive.audio.json
+//@analysis reactive.audio.json
 //
 // expect: ok
 //

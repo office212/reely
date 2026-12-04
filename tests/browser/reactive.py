@@ -9,7 +9,7 @@ Audio-reactive visuals (modules/reactive.js) and `reely analyze` (tools/analyze.
   block    scene 1's figure is larger on the strongest onset than on the weakest frame; scene 2 (react.block amount 0)
            keeps its figure at one size.
   freeze   every frame inside the silence is the frame of the instant it fell silent; after it the picture moves again.
-  errors   no //@audio with S.audio in draw() → the analyze command; a stale file (the mute moved) → refused, with the
+  errors   no //@analysis with S.audio in draw() → the analyze command; a stale file (the mute moved) → refused, with the
            command; a `react` part that is misspelt → named.
 """
 import json
@@ -88,9 +88,9 @@ def run(h):
         p.strip([a - 0.2, a, a + 0.4, runs[0]["b"] + 0.2], h.out("freeze.png"))
 
     # ── errors ──
-    no_file = h.scene(src.replace("//@audio reactive.audio.json\n", ""), "reactive_noaudio")
+    no_file = h.scene(src.replace("//@analysis reactive.audio.json\n", ""), "reactive_noaudio")
     probs = h.problems(no_file)
-    h.check(any("S.audio.wave" in x and "reely analyze" in x for x in probs), f"no //@audio: {probs[:3]}")
+    h.check(any("S.audio.wave" in x and "reely analyze" in x for x in probs), f"no //@analysis: {probs[:3]}")
     (h.tmp / "reactive.audio.json").write_text(json.dumps(shipped), encoding="utf-8")
     stale = h.scene(src.replace("'2:1.1', '2:2.1'", "'2:1.2', '2:2.1'"), "reactive")
     probs = h.problems(stale)
@@ -99,8 +99,8 @@ def run(h):
     bad = h.scene(src.replace("block: { scale: 'onset', amount: 0.08 }", "blok: { scale: 'onset' }"), "reactive")
     probs = h.problems(bad)
     h.check(any("react.blok" in x for x in probs), f"a misspelt react part: {probs[:3]}")
-    plain = h.scene(re.sub(r"react: \{ block: \{[^}]*\} \}, ", "", re.sub(r"    react: \{.*\n", "", src)).replace("//@audio reactive.audio.json\n", "")
+    plain = h.scene(re.sub(r"react: \{ block: \{[^}]*\} \}, ", "", re.sub(r"    react: \{.*\n", "", src)).replace("//@analysis reactive.audio.json\n", "")
                     .replace("draw: scope", "draw: null").replace("S.audio.wave(96, 'music', 1)", "new Float32Array(192)"), "reactive_plain")
-    h.equal(h.problems(plain), [], "the fixture without react and without //@audio")
+    h.equal(h.problems(plain), [], "the fixture without react and without //@analysis")
     q = h.open(plain)
     h.check(q.eval("() => Reel.camera.at(1) == null || Reel.camera.at(1).sx === 0"), "without react the camera moves")

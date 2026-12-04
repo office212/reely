@@ -11,7 +11,7 @@ the contract (the signature of the soundtrack, the refusals).
   encode     decode(encode(f)) is f to a byte; the shipped tests/reactive.audio.json reads; dumps is stable
   signature  the same scene → the same signature; a moved mute, an extra cue, a new tempo → another one; a visual change
              (a title) → the same one
-  build      a malformed or stale file is refused with `reely analyze <file>`; S.audio in draw() without //@audio too
+  build      a malformed or stale file is refused with `reely analyze <file>`; S.audio in draw() without //@analysis too
 
 Run: python3 tests/unit/analyze_test.py   (reely selftest runs it). Exit code 0 = pass; one ✗ line per failure.
 """
@@ -90,7 +90,7 @@ def main():
     check(shipped["format"] == A.FORMAT and shipped["frames"] == 253, "the shipped analysis' header")
 
     # ── signature ──
-    src = (ROOT / "tests/reactive.scene.js").read_text(encoding="utf-8").replace("//@audio reactive.audio.json\n", "").replace("S.audio.wave(96, 'music', 1)", "new Float32Array(192)")
+    src = (ROOT / "tests/reactive.scene.js").read_text(encoding="utf-8").replace("//@analysis reactive.audio.json\n", "").replace("S.audio.wave(96, 'music', 1)", "new Float32Array(192)")
     src = src.replace("    react:", "    // react:").replace("react: { block: { scale: 'onset', amount: 0 } }, ", "")
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
@@ -114,7 +114,7 @@ def main():
         check(sig(src.replace("It *listens*", "It *hears*")) == base, "a new title changes the signature of the sound")
         # ── build refusals ──
         f = d / "r.scene.js"
-        f.write_text(src.replace("//@fonts default", "//@fonts default\n//@audio r.audio.json"), encoding="utf-8")
+        f.write_text(src.replace("//@fonts default", "//@fonts default\n//@analysis r.audio.json"), encoding="utf-8")
 
         def problems():
             try:
@@ -137,12 +137,12 @@ def main():
         f.write_text(f.read_text(encoding="utf-8").replace("'2:1.1', '2:2.1'", "'2:1.2', '2:2.1'"), encoding="utf-8")
         p = problems()
         check(any("measured on another soundtrack" in x and "reely analyze" in x for x in p), f"a stale file: {p}")
-        right = dict(shipped, audioSignature=sig(src.replace("//@fonts default", "//@fonts default\n//@audio r.audio.json"), "r"))
+        right = dict(shipped, audioSignature=sig(src.replace("//@fonts default", "//@fonts default\n//@analysis r.audio.json"), "r"))
         (d / "r.audio.json").write_text(json.dumps(right), encoding="utf-8")
         check(problems() == [], f"a fresh file is refused: {problems()}")
         f.write_text(src.replace("new Float32Array(192)", "S.audio.wave(96)"), encoding="utf-8")
         p = problems()
-        check(any(x.startswith("S.audio.wave: this video has no audio analysis") and "reely analyze" in x for x in p), f"S.audio without //@audio: {p}")
+        check(any(x.startswith("S.audio.wave: this video has no audio analysis") and "reely analyze" in x for x in p), f"S.audio without //@analysis: {p}")
     return 1 if FAILS else 0
 
 
