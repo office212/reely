@@ -22,9 +22,11 @@ For every timestamp it
     labels on top of each other, text with too little contrast, and anything inside
     the strips TikTok / Reels / Shorts cover with their own UI. Each failure names
     the scene, the time and what is wrong, and is outlined in red on the sheet.
-and writes one labelled contact sheet. The default timestamps are four per
-scene: mid-transition, while the title animates, early and late (in a scene
-shorter than 3.5 s the first two come sooner, as the cut and the title do). The sheet is
+and writes one labelled contact sheet. The default timestamps are the poster frame
+(t = 0) and four per scene: mid-transition, while the title animates, early and late
+(in a scene shorter than 3.5 s the first two come sooner, as the cut and the title do);
+the layout is also checked on every scene's first frame, everything on screen, and the
+last moment. The sheet is
 written next to the page as sheet.latest.png (a shipped sheet.png is never
 overwritten) unless --out says otherwise. Exit code 1 on page errors or a
 determinism failure (and on budget overruns with --strict), and on layout errors in
@@ -117,6 +119,27 @@ def sample_offsets(length):
     """
     k = short_scale(length)
     return sorted({0.5 * k, min(1.5 * k, length * 0.3), length * 0.375, length * 0.825})
+
+
+def default_times(starts, lengths):
+    """The frames of the contact sheet by default: the poster frame (t = 0 — what a feed shows before anyone presses play),
+    then four looks per scene (sample_offsets)."""
+    return [0.0] + [round(starts[s] + o, 2) for s in range(len(lengths)) for o in sample_offsets(lengths[s])]
+
+
+def layout_looks(starts, lengths, soft3d=False, sampled=()):
+    """
+    The frames the layout is checked on besides the sampled ones (no thumbnail): every scene's FIRST frame — what a block
+    at 0, a title at 0 or an actor entering at 0 puts there (frame 0 is a picture; under a wipe that frame still shows the
+    scene before, so only what the scene reports is judged there, see `cut` in layout_findings) — then everything on screen
+    (60 %) and the last moment. A 3D style on a CPU skips the 60 % look: the sampled frames already show the scene filled.
+    A first frame that is a sampled frame already (the poster frame, by default) is not looked at twice.
+    """
+    out = []
+    for s, length in enumerate(lengths):
+        first = () if any(abs(t - starts[s]) < 1e-9 for t in sampled) else (starts[s],)
+        out += [*first, *(() if soft3d else (round(starts[s] + length * 0.6, 2),)), round(starts[s + 1] - 0.25, 2)]
+    return out
 
 
 def chrome_candidates():
@@ -342,9 +365,10 @@ def layout_findings(L, t, title_at=1.6, camera=None):
             o = overlap(a, b)
             if o:
                 add(("labels", a.get("text"), b.get("text")), f"{name(a)} and {name(b)} overlap ({o[0]:.0f}×{o[1]:.0f} px)", a)
+    hidden = L.get("cut") is not None and L["cut"] <= 0  # the cut into the scene has revealed nothing yet: what is behind its labels is the scene before
     for it in texts + titles:
         c = it.get("contrast")
-        if c is not None and c < MIN_CONTRAST and it.get("settled", True) and not (it["kind"] == "title" and L["local"] < title_at):  # judged once it has finished appearing
+        if c is not None and c < MIN_CONTRAST and it.get("settled", True) and not hidden and not (it["kind"] == "title" and L["local"] < title_at):  # judged once it has finished appearing
             add(("contrast", it["kind"], it.get("text")), f"{name(it)} has a contrast of {c:.1f} : 1 against what is behind it (minimum {MIN_CONTRAST:g} : 1)", it)
     s, r = z["safe"], z["right"]
     for it in content + titles + caps:
@@ -560,8 +584,8 @@ def main():
             sys.exit(f"--times must be comma-separated seconds, e.g. 0.5,4,12.3 (got {a.times!r})")
     elif a.every:
         times = [round(i * a.every, 3) for i in range(int(duration / a.every))] if a.every > 0 else []
-    else:  # every scene: mid-transition, while the title animates, early and late
-        times = [round(starts[s] + o, 2) for s in range(n_scenes) for o in sample_offsets(lengths[s])]
+    else:
+        times = default_times(starts, lengths)
     times = [min(max(t, 0.0), duration - 1e-3) for t in times]
     if not times:
         sys.exit(f"no timestamps to check — pass --times 0.5,4,12.3 or --every with a step between 0 and {duration:g} seconds")
@@ -615,14 +639,12 @@ def main():
                         rows[-1]["bad"].append(box)
             flag = "  OVER BUDGET" if b["warm"] > BUDGET_MS else ""
             print(f"  t={t:6.2f}s  scene {scene_of(t):2d}  cold {b['cold']:7.1f} ms   warm {b['warm']:6.1f} ms  (max {b['max']:6.1f}){flag}")
-        if check_layout:  # two more looks per scene that need no thumbnail: everything on screen, and the last moment
-            for s in range(n_scenes):
-                # a 3D style on a CPU looks once more (the last moment); the sampled frames above already show it filled
-                for t in ((round(starts[s + 1] - 0.25, 2),) if soft3d else (round(starts[s] + lengths[s] * 0.6, 2), round(starts[s + 1] - 0.25, 2))):
-                    L = page.evaluate(LAYOUT_JS, t)
-                    for key, level, msg, box in layout_findings(L, t, title_at(L), camera_at(t)):
-                        f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
-                        f["frames"] += 1
+        if check_layout:  # more looks per scene that need no thumbnail: its first frame, everything on screen, the last moment
+            for t in layout_looks(starts, lengths, soft3d, times):
+                L = page.evaluate(LAYOUT_JS, t)
+                for key, level, msg, box in layout_findings(L, t, title_at(L), camera_at(t)):
+                    f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
+                    f["frames"] += 1
         mismatches = []
         if not a.no_verify and soft3d:  # one frame per scene, rendered again in reverse order, against the hash taken above
             picks = [max((t for t in times if scene_of(t) == s + 1), key=lambda t: -abs(t - (starts[s] + lengths[s] * 0.4)), default=None) for s in range(n_scenes)]

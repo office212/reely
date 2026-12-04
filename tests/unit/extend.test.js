@@ -86,7 +86,7 @@ test('Reel.extend refuses what would be silently ignored, and says what to write
   assert.match(message(() => R.extend({ id: 't-y', anchors: { tick: () => 1, Beat: () => 1 } })), /Reel\.extend\("t-y"\): "Beat" cannot be an anchor head — use one lower-case word other than start \/ end/);
   assert.equal(R.anchors.has('tick'), false, 'a refused def defines none of its heads');
   assert.match(message(() => R.extend({ id: 't-y', about: ['two', 'lines'] })), /about must be one line of text/);
-  assert.match(message(() => R.extend({ id: 't-y', keys: ['camera'] })), /keys must be \{ scene: \['…'\], video: \['…'\], meta: \['…'\] \}/);
+  assert.match(message(() => R.extend({ id: 't-y', keys: ['camera'] })), /keys must be \{ scene: \['…'\], video: \['…'\], mix: \['…'\], meta: \['…'\] \}/);
   assert.match(message(() => R.extend({ id: 't-y', keys: { scenes: ['camera'] } })), /keys must be/);
   assert.deepEqual(ids(R), ['t-own'], 'nothing refused was registered');
 });
