@@ -469,8 +469,9 @@ def cmd_narrate(a):
             if copy:
                 if src.resolve() != dest.resolve():
                     shutil.copyfile(src, dest)
-            else:  # mono speech: 96 kb/s mp3 is transparent and keeps the built page small (a grooved recording: 160 kb/s)
-                rate = "160k" if a.audio else "96k"
+            else:  # mono speech: 96 kb/s mp3 is transparent and keeps the built page small (a grooved recording: 160 kb/s;
+                # the espeak-ng draft voice, 22 kHz and band-limited, 48 kb/s: a 75 s draft stays under 450 KB in the repository)
+                rate = "160k" if a.audio else "96k" if a.tts_cmd else "48k"
                 subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-c:a", "libmp3lame", "-b:a", rate, "-ac", "1", str(dest)], check=True)
             sha = hashlib.sha256(dest.read_bytes()).hexdigest()
             for stale in scene.parent.glob(f"{stem}.narration.*"):
