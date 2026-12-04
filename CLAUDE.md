@@ -835,6 +835,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 |---|---|---|---|---|
 | `motion` | 10 | motion signatures — //@motion classic \| style \| <style id> and a video-level `motion` give blocks' entrances, the actor, tracks' enter / exit and the camera the style's ease, overshoot, anticipation, settle, twos and stagger; S.move(at, opts), Reel.motion.anticipate / overshoot / follow / arc / hold; the `pulse:` key's checks | video `motion` · meta `motion` | boot, scene, validate |
 | `tension` | 15 | the tension curve — `tension: 'rise-break-release'` (a named arc), points [[time, value, ease], …] or a scene's `tension: 0.8`; Reel.tension.at(T), S.tension; it drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture's accent and the cuts' length | scene `tension` · video `tension` | boot, scene, transition, validate |
+| `multiplane` | 18 | real depth — `planes: [{ depth: 0…3, object \| objects \| draw \| block \| track, at, size, blur }]` on a scene or the video move with the camera by their depth (travel × depth, zoom^depth), sorted far to near; `lens: { focus, aperture, bokeh, haze, vignette, grain }` blurs each plane by \|depth − focus\| × aperture (a rack focus as a track or a camera key's focus), opens its highlights into bokeh and tints far planes; text stays sharp | scene `planes` `lens` · video `planes` `lens` | boot, world, validate |
 | `droste` | 19 | the video that contains itself — `droste: { frame: 'figure' \| { block: n } \| [x, y, w, h], depth, zoom: 'loop' \| n, rot, lag, sound: 'shepard' }` on a scene or the video draws the world at T into its own frame, recursively, outermost first from one buffer; zoom 'loop' flies one level in over the video (magnified s^(−t/D) about the frame's fixed point), so a //@loop on video's last frame runs into its first, and the Shepard bed rises with it | scene `droste` · video `droste` | boot, world, validate |
 | `camera` | 20 | the virtual camera above every 2D scene: named moves (push-in pull-out drift orbit rise descend tilt-up static handheld whip settle), keyframes aimed at marks (look, frame), shake, `continue` across a cut; the background moves at `bgParallax` and never shows an edge, the title and captions stay put. `Reel.camera.at(T)`, `S.cam` | scene `camera` · video `camera` · meta `motion` `loop` | boot, scene, world, validate |
 | `beats` | 25 | the music's beat grid — Reel.beats.at(T), S.pulse, Reel.beats.drive; '@beat' '@bar' '@half' '@onset' '@drop' '@section' anchors | meta `music` `beats` `loop` | boot, scene, anchors `@beat` `@bar` `@half` `@onset` `@drop` `@section`, validate |
@@ -894,6 +895,36 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `decay` | starts at the peak and lets go | 0 → 1 · 1 → 0.2 |
 | `steady` | level at 0.5: everything as authored, a fixed reference | 0 → 0.5 · 1 → 0.5 |
 
+#### Planes (`planes: [ … ]` on a scene, or next to `scenes` with global times)
+
+| key | default | what it does |
+|---|---|---|
+| `depth` | required | 0 (infinity) … 1 (the content: the scene itself is plane 1) … 3 (close foreground); under a camera it travels × depth and zooms ^depth (the style's background is the farthest plane, at bgParallax) |
+| `object · objects · draw · block · track` | one of them | `object` a library name (a sprite, moved as a bitmap) · `objects` [{ object, at, size, flip, params, colors, alpha }, …] · `draw(ctx, S, plane)` in frame coordinates as authored · `block` { type, … } on the scene's clock (scene planes only) · `track` 'id': one of the video's tracks shown on this plane |
+| `at, size` | the frame centre · 420 | where an object stands (frame px, the camera at rest) and how large |
+| `id` | — | a name: the lens's focus and a camera key's focus can name it |
+| `from, to, fade` | always · 0.35 s | when it is there (scene-local on a scene, global at video level) and how long it takes to come and go |
+| `blur` | 'auto' | 'auto' (the lens decides) · px (fixed) · false (always sharp) |
+| `alpha, flip, params, colors` | 1 · false | as for S.obj |
+
+#### The lens (`lens: { … }` on a scene, or next to `scenes`; a scene's own replaces the video's, `lens: false` turns it off)
+
+| key | default | what it does |
+|---|---|---|
+| `focus` | 1 | the depth in focus: a number, 'figure' (1), 'near', 'far', a plane's id — or a rack focus [[time, target, ease], …] (a camera key's `focus` racks it too) |
+| `aperture` | 0.5 | 0…1: a plane blurs by \|depth − focus\| × aperture × 24 px (at most 64); 0 keeps everything sharp |
+| `bokeh` | 'disc' | 'disc' · 'hex' · false: a blurred plane's isolated highlights open into shapes the size of its blur |
+| `haze` | — | { color (the page colour), amount 0…1 }: a plane at depth d < 1 is tinted toward the colour by amount × (1 − d) — aerial perspective |
+| `vignette` | 0 | 0…1: darker corners |
+| `grain` | false | 0…1: film grain (every pixel moves: the encoder pays for it) |
+
+#### How a style's planes read out of focus (`style.planes = { blur }` wins over this table; any other style: blur)
+
+| style | blur | what it does |
+|---|---|---|
+| `origami` | shadow | paper layers: every plane stays sharp and casts a cut-out shadow 6 + \|depth − focus\| × aperture × 14 px down-right on what lies behind it |
+| `papercut` | shadow | paper layers: every plane stays sharp and casts a cut-out shadow 6 + \|depth − focus\| × aperture × 14 px down-right on what lies behind it |
+
 #### Camera moves (`camera:` on a scene, or the video with global times)
 
 | move | amount | ease | what it does |
@@ -923,6 +954,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `'continue'` | the previous scene's move runs on through this scene at the same speed: one gesture, continuous over the cut |
 | `seed` | varies the handheld sway and the shakes |
 | `blur` | motion blur on fast moves (whips, shakes): the shutter, 0…1 of a 1/24 s frame (default 0.5); false for none |
+| `focus` | on a key: where the scene's `lens` focuses from there (a rack focus, eased like the key) — a depth 0…3, 'figure' or a plane's id (modules/multiplane.js); the camera itself does not move for it |
 | `crop` | true: the camera crops on purpose — on a key (`[1.5, { zoom: 4, look: 'figure', crop: true }]`) for the moves into and out of it, on the camera object for all of it. The layout QA then lets a figure leave the frame and the safe zones (and lie under the title and captions once it has); text is never exempt |
 | `pulse` | `0.03` or { amount, sub: 'beat' \| 'bar' \| 'half' \| 'onset', decay, attack }: the zoom punches in on the music's pulse (Reel.beats.drive; at most 0.3 either way: a negative one pulls out on the beat); on the video's camera it pulses every scene without a pulse of its own. Needs a beat grid |
 

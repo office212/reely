@@ -148,8 +148,19 @@
     }
     return C.matrix(st || IDENT_ST, depth, out);
   }
-  /** One box pass's fractional radius for a three-pass blur of σ (px): each pass has variance σ² / 3, so (2r + 1)² = 1 + 4σ². */
-  const boxRadius = sigma => (sigma > 0 ? (Math.sqrt(1 + 4 * sigma * sigma) - 1) / 2 : 0);
+  /**
+   * One box pass's fractional radius n + f for a three-pass blur of σ (px): each pass carries the variance v = σ² / 3. The
+   * kernel is 1 on |k| ≤ n and f on the two taps at n + 1 (over 2n + 1 + 2f), whose variance is
+   * (n(n + 1)(2n + 1) / 3 + 2f(n + 1)²) / (2n + 1 + 2f): n is the widest whole box under v, and f is solved exactly.
+   */
+  function boxRadius(sigma) {
+    if (!(sigma > 0)) return 0;
+    const v = (sigma * sigma) / 3,
+      n = Math.floor((Math.sqrt(1 + 12 * v) - 1) / 2),
+      A = (n * (n + 1) * (2 * n + 1)) / 3,
+      f = (v * (2 * n + 1) - A) / (2 * (n + 1) * (n + 1) - 2 * v);
+    return n + (f < 0 ? 0 : f >= 1 ? 0.999999 : f);
+  }
   /** The scale-down factor for a blur of σ device px: the blur then runs at about 1.25 px σ, never under `min`, at most 8. */
   function chooseQ(sigmaDev, min) {
     let q = Math.round(sigmaDev / 1.25);
