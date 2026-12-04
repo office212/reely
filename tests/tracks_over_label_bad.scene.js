@@ -16,6 +16,7 @@
 //   sun    a hud track that covers the title of scene 2
 //   earth  an under track behind the same label: painted beneath the blocks, so it never covers anything (contrast
 //          judges the label over it) — it must not be reported
+//   halo   an under track behind the title of scene 1: scenery, like the background — no title collision either
 (function () {
   'use strict';
   Reel.video({
@@ -25,6 +26,7 @@
     ],
     tracks: [
       { id: 'earth', object: 'globe', layer: 'under', size: 220, from: '1:0', to: '2:0', enter: 'none', keys: { x: 540, y: 1190 } },
+      { id: 'halo', object: 'sun', layer: 'under', size: 200, from: '1:0', to: '2:0', enter: 'none', keys: { x: 540, y: 330 } },
       { id: 'moon', object: 'moon', layer: 'over', size: 150, from: '1:0', to: '2:0', enter: 'none', keys: { x: 540, y: 1190 } },
       { id: 'sun', object: 'sun', layer: 'hud', size: 170, from: '2:0', enter: 'none', keys: { x: 540, y: 330 } },
     ],

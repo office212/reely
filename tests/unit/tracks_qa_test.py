@@ -75,6 +75,10 @@ got = of([dict(sun, layer="over"), ti], "title")
 check(len(got) == 1 and "the title collides with the track 'sun' figure" in got[0] and "move the track" in got[0] and "move the block" not in got[0],
       f"an over track beneath the title should be a title collision that says to move the track: {got}")
 check(of([dict(sun, layer="over"), ti], "track") == [], "an over track beneath the title is reported as covering it")
+# an under track is scenery beneath the blocks and the title (a moon in the sky behind the headline): no collision — the
+# contrast check judges the title over it
+got = findings([dict(sun, layer="under"), ti])
+check(not any(k[0] in ("title", "track") for k, _, _, _ in got), f"an under track behind the title is reported: {[m for _, _, m, _ in got]}")
 # a block figure under the title keeps its old message
 got = of([ti, {"kind": "figure", "scene": 0, "x": 455, "y": 245, "w": 170, "h": 170, "block": "figure"}], "title")
 check(got == ["the title collides with the figure figure (170×115 px overlap) — shorten the title or move the block down"], f"the title message for a block changed: {got}")

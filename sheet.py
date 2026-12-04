@@ -303,8 +303,9 @@ def layout_findings(L, t, title_at=1.6, camera=None):
     painted = {id(it): n for n, it in enumerate(L["items"])}  # the reports arrive in the order things are painted: a later one lies on top
     for ti in titles:
         for it in content:
-            if it.get("track") is not None and painted[id(it)] > painted[id(ti)]:
-                continue  # a track painted over the title (a hud track): "the hud track … covers the title", below
+            if it.get("track") is not None and (painted[id(it)] > painted[id(ti)] or it.get("layer") == "under"):
+                continue  # a hud track painted over the title: "the hud track … covers the title", below. An under track is
+                # scenery beneath the blocks and the title, like the background: the contrast check judges the title over it
             o = overlap(ti, it)
             if o:
                 fix = "move the track (its keys or path) or shorten the title" if it.get("track") is not None else "shorten the title or move the block down"
