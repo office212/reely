@@ -84,7 +84,8 @@
   /**
    * Break words into lines and pages that fit a box — a pure function. items: [{ text, scale }] (scale: 1, EM, STRESS…);
    * measure(text, size) → px. o: { size (largest), min (smallest, 56), lh (line height), mode: 'flow' | 'stack' }.
-   * → { size, space, pages: [{ lines: [{ items: [n…], w, h, size }], h }] } — every item on exactly one line, in order;
+   * → { size, space, pages: [{ lines: [{ items: [n…], w, h, size }], h }], scale? } — every item on exactly one line, in
+   * order; `scale` (per item) only when a word is wider than the box at the smallest size and is set smaller to fit;
    * a line of 'stack' carries its own size (filling the width). A sentence end always ends a page; a clause end ends a
    * line once it is half full.
    */
@@ -102,6 +103,18 @@
         thin = !stack && n >= 4 && n / lines < 1.6; // one word a line everywhere: smaller type reads better
       if ((!tooWide && !thin) || size <= min) {
         r.size = size;
+        if (tooWide) {
+          // a word wider than the box even at the smallest size: that word alone is set smaller, so it still fits
+          r.scale = items.map(it => {
+            const sc = it.scale || 1,
+              w = measure(it.text, size * sc);
+            return w > box.w ? (sc * box.w * 0.98) / w : sc;
+          });
+          const again = breakAt(items.map((it, k) => Object.assign({}, it, { scale: r.scale[k] })), box, size, lh, stack, measure);
+          again.size = size;
+          again.scale = r.scale;
+          return again;
+        }
         return r;
       }
       size = Math.max(min, size * 0.92);
@@ -165,12 +178,13 @@
       pg.lines.forEach((ln, l) => {
         const base = ln.size || F.size,
           sp = measure(' ', base),
-          ws = ln.items.map(n => measure(items[n].text, base * (items[n].scale || 1))),
+          sc = n => (F.scale ? F.scale[n] : items[n].scale || 1), // fit() may have set an over-long word smaller
+          ws = ln.items.map(n => measure(items[n].text, base * sc(n))),
           tot = ws.reduce((a, b) => a + b, 0) + sp * (ln.items.length - 1);
         let x = box.x + (box.w - tot) / 2;
         const cy = y + ln.h / 2;
         ln.items.forEach((n, j) => {
-          out[n] = { x: x + ws[j] / 2, y: cy, size: base * (items[n].scale || 1), w: ws[j], page: p, line: l };
+          out[n] = { x: x + ws[j] / 2, y: cy, size: base * sc(n), w: ws[j], page: p, line: l };
           x += ws[j] + sp;
         });
         y += ln.h;

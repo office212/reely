@@ -44,6 +44,16 @@ test('fit: a word too wide shrinks the type; an emphasised word is larger; stack
   const box = { x: 0, y: 0, w: 600, h: 800 },
     long = K.fit([{ text: 'incomprehensibilities', scale: 1 }], box, { size: 150 }, mono);
   assert.ok(mono('incomprehensibilities', long.size) <= 600 || long.size === 56, `shrunk to ${long.size}`);
+  // a word wider than the box even at the smallest size is set smaller on its own, and still lands inside the box
+  for (const mode of ['flow', 'stack']) {
+    const its = [{ text: 'so', scale: 1 }, { text: 'supercalifragilisticexpialidocious', scale: K.EM }],
+      W = K.fit(its, box, { mode }, mono),
+      pl = K.place(its, box, W, mono);
+    assert.equal(W.size, 56, mode);
+    for (const pg of W.pages) for (const ln of pg.lines) assert.ok(ln.w <= box.w + 0.5, `${mode}: a line ${ln.w} px wide`);
+    assert.ok(pl[1].w <= box.w + 0.5 && pl[1].x - pl[1].w / 2 >= box.x - 0.5, `${mode}: the long word is ${pl[1].w} px wide`);
+    assert.equal(pl[0].size, mode === 'flow' ? 56 : pl[0].size, `${mode}: the short word keeps its size`);
+  }
   const items = [
       { text: 'so', scale: 1 },
       { text: 'big', scale: K.EM },
