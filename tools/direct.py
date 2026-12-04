@@ -136,7 +136,12 @@ class Direct:
         self.say(f"── {name} ──")
         entry = {"step": name}
         try:
-            status, lines = fn()
+            try:
+                status, lines = fn()
+            except subprocess.TimeoutExpired as e:
+                raise Stop([f"{' '.join(map(str, e.cmd[1:3]))} did not finish in {e.timeout:.0f} s"], "run that step by hand to see where it hangs", code=CANNOT)
+            except SystemExit as e:  # a tool imported in-process (sheet.py's player, the recorder) exits on a browser that will not start
+                raise Stop([f"the {name} step stopped: {e.code}"], "read the line above; then `reely direct` again", code=CANNOT)
         except Stop as s:
             entry.update(status="stopped", lines=s.lines, todo=s.todo, seconds=round(time.time() - t0, 1))
             self.log["steps"].append(entry)

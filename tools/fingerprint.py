@@ -267,7 +267,10 @@ def measure(scenes, chrome=None, say=print):
     from playwright.sync_api import sync_playwright
     out = []
     with tempfile.TemporaryDirectory(prefix="reely-fp-") as tmp, sync_playwright() as pw:
-        browser = sheet.launch(pw, chrome or None)
+        try:
+            browser = sheet.launch(pw, chrome or None)
+        except SystemExit as e:
+            raise LedgerError(str(e.code))
         for scene in scenes:
             scene = Path(scene)
             if not scene.is_file():
@@ -279,9 +282,12 @@ def measure(scenes, chrome=None, say=print):
                 raise LedgerError(f"{scene} does not build:\n  " + "\n  ".join(probs))
             _, starts = sheet.read_format(html)
             log = []
-            page = sheet.open_player(browser, html, log)
-            got = page.evaluate(FP_JS, look_times(starts))
-            page.close()
+            try:  # sheet.py's player exits the process on a page that does not boot or a frame that throws: here that is one line
+                page = sheet.open_player(browser, html, log)
+                got = page.evaluate(FP_JS, look_times(starts))
+                page.close()
+            except SystemExit as e:
+                raise LedgerError(f"{scene}: the page could not be measured — {e.code if isinstance(e.code, str) else 'a frame could not be drawn (see the line above)'}; `reely check {scene}` shows where")
             try:
                 rel = scene.resolve().relative_to(ROOT).as_posix()
             except ValueError:
