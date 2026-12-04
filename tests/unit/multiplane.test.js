@@ -144,11 +144,11 @@ test('the separable blur: an impulse spreads with variance σ², the total is ke
   assert.deepEqual(Array.from(z), [1, 2, 3, 4]);
 });
 
-test('chooseQ: the blur runs at about 1.25 px σ after the scale-down, within its bounds', () => {
+test('chooseQ: the blur runs at about 1.6 px σ after the scale-down, within its bounds', () => {
   assert.equal(M.chooseQ(1, 2), 2, 'never under the minimum');
-  assert.equal(M.chooseQ(5, 1), 4);
+  assert.equal(M.chooseQ(5, 1), 3);
   assert.equal(M.chooseQ(40, 1), 8, 'at most 8');
-  for (const s of [3, 6, 9]) near(s / M.chooseQ(s, 1), 1.25, 0.6, `σ ${s} at its scale`);
+  for (const s of [3, 6, 9]) near(s / M.chooseQ(s, 1), 1.6, 0.6, `σ ${s} at its scale`);
 });
 
 test('bokeh: an isolated bright point is found, a bright wall is not, the brightest first', () => {

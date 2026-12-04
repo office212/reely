@@ -161,22 +161,20 @@
       f = (v * (2 * n + 1) - A) / (2 * (n + 1) * (n + 1) - 2 * v);
     return n + (f < 0 ? 0 : f >= 1 ? 0.999999 : f);
   }
-  /** The scale-down factor for a blur of σ device px: the blur then runs at about 1.25 px σ, never under `min`, at most 8. */
+  /** The scale-down factor for a blur of σ device px: the blur then runs at about 1.6 px σ (the scale back up smooths what is left), never under `min`, at most 8. */
   function chooseQ(sigmaDev, min) {
-    let q = Math.round(sigmaDev / 1.25);
+    let q = Math.round(sigmaDev / 1.6);
     if (q > 8) q = 8;
     if (q < (min || 1)) q = min || 1;
     return q;
   }
   /**
-   * One box pass along the rows of src (w × h, RGBA interleaved), radius n + f (f: the weight of the two edge taps),
-   * clamped at the edges — written TRANSPOSED into dst (h × w), so the next pass runs along what were the columns with
-   * the same cache-friendly reads. Two passes are one blur each way, and the picture is back in its own layout.
+   * One box pass along the rows of src into dst (w × h, RGBA interleaved), radius n + f (f: the weight of the two edge
+   * taps), clamped at the edges: a running sum along each row.
    */
-  function pass(src, dst, w, h, n, f) {
+  function hpass(src, dst, w, h, n, f) {
     const norm = 1 / (2 * n + 1 + 2 * f),
-      last = w - 1,
-      col = 4 * h;
+      last = w - 1;
     for (let y = 0; y < h; y++) {
       const row = 4 * w * y;
       let a0 = 0,
@@ -190,8 +188,7 @@
         a2 += src[i + 2];
         a3 += src[i + 3];
       }
-      let o = 4 * y;
-      for (let x = 0; x < w; x++, o += col) {
+      for (let x = 0, o = row; x < w; x++, o += 4) {
         const lo = x - n - 1,
           hi = x + n + 1,
           gone = x - n,
@@ -210,18 +207,47 @@
     }
   }
   /**
+   * The same pass down the columns: one running sum per column (acc, 4w long), advanced a whole row at a time, so every
+   * read and write runs along a row (the cache's order) — the same arithmetic as hpass, turned.
+   */
+  function vpass(src, dst, w, h, n, f, acc) {
+    const norm = 1 / (2 * n + 1 + 2 * f),
+      last = h - 1,
+      rw = 4 * w;
+    acc.fill(0, 0, rw);
+    for (let k = -n; k <= n; k++) {
+      const r = rw * (k < 0 ? 0 : k > last ? last : k);
+      for (let x = 0; x < rw; x++) acc[x] += src[r + x];
+    }
+    for (let y = 0; y < h; y++) {
+      const lo = y - n - 1,
+        hi = y + n + 1,
+        gone = y - n,
+        rl = rw * (lo < 0 ? 0 : lo),
+        rh = rw * (hi > last ? last : hi),
+        rg = rw * (gone < 0 ? 0 : gone),
+        o = rw * y;
+      for (let x = 0; x < rw; x++) {
+        dst[o + x] = (acc[x] + f * (src[rl + x] + src[rh + x])) * norm;
+        acc[x] += src[rh + x] - src[rg + x];
+      }
+    }
+  }
+  let ACC = new Float32Array(0);
+  /**
    * Blur buf (premultiplied RGBA floats, w × h) in place by σ px: three box passes each way, fractional radii — close to a
    * Gaussian, separable, and plain arithmetic (the same on every machine). tmp: a scratch array at least as long.
    */
   function blur(buf, w, h, sigma, tmp) {
     if (!(sigma > 0)) return buf;
-    // each of the three passes carries a third of the variance: a box of radius r has variance ((2r + 1)² − 1) / 12 = σ² / 3
+    // each of the three passes carries a third of the variance σ² (see boxRadius)
     const rb = boxRadius(sigma),
       n = Math.floor(rb),
       f = rb - n;
+    if (ACC.length < 4 * w) ACC = new Float32Array(4 * w);
     for (let k = 0; k < 3; k++) {
-      pass(buf, tmp, w, h, n, f); // rows → tmp (h × w)
-      pass(tmp, buf, h, w, n, f); // its rows (the columns) → buf (w × h)
+      hpass(buf, tmp, w, h, n, f);
+      vpass(tmp, buf, w, h, n, f, ACC);
     }
     return buf;
   }
@@ -515,7 +541,7 @@
       }
       return null;
     }
-    const q = chooseQ(sigmaDev, 2),
+    const q = chooseQ(sigmaDev, 3),
       dst = e.small || (e.small = canvas(1, 1)),
       got = shrinkBlur(B.canvas, 0, 0, B.canvas.width, B.canvas.height, 0, sigmaDev, q, dst, hz, env.bokeh && r >= 4);
     if (!e.pts) e.pts = new Float32Array(BOKEH_MAX * 6);
