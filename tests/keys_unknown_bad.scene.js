@@ -6,13 +6,11 @@
 //@music mood=calm key=C tempo=90 arp=on sub=on
 //@durations 2.5, 2.5, 2.5
 //
-// expect: build-error video: the key 'worlds' — living styles
 // expect: build-error video: the key 'thesis'
 // expect: build-error video: the key 'rewind'
 // expect: build-error video: the key 'time' — the time warp
 // expect: build-error video: unknown key 'captionstyle' — did you mean 'captionStyle'?
 // expect: build-error mix: unknown key 'muzic' — did you mean 'music'?
-// expect: build-error scene 1: the key 'world' — the style that renders this scene
 // expect: build-error scene 3: unknown key 'camra' — did you mean 'camera'?
 // expect: build-error scene 3: unknown key 'sparkle' — a scene takes
 //
@@ -23,11 +21,10 @@
   'use strict';
   Reel.video({
     scenes: [
-      { bg: 'night', title: 'One', world: 'watercolor' },
+      { bg: 'night', title: 'One' },
       { bg: 'cool', title: 'Two', sound: { cues: [] } },
       { bg: 'day', title: 'Three', camra: 'push-in', sparkle: true },
     ],
-    worlds: [{ from: 0, style: 'pixel' }],
     thesis: 'Keys are checked.',
     rewind: '2:1',
     sound: { beds: [] },

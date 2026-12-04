@@ -1,0 +1,775 @@
+#!/usr/bin/env python3
+"""
+judge.py — `reely judge`: the video measured, and scored against the bar.
+
+    reely judge videos/x.scene.js                 render the proxy when it is missing or stale, measure, score → out/<name>/judge.latest.json
+    reely judge videos/x.scene.js --proxy f.mp4   judge this file (a proxy, or a full record) instead
+    reely judge videos/x.scene.js --bar my.json   another bar (default: judge.bar.json beside reely.py)
+    reely judge videos/x.scene.js --no-render     fail instead of rendering a missing proxy
+
+The bar (judge.bar.json, documented inside) holds one entry per measure: its thresholds, whether it is required, and
+its weight in the score. Every measure has a value, a threshold, a verdict and where it happens (scene and time):
+
+  hook      the first 1.5 s: frame 0 is a picture, the picture changes (no still run of frames), a title is on screen,
+            the first word is said
+  motion    motion per second: a dead stretch is a run of 1 s windows in which nothing directed moves (on the proxy's
+            frames; where the texture moves, on the page with the texture held still, so a boil is not motion)
+  deadAir   silence in the voice (the narration manifest's words) longer than the bar allows outside a cut
+  cost      `reely check`'s encoding-cost estimate (tools/_cost.py) against //@deliver: no boil, no expensive stretch, fits
+  loop      //@loop on: `reely loopqa`'s seam (tools/loopqa.py)
+  loudness  the mix's loudness arc on the file (EBU R128): integrated at the target, a short-term range (no wall), no hole
+  layout    `reely check`'s layout QA (sheet.py): its error count and broken frames
+  tension   a video with a tension curve: the designed curve against the measured one (tools/tension.py's measures)
+  sync      blocks whose `at` names a word and that arrive after it (`land:` lands them on it)
+
+It reuses what the other tools measure: the frames and the loudness of the file (qa.py), the layout QA and the cost
+estimate (sheet.py → layout.latest.json — reused while the build is the same), the loop seam (loopqa.measure) and the
+tension curve's spread / smooth / disagreements (tools/tension.py). The proxy is record.py --proxy (540×960).
+
+Exit codes: 0 the video clears the bar · 1 it does not · 2 cannot run (no such file, the video does not build, no proxy).
+"""
+import argparse
+import difflib
+import hashlib
+import json
+import math
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+HELP = "score a video against the bar (judge.bar.json): hook, motion, dead air, cost, loop seam, loudness arc, layout, tension, sync → out/<name>/judge.latest.json"
+
+FPS = 24
+BAR = ROOT / "judge.bar.json"
+BAR_FORMAT = "reely-bar/1"
+MEASURES = ("hook", "motion", "deadAir", "cost", "loop", "loudness", "layout", "tension", "sync")
+LABEL = {"hook": "hook", "motion": "motion", "deadAir": "dead air", "cost": "cost", "loop": "loop seam", "loudness": "loudness",
+         "layout": "layout", "tension": "tension", "sync": "sync"}
+SAMPLE_STEP = 3  # where the texture moves, the page measures every third frame pair (odd: both phases of anything on twos)
+EDGE = 0.6  # seconds at both ends where the loudness may be anything (the fade-in of the bounce, the closing fade)
+BLACK, FLAT_SPREAD, FLAT_RANGE, BLOWN = 6, 3, 12, 245  # qa.py's frame thresholds (on 0…255 luma)
+
+
+class JudgeError(Exception):
+    """The video cannot be judged (exit code 2): the message says what to do."""
+
+
+# ── the bar ────────────────────────────────────────────────────────────────
+def load_bar(path=None):
+    """The bar file → {"score", "measures": {id: {required, weight, …}}, "path"}. A malformed bar raises JudgeError, one line per problem."""
+    path = Path(path) if path else BAR
+    try:
+        bar = json.loads(path.read_text(encoding="utf-8"))
+    except OSError:
+        raise JudgeError(f"--bar: no such file {path}")
+    except ValueError as e:
+        raise JudgeError(f"--bar: {path.name} is not JSON ({e})")
+    problems = []
+    if bar.get("format") != BAR_FORMAT:
+        problems.append(f"{path.name}: format must be {BAR_FORMAT!r} (got {bar.get('format')!r})")
+    score = bar.get("score")
+    if isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 100:
+        problems.append(f"{path.name}: score must be a number 0…100 — the weighted share of passing measures a video needs (got {score!r})")
+    ms = bar.get("measures")
+    if not isinstance(ms, dict) or not ms:
+        problems.append(f"{path.name}: measures must be an object of {', '.join(MEASURES)}")
+        ms = {}
+    for key, cfg in ms.items():
+        if key not in MEASURES:
+            near = difflib.get_close_matches(key, MEASURES, 1)
+            problems.append(f"{path.name}: unknown measure {key!r}" + (f" — did you mean {near[0]!r}?" if near else f" (have: {', '.join(MEASURES)})"))
+            continue
+        if not isinstance(cfg, dict):
+            problems.append(f"{path.name}: measures.{key} must be an object")
+            continue
+        for k, v in cfg.items():
+            if k == "about":
+                continue
+            if k == "required" and not isinstance(v, bool):
+                problems.append(f"{path.name}: measures.{key}.required must be true or false (got {v!r})")
+            elif k != "required" and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0 or not math.isfinite(v)):
+                problems.append(f"{path.name}: measures.{key}.{k} must be a number, 0 or more (got {v!r})")
+    if problems:
+        raise JudgeError("\n".join(problems))
+    out = {"score": float(score), "path": str(path), "measures": {}}
+    for key in MEASURES:
+        cfg = dict(DEFAULTS[key])
+        cfg.update({k: v for k, v in (ms.get(key) or {}).items() if k != "about"})
+        cfg["off"] = key not in ms  # a bar that leaves a measure out does not judge it
+        out["measures"][key] = cfg
+    return out
+
+
+DEFAULTS = {
+    "hook": {"required": True, "weight": 15, "seconds": 1.5, "meanDiff": 0.5, "stillDiff": 0.15, "stillFrames": 6, "firstWord": 1.5},
+    "motion": {"required": True, "weight": 15, "window": 1.0, "floor": 0.15, "seconds": 2.0, "ignoreEnd": 1.0},
+    "deadAir": {"required": True, "weight": 15, "seconds": 1.0, "endHold": 1.5},
+    "cost": {"required": True, "weight": 10},
+    "loop": {"required": True, "weight": 10},
+    "loudness": {"required": False, "weight": 10, "tolerance": 1.0, "rangeLU": 4.0, "settle": 3.0, "holeLU": 20.0, "holeSeconds": 1.5},
+    "layout": {"required": True, "weight": 15, "errors": 0},
+    "tension": {"required": False, "weight": 10, "r": 0.6, "step": 0.5},
+    "sync": {"required": True, "weight": 5, "late": 0.35},
+}
+
+
+# ── small helpers (pure) ───────────────────────────────────────────────────
+def scene_of(t, starts):
+    """1-based scene of global time t; `starts` are the scenes' start times plus the end."""
+    return max(1, max(k for k in range(len(starts) - 1) if t + 1e-9 >= starts[k]) + 1) if len(starts) > 1 else 1
+
+
+def place(t, starts, to=None, what=None):
+    """Where something happens: {scene, t (global), local, [to], [what]}."""
+    s = scene_of(t, starts)
+    out = {"scene": s, "t": round(t, 3), "local": round(t - starts[s - 1], 3)}
+    if to is not None:
+        out["to"] = round(to, 3)
+    if what:
+        out["what"] = what
+    return out
+
+
+def at_text(w):
+    """'scene 2 · 3.80–7.00 s (0.80 s into the scene)' for a place."""
+    span = f"{w['t']:.2f}–{w['to']:.2f} s" if "to" in w else f"t={w['t']:.2f} s"
+    return f"scene {w['scene']} · {span} ({w['local']:.2f} s into the scene)"
+
+
+def samples(n, values):
+    """{frame k: diff to frame k − 1} → (val, has): float arrays of n frames, `has` 1 where a frame was measured."""
+    import numpy as np
+    val, has = np.zeros(n), np.zeros(n)
+    for k, v in values.items():
+        if 0 < k < n and v is not None:
+            val[k], has[k] = float(v), 1.0
+    return val, has
+
+
+def window_means(val, has, w):
+    """Mean of the measured diffs over the frames k … k + w − 1, for every k with a whole window (nan: nothing measured in it)."""
+    import numpy as np
+    n = len(val)
+    if n < w or w < 1:
+        return np.array([])
+    cs, ch = np.concatenate([[0.0], np.cumsum(val * has)]), np.concatenate([[0.0], np.cumsum(has)])
+    tot, cnt = cs[w:] - cs[:-w], ch[w:] - ch[:-w]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(cnt > 0, tot / np.maximum(cnt, 1), np.nan)
+
+
+def runs_of(flags):
+    """[(a, b)] half-open index spans where flags is true."""
+    out, a = [], None
+    for k, f in enumerate(list(flags) + [False]):
+        if f and a is None:
+            a = k
+        elif not f and a is not None:
+            out.append((a, k))
+            a = None
+    return out
+
+
+def result(key, cfg, value, threshold, ok, text, where=(), advice=None, findings=None, unit=""):
+    """One measure's verdict, as judge.latest.json stores it. ok None: the measure does not apply to this video."""
+    return {"id": key, "name": LABEL[key], "value": value, "unit": unit, "threshold": threshold, "pass": ok, "required": bool(cfg.get("required")),
+            "weight": cfg.get("weight", 0), "text": text, "where": list(where), "advice": advice, "findings": findings or []}
+
+
+def skipped(key, cfg, why):
+    return result(key, cfg, None, None, None, why)
+
+
+# ── the measures (pure: tests/unit/judge_test.py) ──────────────────────────
+def m_motion(val, has, fps, starts, cfg):
+    """Dead stretches: runs of `window`-second windows whose mean directed diff is under `floor`, lasting `seconds` or more."""
+    import numpy as np
+    n = len(val)
+    w = max(1, round(cfg["window"] * fps))
+    means = window_means(val, has, w)
+    last = n - round(cfg["ignoreEnd"] * fps)  # a window must end before the held ending to be judged
+    still = np.zeros(n, dtype=bool)
+    for k, m in enumerate(means):
+        if k + w <= last and m == m and m < cfg["floor"]:
+            still[k:k + w] = True
+    spans = []
+    for a, b in runs_of(still):  # a window that straddles the stretch's edge is still by its mean: trim the frames that move themselves
+        while a < b and has[a] and val[a] >= cfg["floor"]:
+            a += 1
+        while b > a and has[b - 1] and val[b - 1] >= cfg["floor"]:
+            b -= 1
+        if b > a:
+            spans.append((a / fps, b / fps))
+    dead = [(a, b) for a, b in spans if b - a >= cfg["seconds"] - 1e-9]
+    longest = max((b - a for a, b in spans), default=0.0)
+    mean = float(np.sum(val * has) / max(1.0, float(np.sum(has))))
+    where = [place(a, starts, b, f"nothing directed moves for {b - a:.1f} s") for a, b in dead]
+    ok = not dead
+    text = (f"longest still stretch {longest:.1f} s (a dead stretch lasts {cfg['seconds']:g} s or more with every {cfg['window']:g} s window under "
+            f"{cfg['floor']:g}) · mean motion {mean:.2f} a frame")
+    advice = None if ok else ("give the still stretch a directed move: a camera move ('push-in', 'drift'), a block or an item that enters on a word, "
+                              "a pulse on the beat — or cut the scene shorter")
+    return result("motion", cfg, round(longest, 2), cfg["seconds"], ok, text, where, advice, unit="s")
+
+
+def voice_gaps(scenes, cfg):
+    """
+    Silences in the voice longer than the bar allows, outside a cut. `scenes`: [{start, end, cut (seconds of the cut into
+    the scene), words: [[w, t0, t1], …] global}] → [{kind: 'lead' | 'gap' | 'tail', scene (1-based), from, to, seconds}].
+    """
+    out, limit = [], cfg["seconds"]
+    for i, sc in enumerate(scenes):
+        ws = sc.get("words") or []
+        if not ws:
+            continue
+        lead_from = sc["start"] + (sc.get("cut") or 0.0)
+        if ws[0][1] - lead_from > limit + 1e-9:
+            out.append({"kind": "lead", "scene": i + 1, "from": lead_from, "to": ws[0][1], "seconds": ws[0][1] - lead_from})
+        for a, b in zip(ws, ws[1:]):
+            if b[1] - a[2] > limit + 1e-9:
+                out.append({"kind": "gap", "scene": i + 1, "from": a[2], "to": b[1], "seconds": b[1] - a[2], "after": a[0]})
+        last = i == len(scenes) - 1
+        allow = max(limit, cfg.get("endHold", limit)) if last else limit
+        if sc["end"] - ws[-1][2] > allow + 1e-9:
+            out.append({"kind": "tail", "scene": i + 1, "from": ws[-1][2], "to": sc["end"], "seconds": sc["end"] - ws[-1][2]})
+    return [dict(g, **{k: round(g[k], 3) for k in ("from", "to", "seconds")}) for g in out]
+
+
+def m_dead_air(scenes, starts, cfg):
+    """Dead air: the voice is silent longer than `seconds` outside a cut (see voice_gaps)."""
+    if not any(sc.get("words") for sc in scenes):
+        return skipped("deadAir", cfg, "n/a — no narration: nothing is said, so nothing can fall silent")
+    gaps = voice_gaps(scenes, cfg)
+    said = {"lead": "before the first word, after the cut", "gap": "between two words", "tail": "after the last word"}
+    where, findings = [], []
+    for g in gaps:
+        where.append(place(g["from"], starts, g["to"], f"{g['seconds']:.1f} s of silence {said[g['kind']]}" + (f" (after “{g['after']}”)" if g.get("after") else "")))
+        f = dict(g)
+        if g["kind"] == "tail":
+            f["fix"] = {"type": "pace", "scene": g["scene"]}
+        findings.append(f)
+    longest = max((g["seconds"] for g in gaps), default=0.0)
+    ok = not gaps
+    text = f"longest silence outside a cut {longest:.1f} s" if gaps else f"no silence in the voice over {cfg['seconds']:g} s outside a cut"
+    advice = None if ok else ("a tail: `pace: 'tight'` on the scene (or `tail:` in seconds), then `reely narrate`; a lead: `lead:` in seconds; "
+                              "a gap between words: re-record the sentence without the pause, or give the pause a picture (a block that enters there)")
+    return result("deadAir", cfg, round(longest, 2), cfg["seconds"], ok, text, where, advice, findings, unit="s")
+
+
+def frame_problem(f):
+    """qa.py's frame check on one frame's stats: 'black' | 'a flat colour' | 'blown out' | None."""
+    if not f:
+        return "missing"
+    if f["YAVG"] < BLACK:
+        return "black"
+    if f["YHIGH"] - f["YLOW"] < FLAT_SPREAD and f["YMAX"] - f["YMIN"] < FLAT_RANGE:
+        return "a flat colour"
+    if f["YLOW"] > BLOWN:
+        return "blown out"
+    return None
+
+
+def m_hook(val, has, frame0, title, first_word, fps, cfg):
+    """The first `seconds`: frame 0 a picture, change without a still run, a title on screen, the first word said."""
+    import numpy as np
+    end = min(len(val), round(cfg["seconds"] * fps))
+    ks = [k for k in range(1, end) if has[k]]
+    diffs = [float(val[k]) for k in ks]
+    mean = float(np.mean(diffs)) if diffs else 0.0
+    run = best = 0
+    for k in range(1, end):
+        if not has[k]:  # not measured (a key frame of the file): it neither breaks nor extends a still run
+            continue
+        run = run + 1 if val[k] < cfg["stillDiff"] else 0
+        best = max(best, run)
+    checks = []
+    bad = frame_problem(frame0)
+    checks.append(("frame 0", bad is None, "frame 0 is a picture" if bad is None else f"frame 0 is {bad}",
+                   "frame 0 must be a picture: `transition: { intro: false }` on scene 1 starts on the composed scene — with the block present "
+                   "(at: 0), the title (title: { text, at: 0 }) and the actor (actor: { enter: 0 })"))
+    checks.append(("change", mean >= cfg["meanDiff"], f"mean change {mean:.2f} a frame (at least {cfg['meanDiff']:g})",
+                   "the opening must move: a block that enters at once, a camera move from the first frame, a title that lands on frame 6–12"))
+    checks.append(("still", best < cfg["stillFrames"], f"longest still run {best} frames (under {cfg['stillFrames']:g})",
+                   f"nothing may hold still for {cfg['stillFrames']:g} frames in the opening: stagger the first entrances so one lands while the last settles"))
+    checks.append(("title", bool(title), "a title is on screen" if title else f"no title on screen at {cfg['seconds']:g} s",
+                   "scene 1 needs its headline up by 1.5 s: `title: { text: '…', at: 0 }` or a short `at`"))
+    if first_word is not None:
+        checks.append(("first word", first_word <= cfg["firstWord"] + 1e-9, f"first word at {first_word:.2f} s (by {cfg['firstWord']:g})",
+                       "the voice must start within the hook: `lead:` on scene 1 (or `pace: 'tight'`), then `reely narrate`"))
+    passed = sum(1 for c in checks if c[1])
+    ok = passed == len(checks)
+    where = [{"scene": 1, "t": 0.0, "local": 0.0, "what": c[2]} for c in checks if not c[1]]
+    text = " · ".join(c[2] for c in checks)
+    advice = None if ok else " · ".join(c[3] for c in checks if not c[1])
+    return result("hook", cfg, f"{passed}/{len(checks)}", f"{len(checks)}/{len(checks)}", ok, text, where, advice,
+                  [{"check": c[0], "pass": c[1], "text": c[2]} for c in checks])
+
+
+def m_cost(cost, starts, cfg):
+    """`reely check`'s encoding-cost estimate: the projection fits the budget, and no warning (a boil, an expensive stretch, a cap)."""
+    if not cost:
+        return skipped("cost", cfg, "n/a — no encoding-cost estimate (a 3D style drawn on the CPU is not sampled)")
+    warn = [f for f in cost.get("findings") or [] if f.get("level") == "warning"]
+    b = cost.get("budget") or {}
+    fits = (cost.get("squeeze") or 0) <= 1
+    where, findings = [], []
+    for f in warn:
+        sc = f.get("scene")
+        w = {"scene": sc, "t": round(starts[sc - 1], 3) if sc else 0.0, "local": 0.0, "what": f"{f['kind']}: {f['message']}"}
+        where.append(w)
+        g = dict(f)
+        if f.get("kind") == "texture" and "texture boils" in f.get("message", ""):
+            g["fix"] = {"type": "texture", "scene": sc}
+        findings.append(g)
+    ok = fits and not warn
+    name = f"//@deliver {b['target']}" if b.get("declared") else "the 16 MB reference"
+    text = f"projected {cost.get('sizeMB', 0):.1f} MB against {b.get('budgetMB', 16):g} MB ({name})" + (f" · {len(warn)} warning(s)" if warn else "")
+    worlds = cost.get("worlds") or []  # living styles (modules/worlds.js): what each world costs, so the dear one is named
+    if worlds:
+        dear = max(worlds, key=lambda w: w.get("kbps") or 0)
+        text += " · per world: " + ", ".join(f"{w['world']} {w.get('sizeMB', 0):.1f} MB" for w in worlds) + f" (dearest: {dear['world']}, ~{dear.get('kbps', 0):,.0f} kbit/s)"
+    advice = None if ok else ("in this order: //@texture static (a boil), fewer moving pixels (hold the camera, calm the background, shorten the transitions), "
+                              "then the encoder — see `reely check`'s cost lines" + (" (and its per-world lines: the dearest world first)" if worlds else ""))
+    out = result("cost", cfg, round(cost.get("sizeMB", 0.0), 2), b.get("budgetMB"), ok, text, where, advice, findings, unit="MB")
+    if worlds:
+        out["worlds"] = worlds
+    return out
+
+
+def m_layout(layout, starts, cfg):
+    """`reely check`'s layout QA: its errors, the broken sampled frames, and anything else it failed on."""
+    if layout is None:
+        return skipped("layout", cfg, "n/a — the layout QA did not run")
+    errs = [f for f in layout.get("findings") or [] if f.get("level") == "error"]
+    broken = layout.get("brokenFrames") or []
+    other = layout.get("failures") or []
+    where = [{"scene": f["scene"], "t": f["t"], "local": f.get("local", 0.0), "what": f["message"]} for f in errs]
+    where += [{"scene": f["scene"], "t": f["t"], "local": round(f["t"] - starts[f["scene"] - 1], 3), "what": f"frame: {f['message']}"} for f in broken]
+    where += [{"scene": None, "t": 0.0, "local": 0.0, "what": x} for x in other]
+    n = len(errs)
+    ok = n <= cfg["errors"] and not broken and not other
+    text = f"{n} layout error(s)" + (f", {len(broken)} broken frame(s)" if broken else "") + (f", {len(other)} other failure(s) of the check" if other else "")
+    advice = None if ok else "run `reely check` and read its ✗ lines: each says what to write instead"
+    return result("layout", cfg, n, cfg["errors"], ok, text, where, advice)
+
+
+def m_loop(rep, cfg):
+    """//@loop on: loopqa's verdict on the seam."""
+    if rep is None:
+        return skipped("loop", cfg, "n/a — not a //@loop on video")
+    s, st = rep.get("seam") or {}, rep.get("step") or {}
+    where = [{"scene": 1, "t": 0.0, "local": 0.0, "what": e} for e in rep.get("errors") or []]
+    text = (f"seam {'skipped (a hard cut)' if s.get('skipped') else 'mean ' + str(s.get('mean'))} · step {st.get('wrap')} (limit {st.get('limit')})"
+            + (f" · audio {'ok' if (rep.get('audio') or {}).get('ok', True) else 'clicks'}" if "audio" in rep else ""))
+    ok = bool(rep.get("ok"))
+    return result("loop", cfg, st.get("wrap"), st.get("limit"), ok, text, where, None if ok else "run `reely loopqa` for the frames around the wrap and the layer that opens it")
+
+
+def m_loudness(curve, target, duration, starts, cfg):
+    """The loudness arc: integrated at the target, a short-term range (no wall), no hole in the momentary loudness."""
+    import numpy as np
+    if not curve or not curve.get("t"):
+        return result("loudness", cfg, None, cfg["rangeLU"], False, "the file has no sound to measure", [], "render it with its soundtrack (drop --no-audio)")
+    t, M, S, I = np.array(curve["t"]), np.array(curve["M"]), np.array(curve["S"]), curve.get("I")
+    checks, where = [], []
+    integ = I is not None and abs(I - target) <= cfg["tolerance"] + 1e-9
+    checks.append(integ)
+    settle = min(cfg["settle"], duration / 2)
+    body = S[(t >= settle) & (t <= duration) & (S > -70)]
+    rng = float(np.percentile(body, 95) - np.percentile(body, 10)) if len(body) > 1 else 0.0
+    checks.append(rng >= cfg["rangeLU"] - 1e-9)
+    if not checks[-1]:
+        where.append(place(settle, starts, duration, f"a wall: the short-term loudness moves only {rng:.1f} LU"))
+    holes = []
+    if I is not None:
+        low = (M < I - cfg["holeLU"]) & (t >= EDGE) & (t <= duration - EDGE)
+        step = float(np.median(np.diff(t))) if len(t) > 1 else 0.1
+        for a, b in runs_of(low):
+            if (b - a) * step >= cfg["holeSeconds"] - 1e-9:
+                holes.append((float(t[a]) - step, float(t[b - 1])))
+        for a, b in holes:
+            where.append(place(max(0.0, a), starts, b, f"a hole: {b - a:.1f} s more than {cfg['holeLU']:g} LU under the integrated level"))
+    checks.append(not holes)
+    if not integ:
+        where.insert(0, {"scene": None, "t": 0.0, "local": 0.0, "what": f"integrated {I if I is None else round(I, 1)} LUFS, the target {target:g} ± {cfg['tolerance']:g}"})
+    ok = all(checks)
+    text = (f"integrated {'—' if I is None else f'{I:.1f}'} LUFS (target {target:g}) · short-term range {rng:.1f} LU (at least {cfg['rangeLU']:g})"
+            + (f" · {len(holes)} hole(s)" if holes else " · no hole"))
+    advice = None if ok else ("a wall: automate the mix (mix.lanes: dip the music under a reveal, lift it into the peak) or let the score's intensity follow "
+                              "a tension curve; a hole: a bed (sound.beds) or the music under the silence; the integrated level is record.py's to set (//@loudness)")
+    return result("loudness", cfg, round(rng, 2), cfg["rangeLU"], ok, text, where, advice, unit="LU")
+
+
+def m_tension(times, designed, measured, starts, cfg):
+    """A video with a tension curve: Pearson r of the designed curve against the measured one."""
+    import numpy as np
+    if designed is None:
+        return skipped("tension", cfg, "n/a — the video has no tension curve")
+    from tools import tension as tn
+    d, m = np.asarray(designed, dtype=float), np.asarray(measured, dtype=float)
+    r = float(np.corrcoef(d, m)[0, 1]) if len(d) > 2 and np.std(d) > 1e-9 and np.std(m) > 1e-9 else 0.0
+    found = tn.disagreements(list(times), list(d), list(m), list(starts))
+    where = [place(f["from"], starts, f["to"], tn.advice(f)) for f in found]
+    ok = r >= cfg["r"] - 1e-9
+    return result("tension", cfg, round(r, 3), cfg["r"], ok, f"designed against measured: r = {r:.2f} (at least {cfg['r']:g})" + (f" · {len(found)} span(s) apart" if found else ""),
+                  where, None if ok else "run `reely tension` and follow its lines: each names the scene and what it needs")
+
+
+def m_sync(blocks, starts, cfg):
+    """Blocks timed to a word with `at` (their entrance starts on it) that arrive more than `late` seconds after the word."""
+    late = [b for b in blocks or [] if b["late"] > cfg["late"] + 1e-9]
+    where, findings = [], []
+    for b in late:
+        t = starts[b["scene"] - 1] + b["wordT"]
+        where.append(place(t, starts, None, f"block {b['block']} ({b['type']}) starts on {b['at']!r} and arrives {b['late']:.2f} s after “{b['word'].lstrip('@')}”"))
+        findings.append(dict(b, fix={"type": "land", "scene": b["scene"], "block": b["block"], "at": b["at"], "blockType": b["type"]}))
+    ok = not late
+    worst = max((b["late"] for b in late), default=0.0)
+    text = f"{len(late)} block(s) arrive after their word" + (f" (the latest {worst:.2f} s after it)" if late else "") if late else f"every block timed to a word is there by it (within {cfg['late']:g} s)"
+    advice = None if ok else "land: '@word' instead of at: '@word' — the entrance then ENDS on the word"
+    return result("sync", cfg, len(late), 0, ok, text, where, advice, findings)
+
+
+def verdict(measures, bar):
+    """→ (score 0…100, passes, [ids of failed required measures])."""
+    live = [m for m in measures if m["pass"] is not None]
+    total = sum(m["weight"] for m in live)
+    score = 100.0 * sum(m["weight"] for m in live if m["pass"]) / total if total > 0 else 100.0
+    failed = [m["id"] for m in live if m["required"] and not m["pass"]]
+    return round(score, 1), (not failed and score >= bar["score"] - 1e-9), failed
+
+
+def line(m):
+    """One measure as `reely judge` prints it."""
+    mark = "·" if m["pass"] is None else "✓" if m["pass"] else "✗" if m["required"] else "!"
+    return f"  {mark} {m['name']:<10} {m['text']}"
+
+
+# ── the inputs ─────────────────────────────────────────────────────────────
+def sha1(path):
+    return hashlib.sha1(Path(path).read_bytes()).hexdigest()
+
+
+def proxy_status(html):
+    """(path of the default proxy, True when it was rendered from exactly this build)."""
+    html = Path(html)
+    mp4 = html.parent / f"{html.parent.name}.proxy.mp4"
+    try:
+        rep = json.loads((html.parent / "proxy.latest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return mp4, False
+    return mp4, bool(mp4.is_file() and rep.get("proxy") and rep.get("page") == sha1(html) and Path(rep.get("file", "")).resolve() == mp4.resolve())
+
+
+def render_proxy(html, workers=2, chrome=None, say=print):
+    """record.py --proxy on the built page (its own cache: only the scenes that changed are drawn again) → the mp4."""
+    cmd = [sys.executable, str(ROOT / "record.py"), str(html), "--proxy", "--workers", str(max(1, workers))] + (["--chrome", chrome] if chrome else [])
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(ROOT))
+    if r.returncode != 0:
+        raise JudgeError("the proxy could not be rendered (record.py --proxy):\n  " + "\n  ".join((r.stderr or r.stdout).strip().splitlines()[-8:]))
+    for ln in r.stdout.splitlines():
+        if ln.startswith("recording ") or "reused:" in ln or ln.strip().startswith("size "):
+            say("  " + ln.strip())
+    return Path(html).parent / f"{Path(html).parent.name}.proxy.mp4"
+
+
+def file_motion(mp4):
+    """The file's frames (qa.frame_stats at the file's own size) → ({k: YDIF to frame k − 1}, stats of frame 0, frame count, (w, h))."""
+    import qa
+    info = qa.probe(mp4)
+    v = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), None)
+    if not v:
+        raise JudgeError(f"{mp4} has no video stream")
+    frames, _, _ = qa.frame_stats(mp4, scale=None)
+    if not frames:
+        raise JudgeError(f"{mp4}: no frame could be decoded")
+    # A key frame is coded afresh: against the frame before it, it differs by the codec's own noise even where nothing moves,
+    # which would cut a dead stretch in two at every scene start and every 4 s. Those frames are left unmeasured.
+    from tools import _cost
+    keys = {round(pts * FPS) for pts, _, key in _cost.packets(mp4) if key}
+    diffs = {k: f.get("YDIF", 0.0) for k, f in enumerate(frames) if k and k not in keys}
+    return diffs, frames[0], len(frames), (v.get("width"), v.get("height")), float(info.get("format", {}).get("duration") or 0)
+
+
+def layout_and_cost(html, chrome=None):
+    """sheet.py on the built page (what `reely check` runs) → its layout.latest.json, plus the ✗ lines that are not layout findings."""
+    cmd = [sys.executable, str(ROOT / "sheet.py"), str(html), "--no-live", "--bench", "1"] + (["--chrome", chrome] if chrome else [])
+    path = Path(html).parent / "layout.latest.json"
+    path.unlink(missing_ok=True)
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(ROOT))
+    if not path.is_file():
+        raise JudgeError("the layout QA (sheet.py) did not finish:\n  " + "\n  ".join((r.stderr or r.stdout).strip().splitlines()[-8:]))
+    rep = json.loads(path.read_text(encoding="utf-8"))
+    rep["failures"] = [ln.strip()[2:] for ln in r.stdout.splitlines() if ln.startswith("  ✗") and not ln.startswith("  ✗ layout:") and not ln.startswith("  ✗ frame:")]
+    return rep
+
+
+# What the page knows: the cuts, the words, every scene's pace and texture, the tension curve, the blocks timed to a
+# word and when they arrive (blocks.js timing + entrance — the same arithmetic the frame uses), the title at the hook.
+PAGE_JS = """([times, hook]) => {
+  const n = Reel.SCENES, starts = Array.from(player.sceneStarts), meta = window.__VIDEO_META__ || {}, out = { starts, duration: player.duration };
+  out.cuts = Array.from({ length: n }, (_, i) => { const tr = Reel.internals.transitionFor(i);
+    return (i > 0 || (tr.intro !== false && (meta.loop !== 'on' || n > 1))) ? (tr.duration || 0) : 0; });
+  out.words = Array.from({ length: n }, (_, i) => Reel.sceneWords(i).map(w => [w.w, +(w.t0 + starts[i]).toFixed(3), +(w.t1 + starts[i]).toFixed(3)]));
+  const S = player.scenes;
+  out.scenes = S.map(s => { const d = s.def || {}; return { say: d.say == null ? null : String(d.say), pace: d.pace == null ? null : d.pace,
+    lead: d.lead == null ? null : d.lead, tail: d.tail == null ? null : d.tail, texture: d.texture == null ? null : (typeof d.texture === 'string' ? d.texture : 'window') }; });
+  const T = Reel.texture, st = Reel.styles[meta.style] || {}, info = T.info();
+  out.texture = Object.assign(info, { timed: info.split || info.driven || (st.texture ? st.texture.length > 1 : false) });
+  out.tension = { active: !!(Reel.tension && Reel.tension.active && Reel.tension.active()), curve: times.map(t => (Reel.tension ? Reel.tension.at(t) : 0.5)) };
+  const L = player.layout(Math.min(hook, player.duration - 1e-3));
+  out.title = (L.items || []).some(it => it.kind === 'title' && String(it.text || '').trim());
+  const B = Reel.blocks, heads = /^@(start|end|beat|bar|half|onset|drop|section)\\b/;
+  out.sync = [];
+  S.forEach((sc, i) => (sc.blocks || []).forEach((spec, j) => {
+    if (!spec || typeof spec.at !== 'string' || spec.land != null || spec.enter === 'none') return;
+    const at = spec.at.trim();
+    if (!at.startsWith('@') || heads.test(at)) return;
+    const word = at.replace(/[+-]\\d+(\\.\\d+)?$/, '');      // the word itself, without the lead or lag the author gave it
+    let w, T0, len;
+    try { w = sc.at(word); T0 = B.timing(sc, spec).T; len = B.entrance(sc, Object.assign({}, spec, { stagger: 0 }), T0 + 1, false); } catch (e) { return; }
+    if (!(T0 > -Infinity) || !isFinite(w)) return;
+    out.sync.push({ scene: i + 1, block: j + 1, type: spec.type, at, word, wordT: +w.toFixed(3), arrives: +(T0 + len).toFixed(3), late: +(T0 + len - w).toFixed(3) });
+  }));
+  return out;
+}"""
+
+
+def directed(page, ks, fps=FPS):
+    """The diff of frame k against frame k − 1 for every k in ks, drawn with the texture held still → {k: diff} (tools/_cost.measure)."""
+    from tools import _cost
+    ks = sorted(set(k for k in ks if k > 0))
+    out = {}
+    for c in range(0, len(ks), 240):  # a few hundred pairs per call: one evaluate stays short
+        part = ks[c:c + 240]
+        rows = _cost.measure(page, [[(k - 1) / fps, k / fps] for k in part], "static")
+        for k, r in zip(part, [r for r in rows if "mad" in r]):
+            out[k] = r["mad"]
+    return out
+
+
+def moving_scenes(texture):
+    """Scenes whose texture pass moves (the frames then carry motion nobody directed): _cost.estimate's rule."""
+    out = []
+    for i, spec in enumerate(texture.get("scenes") or []):
+        mode = spec.get("mode", texture.get("mode"))
+        if (texture.get("timed") and mode in ("live", "accent")) or (texture.get("driven") and mode != "off"):
+            out.append(i)
+    return out
+
+
+def collect(p, bar, n_frames, file_diffs=None, loop=False, out=None, say=print):
+    """
+    What only the page knows, from Player `p` (a page drawn at the proxy's scale) → (facts, {k: directed diff}, loop
+    report | None). `file_diffs` (the file's own YDIF per frame) is kept where the texture holds still; where it moves —
+    or for every frame when there is no file — the pairs are drawn again with the texture held still.
+    """
+    hook = bar["measures"]["hook"]["seconds"]
+    D = p.duration
+    step = bar["measures"]["tension"]["step"]
+    times = [round(k * step, 6) for k in range(int((D - 1 / FPS) / step) + 1)]
+    facts = p.eval(PAGE_JS, [times, hook])
+    facts["times"] = times
+    diffs = dict(file_diffs or {})
+    bounds = [round(s * FPS) for s in facts["starts"][:-1]] + [n_frames]  # player.sceneStarts ends with the video's end
+    moving = moving_scenes(facts["texture"]) if file_diffs is not None else list(range(len(facts["starts"]) - 1))
+    hook_end = round(hook * FPS)
+    ks = []
+    for i in moving:  # these scenes' frames are measured on the page alone: every pair (no file), else every third and the whole hook
+        a, b = max(1, bounds[i]), min(bounds[i + 1], n_frames)
+        ks += list(range(a, b)) if file_diffs is None else list(range(a, b, SAMPLE_STEP)) + list(range(a, min(b, hook_end)))
+        for k in range(a, b):
+            diffs.pop(k, None)
+    if ks:
+        say(f"  the page measures {len(set(ks))} frame pairs with the texture held still"
+            + (f" (scene(s) {', '.join(str(i + 1) for i in moving)}: the texture moves there)" if file_diffs is not None else ""))
+        diffs.update(directed(p.page, ks))
+    looprep = None
+    if loop:
+        from tools import loopqa
+        looprep = loopqa.measure(p, {"scene": str(p.html), "fps": FPS, "errors": [], "warnings": []}, out=out)
+    if p.errors:
+        raise JudgeError(f"page error while measuring: {p.errors[0][:300]}")
+    return facts, diffs, looprep
+
+
+def page_inputs(html, bar, n_frames, file_diffs=None, chrome=None, loop=False, out=None, say=print):
+    """Open the built page at the proxy's scale (record.py's open_player) and collect() from it."""
+    import record
+    from playwright.sync_api import sync_playwright
+    from tools._harness import Player
+    with sync_playwright() as pw:
+        br = record.launch(pw, chrome)
+        try:
+            size = (round(record.W * record.PROXY_SCALE), round(record.H * record.PROXY_SCALE))
+            page, errs = record.open_player(br, html, "draft", size)
+            return collect(Player(page, errs, html), bar, n_frames, file_diffs, loop, out, say)
+        finally:
+            br.close()
+
+
+def measured_curve(times, val, has, curve, fps=FPS):
+    """tools/tension.py's measured tension on judge's inputs: motion (window means at each time) and momentary loudness, each spread and smoothed, averaged."""
+    import numpy as np
+    from tools import tension as tn
+    step = times[1] - times[0] if len(times) > 1 else 0.5
+    w = max(1, round(step * fps))
+    means = window_means(val, has, w)
+    mot = [float(means[min(len(means) - 1, round(t * fps))]) if len(means) else 0.0 for t in times]
+    mot = [0.0 if m != m else m for m in mot]
+    motion = tn.smooth(tn.spread(mot), step)
+    if curve and curve.get("t"):
+        ct, M = np.array(curve["t"]), np.array(curve["M"])
+        loud = tn.smooth(tn.spread([float(M[np.argmin(np.abs(ct - t))]) for t in times]), step)
+        return (motion + loud) / 2
+    return motion
+
+
+def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
+    """Every measure of the bar on the collected inputs → [measure] in the bar's order."""
+    import qa
+    starts = list(facts["starts"])  # the scenes' starts and the end
+    D = facts["duration"]
+    val, has = samples(n, diffs)
+    scenes = [{"start": starts[i], "end": starts[i + 1], "cut": facts["cuts"][i], "words": facts["words"][i]} for i in range(len(starts) - 1)]
+    first = next((ws[0][1] for ws in facts["words"] if ws), None)
+    target = float(meta.get("loudness") or qa.TARGET_LUFS)
+    cfg = bar["measures"]
+    designed = facts["tension"]["curve"] if facts["tension"]["active"] else None
+    times = facts["times"]
+    measures = [
+        m_hook(val, has, frame0, facts["title"], first, FPS, cfg["hook"]),
+        m_motion(val, has, FPS, starts, cfg["motion"]),
+        m_dead_air(scenes, starts, cfg["deadAir"]),
+        m_cost((layout or {}).get("cost"), starts, cfg["cost"]),
+        m_loop(looprep, cfg["loop"]),
+        m_loudness(curve, target, D, starts, cfg["loudness"]),
+        m_layout(layout, starts, cfg["layout"]),
+        m_tension(times, designed, measured_curve(times, val, has, curve) if designed is not None else None, starts, cfg["tension"]),
+        m_sync(facts["sync"], starts, cfg["sync"]),
+    ]
+    return [m if not cfg[m["id"]]["off"] else skipped(m["id"], cfg[m["id"]], "not judged — the bar leaves it out") for m in measures]
+
+
+# ── the run ────────────────────────────────────────────────────────────────
+def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, workers=2, fresh=False, say=print):
+    """
+    Build, make sure there is a proxy of this build (or take `proxy`), measure, score → the report (also written to
+    out/<name>/judge.latest.json). Raises JudgeError when the video cannot be judged.
+    """
+    import build as builder
+    import qa
+    scene = Path(scene)
+    if not scene.is_file():
+        raise JudgeError(f"no such file {scene}")
+    bar = bar if isinstance(bar, dict) else load_bar(bar)
+    try:
+        html = Path(builder.build(scene, quiet=True))
+    except builder.BuildError as e:
+        probs = e.args[0] if isinstance(e.args[0], list) else [str(e.args[0])]
+        err = JudgeError("the video does not build:\n  " + "\n  ".join(probs))
+        err.problems = probs
+        raise err
+    outdir = Path(out) if out else html.parent
+    outdir.mkdir(parents=True, exist_ok=True)
+    page_sha = sha1(html)
+    meta = qa.read_meta(html)
+    starts = qa.scene_starts(meta)
+    D = starts[-1]
+    # the file
+    if proxy:
+        mp4 = Path(proxy)
+        if not mp4.is_file():
+            raise JudgeError(f"--proxy: no such file {mp4}")
+    else:
+        mp4, ok = proxy_status(html)
+        if not ok:
+            if not render:
+                raise JudgeError(f"{mp4} is missing or was rendered from another build — `reely render {scene} --proxy` (or drop --no-render)")
+            say(f"  rendering the proxy ({'it is missing' if not mp4.is_file() else 'the build changed since it was rendered'})")
+            mp4 = render_proxy(html, workers, chrome, say)
+    diffs, frame0, n, size, fdur = file_motion(mp4)
+    if abs(fdur - D) > 0.1:
+        raise JudgeError(f"{mp4} lasts {fdur:.2f} s but the build is {D:.2f} s long — it is not this build: `reely render {scene} --proxy`")
+    curve = qa.loudness_curve(mp4)
+    # the layout QA and the cost estimate: reused while the build is the same
+    prev = outdir / "judge.latest.json"
+    layout = None
+    if not fresh and prev.is_file():
+        try:
+            old = json.loads(prev.read_text(encoding="utf-8"))
+            if old.get("page") == page_sha and isinstance(old.get("inputs", {}).get("layout"), dict):
+                layout = old["inputs"]["layout"]
+                say("  layout QA and cost estimate: reused (the build has not changed since the last judge)")
+        except ValueError:
+            pass
+    if layout is None:
+        say("  layout QA and cost estimate (sheet.py) …")
+        layout = layout_and_cost(html, chrome)
+    facts, dd, looprep = page_inputs(html, bar, n, diffs, chrome, meta.get("loop") == "on", outdir, say)
+    measures = measure_all(facts, dd, n, frame0, curve, layout, looprep, meta, bar)
+    score, passes, failed = verdict(measures, bar)
+    report = {"format": "reely-judge/1", "scene": str(scene), "page": page_sha, "proxy": str(mp4), "size": list(size), "duration": D, "bar": bar["path"],
+              "barScore": bar["score"], "score": score, "pass": passes, "failed": failed, "measures": measures,
+              "scenes": facts["scenes"], "starts": starts,
+              "inputs": {"layout": {k: layout.get(k) for k in ("errors", "findings", "brokenFrames", "cost", "failures")}, "frames": n,
+                         "loudness": {"I": curve.get("I"), "TP": curve.get("TP")}}}
+    (outdir / "judge.latest.json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
+    report["path"] = str(outdir / "judge.latest.json")
+    return report
+
+
+def say_report(rep, say=print):
+    """The report as `reely judge` prints it: one line per measure, where the failing ones fail, the verdict."""
+    say(f"judge · {rep['scene']} · {Path(rep['proxy']).name} ({rep['size'][0]}×{rep['size'][1]}, {rep['duration']:.2f} s) · bar {Path(rep['bar']).name}")
+    for m in rep["measures"]:
+        say(line(m))
+        if m["pass"] is False:
+            for w in m["where"][:5]:
+                say(f"      {at_text(w) if w.get('scene') else 'the whole video'} — {w.get('what', '')}")
+            if len(m["where"]) > 5:
+                say(f"      … and {len(m['where']) - 5} more (judge.latest.json)")
+            if m.get("advice"):
+                say(f"      → {m['advice']}")
+    req = ", ".join(LABEL[f] for f in rep["failed"])
+    say(f"score {rep['score']:.0f}/100 (the bar: {rep['barScore']:.0f}) · " + ("✓ clears the bar" if rep["pass"] else "✗ below the bar" + (f" — required: {req}" if req else "")))
+    say(f"  → {rep['path']}")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="reely judge", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("scene", help="a scene file")
+    ap.add_argument("--proxy", help="judge this mp4 (a proxy or a full record) instead of out/<name>/<name>.proxy.mp4")
+    ap.add_argument("--bar", help=f"the bar: a JSON file of thresholds (default {BAR.name})")
+    ap.add_argument("--no-render", action="store_true", help="do not render a missing or stale proxy: fail instead")
+    ap.add_argument("--fresh", action="store_true", help="run the layout QA again even when the build has not changed")
+    ap.add_argument("--workers", type=int, default=2, help="browsers for the proxy render (default 2)")
+    ap.add_argument("--out", help="where judge.latest.json goes (default: out/<name>/)")
+    ap.add_argument("--json", action="store_true", help="print the report as JSON instead of the lines")
+    ap.add_argument("--chrome", help="the Chromium to use (default: $REELY_CHROME, then record.py's search)")
+    a = ap.parse_args(argv)
+    try:
+        import build as builder
+        builder.console()
+    except Exception:  # noqa: BLE001
+        pass
+    quiet = (lambda s: None) if a.json else print
+    try:
+        rep = judge(a.scene, a.bar, a.proxy, not a.no_render, a.out, a.chrome, a.workers, a.fresh, quiet)
+    except JudgeError as e:
+        print(f"reely judge: {e}", file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps(rep, indent=1, ensure_ascii=False))
+    else:
+        say_report(rep)
+    return 0 if rep["pass"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

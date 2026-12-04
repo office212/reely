@@ -11,6 +11,9 @@ reely — one command line for the whole pipeline.
     reely check videos/ice.scene.js                  QA sheet + layout checks (exit 1 on any error)
     reely render videos/ice.scene.js                 record the mp4 (unchanged scenes are reused)
     reely qa videos/ice.scene.js                     automatic QA: sheet + layout, broken frames and loudness of the mp4
+    reely render videos/ice.scene.js --proxy         a 540×960 fast proxy → out/ice/ice.proxy.mp4 (its own cache)
+    reely judge videos/ice.scene.js                  the proxy measured against judge.bar.json (exit 0 when it clears)
+    reely perfect videos/ice.scene.js                judge → safe mechanical fixes → judge again; the rest is listed
     reely build videos/ice.scene.js | --all          bundle one video, or every video in videos/
     reely catalog [--write | --check]                the block, object and engine-module catalog (generated from the code)
 
@@ -648,7 +651,7 @@ for (const f of files) {
   vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f });
   for (const d of box.Reel.ext ? box.Reel.ext.all() : []) if (!before.has(d.id)) owner[d.id] = f;
 }
-const HOOKS = ['boot', 'scene', 'anchors', 'transition', 'frame', 'world', 'under', 'over', 'hud', 'post', 'top', 'validate', 'qa'];
+const HOOKS = ['boot', 'scene', 'anchors', 'transition', 'frame', 'world', 'under', 'over', 'hud', 'post', 'top', 'validate', 'qa', 'styleFor', 'styles'];
 const modules = (box.Reel.ext ? box.Reel.ext.all() : []).map(d => ({ id: d.id, order: d.order, about: d.about || '', file: owner[d.id] || '', keys: d.keys || {},
   hooks: HOOKS.filter(h => d[h] != null && (h !== 'anchors' || Object.keys(d.anchors).length)), heads: Object.keys(d.anchors || {}),
   tables: Array.isArray(d.catalog) ? d.catalog : [] }));

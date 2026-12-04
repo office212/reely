@@ -52,20 +52,27 @@ def probe(mp4):
     return json.loads(r.stdout or "{}")
 
 
-def frame_stats(mp4):
-    """Per frame: (average, lowest, highest luma 0…255) on a quarter-size copy, plus ffmpeg's own black and freeze detection."""
-    r = run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(mp4), "-an", "-vf",
-             "scale=270:480:flags=area,format=gray,signalstats,metadata=print:file=-,freezedetect=n=0.0015:d=2", "-f", "null", "-"])
+FRAME_KEYS = ("YAVG", "YMIN", "YMAX", "YLOW", "YHIGH")
+
+
+def frame_stats(mp4, scale="270:480"):
+    """
+    Per frame: (average, lowest, highest luma 0…255) on a quarter-size copy, plus ffmpeg's own black and freeze detection.
+    Every frame also carries YDIF, the mean absolute luma difference to the frame before it (0 on the first) — the motion
+    tools/judge.py reads. `scale`: the size the frames are measured at (None: as they are in the file).
+    """
+    vf = (f"scale={scale}:flags=area," if scale else "") + "format=gray,signalstats,metadata=print:file=-,freezedetect=n=0.0015:d=2"
+    r = run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(mp4), "-an", "-vf", vf, "-f", "null", "-"])
     frames, cur = [], None
     for line in r.stdout.splitlines():
         if line.startswith("frame:"):  # metadata=print starts every frame with this line
             cur = {}
             frames.append(cur)
             continue
-        m = re.match(r"lavfi\.signalstats\.(YAVG|YMIN|YMAX|YLOW|YHIGH)=([\d.]+)", line)
+        m = re.match(r"lavfi\.signalstats\.(YAVG|YMIN|YMAX|YLOW|YHIGH|YDIF)=([-+\d.eE]+)", line)
         if m and cur is not None:
             cur[m.group(1)] = float(m.group(2))
-    frames = [f for f in frames if len(f) == 5]
+    frames = [f for f in frames if all(k in f for k in FRAME_KEYS)]
     freezes = [(float(a), float(b)) for a, b in zip(re.findall(r"freeze_start: ([\d.]+)", r.stderr), re.findall(r"freeze_end: ([\d.]+)", r.stderr))]
     tail = re.findall(r"freeze_start: ([\d.]+)", r.stderr)[len(freezes):]
     return frames, freezes, [float(x) for x in tail]
@@ -79,6 +86,27 @@ def loudness(mp4):
     tp = re.search(r"Peak:\s+(-?[\d.]+) dBFS", summary)
     sil = [(float(a), float(b)) for a, b in re.findall(r"silence_end: ([\d.]+) \| silence_duration: ([\d.]+)", r.stderr)]
     return (float(i.group(1)) if i else None), (float(tp.group(1)) if tp else None), [(end - d, end) for end, d in sil]
+
+
+def loudness_curve(mp4):
+    """
+    The loudness of the file's audio over time (EBU R128, ffmpeg's ebur128 on the file, every 0.1 s) →
+    {"t": [s], "M": [momentary LUFS, 0.4 s], "S": [short-term LUFS, 3 s], "I": integrated LUFS | None, "TP": true peak dBTP | None}.
+    The same measurement as loudness(), with its course (what tools/judge.py reads for the loudness arc).
+    """
+    r = run(["ffmpeg", "-hide_banner", "-nostats", "-loglevel", "verbose", "-i", str(mp4), "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"])
+    out = {"t": [], "M": [], "S": []}
+    for m in re.finditer(r"\bt:\s*(-?[\d.]+)\s+TARGET:.*?M:\s*(-?[\d.]+|-?inf|nan)\s+S:\s*(-?[\d.]+|-?inf|nan)", r.stderr):
+        t, mo, st = (float(x) for x in m.groups())
+        out["t"].append(t)
+        out["M"].append(max(mo, -120.0) if mo == mo else -120.0)
+        out["S"].append(max(st, -120.0) if st == st else -120.0)
+    summary = r.stderr[r.stderr.rfind("Summary:"):]
+    i = re.search(r"I:\s+(-?[\d.]+) LUFS", summary)
+    tp = re.search(r"Peak:\s+(-?[\d.]+) dBFS", summary)
+    out["I"] = float(i.group(1)) if i and "Summary:" in r.stderr else None
+    out["TP"] = float(tp.group(1)) if tp and "Summary:" in r.stderr else None
+    return out
 
 
 def read_meta(html):

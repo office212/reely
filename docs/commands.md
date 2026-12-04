@@ -2,7 +2,7 @@
 
 Every option of the scripts behind `reely` (`reely build / check / render / qa` pass their options straight through).
 For the new commands — `preview`, `qa`, `real`, `new`, `narrate` (`--grid beat|bar`), `dev`, `catalog`, `beats` (`--snap`,
-`--plot`, `--click`, `--tempo`, `--meter`, `--mix`), `loopqa` (`--pairs N`, `--no-audio`), `analyze` (`--out`, `--fps`, `--columns N`, `--mix-only`, `--chrome`), `tension` (`--step S`, `--no-audio`, `--out`, `--chrome`), `selftest` — run `./reely <command> --help`;
+`--plot`, `--click`, `--tempo`, `--meter`, `--mix`), `loopqa` (`--pairs N`, `--no-audio`), `analyze` (`--out`, `--fps`, `--columns N`, `--mix-only`, `--chrome`), `tension` (`--step S`, `--no-audio`, `--out`, `--chrome`), `judge` (`--proxy FILE`, `--bar FILE`, `--no-render`, `--fresh`, `--workers N`, `--out`, `--json`, `--chrome`), `perfect` (`--dry-run`, `--passes N`, `--undo`, `--bar`, `--workers N`, `--out`, `--chrome`), `selftest` — run `./reely <command> --help`;
 `record.py` also takes `--no-cache`, `--workers` and `--quality ultra|full|draft|preview` (see [recording-and-qa.md](recording-and-qa.md)).
 
 **`build.py <scene.js>`**
@@ -23,7 +23,8 @@ For the new commands — `preview`, `qa`, `real`, `new`, `narrate` (`--grid beat
 | `--resume` | after an interruption, render only the missing segments |
 | `--workers N` | parallel browsers (default: CPUs the process may use, max 4) |
 | `--fps N` | frame rate (default 24) |
-| `--crf N` · `--preset P` | H.264 quality (defaults: 18, `medium`) |
+| `--crf N` · `--preset P` | H.264 quality (defaults: 18, `medium`; with `--proxy`: 26, `veryfast`) |
+| `--proxy` | a quick look: 540×960, drawn at half scale by the engine itself, a fast encode → `out/<name>/<name>.proxy.mp4` and `proxy.latest.json`, with its own scene cache (`.proxy/`, apart from the full record's `.record/`); what `reely judge` measures |
 | `--capture raw` · `--capture png` · `--jpeg` | frames straight to ffmpeg (default, fastest) · screenshot to PNG · JPEG q92 |
 | `--stage3d auto` · `full` · `draft` | 3D tier for the GPU styles (default `auto`: full quality on a GPU, half-resolution draft on a software renderer) |
 | `--gpu` | render on the real GPU: much faster for the 3D styles, pixels may differ slightly between machines |

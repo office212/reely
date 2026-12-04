@@ -7,6 +7,7 @@ record.py — one command in, finished mp4 out.
     python record.py videos/seed.scene.js --scenes 4,7   # re-render two scenes, reuse the rest
     python record.py videos/seed.scene.js --scenes 1-5   # …or record a long video in chunks
     python record.py videos/seed.scene.js --resume       # carry on after an interrupted run
+    python record.py videos/seed.scene.js --proxy        # 540×960, fast encode → out/seed/seed.proxy.mp4 (for reely judge)
 
 Pipeline
   1. (scene file given) build.py bundles it into out/<name>/index.html
@@ -61,6 +62,18 @@ SOFT3D_BROWSER_GB = 1.5  # memory one realistic browser takes (measured: about 1
 TICK_EVERY = 1  # a worker reports every frame, so slow 3D frames still show steady progress
 PROGRESS_EVERY = 30  # seconds between progress lines
 STALL_AFTER = 300  # seconds without a single new frame before the run says so
+# --proxy: the same video at half size and a fast encode, for looking and judging (tools/judge.py), never for delivery.
+# The stage is drawn at half scale through the engine's own path — the backing store of the stage canvas is 540×960 and
+# render(t) sets its transform to 0.5 (what the live player does on a small screen) — so a proxy frame is the picture
+# render(t) draws, at half the pixels; nothing is drawn at full size and shrunk. Its segments, cache and report live
+# apart from the full record's (.proxy/ beside .record/): the two never mix.
+PROXY_SCALE = 0.5
+PROXY_CRF, PROXY_PRESET = 26, "veryfast"
+# The stage at another size, the way sheet.py's live-floor timing does it: the backing store, and every loaded style's own
+# buffers (a living-styles video has one style per world, as the engine's own resize tells them all).
+SCALE_JS = """s => { const c = document.getElementById('rl-stage');
+  c.width = Math.round(player.width * s); c.height = Math.round(player.height * s);
+  for (const st of Object.values(Reel.styles || {})) if (st && st.resize) st.resize(c.width, c.height); return [c.width, c.height]; }"""
 
 
 def console():
@@ -80,9 +93,9 @@ RENDERER_JS = """() => { try { const gl = document.createElement('canvas').getCo
   return String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (err) { return 'unknown'; } }"""
 # One scene's frames: seek, read the stage canvas, hand the pixels to the recorder. The page drives the loop itself, so
 # there is no round trip to Python per frame. A Blob body is the fast upload path in Chromium.
-CAPTURE_JS = """async ([first, count, fps, url]) => {
+CAPTURE_JS = """async ([first, count, fps, url, w, h]) => {
   const c = document.getElementById('rl-stage'), ctx = c.getContext('2d');
-  if (c.width !== player.width || c.height !== player.height) throw new Error(`stage canvas is ${c.width}×${c.height}, expected ${player.width}×${player.height}`);
+  if (c.width !== w || c.height !== h) throw new Error(`stage canvas is ${c.width}×${c.height}, expected ${w}×${h}`);
   for (let k = 0; k < count; k++) {
     window.seek((first + k) / fps);                       // frame-exact: time is the only input
     const px = ctx.getImageData(0, 0, c.width, c.height).data;
@@ -141,7 +154,7 @@ def page_scripts(html):
     return shared + "".join(hashlib.sha1(src.encode("utf-8")).hexdigest() for _, src in scripts[:-1]), scripts[-1][1]
 
 
-def scene_keys(html, settings, frames, chrome, gpu, stage3d):
+def scene_keys(html, settings, frames, chrome, gpu, stage3d, size=(W, H)):
     """
     One fingerprint per scene: equal fingerprints mean equal frames. A scene written as data (title, say, block, shot)
     depends on its own definition only; a scene with code in it (draw, setup) also depends on the whole scene file,
@@ -159,7 +172,7 @@ def scene_keys(html, settings, frames, chrome, gpu, stage3d):
             raise RuntimeError(f"player failed to boot: {err}")
         fp = page.evaluate(FINGERPRINT_JS)
         browser.close()
-    base = shared + json.dumps(settings, sort_keys=True) + f"{W}x{H}|{stage3d}|{int(bool(gpu))}"
+    base = shared + json.dumps(settings, sort_keys=True) + f"{size[0]}x{size[1]}|{stage3d}|{int(bool(gpu))}"
     return [hashlib.sha1((base + f"|{n}|" + sc + (scene_src if code else "")).encode("utf-8")).hexdigest() for sc, code, n in zip(fp["scenes"], fp["code"], frames)]
 
 
@@ -248,8 +261,9 @@ def launch(p, chrome=None, gpu=False):
     raise RuntimeError("no usable Chromium — run `playwright install chromium` or pass --chrome /path/to/chrome\n  " + "\n  ".join(tried))
 
 
-def open_player(browser, html, stage3d="auto"):
-    page = browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=1)
+def open_player(browser, html, stage3d="auto", size=(W, H)):
+    """The page in capture mode, booted → (page, errors). `size` other than 1080×1920 (--proxy): the stage is drawn at that size."""
+    page = browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
@@ -258,6 +272,10 @@ def open_player(browser, html, stage3d="auto"):
     err = page.evaluate("window.__error || null")
     if err:
         raise RuntimeError(f"player failed to boot: {err}")
+    if tuple(size) != (W, H):
+        got = page.evaluate(SCALE_JS, size[0] / W)
+        if tuple(got) != tuple(size):
+            raise RuntimeError(f"the stage could not be drawn at {size[0]}×{size[1]} (it is {got[0]}×{got[1]})")
     return page, errors
 
 
@@ -285,8 +303,8 @@ def encode_files(frames_dir, ext, seg, fps, crf, preset):
 class FrameSink:
     """A loopback endpoint the page POSTs raw RGBA frames to. Each body goes straight into the encoder's stdin, in order."""
 
-    def __init__(self, on_frame):
-        sink = self
+    def __init__(self, on_frame, size=(W, H)):
+        sink, frame_bytes = self, size[0] * size[1] * 4
         self.pipe, self.next, self.error, self.on_frame = None, 0, None, on_frame
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -311,8 +329,8 @@ class FrameSink:
                     self.rfile.read(left)
                     return self.reply(200, "ok")
                 problem = sink.error
-                if not problem and (int(tail) != sink.next or left != W * H * 4):
-                    problem = sink.error = f"expected frame {sink.next} with {W * H * 4} bytes, got frame {tail} with {left}"
+                if not problem and (int(tail) != sink.next or left != frame_bytes):
+                    problem = sink.error = f"expected frame {sink.next} with {frame_bytes} bytes, got frame {tail} with {left}"
                 while left > 0:
                     chunk = self.rfile.read(min(left, 1 << 20))
                     if not chunk:
@@ -342,16 +360,16 @@ class FrameSink:
         self.pipe, self.next, self.error = pipe, 0, None
 
 
-def capture_raw(page, sink, first, count, seg, fps, crf, preset):
+def capture_raw(page, sink, first, count, seg, fps, crf, preset, size=(W, H)):
     """One scene, lossless and file-less: canvas pixels -> loopback -> ffmpeg stdin -> H.264 segment."""
     tmp, log = seg.with_name(seg.stem + ".tmp.mp4"), seg.with_suffix(".log")
     with open(log, "wb") as err:
-        enc = subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}", "-framerate", str(fps), "-i", "-",
+        enc = subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{size[0]}x{size[1]}", "-framerate", str(fps), "-i", "-",
                                 *x264_args(fps, crf, preset), str(tmp)], stdin=subprocess.PIPE, stderr=err)
         sink.begin(enc.stdin)
         problem = None
         try:
-            page.evaluate(CAPTURE_JS, [first, count, fps, sink.url])
+            page.evaluate(CAPTURE_JS, [first, count, fps, sink.url, size[0], size[1]])
         except Exception as e:  # noqa: BLE001 - a page error or a refused frame; reported below with ffmpeg's own words
             problem = str(e).splitlines()[0]
         finally:
@@ -368,7 +386,7 @@ def capture_raw(page, sink, first, count, seg, fps, crf, preset):
     os.replace(tmp, seg)
 
 
-def capture_files(page, work, s, first, count, seg, ext, fps, crf, preset, keep, tick):
+def capture_files(page, work, s, first, count, seg, ext, fps, crf, preset, keep, tick, size=(W, H)):
     """One scene the classic way: a screenshot per frame on disk, then one encode."""
     fdir = work / f"frames_{s:02d}"
     shutil.rmtree(fdir, ignore_errors=True)
@@ -376,7 +394,7 @@ def capture_files(page, work, s, first, count, seg, ext, fps, crf, preset, keep,
     for k in range(count):
         page.evaluate("t => window.seek(t)", (first + k) / fps)  # frame-exact: time is the only input
         page.screenshot(path=str(fdir / f"f_{k:05d}.{ext}"), type="png" if ext == "png" else "jpeg",
-                        clip={"x": 0, "y": 0, "width": W, "height": H}, **({} if ext == "png" else {"quality": 92}))
+                        clip={"x": 0, "y": 0, "width": size[0], "height": size[1]}, **({} if ext == "png" else {"quality": 92}))
         tick(k + 1)
     encode_files(fdir, ext, seg, fps, crf, preset)
     if not keep:
@@ -386,12 +404,12 @@ def capture_files(page, work, s, first, count, seg, ext, fps, crf, preset, keep,
 def worker(job):
     """One process = one browser. Takes scenes off the shared list until it is empty (and optionally bounces the audio first)."""
     from playwright.sync_api import sync_playwright
-    html, work, jobs, fps, mode, crf, preset, chrome, audio, keep, gpu, stage3d, lead, q = job
+    html, work, jobs, fps, mode, crf, preset, chrome, audio, keep, gpu, stage3d, lead, q, size = job
     work = Path(work)
     try:
         with sync_playwright() as p:
             browser = launch(p, chrome, gpu)
-            page, errors = open_player(browser, html, stage3d)
+            page, errors = open_player(browser, html, stage3d, size)
             if lead:  # what the style says about itself, before the first frame
                 q.put(("style", page.evaluate("(() => { const s = Reel.styles[(window.__VIDEO_META__ || {}).style] || {}; return { id: s.id, gpu: !!s.gpu, tier: s.tier || null }; })()")))
             if audio:  # the page renders its own soundtrack offline, exactly as scheduled for playback
@@ -415,7 +433,7 @@ def worker(job):
                         st["seconds"] = round(time.time() - t0, 1)
                         q.put(("stem", st))
             current = [0]
-            sink = FrameSink(lambda n: q.put(("tick", current[0], n)) if n % TICK_EVERY == 0 else None) if mode == "raw" else None
+            sink = FrameSink(lambda n: q.put(("tick", current[0], n)) if n % TICK_EVERY == 0 else None, size) if mode == "raw" else None
             if sink:  # can this browser reach the recorder at all? If not, fall back to screenshots rather than fail.
                 try:
                     page.evaluate("url => fetch(url + '/ping', { method: 'POST', body: new Blob(['ping']) }).then(r => r.ok || Promise.reject(new Error(r.status)))", sink.url)
@@ -431,10 +449,10 @@ def worker(job):
                 current[0] = s
                 seg = work / f"seg_{s:02d}.mp4"
                 if sink:
-                    capture_raw(page, sink, first, count, seg, fps, crf, preset)
+                    capture_raw(page, sink, first, count, seg, fps, crf, preset, size)
                 else:
                     capture_files(page, work, s, first, count, seg, "jpg" if mode == "jpeg" else "png", fps, crf, preset, keep,
-                                  lambda n, s=s: q.put(("tick", s, n)) if n % TICK_EVERY == 0 else None)
+                                  lambda n, s=s: q.put(("tick", s, n)) if n % TICK_EVERY == 0 else None, size)
                 if errors:
                     raise RuntimeError(f"page error while rendering scene {s + 1}: {errors[0]}")
                 q.put(("scene", s, round(time.time() - t0, 1)))
@@ -485,8 +503,11 @@ def main():
     ap.add_argument("--capture", choices=["raw", "png", "jpeg"], default="raw",
                     help="raw: lossless canvas pixels piped to the encoder (default, fastest) · png: lossless screenshots on disk · jpeg: q92 screenshots")
     ap.add_argument("--jpeg", action="store_true", help="same as --capture jpeg")
-    ap.add_argument("--crf", type=int, default=18)
-    ap.add_argument("--preset", default="medium")
+    ap.add_argument("--crf", type=int, help=f"x264 quality (default 18; --proxy: {PROXY_CRF})")
+    ap.add_argument("--preset", help=f"x264 preset (default medium; --proxy: {PROXY_PRESET})")
+    ap.add_argument("--proxy", action="store_true",
+                    help=f"a quick look: {round(W * PROXY_SCALE)}×{round(H * PROXY_SCALE)} drawn at half scale through the engine's own path, a fast encode "
+                         f"(crf {PROXY_CRF}, {PROXY_PRESET}) → out/<name>/<name>.proxy.mp4, with its own scene cache (.proxy/) apart from the full record's")
     ap.add_argument("--keep-frames", action="store_true", help="keep every frame as an image file (implies --capture png unless jpeg is chosen)")
     ap.add_argument("--no-audio", action="store_true")
     ap.add_argument("--stems", action="store_true",
@@ -506,6 +527,11 @@ def main():
         fail("--fps must be at least 1")
     if a.scenes and a.resume:
         fail("use --scenes or --resume, not both")
+    if a.crf is None:
+        a.crf = PROXY_CRF if a.proxy else 18
+    if a.preset is None:
+        a.preset = PROXY_PRESET if a.proxy else "medium"
+    size = (round(W * PROXY_SCALE), round(H * PROXY_SCALE)) if a.proxy else (W, H)
 
     for tool in ("ffmpeg", "ffprobe"):
         if not shutil.which(tool):
@@ -528,8 +554,8 @@ def main():
     else:
         html = src.resolve()
     name = html.parent.name
-    out = Path(a.out).resolve() if a.out else html.parent / f"{name}.mp4"
-    work = html.parent / ".record"
+    out = Path(a.out).resolve() if a.out else html.parent / (f"{name}.proxy.mp4" if a.proxy else f"{name}.mp4")
+    work = html.parent / (".proxy" if a.proxy else ".record")  # a proxy shares no segment, fingerprint or bounce with the full record
     work.mkdir(exist_ok=True)
     mode = "jpeg" if a.jpeg else a.capture
     if a.keep_frames and mode == "raw":
@@ -538,13 +564,15 @@ def main():
     # ── plan: scenes -> frame ranges ───────────────────────────────────────
     n_scenes, starts = read_format(html)
     if a.stage3d == "auto" and read_meta(html).get("style") == "realistic":
-        a.stage3d = "full"  # a recording is the finished picture, also on a machine without a GPU
+        a.stage3d = "draft" if a.proxy else "full"  # a recording is the finished picture, also on a machine without a GPU; a proxy is a look
     bounds = [round(t * a.fps) for t in starts]  # scene k is frames bounds[k] … bounds[k+1]-1
     lengths = [starts[k + 1] - starts[k] for k in range(n_scenes)]
     shape = f"{n_scenes} scenes × {lengths[0]:.4g} s" if max(lengths) - min(lengths) < 1e-6 else f"{n_scenes} scenes, {min(lengths):.3g}–{max(lengths):.3g} s each"
     total = bounds[-1]
     seg_of = lambda s: work / f"seg_{s:02d}.mp4"  # noqa: E731
     settings = {"fps": a.fps, "crf": a.crf, "preset": a.preset, "scenes": n_scenes, "frames": total, "bounds": bounds}
+    if a.proxy:
+        settings["size"] = list(size)
     manifest_path = work / "manifest.json"
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -557,7 +585,7 @@ def main():
     keys, reused = None, []
     if not a.no_cache:  # what does each scene look like now? (one quick page load)
         try:
-            keys = scene_keys(html, key_settings, [bounds[k + 1] - bounds[k] for k in range(n_scenes)], a.chrome, a.gpu, a.stage3d)
+            keys = scene_keys(html, key_settings, [bounds[k + 1] - bounds[k] for k in range(n_scenes)], a.chrome, a.gpu, a.stage3d, size)
         except Exception as e:  # noqa: BLE001 - no fingerprints, no reuse: render everything
             print(f"  ! could not fingerprint the scenes ({str(e).splitlines()[0]}); rendering all of them")
     old_keys = manifest.get("keys") or {}
@@ -602,7 +630,7 @@ def main():
     took = {}  # scene -> seconds
     how = {"raw": "canvas pixels", "png": "PNG screenshots", "jpeg": "JPEG screenshots"}[mode]
     print(f"recording {name}: {shape} = {total / a.fps:.2f} s · {len(todo)} scene(s) to render · {frames_todo} frames @ {a.fps} fps · "
-          f"{W}×{H} · {n_workers} browser(s) on {budget:g} CPU(s) · {how} → libx264 crf {a.crf}")
+          f"{size[0]}×{size[1]}{' (proxy)' if a.proxy else ''} · {n_workers} browser(s) on {budget:g} CPU(s) · {how} → libx264 crf {a.crf}")
     if reused:
         print(f"  ↺ {len(reused)} scene(s) unchanged since the last record — reused: {', '.join(str(s + 1) for s in reused)}   (--no-cache renders them again)")
     t0 = time.time()
@@ -621,7 +649,7 @@ def main():
             jobs.put((s, bounds[s], bounds[s + 1] - bounds[s]))
         for _ in range(n_workers):
             jobs.put(None)
-        procs = [ctx.Process(target=worker, args=((str(html), str(work), jobs, a.fps, mode, a.crf, a.preset, a.chrome, i == 0 and want_audio and ("stems" if a.stems else True), a.keep_frames, a.gpu, a.stage3d, i == 0, q),))
+        procs = [ctx.Process(target=worker, args=((str(html), str(work), jobs, a.fps, mode, a.crf, a.preset, a.chrome, i == 0 and want_audio and ("stems" if a.stems else True), a.keep_frames, a.gpu, a.stage3d, i == 0, q, size),))
                  for i in range(n_workers)]
         for p in procs:
             p.start()
@@ -754,6 +782,8 @@ def main():
         print(f"  drawn  on {'the CPU' if soft else 'the GPU'} · {renderer}" + (" · --gpu found no usable GPU" if soft and a.gpu else ""))
     # ── render time per scene ──────────────────────────────────────────────
     report = {"video": name, "fps": a.fps, "workers": n_workers, "quality": a.stage3d, "renderer": renderer, "seconds": round(time.time() - t0, 1), "scenes": []}
+    if a.proxy:
+        report.update(proxy=True, size=list(size), file=str(out), page=page_hash)
     if took or reused:
         print("  scenes " + ("" if n_workers == 1 else f"(wall time inside one of {n_workers} parallel browsers)"))
     for sc in range(n_scenes):
@@ -767,7 +797,7 @@ def main():
     if took:
         slow = max(took, key=lambda k: took[k] / max(1, bounds[k + 1] - bounds[k]))
         print(f"    slowest: scene {slow + 1} at {took[slow] * 1000 / max(1, bounds[slow + 1] - bounds[slow]):.0f} ms/frame")
-    (html.parent / "render.latest.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    (html.parent / ("proxy.latest.json" if a.proxy else "render.latest.json")).write_text(json.dumps(report, indent=1), encoding="utf-8")
     if got != total:
         fail(f"frame count is {got}, expected {total}")
     if not a.no_audio and not au:

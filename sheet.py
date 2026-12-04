@@ -307,6 +307,14 @@ def overlap(a, b, tol=6):
     return (max(xs) - min(xs), max(ys) - min(ys))
 
 
+def world_named(found, L, worlds, info):
+    """Living styles: a finding says which world it was judged in (the one the frame shows most of)."""
+    if not worlds:
+        return found
+    where = f" — in the {L.get('world') or info['id']} world"
+    return [(key, level, msg + where, box) for key, level, msg, box in found]
+
+
 def layout_findings(L, t, title_at=1.6, camera=None):
     """Everything wrong with the layout of one frame: [(key, level, message, box)]. `camera()` → what the camera does to the
     world at t, in words ('' at rest): called once, and only when there is a finding it can cause, which then says so."""
@@ -510,9 +518,36 @@ RENDERER_JS = """() => { try { const gl = document.createElement('canvas').getCo
 BENCH_JS = """([t, n]) => { const end = player.duration - 0.01, a = performance.now(); player.render(t); player.flush(); const cold = performance.now() - a; let sum = 0, max = 0;
   for (let i = 1; i <= n; i++) { const b = performance.now(); player.render(Math.min(end, t + i / 60)); player.flush(); const d = performance.now() - b; sum += d; if (d > max) max = d; }
   return { cold, warm: n ? sum / n : cold, max }; }"""
-# Give the stage canvas another backing size, exactly as the live player's governor does (the style is told, so WebGL targets follow).
-SCALE_JS = """s => { const c = document.getElementById('rl-stage'), st = Reel.styles[(window.__VIDEO_META__ || {}).style] || {};
-  c.width = Math.round(player.width * s); c.height = Math.round(player.height * s); if (st.resize) st.resize(c.width, c.height); }"""
+# Give the stage canvas another backing size, exactly as the live player's governor does (every loaded style is told — a living-styles video has one per world — so WebGL targets follow).
+SCALE_JS = """s => { const c = document.getElementById('rl-stage');
+  c.width = Math.round(player.width * s); c.height = Math.round(player.height * s);
+  for (const st of Object.values(Reel.styles || {})) if (st && st.resize) st.resize(c.width, c.height); }"""
+# Living styles (modules/worlds.js): which world paints which stretch of each scene — null for a video of one style.
+WORLDS_JS = "(() => (window.Reel && Reel.worlds && Reel.worlds.active() ? { spans: Reel.worlds.spans(), keys: [...new Set(Reel.worlds.spans().flat().map(s => s.world))] } : null))()"
+
+
+def world_costs(cost, spans):
+    """
+    The encoding-cost estimate per world: a scene's estimated bitrate is spread over the stretches each world paints of it
+    (a change in flight counts half to each side). → [{"world", "seconds", "kbps", "sizeMB", "scenes"}] in order of first
+    appearance; [] without worlds or without an estimate.
+    """
+    if not spans or not cost or not cost.get("scenes"):
+        return []
+    acc = {}
+    for sc in cost["scenes"]:
+        i = sc["scene"] - 1
+        for part in spans[i] if i < len(spans) else []:
+            sec = max(0.0, part["to"] - part["from"])
+            w = acc.setdefault(part["world"], {"world": part["world"], "seconds": 0.0, "kbits": 0.0, "scenes": []})
+            w["seconds"] += sec
+            w["kbits"] += sc["kbps"] * sec
+            if sc["scene"] not in w["scenes"]:
+                w["scenes"].append(sc["scene"])
+    return [{"world": w["world"], "seconds": round(w["seconds"], 3), "kbps": round(w["kbits"] / w["seconds"], 1) if w["seconds"] > 0 else 0.0,
+             "sizeMB": round(w["kbits"] * 1000 / 8 / 1e6, 3), "scenes": w["scenes"]} for w in acc.values()]
+
+
 STYLE_JS = "(() => { const s = Reel.styles[(window.__VIDEO_META__ || {}).style] || {}; return { id: s.id || '', gpu: !!s.gpu, tier: s.tier || null }; })()"
 
 
@@ -660,6 +695,7 @@ def main():
         has_camera = page.evaluate("() => !!(window.Reel && Reel.camera && typeof Reel.camera.describe === 'function')")
         camera_at = (lambda t: lambda: page.evaluate(CAMERA_JS, t)) if has_camera else (lambda t: None)  # noqa: E731
         info = page.evaluate(STYLE_JS)
+        worlds = page.evaluate(WORLDS_JS)  # living styles: None for a video of one style
         soft3d = info["gpu"] and not a.gpu  # a WebGL style on the CPU rasteriser: a frame costs seconds, so every one counts
         hashes = {}
         if soft3d:
@@ -686,7 +722,9 @@ def main():
                 rows[-1]["bad"].append({"x": 0, "y": 0, "w": W, "h": H})
             if check_layout:
                 L = page.evaluate(LAYOUT_JS.replace("const L = player.layout(t)", "const L = player.layout(t)" if not soft3d else "const L = Object.assign(player.lastLayout(), {})"), t)
-                for key, level, msg, box in layout_findings(L, t, title_at(L), camera_at(t)):
+                if worlds:
+                    rows[-1]["world"] = L.get("world") or info["id"]
+                for key, level, msg, box in world_named(layout_findings(L, t, title_at(L), camera_at(t)), L, worlds, info):
                     f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
                     f["frames"] += 1
                     if level == "error":
@@ -696,7 +734,7 @@ def main():
         if check_layout:  # more looks per scene that need no thumbnail: its first frame, everything on screen, the last moment
             for t in layout_looks(starts, lengths, soft3d, times):
                 L = page.evaluate(LAYOUT_JS, t)
-                for key, level, msg, box in layout_findings(L, t, title_at(L), camera_at(t)):
+                for key, level, msg, box in world_named(layout_findings(L, t, title_at(L), camera_at(t)), L, worlds, info):
                     f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
                     f["frames"] += 1
         mismatches = []
@@ -728,7 +766,7 @@ def main():
     avg, worst = sum(warm) / len(warm), max(warm)
     over = [r for r in rows if r["warm"] > BUDGET_MS]
     d.text((pad, 16), f"{title}", font=f_big, fill=(245, 245, 250))
-    d.text((pad, 56), f"style {info['id']} · {shape} · {len(rows)} frames · avg {avg:.1f} ms · worst {worst:.1f} ms · budget {BUDGET_MS:.0f} ms"
+    d.text((pad, 56), f"style {info['id']}{' · worlds ' + ', '.join(k for k in worlds['keys'] if k != info['id']) if worlds else ''} · {shape} · {len(rows)} frames · avg {avg:.1f} ms · worst {worst:.1f} ms · budget {BUDGET_MS:.0f} ms"
            + ("" if a.no_verify else f" · deterministic: {'NO' if mismatches else 'yes'}"), font=f_lab, fill=(170, 175, 190))
     for i, (im, r) in enumerate(zip(thumbs, rows)):
         x, y = pad + (i % cols) * (a.thumb + pad), head + (i // cols) * (th + lab + pad)
@@ -746,8 +784,12 @@ def main():
             sheet.paste(layer, (x - m, y - m), layer)
         hot = r["warm"] > BUDGET_MS
         d.rectangle([x, y + th, x + a.thumb, y + th + lab], fill=(92, 34, 34) if hot else (38, 40, 52))
-        d.text((x + 8, y + th + 9), f"{r['t']:.2f}s  S{scene_of(r['t'])}", font=f_lab, fill=(240, 240, 245))
         txt = f"{r['warm']:.1f} ms"
+        left = f"{r['t']:.2f}s  S{scene_of(r['t'])}" + (f" {r['world']}" if r.get("world") and r["world"] != info["id"] else "")
+        room = a.thumb - 24 - d.textlength(txt, font=f_lab)  # a long world name ('watercolor', 'blueprint@arctic') is cut short of the time
+        while len(left) > 4 and d.textlength(left, font=f_lab) > room:
+            left = left[:-2] + "…"
+        d.text((x + 8, y + th + 9), left, font=f_lab, fill=(240, 240, 245))
         d.text((x + a.thumb - 8 - d.textlength(txt, font=f_lab), y + th + 9), txt, font=f_lab, fill=(255, 170, 160) if hot else (150, 220, 170))
     out.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out)
@@ -786,6 +828,11 @@ def main():
     if not log:
         print("  ✓ no console errors or warnings")
     print_cost(cost)
+    by_world = world_costs(cost, (worlds or {}).get("spans"))
+    if by_world and isinstance(cost, dict):
+        cost["worlds"] = by_world
+        for w in by_world:
+            print(f"  world {w['world']:<16} {w['seconds']:5.1f} s · ~{w['kbps']:,.0f} kbit/s · ~{w['sizeMB']:.2f} MB · scene{'s' if len(w['scenes']) > 1 else ''} {', '.join(map(str, w['scenes']))}")
     layout_errors = []
     if check_layout:
         found = sorted(findings.values(), key=lambda f: (f["level"] != "error", f["scene"], f["t"]))

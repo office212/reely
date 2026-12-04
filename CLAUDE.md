@@ -16,7 +16,10 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely dev videos/<name>.scene.js    live preview at http://127.0.0.1:4173 (rebuilds + refreshes on save)
 ./reely preview videos/<name>.scene.js --scene 3 [--at @word]   one test frame → out/<name>/preview.png (--at alone: 12.5 · 3:@word+0.2)
 ./reely check videos/<name>.scene.js  QA sheet + layout checks + encoding-cost estimate → out/<name>/sheet.latest.png, layout.latest.json
-./reely render videos/<name>.scene.js record out/<name>/<name>.mp4 (unchanged scenes are reused; --no-cache; --stems: each bus as a WAV)
+./reely render videos/<name>.scene.js record out/<name>/<name>.mp4 (unchanged scenes are reused; --no-cache; --stems: each bus as a WAV;
+                                      --proxy: 540×960, fast encode → out/<name>/<name>.proxy.mp4, its own cache)
+./reely judge videos/<name>.scene.js  score the video against judge.bar.json on its proxy (rendered when missing or stale) → judge.latest.json
+./reely perfect videos/<name>.scene.js   proxy → judge → safe edits → judge again, until the bar passes (--dry-run, --undo)
 ./reely qa videos/<name>.scene.js     check + every frame and the loudness of the recorded mp4 → qa.latest.json
 ./reely loopqa videos/<name>.scene.js  a //@loop on video's seam: picture (frame D vs 0, the wrap's step) and sound → loopqa.latest.json
 ./reely analyze videos/<name>.scene.js   the soundtrack per frame (mix + stems: level, bass/mid/high, onset, waveform) → videos/<name>.audio.json (//@analysis)
@@ -84,6 +87,7 @@ Per scene:
 | `actor` | the style's character: `pose` (name or `[[time, pose], …]` — `idle think point wow wave cheer`…), `x`, `y` (feet), `scale`, `from` (`left right bottom pop`), `enter` (a time; `0` or `'none'`: standing there on the first frame), `flip`, `front`, `rot` (a lean in radians, about the feet). With an actor the stage is shorter (see "Layout"). Keep `y` ≈ 1390 and `scale` ≈ 0.6. |
 | `camera` | the virtual camera: a move (`'push-in'`), `{ move, amount, from, to, origin, dir, shake, blur, … }`, keyframes `[[time, { x, y, zoom, rot, look, frame, fill }, ease], …]` or `'continue'` — see "Camera moves" in the catalog. Titles and captions stay put (`title: { text, world: true }` lets the camera carry a title). |
 | `transition` | `{ type, duration }` to override the style's cut. `type: 'cut'` is a hard cut (no sound); `{ intro: false }` on scene 1 starts the video on the composed scene, without the opening wipe. `push` / `slide` / `match` / `morph` move the pictures (see "Cuts that move"). |
+| `world` | the style that paints this whole scene: `'watercolor'` or `{ style, palette, via }` (see "Living styles"). |
 | `tension` · `react` | this scene's tension (0…1: a point in its middle, see "Tension") · its own `react` parts (see "Reactive"). |
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
 | `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
@@ -94,10 +98,11 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' } }`), `beats` (override the director's arc),
 `mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
-(layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension") and `react` (see "Reactive").
+(layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive")
+and `worlds` (see "Living styles").
 Every key of the video, a scene and `mix` must be one the engine or a module reads: an unknown one fails the build with
 a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`, `rewind`,
-`worlds`, …) says it is not built yet. A key of your own: `Reel.anchors.text('credit')` or `Reel.extend({ id, keys: { scene: […] } })`.
+`time`) says it is not built yet. A key of your own: `Reel.anchors.text('credit')` or `Reel.extend({ id, keys: { scene: […] } })`.
 The older shape — a `titles: []` array beside `scenes`, `//@scenes N` + `//@sceneDuration S`, hand-written
 `draw` — still works unchanged (seed, salt, faceid, leaves are written that way).
 
@@ -415,6 +420,43 @@ match lands on must be there on its scene's first frame (`at: 0` / `enter: 'none
 scenes' blocks (or `{ object, at }`), and a match or morph into scene 1 needs `//@loop on`. In a framed style only the
 picture inside the border moves. Over tracks are held out of both pictures and drawn once; the incoming scene's labels
 and captions travel with it (the QA marks them `carried`); each type adds a whoosh at the cut beside the style's sound, unless that is a whoosh already.
+
+### Living styles (modules/worlds.js)
+
+```js
+worlds: [{ from: '2:0', to: '3:@blocks', style: 'pixel' },                                    // global times; to: back to //@style
+         { from: '3:@blocks', style: 'watercolor', palette: 'arctic', via: { type: 'bloom', duration: 1.4 } }],
+// or on a scene: world: 'pixel'  ·  world: { style: 'blueprint', palette: 'arctic', via: 'scan' }
+```
+
+A world takes `style palette via out from to`. A change on a scene's start is the cut into it: its `via` replaces the
+style's cut — but a scene that writes its own `transition` (a `morph`, a `match`) keeps it, and that is the change; a
+`via` beside it fails the build. A change inside a scene is a blend: the scene is painted in both styles and composited
+through the mask (no `push` `slide` `match` `morph` there). The masks and the style-by-style defaults are in the catalog
+("World changes"). build.py bundles every style the worlds name (a world in its own palette is a second copy,
+`Reel.styles['blueprint@arctic']`). While a world paints, the fonts, palette, actor, captions, texture, camera traits and
+border and (with `//@motion style`) the motion signature are its own; a video with one style never leaves the old paint
+path. The layout QA judges a frame in the world it shows most of (`L.world`; findings end `— in the pixel world`) and
+`reely check` prints a cost line per world. Refused with one line each: an unknown style (did-you-mean), a 3D or GPU style
+(realistic, three3d, space), overlapping worlds, a change that cannot fit its scene (it says the longest via that fits),
+an unknown via / ease / key, a moving cut inside a scene, an actor pose missing in one of the scene's worlds.
+
+### Judging a video (tools/judge.py, tools/perfect.py, judge.bar.json)
+
+`reely judge x.scene.js` builds, renders the proxy when it is missing or stale (`record.py --proxy`: the engine draws at
+half scale, crf 26 veryfast, cache in `.proxy/`), and measures against `judge.bar.json` (`--bar` names another): **hook**
+(first 1.5 s: frame 0 a picture, mean diff ≥ 0.5, no 6 frames under 0.15, a title on screen, the first word by 1.5 s),
+**motion** (no 2 s run of 1 s windows under 0.15, measured with the texture held still), **dead air** (no voice gap over
+1 s outside a cut), **cost** (`reely check`'s estimate against `//@deliver`; per world in a living-styles video),
+**loop** (`loopqa`, `//@loop on` only), **loudness** (integrated ± 1 LU, ≥ 4 LU short-term range, no hole; not required),
+**layout** (0 QA errors), **tension** (r ≥ 0.6 against the measured curve, with a curve; not required), **sync** (a block
+with `at: '@word'` arrives ≤ 0.35 s after it). One line per measure with its value, threshold and where (scene, time);
+the video clears the bar when every applicable required measure passes and the weighted score is ≥ 80 — exit 0 / 1 / 2
+(clears / below / cannot judge). `--proxy f.mp4` judges that file (a full record too), `--no-render` refuses to render.
+`reely perfect` makes four kinds of edit only — `//@texture static` on a boil, `pace: 'tight'` on a scene with dead air
+at its tail, `at:` → `land:` on a late block, `reely narrate` again when the manifest is stale — prints each diff and logs
+it with its measure in `perfect.latest.json`, then lists what a person must fix. `--dry-run` writes nothing; `--undo`
+puts back the files of its last run.
 
 ### Tension (modules/tension.js)
 
@@ -767,6 +809,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `loop` | 40 | loop mode, the picture side: S.cycle(n) / Reel.loop.phase(T, n) and Reel.loop.noise(T, { seed, speed }) close over the video; Reel.loop.audit() names every layer that does not close its cycle (`reely loopqa` measures the seam) | meta `loop` `outro` | boot, scene, validate |
 | `reactive` | 45 | audio-reactive visuals — S.audio.level / band / onset / wave / silent read `reely analyze`'s per-frame analysis of the mix and the stems (//@analysis x.audio.json), a pure lookup at the frame's time; `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }` | scene `react` · video `react` · meta `analysis` | boot, scene, validate |
 | `morph` | 50 | match cuts and morphs — transition: { type: 'match', from, to } glues the outgoing scene's marked box to the incoming scene's and carries both pictures with it; { type: 'morph', from: 'sun', to: 'globe' } turns one library object into the other over that movement (paths resampled and matched, colours in Lab, the style's brushes); Reel.morph.path(a, b, k) for draw() code and tracks | — | validate |
+| `worlds` | 50 | living styles — `worlds: [{ from, to, style, palette, via }]` (global times) or a scene's `world: 'pixel'` hand stretches of the video to other styles; a change is a transition between universes: the same scene painted in both worlds through a mask (bloom, pixelate, paper-tear, scan or any transition), at a cut the cut itself; every style lookup answers per frame | scene `world` · video `worlds` | boot, transition, validate, styleFor, styles |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
 
@@ -919,4 +962,32 @@ tracks: [
 
 // a track is a function of the video's time: the same in both pictures of a cut, so it never jumps
 ```
+
+#### World changes (`worlds: [{ from, to, style, palette, via }]`, a scene's `world:`; `via` — or `out`, back to the video's style — takes these and every transition type)
+
+| via | default length | what it does |
+|---|---|---|
+| `bloom` | 1.6 s | ink soaking through: the new world spreads from seeded blots with frayed edges and a darker tide line (opts: blots, rim) |
+| `pixelate` | 1.2 s | the old world resolves into blocks, the blocks turn into the new world, and shrink until it is sharp (opts: block) |
+| `scan` | 1 s | a CRT line: a bright beam sweeps the frame and the new world is on the tube behind it (opts: color, dir up \| down) |
+| `paper-tear` | 1.1 s | the old world's sheet is torn away (the engine's tear; alias tear — opts: tilt, jag, rim, paper, shadow) |
+
+#### The mask a world arrives through when its `via` is not written (by the style it enters; any other: dissolve)
+
+| style | via |
+|---|---|
+| `blueprint` | wipe |
+| `chalkboard` | brush |
+| `dotmatrix` | scan |
+| `flat` | iris |
+| `glossy` | iris |
+| `halftone` | paper-tear |
+| `neon` | scan |
+| `origami` | paper-tear |
+| `papercut` | paper-tear |
+| `pixel` | pixelate |
+| `retro` | scan |
+| `stainedglass` | bloom |
+| `watercolor` | bloom |
+| `woodcut` | paper-tear |
 <!-- catalog:end -->
