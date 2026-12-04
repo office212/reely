@@ -25,7 +25,10 @@
     time: [['5:@behind+0.1', '5:@behind+0.1'], ['5:@behind+0.8', '5:@behind+0.1'], ['6:0', '6:0', 'outExpo']],
     mix: {
       mute: [['5:@behind+0.1', '5:@behind+0.8', 'all']],
-      lanes: { music: [['7:0', 0], ['8:@boom-0.4', -10, 'inQuad'], ['8:@boom+0.2', 0]] },
+      lanes: {
+        music: [['7:0', 0], ['8:@boom-0.4', -10, 'inQuad'], ['8:@boom+0.2', 0]],
+        master: [['2:0', 0], ['2:1', -4, 'ioSine'], ['4:0', -4], ['5:@thunder', 2, 'inQuad'], ['6:0', 2], ['6:1', -6, 'ioSine'], ['7:@end', -6], ['8:@boom-0.2', 2, 'inQuad']],
+      },
     },
     sound: {
       cues: [
@@ -39,10 +42,10 @@
         id: 'thunder', object: 'wave', size: 130, layer: 'under', depth: 1, params: { cycles: 3, amp: 26 },
         from: '@start', to: '@end', enter: 'none',
         keys: {
-          x: [['@start', 170], ['8:@away', 820, 'ioSine'], ['8:@boom', { at: 'figure', scene: 8 }, 'inQuad']],
-          y: [['@start', 580], ['8:@away', 580], ['8:@boom', { at: 'figure', scene: 8 }, 'inCubic']],
+          x: [['@start', 170], ['8:@three', 820, 'ioSine'], ['8:@boom', { at: 'figure', scene: 8 }, 'ioSine']],
+          y: [['@start', 580], ['8:@three', 580], ['8:@boom', { at: 'figure', scene: 8 }, 'ioQuad']],
           scale: [['@start', 1], ['8:@boom', 1.6, 'inQuad']],
-          alpha: [['@start', 0.85], ['8:@boom', 1], ['8:@boom+0.4', 0, 'outQuad']],
+          alpha: [['@start', 0.55], ['8:@away', 0.8], ['8:@boom', 1, 'inQuad'], ['8:@boom+0.4', 0, 'outQuad']],
         },
         cycle: { y: { amp: 6, period: 1.6 } },
       },
@@ -53,13 +56,13 @@
         title: { text: 'Why is thunder *late?*', at: 0 },
         say: 'Every storm plays the same trick on you. First the flash, and only then the thunder.',
         transition: { intro: false },
-        camera: { move: 'push-in', amount: 0.07 },
+        camera: { keys: [[0, { zoom: 1.14 }], [1.3, { zoom: 1 }, 'outCubic'], ['@end', { zoom: 1.05 }, 'ioSine']], shake: [[0.15, 0.5, 0.6]] },
         planes: [
           { id: 'sky', depth: 0.2, objects: [{ object: 'cloud', at: [190, 640], size: 360 }, { object: 'cloud', at: [900, 720], size: 300, flip: true }] },
           { id: 'rain', depth: 2.5, objects: [{ object: 'drop', at: [70, 1560], size: 230 }, { object: 'drop', at: [1010, 1180], size: 190 }, { object: 'drop', at: [60, 520], size: 170 }] },
         ],
         lens: { focus: [[0, 'rain'], ['@thunder-0.5', 'rain'], ['@thunder+0.3', 'figure', 'ioCubic']], aperture: 0.6, haze: { amount: 0.45 }, vignette: 0.3 },
-        block: { type: 'figure', object: 'bolt', size: 420, label: 'one spark', badge: '?', badgeAt: '@thunder', at: 0, box: { x: 160, y: 660, w: 760, h: 660 } },
+        block: { type: 'figure', object: 'bolt', size: 420, label: 'one spark', badge: '?', badgeAt: '@thunder', at: 0.08, box: { x: 160, y: 660, w: 760, h: 660 } },
       },
       {
         bg: 'cool',
@@ -107,9 +110,9 @@
         bg: 'cool',
         title: { text: 'Air pushing *air*', at: 0 },
         say: 'Why so slow? Sound is air shoving the air beside it, one molecule at a time.',
-        camera: { move: 'settle', from: '@shoving', origin: 'figure' },
+        camera: { move: 'settle', from: '@sound', origin: 'figure' },
         transition: { type: 'iris', duration: 0.6 },
-        block: { type: 'zoom', object: 'cloud', target: [0.55, 0.5], detail: { object: 'molecule', count: 7, arrange: 'scatter', drift: true }, label: 'one push at a time', sourceLabel: 'the air', zoomAt: '@shoving', at: 0, box: { x: 120, y: 660, w: 840, h: 660 } },
+        block: { type: 'zoom', object: 'cloud', target: [0.55, 0.5], detail: { object: 'molecule', count: 7, arrange: 'scatter', drift: true }, label: 'one push at a time', sourceLabel: 'the air', zoomAt: '@sound', at: 0, box: { x: 120, y: 660, w: 840, h: 660 } },
       },
       {
         bg: 'night',
