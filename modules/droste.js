@@ -16,8 +16,8 @@
  *   rot     degrees each level turns against the one around it (default 0): a turning tunnel.
  *   lag     seconds each level runs behind the one around it (default 0: every level is the frame at T). Not with a zoom.
  *   at      when the inner picture fades in (0.35 s). Default: when the block that holds the frame has landed (blocks.js
- *           timing), from the first frame for a present block, a rect or a draw() figure. Not with a zoom (its levels are
- *           there all along).
+ *           timing), from the first frame for a present block, a rect or a draw() figure. Not written with a zoom (whose
+ *           default holds too: the outer level zooms from the first frame, the inner ones fade in once the block has landed).
  *   sound   'shepard' or { gain, partials, base }: a Shepard-tone bed over the droste's span that rises one octave per
  *           level of zoom (falls when the zoom flies out) — its loop point is the span, so a //@loop on video's picture and
  *           sound are both endless. The bed joins `sound.beds` (modules/sound.js) as { id: 'droste', … }.
@@ -293,9 +293,11 @@
     ARRIVE.set(S.i, t0);
     return t0;
   }
-  /** The inner picture's fade-in (1 when it is there from the first frame). A zoom's levels are there all along. */
+  /**
+   * The inner picture's fade-in (1 when it is there from the first frame). Under a zoom too: a phone that pops in shows
+   * an empty screen until it has landed, then the levels fade in (the outer level zooms from the first frame regardless).
+   */
   function arrival(d, S, local) {
-    if (d.zoom) return 1;
     const t0 = arrivalAt(d, S);
     if (!(t0 > 0)) return 1;
     const k = clamp01((local - t0) / FADE);
@@ -465,7 +467,7 @@
     if (zooms && num(spec.lag) && spec.lag > 0)
       out.push(`${where}: lag shows each level at another time, so when the zoom turns one level into the next the picture jumps — use lag without a zoom, or the zoom without lag`);
     if (spec.at != null) {
-      if (zooms) out.push(`${where}.at: a zoom runs from the first frame (its levels are there all along) — leave at out, or zoom: 0`);
+      if (zooms) out.push(`${where}.at: a zoom runs from the first frame — its inner levels arrive when the block that holds the frame has landed; leave at out, or zoom: 0`);
       else
         try {
           if (i == null) env.timeAt(spec.at);
@@ -546,7 +548,7 @@
     world(ctx, S, local, draw) {
       const d = ready ? SPECS[S.i] : null;
       if (!active(d)) return false; // no droste here: the camera, or the engine, paints the scene as before
-      if (arrival(d, S, local) <= 0) return false; // before it arrives: the world alone, as without a droste
+      if (!d.zoom && arrival(d, S, local) <= 0) return false; // before it arrives: the world alone, as without a droste (a zoom moves from the first frame)
       paint(ctx, S, local, draw, d);
     },
     validate(video, env) {
