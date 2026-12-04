@@ -1222,7 +1222,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         *[f"<script>/* {n} */\n{js_safe(src)}\n</script>" for n, src in scripts],
         "<script>Reel.boot().catch(function(e){console.error('Reel boot failed: '+(e&&e.message||e))});</script>", "</body>", "</html>", ""])
 
-    name = name or re.sub(r"\.scene$", "", scene_path.stem) + (f"-{re.sub(r'[^\w.-]+', '-', style_override)}" if style_override else "") + (
+    name = name or re.sub(r"\.scene$", "", scene_path.stem) + ("-" + re.sub(r"[^\w.-]+", "-", style_override) if style_override else "") + (
         "-" + re.sub(r"[^\w]+", "", palette["name"]) if palette and palette_override else "")
     dest = Path(out_dir or ROOT / "out").resolve() / name
     dest.mkdir(parents=True, exist_ok=True)

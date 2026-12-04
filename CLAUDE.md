@@ -54,6 +54,8 @@ chosen for a reason → the scene file → `reely direct` until it is green.
 
 `reely` is `reely.py`; `build` / `check` / `render` / `qa` hand their options to `build.py` / `sheet.py` / `record.py` / `qa.py`,
 which still work on their own. Needs Python 3.10+, Node, ffmpeg, Playwright + Pillow + NumPy (`requirements.txt`).
+All Python must run on **3.10** (the render machine's version; CI runs 3.10): no 3.11+/3.12-only syntax or library calls —
+in an f-string's `{…}`, no backslash, no comment and never the string's own quote. `tests/unit/py310_test.py` checks every file.
 If Playwright's own Chromium is missing, set `REELY_CHROME=/path/to/chrome`.
 
 **Rules of the road:** work on a branch and open a PR — never push to `main`. CI (`.github/workflows/ci.yml`)

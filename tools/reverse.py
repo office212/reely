@@ -797,7 +797,7 @@ def target(out, default_name):
     if p.is_dir() or str(out).endswith(("/", "\\")):
         return p / default_name
     if not p.name.endswith(".scene.js"):
-        raise ReverseError(f"--out {out}: a scene file is named <name>.scene.js — e.g. --out {p.with_name(stem_of(p) + ".scene.js")}")
+        raise ReverseError(f"--out {out}: a scene file is named <name>.scene.js — e.g. --out {p.with_name(stem_of(p) + '.scene.js')}")
     return p
 
 
