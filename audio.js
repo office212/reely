@@ -216,14 +216,20 @@
       g.bed.connect(g.duck);
       g.buses.add(g.bed);
     }
-    for (const b of ['music', 'fx'])
-      if (S.auto[b]) {
-        // an automated bus has its own reverb send, automated with it: a mute silences the wet signal of new notes too
-        const n = G(1);
-        n.connect(g.revIn);
+    for (const b of ['music', 'fx']) {
+      const level = mix[b];
+      if (S.auto[b] && level > 1e-4) {
+        // an automated bus has a reverb of its own whose return runs back through the bus: its lane and its mutes shape the
+        // wet signal too, the tails of notes struck before a mute included (scaled by 1 / the bus level, so the wet sits
+        // where the shared reverb puts it)
+        const n = G(1),
+          cv = ctx.createConvolver();
+        cv.buffer = conv.buffer;
+        g.link(n, cv, G(((pal.reverb.wet == null ? 0.2 : pal.reverb.wet) * 2.2) / level), g[b]);
         g.send[b] = n;
         g.buses.add(n);
       }
+    }
     if (S.uses.buffers) g.buses.add(g.voice); // a buffer event may play on the voice bus
     g.glue = ctx.createDynamicsCompressor();
     g.glue.threshold.value = -20;
@@ -1169,7 +1175,6 @@
           level = b === 'bed' ? (S.mix.bed == null ? 1 : S.mix.bed) : S.mix[b],
           end = autoEnd(b);
         automate(node.gain, T => level * laneGain(b, T), T0, end, toCtx);
-        if (g.send[b] && g.send[b] !== g.revIn) automate(g.send[b].gain, T => laneGain(b, T), T0, end, toCtx);
       }
     if (S.auto.master || S.loop) {
       // a master lane (or mute 'all') and the closing fade in one curve; a loop has no closing fade
