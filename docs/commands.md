@@ -34,8 +34,8 @@ For the new commands — `preview`, `qa`, `real`, `new`, `narrate` (`--grid beat
 
 | option | effect |
 |---|---|
-| `--times 1,2.5,9` · `--every N` | pick timestamps, or one frame every N seconds (default: four per scene: mid-transition, while the title animates, early, late; the first two sooner in a scene under 3.5 s) |
-| `--cols N` · `--thumb PX` | sheet layout (defaults: 8 columns for the default set, so two scenes per row, else 6; 270 px thumbnails) |
+| `--times 1,2.5,9` · `--every N` | pick timestamps, or one frame every N seconds (default: the poster frame t = 0, then four per scene: mid-transition, while the title animates, early, late; the first two sooner in a scene under 3.5 s) |
+| `--cols N` · `--thumb PX` | sheet layout (defaults: 8 columns for the default set — the poster frame first, then four per scene — else 6; 270 px thumbnails) |
 | `--bench N` | warm frames timed per timestamp (default 6) |
 | `--no-live` | skip the half-resolution timings (where the live player's governor settles) |
 | `--full DIR` | also save full-size PNG stills |

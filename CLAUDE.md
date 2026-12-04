@@ -240,9 +240,10 @@ Videos with `say` / blocks use this "safe" layout automatically (captions sit ab
 ### Layout QA — `reely check`
 
 `sheet.py` samples the poster frame (t = 0) and four frames per scene for the contact sheet (plus, for layout only,
-every scene's first frame and two more; the first two come sooner in a short beat) and checks, on each: console errors, render time, determinism, and the layout. Every
-check reads a box where the canvas transform puts it: `S.text` and `S.mark` take the coordinates you draw with
-(`S.mark(null, …)`: frame coordinates), and a turned box is judged by its quad.
+every scene's first frame and two more; the first two come sooner in a short beat) and checks, on each: console
+errors, render time, determinism, and the layout. Every check reads a box where the canvas transform puts it: `S.text`
+and `S.mark` take the coordinates you draw with (`S.mark(null, …)`: frame coordinates), and a turned box is judged by
+its quad.
 
 | check | fails when |
 |---|---|
@@ -265,8 +266,8 @@ its box by 34 px on the right` — and is outlined in red on the sheet; `layout.
 The QA judges the frame the viewer sees, through the camera: a finding the camera causes ends with what it does then
 (`— the camera (whip from 0.80 s, dir right) holds the world 540 px to the right until the whip starts …`), and a track's
 finding names the track (`the over track 'moon' covers the figure label “low tide”`).
-Not judged: on a scene's first frame under a wipe that has revealed none of it, contrast and its frame / safe-strip
-findings (the frame still shows the scene before); on a whip in flight (40 px or more per shutter), what the camera
+Not judged: on a scene's first frame under a wipe that has revealed none of it, contrast, its frame / safe-strip
+findings and the captions over it (the frame still shows the scene before); on a whip in flight (40 px or more per shutter), what the camera
 causes. A figure a camera key with `crop: true` carries out of the frame is a crop, not a finding — text never is;
 without it a zoomed-in finding ends with `— the camera crops it on purpose? add crop: true to the key at 1.50 s`.
 Exit code 1 on any layout error (in a legacy hand-drawn video the same findings are warnings).
