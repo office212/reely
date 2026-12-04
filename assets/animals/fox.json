@@ -1,0 +1,78 @@
+{
+ "format": "reely-animal/1",
+ "name": "fox",
+ "file": "fox.glb",
+ "kind": "dog",
+ "credit": "Fox: model by PixelMannen (CC0 1.0), rigging and animation by tomkranis (CC BY 4.0), glTF conversion by @AsoboStudio and @scurest (CC BY 4.0), from the Khronos glTF Sample Assets",
+ "license": "CC-BY-4.0",
+ "licenseName": "CC BY 4.0",
+ "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+ "source": "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox",
+ "sourceSha256": "d97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7",
+ "hairless": false,
+ "scale": 0.00531451034,
+ "height": 0.42,
+ "length": 0.82226,
+ "ground": -0.000647,
+ "center": [
+  0.0,
+  -0.057052
+ ],
+ "facing": 0.0,
+ "focus": [
+  0.0,
+  0.323373,
+  0.249195
+ ],
+ "clips": {
+  "walk": {
+   "from": "Walk",
+   "seconds": 0.708333
+  },
+  "look": {
+   "from": "Survey",
+   "seconds": 3.416667
+  }
+ },
+ "channels": {
+  "head": {
+   "bones": [
+    "b_Head_05"
+   ],
+   "shapekeys": []
+  },
+  "neck": {
+   "bones": [
+    "b_Neck_04"
+   ],
+   "shapekeys": []
+  },
+  "tail": {
+   "bones": [
+    "b_Tail01_012",
+    "b_Tail02_013",
+    "b_Tail03_014"
+   ],
+   "shapekeys": []
+  },
+  "breath": {
+   "bones": [
+    "b_Spine02_03"
+   ],
+   "shapekeys": []
+  }
+ },
+ "shapekeys": [],
+ "triangles": {
+  "source": 576,
+  "kept": 576
+ },
+ "textures": [
+  [
+   "Image_0",
+   512,
+   512
+  ]
+ ],
+ "importer": "tools/animal_import.py"
+}

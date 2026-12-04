@@ -2460,6 +2460,299 @@
     };
   }
 
+  // ── licensed animal models (tools/animal_import.py → assets/animals/<name>.glb + .json, embedded by build.py) ──
+  // The dog, the cat and the horse play assets/animals/<kind>.glb when build.py embedded it (`options.model` names another
+  // file: the Fox test), and their sculpture above when not. The sidecar (`reely-animal/1`) says how to stand the file up
+  // (scale, ground, centre, facing) and which bones and shapekeys are the Reel channels: head neck jaw ears eyes eyelids
+  // tail breath. Everything is a function of the scene time: a clip by AnimationMixer.setTime, the channels' offsets on top.
+  const ANIMAL_ROLES = ['idle', 'walk', 'look'];
+  const animalFile = name => 'animals/' + name + '.glb';
+  const embeddedModels = () => (typeof window !== 'undefined' && window.__MODELS__) || {};
+  /** The model an animal plays, or null (the sculpture): { file, meta, gltf }. options.body: 'sculpt' keeps the sculpture. */
+  function animalModel(kind, o) {
+    if (o && o.body === 'sculpt') return null;
+    const file = animalFile((o && o.model) || kind),
+      e = embeddedModels()[file],
+      g = REAL.gltf && REAL.gltf.parsed && REAL.gltf.parsed[file];
+    return e && e.animal && g ? { file, meta: e.animal, gltf: g } : null;
+  }
+  /** The model's height (metres) when it is embedded — the frame is built on it — else the sculpture's. */
+  const animalHeight = (kind, o) => {
+    const e = embeddedModels()[animalFile((o && o.model) || kind)];
+    return !(o && o.body === 'sculpt') && e && e.animal ? e.animal.height : animalParts(kind, {}).height;
+  };
+  /**
+   * Which clip an animal plays: { role, clip, at } — `clip` the name in the file (the role: tools/animal_import.py renamed
+   * it), `at` a held moment (seconds) or null (it loops at the scene time); null: no clip, the channels breathe on their
+   * own. pose: 'idle' (default) · 'walk' · 'look' · the source clip's name · [clip, seconds]. Throws on a clip the model
+   * does not have. Pure.
+   */
+  function animalClip(meta, pose) {
+    const clips = (meta && meta.clips) || {},
+      [want, at] = Array.isArray(pose) ? pose : [pose, null];
+    if (want == null || want === 'idle') return clips.idle ? { role: 'idle', clip: 'idle', at: null } : null;
+    const role = ANIMAL_ROLES.includes(want) ? want : Object.keys(clips).find(r => clips[r].from === want);
+    if (!role || !clips[role]) {
+      const have = Object.keys(clips).map(r => `${r} (${clips[r].from})`);
+      throw new Error(`animal ${meta && meta.name}: options.pose ${JSON.stringify(want)} — the model has ${have.join(', ') || 'no clips (it breathes on its channels)'}`);
+    }
+    return { role, clip: role, at: at == null ? null : +at };
+  }
+  /** The ears' twitch 0…1 at t: [left, right]. Now and then (seeded, a slot of 2.9 s holds at most one) one ear flicks
+   * back and returns in a quarter second; now and then both. Pure. */
+  function earTwitch(t, seed) {
+    const slot = 2.9,
+      k0 = Math.floor(t / slot),
+      out = [0, 0];
+    for (let k = k0 - 1; k <= k0; k++) {
+      if (hash(seed + 11, k) > 0.55) continue;
+      const c = k * slot + 0.3 + hash(seed + 12, k) * 2.2,
+        d = t - c,
+        v = d < 0 || d > 0.28 ? 0 : Math.sin((d / 0.28) * PI) ** 0.7,
+        h = hash(seed + 13, k),
+        sides = h < 0.4 ? [0] : h < 0.8 ? [1] : [0, 1];
+      for (const s of sides) out[s] = Math.max(out[s], v);
+    }
+    return out;
+  }
+  /** The coat tint a model is multiplied by: a coat name of the kind (golden, tabby, bay …), a hex colour, or null. Pure. */
+  const coatTint = (kind, coat) => (typeof coat === 'string' ? colour(coat, COATS[kind] || {}, null) : null);
+  /** The channels' offsets at t, in the animal's own frame (x across, y up, z forward; radians): { head: [nod, turn, tilt],
+   * neck, tail: [lift, sway], ears: [l, r], blink, breath }. `live` 1 with no clip (the idle is all procedural), less
+   * over a clip (a small life on top of it). Pure. */
+  function animalChannels(kind, t, seed, mood, live) {
+    const nz = R.noise,
+      wob = (k, s2) => (nz ? (nz.n1(t * s2, seed + k) - 0.5) * 2 : Math.sin(t * s2 + k)),
+      happy = mood === 'happy',
+      br = Math.sin(t * (kind === 'cat' ? 1.6 : kind === 'horse' ? 0.9 : 1.2)),
+      ears = earTwitch(t, seed);
+    return {
+      head: [wob(1, 0.25) * 0.07 * live, wob(2, 0.2) * 0.25 * live, wob(3, 0.3) * 0.05 * live],
+      neck: [wob(4, 0.18) * 0.03 * live, wob(5, 0.15) * 0.08 * live, 0],
+      tail: [0.05 * live, (kind === 'dog' ? Math.sin(t * (happy ? 13 : 3.2)) * (happy ? 0.5 : 0.14) : Math.sin(t * 1.1) * 0.18 + wob(6, 0.6) * 0.12) * Math.max(live, kind === 'dog' && happy ? 1 : 0)],
+      ears,
+      blink: blinkAt(t, seed),
+      breath: br * 0.014 * Math.max(live, 0.5),
+    };
+  }
+
+  /** The texture's pixels, read once per image at build (never per frame): (u, v) → [r, g, b] 0…1, or null. */
+  const pixelReaders = new WeakMap();
+  function texReader(map) {
+    const img = map && map.image;
+    if (!img || typeof document === 'undefined') return null;
+    if (pixelReaders.has(img)) return pixelReaders.get(img);
+    const w = img.width,
+      h = img.height,
+      cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const c2 = cv.getContext('2d', { willReadFrequently: true });
+    c2.drawImage(img, 0, 0);
+    const px = c2.getImageData(0, 0, w, h).data,
+      lin = v => (v / 255) ** 2.2,
+      fn = (u, v) => {
+        const x = Math.min(w - 1, Math.max(0, Math.floor((((u % 1) + 1) % 1) * w))),
+          y = Math.min(h - 1, Math.max(0, Math.floor((((v % 1) + 1) % 1) * h))), // glTF: v down from the top (flipY false)
+          i = (y * w + x) * 4;
+        return [lin(px[i]), lin(px[i + 1]), lin(px[i + 2])];
+      };
+    pixelReaders.set(img, fn);
+    return fn;
+  }
+
+  /**
+   * A coat over a skinned model: its triangles split by the bone that carries most of their weight, each part regrown as
+   * a static surface in that bone's frame (metres) and groomed there, so the coat rides the bone. Strand colours are the
+   * model's texture under them × the tint. Returns the number of parts groomed.
+   */
+  function furOnModel(T3, ctx, scene, spec, tint, mask) {
+    const parts = new Map(), // bone → { pos: [], col: [], tri: [] , ix: Map }
+      v = new T3.Vector3(),
+      tc = tint ? hexRGB(tint).map(c => (c / 255) ** 2.2) : [1, 1, 1];
+    scene.updateMatrixWorld(true);
+    const meshes = [];
+    scene.traverse(n => n.isSkinnedMesh && meshes.push(n));
+    for (const m of meshes) {
+      const G0 = m.geometry,
+        P = G0.attributes.position,
+        SI = G0.attributes.skinIndex,
+        SW = G0.attributes.skinWeight,
+        UV = G0.attributes.uv,
+        I = G0.index ? G0.index.array : Uint32Array.from({ length: P.count }, (_, i) => i),
+        mm = Array.isArray(m.material) ? m.material[0] : m.material,
+        read = texReader(mm && mm.map),
+        base = mm && mm.color ? [mm.color.r, mm.color.g, mm.color.b] : [1, 1, 1],
+        world = [];
+      for (let i = 0; i < P.count; i++) {
+        m.getVertexPosition(i, v);
+        v.applyMatrix4(m.matrixWorld);
+        world.push([v.x, v.y, v.z]);
+      }
+      for (let f = 0; f < I.length; f += 3) {
+        const w = new Map();
+        for (let c = 0; c < 3; c++) for (let j = 0; j < 4; j++) {
+          const b = SI.getComponent(I[f + c], j), x = SW.getComponent(I[f + c], j); // prettier-ignore
+          if (x > 0) w.set(b, (w.get(b) || 0) + x);
+        }
+        let best = -1, bw = -1; // prettier-ignore
+        for (const [b, x] of [...w.entries()].sort((a, c) => a[0] - c[0])) if (x > bw) (bw = x), (best = b);
+        if (best < 0) continue;
+        const bone = m.skeleton.bones[best],
+          key = bone.uuid;
+        if (!parts.has(key)) parts.set(key, { bone, pos: [], col: [], tri: [], ix: new Map() });
+        const p = parts.get(key);
+        for (let c = 0; c < 3; c++) {
+          const vi = I[f + c],
+            id = m.id + ':' + vi;
+          if (!p.ix.has(id)) {
+            p.ix.set(id, p.pos.length / 3);
+            p.pos.push(...world[vi]);
+            const tx = read && UV ? read(UV.getX(vi), UV.getY(vi)) : [1, 1, 1];
+            p.col.push(tx[0] * base[0] * tc[0], tx[1] * base[1] * tc[1], tx[2] * base[2] * tc[2]);
+          }
+          p.tri.push(p.ix.get(id));
+        }
+      }
+    }
+    let n = 0;
+    const bp = new T3.Vector3(),
+      bq = new T3.Quaternion(),
+      bs = new T3.Vector3(),
+      inv = new T3.Quaternion();
+    for (const p of [...parts.values()].sort((a, b) => (a.bone.name < b.bone.name ? -1 : a.bone.name > b.bone.name ? 1 : 0))) {
+      if (p.tri.length < 9) continue; // a sliver of a joint: its neighbours' coat covers it
+      p.bone.matrixWorld.decompose(bp, bq, bs);
+      inv.copy(bq).invert();
+      const pos = new Float32Array(p.pos.length);
+      for (let i = 0; i < p.pos.length; i += 3) {
+        v.set(p.pos[i] - bp.x, p.pos[i + 1] - bp.y, p.pos[i + 2] - bp.z).applyQuaternion(inv);
+        pos[i] = v.x;
+        pos[i + 1] = v.y;
+        pos[i + 2] = v.z;
+      }
+      const g = new T3.BufferGeometry();
+      g.setAttribute('position', new T3.BufferAttribute(pos, 3));
+      g.setAttribute('color', new T3.BufferAttribute(new Float32Array(p.col), 3));
+      g.setIndex(p.tri);
+      g.computeVertexNormals();
+      const base = new T3.Mesh(g, new T3.MeshBasicMaterial()),
+        hm = ctx.hair(base, Object.assign({}, spec, { seed: spec.seed + n, region: mask ? (x, y, z) => mask(p.bone, x, y, z) : () => 1 }));
+      if (!hm) continue;
+      const holder = new T3.Group();
+      holder.scale.set(1 / bs.x, 1 / bs.y, 1 / bs.z); // the coat in metres, whatever the bone's own scale
+      holder.add(hm);
+      holder.name = 'coat:' + p.bone.name;
+      p.bone.add(holder);
+      n++;
+    }
+    return n;
+  }
+
+  /** An animal played by its licensed model: { root, head, update }. */
+  function buildModelAnimal(kind, ctx, M) {
+    const { T3, o, rng } = ctx,
+      meta = M.meta,
+      g = M.gltf,
+      scene = T3.SkeletonUtils ? T3.SkeletonUtils.clone(g.scene) : g.scene.clone(true),
+      root = new T3.Group(),
+      fix = new T3.Group(),
+      s = meta.scale || 1,
+      tint = coatTint(kind, o.coat) || coatTint(kind, o.color),
+      seed = Math.floor(rng() * 1e5),
+      morphMeshes = [];
+    scene.scale.multiplyScalar(s);
+    scene.position.set(-meta.center[0], -meta.ground, -meta.center[1]);
+    fix.rotation.y = meta.facing || 0;
+    fix.add(scene);
+    root.add(fix);
+    scene.traverse(n => {
+      if (!n.isMesh) return;
+      n.castShadow = n.receiveShadow = true;
+      n.frustumCulled = false; // a skinned mesh's bounds are its bind pose's
+      const tr = m => {
+        const c = m.clone();
+        if (tint) c.color.multiply(new T3.Color(c.map ? mixHex('#ffffff', tint, 0.75) : tint));
+        if (c.roughness != null) c.roughness = Math.max(c.roughness, 0.55);
+        return c;
+      };
+      n.material = Array.isArray(n.material) ? n.material.map(tr) : tr(n.material);
+      if (n.morphTargetDictionary) morphMeshes.push(n);
+    });
+    root.updateMatrixWorld(true);
+    // the channels: bones by the sidecar's names (three sanitises node names), each with its rest pose and its parent's
+    // rest frame in the animal's frame — an offset about the animal's axes becomes the bone's own: L' = (P⁻¹ Δ P) L
+    const san = n => (T3.PropertyBinding ? T3.PropertyBinding.sanitizeNodeName(n) : n),
+      ch = meta.channels || {},
+      bonesOf = c => ((ch[c] && ch[c].bones) || []).map(n => scene.getObjectByName(san(n))).filter(Boolean),
+      keysOf = c => (ch[c] && ch[c].shapekeys) || [],
+      rq = new T3.Quaternion(),
+      rest = new Map(),
+      track = b => {
+        if (!b || rest.has(b)) return b;
+        const P = b.parent ? b.parent.getWorldQuaternion(new T3.Quaternion()) : new T3.Quaternion();
+        rest.set(b, { q: b.quaternion.clone(), P, Pi: P.clone().invert() });
+        return b;
+      },
+      B = {};
+    for (const c of ['head', 'neck', 'jaw', 'ears', 'eyes', 'eyelids', 'tail', 'breath']) B[c] = bonesOf(c).map(track);
+    const turn = (b, x, y, z) => {
+      const r = rest.get(b);
+      if (!r || (!x && !y && !z)) return;
+      rq.setFromEuler(new T3.Euler(x, y, z, 'YXZ'));
+      b.quaternion.premultiply(rq.premultiply(r.Pi).multiply(r.P)); // P⁻¹ Δ P, then onto the bone
+    };
+    const setMorph = (name, w) => {
+      for (const m of morphMeshes) {
+        const i = m.morphTargetDictionary[name];
+        if (i != null) m.morphTargetInfluences[i] = w;
+      }
+    };
+    // the clip: a role of the sidecar at the scene time (looping), or a held moment; none: the channels alone
+    const pick = animalClip(meta, o.pose),
+      clip = pick && (g.animations || []).find(a => a.name === pick.clip),
+      mixer = clip ? new T3.AnimationMixer(scene) : null;
+    if (pick && !clip) throw new Error(`animal ${meta.name}: the file has no clip "${pick.clip}" — import it again with tools/animal_import.py`);
+    if (mixer) mixer.clipAction(clip).play();
+    const live = clip ? 0.25 : 1;
+    // the coat: a groom over the model, unless it is hairless (a sphynx) or options.fur is false
+    const COAT = { dog: { length: 0.03, width: 0.0016, gd: 4200, density: 1 }, cat: { length: 0.02, width: 0.0012, gd: 5000, density: 1 }, horse: { length: 0.01, width: 0.001, gd: 2500, density: 0.6 } }[kind],
+      lenK = typeof o.coat === 'number' ? o.coat : 1,
+      eyesAt = B.eyes.map(b => b.getWorldPosition(new T3.Vector3())),
+      eyeR = meta.height * 0.04;
+    let furred = 0;
+    if (!meta.hairless && o.fur !== false && strandsOn(ctx)) {
+      const w = new T3.Vector3(),
+        mask = eyesAt.length
+          ? (bone, x, y, z) => {
+              w.set(x, y, z).applyQuaternion(bone.getWorldQuaternion(new T3.Quaternion())).add(bone.getWorldPosition(new T3.Vector3()));
+              return eyesAt.some(e => e.distanceTo(w) < eyeR) ? 0 : 1;
+            }
+          : null;
+      furred = furOnModel(T3, ctx, scene, { style: 'fur-short', color: 'surface', tip: '#f6efe4', length: COAT.length * lenK, density: COAT.density, width: COAT.width, gd: COAT.gd, comb: [0, -0.6, -1], seed: 31 }, tint, mask);
+    }
+    const headBone = B.head[0] || null,
+      hs = headBone ? headBone.getWorldScale(new T3.Vector3()).y : 1;
+    return {
+      root,
+      model: { file: M.file, clip: pick && pick.clip, furred },
+      head: headBone ? { node: headBone, at: [0, 0, 0], span: (meta.height * (kind === 'horse' ? 0.35 : 0.42)) / hs } : null,
+      update(t) {
+        for (const [b, r] of rest) b.quaternion.copy(r.q);
+        if (mixer) mixer.setTime(pick.at != null ? pick.at : Math.max(0, t));
+        const C = animalChannels(kind, t, seed, o.mood, live);
+        B.head.forEach(b => turn(b, C.head[0], C.head[1], C.head[2]));
+        B.neck.forEach(b => turn(b, C.neck[0], C.neck[1] / Math.max(1, B.neck.length), 0));
+        B.tail.forEach((b, i) => turn(b, C.tail[0], C.tail[1] * (0.6 + i * 0.25), 0));
+        B.ears.forEach((b, i) => turn(b, -C.ears[i] * 0.5, 0, (i ? -1 : 1) * C.ears[i] * 0.35));
+        B.eyelids.forEach(b => turn(b, C.blink * 0.6, 0, 0));
+        B.breath.forEach(b => turn(b, -C.breath, 0, 0));
+        for (const k of keysOf('eyelids')) setMorph(k, C.blink);
+        for (const k of keysOf('breath')) setMorph(k, 0.5 + C.breath * 30);
+      },
+    };
+  }
+
   // ── the catalog ─────────────────────────────────────────────────────────
   const HUMAN_OPTS = 'options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: \'auto\', face, gaze, base: \'makehuman\' | \'sculpt\' }';
   const human = (name, about) =>
@@ -2478,11 +2771,27 @@
   human('child', 'a child of about eight: a T-shirt and jeans, a bob of dark hair');
   const animal = (name, about) => {
     const A = animalParts(name, {});
-    REAL.subject(name, { about, height: A.height, wide: A.wide, turn: A.turn, focus: A.focus, cast: true, build: ctx => buildAnimal(name, ctx) });
+    REAL.subject(name, {
+      about,
+      height: A.height,
+      wide: A.wide,
+      turn: A.turn,
+      focus: A.focus,
+      cast: true,
+      sizeOf: o => animalHeight(name, o || {}), // a licensed model's own height when build.py embedded it
+      focusOf: o => {
+        const e = !(o && o.body === 'sculpt') && embeddedModels()[animalFile((o && o.model) || name)];
+        return e && e.animal ? e.animal.focus : A.focus;
+      },
+      build: ctx => {
+        const M = animalModel(name, ctx.o);
+        return M ? buildModelAnimal(name, ctx, M) : buildAnimal(name, ctx);
+      },
+    });
   };
-  animal('dog', 'a dog (a retriever) standing: short soft coat, floppy ears, wet nose, a tail that wags. options: { color: golden | black | chocolate | white | grey, eyes, mood: calm | happy }');
-  animal('cat', 'a cat sitting upright, tail around its paws: slit pupils, a pink nose. options: { color: tabby | ginger | black | grey | white, eyes }');
-  animal('horse', 'a horse standing in profile: sleek coat, dark mane and tail, a white star. options: { color: bay | chestnut | black | grey | white, eyes }');
+  animal('dog', 'a dog (a retriever) standing: short soft coat, floppy ears, wet nose, a tail that wags. options: { color: golden | black | chocolate | white | grey, eyes, mood: calm | happy } With assets/animals/dog.glb (tools/animal_import.py) the licensed model plays instead: options: { pose: idle | walk | look | a clip, coat: a coat name or #hex tint, mood, model: another assets/animals name, fur: false, body: sculpt }');
+  animal('cat', 'a cat sitting upright, tail around its paws: slit pupils, a pink nose. options: { color: tabby | ginger | black | grey | white, eyes } With assets/animals/cat.glb (tools/animal_import.py) the licensed model plays instead: options: { pose: idle | walk | look | a clip, coat: a coat name or #hex tint, mood, model: another assets/animals name, fur: false, body: sculpt }');
+  animal('horse', 'a horse standing in profile: sleek coat, dark mane and tail, a white star. options: { color: bay | chestnut | black | grey | white, eyes } With assets/animals/horse.glb (tools/animal_import.py) the licensed model plays instead: options: { pose: idle | walk | look | a clip, coat: a coat name or #hex tint, mood, model: another assets/animals name, fur: false, body: sculpt }');
 
   /** Build-time checks of a cast subject's options (realistic.js's validate calls it). */
   function validate(s, sc, where) {
@@ -2494,6 +2803,13 @@
     if ((o.lips || o.act) && !isHuman) out.push(`${where}: subject ${name}: lips and act move a person's face — the cast's people are ${Object.keys(MEMBERS).join(', ')}`);
     if ((o.lips || o.act) && (sc.say == null || sc.say === '')) out.push(`${where}: subject ${name} options.${o.lips ? 'lips' : 'act'}: the face speaks / acts the scene's say, and the scene has no \`say\``);
     if (o.act != null && o.act !== 'auto' && o.act !== false) out.push(`${where}: subject ${name} options.act: 'auto' or false`);
+    if (!isHuman) {
+      const p = Array.isArray(o.pose) ? o.pose[0] : o.pose;
+      if (o.pose != null && !(typeof p === 'string' && (!Array.isArray(o.pose) || (o.pose.length === 2 && typeof o.pose[1] === 'number')))) out.push(`${where}: subject ${name} options.pose — idle, walk, look or a clip's name, or [clip, seconds]`);
+      if (o.coat != null && typeof o.coat !== 'number' && !(COATS[name] && COATS[name][o.coat]) && !/^#[0-9a-f]{6}$/i.test(o.coat)) out.push(`${where}: subject ${name} options.coat "${o.coat}" — ${Object.keys(COATS[name] || {}).join(' ')}, #rrggbb (a tint), or a number (the fur's length ×)`);
+      if (o.model != null && !(typeof o.model === 'string' && /^[a-z][a-z0-9_-]*$/.test(o.model))) out.push(`${where}: subject ${name} options.model — the name of an assets/animals/<name>.glb (tools/animal_import.py)`);
+      if (o.body != null && o.body !== 'sculpt' && o.body !== 'model') out.push(`${where}: subject ${name} options.body "${o.body}" — 'model' (default: the licensed model when there is one) or 'sculpt'`);
+    }
     if (isHuman) {
       if (o.tone != null && !TONES[o.tone] && !/^#[0-9a-f]{6}$/i.test(o.tone)) out.push(`${where}: subject ${name} options.tone "${o.tone}" — one of ${Object.keys(TONES).join(' ')} or #rrggbb`);
       const hs = typeof o.hair === 'object' && o.hair ? o.hair.style : o.hair;
@@ -2509,5 +2825,5 @@
     return out;
   }
 
-  REAL.cast = { VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);

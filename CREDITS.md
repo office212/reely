@@ -34,3 +34,12 @@ Third-party assets bundled with Reely, and what their licences ask.
   high-frequency, identity-free detail and transferred into MakeHuman's UV space.
 - The MakeHuman base mesh (hm08, `base.obj`) and its UV layout: CC0, MakeHuman (www.makehumancommunity.org).
   `tests/skinscan_head.glb` is its head and neck.
+
+## Licensed animals (`assets/animals/`)
+
+Models imported by `tools/animal_import.py`; each keeps its own licence.
+
+<!-- animal:fox -->
+- `assets/animals/fox.glb`: Fox: model by PixelMannen (CC0 1.0), rigging and animation by tomkranis (CC BY 4.0), glTF conversion by @AsoboStudio and @scurest (CC BY 4.0), from the Khronos glTF Sample Assets — <https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox>, CC BY 4.0 (<https://creativecommons.org/licenses/by/4.0/>).
+  576 triangles, textures at most 512×512, clips kept: Walk → walk, Survey → look by `tools/animal_import.py`. Attribution is required wherever the video is published.
+<!-- /animal:fox -->

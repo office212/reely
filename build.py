@@ -967,6 +967,46 @@ def vitruvian_assets(scene_src, root=None):
     return out, need_mh
 
 
+# the cast's animals (styles/_cast.js): assets/animals/<name>.glb + <name>.json, written by tools/animal_import.py from a
+# licensed model. A realistic shot that names the dog, the cat or the horse gets its file when it is there (and keeps the
+# sculpted animal when not); `options: { model: 'fox' }` on one of them names another file of that folder.
+ANIMAL_KINDS = ("dog", "cat", "horse")
+ANIMAL_RE = re.compile(r"""(?:['"`](dog|cat|horse)['"`])|(?:\bshot\s*:\s*['"`][^'"`]*\b(dog|cat|horse)\b)""")
+ANIMAL_MODEL_RE = re.compile(r"""\bmodel\s*:\s*['"`]([a-z][a-z0-9_-]*)['"`]""")  # a bare name: a .glb beside the scene is MODEL_RE's
+
+
+def animal_assets(scene_src, root=None):
+    """The animal models a realistic scene can use → ({ 'animals/<name>.glb': { type, data, animal } }, problems). `animal`
+    is the sidecar (reely-animal/1). A name with no file is left out: the cast falls back to its sculpture."""
+    kinds = {a or b for a, b in ANIMAL_RE.findall(scene_src)}
+    if not kinds:
+        return {}, []
+    d = Path(root or ROOT) / "assets" / "animals"
+    names = sorted(kinds | set(ANIMAL_MODEL_RE.findall(scene_src)))
+    out, problems = {}, []
+    for n in names:
+        glb, side = d / f"{n}.glb", d / f"{n}.json"
+        if not glb.is_file():
+            if n not in ANIMAL_KINDS:
+                have = sorted(f.stem for f in d.glob("*.glb")) if d.is_dir() else []
+                problems.append(f"options.model {n!r}: no assets/animals/{n}.glb (have: {', '.join(have) or 'none'}) — import one with tools/animal_import.py")
+            continue
+        raw = glb.read_bytes()
+        if raw[:4] != b"glTF":
+            problems.append(f"assets/animals/{n}.glb: not a binary glTF — run tools/animal_import.py again")
+            continue
+        try:
+            meta = json.loads(side.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            problems.append(f"assets/animals/{n}.json: missing or unreadable ({e}) — run tools/animal_import.py again")
+            continue
+        if meta.get("format") != "reely-animal/1":
+            problems.append(f"assets/animals/{n}.json: format {meta.get('format')!r}, not 'reely-animal/1' — run tools/animal_import.py again")
+            continue
+        out[f"animals/{n}.glb"] = {"type": "glb", "data": base64.b64encode(raw).decode("ascii"), "animal": meta}
+    return out, problems
+
+
 # the scan-baked skin detail in MakeHuman UV space (tools/bake_scan.py → assets/makehuman/skin_*.jpg): a realistic video
 # whose scene file names MakeHuman (`maps: 'makehuman'` on a skin, a MakeHuman cast) embeds them as data: URLs
 # (window.__SKIN_MAPS__); styles/_skin.js decodes them before the first frame. Without the files nothing is embedded
@@ -1317,6 +1357,10 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             if bad:
                 raise BuildError(bad)
             models.update(mh)
+        an, bad = animal_assets(scene_src)
+        if bad:
+            raise BuildError(bad)
+        models.update(an)
     if models:
         scripts.append(("vendor/gltf.min.js", read(ROOT / "vendor" / "gltf.min.js", "vendored glTF loader")))
     for f in CORE:
