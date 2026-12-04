@@ -618,7 +618,8 @@
     static:     { about: 'locked off; only the air moves',      f: () => ({}) },
     handheld:   { about: 'a breathing handheld frame',          f: u => ({ dist: lerp(1.02, 0.97, u) }), shake: 1 },
   });
-  const SIZES = { wide: 0.2, full: 0.33, medium: 0.48, close: 0.8, macro: 1.45 }; // the subject's share of the frame height
+  const SIZES = { wide: 0.2, full: 0.33, medium: 0.48, close: 0.8, macro: 1.45, portrait: 0.3, headshot: 0.56 }; // the subject's share of the frame height
+  const HEAD_SIZES = { portrait: 1, headshot: 1 }; // …of the head's height, for a subject that has one (the cast): head and shoulders, the face
   const HEIGHTS = { low: 0.16, eye: 0.82, high: 1.7, top: 3.2 }; // camera height × subject height
 
   /** The shot of scene S, normalised once: subjects, set, light, particles, camera, focus track. */
@@ -629,6 +630,7 @@
       mood = (S.def.bg && S.def.bg.mood) || S.def.bg || 'day';
     const one = s => (typeof s === 'string' ? { object: s } : Object.assign({}, s));
     const subjects = (d.subject == null ? [] : Array.isArray(d.subject) ? d.subject : [d.subject]).map(one);
+    for (const s of subjects) if (s.model && !s.object && REAL.gltf) s.object = REAL.gltf.subject(s.model, s); // a model file (styles/_gltf.js)
     for (const s of subjects) if (!REAL.subjects[s.object]) throw new Error(`scene ${S.i + 1}: shot names the subject "${s.object}", which is not in the library (have: ${Object.keys(REAL.subjects).join(', ')})`);
     const cam = typeof d.camera === 'string' ? { move: d.camera } : Object.assign({}, d.camera),
       part = d.particles == null ? (raw ? [] : ['light']) : (Array.isArray(d.particles) ? d.particles : [d.particles]).filter(Boolean).map(p => (typeof p === 'string' ? { type: p } : p)),
@@ -654,6 +656,7 @@
       lens: cam.lens || (raw ? 85 : 50),
       fstop: cam.fstop || (raw ? 4 : 1.4),
       size: Array.isArray(size) ? size.map(frac) : [frac(size), frac(size)],
+      head: [].concat(size).some(v => HEAD_SIZES[v]), // portrait / headshot: the lens frames the first subject's head
       angle: cam.angle || 0,
       height: cam.height == null ? 'eye' : cam.height,
       amount: cam.amount == null ? 1 : cam.amount,
@@ -747,8 +750,9 @@
     sh.set.build(grp, seed % 100000);
     let top = 0;
     // Subjects without an `at` stand side by side, as far apart as their own widths need (plus a small gap), centred.
-    const widths = sh.subjects.map(s => { const d = REAL.subjects[s.object]; return (d.height || 1.6) * (s.scale || 1) * (d.scale || 1) * (d.wide || 0.8); }),
-      gap = 0.12 * Math.max(...sh.subjects.map(s => { const d = REAL.subjects[s.object]; return (d.height || 1.6) * (s.scale || 1) * (d.scale || 1); }), 0),
+    const tall = (d, s) => (d.sizeOf ? d.sizeOf(s.options || {}) : d.height || 1.6), // a cast member's height follows its options (a child)
+      widths = sh.subjects.map(s => { const d = REAL.subjects[s.object]; return tall(d, s) * (s.scale || 1) * (d.scale || 1) * (d.wide || 0.8); }),
+      gap = 0.12 * Math.max(...sh.subjects.map(s => { const d = REAL.subjects[s.object]; return tall(d, s) * (s.scale || 1) * (d.scale || 1); }), 0),
       span = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, widths.length - 1),
       lay = [];
     widths.reduce((x, wd, i) => ((lay[i] = x + wd / 2), x + wd + gap), -span / 2);
@@ -770,8 +774,8 @@
         if (o.isMesh && !o.userData.shell) o.receiveShadow = true;
       });
       grp.add(holder);
-      const h = (def.height || 1.6) * k;
-      w.subs.push({ def, made, holder, spec: s, key, height: h, width: h * (def.wide || 0.8), prop: !!(s.prop || made.light), base: holder.position.clone(), turn: holder.rotation.y, focus: new T3.Vector3(...(def.focus || [0, (def.height || 1.6) * 0.62, 0])).multiplyScalar(k) });
+      const h = tall(def, s) * k;
+      w.subs.push({ def, made, holder, spec: s, key, height: h, width: h * (def.wide || 0.8), prop: !!(s.prop || made.light), base: holder.position.clone(), turn: holder.rotation.y, focus: new T3.Vector3(...((def.focusOf && def.focusOf(s.options || {})) || def.focus || [0, (def.height || 1.6) * 0.62, 0])).multiplyScalar(k) });
       top = Math.max(top, h);
     });
     if (w.subs.length) {
@@ -792,6 +796,13 @@
       w.center.set(c.x, c.y + top * 0.5, c.z);
       w.aim = cast[0].focus.clone().add(cast[0].base); // where the lens looks: the first subject's point of interest…
       if (cast.length > 1) w.aim.x = c.x; // …centred on the whole cast
+      const hd = cast[0].made.head;
+      if (sh.head && hd && hd.node) {
+        // portrait / headshot: the lens frames the head (styles/_cast.js and a model's build say where it is)
+        cast[0].holder.updateWorldMatrix(true, true);
+        w.head = { node: hd.node, at: new T3.Vector3(...hd.at), span: hd.span * hd.node.getWorldScale(new T3.Vector3()).y };
+        w.aim = hd.node.localToWorld(w.head.at.clone());
+      }
     } else w.aim = w.center.clone();
     sh.particles.forEach((p, n) => {
       const def = Object.assign({}, REAL.particles[p.type], p.amount != null ? { n: Math.round(REAL.particles[p.type].n * p.amount) } : null),
@@ -827,13 +838,13 @@
       m = sh.move.f(lerp(0.5, u, sh.amount)),
       fov = 2 * Math.atan(18 / sh.lens), // the 36 mm side of the sensor is vertical
       frac = lerp(sh.size[0], sh.size[1], u),
-      span = Math.max(w.height, (w.width || 0) * (H / W) * 0.9),
+      span = w.head ? w.head.span : Math.max(w.height, (w.width || 0) * (H / W) * 0.9),
       dist = (span / frac / (2 * Math.tan(fov / 2))) * (m.dist || 1),
       az = ((sh.angle + (m.az || 0)) * PI) / 180,
       hk = typeof sh.height === 'number' ? sh.height : HEIGHTS[sh.height] || HEIGHTS.eye,
       aim = w.aim.clone();
     aim.y += (m.look || 0) * w.height;
-    const pos = _v().set(aim.x + Math.sin(az) * dist, w.floating ? aim.y + (hk - 0.82) * w.height * 0.6 : Math.max(0.12, (m.h == null ? hk : m.h) * w.height), aim.z + Math.cos(az) * dist);
+    const pos = _v().set(aim.x + Math.sin(az) * dist, w.head ? aim.y + (hk - 0.82) * span * 0.6 + (m.h == null ? 0 : (m.h - 0.82) * span * 0.5) : w.floating ? aim.y + (hk - 0.82) * w.height * 0.6 : Math.max(0.12, (m.h == null ? hk : m.h) * w.height), aim.z + Math.cos(az) * dist);
     // the air moves: a little organic drift, more when handheld
     const k = (sh.move.shake ? 0.02 : 0.004) * dist,
       sd = S.i * 13;
@@ -868,7 +879,7 @@
     preview: { scale: 0.5,  sub: 1, taps: 24, vsteps: 14, shells: 8 },
   };
   const JITTER = { 1: [[0, 0]], 2: [[-0.25, -0.25], [0.25, 0.25]], 3: [[-0.33, -0.19], [0.33, -0.14], [0, 0.33]], 4: [[-0.375, -0.125], [0.125, -0.375], [0.375, 0.125], [-0.125, 0.375]] }; // prettier-ignore
-  function init() {
+  async function init() {
     T3 = window.THREE;
     if (!T3) throw new Error('realistic style needs THREE (build.py inlines vendor/three.min.js)');
     const canvas = makeCanvas(W, H, true),
@@ -930,6 +941,7 @@
       mFinal: sm(FRAG.final, { tColor: U(null), tDof: U(null), tVol: U(null), tB1: U(null), tB2: U(null), tB3: U(null), uBloom: U(0.6), uHalation: U(0.25), uVignette: U(0.5), uGrain: U(0.024), uSeed: U(0), uFringe: U(0.006), uExposure: U(1), uContrast: U(1), uSat: U(1), uAspect: U(W / H), uWB: U(new T3.Vector3(1, 1, 1)), uShadow: U(new T3.Color()), uHigh: U(new T3.Color()) }),
     }; // prettier-ignore
     resize(W, H);
+    if (REAL.gltf && REAL.gltf.pending()) await REAL.gltf.preload(T3); // model files (styles/_gltf.js): parsed before the first frame
   }
   /** A 48³ tiling noise volume (half float, trilinear). .r: octaves of 4, 8 and 16 cycles; .g: 12 and 24 cycles. */
   function noiseTexture() {
@@ -1361,7 +1373,7 @@
 
   R.style({
     id: 'realistic',
-    requires: ['three', 'hair', 'skin', 'models'],
+    requires: ['three', 'hair', 'skin', 'models', 'gltf', 'cast'],
     gpu: true, // a real GPU renders it live; on a CPU the tiers above keep previews quick and `record.py` still renders at full quality
     palette: PAL,
     fonts: { display: 'Playfair Display', body: 'Space Grotesk' },
@@ -1469,7 +1481,13 @@
         const
           has = (table, v, what) => v == null || REAL[table][v] || problems.push(`${where}: ${what} "${v}" is unknown (have: ${Object.keys(REAL[table]).join(', ')})`);
         for (const s of d.subject == null ? [] : Array.isArray(d.subject) ? d.subject : [d.subject]) {
+          if (s && typeof s === 'object' && s.model != null) {
+            if (typeof s.model !== 'string' || !/\.(glb|gltf)$/i.test(s.model)) problems.push(`${where}: subject model ${JSON.stringify(s.model)} — name a .glb or .gltf file next to the scene file`);
+            if (s.object) problems.push(`${where}: a subject is a library name (object) or a model file (model), not both`);
+            continue;
+          }
           has('subjects', typeof s === 'string' ? s : s && s.object, 'subject');
+          if (REAL.cast) problems.push(...REAL.cast.validate(typeof s === 'string' ? { object: s } : s, sc, where));
           // times inside a subject's options (an egg's crack track, its pip) may be word anchors: check them now
           const o = s && typeof s === 'object' ? s.options || {} : {},
             times = (Array.isArray(o.crack) ? o.crack.map(x => x && x[0]) : []).concat(typeof o.pip === 'string' ? [o.pip] : []);
@@ -1500,6 +1518,8 @@
     },
   });
   REAL.TIERS = TIERS;
+  REAL.mat = (kind, over) => mat(kind, over); // for the cast and the hair & skin library (styles/_cast.js)
+  REAL.fur = (base, o) => fur(base, o);
   REAL.gl = () => G; // the live GL state, for tools and tests
   REAL.SIZES = SIZES;
   REAL.MATS = MATS;

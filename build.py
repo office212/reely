@@ -86,7 +86,7 @@ AUDIO_FEATURES = ("level", "bass", "mid", "high", "onset")
 BEATS_FORMAT = "reely-beats/1"  # //@beats <name>.beats.json: written by `reely beats` (tools/beats.py), read by modules/beats.js
 BEATS_DECLARED = {"tempo": (20.0, 400.0), "offset": (0.0, 60.0), "meter": (1, 12)}  # //@beats tempo=128 offset=0.05 meter=4: a grid the author declares
 FRAME = 1 / 24  # a cut more than one frame off the bar grid is heard as off the beat
-STYLE_HELPERS = {"kit", "models", "hair", "skin"}  # `requires` entries that are shared modules in styles/_<name>.js, not vendored libraries
+STYLE_HELPERS = {"kit", "models", "hair", "skin", "cast", "gltf"}  # `requires` entries that are shared modules in styles/_<name>.js, not vendored libraries
 NOTES = {"C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"}
 HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 MIME = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".webm": "audio/webm", ".flac": "audio/flac"}
@@ -837,6 +837,64 @@ def grid_warnings(grid, scene_path, narrated, padded=None, src=""):
 GENOME_PREFIX = "genome:"
 
 
+# model files (styles/_gltf.js): `subject: { model: 'woman.glb' }` in a realistic shot. The .glb / .gltf (with the buffers and
+# images a .gltf names) sits beside the scene file and is embedded in the page as base64: offline, no fetch.
+MODEL_RE = re.compile(r"""\bmodel\s*:\s*['"]([^'"]+?\.(?:glb|gltf))['"]""", re.I)
+MODEL_LIMIT_MB = 48.0  # all model files of one video together (base64 adds a third on top in the page)
+MODEL_MIME = {".bin": "application/octet-stream", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".ktx2": "image/ktx2"}
+
+
+def model_assets(scene_path, scene_src, limit_mb=MODEL_LIMIT_MB):
+    """The model files a scene file names → ({ name: { type, data, files } }, problems). `data` is the .glb's bytes (or
+    the .gltf's JSON text) in base64; `files` maps each relative uri the .gltf names to a data: URL. Over `limit_mb` in
+    all is a problem with the sizes. A pure function of the files on disk."""
+    scene_path = Path(scene_path)
+    out, problems, total, sizes = {}, [], 0, []
+    for name in dict.fromkeys(MODEL_RE.findall(scene_src)):
+        f = (scene_path.parent / name)
+        where = f"model {name!r}"
+        if "/" in name.replace("\\", "/").strip("./") or ".." in name:
+            problems.append(f"{where}: name a file next to {scene_path.name} (no folders)")
+            continue
+        if not f.is_file():
+            problems.append(f"{where}: no such file next to {scene_path.name}")
+            continue
+        raw = f.read_bytes()
+        entry = {"type": f.suffix.lower()[1:], "data": base64.b64encode(raw).decode("ascii")}
+        total += len(raw)
+        sizes.append((name, len(raw)))
+        if entry["type"] == "glb":
+            if raw[:4] != b"glTF":
+                problems.append(f"{where}: not a binary glTF (the file does not start with 'glTF')")
+                continue
+        else:
+            try:
+                doc = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as e:
+                problems.append(f"{where}: not a glTF JSON file ({e})")
+                continue
+            files = {}
+            for item in (doc.get("buffers") or []) + (doc.get("images") or []):
+                uri = item.get("uri") if isinstance(item, dict) else None
+                if not uri or uri.startswith("data:"):
+                    continue
+                g = scene_path.parent / uri
+                if ".." in uri or not g.is_file():
+                    problems.append(f"{where}: names {uri!r}, which is not a file next to {scene_path.name}")
+                    continue
+                data = g.read_bytes()
+                total += len(data)
+                sizes.append((uri, len(data)))
+                files[uri] = f"data:{MODEL_MIME.get(g.suffix.lower(), 'application/octet-stream')};base64," + base64.b64encode(data).decode("ascii")
+            entry["files"] = files
+        out[name] = entry
+    if total > limit_mb * 1e6:
+        big = ", ".join(f"{n} {b / 1e6:.1f} MB" for n, b in sorted(sizes, key=lambda x: -x[1])[:4])
+        problems.append(f"model files: {total / 1e6:.1f} MB in all, over the {limit_mb:g} MB a video embeds ({big}) — "
+                        "compress them (gltfpack -cc, or meshopt / smaller textures) or use fewer")
+    return out, problems
+
+
 def genome_style(name):
     """//@style genome:<name> → (script name, the page script that sets Reel.genome.spec, the fonts / requires a regex probe would give)."""
     from tools import genome as _genome  # only a genome video loads it
@@ -1158,6 +1216,12 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             continue
         vendor = ROOT / "vendor" / f"{dep}.min.js"
         scripts.append((f"vendor/{dep}.min.js", read(vendor, f"vendored dependency for style \"{style_id}\"")))
+    models = {}
+    if style_id == "realistic" and MODEL_RE.search(scene_src):
+        models, bad = model_assets(scene_path, scene_src)
+        if bad:
+            raise BuildError(bad)
+        scripts.append(("vendor/gltf.min.js", read(ROOT / "vendor" / "gltf.min.js", "vendored glTF loader")))
     for f in CORE:
         scripts.append((f, read(ROOT / f, "core module")))
     for m in modules:
@@ -1191,6 +1255,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         head_js += "window.__AUDIO__=" + json.dumps(analysis, separators=(",", ":")) + ";"  # features per frame only (modules/reactive.js)
     if beats:
         head_js += "window.__BEATS__=" + json.dumps(beats, separators=(",", ":")) + ";"  # timing data only (modules/beats.js)
+    if models:
+        head_js += "window.__MODELS__=" + json.dumps(models, separators=(",", ":")) + ";"  # styles/_gltf.js parses them at init
     if music.get("file"):
         track = (scene_path.parent / music["file"]).resolve()
         head_js += "window.__MUSIC__=" + json.dumps(f"data:{MIME[track.suffix.lower()]};base64," + base64.b64encode(track.read_bytes()).decode("ascii")) + ";"

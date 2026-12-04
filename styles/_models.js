@@ -36,7 +36,8 @@
     const out = [];
     for (const p of parts) {
       for (const sx of p.mirror ? [1, -1] : [1]) {
-        const q = Object.assign({}, p, { at: [p.at[0] * sx, p.at[1], p.at[2]], col: p.color ? hex(p.color) : null, k: p.k == null ? 0.06 : p.k });
+        // one shape for every part (the same keys in the same order): the field's loop stays fast in the JIT
+        const q = { s: p.s, at: [p.at[0] * sx, p.at[1], p.at[2]], r: p.r, to: null, k: p.k == null ? 0.06 : p.k, cut: !!p.cut, paint: p.paint || 0, blend: p.blend || 0, round: p.round || 0, limb: null, col: p.color ? hex(p.color) : null, m: null, d: null, dd: 0, r2: null, r4: null, bc: null, br: 0 };
         if (p.to) q.to = [p.to[0] * sx, p.to[1], p.to[2]];
         if (p.limb != null && p.mirror) q.limb = p.limb * 2 + (sx < 0 ? 1 : 0);
         else if (p.limb != null) q.limb = p.limb * 2;
@@ -51,6 +52,10 @@
           q.d = d;
           q.dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1e-9;
         }
+        if (q.s === 'ell') (q.r2 = q.r.map(v => v * v)), (q.r4 = q.r.map(v => v ** 4));
+        // a bounding sphere (for the narrow band's culling)
+        if (q.s === 'cap') (q.bc = [q.at[0] + q.d[0] / 2, q.at[1] + q.d[1] / 2, q.at[2] + q.d[2] / 2]), (q.br = Math.sqrt(q.dd) / 2 + Math.max(q.r[0], q.r[1]));
+        else (q.bc = q.at), (q.br = q.s === 'sph' ? q.r : q.s === 'ell' ? Math.max(...q.r) : Math.hypot(q.r[0], q.r[1], q.r[2]));
         out.push(q);
       }
     }
@@ -72,8 +77,10 @@
     if (q.s === 'sph') return Math.sqrt(px * px + py * py + pz * pz) - q.r;
     if (q.s === 'ell') {
       const r = q.r,
-        k0 = Math.sqrt((px * px) / (r[0] * r[0]) + (py * py) / (r[1] * r[1]) + (pz * pz) / (r[2] * r[2])),
-        k1 = Math.sqrt((px * px) / (r[0] ** 4) + (py * py) / (r[1] ** 4) + (pz * pz) / (r[2] ** 4));
+        r2 = q.r2, // r², r⁴ cached by prep (the same numbers, computed once)
+        r4 = q.r4,
+        k0 = Math.sqrt((px * px) / r2[0] + (py * py) / r2[1] + (pz * pz) / r2[2]),
+        k1 = Math.sqrt((px * px) / r4[0] + (py * py) / r4[1] + (pz * pz) / r4[2]);
       return k1 < 1e-9 ? -Math.min(r[0], r[1], r[2]) : (k0 * (k0 - 1)) / k1;
     }
     if (q.s === 'cap') {
@@ -91,13 +98,18 @@
     return Math.hypot(Math.max(ax, 0), Math.max(ay, 0), Math.max(az, 0)) + Math.min(Math.max(ax, ay, az), 0) - rd;
   }
   /** The field of a sculpture: distance, and (when `col` is given) the blended colour at that point. */
-  function field(parts, x, y, z, col, warp) {
+  function field(parts, x, y, z, col, warp, cull) {
     let body = 1e9,
       best = 1e9,
       r = 0, g = 0, b = 0, ws = 0; // prettier-ignore
     const limbs = {};
     for (const q of parts) {
       if (q.paint) continue;
+      if (cull && q.limb == null) {
+        // narrow band only: a part whose bounding sphere is too far to change the blend is skipped
+        const lb = Math.sqrt((x - q.bc[0]) ** 2 + (y - q.bc[1]) ** 2 + (z - q.bc[2]) ** 2) - q.br;
+        if (q.cut ? lb >= q.k - body : lb >= body + q.k) continue;
+      }
       const d = dist(q, x, y, z);
       if (q.cut) {
         const h = clamp(0.5 - (0.5 * (body + d)) / q.k); // smooth subtraction
@@ -161,7 +173,8 @@
       nz = Math.ceil(size[2] / cell) + 1,
       f = new Float32Array(nx * ny * nz),
       at = (i, j, k) => (k * ny + j) * nx + i;
-    for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) f[at(i, j, k)] = field(parts, lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell, null, def.warp);
+    if (def.band) narrowBand(parts, def, f, nx, ny, nz, lo, cell);
+    else for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) f[at(i, j, k)] = field(parts, lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell, null, def.warp);
     const vid = new Int32Array(nx * ny * nz).fill(-1),
       pos = [],
       idx = [];
@@ -215,15 +228,27 @@
       const x = position[v * 3],
         y = position[v * 3 + 1],
         z = position[v * 3 + 2];
-      const fx1 = field(parts, x + e, y, z, null, def.warp), fx0 = field(parts, x - e, y, z, null, def.warp),
-        fy1 = field(parts, x, y + e, z, null, def.warp), fy0 = field(parts, x, y - e, z, null, def.warp),
-        fz1 = field(parts, x, y, z + e, null, def.warp), fz0 = field(parts, x, y, z - e, null, def.warp);
-      let gx = fx1 - fx0,
-        gy = fy1 - fy0,
+      let gx, gy, gz;
+      if (def.band) {
+        // narrow band: the gradient of the sampled grid (exact within the band), trilinear at the vertex; the curvature
+        // from the grid's Laplacian at the nearest grid point (no extra field samples)
+        const fx = (x - lo[0]) / cell, fy = (y - lo[1]) / cell, fz = (z - lo[2]) / cell; // prettier-ignore
+        const g3 = gridGrad(f, nx, ny, nz, fx, fy, fz);
+        gx = g3[0];
+        gy = g3[1];
+        gz = g3[2];
+        curv[v] = gridLap(f, nx, ny, nz, Math.round(fx), Math.round(fy), Math.round(fz)) / (2 * cell * cell);
+      } else {
+        const fx1 = field(parts, x + e, y, z, null, def.warp), fx0 = field(parts, x - e, y, z, null, def.warp),
+          fy1 = field(parts, x, y + e, z, null, def.warp), fy0 = field(parts, x, y - e, z, null, def.warp),
+          fz1 = field(parts, x, y, z + e, null, def.warp), fz0 = field(parts, x, y, z - e, null, def.warp);
+        gx = fx1 - fx0;
+        gy = fy1 - fy0;
         gz = fz1 - fz0;
-      // mean curvature from the same six samples (the field's Laplacian; the vertex sits on the zero level): the skin
-      // model scatters light further where the surface curves tightly (a nose, an ear, a finger)
-      curv[v] = (fx1 + fx0 + fy1 + fy0 + fz1 + fz0) / (2 * e * e);
+        // mean curvature from the same six samples (the field's Laplacian; the vertex sits on the zero level): the skin
+        // model scatters light further where the surface curves tightly (a nose, an ear, a finger)
+        curv[v] = (fx1 + fx0 + fy1 + fy0 + fz1 + fz0) / (2 * e * e);
+      }
       const l = Math.hypot(gx, gy, gz) || 1;
       normal[v * 3] = gx / l;
       normal[v * 3 + 1] = gy / l;
@@ -235,6 +260,68 @@
       color[v * 3 + 2] = col[2];
     }
     return { position, normal, color, curv, index: n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx) };
+  }
+  /**
+   * `band: true` (the cast's fine heads): the field is sampled on a grid 4× coarser first, and only the blocks the surface
+   * can be in (a corner nearer than the block's diagonal, plus two cells for the normals) are sampled finely; the rest
+   * keep the coarse value. The same mesh inside the band at a fraction of the cost. Deterministic.
+   */
+  function narrowBand(parts, def, f, nx, ny, nz, lo, cell) {
+    const B = 4,
+      cx = Math.ceil((nx - 1) / B) + 1,
+      cy = Math.ceil((ny - 1) / B) + 1,
+      cz = Math.ceil((nz - 1) / B) + 1,
+      c = new Float32Array(cx * cy * cz),
+      cat = (i, j, k) => (k * cy + j) * cx + i,
+      thr = 1.25 * (B * cell * Math.sqrt(3) + 2 * cell),
+      done = new Uint8Array(nx * ny * nz),
+      at = (i, j, k) => (k * ny + j) * nx + i;
+    for (let k = 0; k < cz; k++) for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) c[cat(i, j, k)] = field(parts, lo[0] + i * B * cell, lo[1] + j * B * cell, lo[2] + k * B * cell, null, def.warp, true);
+    for (let bk = 0; bk < cz - 1; bk++)
+      for (let bj = 0; bj < cy - 1; bj++)
+        for (let bi = 0; bi < cx - 1; bi++) {
+          let near = false,
+            mean = 0;
+          for (let n = 0; n < 8; n++) {
+            const v = c[cat(bi + (n & 1), bj + ((n >> 1) & 1), bk + ((n >> 2) & 1))];
+            mean += v / 8;
+            if (Math.abs(v) < thr) near = true;
+          }
+          for (let k = bk * B; k <= Math.min(nz - 1, bk * B + B); k++)
+            for (let j = bj * B; j <= Math.min(ny - 1, bj * B + B); j++)
+              for (let i = bi * B; i <= Math.min(nx - 1, bi * B + B); i++) {
+                const a = at(i, j, k);
+                if (done[a] === 2) continue;
+                if (near) {
+                  f[a] = field(parts, lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell, null, def.warp, true);
+                  done[a] = 2;
+                } else if (!done[a]) {
+                  f[a] = mean;
+                  done[a] = 1;
+                }
+              }
+        }
+  }
+  /** The Laplacian of a sampled grid at a grid point (in cell units; the point's own value left out, as on the zero level). */
+  function gridLap(f, nx, ny, nz, i, j, k) {
+    const v = (a, b, c) => f[(clamp(c, 0, nz - 1) * ny + clamp(b, 0, ny - 1)) * nx + clamp(a, 0, nx - 1)];
+    return v(i + 1, j, k) + v(i - 1, j, k) + v(i, j + 1, k) + v(i, j - 1, k) + v(i, j, k + 1) + v(i, j, k - 1) - 6 * v(i, j, k);
+  }
+  /** The gradient of a sampled grid at a fractional grid point (central differences, trilinear). */
+  function gridGrad(f, nx, ny, nz, fx, fy, fz) {
+    const v = (i, j, k) => f[(clamp(k, 0, nz - 1) * ny + clamp(j, 0, ny - 1)) * nx + clamp(i, 0, nx - 1)],
+      i0 = Math.floor(fx), j0 = Math.floor(fy), k0 = Math.floor(fz), u = fx - i0, w = fy - j0, q = fz - k0, // prettier-ignore
+      out = [0, 0, 0];
+    for (let n = 0; n < 8; n++) {
+      const i = i0 + (n & 1),
+        j = j0 + ((n >> 1) & 1),
+        k = k0 + ((n >> 2) & 1),
+        wt = (n & 1 ? u : 1 - u) * ((n >> 1) & 1 ? w : 1 - w) * ((n >> 2) & 1 ? q : 1 - q);
+      out[0] += (v(i + 1, j, k) - v(i - 1, j, k)) * wt;
+      out[1] += (v(i, j + 1, k) - v(i, j - 1, k)) * wt;
+      out[2] += (v(i, j, k + 1) - v(i, j, k - 1)) * wt;
+    }
+    return out;
   }
   const cache = new Map();
   /** A THREE mesh of a sculpture (the geometry is built once per `key`). */
@@ -841,9 +928,9 @@
     light: { sunrise: 'dawn', sunset: 'golden', dusk: 'golden', 'golden hour': 'golden', noon: 'day', daylight: 'day', sunny: 'day', cloudy: 'overcast', grey: 'overcast', gray: 'overcast', moonlight: 'night', moonlit: 'night', spotlight: 'dramatic', dark: 'dramatic', clean: 'lab' },
     particles: { snowfall: 'snow', snowing: 'snow', 'snow falling': 'snow', 'falling snow': 'snow', motes: 'dust', bokeh: 'light', fireflies: 'light', fog: 'mist', foggy: 'mist', misty: 'mist', raining: 'rain', sparks: 'embers', plankton: 'spores', pollen: 'spores' },
     move: { 'push in': 'push-in', 'pull out': 'pull-out', 'pull back': 'pull-out', 'tilt up': 'tilt-up', pan: 'drift', glide: 'drift', crane: 'rise', 'locked off': 'static', still: 'static', 'hand-held': 'handheld' },
-    size: { 'close-up': 'close', closeup: 'close', 'extreme close-up': 'macro', 'wide shot': 'wide', 'full shot': 'full', 'medium shot': 'medium' },
+    size: { 'close-up': 'close', closeup: 'close', 'extreme close-up': 'macro', 'wide shot': 'wide', 'full shot': 'full', 'medium shot': 'medium', 'head and shoulders': 'portrait', 'head shot': 'headshot' },
   };
-  const SIZE_NAMES = { wide: 1, full: 1, medium: 1, close: 1, macro: 1 };
+  const SIZE_NAMES = { wide: 1, full: 1, medium: 1, close: 1, macro: 1, portrait: 1, headshot: 1 };
   const FILLER = new Set('a an the on in at with and of to from by is are its it slow slowly gentle gently soft softly falling drifting standing floating shot camera lens light lit sky then while as over under behind through into very little some up down out'.split(' '));
   /** Turn a shot written as a sentence into the shot object. Unknown words are returned in `unknown`. */
   REAL.parse = function (text) {

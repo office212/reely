@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 19.61,
+  "scenes": [
+    {"text": "Hello there! I was sculpted in code, and I can talk to you.", "start": 0.0, "duration": 6.31, "words": [["Hello", 0.9, 1.34], ["there!", 1.34, 1.78], ["I", 2.0, 2.176], ["was", 2.176, 2.44], ["sculpted", 2.44, 3.143], ["in", 3.143, 3.319], ["code,", 3.319, 3.671], ["and", 3.891, 4.155], ["I", 4.155, 4.331], ["can", 4.331, 4.595], ["talk", 4.595, 4.947], ["to", 4.947, 5.123], ["you.", 5.123, 5.387]]},
+    {"text": "Every member of the cast stands, breathes and blinks on its own.", "start": 6.31, "duration": 6.53, "words": [["Every", 7.21, 7.65], ["member", 7.65, 8.178], ["of", 8.178, 8.354], ["the", 8.354, 8.618], ["cast", 8.618, 8.97], ["stands,", 8.97, 9.497], ["breathes", 9.717, 10.421], ["and", 10.421, 10.685], ["blinks", 10.685, 11.213], ["on", 11.213, 11.389], ["its", 11.389, 11.653], ["own.", 11.653, 11.917]]},
+    {"text": "Old and young, side by side.", "start": 12.84, "duration": 3.89, "words": [["Old", 13.74, 14.004], ["and", 14.004, 14.268], ["young,", 14.268, 14.708], ["side", 14.928, 15.28], ["by", 15.28, 15.456], ["side.", 15.456, 15.807]]},
+    {"text": "And a good dog.", "start": 16.73, "duration": 2.88, "words": [["And", 17.63, 17.894], ["a", 17.894, 18.07], ["good", 18.07, 18.422], ["dog.", 18.422, 18.686]]}
+  ]
+}
