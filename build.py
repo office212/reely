@@ -390,6 +390,8 @@ if (extra.signature && v && A.init) {
       : ArrayBuffer.isView(x) ? 'bytes:' + hash(Buffer.from(x.buffer, x.byteOffset, x.byteLength)) : typeof x === 'function' ? 'fn' : x;
     const what = { events: S.events, mix: S.mix, lanes: S.lanes, mutes: S.mutes, duck: S.duckP, recipes: S.recipes, target: S.target, loop: S.loop,
       tempo: S.tempo, key: S.key, starts: S.starts, duration: S.duration, narrationAt: S.narrationAt, regions: S.regions, music: !!(pageMeta.music && pageMeta.music.file) };
+    // foley (modules/foley.js) is heard off the picture in the page: what it hears follows from these (only with foley or spatial)
+    if (S.foley) what.foley = { cfg: S.foley.cfg, spatial: S.spatial, style: styleId, picture: [v.scenes, v.tracks, v.camera, v.worlds, v.planes, v.time, v.droste] };
     out.audioSignature = hash(JSON.stringify(what, canon));
   } catch (e) { out.errors.push('audio signature: ' + e.message); }
 }

@@ -18,7 +18,8 @@
  *        (−1…1), fade (seconds, or [in, out]; default 10 ms — 0 at the edges of a //@loop on video, where the bed runs on
  *        through the wrap), lanes [[time, dB, ease], …] of its own (on top of the bus's lane), rate (playback speed).
  * CUES   one sound at `at`: a `synth` spec, an `fx` name from the effect library (with `pitch`), or a `sample` by name.
- *        gain, pan, bus (default 'fx'; an fx cue plays on fx), rate.
+ *        gain, pan, bus (default 'fx'; an fx cue plays on fx), rate. A bed or a cue may name a `source` — a track id or a
+ *        point { x, y, depth } — and is then panned where that is on screen (modules/foley.js: spatial sound).
  * SAMPLES   named buffers a cue plays: { from: 'narration', cut: [t0, t1], zeroCross, loop: n, fade } — a piece of the
  *        narration's own audio (global times; zeroCross moves each edge onto a rising zero crossing; loop repeats it n
  *        times, bit-identically) — or { synth: { … } }. Only at video level.
@@ -37,8 +38,8 @@
   const R = root.Reel;
   const BUSES = ['music', 'fx', 'voice', 'bed'],
     LEVEL = ['beds', 'cues', 'samples'],
-    BED = ['id', 'synth', 'file', 'from', 'to', 'gain', 'bus', 'pan', 'fade', 'lanes', 'rate'],
-    CUE = ['at', 'synth', 'fx', 'sample', 'gain', 'pan', 'bus', 'pitch', 'rate'],
+    BED = ['id', 'synth', 'file', 'from', 'to', 'gain', 'bus', 'pan', 'fade', 'lanes', 'rate', 'source'],
+    CUE = ['at', 'synth', 'fx', 'sample', 'gain', 'pan', 'bus', 'pitch', 'rate', 'source'],
     SAMPLE = ['from', 'cut', 'zeroCross', 'loop', 'fade', 'synth'],
     quote = v => (typeof v === 'string' ? `'${v}'` : JSON.stringify(v)),
     num = v => typeof v === 'number' && isFinite(v),
@@ -164,7 +165,7 @@
           fin = f ? f[0] : edge(from, 0) ? 0 : 0.01,
           fout = f ? f[1] : edge(to, ctx.DURATION) ? 0 : 0.01;
         const key = recipe(out, { kind: 'synth', spec: spec2, seamless: loops && spec2.type !== 'shepard' ? 0.05 : 0 });
-        out.events.push({ type: 'buffer', key, t: from, end: to, gain: num(b.gain) ? b.gain : 1, bus: b.bus || 'bed', pan: b.pan || 0, rate: b.rate || 1, loop: loops, fadeIn: fin, fadeOut: fout, lanes: lanes(b.lanes, `${p}.lanes`), id: b.id || null, bed: true });
+        out.events.push(Object.assign({ type: 'buffer', key, t: from, end: to, gain: num(b.gain) ? b.gain : 1, bus: b.bus || 'bed', pan: b.pan || 0, rate: b.rate || 1, loop: loops, fadeIn: fin, fadeOut: fout, lanes: lanes(b.lanes, `${p}.lanes`), id: b.id || null, bed: true }, src(b)));
       });
       if (spec.cues != null && !Array.isArray(spec.cues)) bad(`${where}.cues: a list [{ at, fx | synth | sample, gain }, …] — got ${JSON.stringify(spec.cues)}`);
       (Array.isArray(spec.cues) ? spec.cues : []).forEach((c, k) => {
@@ -189,7 +190,7 @@
           }
           if (c.bus != null && c.bus !== 'fx') return bad(`${p}.bus: an fx cue plays on the fx bus — leave bus out (got ${quote(c.bus)}), or play a synth or a sample on '${c.bus}'`);
           if (c.rate != null) return bad(`${p}.rate: an fx cue takes pitch (1 = as written), not rate`);
-          if (t !== undefined) out.events.push({ type: 'fx', fx: c.fx, t, gain: c.gain, pan: c.pan, pitch: c.pitch });
+          if (t !== undefined) out.events.push(Object.assign({ type: 'fx', fx: c.fx, t, gain: c.gain, pan: c.pan, pitch: c.pitch }, src(c)));
           return;
         }
         if (c.pitch != null) return bad(`${p}.pitch: pitch belongs to an fx cue — a synth or a sample plays faster or slower with rate (2 = an octave up)`);
@@ -202,7 +203,7 @@
           if (typeof c.sample !== 'string') return bad(`${p}.sample: the name of one of sound.samples — got ${JSON.stringify(c.sample)}`);
           key = { pending: c.sample, path: `${p}.sample` }; // samples may be named after the cue that plays them: resolved below
         }
-        if (t !== undefined) out.events.push({ type: 'buffer', key, t, gain: num(c.gain) ? c.gain : 1, bus: c.bus || 'fx', pan: c.pan || 0, rate: c.rate || 1, loop: false });
+        if (t !== undefined) out.events.push(Object.assign({ type: 'buffer', key, t, gain: num(c.gain) ? c.gain : 1, bus: c.bus || 'fx', pan: c.pan || 0, rate: c.rate || 1, loop: false }, src(c)));
       });
     }
     // cues name samples: every name must be one of sound.samples
@@ -221,6 +222,8 @@
     });
     return out;
   }
+  /** A bed's or cue's `source` (modules/foley.js places it on screen; checked there): carried only when written. */
+  const src = o => (o.source != null ? { source: o.source } : {});
   /** The checks a bed and a cue share: gain, pan, bus, rate. */
   function common(out, o, p, what) {
     const bad = s => out.problems.push(s);

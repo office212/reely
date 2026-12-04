@@ -21,7 +21,7 @@ test('a video written with the keys the engine and its modules read has no key p
     { sfx: [], autoSfx: false, music: { scenes: {} }, beats: undefined, mix: { music: 0.4, fx: 1, voice: 1, master: 1, duckDb: 9 }, captions: false, captionStyle: {}, layout: 'safe', camera: 'drift', tracks: [], narrationAt: 0 },
   );
   assert.deepEqual(problems(R, v), []);
-  assert.deepEqual(load.plain(R.validate.keys('mix')), ['bed', 'duck', 'duckDb', 'fx', 'lanes', 'master', 'music', 'mute', 'stingers', 'voice'], 'the engine\'s bus levels and what modules/sound.js registers');
+  assert.deepEqual(load.plain(R.validate.keys('mix')), ['bed', 'duck', 'duckDb', 'fx', 'lanes', 'master', 'music', 'mute', 'spatial', 'stingers', 'voice'], 'the engine\'s bus levels and what modules/sound.js and modules/foley.js register');
   assert.ok(R.validate.keys('video').includes('sound') && R.validate.keys('scene').includes('sound'), "modules/sound.js registers 'sound' at both levels");
   assert.ok(R.validate.keys('scene').includes('camera'), "modules/camera.js registers the scene key 'camera'");
   assert.ok(R.validate.keys('video').includes('tracks'), "modules/tracks.js registers the video key 'tracks'");
@@ -32,8 +32,8 @@ test('planned names say so; near misses get their spelling; the rest lists what 
   const got = problems(R, two({ thesis: 1, camra: 'push-in' }, { Title: 'x', sparkle: 1 }, { thesis: 'x', captionstyle: {}, mix: { muzic: 1, wobble: 2 } }));
   assert.equal(got[0], 'video: the key \'thesis\' — the video\'s thesis (one sentence `reely check` asks for) — is planned and not built yet: nothing would read it, so the build refuses it. Leave it out for now');
   assert.match(got[1], /^video: unknown key 'captionstyle' — did you mean 'captionStyle'\? \(a video takes: autoSfx, beats, camera, captionStyle, /);
-  assert.equal(got[2], "mix: unknown key 'muzic' — did you mean 'music'? (`mix` takes: bed, duck, duckDb, fx, lanes, master, music, mute, stingers, voice)");
-  assert.equal(got[3], '`mix` takes: bed, duck, duckDb, fx, lanes, master, music, mute, stingers, voice'.replace(/^/, "mix: unknown key 'wobble' — "), 'nothing near: the list, and no recipe for a mix key of your own');
+  assert.equal(got[2], "mix: unknown key 'muzic' — did you mean 'music'? (`mix` takes: bed, duck, duckDb, fx, lanes, master, music, mute, spatial, stingers, voice)");
+  assert.equal(got[3], '`mix` takes: bed, duck, duckDb, fx, lanes, master, music, mute, spatial, stingers, voice'.replace(/^/, "mix: unknown key 'wobble' — "), 'nothing near: the list, and no recipe for a mix key of your own');
   assert.match(got[4], /^scene 1: unknown key 'thesis' — /, "a planned video key is no scene key: there it is simply unknown");
   assert.match(got[5], /^scene 1: unknown key 'camra' — did you mean 'camera'\?/);
   assert.match(got[6], /^scene 2: unknown key 'Title' — did you mean 'title'\?/);
@@ -81,7 +81,7 @@ test('every video and fixture in the repo uses only known keys (the fixtures mad
   let checked = 0;
   const files = ['videos', 'tests'].flatMap(d => fs.readdirSync(path.join(root, d)).filter(f => f.endsWith('.scene.js')).map(f => path.join(d, f)));
   for (const f of files) {
-    if (f.endsWith('keys_unknown_bad.scene.js') || f.endsWith('sound_bad.scene.js')) continue; // fixtures made of mistakes
+    if (f.endsWith('keys_unknown_bad.scene.js') || f.endsWith('sound_bad.scene.js') || f.endsWith('foley_bad.scene.js')) continue; // fixtures made of mistakes
     const src = fs.readFileSync(path.join(root, f), 'utf8'),
       style = (/^\/\/@style\s+(\S+)/m.exec(src) || [])[1];
     let R;

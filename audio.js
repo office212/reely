@@ -274,7 +274,8 @@
   function strip(g, o, rev, bus) {
     const a = g.gain(o.gain == null ? 1 : o.gain),
       p = g.pan(o.pan);
-    g.link(a, p, bus || g.fx);
+    if (o.lowpass) g.link(a, g.filter('lowpass', o.lowpass, 0.7), p, bus || g.fx); // spatial: a far source (modules/foley.js)
+    else g.link(a, p, bus || g.fx);
     if (rev) g.link(p, g.gain(rev), g.send.fx);
     a.pan = p.pan;
     return a;
@@ -1093,6 +1094,7 @@
     if (ev.fadeIn > 0 && T < ev.t + ev.fadeIn) v *= clamp((T - ev.t) / ev.fadeIn);
     if (ev.fadeOut > 0 && T > end - ev.fadeOut) v *= clamp((end - T) / ev.fadeOut);
     if (ev.lanes) v *= dB(laneDb(ev.lanes, T));
+    if (ev.gainAt) v *= ev.gainAt(T); // foley's air: the level of the movement it follows
     return v;
   }
   /** Play one buffer event: source → gain (fades, lane) → pan → its bus. `skip`: seconds of it already past (a seek). */
@@ -1111,12 +1113,15 @@
     if (skip >= span - 1e-4 || (!ev.loop && skip * rate >= ab.duration)) return;
     const src = g.ctx.createBufferSource(),
       a = g.gain(bufferEnv(ev, ev.t + skip, end)),
-      p = g.pan(ev.pan);
+      p = g.pan(ev.panAt ? ev.panAt(ev.t + skip) : ev.pan),
+      at = T => when + (T - ev.t - skip);
     src.buffer = ab;
     src.loop = !!ev.loop;
     if (rate !== 1) src.playbackRate.value = rate;
-    if (ev.fadeIn > 0 || ev.fadeOut > 0 || ev.lanes) automate(a.gain, T => bufferEnv(ev, T, end), ev.t + skip, end, T => when + (T - ev.t - skip));
-    g.link(src, a, p, busNode(g, ev.bus));
+    if (ev.fadeIn > 0 || ev.fadeOut > 0 || ev.lanes || ev.gainAt) automate(a.gain, T => bufferEnv(ev, T, end), ev.t + skip, end, at);
+    if (ev.panAt) automate(p.pan, T => clamp(ev.panAt(T), -1, 1), ev.t + skip, end, at); // spatial: the pan follows its source
+    if (ev.lowpass) g.link(src, a, g.filter('lowpass', ev.lowpass, 0.7), p, busNode(g, ev.bus)); // spatial: a far source is duller
+    else g.link(src, a, p, busNode(g, ev.bus));
     const stop = when + (span - skip);
     src.start(Math.max(0, when), ev.loop ? (skip * rate) % ab.duration : skip * rate);
     src.stop(Math.max(0.01, stop));
@@ -1347,8 +1352,22 @@
     S.stingers = Object.assign({}, ...o.beats.map((b, i) => (b.stinger ? { [i]: b.stinger } : {})), vm.stingers);
     const ev = S.track ? [] : compose();
     const auto = meta.sfx !== 'off' && o.video.autoSfx !== false;
-    for (const e of o.video.sfx || [])
-      ev.push({ type: 'fx', fx: e.fx, t: e.scene != null ? S.starts[e.scene] + e.t : e.t, pitch: e.pitch, gain: e.gain, pan: e.pan });
+    // modules/foley.js: `foley` scores the effects off the picture (once the player can be read: hear()), and spatial sound
+    // places them; a video with neither composes exactly as before
+    const FL = Reel.foley && Reel.ext && Reel.ext('foley') ? Reel.foley : null,
+      fcfg = FL ? FL.read(o.video.foley) : { cfg: null, problems: [] };
+    if (fcfg.problems.length) throw new Error(fcfg.problems[0]);
+    S.foley = fcfg.cfg ? { cfg: fcfg.cfg, done: false } : null;
+    S.spatial = !!FL && FL.spatialOn(o.video, fcfg.cfg);
+    if (S.spatial && !S.foley) S.foley = { cfg: null, done: false }; // spatial alone: the picture is still read, for the pans
+    for (const e of o.video.sfx || []) {
+      const x = { type: 'fx', fx: e.fx, t: e.scene != null ? S.starts[e.scene] + e.t : e.t, pitch: e.pitch, gain: e.gain, pan: e.pan };
+      if (S.spatial) {
+        x.src = 'sfx'; // spatial: the video's own sfx take the pan of what the picture does there (foley.js compose)
+        if (e.source != null) x.source = e.source;
+      }
+      ev.push(x);
+    }
     if (auto) {
       // No sound for a picture that is not there: the opening wipe a scene switched off (`transition: { intro: false }` on
       // scene 1) and a title that is simply present on its scene's first frame (engine.js titleOf says which) are silent.
@@ -1368,8 +1387,11 @@
         if (pal.transition && !hard && (i > 0 || intro)) ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.02, pan: i % 2 ? 0.2 : -0.2 }, pal.transition));
         if (pal.title && o.video.titles[i] && !here(i)) ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.58 * k, pitch: 1 + (i % 3) * 0.08 }, pal.title));
       }
+      // with foley the director's seeded accents give way to the picture's own sounds: only the cuts' own (a moving cut's
+      // whoosh) stay — the same call with no accents asked of any beat
+      const plan = S.foley && S.foley.cfg ? o.beats.map(b => Object.assign({}, b, { sfxDensity: 0, id: b.id === 'turn' ? 'turn:foley' : b.id })) : o.beats;
       if (!o.video.sfx && Reel.director && Reel.director.suggestSfx)
-        for (const e of Reel.director.suggestSfx(o.beats, pal, { seed: o.seed, beat: S.beat })) ev.push(Object.assign({ type: 'fx' }, e));
+        for (const e of Reel.director.suggestSfx(plan, pal, { seed: o.seed, beat: S.beat })) ev.push(Object.assign({ type: 'fx' }, e));
     }
     S.events = ev.filter(e => e.t >= 0 && e.t < S.duration && (e.type !== 'fx' || FX[e.fx])).sort((a, b) => a.t - b.t);
     S.events.forEach((e, i) => {
@@ -1397,6 +1419,30 @@
     S.uses = { bed: S.mix.bed != null || !!S.auto.bed || kept.some(e => e.bus === 'bed'), buffers: kept.some(e => e.type === 'buffer') };
     S.data = new Map(); // synth buffers, made the first time a graph needs them
     S.regions = loopRegions(speechRegions(S.words));
+  }
+  /**
+   * Foley and spatial sound (modules/foley.js), once the picture can be read — the first bounce, or the first time the live
+   * player makes sound: the foley events join the timeline (ids 'f0', 'f1', …: the score's seeded voices are untouched)
+   * and the session's own sounds are placed (pan, distance). Once per session; nothing at all without foley or spatial.
+   */
+  function hear() {
+    const F = S.foley;
+    if (!F || F.done) return;
+    let ready = false;
+    try {
+      ready = !!(Reel.foley && Reel.internals && Reel.internals.scene(0));
+    } catch (e) {
+      ready = false; // no scenes yet
+    }
+    if (!ready)
+      throw new Error('Reel.audio: foley listens to the picture, and the player is not ready — bounce once the video has booted (window.__ready)');
+    F.done = true;
+    const got = Reel.foley.compose({ cfg: F.cfg, spatial: S.spatial, events: S.events, seed: S.seed });
+    Object.assign(S.recipes, got.recipes);
+    const add = got.events.filter(e => e.t >= 0 && e.t < S.duration);
+    if (add.length) S.events = S.events.concat(add).sort((a, b) => a.t - b.t);
+    S.uses.buffers = S.uses.buffers || add.length > 0;
+    Reel.foley.last = { heard: got.heard, events: add, timeline: got.timeline };
   }
   /** In a loop the speech before the wrap is also speech after it (and the other way round): the duck runs through the seam. */
   function loopRegions(r) {
@@ -1592,6 +1638,7 @@
     if (live.ctx || !S.ready) return !!live.ctx;
     const AC = root.AudioContext || root.webkitAudioContext;
     if (!AC) return false;
+    hear();
     live.ctx = new AC({ latencyHint: 'interactive' });
     live.g = makeGraph(live.ctx, S, false);
     if (S.track)
@@ -1708,6 +1755,7 @@
    * is long. Each one still starts at its exact sample, so the audio is the same.
    */
   async function renderOffline(o = {}) {
+    hear();
     const tw = Reel.timewarp;
     if (!o.unwarped && tw && typeof tw.active === 'function' && tw.active()) return renderWarped(o, tw);
     const sr = o.sampleRate || 48000,
@@ -2203,6 +2251,7 @@
       }, {}),
       regions: S.regions,
       mix: S.mix,
+      foley: S.foley ? { on: !!S.foley.cfg, spatial: !!S.spatial, heard: !!S.foley.done, events: S.events.filter(e => e.foley).length } : null,
       moods: (S.sceneMusic || []).map(m => m.scale),
     }),
     session: S,
