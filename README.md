@@ -1061,6 +1061,7 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 - ✅ **Living styles:** `worlds: [{ from: '2:0', style: 'pixel' }, { from: '3:@paint', style: 'watercolor', via: 'bloom' }]` (or a scene's `world:`) moves one video between styles — at a cut the cut is the change, inside a scene the scene is painted in both styles through a mask (bloom, pixelate, scan, paper-tear or any transition); fonts, palette, actor, captions, texture and camera follow the world on screen, and the QA and the cost estimate judge each world
 - ✅ **Proxy, judge, perfect:** `reely render --proxy` draws the video at 540×960 about 3× faster; `reely judge` scores it against `judge.bar.json` (hook, motion, dead air, cost, loop seam, loudness arc, layout, tension, sync — one line each, with where); `reely perfect` applies the four safe fixes (static texture, tight pace, `land:`, re-narrate) until the bar passes and lists the rest
 - ✅ **Director tools:** `reely concepts` gives three competing concepts for a topic (style, palette, sound, tension arc, loop or not, rewind moment, scored); `reely direct` runs the pipeline unattended and stops with what to do; `reely fingerprint` refuses a layout already delivered (`videos/.ledger.json`); every recorded mp4 carries its scene file, and `reely reverse` restores it byte for byte or measures any other mp4 into a scaffold
+- ✅ **Droste and time:** `droste: { frame: 'figure', depth: 4, zoom: 'loop', sound: 'shepard' }` puts the video inside its own phone screen, levels deep, turned (`rot`) or each level later (`lag`), and flies into it for ever with a Shepard rise that closes on itself; `time: [[clock, world, ease], …]` freezes, ramps, reverses and stutters the picture, the music and the effects (a tape-stop, varispeed, a looped grain) while the narration and captions keep the clock, and a scene's `rewind` runs the tape back under a VHS streak; a `time` freeze is a declared hold for `reely judge`
 - ✅ **Format and palettes:** any scene count and length; twelve named palettes, every style takes any of them
 
 **Not there yet**
@@ -1070,11 +1071,11 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 - 🗣️ **The penguin example has no voice:** its word timings are estimated (`reely narrate --estimate`); record a narration to replace them.
 - 🎨 **More styles are planned.** Eighteen cover eighteen videos with no repeat (fifteen without the GPU styles); the goal is fifty.
 - 📉 **Live 60 fps at full 1080×1920 is not reached on a CPU.** The adaptive governor keeps playback usable by lowering the resolution; recording is unaffected.
-- 🥁 **The example videos do not use the 2D camera, tracks, the beat grid, sound design, motion signatures, loop mode, match cuts, morphs, tension, reactive visuals or living styles yet;** the fixtures in `tests/` do. A sound bed from an audio file (`file:`) is not built: beds are synthesised.
+- 🥁 **The example videos do not use the 2D camera, tracks, the beat grid, sound design, motion signatures, loop mode, match cuts, morphs, tension, reactive visuals, living styles, droste or time warps yet;** the fixtures in `tests/` do. A sound bed from an audio file (`file:`) is not built: beds are synthesised.
 
 **Next** (planned, in no promised order)
 
-- **The bar's last rows:** a `rewind` moment `reely judge` verifies, declared holds and silences.
+- **The bar's last rows:** a video-level `rewind` moment `reely judge` verifies, holds and silences declared by `mix.mute` or the tension curve (a `time` freeze already is).
 - **A showreel benchmark:** ten reference productions of rising difficulty, built and judged unattended.
 
 ## Troubleshooting

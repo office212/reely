@@ -69,9 +69,10 @@ test('Reel.extend refuses what would be silently ignored, and says what to write
   assert.match(message(() => R.extend({ id: 'x', order: 'first' })), /order must be a number \(lower = earlier \/ outermost; motion 10, camera 20, tracks 30\) — got "first"/);
   assert.match(message(() => R.extend({ id: 'x', order: NaN })), /order must be a number/);
   assert.match(message(() => R.extend({ id: 'x', world: true })), /the hook 'world' must be a function — got boolean/);
+  assert.match(message(() => R.extend({ id: 'x', time: 2 })), /the hook 'time' must be a function — got number/, 'the time warp is a hook now (modules/timewarp.js)');
   assert.match(message(() => R.extend({ id: 'x', styleFor: 'pixel' })), /the hook 'styleFor' must be a function — got string/, 'living styles: styleFor is a hook now (modules/worlds.js)');
   // the planned hooks are refused by name: a module written for them must not believe it runs
-  for (const k of ['time', 'sceneTime']) assert.match(message(() => R.extend({ id: 'x', [k]: () => 0 })), new RegExp(`the hook '${k}' — .* — is planned and not built yet`), k);
+  for (const k of ['sceneTime']) assert.match(message(() => R.extend({ id: 'x', [k]: () => 0 })), new RegExp(`the hook '${k}' — .* — is planned and not built yet`), k);
   // a near miss of a hook name is a typo, unless it is plainly a name of its own
   assert.match(message(() => R.extend({ id: 'x', udner() {} })), /'udner' is not a hook — did you mean 'under'\?/);
   assert.match(message(() => R.extend({ id: 'x', wrold() {} })), /did you mean 'world'\?/);

@@ -221,5 +221,5 @@ def run(h):
     h.check("scene 2: picky wants a shot" in probs, f"validate's lines are build problems: {probs}")
     probs = h.problems(h.scene(smoke.replace("(function () {", "Reel.extend({ id: 'crashy', validate: v => v.nope.length });\n(function () {", 1), "extend_crashy"))
     h.check(len(probs) == 1 and probs[0].startswith("extension 'crashy' failed while checking the video:"), f"a validate that throws is one problem line: {probs}")
-    probs = h.problems(h.scene(smoke.replace("(function () {", "Reel.extend({ id: 'warp', time: t => t * 2 });\n(function () {", 1), "extend_planned"))
-    h.check(any("the hook 'time'" in x and "planned" in x for x in probs), f"a planned hook fails the build by name: {probs}")
+    probs = h.problems(h.scene(smoke.replace("(function () {", "Reel.extend({ id: 'warp', sceneTime: (S, l) => l * 2 });\n(function () {", 1), "extend_planned"))
+    h.check(any("the hook 'sceneTime'" in x and "planned" in x for x in probs), f"a planned hook fails the build by name: {probs}")

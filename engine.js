@@ -3347,7 +3347,9 @@
    *   frame(ctx, F, next)      wraps the whole frame — the scene or transition composite, post, texture, captions, top,
    *                            QA, outro fade. Nested by order: the lowest order is outermost. MUST call next() exactly
    *                            once (anything else fails the frame). F = { t, T, i, local, W, H }: t the video's clock,
-   *                            T the world's time (equal this round), i the scene that owns the frame, local its time.
+   *                            T the world's time (worldTime(t): equal to t unless a time hook warps it), i the scene
+   *                            that owns the frame at T, local its time. next() paints the picture at F.T and the
+   *                            captions at F.t.
    *                            F is one object, reused: read it during the call. The frame is filled with the page
    *                            colour (//@bg) before the outermost frame hook runs (a shake or a zoom uncovers that).
    *   world(ctx, S, local, draw)   owns the scene's WORLD. draw() paints all of it as the engine would; draw.background(),
@@ -3390,8 +3392,13 @@
    *   styles(video)            build time (the node probe): the styles a video names besides //@style, for build.py to bundle —
    *                            [{ style: 'pixel', palette?: <a //@palette value> }]. A world with a palette of its own is
    *                            registered as Reel.styles['pixel@<palette>'] (Reel.styleInstance).
-   *   PLANNED, not built yet — Reel.extend refuses them, so nothing is silently ignored: time(t, env) (clock → world time,
-   *   S.clockT), sceneTime(S, local) (a scene's world on twos, S.clock).
+   *   time(w, t)               the time warp (modules/timewarp.js): the clock time t of a frame → the WORLD time everything
+   *                            drawn reads (S.T, S.t, the camera, the tracks, the texture, the transitions). w is what the
+   *                            hooks before it made of t (t itself for the first); return seconds, or nothing to keep w.
+   *                            Asked once per frame by worldTime() — the one place world time is made. The captions,
+   *                            the outro fade and the narration keep the clock (F.t); the picture reads F.T.
+   *   PLANNED, not built yet — Reel.extend refuses it, so nothing is silently ignored: sceneTime(S, local) (a scene's world
+   *   on twos, S.clock).
    *
    * THE RULES. Hooks are pure functions of their arguments and of time — no Math.random, Date.now, performance.now, and no
    * state that depends on which frames were drawn before. Every per-scene hook runs for BOTH scenes of a transition (the
@@ -3419,6 +3426,8 @@
    *                            (one from buffer()); hooks: false leaves every extension hook out. The scene's own state
    *                            (S.t, S.ctx, its timeline) is restored afterwards. It reports to the layout QA like any
    *                            scene: set Reel.qa.mute around it when the frame will not show what it paints.
+   *   Reel.internals.renderWorld(ctx, i, local)   the same, the world alone: background → UNDER → content → OVER →
+   *                            decorate, without the world hooks, the title and the hud (a level of a droste frame)
    *   Reel.internals.buffer(n, clear)   a pooled full-frame scratch canvas → its 2D context, already scaled to frame
    *                            coordinates (a frame context: QA reports drawn into it land where they would on the frame).
    *                            The engine's own: 0 (transition snapshot), 1 (the incoming scene of a transition; warm()),
@@ -3432,9 +3441,8 @@
    *   Reel.internals.sceneAt(T)         the scene index at global time T
    *   Reel.internals.scene(i)           the scene object S of scene i (after boot)
    */
-  const HOOKS = ['boot', 'scene', 'transition', 'frame', 'world', 'under', 'over', 'hud', 'post', 'top', 'validate', 'qa', 'styleFor', 'styles'],
+  const HOOKS = ['boot', 'scene', 'transition', 'frame', 'world', 'under', 'over', 'hud', 'post', 'top', 'validate', 'qa', 'styleFor', 'styles', 'time'],
     PLANNED = {
-      time: 'the time warp (clock → world time)',
       sceneTime: "a scene's own world time (on twos)",
     },
     EXT = [], // the registered defs, in hook order
@@ -3581,8 +3589,7 @@
     PLANNED_KEYS = {
       video: {
         thesis: "the video's thesis (one sentence `reely check` asks for)",
-        rewind: 'the moment built to be rewound',
-        time: 'the time warp (clock time → world time)',
+        rewind: "the moment built to be rewound, a global time `reely judge` checks (a scene's own `rewind: { at, back, dur }`, the tape rewind, is built)",
       },
       scene: {},
       mix: {},
@@ -3742,7 +3749,7 @@
   }
   /** The k-th frame hook, wrapped around the ones after it; past the last one, the frame itself. */
   function frameLevel(k) {
-    if (k >= HOOK.frame.length) return paintFrameBody(mctx, FR.t, FR.i, FR.local);
+    if (k >= HOOK.frame.length) return paintFrameBody(mctx, FR.T, FR.i, FR.local);
     const h = HOOK.frame[k];
     frameCalls[k] = 0;
     mctx.save();
@@ -4139,7 +4146,7 @@
     if (!w && style === STY.base && !STY.per) return renderSceneIn(ctx, i, local, hooks); // the video's own style: the classic path
     if (w && w.from && hooks === false) w = dominant(w); // a raw render (Reel.marks) has no mask: the world that dominates
     STY.depth++;
-    const top = STY.per && STY.depth === 1 && hooks !== false, // a raw render (Reel.marks) needs no texture
+    const top = STY.per && STY.depth === 1 && hooks !== false && hooks !== 'world', // a raw render (Reel.marks) or a world alone needs no texture
       prev = style,
       mute = qa.mute;
     try {
@@ -4225,8 +4232,10 @@
     }
     S.tl.apply(local);
     for (const w of S.worlds) w.seek(local);
-    const ext = hooks !== false && sceneHooked,
-      ti = titleOf(S);
+    // hooks === 'world' (Reel.internals.renderWorld): the world alone — under / over hooks yes; no world hook, no title, no hud
+    const only = hooks === 'world',
+      ext = hooks !== false && sceneHooked,
+      ti = only ? null : titleOf(S);
     ctx.save();
     if (ext) {
       // the world through the extensions: the pass a world hook's draw() paints from, kept per scene and put back
@@ -4239,7 +4248,7 @@
       ps.local = local;
       ps.ti = ti;
       try {
-        if (!HOOK.world.length || !worldHooks(ctx, S, local, ps)) {
+        if (only || !HOOK.world.length || !worldHooks(ctx, S, local, ps)) {
           paintBackground(ctx, S, local);
           paintContent(ctx, S, local, ti, true);
           paintDecorate(ctx, S, local);
@@ -4255,7 +4264,7 @@
       paintDecorate(ctx, S, local);
     }
     if (ti && !ti.world) paintTitle(ctx, S, local, ti);
-    if (ext && HOOK.hud.length) layerHooks(HOOK.hud, 'hud', ctx, S, local);
+    if (ext && !only && HOOK.hud.length) layerHooks(HOOK.hud, 'hud', ctx, S, local);
     ctx.restore();
   }
   /** The world's three parts — what draw.background(), draw.content() and draw.decorate() paint. */
@@ -4570,6 +4579,34 @@
   Reel.texture = texture;
 
   /**
+   * WORLD TIME — the one place it is made. A frame is asked for at a clock time t (the frame index / fps: what the
+   * viewer's playhead reads, what the narration, the captions and the outro fade follow). The picture is drawn at the
+   * world time this returns: every S.t / S.T, the scene that is on screen, the transitions, the camera, the tracks, the
+   * actor and the texture read it. The time hooks (modules/timewarp.js: `time: [[clock, world, ease], …]`, a stutter, a
+   * scene's `rewind`) map one to the other; without one — or when they keep it — world time IS the clock, bit for bit.
+   * A //@loop on video's world wraps round the loop; any other video's stays inside 0…DURATION.
+   */
+  function worldTime(t) {
+    if (!HOOK.time.length) return t;
+    let w = t;
+    for (const h of HOOK.time) {
+      let r;
+      busy++;
+      try {
+        r = h.fn(w, t);
+      } catch (e) {
+        throw blame(e, h.id, `time, ${t.toFixed(3)} s`);
+      } finally {
+        busy--;
+      }
+      if (r == null) continue;
+      if (typeof r !== 'number' || !isFinite(r)) throw new Error(`extension '${h.id}' (time, ${t.toFixed(3)} s): return the world time in seconds, or nothing to keep it — got ${quote(r)}`);
+      w = r;
+    }
+    if (w === t) return t;
+    return meta.loop === 'on' ? ((w % DURATION) + DURATION) % DURATION : clamp(w, 0, DURATION);
+  }
+  /**
    * Draw the frame for time t (seconds). Pure: the same t always produces the
    * same pixels. This is the only entry point that touches the main canvas.
    */
@@ -4579,8 +4616,9 @@
     if (!force && key === state.lastKey) return;
     state.lastKey = key;
     const p0 = performance.now(); // perf probe only — never feeds drawing
-    const i = sceneAt(t),
-      local = Math.max(0, t - STARTS[i]),
+    const w = worldTime(t), // the picture's time: t itself unless a time hook warps it (the captions keep t)
+      i = sceneAt(w),
+      local = Math.max(0, w - STARTS[i]),
       ctx = mctx,
       cw = canvas.width,
       ch = canvas.height;
@@ -4588,16 +4626,15 @@
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.__scale = state.scale = cw / W;
-    if (HOOK.frame.length + HOOK.post.length + HOOK.top.length + HOOK.qa.length) {
-      FR.t = FR.T = t;
-      FR.i = i;
-      FR.local = local;
-    }
+    FR.t = t; // the clock: captions, the outro fade
+    FR.T = w; // the world: everything drawn
+    FR.i = i;
+    FR.local = local;
     if (HOOK.frame.length) {
       ctx.fillStyle = meta.bg || '#fff'; // a frame hook may move or shrink the frame: the edges it uncovers are the page colour
       ctx.fillRect(0, 0, W, H);
       frameLevel(0);
-    } else paintFrameBody(ctx, t, i, local);
+    } else paintFrameBody(ctx, w, i, local);
     const ms = performance.now() - p0,
       st = state.stats;
     st.last = ms;
@@ -4728,7 +4765,7 @@
     if (!STY.per) texture.draw(ctx, t, i, local); // where worlds meet, each picture has had its own
     if (words && words.length) {
       ctx.save();
-      const box = drawCaptions(ctx, words, t, Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, video.captionStyle, CARRY.on ? CARRY.opt : null));
+      const box = drawCaptions(ctx, words, FR.t, Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, video.captionStyle, CARRY.on ? CARRY.opt : null));
       ctx.restore();
       if (box && box.alpha > 0.5) {
         const it = Object.assign({ kind: 'caption', scene: i }, box);
@@ -4746,7 +4783,7 @@
     if (HOOK.top.length) frameHooks(HOOK.top, 'top', ctx);
     if (HOOK.qa.length && qa.on && !qa.mute) qaHooks();
     // a loop has no end to fade out of: its last frame runs into its first
-    const fade = loops ? 0 : prog(t, DURATION - (meta.outro == null ? 0.45 : +meta.outro), DURATION);
+    const fade = loops ? 0 : prog(FR.t, DURATION - (meta.outro == null ? 0.45 : +meta.outro), DURATION);
     if (fade > 0) {
       ctx.globalAlpha = smooth(fade);
       ctx.fillStyle = meta.bg || '#000';
@@ -5338,6 +5375,16 @@
         if (!(typeof local === 'number' && isFinite(local))) throw new Error(`Reel.internals.renderScene: local must be scene-local seconds — got ${quote(local)} (an outgoing scene runs past its end: DURS[i] + t)`);
         renderAside(ctx, i, local, !(o && o.hooks === false));
       },
+      /**
+       * Paint scene i's WORLD at scene-local `local` into a frame context: the background, the content with the under /
+       * over hooks, the decoration — no world hook, no title, no hud (a picture of the place, as a level of a droste
+       * frame shows it: modules/droste.js). The scene's own state is restored afterwards, as with renderScene.
+       */
+      renderWorld: (ctx, i, local) => {
+        if (!scenes[i]) throw new Error(`Reel.internals.renderWorld: no scene ${quote(i)} — scenes count from 0 (0–${SCENES - 1}), after boot`);
+        if (!(typeof local === 'number' && isFinite(local))) throw new Error(`Reel.internals.renderWorld: local must be scene-local seconds — got ${quote(local)}`);
+        renderAside(ctx, i, local, 'world');
+      },
       buffer,
       transitionFor,
       /** After player.layout(t) inside a masked cut: the incoming scene's buffer (its alpha is the mask), 'none' when the mask is empty, else null. */
@@ -5347,6 +5394,8 @@
       baseStyle: () => STY.base,
       sceneAt,
       scene: i => scenes[i],
+      /** The world time the picture is drawn at for clock time t (worldTime: t itself without a time hook). */
+      worldTime: t => worldTime(clamp(+t || 0, 0, DURATION)),
     },
   });
   root.seek = seek;
@@ -5387,8 +5436,9 @@
       } finally {
         qa.on = false;
       }
-      const i = sceneAt(clamp(+t || 0, 0, DURATION)),
-        local = +(clamp(+t || 0, 0, DURATION) - STARTS[i]).toFixed(3),
+      const w = FR.T, // the world time the frame was drawn at (the clock itself unless a time hook warps it)
+        i = sceneAt(w),
+        local = +(w - STARTS[i]).toFixed(3),
         tr = transitionFor(i),
         L = { scene: i, local, safe: safeLayout, zones: ZONES, items: qa.items };
       if (STY.shown && STY.base && STY.shown !== STY.base) L.world = STY.shown.key || STY.shown.id; // living styles: the world this frame shows (absent: the video's own)

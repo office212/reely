@@ -98,6 +98,7 @@ Per scene:
 | `transition` | `{ type, duration }` to override the style's cut. `type: 'cut'` is a hard cut (no sound); `{ intro: false }` on scene 1 starts the video on the composed scene, without the opening wipe. `push` / `slide` / `match` / `morph` move the pictures (see "Cuts that move"). |
 | `world` | the style that paints this whole scene: `'watercolor'` or `{ style, palette, via }` (see "Living styles"). |
 | `tension` · `react` | this scene's tension (0…1: a point in its middle, see "Tension") · its own `react` parts (see "Reactive"). |
+| `droste` · `rewind` | the scene inside itself: `{ frame: 'figure', depth: 4, zoom, rot, lag }` (`false`: the video's droste off here) · a tape rewind: `{ at: '@word', back: 1.5, dur: 0.6 }` (see "Droste and time"). |
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
 | `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
 | `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
@@ -108,10 +109,10 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
 (layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive")
-and `worlds` (see "Living styles").
+`worlds` (see "Living styles"), `droste` and `time` (see "Droste and time").
 Every key of the video, a scene and `mix` must be one the engine or a module reads: an unknown one fails the build with
-a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`, `rewind`,
-`time`) says it is not built yet. A key of your own: `Reel.anchors.text('credit')` or `Reel.extend({ id, keys: { scene: […] } })`.
+a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`, the video-level
+`rewind`) says it is not built yet. A key of your own: `Reel.anchors.text('credit')` or `Reel.extend({ id, keys: { scene: […] } })`.
 The older shape — a `titles: []` array beside `scenes`, `//@scenes N` + `//@sceneDuration S`, hand-written
 `draw` — still works unchanged (seed, salt, faceid, leaves are written that way).
 
@@ -449,6 +450,28 @@ path. The layout QA judges a frame in the world it shows most of (`L.world`; fin
 `reely check` prints a cost line per world. Refused with one line each: an unknown style (did-you-mean), a 3D or GPU style
 (realistic, three3d, space), overlapping worlds, a change that cannot fit its scene (it says the longest via that fits),
 an unknown via / ease / key, a moving cut inside a scene, an actor pose missing in one of the scene's worlds.
+
+### Droste and time (modules/droste.js, modules/timewarp.js)
+
+```js
+droste: { frame: 'figure', depth: 4, zoom: 'loop', rot: 0, sound: 'shepard' },   // next to `scenes`, or on a scene
+time: [['2:@stop', '2:@stop'], ['2:@stop+0.6', '2:@stop'], ['3:0', '3:0', 'inQuad'],   // a freeze, caught up by the cut
+       { stutter: { at: '@bar#4', len: 'beat', repeats: 4 } }],                          // a beat repeat
+// on a scene: rewind: { at: '@again', back: 1, dur: 0.5 }                               // a VHS tape rewind
+```
+
+**Droste**: the scene's world, at the same instant, inside its own `frame` (`'figure'` — a `phone` frames its screen —
+`{ block: n }` or `[x, y, w, h]`), `depth` levels down (0…8). `zoom: n` flies n levels in over the span (−8…8),
+`zoom: 'loop'` one level over a `//@loop on` video: an endless zoom whose frame(D) is frame(0); `rot` turns each level
+(degrees); `lag` runs each level that many seconds behind (not with a zoom); `at` times the inner picture's fade (default:
+once the frame's block has landed); `sound: 'shepard'` (or `{ gain, partials, base }`) adds a Shepard bed `{ id: 'droste' }`
+that rises an octave a level. Title, hud and captions stay on the outer level; the QA sees the inner levels as one figure.
+Refused: a scene `camera`, a video camera or `react.camera` on a droste scene, lag or `at` with a zoom, `spiral`, 3D styles.
+**Time**: `time: [[clock, world, ease], …]` (global times) parts the world (the picture, the music, the effects, the beds)
+from the clock (the narration, the voice, the captions): a freeze (two keys, one world time — a tape-stop in the sound and
+a declared hold for `reely judge`), a ramp (varispeed), a reverse; a `stutter` (`len`: seconds or `'beat' 'half' 'bar'`);
+a scene's `rewind`. A narrated video must end back on the clock, a loop's map must close — the build says which key to
+write. A droste under a time map holds and rewinds every level at once. `Reel.timewarp.at(c)`, `Reel.internals.worldTime(t)`.
 
 ### Judging a video (tools/judge.py, tools/perfect.py, judge.bar.json)
 
@@ -812,6 +835,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 |---|---|---|---|---|
 | `motion` | 10 | motion signatures — //@motion classic \| style \| <style id> and a video-level `motion` give blocks' entrances, the actor, tracks' enter / exit and the camera the style's ease, overshoot, anticipation, settle, twos and stagger; S.move(at, opts), Reel.motion.anticipate / overshoot / follow / arc / hold; the `pulse:` key's checks | video `motion` · meta `motion` | boot, scene, validate |
 | `tension` | 15 | the tension curve — `tension: 'rise-break-release'` (a named arc), points [[time, value, ease], …] or a scene's `tension: 0.8`; Reel.tension.at(T), S.tension; it drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture's accent and the cuts' length | scene `tension` · video `tension` | boot, scene, transition, validate |
+| `droste` | 19 | the video that contains itself — `droste: { frame: 'figure' \| { block: n } \| [x, y, w, h], depth, zoom: 'loop' \| n, rot, lag, sound: 'shepard' }` on a scene or the video draws the world at T into its own frame, recursively, outermost first from one buffer; zoom 'loop' flies one level in over the video (magnified s^(−t/D) about the frame's fixed point), so a //@loop on video's last frame runs into its first, and the Shepard bed rises with it | scene `droste` · video `droste` | boot, world, validate |
 | `camera` | 20 | the virtual camera above every 2D scene: named moves (push-in pull-out drift orbit rise descend tilt-up static handheld whip settle), keyframes aimed at marks (look, frame), shake, `continue` across a cut; the background moves at `bgParallax` and never shows an edge, the title and captions stay put. `Reel.camera.at(T)`, `S.cam` | scene `camera` · video `camera` · meta `motion` `loop` | boot, scene, world, validate |
 | `beats` | 25 | the music's beat grid — Reel.beats.at(T), S.pulse, Reel.beats.drive; '@beat' '@bar' '@half' '@onset' '@drop' '@section' anchors | meta `music` `beats` `loop` | boot, scene, anchors `@beat` `@bar` `@half` `@onset` `@drop` `@section`, validate |
 | `tracks` | 30 | tracks: layers on the video's timeline (an object, a label, a draw() or a block) that live across scene cuts — keyframes, paths, follow-through, cycles; under / over the scene's world or on the hud | video `tracks` · meta `loop` | boot, transition, under, over, post, validate |
@@ -821,6 +845,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `worlds` | 50 | living styles — `worlds: [{ from, to, style, palette, via }]` (global times) or a scene's `world: 'pixel'` hand stretches of the video to other styles; a change is a transition between universes: the same scene painted in both worlds through a mask (bloom, pixelate, paper-tear, scan or any transition), at a cut the cut itself; every style lookup answers per frame | scene `world` · video `worlds` | boot, transition, validate, styleFor, styles |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
+| `timewarp` | 95 | time as material — `time: [[clock, world, ease], …]` (freeze, ramp, reverse; { stutter: { at, len, repeats } }) and a scene's `rewind: { at, back, dur }` part the world's time from the clock's: the picture, the music and the effects follow the world (a freeze is a tape-stop, a ramp varispeed), the narration and the captions keep the clock | scene `rewind` · video `time` | boot, post, validate, time |
 
 #### Motion signatures (`//@motion style` moves blocks, the actor, track entrances and the camera by the style; `//@motion <style id>` borrows one; a video-level `motion: { … }` overrides fields)
 
@@ -999,4 +1024,15 @@ tracks: [
 | `stainedglass` | bloom |
 | `watercolor` | bloom |
 | `woodcut` | paper-tear |
+
+#### Time warps (`time: [[clock, world, ease], …]` next to `scenes`, global times; a scene's `rewind`)
+
+| warp | write | the picture | the music and the effects |
+|---|---|---|---|
+| `freeze` | [['2:@stop', '2:@stop'], ['2:@stop+0.6', '2:@stop']] | holds the frame (a declared hold for `reely judge`) | a tape-stop: pitch and speed fall together over 0.25 s |
+| `ramp` | [['3:0', '3:0'], ['3:2', '3:0.8']] | slow motion (0.4×) or, covering more world than clock, a speed-up | varispeed: slower is lower |
+| `reverse` | [['3:2', '3:2'], ['3:3', '3:1']] | runs backwards | plays backwards |
+| `catch up` | ['4:0', '4:0', 'outExpo'] | brings the world back to the clock (needed before the end of a narrated video) | a fast spin back into step |
+| `stutter` | { stutter: { at: '@bar#4', len: 'beat', repeats: 4 } } | repeats [at, at + len) and runs on in step | a grain looped at zero crossings |
+| `rewind` | scene: { rewind: { at: '@word', back: 1.5, dur: 0.6 } } | a VHS rewind of the last `back` seconds, then the replay; back on the clock at the next cut | the tape scrubbed backwards |
 <!-- catalog:end -->

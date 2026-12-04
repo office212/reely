@@ -8,7 +8,6 @@
 //
 // expect: build-error video: the key 'thesis'
 // expect: build-error video: the key 'rewind'
-// expect: build-error video: the key 'time' — the time warp
 // expect: build-error video: unknown key 'captionstyle' — did you mean 'captionStyle'?
 // expect: build-error mix: unknown key 'muzic' — did you mean 'music'?
 // expect: build-error scene 3: unknown key 'camra' — did you mean 'camera'?
@@ -28,7 +27,7 @@
     thesis: 'Keys are checked.',
     rewind: '2:1',
     sound: { beds: [] },
-    time: [[0, 0]],
+    time: [[0, 0]], // built now (modules/timewarp.js): a map that keeps the clock, legal
     captionstyle: { chip: '#000' },
     mix: { music: 0.4, lanes: { music: [[0, -6]] }, duck: { attack: 0.05 }, muzic: 0.3 },
   });

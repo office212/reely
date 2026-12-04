@@ -1030,6 +1030,7 @@
   /** Start one event on a graph. `when` = context time, `skip` = seconds already elapsed (seek into a sustained event). */
   function fire(g, ev, when, skip) {
     if (g.stem && busOf(ev) !== g.stem) return; // a stem: only the events of its bus play
+    if (g.part && (busOf(ev) === 'voice') !== (g.part === 'clock')) return; // a warped bounce: the voice bus on the clock, the rest in world time
     const r = rng(seedOf(S.seed, ev.type, ev.id)),
       held = ev.type === 'pad' || ev.type === 'sub' || (ev.type === 'buffer' && ev.bed);
     if (skip > 0 && !held) return; // one-shots that already started are not replayed
@@ -1707,6 +1708,8 @@
    * is long. Each one still starts at its exact sample, so the audio is the same.
    */
   async function renderOffline(o = {}) {
+    const tw = Reel.timewarp;
+    if (!o.unwarped && tw && typeof tw.active === 'function' && tw.active()) return renderWarped(o, tw);
     const sr = o.sampleRate || 48000,
       tail = loopTail(), // a loop renders past its end: what rings on there is folded onto its head
       length = S.duration + tail,
@@ -1726,6 +1729,11 @@
     scheduleDuck(g, 0, t => t, regions);
     playNarration(g, voice, S.narrationAt, 0);
     if (S.track) playTrack(g, await decodeDataUrl(ctx, S.track), 0, 0);
+    const buf = await renderEvents(ctx, g, length);
+    return tail ? fold(ctx, buf, Math.ceil(S.duration * sr)) : buf;
+  }
+  /** Fire the session's events into g while ctx renders `length` seconds (see renderOffline) → the rendered buffer. */
+  async function renderEvents(ctx, g, length) {
     const STEP = 0.5, // the render pauses this often to take on the next voices…
       LEAD = 0.1; // …and each is in place at least this long before its first sample
     let next = 0,
@@ -1751,7 +1759,69 @@
     } else fireUntil(Infinity);
     const buf = await ctx.startRendering();
     if (failed) throw failed;
-    return tail ? fold(ctx, buf, Math.ceil(S.duration * sr)) : buf;
+    return buf;
+  }
+  /**
+   * The bounce of a video whose clock is warped (modules/timewarp.js: `time`, a stutter, a scene's `rewind`), in two
+   * renders through the same graph:
+   *   WORLD  the music, the effects and the beds — with their reverb, delay, bus lanes and mutes — in world time, the voice
+   *          bus left out and the duck held open; taken where they join the mix (the duck's input). That signal is then
+   *          read through the warp sample by sample (Reel.timewarp.warp): a freeze is a tape-stop, a ramp varispeed, a
+   *          reverse plays backwards, a stutter loops a grain cut at zero crossings. In a loop the world render is folded
+   *          first, so the warp reads round one seamless period.
+   *   CLOCK  the narration and the voice bus on the clock — never warped — with the warped signal fed into the duck where
+   *          music and effects always join; then the glue, the norm and the master with its lanes and closing fade.
+   * Pure JS between the renders (Float64 maths, no randomness): the same build gives the same samples. A stem runs the
+   * same two renders with its bus alone (the voice stem skips the first).
+   */
+  async function renderWarped(o, tw) {
+    const sr = o.sampleRate || 48000,
+      tail = loopTail(),
+      D = S.duration,
+      n = Math.ceil(D * sr),
+      length = D + tail,
+      stem = o.stem;
+    if (stem && !BUSES.includes(stem)) throw new Error(`Reel.audio: no stem '${stem}' — the stems are ${BUSES.join(' ')}`);
+    let world = null;
+    if (stem !== 'voice') {
+      const c1 = new OfflineAudioContext(2, Math.ceil(length * sr), sr),
+        g1 = makeGraph(c1, S, true);
+      g1.stem = stem || null;
+      g1.part = 'world';
+      g1.duck.disconnect(); // what joins the mix at the duck, before the duck: the world's whole contribution
+      g1.duck.connect(c1.destination);
+      if (S.narration) g1.voiceBuf = await decodeDataUrl(c1, S.narration); // narration samples cut for the fx / bed buses
+      scheduleDuck(g1, 0, t => t, []); // no speech here: the duck stays open; the bus lanes and mutes run in world time
+      if (S.track) playTrack(g1, await decodeDataUrl(c1, S.track), 0, 0);
+      const b1 = await renderEvents(c1, g1, length);
+      world = tail ? fold(c1, b1, n) : b1;
+    }
+    const c2 = new OfflineAudioContext(2, Math.ceil(length * sr), sr),
+      g2 = makeGraph(c2, S, true);
+    g2.stem = stem || null;
+    g2.part = 'clock';
+    let voice = null,
+      regions = S.regions;
+    if (S.narration) {
+      voice = await decodeDataUrl(c2, S.narration);
+      regions = loopRegions(regionsFromBuffer(voice, S.narrationAt));
+      g2.voiceBuf = voice;
+    }
+    scheduleDuck(g2, 0, t => t, regions);
+    playNarration(g2, voice, S.narrationAt, 0);
+    if (world) {
+      const map = tw.positions(sr, n),
+        out = tw.warp([world.getChannelData(0), world.getChannelData(1)], sr, map.pos, map.jumps, { loop: S.loop }),
+        ab = c2.createBuffer(2, n, sr);
+      ab.copyToChannel(out[0], 0);
+      ab.copyToChannel(out[1], 1);
+      const src = c2.createBufferSource();
+      src.buffer = ab;
+      src.connect(g2.duck);
+      src.start(0);
+    }
+    const b2 = await renderEvents(c2, g2, length);
+    return tail ? fold(c2, b2, n) : b2;
   }
   /** Seconds a //@loop on bounce renders past the video's end (reverb, pad releases, delays): 4 s, or the whole video if shorter. 0 otherwise. */
   const loopTail = () => (S.loop ? Math.min(4, S.duration) : 0);
