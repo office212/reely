@@ -394,6 +394,20 @@ function draw(ctx, S, st) {                            // an illustration: a sky
   the scene's context, and mark a baked picture where it is blitted (`S.mark('figure', x, y, w, h)` beside the
   `drawImage`). `S.still` is the exception: its plate is a frame, and its reports replay on every frame that shows it.
 
+### 4.5 Variants and the poster (tools/variants.py, tools/poster.py)
+
+`./reely variants $F [--n 6] [--axes style,palette,hook,pace,music,tension] [--seed N]` writes
+`$O/variants/<name>.vK.scene.js` (each built) and `$O/variants.latest.json` (`reely-variants/1`): deterministic, every
+axis alone first, then pairs, duplicates skipped. `style` / `palette` / `music` edit the `//@` lines; `hook` (scene 1
+composed at frame 0 with a question or number title, `intro: false`, a `settle` camera), `pace` (`tight`, narrated again
+with the manifest's voice) and `tension` are a removable prelude around `Reel.video`. A variant that will not build tries
+the axis's next choice (3 tries), else `✗` and exit 1. `--judge` judges every variant and the original (v0) on proxies →
+a ranked table; `--pick K | best` adopts one, with the old files backed up in `$O/variants/backup/` and restored if it
+fails to build. Use it to test a hook or a style against the judge, not to choose for you: look at the winner.
+`./reely poster $F [--at 3:@word]` picks the cover frame (5 per scene, scored: title 30, figure 30, contrast 30, no
+caption chip 10) → `$O/poster.png`, `$O/thumb.png` (540×960) and `poster.latest.json`; `reely render $F --poster` attaches
+it as cover art (the embedded script survives, so `reely reverse` still works).
+
 ## 5. The authoring model
 
 A video is data: scenes with a title, a sentence and blocks, plus video-level layers that run across scenes. Raw
@@ -942,6 +956,17 @@ Transitions carry meaning: an iris closes a thought, a wipe travels, a dissolve 
 `blinds` `clock` `scan` `split` `diamonds` only in the styles that require the kit (blueprint chalkboard dotmatrix
 halftone noir origami pixel space stainedglass woodcut), a build error elsewhere. The style's default on every cut is a
 tell. During a transition both scenes render, and the outgoing one runs past its own end (8.6).
+
+**Where the eye is across a cut** (`reely eyetrace $F`, tools/eyetrace.py). A saliency model predicts the gaze from the
+layout marks (figure 1, label 0.75, title 0.7, the actor's face 0.8, captions 0.3; × size, novelty, the image's contrast;
+plus the image's own colour and luminance saliency, under a centre bias), saccade-limited to 600 px per 150 ms. It flags
+a cut whose jump — A's last-frame gaze to B's attention peak in its first 2 s — is over 45 % of the 2203-px diagonal
+(`--jump`), unless the cut is a `match` / `morph` or scene B's camera is a `whip` or `'continue'`; and a scene that never
+settles (3 or more peaks ≥ 65 % of the strongest, 240 px apart, for over 1.5 s). Each finding names the scene, the time
+and both points and suggests the fix: B's block toward A's gaze (`slot`), `transition: { type: 'match', from: 'figure',
+to: 'figure' }`, or `camera: 'continue'`. `$O/eyetrace.latest.png` draws the gaze path per scene (red arrow on a flagged
+cut), `eyetrace.latest.json` is `reely-eyetrace/1`; exit 0 / 1 / 2. `reely judge` scores it as `eyetrace` (not required,
+weight 5). Fixtures: `tests/eyetrace_jump.scene.js` (flagged), `tests/eyetrace_fixed.scene.js` (a match cut, clean).
 
 ### 6.6 The beat grid
 

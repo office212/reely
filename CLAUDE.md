@@ -37,6 +37,11 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       → out/<name>/colorscript.latest.png + .json (--frames N, --out DIR)
 ./reely style invent --seed N | breed a b | sheet <name> | show | list | check   style genomes: a visual style as data
                                       → styles/genomes/<name>.json, used with //@style genome:<name> (see "Style genomes")
+./reely eyetrace videos/<name>.scene.js   the predicted gaze across every cut: cuts that make the eye jump, scenes that never
+                                      settle → out/<name>/eyetrace.latest.png + .json (--jump 0.45, --fps 8; see "Eyetrace")
+./reely variants videos/<name>.scene.js   N variants of one scene file (style, palette, hook, pace, music, tension) → out/<name>/variants/
+                                      (--n 6, --axes, --seed; --judge: a ranked table; --pick K|best adopts one; see "Variants and poster")
+./reely poster videos/<name>.scene.js   the best frame as cover art → out/<name>/poster.png + thumb.png (--at; render … --poster attaches it)
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
@@ -490,7 +495,8 @@ half scale, crf 26 veryfast, cache in `.proxy/`), and measures against `judge.ba
 1 s outside a cut), **cost** (`reely check`'s estimate against `//@deliver`; per world in a living-styles video),
 **loop** (`loopqa`, `//@loop on` only), **loudness** (integrated ± 1 LU, ≥ 4 LU short-term range, no hole; not required),
 **layout** (0 QA errors), **tension** (r ≥ 0.6 against the measured curve, with a curve; not required), **sync** (a block
-with `at: '@word'` arrives ≤ 0.35 s after it). One line per measure with its value, threshold and where (scene, time);
+with `at: '@word'` arrives ≤ 0.35 s after it), **eyetrace** (no cut that makes the gaze jump over 45 % of the diagonal,
+no scene that never settles; not required, weight 5). One line per measure with its value, threshold and where (scene, time);
 the video clears the bar when every applicable required measure passes and the weighted score is ≥ 80 — exit 0 / 1 / 2
 (clears / below / cannot judge). `--proxy f.mp4` judges that file (a full record too), `--no-render` refuses to render.
 `reely perfect` makes four kinds of edit only — `//@texture static` on a boil, `pace: 'tight'` on a scene with dead air
@@ -618,6 +624,41 @@ bad one). Every write and every build checks the contrast bounds: on each of the
 4.5 : 1 against both ends of the background, the accent 3 : 1 on every light mood (invent and breed repair a palette
 deterministically). A missing or invalid genome fails the build with one line (`//@style genome:x: no
 styles/genomes/x.json (have: …)`). Hand-written styles are untouched. Fixtures: `tests/genome*.scene.js`.
+
+### Eyetrace (tools/eyetrace.py)
+
+`reely eyetrace x.scene.js` predicts where the viewer looks (numpy, deterministic, a 24-px grid): every layout mark is a
+blob weighted by kind (figure 1, label 0.75, title 0.7, the actor's face 0.8, captions 0.3), size (√area / 300, 0.3…1.5),
+novelty (1 + 1.5·e^(−age/0.8) + speed / 800; a label or title read after 1.5 s × 0.55) and the image's contrast in its box,
+plus 0.35 × the image's colour and luminance saliency, under a centre bias about (540, 935). The gaze is the strongest
+peak's centroid, saccade-limited (600 px per 150 ms unless something new appears where it lands). Flagged: a **cut**
+whose jump — A's last-frame gaze to B's attention peak in its first 2 s — is over `--jump` (0.45) of the 2203-px diagonal
+(exempt: a `match` or `morph` cut, scene B's `camera: 'whip'` / `{ move: 'whip' }` / `'continue'`), with suggestions (a
+slot toward the eye, a match cut 'figure' → 'figure', `camera: 'continue'`); a scene that **never settles** (`--peaks` 3
+or more peaks ≥ 65 % of the strongest, 240 px apart, captions left out, for over `--seconds` 1.5 s). `--fps` (default 8)
+samples; each scene's last frame always. Writes `out/<name>/eyetrace.latest.png` (a row per scene: four frames with the
+gaze path, a red arrow on a flagged cut, a heat tile, the peak strip) and `eyetrace.latest.json` (`reely-eyetrace/1`);
+exit 0 / 1 / 2 (clean / findings / cannot run). `reely judge` runs it as `eyetrace` (`tools/eyetrace.measure(player, fps,
+jump)`). Fixtures: `tests/eyetrace_jump.scene.js`, `tests/eyetrace_fixed.scene.js`.
+
+### Variants and poster (tools/variants.py, tools/poster.py)
+
+`reely variants x.scene.js [--n 6] [--axes style,palette,hook,pace,music,tension] [--seed N]` writes
+`out/<name>/variants/<name>.vK.scene.js`, each built to `out/<name>.vK/`, and `out/<name>/variants.latest.json`
+(`reely-variants/1`). Same file, `--n`, `--axes`, `--seed` → the same variants: each axis alone first (seeded order),
+then pairs; duplicates are skipped (`! only K different variant(s) …`). `style` / `palette` / `music` (mood and tempo; not
+with `file=` or a `--grid` manifest) edit the `//@` lines; `hook` (scene 1's title as a question or a number, everything
+there at 0, `intro: false`, a `settle` camera when none is set), `pace` (every scene `tight`, narrated again beside the
+variant with the manifest's voice) and `tension` (another arc) are a prelude around `Reel.video` — delete it and the file
+is the original. Meta paths are rebased onto the original's files. A variant that does not build tries the axis's next
+choice (3 tries). `--judge` renders and judges every variant and the original (v0) → a ranked table (score, bar, hook,
+motion, cost, axes); `--pick K | best` copies one over the original, backing up the scene file, manifest and audio in
+`out/<name>/variants/backup/` (put back if it does not build).
+`reely poster x.scene.js [--at 3:@word] [--per-scene 5]` scores frames at 35/50/65/80/95 % of every scene (title 30,
+largest figure or actor 30, contrast 30, no caption chip 10; a cut in flight or a flat frame 0; ties → earlier) →
+`out/<name>/poster.png` (1080×1920), `thumb.png` (540×960, cropped on the figure under the title strip) and
+`poster.latest.json`. `reely render … --poster [PNG]` attaches it as the mp4's cover art (a copy remux; `reely reverse`
+still works; a missing image is a `!` line and no cover).
 
 <!-- catalog:start (generated by `reely catalog --write` — do not edit by hand) -->
 ### Block catalog
