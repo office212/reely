@@ -95,13 +95,14 @@ Per scene:
 | `say` | what the narrator says. Drives the scene's length, the captions and the word anchors. |
 | `block` / `blocks` | one block, or a list (give each a `slot`). See the catalog. |
 | `shot` | `//@style realistic` only: what the camera sees — a sentence or an object. See "Realistic videos". |
-| `actor` | the style's character: `pose` (name or `[[time, pose], …]` — `idle think point wow wave cheer`…), `x`, `y` (feet), `scale`, `from` (`left right bottom pop`), `enter` (a time; `0` or `'none'`: standing there on the first frame), `flip`, `front`, `rot` (a lean in radians, about the feet). With an actor the stage is shorter (see "Layout"). Keep `y` ≈ 1390 and `scale` ≈ 0.6. |
+| `actor` | the style's character: `pose` (name or `[[time, pose], …]` — `idle think point wow wave cheer`…), `x`, `y` (feet), `scale`, `from` (`left right bottom pop`), `enter` (a time; `0` or `'none'`: standing there on the first frame), `flip`, `front`, `rot` (a lean in radians, about the feet), `act: 'auto'` (poses from the say), `lips` (the mouth moves with the voice; see "Kinetic type and acting"). With an actor the stage is shorter (see "Layout"). Keep `y` ≈ 1390 and `scale` ≈ 0.6. |
 | `camera` | the virtual camera: a move (`'push-in'`), `{ move, amount, from, to, origin, dir, shake, blur, … }`, keyframes `[[time, { x, y, zoom, rot, look, frame, fill }, ease], …]` or `'continue'` — see "Camera moves" in the catalog. Titles and captions stay put (`title: { text, world: true }` lets the camera carry a title). |
 | `transition` | `{ type, duration }` to override the style's cut. `type: 'cut'` is a hard cut (no sound); `{ intro: false }` on scene 1 starts the video on the composed scene, without the opening wipe. `push` / `slide` / `match` / `morph` move the pictures (see "Cuts that move"). |
 | `world` | the style that paints this whole scene: `'watercolor'` or `{ style, palette, via }` (see "Living styles"). |
 | `tension` · `react` | this scene's tension (0…1: a point in its middle, see "Tension") · its own `react` parts (see "Reactive"). |
 | `droste` · `rewind` | the scene inside itself: `{ frame: 'figure', depth: 4, zoom, rot, lag }` (`false`: the video's droste off here) · a tape rewind: `{ at: '@word', back: 1.5, dur: 0.6 }` (see "Droste and time"). |
 | `planes` · `lens` | depth planes around the scene, moving with the camera by their depth (`false`: the video's off here) · the lens over them: focus, depth of field, bokeh, haze (see "Multiplane"). |
+| `kinetic` | the say set as moving type on its word timings: `'slam'` or `{ style, emphasis, beat, … }` — a `kinetic` block after the scene's own (see "Kinetic type and acting"). |
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
 | `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
 | `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
@@ -113,7 +114,7 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
 (layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive")
 `worlds` (see "Living styles"), `droste` and `time` (see "Droste and time"), `planes` and `lens` (see "Multiplane"),
-`colorscript` (see "Colour script").
+`colorscript` (see "Colour script"), `foley` (see "Foley and spatial sound").
 Every key of the video, a scene and `mix` must be one the engine or a module reads: an unknown one fails the build with
 a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`, the video-level
 `rewind`) says it is not built yet. A key of your own: `Reel.anchors.text('credit')` or `Reel.extend({ id, keys: { scene: […] } })`.
@@ -541,6 +542,47 @@ react: { camera: { shake: 'bass', amount: 0.4 },   // 0…2, a seeded shake on t
 
 next to `scenes` or on a scene (a part it names replaces the video's whole part: `block: { scale: 'onset', amount: 0 }` turns
 it off there). A reader without the analysis fails the build with the command.
+
+### Kinetic type and acting (modules/kinetic.js)
+
+```js
+{ say: 'Ice is just *solid water*. So why does it float?', kinetic: 'slam' }            // or block: { type: 'kinetic', style: 'slam' }
+{ say: '…', kinetic: { style: 'wave', emphasis: ['@float'], beat: 'beat', from: '@why' } }
+actor: { act: 'auto', x: 220, y: 1390, scale: 0.6 }                                       // poses from the say; lips: true by default
+```
+
+**Kinetic type** sets the scene's `say` as type, each word landing 0.05 s before it is spoken (the narration manifest's
+timings: a kinetic scene needs `say` and `//@narration`, `--estimate` is enough). Styles `pop slam type wave stack split`
+(catalog: "Kinetic type"). Keys: `emphasis` (anchors; *starred* say words count too: 1.3× and the accent colour), `stress`
+(default true: with recorded audio the loudest words are set heavier), `beat: true | 'beat' | 'half' | 'bar'` (a word
+snaps to a grid line inside it, at most 0.1 s late; needs a beat grid), `from` / `to` (which words), `size` (40–300, the
+largest type), `color`, `accent`, `captions`, and the shared `slot` `box` `title` `pulse`. `at` `land` `enter` `stagger`
+fail the build: the words time it. The fitter shrinks the type from 150 px to 56 px until the words fit; a sentence end
+turns the page. A scene with kinetic type shows no caption chip unless a block says `captions: true` (narration, ducking
+and anchors are unchanged). `reely narrate` does not speak the stars. **Acting**: `actor: { act: 'auto' }` builds the pose
+track from the say by `Reel.kinetic.ACT` (catalog: "Acting rules"; new poses `count1 count2 count3`); a written `pose` wins.
+**Lip-sync**: `lips` (default true with `act: 'auto'`) opens the mouth by the voice's level and spectral centroid (build.py
+embeds `window.__VOICE__` from the narration audio), or by the letters without audio (catalog: "Lip-sync visemes");
+realistic and three3d have no mouth.
+
+### Foley and spatial sound (modules/foley.js)
+
+```js
+foley: 'auto',                                                     // next to scenes: density 0.6, the style's palette, gain 1
+foley: { density: 0.8, palette: 'paper', gain: 1.2 },              // palette: soft paper glass wood digital
+sfx: [{ at: '3:@moon', fx: 'pop', source: 'moon' }],               // source: a track id or { x, y, depth } in frame px
+mix: { spatial: false },                                           // no panning at all
+```
+
+`foley` listens to the picture — the layout marks, the camera, the tracks, the cuts, the world changes — and places
+synthesised taps, knocks, ticks, swishes, thumps and a moving track's air at their exact times on the **fx** bus (in
+`--stems` it is in `<name>.fx.wav`). `density` keeps an event whose priority is ≥ 1 − density (0.3: whips, cuts, shakes and
+entrances; 1: every label landing); a block there on its first frame is silent; a sound within ± 0.1 s of another effect is
+dropped. With foley the director's automatic accents are off; the style's cut and title sounds and moving cuts' whooshes
+stay. **Spatial**: on with foley, with `mix: { spatial: true }` or with any `source` (on `sfx`, `sound.cues`, `sound.beds`):
+pan = (x − 540) / 540 × 0.8 at the cause's screen x through the camera (automated for a moving source), depth < 1 quieter
+and duller, the camera's zoom ± 4 dB; an sfx without `pan` takes the pan of the nearest heard event within 0.15 s. The voice
+is never panned. `Reel.audio.describe().foley`, `Reel.foley.last` show what was heard.
 
 <!-- catalog:start (generated by `reely catalog --write` — do not edit by hand) -->
 ### Block catalog
