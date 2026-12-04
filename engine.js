@@ -4444,12 +4444,15 @@
       const S = scenes[i],
         base = texture.base();
       if (!S) return { mode: base };
-      if (!S._tex || S._tex.base !== base) {
-        const spec = texture.resolve(S.def.texture, base, i);
+      // one spec per base mode: with living styles the base changes with the world on screen, so keep each one
+      const by = S._tex || (S._tex = new Map());
+      let spec = by.get(base);
+      if (!spec) {
+        spec = texture.resolve(S.def.texture, base, i);
         spec.own = S.def.texture != null; // the scene file says it itself: that is direction, and it is final
-        S._tex = { base, spec };
+        by.set(base, spec);
       }
-      return S._tex.spec;
+      return spec;
     },
     /** 'static' | 'live' | 'off' | 'accent' for scene i. */
     mode: i => texture.spec(i).mode,
