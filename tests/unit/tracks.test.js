@@ -248,8 +248,23 @@ test('the API before boot, and what it says', () => {
   assert.throws(() => R0.tracks.state('a', 1), /has not booted/);
   assert.deepEqual(load.plain(R0.tracks.list), []);
   assert.equal(R0.tracks.moves({ type: 'dissolve' }), false);
-  assert.equal(R0.tracks.moves({ type: 'push' }), true);
   assert.equal(R0.tracks.moves({ type: 'dissolve', moves: true }), true, "a spec's own word wins");
+  // the transitions that move are the ones that say so: no name stands for a transition the engine does not have
+  assert.equal(R0.tracks.moves({ type: 'push' }), false, 'push is no transition of the engine: nothing to hold for');
+  const R = load({ meta: META }),
+    built = R.tracks.MOVES;
+  assert.ok(['cut', 'wipe', 'iris', 'dissolve', 'brush', 'tear'].every(k => built[k] === false), `every built-in transition is a mask: ${JSON.stringify(built)}`);
+  assert.deepEqual(
+    Object.keys(built).filter(k => built[k]),
+    [],
+    'MOVES lists only what this build has, and none of it moves',
+  );
+  assert.deepEqual(Object.keys(built).sort(), Object.keys(R.transitions).sort());
+  R.transitions.push = () => {};
+  R.transitions.push.moves = true; // what a scene file that registers a moving transition writes
+  assert.equal(R.tracks.moves({ type: 'push' }), true);
+  assert.equal(R.tracks.MOVES.push, true, 'a transition a scene file registers is listed, read when asked');
+  assert.equal(R.tracks.moves({ type: 'push', moves: false }), false, "…and a spec's own word still wins");
   const s = set([{ id: 'a', object: 'sun', keys: { x: { at: 'figure', scene: 2 } } }]);
   assert.throws(() => s.state('a', 1), /needs the player/);
   // a world track takes a mark from the scene's own layout (a camera moves both alike); a frame-fixed one from the frame

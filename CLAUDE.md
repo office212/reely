@@ -714,7 +714,7 @@ camera: { move: 'static', shake: [['@boom', 0.8, 0.6]] }
 | layer | where it is painted | what a camera does to it |
 |---|---|---|
 | `under` | in the world, right after the background: beneath the actor, the blocks, draw() and the title. It covers nothing (the contrast check judges a label over it) | moves it at its `depth`: 1 with the content; 0 at infinity — it rolls and shakes with the camera but neither travels nor zooms; 2 twice the travel |
-| `over` | in the world, above the actor, the blocks and draw(), beneath the title: its figure on a block label is a layout error. A transition that moves the pictures (`moves: true`) holds it out of both and draws it once over the composite | the same as under |
+| `over` | in the world, above the actor, the blocks and draw(), beneath the title: its figure on a block label is a layout error. Every built-in transition is a mask, so it is drawn in both pictures; one that moves the pictures (a cut that says `moves: true`, or a function registered with `.moves = true`) holds it out of both and draws it once over the composite | the same as under |
 | `hud` | on the frame, once per frame: above the title, beneath the texture pass and the captions (its figure on the title is a layout error) | nothing: it is screen-fixed |
 
 ```js

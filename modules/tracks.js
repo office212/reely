@@ -62,9 +62,11 @@
  *            both pictures, so a dissolve or a wipe composites the same pixels through its mask. A transition that
  *            MOVES the scenes' pixels would drag an in-scene track along: while one runs, the over tracks are held out
  *            of both pictures and drawn once after the composite (post), under the world transform of the scene that
- *            owns the frame. Which transitions move: the spec's own `moves`, else the transition function's `moves`
- *            property (Reel.transitions.push.moves = true), else MOVES below (push slide zoom whip match morph).
- *            Every engine and kit transition is a mask. Under tracks stay in their pictures (they are behind them).
+ *            owns the frame. Every transition of the engine and the style kit is a mask (cut, wipe, iris, dissolve,
+ *            brush, tear, blinds, …), so none is held: a transition moves when the cut's spec says `moves: true`, or
+ *            when the function a scene file registers says so (Reel.transitions.<name>.moves = true); Reel.tracks.MOVES
+ *            lists the transitions of the running build and whether each moves. Under tracks stay in their pictures
+ *            (they are behind them).
  *   hud      once per frame in the post hook, screen-fixed.
  *   Colour   a world track drawn inside a scene takes that scene's S.ink (the style's readable colour for that
  *            background); a hud track takes the owner's, mixed from the outgoing scene's through a transition.
@@ -82,7 +84,8 @@
  * API   Reel.tracks.state(id, T) → { x, y, scale, rot, alpha, k, enter, exit, visible, … } (a camera can look at a
  *       track; T seconds or a global spec) · Reel.tracks.list · Reel.tracks.compile(video, env) (pure: what validate
  *       and the unit tests use) · Reel.tracks.hide(id | null, on) (tests: leave a track out of the picture) ·
- *       Reel.tracks.moves(spec) · Reel.tracks.MOVES
+ *       Reel.tracks.moves(spec) (does that cut move the pictures?) · Reel.tracks.MOVES ({ name: moves? } of every
+ *       transition this build has)
  */
 (function (root) {
   'use strict';
@@ -101,8 +104,6 @@
     TRACK_KEYS = ['id', 'from', 'to', 'layer', 'depth', 'object', 'text', 'draw', 'block', 'size', 'color', 'colors', 'params', 'textStyle', 'sprite', 'keys', 'path', 'along', 'orient', 'cycle', 'enter', 'exit', 'follow', 'sfx'],
     TEXT_STYLE = ['size', 'color', 'font', 'weight', 'maxWidth', 'maxLines', 'minSize', 'lineHeight', 'align', 'plate', 'accent'],
     QA_KINDS = ['figure', 'text', 'title', 'actor', 'block', 'caption'],
-    /** Transitions that move the scenes' pixels (see the reference). Anything else is a mask. */
-    MOVES = { push: true, slide: true, zoom: true, whip: true, match: true, morph: true },
     ENTER = 0.45, // seconds of the default entrance
     EXIT = 0.35,
     LAG = 0.12,
@@ -811,13 +812,15 @@
     }
     return c;
   }
-  /** Does a transition spec move the scenes' pixels? (see MOVES) */
+  /**
+   * Does a transition spec move the scenes' pixels? Its own `moves`, else its function's (Reel.transitions.<type>.moves).
+   * Without either it is a mask, as every transition of the engine and the style kit is.
+   */
   function moves(spec) {
     if (!spec) return false;
     if (spec.moves != null) return !!spec.moves;
     const fn = R.transitions && R.transitions[spec.type];
-    if (fn && fn.moves != null) return !!fn.moves;
-    return !!MOVES[spec.type];
+    return !!(fn && fn.moves);
   }
   /** While a pixel-moving cut into scene i runs (local: scene i's time), the over tracks are drawn after the composite. */
   function held(i, local) {
@@ -1140,7 +1143,12 @@
   }
 
   R.tracks = {
-    MOVES,
+    /** { name: moves? } for every transition this build has — read when asked, so one a scene file registers is in it. */
+    get MOVES() {
+      const out = {};
+      for (const k of Object.keys(R.transitions || {})) out[k] = moves({ type: k });
+      return out;
+    },
     compile,
     moves,
     /** Every track of the video that booted: [{ id, kind, layer, depth, from, to }]. */
@@ -1226,7 +1234,7 @@
           ],
           [
             'over',
-            'in the world, above the actor, the blocks and draw(), beneath the title: its figure on a block label is a layout error. A transition that moves the pictures (`moves: true`) holds it out of both and draws it once over the composite',
+            "in the world, above the actor, the blocks and draw(), beneath the title: its figure on a block label is a layout error. Every built-in transition is a mask, so it is drawn in both pictures; one that moves the pictures (a cut that says `moves: true`, or a function registered with `.moves = true`) holds it out of both and draws it once over the composite",
             'the same as under',
           ],
           ['hud', 'on the frame, once per frame: above the title, beneath the texture pass and the captions (its figure on the title is a layout error)', 'nothing: it is screen-fixed'],
