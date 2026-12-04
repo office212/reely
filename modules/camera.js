@@ -107,7 +107,9 @@
   const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] },
     DIR_MOVES = { drift: ['left', 'right', 'up', 'down'], whip: ['left', 'right', 'up', 'down'], orbit: ['left', 'right'] };
   const OBJECT_KEYS = ['move', 'amount', 'ease', 'from', 'to', 'origin', 'dir', 'shake', 'keys', 'bgParallax', 'seed', 'blur', 'crop', 'pulse'],
-    KEY_PROPS = ['x', 'y', 'zoom', 'rot', 'look', 'frame', 'fill', 'crop'];
+    // focus: the lens's focus at this key (a rack focus) — read by modules/multiplane.js, which checks the target; the camera
+    // itself does not move for it
+    KEY_PROPS = ['x', 'y', 'zoom', 'rot', 'look', 'frame', 'fill', 'crop', 'focus'];
   // what a target can name without a picture to look at: the kinds every scene may report (S.mark may add others)
   const KINDS = ['figure', 'text', 'block', 'actor'];
 
@@ -398,6 +400,8 @@
         for (const k of Object.keys(p))
           if (!KEY_PROPS.includes(k)) bad(`${at}: unknown key property '${k}'${near(k, KEY_PROPS)} — a key takes ${KEY_PROPS.join(', ')}`);
         for (const k of ['x', 'y', 'rot']) if (p[k] != null && !num(p[k])) bad(`${at}.${k}: must be a number — got ${quote(p[k])}`);
+        if (p.focus != null && !(num(p.focus) ? p.focus >= 0 && p.focus <= 3 : typeof p.focus === 'string' && p.focus.trim()))
+          bad(`${at}.focus: the depth the lens focuses on — a number 0 (infinity) … 1 (the content) … 3 (close), 'figure', or a plane's id — got ${quote(p.focus)}`);
         if (p.crop != null && typeof p.crop !== 'boolean')
           bad(`${at}.crop: true says this key crops the figures on purpose (the moves into and out of it too) — got ${quote(p.crop)}`);
         if (p.zoom != null && (!num(p.zoom) || p.zoom < ZMIN || p.zoom > ZMAX))
@@ -1354,6 +1358,7 @@
           ["'continue'", "the previous scene's move runs on through this scene at the same speed: one gesture, continuous over the cut"],
           ['seed', 'varies the handheld sway and the shakes'],
           ['blur', 'motion blur on fast moves (whips, shakes): the shutter, 0…1 of a 1/24 s frame (default 0.5); false for none'],
+          ['focus', "on a key: where the scene's `lens` focuses from there (a rack focus, eased like the key) — a depth 0…3, 'figure' or a plane's id (modules/multiplane.js); the camera itself does not move for it"],
           [
             'crop',
             "true: the camera crops on purpose — on a key (`[1.5, { zoom: 4, look: 'figure', crop: true }]`) for the moves into and out of it, on the camera object for all of it. The layout QA then lets a figure leave the frame and the safe zones (and lie under the title and captions once it has); text is never exempt",
