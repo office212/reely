@@ -145,8 +145,8 @@ class Direct:
         except Stop as s:
             entry.update(status="stopped", lines=s.lines, todo=s.todo, seconds=round(time.time() - t0, 1))
             self.log["steps"].append(entry)
-            for ln in s.lines[:20]:
-                self.say(f"  ✗ {ln}")
+            for ln in s.lines[:20]:  # a tool's own finding line already carries its ✗
+                self.say(f"  {ln}" if str(ln).lstrip().startswith("✗") else f"  ✗ {ln}")
             if len(s.lines) > 20:
                 self.say(f"  … and {len(s.lines) - 20} more ({self.out / 'direct.latest.json'})")
             self.say(f"  → {s.todo}")
@@ -313,7 +313,7 @@ class Direct:
         self.say("── result ──")
         if code == 0:
             self.say(f"  ✓ direct: every step passed — {self.mp4}")
-            self.say(f"  next: " + (f"`reely direct {self.scene}` without --proxy-only for the full record" if self.a.proxy_only
+            self.say(f"  next: " + (f"`reely direct {self.scene}` without --proxy-only for the full record, then deliver it: `reely fingerprint {self.scene} --add`" if self.a.proxy_only
                                     else f"deliver it: `reely fingerprint {self.scene} --add`, then commit the scene file, its manifests and audio"))
         else:
             self.say(f"  ✗ direct stopped at {outcome} (exit {code}) — what to do is above")
