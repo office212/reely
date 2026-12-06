@@ -12,7 +12,7 @@ on screen, and whether a cut is in flight) and scored 0…100:
 
     title     30   a title is on screen (a poster without its headline says nothing)
     figure    30   the largest figure or actor, by area: full marks at an eighth of the frame
-    contrast  30   the picture's saliency contrast — tools/eyetrace.py's saliency where that exists, else the spread of
+    contrast  30   how clearly the frame holds the eye — tools/eyetrace.py's saliency (its top decile's share), half and half with the spread of
                    luminance and the mean local contrast of a 135×240 copy
     clean     10   no caption chip on it
 A frame inside a cut (a transition in flight) or flat (one colour) scores 0. Ties go to the earlier frame.
@@ -175,19 +175,33 @@ PROBE_JS = """t => {
 }""" % SMALL
 
 
-def saliency_contrast(lum):
-    """tools/eyetrace.py's saliency when it exists (its mean over the frame's top decile), else contrast_of."""
+def saliency_contrast(lum, items=()):
+    """
+    0…1: how clearly the frame holds the eye — tools/eyetrace.py's saliency map (the marks as blobs weighted by kind and
+    scaled by the image's contrast in their box, the image's own saliency, the centre bias) on its 24-px grid, read as
+    the share of the map's mass in its top decile (one strong focus ≈ 1, a frame where everything competes ≈ 0), averaged
+    with the frame's plain contrast so text on a flat field still counts. Without numpy's eyetrace: contrast_of alone.
+    """
     try:
-        from tools import eyetrace  # noqa: F401 — another tool; optional
-        fn = getattr(eyetrace, "saliency", None) or getattr(eyetrace, "saliency_map", None)
-        if callable(fn):
-            import numpy as np
-            sal = np.asarray(fn(np.asarray(lum, dtype=np.float64)), dtype=np.float64)
-            if sal.size:
-                q = np.quantile(sal, 0.9)
-                top = sal[sal >= q]
-                return float(min(1.0, max(0.0, top.mean() if top.size else 0.0))), "eyetrace"
-    except Exception:  # noqa: BLE001 — eyetrace absent or of another shape: the simple measure
+        import numpy as np
+        from tools import eyetrace as E
+        a = np.asarray(lum, dtype=np.float64)
+        ys = (np.arange(E.GH) + 0.5) * a.shape[0] / E.GH
+        xs = (np.arange(E.GW) + 0.5) * a.shape[1] / E.GW
+        grid = a[np.clip(ys.astype(int), 0, a.shape[0] - 1)][:, np.clip(xs.astype(int), 0, a.shape[1] - 1)]
+        img = E.image_map(np.repeat((grid * 255.0)[..., None], 3, axis=2))
+        marks = []
+        for it in items:
+            x, y, w, h = E.focus_box(it)
+            if w > 0 and h > 0:
+                marks.append({"cx": x + w / 2, "cy": y + h / 2, "w": w, "h": h, "weight": E.KIND_WEIGHT.get(it.get("kind"), E.OTHER_WEIGHT)})
+        sal = E.saliency(marks, img)
+        total = float(sal.sum())
+        if total > 1e-9:
+            top = np.sort(sal.ravel())[::-1][: max(1, sal.size // 10)]
+            focus = min(1.0, max(0.0, (float(top.sum()) / total - 0.1) / 0.5))
+            return round(0.5 * focus + 0.5 * contrast_of(lum), 4), "eyetrace"
+    except ImportError:
         pass
     return contrast_of(lum), "contrast"
 
@@ -229,7 +243,7 @@ def poster(scene, at=None, per_scene=None, chrome=None, out=None, say=print):
         for t in times:
             r = page.evaluate(PROBE_JS, t)
             lum = np.asarray(r["lum"], dtype=np.float64).reshape(SMALL[1], SMALL[0]) / 255.0
-            con, how = saliency_contrast(lum)
+            con, how = saliency_contrast(lum, r["items"])
             s, parts = score_frame(r["items"], r["cut"], con, flat=float(lum.std()) < 0.01)
             cands.append({"t": t, "scene": r["scene"] + 1, "local": r["local"], "score": s, "parts": parts, "saliency": how,
                           "marks": [m for m in r["items"] if m["kind"] in ("title", "figure", "actor", "caption", "text")]})

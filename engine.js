@@ -23,6 +23,27 @@
 (function (root) {
   'use strict';
   const Reel = (root.Reel = root.Reel || {});
+
+  // Pixelify Sans (the pixel style's display face) ships "fi" and "fl" ligatures whose glyph is an "A": "fish" read
+  // "Ash". A zero-width non-joiner after an f breaks the ligature in that face only; every other font keeps its own.
+  const NOLIGA = /Pixelify/;
+  const unligate = (ctx, s) => (typeof s === 'string' && s.indexOf('f') >= 0 && NOLIGA.test(ctx.font) ? s.replace(/f(?=[fil])/g, 'f\u200C') : s);
+  Reel.unligate = unligate;
+  if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.__reelUnligate) {
+    const P = CanvasRenderingContext2D.prototype;
+    for (const name of ['fillText', 'strokeText', 'measureText']) {
+      const orig = P[name];
+      P[name] = function (text, ...rest) { return orig.call(this, unligate(this, text), ...rest); };
+    }
+    P.__reelUnligate = true;
+    if (typeof OffscreenCanvasRenderingContext2D !== 'undefined') {
+      const O = OffscreenCanvasRenderingContext2D.prototype;
+      for (const name of ['fillText', 'strokeText', 'measureText']) {
+        const orig = O[name];
+        O[name] = function (text, ...rest) { return orig.call(this, unligate(this, text), ...rest); };
+      }
+    }
+  }
   const W = 1080,
     H = 1920,
     FORMAT = root.__VIDEO_META__ || {}, // build.py writes the scene file's //@ meta here, ahead of every script
@@ -4325,7 +4346,7 @@
       paintContent(ctx, S, local, ti, false);
       paintDecorate(ctx, S, local);
     }
-    if (ti && !ti.world) paintTitle(ctx, S, local, ti);
+    if (ti && !ti.world && HOLD.i !== i) paintTitle(ctx, S, local, ti);
     if (ext && !only && HOOK.hud.length) layerHooks(HOOK.hud, 'hud', ctx, S, local);
     ctx.restore();
   }
@@ -4400,6 +4421,9 @@
    * A moving transition's state for the rest of the frame (captions, QA): the incoming scene i and the outgoing o, and the
    * matrices their pictures were drawn under. CARRY.opt is the captions' option: a chunk of words follows its own scene.
    */
+  // A transition marked holdTitle (match, morph: modules/morph.js) scales the pictures it carries; the incoming scene's
+  // title is painted after the composite instead, at its own size and place, fading in with the cut (HOLD.i: that scene).
+  const HOLD = { i: -1 };
   const CARRY = {
     on: false,
     i: -1,
@@ -4780,7 +4804,13 @@
       const B = buffer(1),
         p = local / tr.duration,
         q0 = qa.items.length; // the incoming scene's reports start here (the outgoing scene was muted)
-      renderScene(B, i, local);
+      const holdT = !tr.render && !!(transitions[tr.type] && transitions[tr.type].holdTitle);
+      HOLD.i = holdT ? i : -1;
+      try {
+        renderScene(B, i, local);
+      } finally {
+        HOLD.i = -1;
+      }
       const env = {
         k: E(tr.ease)(p),
         p,
@@ -4835,6 +4865,14 @@
             qa.place(it, CARRY.mi);
             it.carried = true;
           }
+      }
+      const hti = holdT ? titleOf(scenes[i]) : null;
+      if (hti && !hti.world) {
+        // the held title: unscaled, over the composite, as the incoming picture comes in (the glue's mix)
+        ctx.save();
+        ctx.globalAlpha = clamp(env.incoming == null ? env.k : env.incoming);
+        paintTitle(ctx, scenes[i], local, hti);
+        ctx.restore();
       }
     } else renderScene(ctx, i, local);
     if (HOOK.post.length) frameHooks(HOOK.post, 'post', ctx);

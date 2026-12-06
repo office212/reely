@@ -526,6 +526,7 @@
       v = mix == null ? smooth(0.25, 0.9, k) : mix, // how much of the incoming picture shows (a morph says: on its shape's clock)
       outBase = rho >= 1,
       at = outBase ? v : 1 - v; // the opacity of the picture on top
+    env.incoming = v; // engine.js: how much of the incoming scene shows — its held title fades in by it
     // the zoom a picture (scale s, glued at its own point gp) needs to cover the sheet — the frame, or inside a framed
     // style's border — about the glue point c
     const need = (s, gp) => {
@@ -649,6 +650,7 @@
     ctx.restore();
   }
   match.moves = morph.moves = true; // modules/tracks.js: hold the over tracks out of both pictures
+  match.holdTitle = morph.holdTitle = true; // engine.js: the incoming title is not scaled with its picture — painted after the composite
   match.sfx = { fx: 'whoosh', gain: 0.5, pitch: 0.8 }; // director.js: the cut's own sound
   morph.sfx = { fx: 'whoosh', gain: 0.5, pitch: 0.7 };
   if (R.transitions) {
