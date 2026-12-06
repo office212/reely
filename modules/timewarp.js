@@ -383,6 +383,7 @@
 
   // ── the player's side ─────────────────────────────────────────────────────
   let MAP = null;
+  let MOMENT = null; // the video's rewind moment (momentOf)
   const envOf = (video, e) => ({
     timeAt: e.timeAt || R.timeAt,
     timeOf: e.timeOf || R.timeOf,
@@ -394,6 +395,28 @@
     narrated: !!(e.narration || (e.meta || metaOf()).narration),
     grid: R.beats && typeof R.beats.has === 'function' && R.beats.has() ? R.beats.grid : null,
   });
+  /**
+   * The video's rewind moment — `rewind: '7:@brain'` or `{ at, what }` next to `scenes`: the one beat built to be replayed
+   * (SKILL.md 9.5, `reely concepts` names it). It changes nothing on screen; `reely judge` checks that the picture or the
+   * sound marks it. → { at (global seconds), spec, what } or null. Throws one line on a bad value.
+   */
+  function momentOf(video, E) {
+    const r = video && video.rewind;
+    if (r == null) return null;
+    const spec = r && typeof r === 'object' && !Array.isArray(r) ? r : { at: r },
+      say = "rewind: the moment built to be rewound — a global time ('7:@brain', '7:1.2', seconds) or { at, what }";
+    for (const k of Object.keys(spec)) if (k !== 'at' && k !== 'what') throw new Error(`${say}; no key '${k}'`);
+    if (!(typeof spec.at === 'number' || typeof spec.at === 'string')) throw new Error(`${say} — got ${JSON.stringify(r)}`);
+    if (spec.what != null && typeof spec.what !== 'string') throw new Error(`rewind.what: one line that names the moment — got ${JSON.stringify(spec.what)}`);
+    let t;
+    try {
+      t = typeof spec.at === 'number' ? spec.at : E.timeAt(spec.at);
+    } catch (e) {
+      throw new Error(`rewind: ${e.message}`);
+    }
+    if (!(t >= 0 && t <= E.DURATION + 1e-6)) throw new Error(`rewind: ${JSON.stringify(spec.at)} is ${(+t).toFixed(2)} s, outside the video (0–${E.DURATION.toFixed(2)} s)`);
+    return { at: +t.toFixed(4), spec: spec.at, what: spec.what || null };
+  }
   /** The rewind (and how far into it, 0…1 plus a short tail) at clock c, or null. */
   function rewindAt(c) {
     if (!MAP) return null;
@@ -470,6 +493,9 @@
     at: c => (MAP ? worldAt(MAP, c) : c),
     /** The clock spans in which the picture holds still: [[from, to]] (`reely judge` counts them as declared holds). */
     holds: () => holdsOf(MAP),
+    /** The video's rewind moment ({ at, spec, what }) or null — what `reely judge` checks. */
+    moment: () => MOMENT,
+    momentOf,
     /** The audio map of the bounce at its rate: { pos, jumps } (see positionsOf). */
     positions: (sr, n, o) => positionsOf(MAP, sr, n, o),
     warp: (chs, sr, pos, jumps, o) => warpChannels(chs, sr, pos, jumps, o),
@@ -479,10 +505,15 @@
     order: 95, // its post hook (the rewind's streak) paints over the hud tracks
     about:
       "time as material — `time: [[clock, world, ease], …]` (freeze, ramp, reverse; { stutter: { at, len, repeats } }) and a scene's `rewind: { at, back, dur }` part the world's time from the clock's: the picture, the music and the effects follow the world (a freeze is a tape-stop, a ramp varispeed), the narration and the captions keep the clock",
-    keys: { video: ['time'], scene: ['rewind'] },
+    keys: { video: ['time', 'rewind'], scene: ['rewind'] },
     boot(env) {
       MAP = null;
       const E = envOf(env.video, env);
+      try {
+        MOMENT = momentOf(env.video, E);
+      } catch (e) {
+        MOMENT = null;
+      }
       MAP = compile(env.video, E);
       // a freeze that runs over a cut: the picture still holds the scene before while the clock (the narration, the
       // captions) is already in the next. Often a decision, sometimes an accident — a warning (reely check prints it).
@@ -523,13 +554,20 @@
       if (hit) streak(ctx, F, hit);
     },
     validate(video, env) {
-      if (!wants(video)) return [];
+      const out = [];
+      if (video && video.rewind != null)
+        try {
+          momentOf(video, envOf(video, env || {}));
+        } catch (e) {
+          out.push(e.message);
+        }
+      if (!wants(video)) return out;
       try {
         compile(video, envOf(video, env || {}));
       } catch (e) {
-        return [e.message];
+        out.push(e.message);
       }
-      return [];
+      return out;
     },
     catalog: [
       {
@@ -542,6 +580,7 @@
           ['catch up', "['4:0', '4:0', 'outExpo']", 'brings the world back to the clock (needed before the end of a narrated video)', 'a fast spin back into step'],
           ['stutter', "{ stutter: { at: '@bar#4', len: 'beat', repeats: 4 } }", 'repeats [at, at + len) and runs on in step', 'a grain looped at zero crossings'],
           ['rewind', "scene: { rewind: { at: '@word', back: 1.5, dur: 0.6 } }", 'a VHS rewind of the last `back` seconds, then the replay; back on the clock at the next cut', 'the tape scrubbed backwards'],
+          ['the rewind moment', "video: rewind: '7:@brain' (or { at, what })", 'nothing: it names the beat built to be replayed; `reely judge` checks the picture or the sound marks it', 'the same'],
         ],
       },
     ],

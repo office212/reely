@@ -89,6 +89,16 @@ def main():
     m = J.m_motion(*J.samples(n, d), fps, starts, cfg["motion"], [[3.0, 4.9]])
     check(m["pass"] is False, f"motion: a freeze over part of a dead stretch leaves the rest dead: {m['where']}")
 
+    # a calm the tension curve designs (≤ the bar's `calm`) is a declared hold too
+    tt = [0.5 * k for k in range(20)]
+    des = [(0.1 if 3.0 <= x < 7.0 else 0.6) for x in tt]
+    calm = J.calm_spans(tt, des, cfg["motion"]["calm"])
+    check(calm == [[3.0, 7.0]], f"calm_spans: {calm}")
+    check(J.calm_spans(tt, [(0.1 if x == 3.0 else 0.6) for x in tt], 0.15) == [], "calm_spans: under a second is no calm")
+    check(J.calm_spans(tt, [], 0.15) == [] and J.calm_spans(tt, des, 0) == [], "calm_spans: no curve, no calm")
+    m = J.m_motion(*J.samples(n, d), fps, starts, cfg["motion"], (), calm)
+    check(m["pass"] is True, f"motion: a stillness the tension curve asks for is no dead stretch: {m['where']}")
+
     # ── dead air ──
     scenes = [{"start": 0.0, "end": 4.0, "cut": 0.8, "words": [["a", 0.9, 1.4], ["b", 1.5, 2.0]]},  # tail 2.0
               {"start": 4.0, "end": 7.0, "cut": 0.8, "words": [["c", 4.9, 5.2], ["d", 6.5, 6.3 + 0.0]]},  # a gap of 1.3 s
@@ -145,8 +155,28 @@ def main():
     m = J.m_loudness(holed, -16.0, 10.0, starts, cfg["loudness"])
     hole = [w for w in m["where"] if "hole" in w["what"]]
     check(m["pass"] is False and hole and abs(hole[0]["t"] - 3.9) < 0.15 and hole[0]["scene"] == 2, f"loudness: the hole and its time: {m['where']}")
+    m = J.m_loudness(holed, -16.0, 10.0, starts, cfg["loudness"], [[4.0, 6.0]])
+    check(not [w for w in m["where"] if "hole" in w["what"]], f"loudness: a hole a mix.mute declares is no hole: {m['where']}")
     m = J.m_loudness(dict(arc, I=-12.0), -16.0, 10.0, starts, cfg["loudness"])
     check(m["pass"] is False and "integrated" in m["where"][0]["what"], "loudness: 4 LU off the target")
+
+    # ── rewind ──
+    rc = cfg["rewind"]
+    flatv, flath = J.samples(n, {k: 1.0 for k in range(1, n)})
+    check(J.m_rewind(None, flatv, flath, None, (), (), starts, fps, rc)["pass"] is None, "rewind: n/a without a moment")
+    mo = {"at": 5.0, "spec": "2:@x", "what": "the stop"}
+    m = J.m_rewind(mo, flatv, flath, None, (), (), starts, fps, rc)
+    check(m["pass"] is False and m["where"][0]["scene"] == 2, f"rewind: an unmarked moment: {m['text']}")
+    pv, ph = J.samples(n, {k: (5.0 if k == 122 else 1.0) for k in range(1, n)})
+    m = J.m_rewind(mo, pv, ph, None, (), (), starts, fps, rc)
+    check(m["pass"] is True and "peaks" in m["text"] and "the stop" in m["text"], f"rewind: a picture peak marks it: {m['text']}")
+    pv, ph = J.samples(n, {k: (5.0 if k == 200 else 1.0) for k in range(1, n)})
+    check(J.m_rewind(mo, pv, ph, None, (), (), starts, fps, rc)["pass"] is False, "rewind: a peak 3 s later does not")
+    swing = {"t": t, "M": [(-30.0 if 4.9 <= x <= 5.3 else -16.0) for x in t], "S": [-16.0] * 100, "I": -16.0}
+    check(J.m_rewind(mo, flatv, flath, swing, (), (), starts, fps, rc)["pass"] is True, "rewind: a 14 LU swing marks it")
+    check(J.m_rewind(mo, flatv, flath, None, [[5.1, 5.7]], (), starts, fps, rc)["pass"] is True, "rewind: a freeze starting there marks it")
+    check(J.m_rewind(mo, flatv, flath, None, (), [[4.8, 5.2]], starts, fps, rc)["pass"] is True, "rewind: a mute starting there marks it")
+    check(J.m_rewind(mo, flatv, flath, None, [[7.0, 8.0]], (), starts, fps, rc)["pass"] is False, "rewind: a freeze 2 s later does not")
 
     # ── layout, loop, tension, sync ──
     lay = {"errors": 1, "findings": [{"level": "error", "scene": 2, "t": 4.2, "local": 1.2, "message": "the figure label overflows"}], "brokenFrames": [], "failures": []}

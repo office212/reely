@@ -26,6 +26,7 @@
   'use strict';
   const STOP = '7:@brain.end';
   Reel.video({
+    rewind: { at: STOP, what: 'the stop: the world holds, every sound cut, then the cold' },
     tension: [['1:0', 0.3], ['4:0', 0.45], ['6:0', 0.75], [STOP, 1], ['8:0.6', 0.3, 'outCubic'], ['11:@end', 0.2]],
     colorscript: [
       ['1:0', { temp: 0 }],

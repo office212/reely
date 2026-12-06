@@ -97,9 +97,11 @@ dead air without narration, a tension fit without a curve) is left out of the sc
 | loop seam (`reely loopqa`) | frame(D) against frame(0); the step from the last frame to frame 0 against the median step; the sound across the wrap (`Reel.audio.seam()` of the folded bounce) | identical pixels; a step of at most 1.5 × the median, or the largest step at another cut or on another beat of the first / last scene (a wrap that is a hard cut: the largest step at another cut); a sample step no more than 1.5/32768 above the largest within 50 ms of the wrap, no level jump over 6 dB between the last and first 100 ms, no dip over 6 dB at the wrap, and a synth bed whose closure error is ≤ 1e-4 of full scale (the production bed: 2e-5) | — |
 | score | the share of the applicable weights whose measure passes, 0–100 | every applicable required measure passes and the score is 80 or more: `✓ clears the bar`, exit 0; below it exit 1; exit 2 when the video cannot be judged | — |
 
-**Planned — not built yet.** The `rewind` row (the change of the measured curve within ± 0.5 s of `rewind` is among the
-three largest of the video, 9.5) and "declared" holds and silences (9.3): today the hand-over names the rewind moment, and
-a declared hold still counts as still.
+| rewind moment (`rewind`) | the video's `rewind: '7:@word'` (or `{ at, what }`), in [at − 0.3 s, at + 0.8 s] | the picture peaks at 3× the video's median motion or more, or the momentary loudness swings 8 LU or more, or a declared stop starts there (a `time` freeze, a `mix.mute` of all) | no · 5 |
+
+Declared holds and silences (9.3) are on purpose, not dead: a `time` freeze and a stretch of a second or more where the
+designed tension curve is at or under the bar's `calm` (0.15) never count as a dead stretch in **motion**; a freeze or a
+`mix.mute` never counts as dead air; a `mix.mute` of all is no hole in **loudness**.
 
 `reely perfect $F` runs proxy → judge → safe edits → judge again (`--passes 4`), prints each edit's diff and the measure
 that caused it, and lists what is left for a person. It makes four kinds of edit only: `//@texture static` where the
@@ -426,8 +428,8 @@ A video is data: scenes with a title, a sentence and blocks, plus video-level la
 
 A syntax reference for the keys of this section. Do not copy its layout (9.2).
 
-**Planned — not built yet.** In this example `thesis` and `rewind` belong to modules not built yet:
-the build refuses each of them today (`… is planned and not built yet`). `//@analysis`, `tension`, `react`, `//@motion`, `sound`, `mix.lanes` and `mix.mute` are built.
+**Planned — not built yet.** In this example `thesis` belongs to a module not built yet:
+the build refuses it today (`… is planned and not built yet`); delete that line. `rewind` is built (`reely judge` checks it). `//@analysis`, `tension`, `react`, `//@motion`, `sound`, `mix.lanes` and `mix.mute` are built.
 
 ```js
 //@title The Countdown That Never Lands
@@ -481,12 +483,12 @@ Reel.video({
 | `world` | the style that renders this whole scene, e.g. `world: 'watercolor'` or `{ style: 'pixel', palette: 'arctic', via: 'pixelate' }` (living styles, 6.5; no `from` / `to` here). Not `S.world()`, the physics world of `draw` code |
 | `react` | audio-reactive behaviour for this scene (a part it names replaces the video's whole part): `{ camera: { shake: 'bass', amount: 0.4 }, block: { scale: 'onset', amount: 0.05 }, world: { freeze: 'silence' } }`. Needs `//@analysis` (5.10) |
 | `droste` | the scene shows itself inside itself: `{ frame: 'figure' \| { block: n } \| [x, y, w, h], depth: 4, zoom: 0 \| n \| 'loop', rot: 0, lag: 0, at, inset, sound: 'shepard' }`; `droste: false` turns a video-level droste off here (5.12) |
-| `rewind` | a tape rewind in this scene: `{ at: '@word', back: 1.5, dur: 0.6, ease: 'ioSine' }` — the picture runs `back` s backwards in `dur` s of clock under a VHS streak, replays, and rejoins the clock at the next cut (5.12). Not the video-level `rewind` moment (9.5), which is still planned |
+| `rewind` | a tape rewind in this scene: `{ at: '@word', back: 1.5, dur: 0.6, ease: 'ioSine' }` — the picture runs `back` s backwards in `dur` s of clock under a VHS streak, replays, and rejoins the clock at the next cut (5.12). Not the video-level `rewind` moment (9.5), which names the beat for `reely judge` |
 | `planes` | depth planes around the scene (it is plane 1): `[{ depth: 0…3, object \| objects \| draw \| block \| track, at, size, id, from, to, fade, blur }]`; they move with the camera by their depth. `planes: false` turns the video's off here (5.13) |
 | `lens` | this scene's lens: `{ focus, aperture: 0.5, bokeh: 'disc', haze: { color, amount }, vignette, grain }` — depth of field over the planes, a rack focus as `focus: [[time, target, ease], …]`; replaces the video's, `lens: false` turns it off (5.13) |
 
-**Planned — not built yet.** `thesis` and the video-level `rewind` (the rewind moment, 9.5) are not built: the build refuses them
-today (8.7). Built: `camera`, `tracks`, `sound`, `motion`, `tension`, `react`, `worlds`, `droste`, `time` (video level), `planes`,
+**Planned — not built yet.** `thesis` is not built: the build refuses it today (8.7). Built: the video-level `rewind` (the
+rewind moment, 9.5: `'7:@word'` or `{ at, what }`, judged by `reely judge`), `camera`, `tracks`, `sound`, `motion`, `tension`, `react`, `worlds`, `droste`, `time` (video level), `planes`,
 `lens`, `colorscript` (video level), a scene's
 `droste` and `rewind` (the tape rewind) and `pulse` (on blocks, tracks and cameras); `mix` takes
 `music` `fx` `voice` `master` `bed` `duckDb` `duck` `lanes` `mute` `stingers`.
@@ -537,7 +539,7 @@ a narration manifest (`reely narrate`, or `--estimate` without audio); beat anch
 the last event of its scene fails the build with the count (`this scene has 10 '@beat' events (#1–#10)`).
 
 **Global times** (the video-level rows) are what tracks, video `camera` keys, `mix` lanes / mutes / stingers, `tension`
-points, `sound` beds and cues, `worlds`, `time` and the video's `rewind` take (**Planned — not built yet.** the video's `rewind`); a
+points, `sound` beds and cues, `worlds`, `time` and the video's `rewind` take; a
 scene's `rewind.at` and `droste.at` are scene-local. `Reel.timeAt(spec)` resolves them. Two conventions
 meet here: global specs count scenes from 1; the older `sfx: [{ scene: 3, at: '@word', fx: 'pop' }]` and the keys of
 `music.scenes`, `music.stingers` and `beats` count from 0. An `sfx` entry without `scene` takes a global spec
@@ -1457,7 +1459,7 @@ their tests (every test whose name contains one of those words).
   - **Fixed**: every key of the video, a scene and `mix` is one the engine or a module reads, or the build fails:
     `scene 3: unknown key 'camra' — did you mean 'camera'? (a scene takes: …)`; a key a later round will build says so:
     `video: the key 'thesis' — the video's thesis (one sentence `reely check` asks for) — is planned and not built yet:
-    nothing would read it, so the build refuses it. Leave it out for now` (likewise the video-level `rewind`; `sound`, `motion` and `mix.lanes` `bed` `duck` `mute` `stingers` were refused the same way
+    nothing would read it, so the build refuses it. Leave it out for now` (the video-level `rewind` was refused the same way until stage 4 built it; `sound`, `motion` and `mix.lanes` `bed` `duck` `mute` `stingers` were refused the same way
     until wave 1 built them, `tension` and `react` until wave 2, `worlds` and scene `world` until wave 3, `time` until wave 5). A key of your own: `Reel.anchors.text('credit')` (text), or
     `Reel.extend({ id: 'mine', keys: { scene: ['mine'] } })` above `Reel.video`. `Reel.validate.keys('scene')` lists them.
 - **A deliberate crop failed the QA.**

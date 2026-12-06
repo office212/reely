@@ -114,7 +114,8 @@ test('the build refuses what it cannot read, one line each, with what to write',
     problems(v([{ stutter: { at: 5.5, len: 0.5, repeats: 2 } }], { 1: { rewind: { at: 2, back: 1 } } }))[0],
     /^scene 2: rewind \(from 6\.000 s\) overlaps time\[0\]\.stutter \(5\.500–6\.500 s\) — one stutter or rewind at a time/,
   );
-  assert.deepEqual(load.plain(R.validate({ titles: ['', '', ''], scenes: scenes(), rewind: 1 })).filter(p => /rewind/.test(p)).length, 1, 'the video-level rewind (the judged moment) is still planned');
+  assert.deepEqual(load.plain(R.validate({ titles: ['', '', ''], scenes: scenes(), rewind: 1 })).filter(p => /rewind/.test(p)), [], 'the video-level rewind (the judged moment) is built: a time in the video is legal');
+  assert.match(load.plain(R.validate({ titles: ['', '', ''], scenes: scenes(), rewind: 99 })).filter(p => /rewind/.test(p))[0], /^rewind: 99 is 99\.00 s, outside the video/);
 });
 
 test('a narrated video must bring the world back to the clock before the end', () => {
@@ -222,4 +223,18 @@ test('a map that keeps the clock reads the source back exactly; a closed loop re
   const [z] = T.warpChannels([src], SR, b.pos, b.jumps, { loop: true });
   const local = Math.max(maxStep(z, z.length - 50), maxStep(z, 1, 50));
   assert.ok(Math.abs(z[z.length - 1] - z[0]) <= local * 1.05, `the wrap steps no more than its neighbours: ${z[z.length - 1]} → ${z[0]} (local max step ${local})`);
+});
+
+test('the rewind moment: a global time or { at, what }; checked at build time, read by reely judge', () => {
+  const R = load({ meta: META }),
+    T = R.timewarp,
+    E = envOf(R);
+  assert.deepEqual(load.plain(T.momentOf({ scenes: scenes(), rewind: '2:1.5' }, E)), { at: 5.5, spec: '2:1.5', what: null });
+  assert.deepEqual(load.plain(T.momentOf({ scenes: scenes(), rewind: { at: 9, what: 'the stop' } }, E)), { at: 9, spec: 9, what: 'the stop' });
+  assert.equal(T.momentOf({ scenes: scenes() }, E), null);
+  assert.throws(() => T.momentOf({ scenes: scenes(), rewind: 40 }, E), /outside the video \(0–12\.00 s\)/);
+  assert.throws(() => T.momentOf({ scenes: scenes(), rewind: { at: 3, when: 2 } }, E), /no key 'when'/);
+  assert.throws(() => T.momentOf({ scenes: scenes(), rewind: [3] }, E), /a global time/);
+  assert.deepEqual(load.plain(T.validate({ scenes: scenes(), rewind: 99 }, E)).length, 1, 'validate names the bad moment');
+  assert.deepEqual(load.plain(T.validate({ scenes: scenes(), rewind: '3:0.5' }, E)), []);
 });
