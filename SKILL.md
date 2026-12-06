@@ -92,7 +92,7 @@ dead air without narration, a tension fit without a curve) is left out of the sc
 | loop seam (`loop`) | `reely loopqa` | its seam, step and sound pass (row below) | yes · 10 |
 | loudness arc (`loudness`) | EBU R128 on the proxy's mix | integrated within ± 1 LU of the target (`//@loudness`, else −16); a short-term (3 s) range of at least 4 LU after the first 3 s (no "wall"); no hole (momentary 20 LU under the integrated level for 1.5 s) | no · 10 |
 | layout (`layout`) | `reely check`'s layout QA | 0 layout errors, no black / flat / blown-out sampled frame | yes · 15 |
-| tension fit (`tension`) | Pearson r of the designed curve against the measured one (half motion, half momentary loudness, every 0.5 s, smoothed over 1 s) | r ≥ 0.6 | no · 10 |
+| tension fit (`tension`) | Pearson r of the designed curve against the measured one (half motion, half the loudness of the mix less its voice stem — what the curve shapes —, every 0.5 s, smoothed over 1 s) | r ≥ 0.6 | no · 10 |
 | sync (`sync`) | a block whose `at` names a word | it arrives (its entrance done) no more than 0.35 s after the word (`land: '@word'` lands it on it) | yes · 5 |
 | loop seam (`reely loopqa`) | frame(D) against frame(0); the step from the last frame to frame 0 against the median step; the sound across the wrap (`Reel.audio.seam()` of the folded bounce) | identical pixels; a step of at most 1.5 × the median, or the largest step at another cut or on another beat of the first / last scene (a wrap that is a hard cut: the largest step at another cut); a sample step no more than 1.5/32768 above the largest within 50 ms of the wrap, no level jump over 6 dB between the last and first 100 ms, no dip over 6 dB at the wrap, and a synth bed whose closure error is ≤ 1e-4 of full scale (the production bed: 2e-5) | — |
 | score | the share of the applicable weights whose measure passes, 0–100 | every applicable required measure passes and the score is 80 or more: `✓ clears the bar`, exit 0; below it exit 1; exit 2 when the video cannot be judged | — |
@@ -1530,10 +1530,12 @@ their tests (every test whose name contains one of those words).
 - **Still true**:
   - The loudness arc is hard to reach in a narrated video: the voice dominates the short-term range (music lanes from
     −10 to +3 dB still measured 1.4 LU). It is not required, but it costs 10 of the score; mix lanes and a tension curve
-    help.
+    help, and a `master` lane does it: the whole mix, voice included, 2–4 dB quieter in the calm stretches (`yawn`: 2.5 →
+    4.3 LU).
   - `reely judge` and `reely tension` measure the curve differently (window means with the texture held still and the
     file's loudness, against one frame pair per step with the live texture): on one video r = 0.50 against 0.73. The
-    judge's number is the one the bar reads.
+    judge's number is the one the bar reads. Both hear the mix less its voice stem (since 2026-12-06): a narrator who
+    talks evenly no longer flattens the curve.
   - The judge's texture facts are the base style's: in a worlds video whose world moves its grain while the base holds
     still, that grain may count as motion.
   - `reely preview` prints the video's own `· style` for a frame another world paints; `out/<name>/perfect.undo` is

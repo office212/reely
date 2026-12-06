@@ -9,7 +9,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ## The pipeline
 
 ```
-./reely concepts "…"                  three competing concepts for a topic, scored (novelty against videos/.ledger.json, cost, fit);
+./reely concepts "…"                  three competing concepts for a topic, scored (novelty against videos/.ledger.json, cost — 0 for a
+                                      style over the delivery budget, with the styles that fit named — fit);
                                       --scaffold <name> --pick N writes videos/<name>.scene.js from one
 ./reely new <name> --topic "…"        scaffold videos/<name>.scene.js from the director's arc
 ./reely script "…"                    just the director's brief (beats, word budgets) for a topic
@@ -590,7 +591,9 @@ Refused: a scene `camera`, a video camera or `react.camera` on a droste scene, l
 from the clock (the narration, the voice, the captions): a freeze (two keys, one world time — a tape-stop in the sound and
 a declared hold for `reely judge`), a ramp (varispeed), a reverse; a `stutter` (`len`: seconds or `'beat' 'half' 'bar'`);
 a scene's `rewind`. A narrated video must end back on the clock, a loop's map must close — the build says which key to
-write. A droste under a time map holds and rewinds every level at once. `Reel.timewarp.at(c)`, `Reel.internals.worldTime(t)`.
+write. A droste under a time map holds and rewinds every level at once. A freeze that runs over a cut (the picture holds the
+scene before while the clock is in the next) is a `!` warning in `reely check`, with the key that ends it by the cut.
+`Reel.timewarp.at(c)`, `Reel.internals.worldTime(t)`.
 
 ### Judging a video (tools/judge.py, tools/perfect.py, judge.bar.json)
 
@@ -640,7 +643,8 @@ catalog ("Colour script").
 in the catalog), points `[[time, 0…1, ease], …]` in global times, or a scene's `tension: 0.8`. It drives the score's
 intensity, named camera moves' energy, entrance speed (never slower), the captions' pop, the accent texture and each
 cut's length (not one whose `duration` the scene writes). 0.5 changes nothing (`'steady'`); without a curve nothing is
-installed. `reely tension x.scene.js` plots the designed curve against the measured motion and loudness.
+installed. `reely tension x.scene.js` plots the designed curve against the measured motion and loudness — the loudness of
+the mix less its voice stem, what the curve shapes (`--with-voice`: the whole mix); `reely judge` measures it the same way.
 
 ### Reactive (modules/reactive.js, tools/analyze.py)
 

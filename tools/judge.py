@@ -629,6 +629,9 @@ def collect(p, bar, n_frames, file_diffs=None, loop=False, out=None, say=print):
     if loop:
         from tools import loopqa
         looprep = loopqa.measure(p, {"scene": str(p.html), "fps": FPS, "errors": [], "warnings": []}, out=out)
+    if facts["tension"]["active"] and not bar["measures"]["tension"].get("off"):  # the level of what the curve shapes: the mix less its voice
+        from tools import tension as tn
+        facts["scoreDb"] = tn.score_db(p, times)
     et = bar["measures"].get("eyetrace") or {}
     if et and not et.get("off"):
         from tools import eyetrace
@@ -653,8 +656,12 @@ def page_inputs(html, bar, n_frames, file_diffs=None, chrome=None, loop=False, o
             br.close()
 
 
-def measured_curve(times, val, has, curve, fps=FPS):
-    """tools/tension.py's measured tension on judge's inputs: motion (window means at each time) and momentary loudness, each spread and smoothed, averaged."""
+def measured_curve(times, val, has, curve, fps=FPS, score_db=None):
+    """
+    tools/tension.py's measured tension on judge's inputs: motion (window means at each time) and loudness, each spread and
+    smoothed, averaged. The loudness is `score_db` (the mix less its voice stem, at each time) when the page measured it,
+    else the file's momentary loudness.
+    """
     import numpy as np
     from tools import tension as tn
     step = times[1] - times[0] if len(times) > 1 else 0.5
@@ -663,6 +670,8 @@ def measured_curve(times, val, has, curve, fps=FPS):
     mot = [float(means[min(len(means) - 1, round(t * fps))]) if len(means) else 0.0 for t in times]
     mot = [0.0 if m != m else m for m in mot]
     motion = tn.smooth(tn.spread(mot), step)
+    if score_db is not None and len(score_db) == len(times):
+        return (motion + tn.smooth(tn.spread(list(score_db)), step)) / 2
     if curve and curve.get("t"):
         ct, M = np.array(curve["t"]), np.array(curve["M"])
         loud = tn.smooth(tn.spread([float(M[np.argmin(np.abs(ct - t))]) for t in times]), step)
@@ -690,7 +699,7 @@ def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
         m_loop(looprep, cfg["loop"]),
         m_loudness(curve, target, D, starts, cfg["loudness"]),
         m_layout(layout, starts, cfg["layout"]),
-        m_tension(times, designed, measured_curve(times, val, has, curve) if designed is not None else None, starts, cfg["tension"]),
+        m_tension(times, designed, measured_curve(times, val, has, curve, score_db=facts.get("scoreDb")) if designed is not None else None, starts, cfg["tension"]),
         m_sync(facts["sync"], starts, cfg["sync"]),
         m_eyetrace(facts.get("eyetrace"), cfg["eyetrace"]),
     ]

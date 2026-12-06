@@ -43,6 +43,18 @@ test('keys: a freeze holds, a ramp slows, a reverse runs back; outside the keys 
   assert.equal(m.identity, false);
 });
 
+test('a freeze that runs over a cut is named (a warning: the picture holds the scene before while the clock is in the next)', () => {
+  const R = load({ meta: META }),
+    T = R.timewarp,
+    over = T.compile({ scenes: scenes(), time: [[3.5, 3.5], [4.5, 3.5], [5.5, 5.5]] }, envOf(R)),
+    inside = T.compile({ scenes: scenes(), time: [[2, 2], [3, 2], [4, 4]] }, envOf(R));
+  const lines = T.crossings(over, envOf(R));
+  assert.equal(lines.length, 1, 'one freeze over one cut');
+  assert.match(lines[0], /runs 0\.50 s over the cut into scene 2 \(at 4\.00 s\)/);
+  assert.match(lines[0], /a key at '2:0'/);
+  assert.deepEqual(load.plain(T.crossings(inside, envOf(R))), [], 'a freeze that ends by the cut says nothing');
+});
+
 test('a map that keeps the clock is the clock, bit for bit, and no warp', () => {
   const R = load({ meta: META }),
     T = R.timewarp,

@@ -9,7 +9,9 @@ tension.py — `reely tension`: the tension the video was designed to have again
 The DESIGNED curve is the video's `tension` (modules/tension.js: Reel.tension.at). The MEASURED one is what a viewer gets:
   motion     how much the picture changes from one frame to the next (the mean absolute luma difference of adjacent
              frames, measured by the encoding-cost sampler, tools/_cost.py), every --step seconds
-  loudness   the short-term level of the bounced mix (RMS over 0.4 s, dBFS)
+  loudness   the short-term level of what the curve shapes: the bounced mix without the narrator (the mix less its voice
+             stem — the score, the effects and the beds; RMS over 0.4 s, dBFS). The voice is left out because nothing
+             in the curve drives it: a narrator who talks evenly would flatten every arc. --with-voice measures the mix
 each spread onto 0…1 between its own quiet (10th percentile) and loud (95th) end, smoothed over a second; the measured
 tension is their mean. Where the two curves are more than 0.35 apart for a second or more the tool says so, scene and
 time, and what the scene would need: a designed peak that is still and quiet, or a designed calm that is busy and loud.
@@ -67,6 +69,14 @@ def loudness(x, sr, times, window=WINDOW):
         v = float(np.sqrt(np.mean(np.square(mono[a:b], dtype=np.float64)))) if b > a else 0.0
         out.append(20 * np.log10(v) if v > 1e-7 else -140.0)
     return out
+
+
+def score_db(p, times):
+    """The short-term level (dBFS) of what the tension curve shapes, at each time: the mix less its voice stem."""
+    sr, mix = p.audio()
+    _, voice = p.audio({"stem": "voice"})
+    n = min(len(mix), len(voice))
+    return loudness(mix[:n] - voice[:n], sr, times)
 
 
 def disagreements(times, designed, measured, starts, apart=APART, lasting=LASTING):
@@ -176,9 +186,12 @@ def run(a):
             mads = [r["mad"] for r in rows if "mad" in r]
             db = None
             if not a.no_audio:
-                _, data = p.audio_bytes()
-                sr, x = read_wav(data)
-                db = loudness(x, sr, times)
+                if a.with_voice:
+                    _, data = p.audio_bytes()
+                    sr, x = read_wav(data)
+                    db = loudness(x, sr, times)
+                else:
+                    db = score_db(p, times)
             if p.errors:
                 raise RuntimeError(p.errors[0][:300])
         finally:
@@ -191,7 +204,7 @@ def run(a):
     name = re.sub(r"\.scene$", "", scene.stem)
     spec = info["spec"]
     label = (f"'{spec}'" if isinstance(spec, str) else "points" if spec is not None else "per-scene levels") if info["active"] else "no curve"
-    title = f"{name} · designed: {label} · measured: motion{'' if a.no_audio else ' + loudness'} · every {a.step:g} s"
+    title = f"{name} · designed: {label} · measured: motion{'' if a.no_audio else ' + loudness' + ('' if a.with_voice else ' (no voice)')} · every {a.step:g} s"
     png = out / "tension.latest.png"
     plot(png, times, designed, measured, motion, loud, starts + [D], found, title)
     rnd = lambda v: None if v is None else [round(float(x), 3) for x in v]  # noqa: E731
@@ -216,6 +229,7 @@ def main(argv=None):
     ap.add_argument("scene", help="a scene file")
     ap.add_argument("--step", type=float, default=0.5, help="seconds between the motion samples (default 0.5)")
     ap.add_argument("--no-audio", action="store_true", help="the picture only: no bounce")
+    ap.add_argument("--with-voice", action="store_true", help="measure the loudness of the whole mix, narrator included (default: the mix less its voice stem)")
     ap.add_argument("--out", help="where tension.latest.png and tension.latest.json go (default: out/<name>/)")
     ap.add_argument("--chrome", help="the Chromium to use (default: $REELY_CHROME, then record.py's search)")
     a = ap.parse_args(argv)
