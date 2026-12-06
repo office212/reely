@@ -40,7 +40,8 @@ main { max-width: 980px; margin: 0 auto; padding: 0 28px 80px; }
 .cover img { width: min(860px, 100%); border-radius: 14px; margin: 26px 0; box-shadow: 0 18px 60px rgba(0,0,0,.45); }
 nav.toc { margin: 40px 0; padding: 26px 30px; background: #fafbfc; border: 1px solid var(--line); border-radius: 14px; }
 nav.toc h2 { margin-top: 0; border: 0; }
-nav.toc ol { margin: 0; padding-inline-start: 22px; columns: 2; column-gap: 40px; }
+nav.toc ol { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 40px; }
+nav.toc > ol > li > a { font-weight: 600; }
 nav.toc li { break-inside: avoid; margin: 3px 0; }
 nav.toc li ul { list-style: none; padding-inline-start: 12px; margin: 2px 0 8px; font-size: 13.5px; }
 nav.toc a { color: var(--ink); text-decoration: none; }
@@ -51,7 +52,7 @@ h3 { font-size: 21px; margin: 30px 0 10px; color: #2a3350; break-after: avoid; }
 h4 { font-size: 17px; margin: 22px 0 8px; break-after: avoid; }
 p { margin: 8px 0 12px; }
 code { font-family: "JetBrains Mono", "DejaVu Sans Mono", Consolas, monospace; font-size: .86em; background: var(--code);
-  border-radius: 4px; padding: 1px 5px; direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
+  border-radius: 4px; padding: 1px 5px; direction: ltr; unicode-bidi: isolate; overflow-wrap: anywhere; }
 td code, li code { white-space: normal; word-break: break-word; }
 pre { direction: ltr; text-align: left; background: #151926; color: #e6e9f2; border-radius: 10px; padding: 14px 16px;
   overflow-x: auto; font-size: 13px; line-height: 1.5; break-inside: avoid; white-space: pre-wrap; word-break: break-word; }
@@ -86,6 +87,21 @@ footer { text-align: center; color: var(--soft); font-size: 13px; margin-top: 60
 """
 
 
+def shrink(path, limit=150 * 1024, width=1400):
+    """A picture as inlined: small ones as they are, a large one re-encoded as WebP at most `width` px wide."""
+    raw = path.read_bytes()
+    if len(raw) <= limit or path.suffix.lower() == ".svg":
+        return raw, MIME.get(path.suffix.lower(), "application/octet-stream")
+    import io
+    from PIL import Image
+    im = Image.open(path).convert("RGB")
+    if im.width > width:
+        im = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, "WEBP", quality=80, method=6)
+    return buf.getvalue(), "image/webp"
+
+
 def inline_images(text, missing):
     def sub(m):
         src = m.group(2)
@@ -95,8 +111,9 @@ def inline_images(text, missing):
         for d in IMG_DIRS:
             p = d / name
             if p.is_file():
-                data = base64.b64encode(p.read_bytes()).decode()
-                return f'{m.group(1)}data:{MIME.get(p.suffix.lower(), "application/octet-stream")};base64,{data}{m.group(3)}'
+                raw, mime = shrink(p)
+                data = base64.b64encode(raw).decode()
+                return f'{m.group(1)}data:{mime};base64,{data}{m.group(3)}'
         missing.append(src)
         return m.group(0)
     return re.sub(r'(<img[^>]*?\ssrc=")([^"]+)(")', sub, text)
@@ -120,7 +137,7 @@ def toc(body):
     out = ['<nav class="toc"><h2>תוכן העניינים</h2><ol>']
     for it in items:
         subs = "".join(f'<li><a href="#{i}">{html.escape(l)}</a></li>' for i, l in it["subs"])
-        label = re.sub(r"^\d+\.\s*", "", it["label"])
+        label = re.sub(r"^0*(\d+)\.\s*", r"\1. ", it["label"])
         out.append(f'<li><a href="#{it["id"] or ""}">{html.escape(label)}</a>' + (f"<ul>{subs}</ul>" if subs else "") + "</li>")
     out.append("</ol></nav>")
     return "\n".join(out)
