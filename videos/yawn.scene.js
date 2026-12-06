@@ -1,7 +1,7 @@
 //@title Why do we yawn?
 //@bg #0b0d1f
 //@ui #ffffff
-//@style neon
+//@style flat
 //@music mood=tense key=C tempo=96 arp=on sub=on
 //@fonts default
 //@deliver whatsapp
@@ -9,9 +9,10 @@
 //@narration yawn.narration.json
 //
 // thesis   Your head runs hot like a neon sign, and a yawn is the moment it stops, goes quiet and comes back cold.
-// style    neon, because the thesis needs light that can run hot or cold: the same tubes burn orange and magenta while
-//          the brain works and turn cyan once the yawn has cooled it (the moods warm → vivid → cool, and a colour script
-//          on temperature that climbs and then flips).
+// style    flat, because the thesis needs a temperature you read as pure colour: flat fills with no texture to fight
+//          them, so the colour script can heat the whole picture and then flip it cold in one step (the moods warm →
+//          vivid → cool). Neon was the first choice: its rolling grid alone costs ≈ 39 MB, 2.4× the WhatsApp budget;
+//          flat projects ≈ 14 MB.
 // rewind   the stop, at the break of the tension curve (7:@brain.end): the picture holds and every sound is cut for
 //          0.6 s, then one glass note releases it and the whole frame is suddenly cold. Set up by the rising heat bed
 //          and the warming grade from scene 4 on.
@@ -24,7 +25,6 @@
 (function () {
   'use strict';
   const STOP = '7:@brain.end';
-  const SKY = { x: 120, y: 560, w: 840, h: 500 }; // the stage above neon's horizon sun: no label lands on its glow
   Reel.video({
     tension: [['1:0', 0.3], ['4:0', 0.45], ['6:0', 0.75], [STOP, 1], ['8:0.6', 0.3, 'outCubic'], ['11:@end', 0.2]],
     colorscript: [
@@ -48,13 +48,13 @@
         title: { text: 'You are about to *yawn*', at: 0 },
         transition: { intro: false },
         say: 'In the next minute, you will probably yawn. Here is why.',
-        block: { box: SKY, type: 'counter', from: 60, to: 0, dur: 3.2, unit: 'seconds', label: 'until your next yawn', enter: 'none', at: '@minute' },
+        block: { type: 'counter', from: 60, to: 0, dur: 3.2, unit: 'seconds', label: 'until your next yawn', enter: 'none', at: '@minute' },
       },
       {
         bg: 'day',
         title: 'The old answer: *oxygen*',
         say: 'For years, we blamed oxygen: a tired body runs low, so a yawn gulps more air.',
-        block: { box: SKY, type: 'flow', steps: [{ label: 'a tired body', at: '@tired' }, { label: 'runs low on oxygen', at: '@low' }, { label: 'a yawn gulps air', at: '@gulps' }] },
+        block: { type: 'flow', steps: [{ label: 'a tired body', at: '@tired' }, { label: 'runs low on oxygen', at: '@low' }, { label: 'a yawn gulps air', at: '@gulps' }] },
       },
       {
         bg: 'soft',
@@ -70,27 +70,29 @@
         bg: 'warm',
         title: 'A small, *hungry* organ',
         say: 'So look somewhere else: your brain. It is two percent of your body, and it burns a fifth of your energy.',
-        block: { box: SKY, type: 'graph', data: [{ label: 'of your weight', value: 2, at: '@two' }, { label: 'of your energy', value: 20, at: '@fifth' }], unit: '%', highlight: 1 },
+        camera: 'push-in',
+        block: { type: 'graph', data: [{ label: 'of your weight', value: 2, at: '@two' }, { label: 'of your energy', value: 20, at: '@fifth' }], unit: '%', highlight: 1 },
       },
       {
         bg: 'warm',
         title: 'Thinking makes *heat*',
         say: 'All that work makes heat, and a brain only thinks clearly inside a narrow band of temperature.',
         camera: 'push-in',
-        block: { box: SKY, type: 'figure', object: 'thermometer', label: 'a narrow band', badge: '!', badgeAt: '@narrow', land: '@heat' },
+        block: { pulse: 0.05, type: 'figure', object: 'thermometer', label: 'a narrow band', badge: '!', badgeAt: '@narrow', land: '@heat' },
       },
       {
         bg: 'vivid',
         title: 'Inside a *yawn*',
         say: 'Now watch a yawn. The jaw stretches wide, a deep breath pulls in cool air, and fresh blood rushes through the skull.',
-        block: { box: SKY, type: 'cutaway', layers: [{ label: 'jaw stretches', at: '@jaw' }, { label: 'cool air in', at: '@cool' }, { label: 'fresh blood', at: '@blood' }] },
+        camera: { move: 'drift', dir: 'right' },
+        block: { pulse: 0.05, type: 'cutaway', layers: [{ label: 'jaw stretches', at: '@jaw' }, { label: 'cool air in', at: '@cool' }, { label: 'fresh blood', at: '@blood' }] },
       },
       {
         bg: 'vivid',
         title: { text: 'A yawn *cools* your brain', at: 0 },
         say: 'A yawn is not about air. It cools your brain.',
         camera: { move: 'static' },
-        block: { box: SKY, type: 'figure', object: 'flame', label: 'an overheated brain', at: 0 },
+        block: { type: 'figure', object: 'flame', label: 'an overheated brain', at: 0 },
       },
       {
         bg: 'cool',
@@ -106,19 +108,19 @@
         bg: 'cool',
         title: 'Big brains, *long* yawns',
         say: 'Bigger brains need more cooling, and across nineteen species, they yawn longer. Ours lasts about six seconds.',
-        block: { box: SKY, type: 'counter', to: 6, unit: 'seconds', label: 'the longest of 19 species', land: '@six' },
+        block: { type: 'counter', to: 6, unit: 'seconds', label: 'the longest of 19 species', land: '@six' },
       },
       {
         bg: 'night',
         title: 'Yawns are *catching*',
         say: 'And yawns spread. Seeing one, hearing one, even reading about one can start yours, most of all from people you love.',
-        kinetic: { box: SKY, style: 'wave', emphasis: ['@spread', '@love'] },
+        kinetic: { style: 'wave', emphasis: ['@spread', '@love'] },
       },
       {
         bg: 'cool',
         title: 'Did you just *yawn?*',
         say: 'So if you yawned just now, your brain was letting off heat, and you caught it from me.',
-        block: { box: SKY, type: 'figure', object: 'eye', label: 'caught it', badge: '!', badgeAt: '@caught', land: '@yawned' },
+        block: { type: 'figure', object: 'eye', label: 'caught it', badge: '!', badgeAt: '@caught', land: '@yawned' },
       },
     ],
   });
