@@ -106,7 +106,7 @@
         bg: 'cool',
         title: 'Big brains, *long* yawns',
         say: 'Bigger brains need more cooling, and across nineteen species, they yawn longer. Ours lasts about six seconds.',
-        block: { box: SKY, type: 'counter', to: 6, unit: 'seconds', label: 'a human yawn, the longest of 19 species', object: 'bulb', land: '@six' },
+        block: { box: SKY, type: 'counter', to: 6, unit: 'seconds', label: 'the longest of 19 species', land: '@six' },
       },
       {
         bg: 'night',
