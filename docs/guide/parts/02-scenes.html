@@ -1,0 +1,706 @@
+<section class="chapter" id="ch-05">
+<h2>05. קובץ הסצנה</h2>
+
+<p>סרטון ב-Reely הוא <strong>נתונים</strong>, לא קוד ציור. קובץ אחד, <code>videos/&lt;name&gt;.scene.js</code>, מתאר את כל הסרטון: שורות <code>//@</code> בראשו מגדירות את הסרטון כולו (כותרת, צבעים, סגנון, מוזיקה, קריינות), ואחריהן קריאה אחת ל-<code>Reel.video({ … })</code> עם רשימת סצנות. לכל סצנה בדרך כלל כותרת, משפט קריינות ובלוק – ואין צורך לכתוב שורת canvas אחת. הפונקציה <code>render(t)</code> היא פונקציה טהורה של הזמן: אותו build נותן תמיד אותם פיקסלים ואותו שמע.</p>
+
+<h3 id="scene-anatomy">האנטומיה של קובץ סצנה</h3>
+
+<p>הקובץ בנוי משני חלקים:</p>
+<ol>
+<li><strong>גוש ההערות המוביל</strong> – שורות <code>//@key value</code> רצופות בראש הקובץ. <code>build.py</code> קורא אותן עד לשורה הראשונה שאינה הערה (שורה ריקה מדולגת). שורת הערה רגילה (<code>//</code> בלי <code>@</code>) מותרת באמצע הגוש. שמות המפתחות אינם תלויי רישיות.</li>
+<li><strong>הגוף</strong> – פונקציה עוטפת עם <code>'use strict'</code> וקריאה ל-<code>Reel.video({ scenes: [ … ], … })</code>. מעל <code>Reel.video</code> מותר לרשום הרחבה משלך (<code>Reel.extend</code>) או להכריז על מפתח טקסט משלך (<code>Reel.anchors.text</code>).</li>
+</ol>
+
+<p>דוגמה מלאה ומוערת (על בסיס <code>videos/ice.scene.js</code>):</p>
+
+<pre><code>//@title Why Does Ice Float?          required: the video's title
+//@bg #0d1b2a                         required: page colour behind the stage (hex)
+//@ui #ffffff                         required: progress bar / caption highlight (hex)
+//@style flat                         required: styles/flat.js (or genome:&lt;name&gt;)
+//@palette arctic                     optional: a palette from palettes.json
+//@texture static                     optional: static | live | off
+//@deliver whatsapp                   optional: the size budget
+//@fonts default                      required: the style's own fonts
+//@music mood=wonder key=D tempo=96 arp=on sub=on     required: the generative score
+//@narration ice.narration.json       the narration manifest (reely narrate)
+//
+// An ordinary comment line inside the block is fine.
+(function () {
+  'use strict';
+  Reel.video({
+    scenes: [
+      {
+        bg: 'day',                                         // background mood
+        title: 'Why does ice *float?*',                    // *emphasis* between asterisks
+        say: 'Ice is just solid water. So why does it float on top of the water it came from?',
+        actor: { pose: [[0, 'idle'], ['@why', 'think']], x: 220, y: 1390, scale: 0.6, from: 'left' },
+        block: { type: 'figure', object: 'ice', label: 'solid water', badge: '?', badgeAt: '@why', at: '@ice' },
+      },
+      {
+        bg: 'soft',
+        title: 'Most solids *sink.*',
+        say: 'Almost every other solid sinks in its own liquid. Ice does the opposite.',
+        block: {
+          type: 'comparison',
+          left:  { object: 'arrow', rot: Math.PI / 2, label: 'most solids', note: 'sink', at: '@sinks-0.6' },
+          right: { object: 'arrow', rot: -Math.PI / 2, label: 'ice', note: 'floats', at: '@ice' },
+          highlight: 'right',
+          highlightAt: '@opposite',                        // the underline lands on the word
+        },
+      },
+      {
+        bg: 'cool',
+        title: { text: 'Water is *tiny molecules.*', at: 0 },   // there on the first frame
+        say: 'Zoom in on a single drop. Water is made of tiny molecules that never stop moving.',
+        pace: 'tight',                                     // lead 0.15 s, tail 0.1 s
+        camera: 'push-in',
+        block: { type: 'zoom', object: 'drop', target: [0.5, 0.62],
+                 detail: { object: 'molecule', count: 7, arrange: 'scatter', drift: true },
+                 label: 'water molecules', at: 0.8, zoomAt: '@zoom+0.3' },
+      },
+      // …one object per scene, about ten scenes
+    ],
+    // video-level keys next to `scenes`:
+    music: { stingers: { 0: 'rise' } },
+    tension: 'rise-break-release',
+  });
+})();</code></pre>
+
+<p>מה קורה כאן: כל סצנה נמשכת בדיוק כמו המשפט שלה (<code>say</code>) לפי מניפסט הקריינות, כל אירוע מעוגן למילה מדוברת (<code>'@ice'</code>, <code>'@why'</code>), הבלוקים מצוירים במכחולים של הסגנון הפעיל ובצבעי הפלטה, ו-<code>reely check</code> בודק את הפריסה של כל פריים.</p>
+
+<h3 id="meta-keys">מפתחות המטא (<code>//@</code>)</h3>
+
+<p><code>build.py</code> מאמת כל שורת <code>//@</code>. מפתח לא מוכר או ערך שגוי עוצרים את ה-build עם שורה אחת, והודעת השגיאה מונה את כל המפתחות המוכרים. המפתחות החובה הם <code>title bg ui style fonts music</code>; האופציונליים הם <code>seed narration loop autoplay outro sfx scenes sceneDuration durations palette loudness texture deliver beats motion analysis</code>. מפתח מתוכנן שעדיין לא נבנה (<code>//@fps</code>) נחשב בינתיים מפתח לא מוכר.</p>
+
+<table><thead><tr><th>מפתח</th><th>חובה</th><th>ערך ומשמעות</th></tr></thead><tbody>
+<tr><td><code>//@title</code></td><td>כן</td><td>שם הסרטון. משמש גם כ-seed ברירת מחדל לבחירות האקראיות (כשאין <code>//@seed</code>) ולתוכנית הבמאי.</td></tr>
+<tr><td><code>//@bg</code></td><td>כן</td><td>צבע הדף מאחורי הבמה, hex (<code>#f3ecdd</code> או <code>#fff</code>). אחרת: <code>//@bg must be a hex colour like #1a2b3c</code>.</td></tr>
+<tr><td><code>//@ui</code></td><td>כן</td><td>צבע פס ההתקדמות, הכפתורים והדגשת הכתוביות, hex.</td></tr>
+<tr><td><code>//@style</code></td><td>כן</td><td>שם סגנון – הקובץ <code>styles/&lt;name&gt;.js</code> – או <code>genome:&lt;name&gt;</code> לסגנון שנכתב כנתונים (<code>styles/genomes/&lt;name&gt;.json</code>). שם לא קיים נכשל עם רשימת הסגנונות הקיימים.</td></tr>
+<tr><td><code>//@fonts</code></td><td>כן</td><td><code>default</code> לגופנים של הסגנון, או <code>display=Rubik body=Rubik</code> (משפחות מתוך <code>fonts/fonts.json</code>; 29 משפחות מצורפות).</td></tr>
+<tr><td><code>//@music</code></td><td>כן</td><td>זוגות <code>key=value</code> – ראו הטבלה הבאה.</td></tr>
+<tr><td><code>//@palette</code></td><td></td><td>פלטה בשם מתוך <code>palettes.json</code> (<code>sunset ocean forest candy desert aurora mono vintage electric berry citrus arctic</code>), שם עם דריסות (<code>ocean accent=#ff0066</code>), או פלטה מלאה: <code>paper=… ink=… accent=… colors=c1,c2,…</code> (3–6 צבעים ב-<code>colors</code>). אפשר להוסיף רקעי מצב-רוח, שני צבעים (עליון ותחתון): <code>day=#cfe8ef,#f4fbff</code> (גם <code>warm cool night soft vivid</code>). <code>paper</code> חייב להיות בהיר מ-<code>ink</code>.</td></tr>
+<tr><td><code>//@texture</code></td><td></td><td><code>static</code> (הטקסטורה קפואה), <code>live</code> (זזה) או <code>off</code> (לא מצוירת). ברירת מחדל: של הסגנון – <code>retro</code> סטטי, כל השאר live. ראו "עלות קידוד".</td></tr>
+<tr><td><code>//@deliver</code></td><td></td><td><code>whatsapp</code> (16 MB), <code>tiktok</code>, <code>reels</code>, <code>shorts</code> (תמונה מוגבלת ל-12 Mbit/s, בלי תקרת גודל) או <code>&lt;N&gt;MB</code> (1–4000 MB, למשל <code>25MB</code>): תקציב הגודל ש-<code>reely check</code> מקרין ו-<code>reely qa</code> מודד.</td></tr>
+<tr><td><code>//@narration</code></td><td></td><td>מניפסט קריינות <code>&lt;name&gt;.narration.json</code> שכתב <code>reely narrate</code> (אורכי הסצנות, הכתוביות ועוגני המילים), או פשוט קובץ שמע ליד קובץ הסצנה (<code>.mp3 .wav .m4a .ogg .webm .flac</code>). השמע מוטמע בדף, מאוזן בעוצמה ומפעיל את ה-ducking של המוזיקה.</td></tr>
+<tr><td><code>//@beats</code></td><td></td><td>רשת הפעמות של רצועת <code>//@music file=</code>: <code>&lt;name&gt;.beats.json</code> שכתב <code>reely beats</code> (ה-build מסרב לו אם הרצועה השתנתה), או רשת מוצהרת <code>tempo=128 offset=0.05 meter=4</code> (tempo 20–400, offset 0–60, meter 1–12). הפרטיטורה הגנרטיבית לא צריכה אותו.</td></tr>
+<tr><td><code>//@motion</code></td><td></td><td><code>classic</code> (ברירת מחדל: התנועה ההיסטורית, פיקסל לפיקסל), <code>style</code> (חתימת התנועה של הסגנון) או מזהה סגנון כדי לשאול את שלו. נבדק על ידי <code>modules/motion.js</code>.</td></tr>
+<tr><td><code>//@loop</code></td><td></td><td><code>on</code>/<code>off</code>. <code>on</code>: לולאה חלקה – בלי מחיקת פתיחה ובלי דהיית סיום, סצנה 1 נחתכת מהסצנה האחרונה, זנב הסאונד מקופל על ראשו. נמדד ב-<code>reely loopqa</code>.</td></tr>
+<tr><td><code>//@analysis</code></td><td></td><td><code>&lt;name&gt;.audio.json</code> שכתב <code>reely analyze</code>: עוצמה, פסים, onsets וצורת גל לכל פריים, עבור <code>react</code> ו-<code>S.audio.*</code>. ה-build מסרב לו כשהסאונד או התזמון השתנו.</td></tr>
+<tr><td><code>//@loudness</code></td><td></td><td>העוצמה שהמיקס ממוסטר אליה, −24 עד −9 LUFS (ברירת מחדל −16). <code>reely qa</code> בודק מולה.</td></tr>
+<tr><td><code>//@durations</code></td><td></td><td>לסרטון בלי קריינות: אורך לכל סצנה, מופרד בפסיקים: <code>2.75, 4, 1.5, 3.5</code> (כל אחד 1.5–60 שניות; מספרים או שברים כמו <code>70/9</code>). לא יחד עם <code>//@sceneDuration</code> ולא יחד עם מניפסט קריינות.</td></tr>
+<tr><td><code>//@scenes</code></td><td></td><td>(צורה ישנה) מספר הסצנות, מספר שלם 3–40 (ברירת מחדל 10). חייב להתאים ל-<code>//@durations</code> או למניפסט אם יש.</td></tr>
+<tr><td><code>//@sceneDuration</code></td><td></td><td>(צורה ישנה) שניות לכל סצנה, 1.5–60, מספר או שבר מדויק כמו <code>70/9</code> (ברירת מחדל 8). השבר נשמר מדויק כדי שהפריים האחרון ינחת בדיוק.</td></tr>
+<tr><td><code>//@seed</code></td><td></td><td>מספר שמשנה כל בחירה אקראית-מזורעת בסרטון.</td></tr>
+<tr><td><code>//@sfx</code></td><td></td><td><code>off</code> מונע מהבמאי לשבץ אפקטים קוליים אוטומטית.</td></tr>
+<tr><td><code>//@autoplay</code></td><td></td><td><code>on</code>/<code>off</code>: האם הנגן מתחיל לנגן בטעינה (ברירת מחדל on).</td></tr>
+<tr><td><code>//@outro</code></td><td></td><td>אורך הדהייה בסוף הסרטון בשניות (ברירת מחדל 0.45). עם <code>//@loop on</code> נכשל ה-build.</td></tr>
+</tbody></table>
+
+<h4>אפשרויות <code>//@music</code></h4>
+<table><thead><tr><th>אפשרות</th><th>ערך</th></tr></thead><tbody>
+<tr><td><code>mood</code></td><td><code>dreamy</code> <code>playful</code> <code>tense</code> <code>wonder</code> <code>calm</code> – תמיד נדרש, גם עם קובץ (הוא בוחר את סגנון האפקטים האוטומטיים).</td></tr>
+<tr><td><code>file</code></td><td>קובץ מוזיקה ליד קובץ הסצנה (<code>file=track.mp3</code>; mp3 wav m4a ogg webm flac): מחליף את הפרטיטורה הגנרטיבית, מאוזן לכ-−20 LUFS, מוזרם בלולאה אם הוא קצר, ומונמך מתחת לקריינות.</td></tr>
+<tr><td><code>key</code></td><td>שם תו: <code>C C# Db D D# Eb E F F# Gb G G# Ab A A# Bb B</code>.</td></tr>
+<tr><td><code>scale</code></td><td><code>major minor dorian lydian mixolydian phrygian harmonic</code>.</td></tr>
+<tr><td><code>tempo</code></td><td>40–200 bpm.</td></tr>
+<tr><td><code>arp</code> · <code>sub</code></td><td><code>on</code>/<code>off</code>: הארפג'ו והסאב-בס.</td></tr>
+<tr><td><code>lock</code></td><td><code>on</code> (ברירת מחדל) מזיז מעט את הטמפו כך שכל סצנה היא מספר שלם של תיבות וכל חיתוך נוחת על קו תיבה; <code>off</code> שומר את הטמפו כפי שנכתב (<code>reely narrate --grid</code> ו-<code>--groove</code> קובעים אותו, ו-<code>lock=on</code> מפורש אז נכשל).</td></tr>
+<tr><td><code>level</code> · <code>progression</code></td><td>דריסת עוצמת המוזיקה ומהלך האקורדים.</td></tr>
+</tbody></table>
+
+<h3 id="scene-keys">מפתחות של סצנה</h3>
+
+<table><thead><tr><th>מפתח</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>bg</code></td><td>מצב-הרוח של הרקע: <code>day warm cool night soft vivid</code> (או <code>{ mood, …overrides }</code>). כל סגנון מצייר לכל מצב עולם משלו.</td></tr>
+<tr><td><code>title</code></td><td>הכותרת (מחרוזת), 3–6 מילים, נשברת לכל היותר לשלוש שורות; <code>*הדגשה*</code> בין כוכביות; <code>''</code> – בלי כותרת. כאובייקט: <code>{ text, at, enter, size, y, maxWidth, maxLines, world }</code> – <code>at: 0</code> או <code>enter: 'none'</code> שם אותה כבר בפריים הראשון; <code>world: true</code> נותן למצלמה לשאת אותה.</td></tr>
+<tr><td><code>say</code></td><td>מה שהקריין אומר. קובע את אורך הסצנה, את הכתוביות ואת עוגני המילים.</td></tr>
+<tr><td><code>block</code> / <code>blocks</code></td><td>בלוק אחד, או רשימה (לכל אחד <code>slot</code>). ראו פרק 08.</td></tr>
+<tr><td><code>shot</code></td><td>רק ב-<code>//@style realistic</code>: מה שהמצלמה רואה – משפט או אובייקט.</td></tr>
+<tr><td><code>actor</code></td><td>הדמות של הסגנון: <code>pose</code> (שם או <code>[[time, pose], …]</code> – <code>idle think point wow wave cheer sleepy</code>, וגם <code>count1 count2 count3</code>), <code>x</code>, <code>y</code> (הרגליים), <code>scale</code>, <code>from</code> (<code>left right bottom pop</code>), <code>enter</code> (זמן; <code>0</code> או <code>'none'</code> – עומדת שם מהפריים הראשון), <code>flip</code>, <code>front</code>, <code>rot</code> (הטיה ברדיאנים סביב הרגליים), <code>act: 'auto'</code> (תנוחות מתוך ה-say), <code>lips</code>. עם שחקן הבמה קצרה יותר (<code>stageActor</code>). שמרו <code>y</code> ≈ 1390 ו-<code>scale</code> ≈ 0.6.</td></tr>
+<tr><td><code>camera</code></td><td>המצלמה הווירטואלית: תנועה בשם (<code>'push-in'</code>), אובייקט <code>{ move, amount, from, to, origin, dir, shake, blur, … }</code>, keyframes, או <code>'continue'</code>. הכותרת והכתוביות נשארות במקום.</td></tr>
+<tr><td><code>transition</code></td><td><code>{ type, duration }</code> במקום החיתוך של הסגנון. <code>type: 'cut'</code> – חיתוך קשה בלי צליל; <code>{ intro: false }</code> בסצנה 1 מתחיל על הסצנה המורכבת בלי מחיקת הפתיחה; <code>push slide match morph</code> מזיזים את התמונות. סוגים: <code>wipe iris dissolve brush tear cut push slide match morph</code>.</td></tr>
+<tr><td><code>world</code></td><td>הסגנון שמצייר את כל הסצנה: <code>'watercolor'</code> או <code>{ style, palette, via }</code> (סגנונות חיים).</td></tr>
+<tr><td><code>tension</code></td><td>המתח של הסצנה (0…1: נקודה באמצעה).</td></tr>
+<tr><td><code>react</code></td><td>חלקי <code>react</code> משל הסצנה (מחליפים את של הסרטון).</td></tr>
+<tr><td><code>droste</code></td><td>הסצנה בתוך עצמה: <code>{ frame: 'figure', depth: 4, zoom, rot, lag }</code>; <code>false</code> מכבה את ה-droste של הסרטון כאן.</td></tr>
+<tr><td><code>rewind</code></td><td>הרצה-לאחור של קלטת: <code>{ at: '@word', back: 1.5, dur: 0.6 }</code>.</td></tr>
+<tr><td><code>planes</code> · <code>lens</code></td><td>מישורי עומק סביב הסצנה (<code>false</code> מכבה את של הסרטון) והעדשה מעליהם: פוקוס, עומק שדה, bokeh, אובך.</td></tr>
+<tr><td><code>kinetic</code></td><td>ה-say כטיפוגרפיה נעה על תזמוני המילים: <code>'slam'</code> או <code>{ style, emphasis, beat, … }</code> – בלוק <code>kinetic</code> אחרי הבלוקים של הסצנה.</td></tr>
+<tr><td><code>pace</code> · <code>lead</code> · <code>tail</code></td><td>איך <code>reely narrate</code> מתזמן את הסצנה: <code>pace: 'tight'</code> (lead 0.15, tail 0.1) או <code>lead</code>/<code>tail</code> בשניות.</td></tr>
+<tr><td><code>texture</code></td><td><code>'static'</code> · <code>'live'</code> · <code>'off'</code> לסצנה זו, או אקסנט של טקסטורה נעה: <code>{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }</code>.</td></tr>
+<tr><td><code>sound</code></td><td>ה-<code>cues</code> (וה-<code>beds</code>) של הסצנה, בזמנים מקומיים לסצנה.</td></tr>
+<tr><td><code>decor</code></td><td><code>false</code>: הסגנון לא מצייר את הקישוט שלו בסצנה זו (ציפורים, ניצוצות, קונפטי) – נחוץ למשל בלולאה של סצנה אחת.</td></tr>
+<tr><td><code>stage</code></td><td>מלבן <code>{ x, y, w, h }</code> שמחליף את הבמה (<code>S.stage</code>) של הסצנה.</td></tr>
+<tr><td><code>draw(ctx, S)</code></td><td>פתח מילוט: קוד canvas גולמי שרץ אחרי הבלוקים. רק לרגע שאף בלוק לא מבטא.</td></tr>
+<tr><td><code>setup(S)</code></td><td>רץ פעם אחת לסצנה; הערך שהוא מחזיר מועבר ל-<code>draw</code> כארגומנט שלישי.</td></tr>
+</tbody></table>
+
+<h3 id="video-keys">מפתחות ברמת הסרטון</h3>
+<p>אלה יושבים ליד <code>scenes</code> בתוך <code>Reel.video({ … })</code>:</p>
+<table><thead><tr><th>מפתח</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>scenes</code></td><td>רשימת הסצנות.</td></tr>
+<tr><td><code>titles</code></td><td>(צורה ישנה) מערך כותרות, אחת לכל סצנה – מחרוזות או <code>{ text, size, at }</code>.</td></tr>
+<tr><td><code>sfx</code></td><td>אפקטים קוליים: <code>[{ scene: 3, at: '@bounce', fx: 'pop', pitch, gain, pan, source }]</code> (<code>scene</code> מבוסס 0), או בלי <code>scene</code> זמן גלובלי (<code>'4:@bounce'</code>), או <code>t</code> בשניות (מוחלט, או בתוך סצנה עם <code>scene</code>). השמיטו אותו – והבמאי יוסיף אפקטים בעצמו.</td></tr>
+<tr><td><code>autoSfx</code></td><td><code>false</code>: בלי אפקטים אוטומטיים של הבמאי (כמו <code>//@sfx off</code>).</td></tr>
+<tr><td><code>music</code></td><td><code>{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' } }</code> – מצב-רוח לסצנה ו-stingers (<code>rise hit bloom resolve question sparkle</code>).</td></tr>
+<tr><td><code>beats</code></td><td>דריסה של קשת הבמאי: <code>{ 6: { intensity: 1 } }</code>.</td></tr>
+<tr><td><code>mix</code></td><td>עוצמות האוטובוסים ועוד: <code>music fx voice bed master duckDb duck lanes mute stingers spatial</code>.</td></tr>
+<tr><td><code>sound</code></td><td>עיצוב סאונד כנתונים: <code>beds</code>, <code>cues</code>, <code>samples</code>.</td></tr>
+<tr><td><code>captions</code></td><td><code>false</code> מסתיר את הכתוביות; או רשימת מילים משלכם (<code>[{ w, t0, t1 }, …]</code> או <code>Reel.cues([[t0, t1, 'phrase'], …])</code>).</td></tr>
+<tr><td><code>captionStyle</code></td><td>עיצוב שבב הכתוביות: <code>size</code> (62), <code>font</code>, <code>weight</code>, <code>maxWidth</code>, <code>x</code>, <code>y</code>, <code>bottom</code>, <code>chip</code>, <code>radius</code>, <code>highlight</code>, <code>color</code>, <code>activeColor</code>, <code>tail</code>, <code>maxWords</code> (4), <code>maxChars</code> (22).</td></tr>
+<tr><td><code>layout</code></td><td><code>'safe'</code> | <code>'legacy'</code>. ברירת מחדל: safe כשיש סצנה עם <code>say</code> או בלוקים.</td></tr>
+<tr><td><code>narrationAt</code></td><td>(צורה ישנה) השנייה שבה מתחיל קובץ הקריינות על ציר הזמן.</td></tr>
+<tr><td><code>motion</code></td><td>דריסת שדות של חתימת התנועה: <code>ease enter exit overshoot anticipation settle follow twos stagger entrance camera</code>.</td></tr>
+<tr><td><code>camera</code></td><td>תנועה אחת או keyframes בזמנים גלובליים לאורך הסצנות (המצלמה של סצנה גוברת, הרעידות מצטברות).</td></tr>
+<tr><td><code>tracks</code></td><td>שכבות על ציר הזמן של הסרטון שחיות מעבר לחיתוכים.</td></tr>
+<tr><td><code>tension</code></td><td>עקומת המתח: קשת בשם או נקודות.</td></tr>
+<tr><td><code>react</code></td><td>ויזואליה שמגיבה לשמע.</td></tr>
+<tr><td><code>worlds</code></td><td>סגנונות חיים: קטעים של הסרטון בסגנון אחר.</td></tr>
+<tr><td><code>droste</code> · <code>time</code></td><td>הסרטון בתוך עצמו · מפת זמן (הקפאה, האטה, היפוך, stutter).</td></tr>
+<tr><td><code>planes</code> · <code>lens</code></td><td>מישורי עומק והעדשה, בזמנים גלובליים.</td></tr>
+<tr><td><code>colorscript</code></td><td>תסריט הצבע: <code>'auto'</code> או keyframes.</td></tr>
+<tr><td><code>foley</code></td><td>פולי אוטומטי וסאונד מרחבי.</td></tr>
+<tr><td><code>voicescore</code></td><td>הפרטיטורה מקשיבה לקריין.</td></tr>
+<tr><td><code>rewind</code></td><td>רגע ה"שוב": <code>'7:@word'</code> או <code>{ at, what }</code> – זמן גלובלי ש-<code>reely judge</code> בודק שהוא מסומן.</td></tr>
+</tbody></table>
+
+<div class="warn"><strong>מפתח לא מוכר נכשל.</strong> כל מפתח של הסרטון, של סצנה ושל <code>mix</code> חייב להיות כזה שהמנוע או מודול קוראים. מפתח אחר מכשיל את ה-build עם הצעת איות: <code>scene 3: unknown key 'camra' — did you mean 'camera'?</code>. מפתח <em>מתוכנן</em> שעדיין לא נבנה – כרגע <code>thesis</code> ברמת הסרטון – נכשל בהודעה שהוא "planned and not built yet". <code>rewind</code> כבר בנוי (<code>modules/timewarp.js</code>) ומותר גם בסרטון וגם בסצנה. מפתח משלכם: <code>Reel.anchors.text('credit')</code> (כשהוא מחזיק טקסט) או <code>Reel.extend({ id: 'mine', keys: { scene: ['credit'] } })</code> מעל <code>Reel.video</code>.</div>
+
+<h3 id="older-shapes">הצורות הישנות</h3>
+<p>הצורה הקודמת – מערך <code>titles: []</code> לצד <code>scenes</code>, <code>//@scenes N</code> + <code>//@sceneDuration S</code>, ו-<code>draw</code> כתוב ביד – עדיין עובדת בלי שינוי (<code>seed</code>, <code>salt</code>, <code>faceid</code>, <code>leaves</code> כתובים כך). אורך הסרטון אז הוא סצנות × אורך: <code>//@scenes 9</code> עם <code>//@sceneDuration 70/9</code> הם בדיוק 70.00 שניות. קובץ שקורא את התזמון מהמנוע (<code>R.SCENE_DUR</code>) אפשר לתזמן מחדש בשינוי שתי השורות בלבד.</p>
+<pre><code>//@scenes 10                       optional: 3–40 (default 10)
+//@sceneDuration 8                 optional: seconds per scene, decimal or a/b (default 8)
+//@narration voice.mp3             optional: embedded, level-matched, drives the duck
+
+Reel.video({
+  titles: [ 'Words with *emphasis*', { text: 'Or an object', size: 124, at: 0.8 } ],
+  scenes: [ {
+      bg: 'day',
+      actor: { pose: [[0, 'idle'], [2, 'wave']], x: 300, y: 1400, scale: 1, from: 'left' },
+      transition: { type: 'iris', duration: 1.1 },
+      camera: 'push-in',
+      setup(S) { /* once: timelines, physics, data */ return state; },
+      draw(ctx, S, state) { /* pure function of S.t */ },
+  } ],
+  sfx: [{ t: 9.2, fx: 'pop', pitch: 1.1, gain: 0.8, pan: -0.5 }, { scene: 3, t: 1.2, fx: 'chime' }],
+  captions: [{ w: 'A', t0: 0.6, t1: 0.71 }],
+  mix: { music: 0.42, fx: 1.5, voice: 1, duckDb: 9 },
+});</code></pre>
+</section>
+
+<section class="chapter" id="ch-06">
+<h2>06. תזמון, קריינות ועוגני מילים</h2>
+
+<h3 id="narration-first">קודם הקריינות</h3>
+<p>הסצנות אינן שוות אורך. כל סצנה נמשכת כמו המשפט שלה, ועוד <strong>lead</strong> (0.9 שניות – זמן המעבר, לפני המילה הראשונה) ועוד <strong>tail</strong> (0.7 שניות אחרי המילה האחרונה). התזמונים יושבים במניפסט הקריינות, ושום דבר בקובץ הסצנה לא אמור להיות מכוון לפי סטופר.</p>
+<ul>
+<li>סצנה נמשכת 1.5–60 שניות. <code>reely narrate</code> מחזיק משפט קצר מ-1.5 שניות על 1.5 שניות.</li>
+<li><strong>קצב משלה</strong>: ליד ה-<code>say</code> – <code>pace: 'tight'</code> (lead 0.15, tail 0.1) או <code>lead</code>/<code>tail</code> בשניות. אחרי שינוי – להריץ שוב <code>reely narrate</code>: ה-build מסרב למניפסט שתוזמן לקצב אחר.</li>
+<li><strong>ביט קצר</strong>: סצנה קצרה מ-2.5 שניות היא "short beat", וה-build אומר זאת בשורת אזהרה אחת – החלטה, לא תאונה.</li>
+<li><strong>מתחת ל-3.5 שניות</strong> החיתוך לתוך הסצנה, הכותרת, השחקן וזמני ברירת המחדל של הבלוק מתכווצים איתה – פי האורך / 3.5. הגורם הזה הוא <code>S.timeScale</code> (1, או פחות בביט קצר); הכפילו בו עיכובים משלכם בקוד <code>draw</code>. זמנים שהקובץ כותב במפורש נשמרים.</li>
+<li><strong>בלי קריינות</strong>: <code>//@durations 2.75, 4, 1.5, 3.5</code> נותן לכל סצנה אורך משלה.</li>
+</ul>
+
+<h3 id="manifest">מניפסט הקריינות</h3>
+<p><code>videos/&lt;name&gt;.narration.json</code>, שנכתב ב-<code>reely narrate</code>, נשמר ליד קובץ הסצנה יחד עם השמע שהוא מתאר. שניהם נכנסים ל-commit. הפורמט <code>reely-narration/1</code>:</p>
+<pre><code>{
+  "format": "reely-narration/1",
+  "revision": 2,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "ice.narration.mp3",
+  "audioSha256": "9f2c…",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 73.26,
+  "scenes": [
+    {"text": "Ice is just solid water. So why does it float on top of the water it came from?",
+     "start": 0.0, "duration": 6.89,
+     "words": [["Ice", 0.9, 1.129], ["is", 1.129, 1.281], …]}
+  ]
+}</code></pre>
+<table><thead><tr><th>שדה</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>format</code></td><td>תמיד <code>reely-narration/1</code>; אחרת: "is not a narration manifest".</td></tr>
+<tr><td><code>revision</code></td><td>סופר כל הקלטה מחדש; <code>reely narrate</code> מדפיס אילו אורכי סצנות השתנו.</td></tr>
+<tr><td><code>voice</code></td><td>איך השמע נוצר (לתיעוד).</td></tr>
+<tr><td><code>audio</code>, <code>audioSha256</code></td><td>קובץ השמע שליד המניפסט וה-hash שלו; <code>null</code> כשהתזמונים מוערכים (<code>--estimate</code>).</td></tr>
+<tr><td><code>lead</code>, <code>tail</code></td><td>שניות התמונה לפני המילה הראשונה ואחרי האחרונה בכל סצנה; סצנה עם קצב משלה נושאת <code>scenes[i].lead</code> / <code>.tail</code>.</td></tr>
+<tr><td><code>duration</code></td><td>אורך הסרטון כולו.</td></tr>
+<tr><td><code>scenes[i].text</code></td><td>המשפט שהתזמונים שייכים לו – חייב להיות שווה ל-<code>say</code> של הסצנה.</td></tr>
+<tr><td><code>scenes[i].start</code>, <code>.duration</code></td><td>מיקום הסצנה על ציר הזמן (שניות). האורכים חייבים להיות 1.5–60.</td></tr>
+<tr><td><code>scenes[i].words</code></td><td><code>[word, t0, t1]</code> בשניות <strong>על ציר הזמן של הסרטון</strong> (קובץ השמע מתחיל ב-0). מילה מחוץ לחלון הסצנה שלה היא שגיאה.</td></tr>
+<tr><td><code>grid</code>, <code>scenes[i].grid</code></td><td>רק אחרי <code>--grid</code>: <code>{ unit, source, tempo, lock }</code> של רשת הפעמות שהחיתוכים הונחו עליה, והשניות שבהן רופד ה-tail של כל סצנה. ה-build מסרב למניפסט כשהטמפו או הרצועה זזו.</td></tr>
+<tr><td><code>groove</code></td><td>רק אחרי <code>--groove</code>: <code>unit source tempo lock: off stretch before after</code>.</td></tr>
+</tbody></table>
+
+<div class="warn"><strong>החוזה.</strong> build חוזר קורא את המניפסט ולא שום דבר אחר: אותו מניפסט → אותם אורכים, אותן כתוביות, אותם עוגנים. <code>build.py</code> מסרב לבנות כש-<code>say</code> של סצנה שונה מה-<code>text</code> במניפסט, כש-hash קובץ השמע שונה, או כשמספר הסצנות שונה. התיקון הוא תמיד הצעד המפורש <code>reely narrate</code>. הקלטה מחדש היא שינוי גלוי: <code>revision</code> חדש, diff במניפסט, קובץ שמע חדש וטבלה של האורכים שזזו.</div>
+
+<h3 id="narrate">דרכים להקריא ואפשרויות <code>reely narrate</code></h3>
+<table><thead><tr><th>פקודה</th><th>תוצאה</th></tr></thead><tbody>
+<tr><td><code>reely narrate x.scene.js</code></td><td>espeak-ng מקריא כל משפט, כל משפט נמדד, והשמע מורכב (קול טיוטה).</td></tr>
+<tr><td><code>… --tts-cmd 'my-tts --text {text} --out {out}'</code></td><td>מנוע קול משלכם, קריאה אחת לכל משפט (חייב לכתוב WAV).</td></tr>
+<tr><td><code>… --audio voice.mp3 --words words.json</code></td><td>הקלטה גמורה + חותמות זמן למילים (JSON של Whisper / ElevenLabs: <code>[{word,start,end}]</code>, או <code>[word,t0,t1]</code>); הסצנות נחתכות ברווחים שבין המשפטים.</td></tr>
+<tr><td><code>… --estimate</code></td><td>בלי שמע: המילים מתוזמנות לפי קצב קריאה (<code>--rate</code>), לטיוטות ולסרטונים שקטים.</td></tr>
+</tbody></table>
+<table><thead><tr><th>אפשרות</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>--rate N</code></td><td>מילים לדקה (ברירת מחדל 155).</td></tr>
+<tr><td><code>--lead S</code></td><td>שניות תמונה לפני המילה הראשונה (ברירת מחדל 0.9). הקצב של סצנה גובר.</td></tr>
+<tr><td><code>--tail S</code></td><td>שניות אחרי המילה האחרונה (ברירת מחדל 0.7).</td></tr>
+<tr><td><code>--voice V</code></td><td>קול espeak-ng (ברירת מחדל <code>en-us</code>).</td></tr>
+<tr><td><code>--grid beat|bar</code></td><td>מרפד את ה-tail של כל סצנה קדימה כך שכל חיתוך נוחת על הפעמה / קו התיבה הבא; הפרטיטורה מנגנת אז את הטמפו כפי שנכתב (<code>lock=off</code>). עם הקלטה גמורה כל חיתוך זז בתוך השקט שבין המשפטים.</td></tr>
+<tr><td><code>--groove [beat|half]</code></td><td>(בלי ערך: <code>beat</code>) ההברות המוטעמות על רשת הפעמות: כל פראזה זזה בתוך השקט שלה (לא קרוב מ-0.08 שנ' לקודמת) ונמתחת עד ±6 % (WSOLA, הגובה נשמר), כך שההתחלות המוטעמות נוחתות עד 40 ms מקו. לא עם <code>--estimate</code>. גם <code>voicescore: { groove }</code> בקובץ קובע זאת. רץ לפני <code>--grid</code>.</td></tr>
+<tr><td><code>--stretch</code></td><td>עם <code>--audio</code> ו-<code>--groove</code>: למתוח גם את פראזות ההקלטה (אחרת הן רק זזות).</td></tr>
+</tbody></table>
+<div class="tip">עם הקלטה גמורה, <code>lead: 0</code> על סצנה חותך בדיוק על המילה הראשונה שלה. <code>reely narrate</code> לא מקריא את הכוכביות של ההדגשה.</div>
+
+<h3 id="anchors">עוגני מילים</h3>
+<p>בכל מקום שמצפה לזמן (<code>at</code>, <code>land</code>, <code>zoomAt</code>, <code>badgeAt</code>, <code>highlightAt</code>, <code>at</code> של פריט, של כותרת, זמני תנוחה של שחקן, <code>actor.enter</code>, <code>S.seg(a, b)</code>, <code>S.at(x)</code>, <code>S.keys</code>, <code>at</code> של sfx) אפשר לכתוב מחרוזת במקום שניות:</p>
+<table><thead><tr><th>עוגן</th><th>פירוש (מקומי לסצנה)</th></tr></thead><tbody>
+<tr><td><code>'@gravity'</code></td><td>כשהמילה "gravity" מתחילה ב-<code>say</code> של הסצנה</td></tr>
+<tr><td><code>'@gravity#2'</code></td><td>ההופעה השנייה שלה (נספר מ-1)</td></tr>
+<tr><td><code>'@tiny molecules'</code></td><td>כשהביטוי מתחיל</td></tr>
+<tr><td><code>'@gravity.end'</code></td><td>כשהמילה (או הביטוי) מסתיימת</td></tr>
+<tr><td><code>'@gravity#2.end'</code></td><td>כשההופעה השנייה מסתיימת (<code>'@gravity.end#2'</code> זהה)</td></tr>
+<tr><td><code>'@gravity+0.4'</code>, <code>'@gravity-0.3'</code></td><td>עם היסט בשניות (ההיסט תמיד אחרון)</td></tr>
+<tr><td><code>'@start'</code>, <code>'@end'</code>, <code>'@end-1'</code></td><td>הרגע הראשון / האחרון של הסצנה</td></tr>
+<tr><td><code>'@beat'</code>, <code>'@beat#3'</code>, <code>'@bar#2'</code>, <code>'@half#5'</code>, <code>'@beat:2#1'</code></td><td>רשת הפעמות של המוזיקה: הפעמה הראשונה בתחילת הסצנה או אחריה, השלישית, קו התיבה השני, חצי-הפעמה החמישית, פעמה 2 הראשונה בתיבה</td></tr>
+<tr><td><code>'@beat~@word'</code>, <code>'@bar~@word'</code></td><td>הפעמה (קו התיבה) הקרובים ביותר למילה</td></tr>
+<tr><td><code>'@onset#2'</code>, <code>'@onset:0.8'</code>, <code>'@drop'</code>, <code>'@section:break'</code></td><td>האקסנטים של המוזיקה (השני; הראשון שעוצמתו לפחות 0.8) והקטעים של קובץ מוזיקה (<code>'@section:start'</code>: איפה שהמוזיקה מתחילה – בכל רשת, ושוב בכל מעבר של רצועה בלולאה)</td></tr>
+<tr><td><code>'@"beat"'</code></td><td>ביטוי במירכאות: תמיד המילה המדוברת, גם למילים שהן ראשי-עוגן (<code>beat bar half onset drop section start end</code>)</td></tr>
+</tbody></table>
+<p>הצורה הכללית: <code>@phrase[#n][.end][±seconds]</code>. ההתאמה מתעלמת מרישיות ומפיסוק. ה-build קורא כל מחרוזת שמתחילה ב-<code>@</code>, תחת כל מפתח, כזמן (חוץ ממפתחות טקסט כמו <code>title say label note badge text unit when …</code>), וסורק את קוד <code>draw</code>/<code>setup</code> לעוגנים שמועברים ל-<code>S.at</code>, <code>S.seg</code>, <code>S.vis</code>, <code>S.spring</code> ו-<code>S.keys</code>. מפתח משלכם שמחזיק טקסט שמתחיל ב-<code>@</code> מוכרז לפני <code>Reel.video</code>: <code>Reel.anchors.text('credit')</code>.</p>
+<div class="tip">הקדימו מעט את הוויזואל (<code>'@word-0.3'</code>) כדי שיהיה על המסך כשהמילה נוחתת – או השתמשו ב-<code>land: '@word'</code>.</div>
+
+<h4>הודעות שגיאה של עוגנים</h4>
+<table><thead><tr><th>מצב</th><th>ההודעה (דוגמה)</th></tr></thead><tbody>
+<tr><td>מילה שהסצנה לא אומרת</td><td><code>scene 3: the word anchor '@ice' matches nothing in its narration "…"</code>, עם רמזים: <code>closest: '@…'</code>, <code>scene 2 says it: an anchor hears only the words of its own scene</code>, או כמה פעמים נאמרה (<code>use #1–#2</code>).</td></tr>
+<tr><td>עוגן שאי אפשר לקרוא</td><td><code>cannot read the anchor "@ice+0.3#2" — the offset +0.3 must come last — did you mean '@ice#2+0.3'?</code> (the form is <code>@phrase[#n][.end][±seconds]</code>)</td></tr>
+<tr><td><code>#0</code></td><td><code>occurrences are counted from 1</code></td></tr>
+<tr><td>ראש עוגן באותיות גדולות</td><td><code>the anchor head is written in lower case: '@beat'</code></td></tr>
+<tr><td>אין מניפסט</td><td><code>the word anchor '@x' needs a narration manifest — run `reely narrate` and set //@narration</code></td></tr>
+<tr><td>ראש-עוגן בלי רשת</td><td>עוגן פעמה בסרטון עם <code>file=</code> בלי <code>//@beats</code> מכשיל את ה-build.</td></tr>
+</tbody></table>
+<p>עוגן שמציין מילה שלא נאמרת <strong>מכשיל את ה-build</strong> עם הסצנה, העוגן והמשפט – כך שהקלטה מחדש יכולה להזיז אירוע אבל לעולם לא לאבד אותו.</p>
+
+<h3 id="global-times">זמנים על ציר הזמן של הסרטון</h3>
+<p>מפתחות ברמת הסרטון (tracks, מצלמת הסרטון, <code>mix.lanes</code>, נקודות מתח, <code>sound.cues</code>, sfx בלי <code>scene</code>, <code>reely preview --at</code>) מקבלים זמן גלובלי:</p>
+<table><thead><tr><th>כתיבה</th><th>פירוש</th></tr></thead><tbody>
+<tr><td><code>12.5</code></td><td>שניות מתחילת הסרטון</td></tr>
+<tr><td><code>'4:@bounce'</code>, <code>'3:@word+0.2'</code></td><td>סצנה 4 (נספרת מ-1, כמו <code>reely preview --scene 4</code>) + עוגן מקומי</td></tr>
+<tr><td><code>'4:1.5'</code></td><td>1.5 שניות לתוך סצנה 4</td></tr>
+<tr><td><code>'@start'</code>, <code>'@end'</code>, <code>'@end-1'</code></td><td>הרגע הראשון / האחרון של הסרטון (± היסט)</td></tr>
+<tr><td><code>'@beat#12'</code>, <code>'@bar#4'</code></td><td>נספר על פני כל הסרטון</td></tr>
+<tr><td><code>'@bounce'</code></td><td>מותר רק כשבדיוק סצנה אחת אומרת את המילה</td></tr>
+</tbody></table>
+<div class="warn"><strong>זמן שנראה כמו שעון נכשל.</strong> <code>'9:00'</code> הוא סצנה 9 בשנייה 0, לא 9 דקות – והוא נדחה: כתבו <code>'9:0'</code> / <code>'9:@start'</code>, או שניות (<code>540</code>). גם שניות אחרי סוף הסצנה נכשלות (<code>'4:10'</code> בסצנה של 8 שניות): <code>scene 4 lasts 8 s, so 10 s into it is past its end: for its last instant write '4:@end'</code>. סצנה שלא קיימת: <code>there is no scene 12: the video has 10 scenes, counted from 1</code>.</div>
+</section>
+
+<section class="chapter" id="ch-07">
+<h2>07. פריסה, בדיקת פריסה ועלות קידוד</h2>
+
+<h3 id="zones">אזורי הפריים – <code>Reel.ZONES</code></h3>
+<p>הפריים הוא 1080×1920. אלה האזורים:</p>
+<table><thead><tr><th>אזור</th><th>מלבן</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>safe</code></td><td>x 40–1040, y 200–1520</td><td>מחוץ לו האפליקציות מציירות את הממשק שלהן</td></tr>
+<tr><td><code>right</code></td><td>x &gt; 960 עבור y 1000–1520</td><td>עמודת הלייק / תגובה / שיתוף: בלי טקסט כאן</td></tr>
+<tr><td><code>title</code></td><td>y ≈ 215–500</td><td>הכותרת</td></tr>
+<tr><td><code>stage</code></td><td>x 120–960, y 540–1330</td><td>היכן שהבלוקים מצוירים (<code>S.stage</code>)</td></tr>
+<tr><td><code>stageActor</code></td><td>x 120–960, y 540–1100</td><td>הבמה כשיש בסצנה שחקן (השחקן עומד מתחתיה)</td></tr>
+<tr><td><code>captions</code></td><td>תחתית השבב ב-y 1510</td><td>כתוביות מילה-אחר-מילה מהמניפסט</td></tr>
+</tbody></table>
+<p>סרטונים עם <code>say</code> / בלוקים משתמשים אוטומטית בפריסה ה"בטוחה" הזו (הכתוביות יושבות מעל הרצועה התחתונה); <code>layout: 'legacy'</code> מחזיר את הישנה.</p>
+
+<h3 id="layout-qa">בדיקת הפריסה – <code>reely check</code></h3>
+<p><code>sheet.py</code> דוגם את פריים הפוסטר (t = 0) וארבעה פריימים לכל סצנה לגיליון המגע (ועוד, לבדיקת הפריסה בלבד, את הפריים הראשון של כל סצנה ושניים נוספים; בביט קצר השניים הראשונים באים מוקדם יותר), ובודק בכל אחד: שגיאות קונסול, זמן רינדור, דטרמיניזם והפריסה. כל בדיקה קוראת תיבה במקום שבו טרנספורמציית ה-canvas שמה אותה: <code>S.text</code> ו-<code>S.mark</code> מקבלים את הקואורדינטות שבהן מציירים (<code>S.mark(null, …)</code>: קואורדינטות פריים), ותיבה מסובבת נשפטת לפי המרובע שלה.</p>
+<table><thead><tr><th>בדיקה</th><th>נכשלת כאשר</th></tr></thead><tbody>
+<tr><td>fit</td><td>תווית עדיין רחבה מדי / יש לה יותר מדי שורות בגודל הקטן ביותר שלה</td></tr>
+<tr><td>box</td><td>תווית יוצאת מהמלבן שהבלוק שלה נתן לה, או שמשהו יוצא מהפריים</td></tr>
+<tr><td>title</td><td>הכותרת חופפת דמות או תווית של בלוק</td></tr>
+<tr><td>captions</td><td>שבב הכתוביות חופף דמות או תווית</td></tr>
+<tr><td>labels</td><td>שתי תוויות חופפות זו את זו</td></tr>
+<tr><td>actor</td><td>השחקן עומד על תווית</td></tr>
+<tr><td>track</td><td>הדמות (או התווית המצופה) של track מסוג <code>over</code> או <code>hud</code> שוכבת על תווית, או track <code>hud</code> על הכותרת</td></tr>
+<tr><td>contrast</td><td>לטקסט פחות מ-3 : 1 ניגודיות מול הפיקסלים שמאחוריו (נמדד על הפריים המרונדר)</td></tr>
+<tr><td>safe zones</td><td>כותרת, תווית, דמות או כתובית ברצועה העליונה, ברצועה התחתונה, בעמודת הכפתורים או בשוליים הצדדיים</td></tr>
+<tr><td>mirrored</td><td>טקסט מצויר תחת <code>ctx.scale</code> שלילי ונקרא הפוך</td></tr>
+<tr><td>small text</td><td>(אזהרה) תווית מתחת ל-30 px על המסך (גודלה × קנה המידה של הטרנספורמציה)</td></tr>
+<tr><td>offscreen</td><td>(אזהרה) טקסט או סימון מצויר ל-canvas פרטי, כך שהבדיקה לא רואה איפה הוא נוחת (מה שאפיית sprite מדווחת נזרק: סמנו את ה-sprite במקום שבו הוא מודבק)</td></tr>
+<tr><td>frame</td><td>פריים שנדגם שחור, צבע אחיד אחד, או שרוף</td></tr>
+</tbody></table>
+<p>כל כישלון הוא שורה אחת, למשל:</p>
+<pre><code>✗ layout: scene 4 · t=23.24s (3.2s into the scene) · the flow label “…” overflows its box by 34 px on the right</code></pre>
+<p>והוא מוקף באדום על הגיליון; <code>out/&lt;name&gt;/layout.latest.json</code> מחזיק את כולם כנתונים. הבדיקה שופטת את הפריים שהצופה רואה, דרך המצלמה: ממצא שהמצלמה גורמת מסתיים במה שהיא עושה אז (<code>— the camera (whip from 0.80 s, dir right) holds the world 540 px to the right until the whip starts …</code>), וממצא של track נוקב בשמו (<code>the over track 'moon' covers the figure label “low tide”</code>).</p>
+<h4>מה לא נשפט</h4>
+<ul>
+<li>בפריים הראשון של סצנה מתחת למחיקה שעוד לא חשפה ממנה דבר: הניגודיות, ממצאי frame / רצועות בטוחות, והכתוביות מעליה (הפריים עדיין מראה את הסצנה הקודמת).</li>
+<li>בזמן whip באוויר (40 px או יותר לתריס): מה שהמצלמה גורמת.</li>
+<li>דמות שמפתח מצלמה עם <code>crop: true</code> מוציא מהפריים היא חיתוך מכוון, לא ממצא – טקסט אף פעם לא פטור. בלי זה ממצא בזום-אין מסתיים ב-<code>— the camera crops it on purpose? add crop: true to the key at 1.50 s</code>.</li>
+</ul>
+<p><strong>קוד יציאה</strong> 1 על כל שגיאת פריסה (בסרטון legacy שצויר ביד אותם ממצאים הם אזהרות; <code>--layout-strict</code> מכשיל גם אזהרות). פריים שזורק עוצר את הבדיקה: <code>✗ error: a frame could not be drawn — …</code> (exit 1). קוד <code>draw</code> גולמי מצטרף לבדיקה דרך <code>S.text(ctx, str, x, y, opts)</code> לתוויות ו-<code>S.mark('figure', x, y, w, h)</code> לכל דבר חשוב שהוא מצייר.</p>
+<div class="tip">תמיד הסתכלו גם על הגיליון: הבדיקות תופסות את מה שלא בסדר, לא את מה שמשעמם.</div>
+
+<figure><img src="sheet.png" alt="גיליון QA של סרטון ההוכחה"><figcaption>הפלט של <code>sheet.py</code>: ארבעה סטילס לכל סצנה (באמצע מעבר, כותרת בתנועה, מוקדם, מאוחר), זמן רינדור לכל פריים (ירוק – בתוך תקציב 16 ms לנגינה חיה ב-60 fps) והכרעת הדטרמיניזם בכותרת. כל שורה היא שתי סצנות.</figcaption></figure>
+
+<h4>קריאת הגיליון ואפשרויות <code>reely check</code></h4>
+<p>ירוק/אדום הוא תקציב ה-16 ms לנגינה חיה; אדום לא משפיע על הקלטה, רק מראה איפה הנגן החי יוריד רזולוציה. הסטיל הראשון של סצנה הוא בדרך כלל האיטי ביותר (שתי סצנות על המסך במעבר). <code>deterministic: yes</code> אומר שהפריימים נדגמו שוב בסדר אחר וכל hash של פיקסלים תאם. הגיליון נכתב כ-<code>sheet.latest.png</code>.</p>
+<table><thead><tr><th>אפשרות</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>--times</code> · <code>--every N</code></td><td>חותמות זמן מופרדות בפסיק · פריים כל N שניות במקום הסט הרגיל</td></tr>
+<tr><td><code>--cols</code> · <code>--thumb</code></td><td>תמונות בשורה (8 לסט הרגיל, אחרת 6) · רוחב תמונה ממוזערת</td></tr>
+<tr><td><code>--bench</code> · <code>--no-live</code></td><td>פריימים חמים שנמדדים לכל זמן · בלי מדידות בחצי רזולוציה</td></tr>
+<tr><td><code>--out</code> · <code>--full DIR</code></td><td>נתיב הגיליון · שמירת סטילס PNG בגודל מלא</td></tr>
+<tr><td><code>--no-verify</code></td><td>בלי בדיקת הדטרמיניזם החוזרת</td></tr>
+<tr><td><code>--strict</code></td><td>exit 1 כשפריים חורג מהתקציב ברזולוציה מלאה</td></tr>
+<tr><td><code>--no-layout</code> · <code>--layout-strict</code></td><td>בלי בדיקות פריסה · גם אזהרות מכשילות</td></tr>
+<tr><td><code>--cost N</code> · <code>--no-cost</code></td><td>ריצות של שלושה פריימים סמוכים שנמדדות לכל סצנה (ברירת מחדל 7; סגנון 3D על CPU: 0) · בלי הערכת עלות</td></tr>
+<tr><td><code>--chrome</code> · <code>--gpu</code></td><td>נתיב לכרום · מדידה על ה-GPU האמיתי במקום הרסטרייזר הדטרמיניסטי</td></tr>
+<tr><td><code>--stage3d</code> / <code>--quality</code></td><td><code>auto ultra full draft preview</code> לסגנונות 3D (על CPU: draft)</td></tr>
+<tr><td><code>--style</code> · <code>--palette</code></td><td>דריסת <code>//@style</code> / <code>//@palette</code> (שם, זוגות key=value, או <code>none</code>)</td></tr>
+</tbody></table>
+
+<h3 id="reely-qa">בדיקת הקובץ המוקלט – <code>reely qa</code></h3>
+<p><code>reely qa</code> מריץ את בדיקות הדף של <code>reely check</code> (כ-<code>--layout-strict</code>) ואז מסתכל על ה-mp4 עצמו:</p>
+<table><thead><tr><th>בדיקה</th><th>נכשלת כאשר</th></tr></thead><tbody>
+<tr><td>sheet, layout, overflow</td><td>טקסט שלא נכנס, חפיפות, ניגודיות נמוכה, הרצועות שהאפליקציה מכסה, שגיאות קונסול, פריים לא דטרמיניסטי, פריים שנדגם שחור/אחיד/שרוף</td></tr>
+<tr><td>file</td><td>לא 1080×1920, מספר פריימים או אורך שאינם של ה-build, אין ערוץ שמע</td></tr>
+<tr><td>black / flat / blown out</td><td>פריים של ה-mp4 (כמעט) שחור מחוץ לחצי השנייה הראשונה והאחרונה, צבע אחיד, או לבן קטום</td></tr>
+<tr><td>jump</td><td>הבהירות קופצת מפריים לפריים באמצע סצנה</td></tr>
+<tr><td>frozen (אזהרה)</td><td>התמונה לא משתנה 2 שניות או יותר</td></tr>
+<tr><td>size / bitrate</td><td>גודל וקצב סיביות לכל סצנה מול <code>//@deliver</code>: קובץ מסירה (<code>&lt;name&gt;.&lt;deliver&gt;.mp4</code>) מעל התקציב נכשל, וכל קובץ שחורג פי 4 ומעלה</td></tr>
+<tr><td>loudness</td><td>עוצמה משולבת מחוץ ליעד ± 1 LUFS (−16, או <code>//@loudness</code>, או <code>--lufs</code>); true peak של המיקס מעל −1 dBTP; שמע מקודד שמגיע ל-full scale (אזהרה מ-−0.4 dBTP)</td></tr>
+<tr><td>silence (אזהרה)</td><td>2 שניות או יותר של שקט</td></tr>
+</tbody></table>
+<p>כל ממצא נוקב בסצנה ובזמן. הפריימים השבורים מוצגים זה לצד זה ב-<code>out/&lt;name&gt;/qa.broken.png</code>, הדוח כולו ב-<code>qa.latest.json</code>, וקוד היציאה 1 על כל שגיאה. אפשרויות: <code>--render</code> (להקליט קודם אם ה-mp4 חסר או ישן מקובץ הסצנה), <code>--no-sheet</code> (רק הקובץ המוקלט), <code>--mp4 PATH</code>, <code>--lufs N</code> (למשל <code>reely qa file.mp4 --lufs -14</code> לקובץ שנורמל אחרי הרינדור).</p>
+
+<h3 id="encoding-cost">עלות קידוד</h3>
+<p>מקודד משלם על פיקסלים שמשתנים בין פריימים, ולקובץ וואטסאפ יש 16 MB. <code>reely check</code> מעריך את העלות לפני שמשהו מוקלט: לכל סצנה – ההפרש הממוצע בין פריימים סמוכים, ה-kbit/s החזוי וחלקה של הטקסטורה בו, והגודל המוקרן מול <code>//@deliver</code>.</p>
+<table><thead><tr><th>הפרש ממוצע בין פריימים</th><th>משמעות</th></tr></thead><tbody>
+<tr><td>מתחת ל-2</td><td>זול</td></tr>
+<tr><td>2–6</td><td>תנועה שמצדיקה את הביטים שלה</td></tr>
+<tr><td>מעל 6 לשנייה רצופה</td><td>אזהרה</td></tr>
+</tbody></table>
+<table><thead><tr><th><code>//@deliver</code></th><th>תקציב</th></tr></thead><tbody>
+<tr><td><code>whatsapp</code></td><td>16 MB (ברירת המחדל של <code>reely encode</code>)</td></tr>
+<tr><td><code>tiktok</code> · <code>reels</code> · <code>shorts</code></td><td>בלי תקרת גודל; התמונה מוגבלת ל-12 Mbit/s</td></tr>
+<tr><td><code>&lt;N&gt;MB</code></td><td>תקציב משלכם, 1–4000 MB</td></tr>
+<tr><td>(בלי המפתח)</td><td>16 MB כנקודת ייחוס</td></tr>
+</tbody></table>
+<p>טקסטורה שזזה כשאף דבר מבוים לא זז היא אזהרה: <code>texture boils: 6× the bitrate for no directed motion (…) — use //@texture static</code>. <code>//@texture static | live | off</code> קובע את הטקסטורה של הסרטון (בלי המפתח הסגנון מחליט: <code>retro</code> סטטי, כל השאר live); המפתח <code>texture</code> של סצנה גובר, ו-<code>texture: { accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }</code> מוציא טקסטורה נעה לפעמה אחת (<code>accent</code> 0…1, ברירת מחדל 1). <code>--cost N</code> קובע את מספר ריצות הפריימים לכל סצנה (ברירת מחדל 7), <code>--no-cost</code> מדלג. המספרים נמצאים ב-<code>layout.latest.json</code> תחת <code>cost</code>. ממצאי העלות לעולם לא מכשילים את <code>reely check</code>; <code>reely qa</code> הוא שמכשיל קובץ מסירה מעל התקציב, או כל קובץ שחורג פי 4.</p>
+</section>
+
+<section class="chapter" id="ch-08">
+<h2>08. בלוקים ואובייקטים</h2>
+
+<p>בלוק הוא תבנית שחוזרת בסצנות הסבר – השוואה, חתך, תהליך, מונה, ציר זמן, זום, גרף, דמות אחת, טיפוגרפיה נעה – כפרמטרים. כל בלוק מצויר במכחולים של הסגנון הפעיל (<code>S.paint</code>) ובספריית האובייקטים, לוקח את צבעיו מהפלטה, פורס את עצמו בתוך הבמה ומדווח את התיבות שלו לבדיקת הפריסה. שימוש: <code>block: { type: '…', … }</code> בסצנה, או <code>blocks: [ … ]</code> לכמה, כל אחד עם <code>slot</code>.</p>
+
+<figure><img src="img/readme-blocks.webp" alt="תשעת הבלוקים"><figcaption>כל הבלוקים – figure, comparison, cutaway, flow, counter, timeline, zoom, graph ו-kinetic – כל אחד פריים מסרטון אמיתי (<code>videos/ice.scene.js</code>; kinetic: <code>tests/kinetic.scene.js</code>) בסגנון <code>flat</code>. אף שורת canvas.</figcaption></figure>
+
+<h3 id="shared-params">פרמטרים משותפים לכל בלוק</h3>
+<table><thead><tr><th>פרמטר</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>at</code></td><td>מתי הכניסה שלו <strong>מתחילה</strong>: שניות לתוך הסצנה, או עוגן כמו <code>'@word'</code> (ברירת מחדל 1.0). <code>at</code> של 0 או פחות (<code>0</code>, <code>'@start'</code>) – הבלוק שם במלואו בפריים הראשון: שום דבר לא קופץ, מונה מראה את ערכו, גרף את עמודותיו הגדולות.</td></tr>
+<tr><td><code>land</code></td><td>מתי הכניסה <strong>מסתיימת</strong>, במקום <code>at</code> (שניהם יחד מכשילים את ה-build): הבלוק מתחיל מוקדם יותר באורך הכניסה שלו, כך שהוא כבר הגיע כשהמילה נאמרת. <code>land: '@word'</code>.</td></tr>
+<tr><td><code>enter</code></td><td><code>'pop'</code> (ברירת מחדל) או <code>'none'</code>: שם מהפריים הראשון, מה שלא יגיד <code>at</code>. <code>at</code>/<code>land</code> מתזמנים אז רק את מה שקורה בתוך הבלוק: הפריטים המדורגים, תג, העדשה, הספירה.</td></tr>
+<tr><td><code>stagger</code></td><td>שניות בין הפריטים שלו כשאין להם <code>at</code> משלהם.</td></tr>
+<tr><td><code>title</code></td><td>כותרת קטנה מעל הבלוק.</td></tr>
+<tr><td><code>slot</code></td><td><code>full</code> (ברירת מחדל) <code>top</code> <code>bottom</code> <code>left</code> <code>right</code> – איזה חלק של הבמה הוא תופס (חצאים עם מרווח 30 px).</td></tr>
+<tr><td><code>box</code></td><td><code>{ x, y, w, h }</code> – מלבן מפורש במקום slot.</td></tr>
+<tr><td><code>pulse</code></td><td><code>0.06</code> או <code>{ amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }</code> – הבלוק גדל ומתכווץ עם הפעמה סביב מרכז התיבה שלו (<code>Reel.beats.drive</code>); דורש רשת פעמות.</td></tr>
+</tbody></table>
+<p><strong>פריטים</strong> (שלבים, אירועים, צדדים, שכבות, נקודות נתונים) מקבלים גם הם <code>at</code> או <code>land</code>: כל אחד יכול לנחות על מילה משלו, ואחד עם <code>at: 0</code> שם מהפריים הראשון. <strong>צבעים</strong> בבלוקים: אינדקס פלטה 0…5, <code>'accent'</code>, <code>'ink'</code>, <code>'white'</code>, או <code>'#rrggbb'</code>.</p>
+
+<h3 id="frame0-loop">לולאה, פריים 0 וביטים קצרים</h3>
+<ul>
+<li><strong>במצב <code>//@loop on</code></strong> שום דבר לא נכנס אלא אם אמרו לו: בלוק בלי <code>at</code>, <code>land</code> או <code>enter</code>, כותרת בלי <code>at</code> ושחקן בלי <code>enter</code> נמצאים שם מהפריים הראשון של הסצנה שלהם. <code>enter: 'pop'</code> מחזיר את הכניסה (לבלוק, כותרת או שחקן), וכך גם זמן: <code>at</code>/<code>land</code> על בלוק, <code>at</code> על כותרת, <code>enter: 0.3</code> על שחקן.</li>
+<li><strong>פריים 0 של סצנה</strong> הוא תמונה כשהכול שם: הבלוק (<code>at: 0</code> או <code>enter: 'none'</code>), הכותרת (<code>title: { text: '…', at: 0 }</code>) והשחקן (<code>actor: { enter: 0 }</code>). הפריים הראשון של הסרטון כולו – פריים הפוסטר – נמצא גם מאחורי מחיקת הפתיחה של הסגנון; <code>transition: { intro: false }</code> בסצנה 1 מתחיל על הסצנה המורכבת (עובד עם כל סוג מעבר, ולוקח איתו את צליל המחיקה).</li>
+<li><strong>בביט קצר</strong> – סצנה מתחת ל-3.5 שניות – כל ברירת מחדל מתכווצת עם הסצנה (× אורכה / 3.5): הבלוק מתחיל מוקדם מ-1.0 שניות (כמו גם בסצנה בקצב <code>tight</code>), והתג, העדשה, הספירה וההדגשה שלו באים מוקדם יותר. זמנים שכתבתם נשמרים.</li>
+</ul>
+
+<h3 id="block-figure"><code>figure</code></h3>
+<p>אובייקט גיבור אחד באמצע הבמה, עם תווית, הערה ותג אופציונליים (למשל "?").</p>
+<table><thead><tr><th>פרמטר</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>object</code></td><td>שם אובייקט מהספרייה (או <code>draw(ctx, S, box, k)</code> לתמונה משלכם)</td></tr>
+<tr><td><code>label</code></td><td>טקסט מתחת לאובייקט</td></tr>
+<tr><td><code>note</code></td><td>שורה שנייה, קטנה יותר</td></tr>
+<tr><td><code>badge</code></td><td>טקסט קצר בשבב בפינה הימנית-עליונה של האובייקט ("?", "!", "×40")</td></tr>
+<tr><td><code>badgeAt</code></td><td>מתי התג קופץ (ברירת מחדל: 0.8 שנ' אחרי הבלוק; עם <code>enter: 'none'</code> – ב-<code>at</code> של הבלוק)</td></tr>
+<tr><td><code>size</code></td><td>צלע האובייקט ב-px (ברירת מחדל: הגדול ביותר שהבמה מרשה, עד 520)</td></tr>
+<tr><td><code>params</code></td><td>פרמטרים של אובייקט פרמטרי</td></tr>
+<tr><td><code>colors</code></td><td>דריסת משבצות צבע, למשל <code>{ a: 2 }</code></td></tr>
+<tr><td><code>color</code></td><td>צבע הדיסק הפשוט כשאין אובייקט</td></tr>
+</tbody></table>
+<p><strong>כניסה</strong> (ממנה <code>land</code> סופר אחורה): 0.85 שנ' – האובייקט והתווית שלו התייצבו (0.7 בלי תווית); ההערה והתג באים אחריהם.</p>
+<pre><code>{ type: 'figure', object: 'sun', label: 'white light', badge: '?', at: '@sunlight' }</code></pre>
+
+<h3 id="block-comparison"><code>comparison</code></h3>
+<p>A מול B זה לצד זה: שתי עמודות, בכל אחת תמונה, תווית, ערך והערה אופציונליים, ומחיצה ביניהן.</p>
+<table><thead><tr><th>פרמטר</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>left</code></td><td><code>{ label, object | value+big | draw, value, note, color, at, params, colors }</code> – הצד השמאלי</td></tr>
+<tr><td><code>right</code></td><td>אותו דבר, לצד הימני</td></tr>
+<tr><td><code>vs</code></td><td>הטקסט בשבב שעל המחיצה (ברירת מחדל "vs"; <code>""</code> מסתיר)</td></tr>
+<tr><td><code>highlight</code></td><td><code>'left'</code> | <code>'right'</code> – קו תחתון מתחת למנצח</td></tr>
+<tr><td><code>highlightAt</code></td><td>מתי הקו מצויר (ברירת מחדל: 1.2 שנ' אחרי הצד השני)</td></tr>
+</tbody></table>
+<p><strong>כניסה</strong>: 0.8 שנ' לכל צד – התמונה, הערך והתווית התייצבו; הצד השני בא אחרי ה-stagger, ו-<code>land</code> מחכה לו.</p>
+<pre><code>{ type: 'comparison', left: { object: 'wave', params: { cycles: 2.5 }, label: 'red', note: 'long waves' }, right: { object: 'wave', params: { cycles: 7 }, label: 'blue', note: 'short waves', at: '@blue' }, highlight: 'right' }</code></pre>
+
+<h3 id="block-cutaway"><code>cutaway</code></h3>
+<p>חתך רוחב: שכבות מוערמות (או טבעות קונצנטריות) שנחשפות אחת-אחת, לכל אחת קו מוביל ותווית לצידה.</p>
+<table><thead><tr><th>פרמטר</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>layers</code></td><td>2–6 של <code>{ label, note, color, size (עובי יחסי, ברירת מחדל 1), object (אייקון בתוך הרצועה), at }</code> – מלמעלה למטה, או מבחוץ פנימה בטבעות</td></tr>
+<tr><td><code>shape</code></td><td><code>'bands'</code> (ברירת מחדל: גוש שנחתך דרך שכבותיו) | <code>'rings'</code> (כדור שנחתך דרך מרכזו)</td></tr>
+<tr><td><code>side</code></td><td><code>'right'</code> (ברירת מחדל) | <code>'left'</code> – לאן הולכות התוויות</td></tr>
+</tbody></table>
+<p><strong>כניסה</strong>: 0.8 שנ' לכל שכבה – הרצועה, הקו המוביל והתווית התייצבו; <code>land</code> מחכה לשכבה האחרונה.</p>
+<pre><code>{ type: 'cutaway', layers: [{ label: 'ice', note: '0 °C', color: 'white' }, { label: 'cold water', color: 5, object: 'fish' }, { label: '4 °C water', color: 4, size: 1.4 }] }</code></pre>
+
+<h3 id="block-flow"><code>flow</code></h3>
+<p>שלבים ממוספרים שמחוברים בחצים – מלמעלה למטה (ברירת מחדל), או משמאל לימין לעד שלושה שלבים קצרים.</p>
+<table><thead><tr><th>פרמטר</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>steps</code></td><td>2–5 של <code>{ label, object (אייקון במקום הדיסק הממוספר), color, at, params, colors }</code></td></tr>
+<tr><td><code>direction</code></td><td><code>'down'</code> (ברירת מחדל) | <code>'right'</code> (עד 3 שלבים, התוויות מתחת לצמתים)</td></tr>
+<tr><td><code>numbered</code></td><td><code>false</code> מסתיר את המספרים</td></tr>
+</tbody></table>
+<p><strong>כניסה</strong>: 0.75 שנ' לכל שלב – הצומת, המספר והתווית התייצבו; <code>land</code> מחכה לשלב האחרון.</p>
+<pre><code>{ type: 'flow', steps: [{ label: 'Sunlight enters the air' }, { label: 'Blue scatters sideways', at: '@blue' }, { label: 'Red keeps going', at: '@red' }] }</code></pre>
+
+<h3 id="block-counter"><code>counter</code></h3>
+<p>מספר גדול שסופר למעלה או למטה עד ערכו, עם יחידה ותווית מתחתיו ואייקון אופציונלי מעליו.</p>
+<table><thead><tr><th>פרמטר</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>to</code></td><td>הערך הסופי (חובה)</td></tr>
+<tr><td><code>from</code></td><td>ערך ההתחלה (ברירת מחדל 0)</td></tr>
+<tr><td><code>dur</code></td><td>שניות הספירה (ברירת מחדל 1.6)</td></tr>
+<tr><td><code>decimals</code></td><td>ספרות אחרי הנקודה (ברירת מחדל 0)</td></tr>
+<tr><td><code>prefix</code></td><td>טקסט שמודבק לפני המספר ("$", "×")</td></tr>
+<tr><td><code>suffix</code></td><td>טקסט שמודבק אחריו ("%", "×", "°C")</td></tr>
+<tr><td><code>unit</code></td><td>מילה או שתיים מתחת למספר ("million km")</td></tr>
+<tr><td><code>label</code></td><td>מה המספר אומר, מתחת ליחידה</td></tr>
+<tr><td><code>object</code></td><td>אובייקט מהספרייה מעל המספר</td></tr>
+<tr><td><code>color</code></td><td>צבע המספר (ברירת מחדל: הדיו הקריא)</td></tr>
+</tbody></table>
+<p><strong>כניסה</strong>: <code>dur</code> (1.6 שנ') – המספר הגיע לערכו. עם <code>enter: 'none'</code> המספר מחכה על <code>from</code> וסופר ב-<code>at</code>; נוכח בלי <code>at</code> – הוא מראה את ערכו.</p>
+<pre><code>{ type: 'counter', to: 38, suffix: '×', unit: 'more air', label: 'at sunset than at noon', object: 'sun', at: '@thirty' }</code></pre>
+
+<h3 id="block-timeline"><code>timeline</code></h3>
+<p>אירועים לאורך קו שמצייר את עצמו: תאריך או שעה בצד אחד, מה קרה בצד השני.</p>
+<table><thead><tr><th>פרמטר</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>events</code></td><td>2–5 של <code>{ when (קצר: "1969", "noon"), label, object (אייקון במקום הנקודה), color, at }</code></td></tr>
+<tr><td><code>direction</code></td><td><code>'down'</code> (ברירת מחדל) | <code>'right'</code> (עד 4 אירועים, <code>when</code> מעל הקו, התווית מתחת)</td></tr>
+</tbody></table>
+<p><strong>כניסה</strong>: 0.75 שנ' לכל אירוע – הנקודה, ה-<code>when</code> והתווית התייצבו; <code>land</code> מחכה לאחרון. בלוק נוכח מצויר עם כל הקו שלו.</p>
+<pre><code>{ type: 'timeline', events: [{ when: 'sunrise', label: 'red sky' }, { when: 'noon', label: 'blue sky', at: '@noon' }, { when: 'sunset', label: 'red again', at: '@sunset' }] }</code></pre>
+
+<h3 id="block-zoom"><code>zoom</code></h3>
+<p>זום לפרט: תמונת מקור עם נקודה מסומנת, ועדשה גדולה שנפתחת מאותה נקודה ומראה מה בפנים.</p>
+<table><thead><tr><th>פרמטר</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>object</code></td><td>המקור: אובייקט מהספרייה (או <code>draw</code>)</td></tr>
+<tr><td><code>target</code></td><td><code>[u, v]</code> – הנקודה על המקור, 0…1 לרוחב ולגובה (ברירת מחדל <code>[0.5, 0.5]</code>)</td></tr>
+<tr><td><code>detail</code></td><td><code>{ object, count (ברירת מחדל 1), arrange: single | ring | hex | grid | scatter, drift: true (החלקים מרטטים), params, colors }</code> או <code>{ draw(ctx, S, box, k) }</code> – מה שהעדשה מראה</td></tr>
+<tr><td><code>label</code></td><td>טקסט מתחת לעדשה</td></tr>
+<tr><td><code>sourceLabel</code></td><td>טקסט ליד המקור</td></tr>
+<tr><td><code>zoomAt</code></td><td>מתי העדשה נפתחת (ברירת מחדל: 0.9 שנ' אחרי הבלוק; עם <code>enter: 'none'</code> – ב-<code>at</code> של הבלוק)</td></tr>
+<tr><td><code>lens</code></td><td>צבע דיסק העדשה (ברירת מחדל <code>'white'</code>)</td></tr>
+</tbody></table>
+<p><strong>כניסה</strong>: 2.0 שנ' – המקור נכנס, העדשה פתוחה, הפרט והתווית שלה התייצבו (0.06 שנ' נוספות לכל חלק פרט אחרי החמישי). עם <code>zoomAt</code> לעדשה יש זמן משלה והכניסה היא המקור לבדו: 0.6 שנ'.</p>
+<pre><code>{ type: 'zoom', object: 'cloud', target: [0.6, 0.5], detail: { object: 'molecule', count: 7, arrange: 'scatter', drift: true }, label: 'tiny molecules', zoomAt: '@molecules' }</code></pre>
+
+<h3 id="block-graph"><code>graph</code></h3>
+<p>תרשים מונפש: עמודות שגדלות אחת אחרי השנייה, או קו שמצייר את עצמו דרך נקודותיו.</p>
+<table><thead><tr><th>פרמטר</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>kind</code></td><td><code>'bar'</code> (ברירת מחדל) | <code>'line'</code></td></tr>
+<tr><td><code>data</code></td><td>2–8 של <code>{ label, value, color, at }</code> – עמודה או נקודה לכל אחד</td></tr>
+<tr><td><code>unit</code></td><td>טקסט שמודבק אחרי כל תווית ערך ("×", "%", " °C")</td></tr>
+<tr><td><code>decimals</code></td><td>ספרות אחרי הנקודה בתוויות הערך (ברירת מחדל: 0, או 1 כשערך אינו שלם)</td></tr>
+<tr><td><code>max</code></td><td>ראש הסקאלה (ברירת מחדל: הערך הגדול ביותר)</td></tr>
+<tr><td><code>min</code></td><td>תחתית הסקאלה (ברירת מחדל 0; בגרף קו – מעט מתחת לערך הקטן ביותר)</td></tr>
+<tr><td><code>highlight</code></td><td>אינדקס העמודה / הנקודה להדגשה בצבע האקסנט</td></tr>
+<tr><td><code>values</code></td><td>גרפי קו: <code>'all'</code> | <code>'ends'</code> (ברירת מחדל) | <code>'none'</code> – אילו נקודות מקבלות תווית ערך (ההדגשה תמיד)</td></tr>
+<tr><td><code>axis</code></td><td>כיתוב מתחת לתרשים ("temperature →")</td></tr>
+</tbody></table>
+<p><strong>כניסה</strong>: 0.85 שנ' לכל עמודה – היא גדלה והערך שלה בפנים (0.65 שנ' לכל נקודה בגרף קו); <code>land</code> מחכה לאחרונה.</p>
+<pre><code>{ type: 'graph', data: [{ label: 'red', value: 1 }, { label: 'green', value: 3 }, { label: 'blue', value: 4.9, at: '@blue' }], unit: '×', highlight: 2 }</code></pre>
+
+<h3 id="block-kinetic"><code>kinetic</code></h3>
+<p>הקריינות של הסצנה כטיפוגרפיה נעה: כל מילה נוחתת בבמה כשהיא נאמרת, בגודל ובשבירת שורות שנכנסים, מילים מודגשות גדולות יותר ובצבע האקסנט. הכתוביות זזות הצידה (הטיפוגרפיה היא הכתובית). דורש <code>say</code> ו-<code>//@narration</code> (<code>--estimate</code> מספיק).</p>
+<table><thead><tr><th>פרמטר</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>style</code></td><td><code>'pop'</code> (ברירת מחדל) | <code>'slam'</code> | <code>'type'</code> | <code>'wave'</code> | <code>'stack'</code> | <code>'split'</code> – איך מילה מגיעה</td></tr>
+<tr><td><code>emphasis</code></td><td><code>['@word', …]</code> – מילים גדולות יותר ובאקסנט (או כוכביות ב-say: <code>*float*</code>; הכוכביות לא נאמרות)</td></tr>
+<tr><td><code>stress</code></td><td><code>true</code> (ברירת מחדל): מילה שהקול מטעים (נמדד בשמע הקריינות) מודפסת כבדה וגדולה מעט; <code>false</code>: בלי</td></tr>
+<tr><td><code>beat</code></td><td><code>true</code> | <code>'beat'</code> | <code>'half'</code> | <code>'bar'</code> – כל מילה נוחתת על הקו הקרוב של רשת המוזיקה (בתוך המילה, לכל היותר 0.1 שנ' באיחור)</td></tr>
+<tr><td><code>from</code></td><td>רק המילים שנאמרות מהזמן או העוגן הזה והלאה</td></tr>
+<tr><td><code>to</code></td><td>…ולפני זה</td></tr>
+<tr><td><code>size</code></td><td>גודל הטיפוגרפיה הגדול ביותר ב-px (40–300; ברירת מחדל: הגדול שהבמה מרשה, עד 150; המתאים מכווץ עד 56)</td></tr>
+<tr><td><code>color</code></td><td>צבע המילים (ברירת מחדל: הדיו הקריא)</td></tr>
+<tr><td><code>accent</code></td><td>צבע המילים המודגשות (ברירת מחדל: האקסנט)</td></tr>
+<tr><td><code>captions</code></td><td><code>true</code> משאיר את שבב הכתוביות מתחת לטיפוגרפיה (ברירת מחדל: בלי כתוביות בסצנה)</td></tr>
+</tbody></table>
+<p><strong>כניסה</strong>: אין משלה – הבלוק שם מהפריים הראשון, וכל מילה נוחתת כשהיא נאמרת (הצליל הראשון שלה, פחות 0.05 שנ'; או קו הרשת הקרוב עם <code>beat</code>). <code>at</code>, <code>land</code>, <code>enter</code> ו-<code>stagger</code> נדחים. סוף משפט מחליף עמוד. אפשר גם בקיצור על הסצנה: <code>kinetic: 'slam'</code>.</p>
+<pre><code>{ type: 'kinetic', style: 'slam', emphasis: ['@float'] }</code></pre>
+<table><thead><tr><th>סגנון</th><th>איך מילה מגיעה</th></tr></thead><tbody>
+<tr><td><code>pop</code></td><td>כל מילה קופצת במקומה כשהיא נאמרת (ה-pop של חתימת התנועה)</td></tr>
+<tr><td><code>slam</code></td><td>כל מילה נחבטת מטה מפי שניים מגודלה; מודגשת מטלטלת את כל העמוד</td></tr>
+<tr><td><code>type</code></td><td>מכונת כתיבה: האותיות מגיעות לאורך משך המילה, וסמן אחריהן</td></tr>
+<tr><td><code>wave</code></td><td>כל מילה עולה למקומה והשורה ממשיכה לגלות גל איטי</td></tr>
+<tr><td><code>stack</code></td><td>שורה קצרה אחת בכל פעם, כל אחת ברוחב הבמה, מוערמות במורד הבמה</td></tr>
+<tr><td><code>split</code></td><td>כל מילה מגיעה בשני חצאים – העליון משמאל, התחתון מימין – שנפגשים</td></tr>
+</tbody></table>
+
+<h3 id="objects">קטלוג האובייקטים</h3>
+<p>ציור ישיר: <code>S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })</code>, או שם בבלוק (<code>object: 'sun'</code>). כל אובייקט מצויר במכחולים של הסגנון הפעיל ולוקח את צבעיו מהפלטה – אותה שמש היא כתם מים בצבעי מים, גזיר נייר ב-papercut וצינור זוהר בניאון. אובייקט חי בתיבה 100×100 שמרכזה (50, 50); <code>size</code> הוא צלע התיבה על המסך ו-<code>(x, y)</code> המרכז. <code>opts.k</code> (0…1) מגדל אותו פנימה (קווים מצוירים באותה התקדמות); <code>opts.colors</code> דורס משבצות: <code>{ a: 2 }</code> או <code>{ a: '#ff0000' }</code>.</p>
+<table><thead><tr><th>אובייקט</th><th>מה הוא</th></tr></thead><tbody>
+<tr><td><code>sun</code></td><td>דיסק עם שתים-עשרה קרניים</td></tr>
+<tr><td><code>moon</code></td><td>סהר</td></tr>
+<tr><td><code>star</code></td><td>כוכב מחומש</td></tr>
+<tr><td><code>cloud</code></td><td>ענן תפוח</td></tr>
+<tr><td><code>tree</code></td><td>עץ עם צמרת עגולה על גזע</td></tr>
+<tr><td><code>leaf</code></td><td>עלה בודד עם עורק מרכזי</td></tr>
+<tr><td><code>seed</code></td><td>זרע עם נבט</td></tr>
+<tr><td><code>drop</code></td><td>טיפת מים</td></tr>
+<tr><td><code>flame</code></td><td>להבה</td></tr>
+<tr><td><code>phone</code></td><td>סמארטפון</td></tr>
+<tr><td><code>arrow</code></td><td>חץ גוש שמצביע ימינה (סיבוב עם <code>opts.rot</code>)</td></tr>
+<tr><td><code>person</code></td><td>דמות עומדת פשוטה</td></tr>
+<tr><td><code>house</code></td><td>בית עם דלת</td></tr>
+<tr><td><code>globe</code></td><td>כדור הארץ: דיסק אוקיינוס עם שתי יבשות</td></tr>
+<tr><td><code>mountain</code></td><td>הר עם כיפת שלג</td></tr>
+<tr><td><code>fish</code></td><td>דג שפונה ימינה</td></tr>
+<tr><td><code>snowflake</code></td><td>גביש קרח בעל שש זרועות</td></tr>
+<tr><td><code>ice</code></td><td>קוביית קרח</td></tr>
+<tr><td><code>thermometer</code></td><td>מדחום</td></tr>
+<tr><td><code>bolt</code></td><td>ברק</td></tr>
+<tr><td><code>heart</code></td><td>לב</td></tr>
+<tr><td><code>bulb</code></td><td>נורה</td></tr>
+<tr><td><code>eye</code></td><td>עין</td></tr>
+<tr><td><code>magnifier</code></td><td>זכוכית מגדלת</td></tr>
+<tr><td><code>prism</code></td><td>מנסרת זכוכית (משולש)</td></tr>
+<tr><td><code>rainbow</code></td><td>שש קשתות קונצנטריות בצבעי הספקטרום (צבעים מילוליים: קשת היא קשת בכל פלטה)</td></tr>
+<tr><td><code>spectrum</code></td><td>מניפה של שש קרניים צבעוניות שיוצאות מנקודה משמאל (צבעי ספקטרום מילוליים)</td></tr>
+<tr><td><code>wave</code></td><td>גל סינוס – <code>params: { cycles: 3, amp: 22 }</code>. גלים כחולים קצרים: <code>cycles</code> 7; גלים אדומים ארוכים: <code>cycles</code> 2.5 <em>(פרמטרי)</em></td></tr>
+<tr><td><code>molecule</code></td><td>מולקולת מים: אטום גדול אחד, שניים קטנים</td></tr>
+<tr><td><code>hexagon</code></td><td>טבעת פתוחה בת שש צלעות עם אטום בכל פינה (תא של גביש קרח)</td></tr>
+<tr><td><code>question</code></td><td>סימן שאלה</td></tr>
+<tr><td><code>check</code></td><td>וי</td></tr>
+<tr><td><code>cross</code></td><td>X</td></tr>
+</tbody></table>
+<p>33 אובייקטים בסך הכול. הקטלוג ב-<code>CLAUDE.md</code> נוצר מהקוד (<code>reely catalog --write</code>, ו-<code>--check</code> ב-CI).</p>
+</section>
+
+<section class="chapter" id="ch-09">
+<h2>09. ה-API של המנוע ודרכי הרחבה</h2>
+
+<h3 id="escape-hatch">פתח המילוט: <code>draw(ctx, S)</code> ו-<code>setup(S)</code></h3>
+<p>כשאף בלוק לא מבטא רגע מסוים, לסצנה יש <code>draw(ctx, S)</code>: קוד canvas גולמי שרץ <strong>אחרי</strong> הבלוקים. <code>setup(S)</code> רץ פעם אחת לסצנה (צירי זמן, פיזיקה, נתונים), והערך שהוא מחזיר מגיע ל-<code>draw</code> כארגומנט שלישי. הכול חייב להיות פונקציה טהורה של <code>S.t</code>.</p>
+<pre><code>{
+  bg: 'night', title: 'A *custom* moment', say: 'Here the stars spin around the pole.',
+  setup(S) { return { n: 40 }; },
+  draw(ctx, S, st) {
+    const r = S.rng('stars');                       // seeded: the same sequence every frame
+    const k = S.seg('@stars', '@pole.end', Reel.ease.ioCubic);
+    for (let i = 0; i &lt; st.n; i++) S.paint.dot(ctx, 540 + 300 * Math.cos(i + k * 2), 900 + 300 * Math.sin(i + k * 2), 6, { color: S.pal.accent });
+    S.text(ctx, 'the pole', 540, 900, { size: 48, plate: true });   // the layout QA sees it
+    S.mark('figure', 240, 600, 600, 600);                            // and this figure
+  },
+}</code></pre>
+<div class="warn">לעולם לא <code>Math.random()</code> או <code>Date.now()</code>: רק <code>S.rng(name)</code>. סצנה שקוראת שעון או מספר אקראי לא מזורע נתפסת בבדיקת הדטרמיניזם של <code>reely check</code>, לא ברינדור הסופי.</div>
+
+<h3 id="engine-api">ה-API של המנוע (בתוך <code>draw</code>)</h3>
+<table><thead><tr><th>תחום</th><th>מה יש</th></tr></thead><tbody>
+<tr><td>זמן</td><td><code>S.t</code> שניות מקומיות לסצנה · <code>S.T</code> גלובלי · <code>S.dur</code> אורך הסצנה · <code>S.p</code> 0…1 · <code>S.at('@word')</code> · <code>S.seg(a, b, ease)</code> 0…1 בין שני זמנים/עוגנים · <code>S.vis(a, b)</code> · <code>S.keys([[t, v, ease], …])</code> · <code>S.spring(at)</code> · <code>S.words</code> · <code>S.timeScale</code> (1, או פחות בביט קצר: הכפילו בו עיכובי ברירת מחדל משלכם) · <code>S.tl</code> (ציר זמן)</td></tr>
+<tr><td>ציור</td><td><code>S.paint.fill(ctx, points, { color, grow, alpha, seed })</code> · <code>S.paint.stroke(ctx, points, { color, width, progress })</code> · <code>S.paint.dot(ctx, x, y, r, { color })</code> – המכחולים של הסגנון · <code>S.still(ctx, key, readyAt, draw)</code> (לוח אפוי)</td></tr>
+<tr><td>ספרייה</td><td><code>S.obj(ctx, 'sun', x, y, size, { k, colors, rot, flip, params })</code> · <code>S.text(ctx, 'label', x, y, { size, align, maxWidth, maxLines, k, plate, color })</code> · <code>Reel.blocks.arrow(ctx, S, x0, y0, x1, y1, k)</code></td></tr>
+<tr><td>פריסה</td><td><code>S.stage</code> <code>{ x, y, w, h }</code> · <code>Reel.ZONES</code> · <code>S.W</code>, <code>S.H</code> · <code>S.mark(kind, x, y, w, h)</code> (בקואורדינטות שבהן מציירים; <code>S.mark(null, kind, …)</code>: קואורדינטות פריים)</td></tr>
+<tr><td>צבע</td><td><code>S.pal.list[0…5]</code>, <code>S.pal.accent</code>, <code>S.pal.white</code> (הפלטה הפעילה) · <code>S.ink</code> (תמיד קריא על רקע הסצנה) · <code>Reel.blocks.color(S, role)</code> · <code>Reel.mix</code>, <code>Reel.shade</code>, <code>Reel.rgba</code></td></tr>
+<tr><td>צורות</td><td><code>Reel.pts.circle / rect / roundRect / arc / wave / star / arrow / drop / cloud / moon / …</code> מחזירות רשימות נקודות ל-<code>S.paint</code></td></tr>
+<tr><td>תנועה</td><td><code>Reel.ease.*</code>, <code>Reel.lerp</code>, <code>Reel.clamp</code>, <code>Reel.spring</code>, <code>Reel.noise.wob(t, seed)</code> · <code>S.move(at, opts)</code> → <code>{ k, x, y, scale, rot, alpha }</code> · <code>Reel.motion.anticipate / overshoot / follow / arc / hold(t, 2)</code></td></tr>
+<tr><td>אקראיות וסימולציה</td><td><code>S.rng(name)</code> – מזורע, אותו רצף בכל פריים · <code>S.world(opts)</code> – פיזיקה בצעד קבוע</td></tr>
+<tr><td>דמות</td><td><code>S.char(ctx, pose, x, y, scale)</code></td></tr>
+<tr><td>סאונד · מתח</td><td><code>S.audio.level(bus)</code> · <code>.band('bass' | 'mid' | 'high', bus)</code> · <code>.onset(bus)</code> · <code>.db(bus)</code> · <code>.silent(threshold, bus)</code> · <code>.wave(n, bus, span)</code> (דורש <code>//@analysis</code>) · <code>S.tension</code> 0…1 (0.5 בלי עקומה) · <code>Reel.tension.at(T)</code> · <code>Reel.morph.path(a, b, k, { closed, n })</code></td></tr>
+<tr><td>פעמה</td><td><code>S.pulse</code> (1 על הפעמה, דועך) · <code>S.beatPhase</code> · <code>S.barPhase</code> · <code>S.grid</code> · <code>S.drive(value, 0.06)</code> → value × (1 + 0.06 · pulse) (או <code>{ amount, mode: 'add', sub: 'beat' | 'bar' | 'half' | 'onset', decay }</code>) · <code>Reel.beats.at(T)</code> → <code>{ index, beat, bar, beatInBar, phase, barPhase, pulse, onset }</code> · <code>S.beat</code> (הפעמה של הבמאי)</td></tr>
+<tr><td>מצלמה</td><td><code>S.cam</code> · <code>Reel.camera.at(T)</code> → <code>{ x, y, zoom, rot, sx, sy, sr, shake }</code> · <code>Reel.tracks.state(id, T)</code> → איפה track נמצא</td></tr>
+<tr><td>לולאה</td><td><code>S.cycle(n)</code>, <code>Reel.loop.phase(T, n)</code>, <code>Reel.loop.noise(T, { seed, speed, period })</code> – נסגרים על פני הסרטון</td></tr>
+</tbody></table>
+
+<h3 id="new-block">בלוק חדש</h3>
+<p>ב-<code>blocks.js</code>: <code>Reel.blocks.define(name, def)</code>, ואחר כך <code>reely catalog --write</code> (הקטלוג ב-CLAUDE.md נוצר מההגדרות).</p>
+<table><thead><tr><th>שדה</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>about</code></td><td>שורה אחת: מה הוא מצייר (לקטלוג)</td></tr>
+<tr><td><code>params</code></td><td><code>{ name: 'description' }</code> לקטלוג</td></tr>
+<tr><td><code>example</code></td><td>ליטרל spec כמחרוזת, לקטלוג</td></tr>
+<tr><td><code>check(spec, fail)</code></td><td>אימות בזמן build: קריאה ל-<code>fail('message')</code> לכל בעיה</td></tr>
+<tr><td><code>draw(ctx, S, spec, box, T, ev)</code></td><td>הציור. <code>T</code> – זמן ההתחלה של הבלוק בשניות מקומיות (<code>-Infinity</code> כשהבלוק נוכח מהפריים הראשון: תזמנו הכול מ-<code>T</code>, והמקרה הזה לא דורש קוד); <code>ev(d)</code> – מתי משהו בתוכו מתחיל, <code>d</code> שניות לתוך הכניסה (מכווץ בביט קצר)</td></tr>
+<tr><td><code>lands(spec, inside, k)</code></td><td>שניות עד שהתמונה העיקרית התייצבה – ממנו <code>land</code> סופר אחורה (ברירת מחדל 0.5). <code>inside</code>: הבלוק כבר שם (<code>enter: 'none'</code>); <code>k</code>: גורם הביט הקצר</td></tr>
+<tr><td><code>items(spec)</code></td><td>רשימת הפריטים המדורגים שלו (<code>lands</code> הוא אז הזמן של פריט אחד)</td></tr>
+<tr><td><code>entrance</code></td><td>שורה לקטלוג: מה נחת כש-<code>land</code> אומר</td></tr>
+</tbody></table>
+<p>השתמשו ב-<code>Reel.blocks.text(ctx, S, str, x, y, opts)</code> לכל תווית (<code>size</code> 48, <code>font</code> <code>'display'|'body'</code>, <code>weight</code> 700, <code>align</code>, <code>color</code>, <code>maxWidth</code>, <code>maxLines</code> 2, <code>minSize</code>, <code>k</code>, <code>plate</code>, <code>box</code>, <code>accent</code>) כדי שבדיקת הפריסה תראה אותה. עוד כלים מיוצאים: <code>color</code>, <code>pop</code>, <code>slotBox</code>, <code>arrow</code>, <code>figure</code>, <code>timing</code>, <code>types</code>.</p>
+
+<h3 id="new-object">אובייקט חדש</h3>
+<p>ב-<code>objects.js</code>: <code>Reel.objects.define(name, { about, natural, parts })</code> או <code>Reel.objects.fromSVG(name, '&lt;svg viewBox="0 0 100 100"&gt;…&lt;/svg&gt;')</code>.</p>
+<ul>
+<li><code>parts</code> – רשימה (או פונקציה <code>(opts) → parts</code> לאובייקט פרמטרי) של: <code>{ d: 'M10 80 L50 10 …Z', fill: 'a' }</code> (נתיב SVG ממולא), <code>{ d: 'M10 50 H90', stroke: 'ink', width: 6 }</code> (נתיב עם קו), <code>{ dot: [50, 50, 12], fill: 'b' }</code> (דיסק) – בתיבה 100×100.</li>
+<li>צבעים הם תפקידים: <code>'a' 'b' 'c'</code> – המשבצות של האובייקט; <code>natural: { a: '#fbbf24' }</code> נותן לכל משבצת צבע "אמיתי", והמשבצת הופכת לצבע הקרוב אליו בפלטה, כך שאובייקטים תמיד יושבים בתוך הפלטה. גם <code>'ink' 'white' 'accent'</code>, אינדקס <code>0…5</code>, או <code>'#rrggbb'</code> מילולי (בחסכנות).</li>
+<li><code>about</code> – שורה אחת לקטלוג; אחר כך <code>reely catalog --write</code>.</li>
+</ul>
+
+<h3 id="extensions">הרחבות: <code>Reel.extend</code></h3>
+<p>כל קובץ ב-<code>modules/*.js</code> נארז לכל סרטון – לפי סדר אלפביתי, אחרי <code>engine audio director objects blocks</code> ולפני הסגנון – ומתחבר לנגן דרך <code>Reel.extend</code>. גם קובץ סצנה יכול לרשום הרחבה משלו מעל <code>Reel.video</code>. סדר הטעינה לא אמור להשפיע: מחפשים מודולים אחרים בעצלות, כשה-hook רץ (<code>Reel.ext('beats')</code> עשוי להיות undefined).</p>
+<pre><code>Reel.extend({
+  id: 'camera',                  // unique: a letter, then letters, digits, '-' or '_'
+  order: 20,                     // lower = earlier / outermost; default 100. Ties: by id
+  about: 'the virtual camera',   // one line (required in modules/): the catalog prints it
+  keys: { scene: ['camera'], video: ['camera'], mix: [], meta: [] },   // the keys it reads, and so makes legal
+  // …hooks. Any other key is the module's own API: Reel.ext('camera').at(T)
+});</code></pre>
+<p><code>Reel.extend</code> מחזיר את ה-def וזורק על id רע, order שאינו מספר, hook שאינו פונקציה, hook מתוכנן, מפתח שדומה לשם hook (<code>'udner'</code> → "did you mean 'under'?"), id תפוס, או רישום אחרי <code>Reel.boot()</code> של def עם <code>boot</code>/<code>scene</code>, או מתוך hook. <code>Reel.ext(id)</code> מחזיר def רשום; <code>Reel.ext.all()</code> את כולם לפי סדר; <code>Reel.validate(video, env)</code> את בעיות ה-build; <code>Reel.validate.keys(where)</code> את המפתחות המותרים ל-<code>'video' | 'scene' | 'mix'</code>; <code>Reel.validate.planned[where]</code> את המתוכננים.</p>
+
+<h4>ה-hooks</h4>
+<table><thead><tr><th>hook</th><th>מתי ומה</th></tr></thead><tbody>
+<tr><td><code>boot(env)</code></td><td>פעם אחת ב-<code>Reel.boot</code>, אחרי שהמטא, הסרטון, הסגנון והפעמות של הבמאי נפתרו וה-canvas קיים, <strong>לפני</strong> שהסצנות נוצרות. יכול להיות async. <code>env = { meta, video, style, beats, W, H, SCENES, DURS, STARTS, DURATION, seed, capture, narration }</code></td></tr>
+<tr><td><code>scene(S)</code></td><td>פעם אחת לסצנה, אחרי שכל הסצנות נוצרו: הוספת דברים ל-<code>S</code></td></tr>
+<tr><td><code>anchors: { head(arg, ctx) }</code></td><td>ראשי עוגן (<code>'@head'</code>, <code>'@head#3'</code>, <code>'@head:arg'</code>, <code>'@head~@word'</code>, ± שניות). מחזיר שניות מקומיות (כש-<code>ctx.i</code> סצנה) או גלובליות (<code>ctx.i === null</code>); undefined כשאין אירוע כזה</td></tr>
+<tr><td><code>transition(i, tr)</code></td><td>החיתוך <strong>לתוך</strong> סצנה i: מחזיר spec חלופי, או כלום. טהור – נשאל בכל פריים של החיתוך</td></tr>
+<tr><td><code>frame(ctx, F, next)</code></td><td>עוטף את כל הפריים; חייב לקרוא ל-<code>next()</code> בדיוק פעם אחת. <code>F = { t, T, i, local, W, H }</code> – <code>t</code> שעון הסרטון, <code>T</code> זמן העולם</td></tr>
+<tr><td><code>world(ctx, S, local, draw)</code></td><td>בעלות על העולם של הסצנה: <code>draw()</code> מצייר הכול; <code>draw.background()</code>, <code>draw.content()</code>, <code>draw.decorate()</code> בנפרד (פרלקסה). ה-hook הראשון שמחזיר משהו שאינו false הוא הבעלים</td></tr>
+<tr><td><code>under(ctx, S, local)</code></td><td>שכבת עולם: אחרי הרקע, לפני השחקן והבלוקים</td></tr>
+<tr><td><code>over(ctx, S, local)</code></td><td>שכבת עולם: אחרי השחקן הקדמי, לפני <code>style.decorate</code></td></tr>
+<tr><td><code>hud(ctx, S, local)</code></td><td>קבוע למסך, לכל סצנה: אחרי הכותרת</td></tr>
+<tr><td><code>post(ctx, F)</code></td><td>לכל פריים: אחרי הקומפוזיט, לפני מעבר הטקסטורה והכתוביות</td></tr>
+<tr><td><code>top(ctx, F)</code></td><td>לכל פריים: אחרי הכתוביות, לפני דהיית הסיום</td></tr>
+<tr><td><code>validate(video, env)</code></td><td>בזמן build (בלי DOM): מחזיר מערך של בעיות בשורה אחת. זריקה הופכת לשורת בעיה אחת עם שם ההרחבה</td></tr>
+<tr><td><code>qa(F)</code></td><td>בזמן בדיקת הפריסה: פריטים נוספים <code>{ kind, x, y, w, h, text?, scene? }</code> בקואורדינטות פריים</td></tr>
+<tr><td><code>styleFor(i, local)</code></td><td>איזה סגנון מצייר את סצנה i (סגנונות חיים): כלום, מודול סגנון או מפתח שלו, או שינוי באוויר <code>{ from, to, k, p, render, opts }</code></td></tr>
+<tr><td><code>styles(video)</code></td><td>בזמן build: הסגנונות שהסרטון צריך מלבד <code>//@style</code>, ש-<code>build.py</code> יארוז: <code>[{ style, palette? }]</code></td></tr>
+<tr><td><code>time(w, t)</code></td><td>עיוות הזמן: זמן שעון t → זמן העולם שכל מה שמצויר קורא. הכתוביות, דהיית הסיום והקריינות שומרים על השעון</td></tr>
+</tbody></table>
+<p><strong>מתוכנן ולא בנוי</strong>: <code>sceneTime(S, local)</code> (זמן עולם משל הסצנה, "on twos") – <code>Reel.extend</code> דוחה אותו.</p>
+<p><strong>סדר הפריים</strong>: <code>FRAME( הסצנה – או היוצאת + הנכנסת דרך המסכה → POST → טקסטורה → כתוביות → TOP → QA → דהייה )</code>; וסצנה: <code>WORLD( background → UNDER → back actor → blocks → draw() → front actor → OVER → decorate ) → title → HUD</code>.</p>
+<div class="warn"><strong>הכללים.</strong> hooks הם פונקציות טהורות של הארגומנטים ושל הזמן – בלי <code>Math.random</code>, <code>Date.now</code>, <code>performance.now</code>, ובלי מצב שתלוי באילו פריימים צוירו קודם. כל hook לסצנה רץ לשתי הסצנות של מעבר ובמרונדרים מחוץ למסך. כל קריאה עטופה ב-<code>ctx.save()/restore()</code>. חריגה מכשילה את הפריים ונוקבת בשם: <code>extension 'camera' (world, scene 3): …</code>.</div>
+<p>למודולים שמרכיבים תמונה יש גם API יציב: <code>Reel.marks(i, { at, raw })</code> (מה שסצנה מדווחת לבדיקה), <code>Reel.internals.renderScene(ctx, i, local, { hooks })</code>, <code>renderWorld</code>, <code>buffer(n, clear)</code>, <code>transitionFor(i)</code>, <code>styleOf(i, local)</code>, <code>activeStyle()</code>, <code>baseStyle()</code>, <code>sceneAt(T)</code>, <code>scene(i)</code>.</p>
+
+<h3 id="anchors-api">עוגנים ומפתחות משלכם: <code>Reel.anchors</code></h3>
+<table><thead><tr><th>קריאה</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>Reel.anchors.text('credit', …)</code></td><td>המפתחות האלה מחזיקים טקסט, לא זמן (גם אם מתחילים ב-<code>@</code>), והם הופכים למפתחות חוקיים של הסרטון ושל סצנה. נכתב מעל <code>Reel.video</code>.</td></tr>
+<tr><td><code>Reel.anchors.define(name, fn)</code></td><td>ראש עוגן חדש (<code>fn(arg, ctx) → seconds</code>); שם באותיות קטנות, לא <code>start</code>/<code>end</code>, ראש אחד – משמעות אחת. <code>fn.near(T, arg, ctx)</code> עונה ל-<code>~</code> ישירות.</td></tr>
+<tr><td><code>Reel.anchors.reserve(name, why)</code></td><td>שם שמור כראש עוגן שעוד אין לו מודול.</td></tr>
+<tr><td><code>Reel.anchors.parse(spec)</code> · <code>has</code> · <code>heads()</code></td><td>פירוק עוגן לחלקיו; בדיקת ראשים.</td></tr>
+</tbody></table>
+
+<h3 id="new-style">כתיבת סגנון חדש</h3>
+<p>מוסיפים <code>styles/&lt;name&gt;.js</code> שקורא ל-<code>Reel.style({...})</code> עם החוזה שלהלן, ומוסיפים רשומה ל-<code>styles/styles.json</code>. סגנון שמצהיר <code>requires: ['kit']</code> מקבל את <code>styles/_kit.js</code> לפניו: מכחולים, טקסטורות ובונה קמע משותפים, שעליהם בנויים שנים-עשר הסגנונות החדשים.</p>
+<pre><code>Reel.style({
+  id, palette, fonts: { display, body },
+  background(ctx, scene, t), texture(ctx, t), decorate(ctx, scene, t),
+  character: { draw(ctx, pose, t), poses },
+  titleStyle, transition, sfxPalette,
+  paint: { fill(ctx, pts, o), stroke(ctx, pts, o), dot(ctx, x, y, r, o) },
+  // optional: init(), resize(w, h), blank(ctx), contrast(scene), captionStyle, requires: ['three', 'kit'], gpu: true
+});</code></pre>
+<table><thead><tr><th>ה-kit</th><th>מה הוא נותן לסגנון</th></tr></thead><tbody>
+<tr><td>צבע</td><td><code>K.palette(own)</code> (ה-<code>//@palette</code> של הסרטון אם יש, אחרת של הסגנון) · <code>K.mood(S, P)</code> · <code>K.gray</code> <code>K.duo</code> <code>K.lift</code> <code>K.sink</code> <code>K.tint</code> <code>K.snap</code></td></tr>
+<tr><td>גאומטריה</td><td><code>K.wobble</code> (קווי מתאר ביד) · <code>K.along</code> · <code>K.box</code> · <code>K.path</code> · <code>K.line</code> · <code>K.ticks</code></td></tr>
+<tr><td>מכחולים</td><td><code>K.brushes(impl)</code> בונה את שלישיית <code>paint.fill / stroke / dot</code> ממימוש אחד</td></tr>
+<tr><td>טקסטורה</td><td><code>K.tile</code> · <code>K.pattern</code> · <code>K.patFill</code> · <code>K.lines</code> · <code>K.dots</code> · <code>K.speckle</code> · <code>K.wash</code> · <code>K.vignette</code> · <code>K.grain</code> · <code>K.plate</code></td></tr>
+<tr><td>דמות</td><td><code>K.BODIES</code> ו-<code>K.mascot(spec)</code>: בונה קמע מתיאור קצר</td></tr>
+</tbody></table>
+<p>כל ה-kit הוא פונקציות טהורות של הארגומנטים, כך שסגנון שבנוי עליו נשאר מדויק-פריים. סגנון יכול גם להצהיר על עצמו מול המצלמה (<code>camera: { decorate, bgParallax, snap, bitmap, frame }</code>, <code>decorateInWorld: true</code>), על איך המישורים שלו נראים מחוץ לפוקוס (<code>planes: { blur }</code>), ועל <code>character.inStage</code>. כל סגנון מממש אותו חוזה, כולל דמות, מכחול, טיפול בכותרת, מעבר ופלטת סאונד משלו – ולכן כל יכולת של המנוע עובדת עליו. בודקים סגנון חדש כמו את האחרים:</p>
+<pre><code>python styles.py --styles &lt;name&gt;     # builds it, renders it twice, compares pixels, reports errors</code></pre>
+<div class="warn">אסור לשנות את המראה של הסגנונות והפלטות הקיימים. סגנון שנכתב כנתונים (genome) – ראו <code>reely style invent / breed</code> ו-<code>//@style genome:&lt;name&gt;</code>.</div>
+</section>
