@@ -215,6 +215,19 @@
     }
     return out.map(([s, e]) => [+s.toFixed(6), +e.toFixed(6)]);
   }
+  /** Warnings: every freeze of the keys that runs over a cut, by scene and time (a decision, but never an accident). */
+  function crossings(map, E) {
+    const out = [];
+    for (const [a, b] of holdsOf(map))
+      for (let j = 1; j < E.SCENES; j++) {
+        const c = E.STARTS[j];
+        if (c > a + 1e-3 && c < b - 1e-3)
+          out.push(
+            `time: the freeze from ${a.toFixed(2)} s to ${b.toFixed(2)} s runs ${(b - c).toFixed(2)} s over the cut into scene ${j + 1} (at ${c.toFixed(2)} s) — the picture still holds scene ${j} while the clock, the narration and the captions are in scene ${j + 1}. End it by the cut (a key at '${j + 1}:0'), or keep it if the held frame is the point`,
+          );
+      }
+    return out;
+  }
   /** The clock times at which the world jumps (a stutter's repeats and its end, a rewind's return to the clock). */
   function jumpsOf(map) {
     const out = [];
@@ -445,6 +458,7 @@
     worldAt,
     phiAt,
     holdsOf,
+    crossings,
     jumpsOf,
     positionsOf,
     warpChannels,
@@ -468,7 +482,11 @@
     keys: { video: ['time'], scene: ['rewind'] },
     boot(env) {
       MAP = null;
-      MAP = compile(env.video, envOf(env.video, env));
+      const E = envOf(env.video, env);
+      MAP = compile(env.video, E);
+      // a freeze that runs over a cut: the picture still holds the scene before while the clock (the narration, the
+      // captions) is already in the next. Often a decision, sometimes an accident — a warning (reely check prints it).
+      for (const line of crossings(MAP, E)) if (root.console) root.console.warn(line);
     },
     /**
      * record.py's scene cache: scene i's clock span may show the WORLD of other scenes (a freeze that runs late over the

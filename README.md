@@ -717,6 +717,7 @@ Reel.director.plan(topic, overrides)        // the same plan, in the browser
 | `videos/salt.scene.js` | Why Is the Ocean Salty? | 12 × 7.5 s = 90 s | `flat` | a long format, sound scored entirely by the director |
 | `videos/faceid.scene.js` | How Does a Phone See Your Face in the Dark? | 5 × 8 s = 40 s | `dotmatrix` | a short format written for one style's own helpers |
 | `videos/penguin.scene.js` | How Do Penguins Survive the Cold? | 10 scenes, narration-timed ≈ 84 s | `realistic` | the realistic render mode: shots, a huddle of eight subjects, rack focus on words, blocks over shots |
+| `videos/yawn.scene.js` | Why do we yawn? | 11 scenes, narration-timed ≈ 84 s (a recorded voice) | `flat` | the first video made end to end with `/direct` and `reely direct`: a tension curve, a colour script that heats the picture and flips it cold, a 0.6 s freeze with every sound cut, mix lanes that follow the heat; judged 90/100, delivered to WhatsApp at 14.2 MB |
 
 ## Showreel
 
@@ -1060,6 +1061,19 @@ layout QA of `sky` and `ice` and one realistic preview frame.
 
 ## Status
 
+**Latest**
+
+- 🆕 **2026-12-06 · lessons from the yawn video.** `reely tension` and the judge's tension measure now hear what the
+  curve shapes — the mix less its voice stem — instead of a narrator who talks evenly through every arc (the yawn video:
+  r 0.02 → 0.41; `--with-voice` for the old reading). `reely concepts` scores a style over the delivery budget 0 for
+  cost, says that the judge would stop `reely direct` there, and names the styles that fit at that length (neon for an
+  80 s WhatsApp video: 2.8× — flat, pixel, thermal and glossy fit). A `time` freeze that runs over a cut is a `!`
+  warning in `reely check`, with the key that ends it by the cut.
+- 🎬 **2026-12-06 · Why do we yawn?** The first video directed from a topic to a delivered WhatsApp file with the
+  director tools alone (`videos/yawn.scene.js`, a recorded narration).
+- 🧍 **2026-12-06 · the stylized cast** (`base: 'stylized'`): the Quaternius Universal Base Characters with painted
+  outfits, hair from the pack and a procedural idle.
+
 Last verified 2026-12-01 on Linux, Chromium, 4 CPU cores, no GPU: every video builds, `styles.py` is green on all
 18 styles, the layout QA passes on the block-built videos, and all seven example videos were recorded and pass
 `reely qa`. Numbers marked *2-CPU* are the author's earlier measurements on a smaller box. On 2026-12-04, after the
@@ -1088,11 +1102,11 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 - ✅ **Motion signatures:** `//@motion style` moves blocks, the actor, tracks and the camera the way each style's material moves (paper stops dead, rubber overshoots, pixels step on threes); `S.move` and `Reel.motion.*` for hand-built motion; `//@motion classic` is the historic pop, pixel for pixel
 - ✅ **Loop mode:** `//@loop on` loops seamlessly in picture and sound; `reely loopqa` measures the seam and names every layer that does not close
 - ✅ **Cuts that move:** `match` glues the outgoing scene's figure to the incoming one's and carries both pictures; `morph` turns one library object into another over that move (paths matched, colours in Lab); real `push` and `slide`; over tracks and captions ride the move correctly
-- ✅ **Tension and audio-reactive visuals:** `tension: 'rise-break-release'` (or points, or per scene) drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture and the cuts' length; `reely analyze` measures the soundtrack once so `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }` and `S.audio.*` are pure lookups; `reely tension` plots designed against measured
+- ✅ **Tension and audio-reactive visuals:** `tension: 'rise-break-release'` (or points, or per scene) drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture and the cuts' length; `reely analyze` measures the soundtrack once so `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }` and `S.audio.*` are pure lookups; `reely tension` plots designed against measured (the motion and the loudness of the mix less its voice: what the curve shapes)
 - ✅ **Living styles:** `worlds: [{ from: '2:0', style: 'pixel' }, { from: '3:@paint', style: 'watercolor', via: 'bloom' }]` (or a scene's `world:`) moves one video between styles — at a cut the cut is the change, inside a scene the scene is painted in both styles through a mask (bloom, pixelate, scan, paper-tear or any transition); fonts, palette, actor, captions, texture and camera follow the world on screen, and the QA and the cost estimate judge each world
 - ✅ **Proxy, judge, perfect:** `reely render --proxy` draws the video at 540×960 about 3× faster; `reely judge` scores it against `judge.bar.json` (hook, motion, dead air, cost, loop seam, loudness arc, layout, tension, sync — one line each, with where); `reely perfect` applies the four safe fixes (static texture, tight pace, `land:`, re-narrate) until the bar passes and lists the rest
-- ✅ **Director tools:** `reely concepts` gives three competing concepts for a topic (style, palette, sound, tension arc, loop or not, rewind moment, scored); `reely direct` runs the pipeline unattended and stops with what to do; `reely fingerprint` refuses a layout already delivered (`videos/.ledger.json`); every recorded mp4 carries its scene file, and `reely reverse` restores it byte for byte or measures any other mp4 into a scaffold
-- ✅ **Droste and time:** `droste: { frame: 'figure', depth: 4, zoom: 'loop', sound: 'shepard' }` puts the video inside its own phone screen, levels deep, turned (`rot`) or each level later (`lag`), and flies into it for ever with a Shepard rise that closes on itself; `time: [[clock, world, ease], …]` freezes, ramps, reverses and stutters the picture, the music and the effects (a tape-stop, varispeed, a looped grain) while the narration and captions keep the clock, and a scene's `rewind` runs the tape back under a VHS streak; a `time` freeze is a declared hold for `reely judge`
+- ✅ **Director tools:** `reely concepts` gives three competing concepts for a topic (style, palette, sound, tension arc, loop or not, rewind moment, scored; a style over the delivery budget scores 0 and the styles that fit are named); `reely direct` runs the pipeline unattended and stops with what to do; `reely fingerprint` refuses a layout already delivered (`videos/.ledger.json`); every recorded mp4 carries its scene file, and `reely reverse` restores it byte for byte or measures any other mp4 into a scaffold
+- ✅ **Droste and time:** `droste: { frame: 'figure', depth: 4, zoom: 'loop', sound: 'shepard' }` puts the video inside its own phone screen, levels deep, turned (`rot`) or each level later (`lag`), and flies into it for ever with a Shepard rise that closes on itself; `time: [[clock, world, ease], …]` freezes, ramps, reverses and stutters the picture, the music and the effects (a tape-stop, varispeed, a looped grain) while the narration and captions keep the clock, and a scene's `rewind` runs the tape back under a VHS streak; a `time` freeze is a declared hold for `reely judge`, and one that runs over a cut is a warning
 - ✅ **Multiplane and the colour script:** `planes: [{ depth: 0.12, object: 'mountain' }, { depth: 2.6, objects: [...] }]` stacks scenery in front of and behind a scene that moves with the camera by its depth, and `lens: { focus: [[0, 'leaves'], ['@cabin', 'figure']], aperture: 0.6, haze: { amount: 0.5 } }` racks focus over it (depth of field, bokeh, aerial haze; text stays sharp; papercut and origami cast paper shadows instead); `colorscript: 'auto'` grades the whole video along its tension curve — cool and soft when calm, hot and contrasty at the peak, warm and light in the release — or follows keys of palettes and grades, holding the grade back wherever a label would stop reading; `reely colorscript` paints the strip
 - ✅ **Format and palettes:** any scene count and length; twelve named palettes, every style takes any of them
 
@@ -1103,12 +1117,15 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 - 🗣️ **The penguin example has no voice:** its word timings are estimated (`reely narrate --estimate`); record a narration to replace them.
 - 🎨 **More styles are planned.** Eighteen cover eighteen videos with no repeat (fifteen without the GPU styles); the goal is fifty.
 - 📉 **Live 60 fps at full 1080×1920 is not reached on a CPU.** The adaptive governor keeps playback usable by lowering the resolution; recording is unaffected.
-- 🥁 **The example videos do not use the 2D camera, tracks, the beat grid, sound design, motion signatures, loop mode, match cuts, morphs, tension, reactive visuals, living styles, droste, time warps, multiplane or a colour script yet;** the fixtures in `tests/` do. A sound bed from an audio file (`file:`) is not built: beds are synthesised.
+- 🥁 **Most example videos predate the 2D camera, tracks, the beat grid, sound design, motion signatures, loop mode, match cuts, morphs, reactive visuals, living styles, droste, multiplane;** the fixtures in `tests/` and the showreel use them, and `yawn` uses tension, a time freeze, sound beds, mix lanes and a colour script. A sound bed from an audio file (`file:`) is not built: beds are synthesised.
 
 **Next** (planned, in no promised order)
 
 - **The bar's last rows:** a video-level `rewind` moment `reely judge` verifies, holds and silences declared by `mix.mute` or the tension curve (a `time` freeze already is).
-- **A showreel benchmark:** ten reference productions of rising difficulty, built and judged unattended.
+- **The stylized cast, finished:** a finger curl for the hands, a skirt mesh, and no Vitruvian files in a video that only
+  uses the stylized people.
+- **The Vitruvian people, closer:** a softer hairline, the elder's cheek creases, real shoes, and `build` (slim · average ·
+  heavy) as a body morph.
 
 **Shelved** (on hold, may come back later)
 

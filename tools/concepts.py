@@ -27,8 +27,9 @@ The score (0…100) = 40 % novelty + 25 % cost + 35 % fit, each 0…1, with its 
   novelty   per choice 1 / (1 + uses), a use weighing 0.7^k for the k-th newest delivered video (style 45 %, palette
             20 %, arc 20 %, mood 15 %)
   cost      the style's typical picture bitrate (STYLE_KBPS: measured) × the length, plus the audio, against //@deliver
-            (--deliver; whatsapp 16 MB, <N>MB; tiktok reels shorts: the 12 Mbit/s cap): 1 inside the budget, falling to
-            0 where a master is _cost.MASTER_SQUEEZE (4) times over it — no encode brings it back from there
+            (--deliver; whatsapp 16 MB, <N>MB; tiktok reels shorts: the 12 Mbit/s cap): 1 inside the budget,
+            0 over it: `reely judge` requires the projection to fit (its cost measure is required), so a style over the
+            budget would stop `reely direct` at perfect; the reason names the styles that fit at that length
   fit       the topic's words against the style's topics (styles/styles.json), the mood's words and the angle's words
 
 Exit codes: 0 · 2 cannot run (an unknown --deliver, a scaffold that exists).
@@ -232,9 +233,15 @@ def cost(styles, seconds, deliver):
     else:
         ratio = kbps / _cost.PLATFORM_CAP_KBPS
         mb, where = projected_mb(kbps, seconds), f"the {_cost.PLATFORM_CAP_KBPS / 1000:g} Mbit/s cap of {d['target']}"
-    score = 1.0 if ratio <= 1 else max(0.0, 1 - (ratio - 1) / (_cost.MASTER_SQUEEZE - 1))
-    why = f"{name} ~{kbps / 1000:.1f} Mbit/s typical → ~{mb:.0f} MB for {seconds:g} s: {ratio:.1f}× {where}" + (
-        "" if ratio <= 1 else " (an encode squeezes a master up to 4×)" if ratio <= _cost.MASTER_SQUEEZE else " — beyond what an encode can squeeze")
+    # `reely judge` requires the master's projection to fit (its cost measure is required): a style over the budget stops
+    # `reely direct` at perfect however good the rest is, so it scores 0 here and says which styles would fit.
+    score = 1.0 if ratio <= 1 else 0.0
+    why = f"{name} ~{kbps / 1000:.1f} Mbit/s typical → ~{mb:.0f} MB for {seconds:g} s: {ratio:.1f}× {where}"
+    if ratio > 1:
+        cap = (d["budgetMB"] * 8000.0 / seconds - 192.0) if d["budgetMB"] else _cost.PLATFORM_CAP_KBPS
+        fits = sorted((k for k, v in STYLE_KBPS.items() if v <= cap), key=lambda k: STYLE_KBPS[k])
+        why += (" — over the budget: `reely judge` fails its cost measure and `reely direct` stops at perfect"
+                + (f"; styles that fit at {seconds:g} s: {', '.join(fits)}" if fits else "; no 2D style fits at this length: shorten it"))
     return round(score, 3), [why]
 
 
