@@ -1,0 +1,90 @@
+{
+ "format": "reely-animal/1",
+ "name": "wolf",
+ "file": "wolf.glb",
+ "kind": "dog",
+ "credit": "Wolf (Animated Animal Pack) by Quaternius (quaternius.com)",
+ "license": "CC0-1.0",
+ "licenseName": "CC0 1.0",
+ "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+ "source": "https://quaternius.com/packs/animatedanimals.html",
+ "sourceSha256": "16ac96339d06f7def9af20d5d9b27622d61e53580dab43970c9edb1bffbe8f84",
+ "hairless": false,
+ "scale": 0.27974497,
+ "height": 0.75,
+ "length": 1.553448,
+ "ground": -0.002854,
+ "center": [
+  0.0,
+  -0.060244
+ ],
+ "facing": 0.0,
+ "focus": [
+  0.0,
+  0.593987,
+  0.58685
+ ],
+ "clips": {
+  "idle": {
+   "from": "Idle",
+   "seconds": 3.333333
+  },
+  "walk": {
+   "from": "Walk",
+   "seconds": 1.041667
+  },
+  "look": {
+   "from": "Idle_2",
+   "seconds": 3.333333
+  }
+ },
+ "channels": {
+  "head": {
+   "bones": [
+    "Head"
+   ],
+   "shapekeys": []
+  },
+  "neck": {
+   "bones": [
+    "Neck1",
+    "Neck2",
+    "Neck3"
+   ],
+   "shapekeys": []
+  },
+  "ears": {
+   "bones": [
+    "Ear1.L",
+    "Ear1.R"
+   ],
+   "shapekeys": []
+  },
+  "tail": {
+   "bones": [
+    "Tail1",
+    "Tail2",
+    "Tail3",
+    "Tail4",
+    "Tail5",
+    "Tail6",
+    "Tail7",
+    "Tail8"
+   ],
+   "shapekeys": []
+  },
+  "breath": {
+   "bones": [
+    "Torso3"
+   ],
+   "shapekeys": []
+  }
+ },
+ "shapekeys": [],
+ "triangles": {
+  "source": 1962,
+  "kept": 1962
+ },
+ "textures": [],
+ "importer": "tools/animal_import.py"
+}

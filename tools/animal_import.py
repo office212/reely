@@ -108,8 +108,11 @@ def channel_map(bones, shapekeys=()):
     lids = [b for b in bones if lid(b) and not _has(b, "end", "nub")]
     put("eyelids", [b for b in lids if not _has(b, "lower", "bottom", "low")] or lids, [k for k in keys if lid(k)])
     put("tail", [b for b in bones if _has(b, "tail") and not _has(b, "end", "nub", "tip")])
+    rigging = lambda n: _has(n, "pole", "target", "ik", "ctrl", "control", "helper")  # IK poles / controls: not the body
+    bones = [b for b in bones if not rigging(b)]
+    limb = lambda n: _has(n, "leg", "foot", "paw", "hoof", "arm", "hand", "shoulder", "thigh", "shin", "knee", "elbow")
     chest = [b for b in bones if _has(b, "chest", "ribcage", "ribs", "thorax")]
-    spine = [b for b in bones if _has(b, "spine", "back")]
+    spine = [b for b in bones if _has(b, "spine", "back", "torso") and not limb(b)]
     put("breath", (chest[:1] or spine[-1:]), [k for k in keys if re.search(r"breath|inhale", k, re.I)])
     return {ch: out[ch] for ch in CHANNELS if ch in out}
 

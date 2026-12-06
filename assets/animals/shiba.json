@@ -1,0 +1,85 @@
+{
+ "format": "reely-animal/1",
+ "name": "shiba",
+ "file": "shiba.glb",
+ "kind": "dog",
+ "credit": "Shiba Inu (Animated Animal Pack) by Quaternius (quaternius.com)",
+ "license": "CC0-1.0",
+ "licenseName": "CC0 1.0",
+ "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+ "source": "https://quaternius.com/packs/animatedanimals.html",
+ "sourceSha256": "9cbd4f1e12f85024126eab6a2c5706c099196df1a10db74e6c8b67bac3fff54a",
+ "hairless": false,
+ "scale": 0.129215767,
+ "height": 0.4,
+ "length": 0.510201,
+ "ground": 0.000572,
+ "center": [
+  0.0,
+  0.059211
+ ],
+ "facing": 0.0,
+ "focus": [
+  0.0,
+  0.341389,
+  0.167438
+ ],
+ "clips": {
+  "idle": {
+   "from": "Idle",
+   "seconds": 3.333333
+  },
+  "walk": {
+   "from": "Walk",
+   "seconds": 1.041667
+  },
+  "look": {
+   "from": "Idle_2",
+   "seconds": 3.333333
+  }
+ },
+ "channels": {
+  "head": {
+   "bones": [
+    "Head"
+   ],
+   "shapekeys": []
+  },
+  "neck": {
+   "bones": [
+    "Neck1",
+    "Neck2",
+    "Neck3"
+   ],
+   "shapekeys": []
+  },
+  "ears": {
+   "bones": [
+    "Ear1.L",
+    "Ear1.R"
+   ],
+   "shapekeys": []
+  },
+  "tail": {
+   "bones": [
+    "Tail1",
+    "Tail2",
+    "Tail3"
+   ],
+   "shapekeys": []
+  },
+  "breath": {
+   "bones": [
+    "Torso3"
+   ],
+   "shapekeys": []
+  }
+ },
+ "shapekeys": [],
+ "triangles": {
+  "source": 1950,
+  "kept": 1950
+ },
+ "textures": [],
+ "importer": "tools/animal_import.py"
+}

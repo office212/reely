@@ -1,0 +1,89 @@
+{
+ "format": "reely-animal/1",
+ "name": "horse",
+ "file": "horse.glb",
+ "kind": "horse",
+ "credit": "Horse (Animated Animal Pack) by Quaternius (quaternius.com)",
+ "license": "CC0-1.0",
+ "licenseName": "CC0 1.0",
+ "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+ "source": "https://quaternius.com/packs/animatedanimals.html",
+ "sourceSha256": "fae7a7ec91e0d6a33554efb896fac9c4e8c632644183bcb8cc962f673d3ce609",
+ "hairless": false,
+ "scale": 0.331678703,
+ "height": 1.6,
+ "length": 1.882644,
+ "ground": -0.003721,
+ "center": [
+  0.0,
+  0.203905
+ ],
+ "facing": 0.0,
+ "focus": [
+  0.0,
+  1.389203,
+  0.634066
+ ],
+ "clips": {
+  "idle": {
+   "from": "Idle",
+   "seconds": 3.333333
+  },
+  "walk": {
+   "from": "Walk",
+   "seconds": 1.166667
+  },
+  "look": {
+   "from": "Idle_2",
+   "seconds": 3.333333
+  }
+ },
+ "channels": {
+  "head": {
+   "bones": [
+    "Head"
+   ],
+   "shapekeys": []
+  },
+  "neck": {
+   "bones": [
+    "Neck1",
+    "Neck2",
+    "Neck3"
+   ],
+   "shapekeys": []
+  },
+  "ears": {
+   "bones": [
+    "Ear1.L",
+    "Ear1.R"
+   ],
+   "shapekeys": []
+  },
+  "tail": {
+   "bones": [
+    "Tail1",
+    "Tail2",
+    "Tail3",
+    "Tail4",
+    "Tail5",
+    "Tail6",
+    "Tail7"
+   ],
+   "shapekeys": []
+  },
+  "breath": {
+   "bones": [
+    "Torso3"
+   ],
+   "shapekeys": []
+  }
+ },
+ "shapekeys": [],
+ "triangles": {
+  "source": 2182,
+  "kept": 2182
+ },
+ "textures": [],
+ "importer": "tools/animal_import.py"
+}

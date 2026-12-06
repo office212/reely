@@ -82,10 +82,17 @@ check(txt3.count("<!-- animal:") == 2 and txt3.index("animal:fox") < txt3.index(
 out, probs = build.animal_assets("shot: 'dog on snow at dawn'", root="/nonexistent")
 check(out == {} and probs == [], "no file: the sculpture, no problem")
 out, probs = build.animal_assets("shot: { subject: { object: 'dog', options: { model: 'fox' } } }")
-check(list(out) == ["animals/fox.glb"] and out["animals/fox.glb"]["animal"]["name"] == "fox", f"model: 'fox' embeds assets/animals/fox.glb ({list(out)} {probs})")
+check("animals/fox.glb" in out and out["animals/fox.glb"]["animal"]["name"] == "fox", f"model: 'fox' embeds assets/animals/fox.glb ({list(out)} {probs})")
 out, probs = build.animal_assets("shot: { subject: { object: 'cat', options: { model: 'zebra' } } }")
-check(len(probs) == 1 and "no assets/animals/zebra.glb (have: fox" in probs[0], f"a missing model is named: {probs}")
+check(len(probs) == 1 and "no assets/animals/zebra.glb (have: " in probs[0] and "fox" in probs[0], f"a missing model is named: {probs}")
 check(build.animal_assets("model: 'fox'")[0] == {}, "no cast animal named: nothing embedded")
+
+# Quaternius's AnimalArmature: an IK pole target or a back leg is not the chest
+q2 = A.channel_map(["Body", "Back", "Torso", "Torso2", "Torso3", "BackLowerLeg.R", "BackLeg.R", "PoleTargetBack.R", "Neck1", "Head"])
+check(q2.get("breath", {}).get("bones") == ["Torso3"], f"breath is the last torso bone: {q2.get('breath')}")
+Q = ["Body", "Hips", "Spine1", "Spine2", "PoleTargetBack.R", "Neck1", "Head", "Tail1", "Tail2"]
+q = A.channel_map(Q)
+check(q.get("breath", {}).get("bones") == ["Spine2"], f"breath skips the IK pole: {q.get('breath')}")
 
 print(f"{'✓' if not bad else '✗'} animal_import: {bad} failures")
 sys.exit(1 if bad else 0)

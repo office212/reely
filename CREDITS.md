@@ -43,3 +43,19 @@ Models imported by `tools/animal_import.py`; each keeps its own licence.
 - `assets/animals/fox.glb`: Fox: model by PixelMannen (CC0 1.0), rigging and animation by tomkranis (CC BY 4.0), glTF conversion by @AsoboStudio and @scurest (CC BY 4.0), from the Khronos glTF Sample Assets — <https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox>, CC BY 4.0 (<https://creativecommons.org/licenses/by/4.0/>).
   576 triangles, textures at most 512×512, clips kept: Walk → walk, Survey → look by `tools/animal_import.py`. Attribution is required wherever the video is published.
 <!-- /animal:fox -->
+<!-- animal:dog -->
+- `assets/animals/dog.glb`: Husky (Animated Animal Pack) by Quaternius (quaternius.com) — <https://quaternius.com/packs/animatedanimals.html>, CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>).
+  1920 triangles, clips kept: Idle → idle, Walk → walk, Idle_2 → look by `tools/animal_import.py`.
+<!-- /animal:dog -->
+<!-- animal:horse -->
+- `assets/animals/horse.glb`: Horse (Animated Animal Pack) by Quaternius (quaternius.com) — <https://quaternius.com/packs/animatedanimals.html>, CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>).
+  2182 triangles, clips kept: Idle → idle, Walk → walk, Idle_2 → look by `tools/animal_import.py`.
+<!-- /animal:horse -->
+<!-- animal:shiba -->
+- `assets/animals/shiba.glb`: Shiba Inu (Animated Animal Pack) by Quaternius (quaternius.com) — <https://quaternius.com/packs/animatedanimals.html>, CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>).
+  1950 triangles, clips kept: Idle → idle, Walk → walk, Idle_2 → look by `tools/animal_import.py`.
+<!-- /animal:shiba -->
+<!-- animal:wolf -->
+- `assets/animals/wolf.glb`: Wolf (Animated Animal Pack) by Quaternius (quaternius.com) — <https://quaternius.com/packs/animatedanimals.html>, CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>).
+  1962 triangles, clips kept: Idle → idle, Walk → walk, Idle_2 → look by `tools/animal_import.py`.
+<!-- /animal:wolf -->

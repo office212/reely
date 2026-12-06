@@ -1,0 +1,88 @@
+{
+ "format": "reely-animal/1",
+ "name": "dog",
+ "file": "dog.glb",
+ "kind": "dog",
+ "credit": "Husky (Animated Animal Pack) by Quaternius (quaternius.com)",
+ "license": "CC0-1.0",
+ "licenseName": "CC0 1.0",
+ "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+ "source": "https://quaternius.com/packs/animatedanimals.html",
+ "sourceSha256": "a1e107ec4c2c62ce8cad86f750a7f6f9f2065c691dc6f88fce39667d3f4877eb",
+ "hairless": false,
+ "scale": 0.172356068,
+ "height": 0.55,
+ "length": 0.670327,
+ "ground": 0.000524,
+ "center": [
+  0.0,
+  0.070451
+ ],
+ "facing": 0.0,
+ "focus": [
+  0.0,
+  0.455604,
+  0.231868
+ ],
+ "clips": {
+  "idle": {
+   "from": "Idle",
+   "seconds": 3.333333
+  },
+  "walk": {
+   "from": "Walk",
+   "seconds": 1.041667
+  },
+  "look": {
+   "from": "Idle_2",
+   "seconds": 3.333333
+  }
+ },
+ "channels": {
+  "head": {
+   "bones": [
+    "Head"
+   ],
+   "shapekeys": []
+  },
+  "neck": {
+   "bones": [
+    "Neck1",
+    "Neck2",
+    "Neck3"
+   ],
+   "shapekeys": []
+  },
+  "ears": {
+   "bones": [
+    "Ear1.L",
+    "Ear1.R"
+   ],
+   "shapekeys": []
+  },
+  "tail": {
+   "bones": [
+    "Tail1",
+    "Tail2",
+    "Tail3",
+    "Tail4",
+    "Tail5",
+    "Tail6"
+   ],
+   "shapekeys": []
+  },
+  "breath": {
+   "bones": [
+    "Torso3"
+   ],
+   "shapekeys": []
+  }
+ },
+ "shapekeys": [],
+ "triangles": {
+  "source": 1920,
+  "kept": 1920
+ },
+ "textures": [],
+ "importer": "tools/animal_import.py"
+}
