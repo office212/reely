@@ -2117,7 +2117,7 @@
   }
   /** Whether a cast person is the Vitruvian model: its GLB is embedded, the options do not ask for another body. */
   const useVitruvian = (kind, o) =>
-    VIT_MEMBERS.includes(kind) && !(o && (o.body === 'sculpt' || o.body === 'makehuman' || o.base === 'makehuman' || o.base === 'sculpt')) && !(kind !== 'child' && o && typeof o.age === 'number' && o.age < 14) && !!(REAL.gltf && REAL.gltf.parsed && REAL.gltf.parsed[vitFile(kind)]);
+    VIT_MEMBERS.includes(kind) && !(o && (o.body === 'sculpt' || o.body === 'makehuman' || o.base === 'makehuman' || o.base === 'sculpt' || o.base === 'stylized')) && !(kind !== 'child' && o && typeof o.age === 'number' && o.age < 14) && !!(REAL.gltf && REAL.gltf.parsed && REAL.gltf.parsed[vitFile(kind)]);
 
   /** A person on the Vitruvian model: { root, update, head } — the same contract as buildMakeHuman. */
   function buildVitruvian(kind, ctx) {
@@ -2573,7 +2573,7 @@
     };
   }
   /** Whether a cast person is built on the MakeHuman mesh: the asset is embedded, and the options do not ask for the sculpt. */
-  const useMakeHuman = o => !(o && (o.body === 'sculpt' || o.base === 'sculpt')) && !!(REAL.gltf && REAL.gltf.parsed && REAL.gltf.parsed[MH_FILE]);
+  const useMakeHuman = o => !(o && (o.body === 'sculpt' || o.base === 'sculpt' || o.base === 'stylized')) && !!(REAL.gltf && REAL.gltf.parsed && REAL.gltf.parsed[MH_FILE]);
 
   /** An animal: { root, update, head }. */
   function buildAnimal(kind, ctx) {
@@ -2965,8 +2965,274 @@
     };
   }
 
+  // ── the stylized people: the Quaternius Universal Base Characters (CC0; tools/stylized.py → assets/stylized/) ──────
+  // `man` / `woman` with options.base: 'stylized'. A game-ready body (≈ 13 k triangles, a 65-joint humanoid rig, a T pose,
+  // no clips and no blendshapes): the arms are lowered here, the idle is procedural (breath, weight shift, head turn), the
+  // clothes are the wardrobe's outfits painted over the body by bone region (the cloth a few millimetres proud of the skin,
+  // its relief smoothed), the hair is a piece of the pack's hair set riding the head bone, tinted to the hair colour.
+  const STY_FILE = n => `stylized/${n}.glb`,
+    STY_HAIR_FILE = 'stylized/hair.glb',
+    STY_MEMBERS = ['man', 'woman'],
+    STY_HAIRS = ['short', 'long', 'bun', 'buzz', 'bald'];
+  /** The hair-set piece a style puts on a member (null: bald). Pure. */
+  const styHairPiece = (kind, style) => {
+    const P = { short: 'Hair_SimpleParted', long: 'Hair_Long', bun: 'Hair_Buns', buzz: kind === 'woman' ? 'Hair_BuzzedFemale' : 'Hair_Buzzed', bald: null };
+    return style in P ? P[style] : kind === 'woman' ? P.long : P.short;
+  };
+  // the rig's bones by region
+  const STY_BONES = {
+    torso: ['spine_01', 'spine_02', 'spine_03', 'clavicle_l', 'clavicle_r'],
+    upper: ['upperarm_l', 'upperarm_r'],
+    lower: ['lowerarm_l', 'lowerarm_r'],
+    hips: ['root', 'pelvis'],
+    thigh: ['thigh_l', 'thigh_r'],
+    calf: ['calf_l', 'calf_r'],
+    feet: ['foot_l', 'foot_r', 'ball_l', 'ball_r', 'ball_leaf_l', 'ball_leaf_r'],
+  };
+  /**
+   * An outfit (humanSpec's) → the four painted regions { top, bottom, legs, shoes }: each { bones, color, pattern, accent }
+   * (bones: the rig's bones whose weight paints it; empty: not worn). The top wins over the bottom over the legs; shoes
+   * win over all. Pure.
+   */
+  function styRegions(of) {
+    const B = STY_BONES,
+      long = of.sleeves !== 'short',
+      top = [...B.torso, ...B.upper, ...(long ? B.lower : []), ...(of.coat ? B.hips : [])];
+    const R0 = (bones, color, pattern, accent) => ({ bones, color, pattern: pattern || 'plain', accent: accent || of.accent || '#ece6da' });
+    if (of.dress) {
+      const hem = of.skirt === 'mini' ? B.hips : of.skirt === 'midi' ? [...B.hips, ...B.thigh, ...B.calf] : [...B.hips, ...B.thigh];
+      return { top: R0([...top, ...hem], of.top, of.pattern, of.accent), bottom: R0([], of.top), legs: R0([...B.thigh, ...B.calf], of.legs || '#2a2226'), shoes: R0(B.feet, of.shoes) };
+    }
+    if (of.skirt) {
+      const hem = of.skirt === 'mini' ? B.hips : of.skirt === 'midi' ? [...B.hips, ...B.thigh, ...B.calf] : [...B.hips, ...B.thigh];
+      return { top: R0(top, of.top, of.pattern, of.accent), bottom: R0(hem, of.skirtColor || of.bottom || '#2b3a5a'), legs: R0([...B.thigh, ...B.calf], of.legs || '#c9a58c'), shoes: R0(B.feet, of.shoes) };
+    }
+    return { top: R0(top, of.top, of.pattern, of.accent), bottom: R0([...B.hips, ...B.thigh, ...B.calf], of.bottom, of.bottomPattern), legs: R0([], of.bottom), shoes: R0(B.feet, of.shoes) };
+  }
+  /** Whether a cast person is the stylized body: asked for, a man or a woman, and build.py embedded it. */
+  const useStylized = (kind, o) => !!(o && o.base === 'stylized') && STY_MEMBERS.includes(kind) && !!(REAL.gltf && REAL.gltf.parsed && REAL.gltf.parsed[STY_FILE(kind)]);
+
+  /** A person on the stylized body: { root, update, head } — the same contract as buildVitruvian. */
+  function buildStylized(kind, ctx) {
+    const { T3, o, rng } = ctx,
+      sp = humanSpec(kind, o),
+      g = REAL.gltf.parsed[STY_FILE(kind)],
+      hairG = REAL.gltf.parsed[STY_HAIR_FILE],
+      info = ((g.parser && g.parser.json && g.parser.json.asset && g.parser.json.asset.extras) || {}).reely || {},
+      hairInfo = ((hairG && hairG.parser && hairG.parser.json && hairG.parser.json.asset && hairG.parser.json.asset.extras) || {}).reely || {},
+      scene = T3.SkeletonUtils ? T3.SkeletonUtils.clone(g.scene) : g.scene.clone(true),
+      seed = Math.floor(rng() * 1e5),
+      root = new T3.Group(),
+      rig = new T3.Group();
+    rig.add(scene);
+    rig.updateMatrixWorld(true);
+    const parts = {},
+      bones = {};
+    scene.traverse(n => {
+      if (n.isBone) bones[n.name] = n;
+      if (!n.isMesh) return;
+      parts[String((n.material && n.material.name) || '').replace(/^reely-/, '')] = n;
+      n.castShadow = n.receiveShadow = true;
+      n.frustumCulled = false;
+    });
+    if (!parts.body || !parts.body.isSkinnedMesh) throw new Error(`${STY_FILE(kind)}: no skinned body — run tools/stylized.py again`);
+    const restL = new Map(),
+      restW = new Map();
+    for (const n in bones) {
+      restL.set(n, bones[n].quaternion.clone());
+      restW.set(n, bones[n].getWorldQuaternion(new T3.Quaternion()));
+    }
+    const wp = n => bones[n].getWorldPosition(new T3.Vector3());
+    // the rest pose's extent: the body's points where the bind pose puts them
+    const body = parts.body;
+    body.geometry = body.geometry.clone(); // a clone shares the parsed geometry: each person paints their own regions
+    const bg = body.geometry,
+      pos = bg.attributes.position,
+      v = new T3.Vector3();
+    let minY = Infinity,
+      maxY = -Infinity;
+    for (let i = 0; i < pos.count; i += 3) {
+      v.fromBufferAttribute(pos, i);
+      body.applyBoneTransform(i, v);
+      body.localToWorld(v);
+      minY = Math.min(minY, v.y);
+      maxY = Math.max(maxY, v.y);
+    }
+    // ── the clothes: each vertex's weight in the four regions (a vec4 attribute), painted in the body's shader
+    const of = sp.outfit,
+      regs = styRegions(of),
+      order = ['top', 'bottom', 'legs', 'shoes'],
+      sk = body.skeleton.bones,
+      inRegion = order.map(r => new Set(regs[r].bones.map(n => sk.indexOf(bones[n])).filter(i => i >= 0))),
+      sidx = bg.attributes.skinIndex,
+      swt = bg.attributes.skinWeight,
+      garm = new Float32Array(pos.count * 4);
+    for (let i = 0; i < pos.count; i++)
+      for (let c = 0; c < 4; c++) {
+        const b = sidx.getComponent(i, c),
+          w = swt.getComponent(i, c);
+        for (let r = 0; r < 4; r++) if (inRegion[r].has(b)) garm[i * 4 + r] += w;
+      }
+    bg.setAttribute('garm', new T3.BufferAttribute(garm, 4));
+    const lin = hex => new T3.Color(hex),
+      toneK = o.tone != null && info.skin ? (() => {
+        const a = lin(sp.skin),
+          b = lin(info.skin);
+        return new T3.Vector3(a.r / Math.max(1e-3, b.r), a.g / Math.max(1e-3, b.g), a.b / Math.max(1e-3, b.b));
+      })() : new T3.Vector3(1, 1, 1),
+      tex = r => patternTex(T3, regs[r].pattern, regs[r].color, regs[r].accent, 1),
+      U = {
+        uTop: { value: tex('top') },
+        uBot: { value: tex('bottom') },
+        uLegs: { value: lin(regs.legs.color) },
+        uShoes: { value: lin(regs.shoes.color) },
+        uTone: { value: toneK },
+        uInflate: { value: 0.007 },
+        uSkinLum: { value: 0.3 },
+      };
+    const bm = body.material.clone();
+    bm.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, U);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec4 garm;\nvarying vec4 vGarm;\nvarying vec3 vBind;\nuniform float uInflate;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGarm = garm;\nvBind = position;\ntransformed += objectNormal * uInflate * clamp(garm.x + garm.y + garm.z + garm.w, 0.0, 1.0);');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec4 vGarm;\nvarying vec3 vBind;\nuniform sampler2D uTop;\nuniform sampler2D uBot;\nuniform vec3 uLegs;\nuniform vec3 uShoes;\nuniform vec3 uTone;\nuniform float uSkinLum;')
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          vec4 gw = smoothstep(vec4(0.42), vec4(0.58), vGarm);
+          float cShoe = gw.w, cTop = gw.x * (1.0 - cShoe), cBot = gw.y * (1.0 - gw.x) * (1.0 - cShoe), cLeg = gw.z * (1.0 - gw.x) * (1.0 - gw.y) * (1.0 - cShoe);
+          float clothK = clamp(cTop + cBot + cLeg + cShoe, 0.0, 1.0);
+          vec2 fuv = vec2(atan(vBind.x, vBind.z) * 0.16, vBind.y) / 0.32;
+          float fold = mix(1.0, clamp(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) / uSkinLum, 0.8, 1.15), 0.12);
+          vec4 hemD = abs(vGarm - 0.5);
+          float hem = 1.0 - smoothstep(0.0, 0.05, min(min(hemD.x, hemD.y), hemD.w));
+          vec3 cloth = (texture2D(uTop, fuv).rgb * cTop + texture2D(uBot, fuv * 1.7).rgb * cBot + uLegs * cLeg + uShoes * cShoe) / max(clothK, 1e-3) * fold * (1.0 - 0.38 * hem);
+          diffuseColor.rgb = mix(diffuseColor.rgb * uTone, cloth, clothK);`
+        )
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.86, clothK);')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, clothK * 0.95));');
+    };
+    bm.customProgramCacheKey = () => 'reely-stylized-body';
+    body.material = bm;
+    // ── hair and brows: the grey hair textures × the hair colour (their mean is ≈ 0.27 linear)
+    const hairTint = lin(sp.hair.color).multiplyScalar(1 / 0.27);
+    if (parts.brows) {
+      parts.brows.material = parts.brows.material.clone();
+      parts.brows.material.color.copy(hairTint);
+    }
+    // ── the head: a frame on the Head bone whose axes are the world's at rest
+    const headBone = bones.Head,
+      headPos = wp('Head'),
+      onHead = new T3.Group();
+    onHead.quaternion.copy(restW.get('Head')).invert();
+    headBone.add(onHead);
+    const pieces = [styHairPiece(kind, sp.hair.style), o.beard === true || o.beard === 'full' ? 'Hair_Beard' : null].filter(Boolean);
+    for (const name of pieces) {
+      const src = hairG && hairG.scene.getObjectByName(name);
+      if (!src) continue;
+      const home = (hairInfo.pieces || {})[name] || kind,
+        hh = (hairInfo.heads || {})[home] || [headPos.x, headPos.y, headPos.z],
+        piece = src.clone(true);
+      piece.position.set(-hh[0], -hh[1], -hh[2]);
+      piece.traverse(n => {
+        if (!n.isMesh) return;
+        n.material = n.material.clone();
+        n.material.color.copy(hairTint);
+        n.castShadow = n.receiveShadow = true;
+        n.frustumCulled = false;
+      });
+      onHead.add(piece);
+    }
+    // the eyes and the face's measures, from the eye mesh at rest
+    let eyeY = 0,
+      eyeZ = -Infinity,
+      ne = 0;
+    if (parts.eyes) {
+      const ep = parts.eyes.geometry.attributes.position;
+      for (let i = 0; i < ep.count; i++) {
+        v.fromBufferAttribute(ep, i);
+        if (parts.eyes.isSkinnedMesh) parts.eyes.applyBoneTransform(i, v);
+        parts.eyes.localToWorld(v);
+        eyeY += v.y;
+        eyeZ = Math.max(eyeZ, v.z);
+        ne++;
+      }
+      eyeY /= ne;
+    } else (eyeY = headPos.y + 0.09), (eyeZ = headPos.z + 0.09);
+    const topY = maxY - headPos.y,
+      eyeL = eyeY - headPos.y,
+      chinY = eyeL - 0.122 * clamp((topY - eyeL) / 0.115, 0.7, 1.2),
+      anchor = new T3.Object3D();
+    anchor.position.set(0, eyeL - 0.035, eyeZ - headPos.z - 0.03);
+    onHead.add(anchor);
+    // the person stands on y = 0 at their height
+    const k = sp.H / (maxY - minY);
+    rig.position.y = -minY;
+    root.scale.setScalar(k);
+    root.add(rig);
+    // ── posing: a rotation about the world's axes at rest, composed in each bone's own frame; `fix` lowers the arms
+    const Qt = new T3.Quaternion(),
+      Qi = new T3.Quaternion(),
+      E = new T3.Euler(),
+      fix = new Map();
+    const setW = (n, Qw) => {
+      const b = bones[n];
+      if (!b) return;
+      const rw = restW.get(n);
+      Qi.copy(rw).invert();
+      b.quaternion.copy(restL.get(n)).multiply(Qi).multiply(Qw).multiply(rw);
+    };
+    const pose = (n, x, y, z) => {
+      E.set(x, y, z);
+      Qt.setFromEuler(E);
+      const f = fix.get(n);
+      if (f) Qt.multiply(f);
+      setW(n, Qt);
+    };
+    for (const [s, sx] of [['l', 1], ['r', -1]]) {
+      const a = wp('upperarm_' + s),
+        b = wp('lowerarm_' + s),
+        c = wp('hand_' + s),
+        qa = new T3.Quaternion().setFromUnitVectors(b.clone().sub(a).normalize(), new T3.Vector3(sx * 0.2, -1, -0.03).normalize()),
+        foreNow = c.clone().sub(b).normalize().applyQuaternion(qa),
+        qf = new T3.Quaternion().setFromUnitVectors(foreNow, new T3.Vector3(sx * 0.1, -1, 0.2).normalize());
+      fix.set('upperarm_' + s, qa);
+      fix.set('lowerarm_' + s, qa.clone().invert().multiply(qf).multiply(qa));
+    }
+    const breathe = 3.9 + (seed % 7) * 0.1,
+      pelvis0 = bones.pelvis.position.clone();
+    root.userData.stylized = { member: kind, height: sp.H, scale: k, hair: pieces };
+    return {
+      root,
+      head: { node: anchor, at: [0, 0, 0], span: topY - chinY },
+      update(t) {
+        const br = Math.sin((t / breathe) * PI * 2),
+          sway = Math.sin(t * 0.37 + seed),
+          nz = R.noise,
+          wob = (q, s2) => (nz ? (nz.n1(t * s2, seed + q) - 0.5) * 2 : Math.sin(t * s2 + q));
+        pose('pelvis', 0, 0, sway * 0.012);
+        bones.pelvis.position.set(pelvis0.x + sway * 0.008, pelvis0.y, pelvis0.z);
+        for (const s of ['l', 'r']) pose('thigh_' + s, 0, 0, -sway * 0.012);
+        pose('spine_02', -br * 0.008, 0, -sway * 0.006);
+        pose('spine_03', -br * 0.012, 0, 0);
+        for (const [s, sx] of [['l', 1], ['r', -1]]) {
+          pose('clavicle_' + s, 0, 0, sx * br * 0.012);
+          pose('upperarm_' + s, 0.02 + br * 0.006, 0, sx * (0.01 + sway * 0.004));
+          pose('lowerarm_' + s, 0, 0, 0);
+        }
+        const nod = wob(1, 0.35) * 0.025,
+          turn = wob(2, 0.22) * 0.05,
+          tilt = wob(3, 0.27) * 0.02;
+        pose('neck_01', nod * 0.5, turn * 0.45, tilt * 0.45);
+        pose('Head', nod * 0.5, turn * 0.55, tilt * 0.55);
+      },
+    };
+  }
+
   // ── the catalog ─────────────────────────────────────────────────────────
-  const HUMAN_OPTS = 'options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: \'auto\', face, gaze, base: \'makehuman\' | \'sculpt\' }';
+  const HUMAN_OPTS = 'options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: \'auto\', face, gaze, base: \'makehuman\' | \'sculpt\' | \'stylized\' (man, woman: the Quaternius game body — tone, hair, beard, outfit; no face rig) }';
   const human = (name, about) =>
     REAL.subject(name, {
       about: `${about}; the CC0 Vitruvian body (its rigify skeleton, ARKit 52 + viseme blendshapes, scanned skin, shirt and pants; MakeHuman's with base: 'makehuman'). ${HUMAN_OPTS}`,
@@ -2975,7 +3241,7 @@
       cast: true,
       sizeOf: o => humanSpec(name, o || {}).H,
       focusOf: o => [0, +(humanSpec(name, o || {}).H * 0.9).toFixed(3), 0.1], // the eyes
-      build: ctx => (useVitruvian(name, ctx.o) ? buildVitruvian(name, ctx) : useMakeHuman(ctx.o) ? buildMakeHuman(name, ctx) : buildHuman(name, ctx)), // Vitruvian, else MakeHuman, when build.py embedded them
+      build: ctx => (useStylized(name, ctx.o) ? buildStylized(name, ctx) : useVitruvian(name, ctx.o) ? buildVitruvian(name, ctx) : useMakeHuman(ctx.o) ? buildMakeHuman(name, ctx) : buildHuman(name, ctx)), // Vitruvian, else MakeHuman, when build.py embedded them
     });
   human('man', 'a man in his thirties, standing: shirt, trousers, short hair, light stubble');
   human('woman', 'a woman in her thirties, standing: a dress, long hair');
@@ -3035,7 +3301,14 @@
       }
       if (o.ethnicity != null && !(typeof o.ethnicity === 'string' ? ETHNIC.includes(o.ethnicity) : o.ethnicity && typeof o.ethnicity === 'object' && Object.keys(o.ethnicity).every(k => ETHNIC.includes(k)))) out.push(`${where}: subject ${name} options.ethnicity — ${ETHNIC.join(' ')}, or a mix { african, asian, caucasian }`);
       if (o.body != null && o.body !== 'sculpt' && o.body !== 'makehuman') out.push(`${where}: subject ${name} options.body "${o.body}" — 'makehuman' or 'sculpt'`);
-      if (o.base != null && !['vitruvian', 'makehuman', 'sculpt'].includes(o.base)) out.push(`${where}: subject ${name} options.base "${o.base}" — 'vitruvian' (default for ${VIT_MEMBERS.join(', ')}), 'makehuman' or 'sculpt'`);
+      if (o.base != null && !['vitruvian', 'makehuman', 'sculpt', 'stylized'].includes(o.base)) out.push(`${where}: subject ${name} options.base "${o.base}" — 'vitruvian' (default for ${VIT_MEMBERS.join(', ')}), 'makehuman', 'sculpt' or 'stylized' (${STY_MEMBERS.join(', ')})`);
+      if (o.base === 'stylized') {
+        if (!STY_MEMBERS.includes(name)) out.push(`${where}: subject ${name} options.base 'stylized' — the stylized body is a ${STY_MEMBERS.join(' or a ')} (the pack has no child or elder)`);
+        for (const k of ['lips', 'act', 'face', 'blink', 'gaze']) if (o[k] != null && o[k] !== false) out.push(`${where}: subject ${name} options.${k}: the stylized body has no face rig (no blendshapes) — use the Vitruvian body (no base) for a face that speaks or acts`);
+        for (const k of ['eyes', 'build', 'muscle', 'ethnicity', 'detail', 'age']) if (o[k] != null) out.push(`${where}: subject ${name} options.${k}: not on the stylized body — it takes tone, hair, beard, outfit and seed`);
+        if (hs != null && !STY_HAIRS.includes(hs)) out.push(`${where}: subject ${name} options.hair "${hs}" on the stylized body — ${STY_HAIRS.join(' ')} (the pack's hair set)`);
+        if (o.beard != null && o.beard !== true && o.beard !== false && o.beard !== 'full') out.push(`${where}: subject ${name} options.beard on the stylized body — true (the pack's full beard) or false`);
+      }
       if (o.muscle != null && !(typeof o.muscle === 'number' && o.muscle >= 0 && o.muscle <= 1)) out.push(`${where}: subject ${name} options.muscle — a number 0…1`);
       if (o.detail != null && !(typeof o.detail === 'number' && o.detail >= 0 && o.detail <= 3)) out.push(`${where}: subject ${name} options.detail — the scan skin's depth, a number 0…3`);
       if (o.face && !Array.isArray(o.face)) for (const k of Object.keys(o.face)) if (!RIG.includes(k)) out.push(`${where}: subject ${name} options.face.${k} — the rig has ${RIG.join(' ')}`);
@@ -3043,5 +3316,5 @@
     return out;
   }
 
-  REAL.cast = { VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);
