@@ -238,6 +238,10 @@ A video no longer has to be hand-written canvas code. Each scene is a title, a n
 with **library objects** (sun, tree, phone, globe, drop…) that take on the style's look. Scenes last as long as
 their sentence, events are anchored to spoken words (`at: '@molecules'`), and `reely check` verifies the layout.
 
+<img src="docs/img/readme-blocks.webp" alt="The nine blocks: figure, comparison, cutaway, flow, counter, timeline, zoom, graph and kinetic type, each a frame of a real video" width="100%">
+
+<p align="center"><sub>Every block, each a frame of <code>videos/ice.scene.js</code> (kinetic type: <code>tests/kinetic.scene.js</code>), drawn by <code>flat</code>. Not one line of canvas code: each scene is a title, a sentence and a block. Remade by <code>python3 tools/gallery.py --only blocks</code>.</sub></p>
+
 `./reely new ice --topic "Why does ice float?"` scaffolds such a video from the director's arc; `narrate`, `dev`,
 `preview`, `check`, `render` and `qa` take it from there (see [Quick start](#quick-start)).
 
@@ -260,6 +264,21 @@ Three engine modules add motion that is not a block: `modules/camera.js`, `modul
 All three are pure functions of time, take word anchors, and are judged by the layout QA in the frame the viewer sees.
 `tests/cross_part3_beats.scene.js` uses them together; the full lists of moves, keys, layers and defaults are generated
 into [`CLAUDE.md`](CLAUDE.md) (`./reely catalog`).
+
+<img src="docs/img/readme-camera.webp" alt="Five frames: a keyframed camera framing a cloud, a push-in, a crop on purpose, a track that crosses a cut, a heart pulsing on the beat" width="100%">
+
+<p align="center"><sub>The 2D camera (keyframes aimed at the figure, named moves, a crop the QA accepts), a track that lives across a cut, a block that breathes with the beat — fixtures in <code>tests/</code>.</sub></p>
+
+### Beyond the camera: worlds, morphs, droste, depth and colour
+
+More modules change the picture itself: a video can move between styles inside a scene (`worlds`), a cut can turn one
+object into another (`morph`), a scene can contain itself (`droste`), scenery can stand at depths before and behind it
+under a lens (`planes`, `lens`), and the whole picture can be graded along the tension curve (`colorscript`).
+
+<img src="docs/img/readme-effects.webp" alt="Five frames: a world change into pixel art, a sun morphing into a globe, a droste phone inside itself, a cabin between blurred depth planes, a colour-graded peak" width="100%">
+
+<p align="center"><sub>A world change into <code>pixel</code>, a morph caught halfway from the sun to the globe, the droste, multiplane scenery under a lens, and the colour script at the peak of its curve.</sub></p>
+
 
 **The camera** moves the world (background, actor, blocks, `draw`) and leaves the title and the captions where they are.
 
@@ -371,6 +390,10 @@ quality tiers with measured times, and how to sculpt a new subject.
 
 ### The cast
 
+<img src="docs/img/readme-cast.webp" alt="Ten realistic frames: Vitruvian woman, man, elder and child headshots, a dog, a heavy and a slim man, two stylized bodies in a check shirt and a skirt, a horse" width="100%">
+
+<p align="center"><sub>Headshots of the four Vitruvian people, <code>build: 'heavy'</code> and <code>'slim'</code> as a body morph, the stylized game bodies in a painted check and a hung skirt, and the licensed animals — <code>tests/vitruvian.scene.js</code>, <code>tests/stylized.scene.js</code>, <code>tests/castbody.scene.js</code> at the draft tier.</sub></p>
+
 People and animals for realistic shots, every one of them offline, with its licence in `CREDITS.md`:
 
 ```js
@@ -393,6 +416,10 @@ A shot frames the subject (`portrait` and `headshot` for a face); `reely catalog
 ## Type, foley and a score that listens
 
 Four engine modules turn the narration itself into picture and sound.
+
+<img src="docs/img/readme-type.webp" alt="Five frames: kinetic type popping and typing the narration, an actor acting its line, and one scene in two invented style genomes" width="100%">
+
+<p align="center"><sub>Kinetic type (<code>pop</code>, <code>type</code>), an actor with <code>act: 'auto'</code>, and the same scene painted by two style genomes — styles written as data by <code>reely style invent</code>.</sub></p>
 
 **Kinetic type** (`modules/kinetic.js`) sets a scene's `say` as moving type on its word timings — each word lands 0.05 s
 before it is spoken, *starred* words larger and in the accent, the words the voice stresses heavier:
@@ -787,7 +814,25 @@ Code command) runs the whole path:
 `videos/yawn.scene.js` was made this way, from the topic to a 14.2 MB WhatsApp file judged 90/100. Every recorded mp4
 carries its own scene file: `reely reverse out/x/x.mp4` gives it back byte for byte.
 
+What the director's tools show, on the yawn video:
+
+<img src="docs/img/readme-tension.webp" alt="The yawn video's tension: the designed curve in yellow rising to the stop and breaking, against the measured motion and loudness" width="100%">
+
+<p align="center"><sub><code>reely tension</code>: the designed curve (yellow) against what the picture and the sound do (white: motion in blue, the loudness of the mix less its voice in pink); the red bands are where they part.</sub></p>
+
+<img src="docs/img/readme-colorscript.webp" alt="The yawn video's colour script: twelve frames turning from cool to hot and flipping cold after the stop, with their palettes and the tension curve" width="100%">
+
+<p align="center"><sub><code>reely colorscript</code>: the picture heats with the curve and flips cold at the stop — the frames, the palette at each moment and the tension under them.</sub></p>
+
+<img src="docs/img/readme-eyetrace.webp" alt="The yawn video's eyetrace: the first three scenes, four frames each with the predicted gaze path and a heat tile" width="100%">
+
+<p align="center"><sub><code>reely eyetrace</code>: where the eye goes, frame by frame (the yellow path), and where it rests (the heat tile); a cut that makes it jump would be drawn as a red arrow.</sub></p>
+
 ## The example videos
+
+<img src="docs/img/readme-videos.webp" alt="One frame of each example video: yawn, ice, sky, salt, seed, leaves, faceid and penguin" width="100%">
+
+<p align="center"><sub>A frame of every video in <code>videos/</code> — flat, watercolor, papercut, dotmatrix and the realistic render mode.</sub></p>
 
 | file | video | format | style | shows |
 |---|---|---|---|---|
@@ -805,6 +850,10 @@ carries its own scene file: `reely reverse out/x/x.mp4` gives it back byte for b
 `showreel/` holds ten reference productions of rising difficulty, each built to prove one thing the engine can do.
 `showreel/showreel.json` lists them; `reely showreel` builds, checks, renders the proxy, judges (and, for a loop, runs
 `loopqa`) every one, unattended.
+
+<img src="docs/img/readme-showreel.webp" alt="One frame of each of the ten showreel productions" width="100%">
+
+<p align="center"><sub>The ten productions in <code>showreel/</code>: a noir loop, a neon hook, the droste ascent, halftone kinetic type, the camera, a neon match cut, a papercut beat, two worlds in pixel, the thermal receipt and the director's onion.</sub></p>
 
 | # | production | thesis |
 |---|---|---|
@@ -949,7 +998,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `showreel/` | the ten reference productions `reely showreel` builds, judges and loop-checks |
 | `reely.py` | the command line: `new` `script` `narrate` `dev` `preview` `check` `render` `qa` `real` `catalog` `build`, plus every `tools/<name>.py` |
 | `build.py` · `record.py` · `sheet.py` · `qa.py` · `styles.py` | bundle · render to mp4 (scene cache) · QA sheet + layout + encoding cost · QA of the recorded file · style contact sheet |
-| `tools/` | `beats.py` (`reely beats`) · `loopqa.py` (`reely loopqa`) · `analyze.py` (`reely analyze`) · `tension.py` (`reely tension`) · `judge.py` (`reely judge`, the bar in `judge.bar.json`) · `perfect.py` (`reely perfect`) · `concepts.py` · `direct.py` · `fingerprint.py` · `reverse.py` · `colorscript.py` (`reely colorscript`) · `eyetrace.py` · `variants.py` · `poster.py` · `encode.py` · `genome.py` (`reely style`) · `groove.py` (`narrate --groove`) · `showreel.py` · `vitruvian.py` · `makehuman.py` · `stylized.py` · `bake_scan.py` · `animal_import.py` (the cast's offline asset builders) · `selftest.py` · `golden.py` · `_harness.py` (pixels and sound of a built page, for tests) · `_cost.py` (the encoding-cost estimate) |
+| `tools/` | `beats.py` (`reely beats`) · `loopqa.py` (`reely loopqa`) · `analyze.py` (`reely analyze`) · `tension.py` (`reely tension`) · `judge.py` (`reely judge`, the bar in `judge.bar.json`) · `perfect.py` (`reely perfect`) · `concepts.py` · `direct.py` · `fingerprint.py` · `reverse.py` · `colorscript.py` (`reely colorscript`) · `eyetrace.py` · `variants.py` · `poster.py` · `encode.py` · `genome.py` (`reely style`) · `groove.py` (`narrate --groove`) · `showreel.py` · `gallery.py` (the README's pictures) · `vitruvian.py` · `makehuman.py` · `stylized.py` · `bake_scan.py` · `animal_import.py` (the cast's offline asset builders) · `selftest.py` · `golden.py` · `_harness.py` (pixels and sound of a built page, for tests) · `_cost.py` (the encoding-cost estimate) |
 | `tests/` | fixtures (small scene files that each pin one behaviour), `tests/unit/` (Node and Python), `tests/browser/` |
 | `docs/` | the GitHub Pages site and the built demo; `realistic.md`, `recording-and-qa.md`, `realism-audit.md` |
 | `CLAUDE.md` · `SKILL.md` | the working notes for agents: scene format, block / object / realistic / module catalogs, word anchors, layout QA · the craft: quality bar, workflow, motion and sound |
@@ -1148,6 +1197,11 @@ layout QA of `sky` and `ice` and one realistic preview frame.
 
 **Latest**
 
+- 🖼️ **2026-12-06 · the README, in pictures.** Every part of Reely now shows itself here: the nine blocks, the camera
+  and tracks, worlds, morphs, droste, depth and the colour script, the realistic cast, kinetic type and style genomes,
+  every example video, the ten showreel productions, and the director's tension, colour-script and eyetrace views of the
+  yawn video. All of it is drawn from the repository by `python3 tools/gallery.py` (`--only cast`, `--list`): a frame
+  cache keyed on each scene file, so after a change only the panels it touches are drawn again.
 - ⏪ **2026-12-06 · the rewind moment, judged.** Every concept has named the beat a viewer would replay; now the video
   says it too — `rewind: '7:@brain.end'` (or `{ at, what }`) next to `scenes`, a global time the build checks — and
   `reely judge` verifies that something marks it: within 0.3 s before to 0.8 s after, the picture peaks at 3× the
