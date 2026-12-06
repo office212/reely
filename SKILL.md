@@ -1253,11 +1253,13 @@ CC0 shirt and pants, rigify DEF skeleton, ARKit 52 + 14 viseme blendshapes, lash
 shared 2K skin atlases (`skin_light skin_dark skin_normal skin_normal_old skin_rough mouth`; `cast.json`: sizes, sha256).
 build.py embeds only the members a scene names, plus `vitruvian/maps` once (`normal_old` only with the elder). `tone` blends
 the light and dark albedo, `age` > 55 takes the aged normal, `outfit` colours shirt / pants / shoes, `hair` grows on the
-scalp over a hair-coloured scalp cap, `face` / `act` / `lips` drive the blendshapes (`VIT_RIG`). No body morph: `build` is
-ignored. `base: 'makehuman' | 'sculpt'` (or `body:`) picks another body; an adult with `age` < 14 falls back to MakeHuman —
+scalp over a hair-coloured scalp cap feathered at a soft hairline, the feet wear shoes (the foot smoothed and set proud),
+`face` / `act` / `lips` drive the blendshapes (`VIT_RIG`). `build` (`slim average heavy`) is a body morph about the bones'
+axes (the skin and the clothes alike; head, hands and feet keep). The quantized GLB positions are turned to floats before
+any morph: a uint16 point pushed below 0 wraps round into a spike. `base: 'makehuman' | 'sculpt'` (or `body:`) picks another body; an adult with `age` < 14 falls back to MakeHuman —
 use `child`. Regenerate: `python tools/vitruvian.py --vitruvian DIR --charmorph DIR --out assets/vitruvian --gltfpack BIN
 [--only man,child] [--skip-textures]` (bpy 5.3; seeded, byte-identical). Fixture `tests/vitruvian.scene.js` (1–4 headshots,
-5–8 full). Cost: draft ≈ 1.9 / 1.1 s, full ≈ 5.3 / 2.6 s per frame (headshot / full length).
+5–8 full, 9–10 heavy and slim). Cost: draft ≈ 1.9 / 1.1 s, full ≈ 5.3 / 2.6 s per frame (headshot / full length).
 
 **The stylized people (`base: 'stylized'`, man and woman).** The Quaternius Universal Base Characters (CC0): a game-ready
 body with no face rig, for a stylized video where nobody speaks to the lens. Outfits are painted on by bone region; a

@@ -2120,6 +2120,70 @@
     VIT_MEMBERS.includes(kind) && !(o && (o.body === 'sculpt' || o.body === 'makehuman' || o.base === 'makehuman' || o.base === 'sculpt' || o.base === 'stylized')) && !(kind !== 'child' && o && typeof o.age === 'number' && o.age < 14) && !!(REAL.gltf && REAL.gltf.parsed && REAL.gltf.parsed[vitFile(kind)]);
 
   /** A person on the Vitruvian model: { root, update, head } — the same contract as buildMakeHuman. */
+  /** The build morph's gain for a Vitruvian DEF bone (its name as three sanitizes it: no dots): how far a point it carries
+   * moves from the bone's axis, as a share of its distance — the trunk most, the upper limbs less, the forearms and shins
+   * least; the head, the neck, the hands and the feet keep their shape. `build` 0…1 (average 0.45: no change). */
+  const vitBuildGain = (name, build) => {
+    const d = clamp(build) - 0.45;
+    if (/DEF-spine(00[0-3])?$|abdomen|pelvis|breast|chest|shoulder/.test(name)) return d * 0.8;
+    if (/forearm|shin/.test(name)) return d * 0.4;
+    if (/upper_arm|thigh/.test(name)) return d * 0.62;
+    return 0;
+  };
+  /** …and the belly: a heavy build's abdomen also comes forward (front points only). */
+  const vitBellyGain = (name, build) => (/abdomen|DEF-spine(00[12])?$/.test(name) ? Math.max(0, clamp(build) - 0.45) * 1.1 : 0);
+  /** `build` as a body morph on the skinned meshes of a Vitruvian person at rest (the skin and the clothes move alike,
+   * because they ride the same bones): each point moves from the axis of every bone that carries it, by its weight. */
+  /** A quantized position attribute (gltfpack: unsigned 16-bit, unnormalized, scaled by the node) as floats, so a point
+   * can move below 0 or between the steps without wrapping round or snapping. */
+  function floatPositions(T3, geo) {
+    const a = geo.attributes.position;
+    if (!a || a.array instanceof Float32Array) return;
+    const f = new Float32Array(a.count * 3);
+    for (let i = 0; i < a.count; i++) f.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3);
+    geo.setAttribute('position', new T3.BufferAttribute(f, 3));
+  }
+  function vitBuild(T3, meshes, build) {
+    if (Math.abs(clamp(build) - 0.45) < 0.01) return;
+    const front = new T3.Vector3(),
+      p = new T3.Vector3(),
+      r = new T3.Vector3(),
+      off = new T3.Vector3();
+    for (const m of meshes) {
+      if (!m || !m.isSkinnedMesh) continue;
+      m.geometry = m.geometry.clone(); // the clone of the glTF scene shares its geometry: morph this person's own copy
+      floatPositions(T3, m.geometry);
+      const pos = m.geometry.attributes.position,
+        si = m.geometry.attributes.skinIndex,
+        sw = m.geometry.attributes.skinWeight,
+        inv = new T3.Matrix4().copy(m.matrixWorld).invert(),
+        axes = m.skeleton.bones.map(b => ({
+          h: b.getWorldPosition(new T3.Vector3()).applyMatrix4(inv),
+          d: new T3.Vector3(0, 1, 0).applyQuaternion(b.getWorldQuaternion(new T3.Quaternion())).transformDirection(inv),
+          g: vitBuildGain(b.name, build),
+          belly: vitBellyGain(b.name, build),
+        }));
+      front.set(0, 0, 1).transformDirection(inv);
+      for (let i = 0; i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i);
+        off.set(0, 0, 0);
+        for (let k = 0; k < 4; k++) {
+          const w = sw.getComponent(i, k),
+            a = axes[si.getComponent(i, k)];
+          if (!a || w <= 0 || (!a.g && !a.belly)) continue;
+          r.copy(p).sub(a.h);
+          r.addScaledVector(a.d, -r.dot(a.d)); // the radial part: from the bone's axis to the point
+          off.addScaledVector(r, w * a.g);
+          const f = r.dot(front);
+          if (a.belly && f > 0) off.addScaledVector(front, w * a.belly * f);
+        }
+        if (off.lengthSq()) pos.setXYZ(i, p.x + off.x, p.y + off.y, p.z + off.z);
+      }
+      pos.needsUpdate = true;
+      m.geometry.computeBoundingSphere();
+    }
+  }
+
   function buildVitruvian(kind, ctx) {
     const { T3, mat, o, rng, S } = ctx,
       sp = humanSpec(kind, o),
@@ -2172,6 +2236,8 @@
       maxY = -Infinity;
     for (const p of skinPts) (minY = Math.min(minY, p.y)), (maxY = Math.max(maxY, p.y));
     const wp = n => bone(n).getWorldPosition(new T3.Vector3());
+    // ── build (slim · average · heavy): a body morph on the skin and the clothes, before anything reads their points
+    vitBuild(T3, [parts.skin, parts.shirt, parts.pants], sp.build);
     // ── materials
     const of = sp.outfit,
       skinBase = skinOf(ctx, { tone: sp.skin, age: sp.age, oil: o.oil, freckles: o.freckles, sss: 0.32, bump: 0.0012, name: 'skin' }),
@@ -2187,7 +2253,7 @@
     const nmap = sp.age > 55 && maps.normal_old ? maps.normal_old : maps.normal;
     if (nmap) {
       skinMat.normalMap = nmap;
-      const ns = nmap === maps.normal_old ? 0.45 : 0.8; // the aged relief is deep: a light hand
+      const ns = nmap === maps.normal_old ? 0.28 : 0.8; // the aged relief is deep (a cheek fold reads as a scar above 0.3): a light hand
       skinMat.normalScale = new T3.Vector2(ns, ns);
     }
     if (maps.rough) {
@@ -2201,11 +2267,13 @@
         pos = geo.attributes.position,
         v = new T3.Vector3(),
         ankle = wp('foot.L').y + 0.03,
-        low = new Uint8Array(pos.count);
+        low = new Uint8Array(pos.count),
+        wy = new Float32Array(pos.count);
       for (let i = 0; i < pos.count; i++) {
         v.fromBufferAttribute(pos, i);
         parts.skin.applyBoneTransform(i, v);
-        low[i] = parts.skin.localToWorld(v).y < ankle ? 1 : 0;
+        wy[i] = parts.skin.localToWorld(v).y;
+        low[i] = wy[i] < ankle ? 1 : 0;
       }
       const keep = [],
         feet = [];
@@ -2217,6 +2285,44 @@
         g3 = geo.clone();
       g2.setIndex(keep);
       g3.setIndex(feet);
+      // a shoe, not a black foot: the toes smoothed toward one toe box (Taubin: no shrinking), the ankle's ring held where it
+      // meets the skin, then the upper set a few millimetres proud, more toward the sole. The foot's own normals are kept:
+      // recomputed on the split, quantized mesh they speckle
+      if (feet.length) {
+        floatPositions(T3, g3);
+        const held = new Uint8Array(pos.count),
+          nbr = new Map(),
+          P3 = g3.attributes.position,
+          N3 = g3.attributes.normal,
+          unit = 1 / parts.skin.matrixWorld.getMaxScaleOnAxis();
+        for (const i of keep) held[i] = 1;
+        for (let t = 0; t < feet.length; t += 3)
+          for (let a = 0; a < 3; a++) {
+            const i = feet[t + a];
+            if (!nbr.has(i)) nbr.set(i, new Set());
+            nbr.get(i).add(feet[t + ((a + 1) % 3)]).add(feet[t + ((a + 2) % 3)]);
+          }
+        const free = [...nbr.keys()].filter(i => !held[i]),
+          next = new Float32Array(free.length * 3);
+        for (let it = 0; it < 10; it++) {
+          const lam = it % 2 ? -0.53 : 0.5;
+          free.forEach((i, j) => {
+            let x = 0, y = 0, z = 0; // prettier-ignore
+            const ns = nbr.get(i);
+            for (const n of ns) (x += P3.getX(n)), (y += P3.getY(n)), (z += P3.getZ(n));
+            const c = ns.size || 1;
+            next[j * 3] = P3.getX(i) + lam * (x / c - P3.getX(i));
+            next[j * 3 + 1] = P3.getY(i) + lam * (y / c - P3.getY(i));
+            next[j * 3 + 2] = P3.getZ(i) + lam * (z / c - P3.getZ(i));
+          });
+          free.forEach((i, j) => P3.setXYZ(i, next[j * 3], next[j * 3 + 1], next[j * 3 + 2]));
+        }
+        if (N3)
+          for (const i of free) {
+            const k = (0.003 + 0.003 * sm(ankle, ankle - 0.08, wy[i])) * unit * sm(ankle, ankle - 0.025, wy[i]);
+            P3.setXYZ(i, P3.getX(i) + N3.getX(i) * k, P3.getY(i) + N3.getY(i) * k, P3.getZ(i) + N3.getZ(i) * k);
+          }
+      }
       parts.skin.geometry = g2;
       parts.skin.material = skinMat;
       if (feet.length) {
@@ -2396,7 +2502,7 @@
         const front = sm(earZ - 0.01, earZ + 0.03, z),
           line = lerp(mouthY + 0.02, hairline - Math.min(0.025, Math.abs(x) * 0.25), front),
           ear = Math.abs(x) > 0.055 * hs && y < eyeL.y + 0.02 * hs && y > eyeL.y - 0.05 * hs && z > earZ - 0.04 * hs && z < earZ + 0.035 * hs ? 0 : 1;
-        return sm(line, line + 0.008, y) * ear;
+        return sm(line - 0.004, line + 0.014, y) * ear; // a soft hairline: the density ramps over 18 mm
       };
     const sIndex = parts.skin.geometry.index.array;
     if (strands && GROOM[sp.hair.style] !== 'bald') {
@@ -2435,14 +2541,22 @@
         if (hm) {
           grp.add(hm);
           // a scalp cap in the hair's colour under the roots: the skin between strands reads as hair, not bare scalp
+          // its edge is feathered (vertex alpha from the scalp's density), so no hard line crosses the forehead
           const capI = [],
             P = sub.pos,
-            on = v => scalpAt(P[v * 3] / F, P[v * 3 + 1] / F, P[v * 3 + 2] / F) > 0.5;
-          for (let t = 0; t < sub.index.length; t += 3) if (on(sub.index[t]) && on(sub.index[t + 1]) && on(sub.index[t + 2])) capI.push(sub.index[t], sub.index[t + 1], sub.index[t + 2]);
+            nv = P.length / 3,
+            sv = new Float32Array(nv),
+            rgba = new Float32Array(nv * 4);
+          for (let i = 0; i < nv; i++) {
+            sv[i] = scalpAt(P[i * 3] / F, P[i * 3 + 1] / F, P[i * 3 + 2] / F);
+            rgba.set([1, 1, 1, sm(0.05, 0.95, sv[i])], i * 4);
+          }
+          for (let t = 0; t < sub.index.length; t += 3) if (Math.max(sv[sub.index[t]], sv[sub.index[t + 1]], sv[sub.index[t + 2]]) > 0.05) capI.push(sub.index[t], sub.index[t + 1], sub.index[t + 2]);
           if (capI.length) {
             const gc = g0.clone();
             gc.setIndex(capI);
-            const cap = new T3.Mesh(gc, new T3.MeshStandardMaterial({ color: mixHex(sp.hair.color, '#000000', 0.25), roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+            gc.setAttribute('color', new T3.BufferAttribute(rgba, 4));
+            const cap = new T3.Mesh(gc, new T3.MeshStandardMaterial({ color: mixHex(sp.hair.color, '#000000', 0.25), roughness: 0.85, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
             cap.name = 'scalp-cap';
             grp.add(cap);
           }
@@ -3441,5 +3555,5 @@
     return out;
   }
 
-  REAL.cast = { STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);

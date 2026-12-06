@@ -206,12 +206,16 @@ skin atlases (`skin_light skin_dark skin_normal skin_normal_old skin_rough mouth
 build.py embeds only the members a realistic scene names (`vitruvian/<n>.glb`) and `vitruvian/maps` once (`normal_old` only
 with the elder). `tone` blends the light and dark albedo, `age` > 55 takes the aged normal map, `outfit` colours (and patterns) the shirt,
 pants and shoes, and a dress or skirt adds a skirt mesh hung from the waist on the pants' outline (skinned to the hips and
-thighs, the pants then tights; fixture `tests/outfits.scene.js`), `hair` is grown on the scalp (over a scalp cap in the hair's colour), `face` / `act` / `lips` drive the
-blendshapes (`Reel.real.cast.VIT_RIG`). No body morph yet (`build` is ignored). `options.base: 'makehuman' | 'sculpt'` (or
+thighs, the pants then tights; fixture `tests/outfits.scene.js`), the feet wear shoes (the foot's own surface, its toes
+smoothed into a toe box and set a few millimetres proud), `hair` is grown on the scalp (over a scalp cap in the hair's
+colour, feathered at a soft hairline), `face` / `act` / `lips` drive the blendshapes (`Reel.real.cast.VIT_RIG`). `build`
+(`slim average heavy` or 0…1) is a body morph: each point of the trunk and the limbs moves from the axis of the bones that
+carry it (`vitBuildGain`: the trunk most, the forearms and shins least, a heavy belly forward; head, hands and feet keep),
+the skin and the clothes alike. `options.base: 'makehuman' | 'sculpt'` (or
 `body:`) picks another body; an adult with `age` under 14 falls back to MakeHuman (use `child`). Regenerate offline (bpy 5.3,
 a CharMorph and a CharMorph-Vitruvian checkout, gltfpack): `python tools/vitruvian.py --vitruvian DIR --charmorph DIR --out
 assets/vitruvian --gltfpack BIN [--only man,child] [--skip-textures]` — deterministic (seed 1729). Fixture:
-`tests/vitruvian.scene.js` (1–4 headshots, 5–8 full length).
+`tests/vitruvian.scene.js` (1–4 headshots, 5–8 full length, 9–10 a heavy and a slim man).
 **Licensed animals**: `dog` `cat` `horse` play `assets/animals/<kind>.glb` when it is there (build.py embeds it with its
 `reely-animal/1` sidecar `<kind>.json` into a realistic video that names the animal), else their sculpture; `options.model:
 'fox'` plays another file of the folder (`tests/animalmodel.scene.js`: the Khronos Fox, CC BY 4.0). On a model: `pose`

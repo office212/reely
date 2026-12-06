@@ -69,3 +69,12 @@ test('validate: options.base is vitruvian, makehuman or sculpt', () => {
   assert.equal(bad.length, 1);
   assert.match(bad[0], /options\.base "mannequin"/);
 });
+
+test('build is a body morph: the trunk most, the limbs less, the head, hands and feet not at all; average changes nothing', () => {
+  const g = C.vitBuildGain;
+  for (const b of ['DEF-spine003', 'DEF-thigh.L'.replace('.', ''), 'DEF-forearmL', 'DEF-head', 'DEF-handL', 'DEF-footL']) assert.equal(g(b, 0.45), 0, b);
+  assert.ok(g('DEF-spine002', 0.85) > g('DEF-thighL', 0.85) && g('DEF-thighL', 0.85) > g('DEF-shinL', 0.85) && g('DEF-shinL', 0.85) > 0);
+  assert.ok(g('DEF-upper_armL', 0.15) < 0, 'slim pulls in');
+  for (const b of ['DEF-spine006', 'DEF-spine004', 'DEF-handL', 'DEF-footL', 'DEF-f_index01L']) assert.equal(g(b, 0.85), 0, b);
+  assert.ok(C.vitBellyGain('DEF-spine001', 0.85) > 0 && C.vitBellyGain('DEF-spine001', 0.15) === 0 && C.vitBellyGain('DEF-thighL', 0.85) === 0);
+});
