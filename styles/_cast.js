@@ -3044,8 +3044,9 @@
     }
     const wp = n => bones[n].getWorldPosition(new T3.Vector3());
     // the rest pose's extent: the body's points where the bind pose puts them
-    const body = parts.body,
-      bg = body.geometry,
+    const body = parts.body;
+    body.geometry = body.geometry.clone(); // a clone shares the parsed geometry: each person paints their own regions
+    const bg = body.geometry,
       pos = bg.attributes.position,
       v = new T3.Vector3();
     let minY = Infinity,
