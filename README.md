@@ -77,6 +77,9 @@ frame-exact rendering — and a director that takes a topic all the way to a del
 
 *“How Does a Seed Know Which Way Is Up?”* · 80 seconds · watercolor · one HTML file, works offline
 
+**[📘 The complete guide (Hebrew)](docs/reely-guide.pdf)** · 20 chapters, 176 pages: every command, key, block, style,
+module and format · [as one HTML page](docs/reely-guide.html)
+
 </div>
 
 <br>
@@ -998,7 +1001,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `showreel/` | the ten reference productions `reely showreel` builds, judges and loop-checks |
 | `reely.py` | the command line: `new` `script` `narrate` `dev` `preview` `check` `render` `qa` `real` `catalog` `build`, plus every `tools/<name>.py` |
 | `build.py` · `record.py` · `sheet.py` · `qa.py` · `styles.py` | bundle · render to mp4 (scene cache) · QA sheet + layout + encoding cost · QA of the recorded file · style contact sheet |
-| `tools/` | `beats.py` (`reely beats`) · `loopqa.py` (`reely loopqa`) · `analyze.py` (`reely analyze`) · `tension.py` (`reely tension`) · `judge.py` (`reely judge`, the bar in `judge.bar.json`) · `perfect.py` (`reely perfect`) · `concepts.py` · `direct.py` · `fingerprint.py` · `reverse.py` · `colorscript.py` (`reely colorscript`) · `eyetrace.py` · `variants.py` · `poster.py` · `encode.py` · `genome.py` (`reely style`) · `groove.py` (`narrate --groove`) · `showreel.py` · `gallery.py` (the README's pictures) · `vitruvian.py` · `makehuman.py` · `stylized.py` · `bake_scan.py` · `animal_import.py` (the cast's offline asset builders) · `selftest.py` · `golden.py` · `_harness.py` (pixels and sound of a built page, for tests) · `_cost.py` (the encoding-cost estimate) |
+| `tools/` | `beats.py` (`reely beats`) · `loopqa.py` (`reely loopqa`) · `analyze.py` (`reely analyze`) · `tension.py` (`reely tension`) · `judge.py` (`reely judge`, the bar in `judge.bar.json`) · `perfect.py` (`reely perfect`) · `concepts.py` · `direct.py` · `fingerprint.py` · `reverse.py` · `colorscript.py` (`reely colorscript`) · `eyetrace.py` · `variants.py` · `poster.py` · `encode.py` · `genome.py` (`reely style`) · `groove.py` (`narrate --groove`) · `showreel.py` · `gallery.py` (the README's pictures) · `guide.py` (the complete guide, HTML + PDF) · `vitruvian.py` · `makehuman.py` · `stylized.py` · `bake_scan.py` · `animal_import.py` (the cast's offline asset builders) · `selftest.py` · `golden.py` · `_harness.py` (pixels and sound of a built page, for tests) · `_cost.py` (the encoding-cost estimate) |
 | `tests/` | fixtures (small scene files that each pin one behaviour), `tests/unit/` (Node and Python), `tests/browser/` |
 | `docs/` | the GitHub Pages site and the built demo; `realistic.md`, `recording-and-qa.md`, `realism-audit.md` |
 | `CLAUDE.md` · `SKILL.md` | the working notes for agents: scene format, block / object / realistic / module catalogs, word anchors, layout QA · the craft: quality bar, workflow, motion and sound |
@@ -1197,6 +1200,12 @@ layout QA of `sky` and `ice` and one realistic preview frame.
 
 **Latest**
 
+- 📘 **2026-12-06 · the complete guide.** Everything Reely does, in one book: `docs/reely-guide.pdf` (176 pages) and
+  `docs/reely-guide.html` (one self-contained right-to-left page, every picture inlined), in Hebrew — install, every
+  command and its options, the scene file and every key, blocks, objects, the camera, tracks, styles, palettes, genomes,
+  worlds, depth, colour, music, sound, narration, the realistic mode and its cast, QA, judging and directing, recording,
+  the example videos, a map of every file and format, troubleshooting and licences. Written as parts in
+  `docs/guide/parts/` and assembled by `python3 tools/guide.py` (`--no-pdf`), so it is redrawn with the tool.
 - 🖼️ **2026-12-06 · the README, in pictures.** Every part of Reely now shows itself here: the nine blocks, the camera
   and tracks, worlds, morphs, droste, depth and the colour script, the realistic cast, kinetic type and style genomes,
   every example video, the ten showreel productions, and the director's tension, colour-script and eyetrace views of the

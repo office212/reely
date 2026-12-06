@@ -37,6 +37,7 @@ main { max-width: 980px; margin: 0 auto; padding: 0 28px 80px; }
 .cover h1 { font-size: 64px; margin: 0 0 6px; letter-spacing: 1px; }
 .cover .sub { font-size: 24px; opacity: .92; margin: 0 0 28px; }
 .cover .meta { opacity: .75; font-size: 15px; }
+.cover code { background: rgba(255,255,255,.14); color: #fff; }
 .cover img { width: min(860px, 100%); border-radius: 14px; margin: 26px 0; box-shadow: 0 18px 60px rgba(0,0,0,.45); }
 nav.toc { margin: 40px 0; padding: 26px 30px; background: #fafbfc; border: 1px solid var(--line); border-radius: 14px; }
 nav.toc h2 { margin-top: 0; border: 0; }
@@ -87,10 +88,12 @@ footer { text-align: center; color: var(--soft); font-size: 13px; margin-top: 60
 """
 
 
-def shrink(path, limit=150 * 1024, width=1400):
-    """A picture as inlined: small ones as they are, a large one re-encoded as WebP at most `width` px wide."""
+def shrink(path, limit=150 * 1024, width=1400, jpeg=False):
+    """A picture as inlined: small ones as they are, a large one re-encoded as WebP at most `width` px wide.
+    For the PDF (`jpeg`) every raster picture becomes a JPEG: Chromium embeds a JPEG as it is but a WebP or a PNG
+    as a decoded bitmap, which makes the PDF ten times larger."""
     raw = path.read_bytes()
-    if len(raw) <= limit or path.suffix.lower() == ".svg":
+    if path.suffix.lower() == ".svg" or (len(raw) <= limit and not jpeg):
         return raw, MIME.get(path.suffix.lower(), "application/octet-stream")
     import io
     from PIL import Image
@@ -98,11 +101,14 @@ def shrink(path, limit=150 * 1024, width=1400):
     if im.width > width:
         im = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
     buf = io.BytesIO()
+    if jpeg:
+        im.save(buf, "JPEG", quality=78, optimize=True, progressive=False)
+        return buf.getvalue(), "image/jpeg"
     im.save(buf, "WEBP", quality=80, method=6)
     return buf.getvalue(), "image/webp"
 
 
-def inline_images(text, missing):
+def inline_images(text, missing, jpeg=False):
     def sub(m):
         src = m.group(2)
         if src.startswith(("data:", "http:", "https:")):
@@ -111,7 +117,7 @@ def inline_images(text, missing):
         for d in IMG_DIRS:
             p = d / name
             if p.is_file():
-                raw, mime = shrink(p)
+                raw, mime = shrink(p, width=1100 if jpeg else 1400, jpeg=jpeg)
                 data = base64.b64encode(raw).decode()
                 return f'{m.group(1)}data:{mime};base64,{data}{m.group(3)}'
         missing.append(src)
@@ -143,17 +149,17 @@ def toc(body):
     return "\n".join(out)
 
 
-def build(say=print):
+def page(jpeg=False, say=print):
     parts = sorted(PARTS.glob("*.html"))
     if not parts:
         raise SystemExit(f"✗ guide: no parts in {PARTS}")
     body = "\n\n".join(p.read_text(encoding="utf-8") for p in parts)
     missing = []
-    body = inline_images(body, missing)
-    cover_img = inline_images('<img src="img/readme-showreel.webp" alt="">', missing)
-    if missing:
+    body = inline_images(body, missing, jpeg)
+    cover_img = inline_images('<img src="img/readme-showreel.webp" alt="">', missing, jpeg)
+    if missing and not jpeg:
         say("! guide: pictures not found: " + ", ".join(sorted(set(missing))))
-    page = f"""<!DOCTYPE html>
+    return len(parts), f"""<!DOCTYPE html>
 <html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reely — המדריך המלא</title><style>{CSS}</style></head>
 <body>
@@ -165,24 +171,37 @@ def build(say=print):
 <footer>Reely · המדריך המלא · <code>docs/reely-guide.html</code></footer>
 </main></body></html>
 """
-    OUT_HTML.write_text(page, encoding="utf-8")
-    say(f"✓ {OUT_HTML.relative_to(ROOT)} · {len(parts)} parts · {OUT_HTML.stat().st_size // 1024} KB")
+
+
+def build(say=print):
+    n, text = page(say=say)
+    OUT_HTML.write_text(text, encoding="utf-8")
+    say(f"✓ {OUT_HTML.relative_to(ROOT)} · {n} parts · {OUT_HTML.stat().st_size // 1024} KB")
     return OUT_HTML
 
 
 def pdf(say=print):
-    from playwright.sync_api import sync_playwright
     exe = os.environ.get("REELY_CHROME") or ("/opt/pw-browsers/chromium" if Path("/opt/pw-browsers/chromium").exists() else None)
+    import tempfile
+    _, text = page(jpeg=True, say=say)
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "guide-print.html"
+        src.write_text(text, encoding="utf-8")
+        _print(src, exe)
+    say(f"✓ {OUT_PDF.relative_to(ROOT)} · {OUT_PDF.stat().st_size // 1024} KB")
+
+
+def _print(src, exe):
+    from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         b = pw.chromium.launch(executable_path=exe) if exe and Path(exe).is_file() else pw.chromium.launch()
         pg = b.new_page()
-        pg.goto(OUT_HTML.resolve().as_uri(), wait_until="load")
+        pg.goto(src.as_uri(), wait_until="load")
         pg.pdf(path=str(OUT_PDF), format="A4", print_background=True, display_header_footer=True,
                header_template="<span></span>",
                footer_template='<div style="width:100%;text-align:center;font-size:9px;color:#888"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
                margin={"top": "14mm", "bottom": "16mm", "left": "12mm", "right": "12mm"})
         b.close()
-    say(f"✓ {OUT_PDF.relative_to(ROOT)} · {OUT_PDF.stat().st_size // 1024} KB")
 
 
 def main(argv=None):
