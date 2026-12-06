@@ -130,10 +130,11 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
 (layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive")
 `worlds` (see "Living styles"), `droste` and `time` (see "Droste and time"), `planes` and `lens` (see "Multiplane"),
-`colorscript` (see "Colour script"), `foley` (see "Foley and spatial sound"), `voicescore` (see "Voicescore").
+`colorscript` (see "Colour script"), `foley` (see "Foley and spatial sound"), `voicescore` (see "Voicescore"), `rewind` (the
+rewind moment: `'7:@word'` or `{ at, what }`, a global time `reely judge` checks — see "Judging a video").
 Every key of the video, a scene and `mix` must be one the engine or a module reads: an unknown one fails the build with
-a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`, the video-level
-`rewind`) says it is not built yet. A key of your own: `Reel.anchors.text('credit')` or `Reel.extend({ id, keys: { scene: […] } })`.
+a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`) says
+it is not built yet. A key of your own: `Reel.anchors.text('credit')` or `Reel.extend({ id, keys: { scene: […] } })`.
 The older shape — a `titles: []` array beside `scenes`, `//@scenes N` + `//@sceneDuration S`, hand-written
 `draw` — still works unchanged (seed, salt, faceid, leaves are written that way).
 
@@ -612,7 +613,10 @@ half scale, crf 26 veryfast, cache in `.proxy/`), and measures against `judge.ba
 **loop** (`loopqa`, `//@loop on` only), **loudness** (integrated ± 1 LU, ≥ 4 LU short-term range, no hole; not required),
 **layout** (0 QA errors), **tension** (r ≥ 0.6 against the measured curve, with a curve; not required), **sync** (a block
 with `at: '@word'` arrives ≤ 0.35 s after it), **eyetrace** (no cut that makes the gaze jump over 45 % of the diagonal,
-no scene that never settles; not required, weight 5). One line per measure with its value, threshold and where (scene, time);
+no scene that never settles; not required, weight 5), **rewind** (the video's `rewind` moment is marked: in [at − 0.3, at + 0.8] s the
+picture peaks ≥ 3× the median motion, the sound swings ≥ 8 LU or a freeze / `mix.mute` starts; not required, weight 5).
+Declared stillness is on purpose: a `time` freeze or a ≥ 1 s stretch where the tension curve is ≤ `calm` (0.15) is no dead
+stretch, a freeze or a `mix.mute` no dead air, a mute of all no loudness hole. One line per measure with its value, threshold and where (scene, time);
 the video clears the bar when every applicable required measure passes and the weighted score is ≥ 80 — exit 0 / 1 / 2
 (clears / below / cannot judge). `--proxy f.mp4` judges that file (a full record too), `--no-render` refuses to render.
 `reely perfect` makes four kinds of edit only — `//@texture static` on a boil, `pace: 'tight'` on a scene with dead air
@@ -1144,7 +1148,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
 | `foley` | 62 | automatic foley and spatial sound — `foley: 'auto' \| { density, palette, gain }` listens to the picture (Reel.marks, the camera, the tracks, the cuts, the world changes) and places Reel.synth taps, knocks, ticks, swishes, thumps and air at their exact times on the fx bus, never doubling a sound the video makes; every foley sound (and an sfx, cue or bed with a `source`) is panned where its cause is on screen and placed at its depth; `mix: { spatial: false }` turns that off | video `foley` | validate |
 | `voicescore` | 64 | the score listens to the narrator — `voicescore: { follow: true }`: the generative score thins its pad and drops the arpeggio under every phrase, plays a pickup into each breath, and resolves a sentence that rises (a question) to a suspended chord and one that falls home (the voice's pitch: window.__VOICE__.pitch); `groove: 'beat' \| 'half'` is `reely narrate --groove`: the stressed syllables on the beat grid | video `voicescore` · meta `narration` `music` | validate |
-| `timewarp` | 95 | time as material — `time: [[clock, world, ease], …]` (freeze, ramp, reverse; { stutter: { at, len, repeats } }) and a scene's `rewind: { at, back, dur }` part the world's time from the clock's: the picture, the music and the effects follow the world (a freeze is a tape-stop, a ramp varispeed), the narration and the captions keep the clock | scene `rewind` · video `time` | boot, post, validate, time |
+| `timewarp` | 95 | time as material — `time: [[clock, world, ease], …]` (freeze, ramp, reverse; { stutter: { at, len, repeats } }) and a scene's `rewind: { at, back, dur }` part the world's time from the clock's: the picture, the music and the effects follow the world (a freeze is a tape-stop, a ramp varispeed), the narration and the captions keep the clock | scene `rewind` · video `time` `rewind` | boot, post, validate, time |
 | `colorscript` | 97 | the colour script — `colorscript: 'auto'` (the colour follows the tension curve: calm cool and soft, the peak hot and contrasty, the release warm and light) or keys [[time, { palette, hue, sat, light, temp, grade, accent }, ease], …]: palette slots blended in OKLab and a grade (lift, gamma, gain, contrast, temperature, vignette) on the drawn frame; S.ink re-derived per frame, a label that would drop under 3 : 1 has the grade pulled back over it (reported), the captions keep their chip | video `colorscript` | boot, post, validate |
 
 #### Motion signatures (`//@motion style` moves blocks, the actor, track entrances and the camera by the style; `//@motion <style id>` borrows one; a video-level `motion: { … }` overrides fields)
@@ -1410,6 +1414,7 @@ tracks: [
 | `catch up` | ['4:0', '4:0', 'outExpo'] | brings the world back to the clock (needed before the end of a narrated video) | a fast spin back into step |
 | `stutter` | { stutter: { at: '@bar#4', len: 'beat', repeats: 4 } } | repeats [at, at + len) and runs on in step | a grain looped at zero crossings |
 | `rewind` | scene: { rewind: { at: '@word', back: 1.5, dur: 0.6 } } | a VHS rewind of the last `back` seconds, then the replay; back on the clock at the next cut | the tape scrubbed backwards |
+| `the rewind moment` | video: rewind: '7:@brain' (or { at, what }) | nothing: it names the beat built to be replayed; `reely judge` checks the picture or the sound marks it | the same |
 
 #### Colour script (`colorscript: 'auto'` next to `scenes` — it follows the tension curve — or keys `[[time, { … }, ease], …]`)
 

@@ -49,9 +49,9 @@ HELP = "score a video against the bar (judge.bar.json): hook, motion, dead air, 
 FPS = 24
 BAR = ROOT / "judge.bar.json"
 BAR_FORMAT = "reely-bar/1"
-MEASURES = ("hook", "motion", "deadAir", "cost", "loop", "loudness", "layout", "tension", "sync", "eyetrace")
+MEASURES = ("hook", "motion", "deadAir", "cost", "loop", "loudness", "layout", "tension", "sync", "eyetrace", "rewind")
 LABEL = {"hook": "hook", "motion": "motion", "deadAir": "dead air", "cost": "cost", "loop": "loop seam", "loudness": "loudness",
-         "layout": "layout", "tension": "tension", "sync": "sync", "eyetrace": "eyetrace"}
+         "layout": "layout", "tension": "tension", "sync": "sync", "eyetrace": "eyetrace", "rewind": "rewind"}
 SAMPLE_STEP = 3  # where the texture moves, the page measures every third frame pair (odd: both phases of anything on twos)
 EDGE = 0.6  # seconds at both ends where the loudness may be anything (the fade-in of the bounce, the closing fade)
 BLACK, FLAT_SPREAD, FLAT_RANGE, BLOWN = 6, 3, 12, 245  # qa.py's frame thresholds (on 0…255 luma)
@@ -109,7 +109,7 @@ def load_bar(path=None):
 
 DEFAULTS = {
     "hook": {"required": True, "weight": 15, "seconds": 1.5, "meanDiff": 0.5, "stillDiff": 0.15, "stillFrames": 6, "firstWord": 1.5},
-    "motion": {"required": True, "weight": 15, "window": 1.0, "floor": 0.15, "seconds": 2.0, "ignoreEnd": 1.0},
+    "motion": {"required": True, "weight": 15, "window": 1.0, "floor": 0.15, "seconds": 2.0, "ignoreEnd": 1.0, "calm": 0.15},
     "deadAir": {"required": True, "weight": 15, "seconds": 1.0, "endHold": 1.5},
     "cost": {"required": True, "weight": 10},
     "loop": {"required": True, "weight": 10},
@@ -118,6 +118,7 @@ DEFAULTS = {
     "tension": {"required": False, "weight": 10, "r": 0.6, "step": 0.5},
     "sync": {"required": True, "weight": 5, "late": 0.35},
     "eyetrace": {"required": False, "weight": 5, "jump": 0.45, "fps": 6, "flags": 0},
+    "rewind": {"required": False, "weight": 5, "before": 0.3, "after": 0.8, "picture": 3.0, "sound": 8.0},
 }
 
 
@@ -194,12 +195,21 @@ def declared_seconds(a, b, holds):
     return sum(max(0.0, min(b, y) - max(a, x)) for x, y in holds or ())
 
 
-def m_motion(val, has, fps, starts, cfg, holds=()):
+def calm_spans(times, designed, calm):
+    """The spans where the designed tension curve is at or under `calm` (a stillness the curve asks for) → [[from, to]] seconds."""
+    if not designed or not calm or len(times) < 2:
+        return []
+    step = times[1] - times[0]
+    return [[times[a], times[b - 1] + step] for a, b in runs_of([d <= calm + 1e-9 for d in designed]) if (b - a) * step >= 1.0 - 1e-9]
+
+
+def m_motion(val, has, fps, starts, cfg, holds=(), calm=()):
     """
     Dead stretches: runs of `window`-second windows whose mean directed diff is under `floor`, lasting `seconds` or more.
-    A frame inside a declared hold (`holds`: [[from, to]] seconds, a `time` freeze) is still on purpose: it is never part
-    of a dead stretch.
+    A frame inside a declared hold (`holds`: [[from, to]] seconds, a `time` freeze; `calm`: where the tension curve sits at
+    or under the bar's `calm`) is still on purpose: it is never part of a dead stretch.
     """
+    holds = list(holds or ()) + list(calm or ())
     import numpy as np
     n = len(val)
     w = max(1, round(cfg["window"] * fps))
@@ -228,7 +238,7 @@ def m_motion(val, has, fps, starts, cfg, holds=()):
     where = [place(a, starts, b, f"nothing directed moves for {b - a:.1f} s") for a, b in dead]
     ok = not dead
     text = (f"longest still stretch {longest:.1f} s (a dead stretch lasts {cfg['seconds']:g} s or more with every {cfg['window']:g} s window under "
-            f"{cfg['floor']:g}) · mean motion {mean:.2f} a frame" + (f" · {declared / fps:.1f} s held on purpose (a `time` freeze)" if declared else ""))
+            f"{cfg['floor']:g}) · mean motion {mean:.2f} a frame" + (f" · {declared / fps:.1f} s held on purpose (a `time` freeze or a calm in the tension curve)" if declared else ""))
     advice = None if ok else ("give the still stretch a directed move: a camera move ('push-in', 'drift'), a block or an item that enters on a word, "
                               "a pulse on the beat — or cut the scene shorter")
     return result("motion", cfg, round(longest, 2), cfg["seconds"], ok, text, where, advice, unit="s")
@@ -390,8 +400,9 @@ def m_loop(rep, cfg):
     return result("loop", cfg, st.get("wrap"), st.get("limit"), ok, text, where, None if ok else "run `reely loopqa` for the frames around the wrap and the layer that opens it")
 
 
-def m_loudness(curve, target, duration, starts, cfg):
-    """The loudness arc: integrated at the target, a short-term range (no wall), no hole in the momentary loudness."""
+def m_loudness(curve, target, duration, starts, cfg, mutes=()):
+    """The loudness arc: integrated at the target, a short-term range (no wall), no hole in the momentary loudness — but a
+    silence the mix declares (`mutes`: mix.mute spans of 'all') is no hole."""
     import numpy as np
     if not curve or not curve.get("t"):
         return result("loudness", cfg, None, cfg["rangeLU"], False, "the file has no sound to measure", [], "render it with its soundtrack (drop --no-audio)")
@@ -410,8 +421,9 @@ def m_loudness(curve, target, duration, starts, cfg):
         low = (M < I - cfg["holeLU"]) & (t >= EDGE) & (t <= duration - EDGE)
         step = float(np.median(np.diff(t))) if len(t) > 1 else 0.1
         for a, b in runs_of(low):
-            if (b - a) * step >= cfg["holeSeconds"] - 1e-9:
-                holes.append((float(t[a]) - step, float(t[b - 1])))
+            x, y = float(t[a]) - step, float(t[b - 1])
+            if (b - a) * step - declared_seconds(x, y + step, [(m0 - 0.5, m1 + 0.5) for m0, m1 in mutes or ()]) >= cfg["holeSeconds"] - 1e-9:
+                holes.append((x, y))
         for a, b in holes:
             where.append(place(max(0.0, a), starts, b, f"a hole: {b - a:.1f} s more than {cfg['holeLU']:g} LU under the integrated level"))
     checks.append(not holes)
@@ -453,6 +465,45 @@ def m_sync(blocks, starts, cfg):
     text = f"{len(late)} block(s) arrive after their word" + (f" (the latest {worst:.2f} s after it)" if late else "") if late else f"every block timed to a word is there by it (within {cfg['late']:g} s)"
     advice = None if ok else "land: '@word' instead of at: '@word' — the entrance then ENDS on the word"
     return result("sync", cfg, len(late), 0, ok, text, where, advice, findings)
+
+
+def m_rewind(moment, val, has, curve, holds, mutes, starts, fps, cfg):
+    """
+    The video's rewind moment (`rewind: '7:@brain'` next to `scenes`): the beat built to be replayed must be marked — in
+    [at − before, at + after] the picture peaks (`picture` × the video's median motion), or the sound swings (`sound` LU of
+    momentary loudness), or a declared stop starts (a `time` freeze, a mix.mute of all).
+    """
+    import numpy as np
+    if not moment:
+        return skipped("rewind", cfg, "n/a — the video names no rewind moment (`rewind: '7:@word'` next to `scenes`)")
+    at = float(moment["at"])
+    a, b = at - cfg["before"], at + cfg["after"]
+    ka, kb = max(1, int(a * fps)), min(len(val), int(np.ceil(b * fps)) + 1)
+    moving = val[has.astype(bool)] if len(val) else val
+    base = float(np.median(moving[moving > 0])) if np.any(moving > 0) else 0.0
+    peak = float(np.max(val[ka:kb])) if kb > ka else 0.0
+    pic = peak / base if base > 0 else 0.0
+    swing = 0.0
+    if curve and curve.get("t"):
+        t, M = np.array(curve["t"]), np.array(curve["M"])
+        w = M[(t >= a) & (t <= b) & (M > -70)]
+        swing = float(np.max(w) - np.min(w)) if len(w) > 1 else 0.0
+    stops = [x for x, _ in list(holds or ()) + list(mutes or ()) if a - 1e-6 <= x <= b]
+    marks = []
+    if pic >= cfg["picture"] - 1e-9:
+        marks.append(f"the picture peaks {pic:.1f}× the median motion")
+    if swing >= cfg["sound"] - 1e-9:
+        marks.append(f"the sound swings {swing:.0f} LU")
+    if stops:
+        marks.append("a declared stop starts there (a freeze or a mute)")
+    ok = bool(marks)
+    name = f"{moment.get('spec')!r} ({at:.2f} s)" + (f" — {moment['what']}" if moment.get("what") else "")
+    text = (f"the rewind moment {name}: " + ("; ".join(marks) if ok else
+            f"unmarked — the picture peaks {pic:.1f}× (at least {cfg['picture']:g}×), the sound swings {swing:.0f} LU (at least {cfg['sound']:g}), no stop"))
+    where = [] if ok else [place(at, starts, None, "nothing marks the moment built to be rewound")]
+    advice = None if ok else ("build the moment where it is named: a freeze (`time`), a mute of all (`mix.mute`), a morph or match cut, a whip, "
+                              "a stinger — or move `rewind` to the beat that already carries one")
+    return result("rewind", cfg, round(max(pic, 0.0), 2), cfg["picture"], ok, text, where, advice, unit="×")
 
 
 def m_eyetrace(rep, cfg):
@@ -557,6 +608,8 @@ PAGE_JS = """([times, hook]) => {
   const T = Reel.texture, st = Reel.styles[meta.style] || {}, info = T.info();
   out.texture = Object.assign(info, { timed: info.split || info.driven || (st.texture ? st.texture.length > 1 : false) });
   out.holds = Reel.timewarp && Reel.timewarp.holds ? Reel.timewarp.holds() : [];   // declared holds: the `time` freezes
+  out.moment = Reel.timewarp && Reel.timewarp.moment ? Reel.timewarp.moment() : null;   // the video's rewind moment
+  out.mutes = ((Reel.audio && Reel.audio.session && Reel.audio.session.mutes) || []).filter(m => m.bus === 'master').map(m => [m.t0, m.t1]);   // declared silences
   out.tension = { active: !!(Reel.tension && Reel.tension.active && Reel.tension.active()), curve: times.map(t => (Reel.tension ? Reel.tension.at(t) : 0.5)) };
   const L = player.layout(Math.min(hook, player.duration - 1e-3));
   out.title = (L.items || []).some(it => it.kind === 'title' && String(it.text || '').trim());
@@ -693,15 +746,16 @@ def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
     times = facts["times"]
     measures = [
         m_hook(val, has, frame0, facts["title"], first, FPS, cfg["hook"]),
-        m_motion(val, has, FPS, starts, cfg["motion"], facts.get("holds")),
-        m_dead_air(scenes, starts, cfg["deadAir"], facts.get("holds")),
+        m_motion(val, has, FPS, starts, cfg["motion"], facts.get("holds"), calm_spans(times, designed, cfg["motion"].get("calm"))),
+        m_dead_air(scenes, starts, cfg["deadAir"], list(facts.get("holds") or []) + list(facts.get("mutes") or [])),
         m_cost((layout or {}).get("cost"), starts, cfg["cost"]),
         m_loop(looprep, cfg["loop"]),
-        m_loudness(curve, target, D, starts, cfg["loudness"]),
+        m_loudness(curve, target, D, starts, cfg["loudness"], facts.get("mutes")),
         m_layout(layout, starts, cfg["layout"]),
         m_tension(times, designed, measured_curve(times, val, has, curve, score_db=facts.get("scoreDb")) if designed is not None else None, starts, cfg["tension"]),
         m_sync(facts["sync"], starts, cfg["sync"]),
         m_eyetrace(facts.get("eyetrace"), cfg["eyetrace"]),
+        m_rewind(facts.get("moment"), val, has, curve, facts.get("holds"), facts.get("mutes"), starts, FPS, cfg["rewind"]),
     ]
     return [m if not cfg[m["id"]]["off"] else skipped(m["id"], cfg[m["id"]], "not judged — the bar leaves it out") for m in measures]
 

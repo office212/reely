@@ -7,7 +7,6 @@
 //@durations 2.5, 2.5, 2.5
 //
 // expect: build-error video: the key 'thesis'
-// expect: build-error video: the key 'rewind'
 // expect: build-error video: unknown key 'captionstyle' — did you mean 'captionStyle'?
 // expect: build-error mix: unknown key 'muzic' — did you mean 'music'?
 // expect: build-error scene 3: unknown key 'camra' — did you mean 'camera'?
@@ -25,7 +24,7 @@
       { bg: 'day', title: 'Three', camra: 'push-in', sparkle: true },
     ],
     thesis: 'Keys are checked.',
-    rewind: '2:1',
+    rewind: '2:1', // built now (modules/timewarp.js): the rewind moment `reely judge` checks, legal
     sound: { beds: [] },
     time: [[0, 0]], // built now (modules/timewarp.js): a map that keeps the clock, legal
     captionstyle: { chip: '#000' },

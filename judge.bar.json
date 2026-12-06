@@ -9,9 +9,9 @@
       "seconds": 1.5, "meanDiff": 0.5, "stillDiff": 0.15, "stillFrames": 6, "firstWord": 1.5
     },
     "motion": {
-      "about": "motion per second: a window of `window` seconds whose mean diff is under `floor` is still; still windows that run together for `seconds` or more are a dead stretch. The last `ignoreEnd` seconds (a held ending) are not judged",
+      "about": "motion per second: a window of `window` seconds whose mean diff is under `floor` is still; still windows that run together for `seconds` or more are a dead stretch. The last `ignoreEnd` seconds (a held ending) are not judged, nor a declared hold: a `time` freeze, or a second or more where the designed tension curve sits at or under `calm`",
       "required": true, "weight": 15,
-      "window": 1.0, "floor": 0.15, "seconds": 2.0, "ignoreEnd": 1.0
+      "window": 1.0, "floor": 0.15, "seconds": 2.0, "ignoreEnd": 1.0, "calm": 0.15
     },
     "deadAir": {
       "about": "silence in the voice (the narration manifest's words) longer than `seconds` outside a cut: between two words, after the last word of a scene (its tail), or before its first word beyond the cut into it (its lead less the transition). The last scene may hold `endHold` seconds after its last word",
@@ -27,7 +27,7 @@
       "required": true, "weight": 10
     },
     "loudness": {
-      "about": "the loudness arc of the proxy's mix (EBU R128 on the file): integrated within `tolerance` LU of the target (//@loudness, else -16), a short-term (3 s) range of at least `rangeLU` LU after the first `settle` seconds (no wall), and no hole - the momentary (0.4 s) loudness never `holeLU` LU under the integrated level for `holeSeconds` or more",
+      "about": "the loudness arc of the proxy's mix (EBU R128 on the file): integrated within `tolerance` LU of the target (//@loudness, else -16), a short-term (3 s) range of at least `rangeLU` LU after the first `settle` seconds (no wall), and no hole - the momentary (0.4 s) loudness never `holeLU` LU under the integrated level for `holeSeconds` or more, outside a silence the mix declares (mix.mute of all)",
       "required": false, "weight": 10,
       "tolerance": 1.0, "rangeLU": 4.0, "settle": 3.0, "holeLU": 20.0, "holeSeconds": 1.5
     },
@@ -50,6 +50,11 @@
       "about": "where the eye is across every cut (tools/eyetrace.py's saliency model, sampled at `fps` frames a second): at most `flags` findings - a cut where the predicted gaze must jump more than `jump` of the frame diagonal from the last frame of A to the attention peak of B (a match or morph cut, or a whip / continue camera on B, is exempt), or a scene with three or more competing attention peaks for over 1.5 s",
       "required": false, "weight": 5,
       "jump": 0.45, "fps": 6, "flags": 0
+    },
+    "rewind": {
+      "about": "a video that names its rewind moment (`rewind: '7:@brain'` next to `scenes`) only: in [moment - `before`, moment + `after`] the picture peaks at `picture` x the video's median motion, or the momentary loudness swings `sound` LU, or a declared stop starts (a `time` freeze, a mix.mute of all)",
+      "required": false, "weight": 5,
+      "before": 0.3, "after": 0.8, "picture": 3.0, "sound": 8.0
     }
   }
 }

@@ -3663,7 +3663,6 @@
     PLANNED_KEYS = {
       video: {
         thesis: "the video's thesis (one sentence `reely check` asks for)",
-        rewind: "the moment built to be rewound, a global time `reely judge` checks (a scene's own `rewind: { at, back, dur }`, the tape rewind, is built)",
       },
       scene: {},
       mix: {},

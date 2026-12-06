@@ -448,6 +448,7 @@ def scaffold(topic, c, durations=None):
 (function () {{
   'use strict';
   Reel.video({{
+    // rewind: '{c['rewind']['at']}',   // fill the word, then uncomment: `reely judge` checks that something marks the moment
 {body}
     scenes: [
 {chr(10).join(scenes)}
