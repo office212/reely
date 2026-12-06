@@ -65,7 +65,7 @@
         title: 'Pure oxygen, *same* yawns',
         say: 'In 1987, researchers let people breathe pure oxygen. They yawned just as often.',
         block: {
-          type: 'comparison', vs: '=', box: { x: 120, y: 760, w: 840, h: 570 },
+          type: 'comparison', vs: '=', box: { x: 200, y: 640, w: 680, h: 420 },
           left: { object: 'cloud', label: 'normal air', note: 'yawns as usual', at: '@people' },
           right: { object: 'cloud', colors: { a: 1 }, label: 'pure oxygen', note: 'yawns as usual', at: '@oxygen' },
         },
@@ -75,7 +75,7 @@
         title: 'A small, *hungry* organ',
         say: 'So look somewhere else: your brain. It is two percent of your body, and it burns a fifth of your energy.',
         camera: 'push-in',
-        block: { type: 'graph', box: { x: 260, y: 560, w: 600, h: 770 }, data: [{ label: 'of your weight', value: 2, at: '@two' }, { label: 'of your energy', value: 20, at: '@fifth' }], unit: '%', highlight: 1 },
+        block: { type: 'graph', box: { x: 160, y: 760, w: 700, h: 570 }, data: [{ label: 'of your weight', value: 2, at: '@two' }, { label: 'of your energy', value: 20, at: '@fifth' }], unit: '%', highlight: 1 },
       },
       {
         bg: 'warm',
@@ -103,7 +103,7 @@
         title: 'Cold head, *fewer* yawns',
         say: 'Hold a cold pack to someone’s forehead, and they catch fewer yawns. A warm pack changes nothing.',
         block: {
-          type: 'comparison', highlight: 'left', box: { x: 120, y: 540, w: 840, h: 560 },
+          type: 'comparison', highlight: 'left', box: { x: 120, y: 540, w: 840, h: 430 },
           left: { object: 'snowflake', label: 'cold pack', note: 'fewer yawns', at: '@cold' },
           right: { object: 'flame', label: 'warm pack', note: 'no change', at: '@warm' },
         },
