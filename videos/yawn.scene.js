@@ -66,7 +66,7 @@
         bg: 'soft',
         title: 'Pure oxygen, *same* yawns',
         say: 'In 1987, researchers let people breathe pure oxygen. They yawned just as often.',
-        block: { type: 'figure', object: 'cloud', colors: { a: 1 }, label: 'pure oxygen', note: 'yawns just as often', badge: '=', badgeAt: '@often', land: '@oxygen', box: { x: 200, y: 640, w: 680, h: 560 } },
+        block: { type: 'figure', object: 'cloud', colors: { a: 1 }, label: 'pure oxygen', note: 'yawns just as often', badge: '=', badgeAt: '@often', land: '@oxygen', box: { x: 360, y: 760, w: 600, h: 570 } },
       },
       {
         bg: 'warm',
