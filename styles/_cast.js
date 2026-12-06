@@ -33,7 +33,10 @@
  *   age     a number of years (default by member: man 34, woman 31, elder 74, child 8) — it greys the hair and ages the face
  *   build   slim · average · heavy, or 0…1
  *   hair    short · long · bob · bun · curly · buzz · bald, or a groom spec { style, color, length, curl }
- *   outfit  casual · shirt · dress · coat · tee, or { top, bottom, shoes, dress: true, sleeves: 'long' | 'short' }
+ *   outfit  casual · shirt · tee · dress · skirt · coat · suit · jacket · stripes · check, or { base, top, bottom, shoes,
+ *           accent, pattern / bottomPattern: plain · stripes · check · denim, dress: true, skirt: 'mini' | 'knee' | 'midi',
+ *           skirtColor, legs (the tights' colour), coat: true, sleeves } — without it, options.seed picks
+ *           one from the member's WARDROBE (so a crowd does not dress alike), else the member's own
  *   eyes    brown hazel green blue grey amber, or a hex colour
  * OPTIONS of an animal: { color, eyes, coat (fur length ×), mood: 'calm' | 'happy' (a dog's tail) }
  *
@@ -78,13 +81,97 @@
   const TONES = { porcelain: '#f2d6c6', fair: '#eac3a6', light: '#ddb090', medium: '#c69a7d', olive: '#b38865', tan: '#a6744d', brown: '#8a5a3c', dark: '#64402a', deep: '#43291b' };
   const HAIR = { black: '#141010', brown: '#3a281c', chestnut: '#5b3421', auburn: '#6f2e1b', blonde: '#b4915e', red: '#8c3b1d', grey: '#8f8c87', white: '#d8d4cc' };
   const EYES = { brown: '#5a3b24', hazel: '#6e5a2c', green: '#4d6a3a', blue: '#4b7099', grey: '#6c7a84', amber: '#a66f1f' };
+  // Outfits: colours, the fabric's pattern (plain stripes check denim), and the cut — `dress` / `skirt` (a skirt mesh from
+  // the waist: 'mini' 'knee' 'midi', over tights in `legs`); `coat: true` is a heavier cloth (the sculpted body's coat).
   const OUTFITS = {
-    casual: { top: '#3d5a73', bottom: '#2b2f38', shoes: '#1d1a18', sleeves: 'long' },
+    casual: { top: '#3d5a73', bottom: '#33496a', bottomPattern: 'denim', shoes: '#1d1a18', sleeves: 'long' },
     shirt: { top: '#e9e4da', bottom: '#2f3440', shoes: '#211a16', sleeves: 'long' },
-    tee: { top: '#d9a02b', bottom: '#3b5f8a', shoes: '#e8e4dc', sleeves: 'short' },
-    dress: { top: '#7a2e3a', dress: true, shoes: '#2a1d18', sleeves: 'short' },
+    tee: { top: '#d9a02b', bottom: '#3b5f8a', bottomPattern: 'denim', shoes: '#2f3a55', sleeves: 'short' },
+    dress: { top: '#7a2e3a', dress: true, skirt: 'knee', legs: '#2a2226', shoes: '#2a1d18', sleeves: 'short' },
     coat: { top: '#6b5a45', bottom: '#3f3f44', shoes: '#241c16', sleeves: 'long', coat: true },
+    stripes: { top: '#24324a', accent: '#ece6da', pattern: 'stripes', bottom: '#b9a582', shoes: '#3a2a20', sleeves: 'long' },
+    check: { top: '#9b2f2a', accent: '#1f2a24', pattern: 'check', bottom: '#2f4a6b', bottomPattern: 'denim', shoes: '#4a3524', sleeves: 'long' },
+    suit: { top: '#2e3138', bottom: '#2e3138', shoes: '#141210', sleeves: 'long', coat: true },
+    skirt: { top: '#ece4d6', skirt: 'midi', skirtColor: '#2b3a5a', legs: '#c9a58c', shoes: '#3b2618', sleeves: 'long' },
+    jacket: { top: '#5b6b3c', bottom: '#33496a', bottomPattern: 'denim', shoes: '#2a201a', sleeves: 'long', coat: true },
   };
+  // what a person wears when options.seed is given and options.outfit is not: a wardrobe per member, picked by the seed
+  const WARDROBE = {
+    man: ['casual', 'shirt', 'stripes', 'check', 'suit', 'jacket'],
+    woman: ['dress', 'skirt', 'stripes', 'casual', 'jacket', 'coat'],
+    elder: ['coat', 'shirt', 'check', 'suit'],
+    child: ['tee', 'stripes', 'check', 'casual'],
+  };
+  const PATTERNS = ['plain', 'stripes', 'check', 'denim'];
+  // where a skirt's hem falls: 0 the crotch, 1 the knee, 2 the ankle
+  const SKIRTS = { mini: 0.45, knee: 1.08, midi: 1.55 };
+  const hemAt = (h, crotch, knee, ankle) => (h <= 1 ? lerp(crotch, knee, h) : lerp(knee, ankle, h - 1));
+  /**
+   * A fabric's pattern painted on a 2D context of size n (one tile; the texture repeats it): plain, stripes (bands of the
+   * accent), check (a plaid of two crossing band sets), denim (a twill of light diagonals over the base). Seeded, pure.
+   */
+  function garmentPattern(g, n, pattern, base, accent, seed = 1) {
+    const rnd = k => hash(seed, k);
+    g.fillStyle = base;
+    g.fillRect(0, 0, n, n);
+    if (pattern === 'stripes') {
+      g.fillStyle = accent;
+      for (let y = 0; y < n; y += n / 4) g.fillRect(0, y, n, n / 12);
+    } else if (pattern === 'check') {
+      g.globalAlpha = 0.55;
+      g.fillStyle = accent;
+      for (let k = 0; k < 2; k++) {
+        g.fillRect(k * n / 2, 0, n / 6, n);
+        g.fillRect(0, k * n / 2, n, n / 6);
+      }
+      g.globalAlpha = 0.35;
+      g.fillStyle = mixHex(base, '#ffffff', 0.6);
+      for (let k = 0; k < 2; k++) {
+        g.fillRect(k * n / 2 + n / 3, 0, n / 48, n);
+        g.fillRect(0, k * n / 2 + n / 3, n, n / 48);
+      }
+      g.globalAlpha = 1;
+    } else if (pattern === 'denim') {
+      g.strokeStyle = mixHex(base, '#e8eef5', 0.32);
+      g.lineWidth = n / 96;
+      g.globalAlpha = 0.6;
+      for (let k = -n; k < n; k += n / 24) {
+        g.beginPath();
+        g.moveTo(k, n);
+        g.lineTo(k + n, 0);
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+      for (let k = 0; k < 900; k++) {
+        g.fillStyle = rnd(k) < 0.5 ? mixHex(base, '#ffffff', 0.25) : mixHex(base, '#000000', 0.25);
+        g.fillRect(rnd(k + 1e4) * n, rnd(k + 2e4) * n, n / 128, n / 40);
+      }
+    }
+  }
+  /**
+   * The rings of a skirt from the body it hangs on → [{ y, rx, zf, zb }] top to hem. `band(y)` gives
+   * the garment underneath at height y as { rx, zf, zb } (half-width, front and back depth from the centre, metres) or
+   * null; below the widest ring the cloth hangs: no ring is narrower than the one above it; `ease` is the gap, `flare`
+   * how much wider the hem is than where it hangs from. Pure.
+   */
+  function skirtRings(band, top, hem, n, ease = 0.012, flare = 0.05) {
+    const out = [];
+    let rx = 0,
+      zf = 0,
+      zb = 0;
+    for (let j = 0; j <= n; j++) {
+      const t = j / n,
+        y = lerp(top, hem, t),
+        b = band(y) || { rx, zf, zb };
+      rx = Math.max(rx, b.rx);
+      zf = Math.max(zf, b.zf);
+      zb = Math.max(zb, b.zb);
+      const fl = flare * Math.pow(t, 1.3);
+      out.push({ y, t, rx: rx + ease + fl, zf: zf + ease + fl * 0.8, zb: zb + ease + fl * 0.8 });
+    }
+    return out;
+  }
+  const OUTFIT_KEYS = ['base', 'top', 'bottom', 'shoes', 'accent', 'pattern', 'bottomPattern', 'dress', 'skirt', 'skirtColor', 'legs', 'coat', 'sleeves'];
   const MEMBERS = {
     man: { sex: 0, age: 34, hair: 'short', outfit: 'casual', tone: 'medium', eyes: 'brown', beard: 0.35, hairColor: 'brown' },
     woman: { sex: 1, age: 31, hair: 'long', outfit: 'dress', tone: 'light', eyes: 'hazel', beard: 0, hairColor: 'chestnut' },
@@ -112,7 +199,8 @@
       hairIn = typeof o.hair === 'object' && o.hair ? o.hair : { style: o.hair || M.hair },
       grey = clamp((age - 45) / 30),
       hairColor = colour(hairIn.color, HAIR, mixHex(HAIR[M.hairColor], HAIR.grey, grey * 0.9)),
-      outfitIn = typeof o.outfit === 'object' && o.outfit ? Object.assign({}, OUTFITS[o.outfit.base] || OUTFITS[M.outfit], o.outfit) : OUTFITS[o.outfit] || OUTFITS[M.outfit],
+      worn = o.outfit == null && o.seed != null ? (WARDROBE[kind] || WARDROBE.man)[Math.abs(Math.floor(+o.seed || 0)) % (WARDROBE[kind] || WARDROBE.man).length] : M.outfit,
+      outfitIn = typeof o.outfit === 'object' && o.outfit ? Object.assign({}, OUTFITS[o.outfit.base] || OUTFITS[worn], o.outfit) : OUTFITS[o.outfit] || OUTFITS[worn],
       H = child ? lerp(0.98, 1.55, clamp((age - 3) / 11)) : sex > 0.5 ? 1.66 : 1.78,
       heads = child ? lerp(5, 6.6, clamp((age - 3) / 11)) : 7.6;
     return {
@@ -1934,6 +2022,24 @@
   // ── the Vitruvian cast (tools/vitruvian.py → assets/vitruvian/<member>.glb + the shared skin atlas) ──────
   const VIT_MEMBERS = ['man', 'woman', 'elder', 'child'];
   const vitFile = kind => 'vitruvian/' + kind + '.glb';
+  const PATTERN_TEX = new Map();
+  /** A fabric's pattern as a repeating texture (garmentPattern on a 256-px tile), cached by its recipe. */
+  function patternTex(T3, pattern, base, accent, rep) {
+    const key = [pattern, base, accent, rep].join(':');
+    let t = PATTERN_TEX.get(key);
+    if (t) return t;
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    garmentPattern(c.getContext('2d'), 256, pattern, base, accent, 7);
+    t = new T3.CanvasTexture(c);
+    t.name = 'fabric:' + key;
+    t.wrapS = t.wrapT = T3.RepeatWrapping;
+    t.repeat.set(rep, rep);
+    if (T3.SRGBColorSpace) t.colorSpace = T3.SRGBColorSpace;
+    t.anisotropy = 4;
+    PATTERN_TEX.set(key, t);
+    return t;
+  }
   const VIT_MAPS = 'vitruvian/maps';
   /** The rig's channels → the ARKit / viseme blendshapes of a Vitruvian GLB, with their weights. */
   const VIT_RIG = {
@@ -2135,9 +2241,103 @@
       browCol = browColOf(sp);
     if (parts.lashes) parts.lashes.material = new T3.MeshStandardMaterial({ color: lashCol, roughness: 0.55, side: T3.DoubleSide });
     if (parts.brows) parts.brows.material = new T3.MeshStandardMaterial({ color: browCol, roughness: 0.6, side: T3.DoubleSide });
-    const topKind = of.coat || (of.sleeves === 'short' && !of.dress) ? 'knit' : 'cloth';
-    if (parts.shirt) parts.shirt.material = mat(topKind, { color: of.top });
-    if (parts.pants) parts.pants.material = mat('cloth', { color: of.dress ? '#2b2f38' : of.bottom || of.top });
+    const topKind = of.coat ? 'knit' : of.sleeves === 'short' && !of.dress ? 'knit' : 'cloth',
+      skirted = of.dress || of.skirt,
+      fabric = (kind, color, pattern, accent, rep, extra) =>
+        pattern && pattern !== 'plain' && typeof document !== 'undefined' ? mat(kind, Object.assign({ color: '#ffffff', map: patternTex(T3, pattern, color, accent || mixHex(color, '#ffffff', 0.7), rep) }, extra)) : mat(kind, Object.assign({ color }, extra));
+    if (parts.shirt) parts.shirt.material = fabric(topKind, of.top, of.pattern, of.accent, 6);
+    if (parts.pants)
+      parts.pants.material = skirted
+        ? mat('cloth', { color: of.legs || '#2a2226', roughness: 0.62, sheenColor: mixHex(of.legs || '#2a2226', '#ffffff', 0.4) }) // tights under the skirt
+        : fabric('cloth', of.bottom || of.top, of.bottomPattern, null, 6);
+    // a skirt (dress, skirt): a mesh of rings hung from the waist on the pants' own outline, skinned to the hips and the
+    // thighs (the hem follows the legs)
+    const hem = skirted ? SKIRTS[of.skirt] || SKIRTS.knee : null;
+    if (hem != null && parts.pants) {
+      const pts = restPoints(parts.pants, 1),
+        pl = wp('pelvis.L'),
+        pr = wp('pelvis.R'),
+        cx = (pl.x + pr.x) / 2,
+        cz = (pl.z + pr.z) / 2,
+        knee = wp('shin.L').y,
+        ankle = wp('foot.L').y,
+        crotch = lerp(wp('thigh.L').y, knee, 0.18);
+      let waist = -Infinity;
+      for (const q of pts) waist = Math.max(waist, q.y);
+      waist -= 0.015;
+      const BIN = 0.012,
+        bins = new Map();
+      for (const q of pts) {
+        const k = Math.round(q.y / BIN),
+          b = bins.get(k) || { rx: 0, zf: 0, zb: 0 };
+        b.rx = Math.max(b.rx, Math.abs(q.x - cx));
+        b.zf = Math.max(b.zf, q.z - cz);
+        b.zb = Math.max(b.zb, cz - q.z);
+        bins.set(k, b);
+      }
+      const hemY = hemAt(hem, crotch, knee, ankle),
+        R = 28,
+        Mseg = 64,
+        rings = skirtRings(y => bins.get(Math.round(y / BIN)) || null, waist, hemY, R, 0.012, 0.05 + 0.03 * Math.max(0, hem - 1)),
+        bi = n => parts.skin.skeleton.bones.indexOf(bone(n)),
+        iS = bi('spine'),
+        iL = bi('thigh.L'),
+        iR = bi('thigh.R'),
+        sideL = Math.sign(wp('thigh.L').x - cx) || 1,
+        nv = (R + 1) * (Mseg + 1),
+        P = new Float32Array(nv * 3),
+        UV = new Float32Array(nv * 2),
+        SI = new Uint16Array(nv * 4),
+        SW = new Float32Array(nv * 4),
+        v = new T3.Vector3();
+      for (let j = 0; j <= R; j++) {
+        const r = rings[j];
+        for (let i = 0; i <= Mseg; i++) {
+          const a = (i / Mseg) * Math.PI * 2,
+            fold = 1 + 0.03 * r.t * Math.sin(a * 11 + seed) + 0.015 * r.t * Math.sin(a * 5 + 1.3), // the drape's folds, deeper toward the hem
+            ca = Math.cos(a),
+            x = cx + r.rx * Math.sin(a) * fold,
+            z = cz + (ca >= 0 ? r.zf : r.zb) * ca * fold,
+            n = j * (Mseg + 1) + i;
+          v.set(x, r.y, z);
+          parts.skin.worldToLocal(v);
+          P[n * 3] = v.x;
+          P[n * 3 + 1] = v.y;
+          P[n * 3 + 2] = v.z;
+          UV[n * 2] = i / Mseg;
+          UV[n * 2 + 1] = 1 - r.t;
+          const leg = sm(0.12, 0.85, r.t),
+            wl = sm(-0.05, 0.05, (x - cx) * sideL);
+          SI.set([iS, iL, iR, 0], n * 4);
+          SW.set([1 - leg, leg * wl, leg * (1 - wl), 0], n * 4);
+        }
+      }
+      const ix = [];
+      for (let j = 0; j < R; j++)
+        for (let i = 0; i < Mseg; i++) {
+          const a = j * (Mseg + 1) + i,
+            b = a + Mseg + 1;
+          ix.push(a, b, a + 1, a + 1, b, b + 1);
+        }
+      const g = new T3.BufferGeometry();
+      g.setAttribute('position', new T3.BufferAttribute(P, 3));
+      g.setAttribute('uv', new T3.BufferAttribute(UV, 2));
+      g.setAttribute('skinIndex', new T3.BufferAttribute(SI, 4));
+      g.setAttribute('skinWeight', new T3.BufferAttribute(SW, 4));
+      g.setIndex(ix);
+      g.computeVertexNormals();
+      const col = of.skirtColor || of.top,
+        sk = new T3.SkinnedMesh(g, fabric('cloth', col, of.skirtColor ? null : of.pattern, of.accent, 3, { side: 2 }));
+      sk.name = 'skirt';
+      sk.castShadow = sk.receiveShadow = true;
+      sk.frustumCulled = false;
+      parts.skin.parent.add(sk);
+      sk.position.copy(parts.skin.position);
+      sk.quaternion.copy(parts.skin.quaternion);
+      sk.scale.copy(parts.skin.scale);
+      sk.updateMatrixWorld(true);
+      sk.bind(parts.skin.skeleton, parts.skin.bindMatrix);
+    }
     if (parts.scalp) parts.scalp.visible = false; // the tool's scalp cut: the hair grows on the skin's own head instead
     // ── the head: eyeballs in the sockets (the GLB's extras, Blender's frame → glTF's), hair on the scalp. Everything on
     // the head rides `onHead`, a frame on the head bone whose axes are the world's at rest (rigify bones carry a roll):
@@ -2826,7 +3026,13 @@
       if (o.tone != null && !TONES[o.tone] && !/^#[0-9a-f]{6}$/i.test(o.tone)) out.push(`${where}: subject ${name} options.tone "${o.tone}" — one of ${Object.keys(TONES).join(' ')} or #rrggbb`);
       const hs = typeof o.hair === 'object' && o.hair ? o.hair.style : o.hair;
       if (hs != null && !['short', 'long', 'bob', 'bun', 'curly', 'buzz', 'bald'].includes(hs)) out.push(`${where}: subject ${name} options.hair "${hs}" — short long bob bun curly buzz bald, or { style, color, length, curl }`);
-      if (typeof o.outfit === 'string' && !OUTFITS[o.outfit]) out.push(`${where}: subject ${name} options.outfit "${o.outfit}" — ${Object.keys(OUTFITS).join(' ')}, or { top, bottom, shoes, dress, sleeves }`);
+      if (typeof o.outfit === 'string' && !OUTFITS[o.outfit]) out.push(`${where}: subject ${name} options.outfit "${o.outfit}" — ${Object.keys(OUTFITS).join(' ')}, or { ${OUTFIT_KEYS.join(', ')} }`);
+      if (o.outfit && typeof o.outfit === 'object') {
+        for (const k of Object.keys(o.outfit)) if (!OUTFIT_KEYS.includes(k)) out.push(`${where}: subject ${name} options.outfit.${k} — an outfit takes ${OUTFIT_KEYS.join(', ')}`);
+        if (o.outfit.base != null && !OUTFITS[o.outfit.base]) out.push(`${where}: subject ${name} options.outfit.base "${o.outfit.base}" — ${Object.keys(OUTFITS).join(' ')}`);
+        for (const k of ['pattern', 'bottomPattern']) if (o.outfit[k] != null && !PATTERNS.includes(o.outfit[k])) out.push(`${where}: subject ${name} options.outfit.${k} "${o.outfit[k]}" — ${PATTERNS.join(' ')}`);
+        if (o.outfit.skirt != null && o.outfit.skirt !== false && !SKIRTS[o.outfit.skirt]) out.push(`${where}: subject ${name} options.outfit.skirt "${o.outfit.skirt}" — ${Object.keys(SKIRTS).join(' ')}`);
+      }
       if (o.ethnicity != null && !(typeof o.ethnicity === 'string' ? ETHNIC.includes(o.ethnicity) : o.ethnicity && typeof o.ethnicity === 'object' && Object.keys(o.ethnicity).every(k => ETHNIC.includes(k)))) out.push(`${where}: subject ${name} options.ethnicity — ${ETHNIC.join(' ')}, or a mix { african, asian, caucasian }`);
       if (o.body != null && o.body !== 'sculpt' && o.body !== 'makehuman') out.push(`${where}: subject ${name} options.body "${o.body}" — 'makehuman' or 'sculpt'`);
       if (o.base != null && !['vitruvian', 'makehuman', 'sculpt'].includes(o.base)) out.push(`${where}: subject ${name} options.base "${o.base}" — 'vitruvian' (default for ${VIT_MEMBERS.join(', ')}), 'makehuman' or 'sculpt'`);
@@ -2837,5 +3043,5 @@
     return out;
   }
 
-  REAL.cast = { VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);

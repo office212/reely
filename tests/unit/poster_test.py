@@ -66,4 +66,15 @@ img = Image.new("RGB", (1080, 1920), (20, 40, 80))
 th = P.make_thumb(img, [TITLE, FIG])
 check(th.size == (540, 960) and th.mode == "RGB", f"the thumbnail is 540×960 ({th.size})")
 
+# the eye prediction is really used (it once fell back to contrast_of on every frame: a malformed call, swallowed)
+flat = np.full((240, 135), 0.5)
+flat[100:140, 50:85] = 1.0
+focused, how = P.saliency_contrast(flat, [{"kind": "figure", "x": 400, "y": 800, "w": 280, "h": 320}])
+check(how == "eyetrace", f"saliency_contrast reads tools/eyetrace.py's saliency: {how}")
+busy = np.full((240, 135), 0.5)
+busy[::30, :] = 1.0
+spread = [{"kind": "text", "x": 60 + 330 * (k % 3), "y": 260 + 420 * (k // 3), "w": 300, "h": 120} for k in range(12)]
+scattered, _ = P.saliency_contrast(busy, spread)
+check(focused > scattered, f"one clear focus scores above twelve competing labels: {focused} vs {scattered}")
+
 sys.exit(1 if bad else 0)

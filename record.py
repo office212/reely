@@ -491,20 +491,42 @@ def embed_script(mp4, html, scene, a, size):
             "source": payload["build"]["source"], "scene": payload["scene"]["file"], "streams": info["streams"]}
 
 
+def has_cover(mp4):
+    """True when the file carries an attached picture (cover art)."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream_disposition=attached_pic", "-of", "csv=p=0", str(mp4)],
+                       capture_output=True, text=True)
+    return "1" in r.stdout.split()
+
+
+def has_script(mp4):
+    """True when the file carries the director's script tag (tools/reverse.py: reely_script)."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", f"format_tags=reely_script", "-of", "csv=p=0", str(mp4)],
+                       capture_output=True, text=True)
+    return bool(r.stdout.strip())
+
+
 def attach_poster(mp4, png):
     """
     --poster: the image as the mp4's cover art — a second video stream marked attached_pic (JPEG), by a remux that copies
-    every other stream and the metadata (the director's script included). → the image's name, or None when it is missing
-    or the remux failed (the file stays as it was; the reason is printed).
+    every other stream and the metadata. → the image's name, or None when it is missing, the remux failed or the file
+    carries the director's script (the file stays as it was; the reason is printed). ffmpeg's mp4 muxer writes cover art
+    only into iTunes metadata and the script only as an mdta key (`use_metadata_tags`): one file cannot hold both, so a
+    master keeps its script and the cover goes on the delivery encode (`reely encode --poster`).
     """
     mp4, png = Path(mp4), Path(png)
     if not png.is_file():
         print(f"  ! --poster: {png} is missing — `reely poster` writes it; the mp4 has no cover art")
         return None
+    if has_script(mp4):
+        print(f"  ! --poster: this master carries the director's script, and an mp4 cannot hold both — the cover goes on the delivery "
+              f"encode: reely encode {mp4} --poster {png}  (or render with --no-script)")
+        return None
     tmp = mp4.with_name(mp4.stem + ".cover.mp4")
     try:
-        ffmpeg(["-i", str(mp4), "-i", str(png), "-map", "0", "-map", "1", "-map_metadata", "0", "-c", "copy", "-c:v:1", "mjpeg", "-q:v:1", "2",
-                "-disposition:v:1", "attached_pic", "-movflags", "+faststart+use_metadata_tags", str(tmp)], "attaching the poster")  # use_metadata_tags: the script tag survives
+        ffmpeg(["-i", str(mp4), "-i", str(png), "-map", "0", "-map", "1", "-map_metadata", "0", "-c:v:0", "copy", "-c:a", "copy", "-c:v:1", "mjpeg", "-q:v:1", "2",
+                "-disposition:v:1", "attached_pic", "-movflags", "+faststart", str(tmp)], "attaching the poster")
+        if not has_cover(tmp):
+            raise RuntimeError("ffmpeg wrote no attached picture")
         os.replace(tmp, mp4)
     except (RuntimeError, OSError) as e:
         tmp.unlink(missing_ok=True)

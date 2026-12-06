@@ -253,7 +253,7 @@ styles/        one module per style; _kit.js (shared brushes, textures, transiti
 modules/       engine modules, auto-bundled, each on Reel.extend() hooks: motion tension multiplane droste camera beats
                tracks loop reactive morph worlds synth sound timewarp colorscript.
 tools/         tools/<name>.py is `reely <name>`: golden selftest beats analyze loopqa tension judge perfect concepts
-               direct fingerprint reverse colorscript eyetrace variants poster showreel (encode: planned); _cost.py and _harness.py are shared helpers.
+               direct fingerprint reverse colorscript eyetrace variants poster showreel encode; _cost.py and _harness.py are shared helpers.
 tests/         fixtures (*.scene.js with an `// expect:` line), unit/ (node and python), browser/ (real pixels and audio).
 build.py       scene file → one offline out/<name>/index.html. Validates meta keys, manifests, anchors, blocks.
 sheet.py       `reely check`: contact sheet, render times, determinism, layout QA, encoding-cost estimate.
@@ -405,8 +405,17 @@ the axis's next choice (3 tries), else `✗` and exit 1. `--judge` judges every 
 a ranked table; `--pick K | best` adopts one, with the old files backed up in `$O/variants/backup/` and restored if it
 fails to build. Use it to test a hook or a style against the judge, not to choose for you: look at the winner.
 `./reely poster $F [--at 3:@word]` picks the cover frame (5 per scene, scored: title 30, figure 30, contrast 30, no
-caption chip 10) → `$O/poster.png`, `$O/thumb.png` (540×960) and `poster.latest.json`; `reely render $F --poster` attaches
-it as cover art (the embedded script survives, so `reely reverse` still works).
+caption chip 10) → `$O/poster.png`, `$O/thumb.png` (540×960) and `poster.latest.json`; `reely encode $F --poster` puts it
+on the delivery file as cover art (an mp4 holds the cover or the director's script, not both: the master keeps the script).
+
+### 4.6 The delivery file (tools/encode.py)
+
+`./reely encode $F` → `$O/<name>.whatsapp.mp4` at the //@deliver budget (default whatsapp, 16 MB; `--to 25MB | tiktok |
+reels | shorts`): a remux when the master already fits, else two-pass x264 at the bitrate the budget leaves after the
+sound (128 kbit/s, 96 for an 80 s WhatsApp video — about 1.45 Mbit/s of picture —, 64 when tighter), measured and encoded
+again lower if it overshoots. Under 1 Mbit/s of picture it warns (soft): make the video cheaper (//@texture static) or
+shorter. `reely direct` runs it after the render when the file says //@deliver, and QA checks the delivery file. Then
+`reely qa $O/<name>.whatsapp.mp4`.
 
 ## 5. The authoring model
 

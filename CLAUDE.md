@@ -21,10 +21,13 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely check videos/<name>.scene.js  QA sheet + layout checks + encoding-cost estimate → out/<name>/sheet.latest.png, layout.latest.json
 ./reely render videos/<name>.scene.js record out/<name>/<name>.mp4 (unchanged scenes are reused; --no-cache; --stems: each bus as a WAV;
                                       --proxy: 540×960, fast encode → out/<name>/<name>.proxy.mp4, its own cache)
+./reely encode videos/<name>.scene.js   the delivery file: the recorded master → out/<name>/<name>.whatsapp.mp4 at its size budget
+                                      (//@deliver, else whatsapp: 16 MB; --to 25MB | tiktok | reels | shorts; two-pass, a remux
+                                      when the master fits; the script carried over; --poster: cover art instead) → encode.latest.json
 ./reely judge videos/<name>.scene.js  score the video against judge.bar.json on its proxy (rendered when missing or stale) → judge.latest.json
 ./reely perfect videos/<name>.scene.js   proxy → judge → safe edits → judge again, until the bar passes (--dry-run, --undo)
 ./reely qa videos/<name>.scene.js     check + every frame and the loudness of the recorded mp4 → qa.latest.json
-./reely direct videos/<name>.scene.js   deliver → narrate → build → check → perfect → render → qa → fingerprint, unattended;
+./reely direct videos/<name>.scene.js   deliver → narrate → build → check → perfect → render (+ encode) → qa → fingerprint, unattended;
                                       stops where a person is needed (exit code per step; --proxy-only) → direct.latest.json
 ./reely fingerprint videos/<name>.scene.js   each scene's layout against the delivered ones in videos/.ledger.json (exit 1 on
                                       an equal layout, a warning from 80 % shared cells; --add records a delivered video)
@@ -41,7 +44,7 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       settle → out/<name>/eyetrace.latest.png + .json (--jump 0.45, --fps 8; see "Eyetrace")
 ./reely variants videos/<name>.scene.js   N variants of one scene file (style, palette, hook, pace, music, tension) → out/<name>/variants/
                                       (--n 6, --axes, --seed; --judge: a ranked table; --pick K|best adopts one; see "Variants and poster")
-./reely poster videos/<name>.scene.js   the best frame as cover art → out/<name>/poster.png + thumb.png (--at; render … --poster attaches it)
+./reely poster videos/<name>.scene.js   the best frame as cover art → out/<name>/poster.png + thumb.png (--at; encode … --poster attaches it)
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
@@ -170,8 +173,10 @@ shot: { subject: { object: 'face', options: { groom: { style: 'bob', color: '#3b
 
 **The cast**: `man` `woman` `elder` `child` `dog` `cat` `horse`. People take `tone` (`porcelain fair light medium olive tan
 brown dark deep` or `#hex`), `age` (greys the hair), `build` (`slim average heavy`), `hair` (`short long bob bun curly buzz
-bald` or `{ style, color, length, curl }`), `outfit` (`casual shirt tee dress coat`), `eyes` (`brown blue green hazel grey`),
-`seed`, `muscle`, `ethnicity`, `body`, `detail` (see below), and the facial rig: `lips: true` (the mouth on the narration's visemes; needs `//@narration` and a `say`),
+bald` or `{ style, color, length, curl }`), `outfit` (`casual shirt tee dress skirt coat suit jacket stripes check`, or
+`{ base, top, bottom, shoes, accent, pattern, bottomPattern, skirt, skirtColor, legs, … }` — patterns `plain stripes check
+denim`, skirts `mini knee midi`; without an outfit a `seed` picks one from the member's wardrobe, so a crowd does not dress
+alike), `eyes` (`brown blue green hazel grey`), `seed`, `muscle`, `ethnicity`, `body`, `detail` (see below), and the facial rig: `lips: true` (the mouth on the narration's visemes; needs `//@narration` and a `say`),
 `act: 'auto'` (expressions from the say), `face: { smile: 0.6 }` (held weights of `jawOpen mouthClose mouthWide mouthRound
 mouthFV mouthTeeth smile browUp browDown squint blinkL blinkR`), `blink: false`. Every person wears strand (or card) hair,
 brows, lashes on the lids and, with a beard, stubble, over the skin model; animals wear a groomed coat, blink, breathe and
@@ -198,8 +203,9 @@ Polygon; CREDITS.md) morphed through CharMorph: `assets/vitruvian/<member>.glb` 
 the rigify DEF skeleton, 66 blendshapes — ARKit 52 + Oculus visemes — lash and brow ribbons; gltfpack-compressed) and shared
 skin atlases (`skin_light skin_dark skin_normal skin_normal_old skin_rough mouth` .jpg; `cast.json` has sizes and sha256).
 build.py embeds only the members a realistic scene names (`vitruvian/<n>.glb`) and `vitruvian/maps` once (`normal_old` only
-with the elder). `tone` blends the light and dark albedo, `age` > 55 takes the aged normal map, `outfit` colours the shirt,
-pants and shoes, `hair` is grown on the scalp (over a scalp cap in the hair's colour), `face` / `act` / `lips` drive the
+with the elder). `tone` blends the light and dark albedo, `age` > 55 takes the aged normal map, `outfit` colours (and patterns) the shirt,
+pants and shoes, and a dress or skirt adds a skirt mesh hung from the waist on the pants' outline (skinned to the hips and
+thighs, the pants then tights; fixture `tests/outfits.scene.js`), `hair` is grown on the scalp (over a scalp cap in the hair's colour), `face` / `act` / `lips` drive the
 blendshapes (`Reel.real.cast.VIT_RIG`). No body morph yet (`build` is ignored). `options.base: 'makehuman' | 'sculpt'` (or
 `body:`) picks another body; an adult with `age` under 14 falls back to MakeHuman (use `child`). Regenerate offline (bpy 5.3,
 a CharMorph and a CharMorph-Vitruvian checkout, gltfpack): `python tools/vitruvian.py --vitruvian DIR --charmorph DIR --out
@@ -748,8 +754,10 @@ motion, cost, axes); `--pick K | best` copies one over the original, backing up 
 `reely poster x.scene.js [--at 3:@word] [--per-scene 5]` scores frames at 35/50/65/80/95 % of every scene (title 30,
 largest figure or actor 30, contrast 30, no caption chip 10; a cut in flight or a flat frame 0; ties → earlier) →
 `out/<name>/poster.png` (1080×1920), `thumb.png` (540×960, cropped on the figure under the title strip) and
-`poster.latest.json`. `reely render … --poster [PNG]` attaches it as the mp4's cover art (a copy remux; `reely reverse`
-still works; a missing image is a `!` line and no cover).
+`poster.latest.json`. `reely encode … --poster [PNG]` puts it on the delivery file as cover art. An mp4 holds either the
+cover art (iTunes metadata) or the director's script (an mdta key), never both — ffmpeg writes one or the other — so the
+master keeps its script (`reely reverse` reads it) and `reely render … --poster` attaches a cover only to a master
+recorded with `--no-script` (otherwise a `!` line says where the cover goes).
 
 <!-- catalog:start (generated by `reely catalog --write` — do not edit by hand) -->
 ### Block catalog
