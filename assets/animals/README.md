@@ -6,6 +6,10 @@ here (build.py embeds it into every realistic video that names that animal), and
 `fox.glb` as the dog). Every file here is written by `tools/animal_import.py`, with its `<name>.json` sidecar
 (`reely-animal/1`) and its entry in `CREDITS.md`.
 
+**Shelved:** the realistic Sphynx cat and Akhal-Teke horse (Animal Animator, CC BY 4.0) are on hold and may come back
+later. Until then the `cat` is the sculpted one and the `horse` plays Quaternius's CC0 `horse.glb`. Their commands below
+stay as examples of the importer's options.
+
 ## Adding a licensed model
 
 1. Download the .glb (Sketchfab: "Download 3D model" → glTF → the .glb) into `assets/incoming/` (not committed).
@@ -13,6 +17,7 @@ here (build.py embeds it into every realistic video that names that animal), and
 3. Import it (deterministic; run it again any time):
 
    ```
+   # shelved: the two Animal Animator models (see the top of this file)
    ~/bpy-venv/bin/python tools/animal_import.py assets/incoming/akhal-teke.glb --name horse --kind horse \
        --tris 30000 --tex 1024 --height 1.6 \
        --credit "Akhal-Teke Stallion by Animal Animator (animalanimator.com)" --license CC-BY-4.0 \
