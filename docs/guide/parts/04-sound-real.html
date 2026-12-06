@@ -1,0 +1,771 @@
+<section class="chapter" id="ch-13">
+<h2>13. סאונד ומוזיקה</h2>
+
+<p>ב-Reely אין קובצי סאונד מוכנים, אלא אם אתם מביאים אותם בעצמכם (קריינות או קובץ מוזיקה). המוזיקה, האפקטים, הסטינגרים
+(stingers), משטחי הרקע (beds) והפולי (foley) מסונתזים כולם בקוד ומעורבבים לפי אוטומציה שכתובה כנתונים. הכול יושב על
+ציר זמן אחד וממוין של אירועים (<code>audio.js</code>): הנגן החי והייצוא (bounce) ב-<code>OfflineAudioContext</code>
+קוראים את אותה רשימה, כך שהקובץ המוקלט נשמע בדיוק כמו מה ששמעתם בתצוגה המקדימה. גם כל "אקראיות" (רעש, ג'יטר, בחירות)
+מגיעה ממחוללים עם זרע (seed), ולכן אותו build נותן את אותו סאונד, דגימה אחר דגימה.</p>
+
+<p>שרשרת המיקס: <code>fx</code> + <code>music</code> (+ <code>bed</code>) ← דאקינג (sidechain מהקריינות) ← קומפרסור "דבק"
+← הגבר עוצמה ← לימיטר ← soft clip. לקריינות יש אפיק (bus) משלה.</p>
+
+<h3 id="sound-music-meta">המוזיקה הגנרטיבית: <code>//@music</code></h3>
+
+<p>השורה <code>//@music</code> חובה בכל קובץ סצנה. היא מורכבת מזוגות <code>key=value</code>:</p>
+<pre><code>//@music mood=wonder key=D tempo=96 arp=on sub=on</code></pre>
+
+<table><thead><tr><th>מפתח</th><th>ערכים</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>mood</code></td><td><code>dreamy</code> <code>playful</code> <code>tense</code> <code>wonder</code> <code>calm</code></td><td>מצב הרוח: סולם, טמפו ברירת מחדל, מהלך אקורדים, צבע הפד, הארפג'יו, הסאב והריוורב (טבלה למטה). חובה גם כשמשתמשים בקובץ מוזיקה — אז הוא קובע את אופי האפקטים האוטומטיים. ערך לא מוכר נכשל: <code>//@music mood=x: no such mood</code>.</td></tr>
+<tr><td><code>key</code></td><td>שם תו: <code>C</code> <code>C#</code> <code>Db</code> <code>D</code> <code>D#</code> <code>Eb</code> <code>E</code> <code>F</code> <code>F#</code> <code>Gb</code> <code>G</code> <code>G#</code> <code>Ab</code> <code>A</code> <code>A#</code> <code>Bb</code> <code>B</code></td><td>הטוניקה (ברירת מחדל <code>C</code>). שם שאינו תו נכשל בבנייה.</td></tr>
+<tr><td><code>scale</code></td><td><code>major</code> <code>minor</code> <code>dorian</code> <code>lydian</code> <code>mixolydian</code> <code>phrygian</code> <code>harmonic</code></td><td>מחליף את הסולם של מצב הרוח (רק בסצנות שבמצב הרוח הבסיסי).</td></tr>
+<tr><td><code>tempo</code></td><td>40–200 bpm</td><td>הטמפו שנכתב; בלעדיו — הטמפו של מצב הרוח.</td></tr>
+<tr><td><code>arp</code></td><td><code>on</code> | <code>off</code></td><td>הארפג'יו (ברירת מחדל <code>on</code>).</td></tr>
+<tr><td><code>sub</code></td><td><code>on</code> | <code>off</code></td><td>הסאב-בס (ברירת מחדל <code>on</code>).</td></tr>
+<tr><td><code>lock</code></td><td><code>on</code> (ברירת מחדל) | <code>off</code></td><td><code>on</code> מעגל את הטמפו כך שמספר שלם של תיבות (1–6) ממלא את <code>//@sceneDuration</code>, וכל חיתוך נופל על קו תיבה. <code>off</code> מנגן את הטמפו בדיוק כפי שנכתב (<code>reely narrate --grid</code> ו-<code>--groove</code> מחייבים זאת ומרפדים את הסצנות במקום).</td></tr>
+<tr><td><code>file</code></td><td>שם קובץ ליד קובץ הסצנה</td><td>קובץ מוזיקה במקום הפרטיטורה הגנרטיבית (ראו בהמשך).</td></tr>
+<tr><td><code>level</code> · <code>progression</code></td><td>—</td><td>מתקבלים על ידי הבודק של <code>build.py</code> (ה-README מתאר אותם כדריסה של עוצמת המוזיקה ומהלך האקורדים), אבל <code>audio.js</code> בגרסה הנוכחית לא קורא אותם. לעוצמת המוזיקה השתמשו ב-<code>mix.music</code>.</td></tr>
+</tbody></table>
+<div class="warn">כל מפתח אחר ב-<code>//@music</code> מפיל את הבנייה (<code>unknown option</code>), וכך גם <code>tempo</code> מחוץ ל-40–200, או <code>arp</code> / <code>sub</code> / <code>lock</code> שאינם <code>on</code> או <code>off</code>.</div>
+
+<h4>מצבי הרוח</h4>
+<table><thead><tr><th>mood</th><th>סולם</th><th>טמפו</th><th>מהלך (דרגות, אקורד לתיבה)</th><th>אקורד</th><th>ארפג'יו</th><th>אופי</th></tr></thead><tbody>
+<tr><td><code>dreamy</code></td><td>lydian</td><td>60</td><td>1 5 6 4</td><td>add9</td><td>updown, 2 לפעמה</td><td>פד רך ורחב, ריוורב עמוק</td></tr>
+<tr><td><code>playful</code></td><td>major</td><td>120</td><td>1 4 5 4</td><td>triad</td><td>bounce, 2 לפעמה</td><td>פד בהיר, התקפה קצרה, מעט ריוורב</td></tr>
+<tr><td><code>tense</code></td><td>phrygian</td><td>90</td><td>1 2 1 7</td><td>sus</td><td>pulse, 2 לפעמה</td><td>פילטר סגור, פד כהה, סאב פועם</td></tr>
+<tr><td><code>wonder</code></td><td>lydian</td><td>90</td><td>1 2 6 5</td><td>maj7</td><td>up, 2 לפעמה</td><td>פד רך, ארפג'יו בולט</td></tr>
+<tr><td><code>calm</code></td><td>major</td><td>60</td><td>1 4 1 5</td><td>sus2</td><td>up, 1 לפעמה, דליל</td><td>התקפה איטית מאוד, ריוורב עמוק</td></tr>
+</tbody></table>
+<p>הפרטיטורה כוללת פד (אקורד לכל תיבה, עם פילטר שנע ב-LFO), סאב-בס, ארפג'יו (פעמונים עם דיליי מסונכרן לטמפו) וסטינגרים.
+עוצמת הפד והפילטר עוקבות אחרי האינטנסיביות של כל סצנה (קשת הבמאי, או עקומת המתח — ראו פרק המתח).</p>
+
+<h4>המפתח <code>music</code> ברמת הווידאו</h4>
+<p>לצד <code>scenes</code> אפשר לכתוב <code>music</code> כדי לשנות את הפרטיטורה לאורך הווידאו:</p>
+<pre><code>music: { mood: 'wonder', tempo: 96, key: 'D', scale: 'lydian',
+         scenes: { 6: { mood: 'tense' }, 8: { arp: 'off' } },
+         stingers: { 0: 'rise', 9: 'resolve' } },</code></pre>
+<table><thead><tr><th>מפתח</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>mood</code> · <code>tempo</code> · <code>key</code> · <code>scale</code></td><td>גוברים על הערכים שב-<code>//@music</code>.</td></tr>
+<tr><td><code>scenes</code></td><td>אובייקט שמפתחותיו אינדקסים של סצנות <b>מ-0</b>: לכל סצנה <code>mood</code>, <code>arp</code>, <code>sub</code> (<code>'on'</code>/<code>'off'</code>) ושדות של פריסט מצב הרוח (<code>scale</code>, <code>prog</code>, <code>chord</code>, <code>pad</code>, <code>cutoff</code>, <code>reverb</code> …). הטמפו נשאר אחד לכל הווידאו.</td></tr>
+<tr><td><code>stingers</code></td><td><code>{ אינדקס: שם }</code> — סטינגר בתחילת הסצנה (0.03 שניות אחרי החיתוך), גובר על הסטינגר שהבמאי הציע לאותה סצנה.</td></tr>
+</tbody></table>
+<p>הבמאי (<code>director.js</code>) מציע לכל פעימה בקשת מצב רוח וסטינגר (למשל <code>rise</code> בפתיחה, <code>hit</code> בתפנית, <code>bloom</code>, <code>resolve</code> בסיום). <code>Reel.audio.grid()</code> מחזיר את רשת הפעמות של הפרטיטורה:
+<code>{ tempo, beat, bar, meter, offset, lock, authored, mood, bars, track }</code>.</p>
+
+<h3 id="sound-music-file">קובץ מוזיקה: <code>file=</code></h3>
+<pre><code>//@music mood=wonder file=track.mp3</code></pre>
+<ul>
+<li>פורמטים: <code>mp3</code> <code>wav</code> <code>m4a</code> <code>ogg</code> <code>webm</code> <code>flac</code>, ליד קובץ הסצנה (בלי תיקיות). קובץ חסר או סיומת לא נתמכת מפילים את הבנייה.</li>
+<li>הקובץ מוטמע בדף בזמן הבנייה, כך שהנגן נשאר עצמאי.</li>
+<li><b>התאמת עוצמה:</b> נמדדת העוצמה המשולבת (BS.1770) של הקובץ, והוא מכוונן לכ-−20 LUFS (תיקון של ±20 dB לכל היותר).</li>
+<li><b>לולאה:</b> קובץ קצר מהווידאו מתנגן בלולאה.</li>
+<li><b>דאקינג:</b> הקובץ עובר באותו דאקר כמו המוזיקה הגנרטיבית, כך שהקריינות תמיד מנצחת. האפקטים ממשיכים לנגן.</li>
+<li><code>mood</code> עדיין חובה: הוא בוחר את סגנון האפקטים האוטומטיים.</li>
+<li>לעוגני פעמה (<code>'@beat'</code>, <code>'@bar#2'</code>…) ול-<code>pulse</code> צריך רשת פעמות: <code>reely beats</code> כותב <code>x.beats.json</code> ומציינים אותו ב-<code>//@beats</code> (או מצהירים <code>//@beats tempo=128 offset=0.05 meter=4</code>). בלי רשת — הבנייה נכשלת.</li>
+<li>עם קובץ מוזיקה אין אקורדים: סטינגר מצלצל בטריאדה המז'ורית של ה-<code>key</code>. <code>voicescore</code> ו-<code>reely variants</code> בציר <code>music</code> לא עובדים עם <code>file=</code>.</li>
+</ul>
+<p>הקריינות מכווננת בנפרד לכ-−18 LUFS, כדי שתשב במרחק קבוע מעל המוזיקה המודאקת.</p>
+
+<h3 id="sound-sfx">אפקטים אוטומטיים ורשימת <code>sfx</code></h3>
+<p>כשהקובץ לא אומר אחרת, הסאונד "מנוקד" אוטומטית בשלוש שכבות:</p>
+<ol>
+<li><b>צלילי הסגנון:</b> לכל סגנון יש <code>sfxPalette</code> — צליל לכל חיתוך (0.02 שניות אחרי תחילת הסצנה, פאן מתחלף) וצליל לכל כותרת (0.58 שניות × <code>S.timeScale</code>). אין צליל בחיתוך קשה (<code>transition: { type: 'cut' }</code>), בוויפ הפתיחה כש-<code>intro: false</code>, או לכותרת שנמצאת כבר בפריים הראשון.</li>
+<li><b>האקסנטים של הבמאי:</b> לכל פעימה בקשת יש <code>sfxDensity</code> — מספר אקסנטים שמוגרלים (בזרע) על משבצות של רשת הפעמות, מ-1.4 שניות עד 0.6 שניות לפני סוף הסצנה; מאגר הצלילים הוא האפקטים של הפעימה וצלילי החתימה של הסגנון; עוצמה לפי האינטנסיביות. בפעימת התפנית (<code>turn</code>) נוסף <code>riser</code> 1.12 שניות לפני החיתוך ו-<code>thud</code> עליו.</li>
+<li><b>חיתוכים שזזים:</b> <code>push</code> <code>slide</code> <code>match</code> <code>morph</code> מוסיפים <code>whoosh</code> משלהם (אלא אם צליל החיתוך של הסגנון כבר whoosh).</li>
+</ol>
+<table><thead><tr><th>כדי…</th><th>כתבו</th></tr></thead><tbody>
+<tr><td>לכבות את כל הניקוד האוטומטי (סגנון + במאי)</td><td><code>//@sfx off</code></td></tr>
+<tr><td>להחליף את האקסנטים של הבמאי ברשימה משלכם</td><td><code>sfx: [ … ]</code> ליד <code>scenes</code> (צלילי החיתוך והכותרת של הסגנון נשארים)</td></tr>
+<tr><td>לתת לתמונה לנקד את עצמה</td><td><code>foley: 'auto'</code> (האקסנטים של הבמאי כבויים; צלילי הסגנון וה-whoosh של חיתוכים נעים נשארים)</td></tr>
+</tbody></table>
+
+<h4>רשומה ב-<code>sfx</code></h4>
+<pre><code>sfx: [
+  { scene: 3, at: '@bounce', fx: 'pop' },                 // scene: 0-based, at: scene-local
+  { at: '4:@bounce', fx: 'chime', pitch: 1.2, gain: 0.6 }, // global: scene 4 counted from 1
+  { at: '@end-1', fx: 'riser' },
+  { at: '3:@moon', fx: 'pop', source: 'moon' },           // spatial: panned where the track is
+],</code></pre>
+<table><thead><tr><th>מפתח</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>fx</code></td><td>שם אפקט מהספרייה (טבלה למטה).</td></tr>
+<tr><td><code>scene</code> + <code>at</code></td><td>סצנה (מ-0) וזמן מקומי בה: שניות או עוגן מילה.</td></tr>
+<tr><td><code>at</code> לבד</td><td>זמן גלובלי: <code>'4:@bounce'</code>, <code>'4:1.5'</code>, <code>'@end-1'</code>, שניות, <code>'@beat#12'</code> / <code>'@bar#4'</code>, או <code>'@bounce'</code> כשרק סצנה אחת אומרת את המילה.</td></tr>
+<tr><td><code>t</code></td><td>שניות על ציר הווידאו (הצורה הישנה).</td></tr>
+<tr><td><code>gain</code> · <code>pitch</code> · <code>pan</code></td><td>עוצמה (ליניארית), גובה (מכפיל), פאן −1…1.</td></tr>
+<tr><td><code>source</code></td><td>מזהה track או <code>{ x, y, depth }</code> בפיקסלים של הפריים — הצליל ממוקם במרחב איפה שהמקור על המסך (ראו "פולי וסאונד מרחבי").</td></tr>
+</tbody></table>
+
+<h4>ספריית האפקטים (<code>fx</code>)</h4>
+<table><thead><tr><th>קבוצה</th><th>שמות</th></tr></thead><tbody>
+<tr><td>כלליים</td><td><code>whoosh</code> <code>pop</code> <code>plop</code> <code>chime</code> <code>sparkle</code> <code>thud</code> <code>rumble</code> <code>riser</code> <code>downriser</code> <code>click</code> <code>boing</code> <code>splash</code> <code>zap</code> <code>heartbeat</code> <code>shutter</code></td></tr>
+<tr><td>מכחול וצבע מים</td><td><code>brushDab</code> <code>brushSweep</code> <code>waterDrip</code></td></tr>
+<tr><td>נייר</td><td><code>paperRustle</code> <code>paperTear</code></td></tr>
+<tr><td>ניאון</td><td><code>neonBuzz</code> <code>neonFlick</code></td></tr>
+<tr><td>גיר / תקליט</td><td><code>crackle</code></td></tr>
+<tr><td>דיגיטלי / משחקי</td><td><code>bloop</code> <code>slide</code></td></tr>
+<tr><td>מבריק</td><td><code>squeak</code> <code>shine</code></td></tr>
+<tr><td>מרחב, זכוכית ודרמה</td><td><code>boom</code> <code>swell</code> <code>glassPing</code></td></tr>
+<tr><td>מדפסת / מכני</td><td><code>headTick</code> <code>printFeed</code></td></tr>
+</tbody></table>
+<p>כל אפקט מקבל <code>pitch</code>, <code>gain</code> ו-<code>pan</code>. שם שאינו בספרייה פשוט לא נשמע — בדקו את האיות.</p>
+
+<h3 id="sound-stingers">סטינגרים</h3>
+<p>סטינגר הוא משפט מוזיקלי קצר שמצלצל באקורד שנשמע באותו רגע (פעמונים, ולפעמים אפקט). השמות: </p>
+<table><thead><tr><th>שם</th><th>מה נשמע</th></tr></thead><tbody>
+<tr><td><code>rise</code></td><td>ארפג'יו עולה על צלילי האקורד ועוד אוקטבה, מתרחב משמאל לימין</td></tr>
+<tr><td><code>hit</code></td><td><code>boom</code> עם שלושה פעמונים נמוכים</td></tr>
+<tr><td><code>bloom</code></td><td>צלילי האקורד נפתחים לאט, בעוצמה רכה וזנב ארוך</td></tr>
+<tr><td><code>resolve</code></td><td>קווינטה, אוקטבה ואז האקורד כולו — סגירה</td></tr>
+<tr><td><code>question</code></td><td>שלושה צלילים עולים — שאלה פתוחה</td></tr>
+<tr><td><code>sparkle</code></td><td>האפקט <code>sparkle</code> כסטינגר</td></tr>
+</tbody></table>
+<p>שלוש דרכים לשים סטינגר: הצעת הבמאי לכל פעימה; <code>music: { stingers: { 0: 'rise' } }</code> בתחילת סצנה;
+ו-<code>mix: { stingers: [{ at: '3:0.1', name: 'bloom' }] }</code> בכל זמן גלובלי. סטינגר נחשב מוזיקה (בסטם <code>music</code>).
+<code>mix.stingers</code> ב-<code>'@end'</code> או מחוץ לווידאו נכשל ("it would never sound"), ולרשומה יש רק <code>at</code> ו-<code>name</code>.</p>
+
+<h3 id="sound-design">עיצוב סאונד: <code>sound</code> — beds, cues, samples</h3>
+<pre><code>sound: {
+  beds: [{ id: 'rise', synth: { type: 'shepard', partials: 10, direction: 'up', base: 20 }, gain: 0.5,
+           lanes: [['@start', -12], ['3:0', 0, 'inQuad']] }],
+  cues: [{ at: '2:@stop', synth: { type: 'noise', color: 'white', dur: 0.18 }, gain: 0.7 },
+         { at: '3:@again-0.1', fx: 'glassPing' },
+         { at: '1:@start', sample: 'count', bus: 'bed', gain: 0.25 }],
+  samples: { count: { from: 'narration', cut: ['2:@three', '2:@one.end'], zeroCross: true, loop: 2 } },
+},</code></pre>
+<p>ברמת הווידאו הזמנים גלובליים (<code>12.5</code>, <code>'3:@word'</code>, <code>'@start'</code>, <code>'@end'</code>, <code>'@beat#12'</code>);
+על סצנה (<code>scenes[i].sound</code>, רק <code>beds</code> ו-<code>cues</code>) הם מקומיים לסצנה. וידאו בלי <code>sound</code> נשמע בדיוק כמו קודם.
+מפתח לא מוכר נכשל עם "did you mean".</p>
+
+<h4>Bed — שכבה מתמשכת</h4>
+<table><thead><tr><th>מפתח</th><th>ברירת מחדל</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>—</td><td>שם</td></tr>
+<tr><td><code>synth</code></td><td>חובה</td><td>מפרט <code>Reel.synth</code> (<code>{ type, … }</code>); ה-<code>dur</code> שלו ברירת מחדל לאורך ה-bed, כך ש-Shepard באורך הווידאו נסגר על עצמו. באפר קצר מה-bed חוזר בלולאה (Shepard נסגר מעצמו; כל סינת' אחר נעשה seamless בקרוספייד של 50 ms)</td></tr>
+<tr><td><code>from</code> · <code>to</code></td><td>כל הווידאו (על סצנה: כל הסצנה)</td><td>מתי</td></tr>
+<tr><td><code>gain</code></td><td>1</td><td>ליניארי</td></tr>
+<tr><td><code>bus</code></td><td><code>'bed'</code></td><td><code>bed</code> <code>music</code> <code>fx</code> <code>voice</code></td></tr>
+<tr><td><code>pan</code></td><td>0</td><td>−1…1</td></tr>
+<tr><td><code>fade</code></td><td>10 ms</td><td>שניות, או <code>[in, out]</code>; 0 בקצוות של וידאו <code>//@loop on</code></td></tr>
+<tr><td><code>lanes</code></td><td>—</td><td><code>[[time, dB, ease], …]</code> משלו, מעל ה-lane של האפיק</td></tr>
+<tr><td><code>rate</code></td><td>1</td><td>מהירות ניגון</td></tr>
+<tr><td><code>source</code></td><td>—</td><td>track או נקודה: פאן מרחבי</td></tr>
+<tr><td><code>file</code></td><td>—</td><td><b>עוד לא בנוי</b>: נכשל בבנייה — השתמשו ב-<code>synth</code>, או ב-<code>//@music file=</code> לטרק שלם</td></tr>
+</tbody></table>
+
+<h4>Cue — צליל אחד</h4>
+<table><thead><tr><th>מפתח</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>at</code></td><td>מתי. cue ב-<code>'@end'</code> נכשל (לעולם לא יישמע).</td></tr>
+<tr><td><code>synth</code> | <code>fx</code> | <code>sample</code></td><td>אחד מהם: מפרט סינת', שם אפקט מהספרייה (עם <code>pitch</code>), או שם של sample</td></tr>
+<tr><td><code>gain</code> · <code>pan</code> · <code>rate</code> · <code>pitch</code></td><td>עוצמה, פאן, מהירות (synth/sample), גובה (fx)</td></tr>
+<tr><td><code>bus</code></td><td>ברירת מחדל <code>'fx'</code>; cue של <code>fx</code> תמיד על fx</td></tr>
+<tr><td><code>source</code></td><td>track או <code>{ x, y, depth }</code>: פאן מרחבי</td></tr>
+</tbody></table>
+
+<h4>Samples — באפרים עם שם (רק ברמת הווידאו)</h4>
+<table><thead><tr><th>מפתח</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>from: 'narration'</code> + <code>cut: [t0, t1]</code></td><td>קטע מהאודיו המוקלט של הקריינות (זמנים גלובליים; סוף מילה: <code>'@word.end'</code>). דורש קריינות עם אודיו.</td></tr>
+<tr><td><code>zeroCross</code></td><td>מזיז כל קצה למעבר אפס עולה (בלי קליק)</td></tr>
+<tr><td><code>loop</code></td><td>n חזרות זהות לחלוטין</td></tr>
+<tr><td><code>fade</code></td><td>פייד בקצוות</td></tr>
+<tr><td><code>synth</code></td><td>במקום קטע קריינות: באפר מסונתז</td></tr>
+</tbody></table>
+
+<h4><code>Reel.synth</code> — המחוללים</h4>
+<p>DSP טהור על מערכים (<code>modules/synth.js</code>): אותם ארגומנטים נותנים את אותן דגימות Float32, ביט לביט, בכל דפדפן וב-node.
+באפר הוא <code>{ sr, channels: [Float32Array, …] }</code>. לכל מחולל: <code>type</code> <code>dur</code> <code>sr</code> (48000) <code>channels</code> (1) <code>gain</code> <code>seed</code>.</p>
+<table><thead><tr><th>type</th><th>פרמטרים (ברירות מחדל)</th><th>מה הוא</th></tr></thead><tbody>
+<tr><td><code>additive</code></td><td><code>f</code> (220), <code>partials</code> (<code>[1, 0.5, 0.33, 0.25]</code>, או <code>[{ ratio, amp, phase, decay }]</code>), <code>env</code>; dur 1 s</td><td>צליל מסינוסים הרמוניים. חלקים מעל נייקוויסט מושמטים.</td></tr>
+<tr><td><code>noise</code></td><td><code>color</code> (<code>white</code> | <code>pink</code> | <code>brown</code>), <code>filter</code> (<code>{ type, f, q }</code>), <code>env</code>; gain 0.5</td><td>רעש, אופציונלית דרך פילטר</td></tr>
+<tr><td><code>sub</code></td><td><code>f</code> (45), <code>harmonics</code> (0.25: האוקטבה, כדי שטלפון ישמע), <code>pulse</code> (קצב ב-Hz או <code>{ rate, depth: 0.75, decay }</code>), <code>env</code>; gain 0.6</td><td>סאב-בס סינוסי</td></tr>
+<tr><td><code>swell</code></td><td><code>f</code> (110), <code>notes</code> (יחסים, <code>[1, 1.4983, 2.0036]</code>), <code>from</code> (260 Hz), <code>to</code> (3400 Hz), <code>curve</code> (2), <code>release</code> (0.08); dur 1.5 s</td><td>אקורד מסור דרך לואו-פאס שנפתח, עוצמה עולה כ-u^curve</td></tr>
+<tr><td><code>shepard</code></td><td><code>partials</code> (10), <code>direction</code> (<code>up</code> | <code>down</code>), <code>base</code> (20 Hz), <code>octaves</code> (1), <code>loop</code> (true), <code>tail</code>; dur 8 s</td><td>העלייה (או הירידה) האינסופית; עם <code>loop</code> הדגימה שאחרי האחרונה היא הראשונה, כך שלולאה לא מקליקה</td></tr>
+</tbody></table>
+<p><code>env</code>: <code>{ attack: 0.005, decay: 0, sustain: 1, release: 0.02 }</code> (ADSR על dur), או נקודות <code>[[t, level], …]</code>, או <code>false</code>.
+פעולות על באפרים (מחזירות באפר חדש): <code>cut(b, t0, t1, { zeroCross, search, fade })</code>, <code>loop(b, n)</code>, <code>mix(a, b, …)</code>
+(פריט יכול להיות <code>{ buffer, at, gain }</code>), <code>gain(b, k | { db })</code>, <code>fade(b, { in, out, shape: 'linear' | 'sine' | 'exp' })</code>,
+<code>filter(b, { type, f, q, gain })</code> (ביקוואד RBJ: <code>lowpass highpass bandpass notch peaking lowshelf highshelf allpass</code>; <code>f</code> יכול להיות סוויפ <code>[[t, Hz], …]</code>),
+<code>normalize(b, { peak: -1 } | { rms })</code>, <code>seamless(b, xfade)</code>. ועוד: <code>make(spec)</code>, <code>check(spec, where)</code>, <code>closure(b, next)</code>, <code>TYPES</code>, <code>OPTIONS</code>.</p>
+
+<h3 id="sound-mix">המיקס: <code>mix</code></h3>
+<pre><code>mix: { music: 0.42, fx: 1.5, voice: 1, bed: 1, master: 1, duckDb: 9,
+       duck: { attack: 0.045, release: 0.2, lead: 0.14, hold: 0.16 },
+       lanes: { music: [['2:0', 0], ['2:0.5', -9]], master: [['@end-2', 0], ['@end', -3]] },
+       mute: [['2:1.9', '2:2.5', 'all']],
+       stingers: [{ at: '3:0.1', name: 'bloom' }],
+       spatial: false },</code></pre>
+<table><thead><tr><th>מפתח</th><th>ברירת מחדל</th><th>טווח / צורה</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>music</code></td><td>0.42</td><td>0–8, ליניארי</td><td>עוצמת אפיק המוזיקה</td></tr>
+<tr><td><code>fx</code></td><td>1.5</td><td>0–8</td><td>אפיק האפקטים</td></tr>
+<tr><td><code>voice</code></td><td>1</td><td>0–8</td><td>אפיק הקריינות</td></tr>
+<tr><td><code>bed</code></td><td>1</td><td>0–8</td><td>אפיק ה-beds</td></tr>
+<tr><td><code>master</code></td><td>1</td><td>0–8</td><td>הכול</td></tr>
+<tr><td><code>duckDb</code></td><td>9</td><td>0–40 dB</td><td>כמה מוזיקה, fx ו-bed יורדים מתחת לקול</td></tr>
+<tr><td><code>duck</code></td><td><code>{ attack: 0.045, release: 0.2, lead: 0.14, hold: 0.16 }</code></td><td>שניות (attack/release 0.001–5, השאר 0–5)</td><td>attack: קבוע הזמן של הירידה · release: של ההתאוששות · lead: כמה לפני משפט מתחילים · hold: כמה אחריו נמשכים</td></tr>
+<tr><td><code>lanes</code></td><td>—</td><td><code>{ music | fx | voice | bed | master: [[time, dB, ease], …] }</code></td><td>אוטומציית עוצמה. dB בין −96 ל-24 (0 = האפיק כפי שהוגדר, −6 ≈ חצי). ה-ease מעצב את הקטע <i>אל</i> השורה (שמות <code>Reel.ease</code>, ברירת מחדל ליניארי ב-dB). שורות חייבות להתקדם בזמן.</td></tr>
+<tr><td><code>mute</code></td><td>—</td><td><code>[[from, to, bus | 'all'], …]</code></td><td>השתקה עם רמפה של 5 ms (בלי קליק). <code>reely judge</code> לא סופר השתקה כ"אוויר מת" ו-<code>all</code> לא כחור בעוצמה.</td></tr>
+<tr><td><code>stingers</code></td><td>—</td><td><code>[{ at, name }, …]</code></td><td>סטינגר בכל זמן גלובלי</td></tr>
+<tr><td><code>spatial</code></td><td>דולק עם foley או source</td><td><code>true</code> | <code>false</code></td><td><code>true</code> מדליק מיקום מרחבי בלי פולי; <code>false</code> מכבה כל פאנינג (מ-<code>modules/foley.js</code>)</td></tr>
+</tbody></table>
+<div class="tip">ב-<code>//@loop on</code> גם ה-lanes וההשתקות מתגלגלים מעבר לתפר: הזנב שמרונדר אחרי הסוף נשמע מתחת לאוטומציה של ההתחלה.</div>
+
+<h3 id="sound-buses">האפיקים (buses) ו-<code>--stems</code></h3>
+<table><thead><tr><th>bus</th><th>מה עליו</th></tr></thead><tbody>
+<tr><td><code>music</code></td><td>הפרטיטורה הגנרטיבית או קובץ המוזיקה, וכל הסטינגרים</td></tr>
+<tr><td><code>fx</code></td><td>אפקטים: של הסגנון, של הבמאי, <code>sfx</code>, cues, ופולי</td></tr>
+<tr><td><code>voice</code></td><td>הקריינות (לעולם לא מוזזת בפאן)</td></tr>
+<tr><td><code>bed</code></td><td>ה-beds (ברירת המחדל שלהם)</td></tr>
+</tbody></table>
+<p><code>reely render x.scene.js --stems</code> כותב ליד ה-mp4 גם <code>&lt;name&gt;.music.wav</code> <code>.fx.wav</code> <code>.voice.wav</code> <code>.bed.wav</code>:
+כל אפיק בעוצמה שלו במיקס, לפני הלימיטר — כך שהם מסתכמים למיקס (פרט לקומפרסורים של האפיקים). <code>reely analyze</code> מודד גם אותם.</p>
+
+<h3 id="sound-loudness">מאסטרינג עוצמה</h3>
+<ul>
+<li><code>record.py</code> מנרמל את המיקס הסופי ל-<b>−16 LUFS</b> משולב (ITU-R BS.1770-4: K-weighting, בלוקים של 400 ms, שערים מוחלט ויחסי), עם לימיטר true-peak עם look-ahead (דגימת-יתר פי 4) לתקרה של <b>−1 dBTP</b>, ואחריו soft clip.</li>
+<li><code>//@loudness -14</code> ממאסטר ליעד אחר, <b>−24 עד −9 LUFS</b>; ערך מחוץ לטווח נכשל בבנייה.</li>
+<li><code>reely qa</code> בודק את הקובץ: יעד ± 1 LUFS (−16, או <code>//@loudness</code>, או <code>--lufs</code>), true peak של המיקס ≤ −1 dBTP, אודיו מקודד מתחת ל-full scale. קובץ שנורמל אחרי הרינדור: <code>reely qa file.mp4 --lufs -14</code>.</li>
+<li><code>reely judge</code> מודד loudness (± 1 LU, טווח קצר-טווח ≥ 4 LU, בלי חורים) — לא חובה לעבור.</li>
+</ul>
+
+<h3 id="sound-foley">פולי וסאונד מרחבי (<code>modules/foley.js</code>)</h3>
+<pre><code>foley: 'auto',                                        // density 0.6, the style's palette, gain 1
+foley: { density: 0.8, palette: 'paper', gain: 1.2 },
+sfx: [{ at: '3:@moon', fx: 'pop', source: 'moon' }],
+mix: { spatial: false },</code></pre>
+<p>הפולי "מקשיב" לתמונה — סימוני ה-layout, המצלמה, ה-tracks, החיתוכים, החלפות העולמות — ומציב צלילים מסונתזים
+(tap, knock, tick, swish, thump, air) בדיוק של אלפית שנייה, על אפיק <code>fx</code>:</p>
+<ul>
+<li><b>בלוקים:</b> פריט שמופיע (תווית, דמות, מספר של שלב) — tap, דמות — knock; עמודות גרף דופקות בגובה עולה; ספרות של counter מתקתקות כשהן משתנות; חץ של flow עושה swish כשהוא נמשך; בצפיפות גבוהה תווית שמתיישבת נוחתת ב-thump רך.</li>
+<li><b>מצלמה:</b> whip עושה swish על פני הסטריאו ו-thump בנחיתה; shake — thump.</li>
+<li><b>tracks:</b> הופעה או יציאה — tap; עצירה חדה במהירות — knock; בזמן תנועה — נשימת אוויר שעוצמתה מהירות ה-track והפאן שלה ה-x שלו, ברציפות.</li>
+<li><b>חיתוכים:</b> חיתוך או החלפת עולם — swish, אלא אם כבר יש שם צליל.</li>
+</ul>
+<table><thead><tr><th>מפתח</th><th>ברירת מחדל</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>density</code></td><td>0.6</td><td>0…1: אירוע נשמע כשהעדיפות שלו ≥ 1 − density (0.3: רק התנועות הגדולות; 1: כל תווית שנוחתת)</td></tr>
+<tr><td><code>palette</code></td><td>של הסגנון</td><td><code>soft</code> <code>paper</code> <code>glass</code> <code>wood</code> <code>digital</code></td></tr>
+<tr><td><code>gain</code></td><td>1</td><td>0…4, על כל הפולי</td></tr>
+</tbody></table>
+<p><code>'auto'</code> או <code>true</code> — ברירות המחדל; <code>false</code> / <code>null</code> — כבוי.</p>
+
+<h4>חומר לפי סגנון (כשאין <code>palette</code>)</h4>
+<table><thead><tr><th>palette</th><th>סגנונות</th></tr></thead><tbody>
+<tr><td><code>soft</code></td><td>flat noir realistic three3d (וכל סגנון אחר)</td></tr>
+<tr><td><code>glass</code></td><td>glossy stainedglass space</td></tr>
+<tr><td><code>digital</code></td><td>neon dotmatrix pixel retro</td></tr>
+<tr><td><code>paper</code></td><td>papercut origami watercolor halftone blueprint</td></tr>
+<tr><td><code>wood</code></td><td>chalkboard woodcut</td></tr>
+</tbody></table>
+<p>בווידאו עם עולמות חיים, החומר מתחלף עם העולם.</p>
+
+<h4>עדיפויות (מה נשמע באיזו צפיפות)</h4>
+<table><thead><tr><th>אירוע</th><th>עדיפות</th></tr></thead><tbody>
+<tr><td>whip</td><td>1</td></tr>
+<tr><td>world, cut</td><td>0.95</td></tr>
+<tr><td>shake, track-hit</td><td>0.9</td></tr>
+<tr><td>block</td><td>0.85</td></tr>
+<tr><td>bar (עמודת גרף)</td><td>0.8</td></tr>
+<tr><td>figure</td><td>0.75</td></tr>
+<tr><td>track-start</td><td>0.7</td></tr>
+<tr><td>arrow</td><td>0.65</td></tr>
+<tr><td>track-stop</td><td>0.55</td></tr>
+<tr><td>track-move, item</td><td>0.5</td></tr>
+<tr><td>whip-land</td><td>0.45</td></tr>
+<tr><td>tick</td><td>0.42</td></tr>
+<tr><td>label</td><td>0.3</td></tr>
+<tr><td>land</td><td>0.15</td></tr>
+</tbody></table>
+<p>הפולי לא מכפיל: צליל בטווח ±0.1 שניות מצליל שהווידאו כבר משמיע (<code>sfx</code>, cue, sfx של track, צלילי חיתוך וכותרת, whoosh של חיתוך נע) מושמט.
+בלוק שנמצא שם מהפריים הראשון שקט. עם פולי, האקסנטים של הבמאי כבויים. <code>Reel.foley.last</code> ו-<code>Reel.audio.describe().foley</code> מראים מה נשמע.</p>
+
+<h4>סאונד מרחבי</h4>
+<p>דולק עם פולי, עם <code>mix: { spatial: true }</code>, או עם כל <code>source</code> (על <code>sfx</code>, <code>sound.cues</code>, <code>sound.beds</code>).
+הפאן = (x − 540) / 540 × 0.8 לפי ה-x של הגורם על המסך דרך המצלמה (constant-power; מקור נע מקבל אוטומציית פאן לאורך המסלול).
+עומק &lt; 1 — שקט ועמום יותר (לואו-פאס), הזום של המצלמה ± 4 dB. <code>sfx</code> בלי <code>pan</code> לוקח את הפאן של האירוע החזותי הקרוב
+בטווח 0.15 שניות. הקול לעולם לא מוזז. <code>mix: { spatial: false }</code> מכבה הכול.</p>
+
+<h3 id="sound-voicescore">Voicescore — הפרטיטורה מקשיבה לקריין (<code>modules/voicescore.js</code>)</h3>
+<pre><code>voicescore: { follow: true, groove: 'half', space: 0.7, fill: true, harmony: true },</code></pre>
+<table><thead><tr><th>מפתח</th><th>ברירת מחדל</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>follow</code></td><td>false</td><td>הפרטיטורה הגנרטיבית מקשיבה לקריינות (הדאקינג נשאר): מרווח מתחת למשפטים, מילויים בנשימות, הרמוניה אחרי משפטים</td></tr>
+<tr><td><code>space</code></td><td>0.7</td><td>0…1: כמה הקולות העליונים של הפד יורדים מתחת למשפט (ל-1 − space; הארפג'יו תמיד יוצא)</td></tr>
+<tr><td><code>fill</code></td><td>true</td><td>בכל נשימה של 0.3 שניות ומעלה — pickup של 1–4 צלילים שעולה אל האקורד של המשפט הבא</td></tr>
+<tr><td><code>harmony</code></td><td>true</td><td>משפט שקולו עולה ≥ 1.5 חצאי טון בסופו נפתר לאקורד sus; שיורד — לטוניקה (על הפעמה הראשונה אחרי המילה האחרונה, או על קו התיבה הבא)</td></tr>
+<tr><td><code>groove</code></td><td>—</td><td><code>'beat'</code> | <code>'half'</code>: מה ש-<code>reely narrate --groove</code> משתמש בו</td></tr>
+</tbody></table>
+<p>"משפט" (phrase) הוא רצף מילים במרחק ≤ 0.15 שניות זו מזו; משפט תחבירי נגמר ב-<code>. ! ? …</code>. הגובה נמדד מאודיו הקריינות
+(<code>tools/_voice.pitch_track</code>, מוטמע רק כשהקובץ משתמש ב-voicescore); בלי אודיו, הפיסוק מחליט (<code>?</code> עולה).</p>
+<p><b>Groove</b> — <code>reely narrate x.scene.js --groove beat|half</code> (או <code>voicescore.groove</code>): כל משפט זז בתוך השקט שלו
+(לא קרוב מ-0.08 שניות לקודם) ונמתח עד ± 6 % (WSOLA, הגובה נשמר) כך שההברות המודגשות נוחתות בטווח 40 ms מקו ברשת.
+עם <code>--audio … --words …</code> המשפטים רק זזים; <code>--stretch</code> מוסיף מתיחה. לא עם <code>--estimate</code>. ה-groove רץ לפני <code>--grid</code>.
+המניפסט מקבל רשומת <code>groove</code> (<code>unit source tempo lock: off stretch before after</code>); הפרטיטורה מנגנת אז את הטמפו כפי שנכתב,
+ו-<code>lock=on</code> נכשל; הבנייה דוחה את המניפסט אם הטמפו או הטרק זזו.</p>
+<div class="warn">voicescore דורש <code>//@narration</code> ואת הפרטיטורה הגנרטיבית: עם <code>//@music file=</code> הבנייה נכשלת. מפתח לא מוכר, <code>follow</code>/<code>fill</code>/<code>harmony</code> שאינם בוליאניים, או <code>space</code> מחוץ ל-0…1 — נכשלים.</div>
+</section>
+
+<section class="chapter" id="ch-14">
+<h2>14. טיפוגרפיה בתנועה, משחק וסנכרון שפתיים</h2>
+
+<p>המודול <code>modules/kinetic.js</code> הופך את הקריינות עצמה לתמונה: המילים נכתבות על המסך ברגע שהן נאמרות, הדמות משחקת את
+המשפט, והפה שלה זז עם הקול.</p>
+
+<figure><img src="img/readme-type.webp" alt="חמישה פריימים: טיפוגרפיה קינטית בסגנונות pop ו-type, דמות עם act: 'auto', וסצנה אחת בשני גנומי סגנון"><figcaption>טיפוגרפיה קינטית (<code>pop</code>, <code>type</code>), דמות עם <code>act: 'auto'</code>, ואותה סצנה בשני גנומי סגנון.</figcaption></figure>
+
+<h3 id="kinetic-type">טיפוגרפיה קינטית</h3>
+<pre><code>{ say: 'Ice is just *solid water*. So why does it float?', kinetic: 'slam' }
+{ say: '…', kinetic: { style: 'wave', emphasis: ['@float'], beat: 'beat', from: '@why' } }
+{ say: '…', block: { type: 'kinetic', style: 'type', captions: true } }</code></pre>
+<p>כל מילה נוחתת 0.05 שניות לפני שהיא נאמרת, לפי תזמוני המילים במניפסט הקריינות. אפשר לכתוב אותה כמפתח סצנה
+(<code>kinetic: 'slam'</code> או אובייקט — זה בלוק <code>kinetic</code> שמתווסף אחרי הבלוקים של הסצנה) או כבלוק.
+הטקסט מתאים את עצמו: מתחיל ב-150 פיקסלים ויורד עד 56 עד שהמילים נכנסות; סוף משפט תמיד הופך עמוד, וסוף פסוקית
+שובר שורה כשהיא חצי מלאה. כל מילה מצוירת דרך <code>Reel.blocks.text</code>, כך שבדיקת ה-layout שופטת כל אחת (בזמן שמילה עוד עפה,
+נבדק המקום שבו תנחת).</p>
+
+<h4>הסגנונות</h4>
+<table><thead><tr><th>style</th><th>איך מילה מגיעה</th></tr></thead><tbody>
+<tr><td><code>pop</code> (ברירת מחדל)</td><td>קופצת במקומה כשהיא נאמרת (ה-pop של חתימת התנועה)</td></tr>
+<tr><td><code>slam</code></td><td>נוחתת בטריקה מפי שניים מגודלה; מילה מודגשת מטלטלת את כל העמוד</td></tr>
+<tr><td><code>type</code></td><td>מכונת כתיבה: האותיות מגיעות לאורך משך המילה עצמה, עם סמן אחריהן</td></tr>
+<tr><td><code>wave</code></td><td>עולה למקומה, והשורה ממשיכה לגל לאט</td></tr>
+<tr><td><code>stack</code></td><td>שורה קצרה אחת בכל פעם, כל אחת בגודל שממלא את רוחב הבמה, נערמות במורד הבמה</td></tr>
+<tr><td><code>split</code></td><td>המילה מגיעה בשני חצאים — העליון משמאל, התחתון מימין — שנפגשים</td></tr>
+</tbody></table>
+
+<h4>המפתחות</h4>
+<table><thead><tr><th>מפתח</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>style</code></td><td>אחד מהשישה למעלה</td></tr>
+<tr><td><code>emphasis</code></td><td>רשימת עוגנים <code>['@float', …]</code>: מילים גדולות פי 1.3 ובצבע ההדגשה. גם מילים מסומנות בכוכביות ב-<code>say</code> (<code>*float*</code>) נחשבות; הכוכביות לא נאמרות (<code>reely narrate</code> משמיט אותן) ולא מוצגות</td></tr>
+<tr><td><code>stress</code></td><td>true (ברירת מחדל): עם אודיו מוקלט, המילים שהקול מדגיש (שיא עוצמה מעל המשפט) מוגדרות כבדות יותר ומעט גדולות (פי 1.1); false — בלי</td></tr>
+<tr><td><code>beat</code></td><td><code>true</code> | <code>'beat'</code> | <code>'half'</code> | <code>'bar'</code>: כל מילה ננעלת לקו ברשת בתוכה, באיחור של 0.1 שניות לכל היותר. דורש רשת פעמות</td></tr>
+<tr><td><code>from</code> · <code>to</code></td><td>רק המילים שנאמרות ב-[from, to) — שני בלוקים קינטיים בשני slots מפצלים סצנה</td></tr>
+<tr><td><code>size</code></td><td>גודל הטקסט הגדול ביותר, 40–300 פיקסלים (ברירת מחדל: כמה שהבמה מרשה, עד 150)</td></tr>
+<tr><td><code>color</code> · <code>accent</code></td><td>צבע המילים ושל המודגשות (תפקיד בפלטה או צבע)</td></tr>
+<tr><td><code>captions</code></td><td><code>true</code> משאיר את שבב הכתוביות. ברירת המחדל: סצנה עם טיפוגרפיה קינטית בלי כתוביות — הטקסט הוא הכתובית (הקריינות, הדאקינג והעוגנים לא משתנים)</td></tr>
+<tr><td><code>slot</code> · <code>box</code> · <code>title</code> · <code>pulse</code></td><td>המפתחות המשותפים לכל בלוק</td></tr>
+</tbody></table>
+
+<h4>מה נדחה בבנייה</h4>
+<ul>
+<li><code>at</code>, <code>land</code>, <code>enter</code>, <code>stagger</code> — "kinetic type is timed by its words": המילים מתזמנות את עצמן (התחלה ממילה: <code>from: '@word'</code>; סוף: <code>to</code>).</li>
+<li>מפתח לא מוכר; <code>style</code> שאינו אחד מהשישה; <code>emphasis</code> שאינו רשימת עוגנים; <code>beat</code> שאינו true/'beat'/'half'/'bar'; <code>size</code> מחוץ ל-40–300; <code>stress</code> או <code>captions</code> לא בוליאניים; <code>kinetic</code> על סצנה שאינו שם סגנון או אובייקט.</li>
+<li>סצנה קינטית בלי <code>say</code>, או וידאו בלי מניפסט קריינות (<code>reely narrate --estimate</code> מספיק, ו-<code>//@narration</code>).</li>
+<li><code>beat</code> בווידאו בלי רשת פעמות (לפרטיטורה הגנרטיבית יש; ל-<code>//@music file=</code> צריך <code>//@beats</code>).</li>
+</ul>
+
+<h3 id="actor">הדמות (<code>actor</code>)</h3>
+<p>לכל סגנון דו-ממדי יש קמע משלו. עם דמות, הבמה קצרה יותר (<code>stageActor</code>: y 540–1100) והדמות עומדת מתחתיה.</p>
+<pre><code>actor: { pose: [[0, 'idle'], ['@why', 'think']], x: 220, y: 1390, scale: 0.6, from: 'left' }
+actor: { act: 'auto', x: 220, y: 1390, scale: 0.6 }     // poses from the say; lips: true by default</code></pre>
+<table><thead><tr><th>מפתח</th><th>ברירת מחדל</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>pose</code></td><td><code>'idle'</code></td><td>שם תנוחה, או מסלול <code>[[time, pose], …]</code> (זמנים בשניות או עוגני מילה)</td></tr>
+<tr><td><code>x</code> · <code>y</code></td><td>540 · 1380</td><td>מיקום הרגליים. מומלץ <code>y</code> ≈ 1390</td></tr>
+<tr><td><code>scale</code></td><td>1</td><td>מומלץ ≈ 0.6</td></tr>
+<tr><td><code>from</code></td><td><code>'bottom'</code></td><td><code>left</code> <code>right</code> <code>bottom</code> <code>pop</code> — מאיפה היא נכנסת</td></tr>
+<tr><td><code>enter</code></td><td>0.3 שניות (× <code>S.timeScale</code>)</td><td>זמן הכניסה (הכניסה עצמה 0.7 שניות); <code>0</code> או <code>'none'</code> — עומדת שם מהפריים הראשון; <code>'pop'</code> — ברירת המחדל. ב-<code>//@loop on</code> בלי <code>enter</code> — נמצאת מההתחלה</td></tr>
+<tr><td><code>flip</code></td><td>false</td><td>מראה</td></tr>
+<tr><td><code>front</code></td><td>false</td><td>מצוירת מעל הבלוקים (ברירת המחדל: מאחוריהם)</td></tr>
+<tr><td><code>rot</code></td><td>0</td><td>הטיה ברדיאנים סביב הרגליים</td></tr>
+<tr><td><code>act</code></td><td>—</td><td><code>'auto'</code>: התנוחות נגזרות מה-<code>say</code>; <code>false</code> — לא. <code>pose</code> שנכתב גובר</td></tr>
+<tr><td><code>lips</code></td><td>true עם <code>act: 'auto'</code></td><td>הפה זז עם הקול</td></tr>
+</tbody></table>
+<div class="warn">דמות עם <code>act</code> או <code>lips</code> צריכה <code>say</code> ומניפסט קריינות. בדיקת ה-layout נכשלת אם הדמות עומדת על תווית. בסגנון <code>realistic</code> אין <code>actor</code>.</div>
+
+<h4>התנוחות</h4>
+<table><thead><tr><th>תנוחה</th><th>מה היא</th></tr></thead><tbody>
+<tr><td><code>idle</code></td><td>מנוחה: נושמת, ממצמצת, חיוך</td></tr>
+<tr><td><code>wave</code></td><td>מנופפת ביד ימין, עיניים שמחות, פה פתוח</td></tr>
+<tr><td><code>point</code></td><td>מצביעה הצידה, מבט אל הנקודה</td></tr>
+<tr><td><code>think</code></td><td>יד לסנטר, מבט למעלה, גבה מורמת</td></tr>
+<tr><td><code>wow</code></td><td>שתי ידיים למעלה, עיניים פעורות, פה "o", קפיצה קטנה</td></tr>
+<tr><td><code>cheer</code></td><td>שתי ידיים גבוה, חיוך רחב, מקפצת</td></tr>
+<tr><td><code>sleepy</code></td><td>עיניים עצומות, כתפיים שמוטות</td></tr>
+<tr><td><code>count1</code> · <code>count2</code> · <code>count3</code></td><td>מחוות ספירה: יד אחת למעלה, השנייה, שתיהן (לרשימות ב-<code>act: 'auto'</code>)</td></tr>
+</tbody></table>
+<p>כל הקמעות מבינים את שבע התנוחות הראשונות, כך שמסלול תנוחות שנכתב לסגנון אחד עובד בכולם. הקמעות לפי סגנון:</p>
+<table><thead><tr><th>סגנון</th><th>קמע</th><th>תנוחות</th></tr></thead><tbody>
+<tr><td><code>flat</code></td><td>Bobo</td><td>כל העשר</td></tr>
+<tr><td><code>glossy</code></td><td>Jelly</td><td>כל העשר</td></tr>
+<tr><td><code>neon</code></td><td>Volt</td><td>כל העשר</td></tr>
+<tr><td><code>papercut</code></td><td>Piper</td><td>כל העשר</td></tr>
+<tr><td><code>retro</code></td><td>Dot</td><td>כל העשר</td></tr>
+<tr><td><code>blueprint</code></td><td>Tee</td><td>כל העשר</td></tr>
+<tr><td><code>chalkboard</code></td><td>Dusty</td><td>כל העשר</td></tr>
+<tr><td><code>dotmatrix</code></td><td>Iris</td><td>כל העשר</td></tr>
+<tr><td><code>halftone</code></td><td>Zap</td><td>כל העשר</td></tr>
+<tr><td><code>noir</code></td><td>Sam</td><td>כל העשר</td></tr>
+<tr><td><code>origami</code></td><td>Ori</td><td>כל העשר</td></tr>
+<tr><td><code>pixel</code></td><td>Bit</td><td>כל העשר</td></tr>
+<tr><td><code>space</code></td><td>Nova</td><td>כל העשר</td></tr>
+<tr><td><code>stainedglass</code></td><td>Lumen</td><td>כל העשר</td></tr>
+<tr><td><code>thermal</code></td><td>Roll</td><td>כל העשר</td></tr>
+<tr><td><code>woodcut</code></td><td>Burl</td><td>כל העשר</td></tr>
+<tr><td><code>watercolor</code></td><td>Pip (טיפת צבע עם נבט)</td><td>השבע הבסיסיות (בלי <code>count1–3</code>; ברשימות היא מצביעה)</td></tr>
+<tr><td><code>three3d</code></td><td>Orbi (עומד בתוך הבמה, כך שהבמה לא מתקצרת)</td><td>כל העשר; בלי פה שזז</td></tr>
+<tr><td><code>genome:&lt;name&gt;</code></td><td>הקמע של הגנום</td><td>כל העשר</td></tr>
+<tr><td><code>realistic</code></td><td>—</td><td>אין actor; לאנשים יש פנים משלהם (פרק 15)</td></tr>
+</tbody></table>
+
+<h3 id="act-auto">משחק אוטומטי: <code>act: 'auto'</code></h3>
+<p>מסלול התנוחות נבנה מה-<code>say</code> לפי כללים (<code>Reel.kinetic.ACT</code>). כלל מוקדם גובר על מאוחר; מחווה מתחילה 0.25 שניות לפני המילה,
+נמשכת לפחות 1.2 שניות, והדמות חוזרת ל-<code>idle</code> כשהמחווה הבאה רחוקה מ-0.6 שניות. <code>pose</code> שנכתב על הדמות גובר.</p>
+<table><thead><tr><th>כלל</th><th>מתי</th><th>תנוחה</th></tr></thead><tbody>
+<tr><td><code>greeting</code></td><td>המילים hi hello hey welcome greetings howdy bye goodbye</td><td><code>wave</code></td></tr>
+<tr><td><code>list</code></td><td>פריטי רשימה: first firstly second secondly third thirdly…, או סדרה "a, b and c"</td><td><code>count1</code> · <code>count2</code> · <code>count3</code> לפי הסדר (<code>point</code> בסגנון שאין לו)</td></tr>
+<tr><td><code>question</code></td><td>משפט שנגמר ב-<code>?</code> (מהמילה הראשונה עד האחרונה)</td><td><code>think</code></td></tr>
+<tr><td><code>exclamation</code></td><td>משפט שנגמר ב-<code>!</code></td><td><code>wow</code></td></tr>
+<tr><td><code>emphasis</code></td><td>מילה מודגשת בכוכביות</td><td><code>wow</code></td></tr>
+<tr><td><code>pointing</code></td><td>המילים you your youre yours yourself this these here look see</td><td><code>point</code></td></tr>
+</tbody></table>
+<p>אותם כללים מניעים את ההבעות של האנשים הריאליסטיים (<code>options.act: 'auto'</code>, פרק 15).</p>
+
+<h3 id="lipsync">סנכרון שפתיים (<code>lips</code>)</h3>
+<p>עם אודיו, העוצמה והצנטרואיד הספקטרלי של הקול בכל 10 ms נותנים ויזם (<code>build.py</code> מטמיע <code>window.__VOICE__</code> מאודיו הקריינות);
+בלי אודיו (<code>--estimate</code>) — תזמוני המילים והאותיות. בין מילים, הפה הוא של התנוחה, כך שדמות שותקת נראית בדיוק כמו קודם.</p>
+<table><thead><tr><th>ויזם</th><th>עם אודיו (עוצמה, צנטרואיד)</th><th>בלי אודיו (אותיות)</th></tr></thead><tbody>
+<tr><td><code>closed</code></td><td>עוצמה מתחת ל-0.1</td><td>m b p</td></tr>
+<tr><td><code>round</code></td><td>צנטרואיד מתחת ל-1100 Hz</td><td>o u w</td></tr>
+<tr><td><code>wide</code></td><td>צנטרואיד מעל 2300 Hz</td><td>e i y</td></tr>
+<tr><td><code>open</code></td><td>כל השאר, פתוח כמה שהקול חזק</td><td>a (וקצת כל אות אחרת)</td></tr>
+</tbody></table>
+<p>הפנים המשותפות של המנוע מציירות את הפה בדיו של הסגנון; <code>papercut</code>, <code>pixel</code>, <code>watercolor</code> ו-<code>dotmatrix</code> מציירים פה משלהם
+(<code>Reel.talking()</code>). ל-<code>realistic</code> ול-<code>three3d</code> אין פה לדמות (באנשים הריאליסטיים יש ריג פנים מלא — ראו פרק 15).</p>
+</section>
+
+<section class="chapter" id="ch-15">
+<h2>15. מצב ריאליסטי והדמויות</h2>
+
+<p><code>//@style realistic</code> מרנדר כל סצנה כ<b>שוט</b> תלת-ממדי מואר: נושא על סט, תאורה, ועדשה. זה פשוט עוד סגנון, כך שכל השאר
+נשאר: <code>title</code>, <code>say</code>, עוגני מילים, בלוקים (מצוירים מעל השוט, שמועמם מעט מאחוריהם), <code>reely check</code>, הסאונד וה-CLI.
+הדוגמה: <code>videos/penguin.scene.js</code>.</p>
+
+<figure><img src="img/realistic.jpg" alt="פריים ריאליסטי: נושא מואר עם עומק שדה, אובך ואור"><figcaption>שוט ריאליסטי: חומרים פיזיקליים, צללים רכים, אור באובך ועומק שדה.</figcaption></figure>
+
+<p>מה מרונדר: חומרים PBR (GGX; clear coat ו-sheen) עם פרטי משטח פרוצדורליים, צללים רכים, אור נפחי (אלומות באובך), נושא זוהר שמאיר
+את סביבתו, עומק שדה עם בוקה, טשטוש תנועה מכמה דגימות תריס (180°), שיער וגרווה בסיבים, פרווה ופלומה, מודל עור, עיניים שוברות אור
+עם catchlights, bloom, halation, גריד ACES וגרעין פילם — כל פריים פונקציה טהורה של הזמן.</p>
+<div class="warn"><b>איפה זה נעצר:</b> זה רינדור תלת-ממדי מואר, לא צילום ולא סרט מונפש ביד. הנושאים מפוסלים בקוד מצורות רכות: העין, המוח
+והאפרוח מחזיקים, הפינגווין והדוב נקראים כמודל זהיר, ובתקריב פנים הן פסל מואר, לא תצלום. בלי GPU, פריים באיכות מלאה עולה 2–4 שניות
+במכונה של 4 ליבות (פי 3–4 במעבד איטי או משותף).</div>
+
+<figure><div class="grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
+<img src="img/real-penguin.webp" alt="פינגווין קיסרי על שלג">
+<img src="img/real-chick.webp" alt="אפרוח פינגווין בפלומה">
+<img src="img/real-bear.webp" alt="דוב קוטב">
+<img src="img/real-bird.webp" alt="אדום-חזה">
+<img src="img/real-eye.webp" alt="עין אנושית בתקריב">
+<img src="img/real-brain.webp" alt="מוח אנושי">
+<img src="img/real-aurora.webp" alt="לילה קוטבי תחת זוהר צפוני">
+<img src="img/real-light.webp" alt="אלומות אור באובך">
+</div><figcaption>נושאים, תאורות ואוויר: פינגווין, אפרוח, דוב, ציפור, עין, מוח, זוהר צפוני ואלומות אור.</figcaption></figure>
+
+<h3 id="real-shot">שוט כמשפט וכאובייקט</h3>
+<pre><code>{ bg: 'cool', title: 'A coat of *feathers*', say: 'A penguin wears more feathers than almost any other bird.',
+  shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on @feathers' }</code></pre>
+<p>המשפט בנוי משמות מהקטלוג: נושא · <code>on</code> סט · תאורה · חלקיקים · תנועת מצלמה · גודל · מראה, ובנוסף:</p>
+<table><thead><tr><th>במשפט</th><th>נהיה</th></tr></thead><tbody>
+<tr><td><code>85mm</code></td><td><code>camera.lens: 85</code></td></tr>
+<tr><td><code>f/2</code></td><td><code>camera.fstop: 2</code></td></tr>
+<tr><td><code>haze</code> · <code>heavy haze</code> / <code>thick haze</code> · <code>light haze</code> · <code>no haze</code> / <code>clear haze</code></td><td><code>haze</code> 0.7 · 1 · 0.3 · 0</td></tr>
+<tr><td><code>through blinds</code> / <code>through leaves</code> / <code>through a window</code></td><td><code>gobo</code></td></tr>
+<tr><td><code>rack focus on @word</code></td><td><code>focus: [[0, 'background'], ['@word', 'subject']]</code></td></tr>
+<tr><td><code>focus on the background</code> / <code>foreground</code> / <code>subject</code></td><td><code>focus</code></td></tr>
+<tr><td><code>on snow</code> (וגם ice sand rock water)</td><td>הסט (לעומת "snow falling" — חלקיקים)</td></tr>
+</tbody></table>
+<p>מילות קישור מותרות ונבלעות (a an the on in at with and of to from by is are its it slow slowly gentle gently soft softly falling drifting standing floating
+shot camera lens light lit sky then while as over under behind through into very little some up down out). <b>מילה לא מוכרת מפילה את הבנייה</b>, וכך גם
+עוגן פוקוס שהקריינות לא אומרת. כינויים שהמשפט מבין:</p>
+<table><thead><tr><th>תחום</th><th>כינוי ← שם</th></tr></thead><tbody>
+<tr><td>set</td><td>snowfield, tundra → snow · glacier → ice · desert, dunes → sand · sea, ocean, lake → water · stone, rocks → rock · space, darkness, black → void (הסט <code>tundra</code> זמין רק בצורת האובייקט)</td></tr>
+<tr><td>light</td><td>sunrise → dawn · sunset, dusk, golden hour → golden · noon, daylight, sunny → day · cloudy, grey, gray → overcast · moonlight, moonlit → night · spotlight, dark → dramatic · clean → lab</td></tr>
+<tr><td>particles</td><td>snowfall, snowing, snow falling, falling snow → snow · motes → dust · bokeh, fireflies → light (המילה light לבדה לא נחשבת חלקיקים) · fog, foggy, misty → mist · raining → rain · sparks → embers · plankton, pollen → spores</td></tr>
+<tr><td>move</td><td>push in → push-in · pull out, pull back → pull-out · tilt up → tilt-up · pan, glide → drift · crane → rise · locked off, still → static · hand-held → handheld</td></tr>
+<tr><td>size</td><td>close-up, closeup → close · extreme close-up → macro · wide shot → wide · full shot → full · medium shot → medium · head and shoulders → portrait · head shot → headshot</td></tr>
+</tbody></table>
+
+<p>אותו שוט כאובייקט, עם כל מה שהוא יכול לשאת:</p>
+<pre><code>shot: {
+  subject: 'penguin',          // or { object, at: [x, z], scale, turn, spin, options, prop } — or a list (a group)
+  set: 'snow',
+  light: 'dawn',
+  particles: 'snow',           // one name or a list
+  camera: { move: 'push-in', size: ['full', 'close'], lens: 85, fstop: 2.8, angle: 0, height: 'eye' },
+  focus: [['@start', 'background'], ['@feathers', 'subject']],
+  haze: 0.8, gobo: 'blinds',
+  look: 'teal-orange',
+  exposure: 0.3,
+}</code></pre>
+<ul>
+<li><b>קבוצה:</b> נושא אחד לשוט הוא הנורמה; רשימה של <code>{ object, at: [x, z], turn, scale }</code> יוצרת קבוצה. בלי <code>at</code>, הנושאים עומדים זה לצד זה במרחק שהרוחב שלהם דורש והמצלמה ממסגרת את כולם. נושא שנותן אור (כמו <code>star</code>) או מסומן <code>prop: true</code> הוא אביזר ויכול לצאת מהפריים. שני נושאים נכנסים בשוט <code>medium</code>. הנושא הראשון הוא הגיבור.</li>
+<li><b>בלוקים:</b> למספרים ודיאגרמות השתמשו בסצנת בלוק עם שוט שקט מאחור (<code>'snow, overcast, mist, drift'</code>), והשאירו את הנושא מחוץ לסצנות שהבלוק ממלא בהן את הבמה. סצנה עם בלוק בלבד מקבלת רקע שקט מחוץ לפוקוס.</li>
+<li><code>./reely real</code> מדפיס את כל הקטלוג.</li>
+</ul>
+
+<h3 id="real-catalog">הקטלוג המלא</h3>
+<h4><code>subject</code> — מה מול העדשה</h4>
+<table><thead><tr><th>נושא</th><th>מה הוא</th></tr></thead><tbody>
+<tr><td><code>eye</code></td><td>עין אנושית בתקריב: לובן רטוב, קשתית סיבית מתחת לקרנית שקופה; האישון נושם. options: <code>{ color }</code></td></tr>
+<tr><td><code>brain</code></td><td>מוח אנושי: שתי המיספרות מקופלות, מוח קטן וגזע; מסתובב לאט</td></tr>
+<tr><td><code>hand</code></td><td>יד פתוחה, כף היד אל המצלמה. options: <code>{ tone, age, oil, color }</code></td></tr>
+<tr><td><code>face</code></td><td>ראש וכתפיים מפוסלים כפסל דיוקן, עם עיניים חיות. options: <code>{ tone, age, oil, freckles, eyes, groom, beard: 'stubble', wear: 'knit' | 'cloth' | 'leather' | 'none', color, hair }</code></td></tr>
+<tr><td><code>penguin</code></td><td>פינגווין קיסרי עומד: גב שחור, חזה לבן, זהב בצוואר; מעביר משקל וממצמץ</td></tr>
+<tr><td><code>bear</code></td><td>דוב קוטב על ארבע, כבד ורך פרווה; נושם ומסתכל סביב</td></tr>
+<tr><td><code>fish</code></td><td>דג שונית שוחה במקום: כתום עם פסים לבנים. options: <code>{ color }</code></td></tr>
+<tr><td><code>bird</code></td><td>ציפור שיר קטנה (אדום-חזה); מטה את ראשה</td></tr>
+<tr><td><code>chick</code></td><td>אפרוח פינגווין בפלומה עבה: כיפה כהה, פנים בהירות, עיניים ענבריות גדולות, שן ביצה לבנה על המקור; ממצמץ, רועד ומסתכל סביב. options: <code>{ eyes, eggTooth: false | size }</code></td></tr>
+<tr><td><code>egg</code></td><td>ביצה שיכולה להיסדק ולפקוע. options: <code>{ color, crack: 0…1 או מסלול [[time או @word, 0…1], …], pip: true | time | @word, speckle }</code></td></tr>
+<tr><td><code>star</code></td><td>כוכב קטן שנפל: זוהר, מאיר את סביבתו ותולה הילה באובך. options: <code>{ color, height }</code></td></tr>
+<tr><td><code>man</code> <code>woman</code> <code>elder</code> <code>child</code></td><td>האנשים (ראו "הקאסט")</td></tr>
+<tr><td><code>dog</code> <code>cat</code> <code>horse</code></td><td>החיות (ראו "הקאסט")</td></tr>
+<tr><td><code>sphere</code> · <code>cube</code> · <code>boulder</code> · <code>iceberg</code> · <code>orb</code></td><td>כדור מלוטש · קובייה מעוגלת · סלע בלוי · גוש קרח כחול · כדור זוהר (מקור אור)</td></tr>
+</tbody></table>
+<pre><code>{ object: 'egg', options: { crack: [['@start', 0], ['@crack', 0.6]], pip: '@pip' } }
+{ object: 'chick', options: { eggTooth: false } }</code></pre>
+
+<h4><code>set</code> — הקרקע והמרחק</h4>
+<table><thead><tr><th>set</th><th>מה הוא</th></tr></thead><tbody>
+<tr><td><code>studio</code></td><td>רצפת סטודיו כהה ורציפה שנמסה ברקע</td></tr>
+<tr><td><code>void</code></td><td>בלי קרקע: הנושא מרחף באובך כהה</td></tr>
+<tr><td><code>snow</code></td><td>שדה שלג עם ערימות וגבעות רחוקות</td></tr>
+<tr><td><code>ice</code></td><td>קרח ים מלוטש עם גושים שבורים מאחור</td></tr>
+<tr><td><code>sand</code></td><td>דיונות מדבר</td></tr>
+<tr><td><code>rock</code></td><td>מישור אבנים כהה: סלעים סדוקים, אבנים בחצץ</td></tr>
+<tr><td><code>tundra</code></td><td>שלג דחוס ברוח עם סלעים כהים בולטים</td></tr>
+<tr><td><code>water</code></td><td>מים פתוחים עד האופק, גלים איטיים</td></tr>
+</tbody></table>
+
+<h4><code>light</code> — מערך התאורה (ברירת מחדל: לפי ה-<code>bg</code> של הסצנה)</h4>
+<table><thead><tr><th>light</th><th>מה הוא</th></tr></thead><tbody>
+<tr><td><code>day</code></td><td>שמש צהריים בהירה, שמיים כחולים</td></tr>
+<tr><td><code>dawn</code></td><td>שמש נמוכה ורודה-זהובה, צללים ארוכים, אוויר קר</td></tr>
+<tr><td><code>golden</code></td><td>שעת זהב: תאורה אחורית חמה ואובך</td></tr>
+<tr><td><code>overcast</code></td><td>אור יום רך וקריר, כמעט בלי צללים</td></tr>
+<tr><td><code>night</code></td><td>אור ירח: מפתח כחול, צללים עמוקים, כוכבים</td></tr>
+<tr><td><code>studio</code></td><td>סטודיו כהה: מפתח רך וגדול ו-rim</td></tr>
+<tr><td><code>dramatic</code></td><td>אור צד קשה אחד מתוך החושך</td></tr>
+<tr><td><code>lab</code></td><td>אור נקי וקריר לתקריבים מדעיים</td></tr>
+<tr><td><code>aurora</code></td><td>לילה קוטבי תחת זוהר ירוק, כוכבים</td></tr>
+<tr><td><code>storm</code></td><td>סופת שלג בדמדומים: אור קר ושטוח, כחול עמוק</td></tr>
+</tbody></table>
+
+<h4><code>particles</code> — מה באוויר (שם אחד או רשימה)</h4>
+<table><thead><tr><th>particles</th><th>מה הוא</th></tr></thead><tbody>
+<tr><td><code>snow</code></td><td>שלג יורד, פתיתים גדולים ורכים ליד העדשה</td></tr>
+<tr><td><code>dust</code></td><td>חלקיקי אבק שנראים רק בתוך האור</td></tr>
+<tr><td><code>light</code></td><td>נקודות אור נסחפות לאט (בוקה)</td></tr>
+<tr><td><code>mist</code></td><td>גדות ערפל נמוכות</td></tr>
+<tr><td><code>rain</code></td><td>גשם דק ומהיר</td></tr>
+<tr><td><code>embers</code></td><td>ניצוצות עולים</td></tr>
+<tr><td><code>blizzard</code></td><td>שלג בפסים מונע ברוח: סערה (הוסיפו <code>snow</code> לפתיתים הגדולים)</td></tr>
+<tr><td><code>spores</code></td><td>אבקה / פלנקטון מרחף, קרוב לעדשה</td></tr>
+</tbody></table>
+
+<h4><code>camera.move</code> — תנועה איטית לאורך כל הסצנה</h4>
+<table><thead><tr><th>move</th><th>מה הוא</th></tr></thead><tbody>
+<tr><td><code>push-in</code></td><td>מתקרבת לאט</td></tr>
+<tr><td><code>pull-out</code></td><td>מתרחקת לאט וחושפת את המקום</td></tr>
+<tr><td><code>drift</code></td><td>גלישה הצידה (פרלקסה)</td></tr>
+<tr><td><code>orbit</code></td><td>רבע מעגל איטי מסביב</td></tr>
+<tr><td><code>rise</code></td><td>מנוף עולה מגובה הקרקע</td></tr>
+<tr><td><code>descend</code></td><td>מנוף יורד לגובה העיניים</td></tr>
+<tr><td><code>tilt-up</code></td><td>מהקרקע למעלה אל הנושא</td></tr>
+<tr><td><code>static</code></td><td>נעולה; רק האוויר זז</td></tr>
+<tr><td><code>handheld</code></td><td>מסגרת יד נושמת</td></tr>
+</tbody></table>
+
+<h4><code>look</code> — גריד צבע מעל זה של מערך התאורה</h4>
+<table><thead><tr><th>look</th><th>מה הוא</th></tr></thead><tbody>
+<tr><td><code>natural</code></td><td>התאורה כמות שהיא</td></tr>
+<tr><td><code>teal-orange</code></td><td>צללים קרים, אורות חמים</td></tr>
+<tr><td><code>bleach</code></td><td>רוויה נמוכה, ניגודיות קשה</td></tr>
+<tr><td><code>warm</code></td><td>גוון ענברי, ניגודיות רכה</td></tr>
+<tr><td><code>cold</code></td><td>גוון כחול</td></tr>
+<tr><td><code>mono</code></td><td>שחור-לבן</td></tr>
+</tbody></table>
+
+<h4>מפתחות נוספים</h4>
+<table><thead><tr><th>מפתח</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>camera.size</code></td><td>כמה מהפריים הנושא ממלא: <code>wide</code> <code>full</code> <code>medium</code> <code>close</code> <code>macro</code> <code>portrait</code> <code>headshot</code> — או <code>[from, to]</code>. <code>portrait</code> ו-<code>headshot</code> ממסגרים את הראש</td></tr>
+<tr><td><code>camera.lens</code> · <code>camera.fstop</code></td><td>אורך מוקד במ"מ (ברירת מחדל 85) וצמצם (ברירת מחדל 4): עדשה ארוכה וצמצם נמוך מטשטשים את הרקע יותר</td></tr>
+<tr><td><code>camera.angle</code> · <code>camera.height</code></td><td>איפה המצלמה עומדת: מעלות סביב הנושא, ו-<code>low</code> <code>eye</code> <code>high</code> <code>top</code></td></tr>
+<tr><td><code>focus</code></td><td><code>'subject'</code> <code>'background'</code> <code>'foreground'</code>, אינדקס של נושא, או מסלול <code>[[time או '@word', target], …]</code> — כל שינוי הוא rack focus</td></tr>
+<tr><td><code>haze</code> · <code>gobo</code></td><td>0…1 של אובך שתופס אור, ו-<code>blinds</code> <code>window</code> <code>leaves</code> בין אור המפתח לנושא (אלומות)</td></tr>
+<tr><td><code>exposure</code></td><td>סטופים, ±</td></tr>
+</tbody></table>
+
+<h3 id="real-tiers">דרגות איכות ומהירות</h3>
+<p>דפדפן אחד על רנדרר תוכנה כבר משתמש בכל הליבות, כך שפריימים ריאליסטיים משולמים בזמן. נמדד לפריים במכונה של 4 ליבות בלי GPU:</p>
+<table><thead><tr><th>דרגה</th><th>הצללה</th><th>דגימות תריס</th><th>בלי פרווה</th><th>עם פרווה</th><th>למה</th></tr></thead><tbody>
+<tr><td><code>preview</code></td><td>50 %</td><td>1</td><td>≈ 0.4 s</td><td>0.3–0.65 s</td><td><code>reely preview</code> — פריים אחד בכ-7–15 שניות כולל בנייה ודפדפן</td></tr>
+<tr><td><code>draft</code></td><td>60 %</td><td>2</td><td>0.85–1.0 s</td><td>0.6–1.2 s</td><td><code>reely check</code> על CPU; <code>reely render --quality draft</code></td></tr>
+<tr><td><code>full</code></td><td>80 %, עדשה וגרעין ב-1080×1920</td><td>3</td><td>2.2–2.7 s</td><td>1.7–4.0 s</td><td><code>reely render</code> (ברירת המחדל)</td></tr>
+<tr><td><code>ultra</code></td><td>100 %</td><td>4</td><td>≈ 2.5–5 s</td><td>יותר</td><td><code>reely render --quality ultra</code>, או GPU</td></tr>
+</tbody></table>
+<ul>
+<li><code>--quality {auto,ultra,full,draft,preview}</code> של <code>record.py</code>; <code>--gpu</code> מרנדר על GPU אמיתי.</li>
+<li>הסתכלו על פריים לפני הקלטה: <code>./reely preview videos/x.scene.js --scene 3</code> (שניות ספורות). הקלטה מלאה על CPU לוקחת יותר משעה; הווידאו לדוגמה (84 שניות, 2,015 פריימים) הוקלט ב-77 דקות ב-<code>full</code>. אחר כך רק סצנות שהשתנו מרונדרות מחדש.</li>
+<li>עם שני מעבדים ומעלה הרקורדר מריץ שני דפדפנים לסגנון תלת-ממדי; עם מעבד אחד, או פחות מכ-3 GB זיכרון פנוי — אחד. שוט עם נושא מסורק (<code>face</code>, <code>chick</code>, <code>bear</code>, הקאסט) הוא היקר ביותר.</li>
+<li>השיער מתדלדל לכרטיסים רחבים יותר לפי הדרגה: full 80 %, draft 40 %, preview 25 %.</li>
+</ul>
+
+<h3 id="real-cast">הקאסט: אנשים וחיות</h3>
+<figure><img src="img/readme-cast.webp" alt="עשרה פריימים ריאליסטיים: אנשי Vitruvian, גברים במבנה כבד ורזה, גופים מסוגננים בחולצה משובצת ובחצאית, וחיות"><figcaption>ארבעת אנשי Vitruvian, <code>build: 'heavy'</code> ו-<code>'slim'</code>, הגופים המסוגננים, והחיות המורשות — בדרגת draft.</figcaption></figure>
+<pre><code>shot: { subject: { object: 'woman', options: { lips: true, act: 'auto', eyes: 'green', tone: 'light', hair: 'bob' } },
+        set: 'studio', light: 'studio', camera: { move: 'static', size: 'headshot' } }
+shot: { subject: { object: 'man', options: { base: 'stylized', outfit: 'check', hair: 'buzz', beard: true } } }
+shot: { subject: { model: 'hero.glb', options: { clip: 'Walk', speed: 1, height: 1.7, lips: true } } }
+shot: { subject: { object: 'face', options: { groom: { style: 'bob', color: '#3b2416' }, tone: 3, age: 30, freckles: 0.4, beard: 'stubble', wear: 'knit' } } }</code></pre>
+<p>הקאסט: <code>man</code> (גבר בשנות ה-30: חולצה, מכנסיים, שיער קצר, זיפים), <code>woman</code> (אישה בשנות ה-30: שמלה, שיער ארוך), <code>elder</code>
+(גבר בשנות ה-70: מעיל, שיער לבן, פנים חרושות), <code>child</code> (ילד כבן שמונה: טי-שירט וג'ינס, בוב כהה), <code>dog</code> <code>cat</code> <code>horse</code>.</p>
+
+<h4>האפשרויות של אדם</h4>
+<table><thead><tr><th>מפתח</th><th>ערכים</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>tone</code></td><td><code>porcelain fair light medium olive tan brown dark deep</code> או <code>#hex</code></td><td>גוון העור (ב-Vitruvian: מערבב את האלבדו הבהיר והכהה; ב-MakeHuman גם קובע את התערובת האתנית)</td></tr>
+<tr><td><code>age</code></td><td>שנים (ברירת מחדל: man 34, woman 31, elder 74, child 8)</td><td>מאפיר את השיער ומזקין את הפנים; מעל 55 — מפת הנורמלים המוזקנת; מבוגר עם גיל מתחת ל-14 עובר ל-MakeHuman (השתמשו ב-<code>child</code>)</td></tr>
+<tr><td><code>build</code></td><td><code>slim average heavy</code> או 0…1</td><td>מורף גוף: כל נקודה בגו ובגפיים זזה מציר העצם שנושאת אותה (הגו הכי הרבה, האמות והשוקיים הכי מעט, בטן כבדה קדימה; ראש, ידיים ורגליים נשמרים), העור והבגדים יחד</td></tr>
+<tr><td><code>hair</code></td><td><code>short long bob bun curly buzz bald</code> או <code>{ style, color, length, curl }</code></td><td>שיער בסיבים שגדל על הקרקפת (מעל כיפת קרקפת בצבע השיער, קו שיער רך)</td></tr>
+<tr><td><code>outfit</code></td><td><code>casual shirt tee dress skirt coat suit jacket stripes check</code> או אובייקט</td><td>הלבוש (טבלה למטה). בלי outfit, <code>seed</code> בוחר מהמלתחה של הדמות</td></tr>
+<tr><td><code>eyes</code></td><td><code>brown blue green hazel grey amber</code> או <code>#hex</code></td><td>צבע הקשתית</td></tr>
+<tr><td><code>seed</code></td><td>מספר</td><td>בוחר לבוש מהמלתחה, כך שקהל לא מתלבש אותו דבר</td></tr>
+<tr><td><code>muscle</code></td><td>0…1</td><td>מאקרו שרירים (MakeHuman; 0.56 לגבר מבוגר, אחרת 0.5)</td></tr>
+<tr><td><code>ethnicity</code></td><td>שם או <code>{ african, asian, caucasian }</code></td><td>התערובת האתנית של MakeHuman (בלעדיה — מה-tone)</td></tr>
+<tr><td><code>body</code> · <code>base</code></td><td><code>'makehuman'</code> <code>'sculpt'</code> <code>'stylized'</code></td><td>בוחר גוף אחר מברירת המחדל Vitruvian</td></tr>
+<tr><td><code>detail</code></td><td>0…3</td><td>נקבוביות וקמטים מהסריקה (ברירת מחדל לפי גיל: 0.3 בגיל 15, 1 מגיל 50)</td></tr>
+<tr><td><code>lips</code></td><td><code>true</code></td><td>הפה על הוויזמים של הקריינות; דורש <code>//@narration</code> ו-<code>say</code></td></tr>
+<tr><td><code>act</code></td><td><code>'auto'</code></td><td>הבעות מה-say (כללי המשחק של פרק 14)</td></tr>
+<tr><td><code>face</code></td><td><code>{ smile: 0.6 }</code> או מפתחות <code>[[time, { … }], …]</code></td><td>משקלות מוחזקים של <code>jawOpen mouthClose mouthWide mouthRound mouthFV mouthTeeth smile browUp browDown squint blinkL blinkR</code></td></tr>
+<tr><td><code>gaze</code></td><td><code>'camera'</code> (ברירת מחדל) · <code>'away'</code> · <code>[x, y]</code></td><td>לאן העיניים מביטות (יחסית לראש, −1…1)</td></tr>
+<tr><td><code>blink</code></td><td><code>false</code></td><td>בלי מצמוצים אוטומטיים (בברירת המחדל: כל 2–5 שניות, לפעמים כפול, לפי זרע)</td></tr>
+<tr><td><code>beard</code></td><td><code>'stubble'</code> · ב-stylized: <code>true</code></td><td>זקן</td></tr>
+<tr><td><code>shells</code></td><td><code>true</code></td><td>פרוות shells הישנה ועור פשוט (זול יותר)</td></tr>
+<tr><td><code>curl</code></td><td>0…2 (ברירת מחדל 1)</td><td>stylized בלבד: כיפוף האצבעות (0: שטוחות)</td></tr>
+</tbody></table>
+<p>לכל אדם יש שיער בסיבים (או כרטיסים), גבות, ריסים על העפעפיים, וזיפים עם זקן — מעל מודל העור. לחיות יש פרווה מסורקת, הן ממצמצות,
+נושמות ומכשכשות (בלי שפתיים).</p>
+
+<h4>לבוש</h4>
+<table><thead><tr><th>outfit</th><th>מה הוא</th></tr></thead><tbody>
+<tr><td><code>casual</code></td><td>עליונית כחולה, ג'ינס, שרוול ארוך</td></tr>
+<tr><td><code>shirt</code></td><td>חולצה בהירה, מכנסיים כהים</td></tr>
+<tr><td><code>tee</code></td><td>טי-שירט חרדל, ג'ינס, שרוול קצר</td></tr>
+<tr><td><code>dress</code></td><td>שמלה בורדו באורך הברך, גרביונים</td></tr>
+<tr><td><code>skirt</code></td><td>חולצה בהירה וחצאית midi כחולה</td></tr>
+<tr><td><code>coat</code></td><td>מעיל (בד כבד)</td></tr>
+<tr><td><code>suit</code></td><td>חליפה כהה</td></tr>
+<tr><td><code>jacket</code></td><td>ז'קט זית, ג'ינס</td></tr>
+<tr><td><code>stripes</code></td><td>חולצת פסים</td></tr>
+<tr><td><code>check</code></td><td>חולצה משובצת, ג'ינס</td></tr>
+</tbody></table>
+<p>או אובייקט: <code>{ base, top, bottom, shoes, accent, pattern, bottomPattern, skirt, skirtColor, legs, dress, coat, sleeves }</code> — דוגמאות
+<code>plain stripes check denim</code>, חצאיות <code>mini knee midi</code>, <code>legs</code> צבע הגרביונים. המלתחות לפי <code>seed</code>: man — casual shirt stripes check suit jacket;
+woman — dress skirt stripes casual jacket coat; elder — coat shirt check suit; child — tee stripes check casual.</p>
+
+<h4>הגופים ומתי כל אחד בשימוש</h4>
+<table><thead><tr><th>גוף</th><th>מי</th><th>מתי</th><th>מה הוא מביא</th></tr></thead><tbody>
+<tr><td><b>Vitruvian</b> (ברירת המחדל)</td><td><code>man woman elder child</code></td><td>תמיד, אלא אם נבחר אחר</td><td>דמות Vitruvian (CC0, על פי Antonia Polygon) ממורפת דרך CharMorph: <code>assets/vitruvian/&lt;member&gt;.glb</code> (≈ 2 MB כל אחד: גוף, חולצה ומכנסיים CC0, שלד rigify DEF, 66 blendshapes — ARKit 52 + ויזמים של Oculus — סרטי ריסים וגבות; דחוס ב-gltfpack), ואטלסי עור משותפים (<code>skin_light skin_dark skin_normal skin_normal_old skin_rough mouth</code>; <code>cast.json</code>). build.py מטמיע רק את הדמויות שסצנה ריאליסטית מזכירה, ואת המפות פעם אחת (<code>normal_old</code> רק עם elder). שמלה או חצאית מוסיפות רשת חצאית שתלויה מהמותן (המכנסיים הופכים לגרביונים); לרגליים נעליים.</td></tr>
+<tr><td><b>MakeHuman</b> (<code>base: 'makehuman'</code>)</td><td>הארבעה</td><td>כשנבחר, כשגיל מתחת ל-14, או כש-GLB של Vitruvian חסר</td><td>רשת hm08 של MakeHuman (CC0, <code>assets/makehuman/human.glb</code>, 4.8 MB: 19 אלף קודקודים, 163 עצמות, 36 מאקרו + 34 יעדי הבעה). המאקרו לפי humanmodifier.py: גיל (1 שנה → 0, 25 → 0.5, 90 → 1), מין, build → משקל, muscle, תערובת אתנית. בגדים: טייטס (עליון / מכנסיים / נעליים) וחצאית (שמלה, מעיל). עור הסריקה על הראש.</td></tr>
+<tr><td><b>Stylized</b> (<code>base: 'stylized'</code>)</td><td><code>man woman</code> בלבד</td><td>כשנבחר</td><td>Quaternius Universal Base Characters (CC0): גוף משחק (≈ 13 אלף משולשים, שלד של 65 מפרקים, בלי blendshapes), ≈ 1.5 MB כל אחד ב-<code>assets/stylized/</code>. ידיים מורדות מתנוחת T, אצבעות רפויות (<code>curl</code>), idle פרוצדורלי, לבוש מצויר לפי אזורי עצמות, שמלה/חצאית כרשת בד, שיער מהחבילה (<code>short long bun buzz bald</code> או <code>{ style, color }</code>), <code>beard: true</code>. <b>אין ריג פנים</b>: <code>lips</code>, <code>act</code>, <code>face</code>, <code>eyes</code>, <code>build</code>, <code>age</code> מפילים את הבנייה. וידאו שכל האנשים בו stylized לא נושא שום קובץ Vitruvian או MakeHuman.</td></tr>
+<tr><td><b>Sculpt</b> (<code>body: 'sculpt'</code>)</td><td>הארבעה, וגיבוי לחיות</td><td>כשנבחר</td><td>בנוי בקוד מקנונים אנתרופומטריים (<code>Reel.real.cast.CANON</code>: שלישי הפנים, קו העיניים בחצי הראש, עפעפיים שקדיים עם ריסים, אף עם כנפיים, שפתיים עם פילטרום, שיניים/חניכיים/לשון, אוזניים; <code>BODY</code>: 7½ ראשים למבוגר, ≈ 6 לילד). בגדים כרשתות נפרדות. החיות לפי <code>BREED</code>.</td></tr>
+</tbody></table>
+
+<h4>החיות</h4>
+<table><thead><tr><th>חיה</th><th>הפסל</th><th>options</th></tr></thead><tbody>
+<tr><td><code>dog</code></td><td>רטריבר עומד: פרווה קצרה, אוזניים שמוטות, אף רטוב, זנב מכשכש</td><td><code>color: golden | black | chocolate | white | grey</code>, <code>eyes</code>, <code>mood: calm | happy</code></td></tr>
+<tr><td><code>cat</code></td><td>חתול יושב זקוף, זנב סביב הכפות: אישונים צרים, אף ורוד</td><td><code>color: tabby | ginger | black | grey | white</code>, <code>eyes</code></td></tr>
+<tr><td><code>horse</code></td><td>סוס בפרופיל: פרווה חלקה, רעמה וזנב כהים, כוכב לבן</td><td><code>color: bay | chestnut | black | grey | white</code>, <code>eyes</code></td></tr>
+</tbody></table>
+<p><b>חיות מורשות:</b> כשקיים <code>assets/animals/&lt;kind&gt;.glb</code> (עם קובץ <code>reely-animal/1</code> לצידו, <code>&lt;kind&gt;.json</code>), build.py מטמיע אותו
+לווידאו שמזכיר את החיה, והמודל מתנגן במקום הפסל. כרגע במאגר: <code>dog</code> (Husky), <code>horse</code>, ובנוסף <code>fox</code>, <code>shiba</code>, <code>wolf</code> שזמינים
+דרך <code>options.model</code> (לחתול אין מודל — הוא תמיד פסל). אפשרויות על מודל:</p>
+<table><thead><tr><th>מפתח</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>pose</code></td><td><code>idle</code> · <code>walk</code> · <code>look</code> · שם קליפ מהמקור · <code>[clip, seconds]</code> מוחזק</td></tr>
+<tr><td><code>coat</code></td><td>שם פרווה או <code>#hex</code>: גוון</td></tr>
+<tr><td><code>mood</code></td><td><code>'happy'</code>: כשכוש מהיר</td></tr>
+<tr><td><code>model</code></td><td>קובץ אחר מהתיקייה (<code>'fox'</code>; <code>tests/animalmodel.scene.js</code>)</td></tr>
+<tr><td><code>fur</code></td><td><code>false</code>: בלי פרווה מסורקת</td></tr>
+<tr><td><code>body</code></td><td><code>'sculpt'</code>: הפסל במקום המודל</td></tr>
+</tbody></table>
+<p>קליפ ה-idle מתגלגל בזמן הסצנה (בלי קליפ — הערוצים נושמים, מסובבים ראש, מניפים זנב); מצמוצים ותזוזות אוזניים לפי זרע; פרווה גדלה מעל המודל
+לפי עצמות (לא כשה-sidecar אומר <code>hairless</code>).</p>
+
+<h4>הוספת מודל מורשה (<code>tools/animal_import.py</code>)</h4>
+<ol>
+<li>שימו את ה-.glb ב-<code>assets/incoming/</code> (לא נכנס ל-commit).</li>
+<li>פעם אחת, מחוץ למאגר: <code>python3.13 -m venv ~/bpy-venv &amp;&amp; ~/bpy-venv/bin/pip install bpy</code>.</li>
+<li>הריצו:
+<pre><code>~/bpy-venv/bin/python tools/animal_import.py assets/incoming/x.glb --name horse --kind horse --tris 30000 --tex 1024 \
+  --height 1.6 --credit "…" --license CC-BY-4.0 --source &lt;url&gt;
+# also: --clips idle=…,walk=…,look=…  --hairless  --out  --credits</code></pre>
+הכלי מדלל (שומר shapekeys), מקטין טקסטורות, שומר ומשנה שמות קליפים, ממפה ערוצים (head neck jaw ears eyes eyelids tail breath), מודד את תנוחת המנוחה
+וכותב <code>&lt;name&gt;.glb</code>, <code>&lt;name&gt;.json</code> ורשומה ב-<code>CREDITS.md</code>.</li>
+<li>preview, ואז commit לשלושתם.</li>
+</ol>
+<div class="warn">לעולם לא נכסים של Mixamo או Ready Player Me — הרישיונות שלהם אוסרים להכניס אותם למאגר.</div>
+
+<h4>שיער ועור</h4>
+<p>חלים על <code>face</code>, <code>hand</code>, <code>chick</code>, <code>bear</code>, <code>bird</code> והקאסט. השיער הוא סרטים מוצללים ב-Kajiya-Kay (רוחב מינימלי <code>minPx</code> 1.6 פיקסלים,
+אלפא = כיסוי אמיתי, בלי ריצוד), בשני מעברים — ליבה אטומה שכותבת עומק, והשאר מעורבב מעליה. הוא מתנדנד עם הראש (פונקציה טהורה של t)
+ומתעבה לכרטיסים כשהנושא קטן או הדרגה יורדת.</p>
+<table><thead><tr><th>מפתח groom</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>style</code></td><td><code>short crop bob long curly bun braid bald</code>; פרוות: <code>fur-short fur-long down</code>. סגנון לא מוכר נכשל עם הרשימה</td></tr>
+<tr><td><code>color</code> · <code>melanin</code> · <code>red</code></td><td>צבע ישיר, או מלנין (0 בלונד … 1 שחור) ופאומלנין (0…1)</td></tr>
+<tr><td><code>length</code> · <code>density</code> · <code>curl</code> (0…2) · <code>clump</code> · <code>frizz</code> · <code>part</code> (ברירת מחדל <code>'left'</code>) · <code>seed</code></td><td>צורת התסרוקת</td></tr>
+<tr><td><code>crown</code></td><td>שורשים צפופים יותר במקום שהגולגולת פונה למעלה</td></tr>
+<tr><td><code>scalp: false</code></td><td>בלי שכבת קרקפת בצבע השיער מתחת לשורשים</td></tr>
+<tr><td><code>quality</code></td><td>0.1…1: פחות סיבים, רחבים יותר. <code>Reel.real.hair.quality = 0.5</code> מעל <code>Reel.video</code> קובע לכל ה-grooms</td></tr>
+<tr><td><code>coat</code> · <code>coatLayer: false</code></td><td><code>fur-short fur-long down</code> הם פרוות: העור מקבל shader פרווה מפוספס והסיבים נראים בקו המתאר ובציציות; <code>coatLayer: false</code> משאיר עור פשוט</td></tr>
+</tbody></table>
+<p>ל-<code>face</code>: <code>groom</code>, <code>tone</code> (פיצפטריק 1–6 או <code>#hex</code>), <code>age</code>, <code>oil</code>, <code>freckles</code>, <code>beard: 'stubble'</code>, <code>wear</code> (<code>knit cloth leather none</code>), <code>eyes</code>;
+ל-<code>hand</code>: <code>tone age oil</code>. נקבוביות וקמטים בעור נמדדים במטרים (גרעין עדין ב-headshot, נעלמים בשוט medium).</p>
+<p><b>עור הסריקה:</b> סריקת הראש של Lee Perry-Smith (CC BY 3.0) נאפתה למרחב ה-UV של MakeHuman: <code>skin_detail_normal</code> ו-<code>skin_cavity</code> (2048²),
+<code>skin_albedo_var</code> ו-<code>skin_spec</code> (1024²), ≈ 750 KB כ-<code>window.__SKIN_MAPS__</code>, מוטמעת עם קאסט MakeHuman. <code>Reel.real.skin.params({ …, maps: 'makehuman', detail })</code>
+(ו-<code>options.skin</code> על מודל עם UV של MakeHuman) שם נקבוביות על הראש ועור פרוצדורלי על הגוף.</p>
+
+<h4>קובצי מודל (glb / gltf)</h4>
+<pre><code>subject: { model: 'x.glb' | 'x.gltf', options: { clip, speed, pose: [clip, t], morphs, lips, act, face, blink, height } }</code></pre>
+<ul>
+<li>הקובץ (gltf עם הבאפרים והתמונות שלו) ליד קובץ הסצנה, בלי תיקיות, עד 48 MB לווידאו; build.py מטמיע אותו (<code>window.__MODELS__</code>, ו-<code>vendor/gltf.min.js</code> רק אז).</li>
+<li>שמות morph (ARKit, ויזמים של Oculus, של הריג) מניעים את הריג; חומרים בשם skin / hair / eye מקבלים את חומרי העור, השיער והעין.</li>
+<li><code>model</code> ו-<code>object</code> על אותו נושא — הבנייה נכשלת.</li>
+<li><code>python3 tests/model_glb.py</code> כותב <code>tests/model.glb</code> לבדיקה.</li>
+</ul>
+
+<h4>עלות לפריים</h4>
+<p>SwiftShader, CPU של 4 ליבות, ms לפריים draft / full; headshot · גוף מלא:</p>
+<table><thead><tr><th>נושא</th><th>headshot</th><th>גוף מלא</th></tr></thead><tbody>
+<tr><td>אדם MakeHuman</td><td>≈ 1400 / 4100</td><td>700 / 1750 (שיער ארוך בקצה העליון)</td></tr>
+<tr><td>man (sculpt)</td><td>1120 / 2750</td><td>620 / 1530</td></tr>
+<tr><td>woman (sculpt)</td><td>1910 / 5520</td><td>940 / 2620</td></tr>
+<tr><td>elder (sculpt)</td><td>1010 / 2680</td><td>650 / 1490</td></tr>
+<tr><td>child (sculpt)</td><td>1540 / 4460</td><td>870 / 2480</td></tr>
+<tr><td>dog</td><td>520 / 1430</td><td>420 / 1000</td></tr>
+<tr><td>cat</td><td>620 / 1430</td><td>460 / 1060</td></tr>
+<tr><td>horse</td><td>560 / 1330</td><td>970 / 2400</td></tr>
+</tbody></table>
+<p>תקריב <code>face</code> ≈ 1620 full / 650 draft; <code>chick</code> ≈ 1290 / 540. כל דמות מהקאסט מוסיפה 4–8 שניות של בנייה חד-פעמית לכל סצנה. שיער ארוך הכי יקר.</p>
+
+<h3 id="real-assets">חידוש הנכסים (offline)</h3>
+<table><thead><tr><th>כלי</th><th>מה הוא כותב</th></tr></thead><tbody>
+<tr><td><code>python tools/vitruvian.py --vitruvian DIR --charmorph DIR --out assets/vitruvian --gltfpack BIN [--only man,child] [--skip-textures]</code></td><td>אנשי Vitruvian (bpy 5.3, checkout של CharMorph ושל CharMorph-Vitruvian, gltfpack); דטרמיניסטי (seed 1729)</td></tr>
+<tr><td><code>python3 tools/makehuman.py --source &lt;makehuman repo&gt; --out assets/makehuman/</code></td><td>גוף MakeHuman, זהה בית-לבית בהרצה חוזרת</td></tr>
+<tr><td><code>python3 tools/stylized.py --man superhero-male.glb --woman superhero-female.glb --hair hair-set.glb</code></td><td><code>assets/stylized/</code>, זהה בית-לבית</td></tr>
+<tr><td><code>tools/bake_scan.py --scan &lt;dir&gt; --base &lt;base.obj&gt; --out assets/makehuman/</code></td><td>מפות עור הסריקה (≈ 100 שניות, דטרמיניסטי)</td></tr>
+<tr><td><code>tools/animal_import.py</code></td><td>חיה מורשה (למעלה)</td></tr>
+</tbody></table>
+<p>Fixtures: <code>tests/vitruvian.scene.js</code> (1–4 headshots, 5–8 גוף מלא, 9–10 גבר כבד ורזה), <code>tests/makehuman.scene.js</code>, <code>tests/skinscan.scene.js</code>,
+<code>tests/stylized.scene.js</code>, <code>tests/outfits.scene.js</code>, <code>tests/cast.scene.js</code>, <code>tests/castbody.scene.js</code>, <code>tests/coats.scene.js</code>,
+<code>tests/realistic_groom.scene.js</code>, <code>tests/animalmodel.scene.js</code>.</p>
+
+<h3 id="real-new-subject">נושא חדש</h3>
+<p>נושאים מפוסלים ב-<code>styles/_models.js</code> (<code>Reel.real.subject(name, { about, height, focus, turn, build })</code>): רשימת חלקים רכים מתמזגת לשדה מרחק אחד,
+נבנית לרשת פעם אחת, נצבעת לפי קודקוד ומקבלת חומר. חלקים: <code>ell</code> <code>sph</code> <code>cap</code> <code>box</code>; <code>k</code> רכות המיזוג, <code>cut</code> חורט,
+<code>paint</code> רק צובע, <code>mirror</code> משכפל ב-−x, <code>limb</code> מונע היתוך אצבעות. חומרים: <code>skin feather fur wet snow ice rock sand water metal plastic matte horn leaf cornea glow</code>,
+כל אחד עם דריסות (<code>mat('skin', { color: '#8d5a3c' })</code>). אפשר גם להחזיר <code>root</code> של קובץ מודל מ-<code>build</code>. אחר כך: <code>reely catalog --write</code>.</p>
+
+<h3 id="real-licences">רישיונות (<code>CREDITS.md</code>)</h3>
+<table><thead><tr><th>נכס</th><th>רישיון</th></tr></thead><tbody>
+<tr><td>Vitruvian for CharMorph (Sean Buckley; הדמות המקורית Antonia Polygon), הבגדים Pants ו-Shirt (Hope)</td><td>CC0 1.0</td></tr>
+<tr><td>MakeHuman hm08 (הרשת, העזרים, היעדים והשלד)</td><td>CC0 1.0</td></tr>
+<tr><td>Quaternius Universal Base Characters (stylized)</td><td>CC0 1.0</td></tr>
+<tr><td>סריקת הראש של Lee Perry-Smith (מפות העור)</td><td>CC BY 3.0 — חובת ייחוס</td></tr>
+<tr><td>Husky, Horse, Shiba Inu, Wolf (Quaternius, Animated Animal Pack)</td><td>CC0 1.0</td></tr>
+<tr><td>Fox (Khronos glTF Sample Assets: מודל PixelMannen CC0, ריג ואנימציה tomkranis CC BY 4.0)</td><td>CC BY 4.0</td></tr>
+</tbody></table>
+<p>כל מודל שמיובא שומר את הרישיון שלו, ו-<code>animal_import.py</code> כותב את הרשומה שלו ב-<code>CREDITS.md</code>.</p>
+</section>

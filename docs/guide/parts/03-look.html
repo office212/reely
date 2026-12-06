@@ -1,0 +1,766 @@
+<section class="chapter" id="ch-10">
+<h2>10. סגנונות, פלטות ותנועה</h2>
+
+<p>סגנון קובע <em>איך</em> כל דבר מצויר: המכחול, הרקע, הטקסטורה, הדמות, הכותרת, המעבר בין סצנות וצלילי האפקטים. פלטה קובעת <em>באילו צבעים</em>. שתי ההחלטות נפרדות: כל סגנון מקבל כל פלטה, וסצנות שנכתבו מבלוקים מצוירות דרך המכחול של הסגנון, כך ש-<code>--style neon</code> מלביש סגנון חדש על סרטון שלם בלי לגעת בסצנות. בפרק הזה: 19 הסגנונות, 12 הפלטות, איך בוחרים סגנון לסרטון, שכבות האיכות של סגנונות התלת־ממד, חתימות התנועה, גנומים של סגנון (סגנון שנכתב כנתונים) ו"עולמות" — מעבר בין סגנונות בתוך סרטון אחד.</p>
+
+<h3 id="styles-list">תשעה־עשר סגנונות, ממשק אחד</h3>
+
+<p>הסגנון נבחר בשורת המטא <code>//@style &lt;name&gt;</code> (חובה), שמפנה לקובץ <code>styles/&lt;name&gt;.js</code>, או <code>//@style genome:&lt;name&gt;</code> לגנום (ראו בהמשך). המראה, שם הקמע ומילות המפתח של כל סגנון שמורים ב-<code>styles/styles.json</code>.</p>
+
+<table><thead><tr><th>סגנון</th><th>מראה</th><th>דמות</th><th>רקע</th><th>מנוע ציור</th></tr></thead><tbody>
+<tr><td><code>flat</code></td><td>וקטור שטוח ונועז, צבעי ממתקים, תנועה קפיצית</td><td>Bobo</td><td>בהיר</td><td>Canvas 2D</td></tr>
+<tr><td><code>watercolor</code></td><td>שטיפות צבעי מים ועיפרון על נייר בכבישה קרה</td><td>Pip</td><td>בהיר</td><td>Canvas 2D</td></tr>
+<tr><td><code>papercut</code></td><td>שכבות נייר גזור עם צללים רכים</td><td>Piper</td><td>בהיר</td><td>Canvas 2D</td></tr>
+<tr><td><code>neon</code></td><td>סינת'ווייב: צינורות זוהרים מעל אופק של רשת</td><td>Volt</td><td>כהה</td><td>Canvas 2D</td></tr>
+<tr><td><code>retro</code></td><td>דפוס אמצע המאה: מעט דיו, רסטר, הדפסה לא מיושרת</td><td>Dot</td><td>בהיר</td><td>Canvas 2D</td></tr>
+<tr><td><code>glossy</code></td><td>פלסטיק יצוק מבריק עם ברקי סטודיו</td><td>Jelly</td><td>בהיר</td><td>Canvas 2D</td></tr>
+<tr><td><code>three3d</code></td><td>במת תלת־ממד אמיתית: צללים רכים, עומק שדה, bloom</td><td>Orbi</td><td>בהיר</td><td>WebGL (Three.js) · סגנון GPU</td></tr>
+<tr><td><code>blueprint</code></td><td>קווים לבנים על נייר כחול: רשת, קיווקוו, קווי מידה</td><td>Tee</td><td>כהה</td><td>Canvas 2D</td></tr>
+<tr><td><code>halftone</code></td><td>דפוס קומיקס וינטג': נקודות Ben-Day, קווי דיו עבים</td><td>Zap</td><td>בהיר</td><td>Canvas 2D</td></tr>
+<tr><td><code>dotmatrix</code></td><td>נקודות זוהרות על כמעט־שחור: ראש מענן נקודות, מפות עומק, הערות, כותרות סריף</td><td>Iris</td><td>כהה</td><td>Canvas 2D</td></tr>
+<tr><td><code>space</code></td><td>חלל קולנועי: כדור ארץ ב-Three.js עם אורות ערים, הבזק שמש, אטמוספרה, קווי שדה</td><td>Nova</td><td>כהה</td><td>WebGL (Three.js) · סגנון GPU</td></tr>
+<tr><td><code>chalkboard</code></td><td>גיר על לוח צפחה כהה במסגרת עץ</td><td>Dusty</td><td>כהה</td><td>Canvas 2D</td></tr>
+<tr><td><code>pixel</code></td><td>פיקסל־ארט על רשת 90 × 160, שמיים בדיתור</td><td>Bit</td><td>בהיר</td><td>Canvas 2D</td></tr>
+<tr><td><code>woodcut</code></td><td>חיתוך עץ: גלופה שחורה, קווי מפסלת, משטחי צבע אדמתיים</td><td>Burl</td><td>בהיר</td><td>Canvas 2D</td></tr>
+<tr><td><code>stainedglass</code></td><td>זגוגיות עופרת תחת קשת מחודדת, אור יום שנע עליהן</td><td>Lumen</td><td>כהה</td><td>Canvas 2D</td></tr>
+<tr><td><code>origami</code></td><td>נייר מקופל: פאות קמוטות, קפלים בשני גוונים, צללים מרחפים</td><td>Ori</td><td>בהיר</td><td>Canvas 2D</td></tr>
+<tr><td><code>noir</code></td><td>סרט שחור־לבן עם הדגשה אדומה אחת: תריסים, קו רקיע, גרעין</td><td>Sam</td><td>כהה</td><td>Canvas 2D</td></tr>
+<tr><td><code>thermal</code></td><td>קבלה תרמית: דיתור של ביט אחד צרוב בנייר, קווים שחורים מלאים, צבע שני אדום, הדפסה במונוספייס</td><td>Roll</td><td>בהיר</td><td>Canvas 2D</td></tr>
+<tr><td><code>realistic</code></td><td>שוטים תלת־ממדיים מוארים דרך עדשה: צללים רכים, אור בערפל, עומק שדה, טשטוש תנועה, פרווה, גרעין</td><td>הנושא של השוט</td><td>כהה</td><td>WebGL (Three.js) · סגנון GPU</td></tr>
+</tbody></table>
+
+<p>לכל סגנון קמע משלו, וכל הקמעות מבינים את אותן תנוחות (<code>idle think point wow wave cheer</code>…), כך ש-<code>actor: { pose: [[0, 'idle'], [2, 'wave']] }</code> עובד בכל סגנון. ל-<code>realistic</code> אין קמע: נושא השוט הוא הדמות, ואין בו <code>actor</code>. ל-<code>dotmatrix</code> ארבעה עזרי ציור משלו לסצנות שנכתבו עבורו: <code>head</code>, <code>projector</code>, <code>depthMap</code> ו-<code>callout</code>.</p>
+
+<div class="grid">
+<figure><img src="img/style-flat.webp" alt="flat"><figcaption><code>flat</code></figcaption></figure>
+<figure><img src="img/style-watercolor.webp" alt="watercolor"><figcaption><code>watercolor</code></figcaption></figure>
+<figure><img src="img/style-papercut.webp" alt="papercut"><figcaption><code>papercut</code></figcaption></figure>
+<figure><img src="img/style-neon.webp" alt="neon"><figcaption><code>neon</code></figcaption></figure>
+<figure><img src="img/style-retro.webp" alt="retro"><figcaption><code>retro</code></figcaption></figure>
+<figure><img src="img/style-glossy.webp" alt="glossy"><figcaption><code>glossy</code></figcaption></figure>
+<figure><img src="img/style-three3d.webp" alt="three3d"><figcaption><code>three3d</code></figcaption></figure>
+<figure><img src="img/style-blueprint.webp" alt="blueprint"><figcaption><code>blueprint</code></figcaption></figure>
+<figure><img src="img/style-halftone.webp" alt="halftone"><figcaption><code>halftone</code></figcaption></figure>
+<figure><img src="img/style-dotmatrix.webp" alt="dotmatrix"><figcaption><code>dotmatrix</code></figcaption></figure>
+<figure><img src="img/style-space.webp" alt="space"><figcaption><code>space</code></figcaption></figure>
+<figure><img src="img/style-chalkboard.webp" alt="chalkboard"><figcaption><code>chalkboard</code></figcaption></figure>
+<figure><img src="img/style-pixel.webp" alt="pixel"><figcaption><code>pixel</code></figcaption></figure>
+<figure><img src="img/style-woodcut.webp" alt="woodcut"><figcaption><code>woodcut</code></figcaption></figure>
+<figure><img src="img/style-stainedglass.webp" alt="stainedglass"><figcaption><code>stainedglass</code></figcaption></figure>
+<figure><img src="img/style-origami.webp" alt="origami"><figcaption><code>origami</code></figcaption></figure>
+<figure><img src="img/style-noir.webp" alt="noir"><figcaption><code>noir</code></figcaption></figure>
+<figure><img src="img/style-thermal.webp" alt="thermal"><figcaption><code>thermal</code></figcaption></figure>
+<figure><img src="img/style-realistic.webp" alt="realistic"><figcaption><code>realistic</code></figcaption></figure>
+</div>
+
+<p>גיליון של כל הסגנונות על אותן סצנות, ובדיקת תקינות ודטרמיניזם לכל סגנון, מפיק <code>styles.py</code>:</p>
+<pre><code>python styles.py                          # כל הסגנונות → out/styles.png
+python styles.py --styles neon,pixel      # רק אלה
+python styles.py --styles genome:zuba     # גם גנום
+python styles.py --style flat --palettes all   # סגנון אחד בכל הפלטות → out/palettes-flat.png</code></pre>
+
+<table><thead><tr><th>אפשרות של <code>styles.py</code></th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>--scene</code></td><td>קובץ הסצנה לרינדור (ברירת מחדל <code>videos/sky.scene.js</code>, שאינו תלוי סגנון)</td></tr>
+<tr><td><code>--styles</code></td><td>שמות סגנונות מופרדים בפסיקים (ברירת מחדל: כולם)</td></tr>
+<tr><td><code>--palette</code></td><td>כל הסגנונות בפלטה הזו (שם מ-<code>palettes.json</code> או זוגות <code>key=value</code>)</td></tr>
+<tr><td><code>--style</code> · <code>--palettes</code></td><td>סגנון אחד, ב-<code>all</code> או ברשימת פלטות</td></tr>
+<tr><td><code>--times</code></td><td>רגעי הדגימה בשניות (ברירת מחדל <code>5.4,43.9,74.6</code>)</td></tr>
+<tr><td><code>--thumb</code> · <code>--cols</code> · <code>--out</code> · <code>--workers</code></td><td>רוחב תמונה ממוזערת, סגנונות בשורה, נתיב הגיליון (ברירת מחדל <code>out/styles.png</code> או <code>out/palettes-&lt;style&gt;.png</code>), מספר עובדים</td></tr>
+<tr><td><code>--chrome</code> · <code>--gpu</code></td><td>נתיב לכרום; רינדור על GPU אמיתי</td></tr>
+<tr><td><code>--assign</code> · <code>--with-palettes</code></td><td>שיבוץ סגנון לכל כותרת (ראו "סגנון אחר לכל סרטון")</td></tr>
+</tbody></table>
+
+<figure><img src="styles.png" alt="כל הסגנונות על אותן סצנות"><figcaption>גיליון הסגנונות: אותן סצנות בכל אחד מהסגנונות.</figcaption></figure>
+
+<h3 id="palettes">שתים־עשרה פלטות</h3>
+
+<p>פלטה היא חמישה דברים: <code>paper</code>, ‏<code>ink</code>, ‏<code>accent</code> ורשימה של שישה <code>colors</code> (ראו <code>palettes.json</code>). כל סגנון מקבל כל פלטה, ובלי פלטה דבר אינו משתנה: הסגנון מצייר בצבעיו שלו, פיקסל בפיקסל. כדי להוסיף פלטה מוסיפים רשומה ל-<code>palettes.json</code>, והיא זמינה מיד לכל הסגנונות.</p>
+
+<table><thead><tr><th>פלטה</th><th>צבעים</th><th>פלטה</th><th>צבעים</th></tr></thead><tbody>
+<tr><td><code>sunset</code></td><td>אלמוג, אפרסק וזהב על שזיף</td><td><code>mono</code></td><td>אפורים עם אדום יחיד</td></tr>
+<tr><td><code>ocean</code></td><td>כחולים עמוקים ורדודים, הדגשה באלמוג</td><td><code>vintage</code></td><td>דיו כרזות דהויות: חלודה, פטרול, חרדל</td></tr>
+<tr><td><code>forest</code></td><td>טחב, שרך וקליפת עץ עם ענבר חם</td><td><code>electric</code></td><td>ורוד לוהט, ציאן וצהוב חומצי</td></tr>
+<tr><td><code>candy</code></td><td>ורוד מסטיק, תכלת, לימון, ענב</td><td><code>berry</code></td><td>פטל, שזיף ואפרסק</td></tr>
+<tr><td><code>desert</code></td><td>טרקוטה, חול ומרווה</td><td><code>citrus</code></td><td>כתום, ליים ולימון עם צפחה</td></tr>
+<tr><td><code>aurora</code></td><td>סגול ואזמרגד עם זוהר ליים</td><td><code>arctic</code></td><td>כחולי קרח עם אור חם אחד</td></tr>
+</tbody></table>
+
+<figure><img src="palettes.png" alt="סגנון flat בצבעיו ובכל אחת משתים־עשרה הפלטות"><figcaption><code>python styles.py --style flat --palettes all</code>: סגנון אחד, קודם בצבעיו שלו ואחר כך בשתים־עשרה הפלטות.</figcaption></figure>
+
+<div class="grid">
+<figure><img src="img/palette-none.webp" alt="none"><figcaption><code>none</code> (צבעי הסגנון)</figcaption></figure>
+<figure><img src="img/palette-sunset.webp" alt="sunset"><figcaption><code>sunset</code></figcaption></figure>
+<figure><img src="img/palette-ocean.webp" alt="ocean"><figcaption><code>ocean</code></figcaption></figure>
+<figure><img src="img/palette-forest.webp" alt="forest"><figcaption><code>forest</code></figcaption></figure>
+<figure><img src="img/palette-candy.webp" alt="candy"><figcaption><code>candy</code></figcaption></figure>
+<figure><img src="img/palette-desert.webp" alt="desert"><figcaption><code>desert</code></figcaption></figure>
+<figure><img src="img/palette-aurora.webp" alt="aurora"><figcaption><code>aurora</code></figcaption></figure>
+<figure><img src="img/palette-mono.webp" alt="mono"><figcaption><code>mono</code></figcaption></figure>
+<figure><img src="img/palette-vintage.webp" alt="vintage"><figcaption><code>vintage</code></figcaption></figure>
+<figure><img src="img/palette-electric.webp" alt="electric"><figcaption><code>electric</code></figcaption></figure>
+<figure><img src="img/palette-berry.webp" alt="berry"><figcaption><code>berry</code></figcaption></figure>
+<figure><img src="img/palette-citrus.webp" alt="citrus"><figcaption><code>citrus</code></figcaption></figure>
+<figure><img src="img/palette-arctic.webp" alt="arctic"><figcaption><code>arctic</code></figcaption></figure>
+</div>
+
+<p>קובעים פלטה בקובץ הסצנה או בשורת הפקודה:</p>
+<pre><code>//@palette ocean                         פלטה בשם
+//@palette ocean accent=#ff0066          …עם ערכים בודדים שהוחלפו
+//@palette paper=#fff8ec ink=#1d1b2f accent=#e4572e colors=#e4572e,#3d7d86,#e3a72f,#6a8d73,#354f60,#b56576</code></pre>
+<pre><code>python build.py videos/sky.scene.js --style origami --palette aurora
+python build.py videos/sky.scene.js --palette none          # התעלם מ-//@palette של הקובץ</code></pre>
+
+<div class="warn">כלל של המאגר: לא משנים את המראה של סגנון או פלטה קיימים. מראה חדש הוא סגנון חדש (או פלטה חדשה).</div>
+
+<h3 id="style-choice">סגנון אחר לכל סרטון</h3>
+
+<p>לסדרה, <code>styles.py --assign</code> קורא קובץ טקסט עם כותרת סרטון אחת בכל שורה (שורות שמתחילות ב-<code>#</code> מדולגות) ומחלק לכל כותרת סגנון משלה:</p>
+<pre><code>python styles.py --assign titles.txt --with-palettes</code></pre>
+<ul>
+<li><strong>קודם לפי נושא.</strong> לכל סגנון רשימת מילות מפתח ב-<code>styles/styles.json</code>; כותרת שמילותיה תואמות מקבלת את הסגנון. צורות רבים מקופלות (<em>leaves</em> תואם <em>leaf</em>).</li>
+<li><strong>אחר כך פיזור שווה.</strong> כותרות בלי התאמה מתפזרות על סגנונות ה-2D שנותרו. סגנון GPU ניתן רק בהתאמת נושא.</li>
+<li><strong>אף פעם לא פעמיים.</strong> כשיש יותר כותרות מסגנונות, הכלי עוצר בשגיאה במקום לחזור על סגנון.</li>
+<li><code>--with-palettes</code> מציע גם פלטה לכל סרטון, במחזור על <code>palettes.json</code>.</li>
+</ul>
+
+<table><thead><tr><th>סגנון</th><th>מילות מפתח (<code>styles/styles.json</code>)</th></tr></thead><tbody>
+<tr><td><code>flat</code></td><td>everyday kids food ocean sea salt salty body simple</td></tr>
+<tr><td><code>watercolor</code></td><td>plant seed garden nature rain flower grow</td></tr>
+<tr><td><code>papercut</code></td><td>leaf leaves autumn tree forest bird season</td></tr>
+<tr><td><code>neon</code></td><td>electric electricity music sound internet night energy</td></tr>
+<tr><td><code>retro</code></td><td>history invention radio atom nuclear old vintage</td></tr>
+<tr><td><code>glossy</code></td><td>water bubble soap toy candy plastic sweet sky blue cloud weather</td></tr>
+<tr><td><code>three3d</code></td><td>robot machine factory engine product</td></tr>
+<tr><td><code>blueprint</code></td><td>engine bridge building plane airplane rocket engineering machine build elevator wing fly air</td></tr>
+<tr><td><code>halftone</code></td><td>superhero lightning thunder explosion volcano fast speed power muscle</td></tr>
+<tr><td><code>dotmatrix</code></td><td>face phone camera sensor scan ai data computer chip radar lidar wifi bluetooth gps dark darkness id</td></tr>
+<tr><td><code>space</code></td><td>earth space planet moon sun star stars orbit gravity spinning satellite astronaut galaxy solar mars asteroid magnetic</td></tr>
+<tr><td><code>chalkboard</code></td><td>math maths number numbers school equation physics zero pi count percent</td></tr>
+<tr><td><code>pixel</code></td><td>game games video pixel computer code bit byte internet screen</td></tr>
+<tr><td><code>woodcut</code></td><td>history ancient medieval wood mountain myth legend old sailor ship</td></tr>
+<tr><td><code>stainedglass</code></td><td>light colour color rainbow glass eye eyes see vision cathedral</td></tr>
+<tr><td><code>origami</code></td><td>paper fold shape geometry bird crane japan triangle</td></tr>
+<tr><td><code>noir</code></td><td>mystery crime detective secret spy sleep dream fear lie memory brain</td></tr>
+<tr><td><code>thermal</code></td><td>receipt receipts thermal printer print shop shopping money price bill ticket cash heat</td></tr>
+<tr><td><code>realistic</code></td><td>animal animals penguin wildlife nature documentary body anatomy brain eye hand human snow arctic antarctica desert cinematic real</td></tr>
+</tbody></table>
+
+<div class="tip">גם הבמאי בוחר סגנון: <code>reely concepts</code> מציע שלושה קונספטים, ומדרג סגנון שחורג מתקציב המסירה (<code>//@deliver</code>) בעלות 0 ומציין אילו סגנונות כן נכנסים. <code>reely variants --axes style,palette</code> מנסה סגנונות ופלטות אחרים על אותו קובץ.</div>
+
+<h3 id="gpu-tiers">סגנונות GPU ושכבות האיכות של התלת־ממד</h3>
+
+<p><code>three3d</code>, ‏<code>space</code> ו-<code>realistic</code> הם סגנונות GPU שמצוירים דרך Three.js. על מעבד (רנדרר תוכנה, הנתיב הדטרמיניסטי המוגדר כברירת מחדל) הם משתמשים בשכבה זולה יותר ואומרים זאת. הכותרות, הכתוביות והמעברים הם 2D ונשארים חדים בכל השכבות.</p>
+
+<p><code>three3d</code> ו-<code>space</code> — שתי שכבות:</p>
+<table><thead><tr><th>שכבה</th><th>מה היא</th><th>מתי נבחרת</th></tr></thead><tbody>
+<tr><td><strong>full</strong></td><td>רזולוציה מלאה, multisampling</td><td>לדפדפן יש GPU אמיתי (<code>--gpu</code>)</td></tr>
+<tr><td><strong>draft</strong></td><td>במת התלת־ממד בחצי רזולוציה, בלי multisampling; מהירה פי כמה</td><td>הדפדפן על רנדרר תוכנה (ברירת המחדל)</td></tr>
+</tbody></table>
+<p><code>--stage3d auto</code> (ברירת המחדל) בוחר לפי הרנדרר ומדפיס מה בחר; <code>--stage3d full</code> או <code>draft</code> כופים. איכות מלאה על רנדרר המעבד עובדת, אבל שניות לכל פריים.</p>
+
+<p><code>realistic</code> — ארבע שכבות, והקלטה ב-<code>full</code> כברירת מחדל (<code>--quality</code> היא אותה אפשרות כמו <code>--stage3d</code>). הזמנים נמדדו לפריים על מכונה בת 4 ליבות בלי GPU:</p>
+<table><thead><tr><th>שכבה</th><th>הצללה</th><th>דגימות תריס</th><th>בלי פרווה</th><th>עם פרווה</th><th>למה</th></tr></thead><tbody>
+<tr><td><code>preview</code></td><td>50 %</td><td>1</td><td>≈ 0.4 s</td><td>0.3–0.65 s</td><td><code>reely preview</code> — פריים אחד בכ-7–15 שניות כולל בנייה ודפדפן</td></tr>
+<tr><td><code>draft</code></td><td>60 %</td><td>2</td><td>0.85–1.0 s</td><td>0.6–1.2 s</td><td><code>reely check</code> על מעבד; <code>reely render --quality draft</code></td></tr>
+<tr><td><code>full</code></td><td>80 %, עדשה וגרעין ב-1080×1920</td><td>3</td><td>2.2–2.7 s</td><td>1.7–4.0 s</td><td><code>reely render</code> (ברירת המחדל)</td></tr>
+<tr><td><code>ultra</code></td><td>100 %</td><td>4</td><td>≈ 2.5–5 s</td><td>יותר</td><td><code>reely render --quality ultra</code>, או GPU</td></tr>
+</tbody></table>
+<div class="warn">המספרים תלויים במכונה: על מעבד איטי או משותף פריים לוקח פי שלושה–ארבעה. מדדו פריים אחד עם <code>reely preview --quality draft</code> לפני שמתכננים הקלטה. סגנון 3D לא יכול להיות "עולם" (ראו בהמשך), לא נושא דרוסטה ולא מקבל מישורי עומק.</div>
+
+<h3 id="motion">חתימות תנועה</h3>
+
+<p>חתימת תנועה היא האופן שבו חומר זז: נייר גזור מחליק ונעצר במקום, גומי חורג ונרגע, דיו זורם, פיקסלים קופצים בצעדים, פילם כבד ואיטי. לכל סגנון חתימה (<code>modules/motion.js</code>), והיא קובעת את כניסות הבלוקים, כניסת השחקן, כניסות ויציאות ברירת המחדל של מסלולים (tracks) ואת התנועות בעלות השם של המצלמה.</p>
+
+<table><thead><tr><th>מה כותבים</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>//@motion classic</code></td><td>ברירת המחדל: התנועה ההיסטורית של המנוע, פיקסל בפיקסל (קפיצת <code>outBack</code> לכל דבר)</td></tr>
+<tr><td><code>//@motion style</code></td><td>הבלוקים, השחקן, כניסות המסלולים והמצלמה זזים לפי הסגנון של הסרטון</td></tr>
+<tr><td><code>//@motion noir</code></td><td>שאילת חתימה של סגנון אחר (כל מזהה סגנון)</td></tr>
+<tr><td><code>motion: { overshoot: 0 }</code></td><td>מפתח ברמת הסרטון, ליד <code>scenes</code>: דורס שדות בודדים של החתימה הפעילה. בלי <code>//@motion</code> הוא אומר <code>style</code>; עם <code>//@motion classic</code> הוא שגיאת בנייה</td></tr>
+</tbody></table>
+
+<p>בסצנה קצרה (מתחת ל-3.5 שניות) חתימה איטית מתנגנת בקצב הקלאסי.</p>
+
+<h4>השדות של חתימה</h4>
+<table><thead><tr><th>שדה</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>ease</code></td><td>העקומה שהתנועה הולכת לפיה (כל שם של <code>Reel.ease</code> חוץ מ-<code>spring</code>)</td></tr>
+<tr><td><code>enter</code></td><td>שניות לכניסה (בקלאסי 0.5): קפיצות הבלוקים, השחקן (0.7 × enter / 0.5), כניסת מסלול (0.45 × enter / 0.5). <code>land</code> של בלוק סופר אחורה מהכניסה הארוכה יותר</td></tr>
+<tr><td><code>exit</code></td><td>שניות ליציאה (יציאת ברירת המחדל של מסלול; בקלאסי 0.35)</td></tr>
+<tr><td><code>overshoot</code></td><td>כמה רחוק מעבר למנוחה, 0…0.6 מהתנועה (0: נעצר במקום)</td></tr>
+<tr><td><code>anticipation</code></td><td>כמה זז קודם לכיוון ההפוך, 0…0.5 (הכנה ב-20 % הראשונים של הזמן)</td></tr>
+<tr><td><code>settle</code></td><td>החלק של הכניסה שמוקדש לחזרה למנוחה אחרי חריגה (0…0.8: נדנוד מרוסן); 0 עם חריגה: עקומה אחת נקייה (<code>outBack</code> בחריגה הזו)</td></tr>
+<tr><td><code>follow</code></td><td>שניות שחלק מחובר מפגר אחרי הקודם (<code>part</code> של <code>S.move</code>), 0…0.5</td></tr>
+<tr><td><code>twos</code></td><td><code>false</code> · <code>true</code> (= 2) · <code>2</code> · <code>3</code>: כניסות ו-<code>S.move</code> מתקדמות בשתיים/שלוש (פריימים מוחזקים של <code>//@fps</code>); המצלמה, הכתוביות והמעברים תמיד באחד</td></tr>
+<tr><td><code>stagger</code></td><td>מקדם על המרווח ברירת המחדל בין פריטי בלוק (1: כפי שהותאם לסצנה)</td></tr>
+<tr><td><code>entrance</code></td><td>איך נראית קפיצה: <code>pop rise fade bloom stamp step flicker</code> (טבלה בהמשך)</td></tr>
+<tr><td><code>camera</code></td><td><code>{ ease, amount }</code>: התנועות בעלות השם של המצלמה מקבלות את ה-ease וה-amount האלה (כ-amount של push-in) אלא אם הסצנה כותבת משלה</td></tr>
+</tbody></table>
+
+<h4>החתימות של כל הסגנונות</h4>
+<table><thead><tr><th>סגנון</th><th>ease</th><th>enter · exit (s)</th><th>overshoot · anticipation · settle</th><th>follow (s)</th><th>קצב</th><th>stagger ×</th><th>entrance</th><th>camera</th></tr></thead><tbody>
+<tr><td><code>blueprint</code></td><td>ioCubic</td><td>0.6 · 0.4</td><td>0 · 0 · 0</td><td>0.1</td><td>ones</td><td>1.1</td><td>fade</td><td>ioCubic 0.06</td></tr>
+<tr><td><code>chalkboard</code></td><td>outQuad</td><td>0.6 · 0.4</td><td>0.05 · 0.05 · 0</td><td>0.12</td><td>twos</td><td>1.1</td><td>fade</td><td>ioSine 0.06</td></tr>
+<tr><td><code>dotmatrix</code></td><td>outQuart</td><td>0.5 · 0.3</td><td>0 · 0 · 0</td><td>0.08</td><td>twos</td><td>0.9</td><td>step</td><td>ioCubic 0.07</td></tr>
+<tr><td><code>flat</code></td><td>outCubic</td><td>0.45 · 0.3</td><td>0.16 · 0.06 · 0.42</td><td>0.08</td><td>ones</td><td>0.9</td><td>pop</td><td>ioCubic 0.09</td></tr>
+<tr><td><code>glossy</code></td><td>outCubic</td><td>0.5 · 0.32</td><td>0.22 · 0.08 · 0.5</td><td>0.1</td><td>ones</td><td>1</td><td>pop</td><td>ioSine 0.08</td></tr>
+<tr><td><code>halftone</code></td><td>outExpo</td><td>0.42 · 0.26</td><td>0.24 · 0.14 · 0.4</td><td>0.08</td><td>twos</td><td>0.8</td><td>pop</td><td>ioQuart 0.1</td></tr>
+<tr><td><code>neon</code></td><td>outExpo</td><td>0.5 · 0.3</td><td>0.04 · 0 · 0</td><td>0.06</td><td>ones</td><td>0.9</td><td>flicker</td><td>ioSine 0.09</td></tr>
+<tr><td><code>noir</code></td><td>outQuart</td><td>0.95 · 0.6</td><td>0 · 0 · 0</td><td>0.16</td><td>ones</td><td>1.4</td><td>fade</td><td>ioQuart 0.045</td></tr>
+<tr><td><code>origami</code></td><td>outQuart</td><td>0.6 · 0.38</td><td>0.06 · 0.05 · 0</td><td>0.1</td><td>ones</td><td>1.1</td><td>rise</td><td>ioCubic 0.07</td></tr>
+<tr><td><code>papercut</code></td><td>outQuart</td><td>0.55 · 0.35</td><td>0 · 0.04 · 0</td><td>0.07</td><td>ones</td><td>1</td><td>rise</td><td>ioQuart 0.07</td></tr>
+<tr><td><code>pixel</code></td><td>outQuad</td><td>0.42 · 0.25</td><td>0.12 · 0 · 0</td><td>0.08</td><td>threes</td><td>0.85</td><td>step</td><td>ioQuad 0.08</td></tr>
+<tr><td><code>realistic</code></td><td>outQuint</td><td>0.8 · 0.5</td><td>0 · 0 · 0</td><td>0.15</td><td>ones</td><td>1.2</td><td>fade</td><td>ioSine 0.06</td></tr>
+<tr><td><code>retro</code></td><td>outCubic</td><td>0.5 · 0.33</td><td>0.12 · 0.06 · 0</td><td>0.1</td><td>twos</td><td>1</td><td>pop</td><td>ioCubic 0.07</td></tr>
+<tr><td><code>space</code></td><td>outQuint</td><td>0.8 · 0.5</td><td>0 · 0 · 0</td><td>0.14</td><td>ones</td><td>1.2</td><td>rise</td><td>ioSine 0.07</td></tr>
+<tr><td><code>stainedglass</code></td><td>ioSine</td><td>0.85 · 0.55</td><td>0 · 0 · 0</td><td>0.15</td><td>ones</td><td>1.25</td><td>bloom</td><td>ioSine 0.05</td></tr>
+<tr><td><code>thermal</code></td><td>outExpo</td><td>0.55 · 0.3</td><td>0 · 0 · 0</td><td>0.05</td><td>twos</td><td>0.8</td><td>fade</td><td>ioQuad 0.04</td></tr>
+<tr><td><code>three3d</code></td><td>outCubic</td><td>0.55 · 0.35</td><td>0.12 · 0.04 · 0.4</td><td>0.1</td><td>ones</td><td>1</td><td>pop</td><td>ioSine 0.08</td></tr>
+<tr><td><code>watercolor</code></td><td>outSine</td><td>0.95 · 0.6</td><td>0 · 0 · 0</td><td>0.18</td><td>ones</td><td>1.3</td><td>bloom</td><td>ioSine 0.06</td></tr>
+<tr><td><code>woodcut</code></td><td>outQuart</td><td>0.6 · 0.4</td><td>0.04 · 0 · 0</td><td>0.12</td><td>twos</td><td>1.15</td><td>stamp</td><td>ioCubic 0.06</td></tr>
+</tbody></table>
+<p>לשם השוואה, החתימה הקלאסית: <code>ease: 'outBack'</code>, ‏<code>enter</code> 0.5, ‏<code>exit</code> 0.35, ‏<code>follow</code> 0.1, הכול השאר 0 / <code>false</code>, ‏<code>stagger</code> 1, ‏<code>entrance: 'pop'</code>, בלי <code>camera</code>. מודול סגנון יכול להצהיר <code>motion: { … }</code> משלו, והוא גובר שדה אחר שדה.</p>
+
+<h4>כניסות (שדה <code>entrance</code>)</h4>
+<table><thead><tr><th>כניסה</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>pop</code></td><td>גדלה מ-0.72 ומופיעה מהר (הקפיצה ההיסטורית)</td></tr>
+<tr><td><code>rise</code></td><td>מחליקה למעלה למקומה ומופיעה</td></tr>
+<tr><td><code>fade</code></td><td>הופעה איטית כמעט בלי שינוי גודל</td></tr>
+<tr><td><code>bloom</code></td><td>מתפשטת מ-0.9 כמו דיו שנספג</td></tr>
+<tr><td><code>stamp</code></td><td>נלחצת אל הדף מ-1.28</td></tr>
+<tr><td><code>step</code></td><td>גדלה בלי הופעה הדרגתית (לספרייט אין שקיפות)</td></tr>
+<tr><td><code>flicker</code></td><td>שפופרת נדלקת: דולק, כבוי, דולק, ואז יציב</td></tr>
+</tbody></table>
+
+<h4>בקוד <code>draw</code></h4>
+<table><thead><tr><th>פונקציה</th><th>מה היא נותנת</th></tr></thead><tbody>
+<tr><td><code>S.move(at, opts)</code></td><td><code>{ k, x, y, scale, rot, alpha }</code>: כניסה שמתחילה ב-<code>at</code> (שניות או <code>'@word'</code>) בצורת החתימה הפעילה — היסטים <em>מהמנוחה</em> (x, y, rot מתווספים, scale מוכפל). opts: <code>from { x, y, scale, rot }</code>, <code>dur</code>, <code>ease</code>, <code>overshoot</code>, <code>anticipation</code>, <code>settle</code>, <code>twos</code>, <code>part</code> (החלק המחובר ה-n, מאוחר ב-n × follow), <code>arc</code></td></tr>
+<tr><td><code>Reel.motion.shape(k, sig)</code></td><td>עקומת החתימה 0 → 1 עם ההכנה, החריגה וההתייצבות</td></tr>
+<tr><td><code>Reel.motion.anticipate(k, amount = 0.15, ease = 'outCubic')</code></td><td>הכנה לכיוון ההפוך ואז התנועה</td></tr>
+<tr><td><code>Reel.motion.overshoot(k, amount = 0.12, settle = 0.35, ease = 'outCubic')</code></td><td>מעבר למטרה וחזרה למנוחה</td></tr>
+<tr><td><code>Reel.motion.follow(fn, t, { lag = 0.12, swing = 0.35 })</code></td><td>follow-through: fn(t) כפי שחלק מחובר רואה אותו — באיחור ובנדנוד</td></tr>
+<tr><td><code>Reel.motion.arc(k, x0, y0, x1, y1, bend = 0.2)</code></td><td><code>[x, y]</code> על קשת (יצורים חיים זזים בקשתות)</td></tr>
+<tr><td><code>Reel.motion.hold(t, n = 2, fps)</code></td><td>זמן בשתיים/שלוש: מוחזק n פריימים</td></tr>
+<tr><td><code>Reel.motion.signature(id)</code> · <code>Reel.motion.sig()</code></td><td>החתימה המנורמלת של סגנון; החתימה הפעילה (או <code>null</code> תחת classic)</td></tr>
+</tbody></table>
+
+<h3 id="genomes">גנומים של סגנון: סגנון כנתונים</h3>
+
+<p><code>//@style genome:zuba</code> מצייר את הסרטון בסגנון שנכתב כנתונים: <code>styles/genomes/&lt;name&gt;.json</code> בפורמט <code>reely-genome/1</code>. הקובץ <code>styles/_genome.js</code> מצייר כל גנום דרך אותו ממשק שכל סגנון מממש (מכחולים, רקע לכל מצב רוח, טקסטורה, דמות, קישוט, כותרת, כתוביות, מעבר, צליל, חתימת תנועה), כך שכל יכולת של המנוע עובדת עליו בלי שינוי. גנום לעולם לא משנה סגנון שנכתב ביד. במאגר כיום: <code>flatcut</code>, ‏<code>thermal</code>, ‏<code>zuba</code>, ‏<code>zutaul</code>.</p>
+
+<table><thead><tr><th>פקודה</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>reely style invent --seed N [--name x] [--force] [--dry-run]</code></td><td>גנום אקראי בגבולות קריאים → <code>styles/genomes/&lt;name&gt;.json</code>; <code>--dry-run</code> מדפיס ולא כותב, <code>--force</code> דורס קובץ קיים</td></tr>
+<tr><td><code>reely style breed a b [--seed N] [--name x] [--force] [--dry-run]</code></td><td>מכליא שני גנומים (או סגנונות שנכתבו ביד, שנקראים כקירוב) ומבצע מוטציה בצאצא</td></tr>
+<tr><td><code>reely style sheet &lt;name&gt; [--scene F] [--times T]</code></td><td>גיליון של <code>styles.py</code> לגנום → <code>out/genome-&lt;name&gt;.png</code> (סצנת ברירת מחדל <code>videos/sky.scene.js</code>); גם <code>styles.py --styles genome:&lt;name&gt;</code></td></tr>
+<tr><td><code>reely style show &lt;name&gt;</code></td><td>מדפיס גנום (או סגנון שנכתב ביד, נקרא כגנום: <code>show flat</code>)</td></tr>
+<tr><td><code>reely style list</code></td><td>הגנומים שב-<code>styles/genomes/</code></td></tr>
+<tr><td><code>reely style check [names…]</code></td><td>מאמת גנומים (ברירת מחדל: כולם); יציאה 1 על גנום פגום</td></tr>
+<tr><td><code>reely style distance &lt;name&gt;</code></td><td>המרחק (0 = אותם גנים, 1 = כלום משותף) מכל סגנון וגנום, הקרובים ראשונים; הוא "חדש" אם השכן הקרוב רחוק לפחות כמו שני הסגנונות הידניים הקרובים זה לזה. יציאה 1 כשאינו חדש</td></tr>
+</tbody></table>
+
+<h4>הגנום</h4>
+<table><thead><tr><th>קטע</th><th>תוכן וטווחים</th></tr></thead><tbody>
+<tr><td><code>palette</code></td><td><code>{ name?, paper, ink, accent, colors: [6] }</code> — תמיד צבעים מפורשים (שם מ-<code>palettes.json</code> נפתר לצבעים)</td></tr>
+<tr><td><code>fonts</code></td><td><code>{ display, body, weight }</code> — משפחות מ-<code>fonts/fonts.json</code>, ומשקל שגופן התצוגה מספק</td></tr>
+<tr><td><code>brush</code></td><td><code>{ width 6–24, jitter 0–6, grain 0–0.5, edge clean|rough|torn|pixel, shadow 0–0.35, outline 0–9 }</code></td></tr>
+<tr><td><code>shape</code></td><td><code>{ round 0–1, wobble 0–1 }</code></td></tr>
+<tr><td><code>background</code></td><td><code>{ kind gradient|bands|paper|grid|dots|noise, scale 40–160, alpha 0.02–0.1, angle −0.6–0.6, count 3–14, ground bool, drift 0–30, moods: { &lt;mood&gt;: { kind, … } } }</code></td></tr>
+<tr><td><code>texture</code></td><td><code>{ kind none|paper|grain|halftone|scanline, amount 0–0.3, mode static|live }</code></td></tr>
+<tr><td><code>motion</code></td><td>חתימת תנועה (השדות של <code>modules/motion.js</code>): enter 0.35–1.0, exit 0.2–0.65, overshoot 0–0.26, anticipation 0–0.15, settle 0–0.5, follow 0.05–0.2, stagger 0.8–1.4; ease מתוך outQuad…ioQuart, entrance מתוך שבע הכניסות</td></tr>
+<tr><td><code>decoration</code></td><td><code>{ kind none|confetti|sparkles|birds|bubbles|corners, density 0–1 }</code></td></tr>
+<tr><td><code>transition</code></td><td><code>{ type, duration 0.5–1.2, ease }</code> — type ממעברי המנוע: <code>wipe iris dissolve brush tear push slide dots pixels blinds clock scan split diamonds</code></td></tr>
+<tr><td><code>title</code></td><td><code>{ effect pop|slide|blur|fade, size 92–116, stroke 0.06–0.16 }</code></td></tr>
+<tr><td><code>character</code></td><td><code>{ body, color 0–5 }</code> — גוף מהערכה: <code>squircle egg drop box bean ghost hex tri dome cloud gem pear</code></td></tr>
+<tr><td><code>sound</code></td><td><code>playful glossy electric paper print chalk chip dark</code></td></tr>
+</tbody></table>
+
+<h4>גבולות הניגודיות</h4>
+<p>כל כתיבה וכל בנייה בודקות את גבולות הניגודיות: בכל אחד משישה מצבי הרוח (<code>day warm cool night soft vivid</code>) צבע הטקסט (ink על רקע בהיר, paper על רקע כהה) מגיע ל-<strong>4.5 : 1</strong> מול שני קצוות הגרדיאנט של הרקע, וצבע ההדגשה מגיע ל-<strong>3 : 1</strong> על כל מצב רוח בהיר. <code>invent</code> ו-<code>breed</code> מתקנים פלטה באופן דטרמיניסטי. גנום חסר או פגום מכשיל את הבנייה בשורה אחת, למשל <code>//@style genome:x: no styles/genomes/x.json (have: …)</code>. גבולות אלה מחמירים מבדיקת ה-QA (3 : 1) כדי להשאיר מרווח.</p>
+<p>בדיקות: <code>tests/genome*.scene.js</code>.</p>
+
+<h3 id="worlds">סגנונות חיים: עולמות</h3>
+
+<p>לסרטון סגנון אחד (<code>//@style</code>). <code>worlds</code> מוסר קטעים ממנו לסגנונות אחרים — "עולמות" — ומעבר עולם הוא מעבר בין יקומים ולא חיתוך: אותה סצנה מצוירת בשני העולמות ומורכבת דרך מסכה ששייכת למעבר (<code>via</code>). (<code>modules/worlds.js</code>.)</p>
+
+<pre><code>worlds: [{ from: '2:0', to: '3:@blocks', style: 'pixel' },                                    // זמנים גלובליים; to: חזרה ל-//@style
+         { from: '3:@blocks', style: 'watercolor', palette: 'arctic', via: { type: 'bloom', duration: 1.4 } }],
+// או על סצנה: world: 'pixel'  ·  world: { style: 'blueprint', palette: 'arctic', via: 'scan' }</code></pre>
+
+<table><thead><tr><th>מפתח</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>from</code>, <code>to</code></td><td>זמנים גלובליים (<code>'3:@word'</code>, <code>'3:1.5'</code>, שניות, <code>'@end'</code>). <code>from</code> ברירת מחדל: תחילת הסרטון; <code>to</code>: ה-<code>from</code> של העולם הבא (אחרת סוף הסרטון). מחוץ לכל עולם מצייר הסגנון של הסרטון</td></tr>
+<tr><td><code>style</code></td><td>מזהה סגנון מ-<code>styles/</code> (2D בלבד)</td></tr>
+<tr><td><code>palette</code></td><td>ה-<code>//@palette</code> של העולם (שם, זוגות <code>key=value</code>, או <code>'none'</code> לצבעי הסגנון); בלעדיו העולם לובש את הפלטה של הסרטון</td></tr>
+<tr><td><code>via</code></td><td>איך העולם מגיע: <code>{ type, duration, ease, …אפשרויות הסוג }</code> או רק שם הסוג. הסוגים: <code>bloom</code>, ‏<code>pixelate</code>, ‏<code>paper-tear</code> (כינוי <code>tear</code>), ‏<code>scan</code>, וכל מעבר של המנוע (<code>dissolve wipe iris brush cut push slide</code>; <code>match</code> ו-<code>morph</code> — רק בחיתוך, לאלה שמזיזים את התמונות)</td></tr>
+<tr><td><code>out</code></td><td>איך הסרטון יוצא ממנו חזרה לסגנון שלו ב-<code>to</code> (ברירת מחדל: ה-via של העולם)</td></tr>
+</tbody></table>
+
+<p><strong>בחיתוך או בתוך סצנה.</strong> שינוי ברגע הראשון של סצנה <em>הוא</em> החיתוך אליה: הסצנה היוצאת מצוירת בעולם הישן, הנכנסת בחדש, דרך ה-via (שמחליף את החיתוך של הסגנון). אבל סצנה שכותבת <code>transition</code> משלה (<code>morph</code>, <code>match</code>) שומרת אותו, והוא השינוי; via לצדו מכשיל את הבנייה. שינוי בכל מקום אחר הוא מיזוג: הסצנה מצוירת בשני הסגנונות ומורכבת דרך המסכה, מ-<code>from</code> למשך ה-via, ועליו להסתיים לפני סוף הסצנה (בלי <code>push slide match morph</code> שם).</p>
+
+<h4>מסכות המעבר (via)</h4>
+<table><thead><tr><th>via</th><th>אורך ברירת מחדל</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>bloom</code></td><td>1.6 s</td><td>דיו שנספג: העולם החדש מתפשט מכתמים זרועים עם שוליים פרומים וקו גאות כהה (opts: <code>blots</code>, <code>rim</code>)</td></tr>
+<tr><td><code>pixelate</code></td><td>1.2 s</td><td>העולם הישן מתפרק לבלוקים, הבלוקים הופכים לעולם החדש ומתכווצים עד שהוא חד (opts: <code>block</code>)</td></tr>
+<tr><td><code>scan</code></td><td>1 s</td><td>קו CRT: אלומה בהירה סורקת את הפריים, והעולם החדש על המסך מאחוריה (opts: <code>color</code>, <code>dir up | down</code>)</td></tr>
+<tr><td><code>paper-tear</code></td><td>1.1 s</td><td>הגיליון של העולם הישן נקרע (הקריעה של המנוע; כינוי <code>tear</code> — opts: <code>tilt</code>, <code>jag</code>, <code>rim</code>, <code>paper</code>, <code>shadow</code>)</td></tr>
+</tbody></table>
+
+<h4>המסכה כש-via לא נכתב (לפי הסגנון שאליו נכנסים; כל סגנון אחר: <code>dissolve</code>)</h4>
+<table><thead><tr><th>סגנון</th><th>via</th><th>סגנון</th><th>via</th></tr></thead><tbody>
+<tr><td><code>blueprint</code></td><td>wipe</td><td><code>origami</code></td><td>paper-tear</td></tr>
+<tr><td><code>chalkboard</code></td><td>brush</td><td><code>papercut</code></td><td>paper-tear</td></tr>
+<tr><td><code>dotmatrix</code></td><td>scan</td><td><code>pixel</code></td><td>pixelate</td></tr>
+<tr><td><code>flat</code></td><td>iris</td><td><code>retro</code></td><td>scan</td></tr>
+<tr><td><code>glossy</code></td><td>iris</td><td><code>stainedglass</code></td><td>bloom</td></tr>
+<tr><td><code>halftone</code></td><td>paper-tear</td><td><code>thermal</code></td><td>scan</td></tr>
+<tr><td><code>neon</code></td><td>scan</td><td><code>watercolor</code></td><td>bloom</td></tr>
+<tr><td></td><td></td><td><code>woodcut</code></td><td>paper-tear</td></tr>
+</tbody></table>
+
+<h4>מה עובר עם העולם</h4>
+<p>כל מה ששואל "איזה סגנון" עונה לכל פריים: הרקע של הסצנה, הבלוקים, הכותרת, השחקן והקישוט, סגנון הכתוביות, מעבר הטקסטורה (כל תמונה במעבר שומרת את שלה), תכונות המצלמה ומסגרת הגיליון, חתימת התנועה (תחת <code>//@motion style</code>), <code>Reel.palette</code> והספרייטים. <code>build.py</code> אורז כל סגנון שהעולמות מזכירים; עולם בפלטה משלו הוא עותק שני (<code>Reel.styles['blueprint@arctic']</code>). סרטון בסגנון אחד אף פעם לא עוזב את נתיב הציור הישן. ה-QA של הפריסה שופט פריים בעולם שמראה את רובו (<code>L.world</code>; ממצאים מסתיימים ב-<code>— in the pixel world</code>), ו-<code>reely check</code> מדפיס שורת עלות לכל עולם; גם <code>reely judge</code> מודד עלות לכל עולם.</p>
+<p>API: <code>Reel.worlds.at(T)</code> (מפתח העולם השולט, למשל <code>'pixel@arctic'</code>), <code>Reel.worlds.plan()</code>, <code>Reel.worlds.spans()</code>, <code>Reel.worlds.vias</code>.</p>
+
+<div class="warn">נדחים, כל אחד בשורה אחת: סגנון לא מוכר (עם "did you mean"), סגנון 3D או GPU (<code>realistic</code>, <code>three3d</code>, <code>space</code>), עולמות חופפים, שינוי שלא נכנס בסצנה שלו (ההודעה אומרת מה ה-via הארוך ביותר שנכנס), via / ease / מפתח לא מוכרים, חיתוך זז (<code>push slide match morph</code>) בתוך סצנה, ותנוחת שחקן שחסרה באחד מעולמות הסצנה.</div>
+</section>
+
+<section class="chapter" id="ch-11">
+<h2>11. מצלמה, מסלולים וקצב</h2>
+
+<p>שלושה מודולים מוסיפים תנועה שאינה בלוק: <code>modules/camera.js</code>, ‏<code>modules/tracks.js</code> ו-<code>modules/beats.js</code>. שלושתם פונקציות טהורות של הזמן, מקבלים עוגני מילים, וה-QA של הפריסה שופט אותם בפריים שהצופה רואה. <code>tests/cross_part3_beats.scene.js</code> משתמש בשלושה יחד.</p>
+
+<figure><img src="img/readme-camera.webp" alt="חמישה פריימים: מצלמה עם מפתחות שממסגרת ענן, push-in, חיתוך מכוון, מסלול שחוצה חיתוך, לב פועם על הקצב"><figcaption>מצלמת ה-2D (מפתחות שמכוונים לדמות, תנועות בעלות שם, חיתוך שה-QA מקבל), מסלול שחי מעבר לחיתוך, ובלוק שנושם עם הקצב.</figcaption></figure>
+
+<h3 id="camera">המצלמה הדו־ממדית</h3>
+
+<p>המצלמה מזיזה את <em>העולם</em> — הרקע (ב-<code>bgParallax</code>, ברירת מחדל 0.35, מוגדל בדיוק כך שהקצה שלו לא נראה), התוכן (שחקן, בלוקים, <code>draw()</code>, מסלולי עולם) במלואו — ומשאירה את הכותרת, הכתוביות וקישוטי ה-HUD במקומם (<code>title: { text, world: true }</code> נותן למצלמה לשאת כותרת). על סצנה כותבים <code>camera</code>; ברמת הסרטון אותו דבר בזמנים גלובליים — המצלמה של הסצנה גוברת בסצנה שלה, ורעידות ברמת הסרטון מתווספות לכל סצנה (רעידה היא אירוע, לא מסגור).</p>
+
+<pre><code>camera: 'push-in',                                                          // תנועה בעלת שם לאורך כל הסצנה
+camera: 'continue',                                                         // התנועה של הסצנה הקודמת ממשיכה מעבר לחיתוך
+camera: [['@start', { zoom: 1 }], ['@drops', { frame: 'figure', fill: 0.45 }, 'ioCubic']],   // מפתחות שמכוונים לסימון
+camera: { move: 'static', shake: [['@thunder', 0.8, 0.6]] },               // נעולה, רעידה זרועה ודועכת אחת
+camera: { move: 'whip', from: '@start', dir: 'left' },                     // פאן מהיר שנוחת ב-0.55 s: חותכים אליו
+camera: { move: 'drift', amount: 0.08, ease: 'ioSine', from: '@start', to: '@end', dir: 'left', origin: 'figure',
+          shake: [['@boom', 0.8, 0.5]], bgParallax: 0.35, seed: 2, blur: 0.5 }
+camera: { keys: [ … ], shake: [[ … ]] }                                     // מפתחות ורעידה
+camera: [['@start', { zoom: 1 }], ['@sun', { zoom: 4, look: 'figure', crop: true }, 'ioCubic']]   // חיתוך מכוון</code></pre>
+
+<h4>התנועות בעלות השם</h4>
+<p>אוצר המילים של הקטלוג הריאליסטי (שפה אחת לשני מצבי הרינדור) ועוד <code>whip</code> ו-<code>settle</code>. <code>amount</code> הוא שינוי הזום ב-push-in / pull-out / settle, ושבר מרוחב הפריים בתנועות שנעות.</p>
+<table><thead><tr><th>תנועה</th><th>amount</th><th>ease</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>push-in</code></td><td>0.08</td><td>ioSine</td><td>מתקרבת לאט: הזום גדל ב-<code>amount</code> סביב <code>origin</code> (ברירת מחדל: אמצע הבמה)</td></tr>
+<tr><td><code>pull-out</code></td><td>0.1</td><td>ioSine</td><td>מתחילה קרובה ב-<code>amount</code> ונפתחת למסגור המקורי</td></tr>
+<tr><td><code>drift</code></td><td>0.06</td><td>ioSine</td><td>גלישה צידית של <code>amount</code> × רוחב הפריים, ממורכזת על המסגור (<code>dir</code>: left right up down; ברירת מחדל right)</td></tr>
+<tr><td><code>orbit</code></td><td>0.05</td><td>ioSine</td><td>קשת איטית: גלישה של <code>amount</code> × רוחב על עקומה רדודה, גלגול של 2° והתנפחות קלה (<code>dir</code>: left right)</td></tr>
+<tr><td><code>rise</code></td><td>0.05</td><td>ioSine</td><td>מנוף למעלה: העולם שוקע ב-<code>amount</code> × רוחב</td></tr>
+<tr><td><code>descend</code></td><td>0.05</td><td>ioSine</td><td>מנוף למטה: העולם עולה ב-<code>amount</code> × רוחב</td></tr>
+<tr><td><code>tilt-up</code></td><td>0.1</td><td>ioCubic</td><td>מהקרקע למעלה אל הנושא: מתחילה נמוך ב-<code>amount</code> × רוחב ונוחתת על המסגור ב-2.4 s</td></tr>
+<tr><td><code>static</code></td><td>—</td><td>linear</td><td>נעולה — החלטה, לא היעדר; נושאת <code>shake</code></td></tr>
+<tr><td><code>handheld</code></td><td>0.008</td><td>linear</td><td>מסגרת "ביד" נושמת: נדנוד זרוע בתדר נמוך של <code>amount</code> × רוחב ושבר מעלה (<code>seed</code> משנה אותו)</td></tr>
+<tr><td><code>whip</code></td><td>0.5</td><td>outQuint</td><td>פאן מהיר שנוחת: העולם מגיע מ-<code>dir</code>, ‏<code>amount</code> × רוחב משם, ב-0.55 s — חותכים אליו</td></tr>
+<tr><td><code>settle</code></td><td>0.08</td><td>spring</td><td>חורגת ונרגעת: נוחתת קרוב יותר ב-<code>amount</code>, טובלת מעבר למסגור פעם אחת (≈ 0.5 s) ומתייצבת ב-1.6 s</td></tr>
+</tbody></table>
+<p><code>whip</code>, <code>settle</code> ו-<code>tilt-up</code> הן מחוות קצרות מ-<code>from</code>; השאר נמשכות כברירת מחדל על כל זמן הסצנה. תחת <code>//@motion style</code> ה-ease וה-amount של התנועות באים מחתימת הסגנון, ועקומת מתח מכפילה את האנרגיה שלהן (ראו פרק 12). כוונון בעין: push-in של 6–10 % על פני סצנה נקרא ככיוון; 30 % נקרא כאפקט זום.</p>
+
+<h4>מפתחות המצלמה</h4>
+<table><thead><tr><th>מפתח</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>move, amount, ease, from, to</code></td><td>תנועה בעלת שם, כמה רחוק, העקומה שלה ומתי (ברירת מחדל: כל זמן הסצנה על המסך; whip, settle ו-tilt-up הן מחוות קצרות מ-<code>from</code>)</td></tr>
+<tr><td><code>origin</code></td><td>push-in / pull-out / settle מזמזמות סביבו, orbit מקיפה אותו: מטרה — <code>'figure'</code>, טקסט של תווית, <code>{ block: 1 }</code>, <code>[x, y]</code> (ברירת מחדל: אמצע הבמה)</td></tr>
+<tr><td><code>dir</code></td><td>drift, whip: left right up down · orbit: left right</td></tr>
+<tr><td><code>keys</code> / <code>[[time, { x, y, zoom, rot, look, frame, fill }, ease], …]</code></td><td>מפתחות: x, y — נקודת העולם במרכז הפריים (ברירת מחדל 540, 960); zoom ‏0.5…4 (1 = כפי שנכתב); rot במעלות, עם כיוון השעון; <code>look</code> מכוון למטרה; <code>frame</code> מכוון ובוחר זום כך שהמטרה ממלאת <code>fill</code> (0.7) מהצלע הקצרה של הפריים. ה-ease מעצב את הקטע <em>אל</em> המפתח; תכונות חסרות נשמרות</td></tr>
+<tr><td><code>shake</code></td><td><code>[[time, strength 0…1, seconds], …]</code> — זרועה, דועכת, זהה בכל רינדור (רעידה בעוצמה 1: ‏42 px ו-1.1°)</td></tr>
+<tr><td><code>bgParallax</code></td><td>החלק של הרקע בתנועה (ברירת מחדל 0.35); מוגדל בדיוק כדי שהקצה לא ייראה</td></tr>
+<tr><td><code>'continue'</code></td><td>התנועה של הסצנה הקודמת ממשיכה באותה מהירות: מחווה אחת רציפה מעבר לחיתוך (גם <code>{ move: 'continue', shake: […] }</code>)</td></tr>
+<tr><td><code>seed</code></td><td>משנה את הנדנוד של handheld ואת הרעידות</td></tr>
+<tr><td><code>blur</code></td><td>טשטוש תנועה בתנועות מהירות (whip, רעידות): התריס, 0…1 מפריים של 1/24 s (ברירת מחדל 0.5); <code>false</code> — בלי. תנועה איטית נשארת חדה (פחות מ-4 px לתריס); סגנון "קופץ" (pixel) לא נמרח</td></tr>
+<tr><td><code>focus</code></td><td>על מפתח: לאן ה-<code>lens</code> של הסצנה מתמקד מכאן (rack focus, ב-ease של המפתח) — עומק 0…3, <code>'figure'</code> או id של מישור (<code>modules/multiplane.js</code>); המצלמה עצמה לא זזה בגללו</td></tr>
+<tr><td><code>crop</code></td><td><code>true</code>: המצלמה חותכת בכוונה — על מפתח (<code>[1.5, { zoom: 4, look: 'figure', crop: true }]</code>) לתנועות אליו וממנו, על אובייקט המצלמה לכולה. ה-QA אז מתיר לדמות לצאת מהפריים ומהאזורים הבטוחים (ולשכב מתחת לכותרת ולכתוביות אחרי שיצאה); טקסט לעולם אינו פטור</td></tr>
+<tr><td><code>pulse</code></td><td><code>0.03</code> או <code>{ amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }</code>: הזום "מכה" פנימה על הפעימה (לכל היותר 0.3 לכל כיוון; שלילי מושך החוצה). על מצלמת הסרטון פועם בכל סצנה בלי pulse משלה. דורש רשת קצב</td></tr>
+</tbody></table>
+
+<p><strong>מטרות.</strong> <code>look</code>, ‏<code>frame</code> ו-<code>origin</code> מכוונים למה שהסצנה מדווחת ל-QA: <code>'figure'</code> (כל סוג סימון: כל הסימונים מהסוג), טקסט של תווית (<code>'tiny molecules'</code>), <code>{ kind: 'figure', n: 2 }</code>, <code>{ block: 1 }</code> (הבלוק הראשון, או הסוג שלו), <code>{ text: '…' }</code> או <code>[x, y]</code>. המטרות נקראות מדוח הפריסה של הסצנה בסופה המיושב, לפני כל מצלמה.</p>
+
+<h4>המצלמה וה-QA</h4>
+<p>ה-QA שופט את הפריים שהצופה רואה, דרך המצלמה. שגיאה שהמצלמה גורמת אומרת זאת, למשל:</p>
+<pre><code>… the captions cover the figure label “tiny drops” — the camera (keyframes, between the keys at '@start' (0.00 s) and
+'@drops' (2.57 s)) has the world 82 px down and zoomed in to 1.16× at this time</code></pre>
+<p>לבמה יש כ-80 px של מרווח: שמרו על זום מתחת לכ-1.15 על בלוק שממלא אותה. ממצא של זום פנימה בלי <code>crop</code> מסתיים ב-<code>— the camera crops it on purpose? add crop: true to the key at 1.50 s</code>. מה שהמצלמה גורמת בזמן whip באוויר (40 px ויותר לתריס) לא נשפט. בסגנון עם מסגרת (<code>woodcut</code>, ‏<code>halftone</code>, ‏<code>blueprint</code>, ‏<code>stainedglass</code>) מצלמה שזזה שומרת את העולם בתוך המסגרת.</p>
+
+<div class="warn">סצנה עם <code>droste</code> לא מקבלת <code>camera</code>, מצלמת סרטון או <code>react.camera</code> (הזום של הדרוסטה הוא תנועת המצלמה שלה). כל מצלמה כזו נדחית בבנייה.</div>
+
+<h4>המצלמה והסגנונות</h4>
+<p>כל סגנון אומר אם הקישוט שלו רוכב בעולם (הקונפטי של flat) או נשאר על העדשה (המסגרת המסורגלת של blueprint). מודול סגנון יכול לומר זאת בעצמו: <code>camera: { decorate, bgParallax, snap, bitmap, frame }</code>.</p>
+<table><thead><tr><th>סגנון</th><th>decorate</th><th>מהו הקישוט</th></tr></thead><tbody>
+<tr><td><code>blueprint</code></td><td>על העדשה</td><td>צלבי רישום בשלוש פינות, סימן סרגל משולש על הסרגל השמאלי · גם על העדשה: המסגרת המסורגלת והשנתות שלה (56 px); רק התמונה בתוכה זזה</td></tr>
+<tr><td><code>chalkboard</code></td><td>בעולם</td><td>שרבוטי גיר על הלוח</td></tr>
+<tr><td><code>dotmatrix</code></td><td>על העדשה</td><td>סוגריים בפינות וסקאלה עם קריאה בקצה השמאלי: מסגרת התצוגה</td></tr>
+<tr><td><code>flat</code></td><td>בעולם</td><td>קונפטי שמרחף בשולי המקום</td></tr>
+<tr><td><code>glossy</code></td><td>בעולם</td><td>נצנוצים לצד הסצנה · נאפים ב-1×: רכים מעבר לזום 2×</td></tr>
+<tr><td><code>halftone</code></td><td>על העדשה</td><td>קווי מהירות קומיקסיים ממורכזים על הפריים (ניצוצות בשוליים) · גם על העדשה: מסגרת הפאנל (29 px); רק התמונה בתוכה זזה</td></tr>
+<tr><td><code>neon</code></td><td>על העדשה</td><td>שני שובלי אור שמקיפים את קצה הפריים</td></tr>
+<tr><td><code>noir</code></td><td>על העדשה</td><td>פסי גשם וזוהרי ערפל על כל הפריים: מזג אוויר על העדשה</td></tr>
+<tr><td><code>origami</code></td><td>בעולם</td><td>ציפורי נייר שחוצות את השמיים</td></tr>
+<tr><td><code>papercut</code></td><td>בעולם</td><td>פיסות נייר שנופלות בשוליים · נאפות ב-1×: רכות מעבר לזום 2×</td></tr>
+<tr><td><code>pixel</code></td><td>בעולם</td><td>נצנוצי פלוס בשוליים · זז בפיקסלי אמנות שלמים של 12 px, הלוח שלו ב-1× מוגדל nearest-neighbour; לעולם לא מתגלגל ולא נמרח</td></tr>
+<tr><td><code>realistic</code></td><td>על העדשה</td><td>הכהיות מאחורי הכותרת והכתוביות · השוט הוא כל התמונה: רעידה מזיזה את כולו (bgParallax 1); העדשה שלו עושה את התנועות</td></tr>
+<tr><td><code>retro</code></td><td>בעולם</td><td>סמל אטום מודפס בשוליים</td></tr>
+<tr><td><code>space</code></td><td>על העדשה</td><td>הכהיה מאחורי הכותרת וקו זהב מתחתיה</td></tr>
+<tr><td><code>stainedglass</code></td><td>בעולם</td><td>חלקיקי אבק שנסחפים באור · גם על העדשה: מסגרת העופרת של החלון (16 px); רק התמונה בתוכה זזה</td></tr>
+<tr><td><code>thermal</code></td><td>על העדשה</td><td>שיני פס הקריעה למעלה וקו חיתוך מודפס למטה: פי המדפסת</td></tr>
+<tr><td><code>three3d</code></td><td>על העדשה</td><td>הכהיות מאחורי הכותרת והכתוביות</td></tr>
+<tr><td><code>watercolor</code></td><td>בעולם</td><td>התזות צבע על הנייר · נאפות ב-1×: רכות מעבר לזום 2×</td></tr>
+<tr><td><code>woodcut</code></td><td>בעולם</td><td>ציפורים שחוצות את השמיים · גם על העדשה: שולי הנייר והקצה המסורגל של ההדפס (48 px); רק התמונה בתוכה זזה</td></tr>
+</tbody></table>
+
+<h4>בקוד</h4>
+<p><code>Reel.camera.at(T, i?)</code> → <code>{ x, y, zoom, rot, sx, sy, sr, shake }</code> (T גלובלי; באמצע מעבר כל סצנה מצוירת עם המצלמה <em>שלה</em>); <code>S.cam</code> בתוך <code>draw()</code>; <code>Reel.camera.matrix(S, depth)</code> / <code>Reel.camera.layer(ctx, S, depth)</code> (1 = תוכן, bgParallax = רקע, 0 = מסך); <code>Reel.camera.modify(id, fn)</code> למודולים שמוסיפים אנרגיה; <code>Reel.camera.describe(T)</code> מתאר במילים מה המצלמה עושה (הטקסט שנוסף לממצאי <code>reely check</code>).</p>
+
+<h3 id="tracks">מסלולים (tracks)</h3>
+
+<p>מסלול הוא שכבה על ציר הזמן של <em>הסרטון</em> במקום של סצנה: הירח שחוצה שלוש סצנות, המונה שממשיך לספור דרך שני חיתוכים, התווית שרוכבת על הנקודה. הוא פונקציה טהורה של הזמן הגלובלי, ולכן הוא אותו דבר בשתי התמונות של מעבר ולעולם לא קופץ בחיתוך. כותבים <code>tracks: [ … ]</code> ליד <code>scenes</code>; כל זמן בו הוא על ציר הזמן של הסרטון.</p>
+
+<pre><code>tracks: [
+  { id: 'moon', object: 'moon', layer: 'under', depth: 0.4,
+    keys: { x: [['@start', 860], ['@end', 220, 'ioSine']], y: [['@start', 700], ['4:@falls', 420, 'outCubic']] } },
+  { id: 'trail', object: 'star', size: 90, follow: { track: 'moon', lag: 0.2 }, keys: { y: 90 } },
+  { id: 'count', from: '2:0', to: '4:@end', block: { type: 'counter', to: 100, dur: 6, unit: 'metres', at: 0.3 } },
+  { id: 'tag', text: 'one path', layer: 'hud', from: '3:0', sfx: [{ at: 'enter', fx: 'pop' }], keys: { x: 540, y: 1250 } },
+  { id: 'drop', object: 'drop', size: 60, from: '3:@beat', keys: { x: 880, y: 1180 },
+    cycle: { y: { amp: 20, beats: 1 } } },                       // מקפץ פעם בפעימה מסצנה 3 והלאה
+]</code></pre>
+
+<h4>מפתחות של מסלול</h4>
+<table><thead><tr><th>מפתח</th><th>ברירת מחדל</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>חובה</td><td>שם ייחודי: <code>follow</code>, ‏<code>Reel.tracks.state(id, T)</code> וה-QA קוראים למסלול בשמו</td></tr>
+<tr><td><code>from, to</code></td><td>0 · סוף הסרטון</td><td>זמנים גלובליים: שניות, <code>'3:@word'</code> (סצנה 3, סופרים מ-1), <code>'3:1.5'</code>, <code>'@start'</code>, <code>'@end'</code>, <code>'@bar#4'</code> (רשת הקצב, נספרת על כל הסרטון)</td></tr>
+<tr><td><code>layer</code></td><td><code>'over'</code></td><td><code>'under'</code> · <code>'over'</code> · <code>'hud'</code> — איפה הוא מצויר (הטבלה הבאה)</td></tr>
+<tr><td><code>depth</code></td><td>1</td><td>שכבות עולם תחת מצלמה: 1 זז עם התוכן, 0 באינסוף, 2 חזית (zoom^depth, תנועה × depth); למסלול hud אין</td></tr>
+<tr><td><code>object · text · draw · block</code></td><td>אחד מהם</td><td><code>object</code> שם מהספרייה, מצויר פעם אחת לספרייט ומוזז כמפת סיביות · <code>text</code> תווית שמתאימה את עצמה · <code>draw(ctx, K)</code> ציור משלכם (החזירו <code>{ x, y, w, h }</code> או קראו ל-<code>K.mark</code>, בשביל ה-QA) · <code>block</code> <code>{ type: 'counter', … }</code> על השעון של המסלול עצמו (שניות מאז <code>from</code>), ב-<code>block.box</code> או <code>block.slot</code> של הבמה</td></tr>
+<tr><td><code>size, color, colors, params, textStyle, sprite</code></td><td>180 (object) · 56 (text) · <code>sprite: true</code></td><td>פיקסלים; צבע או תפקיד בפלטה; משבצות הצבע של האובייקט; הפרמטרים שלו; <code>textStyle</code> של מסלול טקסט <code>{ size, color, font, weight, maxWidth, maxLines, minSize, lineHeight, align, plate, accent }</code>; <code>sprite: false</code> מצייר את האובייקט חי בכל פריים</td></tr>
+<tr><td><code>keys</code></td><td>—</td><td><code>{ x, y, scale, rot, alpha, k }</code>: מספר, או מפתחות <code>[[time, value, ease], …]</code> (ease ברירת מחדל <code>'ioCubic'</code>); x, y ו-scale יכולים לנקוב בסימון QA <code>{ at: 'figure' או מילים של תווית, scene: N, nth, when }</code> — "עוף אל השמש של סצנה 3"; k הוא התקדמות הציור 0…1</td></tr>
+<tr><td><code>path, along, orient</code></td><td>along: from → to, <code>'ioSine'</code> · <code>orient: false</code></td><td>ספליין חלק דרך נקודות <code>[x, y]</code> (או סימונים); <code>along</code> <code>[[time, 0…1, ease], …]</code> — כמה לאורכו; <code>orient: true</code> מסובב את המסלול לכיוון התנועה. בלי <code>keys.x</code> / <code>keys.y</code> לצדו</td></tr>
+<tr><td><code>cycle</code></td><td>—</td><td><code>{ x | y | scale | rot | alpha: { amp, period, phase } }</code>: ‏amp · sin(2π (t / period + phase)) מעל המפתחות (<code>beats</code> במקום <code>period</code> עם רשת קצב); מספר n מריץ את <code>K.p</code> n פעמים על חיי המסלול. תחת <code>//@loop on</code> כל מחזור נסגר על הסרטון</td></tr>
+<tr><td><code>enter, exit</code></td><td>enter <code>'pop'</code> 0.45 s מ-<code>from</code> · exit <code>'fade'</code> 0.35 s, נגמר ב-<code>to</code></td><td><code>'pop' 'fade' 'scale' 'none'</code>, או <code>{ type, at, dur }</code>. מסלול שנמשך עד סוף הסרטון יוצא ב-<code>'none'</code>; תחת <code>//@loop on</code> מסלול שקיים ב-0 s נכנס ב-<code>'none'</code>. תחת <code>//@motion</code>: הצורה והאורך של החתימה</td></tr>
+<tr><td><code>follow</code></td><td>lag 0.12 s</td><td><code>{ track: 'id', lag }</code> או <code>'id'</code>: עוקב אחרי המוביל באיחור של <code>lag</code> שניות, מוחלק (חותך את הפינות); <code>keys.x</code> / <code>keys.y</code> הם אז היסטים משם</td></tr>
+<tr><td><code>sfx</code></td><td>at: <code>'enter'</code></td><td><code>[{ at: 'enter' | 'exit' | &lt;time&gt;, fx: 'pop', gain, pitch, pan }]</code>: מצטרף לאפקטי הקול של הסרטון</td></tr>
+<tr><td><code>pulse</code></td><td>—</td><td><code>0.06</code> או <code>{ amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }</code>: הגודל נושם עם הפעימה; דורש רשת קצב</td></tr>
+</tbody></table>
+
+<h4>שכבות</h4>
+<table><thead><tr><th>שכבה</th><th>איפה היא מצוירת</th><th>מה מצלמה עושה לה</th></tr></thead><tbody>
+<tr><td><code>under</code></td><td>בעולם, מיד אחרי הרקע: מתחת לשחקן, לבלוקים, ל-<code>draw()</code> ולכותרת. לא מכסה כלום (בדיקת הניגודיות שופטת תווית מעליה)</td><td>מזיזה אותה ב-<code>depth</code> שלה: 1 עם התוכן; 0 באינסוף — מתגלגלת ורועדת עם המצלמה אבל לא נעה ולא מזמזמת; 2 כפול תנועה</td></tr>
+<tr><td><code>over</code></td><td>בעולם, מעל השחקן, הבלוקים ו-<code>draw()</code>, מתחת לכותרת: דמות שלה על תווית של בלוק היא שגיאת פריסה. מעבר מסכה (wipe, dissolve, iris…) מצייר אותה בשתי התמונות; מעבר שמזיז את התמונות — push, slide, match, morph, חיתוך שאומר <code>moves: true</code>, או פונקציה שנרשמה עם <code>.moves = true</code> — מחזיק אותה מחוץ לשתיהן ומצייר אותה פעם אחת מעל ההרכבה</td><td>כמו under</td></tr>
+<tr><td><code>hud</code></td><td>על הפריים, פעם בפריים: מעל הכותרת, מתחת למעבר הטקסטורה ולכתוביות (דמות שלה על הכותרת היא שגיאת פריסה)</td><td>כלום: קבועה למסך</td></tr>
+</tbody></table>
+
+<p><strong>K</strong> — מה ש-<code>draw(ctx, K)</code> מקבלת: <code>t</code> שניות מאז <code>from</code> · <code>T</code> גלובלי · <code>p</code> ‏0…1 על חייו · <code>k</code> מעטפת הכניסה × היציאה · <code>enter</code> · <code>exit</code> · <code>x, y, scale, rot, alpha</code> · <code>draw</code> (keys.k) · <code>id</code> · <code>size</code> · <code>color</code> · <code>W, H</code> · <code>S</code> (דמוי סצנה: הסגנון, הפלטה והמכחולים, <code>S.ink</code>, <code>S.text / S.obj / S.mark</code>) · <code>at(spec)</code> · <code>seg(a, b, ease)</code> · <code>apply(ctx)</code> · <code>mark(x, y, w, h)</code>.</p>
+<p><strong>צבע:</strong> מסלול עולם שמצויר בתוך סצנה לוקח את ה-<code>S.ink</code> של הסצנה; מסלול hud לוקח את של הבעלים, מעורבב מהסצנה היוצאת במעבר. מסלול <code>over</code> או <code>hud</code> שמכסה תווית הוא שגיאת פריסה שנוקבת בו: <code>the over track 'moon' covers the figure label “low tide”</code>. <code>Reel.tracks.state(id, T)</code> אומר איפה מסלול נמצא; <code>Reel.tracks.MOVES</code> מפרט את המעברים של הבנייה ואם כל אחד זז.</p>
+
+<h3 id="beats">רשת הקצב</h3>
+
+<p>רשת הקצב שמה תמונה וצליל על שעון אחד (<code>modules/beats.js</code>). יש רשת אחת לכל סרטון:</p>
+<table><thead><tr><th>מקור</th><th>הרשת</th><th>source</th></tr></thead><tbody>
+<tr><td>הפרטיטורה הגנרטיבית (בלי <code>file=</code> ב-<code>//@music</code>)</td><td>אנליטית ומדויקת מטבעה: הטמפו של המלחין (<code>//@music tempo</code>, אחרת של ה-mood; עם <code>lock=on</code> מעוגל כך שתיבות שלמות ימלאו <code>//@sceneDuration</code> — כפולה של 30 BPM בסרטון מוקרא), פעימה k ב-k · 60 / tempo, קו תיבה כל ארבע פעימות מ-0, והאקצנטים המטריים כ-onsets: כל החלפת אקורד (עוצמה 1) ופעימות 2–4 של תיבה עם ארפג'יו (0.5). לא צריך מניפסט</td><td><code>score</code></td></tr>
+<tr><td><code>//@music file=</code> עם <code>//@beats &lt;name&gt;.beats.json</code></td><td>הרשת שנמדדה (<code>build.py</code> מטמיע אותה): רצועה יציבה שומרת את הקו המותאם, אחרת הפעימות כפי שנרשמו; onsets ו-sections כפי שנמדדו. רצועה קצרה מהסרטון מתנגנת בלולאה</td><td><code>manifest</code></td></tr>
+<tr><td><code>//@music file=</code> עם <code>//@beats tempo=128 offset=0.05 meter=4</code></td><td>רשת שהמחבר מצהיר עליה, בלי ניתוח: הקו מ-<code>offset</code>, בלולאה עם הרצועה</td><td><code>meta</code></td></tr>
+<tr><td><code>//@music file=</code> בלי <code>//@beats</code></td><td>אין רשת: <code>'@beat'</code> מכשיל את הבנייה ו-<code>S.pulse</code> את הפריים, כל אחד עם הפקודה שיוצרת רשת</td><td>—</td></tr>
+</tbody></table>
+
+<h4><code>reely beats</code></h4>
+<pre><code>./reely beats videos/x.scene.js              # מנתח את רצועת //@music file= → videos/x.beats.json
+./reely beats track.mp3                      # כל קובץ שמע ש-ffmpeg מפענח: הטבלה בלבד
+./reely beats track.mp3 --out t.beats.json   # …וכותב את המניפסט
+./reely beats x.scene.js --plot beats.png    # מעטפת ה-onset, פעימות, פעימות ראשיות וקטעים מעל צורת הגל
+./reely beats x.scene.js --click click.wav   # הרצועה עם קליק על כל פעימה, מודגש על כל פעימה ראשית
+./reely beats x.scene.js --tempo 128         # מקבע טמפו; --tempo-range 80 100 מחפש רק שם
+./reely beats x.scene.js --meter 3           # שלוש פעימות בתיבה (ברירת מחדל 4)
+./reely beats videos/sky.scene.js --mix      # מנתח את המיקס של הסרטון עצמו ומשווה לרשת האנליטית
+./reely beats videos/x.scene.js --snap [bar|beat]   # כמה רחוק כל חיתוך מקווי התיבה, ושורת //@durations (או הזנבות) שנוחתים עליהם</code></pre>
+<table><thead><tr><th>אפשרות</th><th>משמעות</th></tr></thead><tbody>
+<tr><td><code>--out</code></td><td>לאן לכתוב את המניפסט</td></tr>
+<tr><td><code>--json</code></td><td>פלט JSON</td></tr>
+<tr><td><code>--tempo</code> · <code>--tempo-range LO HI</code></td><td>טמפו ידוע · טווח חיפוש</td></tr>
+<tr><td><code>--meter N</code></td><td>פעימות בתיבה (ברירת מחדל 4)</td></tr>
+<tr><td><code>--plot</code> · <code>--click</code></td><td>לראות ולשמוע את הרשת</td></tr>
+<tr><td><code>--mix</code></td><td>לנתח את המיקס המוקפץ של הסרטון ולהשוות</td></tr>
+<tr><td><code>--snap [bar|beat]</code></td><td>החיתוכים מול הרשת, והאורכים שנוחתים עליה</td></tr>
+<tr><td><code>--chrome</code></td><td>הכרומיום לשימוש</td></tr>
+</tbody></table>
+<p>מה נמדד (numpy בלבד, הקובץ מפוענח למונו 22 050 Hz): <strong>onsets</strong> (שטף ספקטרלי לוגריתמי על 48 רצועות, ווריאנט בס מתחת ל-200 Hz; עוצמה 0…1), <strong>tempo</strong> (אוטוקורלציה של מעטפת ה-onset עם prior סביב 120 BPM; שני המועמדים הטובים עם ביטחון), <strong>beats</strong> (תכנות דינמי, Ellis 2007), <strong>downbeats</strong> (פאזת התיבה עם הכי הרבה אקצנט בס ושינוי הרמוני על פעימה 1, מסלול Viterbi), <strong>sections</strong> (תוויות <code>drop</code> ‏<code>break</code> ‏<code>change</code>, ו-<code>start</code> / <code>end</code>), ו-<strong>steady</strong> (הפעימות על קו ישר אחד: סטייה של עד 20 ms, תשע מעשר בתוך 35 ms — אז הרשת היא <code>offset + n · 60 / tempo</code> בכל מקום). לעולם לא רשת בטוחה שאינה קיימת: שקט, קובץ מתחת ל-4 s או מוזיקה בלי פעימה מקבלים <code>steady: false</code> ו-onsets בלבד.</p>
+<p>המניפסט <code>reely-beats/1</code>: <code>{ format, audio, audioSha256, duration, tempo, tempoConfidence, steady, offset, meter, beats, downbeats, onsets, sections, analysis }</code> — אותו שמע נותן אותו קובץ בייט בבייט, ו-<code>audioSha256</code> מאפשר לבנייה לסרב כשהרצועה הוחלפה.</p>
+
+<h4>עוגני קצב</h4>
+<p>עוגני קצב עובדים בכל מקום שזמן עובד (ראו גם פרק העוגנים): <code>'@beat'</code> <code>'@beat#3'</code> <code>'@bar#2'</code> <code>'@bar#2.end'</code> <code>'@half#5'</code> <code>'@beat:2#1'</code> (פעימה 2 הראשונה של תיבה) <code>'@onset#2'</code> <code>'@onset:0.8'</code>, ובקובץ מוזיקה <code>'@drop'</code>, ‏<code>'@section#2'</code>, ‏<code>'@section:break'</code>; <code>'@section:start'</code> בכל רשת. <code>'@beat~@word'</code> / <code>'@bar~@word'</code> — הפעימה (קו התיבה) הקרובים למילה. ברמת הסרטון הם נספרים על כל הסרטון (<code>'@beat#12'</code>). עוגן אחרי סוף הסצנה מכשיל את הבנייה ואומר כמה יש.</p>
+
+<h4>פעימה בלי קוד: <code>pulse</code></h4>
+<p><code>pulse: 0.06</code> (או <code>{ amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }</code>) על בלוק, מסלול או מצלמה גורם לו לנשום עם הפעימה (<code>Reel.beats.drive</code>). בלי רשת זה מכשיל את הבנייה: <code>scene 1 block 1 (figure).pulse: this video needs the beat grid of the music file …</code>.</p>
+<pre><code>block: { type: 'counter', to: 120, suffix: ' BPM', label: 'one drop a beat', land: '@bar#2' },   // נוחת על קו תיבה 2
+draw(ctx, S) {
+  const r = S.drive(36, 0.5);                                   // 36 px, וחצי יותר בכל פעימה
+  S.paint.dot(ctx, 540, 1250, r, { color: S.pal.accent });
+  S.mark('figure', 540 - r, 1250 - r, 2 * r, 2 * r);
+},</code></pre>
+
+<h4>בקוד</h4>
+<table><thead><tr><th>API</th><th>מה הוא נותן</th></tr></thead><tbody>
+<tr><td><code>S.pulse</code></td><td>1 על הפעימה, דועך</td></tr>
+<tr><td><code>S.beatPhase</code> · <code>S.barPhase</code> · <code>S.grid</code></td><td>הפאזה בפעימה ובתיבה; הרשת (<code>S.beat</code> נשאר הפעימה של הבמאי)</td></tr>
+<tr><td><code>S.drive(value, spec)</code></td><td>value × (1 + amount · pulse), או <code>{ amount, mode: 'add', sub, decay, attack }</code></td></tr>
+<tr><td><code>Reel.beats.at(T)</code></td><td><code>{ index, beat, bar, beatInBar, phase, barPhase, pulse, onset }</code></td></tr>
+<tr><td><code>Reel.beats.pulse(T, o)</code></td><td><code>o = { sub, decay (ברירת מחדל רבע יחידה), attack }</code></td></tr>
+<tr><td><code>Reel.beats.next / prev / nearest / snap (T, unit)</code> · <code>.count(a, b, unit)</code></td><td>unit: <code>'beat' | 'bar' | 'half'</code></td></tr>
+<tr><td><code>Reel.beats.grid</code></td><td><code>{ source, tempo, beat, bar, meter, offset, beats, downbeats, halves, onsets, sections, loop, … }</code> (או <code>null</code>)</td></tr>
+<tr><td><code>Reel.audio.grid()</code></td><td><code>{ tempo, beat, bar, meter, offset, lock, authored, mood, bars, track }</code> של הפרטיטורה</td></tr>
+</tbody></table>
+
+<h4>חיתוכים על הקו: <code>--snap</code> ו-<code>--grid</code></h4>
+<p>כשסרטון מתזמן משהו לפעימה וחיתוך רחוק יותר מפריים מקו תיבה, הבנייה מזהירה פעם אחת ונוקבת בתיקון. שתי דרכים:</p>
+<ul>
+<li><code>./reely beats x.scene.js --snap [bar|beat]</code> מדפיס כל חיתוך מול הרשת ואת שורת <code>//@durations</code> שנוחתת עליה (בסרטון מוקרא: הזנבות לכל סצנה).</li>
+<li><code>./reely narrate x.scene.js --grid bar</code> (או <code>beat</code>) מרפד את הזנב של כל סצנה קדימה עד הקו הבא, והפרטיטורה מנגנת את הטמפו שלה כפי שנכתב (<code>lock=off</code>). עם הקלטה מוגמרת כל חיתוך זז בתוך השקט שבין המשפטים. המניפסט מקבל <code>grid</code>, והבנייה מסרבת לו כשהטמפו או הרצועה זזו.</li>
+</ul>
+</section>
+
+<section class="chapter" id="ch-12">
+<h2>12. אפקטים: מעברים, עולמות, דרוסטה, עומק, צבע, מתח</h2>
+
+<p>מודולים נוספים משנים את התמונה עצמה: חיתוך יכול להפוך אובייקט אחד לאחר (<code>morph</code>), סצנה יכולה להכיל את עצמה (<code>droste</code>), הזמן יכול לקפוא, להאט ולחזור לאחור (<code>time</code>), נוף יכול לעמוד בעומקים לפני הסצנה ומאחוריה תחת עדשה (<code>planes</code>, ‏<code>lens</code>), כל התמונה יכולה להיצבע לאורך עקומת המתח (<code>colorscript</code>), והתמונה יכולה לענות לצליל (<code>react</code>). העולמות (<code>worlds</code>) מתוארים בפרק 10.</p>
+
+<figure><img src="img/readme-effects.webp" alt="חמישה פריימים: מעבר עולם לפיקסל, שמש שהופכת לכדור ארץ, טלפון דרוסטה בתוך עצמו, בקתה בין מישורי עומק מטושטשים, שיא צבוע"><figcaption>מעבר עולם אל <code>pixel</code>, מורף באמצע הדרך מהשמש לכדור הארץ, הדרוסטה, נוף רב־מישורי תחת עדשה, וסקריפט הצבע בשיא העקומה.</figcaption></figure>
+
+<h3 id="cuts-that-move">חיתוכים שזזים</h3>
+
+<pre><code>transition: { type: 'push', dir: 'left', duration: 0.8 }          // התמונה החדשה דוחפת את הישנה לכיוון dir (left right up down)
+transition: { type: 'slide', dir: 'up', shadow: false }            // התמונה החדשה מחליקה מעל הישנה (צל של 46 px אלא אם false)
+transition: { type: 'match', from: 'figure', to: { block: 1 } }    // הסימון של A בסופו נע ומשתנה בגודלו אל הסימון של B בפריים הראשון שלו
+transition: { type: 'morph', from: 'sun', to: 'globe', duration: 1.2 }   // אותה תנועה, ואובייקט ספרייה אחד הופך לאחר</code></pre>
+
+<table><thead><tr><th>סוג</th><th>מפתחות</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>push</code></td><td><code>type duration ease intro dir moves</code></td><td>שתי התמונות נעות; <code>dir</code> ברירת מחדל <code>left</code>. מוסיף whoosh (gain 0.6, pitch 0.9)</td></tr>
+<tr><td><code>slide</code></td><td><code>type duration ease intro dir shadow moves</code></td><td>החדשה נעה מעל הישנה ומטילה צל רך של 46 px לפני קצה ההגעה (<code>shadow: false</code> — בלי). whoosh (gain 0.5, pitch 1.15)</td></tr>
+<tr><td><code>match</code></td><td><code>type duration ease intro from to moves</code></td><td>הקופסה המסומנת של הסצנה היוצאת נעה ומשתנה אל זו של הנכנסת, וכל תמונה עוקבת אחרי הקופסה שלה: שתי הקופסאות דבוקות על המסך כל החיתוך, והעין רוכבת על האובייקט. <code>from</code> ו-<code>to</code> ברירת מחדל <code>'figure'</code></td></tr>
+<tr><td><code>morph</code></td><td><code>type duration ease intro from to moves</code></td><td>אותה תנועה, ומעל הקופסאות הדבוקות אובייקט הספרייה היוצא הופך לנכנס: המסלולים נדגמים מחדש למספר נקודות שווה, מותאמים בנקודת ההתחלה ובכיוון הסיבוב, וצבעים עוברים ב-Lab; מצויר במכחולי הסגנון</td></tr>
+</tbody></table>
+
+<p><strong>מטרות.</strong> מטרה היא סימון QA כמו למצלמה: <code>'figure'</code> (ברירת מחדל), מילים של תווית, <code>{ kind, n }</code>, <code>{ block: n }</code>, <code>[x, y]</code>. <code>from</code> נקרא מהסצנה היוצאת בסופה; <code>to</code> מהפריים <em>הראשון</em> של הנכנסת. ב-morph, <code>from</code> / <code>to</code> הם שמות אובייקטים (או <code>{ object, at: &lt;target&gt;, params, colors }</code>), ונמצאים בבלוקים של הסצנה (figure, צד של comparison, שלב של flow) או ב-<code>at</code>.</p>
+
+<div class="warn">
+<ul>
+<li>הבלוק ש-match נוחת עליו חייב להיות שם בפריים הראשון של הסצנה (<code>at: 0</code> או <code>enter: 'none'</code>).</li>
+<li>match או morph אל סצנה 1 דורשים <code>//@loop on</code> (אין סצנה לפניה לשאת).</li>
+<li>בסגנון עם מסגרת רק התמונה בתוך המסגרת זזה, והמסגרת החדשה מתעמעמת מעל הישנה.</li>
+<li>מסלולי over מוחזקים מחוץ לשתי התמונות ומצוירים פעם אחת; התוויות והכתוביות של הסצנה הנכנסת נוסעות איתה (ה-QA מסמן אותן <code>carried</code>) ונשפטות איפה שהתנועה שמה אותן.</li>
+<li>כל סוג מוסיף whoosh בחיתוך לצד הצליל של הסגנון, אלא אם זה כבר whoosh. <code>{ intro: false }</code> עובד עם כל סוג.</li>
+<li>בתוך סצנה (מעבר עולם באמצע סצנה) אין <code>push slide match morph</code>.</li>
+</ul>
+</div>
+<p>לקוד <code>draw()</code> ולמסלולים: <code>Reel.morph.path(a, b, k, { closed, n })</code>, ‏<code>Reel.morph.shapes(from, to, k, o)</code>, ‏<code>Reel.morph.draw(ctx, S, from, to, k, x, y, size, o)</code>, ‏<code>Reel.morph.lab(a, b, k)</code>.</p>
+
+<h3 id="droste">דרוסטה: הסרטון שמכיל את עצמו</h3>
+
+<p>סצנה (או כל הסרטון) מראה את התמונה שלה בתוך עצמה: מסך טלפון, מסגרת תמונה או חלון מחזיקים את עולם הסצנה באותו רגע, שמחזיק אותו שוב, <code>depth</code> רמות למטה (<code>modules/droste.js</code>).</p>
+<pre><code>droste: { frame: 'figure', depth: 4, zoom: 'loop', rot: 0, sound: 'shepard' },   // ליד scenes, או על סצנה</code></pre>
+
+<table><thead><tr><th>מפתח</th><th>ברירת מחדל</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>frame</code></td><td><code>'figure'</code></td><td>איפה התמונה הולכת: <code>'figure'</code> (סימון הדמות הראשון, בסופו המיושב), <code>{ block: n }</code> (הדמות בתוך בלוק n, סופרים מ-1; או קופסת הבלוק) או <code>[x, y, w, h]</code> בפיקסלים. אובייקט עם מסך (<code>phone</code>) ממסגר את המסך שלו; <code>inset: [l, t, r, b]</code> (0…1 מקופסת הדמות) ממסגר כל חלק אחר</td></tr>
+<tr><td><code>depth</code></td><td>4</td><td>רמות בתוך החיצונית (0…8). 0 בלי zoom: אין דרוסטה בכלל, בייט בבייט</td></tr>
+<tr><td><code>zoom</code></td><td>0</td><td>מספר n: המצלמה עפה n רמות פנימה על פני טווח הדרוסטה (הסרטון או הסצנה; שלילי עף החוצה; −8…8) · <code>'loop'</code>: רמה אחת על פני הטווח — בסרטון <code>//@loop on</code> זה נושא את frame(D) אל frame(0): זום אינסופי</td></tr>
+<tr><td><code>rot</code></td><td>0</td><td>מעלות שכל רמה מסתובבת ביחס לזו שסביבה: מנהרה מסתובבת</td></tr>
+<tr><td><code>lag</code></td><td>0</td><td>שניות שכל רמה מפגרת אחרי זו שסביבה. לא עם zoom</td></tr>
+<tr><td><code>at</code></td><td>כשהבלוק שמחזיק את המסגרת נחת</td><td>מתי התמונה הפנימית מתעמעמת פנימה (0.35 s). לא נכתב עם zoom</td></tr>
+<tr><td><code>sound</code></td><td>—</td><td><code>'shepard'</code> או <code>{ gain, partials, base }</code>: מצע טון שפרד שעולה אוקטבה לכל רמת זום (יורד כשעפים החוצה), נקודת הלולאה שלו היא הטווח; מצטרף ל-<code>sound.beds</code> כ-<code>{ id: 'droste' }</code></td></tr>
+<tr><td><code>spiral</code></td><td>—</td><td><code>true</code> נדחה: ספירלת אשר הלוג־פולרית לא נבנתה (יקרה מדי על מעבד ולא מדויקת בתפר); המלבנים המקוננים עם <code>rot</code> הם הגרסה המדויקת</td></tr>
+</tbody></table>
+<p><code>droste: false</code> על סצנה מכבה שם דרוסטה של הסרטון. הכותרת, ה-hud והכתוביות נשארים ברמה החיצונית; ה-QA שופט את הרמה החיצונית כפי שנכתבה ורואה את הרמות הפנימיות כדמות אחת (<code>droste: 1</code>). זום מזיז כל פיקסל בכל פריים, ולכן דרוסטה מזמזמת מזהירה פעם אחת על העלות. תחת מפת זמן (<code>time</code>) הדרוסטה מחזיקה ומריצה אחורה את כל הרמות יחד.</p>
+<div class="warn">נדחים: <code>camera</code> של סצנה, מצלמת סרטון או <code>react.camera</code> על סצנת דרוסטה; <code>lag</code> או <code>at</code> עם zoom; <code>spiral</code>; סגנונות 3D; ומישורי עומק (<code>planes</code> / <code>lens</code>) על אותה סצנה.</div>
+
+<h3 id="time">עיוותי זמן</h3>
+
+<p>פריים מתבקש בזמן <em>שעון</em> (ראש הניגון, הקריינות, הכתוביות). התמונה מצוירת בזמן <em>עולם</em>. בלי <code>modules/timewarp.js</code> הם אותו מספר; איתו הם נפרדים: התמונה, המוזיקה, האפקטים והמצעים הולכים אחרי העולם, והקריינות, ערוץ הקול, הכתוביות, דעיכת הסיום, ה-duck תחת הקול ונתיב ה-master הולכים אחרי השעון.</p>
+
+<pre><code>time: [['2:@stop', '2:@stop'], ['2:@stop+0.6', '2:@stop'], ['3:0', '3:0', 'inQuad'],   // הקפאה, שהחיתוך משיג
+       { stutter: { at: '@bar#4', len: 'beat', repeats: 4 } }],                          // חזרת פעימה
+// על סצנה: rewind: { at: '@again', back: 1, dur: 0.5 }                                  // הרצה לאחור של קלטת VHS</code></pre>
+
+<p>מפתחות <code>[clock, world, ease]</code> בזמנים גלובליים (<code>'3:@word'</code>, <code>'3:1.5'</code>, <code>'@bar#4'</code>, שניות). בין שני מפתחות העולם רץ מזמן עולם אחד לבא (ה-ease מעצב את הקטע <em>אל</em> המפתח; ברירת מחדל <code>linear</code>); לפני הראשון ואחרי האחרון הוא רץ במהירות השעון, בהיסט שהמפתח משאיר.</p>
+
+<table><thead><tr><th>עיוות</th><th>כתיבה</th><th>התמונה</th><th>המוזיקה והאפקטים</th></tr></thead><tbody>
+<tr><td><code>freeze</code></td><td><code>[['2:@stop', '2:@stop'], ['2:@stop+0.6', '2:@stop']]</code></td><td>מחזיקה את הפריים (החזקה מוצהרת עבור <code>reely judge</code>)</td><td>עצירת קלטת: גובה ומהירות יורדים יחד במשך 0.25 s</td></tr>
+<tr><td><code>ramp</code></td><td><code>[['3:0', '3:0'], ['3:2', '3:0.8']]</code></td><td>הילוך איטי (0.4×) או, כשהעולם מכסה יותר מהשעון, האצה</td><td>varispeed: איטי יותר = נמוך יותר</td></tr>
+<tr><td><code>reverse</code></td><td><code>[['3:2', '3:2'], ['3:3', '3:1']]</code></td><td>רצה אחורה</td><td>מתנגנת אחורה</td></tr>
+<tr><td><code>catch up</code></td><td><code>['4:0', '4:0', 'outExpo']</code></td><td>מחזיר את העולם לשעון (נדרש לפני סוף סרטון מוקרא)</td><td>סיבוב מהיר חזרה לקצב</td></tr>
+<tr><td><code>stutter</code></td><td><code>{ stutter: { at: '@bar#4', len: 'beat', repeats: 4 } }</code></td><td>חוזרת על [at, at + len) ‏<code>repeats</code> פעמים וממשיכה בקצב (העולם שדולג — דולג). <code>len</code> בשניות או <code>'beat' 'half' 'bar'</code></td><td>גרגר בלולאה שנחתך במעברי אפס</td></tr>
+<tr><td><code>rewind</code></td><td>על סצנה: <code>{ rewind: { at: '@word', back: 1.5, dur: 0.6 } }</code></td><td>הרצה לאחור בסגנון VHS של <code>back</code> השניות האחרונות ב-<code>dur</code> שניות שעון (ברירת מחדל 0.6, <code>ease: 'ioSine'</code>), ואז הניגון החוזר; חזרה לשעון בחיתוך הבא</td><td>הקלטת נגררת אחורה</td></tr>
+<tr><td>רגע ה-rewind</td><td>בסרטון: <code>rewind: '7:@brain'</code> (או <code>{ at, what }</code>)</td><td>כלום: נוקב בפעימה שנבנתה כדי שיריצו אותה שוב; <code>reely judge</code> בודק שהתמונה או הצליל מסמנים אותה</td><td>אותו דבר</td></tr>
+</tbody></table>
+
+<p>רגע ה-rewind נמדד כך: ב-[at − 0.3, at + 0.8] s התמונה מגיעה לשיא של ≥ 3× תנועת החציון, הצליל מתנדנד ≥ 8 LU, או מתחילה הקפאה / <code>mix.mute</code> (לא חובה, משקל 5).</p>
+<div class="warn">
+<ul>
+<li>סרטון מוקרא חייב להסתיים בחזרה על השעון, ומפה של לולאה חייבת להיסגר (העולם מסתיים בהיסט שבו התחיל) — הבנייה אומרת איזה מפתח לכתוב.</li>
+<li>הקפאה שעוברת חיתוך (התמונה מחזיקה את הסצנה הקודמת בזמן שהשעון כבר בבאה) היא אזהרת <code>!</code> ב-<code>reely check</code>, עם המפתח שמסיים אותה בחיתוך.</li>
+<li>עוגני קצב (<code>'@bar#4'</code>) הם זמנים על הפרטיטורה הלא מעוותת. עקומת המתח ו-<code>S.pulse</code> קוראים את <code>S.T</code> ולכן נשארים בקצב עם המוזיקה המעוותת שנשמעת.</li>
+</ul>
+</div>
+<p>API: <code>Reel.timewarp.at(clock)</code> → world · <code>Reel.timewarp.holds()</code> (ההקפאות, ש-judge סופר כהחזקות מוצהרות) · <code>Reel.internals.worldTime(t)</code>.</p>
+
+<h3 id="multiplane">עומק: מישורים ועדשה</h3>
+
+<p>מצלמת המולטיפליין של דיסני למנוע 2D (<code>modules/multiplane.js</code>): מישורים בעומקים שזזים עם המצלמה לפי העומק שלהם, ועדשה מעליהם (פוקוס, עומק שדה, בוקה, אובך, וינייט, גרעין). על סצנה (זמנים מקומיים) או ליד <code>scenes</code> (זמנים גלובליים). ה-<code>planes</code> של סצנה מתווספים לשל הסרטון; <code>planes: false</code> מכבה שם את של הסרטון. ה-<code>lens</code> של סצנה מחליף את של הסרטון; <code>lens: false</code> מכבה אותו.</p>
+
+<pre><code>planes: [{ id: 'hills', depth: 0.12, object: 'mountain', at: [150, 1200], size: 560 },
+         { id: 'leaves', depth: 2.6, objects: [{ object: 'leaf', at: [70, 1640], size: 260 }] }],
+lens: { focus: [[0, 'leaves'], ['@cabin+0.4', 'figure', 'ioCubic']], aperture: 0.6, haze: { amount: 0.5 }, vignette: 0.25 },</code></pre>
+
+<h4>מישור</h4>
+<table><thead><tr><th>מפתח</th><th>ברירת מחדל</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>depth</code></td><td>חובה</td><td>0 (אינסוף) … 1 (התוכן: הסצנה עצמה היא מישור 1) … 3 (חזית קרובה); תחת מצלמה הוא נע × depth ומזמזם ^depth (הרקע של הסגנון הוא המישור הרחוק ביותר, ב-bgParallax)</td></tr>
+<tr><td><code>object · objects · draw · block · track</code></td><td>אחד מהם</td><td><code>object</code> שם ספרייה (ספרייט, מוזז כמפת סיביות) · <code>objects</code> <code>[{ object, at, size, flip, params, colors, alpha }, …]</code> · <code>draw(ctx, S, plane)</code> בקואורדינטות פריים כפי שנכתבו · <code>block</code> <code>{ type, … }</code> על השעון של הסצנה (מישורי סצנה בלבד) · <code>track</code> <code>'id'</code>: אחד ממסלולי הסרטון מוצג על המישור הזה</td></tr>
+<tr><td><code>at, size</code></td><td>מרכז הפריים · 420</td><td>איפה אובייקט עומד (פיקסלי פריים, המצלמה במנוחה) וכמה גדול</td></tr>
+<tr><td><code>id</code></td><td>—</td><td>שם: הפוקוס של העדשה ו-<code>focus</code> של מפתח מצלמה יכולים לנקוב בו (<code>'near'</code> / <code>'far'</code> — הקרוב / הרחוק ביותר)</td></tr>
+<tr><td><code>from, to, fade</code></td><td>תמיד · 0.35 s</td><td>מתי הוא שם (מקומי על סצנה, גלובלי ברמת הסרטון) וכמה זמן לקח לבוא וללכת (0: חיתוך)</td></tr>
+<tr><td><code>blur</code></td><td><code>'auto'</code></td><td><code>'auto'</code> (העדשה מחליטה) · פיקסלים (קבוע) · <code>false</code> (תמיד חד)</td></tr>
+<tr><td><code>alpha, flip, params, colors</code></td><td>1 · false</td><td>כמו ב-<code>S.obj</code></td></tr>
+</tbody></table>
+
+<h4>העדשה</h4>
+<table><thead><tr><th>מפתח</th><th>ברירת מחדל</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>focus</code></td><td>1</td><td>העומק שבפוקוס: מספר, <code>'figure'</code> / <code>'content'</code> (1), <code>'near'</code> / <code>'foreground'</code>, <code>'far'</code> / <code>'background'</code>, id של מישור — או rack focus <code>[[time, target, ease], …]</code> (ease <code>'ioCubic'</code> אל כל מפתח); גם <code>focus</code> של מפתח מצלמה עושה rack</td></tr>
+<tr><td><code>aperture</code></td><td>0.5</td><td>0…1: מישור מיטשטש ב-|depth − focus| × aperture × 24 px (לכל היותר 64); 0 משאיר הכול חד</td></tr>
+<tr><td><code>bokeh</code></td><td><code>'disc'</code></td><td><code>'disc'</code> · <code>'hex'</code> · <code>false</code>: הנקודות הבהירות המבודדות של מישור מטושטש נפתחות לצורות בגודל הטשטוש</td></tr>
+<tr><td><code>haze</code></td><td>—</td><td><code>{ color (צבע הדף), amount 0…1 }</code>: מישור בעומק d &lt; 1 נצבע לעבר הצבע ב-amount × (1 − d) — פרספקטיבה אווירית (גם הרקע)</td></tr>
+<tr><td><code>vignette</code></td><td>0</td><td>0…1: פינות כהות יותר</td></tr>
+<tr><td><code>grain</code></td><td><code>false</code></td><td>0…1: גרעין פילם (כל פיקסל זז: המקודד משלם)</td></tr>
+</tbody></table>
+
+<h4>איך סגנון קורא מחוץ לפוקוס</h4>
+<p>סגנון אומר זאת בעצמו ב-<code>style.planes = { blur: 'blur' | 'shadow' }</code>; אחרת הטבלה; כל סגנון אחר: <code>blur</code>.</p>
+<table><thead><tr><th>סגנון</th><th>blur</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>origami</code></td><td>shadow</td><td>שכבות נייר: כל מישור נשאר חד ומטיל צל גזור של 6 + |depth − focus| × aperture × 14 px למטה־ימינה על מה שמאחוריו</td></tr>
+<tr><td><code>papercut</code></td><td>shadow</td><td>אותו דבר: העומק נקרא כגובה הנייר</td></tr>
+</tbody></table>
+<div class="tip">טקסט לעולם לא מיטשטש: מישור מטושטש מצויר לחוצץ כשהטקסט שלו מעוכב, והתוויות מצוירות מחדש חדות מעל. הכותרת, הכתוביות וה-hud מצוירים אחרי העולם ולא נגעים. ה-QA שופט ניגודיות על הפיקסלים המטושטשים, וסימון של אובייקט מישור הוא <code>plane</code> — נוף שאף בדיקת התנגשות לא שופטת. סצנה בלי מישורים ובלי עדשה מצוירת בדיוק כמו קודם.</div>
+<div class="warn">נדחים: דרוסטה על אותה סצנה, וסגנון 3D.</div>
+
+<h3 id="colorscript">סקריפט הצבע</h3>
+
+<p>סקריפט צבע הוא התוכנית של צבע הסרט ברצועה אחת (פיקסאר מציירת אחד לפני שמונפש פריים). כאן הוא נתונים (<code>modules/colorscript.js</code>), ליד <code>scenes</code>:</p>
+<pre><code>colorscript: 'auto'                                                         // הצבע הולך אחרי עקומת המתח (דורש tension)
+colorscript: [[time, { palette, hue, sat, light, temp, grade, accent }, ease], …]   // מפתחות על ציר הזמן של הסרטון</code></pre>
+
+<table><thead><tr><th>שדה</th><th>טווח</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>palette</code></td><td>שם מ-<code>palettes.json</code> (או <code>{ paper, ink, accent, colors }</code>)</td><td>לאן הולכות משבצות הפלטה של הסגנון (שישה צבעים, accent, ink, paper), כל אחת מעורבבת ב-OKLab בין מפתחות; בלעדיו הפלטה של הסגנון (של העולם)</td></tr>
+<tr><td><code>hue</code></td><td>−180…180</td><td>מעלות שכל התמונה מסתובבת</td></tr>
+<tr><td><code>sat</code></td><td>0…2</td><td>כרומה × (1 כפי שנכתב)</td></tr>
+<tr><td><code>light</code></td><td>−0.5…0.5</td><td>גווני ביניים כהים … בהירים יותר</td></tr>
+<tr><td><code>temp</code></td><td>−1…1</td><td>קריר (כחול) … חם (ענבר)</td></tr>
+<tr><td><code>accent</code></td><td>0…1</td><td>ה-accent והמשבצות בגוון שלו נדחפים לכרומה מלאה, התמונה עשירה מעט יותר</td></tr>
+<tr><td><code>grade</code></td><td><code>{ lift, gamma, gain, contrast, vignette }</code> או <code>'soft' 'film' 'punch'</code></td><td>lift −0.2…0.2 · gamma 0.5…2 · gain 0.5…1.5 · contrast 0.5…2 (עקומת S) · vignette 0…1</td></tr>
+</tbody></table>
+
+<table><thead><tr><th>preset של grade</th><th>מראה</th></tr></thead><tbody>
+<tr><td><code>soft</code></td><td>שחורים מורמים, ניגודיות עדינה: תמונה מט ושקטה</td></tr>
+<tr><td><code>film</code></td><td>מראה הדפסה: מעט lift, עקומת S מוצקה יותר, וינייט רך</td></tr>
+<tr><td><code>punch</code></td><td>שחורים עמוקים, ניגודיות קשה, לבנים בהירים, וינייט חזק</td></tr>
+</tbody></table>
+
+<p><strong><code>'auto'</code>:</strong> רגוע (מתח נמוך) — קריר, דהוי, רך · השיא — חם, רווי, מנוגד, עשיר ב-accent, עם וינייט · השחרור אחרי השיא — חם ובהיר.</p>
+<p>מפתח מתאר את כל המראה: שדה שהושמט ניטרלי. לפני המפתח הראשון הראשון מחזיק; אחרי האחרון — האחרון (בסרטון <code>//@loop on</code> מהאחרון חזרה לראשון). הפריים המצויר נצבע אחרי הציור (אחרי הסצנה, מסלולי over וה-hud, לפני הטקסטורה והכתוביות): כל סגנון, עולם, מישור וספרייט זזים איתו.</p>
+<div class="tip">קריאות: <code>S.ink</code> מחושב מחדש לכל פריים; כל כותרת ותווית נמדדות לפני הצביעה ואחריה, ותווית שהייתה יורדת מתחת ל-3 : 1 מקבלת את הצביעה מוחזרת מעליה (מרוכך, רק כמה שצריך) — ו-<code>reely check</code> מזהיר. הכתוביות מצוירות אחרי הצביעה. בעולמות, הבסיס הוא הפלטה של העולם שמצייר את הפריים.</div>
+
+<pre><code>./reely colorscript videos/x.scene.js              # → out/&lt;name&gt;/colorscript.latest.png + .json
+./reely colorscript videos/x.scene.js --frames 16  # שש־עשרה תמונות לאורך הסרטון (ברירת מחדל 12, 2…48); --out DIR</code></pre>
+<p>הרצועה: תמונה ממוזערת באמצע כל אחד מ-N פלחים שווים; מתחת לכל אחת הצבע הממוצע והפלטה כפי שהיא על המסך באותו רגע; מתחת לכולן עקומת המתח עם הסצנות. ה-JSON: לכל תמונה הזמן, הסצנה, המתח, המראה, משבצות הפלטה לפני הצביעה ואחריה, הצבע הממוצע וכל תווית שהצביעה הוחזרה מעליה. יציאה 0 צויר · 2 לא ניתן להריץ. API: <code>Reel.colorscript.at(T)</code>, ‏<code>.describe(T)</code>, ‏<code>.active()</code>, ‏<code>.clamps()</code>.</p>
+
+<figure><img src="img/readme-colorscript.webp" alt="סקריפט הצבע של סרטון הפיהוק: שתים־עשרה תמונות שעוברות מקריר לחם ומתהפכות לקר אחרי העצירה"><figcaption><code>reely colorscript</code>: התמונה מתחממת עם העקומה ומתהפכת לקרה בעצירה — הפריימים, הפלטה בכל רגע והמתח מתחתם.</figcaption></figure>
+
+<h3 id="tension">מתח</h3>
+
+<p>במאי חושב על סרטון קצר כקשת מתח אחת — רוגע, טיפוס, שיא, שבירה, שחרור — וכל מחלקה מנגנת אליה (<code>modules/tension.js</code>). בלי עקומה כל סצנה שומרת את הרמה שלה, ושום דבר לא מותקן.</p>
+<pre><code>tension: 'rise-break-release'                                          // קשת בעלת שם על כל הסרטון
+tension: [['@start', 0.2], ['4:@peak', 1, 'inQuad'], ['@end', 0.3]]     // נקודות [time, 0…1, ease] בזמנים גלובליים
+scene: { tension: 0.8 }                                                // הרמה של הסצנה: נקודה באמצעה, הנקודות של הסרטון בתוכה מפנות לה מקום</code></pre>
+
+<table><thead><tr><th>קשת</th><th>צורה</th><th>נקודות (חלק מהסרטון, ערך)</th></tr></thead><tbody>
+<tr><td><code>rise-break-release</code></td><td>מטפסת לשיא בשני שלישים, נשברת, ומתיישבת נמוך מנקודת ההתחלה</td><td>0 → 0.25 · 0.64 → 1 · 0.72 → 0.3 · 1 → 0.15</td></tr>
+<tr><td><code>slow-burn</code></td><td>מתחילה כמעט דוממת ובונה כל הדרך, תלולה ביותר בסוף</td><td>0 → 0.1 · 0.85 → 0.85 · 1 → 1</td></tr>
+<tr><td><code>pulse</code></td><td>שלושה גלים, כל אחד גבוה מקודמו</td><td>0 → 0.3 · 0.2 → 0.75 · 0.35 → 0.35 · 0.55 → 0.85 · 0.7 → 0.4 · 0.9 → 1 · 1 → 0.5</td></tr>
+<tr><td><code>hook-hold</code></td><td>נפתחת בוו גבוה, מחזיקה את האמצע, מתרוממת שוב לסיום</td><td>0 → 0.9 · 0.15 → 0.5 · 0.8 → 0.6 · 1 → 0.9</td></tr>
+<tr><td><code>crescendo</code></td><td>טיפוס ישר אחד מרוגע לשיא בסוף</td><td>0 → 0.2 · 1 → 1</td></tr>
+<tr><td><code>decay</code></td><td>מתחילה בשיא ומרפה</td><td>0 → 1 · 1 → 0.2</td></tr>
+<tr><td><code>steady</code></td><td>קבועה ב-0.5: הכול כפי שנכתב, נקודת ייחוס</td><td>0 → 0.5 · 1 → 0.5</td></tr>
+</tbody></table>
+
+<h4>מה העקומה מניעה (0.5 = כפי שנכתב)</h4>
+<table><thead><tr><th>מה</th><th>איך</th></tr></thead><tbody>
+<tr><td>מוזיקה</td><td>העוצמה של הפרטיטורה הגנרטיבית — רמת ה-pad ובהירותו, ה-sub, צפיפות הארפג'יו — הולכת אחרי העקומה ברציפות במקום לקפוץ לכל סצנה</td></tr>
+<tr><td>מצלמה</td><td>האנרגיה של התנועות בעלות השם: תנועה, זום וגלגול × (0.4 + 1.2 · tension)</td></tr>
+<tr><td>כניסות</td><td>כניסות הבלוקים לוקחות × min(1, 1.3 − 0.6 · tension) מזמנן: מהירות יותר מעל 0.5, אף פעם לא איטיות יותר (<code>land</code> נשאר בזמן)</td></tr>
+<tr><td>כתוביות</td><td>הקפיצה של הצ'יפ וההדגשה × (0.4 + 1.2 · tension)</td></tr>
+<tr><td>טקסטורה</td><td>ה-accent של טקסטורה זזה × (0.3 + 1.4 · tension); טקסטורה דוממת (<code>//@texture static</code>) מתחילה לזוז מעל 0.75 (מפתח <code>texture</code> של סצנה הוא סופי)</td></tr>
+<tr><td>חיתוכים</td><td>מעבר לוקח × (1.35 − 0.7 · tension) מאורכו (<code>duration</code> שהסצנה כותבת הוא סופי)</td></tr>
+</tbody></table>
+<p>בקוד: <code>Reel.tension.at(T)</code>, ‏<code>S.tension</code> (0.5 בלי עקומה), ‏<code>Reel.tension.active()</code>. העקומה מניעה גם את <code>colorscript: 'auto'</code>, ו-<code>reely judge</code> לא סופר קטע של שנייה ומעלה שבו העקומה ≤ 0.15 (calm) כקטע מת.</p>
+
+<h4><code>reely tension</code></h4>
+<pre><code>./reely tension videos/x.scene.js              # → out/&lt;name&gt;/tension.latest.png + tension.latest.json
+./reely tension videos/x.scene.js --step 0.25  # דגימת התמונה כל 0.25 s (ברירת מחדל 0.5)
+./reely tension videos/x.scene.js --no-audio   # התמונה בלבד
+./reely tension videos/x.scene.js --with-voice # עוצמת כל המיקס, כולל הקריין</code></pre>
+<p>העקומה המתוכננת מול הנמדדת: <strong>תנועה</strong> (הפרש לומה ממוצע של פריימים סמוכים) ו<strong>עוצמה</strong> (הרמה לטווח קצר של המיקס פחות ה-stem של הקול — הפרטיטורה, האפקטים והמצעים, כי שום דבר בעקומה לא מניע את הקריין), כל אחת מנורמלת בין האחוזון ה-10 ל-95 ומוחלקת על שנייה; המתח הנמדד הוא הממוצע שלהן. איפה ששתי העקומות רחוקות ביותר מ-0.35 לשנייה ומעלה הכלי אומר זאת, עם סצנה וזמן ומה הסצנה צריכה. יציאה 0 נמדד · 2 לא ניתן להריץ. אפשרויות נוספות: <code>--out</code>, ‏<code>--chrome</code>. <code>reely judge</code> מודד את ה-tension באותה דרך (r ≥ 0.6, לא חובה).</p>
+
+<figure><img src="img/readme-tension.webp" alt="המתח של סרטון הפיהוק: העקומה המתוכננת בצהוב עולה לעצירה ונשברת, מול התנועה והעוצמה הנמדדות"><figcaption><code>reely tension</code>: העקומה המתוכננת (צהוב) מול מה שהתמונה והצליל עושים (לבן: תנועה בכחול, עוצמת המיקס פחות הקול בוורוד); הפסים האדומים — איפה שהן נפרדות.</figcaption></figure>
+
+<h3 id="reactive">ויזואליה שמגיבה לצליל</h3>
+
+<p>התמונה יכולה לענות לצליל — מצלמה שרועדת על הבס, בלוק שקופץ על כל מכה, עולם שקופא כשהמוזיקה נעלמת. הצליל לעולם לא נמדד בדפדפן (פריים היה תלוי במכונה): <code>reely analyze</code> מקפיץ את המיקס וכל stem פעם אחת, אופליין, וכל קורא הוא חיפוש טהור בקובץ (<code>modules/reactive.js</code>).</p>
+
+<pre><code>./reely analyze videos/x.scene.js              # מיקס וכל stem → videos/x.audio.json (reely-audio/1)
+./reely analyze videos/x.scene.js --mix-only   # המיקס לבד (רבע מהזמן; S.audio.level('music') אז נכשל)
+./reely analyze videos/x.scene.js --columns 8  # יותר עמודות צורת גל לפריים (ברירת מחדל 4)</code></pre>
+<p>אפשרויות נוספות: <code>--out</code> (ברירת מחדל <code>&lt;name&gt;.audio.json</code> ליד קובץ הסצנה), <code>--fps</code> (ברירת מחדל 24), <code>--chrome</code>. לכל פריים ולכל זרם: <code>level</code> (RMS), ‏<code>bass</code> (&lt; 250 Hz), ‏<code>mid</code> (250 Hz – 2 kHz), ‏<code>high</code> (&gt; 2 kHz), ‏<code>onset</code> (שטף ספקטרלי מעל הממוצע המקומי) ו-<code>wave</code>. זרם שקט לכל אורכו נשמר כ-<code>{ silent: true }</code>. נוקבים בקובץ ב-<code>//@analysis x.audio.json</code>. ה-<code>audioSignature</code> שלו מגבב את הפסקול המורכב, שמע הקריינות וקובץ המוזיקה: שינוי בצליל, בתזמון או בחיתוך שמוסיף whoosh — והבנייה מסרבת (<code>//@analysis: x.audio.json was measured on another soundtrack … run `reely analyze …`</code>). יציאה 0 נכתב · 1 ההקפצה נכשלה · 2 לא ניתן להריץ.</p>
+
+<h4><code>react:</code></h4>
+<pre><code>react: { camera: { shake: 'bass', amount: 0.4 },   // 0…2, רעידה זרועה על התכונה
+         block: { scale: 'onset', amount: 0.05 },  // 0…0.5, כל בלוק גדל סביב הקופסה שלו
+         world: { freeze: 'silence', threshold: -45, min: 0.25 } }   // כל הפריים מחזיק כשהמיקס שקט</code></pre>
+<table><thead><tr><th>חלק</th><th>מפתחות</th><th>מה הוא עושה</th></tr></thead><tbody>
+<tr><td><code>camera</code></td><td><code>shake, amount, bus</code></td><td>המצלמה רועדת ב-amount × התכונה (1: רעידה בעוצמה 1)</td></tr>
+<tr><td><code>block</code></td><td><code>scale, amount, bus</code></td><td>כל בלוק גדל ב-amount × התכונה, סביב מרכז הקופסה</td></tr>
+<tr><td><code>world</code></td><td><code>freeze, threshold, min</code></td><td>כשהמיקס מתחת ל-threshold dBFS (‏−45) למשך <code>min</code> שניות (0.25) ומעלה, הפריים כולו (עולם, כותרת, כתוביות, טקסטורה) מחזיק את התמונה של הרגע שבו השתתק; כשהצליל חוזר התמונה איפה שהשעון</td></tr>
+</tbody></table>
+<p>תכונה: <code>level bass mid high onset</code>; ערוץ (<code>bus</code>): <code>mix</code> (ברירת מחדל) <code>music fx voice bed</code>. ליד <code>scenes</code> (כל הסרטון) או על סצנה — חלק שהסצנה נוקבת בו מחליף את כל החלק של הסרטון (<code>block: { scale: 'onset', amount: 0 }</code> מכבה אותו שם).</p>
+<table><thead><tr><th>קורא</th><th>מה הוא מחזיר</th></tr></thead><tbody>
+<tr><td><code>S.audio.level(bus)</code></td><td>0…1 עוצמה, מנורמלת לערוץ (1 = הפריים הרועש ביותר שלו)</td></tr>
+<tr><td><code>S.audio.band('bass' | 'mid' | 'high', bus)</code></td><td>0…1 אנרגיה של רצועה</td></tr>
+<tr><td><code>S.audio.onset(bus)</code></td><td>0…1 כמה חזק משהו מתחיל עכשיו</td></tr>
+<tr><td><code>S.audio.wave(n, bus, span = 1)</code></td><td>צורת הגל של <code>span</code> השניות האחרונות כ-n עמודות: <code>Float32Array</code> ‏[min0, max0, …] ב-−1…1 (ממולא מחדש בכל קריאה: העתיקו לשמירה)</td></tr>
+<tr><td><code>S.audio.silent(threshold, bus)</code></td><td><code>true</code> כשמתחת לסף dBFS (ברירת מחדל −45)</td></tr>
+<tr><td><code>S.audio.db(bus)</code></td><td>הרמה ב-dBFS (−120 לשקט דיגיטלי)</td></tr>
+<tr><td><code>Reel.reactive.at(T, bus)</code></td><td><code>{ level, bass, mid, high, onset, db, silent }</code> בזמן גלובלי</td></tr>
+</tbody></table>
+<div class="warn">קורא בלי <code>//@analysis</code> (<code>S.audio.*</code>, <code>Reel.reactive.*</code>, <code>react:</code>) מכשיל את הבנייה עם הפקודה שיוצרת את הקובץ.</div>
+
+<h3 id="loop">מצב לולאה</h3>
+
+<p><code>//@loop on</code> הופך את הסרטון ללולאה חלקה: לסרטון אין סוף, והפריים האחרון שלו רץ לתוך הראשון (<code>modules/loop.js</code>, והצד של הצליל ב-<code>audio.js</code>). הכללים:</p>
+<ul>
+<li>אין ניגוב פתיחה מריק ואין דעיכת סיום, לא בתמונה ולא בצליל.</li>
+<li>לסצנה 1 חותכים מהסצנה <em>האחרונה</em>, כך שהעטיפה היא חיתוך כמו כל אחד אחר.</li>
+<li>ההקפצה מרנדרת 4 s מעבר לסוף ומקפלת אותן על ההתחלה (גם הנתיבים וההשתקות של המיקס נעטפים).</li>
+<li>בלוקים, כותרות ושחקנים נמצאים מהפריים הראשון של הסצנה שלהם: בלוק בלי <code>at</code>, ‏<code>land</code> או <code>enter</code>, כותרת בלי <code>at</code> ושחקן בלי <code>enter</code>. <code>enter: 'pop'</code> מחזיר את הכניסה, וכך גם זמן (<code>at</code> / <code>land</code> על בלוק, <code>at</code> על כותרת, <code>enter: 0.3</code> על שחקן).</li>
+<li>המצלמה של הסרטון והמסלולים נעטפים (זמן בסוף או אחריו = אותו רגע בהתחלה); מסלול שקיים ב-0 s נכנס ב-<code>'none'</code>, וכל <code>cycle</code> של מסלול נצמד למספר שלם של מחזורים.</li>
+<li>מה שקוד הסצנה מזיז חייב להיסגר בעצמו: <code>S.cycle(n)</code> (0…1, בדיוק n מחזורים על הסרטון; n שלם ≥ 1), <code>Reel.loop.phase(T, n = 1)</code>, <code>Reel.loop.noise(T, { seed: 0, speed: 1, period })</code> (נדידה אורגנית −1…1 שנסגרת). <code>Reel.loop.audit()</code> מפרט כל שכבה שלא סוגרת את המחזור שלה.</li>
+<li>match או morph אל סצנה 1, ו-<code>zoom: 'loop'</code> של דרוסטה, דורשים <code>//@loop on</code>. מפת <code>time</code> של לולאה חייבת להיסגר; <code>colorscript</code> רץ מהמפתח האחרון חזרה לראשון.</li>
+</ul>
+<div class="warn"><code>//@outro</code> עם <code>//@loop on</code> מכשיל את הבנייה. לולאה של סצנה אחת חייבת להיסגר בעצמה: קישוט סגנון שנכנס עם הסצנה (הציפורים של origami, הנצנוצים של pixel) מכשיל את התפר ולא נוקב בשמו — <code>decor: false</code> על הסצנה, או סצנה שנייה.</div>
+
+<h4><code>reely loopqa</code></h4>
+<pre><code>./reely loopqa videos/x.scene.js              # בנייה, פתיחה, מדידה → out/&lt;name&gt;/loopqa.latest.json + loopqa.seam.png
+./reely loopqa videos/x.scene.js --no-audio   # התמונה בלבד (בלי הקפצה)
+./reely loopqa videos/x.scene.js --pairs 96   # יותר זוגות פריימים לחציון הצעד (ברירת מחדל 48)</code></pre>
+<table><thead><tr><th>בדיקה</th><th>עוברת כש…</th></tr></thead><tbody>
+<tr><td>seam</td><td>frame(D) זהה ל-frame(0). עטיפה שהיא חיתוך קשה (סצנה 1 עם <code>{ type: 'cut' }</code> או <code>{ intro: false }</code>) מדלגת על זה</td></tr>
+<tr><td>step</td><td>השינוי מהפריים האחרון לפריים 0 לא גדול מהגדול מבין: 1.5 × הצעד החציוני, הצעד בחיתוך אחר, והצעד על קו פעימה אחר של הסצנה הראשונה או האחרונה. עטיפה בחיתוך קשה: לכל היותר הצעד הגדול ביותר בחיתוך אחר</td></tr>
+<tr><td>audio</td><td>קפיצת הדגימה על פני העטיפה לא גדולה מהקפיצה הגדולה ביותר בתוך 50 ms משני הצדדים (אחרת קליק); הפרש רמה של יותר מ-6 dB הוא אזהרה. כשמנוע הצליל מקפל את הלולאה, המדידה שלו (<code>Reel.audio.seam()</code>: קליק, קפיצת רמה מעל 6 dB, שקע בעטיפה) היא הפסק</td></tr>
+<tr><td>layers</td><td><code>Reel.loop.audit()</code>: אזהרות בשם לכל שכבה שלא נסגרת (מספר הפריימים, מצלמת הסרטון, המסלולים, רשת הקצב, אוויר מת של הקריינות על פני העטיפה, טקסטורה זזה). כשהתפר או הצעד נכשלים, הפריים נמדד שוב עם טקסטורה מוחזקת ומסלולים מוסתרים, והשכבה שהסרתה סוגרת את התפר נוקבת בשמה</td></tr>
+</tbody></table>
+<p>יציאה 0 התפר עובר (אזהרות אפשריות) · 1 מדידה נכשלה · 2 לא ניתן להריץ (לא לולאה, שגיאות בנייה). אפשרויות נוספות: <code>--out</code>, ‏<code>--chrome</code>. <code>reely judge</code> מריץ אותו כמדד <code>loop</code> בסרטוני <code>//@loop on</code>, ו-<code>reely showreel</code> מריץ אותו על כל הפקה שהיא לולאה.</p>
+</section>
