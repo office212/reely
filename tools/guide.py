@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-The complete Hebrew guide to Reely, assembled from docs/guide/parts/*.html (in name order) into one self-contained,
-right-to-left page — docs/reely-guide.html, every picture inlined — and a printable docs/reely-guide.pdf.
+The complete guide to Reely, assembled from docs/guide/parts/*.html (in name order) into one self-contained page —
+docs/reely-guide.html, every picture inlined — and a printable docs/reely-guide.pdf.
 
     python3 tools/guide.py            # the HTML and the PDF
     python3 tools/guide.py --no-pdf   # the HTML only
 
 The table of contents is built from the parts' <h2> and <h3>. The PDF is printed by Playwright's Chromium
-(REELY_CHROME, or /opt/pw-browsers/chromium when it exists). Python 3.10.
+(REELY_CHROME, or /opt/pw-browsers/chromium when it exists). `page()` takes the body, the strings and the text
+direction, so a translation kept elsewhere can be assembled by the same code. Python 3.10.
 """
 import argparse
 import base64
@@ -28,8 +29,8 @@ CSS = """
 @page { size: A4; margin: 16mm 14mm; }
 :root { --ink: #1c2230; --soft: #5b6476; --line: #dfe3ea; --accent: #e0457b; --code: #f4f5f8; --tip: #e9f7ef; --warn: #fff4e0; }
 * { box-sizing: border-box; }
-html { direction: rtl; }
-body { font-family: "Rubik", "Assistant", "Heebo", "Noto Sans Hebrew", "Arial Hebrew", Arial, sans-serif; color: var(--ink);
+html[dir="rtl"] { direction: rtl; }
+body { font-family: "Rubik", "Inter", "Assistant", "Noto Sans Hebrew", "Segoe UI", Arial, sans-serif; color: var(--ink);
   line-height: 1.65; font-size: 16px; margin: 0; background: #fff; }
 main { max-width: 980px; margin: 0 auto; padding: 0 28px 80px; }
 .cover { min-height: 92vh; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
@@ -55,6 +56,7 @@ p { margin: 8px 0 12px; }
 code { font-family: "JetBrains Mono", "DejaVu Sans Mono", Consolas, monospace; font-size: .86em; background: var(--code);
   border-radius: 4px; padding: 1px 5px; direction: ltr; unicode-bidi: isolate; overflow-wrap: anywhere; }
 td code, li code { white-space: normal; word-break: break-word; }
+[dir="rtl"] { text-align: start; }
 pre { direction: ltr; text-align: left; background: #151926; color: #e6e9f2; border-radius: 10px; padding: 14px 16px;
   overflow-x: auto; font-size: 13px; line-height: 1.5; break-inside: avoid; white-space: pre-wrap; word-break: break-word; }
 pre code { background: none; color: inherit; padding: 0; font-size: inherit; white-space: inherit; }
@@ -125,7 +127,21 @@ def inline_images(text, missing, jpeg=False):
     return re.sub(r'(<img[^>]*?\ssrc=")([^"]+)(")', sub, text)
 
 
-def toc(body):
+EN = {"lang": "en", "dir": "ltr", "title": "Reely — the complete guide", "toc": "Contents",
+      "sub": "The complete guide — everything in the tool, from a topic to the finished video",
+      "meta": "One scene file → a 1080×1920 vertical video · built from <code>docs/guide/parts/</code> by "
+              "<code>python3 tools/guide.py</code>",
+      "footer": "Reely · the complete guide · <code>docs/reely-guide.html</code>"}
+
+
+def read_parts(folder=PARTS):
+    parts = sorted(Path(folder).glob("*.html"))
+    if not parts:
+        raise SystemExit(f"✗ guide: no parts in {folder}")
+    return parts, "\n\n".join(p.read_text(encoding="utf-8") for p in parts)
+
+
+def toc(body, heading="Contents"):
     items, cur = [], None
     for m in re.finditer(r'<(h2|h3)([^>]*)>(.*?)</\1>', body, re.S):
         tag, attrs, inner = m.groups()
@@ -140,7 +156,7 @@ def toc(body):
     ids = re.findall(r'<section class="chapter" id="([^"]+)"', body)
     for it, i in zip(items, ids):
         it["id"] = i
-    out = ['<nav class="toc"><h2>תוכן העניינים</h2><ol>']
+    out = [f'<nav class="toc"><h2>{html.escape(heading)}</h2><ol>']
     for it in items:
         subs = "".join(f'<li><a href="#{i}">{html.escape(l)}</a></li>' for i, l in it["subs"])
         label = re.sub(r"^0*(\d+)\.\s*", r"\1. ", it["label"])
@@ -149,55 +165,59 @@ def toc(body):
     return "\n".join(out)
 
 
-def page(jpeg=False, say=print):
-    parts = sorted(PARTS.glob("*.html"))
-    if not parts:
-        raise SystemExit(f"✗ guide: no parts in {PARTS}")
-    body = "\n\n".join(p.read_text(encoding="utf-8") for p in parts)
+def page(body, strings=EN, jpeg=False, say=print):
+    """The whole document around `body` (the parts' sections), in the language and direction of `strings`."""
     missing = []
     body = inline_images(body, missing, jpeg)
     cover_img = inline_images('<img src="img/readme-showreel.webp" alt="">', missing, jpeg)
     if missing and not jpeg:
         say("! guide: pictures not found: " + ", ".join(sorted(set(missing))))
-    return len(parts), f"""<!DOCTYPE html>
-<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reely — המדריך המלא</title><style>{CSS}</style></head>
+    t = strings
+    return f"""<!DOCTYPE html>
+<html lang="{t['lang']}" dir="{t['dir']}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{t['title']}</title><style>{CSS}</style></head>
 <body>
-<header class="cover"><h1>Reely</h1><p class="sub">המדריך המלא — כל מה שיש בכלי, מהנושא ועד הסרטון המוכן</p>
-{cover_img}<p class="meta">קובץ סצנה אחד ← סרטון אנכי 1080×1920 · נבנה מתוך <code>docs/guide/parts/</code> ע״י <code>python3 tools/guide.py</code></p></header>
+<header class="cover"><h1>Reely</h1><p class="sub">{t['sub']}</p>
+{cover_img}<p class="meta">{t['meta']}</p></header>
 <main>
-{toc(body)}
+{toc(body, t['toc'])}
 {body}
-<footer>Reely · המדריך המלא · <code>docs/reely-guide.html</code></footer>
+<footer>{t['footer']}</footer>
 </main></body></html>
 """
 
 
-def build(say=print):
-    n, text = page(say=say)
-    OUT_HTML.write_text(text, encoding="utf-8")
-    say(f"✓ {OUT_HTML.relative_to(ROOT)} · {n} parts · {OUT_HTML.stat().st_size // 1024} KB")
-    return OUT_HTML
+def build(body, out=OUT_HTML, strings=EN, say=print):
+    out = Path(out)
+    out.write_text(page(body, strings, say=say), encoding="utf-8")
+    say(f"✓ {_show(out)} · {out.stat().st_size // 1024} KB")
+    return out
 
 
-def pdf(say=print):
+def _show(path):
+    path = Path(path).resolve()
+    return path.relative_to(ROOT) if ROOT in path.parents else path
+
+
+def pdf(body, out=OUT_PDF, strings=EN, say=print):
+    out = Path(out)
     exe = os.environ.get("REELY_CHROME") or ("/opt/pw-browsers/chromium" if Path("/opt/pw-browsers/chromium").exists() else None)
     import tempfile
-    _, text = page(jpeg=True, say=say)
+    text = page(body, strings, jpeg=True, say=say)
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "guide-print.html"
         src.write_text(text, encoding="utf-8")
-        _print(src, exe)
-    say(f"✓ {OUT_PDF.relative_to(ROOT)} · {OUT_PDF.stat().st_size // 1024} KB")
+        _print(src, out, exe)
+    say(f"✓ {_show(out)} · {out.stat().st_size // 1024} KB")
 
 
-def _print(src, exe):
+def _print(src, out, exe):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         b = pw.chromium.launch(executable_path=exe) if exe and Path(exe).is_file() else pw.chromium.launch()
         pg = b.new_page()
         pg.goto(src.as_uri(), wait_until="load")
-        pg.pdf(path=str(OUT_PDF), format="A4", print_background=True, display_header_footer=True,
+        pg.pdf(path=str(out), format="A4", print_background=True, display_header_footer=True,
                header_template="<span></span>",
                footer_template='<div style="width:100%;text-align:center;font-size:9px;color:#888"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
                margin={"top": "14mm", "bottom": "16mm", "left": "12mm", "right": "12mm"})
@@ -205,12 +225,14 @@ def _print(src, exe):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="the complete Hebrew guide → docs/reely-guide.html (+ .pdf)")
-    ap.add_argument("--no-pdf", action="store_true")
+    ap = argparse.ArgumentParser(description="the complete guide → docs/reely-guide.html (+ .pdf)")
+    ap.add_argument("--no-pdf", action="store_true", help="the HTML only")
     a = ap.parse_args(argv)
-    build()
+    parts, body = read_parts()
+    print(f"· guide: {len(parts)} parts")
+    build(body)
     if not a.no_pdf:
-        pdf()
+        pdf(body)
     return 0
 
 

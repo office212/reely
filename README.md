@@ -77,7 +77,7 @@ frame-exact rendering — and a director that takes a topic all the way to a del
 
 *“How Does a Seed Know Which Way Is Up?”* · 80 seconds · watercolor · one HTML file, works offline
 
-**[📘 The complete guide (Hebrew)](docs/reely-guide.pdf)** · 20 chapters, 176 pages: every command, key, block, style,
+**[📘 The complete guide](docs/reely-guide.pdf)** · 20 chapters, 176 pages: every command, key, block, style,
 module and format · [as one HTML page](docs/reely-guide.html)
 
 </div>
@@ -1201,7 +1201,7 @@ layout QA of `sky` and `ice` and one realistic preview frame.
 **Latest**
 
 - 📘 **2026-12-06 · the complete guide.** Everything Reely does, in one book: `docs/reely-guide.pdf` (176 pages) and
-  `docs/reely-guide.html` (one self-contained right-to-left page, every picture inlined), in Hebrew — install, every
+  `docs/reely-guide.html` (one self-contained page, every picture inlined) — install, every
   command and its options, the scene file and every key, blocks, objects, the camera, tracks, styles, palettes, genomes,
   worlds, depth, colour, music, sound, narration, the realistic mode and its cast, QA, judging and directing, recording,
   the example videos, a map of every file and format, troubleshooting and licences. Written as parts in
