@@ -364,7 +364,16 @@ if (v) {
     // the blocks' checks and every engine module's (Reel.validate: an extension that throws is one problem line, not a crash)
     blocks: (R.validate ? R.validate(v, { style: st || null, meta: pageMeta }) : R.blocks ? R.blocks.validate(v) : [])
       .concat(st && typeof st.validate === 'function' ? st.validate(v) : [], R.texture && R.texture.validate ? R.texture.validate(v) : []),
-    music: v.music || null, beats: Array.isArray(v.beats) ? v.beats.length : null };
+    music: v.music || null, beats: Array.isArray(v.beats) ? v.beats.length : null,
+    // the realistic shots' subjects as written (build.py embeds the cast files they need): { object, model, base } or { sentence }
+    subjects: (v.scenes || []).flatMap(s => {
+      const sh = s && typeof s === 'object' ? s.shot : null;
+      if (!sh) return [];
+      if (typeof sh === 'string') return [{ sentence: sh }];
+      const sub = typeof sh === 'object' ? sh.subject : null, list = Array.isArray(sub) ? sub : sub != null ? [sub] : [];
+      return list.map(x => typeof x === 'string' ? { object: x } : x && typeof x === 'object'
+        ? { object: typeof x.object === 'string' ? x.object : null, model: x.model ? String(x.model) : null, base: x.options && typeof x.options === 'object' ? (x.options.base || x.options.body || null) : null } : {});
+    }) };
   // every time written anywhere in the video — any key, the video level, anchor literals in draw() code — resolves now
   out.video.blocks = R.anchors.audit(v, out.video.blocks);
   // the beat grid's view, after the audit has resolved every anchor (which heads the video uses, the cuts off the bar grid)
@@ -939,13 +948,83 @@ def names_person(scene_src, name):
     return bool(re.search(q + name + q + r"|\bshot\s*:\s*" + q + "[^'\"`]*\\b" + name + r"\b", scene_src))
 
 
-def vitruvian_assets(scene_src, root=None):
+SUBJECT_RE = re.compile(r"""\bobject\s*:\s*['"`](man|woman|elder|child)['"`]""")
+
+
+def subject_span(src, at):
+    """The text of the { … } object around position `at` (brace-matched, strings skipped), or the rest of its line."""
+    depth, i = 0, at
+    while i > 0:  # back to the opening brace of the object that holds `at`
+        i -= 1
+        c = src[i]
+        if c == "}":
+            depth += 1
+        elif c == "{":
+            if depth == 0:
+                break
+            depth -= 1
+    if src[i] != "{":
+        return src[at:src.find("\n", at) if "\n" in src[at:] else len(src)]
+    depth, j, quote = 0, i, None
+    while j < len(src):
+        c = src[j]
+        if quote:
+            if c == "\\":
+                j += 1
+            elif c == quote:
+                quote = None
+        elif c in "'\"`":
+            quote = c
+        elif c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return src[i:j + 1]
+        j += 1
+    return src[i:]
+
+
+def person_bases(scene_src, subjects=None):
+    """{ name: {'stylized' | 'other'} } — how a realistic scene uses each cast person: a subject object whose own braces
+    say base: 'stylized' is the stylized body, every other mention (another object, a shot sentence, a bare name) the
+    Vitruvian / MakeHuman one. So a video of stylized people only embeds no Vitruvian or MakeHuman file. `subjects` (the
+    node probe's: every shot's subjects as the scene file built them) is exact and wins; the text is the fallback."""
+    if subjects is not None:
+        out = {}
+        for x in subjects:
+            if x.get("sentence"):
+                for name in CAST_HUMANS:
+                    if re.search(r"\b" + name + r"\b", x["sentence"]):
+                        out.setdefault(name, set()).add("other")
+            elif x.get("object") in CAST_HUMANS:
+                out.setdefault(x["object"], set()).add("stylized" if x.get("base") == "stylized" else "other")
+        return out
+    out = {}
+    stylized_spans = []
+    for m in SUBJECT_RE.finditer(scene_src):
+        span = subject_span(scene_src, m.start())
+        base = "stylized" if STYLIZED_RE.search(span) else "other"
+        out.setdefault(m.group(1), set()).add(base)
+        if base == "stylized":
+            stylized_spans.append((m.start(), m.end()))
+    for name in CAST_HUMANS:  # every other mention of the name: a shot sentence, a list, a bare 'man'
+        for m in re.finditer(r"['\"`]" + name + r"['\"`]|\bshot\s*:\s*['\"`][^'\"`]*\b" + name + r"\b", scene_src):
+            if not any(a <= m.start() < b or a <= m.end() - 1 < b for a, b in stylized_spans):
+                out.setdefault(name, set()).add("other")
+    return out
+
+
+def vitruvian_assets(scene_src, root=None, subjects=None):
     """The Vitruvian people a realistic scene names → ({ 'vitruvian/<name>.glb': …, 'vitruvian/maps': … }, MakeHuman still needed)."""
     if not CAST_RE.search(scene_src):
         return {}, False
     d = Path(root or ROOT) / "assets" / "vitruvian"
     out = {}
-    adults = [n for n in VITRUVIAN_MEMBERS if names_person(scene_src, n)]
+    uses = person_bases(scene_src, subjects)
+    adults = [n for n in VITRUVIAN_MEMBERS if "other" in uses.get(n, ())]
+    if not adults:
+        return {}, False  # only stylized people: neither the Vitruvian nor the MakeHuman body
     for name in adults:
         f = d / f"{name}.glb"
         if f.is_file():
@@ -1013,13 +1092,14 @@ def animal_assets(scene_src, root=None):
 STYLIZED_RE = re.compile(r"""\bbase\s*:\s*['"`]stylized['"`]""")
 
 
-def stylized_assets(scene_src, root=None):
+def stylized_assets(scene_src, root=None, subjects=None):
     """The stylized people a realistic scene asks for → ({ 'stylized/<name>.glb': … }, problems)."""
     if not STYLIZED_RE.search(scene_src):
         return {}, []
     d = Path(root or ROOT) / "assets" / "stylized"
     out, problems = {}, []
-    names = [n for n in ("man", "woman") if names_person(scene_src, n)]
+    uses = person_bases(scene_src, subjects)
+    names = [n for n in ("man", "woman") if "stylized" in uses.get(n, ())] or [n for n in ("man", "woman") if names_person(scene_src, n)]
     if not names:
         problems.append("options.base 'stylized': the stylized body is a man or a woman — name one of them as the subject")
     for n in names + ["hair"]:
@@ -1378,7 +1458,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         if bad:
             raise BuildError(bad)
     if style_id == "realistic":
-        vit, need_mh = vitruvian_assets(scene_src)
+        subjects = ((probe or {}).get("video") or {}).get("subjects")
+        vit, need_mh = vitruvian_assets(scene_src, subjects=subjects)
         models.update(vit)
         if need_mh:
             mh, bad = makehuman_asset(scene_src)
@@ -1389,7 +1470,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         if bad:
             raise BuildError(bad)
         models.update(an)
-        st, bad = stylized_assets(scene_src)
+        st, bad = stylized_assets(scene_src, subjects=subjects)
         if bad:
             raise BuildError(bad)
         models.update(st)

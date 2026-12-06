@@ -1260,8 +1260,9 @@ use `child`. Regenerate: `python tools/vitruvian.py --vitruvian DIR --charmorph 
 5–8 full). Cost: draft ≈ 1.9 / 1.1 s, full ≈ 5.3 / 2.6 s per frame (headshot / full length).
 
 **The stylized people (`base: 'stylized'`, man and woman).** The Quaternius Universal Base Characters (CC0): a game-ready
-body with no face rig, for a stylized video where nobody speaks to the lens. Outfits are painted on by bone region (no
-loose cloth, no skirt mesh), `tone`, `hair` (`short long bun buzz bald`), `beard: true`, `seed` work; `lips` / `act` /
+body with no face rig, for a stylized video where nobody speaks to the lens. Outfits are painted on by bone region; a
+dress or skirt is a hung cloth mesh (hem by `mini knee midi`); `tone`, `hair` (`short long bun buzz bald`), `beard: true`,
+`curl` (0…2: the hands' relaxed curl), `seed` work; a file of stylized people only embeds no Vitruvian / MakeHuman body; `lips` / `act` /
 `face` / `eyes` / `age` / `build` fail the build. `tools/stylized.py` repacks the pack's files; fixture `tests/stylized.scene.js`.
 
 **Licensed animal models (wave 10d).** `dog` `cat` `horse` play `assets/animals/<kind>.glb` (+ its `reely-animal/1` sidecar

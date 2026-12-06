@@ -1063,6 +1063,11 @@ layout QA of `sky` and `ice` and one realistic preview frame.
 
 **Latest**
 
+- 👗 **2026-12-06 · the stylized cast, dressed.** A dress or a skirt on the stylized body is now real cloth: a mesh hung
+  from the waist on the body's own outline, grown until it holds the hips, its hem by length (`mini knee midi`) and
+  skinned to the pelvis and the thighs so it swings with the legs; the arms hang a little wider over it. The hands rest
+  in a relaxed curl (`curl` 0…2; 0 lays them flat). And a video whose people are all stylized no longer carries the
+  Vitruvian or MakeHuman bodies — `tests/stylized.scene.js` dropped from ≈ 15 MB of embedded models to 8.7 MB.
 - 🆕 **2026-12-06 · lessons from the yawn video.** `reely tension` and the judge's tension measure now hear what the
   curve shapes — the mix less its voice stem — instead of a narrator who talks evenly through every arc (the yawn video:
   r 0.02 → 0.41; `--with-voice` for the old reading). `reely concepts` scores a style over the delivery budget 0 for
@@ -1122,8 +1127,6 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 **Next** (planned, in no promised order)
 
 - **The bar's last rows:** a video-level `rewind` moment `reely judge` verifies, holds and silences declared by `mix.mute` or the tension curve (a `time` freeze already is).
-- **The stylized cast, finished:** a finger curl for the hands, a skirt mesh, and no Vitruvian files in a video that only
-  uses the stylized people.
 - **The Vitruvian people, closer:** a softer hairline, the elder's cheek creases, real shoes, and `build` (slim · average ·
   heavy) as a body morph.
 

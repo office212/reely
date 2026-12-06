@@ -34,21 +34,28 @@ test('an outfit → painted regions: sleeves, a coat over the hips, trousers, sh
   for (const r of ['top', 'bottom', 'legs', 'shoes']) for (const b of casual[r].bones) assert.ok(Object.values(C.STY_BONES).flat().includes(b), b);
 });
 
-test('a dress and a skirt: the hem by length, tights below it', () => {
+test('a dress and a skirt: a mesh hangs from the waist, the body painted to the hips, tights below', () => {
   const dress = C.styRegions(C.humanSpec('woman', {}).outfit),
     skirt = C.styRegions(C.humanSpec('woman', { outfit: 'skirt' }).outfit),
     mini = C.styRegions(C.humanSpec('woman', { outfit: { base: 'skirt', skirt: 'mini' } }).outfit);
-  assert.ok(dress.top.bones.includes('thigh_l') && !dress.top.bones.includes('calf_l'), 'a knee dress covers the thighs');
+  assert.ok(dress.top.bones.includes('pelvis') && !dress.top.bones.includes('thigh_l'), 'with the mesh a dress paints the hips only');
   assert.equal(dress.bottom.bones.length, 0);
-  assert.ok(dress.legs.bones.includes('calf_l'));
-  assert.ok(skirt.bottom.bones.includes('calf_l'), 'a midi skirt reaches the calf');
+  assert.ok(dress.legs.bones.includes('calf_l') && dress.legs.bones.includes('thigh_l'), 'tights under it');
   assert.equal(skirt.bottom.color, C.OUTFITS.skirt.skirtColor);
   assert.deepEqual([...mini.bottom.bones], ['root', 'pelvis'], 'a mini skirt: the hips only');
 });
 
+test('without the mesh (painted only) the hem follows the length', () => {
+  const dress = C.styRegions(C.humanSpec('woman', {}).outfit, false),
+    skirt = C.styRegions(C.humanSpec('woman', { outfit: 'skirt' }).outfit, false);
+  assert.ok(dress.top.bones.includes('thigh_l') && !dress.top.bones.includes('calf_l'), 'a knee dress covers the thighs');
+  assert.ok(skirt.bottom.bones.includes('calf_l'), 'a midi skirt reaches the calf');
+});
+
 test('options.base: stylized takes tone, hair, beard, outfit and seed; refuses a face rig, the other members, other hair', () => {
   const v = (name, o) => C.validate({ object: name, options: Object.assign({ base: 'stylized' }, o) }, { say: 'Hello there.' }, 'scene 1').join('\n');
-  assert.equal(v('man', { tone: 'dark', hair: 'buzz', beard: true, outfit: 'check', seed: 3 }), '');
+  assert.equal(v('man', { tone: 'dark', hair: 'buzz', beard: true, outfit: 'check', seed: 3, curl: 1.5 }), '');
+  assert.match(v('man', { curl: 3 }), /curl/);
   assert.equal(v('woman', { hair: { style: 'bun', color: 'black' }, outfit: 'skirt' }), '');
   assert.match(v('elder', {}), /stylized body is a man or a woman/);
   assert.match(v('man', { lips: true }), /options\.lips: the stylized body has no face rig/);
