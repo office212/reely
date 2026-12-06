@@ -60,7 +60,7 @@ Exit code 1 on page errors or a determinism failure, and on budget overruns with
 | `--assign titles.txt` | one video title per line: print a different style for each; stops with an error instead of repeating one |
 | `--with-palettes` | with `--assign`: also suggest a palette per video, cycling through `palettes.json` |
 | `--scene FILE` | scene file to render (default: `videos/sky.scene.js`, which is style-agnostic) |
-| `--times 3.2,21,52.5` | timestamps to render (those are the defaults) |
+| `--times 5.4,43.9,74.6` | timestamps to render (those are the defaults) |
 | `--cols N` · `--thumb PX` | sheet layout (defaults: 4 styles per row, 216 px thumbnails) |
 | `--workers N` | parallel browsers (default 2) |
 | `--gpu` · `--chrome` · `--out` | render on the real GPU · browser binary · sheet path (default: `out/styles.png`) |

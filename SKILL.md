@@ -1622,9 +1622,9 @@ their tests (every test whose name contains one of those words).
 Sections 1–8 make a video correct. This section makes it worth watching, and it is not optional: a correct video without
 an idea fails the bar exactly as a broken one does.
 
-**Planned — not built yet.** The `thesis` and `rewind` keys and the checks that read them (`reely check`'s thesis warning,
-`reely direct` stopping on it, the rewind row of `reely judge`). Built: `reely fingerprint` (9.2) and `reely direct`.
-Today the hand-over and the reviewer check the thesis, the courage item, the style and the rewind moment.
+**Planned — not built yet.** The `thesis` key and the checks that read it (`reely check`'s thesis warning, `reely direct`
+stopping on it). Built: `reely fingerprint` (9.2), `reely direct`, and the video-level `rewind` key with the rewind row of
+`reely judge` (something must mark the moment). Today the hand-over and the reviewer check the thesis, the courage item and the style.
 
 | rule | declared as | checked by | when it fails |
 |---|---|---|---|
@@ -1706,7 +1706,7 @@ than almost anywhere else, up or down: a drop into silence counts. Test it on th
 A video is finished when every line is true. Run it top to bottom; do not report done with a line open.
 
 - [ ] **Idea.** `thesis` is one sentence and every scene is needed by it; the style was chosen (or written) for it.
-- [ ] `rewind` (**Planned — not built yet.** the key; today the hand-over names the time) marks a real moment (9.5): on its strip no single frame explains it.
+- [ ] `rewind: '<scene>:@<word>'` names a real moment (9.5) that `reely judge` finds marked: on its strip no single frame explains it.
 - [ ] One item from the courage list (9.3) is in the video on purpose, and declared where the tools would misread it.
 - [ ] **Craft.** Frame 0 is a finished picture; the first 36 frames move and give a reason to stay.
 - [ ] No tell from 1.3 survives the strips, viewed with the list in hand; every cut has a motive; no layout repeats.

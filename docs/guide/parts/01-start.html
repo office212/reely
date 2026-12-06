@@ -1,0 +1,1174 @@
+<section class="chapter" id="ch-01">
+<h2>01. מה זה Reely</h2>
+
+<p>Reely היא ערכת כלים להפקת סרטוני הסבר מונפשים בפורמט אנכי. כותבים <strong>קובץ סצנה אחד</strong>
+(<code>videos/&lt;name&gt;.scene.js</code>) ומקבלים ממנו נגן עצמאי שעובד בלי רשת, גיליון בקרת איכות וקובץ
+<code>mp4</code> מוגמר בגודל <code>1080×1920</code>, לשורטס של YouTube, לרילס של Instagram ול-TikTok. הסרטונים באנגלית,
+ואורכם המיועד 70 עד 90 שניות (לולאה, <code>//@loop on</code>, נמשכת 6 עד 15 שניות).</p>
+
+<p>סרטון ב-Reely הוא <strong>נתונים</strong>: כעשר סצנות, ולכל אחת כותרת, משפט קריינות ו"בלוק" (תרשים, השוואה,
+ציר זמן, מונה וכדומה). את הסגנון, המוזיקה, האפקטים, הכתוביות והתזמון ממלאים המנוע והמודולים. ברוב המקרים לא צריך
+לכתוב קוד ציור בכלל. יש 19 סגנונות. 18 מהם מסוגננים (<code>flat</code>, <code>watercolor</code>, <code>papercut</code>,
+<code>neon</code> ועוד, ושניים מהם, <code>three3d</code> ו-<code>space</code>, מצוירים בתלת-ממד). התשעה-עשר הוא מצב הצילום הריאליסטי (<code>//@style realistic</code>) שבו כל סצנה היא שוט תלת-ממדי מואר,
+עם צוות שחקנים של אנשים ובעלי חיים.</p>
+
+<figure><img src="img/readme-videos.webp" alt="פריים אחד מכל סרטון דוגמה: yawn, ice, sky, salt, seed, leaves, faceid ו-penguin"><figcaption>פריים מכל סרטון בתיקייה <code>videos/</code>: flat, watercolor, papercut, dotmatrix ומצב הצילום הריאליסטי.</figcaption></figure>
+
+<h3 id="ch01-principles">העקרונות</h3>
+
+<table><thead><tr><th>עיקרון</th><th>מה זה אומר בפועל</th></tr></thead><tbody>
+<tr><td><code>render(t)</code> היא פונקציה טהורה של הזמן</td><td>כל פריים הוא תוצאה של הזמן <code>t</code> בלבד, בלי מצב שנשמר בין פריים לפריים. אפשר לקפוץ לכל נקודה, לרנדר בכל סדר ולצלם במקביל בכמה דפדפנים, והפיקסלים יוצאים זהים עד הבית.</td></tr>
+<tr><td>דטרמיניזם</td><td>אותו build נותן תמיד אותם פיקסלים ואותו אודיו. אקראיות מגיעה רק מ-<code>S.rng(name)</code>, מחולל עם זרע קבוע. <code>Math.random()</code> ו-<code>Date.now()</code> אסורים. <code>reely check</code> מוודא את זה בכל ריצה (<code>✓ deterministic</code>), ו-<code>reely golden</code> שומר קו בסיס של פריימים וסאונד לבדיקות רגרסיה.</td></tr>
+<tr><td>הסרטון הוא נתונים</td><td>סצנה היא <code>{ bg, title, say, block }</code>. משך הסצנה נקבע לפי משך הקריינות, ואירועים מעוגנים למילים מדוברות (<code>at: '@molecules'</code>), לא לשניות. מפתח שאיש לא קורא מפיל את ה-build עם הצעה לתיקון ("did you mean").</td></tr>
+<tr><td>הקריינות קודמת לכול</td><td>התזמונים נשמרים במניפסט הקריינות (<code>&lt;name&gt;.narration.json</code>). build חוזר קורא אותו ורק אותו: אותו מניפסט, אותם משכים, אותן כתוביות, אותם עוגנים.</td></tr>
+<tr><td>אופליין, בלי תלויות</td><td><code>build.py</code> אורז הכול (מנוע, מודולים, סגנון, גופנים, אודיו, מודלים) לקובץ <code>index.html</code> יחיד. הנגן עובד בלי שרת, בלי רשת ובלי ספריות חיצוניות.</td></tr>
+<tr><td>סאונד מאפס</td><td>אין דגימות ואין קובצי אודיו: אפקטים, מוזיקה גנרטיבית, סטינגרים, משטחי סאונד והנמכת המוזיקה תחת הקריינות מסונתזים ומעורבבים לפי אוטומציה שכתובה כנתונים, ונמסטרים ל-−16 LUFS / −1 dBTP. אפשר להשתמש גם בקובץ מוזיקה (<code>//@music … file=</code>).</td></tr>
+<tr><td>מדויק לפריים</td><td>24 פריימים בשנייה. פריים <em>k</em> הוא התמונה בזמן <em>k</em>/24 בדיוק.</td></tr>
+<tr><td>אנגלית בלבד, <code>1080×1920</code> בלבד</td><td>כלל של המאגר. גם אסור לשנות את המראה של הסגנונות והפלטות הקיימים.</td></tr>
+</tbody></table>
+
+<h3 id="ch01-output">מה מתקבל בסוף</h3>
+
+<p>כל הפלטים של סרטון נכתבים לתיקייה <code>out/&lt;name&gt;/</code>, מלבד מניפסטים שנשמרים ליד קובץ הסצנה ב-<code>videos/</code>.</p>
+
+<table><thead><tr><th>קובץ</th><th>מי כותב</th><th>מה זה</th></tr></thead><tbody>
+<tr><td><code>out/&lt;name&gt;/index.html</code></td><td><code>reely build</code></td><td>הנגן המלא, קובץ אחד שעובד אופליין</td></tr>
+<tr><td><code>out/&lt;name&gt;/&lt;name&gt;.mp4</code></td><td><code>reely render</code></td><td>המאסטר: <code>1080×1920</code>, ‏24fps, ‏H.264 crf 18 ו-AAC, מנורמל ל-−16 LUFS. בתוכו טמון גם "התסריט" (קובץ הסצנה והמניפסט) בתגית מטא-דאטה, ו-<code>reely reverse</code> יודע לשחזר אותם</td></tr>
+<tr><td><code>out/&lt;name&gt;/&lt;name&gt;.proxy.mp4</code></td><td><code>reely render --proxy</code>, <code>reely judge</code></td><td>פרוקסי מהיר בגודל 540×960 להסתכלות ולשיפוט</td></tr>
+<tr><td><code>out/&lt;name&gt;/&lt;name&gt;.whatsapp.mp4</code> (או <code>.tiktok</code>, <code>.reels</code>, <code>.shorts</code>, <code>.&lt;N&gt;MB</code>)</td><td><code>reely encode</code></td><td>קובץ המסירה, בתוך תקציב הגודל (וואטסאפ: 16 MB)</td></tr>
+<tr><td><code>&lt;name&gt;.music.wav</code>, <code>.fx.wav</code>, <code>.voice.wav</code>, <code>.bed.wav</code></td><td><code>reely render --stems</code></td><td>כל ערוץ סאונד בנפרד; הסכום שלהם הוא המיקס</td></tr>
+<tr><td><code>poster.png</code>, <code>thumb.png</code></td><td><code>reely poster</code></td><td>פוסטר ותמונה ממוזערת</td></tr>
+<tr><td><code>sheet.latest.png</code>, <code>layout.latest.json</code>, <code>qa.latest.json</code>, <code>judge.latest.json</code>, <code>direct.latest.json</code> …</td><td>כלי הבקרה</td><td>דוחות. כל כלי כותב את <code>&lt;tool&gt;.latest.json</code> שלו</td></tr>
+<tr><td><code>videos/&lt;name&gt;.narration.json</code> + האודיו</td><td><code>reely narrate</code></td><td>מניפסט הקריינות והקובץ שהוא מתאר. נכנסים ל-commit ביחד</td></tr>
+</tbody></table>
+
+<h3 id="ch01-roles">מי עושה מה</h3>
+
+<p>החלוקה פשוטה: <strong>האדם מביים, הכלים מודדים.</strong> הרעיון הוא שלכם, ובכלל זה התזה החזותית, המשפטים,
+התמונות, בחירת הסגנון ו"רגע ההרצה החוזרת" (פרק 4). הכלים בונים את השלד (<code>reely concepts</code>, <code>reely new</code>),
+מודדים כל דבר שאפשר למדוד (פריסה, ניגודיות, עלות קידוד, עוצמת שמע, תנועה, שקט מת, לאן העין קופצת בחיתוך) ומתקנים רק
+דברים מכניים ובטוחים (<code>reely perfect</code> עושה ארבעה סוגי עריכה בלבד). <code>reely direct</code> מריץ את כל השרשרת
+לבד ועוצר בכל מקום שבו צריך אדם, עם קוד יציאה שמציין את השלב. הוא אף פעם לא משנה רעיון ואף פעם לא רושם סרטון כ"נמסר"
+(את <code>reely fingerprint --add</code> מריצים בעצמכם).</p>
+
+<div class="tip">גם כשכל הבדיקות ירוקות, הן תופסות רק מה ש<em>שגוי</em>, לא מה ש<em>משעמם</em>. תמיד פתחו את גיליון הבקרה
+(<code>sheet.latest.png</code>) וצפו בפרוקסי לפני שאתם מכריזים שסיימתם.</div>
+
+<h3 id="ch01-examples">סרטוני הדוגמה</h3>
+
+<table><thead><tr><th>קובץ</th><th>סרטון</th><th>פורמט</th><th>סגנון</th><th>מה הוא מדגים</th></tr></thead><tbody>
+<tr><td><code>videos/seed.scene.js</code></td><td>How Does a Seed Know Which Way Is Up?</td><td>10 × 8 s = 80 s</td><td><code>watercolor</code></td><td>סרטון ההוכחה והדמו החי</td></tr>
+<tr><td><code>videos/sky.scene.js</code></td><td>Why is the sky blue?</td><td>10 סצנות, ≈ 76 s לפי הקריינות</td><td>כל סגנון</td><td>בנוי מבלוקים בלבד ולא תלוי סגנון. זה הקובץ ש-<code>styles.py</code> מרנדר בכל 19 הסגנונות</td></tr>
+<tr><td><code>videos/ice.scene.js</code></td><td>Why Does Ice Float?</td><td>10 סצנות, ≈ 73 s</td><td><code>flat</code> + <code>arctic</code></td><td>בלוקים בלבד, מוקרן, כל אירוע מעוגן למילה</td></tr>
+<tr><td><code>videos/leaves.scene.js</code></td><td>Why Do Leaves Change Colour?</td><td>9 × 70/9 s = 70 s</td><td><code>papercut</code></td><td>אורך סצנה שברי</td></tr>
+<tr><td><code>videos/salt.scene.js</code></td><td>Why Is the Ocean Salty?</td><td>12 × 7.5 s = 90 s</td><td><code>flat</code></td><td>פורמט ארוך, הסאונד כולו מהבמאי האוטומטי</td></tr>
+<tr><td><code>videos/faceid.scene.js</code></td><td>How Does a Phone See Your Face in the Dark?</td><td>5 × 8 s = 40 s</td><td><code>dotmatrix</code></td><td>פורמט קצר שנכתב לעזרי סגנון אחד</td></tr>
+<tr><td><code>videos/penguin.scene.js</code></td><td>How Do Penguins Survive the Cold?</td><td>10 סצנות, ≈ 84 s</td><td><code>realistic</code></td><td>שוטים, להקה של שמונה פינגווינים, העברת פוקוס על מילים, בלוקים מעל שוטים</td></tr>
+<tr><td><code>videos/yawn.scene.js</code></td><td>Why do we yawn?</td><td>11 סצנות, ≈ 84 s (קול מוקלט)</td><td><code>flat</code></td><td>הסרטון הראשון שהופק מקצה לקצה עם <code>/direct</code> ו-<code>reely direct</code>: עקומת מתח, תסריט צבע, הקפאה של 0.6 s שבה כל הסאונד נחתך; ציון שיפוט 90/100, נמסר לוואטסאפ ב-14.2 MB</td></tr>
+</tbody></table>
+
+<p>בנוסף, בתיקייה <code>showreel/</code> יש עשר הפקות ייחוס בדרגות קושי עולות. כל אחת מוכיחה יכולת אחרת של המנוע, ו-<code>reely showreel</code> מריץ את כולן (פרק 3).</p>
+
+<div class="warn">הפרויקט עדיין בגרסה מוקדמת (status: early preview). בפרק Status ב-README מפורט בדיוק מה עובד ומה לא, ובכלל זה עד איפה מגיע ה"ריאליסטי".</div>
+</section>
+
+<section class="chapter" id="ch-02">
+<h2>02. התקנה והפעלה ראשונה</h2>
+
+<h3 id="ch02-req">דרישות</h3>
+
+<table><thead><tr><th>רכיב</th><th>למה הוא דרוש</th><th>הערות</th></tr></thead><tbody>
+<tr><td>Python 3.10 ומעלה</td><td>כל הכלים (<code>reely.py</code>, <code>build.py</code>, <code>sheet.py</code>, <code>record.py</code>, <code>qa.py</code>, <code>tools/</code>)</td><td>כל קוד הפייתון חייב לרוץ על <strong>3.10</strong>, כי זו הגרסה של מכונת הרינדור וגם של ה-CI. אסור תחביר או קריאות של 3.11 ומעלה. בתוך <code>{…}</code> של f-string אין לוכסן הפוך, אין הערה ואין את סוג המירכאות של המחרוזת עצמה. <code>tests/unit/py310_test.py</code> בודק כל קובץ</td></tr>
+<tr><td>Node</td><td>הבמאי (<code>reely new</code>, <code>reely script</code>, <code>director.js</code>), <code>reely catalog</code>, בדיקת המבנה העמוקה של <code>build.py</code> (בלוקים, עוגנים, הבדיקות של כל מודול), בדיקות היחידה של <code>reely selftest</code></td><td><code>build.py</code> לבדו עובד גם בלי Node: מוצגת ההודעה <em>node not found — structural validation skipped</em>, שהיא לא שגיאה</td></tr>
+<tr><td><code>ffmpeg</code> (ו-<code>ffprobe</code>) ב-<code>PATH</code></td><td>הקלטה, קידוד, קריינות, ניתוח שמע, <code>reely qa</code></td><td><code>build.py</code>, <code>sheet.py</code> ו-<code>styles.py</code> לא צריכים אותו</td></tr>
+<tr><td>Playwright + Chromium</td><td>כל דבר שמצייר פריים: preview, check, render, judge ועוד</td><td><code>playwright install chromium</code>, או כל Chrome מותקן דרך <code>--chrome</code> / <code>REELY_CHROME</code></td></tr>
+<tr><td>Pillow, NumPy</td><td>גיליונות, מדידות ותמונות</td><td>יחד עם Playwright הם כל תוכן <code>requirements.txt</code>: <code>playwright&gt;=1.40</code>, <code>pillow&gt;=9.0</code>, <code>numpy&gt;=1.24</code></td></tr>
+<tr><td><code>espeak-ng</code> (או <code>espeak</code>)</td><td>קול הטיוטה של <code>reely narrate</code></td><td>לא חובה: אפשר <code>--tts-cmd</code> (מנוע קול משלכם), <code>--audio … --words …</code> (הקלטה מוכנה) או <code>--estimate</code> (בלי אודיו). קול espeak-ng הוא טיוטה בלבד, ואסור שיגיע לסרטון שנמסר</td></tr>
+</tbody></table>
+
+<h3 id="ch02-install">התקנה</h3>
+
+<pre><code>git clone https://github.com/office212/reely.git
+cd reely
+python3 -m venv .venv &amp;&amp; . .venv/bin/activate
+pip install -r requirements.txt        # Playwright + Pillow + NumPy
+playwright install chromium            # or use any installed Chrome via --chrome
+sudo apt-get install espeak-ng ffmpeg  # the draft voice and the encoder (Debian/Ubuntu)</code></pre>
+
+<div class="warn">עבדו בסביבה וירטואלית. ברוב הפצות הלינוקס העדכניות פייתון של המערכת מסומן כ-externally managed ‏(PEP 668), ו-<code>pip install</code> רגיל ייעצר עם <em>externally-managed-environment</em>.</div>
+
+<p><strong>דפדפן.</strong> כשהכרומיום של Playwright חסר או לא נטען, הגדירו את משתנה הסביבה <code>REELY_CHROME</code> לנתיב של
+Chrome או Chromium כלשהו (לדוגמה <code>export REELY_CHROME=/opt/pw-browsers/chromium</code>). רוב הכלים מקבלים גם
+<code>--chrome PATH</code>. סדר החיפוש הוא <code>--chrome</code>, אחר כך <code>$REELY_CHROME</code>, ואחר כך החיפוש של <code>record.py</code>
+(הכרומיום של Playwright ואחריו דפדפני המערכת). ב-<code>reely golden</code> הסדר הפוך: <code>$REELY_CHROME</code> נבדק לפני הכרומיום של
+Playwright.</p>
+
+<p><strong>בדיקה שההתקנה עובדת:</strong></p>
+<pre><code>./reely selftest --quick                   # unit tests + every build, no browser — a few seconds
+./reely build   videos/seed.scene.js       # → out/seed/index.html
+./reely preview videos/seed.scene.js       # → out/seed/preview.png  (needs the browser)</code></pre>
+
+<h3 id="ch02-quick">הפקודות הבסיסיות (Quick start)</h3>
+
+<pre><code>./reely build   videos/seed.scene.js          # → out/seed/index.html        self-contained, offline player
+./reely preview videos/seed.scene.js          # → out/seed/preview.png       one test frame, in a second or a few
+./reely check   videos/seed.scene.js          # → out/seed/sheet.latest.png  QA: stills, layout, errors, determinism
+./reely render  videos/seed.scene.js          # → out/seed/seed.mp4          build + capture + audio + mux (--stems: each bus as a WAV)
+./reely render  videos/seed.scene.js --proxy  # → out/seed/seed.proxy.mp4    540×960, fast encode, its own cache
+./reely encode  videos/seed.scene.js          # → out/seed/seed.whatsapp.mp4 the delivery file at its size budget
+./reely qa      videos/seed.scene.js          # → out/seed/qa.latest.json    every frame and the loudness of the mp4
+python styles.py                              # → out/styles.png             contact sheet + soundness check, all 19 styles</code></pre>
+
+<p><code>reely</code> (הקובץ <code>reely.py</code>) הוא שער הכניסה היחיד. <code>build</code>, <code>check</code>, <code>render</code>
+ו-<code>qa</code> מעבירים את האפשרויות שלהם כמו שהן ל-<code>build.py</code>, ל-<code>sheet.py</code>, ל-<code>record.py</code> ול-<code>qa.py</code>,
+שאפשר להריץ גם ישירות. כל קובץ <code>tools/&lt;name&gt;.py</code> שיש בו מחרוזת <code>HELP</code> ופונקציה <code>main(argv)</code> הופך
+אוטומטית לפקודה <code>reely &lt;name&gt;</code>. <code>./reely --help</code> מציג את כולן.</p>
+
+<h3 id="ch02-first">הסרטון הראשון, צעד אחר צעד</h3>
+
+<p>הדרך המודרנית בנויה על בלוקים וקריינות. אין צורך בקוד ציור.</p>
+
+<ol>
+<li><strong>תדריך מהבמאי.</strong> הפקודה מראה מה כל סצנה צריכה להשיג, כמה מילים נכנסות בה ואיך הסאונד זז:
+<pre><code>./reely script "Why do cats purr?" --scenes 5</code></pre>
+<pre><code>| # | time | beat | energy | words | sound | music |
+|---|---|---|---|---|---|---|
+| 1 | 0–8s | Hook | ███████░░░ | ≤ 14 | 5 accents + rise | — |
+| 2 | 8–16s | Explanation · mechanism | █████░░░░░ | ≤ 15 | 4 accents | — |
+| 3 | 16–24s | Surprise turn | ██████████ | ≤ 13 | 6 accents + hit | tense |
+| 4 | 24–32s | Emotional payoff | █████████░ | ≤ 13 | 4 accents + bloom | wonder |
+| 5 | 32–40s | Memorable closer | ████░░░░░░ | ≤ 15 | 2 accents + resolve | calm |</code></pre></li>
+<li><strong>שלד.</strong> <code>./reely new cats --topic "Why do cats purr?"</code> כותב את <code>videos/cats.scene.js</code> עם עשר סצנות
+לפי קשת הבמאי. בכל סצנה יש הערה עם התדריך ותקציב המילים, ובלוק התחלתי. הפקודה גם בוחרת סגנון לפי מילות הנושא
+(ברירת המחדל <code>flat</code>) ופלטה. לחלופין <code>./reely concepts "…" --scaffold cats --pick N</code> (פרק 4).</li>
+<li><strong>כתיבת הסצנות.</strong> לכל סצנה: <code>title</code> (שלוש עד שש מילים, מילת המפתח בין <code>*כוכביות*</code>), <code>say</code>
+(משפט או שניים בתוך תקציב המילים), ו-<code>block</code> מהקטלוג שמראה את מה שהמשפט אומר. אירועים מעגנים למילים
+(<code>at: '@molecules'</code>). לא חוזרים על אותו סוג בלוק פעמיים ברצף.</li>
+<li><strong>קריינות.</strong> <code>./reely narrate videos/cats.scene.js</code> מקריא כל משפט, מודד אותו וכותב
+<code>videos/cats.narration.json</code> יחד עם האודיו. אם בראש הקובץ חסרה השורה <code>//@narration cats.narration.json</code>,
+הפקודה תגיד לכם להוסיף אותה. כדאי לבדוק בטבלה שהיא מדפיסה שהאורך הכולל בין 70 ל-90 שניות.</li>
+<li><strong>Build ותצוגה חיה.</strong> <code>./reely build videos/cats.scene.js</code> לוקח הרבה פחות משנייה. כל טעות עוצרת את ה-build
+עם הודעה ברורה וקוד יציאה שאינו 0, וכל הבעיות מוצגות יחד. אחר כך <code>./reely dev videos/cats.scene.js</code> (בסעיף הבא).</li>
+<li><strong>פריים בדיקה.</strong> <code>./reely preview videos/cats.scene.js --scene 3 --at @purr</code> מייצר פריים בודד תוך שניות.</li>
+<li><strong>בקרת איכות.</strong> <code>./reely check videos/cats.scene.js</code> מייצר גיליון של ארבעה רגעים מכל סצנה, בדיקות פריסה, זמני
+רינדור, שגיאות קונסול ודטרמיניזם. צריך לסיים בלי אף שורת <code>✗</code>, ואז לפתוח את <code>out/cats/sheet.latest.png</code> ולהסתכל.</li>
+<li><strong>הקלטה.</strong> <code>./reely render videos/cats.scene.js</code> כותב <code>out/cats/cats.mp4</code>. בהרצה חוזרת מרונדרות רק סצנות
+שהשתנו. אפשר גם <code>--scenes 3</code> כדי לרנדר רק סצנה מסוימת.</li>
+<li><strong>בדיקת הקובץ.</strong> <code>./reely qa videos/cats.scene.js --no-sheet</code> צריך להסתיים ב-<code>QA passed</code>.</li>
+</ol>
+
+<div class="tip">אפשר לנסות מראה אחר בלי לגעת בסצנות: <code>--style papercut</code>, <code>--palette ocean</code>, או שניהם, ב-build,
+ב-preview, ב-check, ב-render וב-dev. סצנות ההגייה הישנות, עם <code>draw</code> שנכתב ביד ו-<code>//@scenes</code>/<code>//@sceneDuration</code>,
+עדיין עובדות בלי שינוי (seed, salt, faceid ו-leaves כתובים כך).</div>
+
+<h3 id="ch02-dev">תצוגה חיה: <code>reely dev</code></h3>
+
+<pre><code>./reely dev videos/cats.scene.js            # → http://127.0.0.1:4173</code></pre>
+
+<p>הפקודה בונה את הסרטון ומגישה אותו בשרת מקומי. היא בודקת כל 0.15 שניות אם השתנה אחד מהקבצים הבאים: קובץ הסצנה, קובצי
+הקריינות שלו (<code>&lt;name&gt;.narration.*</code>), <code>palettes.json</code>, ליבת המנוע, המודולים ו-<code>styles/*.js</code>. אם כן, היא בונה
+מחדש והדפדפן מתרענן בעצמו וממשיך מאותה נקודת זמן. build שנכשל מוצג כחלונית אדומה בתחתית הדף, עם כל הבעיות, והדף
+מתרענן ברגע שהתיקון נשמר. עוצרים ב-Ctrl-C.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(חובה)</td><td>קובץ הסצנה</td></tr>
+<tr><td><code>--port</code></td><td><code>4173</code></td><td>הפורט של השרת</td></tr>
+<tr><td><code>--host</code></td><td><code>127.0.0.1</code></td><td>הכתובת שהשרת מאזין לה</td></tr>
+<tr><td><code>--style</code></td><td>—</td><td>עקיפה של <code>//@style</code></td></tr>
+<tr><td><code>--palette</code></td><td>—</td><td>עקיפה של <code>//@palette</code></td></tr>
+</tbody></table>
+
+<p><strong>מקשי הנגן</strong> (גם ב-<code>index.html</code> שנבנה): <kbd>Space</kbd> מנגן או עוצר · <kbd>←</kbd> <kbd>→</kbd> סצנה קודמת או
+הבאה · <kbd>Shift</kbd>+<kbd>←</kbd> <kbd>→</kbd> שנייה אחת · <kbd>,</kbd> <kbd>.</kbd> פריים אחד · <kbd>0</kbd>–<kbd>9</kbd> קפיצה לסצנה ·
+<kbd>M</kbd> סאונד · <kbd>F</kbd> מסך מלא · <kbd>D</kbd> תצוגת HUD (זמן רינדור, קנה מידה של הרזולוציה). במסך מגע: הקשה על השליש
+השמאלי או הימני עוברת סצנה, והקשה באמצע עוצרת. דפדפנים חוסמים סאונד עד הלחיצה או ההקשה הראשונה, אז לחצו <kbd>M</kbd> או
+הקישו על הבמה. מבחוץ אפשר לשלוט בנגן כך: <code>window.seek(12.5)</code>, <code>window.player</code>,
+<code>postMessage({ type: 'seek', time: 12.5 }, '*')</code>, <code>await Reel.audio.bounce()</code>.</p>
+
+<h3 id="ch02-trouble">תקלות התקנה נפוצות</h3>
+
+<table><thead><tr><th>תסמין</th><th>סיבה ותיקון</th></tr></thead><tbody>
+<tr><td><code>pip install</code> נעצר עם <em>externally-managed-environment</em></td><td>פייתון של המערכת מוגן (PEP 668). השתמשו בסביבה הווירטואלית שלמעלה</td></tr>
+<tr><td>הדפדפן לא נמצא</td><td><code>playwright install chromium</code>, או <code>--chrome</code> / <code>REELY_CHROME</code> עם נתיב ל-Chrome או Chromium מותקן</td></tr>
+<tr><td><code>ffmpeg</code> לא נמצא</td><td><code>record.py</code> צריך את <code>ffmpeg</code> ואת <code>ffprobe</code> ב-<code>PATH</code></td></tr>
+<tr><td><em>node not found — structural validation skipped</em></td><td>זו לא שגיאה. התקינו Node כדי לקבל את הבדיקה העמוקה</td></tr>
+<tr><td><code>reely narrate</code>: <em>no voice found</em></td><td>התקינו <code>espeak-ng</code>, או השתמשו ב-<code>--tts-cmd</code>, ב-<code>--audio … --words …</code> או ב-<code>--estimate</code></td></tr>
+<tr><td>פיקסלים שונים בין שתי מכונות</td><td>זה צפוי בין מערכות הפעלה שונות (החלקת טקסט) ועם <code>--gpu</code>. על אותה מכונה, במסלול ה-CPU שהוא ברירת המחדל, הם זהים</td></tr>
+</tbody></table>
+</section>
+
+<section class="chapter" id="ch-03">
+<h2>03. כל הפקודות</h2>
+
+<p>הפקודות מתחלקות לשלוש קבוצות. <strong>מובנות</strong>, שמוגדרות ב-<code>reely.py</code>: <code>new</code>, <code>script</code>, <code>narrate</code>,
+<code>dev</code>, <code>preview</code>, <code>catalog</code>, <code>real</code>, <code>build</code>. <strong>מעבירות הלאה</strong>: <code>check</code> מעבירה ל-<code>sheet.py</code>,
+<code>render</code> ל-<code>record.py</code> ו-<code>qa</code> ל-<code>qa.py</code>, כל האפשרויות עוברות כמו שהן. ו<strong>כלים מ-<code>tools/</code></strong>: <code>style</code>
+(הקובץ <code>tools/genome.py</code>), <code>analyze</code>, <code>beats</code>, <code>colorscript</code>, <code>concepts</code>, <code>direct</code>, <code>encode</code>, <code>eyetrace</code>,
+<code>fingerprint</code>, <code>golden</code>, <code>judge</code>, <code>loopqa</code>, <code>perfect</code>, <code>poster</code>, <code>reverse</code>, <code>selftest</code>, <code>showreel</code>,
+<code>tension</code>, <code>variants</code>. לכל פקודה יש <code>./reely &lt;cmd&gt; --help</code>. כשיש התנגשות שמות, הפקודה המובנית קודמת לכלי.</p>
+
+<h3 id="ch03-summary">טבלת סיכום</h3>
+
+<table><thead><tr><th>פקודה</th><th>מה היא עושה</th><th>מה היא כותבת</th></tr></thead><tbody>
+<tr><td><code>concepts</code></td><td>שלוש קונספציות מתחרות לנושא, מדורגות (חדשנות, עלות, התאמה)</td><td>stdout; עם <code>--scaffold</code> גם <code>videos/&lt;name&gt;.scene.js</code></td></tr>
+<tr><td><code>new</code></td><td>שלד קובץ סצנה לפי קשת הבמאי</td><td><code>videos/&lt;name&gt;.scene.js</code></td></tr>
+<tr><td><code>script</code></td><td>תדריך הבמאי: ביטים ותקציבי מילים</td><td>stdout</td></tr>
+<tr><td><code>narrate</code></td><td>קריינות ותזמוני מילים</td><td><code>&lt;name&gt;.narration.json</code> + אודיו</td></tr>
+<tr><td><code>beats</code></td><td>רשת הביטים של קובץ מוזיקה</td><td><code>&lt;name&gt;.beats.json</code></td></tr>
+<tr><td><code>dev</code></td><td>תצוגה חיה</td><td><code>out/&lt;name&gt;/index.html</code></td></tr>
+<tr><td><code>preview</code></td><td>פריים בדיקה בודד</td><td><code>out/&lt;name&gt;/preview.png</code></td></tr>
+<tr><td><code>check</code></td><td>גיליון בקרה, בדיקות פריסה, הערכת עלות קידוד</td><td><code>sheet.latest.png</code>, <code>layout.latest.json</code></td></tr>
+<tr><td><code>render</code></td><td>הקלטת ה-mp4 (או פרוקסי)</td><td><code>&lt;name&gt;.mp4</code> / <code>&lt;name&gt;.proxy.mp4</code>, <code>render.latest.json</code> / <code>proxy.latest.json</code></td></tr>
+<tr><td><code>encode</code></td><td>קובץ המסירה בתקציב הגודל</td><td><code>&lt;name&gt;.&lt;target&gt;.mp4</code>, <code>encode.latest.json</code></td></tr>
+<tr><td><code>judge</code></td><td>ציון מול הרף <code>judge.bar.json</code></td><td><code>judge.latest.json</code></td></tr>
+<tr><td><code>perfect</code></td><td>פרוקסי, שיפוט, תיקונים בטוחים, ושוב</td><td><code>perfect.latest.json</code>, <code>perfect.undo/</code></td></tr>
+<tr><td><code>qa</code></td><td>בקרה מלאה של הקובץ המוקלט</td><td><code>qa.latest.json</code>, <code>qa.broken.png</code></td></tr>
+<tr><td><code>direct</code></td><td>כל הצנרת בלי השגחה</td><td><code>direct.latest.json</code></td></tr>
+<tr><td><code>fingerprint</code></td><td>טביעת הפריסה מול סרטונים שכבר נמסרו</td><td><code>videos/.ledger.json</code> (עם <code>--add</code>)</td></tr>
+<tr><td><code>reverse</code></td><td>מ-mp4 בחזרה לקובץ סצנה</td><td>קובץ סצנה + מניפסט, <code>reverse.latest.json</code></td></tr>
+<tr><td><code>loopqa</code></td><td>התפר של סרטון לולאה</td><td><code>loopqa.latest.json</code>, <code>loopqa.seam.png</code></td></tr>
+<tr><td><code>analyze</code></td><td>פסקול לפי פריים, עבור <code>react</code> ו-<code>S.audio</code></td><td><code>&lt;name&gt;.audio.json</code></td></tr>
+<tr><td><code>tension</code></td><td>עקומת המתח המתוכננת מול זו שנמדדה</td><td><code>tension.latest.png</code> + <code>.json</code></td></tr>
+<tr><td><code>colorscript</code></td><td>תסריט הצבע כרצועה אחת</td><td><code>colorscript.latest.png</code> + <code>.json</code></td></tr>
+<tr><td><code>style</code></td><td>גנומי סגנון: סגנון חזותי כנתונים</td><td><code>styles/genomes/&lt;name&gt;.json</code></td></tr>
+<tr><td><code>eyetrace</code></td><td>לאן העין הולכת בכל חיתוך</td><td><code>eyetrace.latest.png</code> + <code>.json</code></td></tr>
+<tr><td><code>variants</code></td><td>N וריאנטים של קובץ סצנה</td><td><code>out/&lt;name&gt;/variants/</code>, <code>variants.latest.json</code></td></tr>
+<tr><td><code>poster</code></td><td>הפריים הטוב ביותר כפוסטר</td><td><code>poster.png</code>, <code>thumb.png</code>, <code>poster.latest.json</code></td></tr>
+<tr><td><code>real</code></td><td>הקטלוג של מצב הצילום הריאליסטי</td><td>stdout</td></tr>
+<tr><td><code>build</code></td><td>אריזה בלבד (פחות משנייה)</td><td><code>out/&lt;name&gt;/index.html</code></td></tr>
+<tr><td><code>catalog</code></td><td>קטלוג הבלוקים, האובייקטים והמודולים</td><td>stdout, או <code>CLAUDE.md</code> עם <code>--write</code></td></tr>
+<tr><td><code>showreel</code></td><td>עשר הפקות הייחוס</td><td><code>out/showreel/showreel.latest.json</code></td></tr>
+<tr><td><code>selftest</code></td><td>הבדיקות של הכלים עצמם</td><td><code>out/selftest/</code> (רק כשיש כשל)</td></tr>
+<tr><td><code>golden</code></td><td>קו בסיס לרגרסיה של פריימים ושמע</td><td><code>out/golden/baseline.json</code></td></tr>
+</tbody></table>
+
+<div class="tip">בכל טבלאות האפשרויות שלמטה, <code>--chrome</code> הוא הנתיב לכרומיום. ברירת המחדל שלו היא <code>$REELY_CHROME</code>, ואחריו החיפוש של <code>record.py</code> (או של <code>sheet.py</code>).</div>
+
+<!-- ───────────────────────── concepts ───────────────────────── -->
+<h3 id="ch03-concepts"><code>reely concepts</code>: שלוש קונספציות מתחרות</h3>
+
+<pre><code>./reely concepts "Why does ice float?"                 # three concepts (--n 3), best first
+./reely concepts "Why does ice float?" --seed 2        # another draw of angles for the same topic
+./reely concepts "…" --deliver tiktok --json           # scored against another delivery target, as JSON
+./reely concepts "…" --scaffold ice --pick 2           # also write videos/ice.scene.js from concept 2</code></pre>
+
+<p>קונספציה היא תוכנית, לא תסריט. יש בה תזה חזותית במשפט אחד, סגנון (או תוכנית של שני "עולמות") ופלטה, עיצוב סאונד
+(שורת <code>//@music</code>, משטח סאונד ורמזים כנתוני <code>sound:</code>), קשת מתח בשם, לולאה או לא, ו<strong>רגע ההרצה החוזרת</strong>.
+המילים היצירתיות הן שלד: כל <code>&lt;…&gt;</code> הוא חלל שאתם ממלאים. לכלי אין רשת ואין מודל שפה. הוא דטרמיניסטי לפי
+הנושא, הזרע, היומן (ledger) ויעד המסירה.</p>
+
+<p><strong>מאיפה מגיעות הבחירות.</strong> <em>זוויות</em>: שש דרכים להיכנס לנושא (transformation, scale jump, the stop, the loop,
+a change of world, the hidden cut), ולכל אחת מסגרת תזה, רגע הרצה חוזרת, קשתות וסאונד. הזרע מגריל שלוש מהן, במשקל לפי
+מידת ההתאמה של מילות הנושא. <em>סגנונות</em>: כל סגנון דו-ממדי ב-<code>styles/</code>. סגנון תלת-ממדי לא מוצע, כי הוא מתרנדר שעה
+על CPU ואין לו נתוני עלות. פלטות מגיעות מ-<code>palettes.json</code>, קשתות מ-<code>modules/tension.js</code> ומצבי רוח מ-<code>audio.js</code>.
+<em>היומן</em>: <code>videos/.ledger.json</code>. סגנון, פלטה, קשת או מצב רוח שסרטון אחרון כבר השתמש בהם מקבלים ציון נמוך יותר.</p>
+
+<p><strong>הציון (0 עד 100)</strong> מורכב מ-40% חדשנות, 25% עלות ו-35% התאמה, כל אחד בין 0 ל-1 ועם נימוקים.
+חדשנות: לכל בחירה <code>1 / (1 + uses)</code>, ושימוש שוקל <code>0.7^k</code> עבור הסרטון ה-k החדש ביותר שנמסר (סגנון 45%, פלטה 20%,
+קשת 20%, מצב רוח 15%). עלות: קצב הביטים הטיפוסי של הסגנון כפול האורך, ועוד האודיו, מול <code>//@deliver</code>. בתוך התקציב
+הציון הוא 1, ומעליו 0, עם רשימת הסגנונות שכן נכנסים. התאמה: מילות הנושא מול מילות המפתח של הסגנון ב-<code>styles/styles.json</code>,
+של מצב הרוח ושל הזווית. קודי יציאה: 0, או 2 כשאי אפשר לרוץ (<code>--deliver</code> לא מוכר, או קובץ שלד שכבר קיים).</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>topic</code></td><td>(חובה)</td><td>השאלה שהסרטון עונה עליה</td></tr>
+<tr><td><code>--n N</code></td><td><code>3</code></td><td>כמה קונספציות (לכל היותר 6)</td></tr>
+<tr><td><code>--seed SEED</code></td><td><code>0</code></td><td>הגרלה אחרת של זוויות לאותו נושא</td></tr>
+<tr><td><code>--deliver T</code></td><td>תקציב ייחוס של 16 MB</td><td>יעד המסירה שהעלות נמדדת מולו: <code>whatsapp</code>, <code>tiktok</code>, <code>reels</code>, <code>shorts</code> או <code>&lt;N&gt;MB</code></td></tr>
+<tr><td><code>--ledger FILE</code></td><td><code>videos/.ledger.json</code></td><td>יומן הפריסות שנמסרו</td></tr>
+<tr><td><code>--json</code></td><td>—</td><td>הקונספציות בפורמט JSON</td></tr>
+<tr><td><code>--scaffold NAME</code></td><td>—</td><td>כותב גם את <code>videos/NAME.scene.js</code> מהקונספציה שנבחרה</td></tr>
+<tr><td><code>--pick K</code></td><td><code>1</code></td><td>עם <code>--scaffold</code>: איזו קונספציה (לפי הדירוג)</td></tr>
+<tr><td><code>--force</code></td><td>—</td><td>עם <code>--scaffold</code>: דורס קובץ קיים</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── new ───────────────────────── -->
+<h3 id="ch03-new"><code>reely new</code>: שלד מקשת הבמאי</h3>
+
+<p>כותב את <code>videos/&lt;name&gt;.scene.js</code>. השם עובר נרמול לאותיות קטנות ומקפים. בכל סצנה יש הערה עם הביט, התדריך,
+תקציב המילים והאנרגיה, ובלוק התחלתי: <code>figure</code> לפתיח, <code>comparison</code> לסקרנות, <code>counter</code> לתפנית,
+<code>timeline</code> לשיא הרגשי, <code>figure</code> לסיום, ובאמצע סבב של <code>flow</code>, <code>zoom</code>, <code>graph</code> ו-<code>cutaway</code>. הסגנון
+נבחר לפי מילות המפתח של הנושא, מסגנונות דו-ממדיים בלבד (ברירת מחדל <code>flat</code>). הפלטה נגזרת מהשם. בסגנון
+<code>realistic</code> כל סצנה מקבלת <code>shot</code>, וכל סצנה שלישית שומרת בלוק מעל רקע שקט, בלי פלטה. השורות
+<code>//@music mood=playful key=G tempo=110 arp=on sub=on</code> ו-<code>//@narration &lt;name&gt;.narration.json</code> נכתבות מראש.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>(חובה)</td><td>שם קובץ קצר: <code>ice</code> הופך ל-<code>videos/ice.scene.js</code></td></tr>
+<tr><td><code>--topic</code></td><td>השם</td><td>השאלה שהסרטון עונה עליה (הופכת ל-<code>//@title</code>)</td></tr>
+<tr><td><code>--scenes</code></td><td><code>10</code></td><td>מספר הסצנות</td></tr>
+<tr><td><code>--style</code></td><td>לפי הנושא, אחרת <code>flat</code></td><td>הסגנון</td></tr>
+<tr><td><code>--palette</code></td><td>נגזרת מהשם</td><td>הפלטה</td></tr>
+<tr><td><code>--force</code></td><td>—</td><td>דורס קובץ קיים</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── script ───────────────────────── -->
+<h3 id="ch03-script"><code>reely script</code>: תדריך הבמאי</h3>
+
+<p>מדפיס את התוכנית של <code>director.js</code> לנושא: טבלה של ביטים (זמן, ביט, אנרגיה, מילים, סאונד, מוזיקה) ואחריה שורת
+תדריך לכל סצנה. זו עטיפה של <code>node director.js "topic" --scenes N [--json]</code>. מ-<code>director.js</code> ישירות אפשר גם
+<code>--scene-duration S</code> (או שבר כמו <code>70/9</code>). פירוט נוסף בפרק 4.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>topic</code></td><td>(חובה)</td><td>הנושא</td></tr>
+<tr><td><code>--scenes</code></td><td><code>10</code></td><td>מספר הסצנות (הקשת מותאמת אליו)</td></tr>
+<tr><td><code>--json</code></td><td>—</td><td>התוכנית המלאה כ-JSON (לכל ביט: <code>intensity</code>, <code>sfxDensity</code>, <code>fx</code>, <code>music</code>, <code>stinger</code>, <code>title</code>, <code>transition</code>, <code>words</code>, <code>brief</code>)</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── narrate ───────────────────────── -->
+<h3 id="ch03-narrate"><code>reely narrate</code>: קריינות ותזמוני מילים</h3>
+
+<p>קורא את ה-<code>say</code> של כל סצנה, מקליט או מתזמן, וכותב את <code>videos/&lt;name&gt;.narration.json</code> בפורמט
+<code>reely-narration/1</code> יחד עם קובץ האודיו לידו. קול שמוקלט מסונתז מקודד ל-mp3 מונו ב-96 kb/s. הקלטה מוכנה נשמרת כמו
+שהיא כשאפשר. הפקודה מדפיסה טבלת משכים לכל סצנה ומזהירה כשהאורך הכולל מחוץ ל-70 עד 90 שניות. סצנה שמשפטה קצר מ-1.5
+שניות מוחזקת על 1.5 שניות. בהקלטה חוזרת מונה ה-<code>revision</code> עולה, ומודפס אילו משכים זזו. הכוכביות של ההדגשה
+(<code>*float*</code>) לא נקראות בקול.</p>
+
+<table><thead><tr><th>מצב</th><th>תוצאה</th></tr></thead><tbody>
+<tr><td><code>reely narrate x.scene.js</code></td><td>espeak-ng מקריא כל ביטוי, כל ביטוי נמדד, והאודיו מורכב. זה קול טיוטה</td></tr>
+<tr><td><code>--tts-cmd 'my-tts --text {text} --out {out}'</code></td><td>מנוע קול משלכם, קריאה אחת לכל משפט. הוא חייב לכתוב WAV</td></tr>
+<tr><td><code>--audio voice.mp3 --words words.json</code></td><td>הקלטה מוכנה עם חותמות זמן למילים (JSON של Whisper או ElevenLabs: <code>[{word,start,end}]</code>, או <code>[word,t0,t1]</code>). החיתוך בין סצנות נעשה בשתיקות שבין המשפטים</td></tr>
+<tr><td><code>--estimate</code></td><td>בלי אודיו: המילים מתוזמנות לפי קצב קריאה. מתאים לטיוטות ולסרטונים שקטים</td></tr>
+</tbody></table>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(חובה)</td><td>קובץ הסצנה</td></tr>
+<tr><td><code>--estimate</code></td><td>—</td><td>בלי אודיו, תזמון לפי קצב קריאה</td></tr>
+<tr><td><code>--audio FILE</code></td><td>—</td><td>הקלטה מוכנה (רק יחד עם <code>--words</code>)</td></tr>
+<tr><td><code>--words FILE</code></td><td>—</td><td>חותמות הזמן של המילים בהקלטה</td></tr>
+<tr><td><code>--tts-cmd CMD</code></td><td>—</td><td>פקודת קול משלכם עם <code>{text}</code> ו-<code>{out}</code>, שכותבת WAV</td></tr>
+<tr><td><code>--voice</code></td><td><code>en-us</code></td><td>הקול של espeak-ng</td></tr>
+<tr><td><code>--rate</code></td><td><code>155</code></td><td>מילים לדקה</td></tr>
+<tr><td><code>--lead</code></td><td><code>0.9</code></td><td>שניות של תמונה לפני המילה הראשונה בסצנה (זה זמן המעבר). סצנה יכולה לקבוע ערך משלה: <code>lead: 0.2</code></td></tr>
+<tr><td><code>--tail</code></td><td><code>0.7</code></td><td>שניות אחרי המילה האחרונה. סצנה יכולה לקבוע <code>tail: 0.1</code>, או את שניהם יחד עם <code>pace: 'tight'</code> (0.15 / 0.1)</td></tr>
+<tr><td><code>--grid beat|bar</code></td><td>—</td><td>מרפד את הזנב של כל סצנה כך שכל חיתוך ייפול על הביט או קו התיבה הבא של המוזיקה. הפרטיטורה מתנגנת אז בטמפו כפי שנכתב (<code>lock=off</code>). בהקלטה מוכנה החיתוך זז בתוך השתיקה</td></tr>
+<tr><td><code>--groove [beat|half]</code></td><td>בלי ערך: <code>beat</code></td><td>מנחית את ההברות המודגשות על הביטים (או על חצאי ביטים): כל ביטוי זז בתוך השתיקה שלו ונמתח עד ±6%. גם <code>voicescore: { groove }</code> בקובץ מפעיל את זה. לא עובד עם <code>--estimate</code>. הגרוב רץ לפני <code>--grid</code></td></tr>
+<tr><td><code>--stretch</code></td><td>—</td><td>עם <code>--audio</code> ו-<code>--groove</code>: מותח גם את הביטויים של ההקלטה (±6%, בלי שינוי גובה צליל)</td></tr>
+</tbody></table>
+
+<div class="warn">אחרי כל שינוי ב-<code>say</code>, ב-<code>pace</code>, ב-<code>lead</code> או ב-<code>tail</code> צריך להריץ <code>reely narrate</code> שוב. ה-build מסרב
+למניפסט שהטקסט, ה-hash של האודיו, מספר הסצנות או הקצב שלו לא תואמים לקובץ. בסוף, את המניפסט ואת האודיו מכניסים ל-commit יחד.</div>
+
+<!-- ───────────────────────── beats ───────────────────────── -->
+<h3 id="ch03-beats"><code>reely beats</code>: רשת הביטים של קובץ מוזיקה</h3>
+
+<pre><code>./reely beats videos/x.scene.js              # the scene's //@music file= track → videos/x.beats.json
+./reely beats track.mp3                      # any audio file: the table only
+./reely beats track.mp3 --out t.beats.json   # …and write the manifest
+./reely beats x.scene.js --plot beats.png    # onsets, beats, downbeats, sections over the waveform
+./reely beats x.scene.js --click click.wav   # the track with a click on every beat
+./reely beats x.scene.js --tempo 128         # pin the tempo; --tempo-range 80 100 only looks there
+./reely beats x.scene.js --meter 3           # three beats to the bar
+./reely beats videos/sky.scene.js --mix      # the video's own bounced mix vs the composer's grid
+./reely beats videos/x.scene.js --snap bar   # how far each cut is from the bar lines, and the //@durations / tails that land on them</code></pre>
+
+<p>הכלי מודד את המוזיקה עצמה, ב-numpy בלבד: אונסטים (spectral flux ב-48 פסים לוגריתמיים, ועוד פס נמוך מתחת ל-200 Hz),
+טמפו (אוטוקורלציה תחת prior סביב 120 BPM, עם שני המועמדים הטובים ורמת ביטחון), ביטים (תכנות דינמי לפי Ellis 2007), ביטים
+ראשונים בתיבה (מסלול Viterbi), קטעים (<code>drop</code>, <code>break</code>, <code>change</code>, <code>start</code>, <code>end</code>) ויציבות (<code>steady</code>).
+המניפסט <code>reely-beats/1</code> כולל <code>audioSha256</code>, כך ש-<code>build.py</code> מזהה כשהרצועה הוחלפה. רושמים אותו בקובץ עם
+<code>//@beats x.beats.json</code>. לפרטיטורה הגנרטיבית (בלי <code>file=</code>) לא צריך מניפסט, כי הרשת שלה מדויקת מעצם בנייתה.
+רצועה בלי פעימה, שקט או קובץ קצר מ-4 שניות מקבלים <code>steady: false</code> ורק אונסטים. קודי יציאה: 0 הצליח, 2 אי אפשר לרוץ.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>input</code></td><td>(חובה)</td><td>קובץ סצנה (רצועת ה-<code>//@music file=</code> שלו) או קובץ אודיו</td></tr>
+<tr><td><code>--out OUT</code></td><td>לקובץ סצנה: <code>&lt;name&gt;.beats.json</code> לידו. לקובץ אודיו: לא נכתב</td><td>לאן לכתוב את המניפסט</td></tr>
+<tr><td><code>--json</code></td><td>—</td><td>מדפיס את המניפסט במקום הטבלה</td></tr>
+<tr><td><code>--tempo BPM</code></td><td>—</td><td>מקבע את הטמפו</td></tr>
+<tr><td><code>--tempo-range LO HI</code></td><td>—</td><td>בודק רק טמפו בטווח הזה</td></tr>
+<tr><td><code>--meter N</code></td><td><code>4</code></td><td>ביטים בתיבה (3 לוואלס)</td></tr>
+<tr><td><code>--plot PNG</code></td><td>—</td><td>מצייר את הניתוח מעל צורת הגל</td></tr>
+<tr><td><code>--click WAV</code></td><td>—</td><td>הרצועה עם קליק על כל ביט, מודגש על ביט 1</td></tr>
+<tr><td><code>--mix</code></td><td>—</td><td>לקובצי סצנה בלבד: מנתח את המיקס של הסרטון עצמו ומשווה לרשת של המלחין</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הכרומיום לבאונס של <code>--mix</code></td></tr>
+<tr><td><code>--snap [bar|beat]</code></td><td>—</td><td>לקובצי סצנה: כמה רחוק כל חיתוך מקווי התיבה (או מהביטים), ושורת <code>//@durations</code> או הזנבות שינחיתו אותם על הרשת</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── dev ───────────────────────── -->
+<h3 id="ch03-dev"><code>reely dev</code>: תצוגה חיה</h3>
+<p>בונה מחדש ומרענן בכל שמירה, בכתובת <code>http://127.0.0.1:4173</code>. האפשרויות (<code>--port 4173</code>, <code>--host 127.0.0.1</code>,
+<code>--style</code>, <code>--palette</code>) והתנהגות הפקודה מתוארות ב<a href="#ch02-dev">פרק 2</a>.</p>
+
+<!-- ───────────────────────── preview ───────────────────────── -->
+<h3 id="ch03-preview"><code>reely preview</code>: פריים בדיקה</h3>
+
+<p>בונה, פותח את הדף ישירות על הפריים המבוקש ושומר PNG (או JPG). אין כאן QA, אין אודיו ואין פריים נוסף, ולכן זה לוקח
+שניות. השורה המודפסת מציינת סצנה, זמן מקומי, זמן גלובלי וסגנון, ופירוק של הזמן (build, דפדפן, אתחול ופריים, שמירה).
+שגיאת דף בזמן הצילום מחזירה קוד יציאה 1.</p>
+
+<pre><code>./reely preview videos/x.scene.js                         # 60 % into scene 1
+./reely preview videos/x.scene.js --scene 3               # 60 % into scene 3
+./reely preview videos/x.scene.js --scene 3 --at @word    # when "word" starts in scene 3
+./reely preview videos/x.scene.js --at 12.5               # seconds on the video's timeline
+./reely preview videos/x.scene.js --at '3:@word+0.2'      # a time spec of the timeline
+./reely preview videos/x.scene.js --at 0 --out out/x/f0.png</code></pre>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(חובה)</td><td>קובץ <code>*.scene.js</code> (או <code>index.html</code> שכבר נבנה)</td></tr>
+<tr><td><code>--scene N</code></td><td>—</td><td>הסצנה (נספרת מ-1). בלי <code>--at</code> הפריים הוא 60% לתוך הסצנה</td></tr>
+<tr><td><code>--at</code></td><td>60% לתוך הסצנה הראשונה</td><td>שניות על ציר הזמן, או ביטוי זמן (<code>'3:@word+0.2'</code>, <code>'3:1.5'</code>, <code>'@end-1'</code>). עם <code>--scene</code> אפשר שניות לתוך הסצנה או עוגן מילה (<code>'@feathers'</code>, <code>'@ice#2.end'</code>). אם <code>--at</code> מציין סצנה משלו (<code>3:</code>), אסור להוסיף <code>--scene</code></td></tr>
+<tr><td><code>--quality</code></td><td><code>preview</code></td><td>לסגנונות תלת-ממדיים: <code>preview</code> (המהיר ביותר), <code>draft</code>, <code>full</code>, <code>ultra</code>. סגנונות דו-ממדיים תמיד באיכות מלאה</td></tr>
+<tr><td><code>--out</code></td><td><code>out/&lt;name&gt;/preview.png</code></td><td>נתיב התמונה (<code>.png</code> או <code>.jpg</code>)</td></tr>
+<tr><td><code>--style</code>, <code>--palette</code></td><td>—</td><td>עקיפות</td></tr>
+<tr><td><code>--no-validate</code></td><td>—</td><td>מדלג על בדיקת המבנה של Node (חוסך רגע)</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הדפדפן</td></tr>
+<tr><td><code>--gpu</code></td><td>—</td><td>רינדור על ה-GPU האמיתי</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── check ───────────────────────── -->
+<h3 id="ch03-check"><code>reely check</code>: גיליון בקרה ובדיקות פריסה (<code>sheet.py</code>)</h3>
+
+<p>דוגם את פריים הפוסטר (t = 0) וארבעה פריימים מכל סצנה לגיליון: באמצע המעבר, בזמן שהכותרת נכנסת, מוקדם ומאוחר. לבדיקת
+הפריסה בלבד נדגמים גם הפריים הראשון של כל סצנה ועוד שניים. על כל פריים נבדקים שגיאות קונסול, זמן רינדור, דטרמיניזם
+והפריסה: התאמה, תיבה, כותרת, כתוביות, תוויות, שחקן, טרקים, ניגודיות 3:1, אזורים בטוחים, טקסט הפוך, טקסט קטן, ציור
+מחוץ למסך ופריים שחור, שטוח או שרוף. אחר כך מגיעה הערכת עלות הקידוד: ההפרש הממוצע בין פריימים צמודים, kbit/s
+צפוי, חלקו של הטקסטורה, והגודל הצפוי מול <code>//@deliver</code>. כל ממצא הוא שורה אחת, והוא מסומן באדום על הגיליון.
+הפלט: <code>out/&lt;name&gt;/sheet.latest.png</code> ו-<code>layout.latest.json</code> (העלות בו תחת <code>cost</code>). קוד יציאה 1 על
+שגיאת דף, כשל דטרמיניזם, שגיאת פריסה, פריים שבור או חריגת תקציב עם <code>--strict</code>. ממצאי עלות לא מכשילים אף פעם.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>html</code></td><td>(חובה)</td><td><code>out/&lt;name&gt;/index.html</code> או קובץ <code>*.scene.js</code> (שנבנה קודם)</td></tr>
+<tr><td><code>--times T,T,…</code></td><td>הסט שתואר למעלה</td><td>חותמות זמן בשניות, מופרדות בפסיקים</td></tr>
+<tr><td><code>--every N</code></td><td>—</td><td>פריים כל N שניות במקום הסט הרגיל</td></tr>
+<tr><td><code>--cols N</code></td><td><code>8</code> לסט הרגיל (שתי סצנות בשורה), אחרת <code>6</code></td><td>תמונות ממוזערות בשורה</td></tr>
+<tr><td><code>--thumb PX</code></td><td><code>270</code></td><td>רוחב התמונה הממוזערת</td></tr>
+<tr><td><code>--bench N</code></td><td><code>6</code></td><td>פריימים חמים שנמדדים לכל חותמת זמן</td></tr>
+<tr><td><code>--no-live</code></td><td>—</td><td>מדלג על מדידות חצי הרזולוציה (ה-governor של הנגן החי)</td></tr>
+<tr><td><code>--out PATH</code></td><td><code>sheet.latest.png</code> ליד הדף</td><td>נתיב הגיליון</td></tr>
+<tr><td><code>--full DIR</code></td><td>—</td><td>שומר גם PNG בגודל מלא לתיקייה</td></tr>
+<tr><td><code>--no-verify</code></td><td>—</td><td>מדלג על בדיקת הדטרמיניזם החוזרת</td></tr>
+<tr><td><code>--strict</code></td><td>—</td><td>קוד יציאה 1 כשפריים חורג מהתקציב ברזולוציה מלאה</td></tr>
+<tr><td><code>--no-layout</code></td><td>—</td><td>מדלג על בדיקות הפריסה</td></tr>
+<tr><td><code>--layout-strict</code></td><td>—</td><td>גם אזהרות פריסה מכשילות</td></tr>
+<tr><td><code>--cost N</code></td><td><code>7</code> (סגנון תלת-ממדי על CPU: <code>0</code>)</td><td>מספר רצפים של שלושה פריימים צמודים שנמדדים לכל סצנה לצורך הערכת העלות</td></tr>
+<tr><td><code>--no-cost</code></td><td>—</td><td>מדלג על הערכת העלות</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הדפדפן</td></tr>
+<tr><td><code>--gpu</code></td><td>—</td><td>מודד על ה-GPU האמיתי במקום הרסטרייזר הדטרמיניסטי של ה-CPU</td></tr>
+<tr><td><code>--stage3d</code> / <code>--quality</code></td><td><code>auto</code> (על CPU: <code>draft</code>)</td><td>דרגת התלת-ממד: <code>auto</code>, <code>ultra</code>, <code>full</code>, <code>draft</code>, <code>preview</code></td></tr>
+<tr><td><code>--style</code></td><td>—</td><td>עקיפה של <code>//@style</code></td></tr>
+<tr><td><code>--palette</code></td><td>—</td><td>עקיפה של <code>//@palette</code>: שם, זוגות <code>key=value</code> או <code>none</code></td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── render ───────────────────────── -->
+<h3 id="ch03-render"><code>reely render</code>: הקלטה (<code>record.py</code>)</h3>
+
+<p>הסדר: build, צילום ללא ממשק (Chromium שקורא ל-<code>window.seek(k / fps)</code> לכל פריים, בכמה דפדפנים במקביל), קידוד של כל
+סצנה לסגמנט H.264 נפרד (libx264, High, yuv420p, BT.709), באונס של הסאונד ב-<code>OfflineAudioContext</code> עם נרמול ל-−16 LUFS
+ומגבלת −1 dBTP, ואז הרכבה בלי קידוד מחדש ובדיקה ב-<code>ffprobe</code>. לכל סצנה יש טביעת אצבע, ולכן בהרצה חוזרת מרונדרות רק
+הסצנות שהשתנו (<code>.record/</code>). בסוף נכתב <code>render.latest.json</code> עם זמן הרינדור של כל סצנה. אחרי ההרכבה נכנס ל-mp4
+גם התסריט (תגית <code>reely_script</code>). כשההערכה עולה על 20 דקות, הכלי ממליץ להריץ במנותק:
+<code>setsid nohup ./reely render $F &gt; out/x/record.log 2&gt;&amp;1 &amp;</code>.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>input</code></td><td>(חובה)</td><td>קובץ <code>*.scene.js</code> (נבנה קודם) או <code>out/&lt;name&gt;/index.html</code></td></tr>
+<tr><td><code>--out</code></td><td><code>out/&lt;name&gt;/&lt;name&gt;.mp4</code></td><td>קובץ הפלט</td></tr>
+<tr><td><code>--fps</code></td><td><code>24</code></td><td>קצב פריימים</td></tr>
+<tr><td><code>--workers N</code></td><td>דפדפן לכל CPU זמין (עד 4). סגנון תלת-ממדי על CPU: עד 2. מכונה עם CPU יחיד או מעט זיכרון: 1</td><td>דפדפנים במקביל. הסצנות מחולקות מהארוכה לקצרה</td></tr>
+<tr><td><code>--no-cache</code></td><td>—</td><td>מרנדר כל סצנה, גם כזו שטביעת האצבע שלה לא השתנתה</td></tr>
+<tr><td><code>--scenes 3,7-8</code></td><td>—</td><td>מרנדר רק את הסצנות האלה. הסגמנטים של השאר נלקחים מהקאש</td></tr>
+<tr><td><code>--resume</code></td><td>—</td><td>אחרי הפסקה: רק מה שלא הסתיים, ואז הרכבה. לא משתלב עם <code>--scenes</code></td></tr>
+<tr><td><code>--capture</code></td><td><code>raw</code></td><td><code>raw</code>: פיקסלים בלי אובדן ישר למקודד (המהיר ביותר) · <code>png</code>: צילומי מסך בלי אובדן לדיסק · <code>jpeg</code>: q92</td></tr>
+<tr><td><code>--jpeg</code></td><td>—</td><td>כמו <code>--capture jpeg</code></td></tr>
+<tr><td><code>--crf</code></td><td><code>18</code> (עם <code>--proxy</code>: <code>26</code>)</td><td>איכות x264</td></tr>
+<tr><td><code>--preset</code></td><td><code>medium</code> (עם <code>--proxy</code>: <code>veryfast</code>)</td><td>preset של x264</td></tr>
+<tr><td><code>--proxy</code></td><td>—</td><td>540×960, המנוע מצייר בחצי קנה מידה, קידוד מהיר, הפלט <code>&lt;name&gt;.proxy.mp4</code> ו-<code>proxy.latest.json</code>, עם קאש נפרד (<code>.proxy/</code>). בערך פי 3 מהר יותר. סרטון ריאליסטי משתמש בדרגת draft. זה מה ש-<code>reely judge</code> מודד</td></tr>
+<tr><td><code>--keep-frames</code></td><td>—</td><td>שומר כל פריים כקובץ תמונה (גורר <code>--capture png</code> אלא אם נבחר jpeg)</td></tr>
+<tr><td><code>--no-audio</code></td><td>—</td><td>בלי פסקול</td></tr>
+<tr><td><code>--no-script</code></td><td>—</td><td>לא מטמיע את התסריט בקובץ. התמונה והסאונד זהים בשני המקרים</td></tr>
+<tr><td><code>--stems</code></td><td>—</td><td>כותב גם כל ערוץ לבד: <code>&lt;name&gt;.music.wav .fx.wav .voice.wav .bed.wav</code>, בעוצמה של המיקס ולפני הלימיטר. לא עובד עם <code>--no-audio</code> או <code>--scenes</code></td></tr>
+<tr><td><code>--poster [PNG]</code></td><td>בלי ערך: <code>out/&lt;name&gt;/poster.png</code></td><td>תמונת כריכה ל-mp4. ‏mp4 מחזיק כריכה <em>או</em> תסריט, לא את שניהם, ולכן הכריכה מוצמדת רק למאסטר שהוקלט עם <code>--no-script</code></td></tr>
+<tr><td><code>--style</code>, <code>--palette</code>, <code>--name</code></td><td>—</td><td>עקיפת סגנון ופלטה, ושם תיקיית הפלט</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הדפדפן</td></tr>
+<tr><td><code>--gpu</code></td><td>—</td><td>רינדור על ה-GPU האמיתי (נחוץ ל-three3d באיכות מלאה). הפיקסלים עשויים להשתנות מעט בין מכונות</td></tr>
+<tr><td><code>--stage3d</code> / <code>--quality</code></td><td><code>auto</code></td><td><code>auto</code>: איכות מלאה (three3d על CPU: draft בחצי רזולוציה). ב-realistic: <code>ultra</code> (‏1080p, 4 דגימות תריס), <code>full</code> (‏80%, 3 דגימות, ברירת המחדל), <code>draft</code> (‏60%, 2), <code>preview</code> (‏50%, 1)</td></tr>
+</tbody></table>
+
+<div class="tip">לסרטון ארוך: <code>--scenes 1-6</code>, אחר כך <code>--scenes 7-12</code>, ואחרי הפסקה <code>--resume</code>. סגמנטים נכתבים בשם זמני
+ומקבלים את שמם הסופי רק כש-ffmpeg מסיים בהצלחה, כך שריצה שנעצרה לא משאירה קובץ פגום.</div>
+
+<!-- ───────────────────────── encode ───────────────────────── -->
+<h3 id="ch03-encode"><code>reely encode</code>: קובץ המסירה</h3>
+
+<pre><code>./reely encode videos/ice.scene.js              # //@deliver's target (default whatsapp: 16 MB) from out/ice/ice.mp4
+./reely encode videos/ice.scene.js --to 25MB    # another budget
+./reely encode out/ice/ice.mp4 --to whatsapp    # any recorded file
+./reely encode videos/ice.scene.js --to tiktok  # a platform target: crf 20, the picture capped at 12 Mbit/s</code></pre>
+
+<p>כך הקובץ נכנס לתקציב (MB = 10⁶ בייט; ‏16 MB נשאר גם מתחת ל-16 MiB של וואטסאפ):</p>
+<ol>
+<li>אם המאסטר כבר בתוך התקציב (וב-H.264/AAC), הוא עובר remux בלי קידוד מחדש.</li>
+<li>אחרת הביטים מתחלקים. מהתקציב יורדים 3% שוליים למכולה, האודיו מקבל את חלקו ראשון (128 kbit/s, או 96 כשהתמונה הייתה
+יורדת מתחת ל-2.5 Mbit/s, וזה המצב בסרטון וואטסאפ של 80 שניות, או 64 מתחת ל-1), והשאר הולך לתמונה בקידוד libx264 דו-מעברי
+(High, yuv420p, BT.709, ‏+faststart).</li>
+<li>הקובץ נמדד. אם הוא חורג, הביטרייט יורד לפי החריגה והקידוד חוזר, עד 3 ניסיונות. תמונה מתחת ל-1 Mbit/s ב-<code>1080×1920</code>
+נראית רכה, והכלי מציין את זה ואומר איך להוזיל (<code>//@texture static</code>, או לקצר).</li>
+</ol>
+<p>התסריט עובר לקובץ המסירה. עם <code>--poster</code> נכנסת במקומו תמונת כריכה. הדוח הוא <code>out/&lt;name&gt;/encode.latest.json</code>.
+קודי יציאה: 0 הצליח, 1 לא נכנס, 2 אי אפשר לרוץ. התוצאה דטרמיניסטית לאותו מאסטר, אפשרויות ו-ffmpeg. אחר כך מריצים
+<code>reely qa &lt;the file&gt;</code>.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>input</code></td><td>(חובה)</td><td>קובץ <code>*.scene.js</code> (ה-<code>out/&lt;name&gt;/&lt;name&gt;.mp4</code> שלו) או mp4 מוקלט</td></tr>
+<tr><td><code>--to</code></td><td><code>//@deliver</code> של הקובץ, אחרת <code>whatsapp</code></td><td><code>whatsapp</code> (‏16 MB) · <code>&lt;N&gt;MB</code> · <code>tiktok</code> · <code>reels</code> · <code>shorts</code></td></tr>
+<tr><td><code>--mp4</code></td><td><code>out/&lt;name&gt;/&lt;name&gt;.mp4</code></td><td>המאסטר לקידוד</td></tr>
+<tr><td><code>--out</code></td><td><code>out/&lt;name&gt;/&lt;name&gt;.&lt;target&gt;.mp4</code></td><td>קובץ הפלט</td></tr>
+<tr><td><code>--poster [PNG]</code></td><td>בלי ערך: <code>out/&lt;name&gt;/poster.png</code></td><td>תמונת כריכה. קובץ המסירה יוצא אז בלי תסריט</td></tr>
+<tr><td><code>--preset</code></td><td><code>medium</code></td><td>preset של x264 (<code>slow</code> נותן קצת יותר איכות על חשבון זמן)</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── judge ───────────────────────── -->
+<h3 id="ch03-judge"><code>reely judge</code>: ציון מול הרף</h3>
+
+<pre><code>./reely judge videos/x.scene.js                 # render the proxy when missing or stale, measure, score
+./reely judge videos/x.scene.js --proxy f.mp4   # judge this file (a proxy or a full record) instead
+./reely judge videos/x.scene.js --bar my.json   # another bar
+./reely judge videos/x.scene.js --no-render     # fail instead of rendering a missing proxy</code></pre>
+
+<p>הקובץ <code>judge.bar.json</code> מגדיר לכל מדד ספים, האם הוא חובה, ומשקל בציון. מתחת לכל מדד מודפסת שורה עם הערך, הסף,
+הפסיקה ומיקום (סצנה וזמן). הסרטון עובר את הרף כשכל מדדי החובה הרלוונטיים עוברים והציון המשוקלל הוא 80 לפחות.</p>
+
+<table><thead><tr><th>מדד</th><th>מה נמדד</th></tr></thead><tbody>
+<tr><td><code>hook</code></td><td>1.5 השניות הראשונות: פריים 0 הוא תמונה, ההפרש הממוצע ≥ 0.5, אין 6 פריימים מתחת ל-0.15, יש כותרת על המסך, והמילה הראשונה נאמרת עד 1.5 שניות</td></tr>
+<tr><td><code>motion</code></td><td>אין רצף של 2 שניות שבו חלונות של שנייה נשארים מתחת ל-0.15. נמדד כשהטקסטורה מוחזקת דוממת, כך שטקסטורה רותחת לא נספרת כתנועה</td></tr>
+<tr><td><code>deadAir</code></td><td>אין פער בקול ארוך משנייה מחוץ לחיתוך</td></tr>
+<tr><td><code>cost</code></td><td>הערכת העלות של <code>reely check</code> מול <code>//@deliver</code> (לכל עולם בנפרד בסרטון עם עולמות)</td></tr>
+<tr><td><code>loop</code></td><td>רק ב-<code>//@loop on</code>: התפר לפי <code>loopqa</code></td></tr>
+<tr><td><code>loudness</code></td><td>אינטגרלי בתוך ±1 LU, טווח קצר-טווח של 4 LU לפחות, בלי חור. לא חובה</td></tr>
+<tr><td><code>layout</code></td><td>אפס שגיאות QA</td></tr>
+<tr><td><code>tension</code></td><td>r ≥ 0.6 מול העקומה שנמדדה, כשיש עקומה. לא חובה</td></tr>
+<tr><td><code>sync</code></td><td>בלוק עם <code>at: '@word'</code> מגיע עד 0.35 שניות אחרי המילה</td></tr>
+<tr><td><code>eyetrace</code></td><td>אין חיתוך שמקפיץ את המבט יותר מ-45% מהאלכסון, ואין סצנה שלא מתייצבת. לא חובה, משקל 5</td></tr>
+<tr><td><code>rewind</code></td><td>רגע ההרצה החוזרת של הסרטון מסומן: בטווח [at − 0.3, at + 0.8] התמונה מגיעה לשיא של פי 3 לפחות מהתנועה החציונית, הסאונד משתנה ב-8 LU לפחות, או שמתחילה הקפאה או <code>mix.mute</code>. לא חובה, משקל 5</td></tr>
+</tbody></table>
+
+<p>דממה מכוונת לא נחשבת: הקפאת <code>time</code>, או קטע של שנייה ומעלה שבו עקומת המתח ≤ 0.15, לא נספרים כקטע מת. הקפאה או
+<code>mix.mute</code> לא נחשבים שקט מת, ו-mute של הכול לא נחשב חור בעוצמה. קודי יציאה: 0 עובר את הרף, 1 לא עובר, 2 אי אפשר לשפוט
+(אין קובץ, הסרטון לא נבנה, אין פרוקסי).</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(חובה)</td><td>קובץ הסצנה</td></tr>
+<tr><td><code>--proxy FILE</code></td><td><code>out/&lt;name&gt;/&lt;name&gt;.proxy.mp4</code></td><td>שופט את ה-mp4 הזה (פרוקסי או הקלטה מלאה)</td></tr>
+<tr><td><code>--bar FILE</code></td><td><code>judge.bar.json</code></td><td>קובץ הרף</td></tr>
+<tr><td><code>--no-render</code></td><td>—</td><td>לא מרנדר פרוקסי חסר או ישן, אלא נכשל</td></tr>
+<tr><td><code>--fresh</code></td><td>—</td><td>מריץ שוב את QA הפריסה גם כשה-build לא השתנה</td></tr>
+<tr><td><code>--workers N</code></td><td><code>2</code></td><td>דפדפנים לרינדור הפרוקסי</td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>לאן נכתב <code>judge.latest.json</code></td></tr>
+<tr><td><code>--json</code></td><td>—</td><td>הדוח כ-JSON</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הדפדפן</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── perfect ───────────────────────── -->
+<h3 id="ch03-perfect"><code>reely perfect</code>: תיקונים מכניים בטוחים</h3>
+
+<p>פועל בלולאה: פרוקסי, שיפוט, תיקון, ושוב פרוקסי, עד שהרף עובר או שלא נשארו תיקונים בטוחים. בסוף מודפס מה שרק אדם
+(או סוכן) יכול לתקן. ארבעת התיקונים היחידים, שכל אחד מהם מודפס כ-diff ונרשם יחד עם המדד שגרם לו:</p>
+<table><thead><tr><th>עריכה</th><th>מתי</th></tr></thead><tbody>
+<tr><td><code>//@texture static</code></td><td>עלות: "texture boils … for no directed motion"</td></tr>
+<tr><td><code>pace: 'tight'</code></td><td>שקט מת: הקול שותק יותר מדי אחרי המילה האחרונה בסצנה. אחר כך קריינות מחדש</td></tr>
+<tr><td><code>at:</code> הופך ל-<code>land: '@word'</code></td><td>סנכרון: בלוק שמגיע אחרי המילה שלו</td></tr>
+<tr><td><code>reely narrate</code></td><td>ה-build מסרב למניפסט ישן. הקריינות נעשית שוב באותה דרך שהמניפסט נוצר (<code>--estimate</code>, espeak, <code>--tts-cmd</code>, <code>--lead</code>/<code>--tail</code>/<code>--grid</code>)</td></tr>
+</tbody></table>
+<p>הכלי אף פעם לא עורך טקסט קריינות, כותרות או את התוכן שבלוק מציג. עריכה שאי אפשר למקם בלי עמימות, ערך שנכתב ביד
+שהתיקון היה דורס, או תיקון שלא עזר בפעם הראשונה, נשארים לכם עם הסבר. הלוג נכתב ל-<code>out/&lt;name&gt;/perfect.latest.json</code>,
+והקבצים כפי שהיו לפני העריכה הראשונה נשמרים ב-<code>out/&lt;name&gt;/perfect.undo/</code>. קודי יציאה: 0 עובר, 1 לא עובר (הרשימה
+מפרטת מה נשאר), 2 אי אפשר לרוץ.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(חובה)</td><td>קובץ הסצנה</td></tr>
+<tr><td><code>--dry-run</code></td><td>—</td><td>שופט פעם אחת ומדפיס את ה-diffs בלי לכתוב</td></tr>
+<tr><td><code>--passes N</code></td><td><code>4</code></td><td>מספר מקסימלי של סבבי רינדור, שיפוט ותיקון</td></tr>
+<tr><td><code>--undo</code></td><td>—</td><td>מחזיר את קובץ הסצנה, המניפסט והאודיו למצבם לפני העריכה הראשונה בריצה האחרונה</td></tr>
+<tr><td><code>--bar FILE</code></td><td><code>judge.bar.json</code></td><td>הרף</td></tr>
+<tr><td><code>--workers N</code></td><td><code>2</code></td><td>דפדפנים לרינדור הפרוקסי</td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>לאן נכתבים הדוחות</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הדפדפן</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── qa ───────────────────────── -->
+<h3 id="ch03-qa"><code>reely qa</code>: בקרת הקובץ המוקלט (<code>qa.py</code>)</h3>
+
+<p>קודם מריץ את בדיקות הדף (גיליון ופריסה, כמו <code>check</code>), ואז בודק את ה-mp4: כל פריים (שחור, שטוח, שרוף, קפיצת בהירות
+בתוך סצנה, תמונה שקפאה למשך 2 שניות), הגודל וקצב הביטים של כל סצנה מול <code>//@deliver</code> (קובץ מסירה שחורג מהתקציב נכשל,
+וכל קובץ שחורג פי 4 ומעלה נכשל), ועוצמת השמע: היעד ±1 LUFS (‏−16, או <code>//@loudness</code>, או <code>--lufs</code>), true peak של המיקס
+≤ −1 dBTP, ואודיו מקודד מתחת לסקאלה המלאה. הממצאים מציינים סצנה וזמן. <code>out/&lt;name&gt;/qa.broken.png</code> מציג את הפריימים
+השבורים, ו-<code>qa.latest.json</code> מכיל הכול כנתונים. קוד יציאה 1 על כל שגיאה. הצלחה מסתיימת ב-<code>QA passed</code>.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>input</code></td><td>(חובה)</td><td>קובץ <code>*.scene.js</code>, <code>index.html</code> שנבנה, או mp4 מוקלט</td></tr>
+<tr><td><code>--render</code></td><td>—</td><td>(קובץ סצנה) מקליט קודם אם ה-mp4 חסר או ישן מקובץ הסצנה</td></tr>
+<tr><td><code>--no-sheet</code></td><td>—</td><td>מדלג על בדיקות הדף ובודק רק את הקובץ המוקלט</td></tr>
+<tr><td><code>--mp4 FILE</code></td><td><code>out/&lt;name&gt;/&lt;name&gt;.mp4</code></td><td>הקובץ המוקלט</td></tr>
+<tr><td><code>--lufs N</code></td><td><code>//@loudness</code> של ה-build, אחרת <code>-16</code></td><td>העוצמה שהקובץ צריך להגיע אליה (למשל <code>--lufs -14</code> לקובץ שנורמל למסירה)</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── direct ───────────────────────── -->
+<h3 id="ch03-direct"><code>reely direct</code>: כל הצנרת בלי השגחה</h3>
+
+<p>הפקודה מריצה את השלבים <code>deliver</code>, <code>narrate</code>, <code>build</code>, <code>check</code>, <code>perfect</code>, <code>render</code> (+ <code>encode</code>), <code>qa</code>
+ו-<code>fingerprint</code>. כל שלב עובר, מדולג עם נימוק, או <strong>עוצר</strong> ומדפיס בדיוק מה צריך לעשות, ואז שום דבר אחריו לא רץ.
+תיאור כל שלב וטבלת קודי היציאה נמצאים ב<a href="#ch04-direct">פרק 4</a>. הלוג הוא <code>out/&lt;name&gt;/direct.latest.json</code> (פורמט
+<code>reely-direct/1</code>). <code>direct</code> לא רושם את הסרטון ביומן: המסירה היא שלכם.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(חובה)</td><td>קובץ הסצנה</td></tr>
+<tr><td><code>--deliver T</code></td><td>—</td><td>יעד המסירה (<code>whatsapp</code>, <code>tiktok</code>, <code>reels</code>, <code>shorts</code>, <code>&lt;N&gt;MB</code>). נכתב כ-<code>//@deliver</code> כשאין בקובץ</td></tr>
+<tr><td><code>--proxy-only</code></td><td>—</td><td>מרנדר ובודק רק את פרוקסי ה-540×960, אף פעם לא הקלטה מלאה</td></tr>
+<tr><td><code>--estimate</code></td><td>—</td><td>מניפסט קריינות חסר מתוזמן לפי קצב קריאה, בלי אודיו, במקום קול espeak</td></tr>
+<tr><td><code>--passes N</code></td><td><code>4</code></td><td>מספר מקסימלי של סבבים ב-<code>reely perfect</code></td></tr>
+<tr><td><code>--bar FILE</code></td><td><code>judge.bar.json</code></td><td>הרף</td></tr>
+<tr><td><code>--ledger FILE</code></td><td><code>videos/.ledger.json</code></td><td>היומן</td></tr>
+<tr><td><code>--workers N</code></td><td><code>2</code></td><td>דפדפנים לרינדורים</td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>לאן נכתבים הדוחות</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הדפדפן</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── fingerprint ───────────────────────── -->
+<h3 id="ch03-fingerprint"><code>reely fingerprint</code>: נגד תבנית שחוזרת על עצמה</h3>
+
+<pre><code>./reely fingerprint videos/x.scene.js                    # measure, compare with videos/.ledger.json
+./reely fingerprint videos/x.scene.js --check            # the same (the name scripts and gates use)
+./reely fingerprint videos/x.scene.js --add              # …and record the video as delivered
+./reely fingerprint videos/*.scene.js --add --baseline   # seed the ledger with videos delivered before it existed
+./reely fingerprint videos/x.scene.js --json</code></pre>
+
+<p>הפריסה של סצנה מורכבת מארבעה דברים. <em>בלוקים</em>: סוגים ומשבצות (<code>'figure:full'</code>, <code>'flow:bottom'</code>, ובלוק עם
+<code>box:</code> נרשם כ-<code>'flow:box'</code>). <em>סימנים</em>: סימני QA הפריסה של הבלוקים, הטרקים וה-<code>draw()</code> (דמויות ותוויות, בלי
+כתוביות), מעוגלים לתאים של 90 פיקסלים, על הפריימים ב-60% וב-82.5% של הסצנה ובסופה. סימן שנוגע בתא בפחות מ-15 פיקסלים לא
+תופס אותו. <em>כותרת</em> ו<em>שחקן</em>: התאים שלהם. הדמיון בין שתי סצנות הוא |A ∩ B| / |A ∪ B|. כל סצנה מושווית לכל סצנה בכל סרטון
+<em>אחר</em> ביומן: <code>✗</code> פירושו פריסה <strong>זהה</strong> (קוד יציאה 1), ו-<code>!</code> פירושו 80% תאים משותפים ומעלה, כלומר סחף תבניתי
+(אזהרה בלבד). סצנה בלי בלוקים ובלי סימנים לא נשפטת. סרטון לא מושווה לעצמו. סרטוני <code>--baseline</code> נבדקים רק כייעוץ.
+<code>--add</code> לשם שכבר קיים מחליף את הרשומה במקומה. היומן הוא <code>videos/.ledger.json</code> (‏<code>reely-ledger/1</code>). קודי יציאה:
+0 אין פריסה זהה, 1 יש, 2 אי אפשר לרוץ.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>scene …</code></td><td>(חובה)</td><td>קובץ סצנה אחד או יותר</td></tr>
+<tr><td><code>--check</code></td><td>זו ברירת המחדל</td><td>משווה ליומן, יציאה 1 על פריסה זהה</td></tr>
+<tr><td><code>--add</code></td><td>—</td><td>רושם את הסרטון כנמסר. מסורב על פריסה זהה אלא אם יש <code>--force</code></td></tr>
+<tr><td><code>--baseline</code></td><td>—</td><td>עם <code>--add</code>: הסרטון נמסר לפני שהיומן נוצר (הבדיקה שלו לייעוץ בלבד)</td></tr>
+<tr><td><code>--force</code></td><td>—</td><td>עם <code>--add</code>: רושם גם כשיש פריסה זהה</td></tr>
+<tr><td><code>--ledger FILE</code></td><td><code>videos/.ledger.json</code></td><td>קובץ היומן</td></tr>
+<tr><td><code>--json</code></td><td>—</td><td>טביעות וממצאים כ-JSON</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הדפדפן</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── reverse ───────────────────────── -->
+<h3 id="ch03-reverse"><code>reely reverse</code>: מ-mp4 בחזרה לקובץ סצנה</h3>
+
+<pre><code>./reely reverse out/ice/ice.mp4                         # restore videos/ice.scene.js (and its manifest)
+./reely reverse out/ice/ice.mp4 --out /tmp/ice.scene.js # …somewhere else (the manifest goes beside it)
+./reely reverse clip.mp4                                # any other mp4: measure it → videos/clip.scene.js
+./reely reverse clip.mp4 --out videos/x.scene.js --force
+./reely reverse out/ice/ice.mp4 --foreign               # measure a Reely file like any other mp4
+./reely reverse out/ice/ice.mp4 --show                  # print what the file carries; write nothing</code></pre>
+
+<p><strong>קובץ של Reely:</strong> <code>record.py</code> מטמיע בכל mp4 (מלא או פרוקסי) תגית מטא-דאטה בשם <code>reely_script</code>, מפתח
+<code>mdta</code> ב-moov/meta. הערך הוא <code>reely-script/1:</code> ואחריו base64 של zlib של JSON, ובו קובץ הסצנה והמניפסט בבייטים
+המדויקים, הפניות (אודיו הקריינות, המוזיקה, beats, analysis) עם sha256, המטא-דאטה של ה-build, פרמטרי ההקלטה ו-<code>digest</code>.
+‏<code>reverse</code> משחזר אותם בייט אחר בייט. <code>ffmpeg -c copy</code> בלי <code>-movflags use_metadata_tags</code>, או קידוד מחדש של אפליקציה,
+מוחקים את התגית. <strong>כל mp4 אחר</strong> (או <code>--foreign</code>) מפוענח ברזולוציה קטנה ונמדד: חיתוכים (קשים ורכים), סצנות
+(מתחת ל-1.5 שניות מתמזגות, מעל 60 מתפצלות), פלטה (median cut), תנועה, עוצמה וטמפו. מהמדידות נכתב שלד שנבנה כמו שהוא:
+<code>//@durations</code>, <code>//@bg</code>, <code>//@palette</code>, <code>//@music</code> עם הטמפו שנמדד, עקומת <code>tension</code>, וסצנה לכל חיתוך עם
+<code>TODO</code>. השלד נועד ללמוד מסרטון ייחוס, לא להעתיק ממנו פריסה. שני המצבים כותבים <code>out/&lt;name&gt;/reverse.latest.json</code>.
+קודי יציאה: 0, 1 (התסריט בקובץ פגום, או שקובץ קיים ושונה בלי <code>--force</code>), 2.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>mp4</code></td><td>(חובה)</td><td>הקובץ</td></tr>
+<tr><td><code>--out</code></td><td>המקום המקורי במאגר, אחרת <code>videos/&lt;name&gt;</code>. ל-mp4 זר: <code>videos/&lt;mp4 name&gt;.scene.js</code></td><td>קובץ הסצנה לכתיבה. תיקייה שמה אותו בתוכה</td></tr>
+<tr><td><code>--force</code></td><td>—</td><td>דורס קבצים קיימים שונים</td></tr>
+<tr><td><code>--foreign</code></td><td>—</td><td>מודד ובונה שלד גם כשהקובץ נושא תסריט של Reely</td></tr>
+<tr><td><code>--show</code></td><td>—</td><td>מדפיס מה התסריט המוטמע מכיל, בלי לכתוב</td></tr>
+<tr><td><code>--title</code></td><td>משם הקובץ</td><td>ה-<code>//@title</code> של שלד</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── loopqa ───────────────────────── -->
+<h3 id="ch03-loopqa"><code>reely loopqa</code>: התפר של לולאה</h3>
+
+<p>לסרטון <code>//@loop on</code> בלבד. D הוא אורך הסרטון ו-f קצב הפריימים (24). נבדקים ארבעה דברים. <strong>seam</strong>: פריים(D) מול
+פריים(0) חייבים להיות זהים (לולאה שעוטפת בחיתוך קשה מדלגת על הבדיקה הזו). <strong>step</strong>: השינוי מהפריים האחרון לפריים 0
+צריך להיות לכל היותר הגדול מבין 1.5 × הצעד החציוני, הצעד בחיתוך אחר, והצעד על קו ביט אחר. <strong>audio</strong>: קפיצת הדגימה
+בעטיפה לא גדולה מהקפיצה הגדולה ביותר בטווח 50 ms סביבה (אחרת יש קליק), והבדל רמה של יותר מ-6 dB הוא אזהרה. כשמנוע
+הסאונד מקפל את הבאונס, הפסיקה היא של <code>Reel.audio.seam()</code>. <strong>layers</strong>: <code>Reel.loop.audit()</code> מונה כל שכבה שלא
+סוגרת את המחזור שלה. כשהתפר נכשל, הכלי מודד שוב בלי טקסטורה ובלי טרקים ומציין איזו שכבה אשמה. הפלט:
+<code>loopqa.latest.json</code> ו-<code>loopqa.seam.png</code>. קודי יציאה: 0 עובר, 1 מדידה נכשלה, 2 אי אפשר לרוץ (לא לולאה, שגיאות build).</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(חובה)</td><td>קובץ סצנה עם <code>//@loop on</code></td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>לאן נכתבים הדוחות</td></tr>
+<tr><td><code>--pairs N</code></td><td><code>48</code></td><td>זוגות פריימים צמודים שנדגמים לחישוב הצעד החציוני</td></tr>
+<tr><td><code>--no-audio</code></td><td>—</td><td>רק תמונה, בלי באונס</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הדפדפן</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── analyze ───────────────────────── -->
+<h3 id="ch03-analyze"><code>reely analyze</code>: הפסקול פריים אחר פריים</h3>
+
+<p>הדף מבאנס את הפסקול שלו אופליין, בדיוק כמו בהקלטה (המיקס, וכל stem לבד: music, fx, voice, bed). לכל פריים ולכל זרם
+נכתבים <code>level</code> (RMS), <code>bass</code> (מתחת ל-250 Hz), <code>mid</code> (‏250 Hz עד 2 kHz), <code>high</code> (מעל 2 kHz), <code>onset</code>
+(spectral flux) ו-<code>wave</code> (זוגות min/max). הכול מנורמל ל-0 עד 1 ומקוונטט לבייט. זרם שקט לגמרי נשמר כ-<code>{ silent: true }</code>.
+הפלט הוא <code>&lt;name&gt;.audio.json</code> (‏<code>reely-audio/1</code>) עם <code>audioSignature</code>. ה-build מסרב לניתוח שהחתימה שלו כבר לא
+תואמת את הפסקול, למשל אחרי שינוי סאונד, תזמון, או חיתוך שמוסיף whoosh. רושמים אותו בקובץ עם <code>//@analysis x.audio.json</code>
+כדי ש-<code>react</code> ו-<code>S.audio</code> יוכלו לקרוא אותו. קודי יציאה: 0 נכתב, 1 הבאונס נכשל, 2 אי אפשר לרוץ.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(חובה)</td><td>קובץ הסצנה</td></tr>
+<tr><td><code>--out</code></td><td><code>&lt;name&gt;.audio.json</code> ליד קובץ הסצנה</td><td>לאן נכתב הניתוח</td></tr>
+<tr><td><code>--fps</code></td><td><code>24</code></td><td>פריימים לשנייה בניתוח (הקצב של המקליט)</td></tr>
+<tr><td><code>--columns N</code></td><td><code>4</code></td><td>זוגות min/max של צורת הגל לכל פריים</td></tr>
+<tr><td><code>--mix-only</code></td><td>—</td><td>רק המיקס, בערך רבע מהזמן. במצב הזה <code>S.audio.level('music')</code> וקוראים אחרים של ערוץ נכשלים</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הדפדפן</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── tension ───────────────────────── -->
+<h3 id="ch03-tension"><code>reely tension</code>: מתח מתוכנן מול מתח נמדד</h3>
+
+<p>העקומה ה<em>מתוכננת</em> היא <code>tension</code> של הסרטון (<code>Reel.tension.at</code>). העקומה ה<em>נמדדת</em> היא ממוצע של שני דברים:
+<strong>תנועה</strong>, כלומר הפרש הלומה הממוצע בין פריימים צמודים בכל <code>--step</code> שניות, ו<strong>עוצמה</strong>, כלומר הרמה
+הקצרה של המיקס בלי הקריין (RMS על 0.4 שניות). הקול לא נכלל, כי העקומה לא מניעה אותו וקריין אחיד היה משטיח כל קשת.
+כל אחד מהשניים נפרש ל-0 עד 1 בין האחוזון ה-10 ל-95 שלו ומוחלק על שנייה. במקומות שבהם העקומות רחוקות זו מזו ביותר
+מ-0.35 למשך שנייה ומעלה, הכלי מציין סצנה וזמן ומה הסצנה צריכה. הפלט: <code>tension.latest.png</code> ו-<code>tension.latest.json</code>.
+קודי יציאה: 0 נמדד (אי-הסכמות הן ממצאים, לא כשלים), 2 אי אפשר לרוץ.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(חובה)</td><td>קובץ הסצנה</td></tr>
+<tr><td><code>--step S</code></td><td><code>0.5</code></td><td>שניות בין דגימות התנועה</td></tr>
+<tr><td><code>--no-audio</code></td><td>—</td><td>רק תמונה</td></tr>
+<tr><td><code>--with-voice</code></td><td>—</td><td>מודד את עוצמת המיקס כולו, כולל הקריין</td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>לאן נכתבים הקבצים</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הדפדפן</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── colorscript ───────────────────────── -->
+<h3 id="ch03-colorscript"><code>reely colorscript</code>: תסריט הצבע</h3>
+
+<p>רצועה אחת, משמאל לימין לאורך הסרטון. מכל אחד מ-N פלחים שווים נלקחת תמונה ממוזערת מאמצע הפלח. מתחת לכל תמונה מופיעים
+הצבע הממוצע והפלטה כפי שהיא על המסך באותו רגע (שישה צבעים, accent, ink, paper, אחרי הגרייד), ומתחת לכולן עקומת המתח עם
+סימון הסצנות. ב-<code>colorscript.latest.json</code> יש לכל תמונה: זמן, סצנה, מתח, look, משבצות הפלטה לפני ואחרי הגרייד, צבע ממוצע,
+ותוויות שהגרייד שלהן הוחזק לאחור כדי לשמור על קריאות. קודי יציאה: 0, 2.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(חובה)</td><td>קובץ הסצנה</td></tr>
+<tr><td><code>--frames N</code></td><td><code>12</code></td><td>מספר התמונות הממוזערות (2 עד 48)</td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>לאן נכתבים הקבצים</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הדפדפן</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── style ───────────────────────── -->
+<h3 id="ch03-style"><code>reely style</code>: גנומי סגנון (<code>tools/genome.py</code>)</h3>
+
+<p>גנום הוא סגנון חזותי שכתוב כנתונים: <code>styles/genomes/&lt;name&gt;.json</code> (‏<code>reely-genome/1</code>). המשתמשים בו עם
+<code>//@style genome:&lt;name&gt;</code>. כל כתיבה וכל build בודקים את גבולות הניגודיות: בכל אחד משישה מצבי הרוח, צבע הטקסט מגיע ל-4.5:1
+מול שני קצוות הרקע, וה-accent מגיע ל-3:1 בכל מצב רוח בהיר. <code>invent</code> ו-<code>breed</code> מתקנים פלטה באופן דטרמיניסטי.</p>
+
+<table><thead><tr><th>תת-פקודה</th><th>ארגומנטים ואפשרויות</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>invent</code></td><td><code>--seed N</code> (חובה), <code>--name</code>, <code>--force</code>, <code>--dry-run</code> (מדפיס בלי לכתוב)</td><td>גנום אקראי בגבולות קריאים, נכתב ל-<code>styles/genomes/&lt;name&gt;.json</code></td></tr>
+<tr><td><code>breed</code></td><td><code>a b</code>, <code>--seed N</code> (ברירת מחדל <code>0</code>), <code>--name</code>, <code>--force</code>, <code>--dry-run</code></td><td>מכליא שני גנומים, או סגנונות שנכתבו ביד ונקראים כקירוב, ומבצע מוטציה בצאצא</td></tr>
+<tr><td><code>sheet</code></td><td><code>name</code>, <code>--scene</code> (ברירת מחדל <code>videos/sky.scene.js</code>), <code>--times</code></td><td>גיליון של <code>styles.py</code> לגנום, נכתב ל-<code>out/genome-&lt;name&gt;.png</code></td></tr>
+<tr><td><code>show</code></td><td><code>name</code></td><td>מדפיס גנום, או סגנון שנכתב ביד כשהוא נקרא כגנום</td></tr>
+<tr><td><code>list</code></td><td>—</td><td>הגנומים ב-<code>styles/genomes/</code></td></tr>
+<tr><td><code>check</code></td><td><code>names…</code> (ברירת מחדל: כולם)</td><td>מאמת גנומים. יציאה 1 על גנום פגום</td></tr>
+<tr><td><code>distance</code></td><td><code>name</code></td><td>כמה הגנום רחוק מכל סגנון וגנום. יציאה 1 כשהוא לא חדש</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── eyetrace ───────────────────────── -->
+<h3 id="ch03-eyetrace"><code>reely eyetrace</code>: לאן העין הולכת</h3>
+
+<p>מודל בולטות דטרמיניסטי (numpy, רשת של 24 פיקסלים, 45 × 80 תאים). <strong>סימנים</strong>: כל סימן של QA הפריסה הופך לכתם
+שמשקלו נקבע לפי הסוג (דמות 1, תווית 0.75, כותרת 0.7, פני השחקן 0.8, כתוביות 0.3), לפי הגודל, לפי החידוש (פי 2.5 בפריים הראשון,
+דועך עם קבוע זמן של 0.8 שניות) ולפי הניגודיות. <strong>תמונה</strong>: ניגודיות צבע ולומה × 0.35. <strong>מרכז</strong>: הטיה למרכז הבמה.
+המבט הוא מרכז הכובד של השיא החזק, עם מגבלת סקאדה של 600 פיקסלים לכל 150 ms. מה שמסומן: <strong>חיתוך</strong> שבו המבט קופץ
+יותר מ-<code>--jump</code> × האלכסון (‏2203 פיקסלים), אלא אם זה <code>match</code> או <code>morph</code> או שהמצלמה של סצנה B מובילה את העין
+(<code>whip</code>, <code>continue</code>); וסצנה <strong>שלא מתייצבת</strong>, עם <code>--peaks</code> שיאים מתחרים ומעלה למשך יותר מ-<code>--seconds</code>.
+לכל ממצא מוצעים תיקונים: משבצת לכיוון המבט, חיתוך match מ-'figure' ל-'figure', או <code>camera: 'continue'</code>. הפלט:
+<code>eyetrace.latest.png</code> (שורה לכל סצנה עם ארבעה פריימים, מסלול המבט, אריח חום ורצועת שיאים; חיתוך מסומן מצויר כחץ אדום)
+ו-<code>eyetrace.latest.json</code> (‏<code>reely-eyetrace/1</code>). קודי יציאה: 0 נקי, 1 ממצאים, 2 אי אפשר לרוץ.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(חובה)</td><td>קובץ הסצנה</td></tr>
+<tr><td><code>--jump</code></td><td><code>0.45</code></td><td>מסמן חיתוך שקפיצת המבט בו גדולה מהחלק הזה של האלכסון</td></tr>
+<tr><td><code>--fps</code></td><td><code>8</code></td><td>פריימים נדגמים לשנייה (הפריים האחרון של כל סצנה נדגם תמיד)</td></tr>
+<tr><td><code>--peaks</code></td><td><code>3</code></td><td>כמה שיאים מתחרים הופכים סצנה ל"לא מתייצבת"</td></tr>
+<tr><td><code>--seconds</code></td><td><code>1.5</code></td><td>…למשך יותר מזה</td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>לאן נכתבים הקבצים</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הדפדפן</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── variants ───────────────────────── -->
+<h3 id="ch03-variants"><code>reely variants</code>: וריאנטים</h3>
+
+<pre><code>./reely variants videos/ice.scene.js                       # 6 variants along every axis that applies
+./reely variants videos/ice.scene.js --n 4 --axes style,hook --seed 2
+./reely variants videos/ice.scene.js --judge               # each rendered as a proxy and judged: a ranked table
+./reely variants videos/ice.scene.js --pick 3              # copy variant 3 over the original (a backup is kept)
+./reely variants videos/ice.scene.js --judge --pick best</code></pre>
+
+<table><thead><tr><th>ציר</th><th>מה משתנה</th></tr></thead><tbody>
+<tr><td><code>style</code></td><td>סגנון דו-ממדי אחר, או גנום (<code>//@style</code>)</td></tr>
+<tr><td><code>palette</code></td><td>פלטה אחרת (<code>//@palette</code>)</td></tr>
+<tr><td><code>hook</code></td><td>הכותרת של סצנה 1 הופכת לשאלה או למספר, הבלוק והכותרת שם כבר בפריים 0, <code>intro: false</code>, ומצלמת <code>settle</code> כשאין מצלמה</td></tr>
+<tr><td><code>pace</code></td><td>כל הסצנות <code>tight</code>, והקריינות מתוזמנת מחדש</td></tr>
+<tr><td><code>music</code></td><td>מצב רוח וטמפו אחרים לפרטיטורה הגנרטיבית (בקובץ מוזיקה: רק מצב הרוח. לא עם מניפסט <code>--grid</code>)</td></tr>
+<tr><td><code>tension</code></td><td>קשת מתח אחרת</td></tr>
+</tbody></table>
+<p>קודם כל ציר לבד, בסדר שנקבע לפי הזרע, ואחר כך זוגות. כפילויות מדולגות. הקבצים נכתבים ל-<code>out/&lt;name&gt;/variants/&lt;name&gt;.vK.scene.js</code>,
+כל אחד נבנה ל-<code>out/&lt;name&gt;.vK/</code>, והתוכנית ל-<code>variants.latest.json</code> (‏<code>reely-variants/1</code>). נתיבי המטא מופנים לקבצים
+של המקור. העריכות ברמת הסצנה הן פרלוד קצר סביב <code>Reel.video</code>: מוחקים אותו והקובץ חוזר להיות המקור. וריאנט שלא נבנה
+מנסה את הבחירה הבאה בציר, עד 3 ניסיונות. עם <code>--pick</code> הקבצים הישנים נשמרים ב-<code>out/&lt;name&gt;/variants/backup/</code> ומוחזרים
+אם הבחירה לא נבנית. הכול דטרמיניסטי.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(חובה)</td><td>קובץ הסצנה</td></tr>
+<tr><td><code>--n N</code></td><td><code>6</code></td><td>כמה וריאנטים</td></tr>
+<tr><td><code>--axes</code></td><td>כל הצירים הרלוונטיים</td><td>מופרדים בפסיקים, מתוך <code>style,palette,hook,pace,music,tension</code></td></tr>
+<tr><td><code>--seed N</code></td><td><code>0</code></td><td>הזרע</td></tr>
+<tr><td><code>--judge</code></td><td>—</td><td>מרנדר כל וריאנט (ואת המקור, v0) כפרוקסי ושופט אותו: טבלה מדורגת לפי ציון, רף, hook, motion, cost וצירים</td></tr>
+<tr><td><code>--no-original</code></td><td>—</td><td>עם <code>--judge</code>: המקור לא נכלל בטבלה</td></tr>
+<tr><td><code>--pick K|best</code></td><td>—</td><td>מעתיק וריאנט מעל המקור (<code>best</code> רק עם <code>--judge</code>)</td></tr>
+<tr><td><code>--workers N</code></td><td><code>2</code></td><td>דפדפנים</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הדפדפן</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── poster ───────────────────────── -->
+<h3 id="ch03-poster"><code>reely poster</code>: פוסטר ותמונה ממוזערת</h3>
+
+<p>מועמדים ב-35, 50, 65, 80 ו-95 אחוזים של כל סצנה עוברים דרך QA הפריסה ומקבלים ציון: <strong>כותרת</strong> 30 (יש כותרת על המסך),
+<strong>דמות</strong> 30 (הדמות או השחקן הגדולים ביותר; ציון מלא בשמינית מהפריים), <strong>ניגודיות</strong> 30 (הבולטות של eyetrace ופיזור
+הלומה) ו<strong>נקי</strong> 10 (אין צ'יפ כתוביות). פריים באמצע מעבר או פריים שטוח מקבל 0, ובתיקו מנצח הפריים המוקדם. הפלט:
+<code>poster.png</code> (‏<code>1080×1920</code>), <code>thumb.png</code> (‏540×960, חיתוך 9:16 סביב התמונה עם רצועת הכותרת מוגדלת למעלה) ו-<code>poster.latest.json</code>.
+<code>reely encode … --poster</code> מצמיד את הפוסטר לקובץ המסירה.</p>
+
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(חובה)</td><td>קובץ סצנה (או <code>index.html</code> שנבנה)</td></tr>
+<tr><td><code>--at</code></td><td>בחירה אוטומטית</td><td>הפריים הזה: שניות, או ביטוי זמן (<code>'3:@word'</code>, <code>'2:1.5'</code>, <code>'@end-1'</code>)</td></tr>
+<tr><td><code>--per-scene N</code></td><td><code>5</code></td><td>מועמדים לכל סצנה</td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>התיקייה של <code>poster.png</code> ו-<code>thumb.png</code></td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הדפדפן</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── real ───────────────────────── -->
+<h3 id="ch03-real"><code>reely real</code>: הקטלוג הריאליסטי</h3>
+<p>מדפיס את כל המילים ששוט ריאליסטי מכיר: subjects, sets, lights, particles, camera moves, looks, sizes ודרגות איכות. הנתונים
+נקראים ישירות מהקוד (<code>styles/_models.js</code>, <code>_cast.js</code>, <code>realistic.js</code> ועוד), ולכן הם תמיד עדכניים. האפשרות
+היחידה היא <code>--json</code>, שמדפיסה את הקטלוג כ-JSON.</p>
+
+<!-- ───────────────────────── build ───────────────────────── -->
+<h3 id="ch03-build"><code>reely build</code>: אריזה (<code>build.py</code>)</h3>
+<p>אורז קובץ סצנה ל-<code>out/&lt;name&gt;/index.html</code> אחד שעובד אופליין, בפחות משנייה. כל הבעיות מדווחות יחד (<code>BUILD FAILED</code>
+ורשימה) עם הסצנה והמפתח. <code>reely build --all</code> בונה כל <code>videos/*.scene.js</code> וכל <code>showreel/*.scene.js</code>, מדפיס <code>✓</code> או <code>✗</code>
+לכל קובץ, ויוצא ב-1 אם משהו נכשל. בלי <code>--all</code> כל אפשרות עוברת ל-<code>build.py</code>:</p>
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(חובה, או <code>--all</code>)</td><td>קובץ <code>*.scene.js</code></td></tr>
+<tr><td><code>--all</code></td><td>—</td><td>(רק ב-<code>reely build</code>) כל הסרטונים</td></tr>
+<tr><td><code>--style</code></td><td>—</td><td>עקיפה של <code>//@style</code> (אותן סצנות בסגנון אחר)</td></tr>
+<tr><td><code>--palette</code></td><td>—</td><td>עקיפה של <code>//@palette</code>: שם מ-<code>palettes.json</code>, זוגות <code>key=value</code>, או <code>none</code> לצבעים של הסגנון עצמו</td></tr>
+<tr><td><code>--name</code></td><td>שם קובץ הסצנה</td><td>שם תיקיית הפלט</td></tr>
+<tr><td><code>--out</code></td><td><code>./out</code></td><td>שורש הפלט</td></tr>
+<tr><td><code>--no-validate</code></td><td>—</td><td>מדלג על בדיקת המבנה של Node</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── catalog ───────────────────────── -->
+<h3 id="ch03-catalog"><code>reely catalog</code>: הקטלוג שנוצר מהקוד</h3>
+<p>מדפיס את קטלוג הבלוקים, האובייקטים, הקטלוג הריאליסטי ומודולי המנוע. כל זה נקרא מהקוד (<code>blocks.js</code>, <code>objects.js</code>,
+<code>modules/</code>) דרך Node. <code>--write</code> כותב אותו לתוך <code>CLAUDE.md</code> בין הסמנים <code>&lt;!-- catalog:start … --&gt;</code> ו-<code>&lt;!-- catalog:end --&gt;</code>.
+<code>--check</code> נכשל (יציאה 2) כשהקטלוג ב-<code>CLAUDE.md</code> לא מעודכן, וה-CI מריץ את הבדיקה הזו. אחרי כל בלוק, אובייקט או מודול
+חדש מריצים <code>reely catalog --write</code> ומכניסים ל-commit.</p>
+
+<!-- ───────────────────────── showreel ───────────────────────── -->
+<h3 id="ch03-showreel"><code>reely showreel</code>: עשר הפקות הייחוס</h3>
+<p>לכל הפקה ב-<code>showreel/showreel.json</code>, לפי הסדר: <code>build</code>, <code>check</code> (‏<code>sheet.py --no-live --bench 1</code>, אפס שגיאות
+פריסה), <code>proxy</code> (משתמש בקיים כשהוא מה-build הזה), <code>judge</code> (‏<code>--no-render</code>), ו-<code>loopqa</code> רק כשבהגדרה כתוב
+<code>loop: true</code>. שלב שנכשל עוצר את ההפקה הזו, וההפקה הבאה ממשיכה. קובץ סצנה חסר מדווח כ"not produced yet" ונחשב כשל.
+הפלט: שורה לכל שלב, טבלה בסוף, ו-<code>out/showreel/showreel.latest.json</code> (‏<code>reely-showreel-run/1</code>). קודי יציאה: 0 הכול עבר,
+1 משהו נכשל, 2 אי אפשר לרוץ.</p>
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>--only 03,07</code></td><td>הכול</td><td>רק ההפקות האלה, לפי מספר</td></tr>
+<tr><td><code>--list</code></td><td>—</td><td>רשימת ההפקות והאם קובץ הסצנה שלהן קיים, בלי להריץ</td></tr>
+<tr><td><code>--workers N</code></td><td><code>2</code></td><td>דפדפנים לרינדור פרוקסי</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>הדפדפן</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── selftest ───────────────────────── -->
+<h3 id="ch03-selftest"><code>reely selftest</code>: הבדיקות של הכלים</h3>
+<p>מריצים אחרי כל שינוי. הפקודה מריצה ארבעה סוגי בדיקות. <strong>unit</strong>: כל <code>tests/unit/*.test.js</code> עם <code>node --test</code> (המנוע נטען
+ל-vm של Node), וכל <code>tests/unit/*_test.py</code>. <strong>build</strong>: כל <code>tests/*.scene.js</code> וכל <code>videos/*.scene.js</code> נארזים לתיקייה זמנית.
+<strong>layout</strong>: כל fixture עובר QA פריסה, והתוצאה מושווית למה שה-fixture מצהיר. <strong>browser</strong>: כל <code>tests/browser/*.py</code> מודד
+פיקסלים אמיתיים ובאונס אודיו אמיתי דרך <code>tools/_harness.py</code>. fixture מצהיר על התוצאה הצפויה בשורת הערה רגילה:</p>
+<pre><code>// expect: ok                               it builds and the layout QA passes (the default)
+// expect: layout-error overflows its box   the layout QA fails with a `✗ layout:` line containing this text
+// expect: build-error unknown effect       the build fails with a problem containing this text</code></pre>
+<p>בכישלון, הגיליון והדוח נשמרים ב-<code>out/selftest/&lt;fixture&gt;/</code>. בסוף מודפסת טבלה. קוד יציאה 1 על כל כשל.</p>
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>names…</code></td><td>הכול</td><td>רק בדיקות, fixtures וסרטונים שבשם שלהם מופיעה אחת המילים</td></tr>
+<tr><td><code>--quick</code></td><td>—</td><td>בלי דפדפן: בדיקות יחידה ו-builds בלבד (כמה שניות)</td></tr>
+<tr><td><code>--slow</code></td><td>—</td><td>גם בדיקות דפדפן שמסומנות <code>SLOW = True</code> (באונסים והקלטות, דקות)</td></tr>
+<tr><td><code>--golden</code></td><td>—</td><td>בסוף גם <code>reely golden check</code> מול קו הבסיס (‏<code>out/golden/baseline.json</code> או <code>$REELY_GOLDEN</code>). עם <code>--quick</code> רץ הבדיקה המהירה</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── golden ───────────────────────── -->
+<h3 id="ch03-golden"><code>reely golden</code>: קו בסיס לרגרסיה</h3>
+<pre><code>./reely golden save                       # render every target, write the baseline
+./reely golden save --frames              # …and keep a 270×480 JPEG of every sample
+./reely golden check                      # render again and compare (exit 1 on any difference)
+./reely golden check --quick              # 2D targets only, audio of ice and sky only
+./reely golden check --allow 'sky@retro' 'tests/*'
+./reely golden check --diff-dir out/golden/diff
+./reely golden check ice 'sky@*'          # only these targets (before --allow)
+./reely golden against main               # what did the working tree change since a git ref
+./reely golden save --update 'sky@retro'  # accept an intended change
+./reely golden save --lock --out ref.json # a reference baseline later saves refuse to overwrite
+./reely golden list</code></pre>
+<p><strong>יעדים:</strong> כל <code>videos/*.scene.js</code>, את <code>sky@&lt;style&gt;</code> בכל סגנון אחר, וכל fixture ב-<code>tests/</code>. <strong>דגימות:</strong> בסגנון
+דו-ממדי, לכל סצנה הפריים הראשון, 0.45 שניות, 45% וסוף פחות 0.05, ובנוסף <code>video:first</code> ו-<code>video:last</code>. בסגנון תלת-ממדי
+(שנבדק רק בלי <code>--quick</code>): פריים האתחול, המעבר הפותח ופריים אחד לכל סצנה. כל דגימה נשמרת כ-SHA-256 של הפיקסלים,
+יחד עם חתימת תאים של 20×20 כדי לתאר שינוי. <strong>אודיו:</strong> הבאונס נשמר עם hash ועם חתימה לכל חלון של 10 ms שעמידה לרעש
+העיגול של Chromium, שמזיז דגימה בצעד אחד לכל היותר. <strong>יציבות:</strong> <code>save</code> מרנדר כל דבר פעמיים, ודגימה שלא חוזרת על
+עצמה מסומנת כלא יציבה. <strong>מכונות:</strong> קו בסיס שייך לגרסת דפדפן ולמכונה אחת, ו-<code>check</code> מסרב להשוות מול מכונה אחרת
+(אלא עם <code>--force</code>). קודי יציאה: 0, 1 (הבדלים או יעד שלא רונדר), 2. ‏<code>check</code> כותב גם <code>out/golden/check.latest.json</code>.</p>
+<table><thead><tr><th>תת-פקודה</th><th>אפשרויות</th></tr></thead><tbody>
+<tr><td>משותפות לכולן</td><td><code>targets…</code> (שמות או glob, ברירת מחדל: הכול) · <code>--quick</code> (בלי סגנונות תלת-ממדיים, אודיו של ice ו-sky בלבד) · <code>--workers N</code> (ברירת מחדל 3, מקסימום 3) · <code>--chrome</code></td></tr>
+<tr><td><code>save</code></td><td><code>--out FILE</code> (ברירת מחדל <code>$REELY_GOLDEN</code>, אחרת <code>out/golden/baseline.json</code>) · <code>--frames</code> (JPEG בגודל 270×480 לכל דגימה ב-<code>&lt;baseline&gt;.frames/</code>) · <code>--passes {1,2,3}</code> (ברירת מחדל 2) · <code>--update</code> (מרנדר מחדש רק את היעדים שצוינו) · <code>--lock</code> · <code>--unlock</code></td></tr>
+<tr><td><code>check</code></td><td><code>--allow GLOB…</code> (הבדלים צפויים: מודפסים ולא מכשילים) · <code>--diff-dir DIR</code> (PNG של baseline | now | changed) · <code>--brief</code> (עד שלוש שורות ליעד) · <code>--strict-new</code> (יעדים או דגימות חדשים מכשילים) · <code>--force</code> (משווה גם מול מכונה או רנדרר אחרים) · <code>--verbose</code>/<code>-v</code> · <code>--baseline FILE</code></td></tr>
+<tr><td><code>against</code></td><td><code>ref</code> (‏git ref: <code>main</code>, <code>HEAD~3</code>, commit; מרונדר ב-worktree זמני) · וכל האפשרויות של <code>check</code> מלבד <code>--baseline</code></td></tr>
+<tr><td><code>list</code></td><td>היעדים ומה נדגם מכל אחד</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── standalone ───────────────────────── -->
+<h3 id="ch03-scripts">הסקריפטים העצמאיים</h3>
+
+<table><thead><tr><th>סקריפט</th><th>מה הוא</th></tr></thead><tbody>
+<tr><td><code>build.py</code></td><td>מה ש-<code>reely build</code> מריץ (האפשרויות למעלה)</td></tr>
+<tr><td><code>sheet.py</code></td><td>מה ש-<code>reely check</code> מריץ (אותן אפשרויות)</td></tr>
+<tr><td><code>record.py</code></td><td>מה ש-<code>reely render</code> מריץ (אותן אפשרויות)</td></tr>
+<tr><td><code>qa.py</code></td><td>מה ש-<code>reely qa</code> מריץ (אותן אפשרויות)</td></tr>
+<tr><td><code>styles.py</code></td><td>גיליון ובדיקת תקינות לכל סגנון (או לכל פלטה של סגנון אחד). ה-CI מריץ אותו על כל הסגנונות</td></tr>
+<tr><td><code>tools/gallery.py</code></td><td>התמונות של ה-README, נבנות מהמאגר עצמו: <code>docs/img/readme-&lt;panel&gt;.webp</code></td></tr>
+<tr><td><code>director.js</code></td><td><code>node director.js "topic" [--scenes N] [--scene-duration S|a/b] [--json]</code>: התדריך (פרק 4)</td></tr>
+</tbody></table>
+
+<h4 id="ch03-styles-py"><code>styles.py</code></h4>
+<p>יציאה 1 כשסגנון כלשהו לא נבנה, רושם שגיאה, או לא דטרמיניסטי. כל אריח בגיליון מציג את זמן הרינדור שנמדד לפריים.</p>
+<table><thead><tr><th>אפשרות</th><th>ברירת מחדל</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>--scene FILE</code></td><td><code>videos/sky.scene.js</code></td><td>קובץ הסצנה לרינדור (sky לא תלוי סגנון)</td></tr>
+<tr><td><code>--styles a,b</code></td><td>הכול</td><td>רק הסגנונות האלה</td></tr>
+<tr><td><code>--palette NAME</code></td><td>—</td><td>כל הסגנונות בפלטה הזו (שם או <code>key=value</code>)</td></tr>
+<tr><td><code>--style NAME</code></td><td>—</td><td>עם <code>--palettes</code>: הסגנון להצגה</td></tr>
+<tr><td><code>--palettes all|a,b</code></td><td>—</td><td>סגנון אחד בכל פלטה, נכתב ל-<code>out/palettes-&lt;style&gt;.png</code></td></tr>
+<tr><td><code>--times</code></td><td><code>5.4,43.9,74.6</code></td><td>חותמות זמן בשניות</td></tr>
+<tr><td><code>--thumb PX</code></td><td><code>216</code></td><td>רוחב התמונה הממוזערת</td></tr>
+<tr><td><code>--cols N</code></td><td><code>4</code></td><td>סגנונות בשורה</td></tr>
+<tr><td><code>--out</code></td><td><code>out/styles.png</code> או <code>out/palettes-&lt;style&gt;.png</code></td><td>נתיב הגיליון</td></tr>
+<tr><td><code>--workers N</code></td><td><code>2</code></td><td>דפדפנים במקביל</td></tr>
+<tr><td><code>--chrome</code>, <code>--gpu</code></td><td>—</td><td>הדפדפן, רינדור על GPU</td></tr>
+<tr><td><code>--assign FILE</code></td><td>—</td><td>קובץ עם כותרת סרטון בכל שורה: מדפיס סגנון שונה לכל אחד (סגנונות GPU רק כשהנושא מתאים), ונעצר עם שגיאה במקום לחזור על סגנון</td></tr>
+<tr><td><code>--with-palettes</code></td><td>—</td><td>עם <code>--assign</code>: מציע גם פלטה לכל סרטון, בסבב על <code>palettes.json</code></td></tr>
+</tbody></table>
+
+<h4 id="ch03-gallery"><code>tools/gallery.py</code></h4>
+<p><code>python3 tools/gallery.py</code> בונה את כל הפאנלים (<code>blocks</code>, <code>videos</code>, <code>showreel</code>, <code>camera</code>, <code>cast</code>, <code>type</code>,
+<code>effects</code>, ואת תמונות הכלים <code>tension</code>, <code>colorscript</code>, <code>eyetrace</code>). הפריימים מצוירים עם <code>reely preview</code> ונשמרים בקאש
+ב-<code>out/gallery/</code>. האפשרויות: <code>--only a,b</code> לפאנלים מסוימים, ו-<code>--list</code> לרשימת הפאנלים.</p>
+
+<!-- ───────────────────────── claude commands ───────────────────────── -->
+<h3 id="ch03-claude">פקודות Claude: ‏<code>/direct</code> ו-<code>/new-video</code></h3>
+
+<p>שתי פקודות של Claude Code, בתיקייה <code>.claude/commands/</code>. שתיהן מקבלות נושא בצורת שאלה, ושתיהן אוסרות לגעת במנוע,
+בסגנונות ובפלטות.</p>
+
+<table><thead><tr><th>פקודה</th><th>מה היא עושה</th></tr></thead><tbody>
+<tr><td><code>/direct "topic"</code><br>(<code>direct.md</code>)</td><td>הדרך החדשה. (1) <code>reely concepts</code>; (2) בחירה של קונספציה אחת לפי חוזק התזה ולא לפי הציון, ורישום במשפט אחד לכל אחד מאלה: התזה, הסיבה לסגנון ורגע ההרצה החוזרת וזמנו; (3) כתיבת קובץ הסצנה (<code>--scaffold &lt;name&gt; --pick N</code>, או <code>reely new</code>) לפי SKILL.md; (4) <code>reely direct … --proxy-only</code> שוב ושוב עד <code>✓ direct: every step passed</code>, עם תיקון לפי קוד היציאה; (5) צפייה בפרוקסי וברצועות; (6) <code>reely direct</code> מלא, אחריו <code>fingerprint --add</code>, ואז commit ו-PR. הדוח: שלוש הקונספציות, הבחירה ונימוקיה, ה-mp4, הציון, כל עצירה של <code>direct</code>, ומה הכלים לא הצליחו לבטא</td></tr>
+<tr><td><code>/new-video "topic"</code><br>(<code>new-video.md</code>)</td><td>הדרך הישנה, צעד אחר צעד: <code>reely new</code> עם עשר סצנות; כתיבת הסצנות (לפחות חמישה סוגי בלוק, אף פעם לא אותו סוג פעמיים ברצף, שחקן בשלוש עד ארבע סצנות כולל הראשונה והאחרונה); <code>reely narrate</code> (סך הכול 70 עד 90 שניות, אף סצנה מתחת ל-4 או מעל 10 שניות); <code>build</code>; <code>check --no-live</code> עד אפס <code>✗</code> והסתכלות בגיליון; תיקון; <code>render</code>; <code>qa --no-sheet</code> עד <code>QA passed</code>. בנושא ריאליסטי: <code>--style realistic</code> ו-<code>shot</code> לכל סצנה, וחזרה ב-<code>--quality draft</code> לפני הקלטה מלאה</td></tr>
+</tbody></table>
+</section>
+
+<section class="chapter" id="ch-04">
+<h2>04. מהנושא ועד קובץ מוכן</h2>
+
+<p>הפרק מתאר את כל הדרך מנושא ועד קובץ שנמסר, את השערים שבכל שלב, את הבמאי האוטומטי ואת הכללים היצירתיים. בהמשך
+<code>F=videos/&lt;name&gt;.scene.js</code> ו-<code>O=out/&lt;name&gt;</code>. לולאת העריכה בין שלב 1 לשלב 5 היא <code>reely dev $F</code>.</p>
+
+<h3 id="ch04-steps">השלבים והשערים</h3>
+
+<p>לא ממשיכים לשלב הבא עד שהשער מראה את מה שהוא צריך להראות.</p>
+
+<table><thead><tr><th>#</th><th>פקודה</th><th>השער: מה צריך להתקיים לפני שממשיכים</th></tr></thead><tbody>
+<tr><td>0</td><td><code>./reely concepts "topic"</code> (שלוש כברירת מחדל; <code>--scaffold &lt;name&gt; --pick N</code> כותב את הקובץ. <code>./reely script "topic"</code> מדפיס את התדריך)</td><td>שלוש קונספציות מתחרות ואחת נבחרה: התזה במשפט אחד, קשת המתח משורטטת, רגע ההרצה החוזרת נקוב בשם, והסגנון נבחר בשביל התזה</td></tr>
+<tr><td>1</td><td><code>./reely new &lt;name&gt; --topic "…"</code>, ואז כתיבת <code>$F</code></td><td>כל סצנה נחוצה לתזה. אי אפשר כבר לזהות את השלד</td></tr>
+<tr><td>2</td><td><code>./reely narrate $F</code> עם קול אמיתי. עם מוזיקה: <code>--grid bar</code> (או <code>beat</code>). בלולאות: <code>--lead 0.3 --tail 0.25</code></td><td>טבלת המשכים: סרטון הסבר 70 עד 90 שניות, לולאה 6 עד 15 (כל אורך אחר צריך הסבר במסירה). אין סצנה מתחת ל-1.5 שניות (אזהרה מתחת ל-2.5). בלולאה: האורך הכולל × 24 הוא מספר שלם</td></tr>
+<tr><td>3</td><td><code>./reely build $F</code>. קודם <code>./reely beats $F</code> כשיש <code>//@music file=</code> (ולהוסיף את שורת <code>//@beats</code>), ו-<code>./reely analyze $F</code> כשיש <code>react</code> / <code>S.audio</code> (שוב אחרי כל שינוי סאונד או תזמון)</td><td>אפס בעיות: העוגנים נפתרים, המניפסטים תואמים לאודיו, כל מפתח עובר אימות</td></tr>
+<tr><td>4</td><td><code>./reely check $F --no-live</code>, ואז <code>./reely fingerprint $F</code></td><td>אפס <code>✗</code> ואפס <code>!</code>, <code>✓ deterministic</code>, זמני רינדור סביב 16 ms, עלות קידוד בתוך התקציב; <code>$O/sheet.latest.png</code> נפתח ונבדק; אין פריסה שחוזרת על פריסה שנמסרה</td></tr>
+<tr><td>5</td><td><code>./reely preview $F --at 0 --out $O/f0.png</code> · <code>--scene N --at @word --out $O/rewind.png</code> · <code>--scene N --at 0.45 --out $O/cutN.png</code></td><td>מישהו הסתכל על: פריים 0, רגע ההרצה החוזרת, החלק הפנימי של כל מעבר, והפריים הריק ביותר</td></tr>
+<tr><td>6</td><td>לולאות: <code>./reely loopqa $F</code>; עם עקומת מתח: <code>./reely tension $F</code>; ואז <code>./reely judge $F</code> ו-<code>./reely perfect $F</code> (קודם <code>--dry-run</code>)</td><td><code>✓ clears the bar</code> על <code>$O/&lt;name&gt;.proxy.mp4</code>; העקומה הנמדדת עוקבת אחרי המתוכננת; <code>loopqa</code> עובר; הרצועות נבדקו</td></tr>
+<tr><td>7</td><td><code>./reely render $F</code> (‏<code>--stems</code> כשהסאונד ממוקסס או מנותח במקום אחר)</td><td>בסיכום: <code>1080×1920</code>, מספר פריימים = round(אורך × 24), זרם אודיו, אין שגיאות דף</td></tr>
+<tr><td>8</td><td><code>./reely qa $F</code>, ואז <code>./reely judge $F --proxy $O/&lt;name&gt;.mp4</code></td><td><code>QA passed</code>, ו-<code>✓ clears the bar</code> על הקובץ המלא</td></tr>
+<tr><td>9</td><td><code>./reely encode $F</code> (היעד מ-<code>//@deliver</code>, או <code>--to whatsapp</code>)</td><td><code>$O/&lt;name&gt;.&lt;deliver&gt;.mp4</code> בתוך מגבלת הבייטים, ועובר <code>./reely qa $O/&lt;name&gt;.&lt;deliver&gt;.mp4</code></td></tr>
+<tr><td>10</td><td><code>./reely fingerprint $F --add</code>; commit על branch ופתיחת PR</td><td>הפריסה רשומה ב-<code>videos/.ledger.json</code>; קובץ הסצנה, המניפסטים והאודיו שלהם נכנסים ל-commit יחד</td></tr>
+</tbody></table>
+
+<p><strong>צפייה בלי נגן.</strong> רצועה ראשונה בודקת את התמונה לבדה (האם היא מספרת את הסיפור בלי סאונד?). רצועה שנייה בודקת כל
+חיתוך ואת רגע ההרצה החוזרת:</p>
+<pre><code>ffmpeg -i $O/&lt;name&gt;.proxy.mp4 -vf "fps=4,scale=135:-1,tile=16x4" $O/strip-%02d.png                 # the whole video, 16 s per sheet
+ffmpeg -ss &lt;t-0.5&gt; -i $O/&lt;name&gt;.proxy.mp4 -frames:v 1 -vf "scale=180:-1,tile=12x2" $O/cut-&lt;t&gt;.png  # the 24 frames around time t</code></pre>
+
+<div class="warn"><strong>זמן.</strong> כדאי לתכנן 10 דקות ומעלה על כל 75 שניות של סרטון דו-ממדי על ליבה אחת, ויותר משעה לסגנון תלת-ממדי.
+לא מקליטים כדי לראות משהו שפריים preview או פרוקסי יכולים להראות. הקלטות ארוכות מריצים במנותק
+(<code>setsid nohup ./reely render $F &gt; $O/record.log 2&gt;&amp;1 &amp;</code>), והקלטה שנקטעה ממשיכים עם <code>--resume</code>.</div>
+
+<h3 id="ch04-direct">‏<code>reely direct</code>: הדרך בלי השגחה</h3>
+
+<pre><code>./reely direct videos/x.scene.js                     # narrate → build → check → perfect → render → qa → fingerprint
+./reely direct videos/x.scene.js --proxy-only        # …the 540×960 proxy instead of the full record
+./reely direct videos/x.scene.js --deliver whatsapp  # …with //@deliver whatsapp written into the file when it has none</code></pre>
+
+<table><thead><tr><th>שלב</th><th>מה קורה בו</th></tr></thead><tbody>
+<tr><td><code>deliver</code></td><td>עם <code>--deliver</code>: כותב <code>//@deliver &lt;target&gt;</code> מתחת ל-<code>//@style</code> כשאין שורה כזו (diff שנרשם בלוג). קובץ שכבר מציין יעד אחר עוצר כאן, כי רק אתם יודעים איזה מהשניים נכון</td></tr>
+<tr><td><code>narrate</code></td><td>המניפסט, כשהוא חסר או ישן: <code>reely narrate</code> באותה דרך שבה הוא נוצר. מניפסט חסר מוקלט בקול הטיוטה של espeak, או עם <code>--estimate</code>. הקלטה מוכנה אי אפשר לחתוך מחדש בלי אדם, ולכן השלב עוצר ומציג את הפקודה</td></tr>
+<tr><td><code>build</code></td><td><code>build.py</code>: כל בעיה מודפסת עם הסצנה והמפתח</td></tr>
+<tr><td><code>check</code></td><td><code>reely check</code> (‏<code>sheet.py --no-live --bench 1</code>): אפס <code>✗</code> ב-QA הפריסה, בדטרמיניזם, בפריימים ובקונסול</td></tr>
+<tr><td><code>perfect</code></td><td><code>reely perfect</code> עד שהרף עובר. מה שאי אפשר לתקן מודפס. השלב אף פעם לא משנה רעיון</td></tr>
+<tr><td><code>render</code></td><td>עם <code>--proxy-only</code>: הפרוקסי, וכשה-<code>perfect</code> כבר רינדר אותו הוא נלקח משם. אחרת ההקלטה המלאה, ואם יש <code>//@deliver</code> גם <code>reely encode</code></td></tr>
+<tr><td><code>qa</code></td><td><code>reely qa --no-sheet</code> על קובץ המסירה אם יש, אחרת על המאסטר. בפרוקסי, הגודל (540×960) וקצב הביטים (crf 26) הם הערות בלבד, לא כשלים</td></tr>
+<tr><td><code>fingerprint</code></td><td><code>reely fingerprint --check</code>: פריסה זהה לפריסה שנמסרה עוצרת כאן</td></tr>
+</tbody></table>
+
+<table><thead><tr><th>קוד יציאה</th><th>נעצר ב-</th><th>מה עושים</th></tr></thead><tbody>
+<tr><td><code>0</code></td><td>—</td><td>כל השלבים עברו (‏<code>✓ direct: every step passed</code>)</td></tr>
+<tr><td><code>2</code></td><td>—</td><td>אי אפשר לרוץ (קובץ חסר, אפשרות לא קריאה, כלי שלא עולה). השורה המודפסת מסבירה למה</td></tr>
+<tr><td><code>3</code></td><td><code>narrate</code></td><td>הקלטה מוכנה אי אפשר לחתוך מחדש בלי אדם: <code>reely narrate … --audio … --words …</code></td></tr>
+<tr><td><code>4</code></td><td><code>build</code> (או <code>deliver</code>)</td><td>לתקן כל שורה (היא מציינת סצנה ומפתח), או ליישב בין <code>//@deliver</code> ל-<code>--deliver</code></td></tr>
+<tr><td><code>5</code></td><td><code>check</code></td><td>לתקן כל שורת <code>✗</code> (סצנה, זמן, מה) ולפתוח את <code>out/&lt;name&gt;/sheet.latest.png</code></td></tr>
+<tr><td><code>6</code></td><td><code>perfect</code></td><td>מתחת לרף גם אחרי התיקונים הבטוחים: לתקן את מה שברשימה (hook, motion, dead air, cost, layout, sync…)</td></tr>
+<tr><td><code>7</code></td><td><code>render</code></td><td>לקרוא את שורות המקליט</td></tr>
+<tr><td><code>8</code></td><td><code>qa</code></td><td>פריים שבור או בעיית עוצמה, לפי סצנה וזמן</td></tr>
+<tr><td><code>9</code></td><td><code>fingerprint</code></td><td>הפריסה של סצנה זהה לפריסה שנמסרה: לתת לה קומפוזיציה משלה</td></tr>
+</tbody></table>
+
+<div class="tip">קראו גם את אזהרות ה-<code>!</code> ב-<code>out/&lt;name&gt;/direct.latest.json</code>. סצנה שחולקת 80% מהתאים עם סצנה שנמסרה היא סחף
+תבניתי גם כשהיא עוברת. ‏<code>direct</code> לא רושם את הסרטון ביומן: <code>reely fingerprint $F --add</code> ואחריו commit הם תמיד צעד שלכם.</div>
+
+<h3 id="ch04-after">אחרי ההקלטה: מסירה, בחירה ותיעוד</h3>
+<ul>
+<li><strong>מסירה:</strong> <code>reely encode</code> יוצר את קובץ המסירה (וואטסאפ 16 MB, ‏TikTok, ‏Reels, ‏Shorts, או <code>&lt;N&gt;MB</code>), ואחריו <code>reely qa</code> עליו.</li>
+<li><strong>בחירה:</strong> <code>reely variants --judge</code> כדי לבחון hook או סגנון מול השופט. זה כלי לבדיקה, לא כלי שבוחר בשבילכם: הסתכלו על המנצח.
+<code>reely poster</code> בוחר את פריים הכריכה.</li>
+<li><strong>מבט:</strong> <code>reely eyetrace</code>, <code>reely tension</code>, <code>reely colorscript</code>.</li>
+<li><strong>התסריט שבקובץ:</strong> כל mp4 נושא את קובץ הסצנה שלו, ו-<code>reely reverse out/x/x.mp4</code> מחזיר אותו בייט אחר בייט.</li>
+<li><strong>יומן:</strong> <code>reely fingerprint $F --add</code>. ואז commit על branch (אף פעם לא push ל-<code>main</code>) ו-PR. ה-CI בונה כל סרטון, מריץ
+<code>reely selftest</code>, את <code>styles.py</code> על כל הסגנונות, את QA הפריסה על הסרטונים שבנויים מבלוקים, ובודק את הקטלוג ב-<code>CLAUDE.md</code>.</li>
+</ul>
+<p>כך נוצר <code>videos/yawn.scene.js</code>: מנושא ועד קובץ וואטסאפ של 14.2 MB, עם ציון שיפוט של 90/100.</p>
+
+<h3 id="ch04-director">הבמאי האוטומטי: <code>director.js</code></h3>
+
+<p><code>director.js</code> הופך נושא ופורמט לתוכנית, כדי שהסרטון ירגיש מבוים ולא מורכב מחלקים. לכל ביט יש חלון זמן, עוצמה רגשית
+(0 עד 1), מספר מוצע של אקצנטים בסאונד (<code>sfxDensity</code>) ותפקידי האפקטים שמתאימים לו (<code>fx</code>), שינוי מצב רוח במוזיקה
+וסטינגר, קצב הכותרת והמעבר, תקציב מילים ותדריך של שורה אחת. המנוע קורא את התוכנית בשביל הקצב, ומנוע הסאונד קורא
+אותה בשביל מצב הרוח, בהירות הפילטר, צפיפות הארפג'יו ועיצוב הסאונד האוטומטי (כשאין בקובץ <code>sfx</code>).</p>
+
+<p><strong>תקציב המילים:</strong> ‏2.5 מילים לשנייה. ‏1.6 שניות מכל סצנה הולכות ל-lead ול-tail (בביט קצר החלק הזה קטן באותו יחס),
+וביט עמוס יותר מקבל פחות מילים: <code>round((len − 1.6) × 2.5 × (1.08 − 0.28 × intensity))</code>, ולפחות מילה אחת.</p>
+
+<table><thead><tr><th>#</th><th>ביט (<code>id</code>)</th><th>עוצמה</th><th>אקצנטים</th><th>מוזיקה / סטינגר</th><th>מה הוא צריך לעשות</th></tr></thead><tbody>
+<tr><td>1</td><td>Hook (<code>hook</code>)</td><td>0.74</td><td>5</td><td>stinger <code>rise</code>; title at 0.45</td><td>השאלה או התמונה שאי אפשר לגלול הלאה מהן. רעיון אחד, טיפוגרפיה גדולה, תנועה בשנייה הראשונה</td></tr>
+<tr><td>2</td><td>Curiosity build (<code>curiosity</code>)</td><td>0.5</td><td>4</td><td>—</td><td>להרחיב את הפער: להראות מה מוזר, חסר או סותר. להבטיח תשובה בלי לתת אותה עדיין</td></tr>
+<tr><td>3</td><td>Explanation · set-up</td><td>0.42</td><td>3</td><td>—</td><td>העובדה הפשוטה הראשונה, בלי שום דבר שמתחרה בה על העין</td></tr>
+<tr><td>4</td><td>Explanation · mechanism</td><td>0.5</td><td>4</td><td>—</td><td>איך זה עובד: המנגנון היחיד, חלק נע אחד בכל פעם. האנימציה מסבירה</td></tr>
+<tr><td>5</td><td>Explanation · proof</td><td>0.57</td><td>4</td><td>—</td><td>להראות את זה קורה: הדגמה, דוגמה או ראיה שהצופה רואה בעיניו</td></tr>
+<tr><td>6</td><td>Explanation · consequence</td><td>0.66</td><td>4</td><td>—</td><td>מה זה גורם. החלקים מתחברים והאנרגיה מטפסת לקראת התפנית</td></tr>
+<tr><td>7</td><td>Surprise turn (<code>turn</code>)</td><td>0.96</td><td>6</td><td><code>tense</code> / <code>hit</code>; מעבר 0.8 s; riser לפני החיתוך ו-thud עליו</td><td>לשבור את הדפוס: היוצא מן הכלל, הטוויסט, ה"אבל". פלטה, סאונד וקצב משתנים בבת אחת</td></tr>
+<tr><td>8</td><td>Reframe (<code>reframe</code>)</td><td>0.6</td><td>3</td><td>—</td><td>להפוך את ההפתעה להבנה עמוקה יותר. הצופה צריך להרגיש חכם יותר מלפני דקה</td></tr>
+<tr><td>9</td><td>Emotional payoff (<code>payoff</code>)</td><td>0.86</td><td>4</td><td><code>wonder</code> / <code>bloom</code></td><td>להתרחק: למה זה חשוב לבן אדם, בתמונה החמה והרחבה ביותר בסרטון</td></tr>
+<tr><td>10</td><td>Memorable closer (<code>closer</code>)</td><td>0.44</td><td>2</td><td><code>calm</code> / <code>resolve</code>; מעבר 1.3 s</td><td>שורה אחת ששווה לחזור עליה. קריאה חוזרת ל-hook, ואז שקט</td></tr>
+</tbody></table>
+
+<table><thead><tr><th>מספר סצנות</th><th>הקשת</th></tr></thead><tbody>
+<tr><td>3</td><td>hook · mechanism · closer</td></tr>
+<tr><td>4</td><td>hook · mechanism · payoff · closer</td></tr>
+<tr><td>5</td><td>hook · mechanism · turn · payoff · closer</td></tr>
+<tr><td>6–8</td><td>hook · curiosity · 1–3 ביטי הסבר · turn · payoff · closer</td></tr>
+<tr><td>9</td><td>hook · curiosity · 3 ביטי הסבר · turn · reframe · payoff · closer</td></tr>
+<tr><td>10</td><td>הקשת המלאה שלמעלה</td></tr>
+<tr><td>11+</td><td>ההסבר מתארך: קודם ביט <em>example</em> ("דוגמה מוחשית אחת"), ואחר כך ביטי <em>detail</em> ("רמה אחת עמוקה יותר"), כל אחד מעמיק עוד שלב</td></tr>
+</tbody></table>
+
+<p>לא משנה כמה ארוך ההסבר, האנרגיה שלו מטפסת לאורך אותה עקומה לקראת התפנית (0.42, 0.5, 0.57, 0.66). כל החלטה של הבמאי
+ניתנת לעקיפה בקובץ הסצנה: <code>beats</code> (מערך, או אובייקט לפי אינדקס או <code>id</code>, למשל <code>{ 6: { mood: 'dreamy' }, closer: { intensity: 0.6 } }</code>),
+<code>music.scenes</code>, <code>music.stingers</code>, או רשימת <code>sfx</code> מפורשת. בדפדפן: <code>Reel.director.plan(topic, overrides)</code>.</p>
+
+<pre><code>./reely script "Why do cats purr?" --scenes 9             # the brief as Markdown
+./reely script "Why do cats purr?" --json                 # the whole plan as JSON
+node director.js "Why do cats purr?" --scenes 9 --scene-duration 70/9</code></pre>
+
+<h3 id="ch04-creative">הכללים היצירתיים (SKILL.md, סעיף 9)</h3>
+
+<p>סעיפים 1 עד 8 של SKILL.md דואגים שהסרטון יהיה נכון. סעיף 9 דואג שיהיה שווה צפייה, והוא <strong>לא אופציונלי</strong>: סרטון נכון
+בלי רעיון נכשל ברף בדיוק כמו סרטון שבור.</p>
+
+<table><thead><tr><th>כלל</th><th>איך מצהירים עליו</th><th>מי בודק</th><th>מה קורה כשהוא נכשל</th></tr></thead><tbody>
+<tr><td>תזה אחת (9.1)</td><td><code>thesis:</code> (מתוכנן)</td><td>אזהרה ב-<code>reely check</code> (מתוכנן)</td><td>אין <code>QA passed</code></td></tr>
+<tr><td>בלי סחף תבניתי (9.2)</td><td>שום דבר, זה נמדד</td><td><code>reely fingerprint</code> בשלבים 4 ו-10</td><td>קוד יציאה 1 על התאמה</td></tr>
+<tr><td>אומץ (9.3)</td><td>המסירה מציינת את הפריט ואת הזמן הגלובלי שלו</td><td>הסוקר, על רצועת 24 הפריימים של אותו זמן</td><td>ה-PR חוזר</td></tr>
+<tr><td>הסגנון משרת את הרעיון (9.4)</td><td>ה-PR כותב <code>&lt;style&gt; because the thesis needs &lt;a property of the material&gt;</code></td><td>הסוקר. "הנושא התאים" הוא לא סיבה</td><td>ה-PR חוזר</td></tr>
+<tr><td>רגע הרצה חוזרת (9.5)</td><td><code>rewind:</code> ליד <code>scenes</code></td><td><code>reely judge</code></td><td>המדד <code>rewind</code> נכשל</td></tr>
+</tbody></table>
+
+<div class="warn"><strong>מה בנוי ומה לא.</strong> המפתח <code>thesis</code> <em>מתוכנן ועדיין לא בנוי</em>: ה-build מודיע שהוא לא קיים עדיין. בינתיים
+כותבים את התזה בהערה מעל <code>Reel.video</code> ובמסירה. המפתח <code>rewind</code> ברמת הסרטון (<code>'7:@word'</code> או <code>{ at, what }</code>) כבר נקרא,
+ו-<code>reely judge</code> מודד אותו (המדד <code>rewind</code>, לא חובה, משקל 5), אף ש-SKILL.md עדיין מסמן אותו כמתוכנן. <code>reely fingerprint</code>
+ו-<code>reely direct</code> בנויים.</div>
+
+<h4 id="ch04-thesis">9.1 תזה חזותית אחת, במשפט אחד</h4>
+<p>תזה היא משפט שמנסח את הרעיון החזותי, לא את הנושא. "למה קרח צף" הוא נושא. "Water is the only crowd that needs more room
+when it holds hands" היא תזה: היא אומרת מה לצייר, על מה לחזור ומה להשמיט. סצנה שהתזה לא צריכה נחתכת, יפה ככל שתהיה.
+הדרך לשם: (1) לנסח את העובדה בפשטות; (2) למצוא את המתח שבתוכה, את מה שמפתיע, הפוך או בלתי אפשרי; (3) למצוא תמונה אחת שמחזיקה
+את המתח הזה בלי מילים, כמו מטפורה, קפיצת קנה מידה, טרנספורמציה, או חוק שהתמונה מצייתת לו; (4) לומר אותה במשפט אחד;
+(5) למצוא איפה היא נשברת או משתלמת. זה רגע ההרצה החוזרת, ובונים את הסרטון ממנו אחורה. <code>reely concepts</code> נותן תמיד
+שלוש קונספציות, כי הרעיון הראשון הוא הרעיון שיש לכולם.</p>
+
+<h4 id="ch04-drift">9.2 בלי סחף תבניתי</h4>
+<p>לא חוזרים על פריסה שכבר נמסרה (<code>reely fingerprint</code>, ראו פרק 3). גם בתוך סרטון אחד: אף סוג בלוק לא מופיע פעמיים
+ברצף, אין שתי סצנות שכנות עם אותה קומפוזיציה, ואותו פועל כניסה לא מופיע שלוש פעמים ברצף. אם עדיין אפשר לזהות בקובץ
+המוגמר את השלד של <code>reely new</code>, הסרטון עוד לא בוים.</p>
+
+<h4 id="ch04-courage">9.3 אומץ חזותי: רשימת האומץ</h4>
+<p>בכל סרטון עושים לפחות דבר אחד שתבנית לעולם לא הייתה עושה:</p>
+<ul>
+<li><strong>פריים כמעט ריק</strong> למשך ביט שלם: דבר קטן אחד על שדה צבע, דווקא כשהמשפט הוא הגדול ביותר.</li>
+<li><strong>להרוג את המוזיקה לגמרי</strong> כשהעולם קופא: <code>mix.mute</code> עם <code>'all'</code>, ואז לתת לצליל אחד להחזיר אותה.</li>
+<li><strong>לשבור את הסגנון בכוונה</strong>: סצנה אחת בעולם אחר (<code>world:</code>), או הדבר האדום היחיד בסרט אפור.</li>
+<li><strong>חיתוך על שקט</strong>: החיתוך החזק ביותר בסרטון, בלי שום אפקט סאונד.</li>
+<li><strong>לשחק נגד הציפייה</strong>: עובדה רועשת שנאמרת בשקט, נושא מהיר שמוחזק דומם, התשובה לפני השאלה.</li>
+<li><strong>החזקה ארוכה מדי</strong>, ואז פריים אחד של שינוי.</li>
+</ul>
+<p>אומץ הוא לא רעש: כל פריט ברשימה <em>מוריד</em> משהו. שני כללים מונעים ממנו להיראות כתקלה. פריים כמעט ריק הוא לא פריים שטוח:
+משאירים את טקסטורת הזהות ולפחות אלמנט אחד שרחוק 12 רמות לומה מהשדה, אחרת בדיקת הפריימים תכשיל אותו. והחזקה או שקט צריכים
+להיות <strong>מוצהרים</strong>: הקפאת <code>time</code> שמכסה אותם פוטרת אותם מ-motion ומ-dead air, ו-<code>reely judge</code> כותב
+<code>· 0.5 s held on purpose</code>. בלי הצהרה הם נכשלים.</p>
+
+<h4 id="ch04-style">9.4 הסגנון משרת את הרעיון, ומומצא כשאף אחד לא מתאים</h4>
+<p>קודם בוחרים תזה, ואז שואלים איזה חומר מספר אותה. סגנון שנבחר ראשון הופך כל נושא להדגמה של הסגנון. תשעה-עשר הסגנונות
+הם ערכת התחלה, לא תפריט. כשהתזה צריכה חומר שאין לאף אחד מהם (מצלמה תרמית, רקמה, מדפסת קבלות, צבעי עפרון של ילד),
+כותבים סגנון חדש (SKILL.md סעיף 7, או גנום עם <code>reely style</code>). זה צפוי, וכך הספרייה גדלה. אותו דבר חל על כל יכולת:
+המצלמה, עקומת המתח, העולמות, המורפים והוויזואליה התגובתית קיימים כדי לשאת רעיון. שימוש בהם רק כי הם קיימים הוא הסימן
+המסגיר החדש ביותר.</p>
+
+<h4 id="ch04-rewind">9.5 רגע ההרצה החוזרת</h4>
+<p>רגע ההרצה החוזרת הוא שינוי שהצופה מבין אבל לא מספיק לראות במלואו בצפייה אחת. מסמנים אותו ב-<code>rewind: '&lt;global time&gt;'</code>.
+סוגים שעובדים: <strong>החיתוך הנסתר</strong> (מעבר <code>match</code> או <code>morph</code> שבו אף אחד לא יכול להצביע מתי A הפך ל-B);
+<strong>ההקשר החדש</strong> (התמונה האחרונה משנה את משמעות פריים 0, ועטיפה של לולאה עושה את זה בחינם); <strong>העצירה</strong> (הקפאת
+<code>time</code> ועוד <code>mix.mute</code> <code>'all'</code> על מילה, 12 עד 20 פריימים, ואז שחרור); <strong>קפיצת קנה המידה</strong> (פי 4 ומעלה ב-8 פריימים
+או פחות, אל פרט שנשתל קודם); <strong>החלפת עולם על התפנית</strong>; <strong>התפר שאף אחד לא מוצא</strong>.</p>
+<p>הכללים: רגע אחד לכל סרטון; בנקודת השבירה של עקומת המתח ולא בסוף; קצר מ-1.5 שניות; מוכן לפחות סצנה אחת מראש; שום דבר אחר
+לא נכנס בטווח של שנייה לכל צד. בודקים אותו על רצועת 24 הפריימים: אם אחד מהפריימים מסביר את כל הרגע, זה גילוי ולא רגע
+הרצה חוזרת.</p>
+
+<h4 id="ch04-done">הגדרת "גמור" (SKILL.md סעיף 10, בקיצור)</h4>
+<ul>
+<li><strong>רעיון:</strong> תזה במשפט אחד וכל סצנה נחוצה לה; הסגנון נבחר (או נכתב) בשבילה; רגע הרצה חוזרת אמיתי; פריט אחד מרשימת האומץ, מוצהר.</li>
+<li><strong>מלאכה:</strong> פריים 0 הוא תמונה גמורה; 36 הפריימים הראשונים זזים ונותנים סיבה להישאר; לכל חיתוך יש מניע; אף פריסה לא חוזרת;
+עקומת המתח תוכננה ו-<code>reely tension</code> מראה שהנמדדת עוקבת אחריה; הסאונד נכתב לסרטון הזה; מבחן עיוור (קורא שלא ראה את
+קובץ הסצנה מקבל את רצועות הפרוקסי ונשאל מה מסגיר שזה נוצר אוטומטית) לא מחזיר כלום.</li>
+<li><strong>שערים:</strong> כל השערים של טבלת השלבים עברו על הקבצים הסופיים: אפס בעיות, אפס <code>✗</code>, אפס <code>!</code>, <code>✓ deterministic</code>,
+<code>QA passed</code>, ו-<code>✓ clears the bar</code> על ההקלטה המלאה; קובץ המסירה בתוך מגבלת הבייטים. אין קול espeak-ng. בלולאות: <code>loopqa</code>
+עובר. <code>./reely golden check</code> נקי כשקוד המנוע השתנה.</li>
+<li><strong>מסירה:</strong> <code>fingerprint --add</code>; קובץ הסצנה, המניפסטים והאודיו ב-commit אחד על branch; PR. הדוח מציין את התזה, זמן ההרצה
+החוזרת, פריט האומץ וזמנו, למה הסגנון הזה, מה נעקף, ומה הכלים צריכים ללמוד.</li>
+</ul>
+<p>והשאלה האחרונה, כשהקובץ המוגמר מתנגן בטלפון במרחק זרוע: האם זר היה מנחש שתוכנה עשתה את זה? אם התשובה הכנה היא כן, הסרטון
+עוד לא גמור.</p>
+</section>
