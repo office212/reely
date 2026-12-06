@@ -43,8 +43,10 @@
     },
     mix: {
       mute: [[STOP, '7:@brain.end+0.6', 'all']],
-      // the music follows the heat: low under the old answer, climbing to the stop, cold and low after it
-      lanes: { music: [['1:0', -4], ['3:@end', -10], ['5:0', -4, 'inQuad'], ['6:0', 0], [STOP, 4, 'inQuad'], ['8:0.8', -10], ['10:0', -6, 'ioSine'], ['11:@end', -3]] },
+      // the mix follows the heat: quieter while the old answer is told and after the cold release (master); the music
+      // low under the old answer, climbing to the stop, cold and low after it
+      lanes: { master: [['1:0', 0], ['2:0.5', -2], ['3:@end', -3], ['5:0', -1], ['6:0', 0], ['8:0.8', -4, 'outCubic'], ['10:0', -2], ['11:@end', 0]],
+              music: [['1:0', -4], ['3:@end', -10], ['5:0', -4, 'inQuad'], ['6:0', 0], [STOP, 4, 'inQuad'], ['8:0.8', -10], ['10:0', -6, 'ioSine'], ['11:@end', -3]] },
     },
     scenes: [
       {
@@ -64,11 +66,7 @@
         bg: 'soft',
         title: 'Pure oxygen, *same* yawns',
         say: 'In 1987, researchers let people breathe pure oxygen. They yawned just as often.',
-        block: {
-          type: 'comparison', vs: '=', box: { x: 200, y: 640, w: 680, h: 420 },
-          left: { object: 'cloud', label: 'normal air', note: 'yawns as usual', at: '@people' },
-          right: { object: 'cloud', colors: { a: 1 }, label: 'pure oxygen', note: 'yawns as usual', at: '@oxygen' },
-        },
+        block: { type: 'figure', object: 'cloud', colors: { a: 1 }, label: 'pure oxygen', note: 'yawns just as often', badge: '=', badgeAt: '@often', land: '@oxygen', box: { x: 200, y: 640, w: 680, h: 560 } },
       },
       {
         bg: 'warm',
