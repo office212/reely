@@ -41,7 +41,11 @@
       beds: [{ id: 'heat', synth: { type: 'shepard', partials: 10, direction: 'up', base: 20 }, gain: 0.3, from: '4:0', to: STOP }],
       cues: [{ at: '7:@brain.end+0.6', fx: 'glassPing' }],
     },
-    mix: { mute: [[STOP, '7:@brain.end+0.6', 'all']] },
+    mix: {
+      mute: [[STOP, '7:@brain.end+0.6', 'all']],
+      // the music follows the heat: low under the old answer, climbing to the stop, cold and low after it
+      lanes: { music: [['1:0', -4], ['3:@end', -10], ['5:0', -4, 'inQuad'], ['6:0', 0], [STOP, 4, 'inQuad'], ['8:0.8', -10], ['10:0', -6, 'ioSine'], ['11:@end', -3]] },
+    },
     scenes: [
       {
         bg: 'night',
@@ -54,7 +58,7 @@
         bg: 'day',
         title: 'The old answer: *oxygen*',
         say: 'For years, we blamed oxygen: a tired body runs low, so a yawn gulps more air.',
-        block: { type: 'flow', direction: 'right', box: { x: 120, y: 760, w: 840, h: 460 }, steps: [{ label: 'a tired body', at: '@tired' }, { label: 'runs low on oxygen', at: '@low' }, { label: 'a yawn gulps air', at: '@gulps' }] },
+        block: { type: 'flow', box: { x: 120, y: 600, w: 640, h: 730 }, steps: [{ label: 'a tired body', at: '@tired' }, { label: 'runs low on oxygen', at: '@low' }, { label: 'a yawn gulps air', at: '@gulps' }] },
       },
       {
         bg: 'soft',
