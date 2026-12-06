@@ -41,7 +41,7 @@
       beds: [{ id: 'heat', synth: { type: 'shepard', partials: 10, direction: 'up', base: 20 }, gain: 0.3, from: '4:0', to: STOP }],
       cues: [{ at: '7:@brain.end+0.6', fx: 'glassPing' }],
     },
-    mix: { mute: [[STOP, '7:@brain.end+0.6', 'all']] },
+    mix: { voice: 0, mute: [[STOP, '7:@brain.end+0.6', 'all']] }, // no voice in the mix: the narrator is added afterwards; the manifest still times every cut, caption and duck
     scenes: [
       {
         bg: 'night',
