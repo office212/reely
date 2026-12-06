@@ -18,8 +18,10 @@ person (or the agent) must do — then nothing after it runs:
   perfect      `reely perfect`: proxy → judge → the safe mechanical edits → judge again, until the bar clears; what it
                cannot fix is printed (it never changes an idea)
   render       --proxy-only: the proxy of this build (reused when `reely perfect` rendered it). Otherwise the full record
-               (record.py; unchanged scenes are reused)
-  qa           the full record: `reely qa --no-sheet` (frames, loudness, size against //@deliver). The proxy: the same
+               (record.py; unchanged scenes are reused), then with //@deliver the delivery encode (`reely encode`:
+               out/<name>/<name>.<target>.mp4 at its size budget)
+  qa           the full record: `reely qa --no-sheet` on the delivery file when there is one (frames, loudness, size
+               against //@deliver), else on the master. The proxy: the same
                frame and loudness checks on the proxy — its 540×960 picture and its crf-26 size are what a proxy is, so
                those two are notes, never failures
   fingerprint  `reely fingerprint --check` against videos/.ledger.json: an equal layout to a delivered one stops here
@@ -263,7 +265,20 @@ class Direct:
         if code != 0:
             raise Stop(text.strip().splitlines()[-6:], "the recorder failed: read its lines; then `reely direct` again")
         self.mp4 = self.html.parent / f"{self.html.parent.name}.mp4"
-        return "ok", [f"{self.mp4}"] + [ln.strip() for ln in text.splitlines() if ln.strip().startswith(("size", "duration", "loudness"))][:3]
+        lines = [f"{self.mp4}"] + [ln.strip() for ln in text.splitlines() if ln.strip().startswith(("size", "duration", "loudness"))][:3]
+        m = re.search(r"^//@deliver[ \t]+(.+?)\s*$", self.scene.read_text(encoding="utf-8"), re.M)
+        if m:  # the delivery encode: out/<name>/<name>.<target>.mp4 at its size budget (tools/encode.py); the QA checks that file
+            from tools import encode as E
+            said = []
+            try:
+                code, rep = E.run(str(self.scene), mp4=str(self.mp4), say=said.append)
+            except E.Cannot as e:
+                raise Stop([str(e)], "the delivery encode could not run: read the line; then `reely direct` again")
+            if code != 0:
+                raise Stop(said[-3:], "the video does not fit its //@deliver budget: make it cheaper (`reely check` names the costly scenes) or shorter")
+            self.deliverable = Path(rep["file"])
+            lines.append(f"{self.deliverable} — {rep['MB']:.2f} MB ({rep['mode']})")
+        return "ok", lines
 
     def s_qa(self):
         import qa
@@ -274,11 +289,11 @@ class Direct:
                 raise Stop([qa_line(f) for f in errors], "fix what each line names (scene and time) — the frames or the loudness of the mix; then `reely direct` again")
             lufs = f" · {facts['lufs']:.1f} LUFS" if facts.get("lufs") is not None else ""
             return "ok", [f"the proxy: no broken frame, the loudness in range{lufs} · {len(notes)} note(s) (a proxy's size is not the deliverable's)"]
-        cmd = [sys.executable, str(ROOT / "qa.py"), str(self.scene), "--no-sheet"]
+        cmd = [sys.executable, str(ROOT / "qa.py"), str(self.scene), "--no-sheet"] + (["--mp4", str(self.deliverable)] if getattr(self, "deliverable", None) else [])
         code, text = run_cmd(cmd, timeout=1800)
         if code != 0:
             raise Stop(marked(text) or text.strip().splitlines()[-6:], f"fix each ✗ line, then `reely direct` again — {self.html.parent / 'qa.latest.json'}")
-        return "ok", ["QA passed: " + str(self.mp4)]
+        return "ok", ["QA passed: " + str(getattr(self, "deliverable", None) or self.mp4)]
 
     def s_fingerprint(self):
         from tools import fingerprint as F

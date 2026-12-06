@@ -177,6 +177,7 @@ playwright install chromium            # or use any installed Chrome via --chrom
 ./reely check   videos/seed.scene.js       # → out/seed/sheet.latest.png  QA: stills, layout, errors, determinism
 ./reely render  videos/seed.scene.js       # → out/seed/seed.mp4          build + capture + audio + mux (--stems: each bus as a WAV)
 ./reely render  videos/seed.scene.js --proxy  # → out/seed/seed.proxy.mp4  540×960, fast encode, its own cache: for looking and judging
+./reely encode  videos/seed.scene.js       # → out/seed/seed.whatsapp.mp4 the delivery file at its size budget (16 MB; --to 25MB | tiktok)
 ./reely qa      videos/seed.scene.js       # → out/seed/qa.latest.json    every frame and the loudness of the mp4
 python styles.py                           # → out/styles.png             contact sheet + soundness check, all 18 styles
 ```
