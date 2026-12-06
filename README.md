@@ -705,7 +705,7 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `tempo` | 40 to 200 bpm |
 | `arp` · `sub` | `on` or `off`: the arpeggio and the sub bass |
 | `lock` | `on` (default) nudges the tempo so every scene is a whole number of bars and every cut lands on a bar line; `off` keeps the tempo exactly as written (`reely narrate --grid` sets it and pads the scenes onto the bar instead) |
-| `level` · `progression` | music level and chord progression overrides |
+| `level` · `progression` | accepted and reserved: the score does not read them yet (set the music level with `mix: { music }`) |
 
 With a narration manifest every scene lasts as long as its sentence. Without one the total length is
 scenes × duration, or the sum of `//@durations`: `//@scenes 9` with `//@sceneDuration 70/9` is exactly
@@ -743,7 +743,7 @@ Varela Round also ship a Hebrew subset. To add a family, drop its `woff2` files 
 |---|---|
 | **Poses** | `idle` `wave` `point` `think` `wow` `cheer` `sleepy` |
 | **Effects** | `whoosh` `pop` `plop` `chime` `sparkle` `thud` `rumble` `riser` `downriser` `click` `boing` `splash` `zap` `heartbeat` `shutter` |
-| **Signature sets** | `brushDab` `brushSweep` `waterDrip` · `paperRustle` `paperTear` · `neonBuzz` `neonFlick` · `crackle` · `bloop` `slide` · `squeak` `shine` · `boom` `swell` `glassPing` |
+| **Signature sets** | `brushDab` `brushSweep` `waterDrip` · `paperRustle` `paperTear` · `neonBuzz` `neonFlick` · `crackle` · `bloop` `slide` · `squeak` `shine` · `boom` `swell` `glassPing` · `headTick` `printFeed` |
 | **Moods** | `dreamy` `playful` `tense` `wonder` `calm` |
 | **Stingers** | `rise` `hit` `bloom` `resolve` `question` `sparkle` |
 | **Transitions** | `wipe` `iris` `dissolve` `brush` `tear` `cut` (a hard cut, no sound); `push` `slide` (`dir`: left right up down) and `match` `morph` (`from`, `to`) move the pictures |
