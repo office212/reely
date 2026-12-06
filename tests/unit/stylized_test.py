@@ -68,5 +68,13 @@ check(build.stylized_assets("shot: { subject: { object: 'woman' } }") == ({}, []
 _, problems = build.stylized_assets("shot: { subject: { object: 'elder', options: { base: 'stylized' } } }")
 check(problems and "a man or a woman" in problems[0], f"an elder is refused: {problems}")
 
+# only stylized people: no Vitruvian and no MakeHuman body; a second, plain person brings them back
+check(build.vitruvian_assets(st) == ({}, False), "a stylized woman alone embeds no Vitruvian / MakeHuman file")
+both = st + "\nshot: 'woman on snow at dawn'"
+check(build.person_bases(both) == {"woman": {"stylized", "other"}}, f"text: the sentence is the other body: {build.person_bases(both)}")
+probe = [{"object": "woman", "base": "stylized"}, {"object": "man", "base": None}, {"sentence": "child on sand"}]
+check(build.person_bases("", probe) == {"woman": {"stylized"}, "man": {"other"}, "child": {"other"}}, "the probe's subjects are exact")
+check(build.person_bases(st, [{"object": "woman", "base": "stylized"}]) == {"woman": {"stylized"}}, "probe: stylized only")
+
 print(f"{'✓' if not bad else '✗'} stylized: {bad} failures")
 sys.exit(1 if bad else 0)

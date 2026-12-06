@@ -6,7 +6,8 @@
 
 **A toolchain for animated explainer videos.**<br>
 Write one scene file. Get a self-contained player, a QA report and a finished `1080×1920` mp4:<br>
-seventeen stylised looks or lit, lensed 3D shots, fully synthesised sound, frame-exact rendering.
+eighteen stylised looks or lit, lensed 3D shots with a cast of people, kinetic type, fully synthesised sound and foley,<br>
+frame-exact rendering — and a director that takes a topic all the way to a delivered file.
 
 <br>
 
@@ -16,14 +17,14 @@ seventeen stylised looks or lit, lensed 3D shots, fully synthesised sound, frame
 &nbsp;
 [![License](https://img.shields.io/badge/license-MIT-6ec8ff?style=for-the-badge)](LICENSE)
 
-![Python](https://img.shields.io/badge/python-3.9+-3776ab?style=flat-square&logo=python&logoColor=white)
-![Styles](https://img.shields.io/badge/styles-18-e34f26?style=flat-square&logo=html5&logoColor=white)
+![Python](https://img.shields.io/badge/python-3.10+-3776ab?style=flat-square&logo=python&logoColor=white)
+![Styles](https://img.shields.io/badge/styles-19-e34f26?style=flat-square&logo=html5&logoColor=white)
 ![Realistic](https://img.shields.io/badge/realistic_mode-3D_shots-0ea5a4?style=flat-square)
 ![Three.js](https://img.shields.io/badge/three.js-r187-000000?style=flat-square&logo=threedotjs&logoColor=white)
 ![Web Audio](https://img.shields.io/badge/web_audio-−16_LUFS-8a5cf6?style=flat-square)
 ![Runtime dependencies](https://img.shields.io/badge/player-zero_dependencies,_offline-2ea44f?style=flat-square)
 
-[Demo](#see-it) · [Quick start](#quick-start) · [Blocks](#the-authoring-layer-videos-from-blocks) · [Camera and beat](#camera-tracks-and-the-beat) · [Realistic](#the-realistic-render-mode) · [Styles](#eighteen-styles-one-interface) · [Recording](#recording) · [QA](#automatic-qa-reely-qa) · [Status](#status)
+[Demo](#see-it) · [Quick start](#quick-start) · [Blocks](#the-authoring-layer-videos-from-blocks) · [Camera and beat](#camera-tracks-and-the-beat) · [Realistic](#the-realistic-render-mode) · [Cast](#the-cast) · [Type and foley](#type-foley-and-a-score-that-listens) · [Director](#the-director) · [Styles](#nineteen-styles-one-interface) · [Recording](#recording) · [QA](#automatic-qa-reely-qa) · [Status](#status)
 
 </div>
 
@@ -38,13 +39,15 @@ seventeen stylised looks or lit, lensed 3D shots, fully synthesised sound, frame
 - [The authoring layer: videos from blocks](#the-authoring-layer-videos-from-blocks)
 - [Camera, tracks and the beat](#camera-tracks-and-the-beat) (moves and keyframes, layers across cuts, the beat grid)
 - [The realistic render mode](#the-realistic-render-mode) (shots, subjects, light, lens)
+  - [The cast](#the-cast) (Vitruvian, MakeHuman, stylized and sculpted people; licensed animals)
+- [Type, foley and a score that listens](#type-foley-and-a-score-that-listens) (kinetic type, acting, foley, voicescore, style genomes)
 - [Make your first video](#make-your-first-video) (from a topic to an mp4, step by step)
-- [Eighteen styles, one interface](#eighteen-styles-one-interface)
+- [Nineteen styles, one interface](#nineteen-styles-one-interface)
   - [Twelve palettes](#twelve-palettes)
   - [A different style for every video](#a-different-style-for-every-video)
   - [Writing a new style](#writing-a-new-style)
 - [The scene file](#the-scene-file) (meta keys, the scene context, vocabulary, fonts)
-- [The director](#the-director) (how the arc adapts to the scene count)
+- [The director](#the-director) (how the arc adapts to the scene count; from a topic to a delivered file)
 - [The example videos](#the-example-videos)
 - [The player](#the-player)
 - [Recording](#recording) (capture modes, the scene cache, long records, the 3D tiers)
@@ -60,8 +63,9 @@ seventeen stylised looks or lit, lensed 3D shots, fully synthesised sound, frame
 
 > [!NOTE]
 > **An early version that already does a lot:** videos written as data (blocks, word-anchored narration), a virtual
-> camera, layers that live across cuts and a beat grid, 18 styles and twelve palettes, a realistic render mode with
-> sculpted subjects, a one-frame preview, a recorder that renders only what changed, automatic QA of the finished
+> camera, layers that live across cuts and a beat grid, 19 styles (and genomes that invent more) and twelve palettes, kinetic type, foley and a score that
+> listens to the narrator, a realistic render mode with sculpted subjects and a cast of people and animals, a director
+> that goes from a topic to a delivered file, a one-frame preview, a recorder that renders only what changed, automatic QA of the finished
 > file and a regression baseline of its pictures and sound. [Status](#status) says exactly what works and what does not —
 > including where "realistic" stops.
 
@@ -77,9 +81,9 @@ seventeen stylised looks or lit, lensed 3D shots, fully synthesised sound, frame
 
 <br>
 
-<a href="https://office212.github.io/reely/styles.png"><img src="docs/styles.png" alt="The same video rendered in all eighteen styles" width="100%"></a>
+<a href="https://office212.github.io/reely/styles.png"><img src="docs/styles.png" alt="The same video rendered in every style" width="100%"></a>
 
-<p align="center"><sub><code>styles.py</code> output: the same three moments of <code>videos/sky.scene.js</code>, drawn by eighteen interchangeable style modules. Nothing in the scene file changes. Each tile shows the measured CPU render time per frame.</sub></p>
+<p align="center"><sub><code>styles.py</code> output: the same three moments of <code>videos/sky.scene.js</code>, drawn by every interchangeable style module. Nothing in the scene file changes. Each tile shows the measured CPU render time per frame.</sub></p>
 
 <img src="docs/img/realistic.jpg" alt="Five frames of the realistic render mode: a penguin chick beside a glowing star in a snowstorm, an emperor penguin at dawn, a human eye, a brain, and the chick under an aurora" width="100%">
 
@@ -98,11 +102,11 @@ A `*.scene.js` file holds everything: titles, scenes, captions, music settings. 
 </td>
 <td width="33%" valign="top">
 
-### 🎨 Eighteen styles, one interface
+### 🎨 Nineteen styles, one interface
 
 `flat` `watercolor` `papercut` `neon` `retro` `glossy` `three3d` `blueprint` `halftone` `dotmatrix`
-`space` `chalkboard` `pixel` `woodcut` `stainedglass` `origami` `noir` `realistic`, plus twelve named
-palettes (`//@palette ocean`). Scenes paint through the style's own brush, so `--style neon` re-skins a whole video.
+`space` `chalkboard` `pixel` `woodcut` `stainedglass` `origami` `noir` `thermal` `realistic`, plus twelve named
+palettes (`//@palette ocean`) and style genomes — new styles written as data. Scenes paint through the style's own brush, so `--style neon` re-skins a whole video.
 
 </td>
 <td width="33%" valign="top">
@@ -179,12 +183,12 @@ playwright install chromium            # or use any installed Chrome via --chrom
 ./reely render  videos/seed.scene.js --proxy  # → out/seed/seed.proxy.mp4  540×960, fast encode, its own cache: for looking and judging
 ./reely encode  videos/seed.scene.js       # → out/seed/seed.whatsapp.mp4 the delivery file at its size budget (16 MB; --to 25MB | tiktok)
 ./reely qa      videos/seed.scene.js       # → out/seed/qa.latest.json    every frame and the loudness of the mp4
-python styles.py                           # → out/styles.png             contact sheet + soundness check, all 18 styles
+python styles.py                           # → out/styles.png             contact sheet + soundness check, all 19 styles
 ```
 
 `reely` is one front door: `build`, `check`, `render` and `qa` hand over to `build.py`, `sheet.py`, `record.py`
 and `qa.py`, which also run on their own (the option tables below are theirs). `./reely --help` lists the rest:
-`new`, `script`, `narrate`, `dev`, `real`, `catalog`, and twelve tools from `tools/`:
+`new`, `script`, `narrate`, `dev`, `real`, `catalog`, and the tools from `tools/`:
 
 ```sh
 ./reely beats    videos/x.scene.js         # the beat grid of a //@music file= track → videos/x.beats.json (--plot, --click, --snap, --mix)
@@ -200,9 +204,14 @@ and `qa.py`, which also run on their own (the option tables below are theirs). `
 ./reely reverse  out/x/x.mp4               # the scene file and its manifest back out of a recorded mp4; any other mp4 → a measured scaffold
 ./reely selftest [--quick]                 # the toolchain's own tests: unit, every build, the fixtures, browser (run after any change)
 ./reely golden   check                     # sampled frames and audio bounces against the saved baseline (save | check | against <ref> | list)
+./reely eyetrace videos/x.scene.js         # the predicted gaze across every cut: jumps and scenes that never settle → out/x/eyetrace.latest.png
+./reely variants videos/x.scene.js --judge # N variants (style, palette, hook, pace, music, tension), rendered, judged and ranked; --pick best
+./reely poster   videos/x.scene.js         # the best frame as cover art → out/x/poster.png + thumb.png (encode --poster attaches it)
+./reely style    invent --seed 7           # a new visual style as data → styles/genomes/<name>.json (breed a b · sheet · show · list · check)
+./reely showreel                           # the ten reference productions: build → check → proxy → judge, unattended
 ```
 
-**Requirements:** Python 3.9+, a Chromium, and `ffmpeg` on the `PATH`. Node is optional; when present,
+**Requirements:** Python 3.10+, a Chromium, and `ffmpeg` on the `PATH`. Node is optional; when present,
 `build.py` uses it for deeper structural checks (blocks, anchors, and every engine module's own checks), and
 `reely selftest` needs it for the unit tests. `build.py` alone needs nothing but Python. Use a
 virtual environment: most current Linux systems mark the system Python as externally managed (PEP 668)
@@ -225,7 +234,7 @@ Every option of every script is listed in **[docs/commands.md](docs/commands.md)
 ## The authoring layer: videos from blocks
 
 A video no longer has to be hand-written canvas code. Each scene is a title, a narration sentence and a **block**
-(`comparison`, `cutaway`, `flow`, `counter`, `timeline`, `zoom`, `graph`, `figure`) drawn through the active style,
+(`comparison`, `cutaway`, `flow`, `counter`, `timeline`, `zoom`, `graph`, `figure`, `kinetic`) drawn through the active style,
 with **library objects** (sun, tree, phone, globe, drop…) that take on the style's look. Scenes last as long as
 their sentence, events are anchored to spoken words (`at: '@molecules'`), and `reely check` verifies the layout.
 
@@ -339,6 +348,7 @@ A word the shot does not know, or a focus anchor the narration never says, fails
 | | what a shot can name (`./reely real` prints all of it) |
 |---|---|
 | **Subjects** | `penguin` `chick` `bear` `bird` `fish` · `eye` `brain` `hand` `face` · `egg` (cracks and pips on cue) · `star` `orb` `sphere` `cube` `boulder` `iceberg` — each one breathes, blinks or looks around |
+| **The cast** | `man` `woman` `elder` `child` (tone, age, hair, outfit, eyes; `lips: true` speaks the narration, `act: 'auto'` acts it) · `dog` `cat` `horse` · any glTF model file (`model: 'hero.glb'`) — see [The cast](#the-cast) |
 | **Sets** | `studio` `void` `snow` `tundra` `ice` `sand` `rock` `water` |
 | **Light** | `day` `dawn` `golden` `overcast` `night` `aurora` `storm` `studio` `dramatic` `lab`, plus `haze` and a `gobo` (`blinds` `window` `leaves`) for visible shafts |
 | **In the air** | `snow` `blizzard` `dust` `light` `mist` `rain` `embers` `spores` |
@@ -358,6 +368,59 @@ Without a GPU a full-quality frame costs about 2–4 s on a 4-core machine (thre
 CPU), so the 84 s example took 77 minutes to record.
 **[docs/realistic.md](docs/realistic.md)** has the whole guide: every shot key, how each effect is done, the
 quality tiers with measured times, and how to sculpt a new subject.
+
+### The cast
+
+People and animals for realistic shots, every one of them offline, with its licence in `CREDITS.md`:
+
+```js
+shot: { subject: { object: 'woman', options: { lips: true, act: 'auto', eyes: 'green', tone: 'light', hair: 'bob' } },
+        set: 'studio', light: 'studio', camera: { move: 'static', size: 'headshot' } }
+shot: { subject: { object: 'man', options: { base: 'stylized', outfit: 'check', hair: 'buzz', beard: true } } }
+```
+
+| body | who | what it brings |
+|---|---|---|
+| **Vitruvian** (the default) | `man` `woman` `elder` `child` | the CC0 Vitruvian character morphed through CharMorph: a rigify skeleton, 66 blendshapes (ARKit 52 + visemes), scanned skin maps, shirt and pants, strand hair on the scalp; the mouth speaks the narration (`lips`), the face acts the say (`act: 'auto'`) |
+| **MakeHuman** (`base: 'makehuman'`) | the same four, and anyone under 14 | MakeHuman's CC0 base mesh with its macros (age, sex, weight, muscle, ethnic mix from the tone) and the Lee Perry-Smith scan's pores and lines (CC BY) on the head |
+| **Stylized** (`base: 'stylized'`) | `man` `woman` | the Quaternius game bodies (CC0): painted outfits, a dress or skirt hung as a cloth mesh, the pack's hair, relaxed hands (`curl`), a procedural idle; no face rig — a video of stylized people only carries none of the other bodies |
+| **Sculpted** (`body: 'sculpt'`) | the four, and the animals' fallback | built in code from anthropometric canons: the face's thirds, lids, lips, teeth, rolled ears, 7½ heads to an adult |
+| **Licensed animals** | `dog` `cat` `horse` (`options.model` for another) | a `.glb` imported by `tools/animal_import.py` (decimated, clips renamed, channels mapped, a groom grown per bone) plays when it is there; the sculpture otherwise |
+
+A shot frames the subject (`portrait` and `headshot` for a face); `reely catalog` lists every option. The fixtures in
+`tests/` (`vitruvian` `makehuman` `stylized` `cast` `castbody` `outfits` `coats`) show each body close and whole.
+
+## Type, foley and a score that listens
+
+Four engine modules turn the narration itself into picture and sound.
+
+**Kinetic type** (`modules/kinetic.js`) sets a scene's `say` as moving type on its word timings — each word lands 0.05 s
+before it is spoken, *starred* words larger and in the accent, the words the voice stresses heavier:
+
+```js
+{ say: 'Ice is just *solid water*. So why does it float?', kinetic: 'slam' }          // pop slam type wave stack split
+{ say: '…', kinetic: { style: 'wave', emphasis: ['@float'], beat: 'beat' } }          // each word snaps to the beat
+actor: { act: 'auto', x: 220, y: 1390, scale: 0.6 }                                     // poses from the say, lips from the voice
+```
+
+**Acting and lip-sync:** `act: 'auto'` builds the actor's pose track from the say (a greeting waves, a list counts, a
+question thinks, an exclamation wows, "you" and "look" point); `lips` opens the mouth with the voice's level and
+spectral centroid.
+
+**Foley and spatial sound** (`modules/foley.js`): `foley: 'auto'` listens to the picture — the layout marks, the camera,
+the tracks, the cuts, the world changes — and places synthesised taps, knocks, ticks, swishes and thumps at their exact
+times, each panned where its cause is on screen and placed at its depth (`{ density, palette: 'paper' | 'glass' | … }`).
+
+**A score that listens** (`modules/voicescore.js`): `voicescore: { follow: true }` makes the generative score thin its
+pad under every phrase, play a pickup into each breath, and resolve a sentence that rises (a question) to a suspended
+chord and one that falls home to the tonic. `reely narrate --groove beat` moves each phrase inside its silence and
+stretches it by at most 6 % so the stressed syllables land on the beat.
+
+**Style genomes** (`styles/_genome.js`, `tools/genome.py`): `//@style genome:zuba` paints a video with a style written as
+data — palette, fonts, brush, shape, a background per mood, texture, motion, decoration, transition, title, mascot and
+sound palette — through the same interface as the hand-written styles. `reely style invent --seed 7` makes one,
+`reely style breed a b` crosses two (hand-written styles are read as approximations), and every write checks the
+contrast bounds on all six moods.
 
 ## Make your first video
 
@@ -410,7 +473,7 @@ python record.py videos/cats.scene.js      # → out/cats/cats.mp4
 Try other looks without touching the scenes: `--style papercut`, `--palette ocean`, or both. Changed
 one scene afterwards? `python record.py videos/cats.scene.js --scenes 3` re-renders only that one.
 
-## Eighteen styles, one interface
+## Nineteen styles, one interface
 
 | style | look | character | ground | renderer |
 |---|---|---|---|---|
@@ -431,6 +494,7 @@ one scene afterwards? `python record.py videos/cats.scene.js --scenes 3` re-rend
 | `stainedglass` | leaded glass panes under a pointed arch, daylight moving across | Lumen | dark | Canvas 2D |
 | `origami` | folded paper: creased facets, two-tone folds, floating shadows | Ori | light | Canvas 2D |
 | `noir` | black-and-white film with one red accent: blinds, skyline, grain | Sam | dark | Canvas 2D |
+| `thermal` | a thermal receipt: 1-bit dot dither burned into paper, solid black lines, a red second colour, monospace print | Roll | light | Canvas 2D |
 | `realistic` | lit 3D shots through a lens: soft shadows, light in haze, depth of field, motion blur, fur, grain | the shot's subject | dark | WebGL (Three.js) · GPU style |
 
 Every style brings its own mascot, and every mascot understands the same seven poses, so
@@ -496,7 +560,7 @@ python styles.py --assign titles.txt --with-palettes
 
 Add `styles/<name>.js` that calls `Reel.style({...})` with the contract below, then add its entry to
 `styles/styles.json`. A style that lists `requires: ['kit']` gets `styles/_kit.js` inlined ahead of it:
-shared brushes, textures and a mascot builder that the ten newest styles are built on.
+shared brushes, textures and a mascot builder that the twelve newest styles are built on.
 
 | kit | what it gives a style |
 |---|---|
@@ -706,12 +770,29 @@ node director.js "Why do cats purr?" --scenes 9 --scene-duration 70/9     # prin
 Reel.director.plan(topic, overrides)        // the same plan, in the browser
 ```
 
+### From a topic to a delivered file
+
+The arc plans a video; the director tools make one, and stop only where a person is needed. `/direct "topic"` (a Claude
+Code command) runs the whole path:
+
+| step | command | what it does |
+|---|---|---|
+| **Concepts** | `reely concepts "Why do we yawn?" --deliver whatsapp` | three competing concepts — a thesis frame, a style or two worlds, a palette, the sound, a tension arc, loop or not, the rewind moment — scored on novelty (against `videos/.ledger.json`), cost (a style over the delivery budget scores 0, and the styles that fit are named) and fit; `--scaffold x --pick N` writes the scene file |
+| **Direct** | `reely direct videos/x.scene.js --proxy-only` | narrate → build → check → perfect → render the proxy → qa → fingerprint, unattended; it stops at the first step that needs you, with an exit code per step and exactly what to fix |
+| **Judge** | `reely judge` · `reely perfect` | the video against `judge.bar.json` (hook, motion, dead air, cost, loop seam, loudness arc, layout, tension, sync, eyetrace), one line each with where; `perfect` applies the four safe edits and lists the rest |
+| **Look** | `reely eyetrace` · `reely tension` · `reely colorscript` | where the eye goes across every cut, the designed tension against the measured one, the colour script as one strip |
+| **Choose** | `reely variants --judge` · `reely poster` | N variants (style, palette, hook, pace, music, tension) rendered, judged and ranked (`--pick best` adopts one); the best frame as cover art |
+| **Deliver** | `reely direct` · `reely encode` · `reely fingerprint --add` | the full record and its QA; the delivery file at its size budget (WhatsApp 16 MB, TikTok, Reels, Shorts); the layout recorded so the next video does not repeat it |
+
+`videos/yawn.scene.js` was made this way, from the topic to a 14.2 MB WhatsApp file judged 90/100. Every recorded mp4
+carries its own scene file: `reely reverse out/x/x.mp4` gives it back byte for byte.
+
 ## The example videos
 
 | file | video | format | style | shows |
 |---|---|---|---|---|
 | `videos/seed.scene.js` | How Does a Seed Know Which Way Is Up? | 10 × 8 s = 80 s | `watercolor` | the proof video and the [live demo](https://office212.github.io/reely/demo/) |
-| `videos/sky.scene.js` | Why is the sky blue? | 10 scenes, narration-timed ≈ 76 s | any | built with blocks only; style-agnostic: the file `styles.py` renders in all 18 styles |
+| `videos/sky.scene.js` | Why is the sky blue? | 10 scenes, narration-timed ≈ 76 s | any | built with blocks only; style-agnostic: the file `styles.py` renders in all 19 styles |
 | `videos/ice.scene.js` | Why Does Ice Float? | 10 scenes, narration-timed ≈ 73 s | `flat` + `arctic` | built with blocks only, narrated, every event anchored to a word |
 | `videos/leaves.scene.js` | Why Do Leaves Change Colour? | 9 × 70/9 s = 70 s | `papercut` | a fractional scene length; timing read from the engine |
 | `videos/salt.scene.js` | Why Is the Ocean Salty? | 12 × 7.5 s = 90 s | `flat` | a long format, sound scored entirely by the director |
@@ -849,10 +930,13 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `engine.js` | deterministic player, utility belt, typography, transitions, timeline, physics |
 | `audio.js` | master clock, scheduler, effect library, generative music, narration bus, loudness |
 | `director.js` | narrative arc for any scene count: intensity, sound density, music moods, pacing |
-| `styles/*.js` | the eighteen style modules (`_kit.js` is the shared kit for the ten newest) |
+| `styles/*.js` | the nineteen style modules (`_kit.js` is the shared kit for the twelve newest; `_genome.js` paints a style written as data) |
+| `styles/genomes/*.json` | style genomes (`reely style invent / breed`): palette, fonts, brush, shape, backgrounds, motion and sound as data |
+| `styles/_cast.js` · `_gltf.js` · `_hair.js` · `_skin.js` | the realistic cast: the Vitruvian, MakeHuman, stylized and sculpted bodies, the facial rig, glTF models, strand hair, the skin model |
+| `assets/` | the cast's committed models and maps (`vitruvian/` `makehuman/` `stylized/` `animals/`), each with its licence in `CREDITS.md` |
 | `styles/realistic.js` · `styles/_models.js` | the realistic render mode: renderer, light rigs, lens, particles · the sculpting kit and the subjects |
 | `blocks.js` · `objects.js` | the block catalog (comparison, flow, graph…) and the icon library every style draws in its own look |
-| `modules/*.js` | engine modules bundled into every video: `camera.js` (the virtual camera), `tracks.js` (layers across cuts), `beats.js` (the beat grid) |
+| `modules/*.js` | eighteen engine modules bundled into every video: `camera` `tracks` `beats` `motion` `tension` `loop` `morph` `worlds` `reactive` `droste` `timewarp` `multiplane` `colorscript` `kinetic` `foley` `voicescore` `sound` `synth` (`./reely catalog` lists what each reads and hooks) |
 | `palettes.json` | twelve named palettes; every style takes any palette |
 | `videos/seed.scene.js` | the proof video (watercolor, 10 × 8 s) |
 | `videos/leaves.scene.js` | 9 scenes × 70/9 s = 70 s (papercut) |
@@ -861,10 +945,11 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `videos/sky.scene.js` | a style-agnostic video: `python build.py videos/sky.scene.js --style neon` |
 | `fonts/` | woff2 files + `fonts.json` manifest (all SIL OFL, licences included) |
 | `vendor/three.min.js` | Three.js r187 as one classic script (MIT), inlined only for the 3D styles |
-| `videos/ice.scene.js` · `penguin.scene.js` | block-built, narration-timed videos; `penguin` is the realistic example |
+| `videos/ice.scene.js` · `penguin.scene.js` · `yawn.scene.js` | block-built, narration-timed videos; `penguin` is the realistic example, `yawn` the first directed with `reely direct` |
+| `showreel/` | the ten reference productions `reely showreel` builds, judges and loop-checks |
 | `reely.py` | the command line: `new` `script` `narrate` `dev` `preview` `check` `render` `qa` `real` `catalog` `build`, plus every `tools/<name>.py` |
 | `build.py` · `record.py` · `sheet.py` · `qa.py` · `styles.py` | bundle · render to mp4 (scene cache) · QA sheet + layout + encoding cost · QA of the recorded file · style contact sheet |
-| `tools/` | `beats.py` (`reely beats`) · `loopqa.py` (`reely loopqa`) · `analyze.py` (`reely analyze`) · `tension.py` (`reely tension`) · `judge.py` (`reely judge`, the bar in `judge.bar.json`) · `perfect.py` (`reely perfect`) · `concepts.py` · `direct.py` · `fingerprint.py` · `reverse.py` · `colorscript.py` (`reely colorscript`) · `selftest.py` · `golden.py` · `_harness.py` (pixels and sound of a built page, for tests) · `_cost.py` (the encoding-cost estimate) |
+| `tools/` | `beats.py` (`reely beats`) · `loopqa.py` (`reely loopqa`) · `analyze.py` (`reely analyze`) · `tension.py` (`reely tension`) · `judge.py` (`reely judge`, the bar in `judge.bar.json`) · `perfect.py` (`reely perfect`) · `concepts.py` · `direct.py` · `fingerprint.py` · `reverse.py` · `colorscript.py` (`reely colorscript`) · `eyetrace.py` · `variants.py` · `poster.py` · `encode.py` · `genome.py` (`reely style`) · `groove.py` (`narrate --groove`) · `showreel.py` · `vitruvian.py` · `makehuman.py` · `stylized.py` · `bake_scan.py` · `animal_import.py` (the cast's offline asset builders) · `selftest.py` · `golden.py` · `_harness.py` (pixels and sound of a built page, for tests) · `_cost.py` (the encoding-cost estimate) |
 | `tests/` | fixtures (small scene files that each pin one behaviour), `tests/unit/` (Node and Python), `tests/browser/` |
 | `docs/` | the GitHub Pages site and the built demo; `realistic.md`, `recording-and-qa.md`, `realism-audit.md` |
 | `CLAUDE.md` · `SKILL.md` | the working notes for agents: scene format, block / object / realistic / module catalogs, word anchors, layout QA · the craft: quality bar, workflow, motion and sound |
@@ -876,7 +961,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 
 **Everything past the core plugs in the same way.** Every `modules/*.js` is bundled into every video (alphabetically,
 after engine, audio, director, objects and blocks, before the style) and registers itself with `Reel.extend({ id,
-order, about, keys, …hooks })`; a lower `order` wraps the rest (motion 10, camera 20, beats 25, tracks 30, loop 40, synth 58, sound 60). A scene file may
+order, about, keys, …hooks })`; a lower `order` wraps the rest (motion 10, tension 15, multiplane 18, droste 19, camera 20, beats 25, tracks 30, kinetic 35, loop 40, reactive 45, morph and worlds 50, synth 58, sound 60, foley 62, voicescore 64, timewarp 95, colorscript 97). A scene file may
 register one of its own above `Reel.video`:
 
 ```js
@@ -917,7 +1002,7 @@ steps forward, or restores the nearest snapshot and re-steps, to exactly `floor(
 seeds its own generator from the step number. The draw pass only interpolates between the last two
 states, so nothing can drift however the playhead moves.
 
-**Canvas 2D for fifteen styles, WebGL for three.** 2D gives exact text, blend modes that map onto print and
+**Canvas 2D for sixteen styles, WebGL for three.** 2D gives exact text, blend modes that map onto print and
 paint (multiply is subtractive pigment), and offscreen compositing. The 3D styles render through
 Three.js into their own canvas, which is blitted into the same frame, so titles, captions and transitions
 are shared code.
@@ -1063,6 +1148,16 @@ layout QA of `sky` and `ice` and one realistic preview frame.
 
 **Latest**
 
+- 📖 **2026-12-06 · the README, brought up to date.** All nineteen styles (`thermal` was missing from the table, the
+  sheet and the site), new sections for [the cast](#the-cast) and for [kinetic type, foley, voicescore and style
+  genomes](#type-foley-and-a-score-that-listens), the director's path [from a topic to a delivered
+  file](#from-a-topic-to-a-delivered-file), every `reely` command in Quick start, Python 3.10, and the status as
+  verified today.
+- 👗 **2026-12-06 · the stylized cast, dressed.** A dress or a skirt on the stylized body is now real cloth: a mesh hung
+  from the waist on the body's own outline, grown until it holds the hips, its hem by length (`mini knee midi`) and
+  skinned to the pelvis and the thighs so it swings with the legs; the arms hang a little wider over it. The hands rest
+  in a relaxed curl (`curl` 0…2; 0 lays them flat). And a video whose people are all stylized no longer carries the
+  Vitruvian or MakeHuman bodies — `tests/stylized.scene.js` dropped from ≈ 15 MB of embedded models to 8.7 MB.
 - 🆕 **2026-12-06 · lessons from the yawn video.** `reely tension` and the judge's tension measure now hear what the
   curve shapes — the mix less its voice stem — instead of a narrator who talks evenly through every arc (the yawn video:
   r 0.02 → 0.41; `--with-voice` for the old reading). `reely concepts` scores a style over the delivery budget 0 for
@@ -1074,26 +1169,27 @@ layout QA of `sky` and `ice` and one realistic preview frame.
 - 🧍 **2026-12-06 · the stylized cast** (`base: 'stylized'`): the Quaternius Universal Base Characters with painted
   outfits, hair from the pack and a procedural idle.
 
-Last verified 2026-12-01 on Linux, Chromium, 4 CPU cores, no GPU: every video builds, `styles.py` is green on all
-18 styles, the layout QA passes on the block-built videos, and all seven example videos were recorded and pass
-`reely qa`. Numbers marked *2-CPU* are the author's earlier measurements on a smaller box. On 2026-12-04, after the
-camera, tracks and the beat grid landed, `reely selftest` passed all 94 of its checks (unit tests, every build, the
-fixtures' layout expectations, the browser tests); the example videos were not recorded again.
+Last verified 2026-12-06 on Linux, Chromium, 4 CPU cores, no GPU: `reely selftest` passes all 312 of its checks (unit
+tests in Node and Python 3.10, every build — the videos, the showreel and 103 fixtures — the fixtures' layout
+expectations, the browser tests on real pixels and sound), and CI runs the same on every pull request. `yawn` was
+recorded, judged 90/100 and passes `reely qa`; the other example videos were last recorded on 2026-12-01, when all seven
+passed `reely qa` and `styles.py` was green on every style. Numbers marked *2-CPU* are the author's earlier
+measurements on a smaller box.
 
 **Working**
 
 - ✅ **Build:** under a second, byte-identical output; a broken scene file fails with every problem listed
 - ✅ **Determinism:** identical pixels whatever the seek order, checked by `reely check` and `styles.py` for every style — including the realistic mode with fur, particles and haze
-- ✅ **Videos as data:** eight blocks, 33 library objects, scenes of 1.5–60 s timed by their narration (short beats, `pace: 'tight'`), events anchored to words, beats and bars; a missing word fails the build, a misspelt anchor is answered with the spelling that works
+- ✅ **Videos as data:** nine blocks (`kinetic` the newest), 33 library objects, scenes of 1.5–60 s timed by their narration (short beats, `pace: 'tight'`), events anchored to words, beats and bars; a missing word fails the build, a misspelt anchor is answered with the spelling that works
 - ✅ **Frame 0 is a picture:** block, title and actor can all be there on a scene's first frame, and the poster frame can skip the opening wipe
 - ✅ **Layout QA:** fit, overflow, overlaps, contrast and the app-covered strips, measured on rendered frames through the canvas transform and the camera; mirrored, tiny and offscreen text; tracks over labels
 - ✅ **Encoding cost:** the file size projected per scene against `//@deliver` before anything is recorded; `//@texture static` stops a boiling texture
 - ✅ **Camera:** eleven named moves, keyframes aimed at what a scene shows, seeded shake, a move that runs on over a cut, motion blur; each style says whether its decoration rides with the world
 - ✅ **Tracks:** layers on the video's timeline that live across cuts — keys, paths, follow, cycles in seconds or beats — under, over or on the hud
 - ✅ **Beat grid:** exact for the generative score, measured from a music file by `reely beats` (NumPy only); beat, bar, onset and section anchors, `S.pulse`; cuts put on the bar by `narrate --grid` and `beats --snap`
-- ✅ **Engine modules:** `Reel.extend` with twelve hook points and anchor heads; the camera, tracks and the beat grid are built on it, and a scene file can add its own
+- ✅ **Engine modules:** `Reel.extend` with its hook points and anchor heads; eighteen modules are built on it (camera, tracks, beats, motion, tension, loop, morph, worlds, reactive, droste, timewarp, multiplane, colour script, kinetic, foley, voicescore, sound, synth), and a scene file can add its own
 - ✅ **Regression harness:** `reely selftest` (unit tests, fixtures that declare their outcome, browser tests on real pixels and sound) and `reely golden` (sampled frames and audio bounces against a baseline); CI runs the selftest
-- ✅ **Realistic render mode:** 15 subjects, 8 sets, 10 light rigs, 8 kinds of particles, 9 camera moves; depth of field with rack focus on a word, volumetric light, motion blur, groomed hair and fur, a skin model, a cast with a facial rig, glTF model files, catchlights
+- ✅ **Realistic render mode:** 23 subjects (the cast of seven among them), 8 sets, 10 light rigs, 8 kinds of particles, 9 camera moves; depth of field with rack focus on a word, volumetric light, motion blur, groomed hair and fur, a skin model, a cast with a facial rig, glTF model files, catchlights
 - ✅ **Preview:** one frame in ≈ 1 s (2D) or ≈ 7.5 s (realistic)
 - ✅ **Recording:** only changed scenes are rendered (ice after a one-scene edit: 33 s instead of 74 s); one browser per core; render time per scene; seed (80 s) in 1 min 43 s *2-CPU*
 - ✅ **Automatic QA of the file:** black, flat, blown-out and jumping frames, frozen pictures, loudness and true peak
@@ -1108,6 +1204,12 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 - ✅ **Director tools:** `reely concepts` gives three competing concepts for a topic (style, palette, sound, tension arc, loop or not, rewind moment, scored; a style over the delivery budget scores 0 and the styles that fit are named); `reely direct` runs the pipeline unattended and stops with what to do; `reely fingerprint` refuses a layout already delivered (`videos/.ledger.json`); every recorded mp4 carries its scene file, and `reely reverse` restores it byte for byte or measures any other mp4 into a scaffold
 - ✅ **Droste and time:** `droste: { frame: 'figure', depth: 4, zoom: 'loop', sound: 'shepard' }` puts the video inside its own phone screen, levels deep, turned (`rot`) or each level later (`lag`), and flies into it for ever with a Shepard rise that closes on itself; `time: [[clock, world, ease], …]` freezes, ramps, reverses and stutters the picture, the music and the effects (a tape-stop, varispeed, a looped grain) while the narration and captions keep the clock, and a scene's `rewind` runs the tape back under a VHS streak; a `time` freeze is a declared hold for `reely judge`, and one that runs over a cut is a warning
 - ✅ **Multiplane and the colour script:** `planes: [{ depth: 0.12, object: 'mountain' }, { depth: 2.6, objects: [...] }]` stacks scenery in front of and behind a scene that moves with the camera by its depth, and `lens: { focus: [[0, 'leaves'], ['@cabin', 'figure']], aperture: 0.6, haze: { amount: 0.5 } }` racks focus over it (depth of field, bokeh, aerial haze; text stays sharp; papercut and origami cast paper shadows instead); `colorscript: 'auto'` grades the whole video along its tension curve — cool and soft when calm, hot and contrasty at the peak, warm and light in the release — or follows keys of palettes and grades, holding the grade back wherever a label would stop reading; `reely colorscript` paints the strip
+- ✅ **Kinetic type and acting:** `kinetic: 'slam'` sets the say as type on its word timings (pop slam type wave stack split; emphasis, stress measured in the voice, beat snapping); `actor: { act: 'auto' }` acts the say by rules and moves the lips with the voice
+- ✅ **Foley, spatial sound and a score that listens:** `foley: 'auto'` places taps, ticks, swishes and thumps where the picture moves and pans each where its cause is; `voicescore: { follow: true }` thins the score under phrases, fills the breaths and answers a question with a suspended chord; `narrate --groove` puts stressed syllables on the beat
+- ✅ **Style genomes:** `reely style invent / breed` writes a visual style as data (`styles/genomes/`), contrast-checked on every mood, painted through the same interface as the hand-made styles (`//@style genome:zuba`)
+- ✅ **Eyetrace, variants, poster, delivery:** `reely eyetrace` predicts the gaze across every cut and flags a jump; `reely variants --judge` ranks N variants of one file; `reely poster` picks the cover frame; `reely encode` makes the delivery file at its size budget (two-pass, the script carried over)
+- ✅ **The cast:** the Vitruvian people (CC0, CharMorph; a face rig that speaks and acts), MakeHuman bodies with scanned skin detail, the stylized game bodies with painted outfits, hung skirts and relaxed hands, sculpted people and licensed animals — every model offline, every licence in `CREDITS.md`
+- ✅ **Showreel:** ten reference productions in `showreel/`, built, checked, rendered as proxies and judged unattended by `reely showreel`
 - ✅ **Format and palettes:** any scene count and length; twelve named palettes, every style takes any of them
 
 **Not there yet**
@@ -1115,15 +1217,13 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 - 🐧 **Realistic is a render look, not photography or character animation.** Sculpted subjects with groomed hair and a facial rig that speaks and acts, but a close-up face is a lit sculpture, not a photograph. [docs/realistic.md](docs/realistic.md) compares it plainly with a reference clip.
 - 🐢 **Realistic is slow without a GPU:** 2–6 s per frame at full quality, 77 minutes for the 84 s example. `--gpu` is implemented for all three 3D styles and still untested on real GPU hardware.
 - 🗣️ **The penguin example has no voice:** its word timings are estimated (`reely narrate --estimate`); record a narration to replace them.
-- 🎨 **More styles are planned.** Eighteen cover eighteen videos with no repeat (fifteen without the GPU styles); the goal is fifty.
+- 🎨 **More styles are planned.** Nineteen cover nineteen videos with no repeat (sixteen without the GPU styles), and `reely style invent` / `breed` writes new ones as genomes; the goal is fifty hand-made ones.
 - 📉 **Live 60 fps at full 1080×1920 is not reached on a CPU.** The adaptive governor keeps playback usable by lowering the resolution; recording is unaffected.
 - 🥁 **Most example videos predate the 2D camera, tracks, the beat grid, sound design, motion signatures, loop mode, match cuts, morphs, reactive visuals, living styles, droste, multiplane;** the fixtures in `tests/` and the showreel use them, and `yawn` uses tension, a time freeze, sound beds, mix lanes and a colour script. A sound bed from an audio file (`file:`) is not built: beds are synthesised.
 
 **Next** (planned, in no promised order)
 
 - **The bar's last rows:** a video-level `rewind` moment `reely judge` verifies, holds and silences declared by `mix.mute` or the tension curve (a `time` freeze already is).
-- **The stylized cast, finished:** a finger curl for the hands, a skirt mesh, and no Vitruvian files in a video that only
-  uses the stylized people.
 - **The Vitruvian people, closer:** a softer hairline, the elder's cheek creases, real shoes, and `build` (slim · average ·
   heavy) as a body morph.
 

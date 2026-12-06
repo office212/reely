@@ -2994,17 +2994,17 @@
    * (bones: the rig's bones whose weight paints it; empty: not worn). The top wins over the bottom over the legs; shoes
    * win over all. Pure.
    */
-  function styRegions(of) {
+  function styRegions(of, mesh = true) {
     const B = STY_BONES,
       long = of.sleeves !== 'short',
       top = [...B.torso, ...B.upper, ...(long ? B.lower : []), ...(of.coat ? B.hips : [])];
     const R0 = (bones, color, pattern, accent) => ({ bones, color, pattern: pattern || 'plain', accent: accent || of.accent || '#ece6da' });
     if (of.dress) {
-      const hem = of.skirt === 'mini' ? B.hips : of.skirt === 'midi' ? [...B.hips, ...B.thigh, ...B.calf] : [...B.hips, ...B.thigh];
+      const hem = mesh ? B.hips : of.skirt === 'mini' ? B.hips : of.skirt === 'midi' ? [...B.hips, ...B.thigh, ...B.calf] : [...B.hips, ...B.thigh];
       return { top: R0([...top, ...hem], of.top, of.pattern, of.accent), bottom: R0([], of.top), legs: R0([...B.thigh, ...B.calf], of.legs || '#2a2226'), shoes: R0(B.feet, of.shoes) };
     }
     if (of.skirt) {
-      const hem = of.skirt === 'mini' ? B.hips : of.skirt === 'midi' ? [...B.hips, ...B.thigh, ...B.calf] : [...B.hips, ...B.thigh];
+      const hem = mesh ? B.hips : of.skirt === 'mini' ? B.hips : of.skirt === 'midi' ? [...B.hips, ...B.thigh, ...B.calf] : [...B.hips, ...B.thigh];
       return { top: R0(top, of.top, of.pattern, of.accent), bottom: R0(hem, of.skirtColor || of.bottom || '#2b3a5a'), legs: R0([...B.thigh, ...B.calf], of.legs || '#c9a58c'), shoes: R0(B.feet, of.shoes) };
     }
     return { top: R0(top, of.top, of.pattern, of.accent), bottom: R0([...B.hips, ...B.thigh, ...B.calf], of.bottom, of.bottomPattern), legs: R0([], of.bottom), shoes: R0(B.feet, of.shoes) };
@@ -3074,6 +3074,117 @@
         for (let r = 0; r < 4; r++) if (inRegion[r].has(b)) garm[i * 4 + r] += w;
       }
     bg.setAttribute('garm', new T3.BufferAttribute(garm, 4));
+    // a dress or a skirt: a mesh of rings hung from the waist on the body's own outline (skirtRings), skinned to the pelvis
+    // and the thighs so the hem follows the legs; the legs under it are painted as tights
+    const skirted = of.dress || of.skirt;
+    if (skirted && bones.pelvis && bones.thigh_l && bones.thigh_r && bones.calf_l && bones.foot_l) {
+      const hem = SKIRTS[of.skirt] || SKIRTS.knee,
+        wq = n => bones[n].getWorldPosition(new T3.Vector3()),
+        pl = wq('thigh_l'),
+        pr = wq('thigh_r'),
+        cx = (pl.x + pr.x) / 2,
+        cz = (pl.z + pr.z) / 2,
+        knee = wq('calf_l').y,
+        ankle = wq('foot_l').y,
+        crotch = lerp(pl.y, knee, 0.18),
+        waist = bones.spine_01 ? lerp(wq('pelvis').y, wq('spine_01').y, 1.3) : wq('pelvis').y + 0.1,
+        hemY = hemAt(hem, crotch, knee, ankle),
+        BIN = 0.01,
+        bins = new Map();
+      const skI = body.geometry.attributes.skinIndex,
+        skW = body.geometry.attributes.skinWeight,
+        trunk = new Set(sk.map((b, i) => (/pelvis|spine|thigh|calf|butt|hip/i.test(b.name) ? i : -1)).filter(i => i >= 0));
+      for (let i = 0; i < pos.count; i += 2) {
+        // only the trunk and the legs shape the skirt: a hand hanging at the hip would balloon it
+        let top = 0,
+          wmax = -1;
+        for (let k = 0; k < 4; k++) if (skW.getComponent(i, k) > wmax) (wmax = skW.getComponent(i, k)), (top = skI.getComponent(i, k));
+        if (!trunk.has(top)) continue;
+        v.fromBufferAttribute(pos, i);
+        body.applyBoneTransform(i, v);
+        body.localToWorld(v);
+        if (v.y > waist + 0.02 || v.y < hemY - 0.02 || Math.abs(v.x - cx) > 0.32) continue;
+        const kk = Math.round(v.y / BIN),
+          b = bins.get(kk) || { rx: 0, zf: 0, zb: 0 };
+        b.rx = Math.max(b.rx, Math.abs(v.x - cx));
+        b.zf = Math.max(b.zf, v.z - cz);
+        b.zb = Math.max(b.zb, cz - v.z);
+        (b.pts = b.pts || []).push(v.x - cx, v.z - cz);
+        bins.set(kk, b);
+      }
+      // a hip is squarer than an ellipse: grow each bin's ellipse until it holds every point of the bin (the diagonals)
+      for (const b of bins.values()) {
+        let e = 1;
+        for (let i = 0; i < b.pts.length; i += 2) {
+          const dz = b.pts[i + 1];
+          e = Math.max(e, Math.hypot(b.pts[i] / Math.max(b.rx, 1e-3), dz / Math.max(dz >= 0 ? b.zf : b.zb, 1e-3)));
+        }
+        b.rx *= e;
+        b.zf *= e;
+        b.zb *= e;
+        b.pts = null;
+      }
+      const RN = 24,
+        MS = 56,
+        rings = skirtRings(y => bins.get(Math.round(y / BIN)) || null, waist, hemY, RN, 0.014, 0.05 + 0.03 * Math.max(0, hem - 1)),
+        iP = sk.indexOf(bones.pelvis),
+        iL = sk.indexOf(bones.thigh_l),
+        iR = sk.indexOf(bones.thigh_r),
+        sideL = Math.sign(pl.x - cx) || 1,
+        nv = (RN + 1) * (MS + 1),
+        P = new Float32Array(nv * 3),
+        UV = new Float32Array(nv * 2),
+        SI = new Uint16Array(nv * 4),
+        SW = new Float32Array(nv * 4);
+      for (let j = 0; j <= RN; j++) {
+        const r = rings[j];
+        for (let i = 0; i <= MS; i++) {
+          const a = (i / MS) * Math.PI * 2,
+            fold = 1 + 0.03 * r.t * Math.sin(a * 11 + seed) + 0.015 * r.t * Math.sin(a * 5 + 1.3),
+            ca = Math.cos(a),
+            x = cx + r.rx * Math.sin(a) * fold,
+            n = j * (MS + 1) + i;
+          v.set(x, r.y, cz + (ca >= 0 ? r.zf : r.zb) * ca * fold);
+          body.worldToLocal(v);
+          P.set([v.x, v.y, v.z], n * 3);
+          UV.set([i / MS, 1 - r.t], n * 2);
+          const leg = sm(0.12, 0.85, r.t),
+            wl = sm(-0.05, 0.05, (x - cx) * sideL);
+          SI.set([iP, iL, iR, 0], n * 4);
+          SW.set([1 - leg, leg * wl, leg * (1 - wl), 0], n * 4);
+        }
+      }
+      const ix = [];
+      for (let j = 0; j < RN; j++)
+        for (let i = 0; i < MS; i++) {
+          const a = j * (MS + 1) + i,
+            b = a + MS + 1;
+          ix.push(a, b, a + 1, a + 1, b, b + 1);
+        }
+      const sg = new T3.BufferGeometry();
+      sg.setAttribute('position', new T3.BufferAttribute(P, 3));
+      sg.setAttribute('uv', new T3.BufferAttribute(UV, 2));
+      sg.setAttribute('skinIndex', new T3.BufferAttribute(SI, 4));
+      sg.setAttribute('skinWeight', new T3.BufferAttribute(SW, 4));
+      sg.setIndex(ix);
+      sg.computeVertexNormals();
+      const col = of.dress ? of.top : of.skirtColor || of.bottom || '#2b3a5a',
+        pat = of.dress ? of.pattern : of.skirtColor ? null : of.bottomPattern,
+        sm2 = new T3.MeshStandardMaterial({ color: '#ffffff', roughness: 0.86, side: T3.DoubleSide });
+      if (pat && pat !== 'plain' && typeof document !== 'undefined') sm2.map = patternTex(T3, pat, col, of.accent || mixHex(col, '#ffffff', 0.7), 3);
+      else sm2.color.set(col);
+      const skirt = new T3.SkinnedMesh(sg, sm2);
+      skirt.name = 'skirt';
+      skirt.castShadow = skirt.receiveShadow = true;
+      skirt.frustumCulled = false;
+      body.parent.add(skirt);
+      skirt.position.copy(body.position);
+      skirt.quaternion.copy(body.quaternion);
+      skirt.scale.copy(body.scale);
+      skirt.updateMatrixWorld(true);
+      skirt.bind(body.skeleton, body.bindMatrix);
+      parts.skirt = skirt;
+    }
     const lin = hex => new T3.Color(hex),
       toneK = o.tone != null && info.skin ? (() => {
         const a = lin(sp.skin),
@@ -3191,16 +3302,29 @@
       if (f) Qt.multiply(f);
       setW(n, Qt);
     };
+    // a skirt flares at the hip: the arms hang a little wider so the hands fall beside it, not through it
+    const spread = of.dress || of.skirt ? [0.3, 0.32] : [0.26, 0.1];
     for (const [s, sx] of [['l', 1], ['r', -1]]) {
       const a = wp('upperarm_' + s),
         b = wp('lowerarm_' + s),
         c = wp('hand_' + s),
-        qa = new T3.Quaternion().setFromUnitVectors(b.clone().sub(a).normalize(), new T3.Vector3(sx * 0.2, -1, -0.03).normalize()),
+        qa = new T3.Quaternion().setFromUnitVectors(b.clone().sub(a).normalize(), new T3.Vector3(sx * spread[0], -1, -0.03).normalize()),
         foreNow = c.clone().sub(b).normalize().applyQuaternion(qa),
-        qf = new T3.Quaternion().setFromUnitVectors(foreNow, new T3.Vector3(sx * 0.1, -1, 0.2).normalize());
+        qf = new T3.Quaternion().setFromUnitVectors(foreNow, new T3.Vector3(sx * spread[1], -1, 0.2).normalize());
       fix.set('upperarm_' + s, qa);
       fix.set('lowerarm_' + s, qa.clone().invert().multiply(qf).multiply(qa));
     }
+    // the hands at rest: the fingers curl toward the palm, a little more at each knuckle and toward the little finger (in
+    // the T pose the palms face down and the fingers point out along ±x, so the curl is a turn about z); the thumb folds in
+    const CURL = { thumb: [0.1, 0.18, 0.15], index: [0.18, 0.32, 0.24], middle: [0.24, 0.4, 0.3], ring: [0.3, 0.46, 0.34], pinky: [0.36, 0.52, 0.38] },
+      Qc = new T3.Quaternion(),
+      Z = new T3.Vector3(0, 0, 1);
+    for (const [s, sx] of [['l', 1], ['r', -1]])
+      for (const f in CURL)
+        CURL[f].forEach((a, j) => {
+          const n = `${f}_0${j + 1}_${s}`;
+          if (bones[n]) setW(n, Qc.setFromAxisAngle(Z, -sx * a * (o.curl == null ? 1 : clamp(o.curl, 0, 2))));
+        });
     const breathe = 3.9 + (seed % 7) * 0.1,
       pelvis0 = bones.pelvis.position.clone();
     root.userData.stylized = { member: kind, height: sp.H, scale: k, hair: pieces };
@@ -3232,7 +3356,7 @@
   }
 
   // ── the catalog ─────────────────────────────────────────────────────────
-  const HUMAN_OPTS = 'options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: \'auto\', face, gaze, base: \'makehuman\' | \'sculpt\' | \'stylized\' (man, woman: the Quaternius game body — tone, hair, beard, outfit; no face rig) }';
+  const HUMAN_OPTS = 'options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: \'auto\', face, gaze, base: \'makehuman\' | \'sculpt\' | \'stylized\' (man, woman: the Quaternius game body — tone, hair, beard, outfit, curl; a dress or skirt is a hung mesh; no face rig) }';
   const human = (name, about) =>
     REAL.subject(name, {
       about: `${about}; the CC0 Vitruvian body (its rigify skeleton, ARKit 52 + viseme blendshapes, scanned skin, shirt and pants; MakeHuman's with base: 'makehuman'). ${HUMAN_OPTS}`,
@@ -3305,8 +3429,9 @@
       if (o.base === 'stylized') {
         if (!STY_MEMBERS.includes(name)) out.push(`${where}: subject ${name} options.base 'stylized' — the stylized body is a ${STY_MEMBERS.join(' or a ')} (the pack has no child or elder)`);
         for (const k of ['lips', 'act', 'face', 'blink', 'gaze']) if (o[k] != null && o[k] !== false) out.push(`${where}: subject ${name} options.${k}: the stylized body has no face rig (no blendshapes) — use the Vitruvian body (no base) for a face that speaks or acts`);
-        for (const k of ['eyes', 'build', 'muscle', 'ethnicity', 'detail', 'age']) if (o[k] != null) out.push(`${where}: subject ${name} options.${k}: not on the stylized body — it takes tone, hair, beard, outfit and seed`);
+        for (const k of ['eyes', 'build', 'muscle', 'ethnicity', 'detail', 'age']) if (o[k] != null) out.push(`${where}: subject ${name} options.${k}: not on the stylized body — it takes tone, hair, beard, outfit, curl and seed`);
         if (hs != null && !STY_HAIRS.includes(hs)) out.push(`${where}: subject ${name} options.hair "${hs}" on the stylized body — ${STY_HAIRS.join(' ')} (the pack's hair set)`);
+        if (o.curl != null && !(typeof o.curl === 'number' && o.curl >= 0 && o.curl <= 2)) out.push(`${where}: subject ${name} options.curl — how far the fingers curl, 0 (flat, the pack's T-pose hands) … 1 (relaxed, the default) … 2 (a loose fist)`);
         if (o.beard != null && o.beard !== true && o.beard !== false && o.beard !== 'full') out.push(`${where}: subject ${name} options.beard on the stylized body — true (the pack's full beard) or false`);
       }
       if (o.muscle != null && !(typeof o.muscle === 'number' && o.muscle >= 0 && o.muscle <= 1)) out.push(`${where}: subject ${name} options.muscle — a number 0…1`);

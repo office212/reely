@@ -1260,8 +1260,9 @@ use `child`. Regenerate: `python tools/vitruvian.py --vitruvian DIR --charmorph 
 5–8 full). Cost: draft ≈ 1.9 / 1.1 s, full ≈ 5.3 / 2.6 s per frame (headshot / full length).
 
 **The stylized people (`base: 'stylized'`, man and woman).** The Quaternius Universal Base Characters (CC0): a game-ready
-body with no face rig, for a stylized video where nobody speaks to the lens. Outfits are painted on by bone region (no
-loose cloth, no skirt mesh), `tone`, `hair` (`short long bun buzz bald`), `beard: true`, `seed` work; `lips` / `act` /
+body with no face rig, for a stylized video where nobody speaks to the lens. Outfits are painted on by bone region; a
+dress or skirt is a hung cloth mesh (hem by `mini knee midi`); `tone`, `hair` (`short long bun buzz bald`), `beard: true`,
+`curl` (0…2: the hands' relaxed curl), `seed` work; a file of stylized people only embeds no Vitruvian / MakeHuman body; `lips` / `act` /
 `face` / `eyes` / `age` / `build` fail the build. `tools/stylized.py` repacks the pack's files; fixture `tests/stylized.scene.js`.
 
 **Licensed animal models (wave 10d).** `dog` `cat` `horse` play `assets/animals/<kind>.glb` (+ its `reely-animal/1` sidecar
@@ -1676,7 +1677,7 @@ them): declared, it is exempt from "motion" and "dead air" (1.4); undeclared, it
 ### 9.4 The style serves the idea, and is invented when none fits
 
 Never the other way round. Pick the thesis first, then ask which material tells it: a style chosen first turns every
-topic into a demonstration of that style. Eighteen styles are a starting kit, not the menu: when the thesis needs a
+topic into a demonstration of that style. Nineteen styles are a starting kit, not the menu: when the thesis needs a
 material none of them has (a thermal camera, embroidery, a receipt printer, a child's crayon), write the style (Section
 7). That is expected, and it is how the library grows; choosing the nearest existing style because it is there is
 template drift at the scale of a video. The same holds for every feature in this file: the camera, the tension curve,

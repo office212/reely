@@ -7,7 +7,7 @@
 <meta name="description" content="Reely turns one scene file into a finished vertical explainer video: 18 visual styles including lit, lensed 3D shots, 12 palettes, fully synthesised sound, frame-exact rendering, automatic QA.">
 <meta name="theme-color" content="#12131a">
 <meta property="og:title" content="Reely — animated explainer videos from one scene file">
-<meta property="og:description" content="One scene file in, one finished vertical video out. 18 styles, realistic 3D shots, 12 palettes, synthesised sound, frame-exact rendering.">
+<meta property="og:description" content="One scene file in, one finished vertical video out. 19 styles, realistic 3D shots, 12 palettes, synthesised sound, frame-exact rendering.">
 <meta property="og:image" content="https://office212.github.io/reely/styles.png">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd166'/%3E%3Cstop offset='.55' stop-color='%23ff6b8b'/%3E%3Cstop offset='1' stop-color='%236ec8ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='7' y='2' width='18' height='28' rx='5' fill='url(%23g)'/%3E%3Cpath d='M13 11l8 5-8 5z' fill='%2312131a'/%3E%3C/svg%3E">
@@ -399,7 +399,7 @@
 
 <section id="styles">
   <div class="wrap">
-    <p class="kicker">Eighteen styles</p>
+    <p class="kicker">Nineteen styles</p>
     <h2>Same scenes, a completely different film</h2>
     <p class="sub">Every style is one module with the same interface: its own brush, mascot, title treatment,
     transition and sound palette. Pick one below. The three frames are the same moments of the same
@@ -414,7 +414,7 @@
       </div>
     </div>
     <p class="note">Rendered by <code>styles.py</code>, which also checks every style for console errors and for
-    identical pixels on a second pass. <a href="styles.png">See all eighteen on one sheet</a>.</p>
+    identical pixels on a second pass. <a href="styles.png">See all nineteen on one sheet</a>.</p>
   </div>
 </section>
 
@@ -539,7 +539,7 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
       <div class="card status ok">
         <h3><i></i>Working</h3>
         <ul>
-          <li><b>All eighteen styles</b> build and render with zero console errors, deterministically.</li>
+          <li><b>All nineteen styles</b> build and render with zero console errors, deterministically.</li>
           <li><b>Videos as data:</b> blocks, narration-timed scenes, word anchors, layout QA.</li>
           <li><b>The realistic mode:</b> 15 subjects, 10 light rigs, depth of field, volumetric light, motion blur, fur.</li>
           <li><b>Preview</b> in about 1 s (2D) or 7.5 s (3D); <b>recording</b> re-renders only changed scenes.</li>
@@ -552,7 +552,7 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
         <ul>
           <li><b>Realistic is a render look,</b> not photography or character animation: sculpted subjects, shell fur, no acting.</li>
           <li><b>3D is slow without a GPU:</b> 2–6 s per frame at full quality, and <code>--gpu</code> is still untested on real GPU hardware.</li>
-          <li><b>More styles are planned.</b> Eighteen cover eighteen videos with no repeat; the goal is fifty.</li>
+          <li><b>More styles are planned.</b> Nineteen cover nineteen videos with no repeat; the goal is fifty.</li>
           <li><b>Live 60 fps at full 1080×1920 is not reached on CPU.</b> The player lowers its resolution to stay smooth; recordings are unaffected.</li>
         </ul>
       </div>
@@ -594,6 +594,7 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
     ['stainedglass', 'Leaded glass panes under a pointed arch, daylight moving across.', 'Lumen', 'dark', 0],
     ['origami', 'Folded paper: creased facets, two-tone folds, floating shadows.', 'Ori', 'light', 0],
     ['noir', 'Black-and-white film with one red accent: blinds, skyline, grain.', 'Sam', 'dark', 0],
+    ['thermal', 'A thermal receipt: 1-bit dots burned into paper, solid black lines, a red second colour.', 'Roll', 'light', 0],
     ['realistic', 'Lit 3D shots through a lens: soft shadows, haze, depth of field, grain.', 'the subject', 'dark', 1],
   ];
   const PALETTES = [
