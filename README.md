@@ -1110,6 +1110,11 @@ fixtures' layout expectations, the browser tests); the example videos were not r
 - **The bar's last rows:** a video-level `rewind` moment `reely judge` verifies, holds and silences declared by `mix.mute` or the tension curve (a `time` freeze already is).
 - **A showreel benchmark:** ten reference productions of rising difficulty, built and judged unattended.
 
+**Shelved** (on hold, may come back later)
+
+- **The realistic Sphynx cat and Akhal-Teke horse** (Animal Animator, CC BY 4.0, through `tools/animal_import.py`): the
+  `cat` stays sculpted and the `horse` plays Quaternius's CC0 model (`assets/animals/README.md`).
+
 ## Troubleshooting
 
 | symptom | cause and fix |

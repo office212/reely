@@ -1266,7 +1266,7 @@ loose cloth, no skirt mesh), `tone`, `hair` (`short long bun buzz bald`), `beard
 
 **Licensed animal models (wave 10d).** `dog` `cat` `horse` play `assets/animals/<kind>.glb` (+ its `reely-animal/1` sidecar
 `.json`) when it is there, else their sculpture; `options.model: 'fox'` plays another file of the folder
-(`tests/animalmodel.scene.js`, the Khronos Fox). Options: `pose` (`idle` · `walk` · `look` · a source clip · `[clip, s]`
+(`tests/animalmodel.scene.js`, the Khronos Fox). Shelved for now: the realistic Sphynx cat and Akhal-Teke horse (the `cat` stays sculpted, the `horse` plays Quaternius's CC0 model). Options: `pose` (`idle` · `walk` · `look` · a source clip · `[clip, s]`
 held), `coat` (a coat name or `#hex` tint), `mood: 'happy'`, `fur: false`, `body: 'sculpt'`. The idle clip loops at scene
 time (none: the channels breathe and drift), blinks and ear twitches are seeded, a groom grows per bone over the model
 unless `hairless`. To add one: the .glb in `assets/incoming/` (not committed), then with bpy in a venv outside the repo
