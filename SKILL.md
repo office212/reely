@@ -1259,6 +1259,11 @@ use `child`. Regenerate: `python tools/vitruvian.py --vitruvian DIR --charmorph 
 [--only man,child] [--skip-textures]` (bpy 5.3; seeded, byte-identical). Fixture `tests/vitruvian.scene.js` (1–4 headshots,
 5–8 full). Cost: draft ≈ 1.9 / 1.1 s, full ≈ 5.3 / 2.6 s per frame (headshot / full length).
 
+**The stylized people (`base: 'stylized'`, man and woman).** The Quaternius Universal Base Characters (CC0): a game-ready
+body with no face rig, for a stylized video where nobody speaks to the lens. Outfits are painted on by bone region (no
+loose cloth, no skirt mesh), `tone`, `hair` (`short long bun buzz bald`), `beard: true`, `seed` work; `lips` / `act` /
+`face` / `eyes` / `age` / `build` fail the build. `tools/stylized.py` repacks the pack's files; fixture `tests/stylized.scene.js`.
+
 **Licensed animal models (wave 10d).** `dog` `cat` `horse` play `assets/animals/<kind>.glb` (+ its `reely-animal/1` sidecar
 `.json`) when it is there, else their sculpture; `options.model: 'fox'` plays another file of the folder
 (`tests/animalmodel.scene.js`, the Khronos Fox). Options: `pose` (`idle` · `walk` · `look` · a source clip · `[clip, s]`

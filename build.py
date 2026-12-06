@@ -1007,6 +1007,34 @@ def animal_assets(scene_src, root=None):
     return out, problems
 
 
+# the stylized people (tools/stylized.py → assets/stylized/: man.glb woman.glb hair.glb, the Quaternius Universal Base
+# Characters, CC0): a realistic scene that says `stylized` (options.base: 'stylized') embeds the man and / or the woman it
+# names, and the hair set once.
+STYLIZED_RE = re.compile(r"""\bbase\s*:\s*['"`]stylized['"`]""")
+
+
+def stylized_assets(scene_src, root=None):
+    """The stylized people a realistic scene asks for → ({ 'stylized/<name>.glb': … }, problems)."""
+    if not STYLIZED_RE.search(scene_src):
+        return {}, []
+    d = Path(root or ROOT) / "assets" / "stylized"
+    out, problems = {}, []
+    names = [n for n in ("man", "woman") if names_person(scene_src, n)]
+    if not names:
+        problems.append("options.base 'stylized': the stylized body is a man or a woman — name one of them as the subject")
+    for n in names + ["hair"]:
+        f = d / f"{n}.glb"
+        if not f.is_file():
+            problems.append(f"options.base 'stylized': no assets/stylized/{n}.glb — run tools/stylized.py")
+            continue
+        raw = f.read_bytes()
+        if raw[:4] != b"glTF":
+            problems.append(f"assets/stylized/{n}.glb: not a binary glTF — run tools/stylized.py again")
+            continue
+        out[f"stylized/{n}.glb"] = {"type": "glb", "data": base64.b64encode(raw).decode("ascii")}
+    return out, problems
+
+
 # the scan-baked skin detail in MakeHuman UV space (tools/bake_scan.py → assets/makehuman/skin_*.jpg): a realistic video
 # whose scene file names MakeHuman (`maps: 'makehuman'` on a skin, a MakeHuman cast) embeds them as data: URLs
 # (window.__SKIN_MAPS__); styles/_skin.js decodes them before the first frame. Without the files nothing is embedded
@@ -1361,6 +1389,10 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         if bad:
             raise BuildError(bad)
         models.update(an)
+        st, bad = stylized_assets(scene_src)
+        if bad:
+            raise BuildError(bad)
+        models.update(st)
     if models:
         scripts.append(("vendor/gltf.min.js", read(ROOT / "vendor" / "gltf.min.js", "vendored glTF loader")))
     for f in CORE:

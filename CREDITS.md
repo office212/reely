@@ -26,6 +26,13 @@ Third-party assets bundled with Reely, and what their licences ask.
   Converted by `tools/vitruvian.py` (Blender's glTF exporter, then gltfpack: quantized, meshopt-compressed); no
   attribution is required by CC0 — it is given gladly.
 
+## The stylized cast (`assets/stylized/`: `man.glb`, `woman.glb`, `hair.glb`)
+
+- Universal Base Characters (Standard: Superhero Male, Superhero Female, the hair set) by Quaternius (quaternius.com) —
+  <https://quaternius.itch.io/universal-base-characters>, CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>).
+  Repacked by `tools/stylized.py` (unused attributes dropped, textures as JPEG at 2048 / 1024 / 512 px); no attribution
+  is required.
+
 ## Skin detail (`assets/makehuman/skin_*.jpg`)
 
 - Infinite, 3D Head Scan by Lee Perry-Smith, CC BY 3.0, based on a work at www.triplegangers.com
