@@ -173,8 +173,10 @@ shot: { subject: { object: 'face', options: { groom: { style: 'bob', color: '#3b
 
 **The cast**: `man` `woman` `elder` `child` `dog` `cat` `horse`. People take `tone` (`porcelain fair light medium olive tan
 brown dark deep` or `#hex`), `age` (greys the hair), `build` (`slim average heavy`), `hair` (`short long bob bun curly buzz
-bald` or `{ style, color, length, curl }`), `outfit` (`casual shirt tee dress coat`), `eyes` (`brown blue green hazel grey`),
-`seed`, `muscle`, `ethnicity`, `body`, `detail` (see below), and the facial rig: `lips: true` (the mouth on the narration's visemes; needs `//@narration` and a `say`),
+bald` or `{ style, color, length, curl }`), `outfit` (`casual shirt tee dress skirt coat suit jacket stripes check`, or
+`{ base, top, bottom, shoes, accent, pattern, bottomPattern, skirt, skirtColor, legs, … }` — patterns `plain stripes check
+denim`, skirts `mini knee midi`; without an outfit a `seed` picks one from the member's wardrobe, so a crowd does not dress
+alike), `eyes` (`brown blue green hazel grey`), `seed`, `muscle`, `ethnicity`, `body`, `detail` (see below), and the facial rig: `lips: true` (the mouth on the narration's visemes; needs `//@narration` and a `say`),
 `act: 'auto'` (expressions from the say), `face: { smile: 0.6 }` (held weights of `jawOpen mouthClose mouthWide mouthRound
 mouthFV mouthTeeth smile browUp browDown squint blinkL blinkR`), `blink: false`. Every person wears strand (or card) hair,
 brows, lashes on the lids and, with a beard, stubble, over the skin model; animals wear a groomed coat, blink, breathe and
@@ -201,8 +203,9 @@ Polygon; CREDITS.md) morphed through CharMorph: `assets/vitruvian/<member>.glb` 
 the rigify DEF skeleton, 66 blendshapes — ARKit 52 + Oculus visemes — lash and brow ribbons; gltfpack-compressed) and shared
 skin atlases (`skin_light skin_dark skin_normal skin_normal_old skin_rough mouth` .jpg; `cast.json` has sizes and sha256).
 build.py embeds only the members a realistic scene names (`vitruvian/<n>.glb`) and `vitruvian/maps` once (`normal_old` only
-with the elder). `tone` blends the light and dark albedo, `age` > 55 takes the aged normal map, `outfit` colours the shirt,
-pants and shoes, `hair` is grown on the scalp (over a scalp cap in the hair's colour), `face` / `act` / `lips` drive the
+with the elder). `tone` blends the light and dark albedo, `age` > 55 takes the aged normal map, `outfit` colours (and patterns) the shirt,
+pants and shoes, and a dress or skirt adds a skirt mesh hung from the waist on the pants' outline (skinned to the hips and
+thighs, the pants then tights; fixture `tests/outfits.scene.js`), `hair` is grown on the scalp (over a scalp cap in the hair's colour), `face` / `act` / `lips` drive the
 blendshapes (`Reel.real.cast.VIT_RIG`). No body morph yet (`build` is ignored). `options.base: 'makehuman' | 'sculpt'` (or
 `body:`) picks another body; an adult with `age` under 14 falls back to MakeHuman (use `child`). Regenerate offline (bpy 5.3,
 a CharMorph and a CharMorph-Vitruvian checkout, gltfpack): `python tools/vitruvian.py --vitruvian DIR --charmorph DIR --out
