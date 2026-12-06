@@ -381,7 +381,7 @@ shot: { subject: { object: 'man', options: { base: 'stylized', outfit: 'check', 
 
 | body | who | what it brings |
 |---|---|---|
-| **Vitruvian** (the default) | `man` `woman` `elder` `child` | the CC0 Vitruvian character morphed through CharMorph: a rigify skeleton, 66 blendshapes (ARKit 52 + visemes), scanned skin maps, shirt and pants, strand hair on the scalp; the mouth speaks the narration (`lips`), the face acts the say (`act: 'auto'`) |
+| **Vitruvian** (the default) | `man` `woman` `elder` `child` | the CC0 Vitruvian character morphed through CharMorph: a rigify skeleton, 66 blendshapes (ARKit 52 + visemes), scanned skin maps, shirt and pants, shoes, `build` as a body morph, strand hair on a soft hairline; the mouth speaks the narration (`lips`), the face acts the say (`act: 'auto'`) |
 | **MakeHuman** (`base: 'makehuman'`) | the same four, and anyone under 14 | MakeHuman's CC0 base mesh with its macros (age, sex, weight, muscle, ethnic mix from the tone) and the Lee Perry-Smith scan's pores and lines (CC BY) on the head |
 | **Stylized** (`base: 'stylized'`) | `man` `woman` | the Quaternius game bodies (CC0): painted outfits, a dress or skirt hung as a cloth mesh, the pack's hair, relaxed hands (`curl`), a procedural idle; no face rig — a video of stylized people only carries none of the other bodies |
 | **Sculpted** (`body: 'sculpt'`) | the four, and the animals' fallback | built in code from anthropometric canons: the face's thirds, lids, lips, teeth, rolled ears, 7½ heads to an adult |
@@ -1148,6 +1148,12 @@ layout QA of `sky` and `ice` and one realistic preview frame.
 
 **Latest**
 
+- 🧑 **2026-12-06 · the Vitruvian people, closer.** `build: 'slim' | 'average' | 'heavy'` is a real body morph now:
+  every point of the trunk and the limbs moves from the axis of the bones that carry it — the trunk most, the forearms
+  and shins least, a heavy belly forward — and the shirt and trousers move with the skin. The feet wear shoes instead of
+  black bare feet with toes; the scalp cap is feathered into a soft hairline instead of a hard line across the forehead;
+  the elder's aged relief is lighter, so a cheek fold no longer reads as a scar. On the way: the models' quantized
+  positions are turned to floats before any morph, because a 16-bit point pushed below zero wraps round into a spike.
 - 📖 **2026-12-06 · the README, brought up to date.** All nineteen styles (`thermal` was missing from the table, the
   sheet and the site), new sections for [the cast](#the-cast) and for [kinetic type, foley, voicescore and style
   genomes](#type-foley-and-a-score-that-listens), the director's path [from a topic to a delivered
@@ -1224,8 +1230,6 @@ measurements on a smaller box.
 **Next** (planned, in no promised order)
 
 - **The bar's last rows:** a video-level `rewind` moment `reely judge` verifies, holds and silences declared by `mix.mute` or the tension curve (a `time` freeze already is).
-- **The Vitruvian people, closer:** a softer hairline, the elder's cheek creases, real shoes, and `build` (slim · average ·
-  heavy) as a body morph.
 
 **Shelved** (on hold, may come back later)
 
