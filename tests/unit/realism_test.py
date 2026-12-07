@@ -312,6 +312,22 @@ check(R.p_ground(ground_frame(), {"box": GBOX, "grounded": False}) is None, "gro
 check(R.p_ground(ground_frame(), {"box": dict(GBOX, h=1200.0), "grounded": True}) is None, "ground: feet out of the frame are not judged")
 check(R.APPLIES["ground"] == ("mid",), "ground: judged on a medium frame, where the feet show large enough (a far figure is veiled by the haze in front of it)")
 
+# operator (stage 8): a moving shot of a person rolls a little and never on a loop; a locked-off camera is not judged
+def op_series(fn, held=0.25, n=200, fps=10):
+    return [{"t": k / fps, "camera": {"handheld": held, "roll": fn(k / fps), "pan": 0.5 * fn(k / fps + 3.1)}} for k in range(n)]
+
+
+alive = R.p_operator(op_series(lambda t: 0.05 * (math.sin(0.71 * t) + 0.6 * math.sin(1.93 * t + 1) + 0.3 * math.sin(4.37 * t + 2))))
+loop = R.p_operator(op_series(lambda t: 0.05 * math.sin(2 * math.pi * 0.5 * t)))
+still = R.p_operator(op_series(lambda t: 0.0005 * math.sin(t)))
+boat = R.p_operator(op_series(lambda t: 3.5 * math.sin(0.71 * t) + 2 * math.sin(1.93 * t)))
+check(alive["score"] == 1, f"operator: a small, aperiodic roll scores 1 ({alive['text']})")
+check(loop["score"] < 0.5, f"operator: a roll on a sine loses ({loop['text']})")
+check(still["score"] == 0, f"operator: a held camera that never moves scores 0 ({still['text']})")
+check(boat["score"] == 0, f"operator: a roll past 3° is seasick ({boat['text']})")
+check(R.p_operator(op_series(lambda t: 0.0, held=0)) is None, "operator: a locked-off camera is not judged")
+check(R.p_operator([]) is None, "operator: no series, no part")
+
 print(f"realism_test: {len(fails)} failure(s)" if fails else "realism_test: all passed")
 sys.exit(1 if fails else 0)
 

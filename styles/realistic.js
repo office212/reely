@@ -695,6 +695,40 @@
   const HEIGHTS = { low: 0.16, eye: 0.82, high: 1.7, top: 3.2 }; // camera height × subject height
 
   /** The shot of scene S, normalised once: subjects, set, light, particles, camera, focus track. */
+  /**
+   * The coverage across the cuts (styles/_grammar.js, stage 8): every scene's people and written camera angle, planned
+   * once for the video — the 180° rule and the eyeline match of a single after a two-shot. → GR.plan()[i].
+   */
+  function shotPeople(raw) {
+    const d = (typeof raw === 'string' ? REAL.parse(raw).shot : raw) || {},
+      subs = (d.subject == null ? [] : Array.isArray(d.subject) ? d.subject : [d.subject]).map(x => (typeof x === 'string' ? { object: x } : x || {})),
+      cam = typeof d.camera === 'string' ? { move: d.camera } : d.camera || {},
+      people = subs.filter(x => REAL.grammar.PEOPLE.includes(x.object) && !x.prop).map(x => ({ id: REAL.grammar.idOf(x), x: Array.isArray(x.at) ? x.at[0] : null }));
+    let angle = null;
+    if (cam.angle != null) {
+      try {
+        angle = angleOf(cam.angle, REAL.lights[d.light || 'studio'] || REAL.lights.studio);
+      } catch (e) {
+        angle = null;
+      }
+    }
+    return { people, angle, line: d.line };
+  }
+  function coverageShots(v) {
+    return ((v && v.scenes) || []).map(sc => {
+      const raw = sc && typeof sc === 'object' ? sc.shot : null;
+      if (!raw) return null;
+      try {
+        return shotPeople(raw);
+      } catch (e) {
+        return null;
+      }
+    });
+  }
+  function coverageOf(i) {
+    if (!G.coverage) G.coverage = REAL.grammar.plan(coverageShots(R._video));
+    return G.coverage[i] || {};
+  }
   function shotOf(S) {
     if (G.shots[S.i]) return G.shots[S.i];
     const raw = S.def.shot || null,
@@ -716,7 +750,33 @@
       faces = subjects.length && isPersonSpec(subjects[0]) && [].concat(size).some(v => FACE_SIZES[v] || (typeof v === 'number' && v >= 0.7)),
       frac = v => (typeof v === 'number' ? v : SIZES[v] || SIZES.full);
     // focus: a target, or a track of [time | '@word', target] — every change is a rack centred on its time
-    const ft = d.focus == null ? [[0, raw && subjects.length ? 'subject' : 'near']] : Array.isArray(d.focus) && Array.isArray(d.focus[0]) ? d.focus.map(([t, v]) => [S.at(t), v]) : [[0, d.focus]];
+    let ft = d.focus == null ? [[0, raw && subjects.length ? 'subject' : 'near']] : Array.isArray(d.focus) && Array.isArray(d.focus[0]) ? d.focus.map(([t, v]) => [S.at(t), v]) : [[0, d.focus]];
+    // the key word (stage 8): a say with a *starred* word and a shot that writes no focus opens on the foreground (or the
+    // distance) and racks onto the subject as the word is said — the lens finds the subject on the line's key word
+    const key = d.focus == null && raw && subjects.length && isPersonSpec(subjects[0]) ? REAL.grammar.keyWord(S.def.say) : null;
+    let keyAt = null;
+    if (key) {
+      try {
+        keyAt = S.at('@' + key);
+      } catch (e) {
+        keyAt = null;
+      }
+      if (keyAt != null && keyAt >= 0.7) {
+        const from = setDef.fg && d.foreground !== false && !faces ? 'foreground' : 'background';
+        ft = [[0, from], [keyAt - 0.25, 'subject']];
+      } else keyAt = null;
+    }
+    // the coverage (stage 8): a single after a two-shot of the same people looks toward where the partner stood, from a
+    // camera turned a little to that side; a pair keeps its screen sides (the 180° rule)
+    const cov = raw && d.line !== false ? coverageOf(S.i) : {};
+    if (cov.eyeline && subjects.length === 1 && isPersonSpec(subjects[0])) {
+      const s0 = (subjects[0] = Object.assign({}, subjects[0])),
+        o = (s0.options = Object.assign({}, s0.options || {})),
+        def0 = REAL.subjects[s0.object],
+        h = (def0.sizeOf ? def0.sizeOf(o) : def0.height || 1.6) * (s0.scale || 1) * (def0.scale || 1);
+      if (s0.turn == null) s0.turn = 16 * cov.eyeline; // the body turns a little toward the partner
+      if (o.gaze == null) o.gaze = { at: [cov.eyeline * 0.42 * h, 0.93 * h, 0.75 * h] }; // the eyes find the partner's, just off the lens
+    }
     ft.sort((a, b) => a[0] - b[0]);
     return (G.shots[S.i] = {
       raw: !!raw,
@@ -734,7 +794,13 @@
       head: [].concat(size).some(v => HEAD_SIZES[v]), // portrait / headshot: the lens frames the first subject's head
       // degrees around the subject, or a named view: 'front', '3/4' (the camera on the key's far side — short lighting, the
       // lit cheek turns away and the face gets its depth), '3/4 broad' (on the key's side), 'profile'
-      angle: angleOf(cam.angle, REAL.lights[names.light]),
+      angle: cam.angle == null && cov.angle != null ? cov.angle : angleOf(cam.angle, REAL.lights[names.light]),
+      coverage: cov,
+      keyWord: keyAt == null ? null : { word: key, at: keyAt },
+      moveName: names.move,
+      // the operator's hands (styles/_grammar.js): a number 0…1 as written; else a handheld move 0.6 and every other moving
+      // shot with a person in the lead the subtle hold (set in worldFor, once the lead is known); a static shot none
+      handheld: cam.handheld,
       height: cam.height == null ? 'eye' : cam.height,
       amount: cam.amount == null ? 1 : cam.amount,
       rack: cam.rack || 0.9,
@@ -1007,7 +1073,19 @@
     pos.y += noise.wob(t, sd + 2, sh.move.shake ? 1.1 : 0.3) * k * 0.7;
     aim.x += noise.wob(t, sd + 3, sh.move.shake ? 0.8 : 0.2) * k * 0.6;
     aim.y += noise.wob(t, sd + 4, sh.move.shake ? 1.0 : 0.22) * k * 0.5;
-    return { pos, aim, fov: (fov * 180) / PI, dist };
+    // the operator's hands (styles/_grammar.js): a breath, a sway, a tremor — pan, tilt and roll about the lens
+    const op = REAL.grammar.operatorAt(t, S.i * 131 + 17, handheldOf(sh, w));
+    pos.y += op.lift;
+    return { pos, aim, fov: (fov * 180) / PI, dist, op };
+  }
+  /** How much of an operator's hands a shot carries (0…1): as written; a handheld move 0.6; static 0; else the subtle
+   *  hold (0.25) when a person leads the shot, none for things. */
+  function handheldOf(sh, w) {
+    if (typeof sh.handheld === 'number') return clamp(sh.handheld);
+    if (sh.handheld === false || sh.moveName === 'static') return 0;
+    if (sh.moveName === 'handheld') return 0.6;
+    const lead = w.subs && w.subs.find(x => !x.prop);
+    return sh.raw && lead && isPersonSpec(lead.spec) ? REAL.grammar.SUBTLE : 0;
   }
   /** The distance to the eye of the lead person nearest the lens (autofocus on the near eye), or null. */
   function nearEye(w, c) {
@@ -1199,6 +1277,12 @@
     cam.fov = c.fov;
     cam.position.copy(c.pos);
     cam.lookAt(c.aim);
+    G.camTurned = !!(c.op.pan || c.op.tilt || c.op.roll);
+    if (G.camTurned) {
+      cam.rotateY(c.op.pan);
+      cam.rotateX(c.op.tilt);
+      cam.rotateZ(c.op.roll);
+    }
     cam.updateMatrixWorld();
     G.sky.position.copy(cam.position);
     for (const s of w.subs) {
@@ -1327,8 +1411,16 @@
       rn = G.renderer;
     Object.assign(mc, { fov: cam.fov, aspect: cam.aspect, near: cam.near, far: cam.far });
     mc.position.set(cam.position.x, -cam.position.y, cam.position.z);
-    mc.up.set(0, -1, 0);
-    mc.lookAt(aim.x, -aim.y, aim.z);
+    if (G.camTurned) {
+      // the operator turned the lens (pan, tilt, roll): mirror its own forward and up, so the reflection rolls with it
+      const f = _v().set(0, 0, -1).applyQuaternion(cam.quaternion),
+        u = _v().set(0, 1, 0).applyQuaternion(cam.quaternion);
+      mc.up.set(u.x, -u.y, u.z);
+      mc.lookAt(mc.position.x + f.x, mc.position.y - f.y, mc.position.z + f.z);
+    } else {
+      mc.up.set(0, -1, 0);
+      mc.lookAt(aim.x, -aim.y, aim.z);
+    }
     mc.updateProjectionMatrix();
     mc.updateMatrixWorld();
     // this frame's time and lights, seen from the mirror camera (the shutter loop sets them again for the lens)
@@ -1616,7 +1708,7 @@
     fu.uSeed.value = (Math.round(t * 24) % 997) + S.i * 37;
     pass(G.mFinal, null);
     mark('lens');
-    G.last = { S, w, sh, t, focus, fov: c0.fov }; // what Reel.real.probe() reads: nothing drawn depends on it
+    G.last = { S, w, sh, t, focus, fov: c0.fov, op: c0.op }; // what Reel.real.probe() reads: nothing drawn depends on it
   }
 
   /**
@@ -1721,6 +1813,21 @@
         practical: !!(L.w.practical && L.w.practical.intensity > 0),
         aerial: L.w.aerial || null,
       },
+      // the camera (stage 8): its move, the operator's hands (0…1) and what they did this frame (degrees; lift in metres),
+      // where it stands; the coverage plan's word on this scene and the opening rack onto the key word
+      camera: {
+        move: L.sh.moveName,
+        handheld: handheldOf(L.sh, L.w),
+        pan: +(((L.op && L.op.pan) || 0) * 180 / PI).toFixed(5),
+        tilt: +(((L.op && L.op.tilt) || 0) * 180 / PI).toFixed(5),
+        roll: +(((L.op && L.op.roll) || 0) * 180 / PI).toFixed(5),
+        lift: +(((L.op && L.op.lift) || 0)).toFixed(6),
+        angle: L.sh.angle,
+        pos: [+cam.position.x.toFixed(4), +cam.position.y.toFixed(4), +cam.position.z.toFixed(4)],
+        dir: [+fwd.x.toFixed(5), +fwd.y.toFixed(5), +fwd.z.toFixed(5)],
+      },
+      coverage: L.sh.coverage && (L.sh.coverage.eyeline != null || L.sh.coverage.screen || L.sh.coverage.crossed) ? JSON.parse(JSON.stringify(L.sh.coverage)) : null,
+      keyWord: L.sh.keyWord,
       subjects,
     };
   }
@@ -1736,7 +1843,7 @@
     if (!L) return null;
     const out = (times || []).map(t => {
       const c = pose(L.S, L.w, t);
-      return probeOf({ S: L.S, w: L.w, sh: L.sh, t, focus: focusAt(L.w, c, t), fov: c.fov });
+      return probeOf({ S: L.S, w: L.w, sh: L.sh, t, focus: focusAt(L.w, c, t), fov: c.fov, op: c.op });
     });
     pose(L.S, L.w, L.t);
     return out;
@@ -1811,7 +1918,7 @@
 
   R.style({
     id: 'realistic',
-    requires: ['three', 'hair', 'skin', 'models', 'gltf', 'cast', 'sets'],
+    requires: ['three', 'hair', 'skin', 'models', 'gltf', 'cast', 'sets', 'grammar'],
     gpu: true, // a real GPU renders it live; on a CPU the tiers above keep previews quick and `record.py` still renders at full quality
     palette: PAL,
     fonts: { display: 'Playfair Display', body: 'Space Grotesk' },
@@ -1951,6 +2058,9 @@
         if (d.foreground != null && d.foreground !== false && d.foreground !== true) problems.push(`${where}: foreground — true (the default where the set has one: a wall edge or a pillar close to the lens) or false`);
         if (d.reflections != null && d.reflections !== false && d.reflections !== true && !(typeof d.reflections === 'number' && d.reflections >= 0 && d.reflections <= 2))
           problems.push(`${where}: reflections — true (the default: as polished as the floor is), false, or a number 0…2 that scales the floor's mirror`);
+        if (d.line != null && d.line !== false && d.line !== 'cross') problems.push(`${where}: line — false (the 180° rule leaves this shot alone) or 'cross' (the camera crosses the line on purpose: the screen sides turn from here on)`);
+        const hh = d.camera && typeof d.camera === 'object' ? d.camera.handheld : null;
+        if (hh != null && hh !== false && !(typeof hh === 'number' && hh >= 0 && hh <= 1)) problems.push(`${where}: camera handheld — a number 0…1 (0: locked off, 0.25: the subtle hold a moving shot of a person gets, 1: handheld) or false`);
         if (Array.isArray(d.focus) && Array.isArray(d.focus[0]))
           for (const [t] of d.focus) {
             try {
@@ -1961,6 +2071,11 @@
           }
       });
       return problems;
+    },
+    /** The build's warnings: every crossing of the line between shots of the same pair (styles/_grammar.js). */
+    warnings(video) {
+      const shots = coverageShots(video);
+      return REAL.grammar.warnings(REAL.grammar.plan(shots), shots);
     },
   });
   REAL.TIERS = TIERS;

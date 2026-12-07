@@ -67,14 +67,14 @@ from pathlib import Path
 DEFAULTS = {
     "closeEye": 18.0, "midEye": 4.0,
     "weights": {"lens": 10, "focus": 10, "modeling": 12, "catchlight": 12, "skin": 12, "eyes": 4, "texture": 8, "asymmetry": 8, "pupils": 4, "clean": 10, "life": 6,
-                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6, "idle": 6, "micro": 5, "cloth": 5, "ground": 5},
+                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6, "idle": 6, "micro": 5, "cloth": 5, "ground": 5, "operator": 4},
     "series": {"seconds": 20.0, "fps": 10},
 }
-PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "micro", "idle", "cloth", "ground", "exposure", "presence")
+PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "micro", "idle", "cloth", "ground", "operator", "exposure", "presence")
 APPLIES = {
     "lens": ("close",), "focus": ("close", "mid"), "key": ("close", "mid"), "modeling": ("close", "mid"), "catchlight": ("close", "mid"), "skin": ("close", "mid"),
     "flush": ("close",), "flyaway": ("close",), "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
-    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"), "cloth": ("close", "mid"), "ground": ("mid",),
+    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"), "cloth": ("close", "mid"), "ground": ("mid",), "operator": ("close", "mid"),
     "exposure": ("close", "mid", "far"), "presence": ("close", "mid", "far"),
 }
 NATURAL_EYE = {"adult": 0.19, "child": 0.22}  # eyeball radius / interpupillary distance: 12 / 63 mm, 11.5 / 52 mm
@@ -775,6 +775,29 @@ def subject_box(subject, eyes, cx, cy, io, W, H):
     return (x0, y0, x1, y1) if x1 - x0 >= 2 and y1 - y0 >= 2 else None
 
 
+def p_operator(series):
+    """
+    The camera is held by someone (stage 8): a moving shot of a person (the probe's `camera.handheld` > 0) rolls and
+    pans a little and never on a loop — the roll's sd over the series 0.003° is 0, 0.02° is 1; a roll or pan past 1.5°
+    starts to read as a boat (3° is 0); a roll that repeats (periodicity 0.6 … 0.9) loses up to 0.7. A locked-off
+    camera (handheld 0) is a decision: None.
+    """
+    import numpy as np
+    cams = [(pr.get("t", 0.0), pr.get("camera")) for pr in series or [] if pr and pr.get("camera")]
+    if len(cams) < 6 or not any((c.get("handheld") or 0) > 0 for _, c in cams):
+        return None
+    roll = np.array([c.get("roll", 0.0) for _, c in cams], dtype=np.float64)
+    pan = np.array([c.get("pan", 0.0) for _, c in cams], dtype=np.float64)
+    sd = float(roll.std())
+    big = float(max(np.abs(roll).max(), np.abs(pan).max()))
+    dt = (cams[-1][0] - cams[0][0]) / max(1, len(cams) - 1)
+    per = periodicity(roll, dt) if len(cams) >= 12 and sd > 1e-6 else None
+    per = per or 0.0
+    s = ramp(sd, 0.003, 0.02) * (1.0 - ramp(big, 1.5, 3.0)) * (1.0 - 0.7 * ramp(per, 0.6, 0.9))
+    return part(s, round(sd, 4), f"the frame rolls by {sd:.3f}° (at most {big:.2f}°)" + (f", repeats {per:.2f}" if per > 0 else "")
+                + ("" if s >= 1 else " — a tripod" if sd < 0.006 else " — seasick" if big > 1.5 else " — on a loop" if per >= 0.6 else ""))
+
+
 def p_exposure(rgb, sub_box):
     import numpy as np
     Y = luma8(rgb)
@@ -909,6 +932,8 @@ def grade_frame(rgb, probe, cfg=None, series=None):
             parts["idle"] = p_idle(body_track(series))
         if want("cloth"):
             parts["cloth"] = p_cloth(cloth_track(series))
+        if want("operator"):
+            parts["operator"] = p_operator(series)
     if want("ground"):
         parts["ground"] = p_ground(rgb, subject)
     sb = subject_box(subject, eyes, cx, cy, io, W, H)

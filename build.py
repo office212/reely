@@ -86,7 +86,7 @@ AUDIO_FEATURES = ("level", "bass", "mid", "high", "onset")
 BEATS_FORMAT = "reely-beats/1"  # //@beats <name>.beats.json: written by `reely beats` (tools/beats.py), read by modules/beats.js
 BEATS_DECLARED = {"tempo": (20.0, 400.0), "offset": (0.0, 60.0), "meter": (1, 12)}  # //@beats tempo=128 offset=0.05 meter=4: a grid the author declares
 FRAME = 1 / 24  # a cut more than one frame off the bar grid is heard as off the beat
-STYLE_HELPERS = {"kit", "models", "hair", "skin", "cast", "gltf", "sets"}  # `requires` entries that are shared modules in styles/_<name>.js, not vendored libraries
+STYLE_HELPERS = {"kit", "models", "hair", "skin", "cast", "gltf", "sets", "grammar"}  # `requires` entries that are shared modules in styles/_<name>.js, not vendored libraries
 NOTES = {"C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"}
 HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 MIME = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".webm": "audio/webm", ".flac": "audio/flac"}
@@ -364,6 +364,8 @@ if (v) {
     // the blocks' checks and every engine module's (Reel.validate: an extension that throws is one problem line, not a crash)
     blocks: (R.validate ? R.validate(v, { style: st || null, meta: pageMeta }) : R.blocks ? R.blocks.validate(v) : [])
       .concat(st && typeof st.validate === 'function' ? st.validate(v) : [], R.texture && R.texture.validate ? R.texture.validate(v) : []),
+    // the style's warnings: findings that do not stop the build (the realistic camera's 180° rule, styles/_grammar.js)
+    warnings: (() => { try { return st && typeof st.warnings === 'function' ? st.warnings(v) || [] : []; } catch (e) { return ['style warnings: ' + e.message]; } })(),
     music: v.music || null, beats: Array.isArray(v.beats) ? v.beats.length : null,
     // the realistic shots' subjects as written (build.py embeds the cast files they need): { object, model, base } or { sentence }
     subjects: (v.scenes || []).flatMap(s => {
@@ -1566,6 +1568,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         short = short_beat_warning(durs or [float(scene_dur)] * n_scenes)
         if short:
             print(f"  ! {short}")
+        for line in ((probe or {}).get("video") or {}).get("warnings") or []:
+            print(f"  ! {line}")
         for line in grid_warnings((probe or {}).get("beatgrid"), scene_path, bool(narr), (narr or {}).get("grid", {}).get("unit") if isinstance((narr or {}).get("grid"), dict) else None,
                                  scene_src):
             print(f"  ! {line}")
