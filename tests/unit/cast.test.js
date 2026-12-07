@@ -121,3 +121,32 @@ test('stage 5: phrases, a breath before each, blinks at their ends, a gaze that 
   const m = C.microAt(5, 6, null).weights;
   assert.ok(m.smile >= 0 && m.browUp >= 0 && m.browDown >= 0 && m.squint >= 0 && !('jawOpen' in m), 'a listener drifts, no breath before words');
 });
+
+test('stage 6: a skirt swings on the hips, a turning skirt flares, creases fold up as a joint bends, sleeves fit the arm', () => {
+  const xs = [];
+  for (let k = 0; k <= 400; k++) xs.push(C.clothAt(k / 10, 7, { drop: 0.5 }).x);
+  assert.deepEqual(xs, Array.from({ length: 401 }, (_, k) => C.clothAt(k / 10, 7, { drop: 0.5 }).x), 'the swing is a pure function of time');
+  const mx = Math.max(...xs.map(Math.abs));
+  assert.ok(mx > 0.0005 && mx < 0.02, `a standing skirt sways a few millimetres as the weight shifts: ${(mx * 1000).toFixed(2)} mm`);
+  const still = C.clothAt(5, 7, { drop: 0.5, spin: 0 }),
+    turn = C.clothAt(5, 7, { drop: 0.5, spin: 180 });
+  assert.ok(still.flare === 0 && turn.flare > 0.05 && turn.twist < 0, 'a turning skirt flares out and trails the turn');
+  assert.ok(C.clothAt(5, 7, { drop: 0.5, spin: 90 }).flare < turn.flare / 3, 'the flare grows with the square of the turn');
+  const rest = C.creaseAt([0, 0, 0, 0, 0, 0]),
+    bent = C.creaseAt([1.4, 0, 0, 0, 0, 0]);
+  assert.ok(rest.every(v => v > 0) && bent[0] > 0.9 && bent[1] === rest[1], 'a garment keeps a little crease and folds up as its joint bends');
+  // a straight limb along y: the band peaks at the joint and on its inner side
+  const pts = [], joint = { id: 1, at: [0, 0, 0], axis: [0, -1, 0], fwd: [0, 0, 1], width: 0.07, inner: 1 };
+  for (const y of [0.2, 0, -0.02]) for (const z of [0.04, -0.04]) pts.push([0, y, z]);
+  const cv = C.creaseVerts(pts, () => 1, [joint]);
+  assert.equal(cv[0 * 4], 0, 'far from the joint: no crease');
+  assert.ok(cv[2 * 4 + 1] > cv[3 * 4 + 1], 'the inner side folds more than the outer');
+  // a sleeve wraps the T-shirt's sleeve, then closes onto the arm and runs to the wrist
+  const arm = [], shirt = [];
+  for (let s = 0; s <= 0.6; s += 0.005) for (let a = 0; a < 24; a++) arm.push([s, 0.04 * Math.cos((a / 24) * 2 * Math.PI), 0.04 * Math.sin((a / 24) * 2 * Math.PI)]);
+  for (let s = 0; s <= 0.18; s += 0.005) for (let a = 0; a < 24; a++) shirt.push([s, 0.055 * Math.cos((a / 24) * 2 * Math.PI), 0.055 * Math.sin((a / 24) * 2 * Math.PI)]);
+  const rings = C.sleeveRings(arm, shirt, 0, 0.18, 0.58, 0.3);
+  assert.ok(rings[0].r.every(r => r >= 0.054), 'it starts over the T-shirt sleeve');
+  const last = rings[rings.length - 1];
+  assert.ok(last.s > 0.55 && last.r.every(r => r > 0.045 && r < 0.06), `it ends at the wrist, eased over the arm: ${last.r[0].toFixed(3)}`);
+});

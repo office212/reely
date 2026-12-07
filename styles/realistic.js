@@ -804,7 +804,7 @@
     sh.subjects.forEach((s, n) => {
       const def = REAL.subjects[s.object],
         key = s.object + JSON.stringify(s.options || {}),
-        ctx = { T3, mat, mesh, lump, fur, hair, rng: rng(seed + n * 31), o: s.options || s, noise, R, real: REAL, S },
+        ctx = { T3, mat, mesh, lump, fur, hair, rng: rng(seed + n * 31), o: s.options || s, noise, R, real: REAL, S, spin: s.spin || 0 },
         made = def.build(ctx),
         holder = new T3.Group(),
         at = s.at || [lay[n], 0, 0],
@@ -1459,12 +1459,14 @@
       let rig = null,
         complexion = null,
         translucency = null,
-        bodyN = null;
+        bodyN = null,
+        clothN = null;
       sub.holder.traverse(o => {
         if (!rig && o.userData && o.userData.rig && typeof o.userData.rig === 'object') rig = o.userData.rig;
         if (!complexion && o.userData && o.userData.complexion) complexion = o.userData.complexion;
         if (!translucency && o.userData && o.userData.translucency) translucency = o.userData.translucency;
         if (!bodyN && o.userData && o.userData.body) bodyN = o.userData.body;
+        if (!clothN && o.userData && o.userData.cloth) clothN = o.userData.cloth;
       });
       // the body's joints in the world (metres): the idle's breath, stance, shoulders and hands (tools/realism.py idle)
       const W3 = n => {
@@ -1477,7 +1479,9 @@
         face = fw ? { blink: Math.max(fw.blinkL || 0, fw.blinkR || 0), smile: fw.smile || 0, jaw: fw.jawOpen || 0, brow: (fw.browUp || 0) - (fw.browDown || 0), squint: fw.squint || 0 } : null;
       // a person for the realism grade: the realistic cast and the face — never the stylized cast, which stays stylized
       const stylized = !!(REAL.cast && REAL.cast.useStylized && REAL.cast.useStylized(name, sub.spec.options || {}));
-      return { i, object: name, box, face, stylized, complexion, translucency, body, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
+      // the cloth (styles/_cast.js, stage 6): its creases' amounts this frame, the garments that carry them, the skirt's swing
+      const cloth = clothN ? JSON.parse(JSON.stringify(clothN)) : null;
+      return { i, object: name, box, face, stylized, complexion, translucency, body, cloth, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
     });
     const key = (L.w.keyDir || new T3.Vector3(0, 1, 1)).clone().normalize(),
       // the key's angle off the lens axis, seen from the subject (0: on the axis, 90: a side light)

@@ -274,6 +274,28 @@ check(_hits <= 4, f"periodicity: smooth noise reads as a loop {_hits} times in 2
 _t = _np.arange(201) * 0.1
 check(all(R.periodicity(_np.sin(2 * _np.pi * _t / P), 0.1) > 0.8 for P in (1.5, 3, 6)), "periodicity: a sine of 1.5 / 3 / 6 s is a loop")
 
+# cloth (stage 6): clothes that fold at the joints, wear their sleeves and swing score 1; painted-on clothes lose
+def cloth_series(creased=400, sleeves=2, want=2, skirt=True, sway=0.0012, n=200, fps=10):
+    out = []
+    for k in range(n):
+        t = k / fps
+        c = {"garments": [{"name": "sleeve.L", "creased": creased}], "sleeves": sleeves, "want": want,
+             "crease": [0.35, 0.35, 0.2, 0.2, 0.55, 0.55] if creased else [0, 0, 0, 0, 0, 0],
+             "skirt": {"x": sway * math.sin(t * 1.7) * math.sin(t * 0.31), "flare": 0.0, "twist": 0.0} if skirt else None}
+        out.append({"t": t, "subjects": [{"object": "woman", "person": True, "cloth": c, "eyes": [EYE_L, EYE_R]}]})
+    return R.cloth_track(out)
+
+
+worn = R.p_cloth(cloth_series())
+painted = R.p_cloth(cloth_series(creased=0, sleeves=0, sway=0.0))
+check(worn["score"] == 1, f"cloth: folds, sleeves and a swinging hem score 1 ({worn['text']})")
+check(painted["score"] < 0.1, f"cloth: painted-on clothes score 0 ({painted['text']})")
+check(R.p_cloth(cloth_series(skirt=False, want=0))["score"] == 1, "cloth: a man in short sleeves whose clothes fold scores 1")
+check(R.p_cloth([]) is None, "cloth: no series, no part")
+dress = R.cloth_track([{"t": k / 10, "subjects": [{"object": "woman", "person": True, "eyes": [EYE_L, EYE_R], "cloth": {"garments": [], "sleeves": 0, "want": 0, "crease": None,
+          "skirt": {"x": 0.0012 * math.sin(k / 10 * 1.7), "flare": 0.0, "twist": 0.0}}}]} for k in range(200)])
+check(R.p_cloth(dress)["score"] == 1, "cloth: a short-sleeved dress over tights has no joint to crease: its swinging hem scores 1")
+
 print(f"realism_test: {len(fails)} failure(s)" if fails else "realism_test: all passed")
 sys.exit(1 if fails else 0)
 

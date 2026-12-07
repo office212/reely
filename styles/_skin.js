@@ -318,6 +318,45 @@
       ),
   };
 
+  // a garment that creases at the joints (stage 6): the weave, and folds where the vertex's `crease` attribute says —
+  // rings along the limb (s), bent by the angle around it (θ), deeper on the joint's inner side, as deep as the joint's
+  // amount this frame (uCreaseAmt[joint]: Reel.real.cast.creaseAt, written by the person's update). The folds are a
+  // height field turned into a normal by its screen derivatives (like the weave), faded as a fold nears a pixel.
+  const CREASES = (REAL.creases = REAL.creases || new Map());
+  /** The amounts of one person's creases (a uniform shared by their garments' materials): { value: Float32Array(7) }. */
+  REAL.creaseU = id => {
+    if (!CREASES.has(id)) CREASES.set(id, { value: new Float32Array(7) });
+    return CREASES.get(id);
+  };
+  PATCH.crease = {
+    define: 'R_WEAVE\n#define R_CREASE',
+    keys: ['patch', 'weave', 'weaveScale', 'crease', 'creaseDepth'],
+    uniforms: (T3, o) => Object.assign(PATCH.weave.uniforms(T3, o), { uCreaseAmt: REAL.creaseU(o.crease), uCreaseDepth: { value: o.creaseDepth || 0.0028 } }),
+    vertex: vs =>
+      'attribute vec4 crease; varying vec4 vCrease;\n' + vs.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCrease = crease;'),
+    apply: fs =>
+      'uniform float uCreaseAmt[7]; uniform float uCreaseDepth; varying vec4 vCrease;\n' +
+      PATCH.weave.apply(fs).replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        { int cj = int(vCrease.x + 0.5); float amt = cj > 0 && cj < 7 ? uCreaseAmt[cj] : 0.0; float band = vCrease.y * amt;
+          float cs = vCrease.z, th = vCrease.w;
+          // folds 3–4 cm apart, crowding toward the joint as it bends, bent into diagonals by θ; each fold runs part of the
+          // way round and dies out (the envelope), so no two are the same and none is a ring
+          float ph = cs * (165.0 + 120.0 * amt) + 3.1 * sin(th + 0.7) + 1.1 * sin(3.0 * th + cs * 25.0);
+          float env = smoothstep(-0.35, 0.75, sin(th + cs * 19.0 + 2.0)) * (0.45 + 0.55 * smoothstep(-0.6, 0.8, sin(cs * 57.0 + 2.0 * th + 0.4)));
+          float cf = 1.0 - smoothstep(0.9, 2.2, length(fwidth(vec2(ph))));
+          band *= env;
+          float hh = band * cf * uCreaseDepth * (0.7 * sin(ph) + 0.3 * sin(ph * 1.93 + 1.1));
+          if (band * cf > 0.002) {
+            vec3 sp = -vViewPosition, dp1 = dFdx(sp), dp2 = dFdy(sp); float dhx = dFdx(hh), dhy = dFdy(hh);
+            vec3 r1 = cross(dp2, normal), r2 = cross(normal, dp1); float det = dot(dp1, r1);
+            normal = normalize(abs(det) * normal - sign(det) * (dhx * r1 + dhy * r2));
+            diffuseColor.rgb *= 1.0 - 0.18 * band * cf * smoothstep(0.2, -0.9, sin(ph)); // the bottom of a fold is shaded
+          } }`,
+      ),
+  };
+
   // ── eyes ─────────────────────────────────────────────────────────────────
   const EYES = (REAL.eyes = REAL.eyes || {});
   const texCache = new Map();
