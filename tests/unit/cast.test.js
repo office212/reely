@@ -106,3 +106,18 @@ test('a model file: its morph names are found for the rig', () => {
   assert.deepEqual(m.blinkL, ['eyeBlinkLeft']);
   assert.equal(m.browUp, undefined);
 });
+
+test('stage 5: phrases, a breath before each, blinks at their ends, a gaze that leaves at a phrase start', () => {
+  const words = [['I', 0.9, 1.0], ['wanted', 1.05, 1.4], ['to', 1.45, 1.55], ['say.', 1.6, 1.9], ['It', 2.4, 2.5], ['took', 2.55, 2.8], ['me', 2.85, 2.95], ['long.', 3.0, 3.4]].map(([w, t0, t1]) => ({ w, t0, t1 }));
+  const P = C.phrasesOf(words);
+  assert.equal(P.length, 2);
+  assert.ok(C.inhaleAt(words, 2.33) > 0.8 && C.inhaleAt(words, 1.3) === 0, 'a breath in the pause before a phrase, none inside one');
+  for (const [c] of C.speechBlinks(words, 6)) assert.ok(P.some(p => c - p.t1 > 0.05 && c - p.t1 < 0.3), `a speaker's blink just after a phrase: ${c}`);
+  const plan = C.blinkPlan(6, 60);
+  assert.deepEqual(plan, C.blinkPlan(6, 60), 'the blink plan is a pure function of its seed');
+  const g = C.conversationGaze(words, 6);
+  assert.equal(g[0][1], 'camera');
+  for (let i = 1; i < g.length; i += 2) assert.ok(Array.isArray(g[i][1]) && g[i + 1][1] === 'camera', 'every glance away comes back to the lens');
+  const m = C.microAt(5, 6, null).weights;
+  assert.ok(m.smile >= 0 && m.browUp >= 0 && m.browDown >= 0 && m.squint >= 0 && !('jawOpen' in m), 'a listener drifts, no breath before words');
+});

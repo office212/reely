@@ -46,6 +46,8 @@ THE PARTS (each 0…1; the grade is the weighted mean of the parts that apply, �
               back over 0.55 (1); 0.9 — one sine — is 0
   blinks      close, mid: blinks every 2.5–7 s, the intervals varying by 20 % or more (the rig's lids)
   saccades    close: the eyes jump (0.4° or more between samples) at least once every 3 s
+  micro       close, mid: the face is never frozen between blinks — the rig's smile, brows and squint drift (sd ≥ 0.012)
+              and not on one sine
   idle        close, mid: the body stands like a body (the probe's `body` joints) — it breathes (the shoulders over the
               hips, 0.12–0.6 Hz, sd ≥ 0.6 mm), its weight moves (the hips travel ≥ 1.5 cm, not on one sine), the fingers
               rest curled (12°–75°: a flat paddle is 0) and alive (the fingertip wanders ≥ 0.4 mm about the wrist)
@@ -62,14 +64,14 @@ from pathlib import Path
 DEFAULTS = {
     "closeEye": 18.0, "midEye": 4.0,
     "weights": {"lens": 10, "focus": 10, "modeling": 12, "catchlight": 12, "skin": 12, "eyes": 4, "texture": 8, "asymmetry": 8, "pupils": 4, "clean": 10, "life": 6,
-                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6, "idle": 6},
+                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6, "idle": 6, "micro": 5},
     "series": {"seconds": 20.0, "fps": 10},
 }
-PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "idle", "exposure", "presence")
+PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "micro", "idle", "exposure", "presence")
 APPLIES = {
     "lens": ("close",), "focus": ("close", "mid"), "key": ("close", "mid"), "modeling": ("close", "mid"), "catchlight": ("close", "mid"), "skin": ("close", "mid"),
     "flush": ("close",), "flyaway": ("close",), "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
-    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "idle": ("close", "mid"),
+    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"),
     "exposure": ("close", "mid", "far"), "presence": ("close", "mid", "far"),
 }
 NATURAL_EYE = {"adult": 0.19, "child": 0.22}  # eyeball radius / interpupillary distance: 12 / 63 mm, 11.5 / 52 mm
@@ -610,6 +612,25 @@ def p_saccades(tr):
                 + ("" if s >= 1 else " — a fixed stare" if rate < 1 else " — on a clock"))
 
 
+def p_micro(tr):
+    """
+    The face is never frozen between blinks (stage 5): the rig's smile, brows and squint (the probe's `face`) drift
+    by an sd of 0.012 or more over the series (0.002 — a mask — is 0), and not on one sine (periodicity under 0.6).
+    """
+    import numpy as np
+    rows = [(x[0], x[5]) for x in tr if x[5] and "brow" in x[5]]
+    if len(rows) < 24:
+        return None
+    dt = (rows[-1][0] - rows[0][0]) / max(1, len(rows) - 1)
+    ch = {k: np.array([r[1].get(k, 0.0) for r in rows], dtype=np.float64) for k in ("smile", "brow", "squint")}
+    sd = float(np.sqrt(sum(v.var() for v in ch.values())))
+    pv = [periodicity(v, dt) for v in ch.values() if v.std() > 1e-4]
+    per = max([v for v in pv if v is not None] or [0.0])
+    s = ramp(sd, 0.002, 0.012) * (1.0 - 0.7 * ramp(per, 0.6, 0.9))
+    return part(s, round(sd, 4), f"smile, brows and squint drift by {sd:.3f}" + (f" (repeats {per:.2f})" if per > 0 else "")
+                + ("" if s >= 1 else " — a mask" if sd < 0.006 else " — on a loop" if per >= 0.6 else ""))
+
+
 def body_track(series):
     """The hero's body joints through a series (the probe's `body`, world metres) → [(t, body)]."""
     out = []
@@ -796,6 +817,8 @@ def grade_frame(rgb, probe, cfg=None, series=None):
         for k, fn in (("life", p_life), ("drift", p_drift), ("blinks", p_blinks), ("saccades", p_saccades)):
             if want(k):
                 parts[k] = fn(tr)
+        if want("micro"):
+            parts["micro"] = p_micro(tr)
         if want("idle"):
             parts["idle"] = p_idle(body_track(series))
     sb = subject_box(subject, eyes, cx, cy, io, W, H)

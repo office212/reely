@@ -549,6 +549,17 @@ each other, a sentence); <code>tests/browser/portrait.py</code> reads it through
 </tbody></table>
 <p>The probe reports each subject's <code>body</code> (hips, chest, shoulders, each hand's wrist and middle-finger joints, in world metres), and the realism part <code>idle</code> measures the idle from it. Fixture: <code>tests/idle.scene.js</code>; <code>tests/browser/idle.py</code>.</p>
 
+<p><b>The face's small life.</b> Every person's face lives between its words:</p>
+<table><thead><tr><th>part</th><th>what it does</th></tr></thead><tbody>
+<tr><td>blinks</td><td>a renewal process, never a clock: 2.2–6.8 s apart (about 4 s on average), now and then a double or a half blink</td></tr>
+<tr><td>phrases</td><td>a speaker (<code>lips: true</code>) reads the say as phrases — words under 0.2 s apart — breathes in before each (the lips part, the chest fills) and usually blinks just after one ends</td></tr>
+<tr><td>brows</td><td>a speaker's brows flash on long words, about one in three</td></tr>
+<tr><td>drift</td><td>the smile, the brows and the squint drift a little, never on a loop — a listener too</td></tr>
+</tbody></table>
+<pre><code>{ object: 'woman', options: { lips: true, gaze: 'conversation' } }   // looks away at a phrase's start, comes back
+{ object: 'man', options: { micro: false } }                            // the still face</code></pre>
+<p><code>gaze: 'conversation'</code> holds the lens, but at the start of a phrase of three words or more a speaker often looks away — up and to a side, or aside — while finding the words, and comes back 0.45–1.25 s in. The probe's <code>face</code> reports <code>brow</code> and <code>squint</code>. Fixture: <code>tests/microface.scene.js</code>; <code>tests/browser/microface.py</code>.</p>
+
 <h3 id="real-catalog">The full catalog</h3>
 <h4><code>subject</code> — what is in front of the lens</h4>
 <table><thead><tr><th>subject</th><th>what it is</th></tr></thead><tbody>

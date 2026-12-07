@@ -206,6 +206,27 @@ check(alive["score"] >= 0.99, f"idle: a body that breathes, moves its weight and
 check(alive["score"] - loop["score"] > 0.1, f"idle: a stance on one sine loses ({loop['text']})")
 check(R.p_idle(R.body_track(series(lambda t: (0, 0)))) is None, "idle: no body in the probe, no part")
 
+# micro (stage 5): a face whose smile, brows and squint drift scores 1; a mask 0; one sine on a loop loses
+def face_series(fn, n=200, fps=10):
+    out = []
+    for k in range(n):
+        t = k / fps
+        sm, br, sq = fn(t)
+        out.append({"t": t, "subjects": [{"object": "man", "person": True, "face": {"blink": 0, "smile": sm, "jaw": 0, "brow": br, "squint": sq},
+                                          "eyes": [EYE_L, EYE_R]}]})
+    return R.track(out)
+
+
+mask = R.p_micro(face_series(lambda t: (0.0, 0.0, 0.0)))
+walk = np.cumsum(np.random.default_rng(9).normal(0, 1, 200))
+walk = (walk - walk.min()) / (walk.max() - walk.min())
+alive_face = R.p_micro(face_series(lambda t: (0.06 * walk[int(round(t * 10))], 0.05 * walk[::-1][int(round(t * 10))], 0.02)))
+looped = R.p_micro(face_series(lambda t: (0.05 + 0.05 * math.sin(t * 2 * math.pi / 3), 0.0, 0.0)))
+check(mask["score"] == 0, f"micro: a mask is 0 ({mask['text']})")
+check(alive_face["score"] >= 0.99, f"micro: a drifting face is 1 ({alive_face['text']})")
+check(looped["score"] < 0.6, f"micro: one sine on a loop loses ({looped['text']})")
+check(R.p_micro(R.track(series(lambda t: (0, 0)))) is None, "micro: a probe without the brows (an older one) gives no part")
+
 # ── the judge's graded measure ─────────────────────────────────────────────
 bar = J.load_bar()
 cfg = bar["measures"]["realism"]

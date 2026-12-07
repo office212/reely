@@ -189,6 +189,13 @@ word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene
   shoulders, arms, elbows and wrists on slow non-periodic wanders, and hands in a relaxed curl (`HAND_CURL`, the fingers
   drawn together; `handAxes` finds each rig's curl axes) whose fingers live a little. The probe reports each subject's
   `body` (hips, chest, shoulders, each hand's wrist and middle-finger joints, world metres). Fixture: `tests/idle.scene.js`.
+- **The face's small life** (stage 5): blinks come on a renewal process (`blinkPlan`: 2.2–6.8 s apart, mean ≈ 4 s, doubles
+  and half blinks — never a clock; the animals keep their own); a speaker (`lips: true`) reads the say as phrases
+  (`phrasesOf`: words under 0.2 s apart), breathes in before each (`inhaleAt`: the lips part, the chest fills), blinks
+  just after a phrase ends (`speechBlinks`) and flashes the brows on long words; every face drifts its smile, brows and
+  squint, never on a loop (`microAt`); `options.micro: false` keeps the still face. `gaze: 'conversation'`: a speaker holds
+  the lens but looks away at the start of a phrase (up and to a side, or aside) and comes back 0.45–1.25 s in
+  (`conversationGaze`). The probe's `face` adds `brow` and `squint`. Fixture: `tests/microface.scene.js`.
 - One subject per shot is the norm; a list of `{ object, at: [x, z], turn, scale }` makes a group. Without `at`, subjects stand
   side by side as far apart as their widths need, and the camera frames all of them (a subject that gives light, such
   as `star`, or one marked `prop: true`, is a prop: it may fall outside the frame). Two subjects fit a `medium` shot.
@@ -217,8 +224,8 @@ bald` or `{ style, color, length, curl }`), `outfit` (`casual shirt tee dress sk
 denim`, skirts `mini knee midi`; without an outfit a `seed` picks one from the member's wardrobe, so a crowd does not dress
 alike), `eyes` (`brown blue green hazel grey`), `seed`, `muscle`, `ethnicity`, `body`, `detail` (see below), and the facial rig: `lips: true` (the mouth on the narration's visemes; needs `//@narration` and a `say`),
 `act: 'auto'` (expressions from the say), `face: { smile: 0.6 }` (held weights of `jawOpen mouthClose mouthWide mouthRound
-mouthFV mouthTeeth smile browUp browDown squint blinkL blinkR`), `blink: false`, and the eyes: `gaze` (`'camera'` — the
-default — `'away' 'down' 'up' 'left' 'right' 'side'`, `[x, y]` head-relative, `{ at: [x, y, z] }`, `{ subject: n }` another
+mouthFV mouthTeeth smile browUp browDown squint blinkL blinkR`), `blink: false`, `micro: false` (no small life), and the eyes: `gaze` (`'camera'` — the
+default — `'conversation'` (a speaker looks away at a phrase's start), `'away' 'down' 'up' 'left' 'right' 'side'`, `[x, y]` head-relative, `{ at: [x, y, z] }`, `{ subject: n }` another
 subject's head, or a track `[[time | '@word', gaze], …]` whose changes are saccades). Over the target the eyes fixate for
 0.25–2 s at a time and jump (seeded, irregular: `Reel.real.cast.saccadeAt`), the pupils differ by a seeded 2–7 % and breathe,
 and each cornea mirrors the light's own shape (a softbox's rectangle, a window's panes, the sun's disc) on the iris. Every person wears strand (or card) hair,
@@ -681,7 +688,8 @@ every eye: `x y r dist front pupil local dir catch`, each subject's `box`, `face
 `Reel.real.probeSeries(times)` poses the scene at each time without rendering. Both are read-only. The `flush` part (close
 frames) wants the nose and cheeks redder and the under-eyes darker than the lit face: a flat, bloodless face fails it;
 `flyaway` (close) wants strands standing off the hair's silhouette: a helmet of hair fails it; `idle` (close, mid; the
-probe's `body` over the series) wants a breath, a stance that moves off a loop and curled, living fingers. A new realism part
+probe's `body` over the series) wants a breath, a stance that moves off a loop and curled, living fingers; `micro` (close,
+mid) wants smile, brows and squint drifting, not a mask and not a loop. A new realism part
 goes into `tools/realism.py` (a `p_<name>` returning `part(score, value, text)`, its weight, the sizes it applies to)
 with a case in `tests/unit/realism_test.py`.
 
