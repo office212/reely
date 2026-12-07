@@ -11,7 +11,10 @@ judge_test.py — tools/judge.py's measures on synthetic inputs (the browser sid
   cost           a texture boil carries the //@texture fix; a projection over budget fails; no estimate is n/a
   loudness       a constant level is a wall; a 2 s drop of 40 LU is a hole, with its time; a lively arc passes
   layout · loop · tension · sync   their verdicts and where; a block 0.85 s late carries the land fix
-  verdict        a failed required measure fails the bar whatever the score; n/a measures are left out of the score
+  tension        graded: its credit rises with r from `zero` to `full`; designed is the curve, else the director's arc
+                 (not a level one); the component of the score (points, the score without it, how far it moved it)
+  verdict        a failed required measure fails the bar whatever the score; n/a measures are left out of the score;
+                 a graded measure earns its credit's share of its weight
   the file       qa.frame_stats' YDIF on a synthesized mp4 (1 s moving, 1 s still) and qa.loudness_curve on a
                  synthesized tone with a gap — the two measurements judge reads off the proxy
 
@@ -189,6 +192,22 @@ def main():
     check(J.m_tension(times, up, up, starts, cfg["tension"])["pass"] is True, "tension: the same curve")
     check(J.m_tension(times, up, up[::-1], starts, cfg["tension"])["pass"] is False, "tension: the opposite curve")
     check(J.m_tension(times, None, None, starts, cfg["tension"])["pass"] is None, "tension: n/a without a curve")
+    # ── tension graded into the score: nothing at r `zero`, everything at r `full`, a line between ──
+    tc = dict(cfg["tension"], zero=0.0, full=0.8, r=0.6, arc=1)
+    got = [round(J.tension_credit(r, tc), 3) for r in (-0.5, 0.0, 0.4, 0.6, 0.8, 0.95)]
+    check(got == [0.0, 0.0, 0.5, 0.75, 1.0, 1.0], f"tension credit along r: {got}")
+    check(J.tension_credit(0.59, dict(tc, full=0.0)) == 0.0 and J.tension_credit(0.61, dict(tc, full=0.0)) == 1.0, "tension credit: full ≤ zero grades pass / fail at r")
+    noisy = [u + (0.3 if k % 2 else -0.3) for k, u in enumerate(up)]
+    m = J.m_tension(times, up, noisy, starts, tc, "arc")
+    check(0 < m["credit"] < 1 and abs(m["credit"] - J.tension_credit(m["value"], tc)) < 1e-3 and m["curves"]["source"] == "arc"
+          and "the director's arc" in m["text"] and len(m["curves"]["measured"]) == len(times), f"tension: a partial fit earns part of its weight: {m['value']} {m['credit']} {m['text']}")
+    # the designed curve: the video's own, else the director's arc (when it is not level), else none
+    facts = {"tension": {"active": False, "curve": [0.5] * 4, "arc": [0.74, 0.74, 0.6, 0.6]}}
+    check(J.designed_curve(facts, tc) == ([0.74, 0.74, 0.6, 0.6], "arc"), "designed: the director's arc without a curve")
+    check(J.designed_curve(dict(facts, tension=dict(facts["tension"], active=True, curve=[0.1, 0.9, 0.2, 0.1])), tc)[1] == "curve", "designed: the curve wins")
+    check(J.designed_curve({"tension": {"active": False, "curve": [0.5] * 4, "arc": [0.5] * 4}}, tc) == (None, None), "designed: a level arc is no design")
+    check(J.designed_curve(facts, dict(tc, arc=0)) == (None, None), "designed: arc 0 in the bar judges curves only")
+    check(cfg["tension"]["arc"] == 0 and cfg["tension"]["weight"] == 15 and cfg["tension"]["full"] == 0.8, f"judge.bar.json: tension {cfg['tension']}")
     blocks = [{"scene": 2, "block": 1, "type": "figure", "at": "@ice", "word": "@ice", "wordT": 1.0, "arrives": 1.85, "late": 0.85},
               {"scene": 3, "block": 1, "type": "figure", "at": "@sun-0.6", "word": "@sun", "wordT": 1.0, "arrives": 1.25, "late": 0.25}]
     m = J.m_sync(blocks, starts, cfg["sync"])
@@ -202,6 +221,17 @@ def main():
     ms[1] = J.result("motion", cfg["motion"], 3, 2, False, "")
     score, ok, failed = J.verdict(ms + [J.result("layout", cfg["layout"], 0, 0, True, "")] * 8, bar)
     check(score > 80 and not ok and failed == ["motion"], f"verdict: a required failure fails the bar whatever the score: {score} {ok} {failed}")
+    # one headline: tension's credit is a share of its weight, and the component says how far it moved the score
+    hook = J.result("hook", dict(cfg["hook"], weight=15), 1, 1, True, "")
+    ten = J.m_tension(times, up, noisy, starts, dict(tc, weight=15))
+    score, ok, failed = J.verdict([hook, ten], bar)
+    check(abs(score - 100 * (15 + 15 * ten["credit"]) / 30) < 0.06, f"verdict: graded tension in the score: {score} (credit {ten['credit']})")
+    tp = J.tension_part([hook, ten])
+    check(tp["without"] == 100.0 and abs(tp["moved"] - (score - 100.0)) < 0.06 and abs(tp["of"] - 50.0) < 1e-6
+          and abs(tp["points"] - 50 * ten["credit"]) < 0.06 and tp["source"] == "curve", f"the tension component: {tp}")
+    check(J.tension_part([hook, J.m_tension(times, None, None, starts, tc)]) is None, "no component when tension does not apply")
+    old = dict(J.result("tension", cfg["tension"], 0.4, 0.6, False, ""), credit=None)
+    check(J.credit_of(old) == 0.0 and J.credit_of(dict(old, **{"pass": True})) == 1.0, "a report written before graded credit: pass is all, fail is nothing")
 
     # ── the file: the two measurements read off the proxy ──
     with tempfile.TemporaryDirectory() as tmp:

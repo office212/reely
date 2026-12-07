@@ -197,7 +197,7 @@ and `qa.py`, which also run on their own (the option tables below are theirs). `
 ./reely beats    videos/x.scene.js         # the beat grid of a //@music file= track → videos/x.beats.json (--plot, --click, --snap, --mix)
 ./reely loopqa   videos/x.scene.js         # a //@loop on video's seam, picture and sound → out/x/loopqa.latest.json
 ./reely analyze  videos/x.scene.js         # the soundtrack frame by frame (mix + stems) → videos/x.audio.json, for react / S.audio (//@analysis)
-./reely tension  videos/x.scene.js         # the designed tension curve against the measured one → out/x/tension.latest.png
+./reely tension  videos/x.scene.js         # the tension component of the judge's score: designed against measured → out/x/tension.latest.png
 ./reely colorscript videos/x.scene.js      # the colour script as one strip (thumbnails, palette per moment, tension) → out/x/colorscript.latest.png
 ./reely judge    videos/x.scene.js         # score the video against judge.bar.json on its proxy → out/x/judge.latest.json (exit 0 clears the bar)
 ./reely perfect  videos/x.scene.js         # proxy → judge → safe edits → judge again, until the bar passes (--dry-run, --undo)
@@ -809,19 +809,19 @@ Code command) runs the whole path:
 |---|---|---|
 | **Concepts** | `reely concepts "Why do we yawn?" --deliver whatsapp` | three competing concepts — a thesis frame, a style or two worlds, a palette, the sound, a tension arc, loop or not, the rewind moment — scored on novelty (against `videos/.ledger.json`), cost (a style over the delivery budget scores 0, and the styles that fit are named) and fit; `--scaffold x --pick N` writes the scene file |
 | **Direct** | `reely direct videos/x.scene.js --proxy-only` | narrate → build → check → perfect → render the proxy → qa → fingerprint, unattended; it stops at the first step that needs you, with an exit code per step and exactly what to fix |
-| **Judge** | `reely judge` · `reely perfect` | the video against `judge.bar.json` (hook, motion, dead air, cost, loop seam, loudness arc, layout, tension, sync, eyetrace, the rewind moment), one line each with where; `perfect` applies the four safe edits and lists the rest |
-| **Look** | `reely eyetrace` · `reely tension` · `reely colorscript` | where the eye goes across every cut, the designed tension against the measured one, the colour script as one strip |
+| **Judge** | `reely judge` · `reely perfect` | ONE headline score against `judge.bar.json` (hook, motion, dead air, cost, loop seam, loudness arc, layout, the tension fit — graded by its correlation —, sync, eyetrace, the rewind moment), one line each with where; `perfect` applies the four safe edits and lists the rest |
+| **Look** | `reely eyetrace` · `reely tension` · `reely colorscript` | where the eye goes across every cut, the tension component of the score (designed against measured, and how far it moved the headline), the colour script as one strip |
 | **Choose** | `reely variants --judge` · `reely poster` | N variants (style, palette, hook, pace, music, tension) rendered, judged and ranked (`--pick best` adopts one); the best frame as cover art |
 | **Deliver** | `reely direct` · `reely encode` · `reely fingerprint --add` | the full record and its QA; the delivery file at its size budget (WhatsApp 16 MB, TikTok, Reels, Shorts); the layout recorded so the next video does not repeat it |
 
-`videos/yawn.scene.js` was made this way, from the topic to a 14.2 MB WhatsApp file judged 90/100. Every recorded mp4
+`videos/yawn.scene.js` was made this way, from the topic to a 14.2 MB WhatsApp file judged 94/100. Every recorded mp4
 carries its own scene file: `reely reverse out/x/x.mp4` gives it back byte for byte.
 
 What the director's tools show, on the yawn video:
 
 <img src="docs/img/readme-tension.webp" alt="The yawn video's tension: the designed curve in yellow rising to the stop and breaking, against the measured motion and loudness" width="100%">
 
-<p align="center"><sub><code>reely tension</code>: the designed curve (yellow) against what the picture and the sound do (white: motion in blue, the loudness of the mix less its voice in pink); the red bands are where they part.</sub></p>
+<p align="center"><sub><code>reely tension</code>: the designed curve (yellow) against what the picture and the sound do (white: motion in blue, the loudness of the mix less its voice in pink); the red bands are where they part. The plot is the judge's own measurement, and the tool prints what the fit is worth in the headline score.</sub></p>
 
 <img src="docs/img/readme-colorscript.webp" alt="The yawn video's colour script: twelve frames turning from cool to hot and flipping cold after the stop, with their palettes and the tension curve" width="100%">
 
@@ -846,7 +846,7 @@ What the director's tools show, on the yawn video:
 | `videos/salt.scene.js` | Why Is the Ocean Salty? | 12 × 7.5 s = 90 s | `flat` | a long format, sound scored entirely by the director |
 | `videos/faceid.scene.js` | How Does a Phone See Your Face in the Dark? | 5 × 8 s = 40 s | `dotmatrix` | a short format written for one style's own helpers |
 | `videos/penguin.scene.js` | How Do Penguins Survive the Cold? | 10 scenes, narration-timed ≈ 84 s | `realistic` | the realistic render mode: shots, a huddle of eight subjects, rack focus on words, blocks over shots |
-| `videos/yawn.scene.js` | Why do we yawn? | 11 scenes, narration-timed ≈ 84 s (a recorded voice) | `flat` | the first video made end to end with `/direct` and `reely direct`: a tension curve, a colour script that heats the picture and flips it cold, a 0.6 s freeze with every sound cut, mix lanes that follow the heat; judged 90/100, delivered to WhatsApp at 14.2 MB |
+| `videos/yawn.scene.js` | Why do we yawn? | 11 scenes, narration-timed ≈ 84 s (a recorded voice) | `flat` | the first video made end to end with `/direct` and `reely direct`: a tension curve, a colour script that heats the picture and flips it cold, a 0.6 s freeze with every sound cut, mix lanes that follow the heat; judged 94/100, delivered to WhatsApp at 14.2 MB |
 
 ## Showreel
 
@@ -1200,6 +1200,27 @@ layout QA of `sky` and `ice` and one realistic preview frame.
 
 **Latest**
 
+- 🎯 **2026-12-07 · one headline score.** The judge's score and `reely tension`'s correlation used to be two numbers that
+  could disagree — a video at r 0.59 lost all of tension's points, one at 0.61 got all of them, and the plot measured
+  on another picture than the score. Now the tension fit is a graded component of the one score: it earns nothing at
+  r ≤ 0, its whole weight from r 0.8 and a straight line between (it still *passes* from 0.6), at weight 15 — as much
+  as the hook, motion, dead air or layout. `judge.latest.json` carries the component (`points` of `of`, the score
+  `without` it, how far it `moved` it) and `reely tension` became its diagnostic: it reads the judge's report of this
+  build, or runs the judge, and plots the judge's own curves, so it prints the same r and how far it moved the headline.
+  The loudness half is still the mix less its voice (`--with-voice` measures the whole mix, as before). Measured on
+  every video before the weight was fixed (old score → new):
+
+  | video | r | old | new | | video | r | old | new |
+  |---|---|---|---|---|---|---|---|---|
+  | `yawn` | 0.43 | 90.5 | 93.7 | | `08-twoworlds` | 0.51 | 80.0 | 85.2 |
+  | `02-hit` | 0.47 | 90.0 | 94.0 | | `09-invented` | 0.79 | 100 | 99.9 |
+  | `04-stop` | 0.70 | 90.0 | 88.8 | | `10-director` | 0.43 | 90.0 | 93.4 |
+  | `05-camera` | 0.15 | 85.0 | 83.6 | | every other video | — | unchanged | unchanged |
+
+  The videos without a curve (`ice`, `sky`, `salt`, `seed`, `leaves`, `faceid` and five productions) keep their
+  score: holding them to the director's per-scene arc instead was tried, and it correlates with nothing anybody
+  designed (r −0.21 … 0.23), costing them up to 16 points and three of them the bar — so it is there for a bar that
+  wants it (`"arc": 1`), not the default. No video changes sides of the bar.
 - 📘 **2026-12-06 · the complete guide.** Everything Reely does, in one book: `docs/reely-guide.pdf` (189 pages) and
   `docs/reely-guide.html` (one self-contained page, every picture inlined) — install, every
   command and its options, the scene file and every key, blocks, objects, the camera, tracks, styles, palettes, genomes,
@@ -1248,7 +1269,7 @@ layout QA of `sky` and `ice` and one realistic preview frame.
 Last verified 2026-12-06 on Linux, Chromium, 4 CPU cores, no GPU: `reely selftest` passes all 312 of its checks (unit
 tests in Node and Python 3.10, every build — the videos, the showreel and 103 fixtures — the fixtures' layout
 expectations, the browser tests on real pixels and sound), and CI runs the same on every pull request. `yawn` was
-recorded, judged 90/100 and passes `reely qa`; the other example videos were last recorded on 2026-12-01, when all seven
+recorded, judged 94/100 (90 before the tension fit was graded) and passes `reely qa`; the other example videos were last recorded on 2026-12-01, when all seven
 passed `reely qa` and `styles.py` was green on every style. Numbers marked *2-CPU* are the author's earlier
 measurements on a smaller box.
 
@@ -1274,9 +1295,9 @@ measurements on a smaller box.
 - ✅ **Motion signatures:** `//@motion style` moves blocks, the actor, tracks and the camera the way each style's material moves (paper stops dead, rubber overshoots, pixels step on threes); `S.move` and `Reel.motion.*` for hand-built motion; `//@motion classic` is the historic pop, pixel for pixel
 - ✅ **Loop mode:** `//@loop on` loops seamlessly in picture and sound; `reely loopqa` measures the seam and names every layer that does not close
 - ✅ **Cuts that move:** `match` glues the outgoing scene's figure to the incoming one's and carries both pictures; `morph` turns one library object into another over that move (paths matched, colours in Lab); real `push` and `slide`; over tracks and captions ride the move correctly
-- ✅ **Tension and audio-reactive visuals:** `tension: 'rise-break-release'` (or points, or per scene) drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture and the cuts' length; `reely analyze` measures the soundtrack once so `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }` and `S.audio.*` are pure lookups; `reely tension` plots designed against measured (the motion and the loudness of the mix less its voice: what the curve shapes)
+- ✅ **Tension and audio-reactive visuals:** `tension: 'rise-break-release'` (or points, or per scene) drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture and the cuts' length; `reely analyze` measures the soundtrack once so `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }` and `S.audio.*` are pure lookups; `reely tension` plots designed against measured (the motion and the loudness of the mix less its voice: what the curve shapes) and shows what the fit is worth in the judge's one headline score
 - ✅ **Living styles:** `worlds: [{ from: '2:0', style: 'pixel' }, { from: '3:@paint', style: 'watercolor', via: 'bloom' }]` (or a scene's `world:`) moves one video between styles — at a cut the cut is the change, inside a scene the scene is painted in both styles through a mask (bloom, pixelate, scan, paper-tear or any transition); fonts, palette, actor, captions, texture and camera follow the world on screen, and the QA and the cost estimate judge each world
-- ✅ **Proxy, judge, perfect:** `reely render --proxy` draws the video at 540×960 about 3× faster; `reely judge` scores it against `judge.bar.json` (hook, motion, dead air, cost, loop seam, loudness arc, layout, tension, sync, eyetrace, the rewind moment — one line each, with where; designed stillness — a freeze, a mute, a calm the tension curve asks for — is never counted as dead); `reely perfect` applies the four safe fixes (static texture, tight pace, `land:`, re-narrate) until the bar passes and lists the rest
+- ✅ **Proxy, judge, perfect:** `reely render --proxy` draws the video at 540×960 about 3× faster; `reely judge` gives it one headline score against `judge.bar.json` (hook, motion, dead air, cost, loop seam, loudness arc, layout, the tension fit graded by its correlation, sync, eyetrace, the rewind moment — one line each, with where; designed stillness — a freeze, a mute, a calm the tension curve asks for — is never counted as dead); `reely perfect` applies the four safe fixes (static texture, tight pace, `land:`, re-narrate) until the bar passes and lists the rest
 - ✅ **Director tools:** `reely concepts` gives three competing concepts for a topic (style, palette, sound, tension arc, loop or not, rewind moment, scored; a style over the delivery budget scores 0 and the styles that fit are named); `reely direct` runs the pipeline unattended and stops with what to do; `reely fingerprint` refuses a layout already delivered (`videos/.ledger.json`); every recorded mp4 carries its scene file, and `reely reverse` restores it byte for byte or measures any other mp4 into a scaffold
 - ✅ **Droste and time:** `droste: { frame: 'figure', depth: 4, zoom: 'loop', sound: 'shepard' }` puts the video inside its own phone screen, levels deep, turned (`rot`) or each level later (`lag`), and flies into it for ever with a Shepard rise that closes on itself; `time: [[clock, world, ease], …]` freezes, ramps, reverses and stutters the picture, the music and the effects (a tape-stop, varispeed, a looped grain) while the narration and captions keep the clock, and a scene's `rewind` runs the tape back under a VHS streak; a `time` freeze is a declared hold for `reely judge`, and one that runs over a cut is a warning
 - ✅ **Multiplane and the colour script:** `planes: [{ depth: 0.12, object: 'mountain' }, { depth: 2.6, objects: [...] }]` stacks scenery in front of and behind a scene that moves with the camera by its depth, and `lens: { focus: [[0, 'leaves'], ['@cabin', 'figure']], aperture: 0.6, haze: { amount: 0.5 } }` racks focus over it (depth of field, bokeh, aerial haze; text stays sharp; papercut and origami cast paper shadows instead); `colorscript: 'auto'` grades the whole video along its tension curve — cool and soft when calm, hot and contrasty at the peak, warm and light in the release — or follows keys of palettes and grades, holding the grade back wherever a label would stop reading; `reely colorscript` paints the strip
