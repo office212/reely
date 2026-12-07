@@ -24,7 +24,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       --proxy: 540×960, fast encode → out/<name>/<name>.proxy.mp4, its own cache)
 ./reely encode videos/<name>.scene.js   the delivery file: the recorded master → out/<name>/<name>.whatsapp.mp4 at its size budget
                                       (//@deliver, else whatsapp: 16 MB; --to 25MB | tiktok | reels | shorts; two-pass, a remux
-                                      when the master fits; the script carried over; --poster: cover art instead) → encode.latest.json
+                                      when the master fits; the sound true-peak limited to −1.5 dBTP before AAC and measured ≤ −1, so qa passes;
+                                      the script carried over; --poster: cover art instead) → encode.latest.json
 ./reely judge videos/<name>.scene.js  score the video against judge.bar.json on its proxy (rendered when missing or stale) → judge.latest.json
 ./reely perfect videos/<name>.scene.js   proxy → judge → safe edits → judge again, until the bar passes (--dry-run, --undo)
 ./reely qa videos/<name>.scene.js     check + every frame and the loudness of the recorded mp4 → qa.latest.json
