@@ -464,6 +464,12 @@ from a camera turned a little that way, and a shot that jumps the line between t
 (`line: 'cross'` when that is the point). A say with a *starred* word racks the focus onto the speaker as the word
 lands, and `reely narrate --grid bar` puts the cuts on the music's bar lines (`tests/coverage.scene.js`).
 
+**Post.** The last pass finishes the picture like film. A highlight gets a faint red halo around it (halation), the
+grain grows when the exposure is pushed (a night shot is grainier than a lit studio), and a strong `look` grades the
+picture but leaves skin close to the light's own grade (`protect: 0…1`; `mono` stays black and white). Colours past
+what a screen can show are pulled toward their own brightness instead of clipping, so a face's highlight never turns
+yellow and a red shirt's shadow never turns magenta (`tests/post.scene.js`).
+
 ## Type, foley and a score that listens
 
 Four engine modules turn the narration itself into picture and sound.
