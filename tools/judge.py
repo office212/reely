@@ -49,9 +49,10 @@ HELP = "score a video against the bar (judge.bar.json): hook, motion, dead air, 
 FPS = 24
 BAR = ROOT / "judge.bar.json"
 BAR_FORMAT = "reely-bar/1"
-MEASURES = ("hook", "motion", "deadAir", "cost", "loop", "loudness", "layout", "tension", "sync", "eyetrace", "rewind")
+MEASURES = ("hook", "motion", "deadAir", "cost", "loop", "loudness", "layout", "tension", "sync", "eyetrace", "rewind", "realism")
 LABEL = {"hook": "hook", "motion": "motion", "deadAir": "dead air", "cost": "cost", "loop": "loop seam", "loudness": "loudness",
-         "layout": "layout", "tension": "tension", "sync": "sync", "eyetrace": "eyetrace", "rewind": "rewind"}
+         "layout": "layout", "tension": "tension", "sync": "sync", "eyetrace": "eyetrace", "rewind": "rewind",
+         "realism": "realism"}
 SAMPLE_STEP = 3  # where the texture moves, the page measures every third frame pair (odd: both phases of anything on twos)
 EDGE = 0.6  # seconds at both ends where the loudness may be anything (the fade-in of the bounce, the closing fade)
 BLACK, FLAT_SPREAD, FLAT_RANGE, BLOWN = 6, 3, 12, 245  # qa.py's frame thresholds (on 0…255 luma)
@@ -119,6 +120,7 @@ DEFAULTS = {
     "sync": {"required": True, "weight": 5, "late": 0.35},
     "eyetrace": {"required": False, "weight": 5, "jump": 0.45, "fps": 6, "flags": 0},
     "rewind": {"required": False, "weight": 5, "before": 0.3, "after": 0.8, "picture": 3.0, "sound": 8.0},
+    "realism": {"required": True, "weight": 10, "grade": 95, "frames": 8, "closeEye": 18, "midEye": 4},
 }
 
 
@@ -562,6 +564,29 @@ def m_eyetrace(rep, cfg):
     return result("eyetrace", cfg, n, cfg["flags"], ok, text, where, advice, fs)
 
 
+def m_realism(rep, cfg):
+    """
+    The character realism grade (tools/realism.py) of a realistic video's people: graded, not pass / fail — the measure
+    earns its weight × grade / 100 of the score, and passes at `grade`.
+    """
+    if rep is None or rep.get("grade") is None:
+        return skipped("realism", cfg, "n/a — no person of the realistic cast on screen" if rep is not None else "n/a — not a realistic video")
+    g = rep["grade"]
+    ok = g >= cfg["grade"] - 1e-9
+    graded = [f for f in rep["frames"] if f.get("grade") is not None]
+    weak = {}
+    for f in graded:
+        for k, v in f["parts"].items():
+            weak[k] = weak.get(k, 0.0) + (1 - v["score"]) / len(graded)
+    worst = [k for k, v in sorted(weak.items(), key=lambda kv: -kv[1]) if v > 0.15][:4]
+    text = f"character realism {g:.0f}/100 over {len(graded)} frame(s)" + (f" — weakest: {', '.join(worst)}" if worst else "")
+    where = [] if ok else [{"t": f["t"], "what": f["text"]} for f in graded if f["grade"] < cfg["grade"]]
+    advice = None if ok else "`reely frames` shows the standard close-up, medium and wide frames with every part's line; the weakest parts say what to fix"
+    m = result("realism", cfg, g, cfg["grade"], ok, text, where, advice, unit="/100")
+    m["credit"] = round(g / 100.0, 4)
+    return m
+
+
 def credit_of(m):
     """A measure's earned share of its weight (reports written before graded credit: 1 if it passed, else 0)."""
     c = m.get("credit")
@@ -855,6 +880,7 @@ def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
         m_sync(facts["sync"], starts, cfg["sync"]),
         m_eyetrace(facts.get("eyetrace"), cfg["eyetrace"]),
         m_rewind(facts.get("moment"), val, has, curve, facts.get("holds"), facts.get("mutes"), starts, FPS, cfg["rewind"]),
+        m_realism(facts.get("realism"), cfg["realism"]),
     ]
     return [m if not cfg[m["id"]]["off"] else skipped(m["id"], cfg[m["id"]], "not judged — the bar leaves it out") for m in measures]
 
@@ -915,6 +941,13 @@ def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, worke
         say("  layout QA and cost estimate (sheet.py) …")
         layout = layout_and_cost(html, chrome)
     facts, dd, looprep = page_inputs(html, bar, n, diffs, chrome, meta.get("loop") == "on", outdir, say)
+    rc = bar["measures"]["realism"]
+    if meta.get("style") == "realistic" and not rc.get("off"):  # the people of a realistic video, at full size and quality
+        from tools import realism
+        try:
+            facts["realism"] = realism.measure(html, {"closeEye": rc["closeEye"], "midEye": rc["midEye"]}, chrome, say=say, most=int(rc["frames"]))
+        except RuntimeError as e:
+            raise JudgeError(str(e))
     measures = measure_all(facts, dd, n, frame0, curve, layout, looprep, meta, bar)
     score, passes, failed = verdict(measures, bar)
     report = {"format": "reely-judge/1", "scene": str(scene), "page": page_sha, "proxy": str(mp4), "size": list(size), "duration": D, "bar": bar["path"],

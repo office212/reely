@@ -1196,6 +1196,26 @@ writes it, `golden check` renders again and names every frame that changed (`--d
 accepts an intended change. CI builds every video and runs `reely selftest`, `reely catalog --check`, `styles.py`, the
 layout QA of `sky` and `ice` and one realistic preview frame.
 
+### The quality gate: `reely frames` and the realism grade
+
+Every change to the realistic people is shown on the same three frames of a frozen fixture, `tests/quality.scene.js`:
+a face close-up, a medium shot and a wide shot of the Vitruvian cast, written the way a user writes shots.
+`./reely frames` draws them at full quality into `out/frames/now/`; `./reely frames against main --publish
+docs/quality/stage-NN` renders the commit in a temporary worktree (before) and the working tree (after), draws
+`compare.png` (before over after, each frame graded) and writes the half-size PNGs and `frames.md` that a pull request
+shows. A frame that did not change says so (`same pixels`).
+
+Each frame is graded for **character realism** (`tools/realism.py`, 0–100) from its pixels and from what the renderer
+says it drew (`Reel.real.probe()`: the lens, the focus, the key light, every eye's place and size on screen — read-only,
+it never moves a pixel). The parts: a portrait lens on a face, focus on the near eye, a key / fill ratio across the face,
+catchlights shaped like the light, skin hue and its living variation, the skin's fine relief, natural eye size,
+asymmetry, unequal pupils, no dithered speckle — and, from the scene posed over 20 s without rendering
+(`Reel.real.probeSeries`), a head that wanders, a drift that is not one sine, irregular blinks and saccades. A close-up
+is graded on all of them, a medium shot on most, a far figure only on exposure and presence (and does not count).
+`reely judge` grades every realistic video's people the same way, at full size, as its `realism` measure: graded (it
+earns weight × grade / 100 of the score), required, and passing at 95. The stylized cast is never graded: it stays
+stylized. The long program that raises this grade stage by stage is `PROGRAM.md`.
+
 ## Status
 
 **Latest**

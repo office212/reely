@@ -1313,7 +1313,105 @@
     fu.uSeed.value = (Math.round(t * 24) % 997) + S.i * 37;
     pass(G.mFinal, null);
     mark('lens');
+    G.last = { S, w, sh, t, focus, fov: c0.fov }; // what Reel.real.probe() reads: nothing drawn depends on it
   }
+
+  /**
+   * What the last rendered frame shows, for the quality gate (tools/realism.py, `reely frames`): the lens, the focus
+   * distance, the key light's direction from the camera, and every eye in the shot — its centre and radius in frame px,
+   * its distance from the lens. Read-only: it never changes a pixel. null before the first realistic frame.
+   */
+  function probeOf(L) {
+    const cam = G.camera,
+      v = new T3.Vector3(),
+      e = new T3.Vector3(),
+      toPx = p => [((p.x + 1) / 2) * 1080, ((1 - p.y) / 2) * 1920];
+    const fwd = new T3.Vector3();
+    cam.getWorldDirection(fwd);
+    const subjects = L.w.subs.map((sub, i) => {
+      const eyes = [];
+      sub.holder.traverse(o => {
+        if (!o.userData || o.userData.eyeR == null || !o.visible) return;
+        o.getWorldPosition(v);
+        const dist = v.distanceTo(cam.position),
+          r = o.userData.eyeR * o.getWorldScale(e).x;
+        const p = v.clone().project(cam),
+          rpx = (r / (2 * dist * Math.tan((L.fov * PI) / 360))) * 1920;
+        // where the eye looks: its +z axis in the world, against the way to the lens
+        const ax = new T3.Vector3(0, 0, 1).transformDirection(o.matrixWorld),
+          toCam = cam.position.clone().sub(v).normalize();
+        const pu = o.userData.pupil;
+        eyes.push({
+          x: toPx(p)[0],
+          y: toPx(p)[1],
+          r: rpx,
+          dist,
+          front: p.z < 1 && ax.dot(toCam) > 0,
+          toLens: ax.dot(toCam),
+          dir: [ax.x, ax.y, ax.z], // where it looks, in the world
+          pupil: pu ? pu.scale.x * (pu.geometry.parameters.radius / o.userData.eyeR) : null, // the pupil's radius / the eyeball's
+          local: [o.position.x / o.userData.eyeR, o.position.y / o.userData.eyeR, o.position.z / o.userData.eyeR], // in its parent, in eye radii
+        });
+      });
+      const name = sub.spec.object || sub.def.name,
+        bb = new T3.Box3().setFromObject(sub.holder),
+        xs = [],
+        ys = [];
+      if (!bb.isEmpty())
+        for (let k = 0; k < 8; k++) {
+          const q = new T3.Vector3(k & 1 ? bb.max.x : bb.min.x, k & 2 ? bb.max.y : bb.min.y, k & 4 ? bb.max.z : bb.min.z).project(cam),
+            [px, py] = toPx(q);
+          xs.push(px);
+          ys.push(py);
+        }
+      const box = xs.length ? { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) } : null;
+      // the face rig's weights at t (styles/_cast.js faceAt): the lids, for the blink cadence
+      let rig = null;
+      sub.holder.traverse(o => {
+        if (!rig && o.userData && o.userData.rig && typeof o.userData.rig === 'object') rig = o.userData.rig;
+      });
+      const fw = rig && REAL.cast && REAL.cast.faceAt ? REAL.cast.faceAt(rig, L.t).weights : null,
+        face = fw ? { blink: Math.max(fw.blinkL || 0, fw.blinkR || 0), smile: fw.smile || 0, jaw: fw.jawOpen || 0 } : null;
+      // a person for the realism grade: the realistic cast and the face — never the stylized cast, which stays stylized
+      const stylized = !!(REAL.cast && REAL.cast.useStylized && REAL.cast.useStylized(name, sub.spec.options || {}));
+      return { i, object: name, box, face, stylized, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
+    });
+    const key = (L.w.keyDir || new T3.Vector3(0, 1, 1)).clone().normalize(),
+      // the key's angle off the lens axis, seen from the subject (0: on the axis, 90: a side light)
+      keyAngle = (Math.acos(clamp(-fwd.dot(key), -1, 1)) * 180) / PI,
+      right = new T3.Vector3().crossVectors(fwd, cam.up).normalize();
+    return {
+      scene: L.S.i,
+      t: L.t,
+      lens: L.sh.lens,
+      fstop: L.sh.fstop,
+      fov: L.fov,
+      head: !!L.sh.head,
+      light: L.sh.lightName,
+      focus: L.focus,
+      key: { angle: keyAngle, side: right.dot(key) >= 0 ? 'right' : 'left', elevation: (Math.asin(clamp(key.y, -1, 1)) * 180) / PI },
+      subjects,
+    };
+  }
+  /** The last rendered frame, as probeOf describes it. */
+  const probe = () => (G.last ? probeOf(G.last) : null);
+  /**
+   * The same description at each scene time of `times` for the scene last rendered, without rendering: the world is
+   * posed at t (a pure function of t), described, and posed back at the rendered frame's time. Behaviour over time —
+   * blinks, saccades, the idle's drift — costs no pixels (tools/realism.py's series parts).
+   */
+  function probeSeries(times) {
+    const L = G.last;
+    if (!L) return null;
+    const out = (times || []).map(t => {
+      const c = pose(L.S, L.w, t);
+      return probeOf({ S: L.S, w: L.w, sh: L.sh, t, focus: focusAt(L.w, c, t), fov: c.fov });
+    });
+    pose(L.S, L.w, L.t);
+    return out;
+  }
+  REAL.probe = probe;
+  REAL.probeSeries = probeSeries;
 
   // ── 2D overlay paint: frosted, softly shadowed shapes over the picture ───
   function fill(ctx, P, o = {}) {

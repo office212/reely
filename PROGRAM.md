@@ -1,0 +1,63 @@
+# PROGRAM.md — the realism program
+
+The long program that brings Reely's realistic cast to the highest video quality it can produce, stage by stage,
+over as many sessions as it takes. **Read this file first in every session and resume from "Next step" without waiting.**
+
+## Protocol (never broken)
+
+- Stages run one at a time, strictly in order. A stage is done only when its PR is merged.
+- Per stage: implement → `./reely selftest` (full) + the relevant browser tests → ONE PR for that stage alone → wait
+  for checks → merge → rebase onto main → only then the next stage.
+- Every PR shows the before / after proof: `./reely frames against origin/main --publish docs/quality/stage-NN`
+  (the three frames of the frozen `tests/quality.scene.js`: close-up, medium, wide, each graded for character realism),
+  committed with the stage and embedded in the PR description.
+- Every stage updates README, CLAUDE.md and the guide (`docs/guide/parts/*.html` → `python3 tools/guide.py`), and ships with tests.
+- Guardrails: golden targets a stage does not aim at stay stable (`./reely golden against origin/main <targets>`;
+  material / lighting changes in `_skin.js` or the rigs must prove the non-target scenes unchanged); the WhatsApp
+  budget (16 MB), the 80 s and −16 LUFS checks keep passing; the stylized cast stays stylized (realism work targets the
+  Vitruvian / realistic cast only; the probe marks stylized subjects and the grade never counts them).
+- At the usage limit: commit everything, write the exact resume point below, and resume when the window resets.
+  Until the limit is hit, keep going stage after stage.
+
+## Stages
+
+| # | stage | status |
+|---|---|---|
+| 0 | Quality gate: `reely frames` (before / after frames per PR) and the graded `realism` measure in judge.bar.json | in review |
+| 1 | Portrait lighting and camera: 3/4 portrait presets (side key, weak fill, rim), autofocus on the near eye, 50–85 mm on close-ups, never wide on a face; eyes: catchlights shaped like the source, slight pupil asymmetry, gaze / saccade support | — |
+| 2 | Per-person skin and de-beautification: region tint per seed (nose, cheeks, ears, lips redness; under-eye darkness; moles, freckles; beard shadow); Generic_Asymmetry toward 0.4–0.5; natural eye size; nose and brow variation | — |
+| 3 | Hair and skin optics: frizz, flyaways, non-uniform density, darker roots, anisotropic specular; thickness-aware SSS (ears, nostrils, lips glow when backlit) | — |
+| 4 | Body idle: breathing, weight shifts, non-periodic head / shoulder drift, finger micro-motion, no stiff fingers; the procedural idle on the stylized cast too | — |
+| 5 | Micro-expressions and gaze moods: irregular blinks (3–6 s ± variance), saccades, gaze to the speaker / side / subject, a breath before speaking, lip-sync from words.json | — |
+| 6 | Cloth: verlet for skirts, scarves, sleeves driven by the body; wrinkle normals that follow joint bends | — |
+| 7 | Sets: room / street / lab presets with props, three depth layers, air dust, floor reflections, contact shadows | — |
+| 8 | Camera language: subtle handheld, slow push-ins, rack focus on key words, beat-driven cuts, the 180° rule, gaze continuity across cuts | — |
+| 9 | Post: exposure-reactive grain, subtle halation, skin-tone protection under strong grades, gamut checks | — |
+| 10 | Audio: ducking under narration, procedural synced SFX (footsteps, cloth, room tone), a short reverb matched to the set, true-peak / clipping checks in QA | — |
+| 11 | QC hardening: golden + selftest render one face frame per character base, hash stability for untouched scenes, automatic failure on black / NaN frames, files over 16 MB, wrong durations | — |
+| ★ | Finish line: one showcase video exercising everything, judged 95+, in the README | — |
+
+## The gate's baseline (stage 0, `reely frames` on main 9b87c1c)
+
+Character realism 91 / 100 (close-up 90, medium 91; the wide frame is far and does not count). Proof: `docs/quality/stage-00/`.
+The probe is read-only: `reely golden against origin/main` on the 12 realistic targets — 116 samples identical.
+The weakest parts, which the stages own:
+
+- `catchlight` (stage 1): the cornea shows two round dots, not the softbox; the close-up's second eye is under the hair.
+- `pupils` (stage 1): both pupils exactly the same size.
+- `modeling` (stage 1): the studio key leaves the fill side ≈ 7 : 1 on the close-up — no deliberate portrait ratio.
+- `clean` (stage 3): stippled brows and sparkling strands on the medium shot.
+- Not yet measured, seen on the frames: the long hair falls over the woman's eye like a helmet (stage 3), the engine's
+  `medium` size frames the whole body (stage 1 / 8: a medium shot should be waist up), the wide shot's figures dissolve
+  in the golden haze (stage 7).
+
+Each stage that adds a capability adds the realism part that measures it (tools/realism.py + tests/unit/realism_test.py).
+
+## Merged
+
+(nothing yet)
+
+## Next step
+
+Stage 0 is PR #27 (branch `ccr-b6168584-bu1wfv`): selftest green, golden identical, proof in docs/quality/stage-00.
+Wait for CI on #27, merge it, restart the branch from main, then start stage 1 (portrait lighting and camera; eyes).
