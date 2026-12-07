@@ -1451,15 +1451,17 @@
         }
       const box = xs.length ? { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) } : null;
       // the face rig's weights at t (styles/_cast.js faceAt): the lids, for the blink cadence
-      let rig = null;
+      let rig = null,
+        complexion = null;
       sub.holder.traverse(o => {
         if (!rig && o.userData && o.userData.rig && typeof o.userData.rig === 'object') rig = o.userData.rig;
+        if (!complexion && o.userData && o.userData.complexion) complexion = o.userData.complexion;
       });
       const fw = rig && REAL.cast && REAL.cast.faceAt ? REAL.cast.faceAt(rig, L.t).weights : null,
         face = fw ? { blink: Math.max(fw.blinkL || 0, fw.blinkR || 0), smile: fw.smile || 0, jaw: fw.jawOpen || 0 } : null;
       // a person for the realism grade: the realistic cast and the face — never the stylized cast, which stays stylized
       const stylized = !!(REAL.cast && REAL.cast.useStylized && REAL.cast.useStylized(name, sub.spec.options || {}));
-      return { i, object: name, box, face, stylized, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
+      return { i, object: name, box, face, stylized, complexion, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
     });
     const key = (L.w.keyDir || new T3.Vector3(0, 1, 1)).clone().normalize(),
       // the key's angle off the lens axis, seen from the subject (0: on the axis, 90: a side light)
