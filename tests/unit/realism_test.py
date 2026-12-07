@@ -107,6 +107,27 @@ check(red["score"] >= 0.9, f"a flushed nose and cheeks and darker under-eyes sco
 hidden = face_frame()
 hidden[700:1000, 380:700] = (24, 24, 26)  # black hair over the whole middle of the face
 check(R.p_flush(hidden, 540, 820, 160)["score"] == 0.5, "a face hidden under hair is neither credited nor blamed")
+
+# flyaway: a head of hair that ends in a clean shell scores 0; one with strands standing off its silhouette scores 1
+import math  # noqa: E402
+import numpy as _np  # noqa: E402
+def hair_frame(strands):
+    img = _np.full((700, 700, 3), (6, 8, 14), dtype=_np.uint8)
+    yy, xx = _np.mgrid[0:700, 0:700]
+    img[(xx - 350) ** 2 + (yy - 420) ** 2 <= 230 ** 2] = (120, 70, 40)
+    for k in range(strands):
+        a = math.pi * (0.1 + 0.8 * k / max(1, strands - 1))
+        for s in range(0, 34):
+            x, y = int(350 - math.cos(a) * (228 + s)), int(420 - math.sin(a) * (228 + s) + 6 * math.sin(s / 5))
+            img[y, x] = (90, 55, 32)
+    return img
+helmet = R.p_flyaway(hair_frame(0), 350, 470, 100)
+check(helmet["score"] == 0, f"a helmet of hair (no stray strand off its edge) scores 0: {helmet}")
+fly = R.p_flyaway(hair_frame(120), 350, 470, 100)
+check(fly["score"] >= 0.9, f"strands standing off the silhouette score: {fly}")
+busy = hair_frame(0)
+busy[:] = _np.random.default_rng(3).integers(0, 255, busy.shape, dtype=_np.uint8)
+check(R.p_flyaway(busy, 350, 470, 100)["score"] == 0.5, "a busy background is neither credited nor blamed")
 check(R.p_eyes({"object": "woman"}, [dict(EYE_L, r=30.4)], 160)["score"] == 1, "an eyeball 0.19 of the eyes' distance is a person's")
 check(R.p_eyes({"object": "woman"}, [dict(EYE_L, r=45)], 160)["score"] < 0.3, "an eyeball 0.28 of the distance is enlarged")
 check(R.p_eyes({"object": "child"}, [dict(EYE_L, r=35)], 160)["score"] == 1, "a child's eye is relatively larger")

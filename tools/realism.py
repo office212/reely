@@ -28,6 +28,10 @@ THE PARTS (each 0…1; the grade is the weighted mean of the parts that apply, �
   flush       close: the blood under the skin — the nose and the cheeks redder (CIELab a*) than the face's median skin by
               2.5 (1; 0.5 or less is 0), and the skin under the eyes darker (L*) than the cheek below it by 2.5 (1;
               0.3 or less is 0): a face of one even colour reads as a mannequin; flush counts 0.65, under-eye 0.35
+  flyaway     close: the top of the head against the background is not a helmet — thin strands stand off the
+              silhouette (what a morphological opening of radius 0.022 × the eyes' distance removes, outside the head's
+              hull), per column of the silhouette and per 100 px of eye distance: 2.2 or less is 0, 4 is 1; a head
+              against a busy background, or with no hair above the eyes, is not measured
   texture     close: the skin's fine relief on the lit cheeks (luma less its local mean): an sd of 1.2…6 levels —
               wax under 0.5, noise over 9
   eyes        close: the eyeball's radius against the distance between the eyes is a person's (0.19 adult, 0.22 child)
@@ -55,13 +59,13 @@ from pathlib import Path
 DEFAULTS = {
     "closeEye": 18.0, "midEye": 4.0,
     "weights": {"lens": 10, "focus": 10, "modeling": 12, "catchlight": 12, "skin": 12, "eyes": 4, "texture": 8, "asymmetry": 8, "pupils": 4, "clean": 10, "life": 6,
-                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6},
+                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6},
     "series": {"seconds": 20.0, "fps": 10},
 }
-PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "exposure", "presence")
+PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "exposure", "presence")
 APPLIES = {
     "lens": ("close",), "focus": ("close", "mid"), "key": ("close", "mid"), "modeling": ("close", "mid"), "catchlight": ("close", "mid"), "skin": ("close", "mid"),
-    "flush": ("close",), "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
+    "flush": ("close",), "flyaway": ("close",), "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
     "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",),
     "exposure": ("close", "mid", "far"), "presence": ("close", "mid", "far"),
 }
@@ -377,6 +381,39 @@ def box_blur(Y, k):
     return (c[k:k + h, k:k + w] - c[:h, k:k + w] - c[k:k + h, :w] + c[:h, :w]) / (k * k)
 
 
+def _opening(m, r):
+    """A morphological opening of a boolean mask by a (2r+1)² square: what is thinner than that goes."""
+    import numpy as np
+    from numpy.lib.stride_tricks import sliding_window_view as sw
+    k = 2 * r + 1
+    er = sw(np.pad(m, r, constant_values=False), (k, k)).all(axis=(2, 3))
+    return sw(np.pad(er, r, constant_values=False), (k, k)).any(axis=(2, 3))
+
+
+def p_flyaway(rgb, cx, cy, io):
+    import numpy as np
+    box, _ = crop(rgb, cx - 2.4 * io, cy - 2.8 * io, cx + 2.4 * io, cy - 0.2 * io)
+    H, W = box.shape[:2]
+    if H < 24 or W < 24:
+        return None
+    a = box[..., :3].astype("float32")
+    q = max(4, int(min(H, W) * 0.08))
+    corners = np.concatenate([a[:q, :q].reshape(-1, 3), a[:q, -q:].reshape(-1, 3)])
+    if float(corners.std(axis=0).max()) > 12:
+        return part(0.5, None, "the background behind the head is busy — the hair's edge is not measured")
+    d = np.sqrt(((a - np.median(corners, axis=0)) ** 2).sum(-1))
+    m = d > 30  # a strand, not the background's own gradient
+    if m.mean() < 0.05 or m[:q].mean() > 0.5:
+        return part(0.5, None, "no head of hair against the background above the eyes — not measured")
+    o = _opening(m, max(2, int(round(0.022 * io))))
+    hull = np.maximum.accumulate(o, axis=1) & np.maximum.accumulate(o[:, ::-1], axis=1)[:, ::-1] & np.maximum.accumulate(o, axis=0)
+    ext = m & ~o & ~hull
+    cols = max(1, int(o.any(axis=0).sum()))
+    rate = float(ext.sum()) / cols / max(io / 100.0, 0.2)
+    s = ramp(rate, 2.2, 4.0)
+    return part(s, round(rate, 2), f"{rate:.2f} px of stray strands per column off the hair's silhouette" + ("" if s >= 1 else " — the hair ends in a clean shell (a helmet)"))
+
+
 def p_texture(rgb, cx, cy, io):
     """
     Skin is not plastic: on the lit cheeks the fine relief (pores, fine lines, vellus) — the luma's departure from its own
@@ -659,6 +696,8 @@ def grade_frame(rgb, probe, cfg=None, series=None):
         parts["skin"] = p_skin(rgb, cx, cy, io)
     if eyes and want("flush"):
         parts["flush"] = p_flush(rgb, cx, cy, io)
+    if eyes and want("flyaway"):
+        parts["flyaway"] = p_flyaway(rgb, cx, cy, io)
     if eyes and want("texture"):
         parts["texture"] = p_texture(rgb, cx, cy, io)
     if eyes and want("eyes"):
