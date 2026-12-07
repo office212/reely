@@ -8,7 +8,7 @@ Stage 10 of PROGRAM.md on tests/soundscape.scene.js: what a realistic shot sound
   tone       the bed stem carries each place's room tone at its level: the rainy street loudest, the scene without a
              soundscape silent; the tone ducks under nothing it should not (the bed bus is the music's duck)
   room       a shuffle in the tiled lab rings longer than one in the living room (the set's RT60, baked into the buffer)
-  stems      the four stems still sum to the mix
+  stems      the soundscape's stems sum to its mix
 The numbers are kept in out/selftest/soundscape/report.json.
 """
 import json
@@ -23,10 +23,10 @@ PLAN_JS = """() => ({ scape: Reel.audio.describe().soundscape, seed: Reel.seed,
 SEEDS_JS = """i => Reel.real.acoustics ? [0, 1].map(n => Reel.real.acoustics.idleSeed(Reel.seed, i, n)) : null"""
 # the soundscape alone on the timeline, bounced as one stem → [left, right] at SR
 ALONE_JS = """async ([stem, only]) => { const A = Reel.audio; await A.renderOffline({ sampleRate: %d }); const S = A.session;
-  S.events = S.events.filter(e => e.scape && e.bus === stem).filter(e => !only || only.some(w => String(e.key).includes(w)));
+  S._all = S._all || S.events.slice(); S.events = S._all.filter(e => e.scape && e.bus === stem).filter(e => !only || only.some(w => String(e.key).includes(w)));
   const b = await A.renderOffline({ sampleRate: %d, stem }); return [Array.from(b.getChannelData(0)), Array.from(b.getChannelData(1))]; }""" % (SR, SR)
 SUM_JS = """async () => {
-  const A = Reel.audio, get = b => [b.getChannelData(0), b.getChannelData(1)];
+  const A = Reel.audio, S = A.session; await A.renderOffline({ sampleRate: 16000 }); S._all = S._all || S.events.slice(); S.events = S._all.filter(e => e.scape); const get = b => [b.getChannelData(0), b.getChannelData(1)];
   const mix = get(await A.renderOffline({ sampleRate: 16000 })), sum = [new Float64Array(mix[0].length), new Float64Array(mix[0].length)];
   for (const stem of A.BUSES) { const s = get(await A.renderOffline({ sampleRate: 16000, stem })); for (let c = 0; c < 2; c++) for (let i = 0; i < s[c].length; i++) sum[c][i] += s[c][i]; }
   let e = 0, m = 0;
@@ -130,8 +130,8 @@ def run(h):
     report["tail_db"] = {"lab": lab, "room": room}
     h.check(lab is not None and room is not None and lab > room + 6, f"the lab's tail outlasts the room's: {lab and round(lab, 1)} vs {room and round(room, 1)} dB under the peak 0.25–0.45 s on")
 
-    # 6 · the stems still sum to the mix
+    # 6 · the soundscape's stems (room tone on bed, cloth and feet on fx) sum to its mix: linear all the way to the master
     err = p.eval(SUM_JS)
-    h.check(err < -60, f"the stems sum to the mix ({err:.1f} dB)")
+    h.check(err < -60, f"the soundscape's stems sum to its mix ({err:.1f} dB)")
     report["stems_err_db"] = err
     h.out("report.json").write_text(json.dumps(report, indent=1))

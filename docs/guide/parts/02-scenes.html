@@ -367,6 +367,7 @@ Reel.video({
 <tr><td>frozen (warning)</td><td>the picture does not change for 2 s or more</td></tr>
 <tr><td>size / bitrate</td><td>size and bitrate per scene against <code>//@deliver</code>: a delivery file (<code>&lt;name&gt;.&lt;deliver&gt;.mp4</code>) over its budget fails, and so does any file 4× or more over it</td></tr>
 <tr><td>loudness</td><td>integrated loudness outside the target ± 1 LUFS (−16, or <code>//@loudness</code>, or <code>--lufs</code>); the mix's true peak above −1 dBTP; encoded audio that reaches full scale (a warning from −0.4 dBTP)</td></tr>
+<tr><td>clipping</td><td>a flat top in the decoded audio: three or more samples in a row at full scale on one channel (a waveform cut off, heard as a crackle), with the time of the first</td></tr>
 <tr><td>silence (warning)</td><td>2 s or more of silence</td></tr>
 </tbody></table>
 <p>Every finding names the scene and the time. The broken frames are shown side by side in <code>out/&lt;name&gt;/qa.broken.png</code>, the whole report is in <code>qa.latest.json</code>, and the exit code is 1 on any error. Options: <code>--render</code> (record first if the mp4 is missing or older than the scene file), <code>--no-sheet</code> (the recorded file only), <code>--mp4 PATH</code>, <code>--lufs N</code> (for example <code>reely qa file.mp4 --lufs -14</code> for a file normalised after the render).</p>

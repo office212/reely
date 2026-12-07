@@ -242,6 +242,15 @@ word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene
   in the lower mids and carries a little colour (none in a black-and-white look, which is now neutral: no tinted shadows
   or highlights). The probe's `post` (`look protect iso grain halation`); the realism part `gamut`. Fixture:
   `tests/post.scene.js`.
+- **Sound** (stage 10, `styles/_acoustics.js`): every shot sounds like its set — a room tone per scene on the bed bus
+  (`Reel.synth.roomtone`: a room's air and far hum, a lab's ventilation, a street's traffic, wind over snow, the water's
+  swell, rain's patter), crossfaded 0.4 s over the cuts and ducked under the narration like the music; a cloth rustle
+  (the outfit's fabric: a suit in wool, a dress in silk) and a shuffle on the set's floor on every weight shift a person
+  makes — the plan the body follows (`REAL.cast.weightPlan`, from the idle seed the body draws: `acoustics.idleSeed`,
+  the probe's `idleSeed`); an animal on its `walk` clip lands four footfalls a cycle. Each of those carries the set's
+  short room baked into its buffer (`Reel.synth.room`: RT60 0.3 s in the studio, 0.45 the living room, 0.85 the tiled
+  lab, a slap echo across the street). `soundscape: false` (video or scene) or levels `{ tone, cloth, steps, room }` 0…2;
+  `Reel.audio.describe().soundscape` says what each scene got. Fixture: `tests/soundscape.scene.js`.
 - One subject per shot is the norm; a list of `{ object, at: [x, z], turn, scale }` makes a group. Without `at`, subjects stand
   side by side as far apart as their widths need, and the camera frames all of them (a subject that gives light, such
   as `star`, or one marked `prop: true`, is a prop: it may fall outside the frame). Two subjects fit a `medium` shot.
@@ -521,7 +530,8 @@ A frame that throws stops the check: `✗ error: a frame could not be drawn — 
 
 `reely qa` adds the recorded file: every frame of the mp4 (black, flat, blown out, a brightness jump inside a scene,
 a picture frozen for 2 s), its size and bitrate per scene against `//@deliver`, and the loudness (the target ± 1 LUFS
-— −16, or the scene's `//@loudness`, or `--lufs`; mix true peak ≤ −1 dBTP, encoded audio below full scale). Findings
+— −16, or the scene's `//@loudness`, or `--lufs`; mix true peak ≤ −1 dBTP, encoded audio below full scale, and no flat
+top in the decoded samples: 3 or more in a row at full scale is clipping, an error with its time). Findings
 name the scene and the time; `out/<name>/qa.broken.png` shows the broken frames, `qa.latest.json` has everything as data.
 
 Raw `draw` code joins the QA by using `S.text(ctx, str, x, y, opts)` for labels and
@@ -606,7 +616,7 @@ mix: { music: 0.42, fx: 1.5, voice: 1, bed: 1, master: 1, duckDb: 9, duck: { att
 Four buses: `music` `fx` `voice` `bed`. A bed (`{ id, synth, from, to, gain, bus: 'bed', pan, fade, lanes, rate }`) runs
 the whole video by default (on a scene: the whole scene); a cue plays one `synth`, `fx` (+ `pitch`) or `sample` (+ `rate`)
 at `at`; `samples` (video level only) are cuts of the narration's recorded audio or `{ synth }`. Video-level times are
-global (`'3:@word'`), a scene's own `sound.cues` scene-local. `Reel.synth` types: `additive noise sub swell shepard`.
+global (`'3:@word'`), a scene's own `sound.cues` scene-local. `Reel.synth` types: `additive noise sub swell shepard step rustle roomtone`; `Reel.synth.room(buffer, { rt60, damp, wet, slap })` a short reverb.
 A cue or stinger at `'@end'` fails the build (it would never sound). A bed from a file (`file:`) is not built yet.
 A video that uses none of these keys sounds exactly as before. `reely render … --stems` also writes
 `<name>.music.wav .fx.wav .voice.wav .bed.wav` beside the mp4 (each bus at the mix's gain, before the limiter: they sum to
@@ -1273,8 +1283,9 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `reactive` | 45 | audio-reactive visuals — S.audio.level / band / onset / wave / silent read `reely analyze`'s per-frame analysis of the mix and the stems (//@analysis x.audio.json), a pure lookup at the frame's time; `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }` | scene `react` · video `react` · meta `analysis` | boot, scene, validate |
 | `morph` | 50 | match cuts and morphs — transition: { type: 'match', from, to } glues the outgoing scene's marked box to the incoming scene's and carries both pictures with it; { type: 'morph', from: 'sun', to: 'globe' } turns one library object into the other over that movement (paths resampled and matched, colours in Lab, the style's brushes); Reel.morph.path(a, b, k) for draw() code and tracks | — | validate |
 | `worlds` | 50 | living styles — `worlds: [{ from, to, style, palette, via }]` (global times) or a scene's `world: 'pixel'` hand stretches of the video to other styles; a change is a transition between universes: the same scene painted in both worlds through a mask (bloom, pixelate, paper-tear, scan or any transition), at a cut the cut itself; every style lookup answers per frame | scene `world` · video `worlds` | boot, transition, validate, styleFor, styles |
-| `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
+| `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, room (a short reverb), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
+| `acoustics` | 61 | the realistic soundscape (styles/_acoustics.js) — room tone per set, cloth and shuffles on every weight shift, an animal's footfalls, each in the set's short room; `soundscape: false \| { tone, cloth, steps, room }` | scene `soundscape` · video `soundscape` | validate |
 | `foley` | 62 | automatic foley and spatial sound — `foley: 'auto' \| { density, palette, gain }` listens to the picture (Reel.marks, the camera, the tracks, the cuts, the world changes) and places Reel.synth taps, knocks, ticks, swishes, thumps and air at their exact times on the fx bus, never doubling a sound the video makes; every foley sound (and an sfx, cue or bed with a `source`) is panned where its cause is on screen and placed at its depth; `mix: { spatial: false }` turns that off | video `foley` | validate |
 | `voicescore` | 64 | the score listens to the narrator — `voicescore: { follow: true }`: the generative score thins its pad and drops the arpeggio under every phrase, plays a pickup into each breath, and resolves a sentence that rises (a question) to a suspended chord and one that falls home (the voice's pitch: window.__VOICE__.pitch); `groove: 'beat' \| 'half'` is `reely narrate --groove`: the stressed syllables on the beat grid | video `voicescore` · meta `narration` `music` | validate |
 | `timewarp` | 95 | time as material — `time: [[clock, world, ease], …]` (freeze, ramp, reverse; { stutter: { at, len, repeats } }) and a scene's `rewind: { at, back, dur }` part the world's time from the clock's: the picture, the music and the effects follow the world (a freeze is a tape-stop, a ramp varispeed), the narration and the captions keep the clock | scene `rewind` · video `time` `rewind` | boot, post, validate, time |
