@@ -63,3 +63,12 @@ Every frame is pixel-identical before and after.
 | | exposure | 1.00 — 0.00 % of the frame clipped; the subject's median 130 | 1.00 — 0.00 % of the frame clipped; the subject's median 130 |
 | | gamut | 1.00 — 0.00 % of the subject clips a channel while it still has a colour | 1.00 — 0.00 % of the subject clips a channel while it still has a colour |
 | | presence | 1.00 — subject / surround 5.14 : 1 | 1.00 — subject / surround 5.14 : 1 |
+
+## The sound (stage 10's own proof)
+
+The picture is unchanged (97 → 97): stage 10 is heard, not seen. `sound.webp` is drawn from the stems that
+`tests/browser/soundscape.py` bounces from `tests/soundscape.scene.js`. Each row is one scene. Blue is the room tone on
+the bed bus (×20), amber the cloth and the feet on the fx bus. A line marks a planned rustle and a dot a shuffle or a
+footfall. Scene 6 has `soundscape: false`.
+
+![sound](sound.webp)

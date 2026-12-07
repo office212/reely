@@ -204,17 +204,11 @@
     return out;
   };
 
-  if (R.extend)
-    R.extend({
-      id: 'acoustics',
-      order: 61,
-      about: 'the realistic soundscape (styles/_acoustics.js) — room tone per set, cloth and shuffles on every weight shift, an animal\'s footfalls, each in the set\'s short room; `soundscape: false | { tone, cloth, steps, room }`',
-      keys: { video: ['soundscape'], scene: ['soundscape'] },
-      validate(video) {
-        const out = [];
-        AC.levels(video && video.soundscape, 'soundscape', p => out.push(p));
-        ((video && video.scenes) || []).forEach((sc, i) => sc && AC.levels(sc.soundscape, `scene ${i + 1} soundscape`, p => out.push(p)));
-        return out;
-      },
-    });
+  /** The build's checks of `soundscape` (the video's and every scene's): realistic.js's validate() reports them. */
+  AC.validate = function (video) {
+    const out = [];
+    AC.levels(video && video.soundscape, 'soundscape', p => out.push(p));
+    ((video && video.scenes) || []).forEach((sc, i) => sc && AC.levels(sc.soundscape, `scene ${i + 1} soundscape`, p => out.push(p)));
+    return out;
+  };
 })(window.Reel);

@@ -93,5 +93,5 @@ test('the plan: a set is a place, a floor and a room; people rustle on their wei
   assert.ok(P.events.every(e => e.t >= 0 && e.t < 46 && (e.bus === 'bed' || e.bus === 'fx')));
   // off, and bad levels
   assert.equal(AC.plan(Object.assign({}, video, { soundscape: false }), env).events.length, 0, 'soundscape: false — nothing at all');
-  assert.deepEqual(load.plain(AC.plan({ soundscape: { tone: 3, rooms: 1 }, scenes: [] }, env).problems), ['soundscape.tone: a level 0…2 (1 as designed) or false — got 3', "soundscape: no key 'rooms' — it takes tone, cloth, steps, room (levels 0…2; false: none)"]);
+  assert.deepEqual(load.plain(AC.validate({ soundscape: { tone: 3, rooms: 1 }, scenes: [] })), ['soundscape.tone: a level 0…2 (1 as designed) or false — got 3', "soundscape: no key 'rooms' — it takes tone, cloth, steps, room (levels 0…2; false: none)"]);
 });

@@ -2118,6 +2118,7 @@
             }
           }
       });
+      problems.push(...REAL.acoustics.validate(video)); // soundscape: false | { tone, cloth, steps, room } (styles/_acoustics.js)
       return problems;
     },
     /** The build's warnings: every crossing of the line between shots of the same pair (styles/_grammar.js). */

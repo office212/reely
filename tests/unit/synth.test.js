@@ -165,7 +165,7 @@ test('sub pulses, swell rises, additive drops what it cannot hold', () => {
 
 test('check(): one line per problem, naming the option and what to write', () => {
   assert.deepEqual(load.plain(Y.check({ type: 'shepard', partials: 10, base: 20 })), []);
-  assert.deepEqual(load.plain(Y.check({ type: 'noize' })), ["synth.type: no synth \"noize\" — did you mean 'noise'? (use one of additive noise sub swell shepard)"]);
+  assert.deepEqual(load.plain(Y.check({ type: 'noize' })), ["synth.type: no synth \"noize\" — did you mean 'noise'? (use one of additive noise sub swell shepard step rustle roomtone)"]);
   assert.deepEqual(load.plain(Y.check({ type: 'noise', colour: 'pink', dur: -1 }, 'sound.beds[0].synth')), [
     "sound.beds[0].synth: noise has no option 'colour' — did you mean 'color'? (it takes dur, sr, channels, gain, seed, color, filter, env)",
     'sound.beds[0].synth.dur: a positive number — got -1',
