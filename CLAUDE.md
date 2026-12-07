@@ -221,6 +221,18 @@ word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene
   never dissolve. New sets: `Reel.real.sets.<name> = { about, fog, light, air, build(grp, seed, k), fg(k) }` with
   `Reel.real.setKit.texture` for seeded canvas textures. The probe's `set` (`name layers mirror contact air practical
   aerial`) and each subject's `grounded`; the realism part `ground`. Fixture: `tests/sets.scene.js`.
+- **Camera language** (stage 8, `styles/_grammar.js`): the camera is held by someone — `operatorAt(t, seed, amount)`, a
+  breath whose rate wanders, a body's sway and a tremor in pan, tilt and roll (about a degree at 1), never a loop;
+  `camera.handheld` 0…1 (default 0.25 on a moving shot with a person in the lead, 0.6 on `handheld`, 0 on `static` and
+  on things). **Coverage** across the cuts (`plan`): a two-shot of a pair sets their screen sides, and a later single of
+  one of them looks just off the lens toward the side the other stood on (the eyes and a 16° turn of the body; a written
+  `gaze` or `turn` wins) from a camera turned 18° that way (a written `angle` wins) — the eyeline match; a shot that swaps
+  the pair's sides or looks from behind the line is a build warning (`! scene 4: the camera crosses the line — …`;
+  `line: 'cross'` on the shot when that is the point, `line: false` to leave a shot alone). **The key word**: a shot that
+  writes no `focus`, with a person in the lead and a *starred* word in its say, opens on the set's foreground element
+  (or the distance) and racks onto the person 0.25 s before the word. Cuts on the music: `reely narrate … --grid bar`.
+  The probe's `camera` (`move handheld pan tilt roll lift angle pos dir`), `coverage`, `keyWord`; the realism part
+  `operator`. Fixture: `tests/coverage.scene.js`.
 - One subject per shot is the norm; a list of `{ object, at: [x, z], turn, scale }` makes a group. Without `at`, subjects stand
   side by side as far apart as their widths need, and the camera frames all of them (a subject that gives light, such
   as `star`, or one marked `prop: true`, is a prop: it may fall outside the frame). Two subjects fit a `medium` shot.
@@ -715,7 +727,7 @@ frames) wants the nose and cheeks redder and the under-eyes darker than the lit 
 `flyaway` (close) wants strands standing off the hair's silhouette: a helmet of hair fails it; `idle` (close, mid; the
 probe's `body` over the series) wants a breath, a stance that moves off a loop and curled, living fingers; `micro` (close,
 mid) wants smile, brows and squint drifting, not a mask and not a loop; `cloth` (close, mid) wants garments that fold at the
-joints they cover, the sleeves the outfit asks for and a skirt that swings; `ground` (mid) wants the floor under a standing person's feet darker than beside it: a figure floating over the floor fails it. A new realism part
+joints they cover, the sleeves the outfit asks for and a skirt that swings; `ground` (mid) wants the floor under a standing person's feet darker than beside it: a figure floating over the floor fails it; `operator` (close, mid; the probe's `camera` over the series) wants a moving shot of a person to roll a little and never on a loop: a tripod that pretends to move, a seasick frame and a sine fail it (a locked-off shot is not judged). A new realism part
 goes into `tools/realism.py` (a `p_<name>` returning `part(score, value, text)`, its weight, the sizes it applies to)
 with a case in `tests/unit/realism_test.py`.
 
@@ -1225,7 +1237,9 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `camera.size` | how much of the frame the subject fills: `wide`, `full`, `medium`, `close`, `macro`, `portrait`, `headshot` — or `[from, to]`; a person in the lead at `medium` is framed waist up, at `close` chest up |
 | `camera.lens`, `camera.fstop` | focal length in mm (default 85) and aperture (default 4): a longer lens and a lower f-stop blur the background more; a person's face (`close` `macro` `portrait` `headshot`) is never shot wider than 50 mm |
 | `camera.angle`, `camera.height` | where the camera stands: degrees around the subject, or `'front'` `'3/4'` (on the key's far side: short lighting) `'3/4 broad'` `'profile'` (sentence: `3/4 view`, `three-quarter`, `profile`); and `low` `eye` `high` `top` |
-| `focus` | `'subject'` (a person in the lead: the near eye) `'eye'` `'background'` `'foreground'`, a subject's index, or a track `[[time or '@word', target], …]` — every change is a rack focus |
+| `camera.handheld` | the operator's hands, 0…1: a breath, a sway and a tremor in pan, tilt and roll, never on a loop — 0 locked off, 1 handheld; default 0.25 on a moving shot with a person in the lead (felt, not seen), 0.6 on the `handheld` move, 0 on `static` and on things |
+| `focus` | `'subject'` (a person in the lead: the near eye) `'eye'` `'background'` `'foreground'`, a subject's index, or a track `[[time or '@word', target], …]` — every change is a rack focus. Unwritten, with a person in the lead and a *starred* word in the say, the lens opens on the foreground (or the distance) and racks onto the person 0.25 s before the word |
+| `line` | the 180° rule across the cuts: a two-shot of a pair sets their screen sides; a later single of one of them looks just off the lens toward the other's side, from a camera turned 18° that way (unless `angle` or `gaze` is written); a shot that swaps the sides is a build warning. `'cross'`: the crossing is the point (the sides turn from here on); `false`: the rule leaves this shot alone |
 | `haze`, `gobo` | 0…1 of light-catching haze, and `blinds` `window` `leaves` between the key light and the subject (light shafts) |
 | `exposure` | stops, ±  |
 

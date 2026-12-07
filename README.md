@@ -457,6 +457,13 @@ bringing its own light and air (dust in the interiors). Whatever stands on the g
 polished and wet floors reflect it, and a wide shot keeps its people out of the haze (`contact: false`,
 `reflections: false | 0…2`, `foreground: false`; `tests/sets.scene.js`).
 
+**Camera language.** Someone holds the camera: a moving shot of a person breathes and sways a fraction of a degree,
+never on a loop (`camera.handheld: 0…1`; `static` is locked off, the `handheld` move holds it loosely). Cuts follow
+the coverage a crew would shoot: after a two-shot, each single looks just off the lens toward where the other stood,
+from a camera turned a little that way, and a shot that jumps the line between them is a build warning
+(`line: 'cross'` when that is the point). A say with a *starred* word racks the focus onto the speaker as the word
+lands, and `reely narrate --grid bar` puts the cuts on the music's bar lines (`tests/coverage.scene.js`).
+
 ## Type, foley and a score that listens
 
 Four engine modules turn the narration itself into picture and sound.
