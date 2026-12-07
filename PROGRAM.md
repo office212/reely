@@ -99,6 +99,12 @@ Each stage that adds a capability adds the realism part that measures it (tools/
 
 ## Next step
 
-Stage 11 (QC hardening) on branch `ccr-b6168584-bu1wfv`: golden + selftest render one face frame per character base
-(Vitruvian, MakeHuman, sculpt, stylized), hash stability for scenes a change does not touch, and automatic failures on
-black / NaN frames, files over 16 MB and wrong durations. Then the finish line.
+Stage 11 is the PR from branch `ccr-b6168584-bu1wfv`: QC hardening. `record.py`'s frame guard measures every captured
+frame (`GUARD_FN`: mean, lowest, highest luma and the NaN marks) and fails the run on a black or flat frame outside the
+first and last 0.6 s or a NaN-marked one anywhere, keeping the broken scene out of the cache (`--no-guard`); the file
+must be the build's length (`duration_problems`). The realistic final pass paints a pixel whose light is NaN exact
+magenta (the accumulation pass carries a NaN on as −1e4: `min(NaN, 64)` was 64, a hidden sparkle); `reely golden` and
+`reely check` count the mark. `tests/bases.scene.js` + `tests/browser/bases.py`: one face per base, order and rebuild
+stable, a change to scene 2 moves only scene 2 (and the fingerprints of 2 and 3). Tests `tests/unit/guard_test.py`,
+`tests/browser/guard.py`. Golden: identical to main. Wait for CI, merge, restart the branch from main, then the finish
+line: one showcase video exercising everything, judged 95+, in the README.
