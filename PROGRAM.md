@@ -33,8 +33,8 @@ over as many sessions as it takes. **Read this file first in every session and r
 | 7 | Sets: room / street / lab presets with props, three depth layers, air dust, floor reflections, contact shadows | merged (#36) |
 | 8 | Camera language: subtle handheld, slow push-ins, rack focus on key words, beat-driven cuts, the 180° rule, gaze continuity across cuts | merged (#37) |
 | 9 | Post: exposure-reactive grain, subtle halation, skin-tone protection under strong grades, gamut checks | merged (#38) |
-| 10 | Audio: ducking under narration, procedural synced SFX (footsteps, cloth, room tone), a short reverb matched to the set, true-peak / clipping checks in QA | in review |
-| 11 | QC hardening: golden + selftest render one face frame per character base, hash stability for untouched scenes, automatic failure on black / NaN frames, files over 16 MB, wrong durations | — |
+| 10 | Audio: ducking under narration, procedural synced SFX (footsteps, cloth, room tone), a short reverb matched to the set, true-peak / clipping checks in QA | merged (#39) |
+| 11 | QC hardening: golden + selftest render one face frame per character base, hash stability for untouched scenes, automatic failure on black / NaN frames, files over 16 MB, wrong durations | in progress |
 | ★ | Finish line: one showcase video exercising everything, judged 95+, in the README | — |
 
 ## The gate's baseline (stage 0, `reely frames` on main 9b87c1c)
@@ -91,12 +91,14 @@ Each stage that adds a capability adds the realism part that measures it (tools/
   neutral; the probe's `post`, the part `gamut`. 97 → 97. A full `golden against main` differs only in the realistic
   targets (every realistic frame passes the new post).
 
+- Stage 10 — PR #39: `styles/_acoustics.js` — room tone per set on the bed bus (ducked, crossfaded at the cuts), a
+  cloth rustle and a shuffle on every weight shift (the body's own `weightPlan` through `acoustics.idleSeed`, the probe's
+  `idleSeed`), an animal's footfalls on its walk clip, each in the set's short room (`Reel.synth.room`); synth types
+  `step rustle roomtone`; `soundscape: false | { tone, cloth, steps, room }`; `reely qa` fails a flat top in the decoded
+  audio. The picture is unchanged (97 → 97); `golden` differs only in the realistic targets' audio.
+
 ## Next step
 
-Stage 10 is the PR from branch `ccr-b6168584-bu1wfv`: audio. `styles/_acoustics.js` plans a realistic video's
-soundscape — room tone per set (bed bus, ducked like the music, crossfaded at the cuts), a cloth rustle and a shuffle on
-every weight shift (the body's own `weightPlan`, from the idle seed it draws: `acoustics.idleSeed`, the probe's
-`idleSeed`), an animal's footfalls on its walk clip — each in the set's short room (`Reel.synth.room`, baked into the
-buffer); new synth types `step rustle roomtone`; `soundscape: false | { tone, cloth, steps, room }`; `reely qa` fails a
-flat top (3+ samples at full scale) in the decoded audio. Fixture `tests/soundscape.scene.js`. Wait for CI, merge it,
-restart the branch from main, then start stage 11 (QC hardening).
+Stage 11 (QC hardening) on branch `ccr-b6168584-bu1wfv`: golden + selftest render one face frame per character base
+(Vitruvian, MakeHuman, sculpt, stylized), hash stability for scenes a change does not touch, and automatic failures on
+black / NaN frames, files over 16 MB and wrong durations. Then the finish line.
