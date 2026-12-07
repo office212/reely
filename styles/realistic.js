@@ -381,7 +381,7 @@
         `{ vec4 cp = uContactVP * vec4(vGround, 1.0); vec2 cu = cp.xy * 0.5 + 0.5;
           float inb = step(0.0, cu.x) * step(cu.x, 1.0) * step(0.0, cu.y) * step(cu.y, 1.0);
           float c1 = texture2D(tContact, cu).r, c2 = texture2D(tContactW, cu).r;
-          float occ = 1.0 - clamp(uContactK * uContactAmt * (c1 * c1 * c1 * c1 + 2.6 * c2), 0.0, 0.9) * inb;
+          float occ = 1.0 - clamp(uContactK * uContactAmt * (c1 * c1 * c1 * c1 + 4.5 * c2), 0.0, 0.9) * inb;
           if (uMirrorAmt * uMirrorOn > 0.0) { vec4 mp = uMirrorVP * vec4(vGround, 1.0); vec2 mu = mp.xy / mp.w * 0.5 + 0.5;
             vec4 mc = texture2D(tMirror, mu); float fr = 0.04 + 0.96 * pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 5.0);
             outgoingLight = mix(outgoingLight, mc.rgb, clamp(mc.a, 0.0, 1.0) * clamp(uMirrorAmt * uMirrorOn * (0.18 + 1.6 * fr), 0.0, 0.95)); }

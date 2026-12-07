@@ -715,7 +715,7 @@ frames) wants the nose and cheeks redder and the under-eyes darker than the lit 
 `flyaway` (close) wants strands standing off the hair's silhouette: a helmet of hair fails it; `idle` (close, mid; the
 probe's `body` over the series) wants a breath, a stance that moves off a loop and curled, living fingers; `micro` (close,
 mid) wants smile, brows and squint drifting, not a mask and not a loop; `cloth` (close, mid) wants garments that fold at the
-joints they cover, the sleeves the outfit asks for and a skirt that swings; `ground` (mid, far) wants the floor under a standing person's feet darker than beside it: a figure floating over the floor fails it. A new realism part
+joints they cover, the sleeves the outfit asks for and a skirt that swings; `ground` (mid) wants the floor under a standing person's feet darker than beside it: a figure floating over the floor fails it. A new realism part
 goes into `tools/realism.py` (a `p_<name>` returning `part(score, value, text)`, its weight, the sizes it applies to)
 with a case in `tests/unit/realism_test.py`.
 

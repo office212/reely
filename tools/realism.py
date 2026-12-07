@@ -74,7 +74,7 @@ PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "fly
 APPLIES = {
     "lens": ("close",), "focus": ("close", "mid"), "key": ("close", "mid"), "modeling": ("close", "mid"), "catchlight": ("close", "mid"), "skin": ("close", "mid"),
     "flush": ("close",), "flyaway": ("close",), "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
-    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"), "cloth": ("close", "mid"), "ground": ("mid", "far"),
+    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"), "cloth": ("close", "mid"), "ground": ("mid",),
     "exposure": ("close", "mid", "far"), "presence": ("close", "mid", "far"),
 }
 NATURAL_EYE = {"adult": 0.19, "child": 0.22}  # eyeball radius / interpupillary distance: 12 / 63 mm, 11.5 / 52 mm
@@ -818,8 +818,9 @@ def p_ground(rgb, subject):
     A person who stands on the floor stands IN it: the ground right under the feet is darker than the ground beside them
     (a contact shadow — the light the body blocks — or the key light's own cast shadow: either grounds them). Full marks
     at 0.9 of the ground beside them or darker, none at 1.0. Measured on the frame where the feet are in it: the median luminance of
-    a band under the soles (the middle 60 % of the subject's width) against the same band 0.35–0.9 widths to each side.
+    a band under the soles (the darker third of its columns: where the feet stand) against the same band 0.35–0.9 widths to each side.
     None when the subject is not grounded (it floats, or `contact: false`) or its feet are out of the frame.
+    Judged on a medium frame only: a far figure's floor lies behind haze that veils the shadow and the floor beside it alike.
     """
     import numpy as np
     box = subject.get("box") if subject else None
@@ -831,13 +832,15 @@ def p_ground(rgb, subject):
     if foot > H - 12 or foot < 0.3 * H or w < 8:
         return None
     Y = lum(linear(rgb))
-    y0, y1 = int(max(0, foot - 0.025 * h)), int(min(H, foot + 0.02 * h + 3))
-    under = Y[y0:y1, int(max(0, x + 0.2 * w)):int(min(W, x + 0.8 * w))]
+    # the band just under the soles (the shoes themselves stay out of it), across the box: the feet may stand apart, so
+    # the darker third of its columns is where they stand
+    y0, y1 = int(max(0, foot - 0.004 * h)), int(min(H, foot + 0.03 * h + 3))
+    under = Y[y0:y1, int(max(0, x + 0.05 * w)):int(min(W, x + 0.95 * w))]
     sides = [Y[y0:y1, int(max(0, a)):int(min(W, b))] for a, b in ((x - 0.9 * w, x - 0.35 * w), (x + 1.35 * w, x + 1.9 * w))]
     sides = [v for v in sides if v.size >= 4]
-    if under.size < 4 or not sides:
+    if under.size < 4 or under.shape[1] < 3 or not sides:
         return None
-    a = float(np.median(under)) + 0.004
+    a = float(np.percentile(np.median(under, axis=0), 33)) + 0.004
     b = float(np.median(np.concatenate([v.ravel() for v in sides]))) + 0.004
     ratio = a / b
     s = ramp(ratio, 1.0, 0.9)

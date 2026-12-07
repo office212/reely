@@ -310,7 +310,7 @@ check(gnd["score"] == 1 and gnd["value"] < 0.9, f"ground: a shadow under the fee
 check(flt["score"] == 0, f"ground: a floor as bright under the feet as beside them scores 0 ({flt['text']})")
 check(R.p_ground(ground_frame(), {"box": GBOX, "grounded": False}) is None, "ground: a floating subject is not judged")
 check(R.p_ground(ground_frame(), {"box": dict(GBOX, h=1200.0), "grounded": True}) is None, "ground: feet out of the frame are not judged")
-check(R.APPLIES["ground"] == ("mid", "far"), "ground: judged where the feet show (mid, far)")
+check(R.APPLIES["ground"] == ("mid",), "ground: judged on a medium frame, where the feet show large enough (a far figure is veiled by the haze in front of it)")
 
 print(f"realism_test: {len(fails)} failure(s)" if fails else "realism_test: all passed")
 sys.exit(1 if fails else 0)
