@@ -169,6 +169,12 @@ word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene
   side (short lighting; `'3/4 broad'`, `'profile'`, `'front'`; sentence: `3/4 view`). With a person in the lead the lens
   focuses on the near eye, a face (`close` `macro` `portrait` `headshot`) is never shot wider than 50 mm, `medium` is
   waist up and `close` chest up, and a studio rig adds a weak portrait fill. Fixture: `tests/portrait.scene.js`.
+- **Complexion** (stage 2): every Vitruvian person carries their own complexion from their `seed` — blood in the nose,
+  cheeks and ears (less on dark skin), darker under the eyes, a man's beard shadow, 0–3 moles, and a face a millimetre or
+  two off a mirror image (nose, mouth corner, jaw, brows, an ear). `options.complexion: false` keeps the asset's face; an
+  object overrides `nose cheeks ears undereye beard` (0…1), `moles` (0–6), `asymmetry` (0…1, default 0.45). Two seeds are
+  two people. `Reel.real.probe()` reports it per subject (`complexion`); the stylized cast has none (refused there).
+  Fixture: `tests/complexion.scene.js`.
 - One subject per shot is the norm; a list of `{ object, at: [x, z], turn, scale }` makes a group. Without `at`, subjects stand
   side by side as far apart as their widths need, and the camera frames all of them (a subject that gives light, such
   as `star`, or one marked `prop: true`, is a prop: it may fall outside the frame). Two subjects fit a `medium` shot.
@@ -658,7 +664,8 @@ and resume from its "next step". Every stage's PR shows `reely frames against ma
 (the frozen fixture `tests/quality.scene.js` — never edit it: improve the engine's defaults) and must keep the golden
 targets it does not aim at unchanged. `Reel.real.probe()` describes the last realistic frame (lens, focus, key light,
 every eye: `x y r dist front pupil local dir catch`, each subject's `box`, `face` rig weights, `person` / `stylized`);
-`Reel.real.probeSeries(times)` poses the scene at each time without rendering. Both are read-only. A new realism part
+`Reel.real.probeSeries(times)` poses the scene at each time without rendering. Both are read-only. The `flush` part (close
+frames) wants the nose and cheeks redder and the under-eyes darker than the lit face: a flat, bloodless face fails it. A new realism part
 goes into `tools/realism.py` (a `p_<name>` returning `part(score, value, text)`, its weight, the sizes it applies to)
 with a case in `tests/unit/realism_test.py`.
 
