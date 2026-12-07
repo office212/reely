@@ -3,6 +3,7 @@
  "about": "seconds per layout check and browser test, measured by `reely selftest --timings`: how --shard balances CI",
  "seconds": {
   "browser:anchor.py": 7.1,
+  "browser:bases.py": 100.0,
   "browser:beats.py": 9.6,
   "browser:camera.py": 42.0,
   "browser:camera_blur.py": 18.9,
@@ -31,6 +32,7 @@
   "browser:foley.py": 10.1,
   "browser:frame0.py": 8.1,
   "browser:frame0_styles.py": 18.0,
+  "browser:guard.py": 34.0,
   "browser:judge.py": 8.2,
   "browser:kinetic.py": 16.2,
   "browser:loop.py": 53.2,
@@ -62,6 +64,7 @@
   "layout:tests/acting": 5.8,
   "layout:tests/anchor_orders": 4.9,
   "layout:tests/animalmodel": 15.4,
+  "layout:tests/bases": 70.0,
   "layout:tests/beats_file": 4.9,
   "layout:tests/beats_grid": 4.9,
   "layout:tests/camera_border": 6.6,

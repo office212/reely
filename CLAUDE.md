@@ -21,6 +21,7 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely preview videos/<name>.scene.js --scene 3 [--at @word]   one test frame → out/<name>/preview.png (--at alone: 12.5 · 3:@word+0.2)
 ./reely check videos/<name>.scene.js  QA sheet + layout checks + encoding-cost estimate → out/<name>/sheet.latest.png, layout.latest.json
 ./reely render videos/<name>.scene.js record out/<name>/<name>.mp4 (unchanged scenes are reused; --no-cache; --stems: each bus as a WAV;
+                                      a black, flat or NaN-marked frame or a file of the wrong length fails it — --no-guard;
                                       --proxy: 540×960, fast encode → out/<name>/<name>.proxy.mp4, its own cache)
 ./reely encode videos/<name>.scene.js   the delivery file: the recorded master → out/<name>/<name>.whatsapp.mp4 at its size budget
                                       (//@deliver, else whatsapp: 16 MB; --to 25MB | tiktok | reels | shorts; two-pass, a remux
@@ -512,7 +513,7 @@ its quad.
 | mirrored | text is drawn under a negative `ctx.scale` and reads backwards |
 | small text | (warning) a label under 30 px on screen (its size × the transform's scale) |
 | offscreen | (warning) text or a mark is drawn into a private canvas, so the QA cannot see where it lands (what a sprite bake reports is dropped: mark the sprite where it is blitted) |
-| frame | a sampled frame is black, one flat colour or blown out |
+| frame | a sampled frame is black, one flat colour or blown out, or (a WebGL style) carries the NaN mark (see "The frame guard") |
 
 Every failure is one line — `✗ layout: scene 4 · t=23.24s (3.2s into the scene) · the flow label “…” overflows
 its box by 34 px on the right` — and is outlined in red on the sheet; `layout.latest.json` has them all as data.
@@ -533,6 +534,19 @@ a picture frozen for 2 s), its size and bitrate per scene against `//@deliver`, 
 — −16, or the scene's `//@loudness`, or `--lufs`; mix true peak ≤ −1 dBTP, encoded audio below full scale, and no flat
 top in the decoded samples: 3 or more in a row at full scale is clipping, an error with its time). Findings
 name the scene and the time; `out/<name>/qa.broken.png` shows the broken frames, `qa.latest.json` has everything as data.
+
+**The frame guard** (stage 11). `record.py` measures every frame it captures, on the pixels it hands the encoder,
+and fails the run (exit 1) on a frame that is black or one flat colour outside the first and last 0.6 s, or — in a WebGL
+style — on the **NaN mark**: the realistic style's final pass paints a pixel whose light is not a number (a shader's 0 / 0,
+which WebGL would write as black or a clamp would hide as a sparkle) exact magenta, a colour its gamut never lets a real
+pixel reach. One line per run of broken frames names the scene, the time and the frames; `render.latest.json` has them
+under `guard`; a broken scene's segment is kept out of the scene cache, so the next record renders it again
+(`--no-guard`: a frame meant to be black). The finished file must be the build's length — its frame count, its
+container, its sound and the bounced soundtrack — or the record fails. `reely golden` fails a target with a NaN mark in a
+sample, and `reely check` reports one as a broken frame. `tests/bases.scene.js` puts one face of every character base
+(Vitruvian, MakeHuman, sculpted, stylized) into every golden run and every selftest (`tests/browser/bases.py`: lit, in
+frame, unmarked, the same hash in any order and after a rebuild, and a change to one scene moves only that scene's
+frame and the fingerprints of it and the scene after it).
 
 Raw `draw` code joins the QA by using `S.text(ctx, str, x, y, opts)` for labels and
 `S.mark('figure', x, y, w, h)` for anything important it paints.

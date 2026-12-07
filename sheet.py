@@ -555,8 +555,18 @@ def world_costs(cost, spans):
 STYLE_JS = "(() => { const s = Reel.styles[(window.__VIDEO_META__ || {}).style] || {}; return { id: s.id || '', gpu: !!s.gpu, tier: s.tier || null }; })()"
 
 
-def frame_finding(im, t, duration):
-    """A sampled frame that cannot be right: black, one flat colour, or blown out. None when it looks like a picture."""
+def frame_finding(im, t, duration, gpu=False):
+    """
+    A sampled frame that cannot be right: black, one flat colour, blown out, or (a GPU style) carrying the NaN mark — the
+    exact magenta the realistic style paints where the light is not a number (record.py's frame guard). None when it
+    looks like a picture.
+    """
+    if gpu:
+        import numpy as np  # only here: the 2D videos' checks need no NumPy
+        px = np.asarray(im.convert("RGB"))
+        nan = int(np.count_nonzero((px[..., 0] == 255) & (px[..., 1] == 0) & (px[..., 2] == 255)))
+        if nan:
+            return f"{nan} pixel(s) whose light is not a number (a NaN out of a shader, marked magenta)"
     g = im.convert("L").resize((90, 160))
     hist = g.histogram()
     n = sum(hist)
@@ -720,7 +730,7 @@ def main():
             shot = Image.open(io.BytesIO(png)).convert("RGB")
             thumbs.append(shot.resize((a.thumb, th), Image.LANCZOS))
             rows.append({"t": t, **b, "bad": []})
-            wrong = frame_finding(shot, t, duration)
+            wrong = frame_finding(shot, t, duration, info["gpu"])
             if wrong:
                 broken.append((t, wrong))
                 rows[-1]["bad"].append({"x": 0, "y": 0, "w": W, "h": H})

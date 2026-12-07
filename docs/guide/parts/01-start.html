@@ -471,6 +471,7 @@ into the mp4 (the <code>reely_script</code> tag). When the estimate is over 20 m
 <tr><td><code>--proxy</code></td><td>—</td><td>540×960, the engine draws at half scale, a fast encode, the output <code>&lt;name&gt;.proxy.mp4</code> and <code>proxy.latest.json</code>, with its own cache (<code>.proxy/</code>). About 3× faster. A realistic video uses the draft tier. This is what <code>reely judge</code> measures</td></tr>
 <tr><td><code>--keep-frames</code></td><td>—</td><td>Keeps every frame as an image file (implies <code>--capture png</code> unless jpeg is chosen)</td></tr>
 <tr><td><code>--no-audio</code></td><td>—</td><td>No soundtrack</td></tr>
+<tr><td><code>--no-guard</code></td><td>—</td><td>Does not fail the record on a black, flat or NaN-marked frame (the frame guard still measures every frame)</td></tr>
 <tr><td><code>--no-script</code></td><td>—</td><td>Does not embed the script in the file. The picture and sound are identical either way</td></tr>
 <tr><td><code>--stems</code></td><td>—</td><td>Also writes each bus on its own: <code>&lt;name&gt;.music.wav .fx.wav .voice.wav .bed.wav</code>, at the mix's gain and before the limiter. Not with <code>--no-audio</code> or <code>--scenes</code></td></tr>
 <tr><td><code>--poster [PNG]</code></td><td>without a value: <code>out/&lt;name&gt;/poster.png</code></td><td>Cover art for the mp4. An mp4 holds a cover <em>or</em> a script, not both, so the cover is attached only to a master recorded with <code>--no-script</code></td></tr>

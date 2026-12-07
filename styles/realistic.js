@@ -126,8 +126,9 @@
         c += uSunCol * smoothstep(0.99955, 0.9997, s) * 30.0 * uDisc;
         if (uStars > 0.0) { vec3 sc = d * 190.0, id = floor(sc); float tw = h13(id); c += uStars * step(0.9965, tw) * smoothstep(0.32, 0.05, length(fract(sc) - 0.5)) * smoothstep(0.02, 0.3, h) * (0.5 + 2.5 * h13(id + 3.0)); }
         gl_FragColor = vec4(c, 1.0); }`,
-    // Add one shutter sample into the accumulation target.
-    acc: 'uniform sampler2D tColor; uniform float uW; varying vec2 vUv; void main(){ gl_FragColor = vec4(min(texture2D(tColor, vUv).rgb, vec3(64.0)) * uW, uW); }',
+    // Add one shutter sample into the accumulation target. A NaN (a shader's 0 / 0) is carried on as a large negative
+    // value — min(NaN, 64) would return 64 and hide it as a sparkle — for the final pass to mark (NAN_MARK).
+    acc: 'uniform sampler2D tColor; uniform float uW; varying vec2 vUv; void main(){ vec3 s = texture2D(tColor, vUv).rgb; gl_FragColor = vec4((s == s ? min(s, vec3(64.0)) : vec3(-1e4)) * uW, uW); }',
     // Light in the air: march the view ray through height fog, test every step against the key light's depth map.
     vol: `uniform sampler2D tDepth, tLight; uniform mat4 uInvVP, uLightVP; uniform vec3 uCam, uSunDir, uSunCol, uAmb, uGlowPos, uGlowCol; uniform float uDensity, uFalloff, uG, uMaxDist, uSeed; varying vec2 vUv; ${NOISE}
       void main(){ float z = texture2D(tDepth, vUv).x; vec4 wp = uInvVP * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); wp /= wp.w;
@@ -191,7 +192,11 @@
           l = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), e, 1.0 - e), k = 1.0;
         if (lo < e) k = min(k, (l - e) / max(l - lo, 1e-5)); if (hi > 1.0 - e) k = min(k, (1.0 - e - l) / max(hi - l, 1e-5));
         return vec3(l) + (c - vec3(l)) * clamp(k, 0.0, 1.0); }
-      void main(){ vec2 cc = vUv - 0.5; float r2 = dot(cc * vec2(uAspect, 1.0), cc * vec2(uAspect, 1.0)); vec2 f = cc * r2 * uFringe;
+      void main(){ vec3 raw = texture2D(tColor, vUv).rgb; vec4 air = texture2D(tVol, vUv);
+        // stage 11: a pixel whose light is not a number is painted the NaN mark, exact magenta — a colour the gamut below
+        // never lets through (it keeps every colour 2/255 off the rails) — for record.py's frame guard to count
+        if (!(raw == raw) || min(raw.r, min(raw.g, raw.b)) < -100.0 || !(air == air)) { gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); return; }
+        vec2 cc = vUv - 0.5; float r2 = dot(cc * vec2(uAspect, 1.0), cc * vec2(uAspect, 1.0)); vec2 f = cc * r2 * uFringe;
         vec3 col = vec3(lens(vUv + f).r, lens(vUv).g, lens(vUv - f).b);
         vec4 vol = texture2D(tVol, vUv); col = col * vol.a + vol.rgb;
         vec3 b3 = texture2D(tB3, vUv).rgb; col += (texture2D(tB1, vUv).rgb * 0.5 + texture2D(tB2, vUv).rgb * 0.38 + b3 * 0.32) * uBloom;

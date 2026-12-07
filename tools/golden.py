@@ -52,6 +52,10 @@ build leaves two empty folders in the temporary directory, every time.
 STABILITY  `save` renders everything twice — each pass in a fresh page, the second in reverse order — and marks a
 sample whose two hashes disagree as unstable (from then on it is compared by signature, with a tolerance), and says so.
 
+NaN  A GPU style's sample also counts the pixels of the NaN mark — exact magenta, which the realistic style's final pass
+paints where the light is not a number (record.py's frame guard, stage 11) — and a sample with any fails its target. The
+fixture tests/bases.scene.js puts one face of every character base (Vitruvian, MakeHuman, sculpted, stylized) in every run.
+
 MACHINES  A baseline belongs to one browser build on one machine: it records the Chromium version, the GL renderer
 string and the platform, and `check` refuses to compare against a baseline made with another (--force compares anyway).
 
@@ -99,7 +103,9 @@ LABEL = {"first": "first frame of the scene", "trans": "0.45 s in: mid-transitio
 
 # One sample, read the way record.py's CAPTURE_JS reads a frame: seek, then the stage canvas's own pixels. t = null keeps
 # the frame the page booted on. Returns the SHA-256 of the RGBA bytes and the cell sums (R+G+B per cell, uint32 LE).
-SAMPLE_JS = """async ([t, cell]) => {
+# A GPU style's sample also counts its NaN marks (record.GUARD_FN, filled in below): a pixel whose light was not a
+# number fails the target, in `save` and in `check` alike.
+SAMPLE_JS = """async ([t, cell, gpu]) => {
   const c = document.getElementById('rl-stage'), ctx = c.getContext('2d');
   if (c.width !== player.width || c.height !== player.height) throw new Error(`stage canvas is ${c.width}×${c.height}, expected ${player.width}×${player.height}`);
   if (t !== null) window.seek(t);                       // frame-exact: time is the only input
@@ -113,7 +119,7 @@ SAMPLE_JS = """async ([t, cell]) => {
   const u = new Uint8Array(sig.buffer);
   let s = '';
   for (let k = 0; k < u.length; k += 0x8000) s += String.fromCharCode.apply(null, u.subarray(k, k + 0x8000));
-  return { hash, sig: btoa(s), w: c.width, h: c.height };
+  return { hash, sig: btoa(s), w: c.width, h: c.height, nan: gpu ? (GUARD)(px, c.width, c.height, true)[3] : 0 };
 }"""
 # The frame on the stage right now as a small JPEG (base64) — for people, never for comparing.
 FRAME_JS = """([w, h]) => { const s = document.createElement('canvas'); s.width = w; s.height = h; const x = s.getContext('2d');
@@ -343,15 +349,20 @@ def shoot(builder, record, browser, root, out_dir, job):
             html = builder.build(root / job["scene"], job["style"], name=safe(job["name"]), out_dir=out_dir, quiet=True)
         except builder.BuildError as e:
             raise RuntimeError("build: " + "; ".join(e.args[0] if isinstance(e.args[0], list) else [str(e.args[0])])) from None
-        stage3d = "full" if record.read_meta(html).get("style") == "realistic" else "auto"  # what record.py records a realistic video with
+        style = record.read_meta(html).get("style")
+        stage3d = "full" if style == "realistic" else "auto"  # what record.py records a realistic video with
+        guard = getattr(record, "GUARD_FN", None)  # `against <ref>` runs this file over an older record.py: no guard there
+        js = SAMPLE_JS.replace("(GUARD)", "(" + guard + ")" if guard else "(() => [0, 0, 0, 0])")
         page, errors = record.open_player(browser, html, stage3d)
         info = page.evaluate("({ starts: Array.from(player.sceneStarts), duration: player.duration })")
         res.update(scenes=len(info["starts"]) - 1, duration=round(info["duration"], 6))
         frames = plan(info["starts"], info["duration"], job["heavy"])
         for key, scene, t in frames[:1] + (frames[:0:-1] if job.get("reverse") else frames[1:]):  # the boot frame exists only before the first seek
-            r = page.evaluate(SAMPLE_JS, [t, CELL])
+            r = page.evaluate(js, [t, CELL, style in getattr(record, "GPU_STYLES", ())])
             if (r["w"], r["h"]) != (W, H):
                 raise RuntimeError(f"the stage is {r['w']}×{r['h']}, not {W}×{H}")
+            if r["nan"]:
+                raise RuntimeError(f"{key} (t={t:.2f}s): {r['nan']} pixel(s) whose light is not a number (the NaN mark, record.py's frame guard)")
             s = res["samples"][key] = {"scene": scene, "t": round(t or 0.0, 6), "hash": r["hash"], "sig": pack(base64.b64decode(r["sig"]))}
             if job["frames"] == "all" or (job["frames"] == "changed" and job["known"].get(key) not in (None, r["hash"])):
                 s["jpeg"] = page.evaluate(FRAME_JS, [FRAME_W, FRAME_H])

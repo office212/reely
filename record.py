@@ -64,6 +64,7 @@ SOFT3D_WORKERS = 2  # browsers for a WebGL style on a software renderer at most:
 SOFT3D_BROWSER_GB = 1.5  # memory one realistic browser takes (measured: about 1.1 GB at its peak), with room to spare
 TICK_EVERY = 1  # a worker reports every frame, so slow 3D frames still show steady progress
 PROGRESS_EVERY = 30  # seconds between progress lines
+GPU_STYLES = ("realistic", "three3d", "space")  # drawn by WebGL: the frame guard also counts NaN marks
 STALL_AFTER = 300  # seconds without a single new frame before the run says so
 # --proxy: the same video at half size and a fast encode, for looking and judging (tools/judge.py), never for delivery.
 # The stage is drawn at half scale through the engine's own path — the backing store of the stage canvas is 540×960 and
@@ -96,17 +97,95 @@ RENDERER_JS = """() => { try { const gl = document.createElement('canvas').getCo
   return String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (err) { return 'unknown'; } }"""
 # One scene's frames: seek, read the stage canvas, hand the pixels to the recorder. The page drives the loop itself, so
 # there is no round trip to Python per frame. A Blob body is the fast upload path in Chromium.
-CAPTURE_JS = """async ([first, count, fps, url, w, h]) => {
-  const c = document.getElementById('rl-stage'), ctx = c.getContext('2d');
+# The frame guard: what every captured frame is measured by, in the page, on the pixels that go to the encoder —
+# [mean luma, lowest, highest (0…255, on every 4th pixel each way), NaN marks]. A NaN mark is a pixel of exact magenta
+# (255, 0, 255), which the realistic style's final pass paints where the light is not a number (a shader's 0 / 0: WebGL
+# would write it as black, or a clamp would hide it as a sparkle) and which its gamut never lets a real colour reach.
+# Counted in the GPU styles (`gpu`) only. frame_problems() below decides what is broken; record.py fails a run with any.
+GUARD_FN = """(px, w, h, gpu) => {
+  let sum = 0, n = 0, lo = 255, hi = 0, nan = 0;
+  for (let y = 0; y < h; y += 4) for (let x = 0, i = y * w * 4; x < w; x += 4, i += 16) {
+    const l = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+    sum += l; n++; if (l < lo) lo = l; if (l > hi) hi = l;
+  }
+  if (gpu) for (let i = 0; i < px.length; i += 4) if (px[i] === 255 && px[i + 1] === 0 && px[i + 2] === 255) nan++;
+  return [Math.round(sum / n * 100) / 100, Math.round(lo * 100) / 100, Math.round(hi * 100) / 100, nan];
+}"""
+GUARD_NANS = 1  # this many NaN marks in one frame of a GPU style: broken
+GUARD_EDGE = 0.6  # seconds at both ends of the video where black or one flat colour is expected (qa.py's EDGE)
+GUARD_BLACK = 6  # mean luma under this: a black frame (qa.py's YAVG rule)
+GUARD_FLAT = 6  # highest − lowest sampled luma under this: one flat colour, nothing was drawn
+# One frame now, measured by the guard (the --capture png / jpeg path, and tests).
+GUARD_JS = "gpu => { const c = document.getElementById('rl-stage'); return (" + GUARD_FN + ")(c.getContext('2d').getImageData(0, 0, c.width, c.height).data, c.width, c.height, gpu); }"
+# One scene's frames: seek, read the stage canvas, hand the pixels to the recorder. The page drives the loop itself, so
+# there is no round trip to Python per frame. A Blob body is the fast upload path in Chromium. Every frame is measured by
+# the guard on its way out; the measurements come back for frame_problems().
+CAPTURE_JS = """async ([first, count, fps, url, w, h, gpu]) => {
+  const c = document.getElementById('rl-stage'), ctx = c.getContext('2d'), guard = """ + GUARD_FN + """, seen = [];
   if (c.width !== w || c.height !== h) throw new Error(`stage canvas is ${c.width}×${c.height}, expected ${w}×${h}`);
   for (let k = 0; k < count; k++) {
     window.seek((first + k) / fps);                       // frame-exact: time is the only input
     const px = ctx.getImageData(0, 0, c.width, c.height).data;
+    seen.push(guard(px, c.width, c.height, gpu));
     const r = await fetch(url + '/' + k, { method: 'POST', body: new Blob([px]) });
     if (!r.ok) throw new Error('the recorder refused frame ' + (first + k) + ': ' + (await r.text()));
   }
-  return count;
+  return seen;
 }"""
+
+
+def frame_problems(seen, first, fps, duration, gpu):
+    """
+    The broken frames among one scene's guard measurements (GUARD_FN, frame `first` onward) → [(frame, kind, detail)]:
+    'nan' (a GPU style's frame with GUARD_NANS or more NaN marks, anywhere), 'black' and 'flat' (outside GUARD_EDGE of
+    either end of the video). Pure.
+    """
+    out = []
+    for k, (luma, lo, hi, nan) in enumerate(seen):
+        f = first + k
+        t = f / fps
+        edge = t < GUARD_EDGE or t > duration - GUARD_EDGE
+        if gpu and nan >= GUARD_NANS:
+            out.append((f, "nan", f"{nan} pixel(s) whose light is not a number (a NaN out of a shader, marked magenta)"))
+        elif not edge and luma < GUARD_BLACK:
+            out.append((f, "black", f"the frame is black (mean luma {luma:.1f})"))
+        elif not edge and hi - lo < GUARD_FLAT:
+            out.append((f, "flat", f"the frame is one flat colour (luma {lo:.0f}…{hi:.0f}): nothing was drawn"))
+    return out
+
+
+def duration_problems(total, fps, frames, file_s, audio_s, bounce_s):
+    """
+    The recorded file against the build's length → one line per mismatch (none: the lengths agree). `total` frames at
+    `fps` is the build; `frames` and `file_s` the file's frames and container length; `audio_s` its audio stream's length
+    (None: no audio); `bounce_s` the soundtrack the page bounced (None: not bounced in this run). Pure.
+    """
+    want, out = total / fps, []
+    if frames != total:
+        out.append(f"the file has {frames} frames, the build {total} ({want:.3f} s at {fps} fps)")
+    if abs(file_s - want) > 1.5 / fps:
+        out.append(f"the file lasts {file_s:.3f} s, the build {want:.3f} s")
+    if audio_s is not None and abs(audio_s - want) > max(0.1, 1.5 / fps):
+        out.append(f"the sound lasts {audio_s:.3f} s, the picture {want:.3f} s")
+    if bounce_s is not None and abs(bounce_s - want) > 0.1:
+        out.append(f"the bounced soundtrack is {bounce_s:.3f} s long, the picture {want:.3f} s")
+    return out
+
+
+def guard_report(problems, fps, bounds):
+    """frame_problems() of every scene → one line per run of frames of the same kind, scene and time on it."""
+    runs = []
+    for f, kind, detail in sorted(problems):
+        if runs and runs[-1][1] == kind and runs[-1][3] == f - 1:
+            runs[-1][3] = f
+        else:
+            runs.append([f, kind, detail, f])
+    lines = []
+    for a, kind, detail, b in runs:
+        sc = max(k for k in range(len(bounds) - 1) if a >= bounds[k])
+        span = f"frame {a}" if a == b else f"frames {a}–{b}"
+        lines.append(f"scene {sc + 1} · t={a / fps:.2f}s · {span}: {detail}")
+    return lines
 
 
 # What a scene's pixels depend on, as text (functions by their source): the scene itself, its title, its length, where it
@@ -363,16 +442,16 @@ class FrameSink:
         self.pipe, self.next, self.error = pipe, 0, None
 
 
-def capture_raw(page, sink, first, count, seg, fps, crf, preset, size=(W, H)):
-    """One scene, lossless and file-less: canvas pixels -> loopback -> ffmpeg stdin -> H.264 segment."""
+def capture_raw(page, sink, first, count, seg, fps, crf, preset, size=(W, H), gpu=False):
+    """One scene, lossless and file-less: canvas pixels -> loopback -> ffmpeg stdin -> H.264 segment. → the guard's measurements."""
     tmp, log = seg.with_name(seg.stem + ".tmp.mp4"), seg.with_suffix(".log")
     with open(log, "wb") as err:
         enc = subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{size[0]}x{size[1]}", "-framerate", str(fps), "-i", "-",
                                 *x264_args(fps, crf, preset), str(tmp)], stdin=subprocess.PIPE, stderr=err)
         sink.begin(enc.stdin)
-        problem = None
+        problem, seen = None, []
         try:
-            page.evaluate(CAPTURE_JS, [first, count, fps, sink.url, size[0], size[1]])
+            seen = page.evaluate(CAPTURE_JS, [first, count, fps, sink.url, size[0], size[1], gpu])
         except Exception as e:  # noqa: BLE001 - a page error or a refused frame; reported below with ffmpeg's own words
             problem = str(e).splitlines()[0]
         finally:
@@ -387,21 +466,25 @@ def capture_raw(page, sink, first, count, seg, fps, crf, preset, size=(W, H)):
         tmp.unlink(missing_ok=True)
         raise RuntimeError(f"{sink.error or problem or 'ffmpeg failed'} — {seg.name} stopped at frame {sink.next} of {count}" + (f"\n{detail}" if detail else ""))
     os.replace(tmp, seg)
+    return seen
 
 
-def capture_files(page, work, s, first, count, seg, ext, fps, crf, preset, keep, tick, size=(W, H)):
-    """One scene the classic way: a screenshot per frame on disk, then one encode."""
+def capture_files(page, work, s, first, count, seg, ext, fps, crf, preset, keep, tick, size=(W, H), gpu=False):
+    """One scene the classic way: a screenshot per frame on disk, then one encode. → the guard's measurements."""
     fdir = work / f"frames_{s:02d}"
     shutil.rmtree(fdir, ignore_errors=True)
     fdir.mkdir(parents=True)
+    seen = []
     for k in range(count):
         page.evaluate("t => window.seek(t)", (first + k) / fps)  # frame-exact: time is the only input
+        seen.append(page.evaluate(GUARD_JS, gpu))
         page.screenshot(path=str(fdir / f"f_{k:05d}.{ext}"), type="png" if ext == "png" else "jpeg",
                         clip={"x": 0, "y": 0, "width": size[0], "height": size[1]}, **({} if ext == "png" else {"quality": 92}))
         tick(k + 1)
     encode_files(fdir, ext, seg, fps, crf, preset)
     if not keep:
         shutil.rmtree(fdir, ignore_errors=True)
+    return seen
 
 
 def worker(job):
@@ -413,6 +496,7 @@ def worker(job):
         with sync_playwright() as p:
             browser = launch(p, chrome, gpu)
             page, errors = open_player(browser, html, stage3d, size)
+            guard3d = read_meta(html).get("style") in GPU_STYLES  # the NaN marks are counted in the WebGL styles only
             if lead:  # what the style says about itself, before the first frame
                 q.put(("style", page.evaluate("(() => { const s = Reel.styles[(window.__VIDEO_META__ || {}).style] || {}; return { id: s.id, gpu: !!s.gpu, tier: s.tier || null }; })()")))
             if audio:  # the page renders its own soundtrack offline, exactly as scheduled for playback
@@ -452,12 +536,13 @@ def worker(job):
                 current[0] = s
                 seg = work / f"seg_{s:02d}.mp4"
                 if sink:
-                    capture_raw(page, sink, first, count, seg, fps, crf, preset, size)
+                    seen = capture_raw(page, sink, first, count, seg, fps, crf, preset, size, guard3d)
                 else:
-                    capture_files(page, work, s, first, count, seg, "jpg" if mode == "jpeg" else "png", fps, crf, preset, keep,
-                                  lambda n, s=s: q.put(("tick", s, n)) if n % TICK_EVERY == 0 else None, size)
+                    seen = capture_files(page, work, s, first, count, seg, "jpg" if mode == "jpeg" else "png", fps, crf, preset, keep,
+                                         lambda n, s=s: q.put(("tick", s, n)) if n % TICK_EVERY == 0 else None, size, guard3d)
                 if errors:
                     raise RuntimeError(f"page error while rendering scene {s + 1}: {errors[0]}")
+                q.put(("guard", s, first, seen))  # before "scene": the parent decides whether the segment may be reused
                 q.put(("scene", s, round(time.time() - t0, 1)))
             if lead:  # asked after the last frame, so the probe cannot touch a captured one
                 q.put(("renderer", page.evaluate(RENDERER_JS)))
@@ -536,7 +621,7 @@ def attach_poster(mp4, png):
 
 
 def probe(path):
-    r = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_entries", "stream=codec_type,codec_name,profile,pix_fmt,width,height,r_frame_rate,nb_read_frames,sample_rate,channels:format=duration,size",
+    r = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_entries", "stream=codec_type,codec_name,profile,pix_fmt,width,height,r_frame_rate,nb_read_frames,sample_rate,channels,duration:format=duration,size",
                         "-of", "json", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return json.loads(r.stdout or "{}")
 
@@ -581,6 +666,8 @@ def main():
                          f"(crf {PROXY_CRF}, {PROXY_PRESET}) → out/<name>/<name>.proxy.mp4, with its own scene cache (.proxy/) apart from the full record's")
     ap.add_argument("--keep-frames", action="store_true", help="keep every frame as an image file (implies --capture png unless jpeg is chosen)")
     ap.add_argument("--no-audio", action="store_true")
+    ap.add_argument("--no-guard", action="store_true",
+                    help="do not fail the record on a black, flat or NaN-marked frame (the frame guard still measures every frame)")
     ap.add_argument("--no-script", action="store_true",
                     help="leave the director's script out of the file (by default the scene file, its narration manifest and the hashes of what they name "
                          "go into one mp4 metadata tag, `reely reverse` restores them; the picture and sound are the same either way)")
@@ -701,9 +788,10 @@ def main():
 
     frames_todo = sum(bounds[s + 1] - bounds[s] for s in todo)
     todo.sort(key=lambda s: -(bounds[s + 1] - bounds[s]))  # longest scene first, so the browsers finish together
-    soft3d = meta.get("style") in ("realistic", "three3d", "space") and not a.gpu
+    soft3d = meta.get("style") in GPU_STYLES and not a.gpu
     n_workers = max(1, min(a.workers or (soft3d_workers(budget) if soft3d else int(budget)), len(todo) or 1))
     took = {}  # scene -> seconds
+    broken = {}  # scene -> frame_problems(): the frame guard's findings
     how = {"raw": "canvas pixels", "png": "PNG screenshots", "jpeg": "JPEG screenshots"}[mode]
     print(f"recording {name}: {shape} = {total / a.fps:.2f} s · {len(todo)} scene(s) to render · {frames_todo} frames @ {a.fps} fps · "
           f"{size[0]}×{size[1]}{' (proxy)' if a.proxy else ''} · {n_workers} browser(s) on {budget:g} CPU(s) · {how} → libx264 crf {a.crf}")
@@ -772,6 +860,12 @@ def main():
                     print(f"  ♪ stem    {st['stem']:5s}  {level}" + (f" · {st['clipped']} samples clipped" if st["clipped"] else "") + f" · {st['seconds']}s")
                 elif msg[0] == "renderer":
                     renderer = msg[1]
+                elif msg[0] == "guard":
+                    _, sc, first, seen = msg
+                    bad = frame_problems(seen, first, a.fps, total / a.fps, meta.get("style") in GPU_STYLES) if not a.no_guard else []
+                    if bad:
+                        broken[sc] = bad
+                        print(f"  ✗ scene {sc + 1:2d}  {len(bad)} broken frame(s): {bad[0][2]} (frame {bad[0][0]}) — the segment will not be reused")
                 elif msg[0] in ("tick", "scene"):
                     if msg[0] == "tick":
                         frames[msg[1]] = msg[2]
@@ -779,7 +873,7 @@ def main():
                         done += 1
                         frames[msg[1]] = bounds[msg[1] + 1] - bounds[msg[1]]
                         took[msg[1]] = msg[2]
-                        if keys:  # the segment is on disk and complete: from now on it can be reused
+                        if keys and msg[1] not in broken:  # the segment is on disk, complete and whole: from now on it can be reused
                             kept[str(msg[1])] = keys[msg[1]]
                             save_manifest()
                     got, now = sum(frames.values()), time.time()
@@ -880,11 +974,23 @@ def main():
     if took:
         slow = max(took, key=lambda k: took[k] / max(1, bounds[k + 1] - bounds[k]))
         print(f"    slowest: scene {slow + 1} at {took[slow] * 1000 / max(1, bounds[slow + 1] - bounds[slow]):.0f} ms/frame")
+    # ── the guard: broken frames, the length of the picture and of the sound ──
+    wrong = duration_problems(total, a.fps, got, dur, float(au.get("duration") or 0) if au else None, audio.get("duration") if audio else None)
+    lines = guard_report([b for bad in broken.values() for b in bad], a.fps, bounds)
+    report["guard"] = {"frames": lines, "durations": wrong, "off": bool(a.no_guard)}
     (html.parent / ("proxy.latest.json" if a.proxy else "render.latest.json")).write_text(json.dumps(report, indent=1), encoding="utf-8")
-    if got != total:
-        fail(f"frame count is {got}, expected {total}")
     if not a.no_audio and not au:
         fail("the output has no audio stream")
+    if wrong:
+        fail("the file is not the length of the build:\n  " + "\n  ".join(wrong))
+    if lines:
+        print(tint(31, f"\n✗ frame guard: {sum(len(b) for b in broken.values())} broken frame(s) in scene(s) {', '.join(str(k + 1) for k in sorted(broken))}") + " — they are kept out of the scene cache, so the next record renders them again:")
+        for line in lines[:12]:
+            print(f"  ✗ {line}")
+        if len(lines) > 12:
+            print(f"  … and {len(lines) - 12} more (render.latest.json: guard)")
+        print("  a frame meant to be black or empty: record with --no-guard")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

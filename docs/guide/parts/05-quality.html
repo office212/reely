@@ -66,7 +66,7 @@
 <h3 id="ch16-qa"><code>reely qa</code>: the recorded file</h3>
 <p><code>./reely qa videos/ice.scene.js</code> (that is <code>qa.py</code>) runs the page checks of <code>reely check</code> and then looks at the mp4 itself.</p>
 <table><thead><tr><th>Check</th><th>Fails when</th></tr></thead><tbody>
-<tr><td>sheet, layout, overflow</td><td><code>sheet.py --layout-strict</code>: text that does not fit, overlaps, low contrast, the strips the apps cover, console errors, a non-deterministic frame, and a sampled frame that is black, flat or blown out</td></tr>
+<tr><td>sheet, layout, overflow</td><td><code>sheet.py --layout-strict</code>: text that does not fit, overlaps, low contrast, the strips the apps cover, console errors, a non-deterministic frame, and a sampled frame that is black, flat, blown out or (a WebGL style) carries the NaN mark</td></tr>
 <tr><td>file</td><td>The file is not 1080×1920, the frame count or length differs from the build, or there is no audio stream</td></tr>
 <tr><td>black / flat / blown out</td><td>A frame of the mp4 that is (nearly) black outside the first and last half-second, a single flat colour, or blown-out white</td></tr>
 <tr><td>jump</td><td>The brightness jumps from frame to frame in the middle of a scene</td></tr>
@@ -405,6 +405,7 @@
 <tr><td><code>--proxy</code></td><td>A quick look: 540×960 drawn by the engine at half scale, a fast encode → <code>out/&lt;name&gt;/&lt;name&gt;.proxy.mp4</code> and <code>proxy.latest.json</code>, with its own scene cache</td></tr>
 <tr><td><code>--keep-frames</code></td><td>Keeps every frame as an image file (implies <code>--capture png</code> unless jpeg is chosen)</td></tr>
 <tr><td><code>--no-audio</code></td><td>No soundtrack</td></tr>
+<tr><td><code>--no-guard</code></td><td>Does not fail the record on a black, flat or NaN-marked frame (every frame is still measured; see "The frame guard")</td></tr>
 <tr><td><code>--no-script</code></td><td>No director's script in the file (the picture and sound are identical)</td></tr>
 <tr><td><code>--stems</code></td><td>Also writes each bus on its own beside the mp4</td></tr>
 <tr><td><code>--poster [PNG]</code></td><td>Cover art from <code>out/&lt;name&gt;/poster.png</code> or from this image (only on a master with <code>--no-script</code>)</td></tr>
@@ -414,6 +415,16 @@
 <tr><td><code>--stage3d</code> / <code>--quality</code> <code>auto|ultra|full|draft|preview</code></td><td>The 3D quality tier (see below)</td></tr>
 </tbody></table>
 <p>Every run ends with the render time of each scene (wall time inside one of the parallel browsers), and names the slowest. The same figures are written to <code>out/&lt;name&gt;/render.latest.json</code>.</p>
+
+<h3 id="ch17-guard">The frame guard</h3>
+<p><code>record.py</code> measures every frame it captures, on the pixels it hands to the encoder (its mean, lowest and highest brightness on every fourth pixel, and in a WebGL style the pixels of the NaN mark). The run fails — exit 1, after the file is assembled so it can be looked at — when:</p>
+<table><thead><tr><th>Finding</th><th>When</th></tr></thead><tbody>
+<tr><td>black</td><td>The mean brightness is under 6 (of 255), outside the first and last 0.6 s of the video</td></tr>
+<tr><td>flat</td><td>The brightest and darkest sampled pixels are less than 6 apart (nothing was drawn), outside the first and last 0.6 s</td></tr>
+<tr><td>NaN</td><td>A WebGL style's frame carries the NaN mark: the realistic style's final pass paints a pixel whose light is not a number (a shader's 0 / 0 — WebGL would write it as black, and a clamp would hide it as a sparkle) exact magenta, a colour its gamut never lets a real pixel reach. Anywhere in the video</td></tr>
+<tr><td>length</td><td>The file's frame count, its container, its sound or the bounced soundtrack is not the build's length (1.5 frames of slack; 0.1 s for the sound)</td></tr>
+</tbody></table>
+<p>One line per run of broken frames names the scene, the time and the frames (<code>✗ scene 2 · t=4.25s · frames 102–113: the frame is black (mean luma 0.0)</code>); <code>render.latest.json</code> has them under <code>guard</code>. A broken scene's segment is not kept in the scene cache, so the next record renders it again. A frame that is meant to be black: <code>--no-guard</code>. <code>reely golden</code> fails a target whose sample carries the NaN mark, and <code>reely check</code> reports one as a broken frame. The fixture <code>tests/bases.scene.js</code> puts one face of every character base (Vitruvian, MakeHuman, sculpted, stylized) into every golden run and every selftest; <code>tests/browser/bases.py</code> checks each is lit, in frame and unmarked, draws the same hash in any order and after a rebuild, and that a change to one scene moves only that scene's frame and the fingerprints of it and the scene after it. Tests: <code>tests/unit/guard_test.py</code>, <code>tests/browser/guard.py</code>.</p>
 
 <h3 id="ch17-cache">The scene cache: only what changed is rendered</h3>
 <p>Each scene has a fingerprint, and <code>record.py</code> keeps the finished segments. The next run renders only the scenes whose fingerprint has changed:</p>

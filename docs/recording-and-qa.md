@@ -26,6 +26,21 @@ Every run ends with the render time of each scene, and writes the same as `out/<
     slowest: scene 1 at 138 ms/frame
 ```
 
+## The frame guard
+
+**The frame guard** (stage 11). `record.py` measures every frame it captures, on the pixels it hands the encoder,
+and fails the run (exit 1) on a frame that is black or one flat colour outside the first and last 0.6 s, or — in a WebGL
+style — on the **NaN mark**: the realistic style's final pass paints a pixel whose light is not a number (a shader's 0 / 0,
+which WebGL would write as black or a clamp would hide as a sparkle) exact magenta, a colour its gamut never lets a real
+pixel reach. One line per run of broken frames names the scene, the time and the frames; `render.latest.json` has them
+under `guard`; a broken scene's segment is kept out of the scene cache, so the next record renders it again
+(`--no-guard`: a frame meant to be black). The finished file must be the build's length — its frame count, its
+container, its sound and the bounced soundtrack — or the record fails. `reely golden` fails a target with a NaN mark in a
+sample, and `reely check` reports one as a broken frame. `tests/bases.scene.js` puts one face of every character base
+(Vitruvian, MakeHuman, sculpted, stylized) into every golden run and every selftest (`tests/browser/bases.py`: lit, in
+frame, unmarked, the same hash in any order and after a rebuild, and a change to one scene moves only that scene's
+frame and the fingerprints of it and the scene after it).
+
 ## Automatic QA: `reely qa`
 
 `./reely qa videos/ice.scene.js` runs the page checks of `reely check` and then looks at the recorded file itself
