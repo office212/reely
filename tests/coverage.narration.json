@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 16.0,
+  "scenes": [
+    {"text": "Two people meet on a quiet *street* at night.", "start": 0.0, "duration": 4.9, "words": [["Two", 0.9, 1.164], ["people", 1.164, 1.692], ["meet", 1.692, 2.044], ["on", 2.044, 2.22], ["a", 2.22, 2.396], ["quiet", 2.396, 2.835], ["*street*", 2.835, 3.363], ["at", 3.363, 3.539], ["night.", 3.539, 3.979]]},
+    {"text": "She asks him a simple question.", "start": 4.9, "duration": 4.11, "words": [["She", 5.8, 6.064], ["asks", 6.064, 6.416], ["him", 6.416, 6.68], ["a", 6.68, 6.856], ["simple", 6.856, 7.384], ["question.", 7.384, 8.087]]},
+    {"text": "He takes his time to answer.", "start": 9.01, "duration": 3.76, "words": [["He", 9.91, 10.086], ["takes", 10.086, 10.526], ["his", 10.526, 10.79], ["time", 10.79, 11.142], ["to", 11.142, 11.318], ["answer.", 11.318, 11.845]]},
+    {"text": "And then she laughs.", "start": 12.77, "duration": 3.23, "words": [["And", 13.67, 13.934], ["then", 13.934, 14.286], ["she", 14.286, 14.55], ["laughs.", 14.55, 15.078]]}
+  ]
+}

@@ -29,9 +29,9 @@ over as many sessions as it takes. **Read this file first in every session and r
 | 3 | Hair and skin optics: frizz, flyaways, non-uniform density, darker roots, anisotropic specular; thickness-aware SSS (ears, nostrils, lips glow when backlit) | merged (#32) |
 | 4 | Body idle: breathing, weight shifts, non-periodic head / shoulder drift, finger micro-motion, no stiff fingers; the procedural idle on the stylized cast too | merged (#33) |
 | 5 | Micro-expressions and gaze moods: irregular blinks (3–6 s ± variance), saccades, gaze to the speaker / side / subject, a breath before speaking, lip-sync from words.json | merged (#34) |
-| 6 | Cloth: verlet for skirts, scarves, sleeves driven by the body; wrinkle normals that follow joint bends | in review |
-| 7 | Sets: room / street / lab presets with props, three depth layers, air dust, floor reflections, contact shadows | in review |
-| 8 | Camera language: subtle handheld, slow push-ins, rack focus on key words, beat-driven cuts, the 180° rule, gaze continuity across cuts | — |
+| 6 | Cloth: verlet for skirts, scarves, sleeves driven by the body; wrinkle normals that follow joint bends | merged (#35) |
+| 7 | Sets: room / street / lab presets with props, three depth layers, air dust, floor reflections, contact shadows | merged (#36) |
+| 8 | Camera language: subtle handheld, slow push-ins, rack focus on key words, beat-driven cuts, the 180° rule, gaze continuity across cuts | in review |
 | 9 | Post: exposure-reactive grain, subtle halation, skin-tone protection under strong grades, gamut checks | — |
 | 10 | Audio: ducking under narration, procedural synced SFX (footsteps, cloth, room tone), a short reverb matched to the set, true-peak / clipping checks in QA | — |
 | 11 | QC hardening: golden + selftest render one face frame per character base, hash stability for untouched scenes, automatic failure on black / NaN frames, files over 16 MB, wrong durations | — |
@@ -76,14 +76,17 @@ Each stage that adds a capability adds the realism part that measures it (tools/
   (`creaseVerts`, the `crease` patch, `creaseAt`), a skirt on a damped spring with a turn's flare (`clothAt`, `spin`),
   the probe's `cloth`, the part `cloth`. 97 → 97. Deferred: scarves (no scarf garment yet), cloth on the MakeHuman tights
   and the sculpted body.
+- Stage 7 — PR #36: `styles/_sets.js` builds `room`, `lab` and `street` in three depth layers with their light, air and
+  practical lamp; contact shadows (an orthographic depth pass from under the floor); floor reflections (a mirrored camera,
+  rendered with this frame's uniforms so any order gives the same frame); the aerial cap; the probe's `set` and
+  `grounded`, the part `ground`. 97 → 97 (the wide frame clearer).
 
 ## Next step
 
-Stage 7 is the PR from branch `ccr-b6168584-bu1wfv`: sets. `styles/_sets.js` builds `room`, `lab` and `street` in three
-depth layers (the distance, the floor, an out-of-focus foreground element placed beside the lens), each with its light,
-its air and its practical lamp; contact shadows under every grounded subject (an orthographic depth pass from under the
-floor, blurred in metres; the ground patch darkens by it after the reflection); floor reflections (a mirrored camera
-clipped at the floor, blurred; studio 0.18 … wet street 0.85), rendered after the fur and groom LOD and with this frame's
-uniforms so a frame is the same in any order; the aerial cap (`AERIAL`) that keeps a wide shot's people out of the haze.
-The probe's `set` and `grounded`; the realism part `ground`. Wait for CI, merge it, restart the branch from main, then
-start stage 8 (camera language).
+Stage 8 is the PR from branch `ccr-b6168584-bu1wfv`: camera language. `styles/_grammar.js` — the operator's hands
+(`operatorAt`: breath, sway, tremor in pan / tilt / roll; `camera.handheld`, 0.25 by default on a moving shot of a person),
+the coverage plan (`plan`: a pair's screen sides, the eyeline match of a single — gaze, a 16° body turn, a camera turned
+18° — and the 180° rule as a build warning through the new style `warnings(video)` channel in build.py; `line: 'cross' |
+false`), the key-word rack (a starred word in the say, no written focus). The probe's `camera`, `coverage`, `keyWord`;
+the part `operator`; fixture `tests/coverage.scene.js`. Wait for CI, merge it, restart the branch from main, then start
+stage 9 (post).
