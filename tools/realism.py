@@ -25,6 +25,9 @@ THE PARTS (each 0…1; the grade is the weighted mean of the parts that apply, �
   skin        close, mid: the face's pixels have a skin hue (CIELab hue 15°…80°, no green or purple cast) at a skin
               chroma (8…38), and its colour varies as a living face's does (the spread of a* over the lit skin: 3.5 is
               full marks, 1.2 — one flat colour — halves the part)
+  flush       close: the blood under the skin — the nose and the cheeks redder (CIELab a*) than the face's median skin by
+              2.5 (1; 0.5 or less is 0), and the skin under the eyes darker (L*) than the cheek below it by 2.5 (1;
+              0.3 or less is 0): a face of one even colour reads as a mannequin; flush counts 0.65, under-eye 0.35
   texture     close: the skin's fine relief on the lit cheeks (luma less its local mean): an sd of 1.2…6 levels —
               wax under 0.5, noise over 9
   eyes        close: the eyeball's radius against the distance between the eyes is a person's (0.19 adult, 0.22 child)
@@ -52,13 +55,13 @@ from pathlib import Path
 DEFAULTS = {
     "closeEye": 18.0, "midEye": 4.0,
     "weights": {"lens": 10, "focus": 10, "modeling": 12, "catchlight": 12, "skin": 12, "eyes": 4, "texture": 8, "asymmetry": 8, "pupils": 4, "clean": 10, "life": 6,
-                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6},
+                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6},
     "series": {"seconds": 20.0, "fps": 10},
 }
-PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "exposure", "presence")
+PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "exposure", "presence")
 APPLIES = {
     "lens": ("close",), "focus": ("close", "mid"), "key": ("close", "mid"), "modeling": ("close", "mid"), "catchlight": ("close", "mid"), "skin": ("close", "mid"),
-    "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
+    "flush": ("close",), "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
     "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",),
     "exposure": ("close", "mid", "far"), "presence": ("close", "mid", "far"),
 }
@@ -318,6 +321,50 @@ def p_skin(rgb, cx, cy, io):
     return part(s, round(float(good), 3), f"{good * 100:.0f} % of the face in skin hues (median hue {hm:.0f}°, chroma {cm:.0f}); "
                 f"its redness varies by {spread:.1f} (a person: 3.5 or more)"
                 + (f"; {green * 100:.0f} % green" if green > 0.03 else "") + (f"; {purple * 100:.0f} % purple" if purple > 0.03 else ""))
+
+
+def p_flush(rgb, cx, cy, io):
+    """
+    A living face is not one colour (close): the nose's tip and the cheeks' apples redder than the face's median skin, and
+    a darker band under the eyes. Patches hidden by hair (little skin in them) are left out.
+    """
+    import numpy as np
+    box, (ox, oy) = crop(rgb, cx - 1.0 * io, cy - 0.3 * io, cx + 1.0 * io, cy + 1.4 * io)
+    if box.size == 0:
+        return None
+    h, w = box.shape[:2]
+    skin, (L, a, b, C, hue) = skin_mask(box)
+    face = ellipse_mask(h, w, cx - ox, cy + 0.55 * io - oy, 0.75 * io, 0.8 * io) & skin
+    if face.sum() < 60:
+        return part(0.5, None, "too little of the face is visible to read its blood")
+    lit = face & (L > np.percentile(L[face], 25))
+    med = float(np.median(a[lit])) if lit.sum() > 30 else float(np.median(a[face]))
+
+    def patch(px, py, rx, ry):
+        m = ellipse_mask(h, w, px - ox, py - oy, rx, ry)
+        inside = m & skin
+        return inside if m.sum() and inside.sum() >= 0.6 * m.sum() and inside.sum() >= 12 else None
+
+    reds = []
+    for (px, py, r) in ((cx, cy + 0.42 * io, 0.08 * io), (cx - 0.58 * io, cy + 0.45 * io, 0.13 * io), (cx + 0.58 * io, cy + 0.45 * io, 0.13 * io)):
+        m = patch(px, py, r, r)
+        if m is not None:
+            reds.append(float(np.mean(a[m])) - med)
+    darks = []
+    for sx in (-1, 1):
+        ue = patch(cx + sx * 0.5 * io, cy + 0.2 * io, 0.15 * io, 0.045 * io)
+        ch = patch(cx + sx * 0.52 * io, cy + 0.42 * io, 0.15 * io, 0.07 * io)
+        if ue is not None and ch is not None:
+            darks.append(float(np.mean(L[ch])) - float(np.mean(L[ue])))
+    if not reds and not darks:
+        return part(0.5, None, "the nose, the cheeks and the under-eyes are hidden")
+    red = max(reds) if reds else None
+    dark = max(darks) if darks else None
+    s_red = ramp(red, 0.5, 2.5) if red is not None else 0.5
+    s_dark = ramp(dark, 0.3, 2.5) if dark is not None else 0.5
+    txt = (f"the nose and cheeks {red:+.1f} a* over the face's median" if red is not None else "nose and cheeks hidden") + "; " + (
+        f"under the eyes {dark:+.1f} L* darker than the cheek" if dark is not None else "under-eyes hidden")
+    return part(0.65 * s_red + 0.35 * s_dark, None if red is None else round(red, 2), txt)
 
 
 def box_blur(Y, k):
@@ -610,6 +657,8 @@ def grade_frame(rgb, probe, cfg=None, series=None):
         parts["catchlight"] = p_catch(rgb, eyes)
     if eyes and want("skin"):
         parts["skin"] = p_skin(rgb, cx, cy, io)
+    if eyes and want("flush"):
+        parts["flush"] = p_flush(rgb, cx, cy, io)
     if eyes and want("texture"):
         parts["texture"] = p_texture(rgb, cx, cy, io)
     if eyes and want("eyes"):

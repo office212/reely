@@ -424,6 +424,11 @@ on the iris (a softbox, a window's panes), the pupils differ a little and breath
 irregular, seeded intervals over whatever `gaze` names: the lens (default), a direction, a point, another subject's head
 (`{ subject: 1 }`), or a track of them timed on the narration's words.
 
+**Complexion.** Every Vitruvian person carries their own face from their `seed`: blood in the nose, cheeks and ears
+(less on dark skin), darker under the eyes, a man's beard shadow, a few moles, and a face a millimetre or two off a
+mirror image. Two seeds are two people; `options.complexion: false` keeps the asset's face, and `{ nose, cheeks, ears,
+undereye, beard, moles, asymmetry }` overrides it (`tests/complexion.scene.js`). The stylized cast stays stylized.
+
 ## Type, foley and a score that listens
 
 Four engine modules turn the narration itself into picture and sound.
@@ -1229,7 +1234,7 @@ Each frame is graded for **character realism** (`tools/realism.py`, 0–100) fro
 says it drew (`Reel.real.probe()`: the lens, the focus, the key light, every eye's place and size on screen — read-only,
 it never moves a pixel). The parts: a portrait lens on a face, focus on the near eye, the key at three quarters, a key / fill ratio across the face,
 catchlights shaped like the light, skin hue and its living variation, the skin's fine relief, natural eye size,
-asymmetry, unequal pupils, no dithered speckle — and, from the scene posed over 20 s without rendering
+asymmetry, the blood in the nose and cheeks, unequal pupils, no dithered speckle — and, from the scene posed over 20 s without rendering
 (`Reel.real.probeSeries`), a head that wanders, a drift that is not one sine, irregular blinks and saccades (never on a clock). A close-up
 is graded on all of them, a medium shot on most, a far figure only on exposure and presence (and does not count).
 `reely judge` grades every realistic video's people the same way, at full size, as its `realism` measure: graded (it

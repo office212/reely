@@ -523,6 +523,11 @@ fixate for 0.25–2 s at a time and jump in 45 ms (saccades at irregular, seeded
 </tbody></table>
 <p>Fixture: <code>tests/portrait.scene.js</code> (the three rigs, a 24 mm lens asked of a face, a gaze track, two people looking at
 each other, a sentence); <code>tests/browser/portrait.py</code> reads it through <code>Reel.real.probe()</code>.</p>
+<p><b>Complexion.</b> Every Vitruvian person carries a complexion of their own, drawn from their <code>seed</code>: blood in the nose, the cheeks and the ears (less of it on dark skin), darker skin under the eyes, a man's beard shadow, up to three moles, and a face a millimetre or two off a mirror image — the nose, one mouth corner, the jaw, the brows, an ear. Two seeds are two people; the same seed is the same person.</p>
+<pre><code>{ object: 'man', options: { seed: 4 } }                                   // another man
+{ object: 'woman', options: { complexion: { moles: 3, asymmetry: 0.9 } } }  // nose cheeks ears undereye beard 0…1, moles 0–6, asymmetry 0…1
+{ object: 'man', options: { complexion: false } }                          // the asset's own face</code></pre>
+<p><code>Reel.real.probe()</code> reports each subject's <code>complexion</code>. The stylized cast has none (the option fails the build there). Fixture: <code>tests/complexion.scene.js</code>; <code>tests/browser/complexion.py</code>.</p>
 
 <h3 id="real-catalog">The full catalog</h3>
 <h4><code>subject</code> — what is in front of the lens</h4>

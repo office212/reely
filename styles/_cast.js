@@ -709,6 +709,95 @@
     h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
     return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
   };
+  // ── the complexion: a person's own skin and the face's small irregularities ───────────────────────────
+  /**
+   * What makes a face one person's and not a mannequin's, drawn from the person's seed (pure): how red the nose, the cheeks
+   * and the ears run (blood under thin skin), how dark under the eyes, a man's beard shadow, a few moles, and the face's
+   * asymmetry — the nose a little off the midline and wider or narrower, one mouth corner and one brow higher, the jaw
+   * a touch to one side, one ear lower. `o.complexion` overrides any of it ({ nose, cheeks, ears, undereye, beard, moles,
+   * asymmetry }, each 0…1; `moles` a count 0…6) or turns it off (`false`: the asset's face as it is). Amounts are the
+   * tint's strength (0…1) and millimetres. → { on, nose, cheeks, ears, undereye, beard, moles, asym: { nose, width,
+   * mouth, jaw, brow: [l, r], ear }, scale }
+   */
+  function complexionOf(sp, o, seed) {
+    const c = o && o.complexion,
+      off = c === false,
+      over = c && typeof c === 'object' ? c : {},
+      h = k => hash(seed + 401, k),
+      pick = (k, lo, hi) => lerp(lo, hi, h(k)),
+      sgn = k => (h(k) < 0.5 ? -1 : 1),
+      dark = clamp((lum(TONES.porcelain) - lum(sp.skin)) / (lum(TONES.porcelain) - lum(TONES.deep))), // redness shows less on dark skin
+      adultMan = !sp.child && sp.sex < 0.5,
+      num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d),
+      A = clamp(num(over.asymmetry, 0.45)) / 0.45; // 0.45: the asset's own + this ≈ CharMorph's Generic_Asymmetry 0.4–0.5
+    if (off) return { on: false, nose: 0, cheeks: 0, ears: 0, undereye: 0, beard: 0, moles: 0, asym: null, scale: 0 };
+    const flush = 1 - 0.6 * dark,
+      beardBase = adultMan ? (sp.beard > 0 ? 0.75 : 0.5) * (sp.age > 60 ? 0.55 : 1) : 0;
+    return {
+      on: true,
+      nose: clamp(num(over.nose, pick(1, 0.3, 0.75) * flush)),
+      cheeks: clamp(num(over.cheeks, pick(2, 0.25, 0.7) * flush * (sp.child ? 1.2 : 1))),
+      ears: clamp(num(over.ears, pick(3, 0.35, 0.8) * flush)),
+      undereye: clamp(num(over.undereye, pick(4, 0.25, 0.6) * (sp.child ? 0.4 : 1) * (sp.age > 55 ? 1.35 : 1))),
+      beard: clamp(num(over.beard, beardBase * pick(5, 0.7, 1.15))),
+      moles: Math.max(0, Math.min(6, Math.round(num(over.moles, sp.child ? (h(6) < 0.4 ? 1 : 0) : Math.floor(h(6) * 3.4))))),
+      asym: {
+        nose: +(A * sgn(7) * pick(8, 0.7, 1.5)).toFixed(3), // mm off the midline at the tip
+        width: +(A * pick(9, -0.06, 0.07)).toFixed(4), // the nose's width, a share
+        mouth: +(A * sgn(10) * pick(11, 0.5, 1.1)).toFixed(3), // mm: one corner up
+        jaw: +(A * sgn(12) * pick(13, 0.6, 1.5)).toFixed(3), // mm: the chin to one side
+        brow: [+(A * pick(14, -1.2, 1.2)).toFixed(3), +(A * pick(15, -1.2, 1.2)).toFixed(3)], // mm up: left, right
+        ear: +(A * sgn(16) * pick(17, 1, 2.6)).toFixed(3), // mm: one ear higher
+      },
+      scale: A,
+      seed,
+    };
+  }
+  /**
+   * The complexion on a face, as fields over its rest points: the eye frame (`mid`, the eyes' midpoint; `io`, their
+   * distance; the face toward +z, the person's left toward +x, metres) and a point's place in it (x, y, z in eyes'
+   * distances, `ear` its share on the ear bones) → { tint: [r, g, b] multipliers, move: [dx, dy, dz] metres }. Pure.
+   */
+  function complexionAt(C, x, y, z, ear) {
+    const G = (a, b) => Math.exp(-(a * a + b * b)),
+      front = sm(-0.9, -0.2, z),
+      ax = Math.abs(x);
+    let r = 1, g = 1, b = 1, dx = 0, dy = 0, dz = 0; // prettier-ignore
+    if (!C || !C.on) return { tint: [r, g, b], move: [dx, dy, dz] };
+    // blood: the nose (its tip and wings), the cheeks' apples, the ears; red keeps, green and blue fall
+    const red = C.nose * G(x / 0.2, (y + 0.6) / 0.24) * sm(-0.2, 0.15, z) + C.cheeks * G((ax - 0.6) / 0.3, (y + 0.55) / 0.26) * front + C.ears * ear;
+    g *= 1 - 0.2 * red;
+    b *= 1 - 0.16 * red;
+    // under the eyes: a darker, cooler crescent (thin skin over the orbit's vessels)
+    const ue = C.undereye * G((ax - 0.48) / 0.26, (y + 0.3) / 0.12) * front;
+    r *= 1 - 0.3 * ue;
+    g *= 1 - 0.32 * ue;
+    b *= 1 - 0.22 * ue;
+    // a man's beard shadow: the jaw, the chin, the upper lip and the lower cheeks, not the lips, fading at the neck
+    if (C.beard) {
+      const top = -0.86 + 0.26 * sm(0.25, 0.85, ax),
+        lips = G(x / 0.42, (y + 1.12) / 0.15),
+        bd = C.beard * sm(top, top - 0.12, y) * sm(-2.45, -2.0, y) * sm(1.05, 0.8, ax) * sm(-1.0, -0.5, z) * (1 - lips);
+      r *= 1 - 0.2 * bd;
+      g *= 1 - 0.17 * bd;
+      b *= 1 - 0.1 * bd;
+    }
+    // the shape: millimetres, as metres
+    const a = C.asym;
+    if (a) {
+      const mm = 0.001,
+        nose = G(x / 0.3, (y + 0.55) / 0.34) * sm(-0.35, 0.2, z);
+      dx += (a.nose * nose + x * 64 * a.width * G(x / 0.36, (y + 0.62) / 0.24) * sm(-0.3, 0.1, z)) * mm;
+      const side = Math.sign(a.mouth) || 1;
+      dy += Math.abs(a.mouth) * G((x - side * 0.38) / 0.16, (y + 1.12) / 0.13) * front * mm;
+      dx += a.jaw * sm(-1.2, -1.6, y) * sm(-2.6, -2.1, y) * G(x / 1.3, 0) * mm;
+      const bl = G((x - 0.5) / 0.33, (y - 0.38) / 0.17),
+        br = G((x + 0.5) / 0.33, (y - 0.38) / 0.17);
+      dy += (a.brow[0] * bl + a.brow[1] * br) * sm(0.14, 0.3, y) * front * mm;
+      dy += a.ear * ear * (x > 0 ? 1 : 0) * mm;
+    }
+    return { tint: [r, g, b], move: [dx, dy, dz] };
+  }
   // ── the eyes: where they look, how they jump, the pupils ──────────────────
   /**
    * Fixations: the eyes rest on a point for 0.25–2 s (a long hold now and then), then jump to the next in ≈ 45 ms — a
@@ -2264,6 +2353,127 @@
     }
   }
 
+  /**
+   * A person's complexion on a Vitruvian body (complexionOf / complexionAt): the shape moves the skin and the brows in their
+   * rest pose (before anything reads their points), the tint is a vertex colour on the skin (three multiplies it into the
+   * albedo). `eyeW` = { L, R } world points of the eyes. → per-vertex colours for the skin, or null.
+   */
+  function vitComplexion(T3, parts, eyeW, C) {
+    if (!C || !C.on || !parts.skin) return null;
+    const mid = eyeW.L.clone().add(eyeW.R).multiplyScalar(0.5),
+      io = Math.max(0.03, eyeW.L.distanceTo(eyeW.R)),
+      lr = Math.sign(eyeW.L.x - eyeW.R.x) || 1, // the person's left toward +x in the frame
+      v = new T3.Vector3(),
+      w = new T3.Vector3();
+    let colours = null;
+    for (const role of ['skin', 'brows']) {
+      const m = parts[role];
+      if (!m) continue;
+      m.updateMatrixWorld(true);
+      m.geometry = m.geometry.clone(); // the glTF clone shares its geometry: this person's own copy, in floats
+      floatPositions(T3, m.geometry);
+      const g = m.geometry,
+        pos = g.attributes.position,
+        si = g.attributes.skinIndex,
+        sw = g.attributes.skinWeight,
+        bones = m.skeleton ? m.skeleton.bones : [],
+        isEar = bones.map(b => /^DEF-ear/.test(b.name)),
+        inv = new T3.Matrix4().copy(m.matrixWorld).invert(),
+        col = role === 'skin' ? new Float32Array(pos.count * 3) : null;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        w.copy(v).applyMatrix4(m.matrixWorld);
+        let ear = 0;
+        if (si && sw) for (let k = 0; k < 4; k++) if (isEar[si.getComponent(i, k)]) ear += sw.getComponent(i, k);
+        const x = ((w.x - mid.x) * lr) / io,
+          y = (w.y - mid.y) / io,
+          z = (w.z - mid.z) / io,
+          near = x * x + (y + 0.8) * (y + 0.8) < 9, // the head and the neck only
+          f = near ? complexionAt(C, x, y, z, Math.min(1, ear)) : null;
+        if (col) col.set(f ? f.tint : [1, 1, 1], i * 3);
+        if (f && (f.move[0] || f.move[1] || f.move[2])) {
+          w.x += f.move[0] * lr;
+          w.y += f.move[1];
+          w.z += f.move[2];
+          w.applyMatrix4(inv);
+          pos.setXYZ(i, w.x, w.y, w.z);
+        }
+      }
+      pos.needsUpdate = true;
+      g.computeBoundingSphere();
+      if (col) colours = col;
+    }
+    return colours;
+  }
+  /**
+   * A person's moles on a copy of their albedo: small soft brown discs at seeded points of the face and the neck (the skin's
+   * UVs; the atlas is glTF's, flipY false). Pure of the seed. → a CanvasTexture, or the albedo when there are none.
+   */
+  function vitMoles(T3, albedo, skin, eyeW, C) {
+    const img = albedo && albedo.image;
+    if (!C || !C.on || !C.moles || !img || typeof document === 'undefined' || !skin.geometry.attributes.uv) return albedo;
+    const W = img.width,
+      H = img.height,
+      cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const g = cv.getContext('2d');
+    g.drawImage(img, 0, 0);
+    const pos = skin.geometry.attributes.position,
+      uv = skin.geometry.attributes.uv,
+      idx = skin.geometry.index,
+      mid = eyeW.L.clone().add(eyeW.R).multiplyScalar(0.5),
+      io = eyeW.L.distanceTo(eyeW.R),
+      v = new T3.Vector3(),
+      cand = [];
+    skin.updateMatrixWorld(true);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(skin.matrixWorld);
+      const x = (v.x - mid.x) / io,
+        y = (v.y - mid.y) / io,
+        z = (v.z - mid.z) / io;
+      // the cheeks, the temples, the jaw and the neck: not the eyes, the nose's tip or the lips
+      if (z > -0.8 && Math.abs(x) < 1.05 && y < 0.5 && y > -2.6 && !(Math.abs(x) < 0.85 && y > -0.45) && !(Math.abs(x) < 0.3 && y > -0.9) && !(Math.abs(x) < 0.5 && Math.abs(y + 1.12) < 0.22)) cand.push(i);
+    }
+    if (!cand.length) return albedo;
+    // texels per metre on the face: a few triangles' UV length over their world length
+    let tpm = 0,
+      n = 0;
+    const a = new T3.Vector3(),
+      b = new T3.Vector3();
+    for (let t = 0; t < Math.min(idx ? idx.count : 0, 30000) && n < 200; t += 3 * 37) {
+      const i = idx.getX(t),
+        j = idx.getX(t + 1);
+      a.fromBufferAttribute(pos, i).applyMatrix4(skin.matrixWorld);
+      b.fromBufferAttribute(pos, j).applyMatrix4(skin.matrixWorld);
+      const d = a.distanceTo(b),
+        du = Math.hypot((uv.getX(i) - uv.getX(j)) * W, (uv.getY(i) - uv.getY(j)) * H);
+      if (d > 1e-4 && Math.abs(a.y - mid.y) < 3 * io) (tpm += du / d), n++;
+    }
+    tpm = n ? tpm / n : W / 0.6;
+    for (let k = 0; k < C.moles; k++) {
+      const i = cand[Math.floor(hash(C.seed + 503, k) * cand.length)],
+        px = uv.getX(i) * W,
+        py = uv.getY(i) * H,
+        rad = Math.max(1.5, (0.0007 + 0.0011 * hash(C.seed + 509, k)) * tpm),
+        dk = 0.55 + 0.3 * hash(C.seed + 521, k),
+        gr = g.createRadialGradient(px, py, 0, px, py, rad);
+      gr.addColorStop(0, `rgba(58,34,24,${dk})`);
+      gr.addColorStop(0.6, `rgba(70,42,30,${dk * 0.85})`);
+      gr.addColorStop(1, 'rgba(80,50,36,0)');
+      g.fillStyle = gr;
+      g.beginPath();
+      g.arc(px, py, rad, 0, Math.PI * 2);
+      g.fill();
+    }
+    const tex = new T3.CanvasTexture(cv);
+    tex.colorSpace = albedo.colorSpace;
+    tex.flipY = albedo.flipY;
+    tex.anisotropy = albedo.anisotropy;
+    tex.name = albedo.name + ':moles';
+    return tex;
+  }
+
   function buildVitruvian(kind, ctx) {
     const { T3, mat, o, rng, S } = ctx,
       sp = humanSpec(kind, o),
@@ -2318,6 +2528,14 @@
     const wp = n => bone(n).getWorldPosition(new T3.Vector3());
     // ── build (slim · average · heavy): a body morph on the skin and the clothes, before anything reads their points
     vitBuild(T3, [parts.skin, parts.shirt, parts.pants], sp.build);
+    // ── the complexion: this person's tints, moles and asymmetry (on the rest pose, before anything reads its points)
+    const eyeRest = {};
+    for (const side of ['L', 'R']) {
+      const e0 = (info.eyes || {})[side] || [side === 'L' ? 0.033 : -0.033, -0.05, 1.63, 0.0125];
+      eyeRest[side] = new T3.Vector3(e0[0], e0[2], -e0[1]);
+    }
+    const complexion = complexionOf(sp, o, o.seed != null && isFinite(+o.seed) ? Math.abs(Math.floor(+o.seed)) * 7919 + 13 : seed), // `seed` names a person
+      skinTint = vitComplexion(T3, parts, eyeRest, complexion);
     // ── materials
     const of = sp.outfit,
       skinBase = skinOf(ctx, { tone: sp.skin, age: sp.age, oil: o.oil, freckles: o.freckles, sss: 0.32, bump: 0.0012, name: 'skin' }),
@@ -2325,7 +2543,11 @@
     skinMat.onBeforeCompile = skinBase.onBeforeCompile;
     skinMat.customProgramCacheKey = () => (skinBase.customProgramCacheKey ? skinBase.customProgramCacheKey() : '') + ':vitruvian';
     skinMat.userData = Object.assign({}, skinBase.userData);
-    const albedo = vitAlbedo(T3, maps, sp.skin);
+    const albedo = vitMoles(T3, vitAlbedo(T3, maps, sp.skin), parts.skin, eyeRest, complexion);
+    if (skinTint) {
+      parts.skin.geometry.setAttribute('color', new T3.BufferAttribute(skinTint, 3));
+      skinMat.vertexColors = true;
+    }
     if (albedo) {
       skinMat.map = albedo;
       skinMat.color.set('#ffffff');
@@ -2716,6 +2938,7 @@
     });
     root.userData.rig = face;
     root.userData.vitruvian = { member: kind, height: sp.H, scale: k, keys: info.keys || [] };
+    root.userData.complexion = complexion;
     const hips0 = bone('spine').position.clone();
     return {
       root,
@@ -3619,6 +3842,17 @@
         if (o.curl != null && !(typeof o.curl === 'number' && o.curl >= 0 && o.curl <= 2)) out.push(`${where}: subject ${name} options.curl — how far the fingers curl, 0 (flat, the pack's T-pose hands) … 1 (relaxed, the default) … 2 (a loose fist)`);
         if (o.beard != null && o.beard !== true && o.beard !== false && o.beard !== 'full') out.push(`${where}: subject ${name} options.beard on the stylized body — true (the pack's full beard) or false`);
       }
+      if (o.complexion != null) {
+        const c = o.complexion,
+          keys = ['nose', 'cheeks', 'ears', 'undereye', 'beard', 'moles', 'asymmetry'];
+        if (o.base === 'stylized') out.push(`${where}: subject ${name} options.complexion: not on the stylized body — the stylized cast stays stylized (use the Vitruvian body)`);
+        else if (c !== false && !(c && typeof c === 'object' && !Array.isArray(c))) out.push(`${where}: subject ${name} options.complexion — false (the face as the asset has it) or { ${keys.join(', ')} }`);
+        else if (c)
+          for (const k of Object.keys(c)) {
+            if (!keys.includes(k)) out.push(`${where}: subject ${name} options.complexion.${k} — a complexion takes ${keys.join(', ')}`);
+            else if (k === 'moles' ? !(Number.isInteger(c[k]) && c[k] >= 0 && c[k] <= 6) : !(typeof c[k] === 'number' && c[k] >= 0 && c[k] <= 1)) out.push(`${where}: subject ${name} options.complexion.${k} — ${k === 'moles' ? 'a count 0…6' : 'a number 0…1'}`);
+          }
+      }
       if (o.muscle != null && !(typeof o.muscle === 'number' && o.muscle >= 0 && o.muscle <= 1)) out.push(`${where}: subject ${name} options.muscle — a number 0…1`);
       if (o.gaze != null && o.base !== 'stylized') {
         const bad = gazeProblem(o.gaze);
@@ -3630,5 +3864,5 @@
     return out;
   }
 
-  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);

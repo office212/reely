@@ -93,6 +93,20 @@ check(r_none[0] == 0, f"no catchlight: 0 {r_none}")
 green = R.p_skin(face_frame(colour=(120, 170, 110)), 540, 820, 160)
 check(green["score"] < 0.2, f"a green face is not skin: {green['text']}")
 check(R.p_skin(face_frame(), 540, 820, 160)["score"] >= 0.45, "a skin-coloured face keeps its hue marks")
+flat = R.p_flush(face_frame(), 540, 820, 160)
+check(flat["score"] < 0.1, f"a face of one even colour has no blood: {flat}")
+alive = face_frame()
+yy, xx = np.mgrid[0:1920, 0:1080]
+for (px, py, r) in ((540, 887, 18), (447, 892, 26), (633, 892, 26)):  # the nose's tip and the cheeks' apples, redder
+    alive[((xx - px) ** 2 + (yy - py) ** 2) <= r * r] = (212, 138, 112)
+for sx in (-1, 1):  # a darker band under each eye
+    band = (((xx - 540 - sx * 80) / 28.0) ** 2 + ((yy - 852) / 9.0) ** 2) <= 1
+    alive[band] = (186, 132, 106)
+red = R.p_flush(alive, 540, 820, 160)
+check(red["score"] >= 0.9, f"a flushed nose and cheeks and darker under-eyes score: {red}")
+hidden = face_frame()
+hidden[700:1000, 380:700] = (24, 24, 26)  # black hair over the whole middle of the face
+check(R.p_flush(hidden, 540, 820, 160)["score"] == 0.5, "a face hidden under hair is neither credited nor blamed")
 check(R.p_eyes({"object": "woman"}, [dict(EYE_L, r=30.4)], 160)["score"] == 1, "an eyeball 0.19 of the eyes' distance is a person's")
 check(R.p_eyes({"object": "woman"}, [dict(EYE_L, r=45)], 160)["score"] < 0.3, "an eyeball 0.28 of the distance is enlarged")
 check(R.p_eyes({"object": "child"}, [dict(EYE_L, r=35)], 160)["score"] == 1, "a child's eye is relatively larger")

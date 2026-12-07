@@ -24,8 +24,8 @@ over as many sessions as it takes. **Read this file first in every session and r
 | # | stage | status |
 |---|---|---|
 | 0 | Quality gate: `reely frames` (before / after frames per PR) and the graded `realism` measure in judge.bar.json | merged (#27) |
-| 1 | Portrait lighting and camera: 3/4 portrait presets (side key, weak fill, rim), autofocus on the near eye, 50–85 mm on close-ups, never wide on a face; eyes: catchlights shaped like the source, slight pupil asymmetry, gaze / saccade support | in review |
-| 2 | Per-person skin and de-beautification: region tint per seed (nose, cheeks, ears, lips redness; under-eye darkness; moles, freckles; beard shadow); Generic_Asymmetry toward 0.4–0.5; natural eye size; nose and brow variation | — |
+| 1 | Portrait lighting and camera: 3/4 portrait presets (side key, weak fill, rim), autofocus on the near eye, 50–85 mm on close-ups, never wide on a face; eyes: catchlights shaped like the source, slight pupil asymmetry, gaze / saccade support | merged (#30) |
+| 2 | Per-person skin and de-beautification: region tint per seed (nose, cheeks, ears, lips redness; under-eye darkness; moles, freckles; beard shadow); Generic_Asymmetry toward 0.4–0.5; natural eye size; nose and brow variation | in review |
 | 3 | Hair and skin optics: frizz, flyaways, non-uniform density, darker roots, anisotropic specular; thickness-aware SSS (ears, nostrils, lips glow when backlit) | — |
 | 4 | Body idle: breathing, weight shifts, non-periodic head / shoulder drift, finger micro-motion, no stiff fingers; the procedural idle on the stylized cast too | — |
 | 5 | Micro-expressions and gaze moods: irregular blinks (3–6 s ± variance), saccades, gaze to the speaker / side / subject, a breath before speaking, lip-sync from words.json | — |
@@ -60,10 +60,15 @@ Each stage that adds a capability adds the realism part that measures it (tools/
   tests by path filter (`tools/ci_scope.py`), a nightly run of everything. **A new heavy realistic-character test gets
   `// tags: cast`** (browser test: `TAGS = ("cast",)`). Known: the SLOW test `cross_wave4.py` fails on main (seen by
   the nightly run; not the program's).
+- Stage 1 — PR #30: portrait rigs loop / rembrandt / window, 3/4 views, near-eye focus, ≥ 50 mm on faces, waist-up
+  medium, shaped catchlights, pupil asymmetry, gaze tracks and irregular saccades; parts `key` and `saccades`. 91 → 93.
 
 ## Next step
 
-Stage 1 is the PR from branch `ccr-b6168584-bu1wfv` (portrait rigs loop / rembrandt / window, 3/4 views, near-eye
-focus, ≥ 50 mm on faces, waist-up medium, shaped catchlights, pupil asymmetry, gaze tracks and irregular saccades;
-realism parts `key` and the stricter `saccades`). Wait for CI, merge it, restart the branch from main, then start
-stage 2 (per-person skin and de-beautification).
+Stage 2 is the PR from branch `ccr-b6168584-bu1wfv`: a per-person complexion on the Vitruvian cast drawn from the seed
+(`complexionOf` / `complexionAt` in styles/_cast.js: nose, cheek and ear blood, under-eye darkness, a man's beard
+shadow, 0–3 moles painted into the albedo, a seeded asymmetry of nose, mouth corner, jaw, brows and an ear moved on the
+head's vertices), `options.complexion` (false, or overrides), the probe's `complexion`, the realism part `flush`.
+93 → 94 (`docs/quality/stage-02/`); golden: only the Vitruvian people's frames moved. Not covered (left for later
+stages if the grade asks): the MakeHuman and sculpted people, freckles on the cast, eye size. Wait for CI, merge it,
+restart the branch from main, then start stage 3 (hair and skin optics).
