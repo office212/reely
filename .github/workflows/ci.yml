@@ -3,40 +3,111 @@ name: CI
 # The guardrail for work that lands through pull requests: every video must build, the selftest must pass,
 # every style must render without errors and deterministically, the two block-built videos must pass the layout
 # QA, and the catalog in CLAUDE.md must match the code.
+#
+# Where each check runs (the README's "CI" section has the table):
+#   pull request   unit + build · the layout fixtures and browser tests in parallel shards · styles and renders.
+#                  The heavy realistic-character checks (tagged `cast`) run only when the pull request touches
+#                  their files (tools/ci_scope.py decides); otherwise they wait for the night.
+#   push to main   the code already passed in its pull request: only `selftest --quick` and the catalog check.
+#   every night    everything: every shard with the `cast` checks and the SLOW browser tests, styles and renders.
+#   manual run     (Actions → CI → Run workflow) the same as the nightly run.
+# The shards are balanced by tests/ci-timings.json (`reely selftest --timings tests/ci-timings.json` rewrites it);
+# the shards of one count cover every check exactly once (`reely selftest --plan --shard 6/6` prints the plan).
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  SHARDS: 6
+
 jobs:
-  check:
+  scope:
+    name: what this run checks
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 5
+    outputs:
+      cast: ${{ steps.scope.outputs.cast }}
+      slow: ${{ steps.scope.outputs.slow }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
-          cache: pip
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - name: Install Python packages and Chromium
+          fetch-depth: 0
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          pip install -r requirements.txt
-          python -m playwright install --with-deps chromium
-          # ffmpeg decodes audio for `reely beats` and its tests (the runner image does not promise it)
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --name-only "$BASE" HEAD | python3 tools/ci_scope.py >> "$GITHUB_OUTPUT"
+            echo "slow=false" >> "$GITHUB_OUTPUT"
+          else
+            python3 tools/ci_scope.py --all >> "$GITHUB_OUTPUT"
+            echo "slow=true" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+
+  unit-build:
+    name: unit tests, builds, catalog
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          browser: 'false'
       - name: Build every video
         run: python reely.py build --all
-      - name: Selftest (unit tests, fixtures, browser tests)
-        run: python3 reely.py selftest
+      - name: Selftest — unit tests and every build
+        run: python3 reely.py selftest --only unit,build
       - name: Catalog in CLAUDE.md matches the code
         run: python reely.py catalog --check
+
+  shard:
+    name: selftest shard ${{ matrix.shard }}/6
+    needs: scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Selftest — layout fixtures and browser tests of this shard
+        run: |
+          args="--only layout,browser --shard ${{ matrix.shard }}/$SHARDS"
+          if [ "${{ needs.scope.outputs.cast }}" != "true" ]; then args="$args --skip-tag cast"; fi
+          if [ "${{ needs.scope.outputs.slow }}" = "true" ]; then args="$args --slow"; fi
+          python3 reely.py selftest $args --plan
+          python3 reely.py selftest $args --timings out/ci-timings.shard.json
+      - name: Keep the shard's timings and failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selftest-shard-${{ matrix.shard }}
+          if-no-files-found: ignore
+          path: |
+            out/ci-timings.shard.json
+            out/selftest/
+
+  render:
+    name: styles and renders
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
       - name: Every style renders (styles.py)
         run: python styles.py --workers 2
       - name: Layout QA of the block-built videos
@@ -56,3 +127,18 @@ jobs:
             out/*/sheet.latest.png
             out/*/layout.latest.json
             out/*/preview.png
+
+  main:
+    name: main (already passed in its pull request) — quick selftest
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          browser: 'false'
+      - name: Selftest --quick (unit tests and every build)
+        run: python3 reely.py selftest --quick
+      - name: Catalog in CLAUDE.md matches the code
+        run: python reely.py catalog --check

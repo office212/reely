@@ -5,6 +5,7 @@
 //@fonts default
 //@music mood=calm key=D tempo=72 arp=off sub=on
 //@narration cast.narration.json
+// tags: cast        (a heavy realistic-character check: CI runs it when the cast's files change, and every night)
 //
 // expect: ok
 // The realistic cast (styles/_cast.js): a speaking face in close-up (the facial rig on the narration), a full-length
