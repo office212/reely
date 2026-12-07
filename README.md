@@ -435,6 +435,11 @@ stand off the head (flyaways), strands differ a shade, and the highlight band br
 flesh — the ears, a nostril's wings, the lips — glows when backlit; `translucent: false` turns it off
 (`tests/optics.scene.js`).
 
+**Body idle.** Nobody stands still: every person breathes at an uneven rate (quick in, slow out, each breath its own
+depth, shallower while talking), moves their weight from leg to leg every few seconds (never on a clock), lets the
+shoulders, arms and wrists wander, and rests the hands in a relaxed curl whose fingers stay alive — the same idle on the
+Vitruvian, MakeHuman and sculpted people and on the stylized body, which stays stylized (`tests/idle.scene.js`).
+
 ## Type, foley and a score that listens
 
 Four engine modules turn the narration itself into picture and sound.
@@ -1241,7 +1246,7 @@ says it drew (`Reel.real.probe()`: the lens, the focus, the key light, every eye
 it never moves a pixel). The parts: a portrait lens on a face, focus on the near eye, the key at three quarters, a key / fill ratio across the face,
 catchlights shaped like the light, skin hue and its living variation, the skin's fine relief, natural eye size,
 asymmetry, the blood in the nose and cheeks, flyaways off the hair's silhouette, unequal pupils, no dithered speckle — and, from the scene posed over 20 s without rendering
-(`Reel.real.probeSeries`), a head that wanders, a drift that is not one sine, irregular blinks and saccades (never on a clock). A close-up
+(`Reel.real.probeSeries`), a head that wanders, a drift that is not one sine, irregular blinks and saccades (never on a clock), and a body that breathes, moves its weight and rests its fingers curled. A close-up
 is graded on all of them, a medium shot on most, a far figure only on exposure and presence (and does not count).
 `reely judge` grades every realistic video's people the same way, at full size, as its `realism` measure: graded (it
 earns weight × grade / 100 of the score), required, and passing at 95. The stylized cast is never graded: it stays

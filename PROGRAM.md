@@ -26,8 +26,8 @@ over as many sessions as it takes. **Read this file first in every session and r
 | 0 | Quality gate: `reely frames` (before / after frames per PR) and the graded `realism` measure in judge.bar.json | merged (#27) |
 | 1 | Portrait lighting and camera: 3/4 portrait presets (side key, weak fill, rim), autofocus on the near eye, 50–85 mm on close-ups, never wide on a face; eyes: catchlights shaped like the source, slight pupil asymmetry, gaze / saccade support | merged (#30) |
 | 2 | Per-person skin and de-beautification: region tint per seed (nose, cheeks, ears, lips redness; under-eye darkness; moles, freckles; beard shadow); Generic_Asymmetry toward 0.4–0.5; natural eye size; nose and brow variation | merged (#31) |
-| 3 | Hair and skin optics: frizz, flyaways, non-uniform density, darker roots, anisotropic specular; thickness-aware SSS (ears, nostrils, lips glow when backlit) | in review |
-| 4 | Body idle: breathing, weight shifts, non-periodic head / shoulder drift, finger micro-motion, no stiff fingers; the procedural idle on the stylized cast too | — |
+| 3 | Hair and skin optics: frizz, flyaways, non-uniform density, darker roots, anisotropic specular; thickness-aware SSS (ears, nostrils, lips glow when backlit) | merged (#32) |
+| 4 | Body idle: breathing, weight shifts, non-periodic head / shoulder drift, finger micro-motion, no stiff fingers; the procedural idle on the stylized cast too | in review |
 | 5 | Micro-expressions and gaze moods: irregular blinks (3–6 s ± variance), saccades, gaze to the speaker / side / subject, a breath before speaking, lip-sync from words.json | — |
 | 6 | Cloth: verlet for skirts, scarves, sleeves driven by the body; wrinkle normals that follow joint bends | — |
 | 7 | Sets: room / street / lab presets with props, three depth layers, air dust, floor reflections, contact shadows | — |
@@ -64,13 +64,17 @@ Each stage that adds a capability adds the realism part that measures it (tools/
   medium, shaped catchlights, pupil asymmetry, gaze tracks and irregular saccades; parts `key` and `saccades`. 91 → 93.
 - Stage 2 — PR #31: a per-person complexion on the Vitruvian cast (blood, under-eyes, beard shadow, moles, a seeded
   asymmetry), `options.complexion`, the part `flush`. 93 → 94.
+- Stage 3 — PR #32: a head of hair grows unevenly (`patchy`, `flyaway`, `strandVar`, `shiftVar`; head styles only),
+  thin flesh glows when backlit (`thicknessAt`, `earAt` — the ears found by their shape), `translucent: false`, the
+  probe's `translucency`, the part `flyaway`. 90 → 95 under the new part.
 
 ## Next step
 
-Stage 3 is the PR from branch `ccr-b6168584-bu1wfv`: a head of hair grows unevenly (`patchy` roots, `flyaway` strands
-1–3 cm off the head, `strandVar` shades, `shiftVar` a broken highlight band — head styles only, never coats, brows or
-lashes; a seeded person grows their own hair) and thin flesh glows when backlit (`thicknessAt`, `earAt`: the ears are
-found by their shape, since the Vitruvian skin carries them on the head bone — which also makes stage 2's ear flush
-work; `translucent: false`); the probe's `translucency`; the realism part `flyaway`. 90 → 95 under the new part
-(`docs/quality/stage-03/`); golden: only people with head hair moved. Wait for CI, merge it, restart the branch from
-main, then start stage 4 (body idle).
+Stage 4 is the PR from branch `ccr-b6168584-bu1wfv`: one idle for every body (`Reel.real.cast.idleAt`, pure): a breath
+≈ 15 a minute whose rate wanders ±30 % (quick in, slow out, each breath its own depth, shallower while talking, the
+shoulders rising with it), the weight passed from leg to leg at seeded holds of 3.5–10 s, shoulders / arms / elbows /
+wrists on non-periodic wanders, the hands in a relaxed curl (`HAND_CURL`, `handAxes`, the fingers drawn together) whose
+fingers live — on the Vitruvian, MakeHuman, sculpted and stylized bodies (the stylized stays ungraded); the probe's
+`body`; the realism part `idle`. 95 → 97 (`docs/quality/stage-04/`; the close-up's modeling dips a point because the
+body now sways at that instant). Wait for CI, merge it, restart the branch from main, then start stage 5
+(micro-expressions and gaze moods).

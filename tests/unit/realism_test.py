@@ -180,6 +180,32 @@ check(R.p_saccades(irregular_eyes)["score"] == 1, f"saccades at irregular gaps: 
 gs = R.grade_frame(face_frame(3.0, catch="rect"), probe(), None, series(lambda t: (noise_x[int(round(t * 10))], noise_y[int(round(t * 10))]), blinks=[0.8, 3.5, 9.2, 12.0, 17.5], dirs=lambda t: [0.02 * (int(t) % 2), 0, 1]))
 check({"life", "drift", "blinks", "saccades"} <= set(gs["parts"]), f"a series adds the behaviour parts: {sorted(gs['parts'])}")
 
+# idle (stage 4): a body that breathes, shifts its weight off a loop and rests its fingers curled and alive scores 1;
+# a statue with paddle hands 0
+def body_series(breath=0.0, travel=0.0, curl=0.0, life=0.0, loop=False, n=200, fps=10):
+    out, rng = [], np.random.default_rng(7)
+    walk = np.cumsum(rng.normal(0, 1, n))
+    walk = (walk - walk.min()) / max(1e-9, walk.max() - walk.min()) - 0.5
+    for k in range(n):
+        t = k / fps
+        b = breath * math.sin(2 * math.pi * t / 4.0)
+        x = travel * (math.sin(2 * math.pi * t / 6.0) * 0.5 if loop else walk[k])
+        c = math.radians(curl)
+        # wrist, knuckle, middle joint straight down the hand; the last joint turned `curl` toward the palm (+z)
+        hand = [[x, 0.95, 0.0], [x, 0.87, 0.0], [x, 0.84, 0.0], [x + life * math.sin(t * 1.7 + k % 3), 0.84 - 0.025 * math.cos(c), 0.025 * math.sin(c)]]
+        out.append({"t": t, "subjects": [{"object": "man", "person": True, "eyes": [EYE_L, EYE_R],
+                                          "body": {"hips": [x, 1.0, 0.0], "chest": [x, 1.3, 0.0], "shoulders": [[x - 0.2, 1.45 + b, 0], [x + 0.2, 1.45 + b, 0]], "hands": [hand, hand]}}]})
+    return out
+
+
+statue = R.p_idle(R.body_track(body_series()))
+alive = R.p_idle(R.body_track(body_series(breath=0.002, travel=0.025, curl=40, life=0.001)))
+loop = R.p_idle(R.body_track(body_series(breath=0.002, travel=0.025, curl=40, life=0.001, loop=True)))
+check(statue["score"] < 0.05, f"idle: a statue with paddle hands is 0 ({statue['text']})")
+check(alive["score"] >= 0.99, f"idle: a body that breathes, moves its weight and curls its fingers is 1 ({alive['text']})")
+check(alive["score"] - loop["score"] > 0.1, f"idle: a stance on one sine loses ({loop['text']})")
+check(R.p_idle(R.body_track(series(lambda t: (0, 0)))) is None, "idle: no body in the probe, no part")
+
 # ── the judge's graded measure ─────────────────────────────────────────────
 bar = J.load_bar()
 cfg = bar["measures"]["realism"]

@@ -540,6 +540,15 @@ each other, a sentence); <code>tests/browser/portrait.py</code> reads it through
 { object: 'man', options: { translucent: false } }                                                           // no light through the ears</code></pre>
 <p>A seeded person grows their own hair. Thin flesh — the ears (found by their shape), a nostril's wings, the lips' red — is thinner than the rest of the head, so it glows when the light comes from behind; the probe reports <code>translucency</code>. Fixture: <code>tests/optics.scene.js</code>; <code>tests/browser/optics.py</code>.</p>
 
+<p><b>Body idle.</b> Nobody stands still. Every person — Vitruvian, MakeHuman, sculpted, and the stylized body too, which stays stylized — runs the same idle (<code>Reel.real.cast.idleAt(t, seed, talking)</code>, a pure function of time):</p>
+<table><thead><tr><th>part</th><th>what it does</th></tr></thead><tbody>
+<tr><td>breath</td><td>≈ 15 a minute, the rate wandering ±30 % (never one period): quick in, slow out, a rest, each breath its own depth; shallower while talking. The chest lifts and the shoulders rise with it</td></tr>
+<tr><td>stance</td><td>the weight on one leg, then the other, now and then both: seeded holds of 3.5–10 s, each change a 0.9–2 s transfer. The hips slide over the standing leg and drop on the free side, the free knee eases, the spine bends back above</td></tr>
+<tr><td>shoulders · arms</td><td>slow wanders that never repeat (two octaves of noise at unrelated rates): the shoulders roll, the arms swing a little, the elbows bend and the wrists turn</td></tr>
+<tr><td>hands</td><td>a relaxed curl, more at each knuckle and toward the little finger, the fingers drawn together; each finger lives a little about it</td></tr>
+</tbody></table>
+<p>The probe reports each subject's <code>body</code> (hips, chest, shoulders, each hand's wrist and middle-finger joints, in world metres), and the realism part <code>idle</code> measures the idle from it. Fixture: <code>tests/idle.scene.js</code>; <code>tests/browser/idle.py</code>.</p>
+
 <h3 id="real-catalog">The full catalog</h3>
 <h4><code>subject</code> — what is in front of the lens</h4>
 <table><thead><tr><th>subject</th><th>what it is</th></tr></thead><tbody>

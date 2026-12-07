@@ -3289,6 +3289,15 @@ each other, a sentence); <code>tests/browser/portrait.py</code> reads it through
 { object: 'man', options: { translucent: false } }                                                           // no light through the ears</code></pre>
 <p>A seeded person grows their own hair. Thin flesh — the ears (found by their shape), a nostril's wings, the lips' red — is thinner than the rest of the head, so it glows when the light comes from behind; the probe reports <code>translucency</code>. Fixture: <code>tests/optics.scene.js</code>; <code>tests/browser/optics.py</code>.</p>
 
+<p><b>Body idle.</b> Nobody stands still. Every person — Vitruvian, MakeHuman, sculpted, and the stylized body too, which stays stylized — runs the same idle (<code>Reel.real.cast.idleAt(t, seed, talking)</code>, a pure function of time):</p>
+<table><thead><tr><th>part</th><th>what it does</th></tr></thead><tbody>
+<tr><td>breath</td><td>≈ 15 a minute, the rate wandering ±30 % (never one period): quick in, slow out, a rest, each breath its own depth; shallower while talking. The chest lifts and the shoulders rise with it</td></tr>
+<tr><td>stance</td><td>the weight on one leg, then the other, now and then both: seeded holds of 3.5–10 s, each change a 0.9–2 s transfer. The hips slide over the standing leg and drop on the free side, the free knee eases, the spine bends back above</td></tr>
+<tr><td>shoulders · arms</td><td>slow wanders that never repeat (two octaves of noise at unrelated rates): the shoulders roll, the arms swing a little, the elbows bend and the wrists turn</td></tr>
+<tr><td>hands</td><td>a relaxed curl, more at each knuckle and toward the little finger, the fingers drawn together; each finger lives a little about it</td></tr>
+</tbody></table>
+<p>The probe reports each subject's <code>body</code> (hips, chest, shoulders, each hand's wrist and middle-finger joints, in world metres), and the realism part <code>idle</code> measures the idle from it. Fixture: <code>tests/idle.scene.js</code>; <code>tests/browser/idle.py</code>.</p>
+
 <h3 id="real-catalog">The full catalog</h3>
 <h4><code>subject</code> — what is in front of the lens</h4>
 <table><thead><tr><th>subject</th><th>what it is</th></tr></thead><tbody>
@@ -3717,6 +3726,7 @@ each with overrides (<code>mat('skin', { color: '#8d5a3c' })</code>). <code>buil
 <tr><td><code>clean</code></td><td>Under 0.15 % of the head's pixels speckled (1.5 %: 0)</td><td>10</td></tr>
 <tr><td><code>life</code> · <code>drift</code></td><td>The head wanders 1–25 % of the eyes' distance · its motion does not repeat like one sine</td><td>6 · 5</td></tr>
 <tr><td><code>blinks</code> · <code>saccades</code></td><td>A blink every 2.5–7 s, irregularly · an eye jump at least every 3 s, at gaps that vary (on a clock: half)</td><td>5 · 5</td></tr>
+<tr><td><code>idle</code></td><td>Close and medium, from the probe's <code>body</code> over the series: the shoulders rise and fall against the hips at a breath's rate (an sd of 0.6 mm or more), the hips travel 1.5 cm or more and not on one sine, the fingers rest curled 12°–75° at the last joint (a flat paddle is 0) and wander 0.4 mm or more about the wrist</td><td>6</td></tr>
 <tr><td><code>exposure</code> · <code>presence</code></td><td>Under 0.5 % of the frame clipped, the subject not crushed · the subject 1.5 : 1 against its surround</td><td>5 · 5</td></tr>
 </tbody></table>
 <p>Every part comes with a line of text, so a grade always says why. <code>PROGRAM.md</code> is the program that raises the grade stage by stage; each stage's pull request shows <code>reely frames against main</code>.</p>
