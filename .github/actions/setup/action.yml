@@ -1,0 +1,38 @@
+name: Reely toolchain
+description: Python 3.10 (pip cache), Node 20, requirements.txt, Playwright's Chromium (cached per Playwright version) and ffmpeg
+inputs:
+  browser:
+    description: install Chromium (false for the jobs that run no browser)
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
+        cache: pip
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+    - name: Python packages
+      shell: bash
+      run: |
+        pip install -r requirements.txt
+        echo "PW_VERSION=$(python -c 'from importlib.metadata import version; print(version("playwright"))')" >> "$GITHUB_ENV"
+    # the browser is ~170 MB: kept between runs, keyed on the Playwright version that needs it
+    - name: Cache Playwright's Chromium
+      if: inputs.browser == 'true'
+      id: pw-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-chromium-${{ runner.os }}-${{ env.PW_VERSION }}
+    - name: Chromium (download only on a cache miss) and its system libraries
+      if: inputs.browser == 'true'
+      shell: bash
+      run: |
+        if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then python -m playwright install-deps chromium; else python -m playwright install --with-deps chromium; fi
+    # ffmpeg decodes audio for `reely beats` and its tests (the runner image does not promise it)
+    - name: ffmpeg
+      shell: bash
+      run: command -v ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends ffmpeg; }

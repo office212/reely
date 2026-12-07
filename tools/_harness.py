@@ -256,7 +256,7 @@ def run_tests(files, chrome=None, say=lambda s: None):
                 msg = e.args[0] if isinstance(e.args[0] if e.args else None, list) else [f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}"]
                 bad = (h.done() if h else []) + [f"{m}" + (f"  ({where})" if where else "") for m in msg[:6]]
             secs = time.time() - t0
-            rows.append(("browser", f.name, not bad, f"{secs:.1f}s" if not bad else "\n".join(f"✗ {b}" for b in bad[:12]) + f"\nartefacts (if any): out/selftest/{f.stem}/"))
+            rows.append(("browser", f.name, not bad, f"{secs:.1f}s" if not bad else "\n".join(f"✗ {b}" for b in bad[:12]) + f"\nartefacts (if any): out/selftest/{f.stem}/", secs))
             say(rows[-1])
         browser.close()
     return rows

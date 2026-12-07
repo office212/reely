@@ -1194,7 +1194,19 @@ of every fixture, and a signature of each audio bounce that ignores Chromium's o
 writes it, `golden check` renders again and names every frame that changed (`--diff-dir` draws baseline | now | where),
 `golden against main` says what the working tree changed in a temporary worktree, and `golden save --update 'sky@retro'`
 accepts an intended change. CI builds every video and runs `reely selftest`, `reely catalog --check`, `styles.py`, the
-layout QA of `sky` and `ice` and one realistic preview frame.
+layout QA of `sky` and `ice` and one realistic preview frame — in parallel jobs, so a pull request is checked in about a
+quarter of an hour instead of the better part of one:
+
+| run | what it checks |
+|---|---|
+| pull request | unit tests + every build + the catalog · the layout fixtures and browser tests in six shards (`reely selftest --only layout,browser --shard K/6`, balanced by `tests/ci-timings.json`) · styles and renders. The tests tagged `cast` (the heavy realistic people) only when the PR touches their files (`tools/ci_scope.py`) |
+| push to `main` | `reely selftest --quick` and the catalog: the code already passed in its pull request |
+| every night (and *Run workflow*) | everything: all six shards with the `cast` tests and the `SLOW` browser tests, styles and renders |
+
+Tag a heavy realistic-character test with `// tags: cast` in a fixture's leading comment (`TAGS = ("cast",)` in a browser
+test); `reely selftest --skip-tag cast` / `--tag cast` filter by it, `--plan` prints which shard runs what, and
+`--timings tests/ci-timings.json` measures the seconds the shards are balanced by. Playwright's Chromium is cached between
+runs (keyed on the Playwright version).
 
 ### The quality gate: `reely frames` and the realism grade
 

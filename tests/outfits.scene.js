@@ -5,6 +5,7 @@
 //@fonts default
 //@music mood=calm key=D tempo=72 arp=off sub=on
 //@durations 3, 3, 3, 3, 3, 3, 3, 3
+// tags: cast        (a heavy realistic-character check: CI runs it when the cast's files change, and every night)
 //
 // expect: ok
 // styles/_cast.js's wardrobe on the Vitruvian people: each member's own outfit (the man's denim, the woman's dress with a

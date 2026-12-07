@@ -4060,17 +4060,16 @@ await Reel.audio.bounce()               // { lufs, truePeakDb, … } — WAV thr
 <p>Exit codes: 0 every chosen production passes · 1 one or more fail · 2 cannot run (no <code>showreel.json</code> or a broken one, <code>--only</code> matches none). Proxies only, but a run over all ten takes a while on a CPU.</p>
 
 <h3 id="ch17-ci">CI</h3>
-<p><code>.github/workflows/ci.yml</code> runs on every pull request and every push to <code>main</code> (a new run cancels an earlier one on the same ref). The <code>check</code> job runs on ubuntu-latest with a 60-minute limit, Python 3.10 and Node 20:</p>
-<ol>
-<li>Install <code>requirements.txt</code>, Playwright's Chromium (<code>--with-deps</code>) and ffmpeg.</li>
-<li>Build every video: <code>python reely.py build --all</code>.</li>
-<li><code>python3 reely.py selftest</code>: unit tests, fixtures, browser tests.</li>
-<li>The catalog in CLAUDE.md matches the code: <code>python reely.py catalog --check</code>.</li>
-<li>Every style renders: <code>python styles.py --workers 2</code>.</li>
-<li>The layout check of the block-built videos: <code>reely.py check videos/sky.scene.js --no-live --bench 1</code> and the same for <code>ice</code>.</li>
-<li>The realistic render mode renders a frame: <code>reely.py preview videos/penguin.scene.js --scene 3 --at @feathers</code>.</li>
-<li>Always, even on failure: upload the sheets as an artifact named <code>qa-sheets</code> (<code>out/styles.png</code>, <code>out/*/sheet.latest.png</code>, <code>out/*/layout.latest.json</code>, <code>out/*/preview.png</code>).</li>
-</ol>
+<p><code>.github/workflows/ci.yml</code> runs on every pull request, every push to <code>main</code>, every night (03:17 UTC) and by hand (Actions → CI → <em>Run workflow</em>). A new run cancels an earlier one of the same kind on the same ref. Every job runs on ubuntu-latest with Python 3.10 and Node 20, set up by <code>.github/actions/setup</code>: <code>requirements.txt</code> (pip cache), Playwright's Chromium (kept in the Actions cache, keyed on the Playwright version: only its system libraries are installed on a hit) and ffmpeg.</p>
+<table><thead><tr><th>Job</th><th>Runs on</th><th>What</th></tr></thead><tbody>
+<tr><td><code>scope</code></td><td>PR, night</td><td>Decides whether the <code>cast</code> tests run: <code>git diff --name-only</code> against the PR's base, through <code>tools/ci_scope.py</code>. A night or manual run runs them always, with the <code>SLOW</code> browser tests</td></tr>
+<tr><td><code>unit-build</code></td><td>PR, night</td><td><code>reely.py build --all</code>, <code>reely selftest --only unit,build</code>, <code>reely catalog --check</code></td></tr>
+<tr><td><code>shard</code> × 6</td><td>PR, night</td><td><code>reely selftest --only layout,browser --shard K/6</code> (<code>--skip-tag cast</code> unless the cast runs, <code>--slow</code> at night): the layout fixtures and browser tests, six jobs side by side. Each uploads its timings and any failure's sheets as <code>selftest-shard-K</code></td></tr>
+<tr><td><code>render</code></td><td>PR, night</td><td><code>styles.py --workers 2</code>, the layout check of <code>sky</code> and <code>ice</code>, the realistic preview of <code>penguin</code> scene 3; the sheets as the <code>qa-sheets</code> artifact</td></tr>
+<tr><td><code>main</code></td><td>push to <code>main</code></td><td><code>reely selftest --quick</code> and <code>reely catalog --check</code>: the full run already passed in the pull request</td></tr>
+</tbody></table>
+<p><strong>Shards.</strong> <code>reely selftest --shard K/N</code> takes the K-th of N groups of the layout fixtures and browser tests, balanced by <code>tests/ci-timings.json</code> (each check's seconds; the longest first onto the lightest shard; 20 s for a check it has not measured). The shards of one N cover every check exactly once, with or without a tag filter. <code>--plan</code> prints the plan and runs nothing; <code>--timings FILE</code> writes the seconds a run measured (run <code>reely selftest --slow --timings tests/ci-timings.json</code> after adding heavy tests, and commit it).</p>
+<p><strong>Tags.</strong> A fixture carries <code>// tags: cast</code> in its leading comment, a browser test <code>TAGS = ("cast",)</code> at module level; <code>--skip-tag cast</code> and <code>--tag cast</code> filter by it. <code>cast</code> marks the heavy realistic-character checks (the Vitruvian, MakeHuman, sculpted and stylized people, the licensed animals, the quality fixture). A pull request runs them when it changes <code>styles/_cast.js</code>, <code>_skin.js</code>, <code>_models.js</code>, <code>realistic.js</code>, <code>_hair.js</code>, <code>_gltf.js</code>, <code>assets/</code>, the realism and asset tools, a tagged test or CI itself; otherwise the nightly run has them. Every test runs on every night's run.</p>
 
 <h3 id="ch17-gallery"><code>tools/gallery.py</code>: the README's pictures</h3>
 <p>Every picture in the README is made from the repository itself. Each panel is a row (or several) of frames that <code>reely preview</code> draws from a scene file, with a caption underneath, written as <code>docs/img/readme-&lt;panel&gt;.webp</code>. The frames are cached in <code>out/gallery/</code> by (file, scene, time, quality) and the file's hash, so a rerun draws only what changed. A tool's picture (<code>reely tension</code> / <code>colorscript</code> / <code>eyetrace</code>) is taken from <code>out/&lt;name&gt;/</code>, and if it is missing the command is run first.</p>

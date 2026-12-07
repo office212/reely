@@ -9,6 +9,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools import realism  # noqa: E402
 
+TAGS = ("cast",)  # a heavy realistic-character test: CI runs it when the cast's files change, and every night
+
 
 def run(h):
     p = h.open("tests/quality.scene.js", stage3d="preview")
