@@ -1,12 +1,26 @@
 #!/usr/bin/env python3
 """
-tension.py — `reely tension`: the tension the video was designed to have against the tension it shows.
+tension.py — `reely tension`: the tension the video was designed to have against the tension it shows, and how much
+of the headline score that is.
 
-    reely tension videos/x.scene.js            → out/<name>/tension.latest.png + tension.latest.json, and where the two part
+    reely tension videos/x.scene.js            → out/<name>/tension.latest.png + tension.latest.json, where the two part,
+                                                 and the tension component of `reely judge`'s score
+    reely tension videos/x.scene.js --no-judge    measure here, without the judge (no component, no proxy)
+    reely tension videos/x.scene.js --with-voice  the loudness of the whole mix, narrator included (the old measure)
     reely tension videos/x.scene.js --step 0.25   sample the picture every 0.25 s (default 0.5)
     reely tension videos/x.scene.js --no-audio    the picture only
 
-The DESIGNED curve is the video's `tension` (modules/tension.js: Reel.tension.at). The MEASURED one is what a viewer gets:
+ONE SCORE. The tension fit is a component of `reely judge`'s headline score (judge.bar.json: `tension` — the credit rises
+with the correlation, from nothing at r `zero` to the whole weight at r `full`). By default this tool shows exactly what
+the judge measured: it reads out/<name>/judge.latest.json when it was judged on this build, else it runs the judge
+(which renders the proxy when it is missing or stale), and plots the judge's curves — the same r, the same numbers.
+It prints the component: its points, the score without it and how far it moved the headline. --with-voice, --no-audio,
+--step and --no-judge measure here instead, on the full-size page (a diagnostic of their own: the r they print is not
+the score's; the judge's component is shown beside it when there is one).
+
+The DESIGNED curve is the video's `tension` (modules/tension.js: Reel.tension.at). A video without one has no tension
+component (the bar leaves it out) — unless judge.bar.json's `tension.arc` is 1: then it is held to the director's arc,
+every scene's intensity (Reel.beats[i].intensity), which the score already plays. The MEASURED one is what a viewer gets:
   motion     how much the picture changes from one frame to the next (the mean absolute luma difference of adjacent
              frames, measured by the encoding-cost sampler, tools/_cost.py), every --step seconds
   loudness   the short-term level of what the curve shapes: the bounced mix without the narrator (the mix less its voice
@@ -15,9 +29,11 @@ The DESIGNED curve is the video's `tension` (modules/tension.js: Reel.tension.at
 each spread onto 0…1 between its own quiet (10th percentile) and loud (95th) end, smoothed over a second; the measured
 tension is their mean. Where the two curves are more than 0.35 apart for a second or more the tool says so, scene and
 time, and what the scene would need: a designed peak that is still and quiet, or a designed calm that is busy and loud.
-A video without a curve gets the measured one alone (a picture of its shape, no findings).
+A video without a curve (and without the arc) gets the measured one alone: a picture of its shape, no findings, no
+component.
 
-Exit codes: 0 measured (disagreements are findings, not failures) · 2 cannot run (no such file, the video does not build).
+Exit codes: 0 measured (disagreements are findings, not failures) · 2 cannot run (no such file, the video does not
+build, the judge cannot run).
 """
 import argparse
 import json
@@ -29,7 +45,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-HELP = "the designed tension curve against the measured one (motion + loudness) → out/<name>/tension.latest.png, and where they part"
+HELP = "the designed tension against the measured one (motion + loudness), and its share of the judge's score → out/<name>/tension.latest.png"
 
 FPS = 24
 APART = 0.35  # designed and measured further apart than this …
@@ -118,7 +134,7 @@ def advice(d):
 def plot(path, times, designed, measured, motion, loud, starts, found, title):
     """The curves over the video, scenes marked, disagreements shaded."""
     from PIL import Image, ImageDraw, ImageFont
-    W, Hh, L, R, T, B = 1400, 560, 70, 30, 60, 70
+    W, Hh, L, R, T, B = 1400, 590, 70, 30, 90, 70
     im = Image.new("RGB", (W, Hh), "#14161f")
     d = ImageDraw.Draw(im)
     try:
@@ -146,33 +162,44 @@ def plot(path, times, designed, measured, motion, loud, starts, found, title):
     line(measured, "#f4f4f4", 4)
     line(designed, "#ffd84d", 5)
     d.text((L, 16), title, fill="#f4f4f4", font=font)
-    x = W - R - 640
+    x = L  # the legend on its own line under the title
     for name, colour in (("designed", "#ffd84d"), ("measured", "#f4f4f4"), ("motion", "#4aa3ff"), ("loudness", "#ff6fa8")):
-        d.rectangle([x, 22, x + 22, 30], fill=colour)
-        d.text((x + 28, 16), name, fill="#c9ccd8", font=font)
+        d.rectangle([x, 54, x + 22, 62], fill=colour)
+        d.text((x + 28, 48), name, fill="#c9ccd8", font=font)
         x += 160
     im.save(path)
 
 
-def run(a):
+SOURCE = {"curve": "the tension curve", "arc": "the director's arc"}
+
+
+def judged(html, out):
+    """out/<name>/judge.latest.json when it was judged on exactly this build, else None."""
+    from tools import judge as J
+    try:
+        rep = json.loads((Path(out) / "judge.latest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return rep if rep.get("page") == J.sha1(html) else None
+
+
+def component_lines(tp, own=False):
+    """The tension component of the headline score, as this tool prints it."""
+    if not tp:
+        return ["  · tension is not in the score: the video has no tension curve — add `tension: 'rise-break-release'` (or points) next to `scenes`"]
+    head = "the judge's tension component" if own else "tension component"
+    return [f"  {head}: r {tp['r']:.2f} ({SOURCE.get(tp['source'], tp['source'])}) → {tp['credit'] * 100:.0f} % of its weight = "
+            f"{tp['points']:.1f} of {tp['of']:.1f} points",
+            f"  headline: {tp['without'] + tp['moved']:.1f}/100 · without tension {tp['without']:.1f} → tension moved it {tp['moved']:+.1f}"]
+
+
+def measure_here(a, html, arc=False):
+    """The full-size page measured here (the diagnostic path) → (times, designed | None, source, measured, motion, loud, starts, D, spec)."""
     import numpy as np
-    import build as builder
     import record
     from playwright.sync_api import sync_playwright
     from tools import _cost
     from tools._harness import Player, read_wav
-    scene = Path(a.scene)
-    if not scene.is_file():
-        print(f"reely tension: no such file {a.scene}", file=sys.stderr)
-        return 2
-    try:
-        html = builder.build(scene, quiet=True)
-    except builder.BuildError as e:
-        probs = e.args[0] if isinstance(e.args[0], list) else [str(e.args[0])]
-        print("reely tension: the video does not build:\n  " + "\n  ".join(probs), file=sys.stderr)
-        return 2
-    out = Path(a.out) if a.out else Path(html).parent
-    out.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
         br = record.launch(pw, a.chrome)
         try:
@@ -180,8 +207,10 @@ def run(a):
             p = Player(page, errs, html)
             D, starts = p.duration, list(p.starts)
             times = [round(k * a.step, 6) for k in range(int((D - 1 / FPS) / a.step) + 1)]
-            info = p.eval("ts => ({ active: !!(Reel.tension && Reel.tension.active()), curve: ts.map(t => Reel.tension ? Reel.tension.at(t) : 0.5),"
-                          " spec: Reel._video.tension == null ? null : Reel._video.tension })", times)
+            info = p.eval("([ts, st]) => ({ active: !!(Reel.tension && Reel.tension.active()), curve: ts.map(t => Reel.tension ? Reel.tension.at(t) : 0.5),"
+                          " arc: ts.map(t => { let i = 0; while (i < st.length - 1 && t >= st[i + 1]) i++; const b = Reel.beats && Reel.beats[i];"
+                          " return b && b.intensity != null ? +b.intensity : 0.5; }),"
+                          " spec: Reel._video.tension == null ? null : Reel._video.tension })", [times, starts])
             rows = _cost.measure(page, [[t, t + 1 / FPS] for t in times])
             mads = [r["mad"] for r in rows if "mad" in r]
             db = None
@@ -199,27 +228,80 @@ def run(a):
     motion = smooth(spread(mads), a.step)
     loud = smooth(spread(db), a.step) if db is not None else None
     measured = (motion + loud) / 2 if loud is not None else motion
-    designed = np.array(info["curve"]) if info["active"] else None
-    found = disagreements(times, list(designed), list(measured), starts + [D]) if designed is not None else []
+    if info["active"]:
+        designed, source = np.array(info["curve"]), "curve"
+    elif arc and max(info["arc"]) - min(info["arc"]) > 1e-6:
+        designed, source = np.array(info["arc"]), "arc"
+    else:
+        designed, source = None, None
+    return times, designed, source, measured, motion, loud, starts, D, info["spec"], mads, db
+
+
+def run(a):
+    import numpy as np
+    import build as builder
+    from tools import judge as J
+    scene = Path(a.scene)
+    if not scene.is_file():
+        print(f"reely tension: no such file {a.scene}", file=sys.stderr)
+        return 2
+    try:
+        html = builder.build(scene, quiet=True)
+    except builder.BuildError as e:
+        probs = e.args[0] if isinstance(e.args[0], list) else [str(e.args[0])]
+        print("reely tension: the video does not build:\n  " + "\n  ".join(probs), file=sys.stderr)
+        return 2
+    out = Path(a.out) if a.out else Path(html).parent
+    out.mkdir(parents=True, exist_ok=True)
     name = re.sub(r"\.scene$", "", scene.stem)
-    spec = info["spec"]
-    label = (f"'{spec}'" if isinstance(spec, str) else "points" if spec is not None else "per-scene levels") if info["active"] else "no curve"
-    title = f"{name} · designed: {label} · measured: motion{'' if a.no_audio else ' + loudness' + ('' if a.with_voice else ' (no voice)')} · every {a.step:g} s"
+    own = a.no_judge or a.with_voice or a.no_audio or abs(a.step - 0.5) > 1e-9
+    rep = None if a.no_judge else judged(html, Path(html).parent)
+    if rep is None and not a.no_judge:
+        print(f"  judging {scene} first (the score's tension component is the judge's) …")
+        try:
+            rep = J.judge(scene, chrome=a.chrome, say=lambda s: print("  " + s))
+        except J.JudgeError as e:
+            print(f"reely tension: the judge cannot run: {e} — `--no-judge` measures here without it", file=sys.stderr)
+            return 2
+    tm = next((m for m in (rep or {}).get("measures", []) if m["id"] == "tension"), None)
+    curves = (tm or {}).get("curves")
+    if not own and curves:  # the judge's own curves: the score's r, plotted
+        times, starts, D = curves["times"], list(rep["starts"][:-1]), rep["duration"]
+        designed, measured = np.array(curves["designed"]), np.array(curves["measured"])
+        motion = np.array(curves["motion"]) if curves.get("motion") else None
+        loud = np.array(curves["loudness"]) if curves.get("loudness") else None
+        source, spec, mads, db, how = curves["source"], None, None, None, "as judged on the proxy"
+    else:
+        times, designed, source, measured, motion, loud, starts, D, spec, mads, db = measure_here(a, html, bool(J.load_bar()["measures"]["tension"].get("arc")))
+        how = "measured here, full size" + (" (a diagnostic: not the score's r)" if rep else "")
+    found = disagreements(times, list(designed), list(measured), starts + [D]) if designed is not None else []
+    if not own and curves:  # the score's own r (the stored curves are rounded: recomputing them could differ in the third decimal)
+        r = float(tm["value"])
+    else:
+        r = None if designed is None else (float(np.corrcoef(designed, measured)[0, 1]) if np.std(designed) > 1e-9 and np.std(measured) > 1e-9 else 0.0)
+    label = (SOURCE[source] + (f" '{spec}'" if isinstance(spec, str) else "")) if designed is not None else "level (no curve)"
+    sound = "" if a.no_audio else " + loudness" + (" (with the voice)" if a.with_voice else " (no voice)")
+    title = f"{name} · designed: {label} · measured: motion{sound} · every {a.step:g} s · {how}" + (f" · r {r:.2f}" if r is not None else "")
     png = out / "tension.latest.png"
     plot(png, times, designed, measured, motion, loud, starts + [D], found, title)
     rnd = lambda v: None if v is None else [round(float(x), 3) for x in v]  # noqa: E731
-    report = {"scene": str(scene), "duration": D, "step": a.step, "designed": rnd(designed), "measured": rnd(measured), "motion": rnd(motion),
-              "loudness": rnd(loud), "mad": [round(m, 3) for m in mads], "db": None if db is None else [round(v, 2) for v in db],
-              "times": times, "disagreements": found, "active": info["active"]}
+    tp = (rep or {}).get("tension")
+    report = {"scene": str(scene), "duration": D, "step": a.step, "source": source, "how": how, "r": None if r is None else round(r, 3),
+              "designed": rnd(designed), "measured": rnd(measured), "motion": rnd(motion), "loudness": rnd(loud),
+              "mad": None if mads is None else [round(m, 3) for m in mads], "db": None if db is None else [round(v, 2) for v in db],
+              "times": times, "disagreements": found, "active": source == "curve", "component": tp,
+              "score": None if rep is None else rep.get("score")}
     (out / "tension.latest.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(f"tension · {scene} · {title.split(' · ', 1)[1]}")
     if designed is None:
         print("  ! no tension curve: the measured one alone — add `tension: 'rise-break-release'` (or points) next to `scenes` to design one")
     elif not found:
-        r = float(np.corrcoef(designed, measured)[0, 1]) if np.std(designed) > 1e-9 and np.std(measured) > 1e-9 else 0.0
-        print(f"  ✓ the video follows its curve (never more than {APART} apart for {LASTING:g} s; correlation {r:.2f})")
+        print(f"  ✓ the video follows {SOURCE[source]} (never more than {APART} apart for {LASTING:g} s; r {r:.2f})")
     for f in found:
         print(f"  ✗ {advice(f)}")
+    if rep is not None:
+        for ln in component_lines(tp, own):
+            print(ln)
     print(f"  → {png} · {out / 'tension.latest.json'}")
     return 0
 
@@ -229,7 +311,8 @@ def main(argv=None):
     ap.add_argument("scene", help="a scene file")
     ap.add_argument("--step", type=float, default=0.5, help="seconds between the motion samples (default 0.5)")
     ap.add_argument("--no-audio", action="store_true", help="the picture only: no bounce")
-    ap.add_argument("--with-voice", action="store_true", help="measure the loudness of the whole mix, narrator included (default: the mix less its voice stem)")
+    ap.add_argument("--with-voice", action="store_true", help="measure the loudness of the whole mix, narrator included (default: the mix less its voice stem; measured here, a diagnostic)")
+    ap.add_argument("--no-judge", action="store_true", help="measure here, without running or reading `reely judge` (no score component)")
     ap.add_argument("--out", help="where tension.latest.png and tension.latest.json go (default: out/<name>/)")
     ap.add_argument("--chrome", help="the Chromium to use (default: $REELY_CHROME, then record.py's search)")
     a = ap.parse_args(argv)

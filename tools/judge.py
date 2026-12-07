@@ -116,7 +116,7 @@ DEFAULTS = {
     "loop": {"required": True, "weight": 10},
     "loudness": {"required": False, "weight": 10, "tolerance": 1.0, "rangeLU": 4.0, "settle": 3.0, "holeLU": 20.0, "holeSeconds": 1.5},
     "layout": {"required": True, "weight": 15, "errors": 0},
-    "tension": {"required": False, "weight": 10, "r": 0.6, "step": 0.5},
+    "tension": {"required": False, "weight": 15, "r": 0.6, "step": 0.5, "zero": 0.0, "full": 0.8, "arc": 0},
     "sync": {"required": True, "weight": 5, "late": 0.35},
     "eyetrace": {"required": False, "weight": 5, "jump": 0.45, "fps": 6, "flags": 0},
     "rewind": {"required": False, "weight": 5, "before": 0.3, "after": 0.8, "picture": 3.0, "sound": 8.0},
@@ -181,10 +181,17 @@ def runs_of(flags):
     return out
 
 
-def result(key, cfg, value, threshold, ok, text, where=(), advice=None, findings=None, unit=""):
-    """One measure's verdict, as judge.latest.json stores it. ok None: the measure does not apply to this video."""
+def result(key, cfg, value, threshold, ok, text, where=(), advice=None, findings=None, unit="", credit=None):
+    """
+    One measure's verdict, as judge.latest.json stores it. ok None: the measure does not apply to this video. `credit`
+    (0…1) is the share of its weight it earns in the score: 1 when it passes and 0 when it fails, unless the measure is
+    graded (tension: the credit rises with the correlation).
+    """
+    if credit is None and ok is not None:
+        credit = 1.0 if ok else 0.0
     return {"id": key, "name": LABEL[key], "value": value, "unit": unit, "threshold": threshold, "pass": ok, "required": bool(cfg.get("required")),
-            "weight": cfg.get("weight", 0), "text": text, "where": list(where), "advice": advice, "findings": findings or []}
+            "weight": cfg.get("weight", 0), "credit": None if credit is None else round(float(credit), 4), "text": text, "where": list(where),
+            "advice": advice, "findings": findings or []}
 
 
 def skipped(key, cfg, why):
@@ -439,19 +446,53 @@ def m_loudness(curve, target, duration, starts, cfg, mutes=()):
     return result("loudness", cfg, round(rng, 2), cfg["rangeLU"], ok, text, where, advice, unit="LU")
 
 
-def m_tension(times, designed, measured, starts, cfg):
-    """A video with a tension curve: Pearson r of the designed curve against the measured one."""
+def tension_credit(r, cfg):
+    """
+    The share of the tension weight a correlation earns: nothing at r ≤ `zero`, all of it at r ≥ `full`, a straight line
+    between (the bar's `r` is where the measure counts as passed). A bar whose `full` is not above `zero` grades it
+    pass / fail at `r`.
+    """
+    zero, full = float(cfg.get("zero", 0.0)), float(cfg.get("full", cfg["r"]))
+    if full <= zero + 1e-9:
+        return 1.0 if r >= cfg["r"] - 1e-9 else 0.0
+    return min(1.0, max(0.0, (r - zero) / (full - zero)))
+
+
+def pearson(a, b):
+    """Pearson r of two curves; 0 when either does not vary (or is too short to say)."""
+    import numpy as np
+    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    return float(np.corrcoef(a, b)[0, 1]) if len(a) > 2 and np.std(a) > 1e-9 and np.std(b) > 1e-9 else 0.0
+
+
+SOURCE = {"curve": "the tension curve", "arc": "the director's arc"}
+
+
+def m_tension(times, designed, measured, starts, cfg, source="curve"):
+    """
+    The designed tension (the video's curve, or — without one, when the bar's `arc` is on — the director's arc of
+    per-scene intensities, which the score already plays) against the measured one: Pearson r, graded into the score
+    by tension_credit.
+    """
     import numpy as np
     if designed is None:
-        return skipped("tension", cfg, "n/a — the video has no tension curve")
+        return skipped("tension", cfg, "n/a — the video has no tension curve" + (", and the director's arc is level" if cfg.get("arc") else
+                                         " (add `tension: 'rise-break-release'` or points next to `scenes` and the fit counts in the score)"))
     from tools import tension as tn
     d, m = np.asarray(designed, dtype=float), np.asarray(measured, dtype=float)
-    r = float(np.corrcoef(d, m)[0, 1]) if len(d) > 2 and np.std(d) > 1e-9 and np.std(m) > 1e-9 else 0.0
+    r = pearson(d, m)
     found = tn.disagreements(list(times), list(d), list(m), list(starts))
     where = [place(f["from"], starts, f["to"], tn.advice(f)) for f in found]
     ok = r >= cfg["r"] - 1e-9
-    return result("tension", cfg, round(r, 3), cfg["r"], ok, f"designed against measured: r = {r:.2f} (at least {cfg['r']:g})" + (f" · {len(found)} span(s) apart" if found else ""),
-                  where, None if ok else "run `reely tension` and follow its lines: each names the scene and what it needs")
+    credit = tension_credit(r, cfg)
+    w = cfg.get("weight", 0)
+    text = (f"{SOURCE[source]} against the measured tension: r = {r:.2f} → {credit * 100:.0f} % of its {w:g} points"
+            f" (all of them from r {cfg.get('full', cfg['r']):g}; passes from {cfg['r']:g})" + (f" · {len(found)} span(s) apart" if found else ""))
+    out = result("tension", cfg, round(r, 3), cfg["r"], ok, text, where,
+                 None if ok else "run `reely tension` and follow its lines: each names the scene and what it needs", credit=credit)
+    rnd = lambda v: [round(float(x), 3) for x in v]  # noqa: E731
+    out["curves"] = {"source": source, "times": rnd(times), "designed": rnd(d), "measured": rnd(m)}
+    return out
 
 
 def m_sync(blocks, starts, cfg):
@@ -546,13 +587,41 @@ def m_realism(rep, cfg):
     return m
 
 
-def verdict(measures, bar):
-    """→ (score 0…100, passes, [ids of failed required measures]). A graded measure (`credit`, 0…1) earns that share of its weight."""
-    live = [m for m in measures if m["pass"] is not None]
+def credit_of(m):
+    """A measure's earned share of its weight (reports written before graded credit: 1 if it passed, else 0)."""
+    c = m.get("credit")
+    return float(c) if c is not None else (1.0 if m["pass"] else 0.0)
+
+
+def weighted(measures, leave_out=()):
+    """The headline score: 100 × Σ weight · credit / Σ weight over the measures that apply (and are not left out)."""
+    live = [m for m in measures if m["pass"] is not None and m["id"] not in leave_out]
     total = sum(m["weight"] for m in live)
-    score = 100.0 * sum(m["weight"] * (m["credit"] if m.get("credit") is not None else 1.0 if m["pass"] else 0.0) for m in live) / total if total > 0 else 100.0
-    failed = [m["id"] for m in live if m["required"] and not m["pass"]]
+    return 100.0 * sum(m["weight"] * credit_of(m) for m in live) / total if total > 0 else 100.0
+
+
+def verdict(measures, bar):
+    """→ (score 0…100, passes, [ids of failed required measures])."""
+    score = weighted(measures)
+    failed = [m["id"] for m in measures if m["pass"] is not None and m["required"] and not m["pass"]]
     return round(score, 1), (not failed and score >= bar["score"] - 1e-9), failed
+
+
+def tension_part(measures):
+    """
+    The tension component of the headline score → {source, r, credit, weight, points, of, without, moved} (None when
+    tension does not apply): `points` of the score it earns, `without` the score with tension left out, `moved` the
+    difference — how the tension moved the headline.
+    """
+    m = next((x for x in measures if x["id"] == "tension"), None)
+    if not m or m["pass"] is None:
+        return None
+    live = [x for x in measures if x["pass"] is not None]
+    total = sum(x["weight"] for x in live) or 1
+    score, without = weighted(measures), weighted(measures, ("tension",))
+    return {"source": (m.get("curves") or {}).get("source", "curve"), "r": m["value"], "credit": credit_of(m), "weight": m["weight"],
+            "points": round(100.0 * m["weight"] * credit_of(m) / total, 1), "of": round(100.0 * m["weight"] / total, 1),
+            "without": round(without, 1), "moved": round(score - without, 1)}
 
 
 def line(m):
@@ -636,6 +705,8 @@ PAGE_JS = """([times, hook]) => {
   out.moment = Reel.timewarp && Reel.timewarp.moment ? Reel.timewarp.moment() : null;   // the video's rewind moment
   out.mutes = ((Reel.audio && Reel.audio.session && Reel.audio.session.mutes) || []).filter(m => m.bus === 'master').map(m => [m.t0, m.t1]);   // declared silences
   out.tension = { active: !!(Reel.tension && Reel.tension.active && Reel.tension.active()), curve: times.map(t => (Reel.tension ? Reel.tension.at(t) : 0.5)) };
+  const lvl = i => { const b = Reel.beats && Reel.beats[i]; return b && b.intensity != null ? +b.intensity : 0.5; };   // the director's arc: each scene's intensity, as the score plays it
+  out.tension.arc = times.map(t => { let i = 0; while (i < n - 1 && t >= starts[i + 1]) i++; return lvl(i); });
   const L = player.layout(Math.min(hook, player.duration - 1e-3));
   out.title = (L.items || []).some(it => it.kind === 'title' && String(it.text || '').trim());
   const B = Reel.blocks, heads = /^@(start|end|beat|bar|half|onset|drop|section)\\b/;
@@ -707,7 +778,7 @@ def collect(p, bar, n_frames, file_diffs=None, loop=False, out=None, say=print):
     if loop:
         from tools import loopqa
         looprep = loopqa.measure(p, {"scene": str(p.html), "fps": FPS, "errors": [], "warnings": []}, out=out)
-    if facts["tension"]["active"] and not bar["measures"]["tension"].get("off"):  # the level of what the curve shapes: the mix less its voice
+    if designed_curve(facts, bar["measures"]["tension"])[0] is not None and not bar["measures"]["tension"].get("off"):  # the level of what the curve shapes: the mix less its voice
         from tools import tension as tn
         facts["scoreDb"] = tn.score_db(p, times)
     et = bar["measures"].get("eyetrace") or {}
@@ -734,11 +805,26 @@ def page_inputs(html, bar, n_frames, file_diffs=None, chrome=None, loop=False, o
             br.close()
 
 
-def measured_curve(times, val, has, curve, fps=FPS, score_db=None):
+def designed_curve(facts, cfg):
+    """
+    The tension the video was designed to have → (values at facts['times'] | None, source): the video's tension curve
+    ('curve'), else — when the bar's `arc` is on and the director's per-scene intensities are not all one level — the
+    director's arc ('arc'), else None (tension does not apply).
+    """
+    t = facts.get("tension") or {}
+    if t.get("active"):
+        return t["curve"], "curve"
+    arc = t.get("arc")
+    if cfg.get("arc") and arc and max(arc) - min(arc) > 1e-6:
+        return arc, "arc"
+    return None, None
+
+
+def measured_curve(times, val, has, curve, fps=FPS, score_db=None, parts=False):
     """
     tools/tension.py's measured tension on judge's inputs: motion (window means at each time) and loudness, each spread and
     smoothed, averaged. The loudness is `score_db` (the mix less its voice stem, at each time) when the page measured it,
-    else the file's momentary loudness.
+    else the file's momentary loudness. `parts`: → (measured, motion, loudness | None).
     """
     import numpy as np
     from tools import tension as tn
@@ -748,13 +834,26 @@ def measured_curve(times, val, has, curve, fps=FPS, score_db=None):
     mot = [float(means[min(len(means) - 1, round(t * fps))]) if len(means) else 0.0 for t in times]
     mot = [0.0 if m != m else m for m in mot]
     motion = tn.smooth(tn.spread(mot), step)
+    loud = None
     if score_db is not None and len(score_db) == len(times):
-        return (motion + tn.smooth(tn.spread(list(score_db)), step)) / 2
-    if curve and curve.get("t"):
+        loud = tn.smooth(tn.spread(list(score_db)), step)
+    elif curve and curve.get("t"):
         ct, M = np.array(curve["t"]), np.array(curve["M"])
         loud = tn.smooth(tn.spread([float(M[np.argmin(np.abs(ct - t))]) for t in times]), step)
-        return (motion + loud) / 2
-    return motion
+    measured = (motion + loud) / 2 if loud is not None else motion
+    return (measured, motion, loud) if parts else measured
+
+
+def tension_measure(times, designed, source, val, has, curve, score_db, starts, cfg):
+    """m_tension on the measured curve, with the curve's two halves (motion, loudness) kept for `reely tension`'s plot."""
+    if designed is None:
+        return m_tension(times, None, None, starts, cfg)
+    measured, motion, loud = measured_curve(times, val, has, curve, score_db=score_db, parts=True)
+    m = m_tension(times, designed, measured, starts, cfg, source)
+    m["curves"]["motion"] = [round(float(x), 3) for x in motion]
+    m["curves"]["loudness"] = None if loud is None else [round(float(x), 3) for x in loud]
+    m["curves"]["voice"] = score_db is None  # True: the loudness half is the whole mix (the page could not take the voice out)
+    return m
 
 
 def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
@@ -767,17 +866,17 @@ def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
     first = next((ws[0][1] for ws in facts["words"] if ws), None)
     target = float(meta.get("loudness") or qa.TARGET_LUFS)
     cfg = bar["measures"]
-    designed = facts["tension"]["curve"] if facts["tension"]["active"] else None
+    designed, source = designed_curve(facts, cfg["tension"])
     times = facts["times"]
     measures = [
         m_hook(val, has, frame0, facts["title"], first, FPS, cfg["hook"]),
-        m_motion(val, has, FPS, starts, cfg["motion"], facts.get("holds"), calm_spans(times, designed, cfg["motion"].get("calm"))),
+        m_motion(val, has, FPS, starts, cfg["motion"], facts.get("holds"), calm_spans(times, designed if source == "curve" else None, cfg["motion"].get("calm"))),
         m_dead_air(scenes, starts, cfg["deadAir"], list(facts.get("holds") or []) + list(facts.get("mutes") or [])),
         m_cost((layout or {}).get("cost"), starts, cfg["cost"]),
         m_loop(looprep, cfg["loop"]),
         m_loudness(curve, target, D, starts, cfg["loudness"], facts.get("mutes")),
         m_layout(layout, starts, cfg["layout"]),
-        m_tension(times, designed, measured_curve(times, val, has, curve, score_db=facts.get("scoreDb")) if designed is not None else None, starts, cfg["tension"]),
+        tension_measure(times, designed, source, val, has, curve, facts.get("scoreDb"), starts, cfg["tension"]),
         m_sync(facts["sync"], starts, cfg["sync"]),
         m_eyetrace(facts.get("eyetrace"), cfg["eyetrace"]),
         m_rewind(facts.get("moment"), val, has, curve, facts.get("holds"), facts.get("mutes"), starts, FPS, cfg["rewind"]),
@@ -852,7 +951,7 @@ def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, worke
     measures = measure_all(facts, dd, n, frame0, curve, layout, looprep, meta, bar)
     score, passes, failed = verdict(measures, bar)
     report = {"format": "reely-judge/1", "scene": str(scene), "page": page_sha, "proxy": str(mp4), "size": list(size), "duration": D, "bar": bar["path"],
-              "barScore": bar["score"], "score": score, "pass": passes, "failed": failed, "measures": measures,
+              "barScore": bar["score"], "score": score, "pass": passes, "failed": failed, "tension": tension_part(measures), "measures": measures,
               "scenes": facts["scenes"], "starts": starts,
               "inputs": {"layout": {k: layout.get(k) for k in ("errors", "findings", "brokenFrames", "cost", "failures")}, "frames": n,
                          "loudness": {"I": curve.get("I"), "TP": curve.get("TP")}}}
@@ -873,6 +972,10 @@ def say_report(rep, say=print):
                 say(f"      … and {len(m['where']) - 5} more (judge.latest.json)")
             if m.get("advice"):
                 say(f"      → {m['advice']}")
+    tp = rep.get("tension")
+    if tp:
+        say(f"  tension component: {tp['points']:.1f} of {tp['of']:.1f} points ({SOURCE[tp['source']]}, r {tp['r']:.2f}) · "
+            f"without it {tp['without']:.0f} → it moves the score {tp['moved']:+.1f}")
     req = ", ".join(LABEL[f] for f in rep["failed"])
     say(f"score {rep['score']:.0f}/100 (the bar: {rep['barScore']:.0f}) · " + ("✓ clears the bar" if rep["pass"] else "✗ below the bar" + (f" — required: {req}" if req else "")))
     say(f"  → {rep['path']}")

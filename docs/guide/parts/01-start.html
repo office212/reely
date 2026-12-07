@@ -64,7 +64,7 @@ on its own and stops wherever a person is needed, with an exit code that names t
 <tr><td><code>videos/salt.scene.js</code></td><td>Why Is the Ocean Salty?</td><td>12 × 7.5 s = 90 s</td><td><code>flat</code></td><td>The long format, all its sound from the automatic director</td></tr>
 <tr><td><code>videos/faceid.scene.js</code></td><td>How Does a Phone See Your Face in the Dark?</td><td>5 × 8 s = 40 s</td><td><code>dotmatrix</code></td><td>A short format written for one style's helpers</td></tr>
 <tr><td><code>videos/penguin.scene.js</code></td><td>How Do Penguins Survive the Cold?</td><td>10 scenes, ≈ 84 s</td><td><code>realistic</code></td><td>Shots, a huddle of eight penguins, rack focus on words, blocks over shots</td></tr>
-<tr><td><code>videos/yawn.scene.js</code></td><td>Why do we yawn?</td><td>11 scenes, ≈ 84 s (recorded voice)</td><td><code>flat</code></td><td>The first video made end to end with <code>/direct</code> and <code>reely direct</code>: a tension curve, a colour script, a 0.6 s freeze in which all the sound cuts out; judge score 90/100, delivered for WhatsApp at 14.2 MB</td></tr>
+<tr><td><code>videos/yawn.scene.js</code></td><td>Why do we yawn?</td><td>11 scenes, ≈ 84 s (recorded voice)</td><td><code>flat</code></td><td>The first video made end to end with <code>/direct</code> and <code>reely direct</code>: a tension curve, a colour script, a 0.6 s freeze in which all the sound cuts out; judge score 94/100, delivered for WhatsApp at 14.2 MB</td></tr>
 </tbody></table>
 
 <p>In addition, the <code>showreel/</code> folder holds ten reference productions of rising difficulty. Each proves a different capability of the engine, and <code>reely showreel</code> runs them all (chapter 3).</p>
@@ -522,7 +522,7 @@ Exit codes: 0 success, 1 does not fit, 2 cannot run. The result is deterministic
 ./reely judge videos/x.scene.js --no-render     # fail instead of rendering a missing proxy</code></pre>
 
 <p>The file <code>judge.bar.json</code> sets for each measure its thresholds, whether it is required, and its weight in the score. Each measure prints a line with its value, the threshold,
-the verdict and where (scene and time). The video clears the bar when every applicable required measure passes and the weighted score is at least 80.</p>
+the verdict and where (scene and time). The score is <strong>one headline number</strong>: 100 × Σ weight × credit ÷ Σ weight over the measures that apply, where a measure's credit is 1 when it passes and 0 when it fails — except the tension fit, whose credit rises with its correlation. The video clears the bar when every applicable required measure passes and the score is at least 80.</p>
 
 <table><thead><tr><th>Measure</th><th>What is measured</th></tr></thead><tbody>
 <tr><td><code>hook</code></td><td>The first 1.5 seconds: frame 0 is a picture, the mean difference is ≥ 0.5, no 6 frames under 0.15, a title on screen, and the first word spoken by 1.5 seconds</td></tr>
@@ -532,7 +532,7 @@ the verdict and where (scene and time). The video clears the bar when every appl
 <tr><td><code>loop</code></td><td>Only with <code>//@loop on</code>: the seam, by <code>loopqa</code></td></tr>
 <tr><td><code>loudness</code></td><td>Integrated within ±1 LU, a short-term range of at least 4 LU, no hole. Not required</td></tr>
 <tr><td><code>layout</code></td><td>Zero QA errors</td></tr>
-<tr><td><code>tension</code></td><td>r ≥ 0.6 against the measured curve, when there is a curve. Not required</td></tr>
+<tr><td><code>tension</code></td><td>The designed curve's r against the measured one, graded: no credit at r ≤ 0, the whole weight (15) from r 0.8, a line between; it counts as passed from 0.6. Only with a tension curve. Not required</td></tr>
 <tr><td><code>sync</code></td><td>A block with <code>at: '@word'</code> arrives no more than 0.35 seconds after the word</td></tr>
 <tr><td><code>eyetrace</code></td><td>No cut that makes the gaze jump more than 45% of the diagonal, and no scene that never settles. Not required, weight 5</td></tr>
 <tr><td><code>rewind</code></td><td>The video's rewind moment is marked: within [at − 0.3, at + 0.8] the picture peaks at 3× the median motion or more, the sound swings by at least 8 LU, or a freeze or a <code>mix.mute</code> starts. Not required, weight 5</td></tr>
@@ -718,6 +718,11 @@ so that <code>react</code> and <code>S.audio</code> can read it. Exit codes: 0 w
 <!-- ───────────────────────── tension ───────────────────────── -->
 <h3 id="ch03-tension"><code>reely tension</code>: designed tension against measured tension</h3>
 
+<p><strong>One score.</strong> The tension fit is a component of <code>reely judge</code>'s headline score, so by default <code>reely tension</code> shows exactly what the judge measured:
+it reads <code>out/&lt;name&gt;/judge.latest.json</code> when it was judged on this build (or runs the judge, which renders the proxy when it is missing or stale), plots the judge's own curves
+— the same r — and prints the component: its points out of its share, the score without it, and how far it moved the headline. <code>--with-voice</code>, <code>--no-audio</code>,
+<code>--step</code> and <code>--no-judge</code> measure on the full-size page instead: a diagnostic r of their own, with the judge's component beside it when there is one.</p>
+
 <p>The <em>designed</em> curve is the video's <code>tension</code> (<code>Reel.tension.at</code>). The <em>measured</em> curve is the mean of two things:
 <strong>motion</strong>, the mean luma difference between adjacent frames every <code>--step</code> seconds, and <strong>loudness</strong>, the short-term level
 of the mix without the narrator (RMS over 0.4 seconds). The voice is left out because the curve does not drive it, and a steady narrator would flatten any arc.
@@ -729,7 +734,8 @@ Exit codes: 0 measured (disagreements are findings, not failures), 2 cannot run.
 <tr><td><code>scene</code></td><td>(required)</td><td>The scene file</td></tr>
 <tr><td><code>--step S</code></td><td><code>0.5</code></td><td>Seconds between motion samples</td></tr>
 <tr><td><code>--no-audio</code></td><td>—</td><td>Picture only</td></tr>
-<tr><td><code>--with-voice</code></td><td>—</td><td>Measures the loudness of the whole mix, narrator included</td></tr>
+<tr><td><code>--with-voice</code></td><td>—</td><td>Measures the loudness of the whole mix, narrator included (the old measure; a diagnostic, measured here)</td></tr>
+<tr><td><code>--no-judge</code></td><td>—</td><td>Measures here, without running or reading <code>reely judge</code> (no score component)</td></tr>
 <tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>Where the files are written</td></tr>
 <tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
 </tbody></table>
