@@ -450,6 +450,13 @@ and fitted to the arm; sleeves gather in soft folds at the elbows and trousers a
 as a joint bends; a skirt swings a few millimetres as the weight shifts and flares out when its wearer turns
 (`spin` on the subject) — all of it a pure function of time (`tests/cloth.scene.js`).
 
+**Sets.** A person stands somewhere: `set: 'room'` (an oak floor, a window, a sofa and a lamp), `'lab'` (tiles, a bench
+of glassware, a fume hood) or `'street'` (facades and shopfronts, lamp posts; wet and mirror-bright under `rain`), each
+built in three depth layers — the distance, the floor, and an out-of-focus wall edge or pillar beside the lens — and
+bringing its own light and air (dust in the interiors). Whatever stands on the ground sits in a soft contact shadow,
+polished and wet floors reflect it, and a wide shot keeps its people out of the haze (`contact: false`,
+`reflections: false | 0…2`, `foreground: false`; `tests/sets.scene.js`).
+
 ## Type, foley and a score that listens
 
 Four engine modules turn the narration itself into picture and sound.

@@ -359,6 +359,37 @@
     return m;
   }
 
+  // ── the ground: contact shadows and a planar mirror ──────────────────────
+  // Every set's floor carries this patch. Contact: the subjects that stand on the ground are drawn once a frame from
+  // under the floor, looking up, into a small map of how close each point of them is to it (Reel.real: the contact pass);
+  // the floor darkens under them by that closeness, sharp at the soles and widely blurred under the body — the occlusion
+  // a shadow map cannot resolve. Mirror: the world drawn from the camera reflected in the floor plane (the mirror pass),
+  // blended in by Fresnel and by how polished the floor is (`mirror` 0…1); where nothing stands above the floor the
+  // reflection is the environment's own, as before.
+  (REAL.patches = REAL.patches || {}).ground = {
+    define: 'R_GROUND',
+    keys: ['patch', 'mirror', 'contact'],
+    uniforms: (T3, o) => ({
+      tContact: G.uContactT, tContactW: G.uContactW, uContactVP: G.uContactVP, uContactK: G.uContactK, uContactAmt: { value: o.contact == null ? 1 : o.contact },
+      tMirror: G.uMirrorT, uMirrorVP: G.uMirrorVP, uMirrorOn: G.uMirrorOn, uMirrorAmt: { value: o.mirror || 0 },
+    }), // prettier-ignore
+    vertex: vs => 'varying vec3 vGround;\n' + vs.replace('#include <project_vertex>', 'vGround = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#include <project_vertex>'),
+    apply: fs =>
+      'uniform sampler2D tContact, tContactW, tMirror; uniform mat4 uContactVP, uMirrorVP; uniform float uContactK, uContactAmt, uMirrorOn, uMirrorAmt; varying vec3 vGround;\n' +
+      fs.replace(
+        '#include <opaque_fragment>',
+        `{ vec4 cp = uContactVP * vec4(vGround, 1.0); vec2 cu = cp.xy * 0.5 + 0.5;
+          float inb = step(0.0, cu.x) * step(cu.x, 1.0) * step(0.0, cu.y) * step(cu.y, 1.0);
+          float c1 = texture2D(tContact, cu).r, c2 = texture2D(tContactW, cu).r;
+          float occ = 1.0 - clamp(uContactK * uContactAmt * (c1 * c1 * c1 * c1 + 4.5 * c2), 0.0, 0.9) * inb;
+          if (uMirrorAmt * uMirrorOn > 0.0) { vec4 mp = uMirrorVP * vec4(vGround, 1.0); vec2 mu = mp.xy / mp.w * 0.5 + 0.5;
+            vec4 mc = texture2D(tMirror, mu); float fr = 0.04 + 0.96 * pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 5.0);
+            outgoingLight = mix(outgoingLight, mc.rgb, clamp(mc.a, 0.0, 1.0) * clamp(uMirrorAmt * uMirrorOn * (0.18 + 1.6 * fr), 0.0, 0.95)); }
+          outgoingLight *= occ; } // after the reflection: the body under-lights what the floor mirrors too (specular occlusion)
+        #include <opaque_fragment>`,
+      ),
+  };
+
   // ── sets: the ground and the far distance ────────────────────────────────
   const mesh = (geo, material, o = {}) => {
     const m = new T3.Mesh(geo, material);
@@ -451,32 +482,32 @@
   // prettier-ignore
   Object.assign(REAL.sets, {
     studio: { about: 'a seamless dark studio floor that fades into the backdrop', fog: 0.012, build(grp) {
-      grp.add(terrain(mat('matte', { color: '#3a3d45', roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.4, world: 1, bump: 0.003, scale: 3, roughVar: 0.2 }), null, 160, 1)); } },
+      grp.add(terrain(mat('matte', { color: '#3a3d45', roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.4, world: 1, bump: 0.003, scale: 3, roughVar: 0.2, patch: 'ground', mirror: 0.18 }), null, 160, 1)); } },
     void: { about: 'no ground: the subject floats in dark haze', fog: 0.02, floating: true, build() {} },
     snow: { about: 'a snowfield with drifts and far hills', fog: 0.014, build(grp, seed) {
       const h = (x, z) => (noise.fbm2(x * 0.07 + 40, z * 0.07 + 11, { seed }) - 0.5) * 1.5 * clamp((Math.hypot(x, z) - 2.2) / 7) + (noise.fbm2(x * 0.9, z * 0.9, { seed: seed + 3 }) - 0.5) * 0.05;
-      grp.add(terrain(mat('snow', { world: 1 }), h, 110, 190));
+      grp.add(terrain(mat('snow', { world: 1, patch: 'ground' }), h, 110, 190));
       scatter(grp, seed + 1, 8, (r, s) => lump(mat('snow', { world: 1 }), r, s * 2.2, 0.3), { near: 26, far: 60, min: 1.5, max: 3.4, sink: -0.1 }); } },
     ice: { about: 'polished sea ice with broken blocks behind', fog: 0.012, build(grp, seed) {
-      grp.add(terrain(mat('ice', { world: 1, roughness: 0.2, bump: 0.006, scale: 1.4 }), null, 160, 1));
+      grp.add(terrain(mat('ice', { world: 1, roughness: 0.2, bump: 0.006, scale: 1.4, patch: 'ground', mirror: 0.45 }), null, 160, 1));
       scatter(grp, seed + 1, 12, (r, s) => lump(mat('ice', { world: 1 }), r, s, 0.9), { near: 8, far: 40 }); } },
     sand: { about: 'desert dunes', fog: 0.009, build(grp, seed) {
       const h = (x, z) => (noise.fbm2(x * 0.045 + 7, z * 0.045 + 3, { seed, octaves: 3 }) - 0.5) * 3.4 * clamp((Math.hypot(x, z) - 2.5) / 9) + Math.sin(x * 1.7 + noise.n2(x * 0.2, z * 0.2, seed) * 6) * 0.018;
-      grp.add(terrain(mat('sand', { world: 1 }), h, 120, 190)); } },
+      grp.add(terrain(mat('sand', { world: 1, patch: 'ground' }), h, 120, 190)); } },
     rock: { about: 'a dark stony plain: split rocks and boulders, stones in the gravel', fog: 0.009, build(grp, seed) {
       // a gravel floor with low swells, and faceted (not rounded) rocks at every distance, so it never reads as sand
       const h = (x, z) => (noise.fbm2(x * 0.18, z * 0.18, { seed }) - 0.5) * 0.12 * clamp((Math.hypot(x, z) - 1.6) / 3) + (noise.n2(x * 6, z * 6, seed + 5) - 0.5) * 0.03;
-      grp.add(terrain(mat('rock', { world: 1, color: '#3e3a37', scale: 9, vary: 0.7, roughVar: 0.3, bump: 0.035 }), h, 110, 170));
+      grp.add(terrain(mat('rock', { world: 1, color: '#3e3a37', scale: 9, vary: 0.7, roughVar: 0.3, bump: 0.035, patch: 'ground' }), h, 110, 170));
       const stone = r => mat('rock', { color: ['#5a544d', '#4a4642', '#6a6157', '#3f3b38'][Math.floor(r() * 4)], scale: 3, vary: 0.45, bump: 0.05 });
       scatter(grp, seed + 1, 12, (r, s) => crag(stone(r), r, s * 1.3), { near: 7, far: 32, min: 0.6, max: 1.6, sink: 0.35 });
       scatter(grp, seed + 2, 34, (r, s) => crag(stone(r), r, s), { near: 2.2, far: 9, min: 0.07, max: 0.3, sink: 0.4 });
       scatter(grp, seed + 3, 60, (r, s) => crag(stone(r), r, s), { near: 1.6, far: 6, min: 0.025, max: 0.07, sink: 0.4 }); } },
     tundra: { about: 'wind-packed snow with dark rocks standing out of it', fog: 0.016, build(grp, seed) {
       const h = (x, z) => (noise.fbm2(x * 0.06 + 20, z * 0.06 + 4, { seed }) - 0.5) * 0.9 * clamp((Math.hypot(x, z) - 2.2) / 7) + (noise.fbm2(x * 0.8, z * 0.8, { seed: seed + 3 }) - 0.5) * 0.05;
-      grp.add(terrain(mat('snow', { world: 1 }), h, 110, 190));
+      grp.add(terrain(mat('snow', { world: 1, patch: 'ground' }), h, 110, 190));
       scatter(grp, seed + 1, 18, (r, s) => crag(mat('rock', { color: '#46505f', scale: 2.2 }), r, s), { near: 11, far: 42, min: 0.45, max: 1.3, sink: 0.3 }); } },
     water: { about: 'open water to the horizon, slow swell', fog: 0.01, animate(grp, t) { grp.children[0].position.x = (t * 0.25) % 8; }, build(grp) {
-      grp.add(terrain(mat('water', { world: 1 }), null, 400, 1)); } },
+      grp.add(terrain(mat('water', { world: 1, patch: 'ground', mirror: 0.7, contact: 0 }), null, 400, 1)); } },
   });
 
   // ── built-in subjects (the organic library is styles/_models.js) ─────────
@@ -674,8 +705,9 @@
     for (const s of subjects) if (s.model && !s.object && REAL.gltf) s.object = REAL.gltf.subject(s.model, s); // a model file (styles/_gltf.js)
     for (const s of subjects) if (!REAL.subjects[s.object]) throw new Error(`scene ${S.i + 1}: shot names the subject "${s.object}", which is not in the library (have: ${Object.keys(REAL.subjects).join(', ')})`);
     const cam = typeof d.camera === 'string' ? { move: d.camera } : Object.assign({}, d.camera),
-      part = d.particles == null ? (raw ? [] : ['light']) : (Array.isArray(d.particles) ? d.particles : [d.particles]).filter(Boolean).map(p => (typeof p === 'string' ? { type: p } : p)),
-      names = { light: d.light || MOOD_LIGHT[mood] || 'day', set: d.set || (raw ? 'studio' : 'studio'), move: cam.move || (raw ? 'push-in' : 'drift'), look: d.look || 'natural' };
+      setDef = REAL.sets[d.set || 'studio'] || {}, // a built set names the light it is shot in and the air it holds (styles/_sets.js)
+      part = d.particles == null ? (raw ? (setDef.air ? [setDef.air] : []) : ['light']) : (Array.isArray(d.particles) ? d.particles : [d.particles]).filter(Boolean).map(p => (typeof p === 'string' ? { type: p } : p)),
+      names = { light: d.light || setDef.light || MOOD_LIGHT[mood] || 'day', set: d.set || (raw ? 'studio' : 'studio'), move: cam.move || (raw ? 'push-in' : 'drift'), look: d.look || 'natural' };
     for (const [what, table] of [['light', 'lights'], ['set', 'sets'], ['move', 'moves'], ['look', 'looks']])
       if (!REAL[table][names[what]]) throw new Error(`scene ${S.i + 1}: shot ${what === 'move' ? 'camera' : what} "${names[what]}" is unknown (have: ${Object.keys(REAL[table]).join(', ')})`); // prettier-ignore
     const particles = part.map(p => (typeof p === 'string' ? { type: p } : p));
@@ -710,6 +742,9 @@
       haze: d.haze,
       gobo: d.gobo || null,
       exposure: d.exposure || 0,
+      contact: d.contact, // false: no contact shadows
+      reflections: d.reflections, // false: no floor mirror; a number scales it
+      foreground: d.foreground, // false: no foreground layer
     });
   }
 
@@ -791,8 +826,17 @@
     const sh = shotOf(S),
       grp = new T3.Group(),
       seed = S.seed('real') >>> 0,
-      w = { grp, sh, parts: [], subs: [], center: new T3.Vector3(0, 0.8, 0), height: 1.6, floating: !!sh.set.floating };
-    sh.set.build(grp, seed % 100000);
+      w = { grp, sh, parts: [], subs: [], center: new T3.Vector3(0, 0.8, 0), height: 1.6, floating: !!sh.set.floating, floors: [], mirrorAmt: 0, practical: null };
+    sh.set.build(grp, seed % 100000, setKit(sh, w));
+    // the floors (the meshes with the ground patch): hidden in the mirror pass, and how polished the most polished is
+    grp.traverse(o => {
+      const made = o.isMesh && o.material && o.material.userData && o.material.userData.made;
+      if (made && made[1].patch === 'ground') {
+        o.userData.floor = true;
+        w.floors.push(o);
+        w.mirrorAmt = Math.max(w.mirrorAmt, made[1].mirror || 0);
+      }
+    });
     let top = 0;
     // Subjects without an `at` stand side by side, as far apart as their own widths need (plus a small gap), centred.
     const tall = (d, s) => (d.sizeOf ? d.sizeOf(s.options || {}) : d.height || 1.6), // a cast member's height follows its options (a child)
@@ -814,13 +858,16 @@
       if (def.floating || w.floating) holder.position.y += w.floating && !def.floating ? 0.35 : 0;
       holder.scale.setScalar(k);
       holder.rotation.y = (((s.turn == null ? def.turn || 0 : s.turn)) * PI) / 180;
+      // a subject that stands on the ground is seen by the contact pass (layer 1): its solid meshes, not its hair or glass
+      const grounded = !def.floating && !w.floating && sh.contact !== false;
       holder.traverse(o => {
         if (o.isMesh && o.userData.cast !== false && o.material && !o.material.transparent) o.castShadow = true;
         if (o.isMesh && !o.userData.shell) o.receiveShadow = true;
+        if (grounded && o.isMesh && !o.userData.shell && !o.userData.groom && o.material && !o.material.transparent && !o.material.isShaderMaterial) o.layers.enable(1);
       });
       grp.add(holder);
       const h = tall(def, s) * k;
-      w.subs.push({ def, made, holder, spec: s, key, height: h, width: h * (def.wide || 0.8), prop: !!(s.prop || made.light), base: holder.position.clone(), turn: holder.rotation.y, focus: new T3.Vector3(...((def.focusOf && def.focusOf(s.options || {})) || def.focus || [0, (def.height || 1.6) * 0.62, 0])).multiplyScalar(k) });
+      w.subs.push({ def, made, holder, spec: s, key, grounded, height: h, width: h * (def.wide || 0.8), prop: !!(s.prop || made.light), base: holder.position.clone(), turn: holder.rotation.y, focus: new T3.Vector3(...((def.focusOf && def.focusOf(s.options || {})) || def.focus || [0, (def.height || 1.6) * 0.62, 0])).multiplyScalar(k) });
       top = Math.max(top, h);
     });
     if (w.subs.length) {
@@ -894,9 +941,47 @@
       }
       if (o.isPoints || o.isLineSegments || o.userData.shell || o.userData.groom || (o.isMesh && o.material && (o.material.transparent || o.material.depthWrite === false))) w.soft.push(o);
     });
+    if (sh.set.fg && sh.foreground !== false && w.subs.length) placeForeground(S, w, setKit(sh, w));
     grp.visible = false;
     G.scene.add(grp);
     return (G.worlds[S.i] = w);
+  }
+  /** What a set's build (styles/_sets.js) works with: the renderer's own makers and the shot it is built for. */
+  function setKit(sh, w) {
+    return {
+      T3, mat, mesh, terrain, lump, crag, scatter, rng, noise, sh, L: sh.L, lightName: sh.lightName,
+      texture: (k, name, tw, th, draw, rep) => REAL.setKit.texture(k, name, tw, th, draw, rep),
+      floor: (material, size) => { const f = terrain(material, null, size || 60, 1); f.userData.floor = true; return f; },
+      practical: p => (w.practical = p), // a lamp of the set: the shot's point light when no subject gives light
+    }; // prettier-ignore
+  }
+  /**
+   * The foreground layer: the set's `fg` element (a wall edge, a pillar, a shelf upright) close to the lens at one side of
+   * the frame, out of focus. Placed once, from the camera at the scene's middle — a world object, so a move past it shows
+   * parallax. Its inner edge sits at 80 % of the frame's half-width; it never casts a shadow and the haze ignores it.
+   * Not in a shot closer than 1.4 m (a face fills the frame: nothing fits between it and the lens).
+   */
+  function placeForeground(S, w, k) {
+    const c = camState(S, w, S.dur / 2);
+    if (c.dist < 1.4) return;
+    const fwd = new T3.Vector3().subVectors(c.aim, c.pos);
+    fwd.y = 0;
+    fwd.normalize();
+    const right = new T3.Vector3(-fwd.z, 0, fwd.x),
+      d = clamp(c.dist * 0.3, 0.6, 6),
+      hw = d * Math.tan((c.fov * PI) / 360) * (W / H),
+      side = (S.seed('real-fg') >>> 0) % 2 ? 1 : -1,
+      g = w.sh.set.fg(k);
+    g.position.copy(c.pos).addScaledVector(fwd, d).addScaledVector(right, side * hw * 0.8);
+    g.position.y = 0;
+    g.rotation.y = Math.atan2(-fwd.x, -fwd.z);
+    g.scale.x = side; // local +x always points out of the frame
+    g.traverse(o => {
+      o.castShadow = false;
+      o.userData.fg = true;
+    });
+    w.grp.add(g);
+    w.fg = g;
   }
 
   // ── camera + focus at a moment ───────────────────────────────────────────
@@ -1021,6 +1106,16 @@
       mPre: sm(FRAG.pre, { tColor: U(null), tDepth: U(null), uTexel: U(new T3.Vector2()), uNear: U(0.1), uFar: U(400), uFocus: U(5), uK: U(1), uMaxCoc: U(20) }),
       mDof: sm(`#define DTAPS ${Q.taps}\n` + FRAG.dof, { tPre: U(null), uTexel: U(new T3.Vector2()), uMaxCoc: U(20), uBokeh: U(0.6) }),
       mBright: sm(FRAG.bright, { tColor: U(null), uTexel: U(new T3.Vector2()), uThreshold: U(1.1) }),
+      // the ground (stage 7): the contact map seen from under the floor, the mirror seen from the reflected camera
+      uContactT: U(null), uContactW: U(null), uContactVP: U(new T3.Matrix4()), uContactK: U(0), uMirrorT: U(null), uMirrorVP: U(new T3.Matrix4()), uMirrorOn: U(0),
+      contactCam: new T3.OrthographicCamera(-1, 1, 1, -1, 0, 1),
+      contactRT: new T3.WebGLRenderTarget(256, 256, { type: T3.HalfFloatType, minFilter: T3.LinearFilter, magFilter: T3.LinearFilter, depthBuffer: true }),
+      contactA: new T3.WebGLRenderTarget(256, 256, { type: T3.HalfFloatType, minFilter: T3.LinearFilter, magFilter: T3.LinearFilter, depthBuffer: false }),
+      contactB: new T3.WebGLRenderTarget(256, 256, { type: T3.HalfFloatType, minFilter: T3.LinearFilter, magFilter: T3.LinearFilter, depthBuffer: false }),
+      contactW: new T3.WebGLRenderTarget(256, 256, { type: T3.HalfFloatType, minFilter: T3.LinearFilter, magFilter: T3.LinearFilter, depthBuffer: false }),
+      contactMat: new T3.MeshDepthMaterial(),
+      mirrorCam: new T3.PerspectiveCamera(30, W / H, 0.1, 400),
+      mirrorClip: [new T3.Plane(new T3.Vector3(0, 1, 0), -0.002)], // the mirror pass keeps what is above the floor
       mFinal: sm(FRAG.final, { tColor: U(null), tDof: U(null), tVol: U(null), tB1: U(null), tB2: U(null), tB3: U(null), uBloom: U(0.6), uHalation: U(0.25), uVignette: U(0.5), uGrain: U(0.024), uSeed: U(0), uFringe: U(0.006), uExposure: U(1), uContrast: U(1), uSat: U(1), uAspect: U(W / H), uWB: U(new T3.Vector3(1, 1, 1)), uShadow: U(new T3.Color()), uHigh: U(new T3.Color()) }),
     }; // prettier-ignore
     resize(W, H);
@@ -1074,7 +1169,7 @@
     // The scene is shaded at the tier's resolution; in the recording tiers the last pass (lens, grade, grain) runs at
     // the output size, so the grain and the vignette are as fine as the frame.
     G.renderer.setSize(G.Q.out ? ow : w, G.Q.out ? oh : h, false);
-    const names = ['main', 'acc', 'pre', 'dof', 'vol', 'volB', 'b1', 'b1b', 'b2', 'b2b', 'b3', 'b3b'];
+    const names = ['main', 'acc', 'pre', 'dof', 'vol', 'volB', 'b1', 'b1b', 'b2', 'b2b', 'b3', 'b3b', 'mirror', 'mirrorB'];
     for (const n of names) if (G[n]) G[n].dispose();
     const rt = (rw, rh, o) => new T3.WebGLRenderTarget(rw, rh, Object.assign({ type: T3.HalfFloatType, minFilter: T3.LinearFilter, magFilter: T3.LinearFilter, depthBuffer: false }, o)),
       q = d => [Math.max(2, Math.round(w / d)), Math.max(2, Math.round(h / d))];
@@ -1084,6 +1179,8 @@
     G.dof = rt(...q(2));
     G.vol = rt(...q(4));
     G.volB = rt(...q(4));
+    G.mirror = rt(...q(2), { depthBuffer: true });
+    G.mirrorB = rt(...q(2));
     for (const [n, d] of [['b1', 4], ['b2', 8], ['b3', 16]]) {
       G[n] = rt(...q(d));
       G[n + 'b'] = rt(...q(d));
@@ -1158,6 +1255,105 @@
     if (name) REAL.prof[name] = (REAL.prof[name] || 0) + now - last;
     last = now;
   }
+  /** A separable blur of one target into another (through tmp), `spread` texels a tap. */
+  function blurRT(src, tmp, dst, spread = 1) {
+    const bu = G.mBlur.uniforms;
+    bu.tColor.value = src.texture;
+    bu.uDir.value.set(spread / tmp.width, 0);
+    pass(G.mBlur, tmp);
+    bu.tColor.value = tmp.texture;
+    bu.uDir.value.set(0, spread / dst.height);
+    pass(G.mBlur, dst);
+  }
+  /**
+   * The contact pass: the subjects that stand on the ground, seen from just under the floor looking up through an
+   * orthographic lens over their footprint, drawn with a depth material — each texel holds how close the nearest surface
+   * above it is to the floor (1 at the floor … 0 at `far`, 60 % of the tallest subject's height). Blurred twice: a
+   * tight map for the soles (≈ 2 cm) and a wide one for the body (≈ 15 cm). The floors' ground patch darkens by it.
+   */
+  function contactPass(w, L) {
+    G.uContactK.value = 0;
+    const gs = w.subs.filter(x => x.grounded);
+    if (!gs.length) return;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = 0; // prettier-ignore
+    for (const x of gs) {
+      const p = x.holder.position,
+        r = x.width * 0.75 + 0.25;
+      x0 = Math.min(x0, p.x - r);
+      x1 = Math.max(x1, p.x + r);
+      z0 = Math.min(z0, p.z - r);
+      z1 = Math.max(z1, p.z + r);
+      top = Math.max(top, x.height);
+    }
+    const cc = G.contactCam,
+      half = Math.max(x1 - x0, z1 - z0) / 2,
+      cx = (x0 + x1) / 2,
+      cz = (z0 + z1) / 2,
+      rn = G.renderer;
+    Object.assign(cc, { left: -half, right: half, top: half, bottom: -half, near: 0, far: clamp(top * 0.6, 0.3, 1.0) });
+    cc.position.set(cx, -0.01, cz);
+    cc.up.set(0, 0, -1);
+    cc.lookAt(cx, 1, cz);
+    cc.updateProjectionMatrix();
+    cc.updateMatrixWorld();
+    cc.layers.set(1);
+    G.scene.overrideMaterial = G.contactMat;
+    rn.setRenderTarget(G.contactRT);
+    rn.setClearColor(0x000000, 0);
+    rn.clear();
+    rn.render(G.scene, cc);
+    G.scene.overrideMaterial = null;
+    // the blurs in metres, whatever the footprint: ≈ 2 cm at the soles, ≈ 15 cm under the body (a tap reaches ≈ 3.2 texels)
+    const texel = (2 * half) / G.contactRT.width,
+      spread = m => Math.max(0.5, m / (3.2 * texel));
+    blurRT(G.contactRT, G.contactB, G.contactA, spread(0.02));
+    blurRT(G.contactA, G.contactB, G.contactW, spread(0.1));
+    blurRT(G.contactW, G.contactB, G.contactW, spread(0.1));
+    G.uContactVP.value.multiplyMatrices(cc.projectionMatrix, cc.matrixWorldInverse);
+    G.uContactT.value = G.contactA.texture;
+    G.uContactW.value = G.contactW.texture;
+    // occlusion shows most under soft light (the sky and the softboxes are what it blocks); a hard sun has its own shadow
+    G.uContactK.value = clamp(0.5 + 0.2 * L.amb + (L.softbox ? 0.15 : 0), 0.55, 0.85);
+  }
+  /**
+   * The mirror pass: the world drawn from the camera reflected in the floor plane (y = 0), at half the shading
+   * resolution, the floors hidden and everything under them clipped, on a transparent clear — so the floor blends in only
+   * what stands above it. Lightly blurred: no floor is a perfect mirror.
+   */
+  function mirrorPass(w, sh, cam, aim, t) {
+    G.uMirrorOn.value = 0;
+    if (!(w.mirrorAmt > 0) || sh.reflections === false || sh.reflections === 0) return;
+    const mc = G.mirrorCam,
+      rn = G.renderer;
+    Object.assign(mc, { fov: cam.fov, aspect: cam.aspect, near: cam.near, far: cam.far });
+    mc.position.set(cam.position.x, -cam.position.y, cam.position.z);
+    mc.up.set(0, -1, 0);
+    mc.lookAt(aim.x, -aim.y, aim.z);
+    mc.updateProjectionMatrix();
+    mc.updateMatrixWorld();
+    // this frame's time and lights, seen from the mirror camera (the shutter loop sets them again for the lens)
+    G.uTime.value = t;
+    G.uKeyDir.value.copy(w.keyDir).transformDirection(mc.matrixWorldInverse);
+    G.uPointPos.value.copy(G.point.position).applyMatrix4(mc.matrixWorldInverse);
+    for (const f of w.floors) f.visible = false;
+    for (const o of w.parts) o.visible = false;
+    G.sky.visible = false;
+    rn.clippingPlanes = G.mirrorClip;
+    rn.setRenderTarget(G.mirror);
+    rn.setClearColor(0x000000, 0);
+    rn.clear();
+    rn.render(G.scene, mc);
+    rn.clippingPlanes = [];
+    for (const f of w.floors) f.visible = true;
+    for (const o of w.parts) o.visible = true;
+    G.sky.visible = true;
+    blurRT(G.mirror, G.mirrorB, G.mirror, 1);
+    blurRT(G.mirror, G.mirrorB, G.mirror, 1.6);
+    G.uMirrorVP.value.multiplyMatrices(mc.projectionMatrix, mc.matrixWorldInverse);
+    G.uMirrorT.value = G.mirror.texture;
+    G.uMirrorOn.value = typeof sh.reflections === 'number' ? clamp(sh.reflections, 0, 2) : 1;
+  }
+  const AERIAL = 0.1; // the most haze (optical depth) between the lens and the subject it frames
   /** Render scene S at scene time t through the whole chain, onto G.canvas. */
   function renderShot(S, t) {
     const w = worldFor(S),
@@ -1184,6 +1380,7 @@
     const c0 = pose(S, w, t),
       aim = c0.aim,
       reach = Math.max(6, w.height * 3.2);
+    contactPass(w, L);
     G.key.color.set(L.key);
     G.key.intensity = L.keyI;
     G.key.position.copy(aim).addScaledVector(sd, 30);
@@ -1215,6 +1412,11 @@
       G.point.color.set(l.color);
       G.point.intensity = l.intensity * (l.flicker ? 1 + noise.wob(t, 77, 3) * l.flicker : 1);
       G.point.position.copy(lamp.holder.position).add(_v().fromArray(l.at || [0, 0, 0]).multiplyScalar(lamp.holder.scale.x));
+    } else if (w.practical && w.practical.intensity > 0) {
+      // a lamp of the set (styles/_sets.js): a floor lamp, a street light
+      G.point.color.set(w.practical.color);
+      G.point.intensity = w.practical.intensity;
+      G.point.position.fromArray(w.practical.at);
     } else G.point.intensity = 0;
     G.uPointCol.value.copy(G.point.color).multiplyScalar(G.point.intensity);
     G.uAmbSky.value.copy(G.hemi.color).multiplyScalar(G.hemi.intensity * 0.32);
@@ -1233,6 +1435,7 @@
     G.uLightVP.value.multiplyMatrices(lc.projectionMatrix, lc.matrixWorldInverse);
     G.sky.visible = false;
     for (const o of w.soft) o.visible = !!w.gobo && o.parent === w.gobo; // three tests visible === false: it must be a boolean
+    if (w.fg) w.fg.visible = false; // the foreground layer is beside the lens: it casts nothing into the haze
     mark();
     G.scene.overrideMaterial = G.depthOnly;
     rn.shadowMap.needsUpdate = true; // the shadow map is drawn with this pass: the only one in which the gobo is visible
@@ -1242,6 +1445,7 @@
     G.scene.overrideMaterial = null;
     G.sky.visible = true;
     for (const o of w.soft) o.visible = true;
+    if (w.fg) w.fg.visible = true;
     mark('lightDepth');
     // lens
     const focus = focusAt(w, c0, t),
@@ -1283,6 +1487,9 @@
       const gq = gm.mesh.userData.groom.spec.quality;
       REAL.hair.apply(gm.mesh, REAL.hair.lod({ frac: sub.height / (2 * d * Math.tan((c0.fov * PI) / 360)), tier: G.tier, total: gm.mesh.userData.groom.total, quality: gq == null ? REAL.hair.quality : gq }), pxScale);
     }
+    // the floor's reflection, once the fur and the grooms have their level of detail for this frame (never the last one's)
+    mirrorPass(w, sh, cam, aim, t);
+    mark('mirror');
     // 1 the shutter: several moments, each a sub-pixel apart, averaged
     const N = Q.sub,
       shutter = 0.5 / 24;
@@ -1342,6 +1549,13 @@
     v.uSunCol.value.set(L.key).multiplyScalar(L.keyI * 1.3);
     v.uAmb.value.copy(fogCol).multiplyScalar(0.12);
     v.uDensity.value = 0.016 * haze;
+    // aerial perspective in proportion: the air between the lens and the subject it frames holds at most AERIAL of
+    // optical depth — a wide shot from 20 m does not bury the people in the haze a close-up looks through
+    w.aerial = { tau: +(0.016 * haze * c0.dist).toFixed(4), capped: false };
+    if (w.subs.length && 0.016 * haze * c0.dist > AERIAL) {
+      v.uDensity.value = AERIAL / c0.dist;
+      w.aerial.capped = true;
+    }
     v.uFalloff.value = w.floating ? 0.02 : 0.22;
     v.uMaxDist.value = Math.max(30, c0.dist * 4);
     v.uSeed.value = (Math.round(t * 24) % 64) * 3.7 + S.i;
@@ -1481,7 +1695,7 @@
       const stylized = !!(REAL.cast && REAL.cast.useStylized && REAL.cast.useStylized(name, sub.spec.options || {}));
       // the cloth (styles/_cast.js, stage 6): its creases' amounts this frame, the garments that carry them, the skirt's swing
       const cloth = clothN ? JSON.parse(JSON.stringify(clothN)) : null;
-      return { i, object: name, box, face, stylized, complexion, translucency, body, cloth, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
+      return { i, object: name, box, face, stylized, complexion, translucency, body, cloth, grounded: !!sub.grounded, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
     });
     const key = (L.w.keyDir || new T3.Vector3(0, 1, 1)).clone().normalize(),
       // the key's angle off the lens axis, seen from the subject (0: on the axis, 90: a side light)
@@ -1497,6 +1711,16 @@
       light: L.sh.lightName,
       focus: L.focus,
       key: { angle: keyAngle, side: right.dot(key) >= 0 ? 'right' : 'left', elevation: (Math.asin(clamp(key.y, -1, 1)) * 180) / PI },
+      // the set (stage 7): its name, its depth layers, the floor's mirror and the contact shadows this frame, the air, the haze
+      set: {
+        name: L.sh.setName,
+        layers: { back: !!L.sh.set.fg || L.w.grp.children.length > 1, fg: !!L.w.fg },
+        mirror: +(G.uMirrorOn.value * (L.w.mirrorAmt || 0)).toFixed(3),
+        contact: +G.uContactK.value.toFixed(3),
+        air: L.sh.particles.map(p => p.type),
+        practical: !!(L.w.practical && L.w.practical.intensity > 0),
+        aerial: L.w.aerial || null,
+      },
       subjects,
     };
   }
@@ -1587,7 +1811,7 @@
 
   R.style({
     id: 'realistic',
-    requires: ['three', 'hair', 'skin', 'models', 'gltf', 'cast'],
+    requires: ['three', 'hair', 'skin', 'models', 'gltf', 'cast', 'sets'],
     gpu: true, // a real GPU renders it live; on a CPU the tiers above keep previews quick and `record.py` still renders at full quality
     palette: PAL,
     fonts: { display: 'Playfair Display', body: 'Space Grotesk' },
@@ -1723,6 +1947,10 @@
         has('moves', typeof d.camera === 'string' ? d.camera : d.camera && d.camera.move, 'camera move');
         for (const p of d.particles == null ? [] : Array.isArray(d.particles) ? d.particles : [d.particles]) has('particles', typeof p === 'string' ? p : p && p.type, 'particles');
         if (d.gobo && !['blinds', 'window', 'leaves'].includes(d.gobo)) problems.push(`${where}: gobo must be blinds, window or leaves`);
+        if (d.contact != null && d.contact !== false && d.contact !== true) problems.push(`${where}: contact — true (the default: the floor darkens under whatever stands on it) or false`);
+        if (d.foreground != null && d.foreground !== false && d.foreground !== true) problems.push(`${where}: foreground — true (the default where the set has one: a wall edge or a pillar close to the lens) or false`);
+        if (d.reflections != null && d.reflections !== false && d.reflections !== true && !(typeof d.reflections === 'number' && d.reflections >= 0 && d.reflections <= 2))
+          problems.push(`${where}: reflections — true (the default: as polished as the floor is), false, or a number 0…2 that scales the floor's mirror`);
         if (Array.isArray(d.focus) && Array.isArray(d.focus[0]))
           for (const [t] of d.focus) {
             try {

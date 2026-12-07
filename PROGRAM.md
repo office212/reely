@@ -30,7 +30,7 @@ over as many sessions as it takes. **Read this file first in every session and r
 | 4 | Body idle: breathing, weight shifts, non-periodic head / shoulder drift, finger micro-motion, no stiff fingers; the procedural idle on the stylized cast too | merged (#33) |
 | 5 | Micro-expressions and gaze moods: irregular blinks (3–6 s ± variance), saccades, gaze to the speaker / side / subject, a breath before speaking, lip-sync from words.json | merged (#34) |
 | 6 | Cloth: verlet for skirts, scarves, sleeves driven by the body; wrinkle normals that follow joint bends | in review |
-| 7 | Sets: room / street / lab presets with props, three depth layers, air dust, floor reflections, contact shadows | — |
+| 7 | Sets: room / street / lab presets with props, three depth layers, air dust, floor reflections, contact shadows | in review |
 | 8 | Camera language: subtle handheld, slow push-ins, rack focus on key words, beat-driven cuts, the 180° rule, gaze continuity across cuts | — |
 | 9 | Post: exposure-reactive grain, subtle halation, skin-tone protection under strong grades, gamut checks | — |
 | 10 | Audio: ducking under narration, procedural synced SFX (footsteps, cloth, room tone), a short reverb matched to the set, true-peak / clipping checks in QA | — |
@@ -72,14 +72,18 @@ Each stage that adds a capability adds the realism part that measures it (tools/
 - Stage 5 — PR #34: irregular blinks (`blinkPlan`), phrases with a breath before each and a blink after, brow flashes,
   a drifting face (`microAt`, `micro: false`), `gaze: 'conversation'`; the part `micro`; the gate's `periodicity` asks a
   loop to come back twice. 97 → 97 with the new part.
+- Stage 6 — PR #35: long sleeves on the Vitruvian body (`sleeveRings`), creases at elbows, knees and ankles
+  (`creaseVerts`, the `crease` patch, `creaseAt`), a skirt on a damped spring with a turn's flare (`clothAt`, `spin`),
+  the probe's `cloth`, the part `cloth`. 97 → 97. Deferred: scarves (no scarf garment yet), cloth on the MakeHuman tights
+  and the sculpted body.
 
 ## Next step
 
-Stage 6 is the PR from branch `ccr-b6168584-bu1wfv`: cloth. The Vitruvian shirt is a T-shirt, so every long-sleeved
-outfit rendered short sleeves: it now wears set-in sleeves to the wrist (`sleeveRings`, skinned like the arm under them).
-Sleeves and trousers crease at the elbows, knees and ankles (`creaseVerts` → a `crease` attribute, the `crease` material
-patch, `creaseAt` from each joint's bend). A skirt (Vitruvian and stylized) hangs on a damped spring driven by the hips
-(`clothAt`, pure: a convolution of the past) and flares with a turning subject's `spin` (morphs `sway` `flare` `twist`).
-The probe's `cloth`; the realism part `cloth`. Not done here: scarves (the cast has no scarf garment yet — a new outfit
-piece for a later stage), and cloth on the MakeHuman tights and the sculpted body. Wait for CI, merge it, restart the
-branch from main, then start stage 7 (sets).
+Stage 7 is the PR from branch `ccr-b6168584-bu1wfv`: sets. `styles/_sets.js` builds `room`, `lab` and `street` in three
+depth layers (the distance, the floor, an out-of-focus foreground element placed beside the lens), each with its light,
+its air and its practical lamp; contact shadows under every grounded subject (an orthographic depth pass from under the
+floor, blurred in metres; the ground patch darkens by it after the reflection); floor reflections (a mirrored camera
+clipped at the floor, blurred; studio 0.18 … wet street 0.85), rendered after the fur and groom LOD and with this frame's
+uniforms so a frame is the same in any order; the aerial cap (`AERIAL`) that keeps a wide shot's people out of the haze.
+The probe's `set` and `grounded`; the realism part `ground`. Wait for CI, merge it, restart the branch from main, then
+start stage 8 (camera language).

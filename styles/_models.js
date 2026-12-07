@@ -1012,7 +1012,7 @@
   // 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on @feathers'
   // prettier-ignore
   const ALIAS = {
-    set: { snowfield: 'snow', tundra: 'snow', glacier: 'ice', desert: 'sand', dunes: 'sand', sea: 'water', ocean: 'water', lake: 'water', stone: 'rock', rocks: 'rock', space: 'void', darkness: 'void', black: 'void' },
+    set: { snowfield: 'snow', tundra: 'snow', glacier: 'ice', desert: 'sand', dunes: 'sand', sea: 'water', ocean: 'water', lake: 'water', stone: 'rock', rocks: 'rock', space: 'void', darkness: 'void', black: 'void', 'living room': 'room', home: 'room', indoors: 'room', interior: 'room', laboratory: 'lab', city: 'street', road: 'street', sidewalk: 'street', pavement: 'street' },
     light: { sunrise: 'dawn', sunset: 'golden', dusk: 'golden', 'golden hour': 'golden', noon: 'day', daylight: 'day', sunny: 'day', cloudy: 'overcast', grey: 'overcast', gray: 'overcast', moonlight: 'night', moonlit: 'night', spotlight: 'dramatic', dark: 'dramatic', clean: 'lab', 'portrait light': 'loop', 'portrait lighting': 'loop', 'loop light': 'loop', 'loop lighting': 'loop', 'rembrandt light': 'rembrandt', 'rembrandt lighting': 'rembrandt', 'window light': 'window', 'window-lit': 'window' },
     particles: { snowfall: 'snow', snowing: 'snow', 'snow falling': 'snow', 'falling snow': 'snow', motes: 'dust', bokeh: 'light', fireflies: 'light', fog: 'mist', foggy: 'mist', misty: 'mist', raining: 'rain', sparks: 'embers', plankton: 'spores', pollen: 'spores' },
     move: { 'push in': 'push-in', 'pull out': 'pull-out', 'pull back': 'pull-out', 'tilt up': 'tilt-up', pan: 'drift', glide: 'drift', crane: 'rise', 'locked off': 'static', still: 'static', 'hand-held': 'handheld' },
@@ -1054,7 +1054,7 @@
     };
     const table = (reg, alias, skip) => Object.assign(Object.fromEntries(Object.keys(reg).filter(k => !(skip && skip[k])).map(k => [k, k])), alias);
     // order matters where a word means two things: "snow falling" is weather, "on snow" (or a bare "snow") is the ground
-    const onSet = take(/\bon (?:the |a )?(snow|ice|sand|rock|water)\b/),
+    const onSet = take(/\bon (?:the |a )?(snow|ice|sand|rock|water|street)\b/),
       weather = find(table(REAL.particles, ALIAS.particles, Object.assign({ light: 1 }, REAL.sets))), // 'light' alone is too common a word: say bokeh
       sets = onSet ? [onSet[1]] : find(table(REAL.sets, ALIAS.set)),
       lights = find(table(REAL.lights, ALIAS.light)), // before the sizes: "portrait light" is a light, "portrait" a size
