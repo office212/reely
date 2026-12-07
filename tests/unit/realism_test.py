@@ -1,0 +1,172 @@
+"""tools/realism.py: every part of the character realism grade on synthetic frames and probes; judge's graded measure; frames.py's sheet."""
+import json
+import math
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+import numpy as np  # noqa: E402
+
+from tools import frames as F  # noqa: E402
+from tools import judge as J  # noqa: E402
+from tools import realism as R  # noqa: E402
+
+fails = []
+
+
+def check(ok, msg):
+    if not ok:
+        fails.append(msg)
+        print("✗", msg)
+
+
+SKIN = (205, 150, 120)  # a light skin in sRGB: CIELab hue ≈ 55°, chroma ≈ 25
+
+
+def face_frame(ratio=1.0, colour=SKIN, catch=None, bg=(20, 22, 28)):
+    """A 1080×1920 frame with a face-coloured ellipse about (540, 900); the right half `ratio` times darker (linear light)."""
+    img = np.zeros((1920, 1080, 3), np.uint8)
+    img[:] = bg
+    yy, xx = np.mgrid[0:1920, 0:1080]
+    m = ((xx - 540) / 220.0) ** 2 + ((yy - 940) / 300.0) ** 2 <= 1
+    img[m] = colour
+    if ratio != 1:
+        lin = ((np.array(colour) / 255.0 + 0.055) / 1.055) ** 2.4 / ratio
+        dark = np.round(np.where(lin <= 0.0031308, lin * 12.92, 1.055 * lin ** (1 / 2.4) - 0.055) * 255).astype(np.uint8)
+        img[m & (xx > 540)] = dark
+    for e in (EYE_L, EYE_R):  # dark eyes (an iris) with an optional catchlight
+        em = ((xx - e["x"]) ** 2 + (yy - e["y"]) ** 2) <= (0.5 * e["r"]) ** 2
+        img[em] = (40, 30, 25)
+        if catch == "rect":
+            img[int(e["y"]) - 10:int(e["y"]) - 2, int(e["x"]) + 4:int(e["x"]) + 16] = 250
+        elif catch == "dot":
+            img[int(e["y"]) - 4:int(e["y"]) - 2, int(e["x"]) + 4:int(e["x"]) + 6] = 250
+    return img
+
+
+EYE_L = {"x": 460.0, "y": 820.0, "r": 30.0, "dist": 0.9, "front": True, "toLens": 1.0, "pupil": 0.18, "local": [-5.0, 0.0, 0.0], "dir": [0, 0, 1]}
+EYE_R = {"x": 620.0, "y": 820.0, "r": 30.0, "dist": 0.91, "front": True, "toLens": 1.0, "pupil": 0.18, "local": [5.0, 0.0, 0.0], "dir": [0, 0, 1]}
+
+
+def probe(lens=85, focus=0.9, eyes=None, person=True, obj="woman", box=None):
+    return {"lens": lens, "fstop": 4, "focus": focus, "key": {"angle": 50, "side": "right"}, "subjects": [
+        {"i": 0, "object": obj, "person": person, "box": box, "face": {"blink": 0}, "eyes": eyes if eyes is not None else [dict(EYE_L), dict(EYE_R)]}]}
+
+
+# ── geometry, sizes, applicability ─────────────────────────────────────────
+g = R.grade_frame(face_frame(3.0, catch="rect"), probe())
+check(g["size"] == "close", f"an eye 60 px across is a close-up: {g['size']}")
+check(set(g["parts"]) >= {"lens", "focus", "modeling", "catchlight", "skin", "eyes", "asymmetry", "pupils", "clean", "exposure", "presence"}, f"a close-up grades every frame part: {sorted(g['parts'])}")
+small = probe(eyes=[dict(EYE_L, r=5.0), dict(EYE_R, r=5.0)])
+check(R.grade_frame(face_frame(), small)["size"] == "mid", "an eye 10 px across is mid")
+check("lens" not in R.grade_frame(face_frame(), small)["parts"], "the lens is judged on a close-up only")
+far = R.grade_frame(face_frame(), probe(eyes=[dict(EYE_L, r=1.0), dict(EYE_R, r=1.0)]))
+check(far["size"] == "far" and set(far["parts"]) <= {"exposure", "presence"}, f"a far figure is graded on exposure and presence only: {sorted(far['parts'])}")
+check(R.grade_frame(face_frame(), probe(person=False))["grade"] is None, "a frame with no person (a stylized cast member) is not graded")
+check(R.overall([{"grade": 80, "size": "close"}, {"grade": 100, "size": "far"}]) == 80, "far frames do not count while nearer ones exist")
+check(R.overall([{"grade": 70, "size": "far"}]) == 70 and R.overall([{"grade": None}]) is None, "only far frames: they count; none graded: None")
+
+# ── the parts ──────────────────────────────────────────────────────────────
+check(R.p_lens({"lens": 24})["score"] == 0 and R.p_lens({"lens": 85})["score"] == 1 and 0 < R.p_lens({"lens": 40})["score"] < 1, "lens: 24 mm 0, 85 mm 1, 40 mm between")
+check(R.p_focus({"focus": 0.9}, [EYE_L, EYE_R])["score"] == 1, "focus on the near eye: 1")
+check(R.p_focus({"focus": 1.2}, [EYE_L, EYE_R])["score"] == 0, "focus 33 % behind the near eye: 0")
+flat = R.p_modeling(face_frame(1.0), 540, 820, 160)
+lit = R.p_modeling(face_frame(3.0), 540, 820, 160)
+check(flat["score"] < 0.1 and lit["score"] == 1, f"modeling: a flat face ~0 ({flat['text']}), a 3 : 1 key / fill 1 ({lit['text']})")
+check(abs(lit["value"] - 3.0) < 0.3, f"modeling measures the ratio in linear light: {lit['value']}")
+r_rect = R.catch_one(face_frame(catch="rect"), EYE_L)
+r_dot = R.catch_one(face_frame(catch="dot"), EYE_L)
+r_none = R.catch_one(face_frame(), EYE_L)
+check(r_rect[0] >= 0.95, f"a softbox-shaped catchlight scores fully: {r_rect}")
+check(0.4 <= r_dot[0] <= 0.65, f"a dot catchlight is present but not shaped: {r_dot}")
+check(r_none[0] == 0, f"no catchlight: 0 {r_none}")
+green = R.p_skin(face_frame(colour=(120, 170, 110)), 540, 820, 160)
+check(green["score"] < 0.2, f"a green face is not skin: {green['text']}")
+check(R.p_skin(face_frame(), 540, 820, 160)["score"] >= 0.45, "a skin-coloured face keeps its hue marks")
+check(R.p_eyes({"object": "woman"}, [dict(EYE_L, r=30.4)], 160)["score"] == 1, "an eyeball 0.19 of the eyes' distance is a person's")
+check(R.p_eyes({"object": "woman"}, [dict(EYE_L, r=45)], 160)["score"] < 0.3, "an eyeball 0.28 of the distance is enlarged")
+check(R.p_eyes({"object": "child"}, [dict(EYE_L, r=35)], 160)["score"] == 1, "a child's eye is relatively larger")
+check(R.p_asymmetry([EYE_L, EYE_R])["score"] == 0, "a perfect mirror scores 0")
+check(R.p_asymmetry([EYE_L, dict(EYE_R, local=[5.1, 0.2, 0.0])])["score"] == 1, "2–3 % off a mirror scores 1")
+check(R.p_pupils([EYE_L, EYE_R])["score"] == 0, "identical pupils score 0")
+check(R.p_pupils([EYE_L, dict(EYE_R, pupil=0.19)])["score"] == 1, "pupils 5 % apart score 1")
+rng = np.random.default_rng(1)
+speck = face_frame()
+mask = rng.random(speck.shape[:2]) < 0.03
+speck[mask] = 255
+check(R.p_clean(speck, 540, 820, 160)["score"] == 0, "a speckled head scores 0")
+check(R.p_clean(face_frame(), 540, 820, 160)["score"] == 1, "a clean head scores 1")
+
+# ── behaviour parts on a series ────────────────────────────────────────────
+def series(head, blinks=(), dirs=None, n=200, fps=10):
+    out = []
+    for k in range(n):
+        t = k / fps
+        dx, dy = head(t)
+        b = max([1.0 if abs(t - c) < 0.08 else 0.0 for c in blinks] or [0.0])
+        d = dirs(t) if dirs else [0, 0, 1]
+        out.append({"t": t, "subjects": [{"object": "man", "person": True, "face": {"blink": b},
+                                          "eyes": [dict(EYE_L, x=EYE_L["x"] + dx, y=EYE_L["y"] + dy, dir=d), dict(EYE_R, x=EYE_R["x"] + dx, y=EYE_R["y"] + dy, dir=d)]}]})
+    return out
+
+
+still = R.track(series(lambda t: (0, 0)))
+sine = R.track(series(lambda t: (3 * math.sin(2 * math.pi * t / 3.9), 0)))
+noise_x = np.cumsum(np.random.default_rng(3).normal(0, 0.6, 200))
+noise_y = np.cumsum(np.random.default_rng(4).normal(0, 0.6, 200))
+wander = R.track(series(lambda t: (noise_x[int(round(t * 10))], noise_y[int(round(t * 10))])))
+check(R.p_life(still)["score"] == 0 and R.p_life(sine)["score"] == 1, "life: a statue 0, a moving head 1")
+check(R.p_drift(sine)["score"] < 0.2, f"drift: one sine is a loop the eye catches: {R.p_drift(sine)['text']}")
+check(R.p_drift(wander)["score"] >= 0.8, f"drift: a random walk does not repeat: {R.p_drift(wander)['text']}")
+regular = R.track(series(lambda t: (0, 0), blinks=[1, 5, 9, 13, 17]))
+irregular = R.track(series(lambda t: (0, 0), blinks=[0.8, 3.5, 9.2, 12.0, 17.5]))
+stare = R.track(series(lambda t: (0, 0), blinks=[]))
+check(R.p_blinks(stare)["score"] == 0, "no blink in 20 s: a stare")
+check(0.5 < R.p_blinks(regular)["score"] < 0.8, f"blinks every 4 s exactly: too regular ({R.p_blinks(regular)['text']})")
+check(R.p_blinks(irregular)["score"] == 1, f"blinks at irregular intervals: 1 ({R.p_blinks(irregular)['text']})")
+locked = R.track(series(lambda t: (0, 0)))
+jumpy = R.track(series(lambda t: (0, 0), dirs=lambda t: [0.02 * (int(t) % 2), 0, 1]))
+check(R.p_saccades(locked)["score"] == 0 and R.p_saccades(jumpy)["score"] == 1, "saccades: a locked stare 0, a jump a second 1")
+gs = R.grade_frame(face_frame(3.0, catch="rect"), probe(), None, series(lambda t: (noise_x[int(round(t * 10))], noise_y[int(round(t * 10))]), blinks=[0.8, 3.5, 9.2, 12.0, 17.5], dirs=lambda t: [0.02 * (int(t) % 2), 0, 1]))
+check({"life", "drift", "blinks", "saccades"} <= set(gs["parts"]), f"a series adds the behaviour parts: {sorted(gs['parts'])}")
+
+# ── the judge's graded measure ─────────────────────────────────────────────
+bar = J.load_bar()
+cfg = bar["measures"]["realism"]
+check(cfg["required"] is True and cfg["grade"] >= 90 and cfg["weight"] > 0, f"judge.bar.json has the realism measure: {cfg}")
+m = J.m_realism({"grade": 82.0, "frames": [{"grade": 82.0, "t": 1.0, "text": "woman (close): 82/100", "parts": {"pupils": {"score": 0}}}]}, cfg)
+check(m["pass"] is False and m["credit"] == 0.82 and "pupils" in m["text"], f"a grade under the bar fails, earns 82 % of its weight and names its weakest part: {m['text']}")
+check(J.m_realism(None, cfg)["pass"] is None and J.m_realism({"grade": None, "frames": []}, cfg)["pass"] is None, "no realistic people: the measure does not apply")
+hook = J.result("hook", bar["measures"]["hook"], 1, 1, True, "")
+score, ok, failed = J.verdict([hook, m], bar)
+w1, w2 = bar["measures"]["hook"]["weight"], cfg["weight"]
+check(abs(score - round(100 * (w1 + 0.82 * w2) / (w1 + w2), 1)) < 0.05 and failed == ["realism"], f"a graded measure earns its credit in the score: {score}, {failed}")
+
+# ── frames.py: the sheet, the table, publish ───────────────────────────────
+with tempfile.TemporaryDirectory() as tmp:
+    from PIL import Image
+    tmp = Path(tmp)
+    rows = {}
+    for name, _, _, _ in F.FRAMES:
+        p = tmp / f"{name}.png"
+        Image.fromarray(face_frame(3.0)).save(p)
+        rows[name] = {"png": str(p), "grade": 80.0, "size": "close", "parts": {"lens": {"score": 1.0, "text": "85 mm"}}}
+    before = {k: dict(v, grade=None, parts={}) for k, v in rows.items()}
+    for k in rows:
+        rows[k]["same"] = F.digest(rows[k]["png"]) == F.digest(before[k]["png"])
+    sheet = F.compare_sheet(before, rows, tmp / "compare.png", ("before (main)", "after"))
+    check(sheet.is_file() and Image.open(sheet).size[0] > 1000, "compare.png is drawn")
+    tab = F.parts_table(before, rows)
+    check("| **closeup** | **grade** | — | 80 |" in tab and "85 mm" in tab, f"the parts table shows before → after: {tab[:200]}")
+    out = F.publish(before, rows, tmp / "proof", "main", sheet)
+    names = sorted(x.name for x in out.iterdir())
+    check({"before-closeup.png", "after-wide.png", "compare.png", "frames.md"} <= set(names), f"publish writes the PR's proof: {names}")
+    check(Image.open(out / "after-closeup.png").size == (540, 960), "the published frames are half size")
+    md = (out / "frames.md").read_text(encoding="utf-8")
+    check("pixel-identical" in md and "![before closeup](before-closeup.png)" in md, "frames.md shows the frames and says they are identical")
+    check(json.dumps(F.FRAMES) and [f[0] for f in F.FRAMES] == ["closeup", "medium", "wide"], "the three standard frames")
+
+print(f"realism_test: {len(fails)} failure(s)" if fails else "realism_test: all passed")
+sys.exit(1 if fails else 0)

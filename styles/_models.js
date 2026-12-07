@@ -441,6 +441,7 @@
     sclera.castShadow = sclera.receiveShadow = true;
     g.add(sclera, iris, pupil, limbus, cornea, g1, g2);
     g.userData.pupil = pupil;
+    g.userData.eyeR = radius; // read by Reel.real.probe() (the quality gate): never by the picture
     const a = new T3.Vector3(),
       b = new T3.Vector3(),
       q = new T3.Quaternion(),

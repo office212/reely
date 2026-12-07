@@ -1,0 +1,682 @@
+#!/usr/bin/env python3
+"""
+realism.py — the "character realism" grade: how real a person in a realistic frame reads, 0–100, from the rendered
+pixels and what the renderer says it drew (`Reel.real.probe()`: the lens, the focus distance, the key light, every eye's
+centre and radius in frame px, each subject's box).
+
+    grade_frame(rgb, probe, cfg, later=None)   one frame (numpy uint8 [1920, 1080, 3]) → { grade, size, parts, … }
+    grade_player(player, times, cfg)           frames of an open page (tools/_harness.Player) → { grade, frames }
+    python3 tools/realism.py frame.png probe.json        grade one saved frame (the probe as JSON)
+
+A frame is graded on its largest person (the largest eyes on screen) — never a stylized cast member (base: 'stylized'
+stays stylized; the probe marks it). Its SIZE decides what can be judged:
+  close   an eye at least `closeEye` px across (a face close-up)   every part
+  mid     an eye `midEye`…`closeEye` px                            all but the lens and the eyes' size
+  far     smaller                                                  exposure and presence only
+A video's grade is the mean of its close and mid frames (far frames count only when there is nothing nearer).
+
+THE PARTS (each 0…1; the grade is the weighted mean of the parts that apply, × 100; weights in judge.bar.json → realism)
+  lens        close: a portrait lens — 50–135 mm is 1, 35 mm 0.3, wider 0 ("never a wide lens on a face")
+  focus       close, mid: the focus distance on the near eye — within 2 % is 1, 20 % off is 0
+  modeling    close, mid: the key / fill ratio across the face — the mean linear luminance of the skin on the bright
+              side of the facial midline over the dark side: 2…6 (one to two and a half stops) is 1, 1 (flat) is 0
+  catchlight  close, mid: every front eye shows the light source — a bright reflection in the iris (0.4), as large as a
+              softbox or window would be (+0.2), and shaped like one, not a dot (+0.4)
+  skin        close, mid: the face's pixels have a skin hue (CIELab hue 15°…80°, no green or purple cast) at a skin
+              chroma (8…38), and its colour varies as a living face's does (the spread of a* over the lit skin: 3.5 is
+              full marks, 1.2 — one flat colour — halves the part)
+  texture     close: the skin's fine relief on the lit cheeks (luma less its local mean): an sd of 1.2…6 levels —
+              wax under 0.5, noise over 9
+  eyes        close: the eyeball's radius against the distance between the eyes is a person's (0.19 adult, 0.22 child)
+  asymmetry   close, mid: the eyes' places in the head (the probe's `local`) are 1–3 % off a mirror image — a perfect
+              mirror reads as CG
+  pupils      close: the two pupils differ by 1–10 % (the probe's `pupil`)
+  clean       close, mid: no dithered speckle on the head — the share of pixels more than 28 levels off their 3×3
+              median: 0.15 % is 1, 1.5 % is 0 (stippled brows, sparkling hair)
+  — behaviour, from a probe series (Reel.real.probeSeries: the scene posed, not rendered, over 20 s at 10 fps) —
+  life        close, mid: the head wanders (sd of the eyes' midpoint) 1…25 % of the eyes' distance — a statue is 0
+  drift       close, mid: the head's motion is not a loop — its autocorrelation, once it has crossed zero, never comes
+              back over 0.55 (1); 0.9 — one sine — is 0
+  blinks      close, mid: blinks every 2.5–7 s, the intervals varying by 20 % or more (the rig's lids)
+  saccades    close: the eyes jump (0.4° or more between samples) at least once every 3 s
+  exposure    every size: under 0.5 % of the frame clipped and the subject not crushed into black
+  presence    every size: the subject reads against what is around it — a linear luminance ratio of 1.5 is 1, 1.0 is 0
+
+Every part is returned with its value and a line of text, so a grade always says why.
+"""
+import json
+import math
+import sys
+from pathlib import Path
+
+DEFAULTS = {
+    "closeEye": 18.0, "midEye": 4.0,
+    "weights": {"lens": 10, "focus": 10, "modeling": 12, "catchlight": 12, "skin": 12, "eyes": 4, "texture": 8, "asymmetry": 8, "pupils": 4, "clean": 10, "life": 6,
+                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5},
+    "series": {"seconds": 20.0, "fps": 10},
+}
+PARTS = ("lens", "focus", "modeling", "catchlight", "skin", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "exposure", "presence")
+APPLIES = {
+    "lens": ("close",), "focus": ("close", "mid"), "modeling": ("close", "mid"), "catchlight": ("close", "mid"), "skin": ("close", "mid"),
+    "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
+    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",),
+    "exposure": ("close", "mid", "far"), "presence": ("close", "mid", "far"),
+}
+NATURAL_EYE = {"adult": 0.19, "child": 0.22}  # eyeball radius / interpupillary distance: 12 / 63 mm, 11.5 / 52 mm
+
+
+def clamp(v, a=0.0, b=1.0):
+    return a if v < a else b if v > b else v
+
+
+def ramp(v, lo, hi):
+    """0 at lo, 1 at hi (either direction)."""
+    return clamp((v - lo) / (hi - lo)) if hi != lo else float(v >= hi)
+
+
+def config(cfg=None):
+    out = json.loads(json.dumps(DEFAULTS))
+    for k, v in (cfg or {}).items():
+        if k == "weights" and isinstance(v, dict):
+            out["weights"].update(v)
+        elif k in out:
+            out[k] = v
+    return out
+
+
+# ── colour ──────────────────────────────────────────────────────────────────
+def linear(rgb):
+    """sRGB uint8 → linear float 0…1."""
+    import numpy as np
+    c = rgb.astype(np.float32) / 255.0
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def lum(lin):
+    return 0.2126 * lin[..., 0] + 0.7152 * lin[..., 1] + 0.0722 * lin[..., 2]
+
+
+def lab(rgb):
+    """sRGB uint8 → CIELab (D65) float arrays L, a, b."""
+    import numpy as np
+    c = linear(rgb)
+    X = (0.4124 * c[..., 0] + 0.3576 * c[..., 1] + 0.1805 * c[..., 2]) / 0.95047
+    Y = 0.2126 * c[..., 0] + 0.7152 * c[..., 1] + 0.0722 * c[..., 2]
+    Z = (0.0193 * c[..., 0] + 0.1192 * c[..., 1] + 0.9505 * c[..., 2]) / 1.08883
+    f = lambda t: np.where(t > 0.008856, np.cbrt(t), 7.787 * t + 16 / 116)  # noqa: E731
+    fx, fy, fz = f(X), f(Y), f(Z)
+    return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
+
+
+def luma8(rgb):
+    return 0.2126 * rgb[..., 0].astype("float32") + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]
+
+
+# ── geometry of a face from the probe ───────────────────────────────────────
+def hero(probe):
+    """The person to grade: the one whose eyes are largest on screen → (subject, front eyes) or (None, [])."""
+    best, eyes_best, size = None, [], -1.0
+    for s in (probe or {}).get("subjects") or []:
+        if not s.get("person"):
+            continue
+        eyes = [e for e in s.get("eyes") or [] if e.get("front")]
+        r = max([e["r"] for e in eyes] or [0.0])
+        if not eyes and s.get("box"):
+            r = 0.0
+        if r > size:
+            best, eyes_best, size = s, eyes, r
+    return best, eyes_best
+
+
+def face_geometry(eyes, r):
+    """Centre between the eyes, the eyes' distance (estimated from the eye's radius when only one is visible)."""
+    if len(eyes) >= 2:
+        a, b = sorted(eyes, key=lambda e: e["x"])[:2]
+        io = math.hypot(b["x"] - a["x"], b["y"] - a["y"])
+        cx, cy = (a["x"] + b["x"]) / 2, (a["y"] + b["y"]) / 2
+        return cx, cy, max(io, 2 * r)
+    e = eyes[0]
+    return e["x"], e["y"], r / NATURAL_EYE["adult"]
+
+
+def crop(arr, x0, y0, x1, y1):
+    H, W = arr.shape[:2]
+    x0, y0, x1, y1 = max(0, int(x0)), max(0, int(y0)), min(W, int(math.ceil(x1))), min(H, int(math.ceil(y1)))
+    return arr[y0:y1, x0:x1], (x0, y0)
+
+
+def ellipse_mask(h, w, cx, cy, rx, ry):
+    import numpy as np
+    yy, xx = np.mgrid[0:h, 0:w]
+    return ((xx + 0.5 - cx) / max(rx, 1e-6)) ** 2 + ((yy + 0.5 - cy) / max(ry, 1e-6)) ** 2 <= 1.0
+
+
+def skin_mask(rgb):
+    """Pixels whose colour could be skin: CIELab hue 0°…95°, some chroma, not black or blown."""
+    import numpy as np
+    L, a, b = lab(rgb)
+    C = np.hypot(a, b)
+    h = np.degrees(np.arctan2(b, a))
+    return (L > 12) & (L < 97) & (C > 5) & (h > 0) & (h < 95), (L, a, b, C, h)
+
+
+# ── the parts ───────────────────────────────────────────────────────────────
+def part(score, value, text):
+    return {"score": round(float(score), 3), "value": value, "text": text}
+
+
+def p_lens(probe):
+    f = float(probe.get("lens") or 0)
+    s = 1.0 if 50 <= f <= 135 else 0.8 if f > 135 else 0.0 if f < 35 else 0.3 + 0.7 * ramp(f, 35, 50)
+    return part(s, f, f"{f:g} mm on a face" + ("" if s >= 1 else " — a portrait wants 50–135 mm" if f < 50 else " — very long"))
+
+
+def p_focus(probe, eyes):
+    near = min(e["dist"] for e in eyes)
+    foc = float(probe.get("focus") or 0)
+    err = abs(foc - near) / max(near, 1e-6)
+    s = 1.0 - ramp(err, 0.02, 0.2)
+    return part(s, round(err, 4), f"focus {foc:.2f} m, the near eye {near:.2f} m ({err * 100:.1f} % off)")
+
+
+def p_modeling(rgb, cx, cy, io):
+    import numpy as np
+    x0, y0 = cx - 1.0 * io, cy - 0.35 * io
+    box, (ox, oy) = crop(rgb, x0, y0, cx + 1.0 * io, cy + 1.45 * io)
+    if box.size == 0:
+        return None
+    h, w = box.shape[:2]
+    m = ellipse_mask(h, w, cx - ox, cy + 0.5 * io - oy, 0.9 * io, 0.95 * io)
+    sk, _ = skin_mask(box)
+    m &= sk
+    Y = lum(linear(box))
+    xs = np.arange(w)[None, :] + ox
+    left, right = m & (xs < cx - 0.08 * io), m & (xs > cx + 0.08 * io)
+    nl, nr = int(left.sum()), int(right.sum())
+    if min(nl, nr) < max(40, 0.04 * m.size / 2):
+        return part(0.5, None, f"one side of the face is hidden ({nl} / {nr} skin px): the lighting ratio cannot be read")
+    yl, yr = float(np.median(Y[left])), float(np.median(Y[right]))
+    ratio = max(yl, yr) / max(min(yl, yr), 1e-5)
+    s = ramp(ratio, 1.0, 2.0) if ratio < 2 else 1.0 - ramp(ratio, 6.0, 16.0)
+    stops = math.log2(ratio)
+    return part(s, round(ratio, 2), f"key / fill {ratio:.1f} : 1 ({stops:.1f} stops) across the face" + ("" if s >= 1 else " — flat: a portrait wants 2–6 : 1" if ratio < 2 else " — the fill side is lost"))
+
+
+def catch_one(rgb, e):
+    """One eye's catchlight → (score 0…1, description)."""
+    import numpy as np
+    r = e["r"]
+    box, (ox, oy) = crop(rgb, e["x"] - 0.8 * r, e["y"] - 0.8 * r, e["x"] + 0.8 * r, e["y"] + 0.8 * r)
+    if box.size == 0:
+        return 0.0, "off frame"
+    h, w = box.shape[:2]
+    disc = ellipse_mask(h, w, e["x"] - ox, e["y"] - oy, 0.75 * r, 0.75 * r)
+    Y = luma8(box)
+    vals = Y[disc]
+    if vals.size < 9:
+        return 0.0, "too small"
+    top, med = float(vals.max()), float(np.median(vals))
+    if top < 185 or top - med < 70:
+        return 0.0, f"no catchlight (brightest {top:.0f}, the eye's median {med:.0f})"
+    thr = top - 0.35 * (top - med)
+    hot = (Y >= thr) & disc
+    # the component of the brightest pixel: a flood fill on the 4-neighbourhood
+    iy, ix = np.unravel_index(np.argmax(np.where(disc, Y, -1)), Y.shape)
+    seen = np.zeros_like(hot)
+    stack = [(iy, ix)]
+    seen[iy, ix] = True
+    pts = []
+    while stack:
+        y, x = stack.pop()
+        pts.append((y, x))
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            yy, xx = y + dy, x + dx
+            if 0 <= yy < h and 0 <= xx < w and hot[yy, xx] and not seen[yy, xx]:
+                seen[yy, xx] = True
+                stack.append((yy, xx))
+    area = len(pts)
+    ys, xs = [p[0] for p in pts], [p[1] for p in pts]
+    bw, bh = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+    fill = area / float(bw * bh)
+    iris = math.pi * (0.5 * r) ** 2
+    share = area / iris
+    shaped = fill >= 0.86 and area >= 12 and max(bw, bh) >= 4
+    s = 0.4 + (0.2 if share >= 0.025 else 0.2 * share / 0.025) + (0.4 if shaped else 0.0)
+    shape = "a shape (fill %.2f)" % fill if fill >= 0.86 and area >= 12 else "a dot" if area < 12 or fill < 0.86 else "?"
+    return s, f"{area} px ({share * 100:.1f} % of the iris), {shape}"
+
+
+def p_catch(rgb, eyes):
+    rows = [catch_one(rgb, e) for e in eyes]
+    s = sum(r[0] for r in rows) / len(rows)
+    return part(s, round(s, 3), "; ".join(f"eye {i + 1}: {t}" for i, (_, t) in enumerate(rows)))
+
+
+def p_skin(rgb, cx, cy, io):
+    import numpy as np
+    box, (ox, oy) = crop(rgb, cx - 0.9 * io, cy - 0.2 * io, cx + 0.9 * io, cy + 1.4 * io)
+    if box.size == 0:
+        return None
+    h, w = box.shape[:2]
+    m = ellipse_mask(h, w, cx - ox, cy + 0.55 * io - oy, 0.75 * io, 0.8 * io)
+    L, a, b = lab(box)
+    C = np.hypot(a, b)
+    hue = np.degrees(np.arctan2(b, a)) % 360
+    use = m & (L > 15) & (L < 96) & (C > 4)
+    n = int(use.sum())
+    if n < 40:
+        return part(0.5, None, "too little of the face is visible to read its colour")
+    hs, cs = hue[use], C[use]
+    good = ((hs >= 15) & (hs <= 80)).mean()
+    green = ((hs > 95) & (hs < 200)).mean()
+    purple = ((hs > 260) & (hs < 345)).mean()
+    cm = float(np.median(cs))
+    s_hue = ramp(float(good), 0.55, 0.9)
+    s_chroma = 1.0 if 8 <= cm <= 38 else ramp(cm, 3, 8) if cm < 8 else 1.0 - ramp(cm, 38, 55)
+    # a living face is not one colour: redder cheeks, nose, ears and lips, darker under the eyes — the spread of a*
+    # (red–green) over the lit skin, the shadows left out (their chroma falls with the light)
+    lit = use & (L > np.percentile(L[use], 35))
+    spread = float(np.std(a[lit])) if lit.sum() > 30 else 0.0
+    s_var = ramp(spread, 1.2, 3.5)
+    s = s_hue * s_chroma * (0.5 + 0.5 * s_var)
+    hm = float(np.degrees(np.arctan2(np.median(b[use]), np.median(a[use]))) % 360)
+    return part(s, round(float(good), 3), f"{good * 100:.0f} % of the face in skin hues (median hue {hm:.0f}°, chroma {cm:.0f}); "
+                f"its redness varies by {spread:.1f} (a person: 3.5 or more)"
+                + (f"; {green * 100:.0f} % green" if green > 0.03 else "") + (f"; {purple * 100:.0f} % purple" if purple > 0.03 else ""))
+
+
+def box_blur(Y, k):
+    """A k × k box mean (k odd), edges clamped."""
+    import numpy as np
+    P = np.pad(Y, k // 2, mode="edge")
+    c = P.cumsum(0).cumsum(1)
+    c = np.pad(c, ((1, 0), (1, 0)))
+    h, w = Y.shape
+    return (c[k:k + h, k:k + w] - c[:h, k:k + w] - c[k:k + h, :w] + c[:h, :w]) / (k * k)
+
+
+def p_texture(rgb, cx, cy, io):
+    """
+    Skin is not plastic: on the lit cheeks the fine relief (pores, fine lines, vellus) — the luma's departure from its own
+    local mean over ~1.5 % of the eyes' distance — has an sd of 1.2…6 levels at a close-up; under 0.5 it is wax, over 9 noise.
+    """
+    import numpy as np
+    box, (ox, oy) = crop(rgb, cx - 0.9 * io, cy + 0.15 * io, cx + 0.9 * io, cy + 1.0 * io)
+    if box.shape[0] < 12 or box.shape[1] < 12:
+        return None
+    h, w = box.shape[:2]
+    sk, (L, a, b, C, hue) = skin_mask(box)
+    yy, xx = np.mgrid[0:h, 0:w]
+    gx = xx + ox
+    cheeks = (np.abs(gx - cx) > 0.18 * io) & (np.abs(gx - cx) < 0.8 * io)  # the nose and the face's edge left out
+    use = sk & cheeks & (L > np.percentile(L[sk], 40) if sk.sum() > 30 else sk)
+    if use.sum() < 60:
+        return None
+    Y = luma8(box)
+    k = max(3, int(round(0.015 * io)) | 1)
+    hf = Y - box_blur(Y, k)
+    # each cheek on its own, the calmer one counts: a strand of hair across one cheek is not the skin's relief
+    sides = [use & (gx < cx), use & (gx > cx)]
+    sds = [float(np.std(hf[m])) for m in sides if m.sum() >= 40]
+    sd = min(sds) if sds else float(np.std(hf[use]))
+    s = ramp(sd, 0.5, 1.2) * (1.0 - ramp(sd, 6.0, 9.0))
+    return part(s, round(sd, 2), f"the skin's fine relief {sd:.1f} levels (sd)" + ("" if s >= 1 else " — wax: no pores, no fine lines" if sd < 1.2 else " — noisy"))
+
+
+def p_eyes(subject, eyes, io):
+    r = max(e["r"] for e in eyes)
+    want = NATURAL_EYE["child" if subject.get("object") == "child" else "adult"]
+    ratio = r / max(io, 1e-6)
+    dev = abs(ratio / want - 1)
+    s = 1.0 - ramp(dev, 0.06, 0.35)
+    return part(s, round(ratio, 3), f"eyeball {ratio:.3f} of the eyes' distance (a person: {want:.2f})" + ("" if s >= 1 else " — enlarged" if ratio > want else " — small"))
+
+
+def p_asymmetry(eyes):
+    """No face is a mirror: the two eyes' places in the head (the probe's `local`, in eye radii) differ by 1–3 %."""
+    if len(eyes) < 2 or not all(e.get("local") for e in eyes):
+        return None
+    a, b = sorted(eyes, key=lambda e: e["local"][0])[:2]
+    la, lb = a["local"], b["local"]
+    span = abs(la[0]) + abs(lb[0])
+    if span <= 0:
+        return None
+    dev = math.sqrt((abs(la[0]) - abs(lb[0])) ** 2 + (la[1] - lb[1]) ** 2 + (la[2] - lb[2]) ** 2) / span
+    dr = abs(a["r"] - b["r"]) / max(a["r"], b["r"])
+    asym = max(dev, dr)
+    s = ramp(asym, 0.003, 0.02) * (1.0 - ramp(asym, 0.08, 0.16))
+    return part(s, round(asym, 4), f"the eyes sit {asym * 100:.1f} % off a mirror image" + ("" if s >= 1 else " — a perfect mirror reads as CG (a person: 1–3 %)" if asym < 0.02 else " — lopsided"))
+
+
+def p_pupils(eyes):
+    """Two pupils are never exactly the same size (anisocoria under 1 mm is common): 1–10 % apart."""
+    ps = [e.get("pupil") for e in eyes if e.get("pupil")]
+    if len(ps) < 2:
+        return None
+    d = abs(ps[0] - ps[1]) / (sum(ps) / len(ps))
+    s = ramp(d, 0.004, 0.025) * (1.0 - ramp(d, 0.2, 0.4))
+    return part(s, round(d, 4), f"the pupils differ by {d * 100:.1f} %" + ("" if s >= 1 else " — identical pupils (a person: 1–10 %)" if d < 0.025 else " — unequal"))
+
+
+def p_clean(rgb, cx, cy, io):
+    import numpy as np
+    box, _ = crop(rgb, cx - 1.6 * io, cy - 1.7 * io, cx + 1.6 * io, cy + 2.0 * io)
+    if box.shape[0] < 6 or box.shape[1] < 6:
+        return None
+    Y = luma8(box)
+    P = np.pad(Y, 1, mode="edge")
+    st = np.stack([P[dy:dy + Y.shape[0], dx:dx + Y.shape[1]] for dy in range(3) for dx in range(3)])
+    med = np.median(st, axis=0)
+    rate = float((np.abs(Y - med) > 28).mean())
+    s = 1.0 - ramp(rate, 0.0015, 0.015)
+    return part(s, round(rate, 5), f"{rate * 100:.2f} % speckled pixels on the head" + ("" if s >= 1 else " — dithered strands or brows sparkle"))
+
+
+# ── behaviour: a probe series (Reel.real.probeSeries: the world posed at each time, nothing rendered) ─────────
+def track(series, index=None):
+    """The hero's eyes through a series → [(t, cx, cy, io, eyes, face)] (frames where its eyes are hidden are left out)."""
+    out = []
+    for pr in series or []:
+        sub, eyes = hero(pr)
+        if sub is None or len(eyes) < 2:
+            continue
+        r = max(e["r"] for e in eyes)
+        cx, cy, io = face_geometry(eyes, r)
+        out.append((pr.get("t", 0.0), cx, cy, io, eyes, sub.get("face")))
+    return out
+
+
+def p_life(tr):
+    """The head is never still: the spread (sd) of the eyes' midpoint over the series, in eyes' distances — 1…25 %."""
+    import numpy as np
+    if len(tr) < 8:
+        return None
+    io = float(np.median([x[3] for x in tr]))
+    xy = np.array([[x[1], x[2]] for x in tr]) / max(io, 1e-6)
+    sd = float(np.sqrt(((xy - xy.mean(axis=0)) ** 2).sum(axis=1).mean()))
+    s = ramp(sd, 0.002, 0.01) * (1.0 - ramp(sd, 0.25, 0.5))
+    return part(s, round(sd, 4), f"the head wanders {sd * 100:.1f} % of the eyes' distance (sd over {tr[-1][0] - tr[0][0]:.0f} s)"
+                + ("" if s >= 1 else " — a statue" if sd < 0.002 else " — barely alive" if sd < 0.01 else " — restless"))
+
+
+def periodicity(x, dt, lo=0.8):
+    """
+    How much a detrended series repeats itself: the highest normalised autocorrelation at a lag past its first zero
+    crossing (and past `lo` s), up to half its span — a pure sine comes back to 1 at its period; noise, once it has
+    decorrelated, does not come back (a series that never decorrelates in the span is a slow drift: 0).
+    """
+    import numpy as np
+    x = np.asarray(x, dtype=np.float64)
+    n = len(x)
+    if n < 12:
+        return None
+    t = np.arange(n)
+    x = x - np.polyval(np.polyfit(t, x, 1), t)
+    v = float((x * x).sum())
+    if v <= 1e-12:
+        return None
+    ac = [float((x[:-lag] * x[lag:]).sum()) / v * n / (n - lag) for lag in range(1, n // 2)]
+    zero = next((k for k, a in enumerate(ac) if a < 0), None)
+    if zero is None:
+        return 0.0
+    tail = ac[max(zero, int(round(lo / dt)) - 1):]
+    return max(0.0, max(tail)) if tail else 0.0
+
+
+def p_drift(tr):
+    """The idle drifts like a body, not a metronome: the head's motion repeats itself (autocorrelation) under 0.6."""
+    if len(tr) < 24:
+        return None
+    dt = (tr[-1][0] - tr[0][0]) / max(1, len(tr) - 1)
+    pv = [periodicity([x[k] for x in tr], dt) for k in (1, 2)]
+    pv = [v for v in pv if v is not None]
+    if not pv:
+        return None
+    per = max(pv)
+    s = 1.0 - ramp(per, 0.55, 0.9)
+    return part(s, round(per, 3), f"the head's motion repeats itself at {per:.2f} (1: one sine)" + ("" if s >= 1 else " — a loop the eye catches: layer non-periodic noise"))
+
+
+def p_blinks(tr):
+    """Blinks come every 2.5–7 s on average and irregularly (intervals vary by 20 % or more): from the rig's lids."""
+    import numpy as np
+    vals = [(x[0], x[5]["blink"]) for x in tr if x[5] and "blink" in x[5]]
+    if len(vals) < 24:
+        return None
+    t = np.array([v[0] for v in vals])
+    b = np.array([v[1] for v in vals])
+    shut = b >= 0.5
+    starts = [float(t[k]) for k in range(1, len(shut)) if shut[k] and not shut[k - 1]]
+    span = float(t[-1] - t[0])
+    if len(starts) < 2:
+        return part(0.0 if not starts else 0.3, len(starts), f"{len(starts)} blink(s) in {span:.0f} s — a stare (a person: every 2.5–7 s)")
+    iv = np.diff(starts)
+    mean, cv = float(iv.mean()), float(iv.std() / iv.mean()) if iv.mean() > 0 else 0.0
+    s_rate = 1.0 if 2.5 <= mean <= 7 else ramp(mean, 1.0, 2.5) if mean < 2.5 else 1.0 - ramp(mean, 7, 12)
+    s_var = ramp(cv, 0.08, 0.2)
+    s = s_rate * (0.6 + 0.4 * s_var)
+    return part(s, round(mean, 2), f"{len(starts)} blinks in {span:.0f} s, every {mean:.1f} s ± {cv * 100:.0f} %"
+                + ("" if s >= 1 else " — too regular" if s_var < 1 and s_rate >= 1 else ""))
+
+
+def p_saccades(tr):
+    """The eyes are never locked: small jumps (saccades, 0.4° or more between samples) at least every 3 s."""
+    import numpy as np
+    if len(tr) < 24:
+        return None
+    dirs = []
+    for x in tr:
+        ds = [e.get("dir") for e in x[4] if e.get("dir")]
+        if not ds:
+            return None
+        d = np.mean(np.array(ds, dtype=np.float64), axis=0)
+        dirs.append(d / max(np.linalg.norm(d), 1e-9))
+    dirs = np.array(dirs)
+    ang = np.degrees(np.arccos(np.clip((dirs[1:] * dirs[:-1]).sum(axis=1), -1, 1)))
+    jumps = int(((ang >= 0.4) & (np.concatenate([[0], ang[:-1]]) < 0.4)).sum())
+    span = tr[-1][0] - tr[0][0]
+    rate = jumps / max(span, 1e-6) * 3
+    s = ramp(rate, 0.0, 1.0)
+    return part(s, jumps, f"{jumps} saccade(s) in {span:.0f} s" + ("" if s >= 1 else " — a fixed stare"))
+
+
+def subject_box(subject, eyes, cx, cy, io, W, H):
+    b = subject.get("box")
+    if b and b["w"] > 2 and b["h"] > 2:
+        x0, y0, x1, y1 = b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"]
+    elif eyes:
+        x0, y0, x1, y1 = cx - 1.4 * io, cy - 1.8 * io, cx + 1.4 * io, cy + 2.4 * io
+    else:
+        return None
+    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+    return (x0, y0, x1, y1) if x1 - x0 >= 2 and y1 - y0 >= 2 else None
+
+
+def p_exposure(rgb, sub_box):
+    import numpy as np
+    Y = luma8(rgb)
+    clipped = float((rgb.min(axis=-1) >= 253).mean())
+    s = 1.0 - ramp(clipped, 0.005, 0.05)
+    text = f"{clipped * 100:.2f} % of the frame clipped"
+    if sub_box:
+        x0, y0, x1, y1 = (int(v) for v in sub_box)
+        med = float(np.median(Y[y0:y1, x0:x1]))
+        if med < 18:
+            s *= ramp(med, 4, 18)
+            text += f"; the subject crushed (median {med:.0f})"
+        else:
+            text += f"; the subject's median {med:.0f}"
+    return part(s, round(clipped, 5), text)
+
+
+def p_presence(rgb, sub_box):
+    import numpy as np
+    if not sub_box:
+        return None
+    H, W = rgb.shape[:2]
+    x0, y0, x1, y1 = sub_box
+    bw, bh = x1 - x0, y1 - y0
+    Y = lum(linear(rgb))
+    inner = Y[int(y0 + 0.15 * bh):int(y1 - 0.15 * bh) or int(y1), int(x0 + 0.25 * bw):int(x1 - 0.25 * bw) or int(x1)]
+    ox0, oy0, ox1, oy1 = max(0, x0 - 0.6 * bw), max(0, y0 - 0.2 * bh), min(W, x1 + 0.6 * bw), min(H, y1 + 0.1 * bh)
+    ring = np.ones((int(oy1) - int(oy0), int(ox1) - int(ox0)), bool)
+    ring[int(y0) - int(oy0):int(y1) - int(oy0), int(x0) - int(ox0):int(x1) - int(ox0)] = False
+    outer = Y[int(oy0):int(oy1), int(ox0):int(ox1)][ring]
+    if inner.size < 4 or outer.size < 4:
+        return None
+    a, b = float(np.median(inner)) + 0.02, float(np.median(outer)) + 0.02
+    ratio = max(a, b) / min(a, b)
+    s = ramp(ratio, 1.0, 1.5)
+    return part(s, round(ratio, 2), f"subject / surround {ratio:.2f} : 1" + ("" if s >= 1 else " — the subject melts into the background"))
+
+
+# ── one frame ───────────────────────────────────────────────────────────────
+def grade_frame(rgb, probe, cfg=None, series=None):
+    """
+    One frame → { grade (0…100 or None), size ('close' | 'mid' | 'far' | None), subject, parts: {id: {score, value,
+    text}}, text }. `rgb` is uint8 [H, W, 3|4] at 1080×1920 (another size is scaled into the probe's frame), `probe` is
+    Reel.real.probe() at that frame, `series` Reel.real.probeSeries(times) of its scene (for the behaviour parts).
+    """
+    import numpy as np
+    cfg = config(cfg)
+    rgb = np.asarray(rgb)[..., :3]
+    H, W = rgb.shape[:2]
+    if (W, H) != (1080, 1920):  # the probe is in 1080 × 1920 px
+        from PIL import Image
+        rgb = np.asarray(Image.fromarray(rgb).resize((1080, 1920), Image.BILINEAR))
+        H, W = 1920, 1080
+    subject, eyes = hero(probe)
+    if subject is None:
+        return {"grade": None, "size": None, "subject": None, "parts": {}, "text": "no person in the frame"}
+    r = max([e["r"] for e in eyes] or [0.0])
+    size = "close" if 2 * r >= cfg["closeEye"] else "mid" if 2 * r >= cfg["midEye"] else "far"
+    cx = cy = io = None
+    if eyes:
+        cx, cy, io = face_geometry(eyes, r)
+    parts = {}
+    want = lambda k: size in APPLIES[k]  # noqa: E731
+    if eyes and want("lens"):
+        parts["lens"] = p_lens(probe)
+    if eyes and want("focus"):
+        parts["focus"] = p_focus(probe, eyes)
+    if eyes and want("modeling"):
+        parts["modeling"] = p_modeling(rgb, cx, cy, io)
+    if eyes and want("catchlight"):
+        parts["catchlight"] = p_catch(rgb, eyes)
+    if eyes and want("skin"):
+        parts["skin"] = p_skin(rgb, cx, cy, io)
+    if eyes and want("texture"):
+        parts["texture"] = p_texture(rgb, cx, cy, io)
+    if eyes and want("eyes"):
+        parts["eyes"] = p_eyes(subject, eyes, io)
+    if eyes and want("asymmetry"):
+        parts["asymmetry"] = p_asymmetry(eyes)
+    if eyes and want("pupils"):
+        parts["pupils"] = p_pupils(eyes)
+    if eyes and want("clean"):
+        parts["clean"] = p_clean(rgb, cx, cy, io)
+    if eyes and series:
+        tr = track(series)
+        for k, fn in (("life", p_life), ("drift", p_drift), ("blinks", p_blinks), ("saccades", p_saccades)):
+            if want(k):
+                parts[k] = fn(tr)
+    sb = subject_box(subject, eyes, cx, cy, io, W, H)
+    parts["exposure"] = p_exposure(rgb, sb)
+    parts["presence"] = p_presence(rgb, sb)
+    parts = {k: v for k, v in parts.items() if v is not None}
+    wts = cfg["weights"]
+    tot = sum(wts.get(k, 0) for k in parts)
+    grade = round(100.0 * sum(wts.get(k, 0) * v["score"] for k, v in parts.items()) / tot, 1) if tot else None
+    worst = sorted(((wts.get(k, 0) * (1 - v["score"]), k) for k, v in parts.items()), reverse=True)
+    weak = [k for loss, k in worst if loss > 0.5][:3]
+    text = f"{subject.get('object')} ({size}): {grade:.0f}/100" + (f" — weakest: {', '.join(weak)}" if weak else "")
+    return {"grade": grade, "size": size, "subject": subject.get("object"), "parts": parts, "text": text}
+
+
+# ── a page ──────────────────────────────────────────────────────────────────
+def probe_at(player, t):
+    """Draw the frame at t (global seconds) and read the probe → (rgb, probe | None)."""
+    px = player.pixels(t)
+    pr = player.eval("(() => (window.Reel && Reel.real && Reel.real.probe) ? Reel.real.probe() : null)()")
+    return px[..., :3], pr
+
+
+def grade_player(player, times, cfg=None, series=True):
+    """
+    Grade the frames at `times` (global seconds) of an open page → { grade (mean of the graded frames), frames: [...] }.
+    With `series`, each frame's scene is also posed (not rendered) over `series.seconds` s at `series.fps` for the
+    behaviour parts.
+    """
+    cfg = config(cfg)
+    frames = []
+    for t in times:
+        rgb, pr = probe_at(player, t)
+        ser = None
+        if series and pr and hero(pr)[0] is not None:
+            n = int(cfg["series"]["seconds"] * cfg["series"]["fps"]) + 1
+            ser = player.eval("ts => Reel.real.probeSeries(ts)", [round(k / cfg["series"]["fps"], 4) for k in range(n)])
+        g = grade_frame(rgb, pr, cfg, ser)
+        g["t"] = round(float(t), 3)
+        g["probe"] = pr
+        frames.append(g)
+    return {"grade": overall(frames), "frames": frames}
+
+
+def overall(frames):
+    """The video's character grade: the mean of its close and mid frames (a far figure shows no character; only when
+    every graded frame is far do they count)."""
+    near = [f["grade"] for f in frames if f.get("grade") is not None and f.get("size") in ("close", "mid")]
+    graded = near or [f["grade"] for f in frames if f.get("grade") is not None]
+    return round(sum(graded) / len(graded), 1) if graded else None
+
+
+def sample_times(starts, at=0.5, most=8):
+    """One frame `at` of the way into each scene (`starts` ends with the video's end); at most `most` scenes, evenly."""
+    n = len(starts) - 1
+    pick = list(range(n)) if n <= most else sorted({round(k * (n - 1) / (most - 1)) for k in range(most)})
+    return [round(starts[i] + at * (starts[i + 1] - starts[i]), 4) for i in pick]
+
+
+def measure(html, cfg=None, chrome=None, stage3d="full", say=print, most=8):
+    """
+    `reely judge`'s realism input: the built video at full size and quality (record.py's page), a frame halfway through
+    each scene graded → { grade, frames } (grade None when no frame shows a person: the measure does not apply).
+    """
+    import record
+    from playwright.sync_api import sync_playwright
+    from tools._harness import Player
+    with sync_playwright() as pw:
+        br = record.launch(pw, chrome)
+        try:
+            page, errs = record.open_player(br, html, stage3d)
+            p = Player(page, errs, html)
+            times = sample_times(list(p.starts), 0.5, most)  # player.sceneStarts ends with the video's end
+            say(f"  character realism: {len(times)} frame(s) at full quality …")
+            rep = grade_player(p, times, cfg)
+            if errs:
+                raise RuntimeError(f"page error while grading realism: {errs[0][:300]}")
+            return rep
+        finally:
+            br.close()
+
+
+def main(argv=None):
+    import argparse
+    import numpy as np
+    from PIL import Image
+    ap = argparse.ArgumentParser(prog="realism.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("frame", help="a PNG of the frame (1080×1920)")
+    ap.add_argument("probe", help="Reel.real.probe() at that frame, as JSON")
+    ap.add_argument("--series", help="Reel.real.probeSeries(times) of the frame's scene, as JSON (the behaviour parts)")
+    a = ap.parse_args(argv)
+    rgb = np.asarray(Image.open(a.frame).convert("RGB"))
+    ser = json.loads(Path(a.series).read_text(encoding="utf-8")) if a.series else None
+    g = grade_frame(rgb, json.loads(Path(a.probe).read_text(encoding="utf-8")), None, ser)
+    print(g["text"])
+    for k, v in g["parts"].items():
+        print(f"  {k:<10} {v['score']:.2f}  {v['text']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

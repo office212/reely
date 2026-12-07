@@ -26,6 +26,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       (//@deliver, else whatsapp: 16 MB; --to 25MB | tiktok | reels | shorts; two-pass, a remux
                                       when the master fits; the script carried over; --poster: cover art instead) → encode.latest.json
 ./reely judge videos/<name>.scene.js  score the video against judge.bar.json on its proxy (rendered when missing or stale) → judge.latest.json
+./reely frames [against <ref>]        the quality gate's three frames (close-up, medium, wide of tests/quality.scene.js), graded for
+                                      character realism; against <ref>: before / after → out/frames/compare.png (--publish DIR: a PR's proof)
 ./reely perfect videos/<name>.scene.js   proxy → judge → safe edits → judge again, until the bar passes (--dry-run, --undo)
 ./reely qa videos/<name>.scene.js     check + every frame and the loudness of the recorded mp4 → qa.latest.json
 ./reely direct videos/<name>.scene.js   deliver → narrate → build → check → perfect → render (+ encode) → qa → fingerprint, unattended;
@@ -615,7 +617,8 @@ half scale, crf 26 veryfast, cache in `.proxy/`), and measures against `judge.ba
 **motion** (no 2 s run of 1 s windows under 0.15, measured with the texture held still), **dead air** (no voice gap over
 1 s outside a cut), **cost** (`reely check`'s estimate against `//@deliver`; per world in a living-styles video),
 **loop** (`loopqa`, `//@loop on` only), **loudness** (integrated ± 1 LU, ≥ 4 LU short-term range, no hole; not required),
-**layout** (0 QA errors), **tension** (r ≥ 0.6 against the measured curve, with a curve; not required), **sync** (a block
+**layout** (0 QA errors), **realism** (a realistic video's people only: the character realism grade of
+`tools/realism.py` on a full-size frame per scene ≥ 95; graded — it earns weight × grade / 100; never the stylized cast), **tension** (r ≥ 0.6 against the measured curve, with a curve; not required), **sync** (a block
 with `at: '@word'` arrives ≤ 0.35 s after it), **eyetrace** (no cut that makes the gaze jump over 45 % of the diagonal,
 no scene that never settles; not required, weight 5), **rewind** (the video's `rewind` moment is marked: in [at − 0.3, at + 0.8] s the
 picture peaks ≥ 3× the median motion, the sound swings ≥ 8 LU or a freeze / `mix.mute` starts; not required, weight 5).
@@ -627,6 +630,17 @@ the video clears the bar when every applicable required measure passes and the w
 at its tail, `at:` → `land:` on a late block, `reely narrate` again when the manifest is stale — prints each diff and logs
 it with its measure in `perfect.latest.json`, then lists what a person must fix. `--dry-run` writes nothing; `--undo`
 puts back the files of its last run.
+
+### The quality gate (tools/frames.py, tools/realism.py, PROGRAM.md)
+
+`PROGRAM.md` is the long program that raises the realistic cast's quality stage by stage: read it first in every session
+and resume from its "next step". Every stage's PR shows `reely frames against main --publish docs/quality/stage-NN`
+(the frozen fixture `tests/quality.scene.js` — never edit it: improve the engine's defaults) and must keep the golden
+targets it does not aim at unchanged. `Reel.real.probe()` describes the last realistic frame (lens, focus, key light,
+every eye: `x y r dist front pupil local dir`, each subject's `box`, `face` rig weights, `person` / `stylized`);
+`Reel.real.probeSeries(times)` poses the scene at each time without rendering. Both are read-only. A new realism part
+goes into `tools/realism.py` (a `p_<name>` returning `part(score, value, text)`, its weight, the sizes it applies to)
+with a case in `tests/unit/realism_test.py`.
 
 ### Multiplane (modules/multiplane.js)
 
