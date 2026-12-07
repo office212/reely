@@ -4220,7 +4220,8 @@
         P = new Float32Array(nv * 3),
         UV = new Float32Array(nv * 2),
         SI = new Uint16Array(nv * 4),
-        SW = new Float32Array(nv * 4);
+        SW = new Float32Array(nv * 4),
+        MSW = clothMorphs(nv);
       for (let j = 0; j <= RN; j++) {
         const r = rings[j];
         for (let i = 0; i <= MS; i++) {
@@ -4229,9 +4230,15 @@
             ca = Math.cos(a),
             x = cx + r.rx * Math.sin(a) * fold,
             n = j * (MS + 1) + i;
-          v.set(x, r.y, cz + (ca >= 0 ? r.zf : r.zb) * ca * fold);
+          const z = cz + (ca >= 0 ? r.zf : r.zb) * ca * fold;
+          v.set(x, r.y, z);
           body.worldToLocal(v);
           P.set([v.x, v.y, v.z], n * 3);
+          clothMorph(MSW, n, r.t, x - cx, z - cz, (dx, dz) => {
+            const q = new T3.Vector3(x + dx, r.y, z + dz);
+            body.worldToLocal(q);
+            return [q.x - v.x, q.y - v.y, q.z - v.z];
+          });
           UV.set([i / MS, 1 - r.t], n * 2);
           const leg = sm(0.12, 0.85, r.t),
             wl = sm(-0.05, 0.05, (x - cx) * sideL);
@@ -4253,6 +4260,7 @@
       sg.setAttribute('skinWeight', new T3.BufferAttribute(SW, 4));
       sg.setIndex(ix);
       sg.computeVertexNormals();
+      clothGeometry(T3, sg, MSW);
       const col = of.dress ? of.top : of.skirtColor || of.bottom || '#2b3a5a',
         pat = of.dress ? of.pattern : of.skirtColor ? null : of.bottomPattern,
         sm2 = new T3.MeshStandardMaterial({ color: '#ffffff', roughness: 0.86, side: T3.DoubleSide });
@@ -4268,7 +4276,9 @@
       skirt.scale.copy(body.scale);
       skirt.updateMatrixWorld(true);
       skirt.bind(body.skeleton, body.bindMatrix);
+      skirt.updateMorphTargets();
       parts.skirt = skirt;
+      parts.skirtDrop = waist - hemY;
     }
     const lin = hex => new T3.Color(hex),
       toneK = o.tone != null && info.skin ? (() => {
@@ -4429,6 +4439,12 @@
           wob = (q, s2) => (nz ? (nz.n1(t * s2, seed + q) - 0.5) * 2 : Math.sin(t * s2 + q));
         pose('pelvis', 0, 0, w * 0.026);
         bones.pelvis.position.set(pelvis0.x + w * 0.016, pelvis0.y, pelvis0.z);
+        if (parts.skirt && parts.skirtDrop != null) {
+          // the skirt swings on the hips (clothAt), the same spring as the realistic cast's
+          const cl = clothAt(t, seed, { drop: parts.skirtDrop, spin: ctx.spin });
+          clothSet(parts.skirt, cl);
+          root.userData.cloth = { garments: [], sleeves: 0, want: 0, crease: null, skirt: { x: +cl.x.toFixed(5), flare: +cl.flare.toFixed(5), twist: +cl.twist.toFixed(5) } };
+        }
         for (const [s, sx] of [['l', 1], ['r', -1]]) {
           const free = Math.max(0, -sx * w);
           pose('thigh_' + s, -free * 0.035, 0, -w * 0.026);

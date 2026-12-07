@@ -292,6 +292,9 @@ check(worn["score"] == 1, f"cloth: folds, sleeves and a swinging hem score 1 ({w
 check(painted["score"] < 0.1, f"cloth: painted-on clothes score 0 ({painted['text']})")
 check(R.p_cloth(cloth_series(skirt=False, want=0))["score"] == 1, "cloth: a man in short sleeves whose clothes fold scores 1")
 check(R.p_cloth([]) is None, "cloth: no series, no part")
+dress = R.cloth_track([{"t": k / 10, "subjects": [{"object": "woman", "person": True, "eyes": [EYE_L, EYE_R], "cloth": {"garments": [], "sleeves": 0, "want": 0, "crease": None,
+          "skirt": {"x": 0.0012 * math.sin(k / 10 * 1.7), "flare": 0.0, "twist": 0.0}}}]} for k in range(200)])
+check(R.p_cloth(dress)["score"] == 1, "cloth: a short-sleeved dress over tights has no joint to crease: its swinging hem scores 1")
 
 print(f"realism_test: {len(fails)} failure(s)" if fails else "realism_test: all passed")
 sys.exit(1 if fails else 0)

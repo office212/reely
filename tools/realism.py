@@ -51,7 +51,7 @@ THE PARTS (each 0…1; the grade is the weighted mean of the parts that apply, �
   idle        close, mid: the body stands like a body (the probe's `body` joints) — it breathes (the shoulders over the
               hips, 0.12–0.6 Hz, sd ≥ 0.6 mm), its weight moves (the hips travel ≥ 1.5 cm, not on one sine), the fingers
               rest curled (12°–75°: a flat paddle is 0) and alive (the fingertip wanders ≥ 0.4 mm about the wrist)
-  cloth       mid: the clothes are worn, not painted on (the probe's `cloth`) — the garments fold at the joints (a crease
+  cloth       close, mid: the clothes are worn, not painted on (the probe's `cloth`) — the garments fold at the joints (a crease
               band at the elbows, knees, ankles), a long-sleeved outfit has its sleeves to the wrist, and a skirt's hem
               moves with the body under it (sd ≥ 0.3 mm over the series, or a turning skirt's flare)
   exposure    every size: under 0.5 % of the frame clipped and the subject not crushed into black
@@ -74,7 +74,7 @@ PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "fly
 APPLIES = {
     "lens": ("close",), "focus": ("close", "mid"), "key": ("close", "mid"), "modeling": ("close", "mid"), "catchlight": ("close", "mid"), "skin": ("close", "mid"),
     "flush": ("close",), "flyaway": ("close",), "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
-    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"), "cloth": ("mid",),
+    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"), "cloth": ("close", "mid"),
     "exposure": ("close", "mid", "far"), "presence": ("close", "mid", "far"),
 }
 NATURAL_EYE = {"adult": 0.19, "child": 0.22}  # eyeball radius / interpupillary distance: 12 / 63 mm, 11.5 / 52 mm
@@ -649,7 +649,7 @@ def cloth_track(series):
 
 def p_cloth(ct):
     """
-    The clothes are worn, not painted on (stage 6): the garments carry a crease band at the joints and fold there (0.4),
+    The clothes are worn, not painted on (stage 6): the garments that cover a joint carry a crease band there (0.4),
     a long-sleeved outfit wears its sleeves (0.35), and a skirt's hem swings with the body (0.25: the sd of its sideways
     swing over the series, 0.05 mm is 0, 0.3 mm or a turning skirt's flare is 1). Parts that do not apply are left out.
     """
@@ -660,8 +660,9 @@ def p_cloth(ct):
     garments = last.get("garments") or []
     if not garments and not last.get("skirt"):
         return None
+    # the folds count where a garment covers a joint (sleeves, trousers): a short-sleeved dress over tights has none
     folds = 1.0 if any(g.get("creased", 0) > 0 for g in garments) and any(x > 0 for x in (last.get("crease") or [])) else 0.0
-    parts = [(0.4, folds)]
+    parts = [(0.4, folds)] if garments else []
     want = last.get("want") or 0
     if want:
         parts.append((0.35, 1.0 if (last.get("sleeves") or 0) >= want else 0.0))
@@ -671,8 +672,10 @@ def p_cloth(ct):
         sd = float(np.std([x["x"] for x in sk]))
         flare = max(abs(x.get("flare", 0.0)) for x in sk)
         parts.append((0.25, 1.0 if flare > 0.002 else ramp(sd, 0.00005, 0.0003)))
+    if not parts:
+        return None
     s = sum(w * v for w, v in parts) / sum(w for w, _ in parts)
-    bits = [f"creased at the joints ({sum(g.get('creased', 0) for g in garments)} points)" if folds else "no folds at the joints"]
+    bits = [] if not garments else [f"creased at the joints ({sum(g.get('creased', 0) for g in garments)} points)" if folds else "no folds at the joints"]
     if want:
         bits.append(f"sleeves {last.get('sleeves') or 0} of {want}")
     if sd is not None:

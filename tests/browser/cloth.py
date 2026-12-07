@@ -49,3 +49,11 @@ def run(h):
         h.check(r is not None and r["score"] >= 0.99, f"{name}: cloth {None if r is None else r['text']}")
         cr = c.get("crease") or []
         h.check(len(cr) == 6 and all(0 < x <= 1 for x in cr), f"{name}: every joint keeps a crease: {cr}")
+
+    # 4 · the stylized body's skirt turns on the same spring, and the body stays stylized (never graded)
+    p.pixels(S[4] + 1.0)
+    pr = p.eval("() => Reel.real.probe()")
+    sub = pr["subjects"][0]
+    sk = (sub.get("cloth") or {}).get("skirt") or {}
+    h.check(sub.get("stylized") and not sub.get("person"), "the stylized woman stays stylized (not graded)")
+    h.check(sk.get("flare", 0) > 0.05 and sk.get("twist", 0) < 0, f"the stylized skirt flares and trails the turn: {sk}")
