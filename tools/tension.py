@@ -134,7 +134,7 @@ def advice(d):
 def plot(path, times, designed, measured, motion, loud, starts, found, title):
     """The curves over the video, scenes marked, disagreements shaded."""
     from PIL import Image, ImageDraw, ImageFont
-    W, Hh, L, R, T, B = 1400, 560, 70, 30, 60, 70
+    W, Hh, L, R, T, B = 1400, 590, 70, 30, 90, 70
     im = Image.new("RGB", (W, Hh), "#14161f")
     d = ImageDraw.Draw(im)
     try:
@@ -162,10 +162,10 @@ def plot(path, times, designed, measured, motion, loud, starts, found, title):
     line(measured, "#f4f4f4", 4)
     line(designed, "#ffd84d", 5)
     d.text((L, 16), title, fill="#f4f4f4", font=font)
-    x = W - R - 640
+    x = L  # the legend on its own line under the title
     for name, colour in (("designed", "#ffd84d"), ("measured", "#f4f4f4"), ("motion", "#4aa3ff"), ("loudness", "#ff6fa8")):
-        d.rectangle([x, 22, x + 22, 30], fill=colour)
-        d.text((x + 28, 16), name, fill="#c9ccd8", font=font)
+        d.rectangle([x, 54, x + 22, 62], fill=colour)
+        d.text((x + 28, 48), name, fill="#c9ccd8", font=font)
         x += 160
     im.save(path)
 
