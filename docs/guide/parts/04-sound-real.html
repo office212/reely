@@ -1,0 +1,771 @@
+<section class="chapter" id="ch-13">
+<h2>13. Sound and music</h2>
+
+<p>Reely ships no recorded sound unless you bring it yourself (a narration or a music file). The music, the effects, the stingers,
+the beds and the foley are all synthesised in code and mixed by automation written as data. Everything sits on one
+sorted timeline of events (<code>audio.js</code>): the live player and the bounce in an <code>OfflineAudioContext</code>
+read the same list, so the recorded file sounds exactly like what you heard in the preview. Every bit of "randomness" (noise, jitter, choices)
+comes from seeded generators too, so the same build gives the same sound, sample for sample.</p>
+
+<p>The mix chain: <code>fx</code> + <code>music</code> (+ <code>bed</code>) → ducking (side-chained from the narration) → a "glue" compressor
+→ makeup gain → limiter → soft clip. The narration has a bus of its own.</p>
+
+<h3 id="sound-music-meta">The generative score: <code>//@music</code></h3>
+
+<p>Every scene file must have a <code>//@music</code> line. It is made of <code>key=value</code> pairs:</p>
+<pre><code>//@music mood=wonder key=D tempo=96 arp=on sub=on</code></pre>
+
+<table><thead><tr><th>key</th><th>values</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>mood</code></td><td><code>dreamy</code> <code>playful</code> <code>tense</code> <code>wonder</code> <code>calm</code></td><td>The mood: scale, default tempo, chord progression, pad colour, arpeggio, sub and reverb (table below). Required even with a music file — there it sets the character of the automatic sound effects. An unknown value fails: <code>//@music mood=x: no such mood</code>.</td></tr>
+<tr><td><code>key</code></td><td>a note name: <code>C</code> <code>C#</code> <code>Db</code> <code>D</code> <code>D#</code> <code>Eb</code> <code>E</code> <code>F</code> <code>F#</code> <code>Gb</code> <code>G</code> <code>G#</code> <code>Ab</code> <code>A</code> <code>A#</code> <code>Bb</code> <code>B</code></td><td>The tonic (default <code>C</code>). A name that is not a note fails the build.</td></tr>
+<tr><td><code>scale</code></td><td><code>major</code> <code>minor</code> <code>dorian</code> <code>lydian</code> <code>mixolydian</code> <code>phrygian</code> <code>harmonic</code></td><td>Replaces the mood's scale (only in scenes that play the base mood).</td></tr>
+<tr><td><code>tempo</code></td><td>40–200 bpm</td><td>The written tempo; without it, the mood's tempo.</td></tr>
+<tr><td><code>arp</code></td><td><code>on</code> | <code>off</code></td><td>The arpeggio (default <code>on</code>).</td></tr>
+<tr><td><code>sub</code></td><td><code>on</code> | <code>off</code></td><td>The sub-bass (default <code>on</code>).</td></tr>
+<tr><td><code>lock</code></td><td><code>on</code> (default) | <code>off</code></td><td><code>on</code> rounds the tempo so that a whole number of bars (1–6) fills <code>//@sceneDuration</code>, and every cut falls on a bar line. <code>off</code> plays the tempo exactly as written (<code>reely narrate --grid</code> and <code>--groove</code> require it and pad the scenes instead).</td></tr>
+<tr><td><code>file</code></td><td>a file name beside the scene file</td><td>A music file instead of the generative score (see below).</td></tr>
+<tr><td><code>level</code> · <code>progression</code></td><td>—</td><td>Accepted by <code>build.py</code>'s checker (the README describes them as overrides of the music's level and the chord progression), but the current <code>audio.js</code> does not read them. For the music's level use <code>mix.music</code>.</td></tr>
+</tbody></table>
+<div class="warn">Any other key in <code>//@music</code> fails the build (<code>unknown option</code>), and so do a <code>tempo</code> outside 40–200 and an <code>arp</code> / <code>sub</code> / <code>lock</code> that is not <code>on</code> or <code>off</code>.</div>
+
+<h4>The moods</h4>
+<table><thead><tr><th>mood</th><th>scale</th><th>tempo</th><th>progression (degrees, a chord per bar)</th><th>chord</th><th>arpeggio</th><th>character</th></tr></thead><tbody>
+<tr><td><code>dreamy</code></td><td>lydian</td><td>60</td><td>1 5 6 4</td><td>add9</td><td>updown, 2 per beat</td><td>a soft, wide pad, deep reverb</td></tr>
+<tr><td><code>playful</code></td><td>major</td><td>120</td><td>1 4 5 4</td><td>triad</td><td>bounce, 2 per beat</td><td>a bright pad, short attack, little reverb</td></tr>
+<tr><td><code>tense</code></td><td>phrygian</td><td>90</td><td>1 2 1 7</td><td>sus</td><td>pulse, 2 per beat</td><td>a closed filter, a dark pad, a pulsing sub</td></tr>
+<tr><td><code>wonder</code></td><td>lydian</td><td>90</td><td>1 2 6 5</td><td>maj7</td><td>up, 2 per beat</td><td>a soft pad, a prominent arpeggio</td></tr>
+<tr><td><code>calm</code></td><td>major</td><td>60</td><td>1 4 1 5</td><td>sus2</td><td>up, 1 per beat, sparse</td><td>a very slow attack, deep reverb</td></tr>
+</tbody></table>
+<p>The score has a pad (a chord per bar, its filter moved by an LFO), a sub-bass, an arpeggio (bells with a delay synced to the tempo) and stingers.
+The pad's level and filter follow each scene's intensity (the director's arc, or the tension curve — see the chapter on tension).</p>
+
+<h4>The video-level <code>music</code> key</h4>
+<p>Next to <code>scenes</code> you can write <code>music</code> to change the score along the video:</p>
+<pre><code>music: { mood: 'wonder', tempo: 96, key: 'D', scale: 'lydian',
+         scenes: { 6: { mood: 'tense' }, 8: { arp: 'off' } },
+         stingers: { 0: 'rise', 9: 'resolve' } },</code></pre>
+<table><thead><tr><th>key</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>mood</code> · <code>tempo</code> · <code>key</code> · <code>scale</code></td><td>Win over the values in <code>//@music</code>.</td></tr>
+<tr><td><code>scenes</code></td><td>An object keyed by scene index, <b>counted from 0</b>: for each scene <code>mood</code>, <code>arp</code>, <code>sub</code> (<code>'on'</code>/<code>'off'</code>) and fields of the mood preset (<code>scale</code>, <code>prog</code>, <code>chord</code>, <code>pad</code>, <code>cutoff</code>, <code>reverb</code> …). The tempo stays one for the whole video.</td></tr>
+<tr><td><code>stingers</code></td><td><code>{ index: name }</code> — a stinger at the start of the scene (0.03 s after the cut); it wins over the stinger the director suggested for that scene.</td></tr>
+</tbody></table>
+<p>The director (<code>director.js</code>) suggests a mood and a stinger for each beat of the arc (for example <code>rise</code> at the opening, <code>hit</code> at the turn, <code>bloom</code>, <code>resolve</code> at the end). <code>Reel.audio.grid()</code> returns the score's beat grid:
+<code>{ tempo, beat, bar, meter, offset, lock, authored, mood, bars, track }</code>.</p>
+
+<h3 id="sound-music-file">A music file: <code>file=</code></h3>
+<pre><code>//@music mood=wonder file=track.mp3</code></pre>
+<ul>
+<li>Formats: <code>mp3</code> <code>wav</code> <code>m4a</code> <code>ogg</code> <code>webm</code> <code>flac</code>, beside the scene file (no folders). A missing file or an unsupported extension fails the build.</li>
+<li>The file is embedded in the page at build time, so the player stays self-contained.</li>
+<li><b>Level matching:</b> the file's integrated loudness (BS.1770) is measured and it is trimmed to about −20 LUFS (a correction of ±20 dB at most).</li>
+<li><b>Looping:</b> a file shorter than the video loops.</li>
+<li><b>Ducking:</b> the file goes through the same ducker as the generative music, so the narration always wins. The sound effects keep playing.</li>
+<li><code>mood</code> is still required: it picks the style of the automatic sound effects.</li>
+<li>Beat anchors (<code>'@beat'</code>, <code>'@bar#2'</code>…) and <code>pulse</code> need a beat grid: <code>reely beats</code> writes <code>x.beats.json</code>, which you name with <code>//@beats</code> (or declare <code>//@beats tempo=128 offset=0.05 meter=4</code>). Without a grid the build fails.</li>
+<li>A music file has no chords: a stinger rings on the major triad of the <code>key</code>. <code>voicescore</code> and <code>reely variants</code> on the <code>music</code> axis do not work with <code>file=</code>.</li>
+</ul>
+<p>The narration is trimmed separately to about −18 LUFS, so that it sits a fixed distance above the ducked music.</p>
+
+<h3 id="sound-sfx">Automatic sound effects and the <code>sfx</code> list</h3>
+<p>Unless the file says otherwise, the sound is "spotted" automatically in three layers:</p>
+<ol>
+<li><b>The style's sounds:</b> every style has an <code>sfxPalette</code> — a sound on every cut (0.02 s after the scene starts, alternating pan) and a sound on every title (0.58 s × <code>S.timeScale</code>). There is none on a hard cut (<code>transition: { type: 'cut' }</code>), on the opening wipe when <code>intro: false</code>, or for a title already there on the first frame.</li>
+<li><b>The director's accents:</b> every beat of the arc has an <code>sfxDensity</code> — a number of accents drawn (seeded) on slots of the beat grid, from 1.4 s into the scene until 0.6 s before its end; the pool of sounds is the beat's effects and the style's signature sounds; the level follows the intensity. On the turn beat (<code>turn</code>) a <code>riser</code> is added 1.12 s before the cut, and a <code>thud</code> on it.</li>
+<li><b>Cuts that move:</b> <code>push</code> <code>slide</code> <code>match</code> <code>morph</code> add a <code>whoosh</code> of their own (unless the style's cut sound is a whoosh already).</li>
+</ol>
+<table><thead><tr><th>to…</th><th>write</th></tr></thead><tbody>
+<tr><td>turn off all automatic spotting (style + director)</td><td><code>//@sfx off</code></td></tr>
+<tr><td>replace the director's accents with a list of your own</td><td><code>sfx: [ … ]</code> next to <code>scenes</code> (the style's cut and title sounds stay)</td></tr>
+<tr><td>let the picture spot itself</td><td><code>foley: 'auto'</code> (the director's accents are off; the style's sounds and the whooshes of moving cuts stay)</td></tr>
+</tbody></table>
+
+<h4>An entry in <code>sfx</code></h4>
+<pre><code>sfx: [
+  { scene: 3, at: '@bounce', fx: 'pop' },                 // scene: 0-based, at: scene-local
+  { at: '4:@bounce', fx: 'chime', pitch: 1.2, gain: 0.6 }, // global: scene 4 counted from 1
+  { at: '@end-1', fx: 'riser' },
+  { at: '3:@moon', fx: 'pop', source: 'moon' },           // spatial: panned where the track is
+],</code></pre>
+<table><thead><tr><th>key</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>fx</code></td><td>The name of an effect from the library (table below).</td></tr>
+<tr><td><code>scene</code> + <code>at</code></td><td>A scene (from 0) and a time inside it: seconds or a word anchor.</td></tr>
+<tr><td><code>at</code> alone</td><td>A global time: <code>'4:@bounce'</code>, <code>'4:1.5'</code>, <code>'@end-1'</code>, seconds, <code>'@beat#12'</code> / <code>'@bar#4'</code>, or <code>'@bounce'</code> when only one scene says the word.</td></tr>
+<tr><td><code>t</code></td><td>Seconds on the video's timeline (the older form).</td></tr>
+<tr><td><code>gain</code> · <code>pitch</code> · <code>pan</code></td><td>Level (linear), pitch (a multiplier), pan −1…1.</td></tr>
+<tr><td><code>source</code></td><td>A track id or <code>{ x, y, depth }</code> in frame pixels — the sound is placed in space where its source is on screen (see "Foley and spatial sound").</td></tr>
+</tbody></table>
+
+<h4>The effects library (<code>fx</code>)</h4>
+<table><thead><tr><th>group</th><th>names</th></tr></thead><tbody>
+<tr><td>general</td><td><code>whoosh</code> <code>pop</code> <code>plop</code> <code>chime</code> <code>sparkle</code> <code>thud</code> <code>rumble</code> <code>riser</code> <code>downriser</code> <code>click</code> <code>boing</code> <code>splash</code> <code>zap</code> <code>heartbeat</code> <code>shutter</code></td></tr>
+<tr><td>brush and watercolour</td><td><code>brushDab</code> <code>brushSweep</code> <code>waterDrip</code></td></tr>
+<tr><td>paper</td><td><code>paperRustle</code> <code>paperTear</code></td></tr>
+<tr><td>neon</td><td><code>neonBuzz</code> <code>neonFlick</code></td></tr>
+<tr><td>chalk / vinyl</td><td><code>crackle</code></td></tr>
+<tr><td>digital / game</td><td><code>bloop</code> <code>slide</code></td></tr>
+<tr><td>glossy</td><td><code>squeak</code> <code>shine</code></td></tr>
+<tr><td>space, glass and drama</td><td><code>boom</code> <code>swell</code> <code>glassPing</code></td></tr>
+<tr><td>printer / mechanical</td><td><code>headTick</code> <code>printFeed</code></td></tr>
+</tbody></table>
+<p>Every effect takes <code>pitch</code>, <code>gain</code> and <code>pan</code>. A name that is not in the library is simply silent — check the spelling.</p>
+
+<h3 id="sound-stingers">Stingers</h3>
+<p>A stinger is a short musical phrase that rings on the chord playing at that moment (bells, and sometimes an effect). The names: </p>
+<table><thead><tr><th>name</th><th>what you hear</th></tr></thead><tbody>
+<tr><td><code>rise</code></td><td>an arpeggio climbing the chord's notes and an octave more, spreading from left to right</td></tr>
+<tr><td><code>hit</code></td><td>a <code>boom</code> with three low bells</td></tr>
+<tr><td><code>bloom</code></td><td>the chord's notes opening slowly, soft, with a long tail</td></tr>
+<tr><td><code>resolve</code></td><td>a fifth, an octave and then the whole chord — a close</td></tr>
+<tr><td><code>question</code></td><td>three rising notes — an open question</td></tr>
+<tr><td><code>sparkle</code></td><td>the <code>sparkle</code> effect as a stinger</td></tr>
+</tbody></table>
+<p>Three ways to place a stinger: the director's suggestion for each beat; <code>music: { stingers: { 0: 'rise' } }</code> at the start of a scene;
+and <code>mix: { stingers: [{ at: '3:0.1', name: 'bloom' }] }</code> at any global time. A stinger counts as music (it is in the <code>music</code> stem).
+A <code>mix.stingers</code> entry at <code>'@end'</code> or outside the video fails ("it would never sound"), and an entry has only <code>at</code> and <code>name</code>.</p>
+
+<h3 id="sound-design">Sound design: <code>sound</code> — beds, cues, samples</h3>
+<pre><code>sound: {
+  beds: [{ id: 'rise', synth: { type: 'shepard', partials: 10, direction: 'up', base: 20 }, gain: 0.5,
+           lanes: [['@start', -12], ['3:0', 0, 'inQuad']] }],
+  cues: [{ at: '2:@stop', synth: { type: 'noise', color: 'white', dur: 0.18 }, gain: 0.7 },
+         { at: '3:@again-0.1', fx: 'glassPing' },
+         { at: '1:@start', sample: 'count', bus: 'bed', gain: 0.25 }],
+  samples: { count: { from: 'narration', cut: ['2:@three', '2:@one.end'], zeroCross: true, loop: 2 } },
+},</code></pre>
+<p>At video level the times are global (<code>12.5</code>, <code>'3:@word'</code>, <code>'@start'</code>, <code>'@end'</code>, <code>'@beat#12'</code>);
+on a scene (<code>scenes[i].sound</code>, <code>beds</code> and <code>cues</code> only) they are scene-local. A video without <code>sound</code> sounds exactly as before.
+An unknown key fails with a "did you mean".</p>
+
+<h4>Bed — a continuous layer</h4>
+<table><thead><tr><th>key</th><th>default</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>—</td><td>a name</td></tr>
+<tr><td><code>synth</code></td><td>required</td><td>a <code>Reel.synth</code> spec (<code>{ type, … }</code>); its <code>dur</code> defaults to the bed's length, so a Shepard as long as the video closes on itself. A buffer shorter than the bed loops (a Shepard closes by itself; any other synth is made seamless with a 50 ms crossfade)</td></tr>
+<tr><td><code>from</code> · <code>to</code></td><td>the whole video (on a scene: the whole scene)</td><td>when</td></tr>
+<tr><td><code>gain</code></td><td>1</td><td>linear</td></tr>
+<tr><td><code>bus</code></td><td><code>'bed'</code></td><td><code>bed</code> <code>music</code> <code>fx</code> <code>voice</code></td></tr>
+<tr><td><code>pan</code></td><td>0</td><td>−1…1</td></tr>
+<tr><td><code>fade</code></td><td>10 ms</td><td>seconds, or <code>[in, out]</code>; 0 at the ends of a <code>//@loop on</code> video</td></tr>
+<tr><td><code>lanes</code></td><td>—</td><td>its own <code>[[time, dB, ease], …]</code>, on top of the bus's lane</td></tr>
+<tr><td><code>rate</code></td><td>1</td><td>playback speed</td></tr>
+<tr><td><code>source</code></td><td>—</td><td>a track or a point: spatial pan</td></tr>
+<tr><td><code>file</code></td><td>—</td><td><b>not built yet</b>: fails the build — use <code>synth</code>, or <code>//@music file=</code> for a whole track</td></tr>
+</tbody></table>
+
+<h4>Cue — one sound</h4>
+<table><thead><tr><th>key</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>at</code></td><td>When. A cue at <code>'@end'</code> fails (it would never sound).</td></tr>
+<tr><td><code>synth</code> | <code>fx</code> | <code>sample</code></td><td>One of them: a synth spec, the name of a library effect (with <code>pitch</code>), or the name of a sample</td></tr>
+<tr><td><code>gain</code> · <code>pan</code> · <code>rate</code> · <code>pitch</code></td><td>level, pan, speed (synth/sample), pitch (fx)</td></tr>
+<tr><td><code>bus</code></td><td>default <code>'fx'</code>; an <code>fx</code> cue is always on fx</td></tr>
+<tr><td><code>source</code></td><td>a track or <code>{ x, y, depth }</code>: spatial pan</td></tr>
+</tbody></table>
+
+<h4>Samples — named buffers (video level only)</h4>
+<table><thead><tr><th>key</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>from: 'narration'</code> + <code>cut: [t0, t1]</code></td><td>A cut of the narration's recorded audio (global times; the end of a word: <code>'@word.end'</code>). Needs a narration with audio.</td></tr>
+<tr><td><code>zeroCross</code></td><td>moves each end to a rising zero crossing (no click)</td></tr>
+<tr><td><code>loop</code></td><td>n exactly identical repeats</td></tr>
+<tr><td><code>fade</code></td><td>a fade at the ends</td></tr>
+<tr><td><code>synth</code></td><td>instead of a cut of the narration: a synthesised buffer</td></tr>
+</tbody></table>
+
+<h4><code>Reel.synth</code> — the generators</h4>
+<p>Pure DSP on arrays (<code>modules/synth.js</code>): the same arguments give the same Float32 samples, bit for bit, in every browser and in node.
+A buffer is <code>{ sr, channels: [Float32Array, …] }</code>. Every generator takes <code>type</code> <code>dur</code> <code>sr</code> (48000) <code>channels</code> (1) <code>gain</code> <code>seed</code>.</p>
+<table><thead><tr><th>type</th><th>parameters (defaults)</th><th>what it is</th></tr></thead><tbody>
+<tr><td><code>additive</code></td><td><code>f</code> (220), <code>partials</code> (<code>[1, 0.5, 0.33, 0.25]</code>, or <code>[{ ratio, amp, phase, decay }]</code>), <code>env</code>; dur 1 s</td><td>A tone built from harmonic sines. Partials above Nyquist are dropped.</td></tr>
+<tr><td><code>noise</code></td><td><code>color</code> (<code>white</code> | <code>pink</code> | <code>brown</code>), <code>filter</code> (<code>{ type, f, q }</code>), <code>env</code>; gain 0.5</td><td>noise, optionally through a filter</td></tr>
+<tr><td><code>sub</code></td><td><code>f</code> (45), <code>harmonics</code> (0.25: the octave, so a phone can hear it), <code>pulse</code> (a rate in Hz or <code>{ rate, depth: 0.75, decay }</code>), <code>env</code>; gain 0.6</td><td>a sine sub-bass</td></tr>
+<tr><td><code>swell</code></td><td><code>f</code> (110), <code>notes</code> (ratios, <code>[1, 1.4983, 2.0036]</code>), <code>from</code> (260 Hz), <code>to</code> (3400 Hz), <code>curve</code> (2), <code>release</code> (0.08); dur 1.5 s</td><td>a sawtooth chord through an opening low-pass, its level rising as u^curve</td></tr>
+<tr><td><code>shepard</code></td><td><code>partials</code> (10), <code>direction</code> (<code>up</code> | <code>down</code>), <code>base</code> (20 Hz), <code>octaves</code> (1), <code>loop</code> (true), <code>tail</code>; dur 8 s</td><td>the endless rise (or fall); with <code>loop</code> the sample after the last is the first, so a loop does not click</td></tr>
+</tbody></table>
+<p><code>env</code>: <code>{ attack: 0.005, decay: 0, sustain: 1, release: 0.02 }</code> (an ADSR over dur), or points <code>[[t, level], …]</code>, or <code>false</code>.
+Operations on buffers (each returns a new buffer): <code>cut(b, t0, t1, { zeroCross, search, fade })</code>, <code>loop(b, n)</code>, <code>mix(a, b, …)</code>
+(an item can be <code>{ buffer, at, gain }</code>), <code>gain(b, k | { db })</code>, <code>fade(b, { in, out, shape: 'linear' | 'sine' | 'exp' })</code>,
+<code>filter(b, { type, f, q, gain })</code> (an RBJ biquad: <code>lowpass highpass bandpass notch peaking lowshelf highshelf allpass</code>; <code>f</code> can be a sweep <code>[[t, Hz], …]</code>),
+<code>normalize(b, { peak: -1 } | { rms })</code>, <code>seamless(b, xfade)</code>. Also: <code>make(spec)</code>, <code>check(spec, where)</code>, <code>closure(b, next)</code>, <code>TYPES</code>, <code>OPTIONS</code>.</p>
+
+<h3 id="sound-mix">The mix: <code>mix</code></h3>
+<pre><code>mix: { music: 0.42, fx: 1.5, voice: 1, bed: 1, master: 1, duckDb: 9,
+       duck: { attack: 0.045, release: 0.2, lead: 0.14, hold: 0.16 },
+       lanes: { music: [['2:0', 0], ['2:0.5', -9]], master: [['@end-2', 0], ['@end', -3]] },
+       mute: [['2:1.9', '2:2.5', 'all']],
+       stingers: [{ at: '3:0.1', name: 'bloom' }],
+       spatial: false },</code></pre>
+<table><thead><tr><th>key</th><th>default</th><th>range / shape</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>music</code></td><td>0.42</td><td>0–8, linear</td><td>the music bus's level</td></tr>
+<tr><td><code>fx</code></td><td>1.5</td><td>0–8</td><td>the effects bus</td></tr>
+<tr><td><code>voice</code></td><td>1</td><td>0–8</td><td>the narration bus</td></tr>
+<tr><td><code>bed</code></td><td>1</td><td>0–8</td><td>the beds' bus</td></tr>
+<tr><td><code>master</code></td><td>1</td><td>0–8</td><td>everything</td></tr>
+<tr><td><code>duckDb</code></td><td>9</td><td>0–40 dB</td><td>how far the music, fx and bed drop under the voice</td></tr>
+<tr><td><code>duck</code></td><td><code>{ attack: 0.045, release: 0.2, lead: 0.14, hold: 0.16 }</code></td><td>seconds (attack/release 0.001–5, the rest 0–5)</td><td>attack: the time constant of the drop · release: of the recovery · lead: how long before a phrase it starts · hold: how long after it it lasts</td></tr>
+<tr><td><code>lanes</code></td><td>—</td><td><code>{ music | fx | voice | bed | master: [[time, dB, ease], …] }</code></td><td>Level automation. dB from −96 to 24 (0 = the bus as set, −6 ≈ half). The ease shapes the segment <i>into</i> the row (<code>Reel.ease</code> names, default linear in dB). Rows must move forward in time.</td></tr>
+<tr><td><code>mute</code></td><td>—</td><td><code>[[from, to, bus | 'all'], …]</code></td><td>A mute with a 5 ms ramp (no click). <code>reely judge</code> does not count a mute as dead air, nor a mute of <code>all</code> as a loudness hole.</td></tr>
+<tr><td><code>stingers</code></td><td>—</td><td><code>[{ at, name }, …]</code></td><td>a stinger at any global time</td></tr>
+<tr><td><code>spatial</code></td><td>on with foley or a source</td><td><code>true</code> | <code>false</code></td><td><code>true</code> turns on spatial placement without foley; <code>false</code> turns off all panning (from <code>modules/foley.js</code>)</td></tr>
+</tbody></table>
+<div class="tip">Under <code>//@loop on</code> the lanes and the mutes wrap across the seam too: the tail rendered past the end is heard under the automation of the start.</div>
+
+<h3 id="sound-buses">The buses and <code>--stems</code></h3>
+<table><thead><tr><th>bus</th><th>what is on it</th></tr></thead><tbody>
+<tr><td><code>music</code></td><td>the generative score or the music file, and every stinger</td></tr>
+<tr><td><code>fx</code></td><td>effects: the style's, the director's, <code>sfx</code>, cues and foley</td></tr>
+<tr><td><code>voice</code></td><td>the narration (never panned)</td></tr>
+<tr><td><code>bed</code></td><td>the beds (their default)</td></tr>
+</tbody></table>
+<p><code>reely render x.scene.js --stems</code> also writes <code>&lt;name&gt;.music.wav</code> <code>.fx.wav</code> <code>.voice.wav</code> <code>.bed.wav</code> beside the mp4:
+each bus at its gain in the mix, before the limiter — so they sum to the mix (apart from the buses' compressors). <code>reely analyze</code> measures them too.</p>
+
+<h3 id="sound-loudness">Loudness mastering</h3>
+<ul>
+<li><code>record.py</code> normalises the final mix to <b>−16 LUFS</b> integrated (ITU-R BS.1770-4: K-weighting, 400 ms blocks, absolute and relative gates), with a look-ahead true-peak limiter (4× oversampling) to a ceiling of <b>−1 dBTP</b>, followed by a soft clip.</li>
+<li><code>//@loudness -14</code> masters to another target, <b>−24 to −9 LUFS</b>; a value outside that range fails the build.</li>
+<li><code>reely qa</code> checks the file: the target ± 1 LUFS (−16, or <code>//@loudness</code>, or <code>--lufs</code>), the mix's true peak ≤ −1 dBTP, the encoded audio below full scale. A file normalised after the render: <code>reely qa file.mp4 --lufs -14</code>.</li>
+<li><code>reely judge</code> measures loudness (± 1 LU, a short-term range ≥ 4 LU, no holes) — not required to pass.</li>
+</ul>
+
+<h3 id="sound-foley">Foley and spatial sound (<code>modules/foley.js</code>)</h3>
+<pre><code>foley: 'auto',                                        // density 0.6, the style's palette, gain 1
+foley: { density: 0.8, palette: 'paper', gain: 1.2 },
+sfx: [{ at: '3:@moon', fx: 'pop', source: 'moon' }],
+mix: { spatial: false },</code></pre>
+<p>Foley "listens" to the picture — the layout marks, the camera, the tracks, the cuts, the world changes — and places synthesised sounds
+(tap, knock, tick, swish, thump, air) to the millisecond, on the <code>fx</code> bus:</p>
+<ul>
+<li><b>Blocks:</b> an item that appears (a label, a figure, a step's number) — a tap; a figure — a knock; a graph's bars knock at rising pitch; a counter's digits tick as they change; a flow arrow swishes as it draws; at high density a label settling lands with a soft thump.</li>
+<li><b>Camera:</b> a whip swishes across the stereo field and thumps as it lands; a shake — a thump.</li>
+<li><b>Tracks:</b> an entrance or an exit — a tap; a sharp stop at speed — a knock; while moving — a breath of air whose level is the track's speed and whose pan is its x, continuously.</li>
+<li><b>Cuts:</b> a cut or a world change — a swish, unless there is a sound there already.</li>
+</ul>
+<table><thead><tr><th>key</th><th>default</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>density</code></td><td>0.6</td><td>0…1: an event sounds when its priority is ≥ 1 − density (0.3: only the big moves; 1: every label landing)</td></tr>
+<tr><td><code>palette</code></td><td>the style's</td><td><code>soft</code> <code>paper</code> <code>glass</code> <code>wood</code> <code>digital</code></td></tr>
+<tr><td><code>gain</code></td><td>1</td><td>0…4, on all the foley</td></tr>
+</tbody></table>
+<p><code>'auto'</code> or <code>true</code> — the defaults; <code>false</code> / <code>null</code> — off.</p>
+
+<h4>Material by style (when there is no <code>palette</code>)</h4>
+<table><thead><tr><th>palette</th><th>styles</th></tr></thead><tbody>
+<tr><td><code>soft</code></td><td>flat noir realistic three3d (and any other style)</td></tr>
+<tr><td><code>glass</code></td><td>glossy stainedglass space</td></tr>
+<tr><td><code>digital</code></td><td>neon dotmatrix pixel retro</td></tr>
+<tr><td><code>paper</code></td><td>papercut origami watercolor halftone blueprint</td></tr>
+<tr><td><code>wood</code></td><td>chalkboard woodcut</td></tr>
+</tbody></table>
+<p>In a video with living styles the material changes with the world.</p>
+
+<h4>Priorities (what sounds at which density)</h4>
+<table><thead><tr><th>event</th><th>priority</th></tr></thead><tbody>
+<tr><td>whip</td><td>1</td></tr>
+<tr><td>world, cut</td><td>0.95</td></tr>
+<tr><td>shake, track-hit</td><td>0.9</td></tr>
+<tr><td>block</td><td>0.85</td></tr>
+<tr><td>bar (a graph bar)</td><td>0.8</td></tr>
+<tr><td>figure</td><td>0.75</td></tr>
+<tr><td>track-start</td><td>0.7</td></tr>
+<tr><td>arrow</td><td>0.65</td></tr>
+<tr><td>track-stop</td><td>0.55</td></tr>
+<tr><td>track-move, item</td><td>0.5</td></tr>
+<tr><td>whip-land</td><td>0.45</td></tr>
+<tr><td>tick</td><td>0.42</td></tr>
+<tr><td>label</td><td>0.3</td></tr>
+<tr><td>land</td><td>0.15</td></tr>
+</tbody></table>
+<p>Foley never doubles: a sound within ±0.1 s of one the video already makes (<code>sfx</code>, a cue, a track's sfx, the cut and title sounds, a moving cut's whoosh) is dropped.
+A block that is there from the first frame is silent. With foley the director's accents are off. <code>Reel.foley.last</code> and <code>Reel.audio.describe().foley</code> show what was heard.</p>
+
+<h4>Spatial sound</h4>
+<p>On with foley, with <code>mix: { spatial: true }</code>, or with any <code>source</code> (on <code>sfx</code>, <code>sound.cues</code>, <code>sound.beds</code>).
+Pan = (x − 540) / 540 × 0.8 from the cause's x on screen through the camera (constant-power; a moving source gets pan automation along its path).
+Depth &lt; 1 — quieter and duller (a low-pass), the camera's zoom ± 4 dB. An <code>sfx</code> without <code>pan</code> takes the pan of the nearest visual event
+within 0.15 s. The voice is never panned. <code>mix: { spatial: false }</code> turns all of it off.</p>
+
+<h3 id="sound-voicescore">Voicescore — the score listens to the narrator (<code>modules/voicescore.js</code>)</h3>
+<pre><code>voicescore: { follow: true, groove: 'half', space: 0.7, fill: true, harmony: true },</code></pre>
+<table><thead><tr><th>key</th><th>default</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>follow</code></td><td>false</td><td>the generative score listens to the narration (the duck stays): space under phrases, fills in breaths, harmony after sentences</td></tr>
+<tr><td><code>space</code></td><td>0.7</td><td>0…1: how far the pad's upper voices fall under a phrase (to 1 − space; the arpeggio always steps out)</td></tr>
+<tr><td><code>fill</code></td><td>true</td><td>in every breath of 0.3 s or more — a pickup of 1–4 notes climbing into the next phrase's chord</td></tr>
+<tr><td><code>harmony</code></td><td>true</td><td>a sentence whose voice rises ≥ 1.5 semitones at its end resolves to a sus chord; one that falls — to the tonic (on the first beat after the last word, or on the next bar line)</td></tr>
+<tr><td><code>groove</code></td><td>—</td><td><code>'beat'</code> | <code>'half'</code>: what <code>reely narrate --groove</code> uses</td></tr>
+</tbody></table>
+<p>A phrase is a run of words no more than 0.15 s apart; a sentence ends at <code>. ! ? …</code>. The pitch is measured from the narration audio
+(<code>tools/_voice.pitch_track</code>, embedded only when the file uses voicescore); without audio the punctuation decides (<code>?</code> rises).</p>
+<p><b>Groove</b> — <code>reely narrate x.scene.js --groove beat|half</code> (or <code>voicescore.groove</code>): each phrase moves inside its silence
+(never closer than 0.08 s to the one before) and stretches by up to ± 6 % (WSOLA, pitch kept) so that the stressed syllables land within 40 ms of a grid line.
+With <code>--audio … --words …</code> the phrases only move; <code>--stretch</code> adds the stretch. Not with <code>--estimate</code>. Grooving runs before <code>--grid</code>.
+The manifest gets a <code>groove</code> record (<code>unit source tempo lock: off stretch before after</code>); the score then plays its tempo as written,
+and <code>lock=on</code> fails; the build refuses the manifest if the tempo or the track has moved.</p>
+<div class="warn">Voicescore needs <code>//@narration</code> and the generative score: with <code>//@music file=</code> the build fails. An unknown key, a <code>follow</code>/<code>fill</code>/<code>harmony</code> that is not a boolean, or a <code>space</code> outside 0…1 — fail.</div>
+</section>
+
+<section class="chapter" id="ch-14">
+<h2>14. Kinetic type, acting and lip-sync</h2>
+
+<p>The <code>modules/kinetic.js</code> module turns the narration itself into the picture: the words are set on screen the moment they are said, the character acts
+the sentence, and its mouth moves with the voice.</p>
+
+<figure><img src="img/readme-type.webp" alt="Five frames: kinetic type in the pop and type styles, a character with act: 'auto', and one scene in two style genomes"><figcaption>Kinetic type (<code>pop</code>, <code>type</code>), a character with <code>act: 'auto'</code>, and the same scene in two style genomes.</figcaption></figure>
+
+<h3 id="kinetic-type">Kinetic type</h3>
+<pre><code>{ say: 'Ice is just *solid water*. So why does it float?', kinetic: 'slam' }
+{ say: '…', kinetic: { style: 'wave', emphasis: ['@float'], beat: 'beat', from: '@why' } }
+{ say: '…', block: { type: 'kinetic', style: 'type', captions: true } }</code></pre>
+<p>Every word lands 0.05 s before it is said, on the word timings in the narration manifest. You can write it as a scene key
+(<code>kinetic: 'slam'</code> or an object — a <code>kinetic</code> block added after the scene's own blocks) or as a block.
+The type fits itself: it starts at 150 px and shrinks down to 56 px until the words fit; a sentence end always turns the page, and a clause end
+breaks the line when it is half full. Every word is drawn through <code>Reel.blocks.text</code>, so the layout check judges each one (while a word is still in flight,
+the place where it will land is checked).</p>
+
+<h4>The styles</h4>
+<table><thead><tr><th>style</th><th>how a word arrives</th></tr></thead><tbody>
+<tr><td><code>pop</code> (default)</td><td>pops up in place as it is said (the motion signature's pop)</td></tr>
+<tr><td><code>slam</code></td><td>slams down from twice its size; an emphasised word jolts the whole page</td></tr>
+<tr><td><code>type</code></td><td>a typewriter: the letters arrive across the word's own duration, with a cursor after them</td></tr>
+<tr><td><code>wave</code></td><td>rises into place, and the line keeps a slow wave running through it</td></tr>
+<tr><td><code>stack</code></td><td>one short line at a time, each sized to fill the stage's width, stacked down the stage</td></tr>
+<tr><td><code>split</code></td><td>the word arrives in two halves — the top from the left, the bottom from the right — that meet</td></tr>
+</tbody></table>
+
+<h4>The keys</h4>
+<table><thead><tr><th>key</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>style</code></td><td>one of the six above</td></tr>
+<tr><td><code>emphasis</code></td><td>a list of anchors <code>['@float', …]</code>: words set 1.3× larger and in the accent colour. Words starred in the <code>say</code> (<code>*float*</code>) count too; the stars are not spoken (<code>reely narrate</code> drops them) and not shown</td></tr>
+<tr><td><code>stress</code></td><td>true (default): with recorded audio, the words the voice stresses (a level peak above the sentence) are set heavier and a little larger (1.1×); false — none</td></tr>
+<tr><td><code>beat</code></td><td><code>true</code> | <code>'beat'</code> | <code>'half'</code> | <code>'bar'</code>: each word snaps to a grid line inside it, at most 0.1 s late. Needs a beat grid</td></tr>
+<tr><td><code>from</code> · <code>to</code></td><td>only the words said in [from, to) — two kinetic blocks in two slots split a scene</td></tr>
+<tr><td><code>size</code></td><td>the largest type size, 40–300 px (default: as large as the stage allows, at most 150)</td></tr>
+<tr><td><code>color</code> · <code>accent</code></td><td>the colour of the words and of the emphasised ones (a palette role or a colour)</td></tr>
+<tr><td><code>captions</code></td><td><code>true</code> keeps the caption chip. By default a scene with kinetic type has no captions — the type is the caption (the narration, the ducking and the anchors are unchanged)</td></tr>
+<tr><td><code>slot</code> · <code>box</code> · <code>title</code> · <code>pulse</code></td><td>the keys every block shares</td></tr>
+</tbody></table>
+
+<h4>What the build refuses</h4>
+<ul>
+<li><code>at</code>, <code>land</code>, <code>enter</code>, <code>stagger</code> — "kinetic type is timed by its words": the words time themselves (to start at a word: <code>from: '@word'</code>; to end: <code>to</code>).</li>
+<li>An unknown key; a <code>style</code> that is not one of the six; an <code>emphasis</code> that is not a list of anchors; a <code>beat</code> that is not true/'beat'/'half'/'bar'; a <code>size</code> outside 40–300; a <code>stress</code> or <code>captions</code> that is not a boolean; a scene's <code>kinetic</code> that is neither a style name nor an object.</li>
+<li>A kinetic scene without a <code>say</code>, or a video without a narration manifest (<code>reely narrate --estimate</code> is enough, with <code>//@narration</code>).</li>
+<li><code>beat</code> in a video without a beat grid (the generative score has one; <code>//@music file=</code> needs <code>//@beats</code>).</li>
+</ul>
+
+<h3 id="actor">The character (<code>actor</code>)</h3>
+<p>Every 2D style has a mascot of its own. With a character the stage is shorter (<code>stageActor</code>: y 540–1100) and the character stands below it.</p>
+<pre><code>actor: { pose: [[0, 'idle'], ['@why', 'think']], x: 220, y: 1390, scale: 0.6, from: 'left' }
+actor: { act: 'auto', x: 220, y: 1390, scale: 0.6 }     // poses from the say; lips: true by default</code></pre>
+<table><thead><tr><th>key</th><th>default</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>pose</code></td><td><code>'idle'</code></td><td>a pose name, or a track <code>[[time, pose], …]</code> (times in seconds or word anchors)</td></tr>
+<tr><td><code>x</code> · <code>y</code></td><td>540 · 1380</td><td>where the feet are. <code>y</code> ≈ 1390 is recommended</td></tr>
+<tr><td><code>scale</code></td><td>1</td><td>≈ 0.6 is recommended</td></tr>
+<tr><td><code>from</code></td><td><code>'bottom'</code></td><td><code>left</code> <code>right</code> <code>bottom</code> <code>pop</code> — where it comes in from</td></tr>
+<tr><td><code>enter</code></td><td>0.3 s (× <code>S.timeScale</code>)</td><td>when it comes in (the entrance itself takes 0.7 s); <code>0</code> or <code>'none'</code> — standing there from the first frame; <code>'pop'</code> — the default. Under <code>//@loop on</code> without <code>enter</code> — there from the start</td></tr>
+<tr><td><code>flip</code></td><td>false</td><td>mirrored</td></tr>
+<tr><td><code>front</code></td><td>false</td><td>drawn over the blocks (by default: behind them)</td></tr>
+<tr><td><code>rot</code></td><td>0</td><td>a lean in radians about the feet</td></tr>
+<tr><td><code>act</code></td><td>—</td><td><code>'auto'</code>: the poses come from the <code>say</code>; <code>false</code> — they do not. A written <code>pose</code> wins</td></tr>
+<tr><td><code>lips</code></td><td>true with <code>act: 'auto'</code></td><td>the mouth moves with the voice</td></tr>
+</tbody></table>
+<div class="warn">A character with <code>act</code> or <code>lips</code> needs a <code>say</code> and a narration manifest. The layout check fails if the character stands on a label. The <code>realistic</code> style has no <code>actor</code>.</div>
+
+<h4>The poses</h4>
+<table><thead><tr><th>pose</th><th>what it is</th></tr></thead><tbody>
+<tr><td><code>idle</code></td><td>at rest: breathing, blinking, a smile</td></tr>
+<tr><td><code>wave</code></td><td>waving the right hand, happy eyes, mouth open</td></tr>
+<tr><td><code>point</code></td><td>pointing to the side, looking at the spot</td></tr>
+<tr><td><code>think</code></td><td>a hand to the chin, looking up, one brow raised</td></tr>
+<tr><td><code>wow</code></td><td>both hands up, eyes wide, an "o" mouth, a little hop</td></tr>
+<tr><td><code>cheer</code></td><td>both hands high, a wide smile, bouncing</td></tr>
+<tr><td><code>sleepy</code></td><td>eyes closed, shoulders drooping</td></tr>
+<tr><td><code>count1</code> · <code>count2</code> · <code>count3</code></td><td>counting gestures: one hand up, the other, both (for lists under <code>act: 'auto'</code>)</td></tr>
+</tbody></table>
+<p>Every mascot understands the first seven poses, so a pose track written for one style works in all of them. The mascots by style:</p>
+<table><thead><tr><th>style</th><th>mascot</th><th>poses</th></tr></thead><tbody>
+<tr><td><code>flat</code></td><td>Bobo</td><td>all ten</td></tr>
+<tr><td><code>glossy</code></td><td>Jelly</td><td>all ten</td></tr>
+<tr><td><code>neon</code></td><td>Volt</td><td>all ten</td></tr>
+<tr><td><code>papercut</code></td><td>Piper</td><td>all ten</td></tr>
+<tr><td><code>retro</code></td><td>Dot</td><td>all ten</td></tr>
+<tr><td><code>blueprint</code></td><td>Tee</td><td>all ten</td></tr>
+<tr><td><code>chalkboard</code></td><td>Dusty</td><td>all ten</td></tr>
+<tr><td><code>dotmatrix</code></td><td>Iris</td><td>all ten</td></tr>
+<tr><td><code>halftone</code></td><td>Zap</td><td>all ten</td></tr>
+<tr><td><code>noir</code></td><td>Sam</td><td>all ten</td></tr>
+<tr><td><code>origami</code></td><td>Ori</td><td>all ten</td></tr>
+<tr><td><code>pixel</code></td><td>Bit</td><td>all ten</td></tr>
+<tr><td><code>space</code></td><td>Nova</td><td>all ten</td></tr>
+<tr><td><code>stainedglass</code></td><td>Lumen</td><td>all ten</td></tr>
+<tr><td><code>thermal</code></td><td>Roll</td><td>all ten</td></tr>
+<tr><td><code>woodcut</code></td><td>Burl</td><td>all ten</td></tr>
+<tr><td><code>watercolor</code></td><td>Pip (a paint drop with a sprout)</td><td>the basic seven (no <code>count1–3</code>; in lists it points)</td></tr>
+<tr><td><code>three3d</code></td><td>Orbi (stands inside the stage, so the stage does not shrink)</td><td>all ten; no moving mouth</td></tr>
+<tr><td><code>genome:&lt;name&gt;</code></td><td>the genome's mascot</td><td>all ten</td></tr>
+<tr><td><code>realistic</code></td><td>—</td><td>no actor; the people have faces of their own (chapter 15)</td></tr>
+</tbody></table>
+
+<h3 id="act-auto">Automatic acting: <code>act: 'auto'</code></h3>
+<p>The pose track is built from the <code>say</code> by rules (<code>Reel.kinetic.ACT</code>). An earlier rule wins over a later one; a gesture starts 0.25 s before its word,
+lasts at least 1.2 s, and the character returns to <code>idle</code> when the next gesture is more than 0.6 s away. A <code>pose</code> written on the character wins.</p>
+<table><thead><tr><th>rule</th><th>when</th><th>pose</th></tr></thead><tbody>
+<tr><td><code>greeting</code></td><td>the words hi hello hey welcome greetings howdy bye goodbye</td><td><code>wave</code></td></tr>
+<tr><td><code>list</code></td><td>a list's items: first firstly second secondly third thirdly…, or a series "a, b and c"</td><td><code>count1</code> · <code>count2</code> · <code>count3</code> in turn (<code>point</code> in a style that has none)</td></tr>
+<tr><td><code>question</code></td><td>a sentence ending in <code>?</code> (from its first word to its last)</td><td><code>think</code></td></tr>
+<tr><td><code>exclamation</code></td><td>a sentence ending in <code>!</code></td><td><code>wow</code></td></tr>
+<tr><td><code>emphasis</code></td><td>a starred word</td><td><code>wow</code></td></tr>
+<tr><td><code>pointing</code></td><td>the words you your youre yours yourself this these here look see</td><td><code>point</code></td></tr>
+</tbody></table>
+<p>The same rules drive the expressions of the realistic people (<code>options.act: 'auto'</code>, chapter 15).</p>
+
+<h3 id="lipsync">Lip-sync (<code>lips</code>)</h3>
+<p>With audio, the voice's level and spectral centroid every 10 ms give a viseme (<code>build.py</code> embeds <code>window.__VOICE__</code> from the narration audio);
+without audio (<code>--estimate</code>) — the word timings and the letters. Between words the mouth is the pose's, so a silent character looks exactly as before.</p>
+<table><thead><tr><th>viseme</th><th>with audio (level, centroid)</th><th>without audio (letters)</th></tr></thead><tbody>
+<tr><td><code>closed</code></td><td>level under 0.1</td><td>m b p</td></tr>
+<tr><td><code>round</code></td><td>centroid under 1100 Hz</td><td>o u w</td></tr>
+<tr><td><code>wide</code></td><td>centroid over 2300 Hz</td><td>e i y</td></tr>
+<tr><td><code>open</code></td><td>anything else, as wide as the voice is loud</td><td>a (and, a little, every other letter)</td></tr>
+</tbody></table>
+<p>The engine's shared face draws the mouth in the style's ink; <code>papercut</code>, <code>pixel</code>, <code>watercolor</code> and <code>dotmatrix</code> draw a mouth of their own
+(<code>Reel.talking()</code>). <code>realistic</code> and <code>three3d</code> have no character mouth (the realistic people have a full face rig — see chapter 15).</p>
+</section>
+
+<section class="chapter" id="ch-15">
+<h2>15. Realistic mode and the cast</h2>
+
+<p><code>//@style realistic</code> renders every scene as a lit 3D <b>shot</b>: a subject on a set, a light rig and a lens. It is simply one more style, so everything
+else stays: <code>title</code>, <code>say</code>, word anchors, blocks (drawn over the shot, which is dimmed a little behind them), <code>reely check</code>, the sound and the CLI.
+The example: <code>videos/penguin.scene.js</code>.</p>
+
+<figure><img src="img/realistic.jpg" alt="A realistic frame: a lit subject with depth of field, haze and light"><figcaption>A realistic shot: physical materials, soft shadows, light in haze and depth of field.</figcaption></figure>
+
+<p>What is rendered: PBR materials (GGX; clear coat and sheen) with procedural surface detail, soft shadows, volumetric light (shafts in haze), a glowing subject that lights
+what is around it, depth of field with bokeh, motion blur from several shutter samples (180°), strand hair and grooms, fur and down, a skin model, refracting eyes
+with catchlights, bloom, halation, an ACES grade and film grain — every frame a pure function of time.</p>
+<div class="warn"><b>Where it stops:</b> this is a lit 3D render, not a photograph and not a hand-animated film. The subjects are sculpted in code from soft shapes: the eye, the brain
+and the chick hold up, the penguin and the bear read as a careful model, and in close-up a face is a lit sculpture, not a photo. Without a GPU a full-quality frame costs 2–4 s
+on a 4-core machine (3–4× that on a slow or shared CPU).</div>
+
+<figure><div class="grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
+<img src="img/real-penguin.webp" alt="An emperor penguin on snow">
+<img src="img/real-chick.webp" alt="A penguin chick in down">
+<img src="img/real-bear.webp" alt="A polar bear">
+<img src="img/real-bird.webp" alt="A robin">
+<img src="img/real-eye.webp" alt="A human eye in close-up">
+<img src="img/real-brain.webp" alt="A human brain">
+<img src="img/real-aurora.webp" alt="Polar night under an aurora">
+<img src="img/real-light.webp" alt="Light shafts in haze">
+</div><figcaption>Subjects, light rigs and air: a penguin, a chick, a bear, a bird, an eye, a brain, an aurora and light shafts.</figcaption></figure>
+
+<h3 id="real-shot">A shot as a sentence and as an object</h3>
+<pre><code>{ bg: 'cool', title: 'A coat of *feathers*', say: 'A penguin wears more feathers than almost any other bird.',
+  shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on @feathers' }</code></pre>
+<p>The sentence is built from names in the catalog: subject · <code>on</code> set · light · particles · camera move · size · look, and also:</p>
+<table><thead><tr><th>in the sentence</th><th>becomes</th></tr></thead><tbody>
+<tr><td><code>85mm</code></td><td><code>camera.lens: 85</code></td></tr>
+<tr><td><code>f/2</code></td><td><code>camera.fstop: 2</code></td></tr>
+<tr><td><code>haze</code> · <code>heavy haze</code> / <code>thick haze</code> · <code>light haze</code> · <code>no haze</code> / <code>clear haze</code></td><td><code>haze</code> 0.7 · 1 · 0.3 · 0</td></tr>
+<tr><td><code>through blinds</code> / <code>through leaves</code> / <code>through a window</code></td><td><code>gobo</code></td></tr>
+<tr><td><code>rack focus on @word</code></td><td><code>focus: [[0, 'background'], ['@word', 'subject']]</code></td></tr>
+<tr><td><code>focus on the background</code> / <code>foreground</code> / <code>subject</code></td><td><code>focus</code></td></tr>
+<tr><td><code>on snow</code> (and ice sand rock water)</td><td>the set (as opposed to "snow falling" — particles)</td></tr>
+</tbody></table>
+<p>Linking words are allowed and swallowed (a an the on in at with and of to from by is are its it slow slowly gentle gently soft softly falling drifting standing floating
+shot camera lens light lit sky then while as over under behind through into very little some up down out). <b>An unknown word fails the build</b>, and so does
+a focus anchor the narration does not say. The aliases the sentence understands:</p>
+<table><thead><tr><th>field</th><th>alias → name</th></tr></thead><tbody>
+<tr><td>set</td><td>snowfield, tundra → snow · glacier → ice · desert, dunes → sand · sea, ocean, lake → water · stone, rocks → rock · space, darkness, black → void (the <code>tundra</code> set is only available in the object form)</td></tr>
+<tr><td>light</td><td>sunrise → dawn · sunset, dusk, golden hour → golden · noon, daylight, sunny → day · cloudy, grey, gray → overcast · moonlight, moonlit → night · spotlight, dark → dramatic · clean → lab</td></tr>
+<tr><td>particles</td><td>snowfall, snowing, snow falling, falling snow → snow · motes → dust · bokeh, fireflies → light (the word light alone does not count as particles) · fog, foggy, misty → mist · raining → rain · sparks → embers · plankton, pollen → spores</td></tr>
+<tr><td>move</td><td>push in → push-in · pull out, pull back → pull-out · tilt up → tilt-up · pan, glide → drift · crane → rise · locked off, still → static · hand-held → handheld</td></tr>
+<tr><td>size</td><td>close-up, closeup → close · extreme close-up → macro · wide shot → wide · full shot → full · medium shot → medium · head and shoulders → portrait · head shot → headshot</td></tr>
+</tbody></table>
+
+<p>The same shot as an object, with everything it can carry:</p>
+<pre><code>shot: {
+  subject: 'penguin',          // or { object, at: [x, z], scale, turn, spin, options, prop } — or a list (a group)
+  set: 'snow',
+  light: 'dawn',
+  particles: 'snow',           // one name or a list
+  camera: { move: 'push-in', size: ['full', 'close'], lens: 85, fstop: 2.8, angle: 0, height: 'eye' },
+  focus: [['@start', 'background'], ['@feathers', 'subject']],
+  haze: 0.8, gobo: 'blinds',
+  look: 'teal-orange',
+  exposure: 0.3,
+}</code></pre>
+<ul>
+<li><b>A group:</b> one subject per shot is the norm; a list of <code>{ object, at: [x, z], turn, scale }</code> makes a group. Without <code>at</code>, the subjects stand side by side as far apart as their widths need and the camera frames all of them. A subject that gives light (such as <code>star</code>) or one marked <code>prop: true</code> is a prop and may fall outside the frame. Two subjects fit a <code>medium</code> shot. The first subject is the hero.</li>
+<li><b>Blocks:</b> for numbers and diagrams use a block scene with a quiet shot behind it (<code>'snow, overcast, mist, drift'</code>), and keep the subject out of scenes whose block fills the stage. A scene with only a block gets a quiet, out-of-focus background.</li>
+<li><code>./reely real</code> prints the whole catalog.</li>
+</ul>
+
+<h3 id="real-catalog">The full catalog</h3>
+<h4><code>subject</code> — what is in front of the lens</h4>
+<table><thead><tr><th>subject</th><th>what it is</th></tr></thead><tbody>
+<tr><td><code>eye</code></td><td>a human eye up close: wet sclera, a fibrous iris under a clear cornea; the pupil breathes. options: <code>{ color }</code></td></tr>
+<tr><td><code>brain</code></td><td>a human brain: two folded hemispheres, cerebellum and stem; it turns slowly</td></tr>
+<tr><td><code>hand</code></td><td>an open hand, palm to the camera. options: <code>{ tone, age, oil, color }</code></td></tr>
+<tr><td><code>face</code></td><td>a head and shoulders sculpted like a portrait bust, with living eyes. options: <code>{ tone, age, oil, freckles, eyes, groom, beard: 'stubble', wear: 'knit' | 'cloth' | 'leather' | 'none', color, hair }</code></td></tr>
+<tr><td><code>penguin</code></td><td>an emperor penguin standing: black back, white front, gold at the neck; it shifts its weight and blinks</td></tr>
+<tr><td><code>bear</code></td><td>a polar bear on all fours, heavy and soft-furred; it breathes and looks around</td></tr>
+<tr><td><code>fish</code></td><td>a reef fish swimming in place: orange with white bands. options: <code>{ color }</code></td></tr>
+<tr><td><code>bird</code></td><td>a small songbird (a robin); it cocks its head</td></tr>
+<tr><td><code>chick</code></td><td>a penguin chick in thick down: a dark cap, a pale face, big amber eyes, a white egg tooth on the bill; it blinks, shivers and looks around. options: <code>{ eyes, eggTooth: false | size }</code></td></tr>
+<tr><td><code>egg</code></td><td>an egg that can crack and pip. options: <code>{ color, crack: 0…1 or a track [[time or @word, 0…1], …], pip: true | time | @word, speckle }</code></td></tr>
+<tr><td><code>star</code></td><td>a small fallen star: it glows, lights what is near it and hangs a halo in the haze. options: <code>{ color, height }</code></td></tr>
+<tr><td><code>man</code> <code>woman</code> <code>elder</code> <code>child</code></td><td>the people (see "The cast")</td></tr>
+<tr><td><code>dog</code> <code>cat</code> <code>horse</code></td><td>the animals (see "The cast")</td></tr>
+<tr><td><code>sphere</code> · <code>cube</code> · <code>boulder</code> · <code>iceberg</code> · <code>orb</code></td><td>a polished ball · a rounded block · a weathered rock · a block of blue ice · a glowing sphere (a light source)</td></tr>
+</tbody></table>
+<pre><code>{ object: 'egg', options: { crack: [['@start', 0], ['@crack', 0.6]], pip: '@pip' } }
+{ object: 'chick', options: { eggTooth: false } }</code></pre>
+
+<h4><code>set</code> — the ground and the distance</h4>
+<table><thead><tr><th>set</th><th>what it is</th></tr></thead><tbody>
+<tr><td><code>studio</code></td><td>a seamless dark studio floor that fades into the backdrop</td></tr>
+<tr><td><code>void</code></td><td>no ground: the subject floats in dark haze</td></tr>
+<tr><td><code>snow</code></td><td>a snowfield with drifts and far hills</td></tr>
+<tr><td><code>ice</code></td><td>polished sea ice with broken blocks behind</td></tr>
+<tr><td><code>sand</code></td><td>desert dunes</td></tr>
+<tr><td><code>rock</code></td><td>a dark stony plain: split rocks, stones in the gravel</td></tr>
+<tr><td><code>tundra</code></td><td>wind-packed snow with dark rocks standing out of it</td></tr>
+<tr><td><code>water</code></td><td>open water to the horizon, slow swell</td></tr>
+</tbody></table>
+
+<h4><code>light</code> — the light rig (default: from the scene's <code>bg</code>)</h4>
+<table><thead><tr><th>light</th><th>what it is</th></tr></thead><tbody>
+<tr><td><code>day</code></td><td>clear midday sun, blue sky</td></tr>
+<tr><td><code>dawn</code></td><td>a low pink-gold sun, long shadows, cold air</td></tr>
+<tr><td><code>golden</code></td><td>golden hour: warm backlight and haze</td></tr>
+<tr><td><code>overcast</code></td><td>soft cool daylight, almost no shadows</td></tr>
+<tr><td><code>night</code></td><td>moonlight: a blue key, deep shadows, stars</td></tr>
+<tr><td><code>studio</code></td><td>a dark studio: a large soft key and a rim</td></tr>
+<tr><td><code>dramatic</code></td><td>one hard side light out of darkness</td></tr>
+<tr><td><code>lab</code></td><td>clean cool light for science close-ups</td></tr>
+<tr><td><code>aurora</code></td><td>polar night under a green aurora, stars</td></tr>
+<tr><td><code>storm</code></td><td>a blizzard at dusk: flat cold light, deep blue</td></tr>
+</tbody></table>
+
+<h4><code>particles</code> — what is in the air (one name or a list)</h4>
+<table><thead><tr><th>particles</th><th>what it is</th></tr></thead><tbody>
+<tr><td><code>snow</code></td><td>falling snow, big soft flakes near the lens</td></tr>
+<tr><td><code>dust</code></td><td>motes that only show inside the light</td></tr>
+<tr><td><code>light</code></td><td>slowly drifting points of light (bokeh)</td></tr>
+<tr><td><code>mist</code></td><td>low fog banks</td></tr>
+<tr><td><code>rain</code></td><td>fine fast rain</td></tr>
+<tr><td><code>embers</code></td><td>rising sparks</td></tr>
+<tr><td><code>blizzard</code></td><td>wind-driven snow in streaks: a storm (add <code>snow</code> for the big flakes)</td></tr>
+<tr><td><code>spores</code></td><td>floating pollen / plankton, close to the lens</td></tr>
+</tbody></table>
+
+<h4><code>camera.move</code> — a slow move across the whole scene</h4>
+<table><thead><tr><th>move</th><th>what it is</th></tr></thead><tbody>
+<tr><td><code>push-in</code></td><td>slowly closer</td></tr>
+<tr><td><code>pull-out</code></td><td>slowly back, revealing the place</td></tr>
+<tr><td><code>drift</code></td><td>a sideways glide (parallax)</td></tr>
+<tr><td><code>orbit</code></td><td>a slow quarter-circle around</td></tr>
+<tr><td><code>rise</code></td><td>crane up from ground level</td></tr>
+<tr><td><code>descend</code></td><td>crane down to eye level</td></tr>
+<tr><td><code>tilt-up</code></td><td>from the ground up to the subject</td></tr>
+<tr><td><code>static</code></td><td>locked off; only the air moves</td></tr>
+<tr><td><code>handheld</code></td><td>a breathing handheld frame</td></tr>
+</tbody></table>
+
+<h4><code>look</code> — a colour grade on top of the light rig's own</h4>
+<table><thead><tr><th>look</th><th>what it is</th></tr></thead><tbody>
+<tr><td><code>natural</code></td><td>the light rig as it is</td></tr>
+<tr><td><code>teal-orange</code></td><td>cold shadows, warm highlights</td></tr>
+<tr><td><code>bleach</code></td><td>low saturation, hard contrast</td></tr>
+<tr><td><code>warm</code></td><td>an amber cast, soft contrast</td></tr>
+<tr><td><code>cold</code></td><td>a blue cast</td></tr>
+<tr><td><code>mono</code></td><td>black and white</td></tr>
+</tbody></table>
+
+<h4>Other keys</h4>
+<table><thead><tr><th>key</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>camera.size</code></td><td>how much of the frame the subject fills: <code>wide</code> <code>full</code> <code>medium</code> <code>close</code> <code>macro</code> <code>portrait</code> <code>headshot</code> — or <code>[from, to]</code>. <code>portrait</code> and <code>headshot</code> frame the head</td></tr>
+<tr><td><code>camera.lens</code> · <code>camera.fstop</code></td><td>focal length in mm (default 85) and aperture (default 4): a longer lens and a lower f-stop blur the background more</td></tr>
+<tr><td><code>camera.angle</code> · <code>camera.height</code></td><td>where the camera stands: degrees around the subject, and <code>low</code> <code>eye</code> <code>high</code> <code>top</code></td></tr>
+<tr><td><code>focus</code></td><td><code>'subject'</code> <code>'background'</code> <code>'foreground'</code>, a subject's index, or a track <code>[[time or '@word', target], …]</code> — every change is a rack focus</td></tr>
+<tr><td><code>haze</code> · <code>gobo</code></td><td>0…1 of light-catching haze, and <code>blinds</code> <code>window</code> <code>leaves</code> between the key light and the subject (light shafts)</td></tr>
+<tr><td><code>exposure</code></td><td>stops, ±</td></tr>
+</tbody></table>
+
+<h3 id="real-tiers">Quality tiers and speed</h3>
+<p>One browser on a software renderer already uses every core, so realistic frames are paid for in time. Measured per frame on a 4-core machine without a GPU:</p>
+<table><thead><tr><th>tier</th><th>shading</th><th>shutter samples</th><th>without fur</th><th>with fur</th><th>for</th></tr></thead><tbody>
+<tr><td><code>preview</code></td><td>50 %</td><td>1</td><td>≈ 0.4 s</td><td>0.3–0.65 s</td><td><code>reely preview</code> — one frame in about 7–15 s including the build and the browser</td></tr>
+<tr><td><code>draft</code></td><td>60 %</td><td>2</td><td>0.85–1.0 s</td><td>0.6–1.2 s</td><td><code>reely check</code> on a CPU; <code>reely render --quality draft</code></td></tr>
+<tr><td><code>full</code></td><td>80 %, lens and grain at 1080×1920</td><td>3</td><td>2.2–2.7 s</td><td>1.7–4.0 s</td><td><code>reely render</code> (the default)</td></tr>
+<tr><td><code>ultra</code></td><td>100 %</td><td>4</td><td>≈ 2.5–5 s</td><td>more</td><td><code>reely render --quality ultra</code>, or a GPU</td></tr>
+</tbody></table>
+<ul>
+<li><code>record.py</code>'s <code>--quality {auto,ultra,full,draft,preview}</code>; <code>--gpu</code> renders on a real GPU.</li>
+<li>Look at a frame before recording: <code>./reely preview videos/x.scene.js --scene 3</code> (a few seconds). A full record on a CPU takes over an hour; the example video (84 s, 2,015 frames) was recorded in 77 minutes at <code>full</code>. After that only the scenes that changed are rendered again.</li>
+<li>With two or more CPUs the recorder runs two browsers for a 3D style; with one CPU, or less than about 3 GB of free memory, one. A shot with a groomed subject (<code>face</code>, <code>chick</code>, <code>bear</code>, the cast) costs the most.</li>
+<li>The hair thins to wider cards by tier: full 80 %, draft 40 %, preview 25 %.</li>
+</ul>
+
+<h3 id="real-cast">The cast: people and animals</h3>
+<figure><img src="img/readme-cast.webp" alt="Ten realistic frames: the Vitruvian people, men of heavy and slim build, stylized bodies in a check shirt and a skirt, and the animals"><figcaption>The four Vitruvian people, <code>build: 'heavy'</code> and <code>'slim'</code>, the stylized bodies and the licensed animals — at the draft tier.</figcaption></figure>
+<pre><code>shot: { subject: { object: 'woman', options: { lips: true, act: 'auto', eyes: 'green', tone: 'light', hair: 'bob' } },
+        set: 'studio', light: 'studio', camera: { move: 'static', size: 'headshot' } }
+shot: { subject: { object: 'man', options: { base: 'stylized', outfit: 'check', hair: 'buzz', beard: true } } }
+shot: { subject: { model: 'hero.glb', options: { clip: 'Walk', speed: 1, height: 1.7, lips: true } } }
+shot: { subject: { object: 'face', options: { groom: { style: 'bob', color: '#3b2416' }, tone: 3, age: 30, freckles: 0.4, beard: 'stubble', wear: 'knit' } } }</code></pre>
+<p>The cast: <code>man</code> (a man in his thirties: shirt, trousers, short hair, stubble), <code>woman</code> (a woman in her thirties: a dress, long hair), <code>elder</code>
+(a man in his seventies: a coat, white hair, a lined face), <code>child</code> (a child of about eight: a T-shirt and jeans, a dark bob), <code>dog</code> <code>cat</code> <code>horse</code>.</p>
+
+<h4>A person's options</h4>
+<table><thead><tr><th>key</th><th>values</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>tone</code></td><td><code>porcelain fair light medium olive tan brown dark deep</code> or <code>#hex</code></td><td>the skin tone (on Vitruvian: blends the light and dark albedo; on MakeHuman it also sets the ethnic mix)</td></tr>
+<tr><td><code>age</code></td><td>years (default: man 34, woman 31, elder 74, child 8)</td><td>greys the hair and ages the face; over 55 — the aged normal map; an adult with an age under 14 falls back to MakeHuman (use <code>child</code>)</td></tr>
+<tr><td><code>build</code></td><td><code>slim average heavy</code> or 0…1</td><td>a body morph: each point of the trunk and the limbs moves from the axis of the bone that carries it (the trunk most, the forearms and shins least, a heavy belly forward; head, hands and feet keep), the skin and the clothes alike</td></tr>
+<tr><td><code>hair</code></td><td><code>short long bob bun curly buzz bald</code> or <code>{ style, color, length, curl }</code></td><td>strand hair grown on the scalp (over a scalp cap in the hair's colour, with a soft hairline)</td></tr>
+<tr><td><code>outfit</code></td><td><code>casual shirt tee dress skirt coat suit jacket stripes check</code> or an object</td><td>the clothes (table below). Without an outfit, a <code>seed</code> picks from the member's wardrobe</td></tr>
+<tr><td><code>eyes</code></td><td><code>brown blue green hazel grey amber</code> or <code>#hex</code></td><td>the iris colour</td></tr>
+<tr><td><code>seed</code></td><td>a number</td><td>picks an outfit from the wardrobe, so a crowd does not dress alike</td></tr>
+<tr><td><code>muscle</code></td><td>0…1</td><td>the muscle macro (MakeHuman; 0.56 for an adult man, else 0.5)</td></tr>
+<tr><td><code>ethnicity</code></td><td>a name or <code>{ african, asian, caucasian }</code></td><td>MakeHuman's ethnic mix (without it — from the tone)</td></tr>
+<tr><td><code>body</code> · <code>base</code></td><td><code>'makehuman'</code> <code>'sculpt'</code> <code>'stylized'</code></td><td>picks a body other than the default Vitruvian</td></tr>
+<tr><td><code>detail</code></td><td>0…3</td><td>pores and lines from the scan (default by age: 0.3 at 15, 1 from 50)</td></tr>
+<tr><td><code>lips</code></td><td><code>true</code></td><td>the mouth on the narration's visemes; needs <code>//@narration</code> and a <code>say</code></td></tr>
+<tr><td><code>act</code></td><td><code>'auto'</code></td><td>expressions from the say (the acting rules of chapter 14)</td></tr>
+<tr><td><code>face</code></td><td><code>{ smile: 0.6 }</code> or keys <code>[[time, { … }], …]</code></td><td>held weights of <code>jawOpen mouthClose mouthWide mouthRound mouthFV mouthTeeth smile browUp browDown squint blinkL blinkR</code></td></tr>
+<tr><td><code>gaze</code></td><td><code>'camera'</code> (default) · <code>'away'</code> · <code>[x, y]</code></td><td>where the eyes look (relative to the head, −1…1)</td></tr>
+<tr><td><code>blink</code></td><td><code>false</code></td><td>no automatic blinks (by default: every 2–5 s, sometimes a double, seeded)</td></tr>
+<tr><td><code>beard</code></td><td><code>'stubble'</code> · on stylized: <code>true</code></td><td>a beard</td></tr>
+<tr><td><code>shells</code></td><td><code>true</code></td><td>the old fur shells and plain skin (cheaper)</td></tr>
+<tr><td><code>curl</code></td><td>0…2 (default 1)</td><td>stylized only: how far the fingers curl (0: flat)</td></tr>
+</tbody></table>
+<p>Every person wears strand (or card) hair, brows, lashes on the lids and, with a beard, stubble — over the skin model. The animals wear a groomed coat, blink,
+breathe and wag (no lips).</p>
+
+<h4>Clothes</h4>
+<table><thead><tr><th>outfit</th><th>what it is</th></tr></thead><tbody>
+<tr><td><code>casual</code></td><td>a blue top, jeans, long sleeves</td></tr>
+<tr><td><code>shirt</code></td><td>a light shirt, dark trousers</td></tr>
+<tr><td><code>tee</code></td><td>a mustard T-shirt, jeans, short sleeves</td></tr>
+<tr><td><code>dress</code></td><td>a knee-length burgundy dress, tights</td></tr>
+<tr><td><code>skirt</code></td><td>a light shirt and a blue midi skirt</td></tr>
+<tr><td><code>coat</code></td><td>a coat (heavy cloth)</td></tr>
+<tr><td><code>suit</code></td><td>a dark suit</td></tr>
+<tr><td><code>jacket</code></td><td>an olive jacket, jeans</td></tr>
+<tr><td><code>stripes</code></td><td>a striped shirt</td></tr>
+<tr><td><code>check</code></td><td>a check shirt, jeans</td></tr>
+</tbody></table>
+<p>Or an object: <code>{ base, top, bottom, shoes, accent, pattern, bottomPattern, skirt, skirtColor, legs, dress, coat, sleeves }</code> — patterns
+<code>plain stripes check denim</code>, skirts <code>mini knee midi</code>, <code>legs</code> the colour of the tights. The wardrobes a <code>seed</code> picks from: man — casual shirt stripes check suit jacket;
+woman — dress skirt stripes casual jacket coat; elder — coat shirt check suit; child — tee stripes check casual.</p>
+
+<h4>The bodies and when each is used</h4>
+<table><thead><tr><th>body</th><th>who</th><th>when</th><th>what it brings</th></tr></thead><tbody>
+<tr><td><b>Vitruvian</b> (the default)</td><td><code>man woman elder child</code></td><td>always, unless another is chosen</td><td>The Vitruvian character (CC0, after Antonia Polygon) morphed through CharMorph: <code>assets/vitruvian/&lt;member&gt;.glb</code> (≈ 2 MB each: the body, CC0 shirt and pants, the rigify DEF skeleton, 66 blendshapes — ARKit 52 + Oculus visemes — lash and brow ribbons; gltfpack-compressed), and shared skin atlases (<code>skin_light skin_dark skin_normal skin_normal_old skin_rough mouth</code>; <code>cast.json</code>). build.py embeds only the members a realistic scene names, and the maps once (<code>normal_old</code> only with the elder). A dress or skirt adds a skirt mesh hung from the waist (the pants become tights); the feet wear shoes.</td></tr>
+<tr><td><b>MakeHuman</b> (<code>base: 'makehuman'</code>)</td><td>all four</td><td>when chosen, for an age under 14, or when a Vitruvian GLB is missing</td><td>MakeHuman's hm08 mesh (CC0, <code>assets/makehuman/human.glb</code>, 4.8 MB: 19 k vertices, 163 bones, 36 macro + 34 expression targets). The macros follow humanmodifier.py: age (1 y → 0, 25 → 0.5, 90 → 1), sex, build → weight, muscle, the ethnic mix. Clothes: tights (top / trousers / shoes) and a skirt (dress, coat). The scan skin on the head.</td></tr>
+<tr><td><b>Stylized</b> (<code>base: 'stylized'</code>)</td><td><code>man woman</code> only</td><td>when chosen</td><td>The Quaternius Universal Base Characters (CC0): a game body (≈ 13 k triangles, a 65-joint rig, no blendshapes), ≈ 1.5 MB each in <code>assets/stylized/</code>. Arms lowered from the T pose, relaxed fingers (<code>curl</code>), a procedural idle, clothes painted by bone region, a dress or skirt as a cloth mesh, hair from the pack (<code>short long bun buzz bald</code> or <code>{ style, color }</code>), <code>beard: true</code>. <b>No face rig</b>: <code>lips</code>, <code>act</code>, <code>face</code>, <code>eyes</code>, <code>build</code>, <code>age</code> fail the build. A video in which every person is stylized carries no Vitruvian or MakeHuman file at all.</td></tr>
+<tr><td><b>Sculpt</b> (<code>body: 'sculpt'</code>)</td><td>all four, and the animals' fallback</td><td>when chosen</td><td>Built in code from anthropometric canons (<code>Reel.real.cast.CANON</code>: the face's thirds, the eye line at half the head, almond lids with lashes, a nose with wings, lips with a philtrum, teeth / gums / tongue, ears; <code>BODY</code>: 7½ heads for an adult, ≈ 6 for a child). Clothes as separate meshes. The animals follow <code>BREED</code>.</td></tr>
+</tbody></table>
+
+<h4>The animals</h4>
+<table><thead><tr><th>animal</th><th>the sculpture</th><th>options</th></tr></thead><tbody>
+<tr><td><code>dog</code></td><td>a retriever standing: short coat, floppy ears, a wet nose, a tail that wags</td><td><code>color: golden | black | chocolate | white | grey</code>, <code>eyes</code>, <code>mood: calm | happy</code></td></tr>
+<tr><td><code>cat</code></td><td>a cat sitting upright, tail around its paws: slit pupils, a pink nose</td><td><code>color: tabby | ginger | black | grey | white</code>, <code>eyes</code></td></tr>
+<tr><td><code>horse</code></td><td>a horse in profile: a sleek coat, dark mane and tail, a white star</td><td><code>color: bay | chestnut | black | grey | white</code>, <code>eyes</code></td></tr>
+</tbody></table>
+<p><b>Licensed animals:</b> when <code>assets/animals/&lt;kind&gt;.glb</code> exists (with its <code>reely-animal/1</code> sidecar beside it, <code>&lt;kind&gt;.json</code>), build.py embeds it
+into a video that names the animal, and the model plays instead of the sculpture. In the repository today: <code>dog</code> (a Husky), <code>horse</code>, and also <code>fox</code>, <code>shiba</code>, <code>wolf</code>, available
+through <code>options.model</code> (the cat has no model — it is always the sculpture). Options on a model:</p>
+<table><thead><tr><th>key</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>pose</code></td><td><code>idle</code> · <code>walk</code> · <code>look</code> · a source clip's name · <code>[clip, seconds]</code> held</td></tr>
+<tr><td><code>coat</code></td><td>a coat name or <code>#hex</code>: a tint</td></tr>
+<tr><td><code>mood</code></td><td><code>'happy'</code>: a fast wag</td></tr>
+<tr><td><code>model</code></td><td>another file from the folder (<code>'fox'</code>; <code>tests/animalmodel.scene.js</code>)</td></tr>
+<tr><td><code>fur</code></td><td><code>false</code>: no groomed fur</td></tr>
+<tr><td><code>body</code></td><td><code>'sculpt'</code>: the sculpture instead of the model</td></tr>
+</tbody></table>
+<p>The idle clip loops at the scene's time (no clip: the channels breathe, turn the head, swing the tail); blinks and ear twitches are seeded; a groom grows over the model
+per bone (none when the sidecar says <code>hairless</code>).</p>
+
+<h4>Adding a licensed model (<code>tools/animal_import.py</code>)</h4>
+<ol>
+<li>Put the .glb in <code>assets/incoming/</code> (it is not committed).</li>
+<li>Once, outside the repository: <code>python3.13 -m venv ~/bpy-venv &amp;&amp; ~/bpy-venv/bin/pip install bpy</code>.</li>
+<li>Run:
+<pre><code>~/bpy-venv/bin/python tools/animal_import.py assets/incoming/x.glb --name horse --kind horse --tris 30000 --tex 1024 \
+  --height 1.6 --credit "…" --license CC-BY-4.0 --source &lt;url&gt;
+# also: --clips idle=…,walk=…,look=…  --hairless  --out  --credits</code></pre>
+The tool decimates (keeping the shapekeys), scales the textures down, keeps and renames the clips, maps the channels (head neck jaw ears eyes eyelids tail breath), measures the rest pose
+and writes <code>&lt;name&gt;.glb</code>, <code>&lt;name&gt;.json</code> and an entry in <code>CREDITS.md</code>.</li>
+<li>Preview, then commit all three.</li>
+</ol>
+<div class="warn">Never Mixamo or Ready Player Me assets — their licences forbid committing them to the repository.</div>
+
+<h4>Hair and skin</h4>
+<p>These apply to <code>face</code>, <code>hand</code>, <code>chick</code>, <code>bear</code>, <code>bird</code> and the cast. Hair is Kajiya-Kay shaded ribbons (at least <code>minPx</code> 1.6 px wide,
+alpha = true coverage, no speckle), drawn in two passes — an opaque core that writes depth, and the rest blended over it. It swings with the head (a pure function of t)
+and thickens into cards as the subject shrinks or the tier drops.</p>
+<table><thead><tr><th>groom key</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>style</code></td><td><code>short crop bob long curly bun braid bald</code>; coats: <code>fur-short fur-long down</code>. An unknown style fails with the list</td></tr>
+<tr><td><code>color</code> · <code>melanin</code> · <code>red</code></td><td>a colour outright, or melanin (0 blond … 1 black) and pheomelanin (0…1)</td></tr>
+<tr><td><code>length</code> · <code>density</code> · <code>curl</code> (0…2) · <code>clump</code> · <code>frizz</code> · <code>part</code> (default <code>'left'</code>) · <code>seed</code></td><td>the shape of the hairstyle</td></tr>
+<tr><td><code>crown</code></td><td>denser roots where the skull faces up</td></tr>
+<tr><td><code>scalp: false</code></td><td>no hair-coloured scalp layer under the roots</td></tr>
+<tr><td><code>quality</code></td><td>0.1…1: fewer, wider strands. <code>Reel.real.hair.quality = 0.5</code> above <code>Reel.video</code> sets every groom</td></tr>
+<tr><td><code>coat</code> · <code>coatLayer: false</code></td><td><code>fur-short fur-long down</code> are coats: the skin gets a streaked fur shader and the strands show at the silhouette and in tufts; <code>coatLayer: false</code> keeps the plain skin</td></tr>
+</tbody></table>
+<p>On <code>face</code>: <code>groom</code>, <code>tone</code> (Fitzpatrick 1–6 or <code>#hex</code>), <code>age</code>, <code>oil</code>, <code>freckles</code>, <code>beard: 'stubble'</code>, <code>wear</code> (<code>knit cloth leather none</code>), <code>eyes</code>;
+on <code>hand</code>: <code>tone age oil</code>. Skin pores and lines are sized in metres (a fine grain in a headshot, gone at a medium shot).</p>
+<p><b>Scan skin:</b> the Lee Perry-Smith head scan (CC BY 3.0) baked into MakeHuman's UV space: <code>skin_detail_normal</code> and <code>skin_cavity</code> (2048²),
+<code>skin_albedo_var</code> and <code>skin_spec</code> (1024²), ≈ 750 KB as <code>window.__SKIN_MAPS__</code>, embedded with the MakeHuman cast. <code>Reel.real.skin.params({ …, maps: 'makehuman', detail })</code>
+(and <code>options.skin</code> on a model with MakeHuman UVs) puts pores on the head and keeps the procedural skin on the body.</p>
+
+<h4>Model files (glb / gltf)</h4>
+<pre><code>subject: { model: 'x.glb' | 'x.gltf', options: { clip, speed, pose: [clip, t], morphs, lips, act, face, blink, height } }</code></pre>
+<ul>
+<li>The file (a gltf with its buffers and images) beside the scene file, no folders, at most 48 MB per video; build.py embeds it (<code>window.__MODELS__</code>, and <code>vendor/gltf.min.js</code> only then).</li>
+<li>Morph names (ARKit, Oculus visemes, the rig's) drive the rig; materials named skin / hair / eye get the skin, hair and eye materials.</li>
+<li><code>model</code> and <code>object</code> on one subject — the build fails.</li>
+<li><code>python3 tests/model_glb.py</code> writes <code>tests/model.glb</code> for testing.</li>
+</ul>
+
+<h4>Cost per frame</h4>
+<p>SwiftShader, a 4-core CPU, ms per frame draft / full; headshot · full length:</p>
+<table><thead><tr><th>subject</th><th>headshot</th><th>full length</th></tr></thead><tbody>
+<tr><td>a MakeHuman person</td><td>≈ 1400 / 4100</td><td>700 / 1750 (long hair at the top of that range)</td></tr>
+<tr><td>man (sculpt)</td><td>1120 / 2750</td><td>620 / 1530</td></tr>
+<tr><td>woman (sculpt)</td><td>1910 / 5520</td><td>940 / 2620</td></tr>
+<tr><td>elder (sculpt)</td><td>1010 / 2680</td><td>650 / 1490</td></tr>
+<tr><td>child (sculpt)</td><td>1540 / 4460</td><td>870 / 2480</td></tr>
+<tr><td>dog</td><td>520 / 1430</td><td>420 / 1000</td></tr>
+<tr><td>cat</td><td>620 / 1430</td><td>460 / 1060</td></tr>
+<tr><td>horse</td><td>560 / 1330</td><td>970 / 2400</td></tr>
+</tbody></table>
+<p>A <code>face</code> close-up ≈ 1620 full / 650 draft; <code>chick</code> ≈ 1290 / 540. Each cast member adds 4–8 s of one-time building per scene. Long hair costs the most.</p>
+
+<h3 id="real-assets">Remaking the assets (offline)</h3>
+<table><thead><tr><th>tool</th><th>what it writes</th></tr></thead><tbody>
+<tr><td><code>python tools/vitruvian.py --vitruvian DIR --charmorph DIR --out assets/vitruvian --gltfpack BIN [--only man,child] [--skip-textures]</code></td><td>the Vitruvian people (bpy 5.3, a CharMorph and a CharMorph-Vitruvian checkout, gltfpack); deterministic (seed 1729)</td></tr>
+<tr><td><code>python3 tools/makehuman.py --source &lt;makehuman repo&gt; --out assets/makehuman/</code></td><td>the MakeHuman body, byte-identical on a rerun</td></tr>
+<tr><td><code>python3 tools/stylized.py --man superhero-male.glb --woman superhero-female.glb --hair hair-set.glb</code></td><td><code>assets/stylized/</code>, byte-identical</td></tr>
+<tr><td><code>tools/bake_scan.py --scan &lt;dir&gt; --base &lt;base.obj&gt; --out assets/makehuman/</code></td><td>the scan skin maps (≈ 100 s, deterministic)</td></tr>
+<tr><td><code>tools/animal_import.py</code></td><td>a licensed animal (above)</td></tr>
+</tbody></table>
+<p>Fixtures: <code>tests/vitruvian.scene.js</code> (1–4 headshots, 5–8 full length, 9–10 a heavy and a slim man), <code>tests/makehuman.scene.js</code>, <code>tests/skinscan.scene.js</code>,
+<code>tests/stylized.scene.js</code>, <code>tests/outfits.scene.js</code>, <code>tests/cast.scene.js</code>, <code>tests/castbody.scene.js</code>, <code>tests/coats.scene.js</code>,
+<code>tests/realistic_groom.scene.js</code>, <code>tests/animalmodel.scene.js</code>.</p>
+
+<h3 id="real-new-subject">A new subject</h3>
+<p>Subjects are sculpted in <code>styles/_models.js</code> (<code>Reel.real.subject(name, { about, height, focus, turn, build })</code>): a list of soft parts blends into one distance field,
+is meshed once, painted per vertex and given a material. Parts: <code>ell</code> <code>sph</code> <code>cap</code> <code>box</code>; <code>k</code> is the softness of the blend, <code>cut</code> carves,
+<code>paint</code> only colours, <code>mirror</code> copies it to −x, <code>limb</code> keeps fingers from fusing. Materials: <code>skin feather fur wet snow ice rock sand water metal plastic matte horn leaf cornea glow</code>,
+each with overrides (<code>mat('skin', { color: '#8d5a3c' })</code>). <code>build</code> can also return the <code>root</code> of a model file. Then: <code>reely catalog --write</code>.</p>
+
+<h3 id="real-licences">Licences (<code>CREDITS.md</code>)</h3>
+<table><thead><tr><th>asset</th><th>licence</th></tr></thead><tbody>
+<tr><td>Vitruvian for CharMorph (Sean Buckley; the original character by Antonia Polygon), the Pants and Shirt clothes (Hope)</td><td>CC0 1.0</td></tr>
+<tr><td>MakeHuman hm08 (the mesh, the helpers, the targets and the skeleton)</td><td>CC0 1.0</td></tr>
+<tr><td>Quaternius Universal Base Characters (stylized)</td><td>CC0 1.0</td></tr>
+<tr><td>The Lee Perry-Smith head scan (the skin maps)</td><td>CC BY 3.0 — attribution required</td></tr>
+<tr><td>Husky, Horse, Shiba Inu, Wolf (Quaternius, Animated Animal Pack)</td><td>CC0 1.0</td></tr>
+<tr><td>Fox (Khronos glTF Sample Assets: model by PixelMannen CC0, rig and animation by tomkranis CC BY 4.0)</td><td>CC BY 4.0</td></tr>
+</tbody></table>
+<p>Every imported model keeps its own licence, and <code>animal_import.py</code> writes its entry in <code>CREDITS.md</code>.</p>
+</section>

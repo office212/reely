@@ -69,6 +69,8 @@ builds every video, runs `reely selftest`, runs `styles.py` on all styles, runs 
 and checks this file's catalog. Do not change the look of the existing styles or palettes. English only, 1080×1920 only.
 The README's pictures (`docs/img/readme-*.webp`) are drawn from the repository by `python3 tools/gallery.py` (`--only <panel>`,
 `--list`): after a change that shows, draw its panel again and commit it with the change.
+The complete guide (`docs/reely-guide.html` + `.pdf`) is assembled from `docs/guide/parts/*.html` by
+`python3 tools/guide.py`: a change a user would look up there gets its part edited and the guide built again.
 
 ## A scene file
 

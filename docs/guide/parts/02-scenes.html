@@ -1,0 +1,706 @@
+<section class="chapter" id="ch-05">
+<h2>05. The scene file</h2>
+
+<p>A Reely video is <strong>data</strong>, not drawing code. One file, <code>videos/&lt;name&gt;.scene.js</code>, describes the whole video: the <code>//@</code> lines at its head set up the video as a whole (title, colours, style, music, narration), and after them comes a single call to <code>Reel.video({ … })</code> with a list of scenes. A scene usually has a title, a narration sentence and a block, and you do not need to write a single line of canvas code. <code>render(t)</code> is a pure function of time: the same build always gives the same pixels and the same audio.</p>
+
+<h3 id="scene-anatomy">Anatomy of a scene file</h3>
+
+<p>The file has two parts:</p>
+<ol>
+<li><strong>The leading comment block</strong>: consecutive <code>//@key value</code> lines at the top of the file. <code>build.py</code> reads them up to the first line that is not a comment (a blank line is skipped). An ordinary comment line (<code>//</code> without <code>@</code>) is allowed inside the block. Key names are case-insensitive.</li>
+<li><strong>The body</strong>: a wrapping function with <code>'use strict'</code> and a call to <code>Reel.video({ scenes: [ … ], … })</code>. Above <code>Reel.video</code> you may register an extension of your own (<code>Reel.extend</code>) or declare a text key of your own (<code>Reel.anchors.text</code>).</li>
+</ol>
+
+<p>A complete, commented example (based on <code>videos/ice.scene.js</code>):</p>
+
+<pre><code>//@title Why Does Ice Float?          required: the video's title
+//@bg #0d1b2a                         required: page colour behind the stage (hex)
+//@ui #ffffff                         required: progress bar / caption highlight (hex)
+//@style flat                         required: styles/flat.js (or genome:&lt;name&gt;)
+//@palette arctic                     optional: a palette from palettes.json
+//@texture static                     optional: static | live | off
+//@deliver whatsapp                   optional: the size budget
+//@fonts default                      required: the style's own fonts
+//@music mood=wonder key=D tempo=96 arp=on sub=on     required: the generative score
+//@narration ice.narration.json       the narration manifest (reely narrate)
+//
+// An ordinary comment line inside the block is fine.
+(function () {
+  'use strict';
+  Reel.video({
+    scenes: [
+      {
+        bg: 'day',                                         // background mood
+        title: 'Why does ice *float?*',                    // *emphasis* between asterisks
+        say: 'Ice is just solid water. So why does it float on top of the water it came from?',
+        actor: { pose: [[0, 'idle'], ['@why', 'think']], x: 220, y: 1390, scale: 0.6, from: 'left' },
+        block: { type: 'figure', object: 'ice', label: 'solid water', badge: '?', badgeAt: '@why', at: '@ice' },
+      },
+      {
+        bg: 'soft',
+        title: 'Most solids *sink.*',
+        say: 'Almost every other solid sinks in its own liquid. Ice does the opposite.',
+        block: {
+          type: 'comparison',
+          left:  { object: 'arrow', rot: Math.PI / 2, label: 'most solids', note: 'sink', at: '@sinks-0.6' },
+          right: { object: 'arrow', rot: -Math.PI / 2, label: 'ice', note: 'floats', at: '@ice' },
+          highlight: 'right',
+          highlightAt: '@opposite',                        // the underline lands on the word
+        },
+      },
+      {
+        bg: 'cool',
+        title: { text: 'Water is *tiny molecules.*', at: 0 },   // there on the first frame
+        say: 'Zoom in on a single drop. Water is made of tiny molecules that never stop moving.',
+        pace: 'tight',                                     // lead 0.15 s, tail 0.1 s
+        camera: 'push-in',
+        block: { type: 'zoom', object: 'drop', target: [0.5, 0.62],
+                 detail: { object: 'molecule', count: 7, arrange: 'scatter', drift: true },
+                 label: 'water molecules', at: 0.8, zoomAt: '@zoom+0.3' },
+      },
+      // …one object per scene, about ten scenes
+    ],
+    // video-level keys next to `scenes`:
+    music: { stingers: { 0: 'rise' } },
+    tension: 'rise-break-release',
+  });
+})();</code></pre>
+
+<p>What happens here: each scene lasts exactly as long as its sentence (<code>say</code>) takes, by the narration manifest; every event is anchored to a spoken word (<code>'@ice'</code>, <code>'@why'</code>); the blocks are drawn with the active style's brushes in the palette's colours; and <code>reely check</code> checks the layout of every frame.</p>
+
+<h3 id="meta-keys">The meta keys (<code>//@</code>)</h3>
+
+<p><code>build.py</code> validates every <code>//@</code> line. An unknown key or a bad value stops the build with one line, and the error message lists every known key. The required keys are <code>title bg ui style fonts music</code>; the optional ones are <code>seed narration loop autoplay outro sfx scenes sceneDuration durations palette loudness texture deliver beats motion analysis</code>. A planned key that is not built yet (<code>//@fps</code>) counts as unknown for now.</p>
+
+<table><thead><tr><th>key</th><th>required</th><th>value and meaning</th></tr></thead><tbody>
+<tr><td><code>//@title</code></td><td>yes</td><td>The video's name. Also the default seed for the random choices (when there is no <code>//@seed</code>) and for the director's plan.</td></tr>
+<tr><td><code>//@bg</code></td><td>yes</td><td>The page colour behind the stage, in hex (<code>#f3ecdd</code> or <code>#fff</code>). Otherwise: <code>//@bg must be a hex colour like #1a2b3c</code>.</td></tr>
+<tr><td><code>//@ui</code></td><td>yes</td><td>The colour of the progress bar, the buttons and the caption highlight, in hex.</td></tr>
+<tr><td><code>//@style</code></td><td>yes</td><td>A style name (the file <code>styles/&lt;name&gt;.js</code>), or <code>genome:&lt;name&gt;</code> for a style written as data (<code>styles/genomes/&lt;name&gt;.json</code>). A name that does not exist fails with the list of styles there are.</td></tr>
+<tr><td><code>//@fonts</code></td><td>yes</td><td><code>default</code> for the style's fonts, or <code>display=Rubik body=Rubik</code> (families from <code>fonts/fonts.json</code>; 29 families ship with Reely).</td></tr>
+<tr><td><code>//@music</code></td><td>yes</td><td><code>key=value</code> pairs; see the next table.</td></tr>
+<tr><td><code>//@palette</code></td><td></td><td>A named palette from <code>palettes.json</code> (<code>sunset ocean forest candy desert aurora mono vintage electric berry citrus arctic</code>), a name with overrides (<code>ocean accent=#ff0066</code>), or a whole palette: <code>paper=… ink=… accent=… colors=c1,c2,…</code> (3–6 colours in <code>colors</code>). You can add mood backgrounds, two colours each (top and bottom): <code>day=#cfe8ef,#f4fbff</code> (also <code>warm cool night soft vivid</code>). <code>paper</code> must be lighter than <code>ink</code>.</td></tr>
+<tr><td><code>//@texture</code></td><td></td><td><code>static</code> (the texture is frozen), <code>live</code> (it moves) or <code>off</code> (not drawn). Default: the style's own, <code>retro</code> static, every other style live. See "Encoding cost".</td></tr>
+<tr><td><code>//@deliver</code></td><td></td><td><code>whatsapp</code> (16 MB), <code>tiktok</code>, <code>reels</code>, <code>shorts</code> (the picture capped at 12 Mbit/s, no size cap) or <code>&lt;N&gt;MB</code> (1–4000 MB, e.g. <code>25MB</code>): the size budget that <code>reely check</code> projects and <code>reely qa</code> measures.</td></tr>
+<tr><td><code>//@narration</code></td><td></td><td>A narration manifest <code>&lt;name&gt;.narration.json</code> written by <code>reely narrate</code> (the scene lengths, the captions and the word anchors), or simply an audio file beside the scene file (<code>.mp3 .wav .m4a .ogg .webm .flac</code>). The audio is embedded in the page, level-matched, and drives the music's ducking.</td></tr>
+<tr><td><code>//@beats</code></td><td></td><td>The beat grid of a <code>//@music file=</code> track: <code>&lt;name&gt;.beats.json</code> written by <code>reely beats</code> (the build refuses it if the track has changed), or a declared grid <code>tempo=128 offset=0.05 meter=4</code> (tempo 20–400, offset 0–60, meter 1–12). The generative score does not need one.</td></tr>
+<tr><td><code>//@motion</code></td><td></td><td><code>classic</code> (the default: the historic motion, pixel for pixel), <code>style</code> (the style's motion signature) or a style id to borrow its signature. Checked by <code>modules/motion.js</code>.</td></tr>
+<tr><td><code>//@loop</code></td><td></td><td><code>on</code>/<code>off</code>. <code>on</code>: a seamless loop, with no opening wipe and no closing fade; scene 1 is cut into from the last scene, and the sound's tail is folded onto its head. Measured by <code>reely loopqa</code>.</td></tr>
+<tr><td><code>//@analysis</code></td><td></td><td><code>&lt;name&gt;.audio.json</code> written by <code>reely analyze</code>: level, bands, onsets and waveform per frame, for <code>react</code> and <code>S.audio.*</code>. The build refuses it when the sound or the timing has changed.</td></tr>
+<tr><td><code>//@loudness</code></td><td></td><td>The loudness the mix is mastered to, −24 to −9 LUFS (default −16). <code>reely qa</code> checks against it.</td></tr>
+<tr><td><code>//@durations</code></td><td></td><td>For a video without narration: a length for each scene, separated by commas: <code>2.75, 4, 1.5, 3.5</code> (each 1.5–60 s; numbers or fractions such as <code>70/9</code>). Not together with <code>//@sceneDuration</code> and not together with a narration manifest.</td></tr>
+<tr><td><code>//@scenes</code></td><td></td><td>(older shape) The number of scenes, a whole number 3–40 (default 10). Must match <code>//@durations</code> or the manifest when there is one.</td></tr>
+<tr><td><code>//@sceneDuration</code></td><td></td><td>(older shape) Seconds per scene, 1.5–60, a number or an exact fraction such as <code>70/9</code> (default 8). The fraction is kept exact so that the last frame lands exactly.</td></tr>
+<tr><td><code>//@seed</code></td><td></td><td>A number that changes every seeded random choice in the video.</td></tr>
+<tr><td><code>//@sfx</code></td><td></td><td><code>off</code> stops the director from placing sound effects automatically.</td></tr>
+<tr><td><code>//@autoplay</code></td><td></td><td><code>on</code>/<code>off</code>: whether the player starts playing on load (default on).</td></tr>
+<tr><td><code>//@outro</code></td><td></td><td>The length of the fade at the end of the video, in seconds (default 0.45). With <code>//@loop on</code> the build fails.</td></tr>
+</tbody></table>
+
+<h4>Options of <code>//@music</code></h4>
+<table><thead><tr><th>option</th><th>value</th></tr></thead><tbody>
+<tr><td><code>mood</code></td><td><code>dreamy</code> <code>playful</code> <code>tense</code> <code>wonder</code> <code>calm</code>. Always required, even with a file (it picks the style of the automatic sound effects).</td></tr>
+<tr><td><code>file</code></td><td>A music file beside the scene file (<code>file=track.mp3</code>; mp3 wav m4a ogg webm flac): it replaces the generative score, is level-matched to about −20 LUFS, looped if it is short, and ducked under the narration.</td></tr>
+<tr><td><code>key</code></td><td>A note name: <code>C C# Db D D# Eb E F F# Gb G G# Ab A A# Bb B</code>.</td></tr>
+<tr><td><code>scale</code></td><td><code>major minor dorian lydian mixolydian phrygian harmonic</code>.</td></tr>
+<tr><td><code>tempo</code></td><td>40–200 bpm.</td></tr>
+<tr><td><code>arp</code> · <code>sub</code></td><td><code>on</code>/<code>off</code>: the arpeggio and the sub-bass.</td></tr>
+<tr><td><code>lock</code></td><td><code>on</code> (the default) nudges the tempo so that every scene is a whole number of bars and every cut lands on a bar line; <code>off</code> keeps the tempo as written (<code>reely narrate --grid</code> and <code>--groove</code> set it, and an explicit <code>lock=on</code> then fails).</td></tr>
+<tr><td><code>level</code> · <code>progression</code></td><td>Override the music's level and the chord progression.</td></tr>
+</tbody></table>
+
+<h3 id="scene-keys">Scene keys</h3>
+
+<table><thead><tr><th>key</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>bg</code></td><td>The background mood: <code>day warm cool night soft vivid</code> (or <code>{ mood, …overrides }</code>). Every style draws its own world for each mood.</td></tr>
+<tr><td><code>title</code></td><td>The headline (a string), 3–6 words, wrapping to at most three lines; <code>*emphasis*</code> between asterisks; <code>''</code> for none. As an object: <code>{ text, at, enter, size, y, maxWidth, maxLines, world }</code>; <code>at: 0</code> or <code>enter: 'none'</code> puts it there on the first frame; <code>world: true</code> lets the camera carry it.</td></tr>
+<tr><td><code>say</code></td><td>What the narrator says. It sets the scene's length, the captions and the word anchors.</td></tr>
+<tr><td><code>block</code> / <code>blocks</code></td><td>One block, or a list (each with a <code>slot</code>). See chapter 08.</td></tr>
+<tr><td><code>shot</code></td><td>Only with <code>//@style realistic</code>: what the camera sees, as a sentence or an object.</td></tr>
+<tr><td><code>actor</code></td><td>The style's character: <code>pose</code> (a name or <code>[[time, pose], …]</code>: <code>idle think point wow wave cheer sleepy</code>, and also <code>count1 count2 count3</code>), <code>x</code>, <code>y</code> (the feet), <code>scale</code>, <code>from</code> (<code>left right bottom pop</code>), <code>enter</code> (a time; <code>0</code> or <code>'none'</code>: standing there from the first frame), <code>flip</code>, <code>front</code>, <code>rot</code> (a lean in radians, about the feet), <code>act: 'auto'</code> (poses from the say), <code>lips</code>. With an actor the stage is shorter (<code>stageActor</code>). Keep <code>y</code> ≈ 1390 and <code>scale</code> ≈ 0.6.</td></tr>
+<tr><td><code>camera</code></td><td>The virtual camera: a named move (<code>'push-in'</code>), an object <code>{ move, amount, from, to, origin, dir, shake, blur, … }</code>, keyframes, or <code>'continue'</code>. The title and the captions stay put.</td></tr>
+<tr><td><code>transition</code></td><td><code>{ type, duration }</code> instead of the style's cut. <code>type: 'cut'</code> is a hard cut with no sound; <code>{ intro: false }</code> on scene 1 starts on the composed scene without the opening wipe; <code>push slide match morph</code> move the pictures. Types: <code>wipe iris dissolve brush tear cut push slide match morph</code>.</td></tr>
+<tr><td><code>world</code></td><td>The style that paints this whole scene: <code>'watercolor'</code> or <code>{ style, palette, via }</code> (living styles).</td></tr>
+<tr><td><code>tension</code></td><td>The scene's tension (0…1: a point in its middle).</td></tr>
+<tr><td><code>react</code></td><td>The scene's own <code>react</code> parts (they replace the video's).</td></tr>
+<tr><td><code>droste</code></td><td>The scene inside itself: <code>{ frame: 'figure', depth: 4, zoom, rot, lag }</code>; <code>false</code> turns the video's droste off here.</td></tr>
+<tr><td><code>rewind</code></td><td>A tape rewind: <code>{ at: '@word', back: 1.5, dur: 0.6 }</code>.</td></tr>
+<tr><td><code>planes</code> · <code>lens</code></td><td>Depth planes around the scene (<code>false</code> turns the video's off) and the lens over them: focus, depth of field, bokeh, haze.</td></tr>
+<tr><td><code>kinetic</code></td><td>The say as moving type on the word timings: <code>'slam'</code> or <code>{ style, emphasis, beat, … }</code>, a <code>kinetic</code> block after the scene's own blocks.</td></tr>
+<tr><td><code>pace</code> · <code>lead</code> · <code>tail</code></td><td>How <code>reely narrate</code> times the scene: <code>pace: 'tight'</code> (lead 0.15, tail 0.1) or <code>lead</code>/<code>tail</code> in seconds.</td></tr>
+<tr><td><code>texture</code></td><td><code>'static'</code> · <code>'live'</code> · <code>'off'</code> for this scene, or an accent of moving texture: <code>{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }</code>.</td></tr>
+<tr><td><code>sound</code></td><td>The scene's <code>cues</code> (and <code>beds</code>), in scene-local times.</td></tr>
+<tr><td><code>decor</code></td><td><code>false</code>: the style does not draw its decoration in this scene (birds, sparkles, confetti); needed, for example, in a one-scene loop.</td></tr>
+<tr><td><code>stage</code></td><td>A rectangle <code>{ x, y, w, h }</code> that replaces the scene's stage (<code>S.stage</code>).</td></tr>
+<tr><td><code>draw(ctx, S)</code></td><td>The escape hatch: raw canvas code that runs after the blocks. Only for a moment no block can express.</td></tr>
+<tr><td><code>setup(S)</code></td><td>Runs once per scene; its return value is passed to <code>draw</code> as the third argument.</td></tr>
+</tbody></table>
+
+<h3 id="video-keys">Video-level keys</h3>
+<p>These sit next to <code>scenes</code> inside <code>Reel.video({ … })</code>:</p>
+<table><thead><tr><th>key</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>scenes</code></td><td>The list of scenes.</td></tr>
+<tr><td><code>titles</code></td><td>(older shape) An array of titles, one per scene: strings or <code>{ text, size, at }</code>.</td></tr>
+<tr><td><code>sfx</code></td><td>Sound effects: <code>[{ scene: 3, at: '@bounce', fx: 'pop', pitch, gain, pan, source }]</code> (<code>scene</code> is 0-based), or without <code>scene</code> a global time (<code>'4:@bounce'</code>), or <code>t</code> in seconds (absolute, or within a scene with <code>scene</code>). Leave it out and the director adds effects itself.</td></tr>
+<tr><td><code>autoSfx</code></td><td><code>false</code>: none of the director's automatic effects (like <code>//@sfx off</code>).</td></tr>
+<tr><td><code>music</code></td><td><code>{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' } }</code>: a mood per scene and stingers (<code>rise hit bloom resolve question sparkle</code>).</td></tr>
+<tr><td><code>beats</code></td><td>Overrides the director's arc: <code>{ 6: { intensity: 1 } }</code>.</td></tr>
+<tr><td><code>mix</code></td><td>The bus levels and more: <code>music fx voice bed master duckDb duck lanes mute stingers spatial</code>.</td></tr>
+<tr><td><code>sound</code></td><td>Sound design as data: <code>beds</code>, <code>cues</code>, <code>samples</code>.</td></tr>
+<tr><td><code>captions</code></td><td><code>false</code> hides the captions; or a word list of your own (<code>[{ w, t0, t1 }, …]</code> or <code>Reel.cues([[t0, t1, 'phrase'], …])</code>).</td></tr>
+<tr><td><code>captionStyle</code></td><td>The look of the caption chip: <code>size</code> (62), <code>font</code>, <code>weight</code>, <code>maxWidth</code>, <code>x</code>, <code>y</code>, <code>bottom</code>, <code>chip</code>, <code>radius</code>, <code>highlight</code>, <code>color</code>, <code>activeColor</code>, <code>tail</code>, <code>maxWords</code> (4), <code>maxChars</code> (22).</td></tr>
+<tr><td><code>layout</code></td><td><code>'safe'</code> | <code>'legacy'</code>. Default: safe when a scene has a <code>say</code> or blocks.</td></tr>
+<tr><td><code>narrationAt</code></td><td>(older shape) The second at which the narration file starts on the timeline.</td></tr>
+<tr><td><code>motion</code></td><td>Overrides fields of the motion signature: <code>ease enter exit overshoot anticipation settle follow twos stagger entrance camera</code>.</td></tr>
+<tr><td><code>camera</code></td><td>One move or keyframes in global times across the scenes (a scene's own camera wins; the shakes add).</td></tr>
+<tr><td><code>tracks</code></td><td>Layers on the video's timeline that live across cuts.</td></tr>
+<tr><td><code>tension</code></td><td>The tension curve: a named arc or points.</td></tr>
+<tr><td><code>react</code></td><td>Visuals that react to the sound.</td></tr>
+<tr><td><code>worlds</code></td><td>Living styles: stretches of the video in another style.</td></tr>
+<tr><td><code>droste</code> · <code>time</code></td><td>The video inside itself · a time map (freeze, slow motion, reverse, stutter).</td></tr>
+<tr><td><code>planes</code> · <code>lens</code></td><td>Depth planes and the lens, in global times.</td></tr>
+<tr><td><code>colorscript</code></td><td>The colour script: <code>'auto'</code> or keyframes.</td></tr>
+<tr><td><code>foley</code></td><td>Automatic foley and spatial sound.</td></tr>
+<tr><td><code>voicescore</code></td><td>The score listens to the narrator.</td></tr>
+<tr><td><code>rewind</code></td><td>The rewind moment: <code>'7:@word'</code> or <code>{ at, what }</code>, a global time that <code>reely judge</code> checks is marked.</td></tr>
+</tbody></table>
+
+<div class="warn"><strong>An unknown key fails.</strong> Every key of the video, of a scene and of <code>mix</code> must be one the engine or a module reads. Any other key fails the build with a spelling suggestion: <code>scene 3: unknown key 'camra' — did you mean 'camera'?</code>. A <em>planned</em> key that is not built yet (at the moment <code>thesis</code> at video level) fails with a message that it is "planned and not built yet". <code>rewind</code> is already built (<code>modules/timewarp.js</code>) and is allowed both on the video and on a scene. A key of your own: <code>Reel.anchors.text('credit')</code> (when it holds text) or <code>Reel.extend({ id: 'mine', keys: { scene: ['credit'] } })</code> above <code>Reel.video</code>.</div>
+
+<h3 id="older-shapes">The older shapes</h3>
+<p>The earlier shape (a <code>titles: []</code> array beside <code>scenes</code>, <code>//@scenes N</code> + <code>//@sceneDuration S</code>, and hand-written <code>draw</code>) still works unchanged (<code>seed</code>, <code>salt</code>, <code>faceid</code>, <code>leaves</code> are written that way). The video's length is then scenes × length: <code>//@scenes 9</code> with <code>//@sceneDuration 70/9</code> is exactly 70.00 s. A file that reads its timing from the engine (<code>R.SCENE_DUR</code>) can be retimed by changing those two lines alone.</p>
+<pre><code>//@scenes 10                       optional: 3–40 (default 10)
+//@sceneDuration 8                 optional: seconds per scene, decimal or a/b (default 8)
+//@narration voice.mp3             optional: embedded, level-matched, drives the duck
+
+Reel.video({
+  titles: [ 'Words with *emphasis*', { text: 'Or an object', size: 124, at: 0.8 } ],
+  scenes: [ {
+      bg: 'day',
+      actor: { pose: [[0, 'idle'], [2, 'wave']], x: 300, y: 1400, scale: 1, from: 'left' },
+      transition: { type: 'iris', duration: 1.1 },
+      camera: 'push-in',
+      setup(S) { /* once: timelines, physics, data */ return state; },
+      draw(ctx, S, state) { /* pure function of S.t */ },
+  } ],
+  sfx: [{ t: 9.2, fx: 'pop', pitch: 1.1, gain: 0.8, pan: -0.5 }, { scene: 3, t: 1.2, fx: 'chime' }],
+  captions: [{ w: 'A', t0: 0.6, t1: 0.71 }],
+  mix: { music: 0.42, fx: 1.5, voice: 1, duckDb: 9 },
+});</code></pre>
+</section>
+
+<section class="chapter" id="ch-06">
+<h2>06. Timing, narration and word anchors</h2>
+
+<h3 id="narration-first">Narration first</h3>
+<p>Scenes are not equal length. Each scene lasts as long as its sentence takes to say, plus a <strong>lead</strong> (0.9 s, the transition, before the first word) and a <strong>tail</strong> (0.7 s after the last word). The timings live in the narration manifest, and nothing in a scene file should be tuned to a stopwatch.</p>
+<ul>
+<li>A scene lasts 1.5–60 s. <code>reely narrate</code> holds a sentence shorter than 1.5 s to 1.5 s.</li>
+<li><strong>A pace of its own</strong>: next to the <code>say</code>, <code>pace: 'tight'</code> (lead 0.15, tail 0.1) or <code>lead</code>/<code>tail</code> in seconds. After a change, run <code>reely narrate</code> again: the build refuses a manifest timed for another pace.</li>
+<li><strong>A short beat</strong>: a scene under 2.5 s is a "short beat", and the build says so in one warning line, so that it is a decision, not an accident.</li>
+<li><strong>Under 3.5 s</strong> the cut into the scene, the title, the actor and a block's default timings shrink with it, by its length / 3.5. That factor is <code>S.timeScale</code> (1, or less in a short beat); multiply your own delays in <code>draw</code> code by it. Times the file writes explicitly are kept.</li>
+<li><strong>Without narration</strong>: <code>//@durations 2.75, 4, 1.5, 3.5</code> gives every scene its own length.</li>
+</ul>
+
+<h3 id="manifest">The narration manifest</h3>
+<p><code>videos/&lt;name&gt;.narration.json</code>, written by <code>reely narrate</code>, is stored next to the scene file together with the audio it describes. Commit both. The format is <code>reely-narration/1</code>:</p>
+<pre><code>{
+  "format": "reely-narration/1",
+  "revision": 2,
+  "voice": "espeak-ng en-us 155 wpm",
+  "audio": "ice.narration.mp3",
+  "audioSha256": "9f2c…",
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 73.26,
+  "scenes": [
+    {"text": "Ice is just solid water. So why does it float on top of the water it came from?",
+     "start": 0.0, "duration": 6.89,
+     "words": [["Ice", 0.9, 1.129], ["is", 1.129, 1.281], …]}
+  ]
+}</code></pre>
+<table><thead><tr><th>field</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>format</code></td><td>Always <code>reely-narration/1</code>; otherwise: "is not a narration manifest".</td></tr>
+<tr><td><code>revision</code></td><td>Counts every re-record; <code>reely narrate</code> prints which scene durations changed.</td></tr>
+<tr><td><code>voice</code></td><td>How the audio was made (for the record).</td></tr>
+<tr><td><code>audio</code>, <code>audioSha256</code></td><td>The audio file beside the manifest and its hash; <code>null</code> when the timings are estimated (<code>--estimate</code>).</td></tr>
+<tr><td><code>lead</code>, <code>tail</code></td><td>Seconds of picture before the first word and after the last of each scene; a scene paced on its own carries <code>scenes[i].lead</code> / <code>.tail</code>.</td></tr>
+<tr><td><code>duration</code></td><td>The length of the whole video.</td></tr>
+<tr><td><code>scenes[i].text</code></td><td>The sentence the timings belong to; it must equal the scene's <code>say</code>.</td></tr>
+<tr><td><code>scenes[i].start</code>, <code>.duration</code></td><td>Where the scene sits on the timeline (seconds). Durations must be 1.5–60.</td></tr>
+<tr><td><code>scenes[i].words</code></td><td><code>[word, t0, t1]</code> in seconds <strong>on the video's timeline</strong> (the audio file starts at 0). A word outside its scene's window is an error.</td></tr>
+<tr><td><code>grid</code>, <code>scenes[i].grid</code></td><td>Only after <code>--grid</code>: <code>{ unit, source, tempo, lock }</code> of the beat grid the cuts were put on, and the seconds each scene's tail was padded by. The build refuses the manifest when the tempo or the track has moved.</td></tr>
+<tr><td><code>groove</code></td><td>Only after <code>--groove</code>: <code>unit source tempo lock: off stretch before after</code>.</td></tr>
+</tbody></table>
+
+<div class="warn"><strong>The contract.</strong> A rebuild reads the manifest and nothing else: same manifest → same durations, same captions, same anchors. <code>build.py</code> refuses to build when a scene's <code>say</code> differs from the manifest's <code>text</code>, when the audio file's hash differs, or when the scene count differs. The fix is always the explicit step <code>reely narrate</code>. A re-record is a visible change: a new <code>revision</code>, a diff in the manifest, a new audio file and a table of the durations that moved.</div>
+
+<h3 id="narrate">Ways to narrate, and the options of <code>reely narrate</code></h3>
+<table><thead><tr><th>command</th><th>result</th></tr></thead><tbody>
+<tr><td><code>reely narrate x.scene.js</code></td><td>espeak-ng speaks each sentence, each sentence is measured, and the audio is assembled (a draft voice).</td></tr>
+<tr><td><code>… --tts-cmd 'my-tts --text {text} --out {out}'</code></td><td>Your own voice engine, one call per sentence (it must write a WAV).</td></tr>
+<tr><td><code>… --audio voice.mp3 --words words.json</code></td><td>A finished recording + word timestamps (Whisper / ElevenLabs JSON: <code>[{word,start,end}]</code>, or <code>[word,t0,t1]</code>); the scenes are cut at the gaps between sentences.</td></tr>
+<tr><td><code>… --estimate</code></td><td>No audio: the words are timed at a reading pace (<code>--rate</code>), for drafts and silent videos.</td></tr>
+</tbody></table>
+<table><thead><tr><th>option</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>--rate N</code></td><td>Words per minute (default 155).</td></tr>
+<tr><td><code>--lead S</code></td><td>Seconds of picture before the first word (default 0.9). A scene's own pace wins.</td></tr>
+<tr><td><code>--tail S</code></td><td>Seconds after the last word (default 0.7).</td></tr>
+<tr><td><code>--voice V</code></td><td>The espeak-ng voice (default <code>en-us</code>).</td></tr>
+<tr><td><code>--grid beat|bar</code></td><td>Pads each scene's tail forward so that every cut lands on the next beat / bar line; the score then plays its tempo as written (<code>lock=off</code>). With a finished recording each cut moves inside the silence between sentences.</td></tr>
+<tr><td><code>--groove [beat|half]</code></td><td>(Without a value: <code>beat</code>.) The stressed syllables onto the beat grid: each phrase moves inside its silence (never closer than 0.08 s to the one before) and stretches by up to ±6 % (WSOLA, pitch kept), so that the stressed onsets land within 40 ms of a grid line. Not with <code>--estimate</code>. <code>voicescore: { groove }</code> in the file sets it too. Runs before <code>--grid</code>.</td></tr>
+<tr><td><code>--stretch</code></td><td>With <code>--audio</code> and <code>--groove</code>: stretch the recording's phrases as well (otherwise they only move).</td></tr>
+</tbody></table>
+<div class="tip">With a finished recording, <code>lead: 0</code> on a scene cuts exactly on its first word. <code>reely narrate</code> does not speak the emphasis asterisks.</div>
+
+<h3 id="anchors">Word anchors</h3>
+<p>Wherever a time is expected (<code>at</code>, <code>land</code>, <code>zoomAt</code>, <code>badgeAt</code>, <code>highlightAt</code>, an item's or a title's <code>at</code>, an actor's pose times, <code>actor.enter</code>, <code>S.seg(a, b)</code>, <code>S.at(x)</code>, <code>S.keys</code>, an sfx <code>at</code>) you can write a string instead of seconds:</p>
+<table><thead><tr><th>anchor</th><th>means (scene-local)</th></tr></thead><tbody>
+<tr><td><code>'@gravity'</code></td><td>when the word "gravity" starts in the scene's <code>say</code></td></tr>
+<tr><td><code>'@gravity#2'</code></td><td>its second occurrence (counted from 1)</td></tr>
+<tr><td><code>'@tiny molecules'</code></td><td>when the phrase starts</td></tr>
+<tr><td><code>'@gravity.end'</code></td><td>when the word (or phrase) ends</td></tr>
+<tr><td><code>'@gravity#2.end'</code></td><td>when the second occurrence ends (<code>'@gravity.end#2'</code> is the same)</td></tr>
+<tr><td><code>'@gravity+0.4'</code>, <code>'@gravity-0.3'</code></td><td>with an offset in seconds (the offset always comes last)</td></tr>
+<tr><td><code>'@start'</code>, <code>'@end'</code>, <code>'@end-1'</code></td><td>the scene's first / last instant</td></tr>
+<tr><td><code>'@beat'</code>, <code>'@beat#3'</code>, <code>'@bar#2'</code>, <code>'@half#5'</code>, <code>'@beat:2#1'</code></td><td>the music's beat grid: the first beat at or after the scene's start, the third, the second bar line, the fifth half-beat, the first beat 2 of a bar</td></tr>
+<tr><td><code>'@beat~@word'</code>, <code>'@bar~@word'</code></td><td>the beat (bar line) nearest to the word</td></tr>
+<tr><td><code>'@onset#2'</code>, <code>'@onset:0.8'</code>, <code>'@drop'</code>, <code>'@section:break'</code></td><td>the music's accents (the second; the first at least 0.8 strong) and a music file's sections (<code>'@section:start'</code>: where the music starts, in every grid, and again at each pass of a looping track)</td></tr>
+<tr><td><code>'@"beat"'</code></td><td>a quoted phrase: always the spoken word, also for words that are anchor heads (<code>beat bar half onset drop section start end</code>)</td></tr>
+</tbody></table>
+<p>The general form is <code>@phrase[#n][.end][±seconds]</code>. Matching ignores case and punctuation. The build reads every string that starts with <code>@</code>, under any key, as a time (except text keys such as <code>title say label note badge text unit when …</code>), and scans <code>draw</code>/<code>setup</code> code for anchors handed to <code>S.at</code>, <code>S.seg</code>, <code>S.vis</code>, <code>S.spring</code> and <code>S.keys</code>. A key of your own that holds text starting with <code>@</code> is declared before <code>Reel.video</code>: <code>Reel.anchors.text('credit')</code>.</p>
+<div class="tip">Lead a visual slightly (<code>'@word-0.3'</code>) so that it is on screen as the word lands, or use <code>land: '@word'</code>.</div>
+
+<h4>Anchor error messages</h4>
+<table><thead><tr><th>case</th><th>the message (example)</th></tr></thead><tbody>
+<tr><td>a word the scene does not say</td><td><code>scene 3: the word anchor '@ice' matches nothing in its narration "…"</code>, with hints: <code>closest: '@…'</code>, <code>scene 2 says it: an anchor hears only the words of its own scene</code>, or how many times it was said (<code>use #1–#2</code>).</td></tr>
+<tr><td>an anchor that cannot be read</td><td><code>cannot read the anchor "@ice+0.3#2" — the offset +0.3 must come last — did you mean '@ice#2+0.3'?</code> (the form is <code>@phrase[#n][.end][±seconds]</code>)</td></tr>
+<tr><td><code>#0</code></td><td><code>occurrences are counted from 1</code></td></tr>
+<tr><td>an anchor head in capitals</td><td><code>the anchor head is written in lower case: '@beat'</code></td></tr>
+<tr><td>no manifest</td><td><code>the word anchor '@x' needs a narration manifest — run `reely narrate` and set //@narration</code></td></tr>
+<tr><td>an anchor head without a grid</td><td>A beat anchor in a video with <code>file=</code> and no <code>//@beats</code> fails the build.</td></tr>
+</tbody></table>
+<p>An anchor that names a word that is not said <strong>fails the build</strong> with the scene, the anchor and the sentence, so re-recording the narration can move an event but never lose it.</p>
+
+<h3 id="global-times">Times on the video's timeline</h3>
+<p>Video-level keys (tracks, the video's camera, <code>mix.lanes</code>, tension points, <code>sound.cues</code>, sfx without <code>scene</code>, <code>reely preview --at</code>) take a global time:</p>
+<table><thead><tr><th>written</th><th>means</th></tr></thead><tbody>
+<tr><td><code>12.5</code></td><td>seconds from the start of the video</td></tr>
+<tr><td><code>'4:@bounce'</code>, <code>'3:@word+0.2'</code></td><td>scene 4 (counted from 1, as in <code>reely preview --scene 4</code>) + a local anchor</td></tr>
+<tr><td><code>'4:1.5'</code></td><td>1.5 s into scene 4</td></tr>
+<tr><td><code>'@start'</code>, <code>'@end'</code>, <code>'@end-1'</code></td><td>the video's first / last instant (± an offset)</td></tr>
+<tr><td><code>'@beat#12'</code>, <code>'@bar#4'</code></td><td>counted over the whole video</td></tr>
+<tr><td><code>'@bounce'</code></td><td>allowed only when exactly one scene says the word</td></tr>
+</tbody></table>
+<div class="warn"><strong>A time written like a clock fails.</strong> <code>'9:00'</code> is scene 9 at 0 s, not 9 minutes, and it is refused: write <code>'9:0'</code> / <code>'9:@start'</code>, or seconds (<code>540</code>). Seconds past the scene's end fail too (<code>'4:10'</code> in an 8 s scene): <code>scene 4 lasts 8 s, so 10 s into it is past its end: for its last instant write '4:@end'</code>. A scene that does not exist: <code>there is no scene 12: the video has 10 scenes, counted from 1</code>.</div>
+</section>
+
+<section class="chapter" id="ch-07">
+<h2>07. Layout, layout QA and encoding cost</h2>
+
+<h3 id="zones">The frame's zones: <code>Reel.ZONES</code></h3>
+<p>The frame is 1080×1920. These are the zones:</p>
+<table><thead><tr><th>zone</th><th>rectangle</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>safe</code></td><td>x 40–1040, y 200–1520</td><td>outside it the apps draw their own UI</td></tr>
+<tr><td><code>right</code></td><td>x &gt; 960 for y 1000–1520</td><td>the like / comment / share column: no text here</td></tr>
+<tr><td><code>title</code></td><td>y ≈ 215–500</td><td>the headline</td></tr>
+<tr><td><code>stage</code></td><td>x 120–960, y 540–1330</td><td>where blocks draw (<code>S.stage</code>)</td></tr>
+<tr><td><code>stageActor</code></td><td>x 120–960, y 540–1100</td><td>the stage when the scene has an actor (the actor stands below it)</td></tr>
+<tr><td><code>captions</code></td><td>chip bottom at y 1510</td><td>word-by-word captions from the manifest</td></tr>
+</tbody></table>
+<p>Videos with <code>say</code> / blocks use this "safe" layout automatically (the captions sit above the bottom strip); <code>layout: 'legacy'</code> brings back the old one.</p>
+
+<h3 id="layout-qa">Layout QA: <code>reely check</code></h3>
+<p><code>sheet.py</code> samples the poster frame (t = 0) and four frames per scene for the contact sheet (plus, for the layout checks only, every scene's first frame and two more; in a short beat the first two come sooner), and checks on each: console errors, render time, determinism and the layout. Every check reads a box where the canvas transform puts it: <code>S.text</code> and <code>S.mark</code> take the coordinates you draw with (<code>S.mark(null, …)</code>: frame coordinates), and a turned box is judged by its quad.</p>
+<table><thead><tr><th>check</th><th>fails when</th></tr></thead><tbody>
+<tr><td>fit</td><td>a label is still too wide / has too many lines at its smallest size</td></tr>
+<tr><td>box</td><td>a label leaves the rectangle its block gave it, or anything leaves the frame</td></tr>
+<tr><td>title</td><td>the title overlaps a block's figure or label</td></tr>
+<tr><td>captions</td><td>the caption chip overlaps a figure or label</td></tr>
+<tr><td>labels</td><td>two labels overlap each other</td></tr>
+<tr><td>actor</td><td>the actor stands on a label</td></tr>
+<tr><td>track</td><td>an <code>over</code> or <code>hud</code> track's figure (or plated label) lies on a label, or a <code>hud</code> track on the title</td></tr>
+<tr><td>contrast</td><td>text has less than 3 : 1 contrast against the pixels behind it (measured on the rendered frame)</td></tr>
+<tr><td>safe zones</td><td>a title, label, figure or caption is in the top strip, the bottom strip, the button column or the side margin</td></tr>
+<tr><td>mirrored</td><td>text is drawn under a negative <code>ctx.scale</code> and reads backwards</td></tr>
+<tr><td>small text</td><td>(warning) a label under 30 px on screen (its size × the transform's scale)</td></tr>
+<tr><td>offscreen</td><td>(warning) text or a mark is drawn into a private canvas, so the QA cannot see where it lands (what a sprite bake reports is dropped: mark the sprite where it is blitted)</td></tr>
+<tr><td>frame</td><td>a sampled frame is black, one flat colour or blown out</td></tr>
+</tbody></table>
+<p>Every failure is one line, for example:</p>
+<pre><code>✗ layout: scene 4 · t=23.24s (3.2s into the scene) · the flow label “…” overflows its box by 34 px on the right</code></pre>
+<p>and it is outlined in red on the sheet; <code>out/&lt;name&gt;/layout.latest.json</code> holds them all as data. The QA judges the frame the viewer sees, through the camera: a finding the camera causes ends with what the camera does then (<code>— the camera (whip from 0.80 s, dir right) holds the world 540 px to the right until the whip starts …</code>), and a track's finding names the track (<code>the over track 'moon' covers the figure label “low tide”</code>).</p>
+<h4>What is not judged</h4>
+<ul>
+<li>On a scene's first frame under a wipe that has revealed none of it yet: the contrast, its frame / safe-strip findings and the captions over it (the frame still shows the scene before).</li>
+<li>On a whip in flight (40 px or more per shutter): what the camera causes.</li>
+<li>A figure that a camera key with <code>crop: true</code> carries out of the frame is a deliberate crop, not a finding; text is never exempt. Without it, a zoomed-in finding ends with <code>— the camera crops it on purpose? add crop: true to the key at 1.50 s</code>.</li>
+</ul>
+<p><strong>Exit code</strong> 1 on any layout error (in a legacy hand-drawn video the same findings are warnings; <code>--layout-strict</code> fails on warnings too). A frame that throws stops the check: <code>✗ error: a frame could not be drawn — …</code> (exit 1). Raw <code>draw</code> code joins the QA by using <code>S.text(ctx, str, x, y, opts)</code> for labels and <code>S.mark('figure', x, y, w, h)</code> for anything important it paints.</p>
+<div class="tip">Always look at the sheet as well: the checks catch what is wrong, not what is dull.</div>
+
+<figure><img src="sheet.png" alt="The QA sheet of the proof video"><figcaption>The output of <code>sheet.py</code>: four stills per scene (mid-transition, the title in motion, early, late), the render time of each frame (green: inside the 16 ms budget for live playback at 60 fps) and the determinism verdict in the header. Each row is two scenes.</figcaption></figure>
+
+<h4>Reading the sheet, and the options of <code>reely check</code></h4>
+<p>Green/red is the 16 ms budget for live playback; red does not affect recording, it only shows where the live player will drop resolution. A scene's first still is usually the slowest (two scenes are on screen during the transition). <code>deterministic: yes</code> means the frames were sampled again in a different order and every pixel hash matched. The sheet is written as <code>sheet.latest.png</code>.</p>
+<table><thead><tr><th>option</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>--times</code> · <code>--every N</code></td><td>comma-separated timestamps · a frame every N seconds instead of the usual set</td></tr>
+<tr><td><code>--cols</code> · <code>--thumb</code></td><td>pictures per row (8 for the usual set, otherwise 6) · thumbnail width</td></tr>
+<tr><td><code>--bench</code> · <code>--no-live</code></td><td>warm frames measured per time · no half-resolution measurements</td></tr>
+<tr><td><code>--out</code> · <code>--full DIR</code></td><td>the sheet's path · save full-size PNG stills</td></tr>
+<tr><td><code>--no-verify</code></td><td>no repeated determinism check</td></tr>
+<tr><td><code>--strict</code></td><td>exit 1 when a frame is over budget at full resolution</td></tr>
+<tr><td><code>--no-layout</code> · <code>--layout-strict</code></td><td>no layout checks · warnings fail too</td></tr>
+<tr><td><code>--cost N</code> · <code>--no-cost</code></td><td>runs of three adjacent frames measured per scene (default 7; a 3D style on a CPU: 0) · no cost estimate</td></tr>
+<tr><td><code>--chrome</code> · <code>--gpu</code></td><td>path to Chrome · measure on the real GPU instead of the deterministic rasteriser</td></tr>
+<tr><td><code>--stage3d</code> / <code>--quality</code></td><td><code>auto ultra full draft preview</code> for 3D styles (on a CPU: draft)</td></tr>
+<tr><td><code>--style</code> · <code>--palette</code></td><td>override <code>//@style</code> / <code>//@palette</code> (a name, key=value pairs, or <code>none</code>)</td></tr>
+</tbody></table>
+
+<h3 id="reely-qa">Checking the recorded file: <code>reely qa</code></h3>
+<p><code>reely qa</code> runs the page checks of <code>reely check</code> (as <code>--layout-strict</code>) and then looks at the mp4 itself:</p>
+<table><thead><tr><th>check</th><th>fails when</th></tr></thead><tbody>
+<tr><td>sheet, layout, overflow</td><td>text that does not fit, overlaps, low contrast, the strips the app covers, console errors, a non-deterministic frame, a sampled frame that is black / flat / blown out</td></tr>
+<tr><td>file</td><td>not 1080×1920, a frame count or length that is not the build's, no audio stream</td></tr>
+<tr><td>black / flat / blown out</td><td>a frame of the mp4 is (almost) black outside the first and last half second, one flat colour, or clipped white</td></tr>
+<tr><td>jump</td><td>the brightness jumps from frame to frame in the middle of a scene</td></tr>
+<tr><td>frozen (warning)</td><td>the picture does not change for 2 s or more</td></tr>
+<tr><td>size / bitrate</td><td>size and bitrate per scene against <code>//@deliver</code>: a delivery file (<code>&lt;name&gt;.&lt;deliver&gt;.mp4</code>) over its budget fails, and so does any file 4× or more over it</td></tr>
+<tr><td>loudness</td><td>integrated loudness outside the target ± 1 LUFS (−16, or <code>//@loudness</code>, or <code>--lufs</code>); the mix's true peak above −1 dBTP; encoded audio that reaches full scale (a warning from −0.4 dBTP)</td></tr>
+<tr><td>silence (warning)</td><td>2 s or more of silence</td></tr>
+</tbody></table>
+<p>Every finding names the scene and the time. The broken frames are shown side by side in <code>out/&lt;name&gt;/qa.broken.png</code>, the whole report is in <code>qa.latest.json</code>, and the exit code is 1 on any error. Options: <code>--render</code> (record first if the mp4 is missing or older than the scene file), <code>--no-sheet</code> (the recorded file only), <code>--mp4 PATH</code>, <code>--lufs N</code> (for example <code>reely qa file.mp4 --lufs -14</code> for a file normalised after the render).</p>
+
+<h3 id="encoding-cost">Encoding cost</h3>
+<p>An encoder pays for pixels that change between frames, and a WhatsApp file has 16 MB. <code>reely check</code> estimates the cost before anything is recorded: per scene, the mean difference of adjacent frames, the predicted kbit/s and the texture's share of it, and the projected size against <code>//@deliver</code>.</p>
+<table><thead><tr><th>mean difference of adjacent frames</th><th>meaning</th></tr></thead><tbody>
+<tr><td>under 2</td><td>cheap</td></tr>
+<tr><td>2–6</td><td>motion that earns its bits</td></tr>
+<tr><td>above 6 for a second on end</td><td>a warning</td></tr>
+</tbody></table>
+<table><thead><tr><th><code>//@deliver</code></th><th>budget</th></tr></thead><tbody>
+<tr><td><code>whatsapp</code></td><td>16 MB (the default of <code>reely encode</code>)</td></tr>
+<tr><td><code>tiktok</code> · <code>reels</code> · <code>shorts</code></td><td>no size cap; the picture is capped at 12 Mbit/s</td></tr>
+<tr><td><code>&lt;N&gt;MB</code></td><td>a budget of your own, 1–4000 MB</td></tr>
+<tr><td>(without the key)</td><td>16 MB as a reference</td></tr>
+</tbody></table>
+<p>A texture that moves while nothing directed does is a warning: <code>texture boils: 6× the bitrate for no directed motion (…) — use //@texture static</code>. <code>//@texture static | live | off</code> sets the video's texture (without the key the style decides: <code>retro</code> static, every other style live); a scene's <code>texture</code> key wins, and <code>texture: { accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }</code> spends moving texture on one beat (<code>accent</code> 0…1, default 1). <code>--cost N</code> sets the runs of frames measured per scene (default 7), <code>--no-cost</code> skips it. The numbers are in <code>layout.latest.json</code> under <code>cost</code>. Cost findings never fail <code>reely check</code>; it is <code>reely qa</code> that fails a delivery file over its budget, or any file 4× over it.</p>
+</section>
+
+<section class="chapter" id="ch-08">
+<h2>08. Blocks and objects</h2>
+
+<p>A block is a pattern that keeps coming back in explainer scenes (a comparison, a cross-section, a process, a counter, a timeline, a zoom, a chart, a single hero object, moving type) written as parameters. Every block is drawn with the active style's brushes (<code>S.paint</code>) and the object library, takes its colours from the palette, lays itself out inside the stage and reports its boxes to the layout QA. Use it as <code>block: { type: '…', … }</code> on a scene, or <code>blocks: [ … ]</code> for several, each with a <code>slot</code>.</p>
+
+<figure><img src="img/readme-blocks.webp" alt="The nine blocks"><figcaption>Every block (figure, comparison, cutaway, flow, counter, timeline, zoom, graph and kinetic), each a frame from a real video (<code>videos/ice.scene.js</code>; kinetic: <code>tests/kinetic.scene.js</code>) in the <code>flat</code> style. Not one line of canvas code.</figcaption></figure>
+
+<h3 id="shared-params">Parameters every block takes</h3>
+<table><thead><tr><th>parameter</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>at</code></td><td>When its entrance <strong>starts</strong>: seconds into the scene, or an anchor such as <code>'@word'</code> (default 1.0). An <code>at</code> of 0 or less (<code>0</code>, <code>'@start'</code>) means the block is fully there on the first frame: nothing pops, a counter shows its value, a graph its grown bars.</td></tr>
+<tr><td><code>land</code></td><td>When its entrance <strong>ends</strong>, instead of <code>at</code> (both together fail the build): the block starts its entrance length earlier, so it has arrived as the word is said. <code>land: '@word'</code>.</td></tr>
+<tr><td><code>enter</code></td><td><code>'pop'</code> (default) or <code>'none'</code>: there from the first frame, whatever <code>at</code> says. <code>at</code>/<code>land</code> then time only what happens inside the block: its staggered items, a badge, the lens, the count.</td></tr>
+<tr><td><code>stagger</code></td><td>Seconds between its items when they carry no <code>at</code> of their own.</td></tr>
+<tr><td><code>title</code></td><td>A small heading above the block.</td></tr>
+<tr><td><code>slot</code></td><td><code>full</code> (default) <code>top</code> <code>bottom</code> <code>left</code> <code>right</code>: which part of the stage it takes (halves with a 30 px gap).</td></tr>
+<tr><td><code>box</code></td><td><code>{ x, y, w, h }</code>: an explicit rectangle instead of a slot.</td></tr>
+<tr><td><code>pulse</code></td><td><code>0.06</code> or <code>{ amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }</code>: the block grows and shrinks with the beat about the centre of its box (<code>Reel.beats.drive</code>); needs a beat grid.</td></tr>
+</tbody></table>
+<p><strong>Items</strong> (steps, events, sides, layers, data points) take <code>at</code> or <code>land</code> too: each can land on its own word, and one with <code>at: 0</code> is there from the first frame. <strong>Colours</strong> in blocks: a palette index 0…5, <code>'accent'</code>, <code>'ink'</code>, <code>'white'</code>, or <code>'#rrggbb'</code>.</p>
+
+<h3 id="frame0-loop">Loops, frame 0 and short beats</h3>
+<ul>
+<li><strong>In a <code>//@loop on</code> video</strong> nothing enters unless it is told to: a block without <code>at</code>, <code>land</code> or <code>enter</code>, a title without <code>at</code> and an actor without <code>enter</code> are there from the first frame of their scene. <code>enter: 'pop'</code> brings the entrance back (for a block, a title or an actor), and so does a time: <code>at</code>/<code>land</code> on a block, <code>at</code> on a title, <code>enter: 0.3</code> on an actor.</li>
+<li><strong>Frame 0 of a scene</strong> is a picture when everything in it is there: the block (<code>at: 0</code> or <code>enter: 'none'</code>), the title (<code>title: { text: '…', at: 0 }</code>) and the actor (<code>actor: { enter: 0 }</code>). The very first frame of the video, the poster frame, is also behind the style's opening wipe; <code>transition: { intro: false }</code> on scene 1 starts on the composed scene instead (it works with every transition type, and takes the wipe's sound with it).</li>
+<li><strong>In a short beat</strong> (a scene under 3.5 s) every default shrinks with the scene (× its length / 3.5): the block starts sooner than 1.0 s (as it also does in a scene paced <code>tight</code>), and its badge, lens, count and highlight follow sooner. Times you write are kept.</li>
+</ul>
+
+<h3 id="block-figure"><code>figure</code></h3>
+<p>One hero object in the middle of the stage, with an optional label, note and badge (for example a "?").</p>
+<table><thead><tr><th>parameter</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>object</code></td><td>the name of a library object (or <code>draw(ctx, S, box, k)</code> for a picture of your own)</td></tr>
+<tr><td><code>label</code></td><td>text under the object</td></tr>
+<tr><td><code>note</code></td><td>a smaller second line</td></tr>
+<tr><td><code>badge</code></td><td>short text in a chip at the object's upper right ("?", "!", "×40")</td></tr>
+<tr><td><code>badgeAt</code></td><td>when the badge pops (default: 0.8 s after the block; with <code>enter: 'none'</code>, on the block's <code>at</code>)</td></tr>
+<tr><td><code>size</code></td><td>the edge of the object in px (default: as large as the stage allows, at most 520)</td></tr>
+<tr><td><code>params</code></td><td>parameters of a parametric object</td></tr>
+<tr><td><code>colors</code></td><td>colour slot overrides, e.g. <code>{ a: 2 }</code></td></tr>
+<tr><td><code>color</code></td><td>the colour of the plain disc when no object is given</td></tr>
+</tbody></table>
+<p><strong>Entrance</strong> (what <code>land</code> counts back from): 0.85 s, when the object and its label have settled (0.7 s without a label); the note and the badge follow.</p>
+<pre><code>{ type: 'figure', object: 'sun', label: 'white light', badge: '?', at: '@sunlight' }</code></pre>
+
+<h3 id="block-comparison"><code>comparison</code></h3>
+<p>A versus B side by side: two columns, each with a picture, a label, an optional value and note, and a divider between them.</p>
+<table><thead><tr><th>parameter</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>left</code></td><td><code>{ label, object | value+big | draw, value, note, color, at, params, colors }</code>: the left side</td></tr>
+<tr><td><code>right</code></td><td>the same, for the right side</td></tr>
+<tr><td><code>vs</code></td><td>the text of the chip on the divider (default "vs"; <code>""</code> hides it)</td></tr>
+<tr><td><code>highlight</code></td><td><code>'left'</code> | <code>'right'</code>: underline the winner</td></tr>
+<tr><td><code>highlightAt</code></td><td>when the underline is drawn (default: 1.2 s after the second side)</td></tr>
+</tbody></table>
+<p><strong>Entrance</strong>: 0.8 s per side, when its picture, value and label have settled; the second side follows by the stagger, and <code>land</code> waits for it.</p>
+<pre><code>{ type: 'comparison', left: { object: 'wave', params: { cycles: 2.5 }, label: 'red', note: 'long waves' }, right: { object: 'wave', params: { cycles: 7 }, label: 'blue', note: 'short waves', at: '@blue' }, highlight: 'right' }</code></pre>
+
+<h3 id="block-cutaway"><code>cutaway</code></h3>
+<p>A cross-section: stacked layers (or concentric rings) revealed one by one, each with a leader line and a label beside it.</p>
+<table><thead><tr><th>parameter</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>layers</code></td><td>2–6 of <code>{ label, note, color, size (relative thickness, default 1), object (an icon drawn inside a band), at }</code>: top to bottom, or outside to inside for rings</td></tr>
+<tr><td><code>shape</code></td><td><code>'bands'</code> (default: a block cut through its layers) | <code>'rings'</code> (a ball cut through its centre)</td></tr>
+<tr><td><code>side</code></td><td><code>'right'</code> (default) | <code>'left'</code>: where the labels go</td></tr>
+</tbody></table>
+<p><strong>Entrance</strong>: 0.8 s per layer, when its band, leader line and label have settled; <code>land</code> waits for the last layer.</p>
+<pre><code>{ type: 'cutaway', layers: [{ label: 'ice', note: '0 °C', color: 'white' }, { label: 'cold water', color: 5, object: 'fish' }, { label: '4 °C water', color: 4, size: 1.4 }] }</code></pre>
+
+<h3 id="block-flow"><code>flow</code></h3>
+<p>Numbered steps joined by arrows: top to bottom (the default), or left to right for up to three short steps.</p>
+<table><thead><tr><th>parameter</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>steps</code></td><td>2–5 of <code>{ label, object (an icon instead of the numbered disc), color, at, params, colors }</code></td></tr>
+<tr><td><code>direction</code></td><td><code>'down'</code> (default) | <code>'right'</code> (at most 3 steps, labels under the nodes)</td></tr>
+<tr><td><code>numbered</code></td><td><code>false</code> hides the numbers</td></tr>
+</tbody></table>
+<p><strong>Entrance</strong>: 0.75 s per step, when its node, number and label have settled; <code>land</code> waits for the last step.</p>
+<pre><code>{ type: 'flow', steps: [{ label: 'Sunlight enters the air' }, { label: 'Blue scatters sideways', at: '@blue' }, { label: 'Red keeps going', at: '@red' }] }</code></pre>
+
+<h3 id="block-counter"><code>counter</code></h3>
+<p>A big number that counts up or down to its value, with a unit and a label under it and an optional icon above.</p>
+<table><thead><tr><th>parameter</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>to</code></td><td>the final value (required)</td></tr>
+<tr><td><code>from</code></td><td>the starting value (default 0)</td></tr>
+<tr><td><code>dur</code></td><td>seconds the count takes (default 1.6)</td></tr>
+<tr><td><code>decimals</code></td><td>digits after the point (default 0)</td></tr>
+<tr><td><code>prefix</code></td><td>text glued before the number ("$", "×")</td></tr>
+<tr><td><code>suffix</code></td><td>text glued after it ("%", "×", "°C")</td></tr>
+<tr><td><code>unit</code></td><td>a word or two under the number ("million km")</td></tr>
+<tr><td><code>label</code></td><td>what the number means, under the unit</td></tr>
+<tr><td><code>object</code></td><td>a library object above the number</td></tr>
+<tr><td><code>color</code></td><td>the colour of the number (default: the readable ink)</td></tr>
+</tbody></table>
+<p><strong>Entrance</strong>: <code>dur</code> (1.6 s), when the number has reached its value. With <code>enter: 'none'</code> the number waits at <code>from</code> and counts on <code>at</code>; present without an <code>at</code>, it shows its value.</p>
+<pre><code>{ type: 'counter', to: 38, suffix: '×', unit: 'more air', label: 'at sunset than at noon', object: 'sun', at: '@thirty' }</code></pre>
+
+<h3 id="block-timeline"><code>timeline</code></h3>
+<p>Events along a line that draws itself: a date or a time on one side, what happened on the other.</p>
+<table><thead><tr><th>parameter</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>events</code></td><td>2–5 of <code>{ when (short: "1969", "noon"), label, object (an icon instead of the dot), color, at }</code></td></tr>
+<tr><td><code>direction</code></td><td><code>'down'</code> (default) | <code>'right'</code> (at most 4 events, <code>when</code> above the line, the label below)</td></tr>
+</tbody></table>
+<p><strong>Entrance</strong>: 0.75 s per event, when its dot, its <code>when</code> and its label have settled; <code>land</code> waits for the last one. A block that is present is drawn with its whole line.</p>
+<pre><code>{ type: 'timeline', events: [{ when: 'sunrise', label: 'red sky' }, { when: 'noon', label: 'blue sky', at: '@noon' }, { when: 'sunset', label: 'red again', at: '@sunset' }] }</code></pre>
+
+<h3 id="block-zoom"><code>zoom</code></h3>
+<p>Zoom into a detail: a source picture with a marked spot, and a large lens that opens from that spot to show what is inside.</p>
+<table><thead><tr><th>parameter</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>object</code></td><td>the source: a library object (or <code>draw</code>)</td></tr>
+<tr><td><code>target</code></td><td><code>[u, v]</code>: the spot on the source, 0…1 across and down (default <code>[0.5, 0.5]</code>)</td></tr>
+<tr><td><code>detail</code></td><td><code>{ object, count (default 1), arrange: single | ring | hex | grid | scatter, drift: true (the pieces jiggle), params, colors }</code> or <code>{ draw(ctx, S, box, k) }</code>: what the lens shows</td></tr>
+<tr><td><code>label</code></td><td>text under the lens</td></tr>
+<tr><td><code>sourceLabel</code></td><td>text beside the source</td></tr>
+<tr><td><code>zoomAt</code></td><td>when the lens opens (default: 0.9 s after the block; with <code>enter: 'none'</code>, on the block's <code>at</code>)</td></tr>
+<tr><td><code>lens</code></td><td>the colour of the lens disc (default <code>'white'</code>)</td></tr>
+</tbody></table>
+<p><strong>Entrance</strong>: 2.0 s, when the source is in, the lens is open and its detail and label have settled (0.06 s more for every detail piece after the fifth). With <code>zoomAt</code> the lens has its own time and the entrance is the source alone: 0.6 s.</p>
+<pre><code>{ type: 'zoom', object: 'cloud', target: [0.6, 0.5], detail: { object: 'molecule', count: 7, arrange: 'scatter', drift: true }, label: 'tiny molecules', zoomAt: '@molecules' }</code></pre>
+
+<h3 id="block-graph"><code>graph</code></h3>
+<p>An animated chart: bars that grow one after another, or a line that draws itself through its points.</p>
+<table><thead><tr><th>parameter</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>kind</code></td><td><code>'bar'</code> (default) | <code>'line'</code></td></tr>
+<tr><td><code>data</code></td><td>2–8 of <code>{ label, value, color, at }</code>: one bar or one point each</td></tr>
+<tr><td><code>unit</code></td><td>text glued after every value label ("×", "%", " °C")</td></tr>
+<tr><td><code>decimals</code></td><td>digits after the point in value labels (default: 0, or 1 when a value is not whole)</td></tr>
+<tr><td><code>max</code></td><td>the top of the scale (default: the largest value)</td></tr>
+<tr><td><code>min</code></td><td>the bottom of the scale (default 0; a line chart defaults to just under the smallest value)</td></tr>
+<tr><td><code>highlight</code></td><td>the index of the bar / point to emphasise in the accent colour</td></tr>
+<tr><td><code>values</code></td><td>line charts: <code>'all'</code> | <code>'ends'</code> (default) | <code>'none'</code>: which points get a value label (the highlight always does)</td></tr>
+<tr><td><code>axis</code></td><td>a caption under the chart ("temperature →")</td></tr>
+</tbody></table>
+<p><strong>Entrance</strong>: 0.85 s per bar, when it has grown and its value is in (0.65 s per point of a line chart); <code>land</code> waits for the last one.</p>
+<pre><code>{ type: 'graph', data: [{ label: 'red', value: 1 }, { label: 'green', value: 3 }, { label: 'blue', value: 4.9, at: '@blue' }], unit: '×', highlight: 2 }</code></pre>
+
+<h3 id="block-kinetic"><code>kinetic</code></h3>
+<p>The scene's narration as moving type: every word lands in the stage as it is said, sized and broken into lines that fit, emphasised words bigger and in the accent colour. The captions step aside (the type is the caption). It needs <code>say</code> and <code>//@narration</code> (<code>--estimate</code> is enough).</p>
+<table><thead><tr><th>parameter</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>style</code></td><td><code>'pop'</code> (default) | <code>'slam'</code> | <code>'type'</code> | <code>'wave'</code> | <code>'stack'</code> | <code>'split'</code>: how a word arrives</td></tr>
+<tr><td><code>emphasis</code></td><td><code>['@word', …]</code>: words set bigger and in the accent (or star them in the say: <code>*float*</code>; the stars are not spoken)</td></tr>
+<tr><td><code>stress</code></td><td><code>true</code> (default): a word the voice stresses (measured in the narration audio) is set heavier and a little larger; <code>false</code>: none</td></tr>
+<tr><td><code>beat</code></td><td><code>true</code> | <code>'beat'</code> | <code>'half'</code> | <code>'bar'</code>: each word lands on the nearest line of the music's grid (within the word, at most 0.1 s late)</td></tr>
+<tr><td><code>from</code></td><td>only the words said from this time or anchor on</td></tr>
+<tr><td><code>to</code></td><td>…and before this one</td></tr>
+<tr><td><code>size</code></td><td>the largest type size in px (40–300; default: as large as the stage allows, at most 150; the fitter shrinks it down to 56)</td></tr>
+<tr><td><code>color</code></td><td>the colour of the words (default: the readable ink)</td></tr>
+<tr><td><code>accent</code></td><td>the colour of the emphasised words (default: the accent)</td></tr>
+<tr><td><code>captions</code></td><td><code>true</code> keeps the caption chip under the type (default: no captions in this scene)</td></tr>
+</tbody></table>
+<p><strong>Entrance</strong>: none of its own. The block is there from the first frame, and each word lands as it is said (its first sound, less 0.05 s; or the nearest grid line with <code>beat</code>). <code>at</code>, <code>land</code>, <code>enter</code> and <code>stagger</code> are refused. A sentence end turns the page. There is also a shorthand on the scene: <code>kinetic: 'slam'</code>.</p>
+<pre><code>{ type: 'kinetic', style: 'slam', emphasis: ['@float'] }</code></pre>
+<table><thead><tr><th>style</th><th>how a word arrives</th></tr></thead><tbody>
+<tr><td><code>pop</code></td><td>each word pops up in place as it is said (the motion signature's pop)</td></tr>
+<tr><td><code>slam</code></td><td>each word slams down from twice its size; an emphasised one jolts the whole page</td></tr>
+<tr><td><code>type</code></td><td>typewritten: the letters arrive across the word's own duration, with a cursor after them</td></tr>
+<tr><td><code>wave</code></td><td>each word rises into place and the line keeps a slow wave running through it</td></tr>
+<tr><td><code>stack</code></td><td>one short line at a time, each sized to fill the stage's width, stacked down the stage</td></tr>
+<tr><td><code>split</code></td><td>each word arrives in two halves, the top from the left and the bottom from the right, that meet</td></tr>
+</tbody></table>
+
+<h3 id="objects">The object catalog</h3>
+<p>Draw one directly with <code>S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })</code>, or name it in a block (<code>object: 'sun'</code>). Every object is drawn with the active style's brushes and takes its colours from the palette: the same sun is a wash of paint in watercolor, a paper cut-out in papercut and a glowing tube in neon. An object lives in a 100×100 box centred on (50, 50); <code>size</code> is the box's edge on screen and <code>(x, y)</code> its centre. <code>opts.k</code> (0…1) grows it in (lines are drawn at the same progress); <code>opts.colors</code> overrides slots: <code>{ a: 2 }</code> or <code>{ a: '#ff0000' }</code>.</p>
+<table><thead><tr><th>object</th><th>what it is</th></tr></thead><tbody>
+<tr><td><code>sun</code></td><td>a disc with twelve rays</td></tr>
+<tr><td><code>moon</code></td><td>a crescent</td></tr>
+<tr><td><code>star</code></td><td>a five-pointed star</td></tr>
+<tr><td><code>cloud</code></td><td>a puffy cloud</td></tr>
+<tr><td><code>tree</code></td><td>a round-crowned tree on a trunk</td></tr>
+<tr><td><code>leaf</code></td><td>a single leaf with a midrib</td></tr>
+<tr><td><code>seed</code></td><td>a seed with a sprout</td></tr>
+<tr><td><code>drop</code></td><td>a water drop</td></tr>
+<tr><td><code>flame</code></td><td>a flame</td></tr>
+<tr><td><code>phone</code></td><td>a smartphone</td></tr>
+<tr><td><code>arrow</code></td><td>a block arrow pointing right (rotate it with <code>opts.rot</code>)</td></tr>
+<tr><td><code>person</code></td><td>a simple standing figure</td></tr>
+<tr><td><code>house</code></td><td>a house with a door</td></tr>
+<tr><td><code>globe</code></td><td>the Earth: an ocean disc with two land masses</td></tr>
+<tr><td><code>mountain</code></td><td>a mountain with a snow cap</td></tr>
+<tr><td><code>fish</code></td><td>a fish facing right</td></tr>
+<tr><td><code>snowflake</code></td><td>a six-armed ice crystal</td></tr>
+<tr><td><code>ice</code></td><td>an ice cube</td></tr>
+<tr><td><code>thermometer</code></td><td>a thermometer</td></tr>
+<tr><td><code>bolt</code></td><td>a lightning bolt</td></tr>
+<tr><td><code>heart</code></td><td>a heart</td></tr>
+<tr><td><code>bulb</code></td><td>a light bulb</td></tr>
+<tr><td><code>eye</code></td><td>an eye</td></tr>
+<tr><td><code>magnifier</code></td><td>a magnifying glass</td></tr>
+<tr><td><code>prism</code></td><td>a glass prism (a triangle)</td></tr>
+<tr><td><code>rainbow</code></td><td>six concentric arcs in the spectrum colours (literal colours: a rainbow is a rainbow in every palette)</td></tr>
+<tr><td><code>spectrum</code></td><td>a fan of six coloured rays leaving a point on the left (literal spectrum colours)</td></tr>
+<tr><td><code>wave</code></td><td>a sine wave: <code>params: { cycles: 3, amp: 22 }</code>. Short blue waves: <code>cycles</code> 7; long red waves: <code>cycles</code> 2.5 <em>(parametric)</em></td></tr>
+<tr><td><code>molecule</code></td><td>a water molecule: one large atom, two small ones</td></tr>
+<tr><td><code>hexagon</code></td><td>an open six-sided ring with an atom on every corner (an ice crystal cell)</td></tr>
+<tr><td><code>question</code></td><td>a question mark</td></tr>
+<tr><td><code>check</code></td><td>a tick</td></tr>
+<tr><td><code>cross</code></td><td>an X</td></tr>
+</tbody></table>
+<p>33 objects in all. The catalog in <code>CLAUDE.md</code> is generated from the code (<code>reely catalog --write</code>, and <code>--check</code> in CI).</p>
+</section>
+
+<section class="chapter" id="ch-09">
+<h2>09. The engine API and ways to extend it</h2>
+
+<h3 id="escape-hatch">The escape hatch: <code>draw(ctx, S)</code> and <code>setup(S)</code></h3>
+<p>When no block can express a moment, a scene has <code>draw(ctx, S)</code>: raw canvas code that runs <strong>after</strong> the blocks. <code>setup(S)</code> runs once per scene (timelines, physics, data), and its return value reaches <code>draw</code> as the third argument. Everything must be a pure function of <code>S.t</code>.</p>
+<pre><code>{
+  bg: 'night', title: 'A *custom* moment', say: 'Here the stars spin around the pole.',
+  setup(S) { return { n: 40 }; },
+  draw(ctx, S, st) {
+    const r = S.rng('stars');                       // seeded: the same sequence every frame
+    const k = S.seg('@stars', '@pole.end', Reel.ease.ioCubic);
+    for (let i = 0; i &lt; st.n; i++) S.paint.dot(ctx, 540 + 300 * Math.cos(i + k * 2), 900 + 300 * Math.sin(i + k * 2), 6, { color: S.pal.accent });
+    S.text(ctx, 'the pole', 540, 900, { size: 48, plate: true });   // the layout QA sees it
+    S.mark('figure', 240, 600, 600, 600);                            // and this figure
+  },
+}</code></pre>
+<div class="warn">Never <code>Math.random()</code> or <code>Date.now()</code>: only <code>S.rng(name)</code>. A scene that reads a clock or an unseeded random number is caught by the determinism check of <code>reely check</code>, not in the final render.</div>
+
+<h3 id="engine-api">The engine API (inside <code>draw</code>)</h3>
+<table><thead><tr><th>area</th><th>what there is</th></tr></thead><tbody>
+<tr><td>time</td><td><code>S.t</code> scene-local seconds · <code>S.T</code> global · <code>S.dur</code> this scene's length · <code>S.p</code> 0…1 · <code>S.at('@word')</code> · <code>S.seg(a, b, ease)</code> 0…1 between two times/anchors · <code>S.vis(a, b)</code> · <code>S.keys([[t, v, ease], …])</code> · <code>S.spring(at)</code> · <code>S.words</code> · <code>S.timeScale</code> (1, or less in a short beat: multiply your own default delays by it) · <code>S.tl</code> (a timeline)</td></tr>
+<tr><td>drawing</td><td><code>S.paint.fill(ctx, points, { color, grow, alpha, seed })</code> · <code>S.paint.stroke(ctx, points, { color, width, progress })</code> · <code>S.paint.dot(ctx, x, y, r, { color })</code>: the style's brushes · <code>S.still(ctx, key, readyAt, draw)</code> (a baked plate)</td></tr>
+<tr><td>library</td><td><code>S.obj(ctx, 'sun', x, y, size, { k, colors, rot, flip, params })</code> · <code>S.text(ctx, 'label', x, y, { size, align, maxWidth, maxLines, k, plate, color })</code> · <code>Reel.blocks.arrow(ctx, S, x0, y0, x1, y1, k)</code></td></tr>
+<tr><td>layout</td><td><code>S.stage</code> <code>{ x, y, w, h }</code> · <code>Reel.ZONES</code> · <code>S.W</code>, <code>S.H</code> · <code>S.mark(kind, x, y, w, h)</code> (in the coordinates you draw with; <code>S.mark(null, kind, …)</code>: frame coordinates)</td></tr>
+<tr><td>colour</td><td><code>S.pal.list[0…5]</code>, <code>S.pal.accent</code>, <code>S.pal.white</code> (the active palette) · <code>S.ink</code> (always readable on the scene's background) · <code>Reel.blocks.color(S, role)</code> · <code>Reel.mix</code>, <code>Reel.shade</code>, <code>Reel.rgba</code></td></tr>
+<tr><td>shapes</td><td><code>Reel.pts.circle / rect / roundRect / arc / wave / star / arrow / drop / cloud / moon / …</code> return point lists for <code>S.paint</code></td></tr>
+<tr><td>motion</td><td><code>Reel.ease.*</code>, <code>Reel.lerp</code>, <code>Reel.clamp</code>, <code>Reel.spring</code>, <code>Reel.noise.wob(t, seed)</code> · <code>S.move(at, opts)</code> → <code>{ k, x, y, scale, rot, alpha }</code> · <code>Reel.motion.anticipate / overshoot / follow / arc / hold(t, 2)</code></td></tr>
+<tr><td>randomness and simulation</td><td><code>S.rng(name)</code>: seeded, the same sequence every frame · <code>S.world(opts)</code>: fixed-step physics</td></tr>
+<tr><td>character</td><td><code>S.char(ctx, pose, x, y, scale)</code></td></tr>
+<tr><td>sound · tension</td><td><code>S.audio.level(bus)</code> · <code>.band('bass' | 'mid' | 'high', bus)</code> · <code>.onset(bus)</code> · <code>.db(bus)</code> · <code>.silent(threshold, bus)</code> · <code>.wave(n, bus, span)</code> (needs <code>//@analysis</code>) · <code>S.tension</code> 0…1 (0.5 without a curve) · <code>Reel.tension.at(T)</code> · <code>Reel.morph.path(a, b, k, { closed, n })</code></td></tr>
+<tr><td>beat</td><td><code>S.pulse</code> (1 on the beat, decaying) · <code>S.beatPhase</code> · <code>S.barPhase</code> · <code>S.grid</code> · <code>S.drive(value, 0.06)</code> → value × (1 + 0.06 · pulse) (or <code>{ amount, mode: 'add', sub: 'beat' | 'bar' | 'half' | 'onset', decay }</code>) · <code>Reel.beats.at(T)</code> → <code>{ index, beat, bar, beatInBar, phase, barPhase, pulse, onset }</code> · <code>S.beat</code> (the director's beat)</td></tr>
+<tr><td>camera</td><td><code>S.cam</code> · <code>Reel.camera.at(T)</code> → <code>{ x, y, zoom, rot, sx, sy, sr, shake }</code> · <code>Reel.tracks.state(id, T)</code> → where a track is</td></tr>
+<tr><td>loop</td><td><code>S.cycle(n)</code>, <code>Reel.loop.phase(T, n)</code>, <code>Reel.loop.noise(T, { seed, speed, period })</code>: they close over the video</td></tr>
+</tbody></table>
+
+<h3 id="new-block">A new block</h3>
+<p>In <code>blocks.js</code>: <code>Reel.blocks.define(name, def)</code>, then <code>reely catalog --write</code> (the catalog in CLAUDE.md is generated from the definitions).</p>
+<table><thead><tr><th>field</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>about</code></td><td>one line: what it draws (for the catalog)</td></tr>
+<tr><td><code>params</code></td><td><code>{ name: 'description' }</code> for the catalog</td></tr>
+<tr><td><code>example</code></td><td>a spec literal as a string, for the catalog</td></tr>
+<tr><td><code>check(spec, fail)</code></td><td>build-time validation: call <code>fail('message')</code> for each problem</td></tr>
+<tr><td><code>draw(ctx, S, spec, box, T, ev)</code></td><td>The drawing. <code>T</code> is the block's start time in scene-local seconds (<code>-Infinity</code> when the block is present from the first frame: time everything from <code>T</code> and that case needs no code of its own); <code>ev(d)</code> is when something inside it starts, <code>d</code> seconds into the entrance (shrunk in a short beat)</td></tr>
+<tr><td><code>lands(spec, inside, k)</code></td><td>seconds until the main picture has settled, which is what <code>land</code> counts back from (default 0.5). <code>inside</code>: the block is already there (<code>enter: 'none'</code>); <code>k</code>: the short-beat factor</td></tr>
+<tr><td><code>items(spec)</code></td><td>the list of its staggered items (<code>lands</code> is then the time of one item)</td></tr>
+<tr><td><code>entrance</code></td><td>a line for the catalog: what has landed when <code>land</code> says so</td></tr>
+</tbody></table>
+<p>Use <code>Reel.blocks.text(ctx, S, str, x, y, opts)</code> for every label (<code>size</code> 48, <code>font</code> <code>'display'|'body'</code>, <code>weight</code> 700, <code>align</code>, <code>color</code>, <code>maxWidth</code>, <code>maxLines</code> 2, <code>minSize</code>, <code>k</code>, <code>plate</code>, <code>box</code>, <code>accent</code>) so that the layout QA sees it. Other exported helpers: <code>color</code>, <code>pop</code>, <code>slotBox</code>, <code>arrow</code>, <code>figure</code>, <code>timing</code>, <code>types</code>.</p>
+
+<h3 id="new-object">A new object</h3>
+<p>In <code>objects.js</code>: <code>Reel.objects.define(name, { about, natural, parts })</code> or <code>Reel.objects.fromSVG(name, '&lt;svg viewBox="0 0 100 100"&gt;…&lt;/svg&gt;')</code>.</p>
+<ul>
+<li><code>parts</code>: a list (or a function <code>(opts) → parts</code> for a parametric object) of <code>{ d: 'M10 80 L50 10 …Z', fill: 'a' }</code> (a filled SVG path), <code>{ d: 'M10 50 H90', stroke: 'ink', width: 6 }</code> (a stroked path), <code>{ dot: [50, 50, 12], fill: 'b' }</code> (a disc), in a 100×100 box.</li>
+<li>Colours are roles: <code>'a' 'b' 'c'</code> are the object's slots; <code>natural: { a: '#fbbf24' }</code> gives each slot a "real" colour, and the slot becomes the palette colour nearest to it, so objects always sit inside the palette. Also <code>'ink' 'white' 'accent'</code>, an index <code>0…5</code>, or a literal <code>'#rrggbb'</code> (sparingly).</li>
+<li><code>about</code>: one line for the catalog; then <code>reely catalog --write</code>.</li>
+</ul>
+
+<h3 id="extensions">Extensions: <code>Reel.extend</code></h3>
+<p>Every file in <code>modules/*.js</code> is bundled into every video (alphabetically, after <code>engine audio director objects blocks</code> and before the style) and plugs into the player through <code>Reel.extend</code>. A scene file can also register an extension of its own above <code>Reel.video</code>. The load order should not matter: look other modules up lazily, when the hook runs (<code>Reel.ext('beats')</code> may be undefined).</p>
+<pre><code>Reel.extend({
+  id: 'camera',                  // unique: a letter, then letters, digits, '-' or '_'
+  order: 20,                     // lower = earlier / outermost; default 100. Ties: by id
+  about: 'the virtual camera',   // one line (required in modules/): the catalog prints it
+  keys: { scene: ['camera'], video: ['camera'], mix: [], meta: [] },   // the keys it reads, and so makes legal
+  // …hooks. Any other key is the module's own API: Reel.ext('camera').at(T)
+});</code></pre>
+<p><code>Reel.extend</code> returns the def and throws on a bad id, an order that is not a number, a hook that is not a function, a planned hook, a key that looks like a hook name (<code>'udner'</code> → "did you mean 'under'?"), an id already taken, or the registration after <code>Reel.boot()</code> of a def with <code>boot</code>/<code>scene</code>, or from inside a hook. <code>Reel.ext(id)</code> returns a registered def; <code>Reel.ext.all()</code> all of them in order; <code>Reel.validate(video, env)</code> the build's problems; <code>Reel.validate.keys(where)</code> the keys allowed for <code>'video' | 'scene' | 'mix'</code>; <code>Reel.validate.planned[where]</code> the planned ones.</p>
+
+<h4>The hooks</h4>
+<table><thead><tr><th>hook</th><th>when and what</th></tr></thead><tbody>
+<tr><td><code>boot(env)</code></td><td>Once in <code>Reel.boot</code>, after the meta, the video, the style and the director's beats are resolved and the canvas exists, <strong>before</strong> the scenes are created. May be async. <code>env = { meta, video, style, beats, W, H, SCENES, DURS, STARTS, DURATION, seed, capture, narration }</code></td></tr>
+<tr><td><code>scene(S)</code></td><td>Once per scene, after all the scenes are created: add things to <code>S</code></td></tr>
+<tr><td><code>anchors: { head(arg, ctx) }</code></td><td>Anchor heads (<code>'@head'</code>, <code>'@head#3'</code>, <code>'@head:arg'</code>, <code>'@head~@word'</code>, ± seconds). Returns scene-local seconds (when <code>ctx.i</code> is a scene) or global ones (<code>ctx.i === null</code>); undefined when there is no such event</td></tr>
+<tr><td><code>transition(i, tr)</code></td><td>The cut <strong>into</strong> scene i: returns a replacement spec, or nothing. Pure: it is asked on every frame of the cut</td></tr>
+<tr><td><code>frame(ctx, F, next)</code></td><td>Wraps the whole frame; must call <code>next()</code> exactly once. <code>F = { t, T, i, local, W, H }</code>: <code>t</code> is the video's clock, <code>T</code> the world's time</td></tr>
+<tr><td><code>world(ctx, S, local, draw)</code></td><td>Owns the scene's world: <code>draw()</code> paints all of it; <code>draw.background()</code>, <code>draw.content()</code>, <code>draw.decorate()</code> separately (parallax). The first hook that returns anything other than false is the owner</td></tr>
+<tr><td><code>under(ctx, S, local)</code></td><td>A world layer: after the background, before the actor and the blocks</td></tr>
+<tr><td><code>over(ctx, S, local)</code></td><td>A world layer: after the front actor, before <code>style.decorate</code></td></tr>
+<tr><td><code>hud(ctx, S, local)</code></td><td>Screen-fixed, per scene: after the title</td></tr>
+<tr><td><code>post(ctx, F)</code></td><td>Per frame: after the composite, before the texture pass and the captions</td></tr>
+<tr><td><code>top(ctx, F)</code></td><td>Per frame: after the captions, before the closing fade</td></tr>
+<tr><td><code>validate(video, env)</code></td><td>At build time (no DOM): returns an array of one-line problems. A throw becomes one problem line with the extension's name</td></tr>
+<tr><td><code>qa(F)</code></td><td>During the layout QA: extra items <code>{ kind, x, y, w, h, text?, scene? }</code> in frame coordinates</td></tr>
+<tr><td><code>styleFor(i, local)</code></td><td>Which style paints scene i (living styles): nothing, a style module or its key, or a change in flight <code>{ from, to, k, p, render, opts }</code></td></tr>
+<tr><td><code>styles(video)</code></td><td>At build time: the styles the video needs besides <code>//@style</code>, for <code>build.py</code> to bundle: <code>[{ style, palette? }]</code></td></tr>
+<tr><td><code>time(w, t)</code></td><td>The time warp: clock time t → the world time that everything drawn reads. The captions, the closing fade and the narration keep the clock</td></tr>
+</tbody></table>
+<p><strong>Planned and not built</strong>: <code>sceneTime(S, local)</code> (a scene's own world time, "on twos"); <code>Reel.extend</code> refuses it.</p>
+<p><strong>The frame's order</strong>: <code>FRAME( the scene – or the outgoing + the incoming through the mask → POST → texture → captions → TOP → QA → fade )</code>; and a scene: <code>WORLD( background → UNDER → back actor → blocks → draw() → front actor → OVER → decorate ) → title → HUD</code>.</p>
+<div class="warn"><strong>The rules.</strong> Hooks are pure functions of their arguments and of time: no <code>Math.random</code>, <code>Date.now</code>, <code>performance.now</code>, and no state that depends on which frames were drawn before. Every per-scene hook runs for both scenes of a transition and in offscreen renders. Every call is wrapped in <code>ctx.save()/restore()</code>. An exception fails the frame and names the culprit: <code>extension 'camera' (world, scene 3): …</code>.</div>
+<p>Modules that compose a picture also have a stable API: <code>Reel.marks(i, { at, raw })</code> (what a scene reports to the QA), <code>Reel.internals.renderScene(ctx, i, local, { hooks })</code>, <code>renderWorld</code>, <code>buffer(n, clear)</code>, <code>transitionFor(i)</code>, <code>styleOf(i, local)</code>, <code>activeStyle()</code>, <code>baseStyle()</code>, <code>sceneAt(T)</code>, <code>scene(i)</code>.</p>
+
+<h3 id="anchors-api">Anchors and keys of your own: <code>Reel.anchors</code></h3>
+<table><thead><tr><th>call</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>Reel.anchors.text('credit', …)</code></td><td>These keys hold text, not a time (even when it starts with <code>@</code>), and they become legal keys of the video and of a scene. Written above <code>Reel.video</code>.</td></tr>
+<tr><td><code>Reel.anchors.define(name, fn)</code></td><td>A new anchor head (<code>fn(arg, ctx) → seconds</code>); a lower-case name, not <code>start</code>/<code>end</code>, one head with one meaning. <code>fn.near(T, arg, ctx)</code> answers <code>~</code> directly.</td></tr>
+<tr><td><code>Reel.anchors.reserve(name, why)</code></td><td>A name reserved as an anchor head that has no module yet.</td></tr>
+<tr><td><code>Reel.anchors.parse(spec)</code> · <code>has</code> · <code>heads()</code></td><td>Split an anchor into its parts; inspect the heads.</td></tr>
+</tbody></table>
+
+<h3 id="new-style">Writing a new style</h3>
+<p>Add <code>styles/&lt;name&gt;.js</code>, which calls <code>Reel.style({...})</code> with the contract below, and add an entry to <code>styles/styles.json</code>. A style that declares <code>requires: ['kit']</code> gets <code>styles/_kit.js</code> before it: shared brushes, textures and a mascot builder, on which the twelve newer styles are built.</p>
+<pre><code>Reel.style({
+  id, palette, fonts: { display, body },
+  background(ctx, scene, t), texture(ctx, t), decorate(ctx, scene, t),
+  character: { draw(ctx, pose, t), poses },
+  titleStyle, transition, sfxPalette,
+  paint: { fill(ctx, pts, o), stroke(ctx, pts, o), dot(ctx, x, y, r, o) },
+  // optional: init(), resize(w, h), blank(ctx), contrast(scene), captionStyle, requires: ['three', 'kit'], gpu: true
+});</code></pre>
+<table><thead><tr><th>the kit</th><th>what it gives a style</th></tr></thead><tbody>
+<tr><td>colour</td><td><code>K.palette(own)</code> (the video's <code>//@palette</code> if there is one, otherwise the style's own) · <code>K.mood(S, P)</code> · <code>K.gray</code> <code>K.duo</code> <code>K.lift</code> <code>K.sink</code> <code>K.tint</code> <code>K.snap</code></td></tr>
+<tr><td>geometry</td><td><code>K.wobble</code> (hand-drawn outlines) · <code>K.along</code> · <code>K.box</code> · <code>K.path</code> · <code>K.line</code> · <code>K.ticks</code></td></tr>
+<tr><td>brushes</td><td><code>K.brushes(impl)</code> builds the <code>paint.fill / stroke / dot</code> trio from one implementation</td></tr>
+<tr><td>texture</td><td><code>K.tile</code> · <code>K.pattern</code> · <code>K.patFill</code> · <code>K.lines</code> · <code>K.dots</code> · <code>K.speckle</code> · <code>K.wash</code> · <code>K.vignette</code> · <code>K.grain</code> · <code>K.plate</code></td></tr>
+<tr><td>character</td><td><code>K.BODIES</code> and <code>K.mascot(spec)</code>: builds a mascot from a short description</td></tr>
+</tbody></table>
+<p>The whole kit is pure functions of its arguments, so a style built on it stays frame-exact. A style can also declare how it behaves under the camera (<code>camera: { decorate, bgParallax, snap, bitmap, frame }</code>, <code>decorateInWorld: true</code>), how its planes look out of focus (<code>planes: { blur }</code>), and <code>character.inStage</code>. Every style implements the same contract, including its own character, brush, title treatment, transition and sound palette, which is why every engine feature works on it. Test a new style like the others:</p>
+<pre><code>python styles.py --styles &lt;name&gt;     # builds it, renders it twice, compares pixels, reports errors</code></pre>
+<div class="warn">Do not change the look of the existing styles and palettes. For a style written as data (a genome), see <code>reely style invent / breed</code> and <code>//@style genome:&lt;name&gt;</code>.</div>
+</section>

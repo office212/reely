@@ -1,0 +1,1174 @@
+<section class="chapter" id="ch-01">
+<h2>01. What Reely is</h2>
+
+<p>Reely is a toolkit for making animated explainer videos in vertical format. You write <strong>one scene file</strong>
+(<code>videos/&lt;name&gt;.scene.js</code>) and get from it a self-contained player that works offline, a quality-control sheet and a finished
+<code>mp4</code> at <code>1080×1920</code>, for YouTube Shorts, Instagram Reels and TikTok. The videos are in English,
+and their intended length is 70 to 90 seconds (a loop, <code>//@loop on</code>, runs 6 to 15 seconds).</p>
+
+<p>A Reely video is <strong>data</strong>: ten or so scenes, each with a title, a narration sentence and a "block" (a diagram, a comparison,
+a timeline, a counter and so on). The engine and the modules fill in the style, the music, the effects, the captions and the timing. Most of the time you do not
+write any drawing code at all. There are 19 styles. 18 of them are stylised (<code>flat</code>, <code>watercolor</code>, <code>papercut</code>,
+<code>neon</code> and more; two of them, <code>three3d</code> and <code>space</code>, are drawn in 3D). The nineteenth is the realistic camera mode (<code>//@style realistic</code>), in which every scene is a lit 3D shot,
+with a cast of people and animals.</p>
+
+<figure><img src="img/readme-videos.webp" alt="One frame from each example video: yawn, ice, sky, salt, seed, leaves, faceid and penguin"><figcaption>A frame from each video in the <code>videos/</code> folder: flat, watercolor, papercut, dotmatrix and the realistic camera mode.</figcaption></figure>
+
+<h3 id="ch01-principles">The principles</h3>
+
+<table><thead><tr><th>Principle</th><th>What it means in practice</th></tr></thead><tbody>
+<tr><td><code>render(t)</code> is a pure function of time</td><td>Every frame is the result of the time <code>t</code> alone, with no state carried from frame to frame. You can jump to any point, render in any order and capture in parallel in several browsers, and the pixels come out identical to the bit.</td></tr>
+<tr><td>Determinism</td><td>The same build always gives the same pixels and the same audio. Randomness comes only from <code>S.rng(name)</code>, a generator with a fixed seed. <code>Math.random()</code> and <code>Date.now()</code> are forbidden. <code>reely check</code> verifies this on every run (<code>✓ deterministic</code>), and <code>reely golden</code> keeps a baseline of frames and sound for regression tests.</td></tr>
+<tr><td>The video is data</td><td>A scene is <code>{ bg, title, say, block }</code>. A scene's length is set by the length of its narration, and events are anchored to spoken words (<code>at: '@molecules'</code>), not to seconds. A key that nothing reads fails the build with a suggested fix ("did you mean").</td></tr>
+<tr><td>Narration comes first</td><td>The timings are stored in the narration manifest (<code>&lt;name&gt;.narration.json</code>). A rebuild reads it and nothing else: same manifest, same durations, same captions, same anchors.</td></tr>
+<tr><td>Offline, no dependencies</td><td><code>build.py</code> packs everything (engine, modules, style, fonts, audio, models) into a single <code>index.html</code>. The player works without a server, without a network and without external libraries.</td></tr>
+<tr><td>Sound from scratch</td><td>No samples and no audio files: effects, generative music, stingers, sound beds and the ducking of the music under the narration are synthesised and mixed by automation written as data, and mastered to −16 LUFS / −1 dBTP. A music file can be used too (<code>//@music … file=</code>).</td></tr>
+<tr><td>Frame-accurate</td><td>24 frames per second. Frame <em>k</em> is the picture at exactly <em>k</em>/24 s.</td></tr>
+<tr><td>English only, <code>1080×1920</code> only</td><td>A rule of the repository. Changing the look of the existing styles and palettes is also forbidden.</td></tr>
+</tbody></table>
+
+<h3 id="ch01-output">What you get at the end</h3>
+
+<p>All of a video's outputs are written to the <code>out/&lt;name&gt;/</code> folder, except manifests, which are stored next to the scene file in <code>videos/</code>.</p>
+
+<table><thead><tr><th>File</th><th>Written by</th><th>What it is</th></tr></thead><tbody>
+<tr><td><code>out/&lt;name&gt;/index.html</code></td><td><code>reely build</code></td><td>The complete player, one file that works offline</td></tr>
+<tr><td><code>out/&lt;name&gt;/&lt;name&gt;.mp4</code></td><td><code>reely render</code></td><td>The master: <code>1080×1920</code>, 24 fps, H.264 crf 18 and AAC, normalised to −16 LUFS. It also carries the "script" (the scene file and the manifest) in a metadata tag, and <code>reely reverse</code> can recover them</td></tr>
+<tr><td><code>out/&lt;name&gt;/&lt;name&gt;.proxy.mp4</code></td><td><code>reely render --proxy</code>, <code>reely judge</code></td><td>A fast 540×960 proxy for viewing and judging</td></tr>
+<tr><td><code>out/&lt;name&gt;/&lt;name&gt;.whatsapp.mp4</code> (or <code>.tiktok</code>, <code>.reels</code>, <code>.shorts</code>, <code>.&lt;N&gt;MB</code>)</td><td><code>reely encode</code></td><td>The delivery file, within the size budget (WhatsApp: 16 MB)</td></tr>
+<tr><td><code>&lt;name&gt;.music.wav</code>, <code>.fx.wav</code>, <code>.voice.wav</code>, <code>.bed.wav</code></td><td><code>reely render --stems</code></td><td>Each sound bus on its own; together they sum to the mix</td></tr>
+<tr><td><code>poster.png</code>, <code>thumb.png</code></td><td><code>reely poster</code></td><td>Poster and thumbnail</td></tr>
+<tr><td><code>sheet.latest.png</code>, <code>layout.latest.json</code>, <code>qa.latest.json</code>, <code>judge.latest.json</code>, <code>direct.latest.json</code> …</td><td>The QA tools</td><td>Reports. Each tool writes its own <code>&lt;tool&gt;.latest.json</code></td></tr>
+<tr><td><code>videos/&lt;name&gt;.narration.json</code> + the audio</td><td><code>reely narrate</code></td><td>The narration manifest and the file it describes. They are committed together</td></tr>
+</tbody></table>
+
+<h3 id="ch01-roles">Who does what</h3>
+
+<p>The split is simple: <strong>the person directs, the tools measure.</strong> The idea is yours, including the visual thesis, the sentences,
+the pictures, the choice of style and the "rewind moment" (chapter 4). The tools build the skeleton (<code>reely concepts</code>, <code>reely new</code>),
+measure everything that can be measured (layout, contrast, encoding cost, loudness, motion, dead air, where the eye jumps at a cut) and fix only
+mechanical, safe things (<code>reely perfect</code> makes four kinds of edit only). <code>reely direct</code> runs the whole chain
+on its own and stops wherever a person is needed, with an exit code that names the step. It never changes an idea and never records a video as "delivered"
+(you run <code>reely fingerprint --add</code> yourself).</p>
+
+<div class="tip">Even when every check is green, the checks catch only what is <em>wrong</em>, not what is <em>dull</em>. Always open the QA sheet
+(<code>sheet.latest.png</code>) and watch the proxy before you declare it done.</div>
+
+<h3 id="ch01-examples">The example videos</h3>
+
+<table><thead><tr><th>File</th><th>Video</th><th>Format</th><th>Style</th><th>What it shows</th></tr></thead><tbody>
+<tr><td><code>videos/seed.scene.js</code></td><td>How Does a Seed Know Which Way Is Up?</td><td>10 × 8 s = 80 s</td><td><code>watercolor</code></td><td>The proof video and the live demo</td></tr>
+<tr><td><code>videos/sky.scene.js</code></td><td>Why is the sky blue?</td><td>10 scenes, ≈ 76 s from the narration</td><td>any style</td><td>Built from blocks only and independent of style. This is the file <code>styles.py</code> renders in all 19 styles</td></tr>
+<tr><td><code>videos/ice.scene.js</code></td><td>Why Does Ice Float?</td><td>10 scenes, ≈ 73 s</td><td><code>flat</code> + <code>arctic</code></td><td>Blocks only, narrated, every event anchored to a word</td></tr>
+<tr><td><code>videos/leaves.scene.js</code></td><td>Why Do Leaves Change Colour?</td><td>9 × 70/9 s = 70 s</td><td><code>papercut</code></td><td>A fractional scene length</td></tr>
+<tr><td><code>videos/salt.scene.js</code></td><td>Why Is the Ocean Salty?</td><td>12 × 7.5 s = 90 s</td><td><code>flat</code></td><td>The long format, all its sound from the automatic director</td></tr>
+<tr><td><code>videos/faceid.scene.js</code></td><td>How Does a Phone See Your Face in the Dark?</td><td>5 × 8 s = 40 s</td><td><code>dotmatrix</code></td><td>A short format written for one style's helpers</td></tr>
+<tr><td><code>videos/penguin.scene.js</code></td><td>How Do Penguins Survive the Cold?</td><td>10 scenes, ≈ 84 s</td><td><code>realistic</code></td><td>Shots, a huddle of eight penguins, rack focus on words, blocks over shots</td></tr>
+<tr><td><code>videos/yawn.scene.js</code></td><td>Why do we yawn?</td><td>11 scenes, ≈ 84 s (recorded voice)</td><td><code>flat</code></td><td>The first video made end to end with <code>/direct</code> and <code>reely direct</code>: a tension curve, a colour script, a 0.6 s freeze in which all the sound cuts out; judge score 90/100, delivered for WhatsApp at 14.2 MB</td></tr>
+</tbody></table>
+
+<p>In addition, the <code>showreel/</code> folder holds ten reference productions of rising difficulty. Each proves a different capability of the engine, and <code>reely showreel</code> runs them all (chapter 3).</p>
+
+<div class="warn">The project is still at an early stage (status: early preview). The Status section of the README says exactly what works and what does not, including how far "realistic" goes.</div>
+</section>
+
+<section class="chapter" id="ch-02">
+<h2>02. Installing and a first run</h2>
+
+<h3 id="ch02-req">Requirements</h3>
+
+<table><thead><tr><th>Component</th><th>What it is needed for</th><th>Notes</th></tr></thead><tbody>
+<tr><td>Python 3.10 or later</td><td>All the tools (<code>reely.py</code>, <code>build.py</code>, <code>sheet.py</code>, <code>record.py</code>, <code>qa.py</code>, <code>tools/</code>)</td><td>All Python must run on <strong>3.10</strong>, because that is the version of the render machine and of CI. No 3.11+ syntax or calls. Inside an f-string's <code>{…}</code>: no backslash, no comment and never the string's own quote. <code>tests/unit/py310_test.py</code> checks every file</td></tr>
+<tr><td>Node</td><td>The director (<code>reely new</code>, <code>reely script</code>, <code>director.js</code>), <code>reely catalog</code>, <code>build.py</code>'s deep structural validation (blocks, anchors, every module's checks), the unit tests of <code>reely selftest</code></td><td><code>build.py</code> alone also works without Node: it prints <em>node not found — structural validation skipped</em>, which is not an error</td></tr>
+<tr><td><code>ffmpeg</code> (and <code>ffprobe</code>) on the <code>PATH</code></td><td>Recording, encoding, narration, audio analysis, <code>reely qa</code></td><td><code>build.py</code>, <code>sheet.py</code> and <code>styles.py</code> do not need it</td></tr>
+<tr><td>Playwright + Chromium</td><td>Anything that draws a frame: preview, check, render, judge and more</td><td><code>playwright install chromium</code>, or any installed Chrome through <code>--chrome</code> / <code>REELY_CHROME</code></td></tr>
+<tr><td>Pillow, NumPy</td><td>Sheets, measurements and images</td><td>With Playwright they are the whole of <code>requirements.txt</code>: <code>playwright&gt;=1.40</code>, <code>pillow&gt;=9.0</code>, <code>numpy&gt;=1.24</code></td></tr>
+<tr><td><code>espeak-ng</code> (or <code>espeak</code>)</td><td>The draft voice of <code>reely narrate</code></td><td>Optional: you can use <code>--tts-cmd</code> (your own voice engine), <code>--audio … --words …</code> (a finished recording) or <code>--estimate</code> (no audio). The espeak-ng voice is a draft only and must never reach a delivered video</td></tr>
+</tbody></table>
+
+<h3 id="ch02-install">Installing</h3>
+
+<pre><code>git clone https://github.com/office212/reely.git
+cd reely
+python3 -m venv .venv &amp;&amp; . .venv/bin/activate
+pip install -r requirements.txt        # Playwright + Pillow + NumPy
+playwright install chromium            # or use any installed Chrome via --chrome
+sudo apt-get install espeak-ng ffmpeg  # the draft voice and the encoder (Debian/Ubuntu)</code></pre>
+
+<div class="warn">Work in a virtual environment. On most recent Linux distributions the system Python is marked externally managed (PEP 668), and a plain <code>pip install</code> stops with <em>externally-managed-environment</em>.</div>
+
+<p><strong>The browser.</strong> When Playwright's Chromium is missing or will not load, set the environment variable <code>REELY_CHROME</code> to the path of any
+Chrome or Chromium (for example <code>export REELY_CHROME=/opt/pw-browsers/chromium</code>). Most tools also take
+<code>--chrome PATH</code>. The search order is <code>--chrome</code>, then <code>$REELY_CHROME</code>, then <code>record.py</code>'s own search
+(Playwright's Chromium, then the system's browsers). In <code>reely golden</code> the order is reversed: <code>$REELY_CHROME</code> is tried before
+Playwright's Chromium.</p>
+
+<p><strong>Checking that the install works:</strong></p>
+<pre><code>./reely selftest --quick                   # unit tests + every build, no browser — a few seconds
+./reely build   videos/seed.scene.js       # → out/seed/index.html
+./reely preview videos/seed.scene.js       # → out/seed/preview.png  (needs the browser)</code></pre>
+
+<h3 id="ch02-quick">The basic commands (quick start)</h3>
+
+<pre><code>./reely build   videos/seed.scene.js          # → out/seed/index.html        self-contained, offline player
+./reely preview videos/seed.scene.js          # → out/seed/preview.png       one test frame, in a second or a few
+./reely check   videos/seed.scene.js          # → out/seed/sheet.latest.png  QA: stills, layout, errors, determinism
+./reely render  videos/seed.scene.js          # → out/seed/seed.mp4          build + capture + audio + mux (--stems: each bus as a WAV)
+./reely render  videos/seed.scene.js --proxy  # → out/seed/seed.proxy.mp4    540×960, fast encode, its own cache
+./reely encode  videos/seed.scene.js          # → out/seed/seed.whatsapp.mp4 the delivery file at its size budget
+./reely qa      videos/seed.scene.js          # → out/seed/qa.latest.json    every frame and the loudness of the mp4
+python styles.py                              # → out/styles.png             contact sheet + soundness check, all 19 styles</code></pre>
+
+<p><code>reely</code> (the file <code>reely.py</code>) is the single way in. <code>build</code>, <code>check</code>, <code>render</code>
+and <code>qa</code> hand their options unchanged to <code>build.py</code>, <code>sheet.py</code>, <code>record.py</code> and <code>qa.py</code>,
+which can also be run directly. Any <code>tools/&lt;name&gt;.py</code> with a <code>HELP</code> string and a <code>main(argv)</code> function
+becomes the command <code>reely &lt;name&gt;</code> automatically. <code>./reely --help</code> lists them all.</p>
+
+<h3 id="ch02-first">The first video, step by step</h3>
+
+<p>The modern way is built on blocks and narration. No drawing code is needed.</p>
+
+<ol>
+<li><strong>A brief from the director.</strong> The command shows what each scene has to achieve, how many words fit in it and how the sound moves:
+<pre><code>./reely script "Why do cats purr?" --scenes 5</code></pre>
+<pre><code>| # | time | beat | energy | words | sound | music |
+|---|---|---|---|---|---|---|
+| 1 | 0–8s | Hook | ███████░░░ | ≤ 14 | 5 accents + rise | — |
+| 2 | 8–16s | Explanation · mechanism | █████░░░░░ | ≤ 15 | 4 accents | — |
+| 3 | 16–24s | Surprise turn | ██████████ | ≤ 13 | 6 accents + hit | tense |
+| 4 | 24–32s | Emotional payoff | █████████░ | ≤ 13 | 4 accents + bloom | wonder |
+| 5 | 32–40s | Memorable closer | ████░░░░░░ | ≤ 15 | 2 accents + resolve | calm |</code></pre></li>
+<li><strong>A skeleton.</strong> <code>./reely new cats --topic "Why do cats purr?"</code> writes <code>videos/cats.scene.js</code> with ten scenes
+along the director's arc. Each scene has a comment with its brief and word budget, and a starting block. The command also picks a style from the topic's words
+(default <code>flat</code>) and a palette. Alternatively, <code>./reely concepts "…" --scaffold cats --pick N</code> (chapter 4).</li>
+<li><strong>Writing the scenes.</strong> For each scene: a <code>title</code> (three to six words, the key word between <code>*asterisks*</code>), a <code>say</code>
+(a sentence or two within the word budget), and a <code>block</code> from the catalog that shows what the sentence says. Anchor events to words
+(<code>at: '@molecules'</code>). Do not use the same block type twice in a row.</li>
+<li><strong>Narration.</strong> <code>./reely narrate videos/cats.scene.js</code> speaks each sentence, measures it and writes
+<code>videos/cats.narration.json</code> together with the audio. If the line <code>//@narration cats.narration.json</code> is missing from the head of the file,
+the command tells you to add it. Check in the table it prints that the total length is between 70 and 90 seconds.</li>
+<li><strong>Build and live preview.</strong> <code>./reely build videos/cats.scene.js</code> takes well under a second. Any mistake stops the build
+with a clear message and a non-zero exit code, and all the problems are listed together. Then <code>./reely dev videos/cats.scene.js</code> (next section).</li>
+<li><strong>A test frame.</strong> <code>./reely preview videos/cats.scene.js --scene 3 --at @purr</code> makes a single frame in seconds.</li>
+<li><strong>Quality control.</strong> <code>./reely check videos/cats.scene.js</code> makes a sheet of four moments from each scene, layout checks, render
+times, console errors and determinism. It must finish without a single <code>✗</code> line; then open <code>out/cats/sheet.latest.png</code> and look.</li>
+<li><strong>Recording.</strong> <code>./reely render videos/cats.scene.js</code> writes <code>out/cats/cats.mp4</code>. On a rerun only the scenes that changed
+are rendered. <code>--scenes 3</code> renders just one scene.</li>
+<li><strong>Checking the file.</strong> <code>./reely qa videos/cats.scene.js --no-sheet</code> must end with <code>QA passed</code>.</li>
+</ol>
+
+<div class="tip">You can try another look without touching the scenes: <code>--style papercut</code>, <code>--palette ocean</code>, or both, on build,
+preview, check, render and dev. The older hand-drawn scenes, with a written <code>draw</code> and <code>//@scenes</code>/<code>//@sceneDuration</code>,
+still work unchanged (seed, salt, faceid and leaves are written that way).</div>
+
+<h3 id="ch02-dev">Live preview: <code>reely dev</code></h3>
+
+<pre><code>./reely dev videos/cats.scene.js            # → http://127.0.0.1:4173</code></pre>
+
+<p>The command builds the video and serves it on a local server. Every 0.15 seconds it checks whether any of these files has changed: the scene file, its
+narration files (<code>&lt;name&gt;.narration.*</code>), <code>palettes.json</code>, the engine core, the modules and <code>styles/*.js</code>. If one has, it rebuilds
+and the browser refreshes itself and carries on from the same point in time. A failed build is shown as a red panel at the foot of the page, with every problem, and the page
+refreshes as soon as the fix is saved. Stop it with Ctrl-C.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(required)</td><td>The scene file</td></tr>
+<tr><td><code>--port</code></td><td><code>4173</code></td><td>The server's port</td></tr>
+<tr><td><code>--host</code></td><td><code>127.0.0.1</code></td><td>The address the server listens on</td></tr>
+<tr><td><code>--style</code></td><td>—</td><td>Overrides <code>//@style</code></td></tr>
+<tr><td><code>--palette</code></td><td>—</td><td>Overrides <code>//@palette</code></td></tr>
+</tbody></table>
+
+<p><strong>Player keys</strong> (also in the built <code>index.html</code>): <kbd>Space</kbd> plays or pauses · <kbd>←</kbd> <kbd>→</kbd> previous or
+next scene · <kbd>Shift</kbd>+<kbd>←</kbd> <kbd>→</kbd> one second · <kbd>,</kbd> <kbd>.</kbd> one frame · <kbd>0</kbd>–<kbd>9</kbd> jump to a scene ·
+<kbd>M</kbd> sound · <kbd>F</kbd> full screen · <kbd>D</kbd> the HUD (render time, resolution scale). On a touch screen: a tap on the left
+or right third changes scene, and a tap in the middle pauses. Browsers block sound until the first click or tap, so press <kbd>M</kbd> or
+tap the stage. From outside, the player can be driven like this: <code>window.seek(12.5)</code>, <code>window.player</code>,
+<code>postMessage({ type: 'seek', time: 12.5 }, '*')</code>, <code>await Reel.audio.bounce()</code>.</p>
+
+<h3 id="ch02-trouble">Common installation problems</h3>
+
+<table><thead><tr><th>Symptom</th><th>Cause and fix</th></tr></thead><tbody>
+<tr><td><code>pip install</code> stops with <em>externally-managed-environment</em></td><td>The system Python is protected (PEP 668). Use the virtual environment above</td></tr>
+<tr><td>The browser is not found</td><td><code>playwright install chromium</code>, or <code>--chrome</code> / <code>REELY_CHROME</code> with the path of an installed Chrome or Chromium</td></tr>
+<tr><td><code>ffmpeg</code> is not found</td><td><code>record.py</code> needs <code>ffmpeg</code> and <code>ffprobe</code> on the <code>PATH</code></td></tr>
+<tr><td><em>node not found — structural validation skipped</em></td><td>This is not an error. Install Node to get the deep validation</td></tr>
+<tr><td><code>reely narrate</code>: <em>no voice found</em></td><td>Install <code>espeak-ng</code>, or use <code>--tts-cmd</code>, <code>--audio … --words …</code> or <code>--estimate</code></td></tr>
+<tr><td>Different pixels on two machines</td><td>Expected between different operating systems (text anti-aliasing) and with <code>--gpu</code>. On the same machine, on the default CPU path, they are identical</td></tr>
+</tbody></table>
+</section>
+
+<section class="chapter" id="ch-03">
+<h2>03. Every command</h2>
+
+<p>The commands fall into three groups. <strong>Built in</strong>, defined in <code>reely.py</code>: <code>new</code>, <code>script</code>, <code>narrate</code>,
+<code>dev</code>, <code>preview</code>, <code>catalog</code>, <code>real</code>, <code>build</code>. <strong>Passed on</strong>: <code>check</code> hands over to <code>sheet.py</code>,
+<code>render</code> to <code>record.py</code> and <code>qa</code> to <code>qa.py</code>, every option passed unchanged. And <strong>tools from <code>tools/</code></strong>: <code>style</code>
+(the file <code>tools/genome.py</code>), <code>analyze</code>, <code>beats</code>, <code>colorscript</code>, <code>concepts</code>, <code>direct</code>, <code>encode</code>, <code>eyetrace</code>,
+<code>fingerprint</code>, <code>golden</code>, <code>judge</code>, <code>loopqa</code>, <code>perfect</code>, <code>poster</code>, <code>reverse</code>, <code>selftest</code>, <code>showreel</code>,
+<code>tension</code>, <code>variants</code>. Every command has <code>./reely &lt;cmd&gt; --help</code>. When names clash, the built-in command wins over the tool.</p>
+
+<h3 id="ch03-summary">Summary table</h3>
+
+<table><thead><tr><th>Command</th><th>What it does</th><th>What it writes</th></tr></thead><tbody>
+<tr><td><code>concepts</code></td><td>Three competing concepts for a topic, scored (novelty, cost, fit)</td><td>stdout; with <code>--scaffold</code> also <code>videos/&lt;name&gt;.scene.js</code></td></tr>
+<tr><td><code>new</code></td><td>A scene-file skeleton from the director's arc</td><td><code>videos/&lt;name&gt;.scene.js</code></td></tr>
+<tr><td><code>script</code></td><td>The director's brief: beats and word budgets</td><td>stdout</td></tr>
+<tr><td><code>narrate</code></td><td>Narration and word timings</td><td><code>&lt;name&gt;.narration.json</code> + audio</td></tr>
+<tr><td><code>beats</code></td><td>The beat grid of a music file</td><td><code>&lt;name&gt;.beats.json</code></td></tr>
+<tr><td><code>dev</code></td><td>Live preview</td><td><code>out/&lt;name&gt;/index.html</code></td></tr>
+<tr><td><code>preview</code></td><td>A single test frame</td><td><code>out/&lt;name&gt;/preview.png</code></td></tr>
+<tr><td><code>check</code></td><td>QA sheet, layout checks, encoding-cost estimate</td><td><code>sheet.latest.png</code>, <code>layout.latest.json</code></td></tr>
+<tr><td><code>render</code></td><td>Records the mp4 (or a proxy)</td><td><code>&lt;name&gt;.mp4</code> / <code>&lt;name&gt;.proxy.mp4</code>, <code>render.latest.json</code> / <code>proxy.latest.json</code></td></tr>
+<tr><td><code>encode</code></td><td>The delivery file at its size budget</td><td><code>&lt;name&gt;.&lt;target&gt;.mp4</code>, <code>encode.latest.json</code></td></tr>
+<tr><td><code>judge</code></td><td>A score against the bar <code>judge.bar.json</code></td><td><code>judge.latest.json</code></td></tr>
+<tr><td><code>perfect</code></td><td>Proxy, judge, safe fixes, and again</td><td><code>perfect.latest.json</code>, <code>perfect.undo/</code></td></tr>
+<tr><td><code>qa</code></td><td>Full QA of the recorded file</td><td><code>qa.latest.json</code>, <code>qa.broken.png</code></td></tr>
+<tr><td><code>direct</code></td><td>The whole pipeline, unattended</td><td><code>direct.latest.json</code></td></tr>
+<tr><td><code>fingerprint</code></td><td>The layout's fingerprint against videos already delivered</td><td><code>videos/.ledger.json</code> (with <code>--add</code>)</td></tr>
+<tr><td><code>reverse</code></td><td>From an mp4 back to a scene file</td><td>Scene file + manifest, <code>reverse.latest.json</code></td></tr>
+<tr><td><code>loopqa</code></td><td>The seam of a loop video</td><td><code>loopqa.latest.json</code>, <code>loopqa.seam.png</code></td></tr>
+<tr><td><code>analyze</code></td><td>The soundtrack per frame, for <code>react</code> and <code>S.audio</code></td><td><code>&lt;name&gt;.audio.json</code></td></tr>
+<tr><td><code>tension</code></td><td>The designed tension curve against the measured one</td><td><code>tension.latest.png</code> + <code>.json</code></td></tr>
+<tr><td><code>colorscript</code></td><td>The colour script as one strip</td><td><code>colorscript.latest.png</code> + <code>.json</code></td></tr>
+<tr><td><code>style</code></td><td>Style genomes: a visual style as data</td><td><code>styles/genomes/&lt;name&gt;.json</code></td></tr>
+<tr><td><code>eyetrace</code></td><td>Where the eye goes at every cut</td><td><code>eyetrace.latest.png</code> + <code>.json</code></td></tr>
+<tr><td><code>variants</code></td><td>N variants of a scene file</td><td><code>out/&lt;name&gt;/variants/</code>, <code>variants.latest.json</code></td></tr>
+<tr><td><code>poster</code></td><td>The best frame as a poster</td><td><code>poster.png</code>, <code>thumb.png</code>, <code>poster.latest.json</code></td></tr>
+<tr><td><code>real</code></td><td>The catalog of the realistic camera mode</td><td>stdout</td></tr>
+<tr><td><code>build</code></td><td>Bundling only (under a second)</td><td><code>out/&lt;name&gt;/index.html</code></td></tr>
+<tr><td><code>catalog</code></td><td>The catalog of blocks, objects and modules</td><td>stdout, or <code>CLAUDE.md</code> with <code>--write</code></td></tr>
+<tr><td><code>showreel</code></td><td>The ten reference productions</td><td><code>out/showreel/showreel.latest.json</code></td></tr>
+<tr><td><code>selftest</code></td><td>The toolchain's own tests</td><td><code>out/selftest/</code> (only on a failure)</td></tr>
+<tr><td><code>golden</code></td><td>A regression baseline of frames and audio</td><td><code>out/golden/baseline.json</code></td></tr>
+</tbody></table>
+
+<div class="tip">In every options table below, <code>--chrome</code> is the path to Chromium. It defaults to <code>$REELY_CHROME</code>, then to <code>record.py</code>'s (or <code>sheet.py</code>'s) own search.</div>
+
+<!-- ───────────────────────── concepts ───────────────────────── -->
+<h3 id="ch03-concepts"><code>reely concepts</code>: three competing concepts</h3>
+
+<pre><code>./reely concepts "Why does ice float?"                 # three concepts (--n 3), best first
+./reely concepts "Why does ice float?" --seed 2        # another draw of angles for the same topic
+./reely concepts "…" --deliver tiktok --json           # scored against another delivery target, as JSON
+./reely concepts "…" --scaffold ice --pick 2           # also write videos/ice.scene.js from concept 2</code></pre>
+
+<p>A concept is a plan, not a script. It holds a one-sentence visual thesis, a style (or a plan of two "worlds") and a palette, a sound design
+(a <code>//@music</code> line, a bed and cues as <code>sound:</code> data), a named tension arc, loop or not, and the <strong>rewind moment</strong>.
+The creative words are a skeleton: every <code>&lt;…&gt;</code> is a gap for you to fill. The tool has no network and no language model. It is deterministic in
+the topic, the seed, the ledger and the delivery target.</p>
+
+<p><strong>Where the choices come from.</strong> <em>Angles</em>: six ways into a topic (transformation, scale jump, the stop, the loop,
+a change of world, the hidden cut), each with a thesis frame, a rewind moment, arcs and sound. The seed draws three of them, weighted by
+how well the topic's words fit. <em>Styles</em>: every 2D style in <code>styles/</code>. A 3D style is not offered, because it takes an hour to render
+on a CPU and has no cost data. Palettes come from <code>palettes.json</code>, arcs from <code>modules/tension.js</code> and moods from <code>audio.js</code>.
+<em>The ledger</em>: <code>videos/.ledger.json</code>. A style, palette, arc or mood that a recent video has already used scores lower.</p>
+
+<p><strong>The score (0 to 100)</strong> is 40% novelty, 25% cost and 35% fit, each from 0 to 1 and with reasons.
+Novelty: for each choice <code>1 / (1 + uses)</code>, where a use weighs <code>0.7^k</code> for the k-th most recent delivered video (style 45%, palette 20%,
+arc 20%, mood 15%). Cost: the style's typical bitrate times the length, plus the audio, against <code>//@deliver</code>. Within the budget
+the score is 1, over it 0, with a list of the styles that do fit. Fit: the topic's words against the keywords of the style in <code>styles/styles.json</code>,
+of the mood and of the angle. Exit codes: 0, or 2 when it cannot run (an unknown <code>--deliver</code>, or a scaffold file that already exists).</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>topic</code></td><td>(required)</td><td>The question the video answers</td></tr>
+<tr><td><code>--n N</code></td><td><code>3</code></td><td>How many concepts (at most 6)</td></tr>
+<tr><td><code>--seed SEED</code></td><td><code>0</code></td><td>Another draw of angles for the same topic</td></tr>
+<tr><td><code>--deliver T</code></td><td>a 16 MB reference budget</td><td>The delivery target the cost is measured against: <code>whatsapp</code>, <code>tiktok</code>, <code>reels</code>, <code>shorts</code> or <code>&lt;N&gt;MB</code></td></tr>
+<tr><td><code>--ledger FILE</code></td><td><code>videos/.ledger.json</code></td><td>The ledger of delivered layouts</td></tr>
+<tr><td><code>--json</code></td><td>—</td><td>The concepts as JSON</td></tr>
+<tr><td><code>--scaffold NAME</code></td><td>—</td><td>Also writes <code>videos/NAME.scene.js</code> from the chosen concept</td></tr>
+<tr><td><code>--pick K</code></td><td><code>1</code></td><td>With <code>--scaffold</code>: which concept (by rank)</td></tr>
+<tr><td><code>--force</code></td><td>—</td><td>With <code>--scaffold</code>: overwrites an existing file</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── new ───────────────────────── -->
+<h3 id="ch03-new"><code>reely new</code>: a skeleton from the director's arc</h3>
+
+<p>Writes <code>videos/&lt;name&gt;.scene.js</code>. The name is normalised to lower case and hyphens. Each scene has a comment with the beat, the brief,
+the word budget and the energy, and a starting block: <code>figure</code> for the hook, <code>comparison</code> for curiosity, <code>counter</code> for the turn,
+<code>timeline</code> for the emotional peak, <code>figure</code> for the close, and in between a rotation of <code>flow</code>, <code>zoom</code>, <code>graph</code> and <code>cutaway</code>. The style
+is chosen from the topic's keywords, from 2D styles only (default <code>flat</code>). The palette is derived from the name. In the
+<code>realistic</code> style every scene gets a <code>shot</code>, and every third scene keeps a block over a quiet background, with no palette. The lines
+<code>//@music mood=playful key=G tempo=110 arp=on sub=on</code> and <code>//@narration &lt;name&gt;.narration.json</code> are written in advance.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>(required)</td><td>A short file name: <code>ice</code> becomes <code>videos/ice.scene.js</code></td></tr>
+<tr><td><code>--topic</code></td><td>the name</td><td>The question the video answers (it becomes <code>//@title</code>)</td></tr>
+<tr><td><code>--scenes</code></td><td><code>10</code></td><td>The number of scenes</td></tr>
+<tr><td><code>--style</code></td><td>from the topic, else <code>flat</code></td><td>The style</td></tr>
+<tr><td><code>--palette</code></td><td>derived from the name</td><td>The palette</td></tr>
+<tr><td><code>--force</code></td><td>—</td><td>Overwrites an existing file</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── script ───────────────────────── -->
+<h3 id="ch03-script"><code>reely script</code>: the director's brief</h3>
+
+<p>Prints <code>director.js</code>'s plan for a topic: a table of beats (time, beat, energy, words, sound, music) followed by a brief
+line for each scene. It is a wrapper around <code>node director.js "topic" --scenes N [--json]</code>. Run directly, <code>director.js</code> also takes
+<code>--scene-duration S</code> (or a fraction such as <code>70/9</code>). More in chapter 4.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>topic</code></td><td>(required)</td><td>The topic</td></tr>
+<tr><td><code>--scenes</code></td><td><code>10</code></td><td>The number of scenes (the arc is fitted to it)</td></tr>
+<tr><td><code>--json</code></td><td>—</td><td>The full plan as JSON (for each beat: <code>intensity</code>, <code>sfxDensity</code>, <code>fx</code>, <code>music</code>, <code>stinger</code>, <code>title</code>, <code>transition</code>, <code>words</code>, <code>brief</code>)</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── narrate ───────────────────────── -->
+<h3 id="ch03-narrate"><code>reely narrate</code>: narration and word timings</h3>
+
+<p>Reads each scene's <code>say</code>, records or times it, and writes <code>videos/&lt;name&gt;.narration.json</code> in the
+<code>reely-narration/1</code> format together with the audio file beside it. A synthesised voice is encoded as mono mp3 at 96 kb/s. A finished recording is kept as
+it is where possible. The command prints a table of durations per scene and warns when the total length is outside 70 to 90 seconds. A scene whose sentence is shorter than 1.5
+seconds is held at 1.5 seconds. On a re-record the <code>revision</code> counter goes up, and it prints which durations moved. The emphasis asterisks
+(<code>*float*</code>) are not spoken.</p>
+
+<table><thead><tr><th>Mode</th><th>Result</th></tr></thead><tbody>
+<tr><td><code>reely narrate x.scene.js</code></td><td>espeak-ng speaks each phrase, each phrase is measured, and the audio is assembled. This is a draft voice</td></tr>
+<tr><td><code>--tts-cmd 'my-tts --text {text} --out {out}'</code></td><td>Your own voice engine, one call per sentence. It must write a WAV</td></tr>
+<tr><td><code>--audio voice.mp3 --words words.json</code></td><td>A finished recording with word timestamps (Whisper or ElevenLabs JSON: <code>[{word,start,end}]</code>, or <code>[word,t0,t1]</code>). The scenes are cut at the silences between sentences</td></tr>
+<tr><td><code>--estimate</code></td><td>No audio: the words are timed at a reading pace. For drafts and silent videos</td></tr>
+</tbody></table>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(required)</td><td>The scene file</td></tr>
+<tr><td><code>--estimate</code></td><td>—</td><td>No audio, timed at a reading pace</td></tr>
+<tr><td><code>--audio FILE</code></td><td>—</td><td>A finished recording (only together with <code>--words</code>)</td></tr>
+<tr><td><code>--words FILE</code></td><td>—</td><td>The recording's word timestamps</td></tr>
+<tr><td><code>--tts-cmd CMD</code></td><td>—</td><td>Your own voice command with <code>{text}</code> and <code>{out}</code>, which writes a WAV</td></tr>
+<tr><td><code>--voice</code></td><td><code>en-us</code></td><td>The espeak-ng voice</td></tr>
+<tr><td><code>--rate</code></td><td><code>155</code></td><td>Words per minute</td></tr>
+<tr><td><code>--lead</code></td><td><code>0.9</code></td><td>Seconds of picture before the first word of a scene (the transition's time). A scene can set its own: <code>lead: 0.2</code></td></tr>
+<tr><td><code>--tail</code></td><td><code>0.7</code></td><td>Seconds after the last word. A scene can set <code>tail: 0.1</code>, or both at once with <code>pace: 'tight'</code> (0.15 / 0.1)</td></tr>
+<tr><td><code>--grid beat|bar</code></td><td>—</td><td>Pads each scene's tail so that every cut lands on the music's next beat or bar line. The score then plays its tempo as written (<code>lock=off</code>). With a finished recording the cut moves inside the silence</td></tr>
+<tr><td><code>--groove [beat|half]</code></td><td>without a value: <code>beat</code></td><td>Lands the stressed syllables on the beats (or half-beats): each phrase moves inside its silence and stretches by up to ±6%. <code>voicescore: { groove }</code> in the file turns it on too. Not with <code>--estimate</code>. The groove runs before <code>--grid</code></td></tr>
+<tr><td><code>--stretch</code></td><td>—</td><td>With <code>--audio</code> and <code>--groove</code>: also stretches the recording's phrases (±6%, pitch kept)</td></tr>
+</tbody></table>
+
+<div class="warn">After any change to <code>say</code>, <code>pace</code>, <code>lead</code> or <code>tail</code>, run <code>reely narrate</code> again. The build refuses
+a manifest whose text, audio hash, scene count or pace does not match the file. In the end, commit the manifest and the audio together.</div>
+
+<!-- ───────────────────────── beats ───────────────────────── -->
+<h3 id="ch03-beats"><code>reely beats</code>: the beat grid of a music file</h3>
+
+<pre><code>./reely beats videos/x.scene.js              # the scene's //@music file= track → videos/x.beats.json
+./reely beats track.mp3                      # any audio file: the table only
+./reely beats track.mp3 --out t.beats.json   # …and write the manifest
+./reely beats x.scene.js --plot beats.png    # onsets, beats, downbeats, sections over the waveform
+./reely beats x.scene.js --click click.wav   # the track with a click on every beat
+./reely beats x.scene.js --tempo 128         # pin the tempo; --tempo-range 80 100 only looks there
+./reely beats x.scene.js --meter 3           # three beats to the bar
+./reely beats videos/sky.scene.js --mix      # the video's own bounced mix vs the composer's grid
+./reely beats videos/x.scene.js --snap bar   # how far each cut is from the bar lines, and the //@durations / tails that land on them</code></pre>
+
+<p>The tool measures the music itself, with numpy only: onsets (spectral flux in 48 logarithmic bands, plus a low band under 200 Hz),
+tempo (autocorrelation under a prior around 120 BPM, with the two best candidates and a confidence), beats (dynamic programming after Ellis 2007), downbeats
+(a Viterbi path), sections (<code>drop</code>, <code>break</code>, <code>change</code>, <code>start</code>, <code>end</code>) and stability (<code>steady</code>).
+The <code>reely-beats/1</code> manifest includes <code>audioSha256</code>, so <code>build.py</code> notices when the track has been replaced. Name it in the file with
+<code>//@beats x.beats.json</code>. The generative score (no <code>file=</code>) needs no manifest, because its grid is exact by construction.
+A track with no pulse, silence or a file shorter than 4 seconds gets <code>steady: false</code> and onsets only. Exit codes: 0 success, 2 cannot run.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>input</code></td><td>(required)</td><td>A scene file (its <code>//@music file=</code> track) or an audio file</td></tr>
+<tr><td><code>--out OUT</code></td><td>for a scene file: <code>&lt;name&gt;.beats.json</code> beside it. For an audio file: not written</td><td>Where to write the manifest</td></tr>
+<tr><td><code>--json</code></td><td>—</td><td>Prints the manifest instead of the table</td></tr>
+<tr><td><code>--tempo BPM</code></td><td>—</td><td>Pins the tempo</td></tr>
+<tr><td><code>--tempo-range LO HI</code></td><td>—</td><td>Only considers tempos in this range</td></tr>
+<tr><td><code>--meter N</code></td><td><code>4</code></td><td>Beats to the bar (3 for a waltz)</td></tr>
+<tr><td><code>--plot PNG</code></td><td>—</td><td>Draws the analysis over the waveform</td></tr>
+<tr><td><code>--click WAV</code></td><td>—</td><td>The track with a click on every beat, accented on beat 1</td></tr>
+<tr><td><code>--mix</code></td><td>—</td><td>Scene files only: analyses the video's own mix and compares it with the composer's grid</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The Chromium for <code>--mix</code>'s bounce</td></tr>
+<tr><td><code>--snap [bar|beat]</code></td><td>—</td><td>For scene files: how far each cut is from the bar lines (or the beats), and the <code>//@durations</code> line or the tails that would land them on the grid</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── dev ───────────────────────── -->
+<h3 id="ch03-dev"><code>reely dev</code>: live preview</h3>
+<p>Rebuilds and refreshes on every save, at <code>http://127.0.0.1:4173</code>. The options (<code>--port 4173</code>, <code>--host 127.0.0.1</code>,
+<code>--style</code>, <code>--palette</code>) and how the command behaves are described in <a href="#ch02-dev">chapter 2</a>.</p>
+
+<!-- ───────────────────────── preview ───────────────────────── -->
+<h3 id="ch03-preview"><code>reely preview</code>: a test frame</h3>
+
+<p>Builds, opens the page directly on the requested frame and saves a PNG (or JPG). There is no QA, no audio and no extra frame here, so it takes
+seconds. The line it prints gives the scene, the local time, the global time and the style, and a breakdown of the time (build, browser, boot and frame, save).
+A page error during the capture returns exit code 1.</p>
+
+<pre><code>./reely preview videos/x.scene.js                         # 60 % into scene 1
+./reely preview videos/x.scene.js --scene 3               # 60 % into scene 3
+./reely preview videos/x.scene.js --scene 3 --at @word    # when "word" starts in scene 3
+./reely preview videos/x.scene.js --at 12.5               # seconds on the video's timeline
+./reely preview videos/x.scene.js --at '3:@word+0.2'      # a time spec of the timeline
+./reely preview videos/x.scene.js --at 0 --out out/x/f0.png</code></pre>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(required)</td><td>A <code>*.scene.js</code> file (or an <code>index.html</code> already built)</td></tr>
+<tr><td><code>--scene N</code></td><td>—</td><td>The scene (counted from 1). Without <code>--at</code> the frame is 60% into the scene</td></tr>
+<tr><td><code>--at</code></td><td>60% into the first scene</td><td>Seconds on the timeline, or a time spec (<code>'3:@word+0.2'</code>, <code>'3:1.5'</code>, <code>'@end-1'</code>). With <code>--scene</code>, seconds into the scene or a word anchor (<code>'@feathers'</code>, <code>'@ice#2.end'</code>). If <code>--at</code> names its own scene (<code>3:</code>), do not add <code>--scene</code></td></tr>
+<tr><td><code>--quality</code></td><td><code>preview</code></td><td>For 3D styles: <code>preview</code> (the fastest), <code>draft</code>, <code>full</code>, <code>ultra</code>. 2D styles are always at full quality</td></tr>
+<tr><td><code>--out</code></td><td><code>out/&lt;name&gt;/preview.png</code></td><td>The image path (<code>.png</code> or <code>.jpg</code>)</td></tr>
+<tr><td><code>--style</code>, <code>--palette</code></td><td>—</td><td>Overrides</td></tr>
+<tr><td><code>--no-validate</code></td><td>—</td><td>Skips the Node structural validation (saves a moment)</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+<tr><td><code>--gpu</code></td><td>—</td><td>Renders on the real GPU</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── check ───────────────────────── -->
+<h3 id="ch03-check"><code>reely check</code>: QA sheet and layout checks (<code>sheet.py</code>)</h3>
+
+<p>Samples the poster frame (t = 0) and four frames from each scene for the sheet: mid-transition, as the title enters, early and late. For the layout
+check only, it also samples each scene's first frame and two more. On every frame it checks console errors, render time, determinism
+and the layout: fit, box, title, captions, labels, actor, tracks, 3:1 contrast, safe zones, mirrored text, small text, drawing
+off screen and a black, flat or blown-out frame. Then comes the encoding-cost estimate: the mean difference between adjacent frames, the predicted kbit/s,
+the texture's share, and the projected size against <code>//@deliver</code>. Every finding is one line, and it is outlined in red on the sheet.
+The output: <code>out/&lt;name&gt;/sheet.latest.png</code> and <code>layout.latest.json</code> (with the cost under <code>cost</code>). Exit code 1 on
+a page error, a determinism failure, a layout error, a broken frame or, with <code>--strict</code>, a frame over budget. Cost findings never fail it.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>html</code></td><td>(required)</td><td><code>out/&lt;name&gt;/index.html</code> or a <code>*.scene.js</code> file (built first)</td></tr>
+<tr><td><code>--times T,T,…</code></td><td>the set described above</td><td>Timestamps in seconds, separated by commas</td></tr>
+<tr><td><code>--every N</code></td><td>—</td><td>A frame every N seconds instead of the usual set</td></tr>
+<tr><td><code>--cols N</code></td><td><code>8</code> for the usual set (two scenes to a row), else <code>6</code></td><td>Thumbnails per row</td></tr>
+<tr><td><code>--thumb PX</code></td><td><code>270</code></td><td>The thumbnail width</td></tr>
+<tr><td><code>--bench N</code></td><td><code>6</code></td><td>Warm frames timed per timestamp</td></tr>
+<tr><td><code>--no-live</code></td><td>—</td><td>Skips the half-resolution measurements (the live player's governor)</td></tr>
+<tr><td><code>--out PATH</code></td><td><code>sheet.latest.png</code> beside the page</td><td>The sheet's path</td></tr>
+<tr><td><code>--full DIR</code></td><td>—</td><td>Also saves full-size PNGs to the folder</td></tr>
+<tr><td><code>--no-verify</code></td><td>—</td><td>Skips the repeated determinism check</td></tr>
+<tr><td><code>--strict</code></td><td>—</td><td>Exit code 1 when a frame is over budget at full resolution</td></tr>
+<tr><td><code>--no-layout</code></td><td>—</td><td>Skips the layout checks</td></tr>
+<tr><td><code>--layout-strict</code></td><td>—</td><td>Layout warnings fail too</td></tr>
+<tr><td><code>--cost N</code></td><td><code>7</code> (a 3D style on a CPU: <code>0</code>)</td><td>The number of runs of three adjacent frames measured per scene for the cost estimate</td></tr>
+<tr><td><code>--no-cost</code></td><td>—</td><td>Skips the cost estimate</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+<tr><td><code>--gpu</code></td><td>—</td><td>Measures on the real GPU instead of the deterministic CPU rasteriser</td></tr>
+<tr><td><code>--stage3d</code> / <code>--quality</code></td><td><code>auto</code> (on a CPU: <code>draft</code>)</td><td>The 3D tier: <code>auto</code>, <code>ultra</code>, <code>full</code>, <code>draft</code>, <code>preview</code></td></tr>
+<tr><td><code>--style</code></td><td>—</td><td>Overrides <code>//@style</code></td></tr>
+<tr><td><code>--palette</code></td><td>—</td><td>Overrides <code>//@palette</code>: a name, <code>key=value</code> pairs or <code>none</code></td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── render ───────────────────────── -->
+<h3 id="ch03-render"><code>reely render</code>: recording (<code>record.py</code>)</h3>
+
+<p>The order: build, headless capture (Chromium calling <code>window.seek(k / fps)</code> for every frame, in several browsers in parallel), encoding of each
+scene into its own H.264 segment (libx264, High, yuv420p, BT.709), a bounce of the sound in an <code>OfflineAudioContext</code>, normalised to −16 LUFS
+with a −1 dBTP limit, then assembly without re-encoding and a check with <code>ffprobe</code>. Every scene has a fingerprint, so on a rerun only
+the scenes that changed are rendered (<code>.record/</code>). At the end it writes <code>render.latest.json</code> with each scene's render time. After assembly the script also goes
+into the mp4 (the <code>reely_script</code> tag). When the estimate is over 20 minutes, the tool suggests running it detached:
+<code>setsid nohup ./reely render $F &gt; out/x/record.log 2&gt;&amp;1 &amp;</code>.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>input</code></td><td>(required)</td><td>A <code>*.scene.js</code> file (built first) or <code>out/&lt;name&gt;/index.html</code></td></tr>
+<tr><td><code>--out</code></td><td><code>out/&lt;name&gt;/&lt;name&gt;.mp4</code></td><td>The output file</td></tr>
+<tr><td><code>--fps</code></td><td><code>24</code></td><td>Frame rate</td></tr>
+<tr><td><code>--workers N</code></td><td>a browser per available CPU (up to 4). A 3D style on a CPU: up to 2. A machine with one CPU or little memory: 1</td><td>Browsers in parallel. The scenes are shared out longest first</td></tr>
+<tr><td><code>--no-cache</code></td><td>—</td><td>Renders every scene, even one whose fingerprint has not changed</td></tr>
+<tr><td><code>--scenes 3,7-8</code></td><td>—</td><td>Renders only these scenes. The others' segments come from the cache</td></tr>
+<tr><td><code>--resume</code></td><td>—</td><td>After an interruption: only what did not finish, then assembly. Not together with <code>--scenes</code></td></tr>
+<tr><td><code>--capture</code></td><td><code>raw</code></td><td><code>raw</code>: lossless pixels straight to the encoder (the fastest) · <code>png</code>: lossless screenshots to disk · <code>jpeg</code>: q92</td></tr>
+<tr><td><code>--jpeg</code></td><td>—</td><td>The same as <code>--capture jpeg</code></td></tr>
+<tr><td><code>--crf</code></td><td><code>18</code> (with <code>--proxy</code>: <code>26</code>)</td><td>x264 quality</td></tr>
+<tr><td><code>--preset</code></td><td><code>medium</code> (with <code>--proxy</code>: <code>veryfast</code>)</td><td>x264 preset</td></tr>
+<tr><td><code>--proxy</code></td><td>—</td><td>540×960, the engine draws at half scale, a fast encode, the output <code>&lt;name&gt;.proxy.mp4</code> and <code>proxy.latest.json</code>, with its own cache (<code>.proxy/</code>). About 3× faster. A realistic video uses the draft tier. This is what <code>reely judge</code> measures</td></tr>
+<tr><td><code>--keep-frames</code></td><td>—</td><td>Keeps every frame as an image file (implies <code>--capture png</code> unless jpeg is chosen)</td></tr>
+<tr><td><code>--no-audio</code></td><td>—</td><td>No soundtrack</td></tr>
+<tr><td><code>--no-script</code></td><td>—</td><td>Does not embed the script in the file. The picture and sound are identical either way</td></tr>
+<tr><td><code>--stems</code></td><td>—</td><td>Also writes each bus on its own: <code>&lt;name&gt;.music.wav .fx.wav .voice.wav .bed.wav</code>, at the mix's gain and before the limiter. Not with <code>--no-audio</code> or <code>--scenes</code></td></tr>
+<tr><td><code>--poster [PNG]</code></td><td>without a value: <code>out/&lt;name&gt;/poster.png</code></td><td>Cover art for the mp4. An mp4 holds a cover <em>or</em> a script, not both, so the cover is attached only to a master recorded with <code>--no-script</code></td></tr>
+<tr><td><code>--style</code>, <code>--palette</code>, <code>--name</code></td><td>—</td><td>Style and palette overrides, and the output folder's name</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+<tr><td><code>--gpu</code></td><td>—</td><td>Renders on the real GPU (needed for three3d at full quality). The pixels may differ slightly between machines</td></tr>
+<tr><td><code>--stage3d</code> / <code>--quality</code></td><td><code>auto</code></td><td><code>auto</code>: full quality (three3d on a CPU: draft at half resolution). For realistic: <code>ultra</code> (1080p, 4 shutter samples), <code>full</code> (80%, 3 samples, the default), <code>draft</code> (60%, 2), <code>preview</code> (50%, 1)</td></tr>
+</tbody></table>
+
+<div class="tip">For a long video: <code>--scenes 1-6</code>, then <code>--scenes 7-12</code>, and after an interruption <code>--resume</code>. Segments are written under a temporary name
+and get their final name only when ffmpeg finishes successfully, so a run that was stopped leaves no broken file behind.</div>
+
+<!-- ───────────────────────── encode ───────────────────────── -->
+<h3 id="ch03-encode"><code>reely encode</code>: the delivery file</h3>
+
+<pre><code>./reely encode videos/ice.scene.js              # //@deliver's target (default whatsapp: 16 MB) from out/ice/ice.mp4
+./reely encode videos/ice.scene.js --to 25MB    # another budget
+./reely encode out/ice/ice.mp4 --to whatsapp    # any recorded file
+./reely encode videos/ice.scene.js --to tiktok  # a platform target: crf 20, the picture capped at 12 Mbit/s</code></pre>
+
+<p>This is how the file is fitted to the budget (MB = 10⁶ bytes; 16 MB also stays under WhatsApp's 16 MiB):</p>
+<ol>
+<li>If the master is already within the budget (and in H.264/AAC), it is remuxed without re-encoding.</li>
+<li>Otherwise the bits are shared out. 3% of the budget is set aside for the container, the audio gets its share first (128 kbit/s, or 96 when the picture would
+drop below 2.5 Mbit/s, which is the case for an 80-second WhatsApp video, or 64 below 1), and the rest goes to the picture in a two-pass libx264 encode
+(High, yuv420p, BT.709, +faststart).</li>
+<li>The file is measured. If it is over, the bitrate is lowered by the overshoot and the encode runs again, up to 3 attempts. A picture under 1 Mbit/s at <code>1080×1920</code>
+looks soft, and the tool says so and how to make it cheaper (<code>//@texture static</code>, or shorten it).</li>
+</ol>
+<p>The script is carried over to the delivery file. With <code>--poster</code> a cover image goes in instead. The report is <code>out/&lt;name&gt;/encode.latest.json</code>.
+Exit codes: 0 success, 1 does not fit, 2 cannot run. The result is deterministic for the same master, options and ffmpeg. Afterwards run
+<code>reely qa &lt;the file&gt;</code>.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>input</code></td><td>(required)</td><td>A <code>*.scene.js</code> file (its <code>out/&lt;name&gt;/&lt;name&gt;.mp4</code>) or a recorded mp4</td></tr>
+<tr><td><code>--to</code></td><td>the file's <code>//@deliver</code>, else <code>whatsapp</code></td><td><code>whatsapp</code> (16 MB) · <code>&lt;N&gt;MB</code> · <code>tiktok</code> · <code>reels</code> · <code>shorts</code></td></tr>
+<tr><td><code>--mp4</code></td><td><code>out/&lt;name&gt;/&lt;name&gt;.mp4</code></td><td>The master to encode</td></tr>
+<tr><td><code>--out</code></td><td><code>out/&lt;name&gt;/&lt;name&gt;.&lt;target&gt;.mp4</code></td><td>The output file</td></tr>
+<tr><td><code>--poster [PNG]</code></td><td>without a value: <code>out/&lt;name&gt;/poster.png</code></td><td>Cover art. The delivery file then carries no script</td></tr>
+<tr><td><code>--preset</code></td><td><code>medium</code></td><td>x264 preset (<code>slow</code> gives a little more quality at the cost of time)</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── judge ───────────────────────── -->
+<h3 id="ch03-judge"><code>reely judge</code>: a score against the bar</h3>
+
+<pre><code>./reely judge videos/x.scene.js                 # render the proxy when missing or stale, measure, score
+./reely judge videos/x.scene.js --proxy f.mp4   # judge this file (a proxy or a full record) instead
+./reely judge videos/x.scene.js --bar my.json   # another bar
+./reely judge videos/x.scene.js --no-render     # fail instead of rendering a missing proxy</code></pre>
+
+<p>The file <code>judge.bar.json</code> sets for each measure its thresholds, whether it is required, and its weight in the score. Each measure prints a line with its value, the threshold,
+the verdict and where (scene and time). The video clears the bar when every applicable required measure passes and the weighted score is at least 80.</p>
+
+<table><thead><tr><th>Measure</th><th>What is measured</th></tr></thead><tbody>
+<tr><td><code>hook</code></td><td>The first 1.5 seconds: frame 0 is a picture, the mean difference is ≥ 0.5, no 6 frames under 0.15, a title on screen, and the first word spoken by 1.5 seconds</td></tr>
+<tr><td><code>motion</code></td><td>No 2-second run in which one-second windows stay under 0.15. Measured with the texture held still, so a boiling texture does not count as motion</td></tr>
+<tr><td><code>deadAir</code></td><td>No gap in the voice longer than a second outside a cut</td></tr>
+<tr><td><code>cost</code></td><td><code>reely check</code>'s cost estimate against <code>//@deliver</code> (per world in a video with worlds)</td></tr>
+<tr><td><code>loop</code></td><td>Only with <code>//@loop on</code>: the seam, by <code>loopqa</code></td></tr>
+<tr><td><code>loudness</code></td><td>Integrated within ±1 LU, a short-term range of at least 4 LU, no hole. Not required</td></tr>
+<tr><td><code>layout</code></td><td>Zero QA errors</td></tr>
+<tr><td><code>tension</code></td><td>r ≥ 0.6 against the measured curve, when there is a curve. Not required</td></tr>
+<tr><td><code>sync</code></td><td>A block with <code>at: '@word'</code> arrives no more than 0.35 seconds after the word</td></tr>
+<tr><td><code>eyetrace</code></td><td>No cut that makes the gaze jump more than 45% of the diagonal, and no scene that never settles. Not required, weight 5</td></tr>
+<tr><td><code>rewind</code></td><td>The video's rewind moment is marked: within [at − 0.3, at + 0.8] the picture peaks at 3× the median motion or more, the sound swings by at least 8 LU, or a freeze or a <code>mix.mute</code> starts. Not required, weight 5</td></tr>
+</tbody></table>
+
+<p>Stillness on purpose does not count: a <code>time</code> freeze, or a stretch of a second or more where the tension curve is ≤ 0.15, is not a dead stretch. A freeze or
+<code>mix.mute</code> is not dead air, and a mute of everything is not a loudness hole. Exit codes: 0 clears the bar, 1 below it, 2 cannot judge
+(no file, the video does not build, no proxy).</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(required)</td><td>The scene file</td></tr>
+<tr><td><code>--proxy FILE</code></td><td><code>out/&lt;name&gt;/&lt;name&gt;.proxy.mp4</code></td><td>Judges this mp4 (a proxy or a full record)</td></tr>
+<tr><td><code>--bar FILE</code></td><td><code>judge.bar.json</code></td><td>The bar file</td></tr>
+<tr><td><code>--no-render</code></td><td>—</td><td>Does not render a missing or stale proxy; fails instead</td></tr>
+<tr><td><code>--fresh</code></td><td>—</td><td>Runs the layout QA again even when the build has not changed</td></tr>
+<tr><td><code>--workers N</code></td><td><code>2</code></td><td>Browsers for rendering the proxy</td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>Where <code>judge.latest.json</code> is written</td></tr>
+<tr><td><code>--json</code></td><td>—</td><td>The report as JSON</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── perfect ───────────────────────── -->
+<h3 id="ch03-perfect"><code>reely perfect</code>: safe mechanical fixes</h3>
+
+<p>Works in a loop: proxy, judge, fix, and proxy again, until the bar is cleared or no safe fixes are left. At the end it prints what only a person
+(or an agent) can fix. The only four fixes, each printed as a diff and logged with the measure that caused it:</p>
+<table><thead><tr><th>Edit</th><th>When</th></tr></thead><tbody>
+<tr><td><code>//@texture static</code></td><td>Cost: "texture boils … for no directed motion"</td></tr>
+<tr><td><code>pace: 'tight'</code></td><td>Dead air: the voice is silent for too long after a scene's last word. Then narrated again</td></tr>
+<tr><td><code>at:</code> becomes <code>land: '@word'</code></td><td>Sync: a block that arrives after its word</td></tr>
+<tr><td><code>reely narrate</code></td><td>The build refuses a stale manifest. The narration is redone the same way the manifest was made (<code>--estimate</code>, espeak, <code>--tts-cmd</code>, <code>--lead</code>/<code>--tail</code>/<code>--grid</code>)</td></tr>
+</tbody></table>
+<p>The tool never edits narration text, titles or what a block shows. An edit that cannot be placed without ambiguity, a hand-written value
+the fix would overwrite, or a fix that did not help the first time is left to you with an explanation. The log is written to <code>out/&lt;name&gt;/perfect.latest.json</code>,
+and the files as they were before the first edit are kept in <code>out/&lt;name&gt;/perfect.undo/</code>. Exit codes: 0 clears, 1 does not (the list
+says what is left), 2 cannot run.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(required)</td><td>The scene file</td></tr>
+<tr><td><code>--dry-run</code></td><td>—</td><td>Judges once and prints the diffs without writing</td></tr>
+<tr><td><code>--passes N</code></td><td><code>4</code></td><td>The maximum number of render, judge and fix rounds</td></tr>
+<tr><td><code>--undo</code></td><td>—</td><td>Puts the scene file, the manifest and the audio back as they were before the first edit of the last run</td></tr>
+<tr><td><code>--bar FILE</code></td><td><code>judge.bar.json</code></td><td>The bar</td></tr>
+<tr><td><code>--workers N</code></td><td><code>2</code></td><td>Browsers for rendering the proxy</td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>Where the reports are written</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── qa ───────────────────────── -->
+<h3 id="ch03-qa"><code>reely qa</code>: QA of the recorded file (<code>qa.py</code>)</h3>
+
+<p>First it runs the page checks (sheet and layout, like <code>check</code>), then it checks the mp4: every frame (black, flat, blown out, a brightness jump
+inside a scene, a picture frozen for 2 seconds), each scene's size and bitrate against <code>//@deliver</code> (a delivery file over its budget fails,
+and any file 4× over or more fails), and the loudness: the target ±1 LUFS (−16, or <code>//@loudness</code>, or <code>--lufs</code>), the mix's true peak
+≤ −1 dBTP, and encoded audio below full scale. Findings name the scene and the time. <code>out/&lt;name&gt;/qa.broken.png</code> shows the broken
+frames, and <code>qa.latest.json</code> holds everything as data. Exit code 1 on any error. Success ends with <code>QA passed</code>.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>input</code></td><td>(required)</td><td>A <code>*.scene.js</code> file, a built <code>index.html</code>, or a recorded mp4</td></tr>
+<tr><td><code>--render</code></td><td>—</td><td>(scene file) Records first if the mp4 is missing or older than the scene file</td></tr>
+<tr><td><code>--no-sheet</code></td><td>—</td><td>Skips the page checks and checks only the recorded file</td></tr>
+<tr><td><code>--mp4 FILE</code></td><td><code>out/&lt;name&gt;/&lt;name&gt;.mp4</code></td><td>The recorded file</td></tr>
+<tr><td><code>--lufs N</code></td><td>the build's <code>//@loudness</code>, else <code>-16</code></td><td>The loudness the file must reach (for example <code>--lufs -14</code> for a file normalised for delivery)</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── direct ───────────────────────── -->
+<h3 id="ch03-direct"><code>reely direct</code>: the whole pipeline, unattended</h3>
+
+<p>The command runs the steps <code>deliver</code>, <code>narrate</code>, <code>build</code>, <code>check</code>, <code>perfect</code>, <code>render</code> (+ <code>encode</code>), <code>qa</code>
+and <code>fingerprint</code>. Each step passes, is skipped with a reason, or <strong>stops</strong> and prints exactly what needs doing, and then nothing after it runs.
+Each step and the table of exit codes are described in <a href="#ch04-direct">chapter 4</a>. The log is <code>out/&lt;name&gt;/direct.latest.json</code> (format
+<code>reely-direct/1</code>). <code>direct</code> does not record the video in the ledger: delivery is yours.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(required)</td><td>The scene file</td></tr>
+<tr><td><code>--deliver T</code></td><td>—</td><td>The delivery target (<code>whatsapp</code>, <code>tiktok</code>, <code>reels</code>, <code>shorts</code>, <code>&lt;N&gt;MB</code>). Written as <code>//@deliver</code> when the file has none</td></tr>
+<tr><td><code>--proxy-only</code></td><td>—</td><td>Renders and checks only the 540×960 proxy, never a full record</td></tr>
+<tr><td><code>--estimate</code></td><td>—</td><td>A missing narration manifest is timed at a reading pace, without audio, instead of with the espeak voice</td></tr>
+<tr><td><code>--passes N</code></td><td><code>4</code></td><td>The maximum number of rounds in <code>reely perfect</code></td></tr>
+<tr><td><code>--bar FILE</code></td><td><code>judge.bar.json</code></td><td>The bar</td></tr>
+<tr><td><code>--ledger FILE</code></td><td><code>videos/.ledger.json</code></td><td>The ledger</td></tr>
+<tr><td><code>--workers N</code></td><td><code>2</code></td><td>Browsers for the renders</td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>Where the reports are written</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── fingerprint ───────────────────────── -->
+<h3 id="ch03-fingerprint"><code>reely fingerprint</code>: against a template that repeats itself</h3>
+
+<pre><code>./reely fingerprint videos/x.scene.js                    # measure, compare with videos/.ledger.json
+./reely fingerprint videos/x.scene.js --check            # the same (the name scripts and gates use)
+./reely fingerprint videos/x.scene.js --add              # …and record the video as delivered
+./reely fingerprint videos/*.scene.js --add --baseline   # seed the ledger with videos delivered before it existed
+./reely fingerprint videos/x.scene.js --json</code></pre>
+
+<p>A scene's layout is made of four things. <em>Blocks</em>: types and slots (<code>'figure:full'</code>, <code>'flow:bottom'</code>; a block with
+<code>box:</code> is recorded as <code>'flow:box'</code>). <em>Marks</em>: the layout-QA marks of the blocks, the tracks and <code>draw()</code> (figures and labels, no
+captions), rounded to 90-pixel cells, on the frames at 60% and 82.5% of the scene and at its end. A mark that touches a cell by less than 15 pixels does not
+take it. <em>Title</em> and <em>actor</em>: their cells. The similarity of two scenes is |A ∩ B| / |A ∪ B|. Every scene is compared with every scene of every
+<em>other</em> video in the ledger: <code>✗</code> means an <strong>equal</strong> layout (exit code 1), and <code>!</code> means 80% shared cells or more, that is, template drift
+(a warning only). A scene with no blocks and no marks is not judged. A video is not compared with itself. <code>--baseline</code> videos are checked as advice only.
+<code>--add</code> for a name already there replaces its entry in place. The ledger is <code>videos/.ledger.json</code> (<code>reely-ledger/1</code>). Exit codes:
+0 no equal layout, 1 there is one, 2 cannot run.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene …</code></td><td>(required)</td><td>One or more scene files</td></tr>
+<tr><td><code>--check</code></td><td>this is the default</td><td>Compares with the ledger, exit 1 on an equal layout</td></tr>
+<tr><td><code>--add</code></td><td>—</td><td>Records the video as delivered. Refused on an equal layout unless <code>--force</code></td></tr>
+<tr><td><code>--baseline</code></td><td>—</td><td>With <code>--add</code>: the video was delivered before the ledger existed (its check is advice only)</td></tr>
+<tr><td><code>--force</code></td><td>—</td><td>With <code>--add</code>: records it even when there is an equal layout</td></tr>
+<tr><td><code>--ledger FILE</code></td><td><code>videos/.ledger.json</code></td><td>The ledger file</td></tr>
+<tr><td><code>--json</code></td><td>—</td><td>Fingerprints and findings as JSON</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── reverse ───────────────────────── -->
+<h3 id="ch03-reverse"><code>reely reverse</code>: from an mp4 back to a scene file</h3>
+
+<pre><code>./reely reverse out/ice/ice.mp4                         # restore videos/ice.scene.js (and its manifest)
+./reely reverse out/ice/ice.mp4 --out /tmp/ice.scene.js # …somewhere else (the manifest goes beside it)
+./reely reverse clip.mp4                                # any other mp4: measure it → videos/clip.scene.js
+./reely reverse clip.mp4 --out videos/x.scene.js --force
+./reely reverse out/ice/ice.mp4 --foreign               # measure a Reely file like any other mp4
+./reely reverse out/ice/ice.mp4 --show                  # print what the file carries; write nothing</code></pre>
+
+<p><strong>A Reely file:</strong> <code>record.py</code> embeds in every mp4 (full or proxy) a metadata tag called <code>reely_script</code>, an
+<code>mdta</code> key in moov/meta. Its value is <code>reely-script/1:</code> followed by the base64 of the zlib of a JSON holding the scene file and the manifest byte
+for byte, references (the narration audio, the music, beats, analysis) with sha256, the build's metadata, the recording parameters and a <code>digest</code>.
+<code>reverse</code> restores them byte for byte. <code>ffmpeg -c copy</code> without <code>-movflags use_metadata_tags</code>, or an app's re-encode,
+strips the tag. <strong>Any other mp4</strong> (or <code>--foreign</code>) is decoded at a small resolution and measured: cuts (hard and soft), scenes
+(under 1.5 seconds they merge, over 60 they split), palette (median cut), motion, loudness and tempo. From the measurements it writes a skeleton that builds as it is:
+<code>//@durations</code>, <code>//@bg</code>, <code>//@palette</code>, <code>//@music</code> with the measured tempo, a <code>tension</code> curve, and a scene per cut with
+a <code>TODO</code>. The skeleton is for learning from a reference video, not for copying its layout. Both modes write <code>out/&lt;name&gt;/reverse.latest.json</code>.
+Exit codes: 0, 1 (the script in the file is corrupt, or a file exists and differs without <code>--force</code>), 2.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>mp4</code></td><td>(required)</td><td>The file</td></tr>
+<tr><td><code>--out</code></td><td>its original place in the repository, else <code>videos/&lt;name&gt;</code>. For a foreign mp4: <code>videos/&lt;mp4 name&gt;.scene.js</code></td><td>The scene file to write. A folder puts it inside</td></tr>
+<tr><td><code>--force</code></td><td>—</td><td>Overwrites existing files that differ</td></tr>
+<tr><td><code>--foreign</code></td><td>—</td><td>Measures and builds a skeleton even when the file carries a Reely script</td></tr>
+<tr><td><code>--show</code></td><td>—</td><td>Prints what the embedded script holds, without writing</td></tr>
+<tr><td><code>--title</code></td><td>from the file name</td><td>A skeleton's <code>//@title</code></td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── loopqa ───────────────────────── -->
+<h3 id="ch03-loopqa"><code>reely loopqa</code>: the seam of a loop</h3>
+
+<p>For a <code>//@loop on</code> video only. D is the video's length and f the frame rate (24). Four things are checked. <strong>seam</strong>: frame(D) and
+frame(0) must be identical (a loop that wraps on a hard cut skips this check). <strong>step</strong>: the change from the last frame to frame 0
+must be at most the largest of 1.5 × the median step, the step at another cut, and the step on another beat line. <strong>audio</strong>: the sample jump
+at the wrap is no larger than the largest jump in the 50 ms around it (otherwise there is a click), and a level difference of more than 6 dB is a warning. When the sound
+engine folds the bounce, the verdict is <code>Reel.audio.seam()</code>'s. <strong>layers</strong>: <code>Reel.loop.audit()</code> lists every layer that does not
+close its cycle. When the seam fails, the tool measures again without the texture and without the tracks and names the layer to blame. The output:
+<code>loopqa.latest.json</code> and <code>loopqa.seam.png</code>. Exit codes: 0 passes, 1 a measurement failed, 2 cannot run (not a loop, build errors).</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(required)</td><td>A scene file with <code>//@loop on</code></td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>Where the reports are written</td></tr>
+<tr><td><code>--pairs N</code></td><td><code>48</code></td><td>Pairs of adjacent frames sampled to work out the median step</td></tr>
+<tr><td><code>--no-audio</code></td><td>—</td><td>Picture only, no bounce</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── analyze ───────────────────────── -->
+<h3 id="ch03-analyze"><code>reely analyze</code>: the soundtrack frame by frame</h3>
+
+<p>The page bounces its soundtrack offline, exactly as the recorder does (the mix, and each stem on its own: music, fx, voice, bed). For every frame and every stream
+it writes <code>level</code> (RMS), <code>bass</code> (under 250 Hz), <code>mid</code> (250 Hz to 2 kHz), <code>high</code> (over 2 kHz), <code>onset</code>
+(spectral flux) and <code>wave</code> (min/max pairs). Everything is normalised to 0…1 and quantised to a byte. A completely silent stream is stored as <code>{ silent: true }</code>.
+The output is <code>&lt;name&gt;.audio.json</code> (<code>reely-audio/1</code>) with an <code>audioSignature</code>. The build refuses an analysis whose signature no longer
+matches the soundtrack, for example after a change to the sound, the timing, or a cut that adds a whoosh. Name it in the file with <code>//@analysis x.audio.json</code>
+so that <code>react</code> and <code>S.audio</code> can read it. Exit codes: 0 written, 1 the bounce failed, 2 cannot run.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(required)</td><td>The scene file</td></tr>
+<tr><td><code>--out</code></td><td><code>&lt;name&gt;.audio.json</code> beside the scene file</td><td>Where the analysis is written</td></tr>
+<tr><td><code>--fps</code></td><td><code>24</code></td><td>Frames per second in the analysis (the recorder's rate)</td></tr>
+<tr><td><code>--columns N</code></td><td><code>4</code></td><td>Waveform min/max pairs per frame</td></tr>
+<tr><td><code>--mix-only</code></td><td>—</td><td>The mix only, in about a quarter of the time. In this mode <code>S.audio.level('music')</code> and other bus readers fail</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── tension ───────────────────────── -->
+<h3 id="ch03-tension"><code>reely tension</code>: designed tension against measured tension</h3>
+
+<p>The <em>designed</em> curve is the video's <code>tension</code> (<code>Reel.tension.at</code>). The <em>measured</em> curve is the mean of two things:
+<strong>motion</strong>, the mean luma difference between adjacent frames every <code>--step</code> seconds, and <strong>loudness</strong>, the short-term level
+of the mix without the narrator (RMS over 0.4 seconds). The voice is left out because the curve does not drive it, and a steady narrator would flatten any arc.
+Each of the two is spread to 0…1 between its 10th and 95th percentiles and smoothed over a second. Where the curves are further apart than
+0.35 for a second or more, the tool names the scene and the time and what the scene needs. The output: <code>tension.latest.png</code> and <code>tension.latest.json</code>.
+Exit codes: 0 measured (disagreements are findings, not failures), 2 cannot run.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(required)</td><td>The scene file</td></tr>
+<tr><td><code>--step S</code></td><td><code>0.5</code></td><td>Seconds between motion samples</td></tr>
+<tr><td><code>--no-audio</code></td><td>—</td><td>Picture only</td></tr>
+<tr><td><code>--with-voice</code></td><td>—</td><td>Measures the loudness of the whole mix, narrator included</td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>Where the files are written</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── colorscript ───────────────────────── -->
+<h3 id="ch03-colorscript"><code>reely colorscript</code>: the colour script</h3>
+
+<p>One strip, left to right along the video. From each of N equal slices a thumbnail is taken from the middle of the slice. Under each thumbnail are
+the mean colour and the palette as it is on screen at that moment (six colours, accent, ink, paper, after the grade), and under them all the tension curve with
+the scenes marked. <code>colorscript.latest.json</code> has for each thumbnail: the time, scene, tension, look, the palette slots before and after the grade, the mean colour,
+and the labels whose grade was held back to keep them readable. Exit codes: 0, 2.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(required)</td><td>The scene file</td></tr>
+<tr><td><code>--frames N</code></td><td><code>12</code></td><td>The number of thumbnails (2 to 48)</td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>Where the files are written</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── style ───────────────────────── -->
+<h3 id="ch03-style"><code>reely style</code>: style genomes (<code>tools/genome.py</code>)</h3>
+
+<p>A genome is a visual style written as data: <code>styles/genomes/&lt;name&gt;.json</code> (<code>reely-genome/1</code>). You use it with
+<code>//@style genome:&lt;name&gt;</code>. Every write and every build checks the contrast bounds: on each of the six moods the text colour reaches 4.5:1
+against both ends of the background, and the accent reaches 3:1 on every light mood. <code>invent</code> and <code>breed</code> repair a palette deterministically.</p>
+
+<table><thead><tr><th>Subcommand</th><th>Arguments and options</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>invent</code></td><td><code>--seed N</code> (required), <code>--name</code>, <code>--force</code>, <code>--dry-run</code> (prints without writing)</td><td>A random genome within readable bounds, written to <code>styles/genomes/&lt;name&gt;.json</code></td></tr>
+<tr><td><code>breed</code></td><td><code>a b</code>, <code>--seed N</code> (default <code>0</code>), <code>--name</code>, <code>--force</code>, <code>--dry-run</code></td><td>Crosses two genomes, or hand-written styles read as approximations, and mutates the offspring</td></tr>
+<tr><td><code>sheet</code></td><td><code>name</code>, <code>--scene</code> (default <code>videos/sky.scene.js</code>), <code>--times</code></td><td>A <code>styles.py</code> sheet for the genome, written to <code>out/genome-&lt;name&gt;.png</code></td></tr>
+<tr><td><code>show</code></td><td><code>name</code></td><td>Prints a genome, or a hand-written style as read as a genome</td></tr>
+<tr><td><code>list</code></td><td>—</td><td>The genomes in <code>styles/genomes/</code></td></tr>
+<tr><td><code>check</code></td><td><code>names…</code> (default: all)</td><td>Validates genomes. Exit 1 on a bad one</td></tr>
+<tr><td><code>distance</code></td><td><code>name</code></td><td>How far the genome is from every style and genome. Exit 1 when it is not new</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── eyetrace ───────────────────────── -->
+<h3 id="ch03-eyetrace"><code>reely eyetrace</code>: where the eye goes</h3>
+
+<p>A deterministic saliency model (numpy, a 24-pixel grid, 45 × 80 cells). <strong>Marks</strong>: every layout-QA mark becomes a blob
+weighted by kind (figure 1, label 0.75, title 0.7, the actor's face 0.8, captions 0.3), by size, by novelty (2.5× on its first frame,
+decaying with a time constant of 0.8 seconds) and by contrast. <strong>Image</strong>: colour and luma contrast × 0.35. <strong>Centre</strong>: a bias toward the middle of the stage.
+The gaze is the centroid of the strongest peak, saccade-limited to 600 pixels per 150 ms. What gets flagged: a <strong>cut</strong> where the gaze jumps
+more than <code>--jump</code> × the diagonal (2203 pixels), unless it is a <code>match</code> or <code>morph</code> or scene B's camera leads the eye
+(<code>whip</code>, <code>continue</code>); and a scene that <strong>never settles</strong>, with <code>--peaks</code> or more competing peaks for longer than <code>--seconds</code>.
+Each finding comes with suggested fixes: a slot toward the gaze, a match cut from 'figure' to 'figure', or <code>camera: 'continue'</code>. The output:
+<code>eyetrace.latest.png</code> (a row per scene with four frames, the gaze path, a heat tile and the peak strip; a flagged cut is drawn as a red arrow)
+and <code>eyetrace.latest.json</code> (<code>reely-eyetrace/1</code>). Exit codes: 0 clean, 1 findings, 2 cannot run.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(required)</td><td>The scene file</td></tr>
+<tr><td><code>--jump</code></td><td><code>0.45</code></td><td>Flags a cut whose gaze jump is larger than this share of the diagonal</td></tr>
+<tr><td><code>--fps</code></td><td><code>8</code></td><td>Frames sampled per second (each scene's last frame is always sampled)</td></tr>
+<tr><td><code>--peaks</code></td><td><code>3</code></td><td>How many competing peaks make a scene "never settle"</td></tr>
+<tr><td><code>--seconds</code></td><td><code>1.5</code></td><td>…for longer than this</td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>Where the files are written</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── variants ───────────────────────── -->
+<h3 id="ch03-variants"><code>reely variants</code>: variants</h3>
+
+<pre><code>./reely variants videos/ice.scene.js                       # 6 variants along every axis that applies
+./reely variants videos/ice.scene.js --n 4 --axes style,hook --seed 2
+./reely variants videos/ice.scene.js --judge               # each rendered as a proxy and judged: a ranked table
+./reely variants videos/ice.scene.js --pick 3              # copy variant 3 over the original (a backup is kept)
+./reely variants videos/ice.scene.js --judge --pick best</code></pre>
+
+<table><thead><tr><th>Axis</th><th>What changes</th></tr></thead><tbody>
+<tr><td><code>style</code></td><td>Another 2D style, or a genome (<code>//@style</code>)</td></tr>
+<tr><td><code>palette</code></td><td>Another palette (<code>//@palette</code>)</td></tr>
+<tr><td><code>hook</code></td><td>Scene 1's title becomes a question or a number, the block and the title are there from frame 0, <code>intro: false</code>, and a <code>settle</code> camera when there is no camera</td></tr>
+<tr><td><code>pace</code></td><td>Every scene <code>tight</code>, and the narration retimed</td></tr>
+<tr><td><code>music</code></td><td>Another mood and tempo for the generative score (with a music file: the mood only. Not with a <code>--grid</code> manifest)</td></tr>
+<tr><td><code>tension</code></td><td>Another tension arc</td></tr>
+</tbody></table>
+<p>Each axis alone first, in an order set by the seed, then pairs. Duplicates are skipped. The files are written to <code>out/&lt;name&gt;/variants/&lt;name&gt;.vK.scene.js</code>,
+each is built to <code>out/&lt;name&gt;.vK/</code>, and the plan to <code>variants.latest.json</code> (<code>reely-variants/1</code>). Meta paths point at the original's
+files. The scene-level edits are a short prelude around <code>Reel.video</code>: delete it and the file is the original again. A variant that does not build
+tries the axis's next choice, up to 3 tries. With <code>--pick</code> the old files are kept in <code>out/&lt;name&gt;/variants/backup/</code> and put back
+if the choice does not build. Everything is deterministic.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(required)</td><td>The scene file</td></tr>
+<tr><td><code>--n N</code></td><td><code>6</code></td><td>How many variants</td></tr>
+<tr><td><code>--axes</code></td><td>every axis that applies</td><td>Comma-separated, from <code>style,palette,hook,pace,music,tension</code></td></tr>
+<tr><td><code>--seed N</code></td><td><code>0</code></td><td>The seed</td></tr>
+<tr><td><code>--judge</code></td><td>—</td><td>Renders each variant (and the original, v0) as a proxy and judges it: a table ranked by score, bar, hook, motion, cost and axes</td></tr>
+<tr><td><code>--no-original</code></td><td>—</td><td>With <code>--judge</code>: the original is left out of the table</td></tr>
+<tr><td><code>--pick K|best</code></td><td>—</td><td>Copies a variant over the original (<code>best</code> only with <code>--judge</code>)</td></tr>
+<tr><td><code>--workers N</code></td><td><code>2</code></td><td>Browsers</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── poster ───────────────────────── -->
+<h3 id="ch03-poster"><code>reely poster</code>: poster and thumbnail</h3>
+
+<p>Candidates at 35, 50, 65, 80 and 95 per cent of each scene go through the layout QA and are scored: <strong>title</strong> 30 (a title on screen),
+<strong>figure</strong> 30 (the largest figure or actor; full marks at an eighth of the frame), <strong>contrast</strong> 30 (eyetrace's saliency and the spread of
+the luma) and <strong>clean</strong> 10 (no caption chip). A frame mid-transition or a flat frame scores 0, and on a tie the earlier frame wins. The output:
+<code>poster.png</code> (<code>1080×1920</code>), <code>thumb.png</code> (540×960, a 9:16 crop around the picture with the title strip enlarged at the top) and <code>poster.latest.json</code>.
+<code>reely encode … --poster</code> attaches the poster to the delivery file.</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(required)</td><td>A scene file (or a built <code>index.html</code>)</td></tr>
+<tr><td><code>--at</code></td><td>automatic choice</td><td>This frame: seconds, or a time spec (<code>'3:@word'</code>, <code>'2:1.5'</code>, <code>'@end-1'</code>)</td></tr>
+<tr><td><code>--per-scene N</code></td><td><code>5</code></td><td>Candidates per scene</td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>The folder for <code>poster.png</code> and <code>thumb.png</code></td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── real ───────────────────────── -->
+<h3 id="ch03-real"><code>reely real</code>: the realistic catalog</h3>
+<p>Prints every word a realistic shot knows: subjects, sets, lights, particles, camera moves, looks, sizes and quality tiers. The data
+are read straight from the code (<code>styles/_models.js</code>, <code>_cast.js</code>, <code>realistic.js</code> and more), so they are always current. The only
+option is <code>--json</code>, which prints the catalog as JSON.</p>
+
+<!-- ───────────────────────── build ───────────────────────── -->
+<h3 id="ch03-build"><code>reely build</code>: bundling (<code>build.py</code>)</h3>
+<p>Packs a scene file into a single <code>out/&lt;name&gt;/index.html</code> that works offline, in under a second. All the problems are reported together (<code>BUILD FAILED</code>
+and a list) with the scene and the key. <code>reely build --all</code> builds every <code>videos/*.scene.js</code> and every <code>showreel/*.scene.js</code>, prints <code>✓</code> or <code>✗</code>
+for each file, and exits 1 if anything failed. Without <code>--all</code> every option is passed on to <code>build.py</code>:</p>
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(required, or <code>--all</code>)</td><td>A <code>*.scene.js</code> file</td></tr>
+<tr><td><code>--all</code></td><td>—</td><td>(only in <code>reely build</code>) every video</td></tr>
+<tr><td><code>--style</code></td><td>—</td><td>Overrides <code>//@style</code> (the same scenes in another style)</td></tr>
+<tr><td><code>--palette</code></td><td>—</td><td>Overrides <code>//@palette</code>: a name from <code>palettes.json</code>, <code>key=value</code> pairs, or <code>none</code> for the style's own colours</td></tr>
+<tr><td><code>--name</code></td><td>the scene file's name</td><td>The output folder's name</td></tr>
+<tr><td><code>--out</code></td><td><code>./out</code></td><td>The output root</td></tr>
+<tr><td><code>--no-validate</code></td><td>—</td><td>Skips the Node structural validation</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── catalog ───────────────────────── -->
+<h3 id="ch03-catalog"><code>reely catalog</code>: the catalog generated from the code</h3>
+<p>Prints the catalog of blocks, objects, the realistic catalog and the engine modules. All of it is read from the code (<code>blocks.js</code>, <code>objects.js</code>,
+<code>modules/</code>) through Node. <code>--write</code> writes it into <code>CLAUDE.md</code> between the markers <code>&lt;!-- catalog:start … --&gt;</code> and <code>&lt;!-- catalog:end --&gt;</code>.
+<code>--check</code> fails (exit 2) when the catalog in <code>CLAUDE.md</code> is out of date, and CI runs this check. After any new block, object or module
+run <code>reely catalog --write</code> and commit the result.</p>
+
+<!-- ───────────────────────── showreel ───────────────────────── -->
+<h3 id="ch03-showreel"><code>reely showreel</code>: the ten reference productions</h3>
+<p>For each production in <code>showreel/showreel.json</code>, in order: <code>build</code>, <code>check</code> (<code>sheet.py --no-live --bench 1</code>, zero layout
+errors), <code>proxy</code> (reuses the existing one when it comes from this build), <code>judge</code> (<code>--no-render</code>), and <code>loopqa</code> only when the entry says
+<code>loop: true</code>. A failed step stops that production, and the next production carries on. A missing scene file is reported as "not produced yet" and counts as a failure.
+The output: a line per step, a table at the end, and <code>out/showreel/showreel.latest.json</code> (<code>reely-showreel-run/1</code>). Exit codes: 0 everything passed,
+1 something failed, 2 cannot run.</p>
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>--only 03,07</code></td><td>all</td><td>Only these productions, by number</td></tr>
+<tr><td><code>--list</code></td><td>—</td><td>The list of productions and whether their scene file exists, without running</td></tr>
+<tr><td><code>--workers N</code></td><td><code>2</code></td><td>Browsers for the proxy renders</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── selftest ───────────────────────── -->
+<h3 id="ch03-selftest"><code>reely selftest</code>: the toolchain's tests</h3>
+<p>Run it after any change. The command runs four kinds of test. <strong>unit</strong>: every <code>tests/unit/*.test.js</code> with <code>node --test</code> (the engine is loaded
+into a Node vm), and every <code>tests/unit/*_test.py</code>. <strong>build</strong>: every <code>tests/*.scene.js</code> and every <code>videos/*.scene.js</code> is bundled into a temporary folder.
+<strong>layout</strong>: every fixture goes through the layout QA, and the result is compared with what the fixture declares. <strong>browser</strong>: every <code>tests/browser/*.py</code> measures
+real pixels and a real audio bounce through <code>tools/_harness.py</code>. A fixture declares the expected result in an ordinary comment line:</p>
+<pre><code>// expect: ok                               it builds and the layout QA passes (the default)
+// expect: layout-error overflows its box   the layout QA fails with a `✗ layout:` line containing this text
+// expect: build-error unknown effect       the build fails with a problem containing this text</code></pre>
+<p>On a failure, the sheet and the report are kept in <code>out/selftest/&lt;fixture&gt;/</code>. A table is printed at the end. Exit code 1 on any failure.</p>
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>names…</code></td><td>all</td><td>Only tests, fixtures and videos whose name contains one of the words</td></tr>
+<tr><td><code>--quick</code></td><td>—</td><td>No browser: unit tests and builds only (a few seconds)</td></tr>
+<tr><td><code>--slow</code></td><td>—</td><td>Also the browser tests marked <code>SLOW = True</code> (bounces and recordings, minutes)</td></tr>
+<tr><td><code>--golden</code></td><td>—</td><td>At the end also <code>reely golden check</code> against the baseline (<code>out/golden/baseline.json</code> or <code>$REELY_GOLDEN</code>). With <code>--quick</code> the quick check runs</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── golden ───────────────────────── -->
+<h3 id="ch03-golden"><code>reely golden</code>: a regression baseline</h3>
+<pre><code>./reely golden save                       # render every target, write the baseline
+./reely golden save --frames              # …and keep a 270×480 JPEG of every sample
+./reely golden check                      # render again and compare (exit 1 on any difference)
+./reely golden check --quick              # 2D targets only, audio of ice and sky only
+./reely golden check --allow 'sky@retro' 'tests/*'
+./reely golden check --diff-dir out/golden/diff
+./reely golden check ice 'sky@*'          # only these targets (before --allow)
+./reely golden against main               # what did the working tree change since a git ref
+./reely golden save --update 'sky@retro'  # accept an intended change
+./reely golden save --lock --out ref.json # a reference baseline later saves refuse to overwrite
+./reely golden list</code></pre>
+<p><strong>Targets:</strong> every <code>videos/*.scene.js</code>, <code>sky@&lt;style&gt;</code> in every other style, and every fixture in <code>tests/</code>. <strong>Samples:</strong> in a
+2D style, for each scene the first frame, 0.45 seconds, 45% and the end less 0.05, plus <code>video:first</code> and <code>video:last</code>. In a 3D style
+(checked only without <code>--quick</code>): the boot frame, the opening transition and one frame per scene. Each sample is stored as the SHA-256 of its pixels,
+together with a 20×20 cell signature to describe a change. <strong>Audio:</strong> the bounce is stored with a hash and a signature per 10 ms window that tolerates
+Chromium's rounding noise, which moves a sample by one step at most. <strong>Stability:</strong> <code>save</code> renders everything twice, and a sample that does not repeat
+itself is marked unstable. <strong>Machines:</strong> a baseline belongs to one browser version and one machine, and <code>check</code> refuses to compare against another machine
+(unless <code>--force</code>). Exit codes: 0, 1 (differences or a target that did not render), 2. <code>check</code> also writes <code>out/golden/check.latest.json</code>.</p>
+<table><thead><tr><th>Subcommand</th><th>Options</th></tr></thead><tbody>
+<tr><td>Shared by all</td><td><code>targets…</code> (names or globs, default: everything) · <code>--quick</code> (no 3D styles, audio of ice and sky only) · <code>--workers N</code> (default 3, at most 3) · <code>--chrome</code></td></tr>
+<tr><td><code>save</code></td><td><code>--out FILE</code> (default <code>$REELY_GOLDEN</code>, else <code>out/golden/baseline.json</code>) · <code>--frames</code> (a 270×480 JPEG of every sample in <code>&lt;baseline&gt;.frames/</code>) · <code>--passes {1,2,3}</code> (default 2) · <code>--update</code> (re-renders only the named targets) · <code>--lock</code> · <code>--unlock</code></td></tr>
+<tr><td><code>check</code></td><td><code>--allow GLOB…</code> (expected differences: printed, not failing) · <code>--diff-dir DIR</code> (PNGs of baseline | now | changed) · <code>--brief</code> (up to three lines per target) · <code>--strict-new</code> (new targets or samples fail) · <code>--force</code> (compares against another machine or renderer too) · <code>--verbose</code>/<code>-v</code> · <code>--baseline FILE</code></td></tr>
+<tr><td><code>against</code></td><td><code>ref</code> (a git ref: <code>main</code>, <code>HEAD~3</code>, a commit; rendered in a temporary worktree) · and every option of <code>check</code> except <code>--baseline</code></td></tr>
+<tr><td><code>list</code></td><td>The targets and what is sampled from each</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── standalone ───────────────────────── -->
+<h3 id="ch03-scripts">The standalone scripts</h3>
+
+<table><thead><tr><th>Script</th><th>What it is</th></tr></thead><tbody>
+<tr><td><code>build.py</code></td><td>What <code>reely build</code> runs (the options above)</td></tr>
+<tr><td><code>sheet.py</code></td><td>What <code>reely check</code> runs (the same options)</td></tr>
+<tr><td><code>record.py</code></td><td>What <code>reely render</code> runs (the same options)</td></tr>
+<tr><td><code>qa.py</code></td><td>What <code>reely qa</code> runs (the same options)</td></tr>
+<tr><td><code>styles.py</code></td><td>A sheet and a soundness check for every style (or every palette of one style). CI runs it on all the styles</td></tr>
+<tr><td><code>tools/gallery.py</code></td><td>The README's pictures, drawn from the repository itself: <code>docs/img/readme-&lt;panel&gt;.webp</code></td></tr>
+<tr><td><code>director.js</code></td><td><code>node director.js "topic" [--scenes N] [--scene-duration S|a/b] [--json]</code>: the brief (chapter 4)</td></tr>
+</tbody></table>
+
+<h4 id="ch03-styles-py"><code>styles.py</code></h4>
+<p>Exit 1 when any style fails to build, logs an error, or is not deterministic. Every tile on the sheet shows the render time measured for its frame.</p>
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>--scene FILE</code></td><td><code>videos/sky.scene.js</code></td><td>The scene file to render (sky is independent of style)</td></tr>
+<tr><td><code>--styles a,b</code></td><td>all</td><td>Only these styles</td></tr>
+<tr><td><code>--palette NAME</code></td><td>—</td><td>Every style in this palette (a name or <code>key=value</code>)</td></tr>
+<tr><td><code>--style NAME</code></td><td>—</td><td>With <code>--palettes</code>: the style to show</td></tr>
+<tr><td><code>--palettes all|a,b</code></td><td>—</td><td>One style in every palette, written to <code>out/palettes-&lt;style&gt;.png</code></td></tr>
+<tr><td><code>--times</code></td><td><code>5.4,43.9,74.6</code></td><td>Timestamps in seconds</td></tr>
+<tr><td><code>--thumb PX</code></td><td><code>216</code></td><td>The thumbnail width</td></tr>
+<tr><td><code>--cols N</code></td><td><code>4</code></td><td>Styles per row</td></tr>
+<tr><td><code>--out</code></td><td><code>out/styles.png</code> or <code>out/palettes-&lt;style&gt;.png</code></td><td>The sheet's path</td></tr>
+<tr><td><code>--workers N</code></td><td><code>2</code></td><td>Browsers in parallel</td></tr>
+<tr><td><code>--chrome</code>, <code>--gpu</code></td><td>—</td><td>The browser, rendering on the GPU</td></tr>
+<tr><td><code>--assign FILE</code></td><td>—</td><td>A file with a video title on each line: prints a different style for each (GPU styles only when the topic suits them), and stops with an error rather than repeat a style</td></tr>
+<tr><td><code>--with-palettes</code></td><td>—</td><td>With <code>--assign</code>: also suggests a palette for each video, rotating through <code>palettes.json</code></td></tr>
+</tbody></table>
+
+<h4 id="ch03-gallery"><code>tools/gallery.py</code></h4>
+<p><code>python3 tools/gallery.py</code> builds every panel (<code>blocks</code>, <code>videos</code>, <code>showreel</code>, <code>camera</code>, <code>cast</code>, <code>type</code>,
+<code>effects</code>, and the tool pictures <code>tension</code>, <code>colorscript</code>, <code>eyetrace</code>). The frames are drawn with <code>reely preview</code> and cached
+in <code>out/gallery/</code>. The options: <code>--only a,b</code> for particular panels, and <code>--list</code> for the list of panels.</p>
+
+<!-- ───────────────────────── claude commands ───────────────────────── -->
+<h3 id="ch03-claude">Claude commands: <code>/direct</code> and <code>/new-video</code></h3>
+
+<p>Two Claude Code commands, in the <code>.claude/commands/</code> folder. Both take a topic phrased as a question, and both forbid touching the engine,
+the styles and the palettes.</p>
+
+<table><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>/direct "topic"</code><br>(<code>direct.md</code>)</td><td>The new way. (1) <code>reely concepts</code>; (2) choose one concept by the strength of its thesis, not by its score, and write one sentence for each of: the thesis, the reason for the style, and the rewind moment and its time; (3) write the scene file (<code>--scaffold &lt;name&gt; --pick N</code>, or <code>reely new</code>) following SKILL.md; (4) <code>reely direct … --proxy-only</code> again and again until <code>✓ direct: every step passed</code>, fixing by the exit code; (5) watch the proxy and the strips; (6) a full <code>reely direct</code>, then <code>fingerprint --add</code>, then a commit and a PR. The report: the three concepts, the choice and its reasons, the mp4, the score, every stop of <code>direct</code>, and what the tools could not express</td></tr>
+<tr><td><code>/new-video "topic"</code><br>(<code>new-video.md</code>)</td><td>The older way, step by step: <code>reely new</code> with ten scenes; write the scenes (at least five block types, never the same type twice in a row, an actor in three to four scenes including the first and the last); <code>reely narrate</code> (70 to 90 seconds in total, no scene under 4 or over 10 seconds); <code>build</code>; <code>check --no-live</code> until zero <code>✗</code>, and look at the sheet; fix; <code>render</code>; <code>qa --no-sheet</code> until <code>QA passed</code>. For a realistic topic: <code>--style realistic</code> and a <code>shot</code> for each scene, and a rehearsal with <code>--quality draft</code> before a full record</td></tr>
+</tbody></table>
+</section>
+
+<section class="chapter" id="ch-04">
+<h2>04. From a topic to a finished file</h2>
+
+<p>This chapter describes the whole way from a topic to a delivered file, the gates at each step, the automatic director and the creative rules. Below,
+<code>F=videos/&lt;name&gt;.scene.js</code> and <code>O=out/&lt;name&gt;</code>. The editing loop between step 1 and step 5 is <code>reely dev $F</code>.</p>
+
+<h3 id="ch04-steps">The steps and the gates</h3>
+
+<p>Do not move on to the next step until the gate shows what it has to show.</p>
+
+<table><thead><tr><th>#</th><th>Command</th><th>The gate: what must hold before you move on</th></tr></thead><tbody>
+<tr><td>0</td><td><code>./reely concepts "topic"</code> (three by default; <code>--scaffold &lt;name&gt; --pick N</code> writes the file. <code>./reely script "topic"</code> prints the brief)</td><td>Three competing concepts and one chosen: the thesis in one sentence, the tension arc sketched, the rewind moment named, and the style chosen for the thesis</td></tr>
+<tr><td>1</td><td><code>./reely new &lt;name&gt; --topic "…"</code>, then write <code>$F</code></td><td>Every scene is needed by the thesis. The skeleton can no longer be recognised</td></tr>
+<tr><td>2</td><td><code>./reely narrate $F</code> with a real voice. With music: <code>--grid bar</code> (or <code>beat</code>). For loops: <code>--lead 0.3 --tail 0.25</code></td><td>The table of durations: an explainer 70 to 90 seconds, a loop 6 to 15 (any other length needs an explanation at delivery). No scene under 1.5 seconds (a warning under 2.5). In a loop: the total length × 24 is a whole number</td></tr>
+<tr><td>3</td><td><code>./reely build $F</code>. First <code>./reely beats $F</code> when there is a <code>//@music file=</code> (and add the <code>//@beats</code> line), and <code>./reely analyze $F</code> when there is <code>react</code> / <code>S.audio</code> (again after any change to the sound or the timing)</td><td>Zero problems: the anchors resolve, the manifests match the audio, every key validates</td></tr>
+<tr><td>4</td><td><code>./reely check $F --no-live</code>, then <code>./reely fingerprint $F</code></td><td>Zero <code>✗</code> and zero <code>!</code>, <code>✓ deterministic</code>, render times around 16 ms, encoding cost within budget; <code>$O/sheet.latest.png</code> opened and looked at; no layout that repeats a delivered one</td></tr>
+<tr><td>5</td><td><code>./reely preview $F --at 0 --out $O/f0.png</code> · <code>--scene N --at @word --out $O/rewind.png</code> · <code>--scene N --at 0.45 --out $O/cutN.png</code></td><td>Someone has looked at: frame 0, the rewind moment, the inside of every transition, and the emptiest frame</td></tr>
+<tr><td>6</td><td>Loops: <code>./reely loopqa $F</code>; with a tension curve: <code>./reely tension $F</code>; then <code>./reely judge $F</code> and <code>./reely perfect $F</code> (<code>--dry-run</code> first)</td><td><code>✓ clears the bar</code> on <code>$O/&lt;name&gt;.proxy.mp4</code>; the measured curve follows the designed one; <code>loopqa</code> passes; the strips have been looked at</td></tr>
+<tr><td>7</td><td><code>./reely render $F</code> (<code>--stems</code> when the sound is mixed or analysed elsewhere)</td><td>In the summary: <code>1080×1920</code>, frame count = round(length × 24), an audio stream, no page errors</td></tr>
+<tr><td>8</td><td><code>./reely qa $F</code>, then <code>./reely judge $F --proxy $O/&lt;name&gt;.mp4</code></td><td><code>QA passed</code>, and <code>✓ clears the bar</code> on the full file</td></tr>
+<tr><td>9</td><td><code>./reely encode $F</code> (the target from <code>//@deliver</code>, or <code>--to whatsapp</code>)</td><td><code>$O/&lt;name&gt;.&lt;deliver&gt;.mp4</code> within the byte limit, and it passes <code>./reely qa $O/&lt;name&gt;.&lt;deliver&gt;.mp4</code></td></tr>
+<tr><td>10</td><td><code>./reely fingerprint $F --add</code>; a commit on a branch and a PR</td><td>The layout is recorded in <code>videos/.ledger.json</code>; the scene file, its manifests and its audio are committed together</td></tr>
+</tbody></table>
+
+<p><strong>Watching without a player.</strong> A first strip checks the picture alone (does it tell the story without sound?). A second strip checks every
+cut and the rewind moment:</p>
+<pre><code>ffmpeg -i $O/&lt;name&gt;.proxy.mp4 -vf "fps=4,scale=135:-1,tile=16x4" $O/strip-%02d.png                 # the whole video, 16 s per sheet
+ffmpeg -ss &lt;t-0.5&gt; -i $O/&lt;name&gt;.proxy.mp4 -frames:v 1 -vf "scale=180:-1,tile=12x2" $O/cut-&lt;t&gt;.png  # the 24 frames around time t</code></pre>
+
+<div class="warn"><strong>Time.</strong> Plan on 10 minutes or more for every 75 seconds of 2D video on one core, and more than an hour for a 3D style.
+Do not record to see something a preview frame or a proxy can show. Run long recordings detached
+(<code>setsid nohup ./reely render $F &gt; $O/record.log 2&gt;&amp;1 &amp;</code>), and continue an interrupted recording with <code>--resume</code>.</div>
+
+<h3 id="ch04-direct"><code>reely direct</code>: the unattended way</h3>
+
+<pre><code>./reely direct videos/x.scene.js                     # narrate → build → check → perfect → render → qa → fingerprint
+./reely direct videos/x.scene.js --proxy-only        # …the 540×960 proxy instead of the full record
+./reely direct videos/x.scene.js --deliver whatsapp  # …with //@deliver whatsapp written into the file when it has none</code></pre>
+
+<table><thead><tr><th>Step</th><th>What happens in it</th></tr></thead><tbody>
+<tr><td><code>deliver</code></td><td>With <code>--deliver</code>: writes <code>//@deliver &lt;target&gt;</code> under <code>//@style</code> when there is no such line (a diff recorded in the log). A file that already names another target stops here, because only you know which of the two is right</td></tr>
+<tr><td><code>narrate</code></td><td>The manifest, when it is missing or stale: <code>reely narrate</code> the same way it was made. A missing manifest is recorded in the espeak draft voice, or with <code>--estimate</code>. A finished recording cannot be re-cut without a person, so the step stops and shows the command</td></tr>
+<tr><td><code>build</code></td><td><code>build.py</code>: every problem is printed with its scene and key</td></tr>
+<tr><td><code>check</code></td><td><code>reely check</code> (<code>sheet.py --no-live --bench 1</code>): zero <code>✗</code> in the layout QA, determinism, frames and console</td></tr>
+<tr><td><code>perfect</code></td><td><code>reely perfect</code> until the bar is cleared. What cannot be fixed is printed. The step never changes an idea</td></tr>
+<tr><td><code>render</code></td><td>With <code>--proxy-only</code>: the proxy, taken from <code>perfect</code> when it has already rendered it. Otherwise the full record, and with a <code>//@deliver</code> also <code>reely encode</code></td></tr>
+<tr><td><code>qa</code></td><td><code>reely qa --no-sheet</code> on the delivery file if there is one, else on the master. On a proxy, the size (540×960) and the bitrate (crf 26) are notes only, not failures</td></tr>
+<tr><td><code>fingerprint</code></td><td><code>reely fingerprint --check</code>: a layout equal to a delivered one stops here</td></tr>
+</tbody></table>
+
+<table><thead><tr><th>Exit code</th><th>Stopped at</th><th>What to do</th></tr></thead><tbody>
+<tr><td><code>0</code></td><td>—</td><td>Every step passed (<code>✓ direct: every step passed</code>)</td></tr>
+<tr><td><code>2</code></td><td>—</td><td>Cannot run (a missing file, an unreadable option, a tool that will not start). The printed line says why</td></tr>
+<tr><td><code>3</code></td><td><code>narrate</code></td><td>A finished recording cannot be re-cut without a person: <code>reely narrate … --audio … --words …</code></td></tr>
+<tr><td><code>4</code></td><td><code>build</code> (or <code>deliver</code>)</td><td>Fix every line (it names the scene and the key), or reconcile <code>//@deliver</code> with <code>--deliver</code></td></tr>
+<tr><td><code>5</code></td><td><code>check</code></td><td>Fix every <code>✗</code> line (scene, time, what) and open <code>out/&lt;name&gt;/sheet.latest.png</code></td></tr>
+<tr><td><code>6</code></td><td><code>perfect</code></td><td>Below the bar even after the safe fixes: fix what is on the list (hook, motion, dead air, cost, layout, sync…)</td></tr>
+<tr><td><code>7</code></td><td><code>render</code></td><td>Read the recorder's lines</td></tr>
+<tr><td><code>8</code></td><td><code>qa</code></td><td>A broken frame or a loudness problem, by scene and time</td></tr>
+<tr><td><code>9</code></td><td><code>fingerprint</code></td><td>A scene's layout equals a delivered one: give it a composition of its own</td></tr>
+</tbody></table>
+
+<div class="tip">Read the <code>!</code> warnings in <code>out/&lt;name&gt;/direct.latest.json</code> as well. A scene that shares 80% of its cells with a delivered scene is template
+drift even when it passes. <code>direct</code> does not record the video in the ledger: <code>reely fingerprint $F --add</code> followed by a commit is always your step.</div>
+
+<h3 id="ch04-after">After the recording: delivery, choice and record-keeping</h3>
+<ul>
+<li><strong>Delivery:</strong> <code>reely encode</code> makes the delivery file (WhatsApp 16 MB, TikTok, Reels, Shorts, or <code>&lt;N&gt;MB</code>), followed by <code>reely qa</code> on it.</li>
+<li><strong>Choice:</strong> <code>reely variants --judge</code> to try a hook or a style against the judge. It is a tool for testing, not one that chooses for you: look at the winner.
+<code>reely poster</code> picks the cover frame.</li>
+<li><strong>A look:</strong> <code>reely eyetrace</code>, <code>reely tension</code>, <code>reely colorscript</code>.</li>
+<li><strong>The script in the file:</strong> every mp4 carries its scene file, and <code>reely reverse out/x/x.mp4</code> gives it back byte for byte.</li>
+<li><strong>The ledger:</strong> <code>reely fingerprint $F --add</code>. Then a commit on a branch (never a push to <code>main</code>) and a PR. CI builds every video, runs
+<code>reely selftest</code>, <code>styles.py</code> on all the styles and the layout QA on the block-built videos, and checks the catalog in <code>CLAUDE.md</code>.</li>
+</ul>
+<p>This is how <code>videos/yawn.scene.js</code> was made: from a topic to a 14.2 MB WhatsApp file, with a judge score of 90/100.</p>
+
+<h3 id="ch04-director">The automatic director: <code>director.js</code></h3>
+
+<p><code>director.js</code> turns a topic and a format into a plan, so that the video feels directed rather than assembled from parts. Each beat has a time window, an emotional intensity
+(0 to 1), a suggested number of sound accents (<code>sfxDensity</code>) and the effect roles that suit it (<code>fx</code>), a change of mood in the music
+and a stinger, the pace of the title and the transition, a word budget and a one-line brief. The engine reads the plan for pacing, and the sound engine reads
+it for the mood, the filter brightness, the arpeggio density and the automatic sound design (when the file has no <code>sfx</code>).</p>
+
+<p><strong>The word budget:</strong> 2.5 words a second. 1.6 seconds of every scene go to the lead and the tail (in a short beat this share shrinks in proportion),
+and a busier beat gets fewer words: <code>round((len − 1.6) × 2.5 × (1.08 − 0.28 × intensity))</code>, and at least one word.</p>
+
+<table><thead><tr><th>#</th><th>Beat (<code>id</code>)</th><th>Intensity</th><th>Accents</th><th>Music / stinger</th><th>What it has to do</th></tr></thead><tbody>
+<tr><td>1</td><td>Hook (<code>hook</code>)</td><td>0.74</td><td>5</td><td>stinger <code>rise</code>; title at 0.45</td><td>The question or picture you cannot scroll past. One idea, big type, motion in the first second</td></tr>
+<tr><td>2</td><td>Curiosity build (<code>curiosity</code>)</td><td>0.5</td><td>4</td><td>—</td><td>Widen the gap: show what is strange, missing or contradictory. Promise an answer without giving it yet</td></tr>
+<tr><td>3</td><td>Explanation · set-up</td><td>0.42</td><td>3</td><td>—</td><td>The first plain fact, with nothing competing for the eye</td></tr>
+<tr><td>4</td><td>Explanation · mechanism</td><td>0.5</td><td>4</td><td>—</td><td>How it works: the single mechanism, one moving part at a time. The animation explains</td></tr>
+<tr><td>5</td><td>Explanation · proof</td><td>0.57</td><td>4</td><td>—</td><td>Show it happening: a demonstration, an example or evidence the viewer sees with their own eyes</td></tr>
+<tr><td>6</td><td>Explanation · consequence</td><td>0.66</td><td>4</td><td>—</td><td>What it causes. The pieces connect and the energy climbs toward the turn</td></tr>
+<tr><td>7</td><td>Surprise turn (<code>turn</code>)</td><td>0.96</td><td>6</td><td><code>tense</code> / <code>hit</code>; a 0.8 s transition; a riser before the cut and a thud on it</td><td>Break the pattern: the exception, the twist, the "but". Palette, sound and pace change at once</td></tr>
+<tr><td>8</td><td>Reframe (<code>reframe</code>)</td><td>0.6</td><td>3</td><td>—</td><td>Turn the surprise into a deeper understanding. The viewer should feel cleverer than a minute ago</td></tr>
+<tr><td>9</td><td>Emotional payoff (<code>payoff</code>)</td><td>0.86</td><td>4</td><td><code>wonder</code> / <code>bloom</code></td><td>Pull back: why it matters to a human being, in the warmest, widest picture of the video</td></tr>
+<tr><td>10</td><td>Memorable closer (<code>closer</code>)</td><td>0.44</td><td>2</td><td><code>calm</code> / <code>resolve</code>; a 1.3 s transition</td><td>One line worth repeating. A callback to the hook, then quiet</td></tr>
+</tbody></table>
+
+<table><thead><tr><th>Number of scenes</th><th>The arc</th></tr></thead><tbody>
+<tr><td>3</td><td>hook · mechanism · closer</td></tr>
+<tr><td>4</td><td>hook · mechanism · payoff · closer</td></tr>
+<tr><td>5</td><td>hook · mechanism · turn · payoff · closer</td></tr>
+<tr><td>6–8</td><td>hook · curiosity · 1–3 explanation beats · turn · payoff · closer</td></tr>
+<tr><td>9</td><td>hook · curiosity · 3 explanation beats · turn · reframe · payoff · closer</td></tr>
+<tr><td>10</td><td>The full arc above</td></tr>
+<tr><td>11+</td><td>The explanation grows: first an <em>example</em> beat ("one concrete example"), then <em>detail</em> beats ("one level deeper"), each going a step further</td></tr>
+</tbody></table>
+
+<p>However long the explanation, its energy climbs along the same curve toward the turn (0.42, 0.5, 0.57, 0.66). Every decision of the director
+can be overridden in the scene file: <code>beats</code> (an array, or an object by index or <code>id</code>, for example <code>{ 6: { mood: 'dreamy' }, closer: { intensity: 0.6 } }</code>),
+<code>music.scenes</code>, <code>music.stingers</code>, or an explicit <code>sfx</code> list. In the browser: <code>Reel.director.plan(topic, overrides)</code>.</p>
+
+<pre><code>./reely script "Why do cats purr?" --scenes 9             # the brief as Markdown
+./reely script "Why do cats purr?" --json                 # the whole plan as JSON
+node director.js "Why do cats purr?" --scenes 9 --scene-duration 70/9</code></pre>
+
+<h3 id="ch04-creative">The creative rules (SKILL.md, section 9)</h3>
+
+<p>Sections 1 to 8 of SKILL.md make sure the video is correct. Section 9 makes sure it is worth watching, and it is <strong>not optional</strong>: a correct video
+without an idea fails the bar just as a broken one does.</p>
+
+<table><thead><tr><th>Rule</th><th>How it is declared</th><th>Who checks</th><th>What happens when it fails</th></tr></thead><tbody>
+<tr><td>One thesis (9.1)</td><td><code>thesis:</code> (planned)</td><td>A warning in <code>reely check</code> (planned)</td><td>No <code>QA passed</code></td></tr>
+<tr><td>No template drift (9.2)</td><td>Nothing, it is measured</td><td><code>reely fingerprint</code> at steps 4 and 10</td><td>Exit code 1 on a match</td></tr>
+<tr><td>Courage (9.3)</td><td>The delivery names the item and its global time</td><td>The reviewer, on the 24-frame strip of that time</td><td>The PR goes back</td></tr>
+<tr><td>The style serves the idea (9.4)</td><td>The PR writes <code>&lt;style&gt; because the thesis needs &lt;a property of the material&gt;</code></td><td>The reviewer. "The topic suited it" is not a reason</td><td>The PR goes back</td></tr>
+<tr><td>A rewind moment (9.5)</td><td><code>rewind:</code> next to <code>scenes</code></td><td><code>reely judge</code></td><td>The <code>rewind</code> measure fails</td></tr>
+</tbody></table>
+
+<div class="warn"><strong>What is built and what is not.</strong> The <code>thesis</code> key is <em>planned and not built yet</em>: the build says it does not exist yet. Meanwhile,
+write the thesis in a comment above <code>Reel.video</code> and in the delivery. The video-level <code>rewind</code> key (<code>'7:@word'</code> or <code>{ at, what }</code>) is already read,
+and <code>reely judge</code> measures it (the <code>rewind</code> measure, not required, weight 5), even though SKILL.md still marks it as planned. <code>reely fingerprint</code>
+and <code>reely direct</code> are built.</div>
+
+<h4 id="ch04-thesis">9.1 One visual thesis, in one sentence</h4>
+<p>A thesis is a sentence that states the visual idea, not the topic. "Why ice floats" is a topic. "Water is the only crowd that needs more room
+when it holds hands" is a thesis: it says what to draw, what to come back to and what to leave out. A scene the thesis does not need is cut, however beautiful.
+The way there: (1) state the fact plainly; (2) find the tension inside it, what is surprising, backwards or impossible; (3) find one picture that holds
+that tension without words, such as a metaphor, a jump in scale, a transformation, or a rule the picture obeys; (4) say it in one sentence;
+(5) find where it breaks or pays off. That is the rewind moment, and you build the video backwards from it. <code>reely concepts</code> always gives
+three concepts, because the first idea is the idea everyone has.</p>
+
+<h4 id="ch04-drift">9.2 No template drift</h4>
+<p>Do not repeat a layout that has already been delivered (<code>reely fingerprint</code>, see chapter 3). Within one video too: no block type appears twice
+in a row, no two neighbouring scenes share a composition, and the same entrance verb does not appear three times in a row. If the skeleton of <code>reely new</code>
+can still be recognised in the finished file, the video has not been directed yet.</p>
+
+<h4 id="ch04-courage">9.3 Visual courage: the courage list</h4>
+<p>In every video, do at least one thing a template would never do:</p>
+<ul>
+<li><strong>A nearly empty frame</strong> for a whole beat: one small thing on a field of colour, just when the sentence is at its biggest.</li>
+<li><strong>Kill the music completely</strong> when the world freezes: <code>mix.mute</code> with <code>'all'</code>, then let one sound bring it back.</li>
+<li><strong>Break the style on purpose</strong>: one scene in another world (<code>world:</code>), or the only red thing in a grey film.</li>
+<li><strong>A cut on silence</strong>: the strongest cut in the video, with no sound effect at all.</li>
+<li><strong>Play against expectation</strong>: a loud fact said quietly, a fast subject held still, the answer before the question.</li>
+<li><strong>A hold that is too long</strong>, then one frame of change.</li>
+</ul>
+<p>Courage is not noise: every item on the list <em>takes something away</em>. Two rules stop it looking like a fault. A nearly empty frame is not a flat frame:
+keep the identity texture and at least one element 12 luma levels away from the field, or the frame check will fail it. And a hold or a silence must
+be <strong>declared</strong>: a <code>time</code> freeze that covers it exempts it from motion and dead air, and <code>reely judge</code> writes
+<code>· 0.5 s held on purpose</code>. Undeclared, they fail.</p>
+
+<h4 id="ch04-style">9.4 The style serves the idea, and is invented when none fits</h4>
+<p>Choose the thesis first, then ask which material tells it. A style chosen first turns every topic into a demonstration of the style. The nineteen styles
+are a starter kit, not a menu. When the thesis needs a material none of them has (a thermal camera, embroidery, a receipt printer, a child's crayons),
+write a new style (SKILL.md section 7, or a genome with <code>reely style</code>). That is expected; it is how the library grows. The same holds for every capability:
+the camera, the tension curve, the worlds, the morphs and the reactive visuals exist to carry an idea. Using them only because they exist is the newest
+giveaway.</p>
+
+<h4 id="ch04-rewind">9.5 The rewind moment</h4>
+<p>The rewind moment is a change the viewer understands but cannot fully see in one viewing. Mark it with <code>rewind: '&lt;global time&gt;'</code>.
+Kinds that work: <strong>the hidden cut</strong> (a <code>match</code> or <code>morph</code> transition where nobody can point to when A became B);
+<strong>the new context</strong> (the last picture changes the meaning of frame 0, and a loop's wrap does this for free); <strong>the stop</strong> (a
+<code>time</code> freeze plus <code>mix.mute</code> <code>'all'</code> on a word, 12 to 20 frames, then release); <strong>the scale jump</strong> (4× or more in 8 frames
+or fewer, into a detail planted earlier); <strong>a change of world on the turn</strong>; <strong>the seam nobody finds</strong>.</p>
+<p>The rules: one moment per video; at the break of the tension curve, not at the end; shorter than 1.5 seconds; set up at least one scene in advance; nothing else
+enters within a second either side. Check it on the 24-frame strip: if any one frame explains the whole moment, it is a reveal, not a rewind
+moment.</p>
+
+<h4 id="ch04-done">The definition of "done" (SKILL.md section 10, in brief)</h4>
+<ul>
+<li><strong>Idea:</strong> a one-sentence thesis and every scene needed by it; the style chosen (or written) for it; a real rewind moment; one item from the courage list, declared.</li>
+<li><strong>Craft:</strong> frame 0 is a finished picture; the first 36 frames move and give a reason to stay; every cut has a motive; no layout repeats;
+the tension curve was designed and <code>reely tension</code> shows the measured one following it; the sound was written for this video; a blind test (a reader who has not seen
+the scene file gets the proxy strips and is asked what gives away that it was made automatically) turns up nothing.</li>
+<li><strong>Gates:</strong> every gate of the steps table passed on the final files: zero problems, zero <code>✗</code>, zero <code>!</code>, <code>✓ deterministic</code>,
+<code>QA passed</code>, and <code>✓ clears the bar</code> on the full record; the delivery file within the byte limit. No espeak-ng voice. For loops: <code>loopqa</code>
+passes. <code>./reely golden check</code> is clean when the engine code changed.</li>
+<li><strong>Delivery:</strong> <code>fingerprint --add</code>; the scene file, the manifests and the audio in one commit on a branch; a PR. The report names the thesis, the rewind
+time, the courage item and its time, why this style, what was worked around, and what the tools need to learn.</li>
+</ul>
+<p>And the last question, with the finished file playing on a phone at arm's length: would a stranger guess that software made it? If the honest answer is yes, the video
+is not done yet.</p>
+</section>
