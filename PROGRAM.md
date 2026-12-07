@@ -34,7 +34,7 @@ over as many sessions as it takes. **Read this file first in every session and r
 | 8 | Camera language: subtle handheld, slow push-ins, rack focus on key words, beat-driven cuts, the 180° rule, gaze continuity across cuts | merged (#37) |
 | 9 | Post: exposure-reactive grain, subtle halation, skin-tone protection under strong grades, gamut checks | merged (#38) |
 | 10 | Audio: ducking under narration, procedural synced SFX (footsteps, cloth, room tone), a short reverb matched to the set, true-peak / clipping checks in QA | merged (#39) |
-| 11 | QC hardening: golden + selftest render one face frame per character base, hash stability for untouched scenes, automatic failure on black / NaN frames, files over 16 MB, wrong durations | in progress |
+| 11 | QC hardening: golden + selftest render one face frame per character base, hash stability for untouched scenes, automatic failure on black / NaN frames, files over 16 MB, wrong durations | merged (#40) |
 | ★ | Finish line: one showcase video exercising everything, judged 95+, in the README | — |
 
 ## The gate's baseline (stage 0, `reely frames` on main 9b87c1c)
@@ -96,15 +96,15 @@ Each stage that adds a capability adds the realism part that measures it (tools/
   `idleSeed`), an animal's footfalls on its walk clip, each in the set's short room (`Reel.synth.room`); synth types
   `step rustle roomtone`; `soundscape: false | { tone, cloth, steps, room }`; `reely qa` fails a flat top in the decoded
   audio. The picture is unchanged (97 → 97); `golden` differs only in the realistic targets' audio.
+- Stage 11 — PR #40: `record.py`'s frame guard (every captured frame: black, flat, the NaN mark — exact magenta painted
+  by the realistic final pass where the light is not a number) fails the run and keeps the broken scene out of the cache
+  (`--no-guard`); the file must be the build's length (`duration_problems`); `reely golden` and `reely check` count the
+  mark. `tests/bases.scene.js`: one face per character base, order- and rebuild-stable, a change to one scene moves only
+  it. Golden identical to main, frames 97 → 97.
 
 ## Next step
 
-Stage 11 is the PR from branch `ccr-b6168584-bu1wfv`: QC hardening. `record.py`'s frame guard measures every captured
-frame (`GUARD_FN`: mean, lowest, highest luma and the NaN marks) and fails the run on a black or flat frame outside the
-first and last 0.6 s or a NaN-marked one anywhere, keeping the broken scene out of the cache (`--no-guard`); the file
-must be the build's length (`duration_problems`). The realistic final pass paints a pixel whose light is NaN exact
-magenta (the accumulation pass carries a NaN on as −1e4: `min(NaN, 64)` was 64, a hidden sparkle); `reely golden` and
-`reely check` count the mark. `tests/bases.scene.js` + `tests/browser/bases.py`: one face per base, order and rebuild
-stable, a change to scene 2 moves only scene 2 (and the fingerprints of 2 and 3). Tests `tests/unit/guard_test.py`,
-`tests/browser/guard.py`. Golden: identical to main. Wait for CI, merge, restart the branch from main, then the finish
-line: one showcase video exercising everything, judged 95+, in the README.
+The finish line, on branch `ccr-b6168584-bu1wfv`: `videos/voice.scene.js` ("Why Does Your Voice Sound Weird?"), the
+showcase that uses every stage at once — the speaking Vitruvian cast in the room, the lab and the street, portrait rigs,
+coverage of a two-shot and its single, blocks and kinetic type over quiet shots, foley, a tension curve, a score that
+follows the narrator and a rewind moment. Make `reely judge` score it 95+, record it, put it in the README, then one PR.
