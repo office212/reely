@@ -73,6 +73,7 @@
 <tr><td>frozen (warning)</td><td>The picture does not change for 2 seconds or more</td></tr>
 <tr><td>size / bitrate</td><td>Size and bitrate per scene against <code>//@deliver</code>: a delivery file (<code>&lt;name&gt;.&lt;deliver&gt;.mp4</code>) over the budget fails, and any file more than 4× over it fails</td></tr>
 <tr><td>loudness</td><td>Integrated loudness outside the target ± 1 LUFS (−16, or the video's <code>//@loudness</code>, or <code>--lufs</code>); a mix whose true peak is above −1 dBTP; encoded audio that reaches full scale (AAC rises slightly above the mix: a warning from −0.4 dBTP; <code>reely encode</code> limits the sound so its file stays under −1 dBTP)</td></tr>
+<tr><td>clipping</td><td>A flat top in the decoded audio: three or more samples in a row at full scale on one channel — a waveform cut off by a gain stage or the codec, heard as a crackle. A single sample that touches full scale is a peak, not clipping.</td></tr>
 <tr><td>silence (warning)</td><td>Silence of 2 seconds or more</td></tr>
 </tbody></table>
 <p>Every finding names the scene and the time. The broken frames are shown side by side in <code>out/&lt;name&gt;/qa.broken.png</code>, the full report is <code>qa.latest.json</code>, and the exit code is 1 on any error.</p>

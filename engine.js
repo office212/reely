@@ -3656,8 +3656,8 @@
   // scene file declared as its own text (Reel.anchors.text) — or a build error: a near miss gets its spelling, and a name
   // a later round will build (PLANNED_KEYS) says so. A module of a later round makes its keys legal by registering them.
   const KEYS = {
-      video: 'scenes titles sfx autoSfx music beats mix captions captionStyle layout narrationAt',
-      scene: 'bg title say block blocks shot actor transition pace lead tail texture draw setup decor stage',
+      video: 'scenes titles sfx autoSfx music beats mix captions captionStyle layout narrationAt soundscape',
+      scene: 'bg title say block blocks shot soundscape actor transition pace lead tail texture draw setup decor stage',
       mix: 'music fx voice master duckDb',
     },
     PLANNED_KEYS = {

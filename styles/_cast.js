@@ -1839,7 +1839,7 @@
       if (strands) hg.add(strands);
     }
     // eyes; lids with a thickness, an almond opening and lashes on their margins; the tear line and the caruncle
-    const seed = Math.floor(rng() * 1e5),
+    const seed = (ctx.idleSeed = Math.floor(rng() * 1e5)),
       eyes = [],
       lids = [],
       eyeR = EYE.r * (sp.child ? 1.06 : 1),
@@ -2293,7 +2293,7 @@
       J = shape.joints,
       jn = n => J[shape.byName[n]],
       strands = strandsOn(ctx),
-      seed = Math.floor(rng() * 1e5),
+      seed = (ctx.idleSeed = Math.floor(rng() * 1e5)),
       root = new T3.Group(),
       rig = new T3.Group(); // MakeHuman's frame (metres, y up, facing +z); root scales it to the person's height
     // ── the skeleton, its joints where this shape puts them (bones carry no rotation: the world's frame)
@@ -2991,7 +2991,7 @@
       maps = (REAL.gltf.parsed[VIT_MAPS] || {}).maps || {},
       info = JSON.parse((g.scene.userData && g.scene.userData.reely) || '{}'),
       scene = T3.SkeletonUtils ? T3.SkeletonUtils.clone(g.scene) : g.scene.clone(true),
-      seed = Math.floor(rng() * 1e5),
+      seed = (ctx.idleSeed = Math.floor(rng() * 1e5)),
       root = new T3.Group(),
       rig = new T3.Group(),
       strands = strandsOn(ctx);
@@ -3693,7 +3693,7 @@
     groom(body, kind + 'body');
     groom(head, kind + 'head', { length: len * 0.6, scale: 0.6, mask: near(A.eyes.at, A.eyes.r * 1.4) });
     // eyes
-    const seed = Math.floor(rng() * 1e5),
+    const seed = (ctx.idleSeed = Math.floor(rng() * 1e5)),
       eyes = [],
       lids = [];
     for (const sx of [1, -1]) {
@@ -3956,7 +3956,7 @@
       fix = new T3.Group(),
       s = meta.scale || 1,
       tint = coatTint(kind, o.coat) || coatTint(kind, o.color),
-      seed = Math.floor(rng() * 1e5),
+      seed = (ctx.idleSeed = Math.floor(rng() * 1e5)),
       morphMeshes = [];
     scene.scale.multiplyScalar(s);
     scene.position.set(-meta.center[0], -meta.ground, -meta.center[1]);
@@ -4106,7 +4106,7 @@
       info = ((g.parser && g.parser.json && g.parser.json.asset && g.parser.json.asset.extras) || {}).reely || {},
       hairInfo = ((hairG && hairG.parser && hairG.parser.json && hairG.parser.json.asset && hairG.parser.json.asset.extras) || {}).reely || {},
       scene = T3.SkeletonUtils ? T3.SkeletonUtils.clone(g.scene) : g.scene.clone(true),
-      seed = Math.floor(rng() * 1e5),
+      seed = (ctx.idleSeed = Math.floor(rng() * 1e5)),
       root = new T3.Group(),
       rig = new T3.Group();
     rig.add(scene);

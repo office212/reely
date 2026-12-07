@@ -1129,6 +1129,7 @@
         if (rc.seamless) b = Reel.synth.seamless(b, rc.seamless);
         if (rc.fade) b = Reel.synth.fade(b, { in: rc.fade, out: rc.fade });
         if (rc.loop > 1) b = Reel.synth.loop(b, rc.loop);
+        if (rc.room) b = Reel.synth.room(b, rc.room); // the set's room, its tail baked in (styles/_acoustics.js)
         S.data.set(key, b);
       }
       return S.data.get(key);
@@ -1471,6 +1472,15 @@
       if (snd.problems.length) throw new Error(snd.problems[0]);
       more.push(...snd.events);
       S.recipes = snd.recipes;
+    }
+    // the style's own soundscape (the realistic shots' room tone, cloth and footsteps: styles/_acoustics.js), after every
+    // other event so the ids before it never move
+    const scape = o.style && typeof o.style.soundscape === 'function' ? o.style.soundscape(o.video, { STARTS: Reel.SCENE_STARTS, DURS: Reel.SCENE_DURS, DURATION: S.duration, seed: Reel.seed, loop: S.loop }) : null;
+    S.soundscape = scape ? scape.scenes : null;
+    if (scape) {
+      if (scape.problems && scape.problems.length) throw new Error(scape.problems[0]);
+      more.push(...scape.events);
+      Object.assign(S.recipes, scape.recipes);
     }
     const kept = more.filter(e => e.t >= 0 && e.t < S.duration && (e.type !== 'fx' || FX[e.fx]));
     kept.forEach((e, k) => {
@@ -2316,6 +2326,7 @@
       mix: S.mix,
       foley: S.foley ? { on: !!S.foley.cfg, spatial: !!S.spatial, heard: !!S.foley.done, events: S.events.filter(e => e.foley).length } : null,
       moods: (S.sceneMusic || []).map(m => m.scale),
+      soundscape: S.soundscape || null,
     }),
     session: S,
     FX,

@@ -968,7 +968,7 @@
       });
       grp.add(holder);
       const h = tall(def, s) * k;
-      w.subs.push({ def, made, holder, spec: s, key, grounded, height: h, width: h * (def.wide || 0.8), prop: !!(s.prop || made.light), base: holder.position.clone(), turn: holder.rotation.y, focus: new T3.Vector3(...((def.focusOf && def.focusOf(s.options || {})) || def.focus || [0, (def.height || 1.6) * 0.62, 0])).multiplyScalar(k) });
+      w.subs.push({ def, made, holder, spec: s, key, idleSeed: ctx.idleSeed == null ? null : ctx.idleSeed, grounded, height: h, width: h * (def.wide || 0.8), prop: !!(s.prop || made.light), base: holder.position.clone(), turn: holder.rotation.y, focus: new T3.Vector3(...((def.focusOf && def.focusOf(s.options || {})) || def.focus || [0, (def.height || 1.6) * 0.62, 0])).multiplyScalar(k) });
       top = Math.max(top, h);
     });
     if (w.subs.length) {
@@ -1830,7 +1830,7 @@
       const stylized = !!(REAL.cast && REAL.cast.useStylized && REAL.cast.useStylized(name, sub.spec.options || {}));
       // the cloth (styles/_cast.js, stage 6): its creases' amounts this frame, the garments that carry them, the skirt's swing
       const cloth = clothN ? JSON.parse(JSON.stringify(clothN)) : null;
-      return { i, object: name, box, face, stylized, complexion, translucency, body, cloth, grounded: !!sub.grounded, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
+      return { i, object: name, box, face, stylized, complexion, translucency, body, cloth, grounded: !!sub.grounded, idleSeed: sub.idleSeed, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
     });
     const key = (L.w.keyDir || new T3.Vector3(0, 1, 1)).clone().normalize(),
       // the key's angle off the lens axis, seen from the subject (0: on the axis, 90: a side light)
@@ -1963,7 +1963,7 @@
 
   R.style({
     id: 'realistic',
-    requires: ['three', 'hair', 'skin', 'models', 'gltf', 'cast', 'sets', 'grammar'],
+    requires: ['three', 'hair', 'skin', 'models', 'gltf', 'cast', 'sets', 'grammar', 'acoustics'],
     gpu: true, // a real GPU renders it live; on a CPU the tiers above keep previews quick and `record.py` still renders at full quality
     palette: PAL,
     fonts: { display: 'Playfair Display', body: 'Space Grotesk' },
@@ -2056,6 +2056,8 @@
       mood: 'wonder',
     },
     paint: { fill, stroke, dot },
+    /** The shots' own sound (styles/_acoustics.js): room tone, cloth, shuffles and footfalls in the set's room — audio.js. */
+    soundscape: (video, env) => REAL.acoustics.plan(video, env),
     /** Build-time checks of every shot (names and word anchors), run by build.py in Node. */
     validate(video) {
       const problems = [];
@@ -2116,6 +2118,7 @@
             }
           }
       });
+      problems.push(...REAL.acoustics.validate(video)); // soundscape: false | { tone, cloth, steps, room } (styles/_acoustics.js)
       return problems;
     },
     /** The build's warnings: every crossing of the line between shots of the same pair (styles/_grammar.js). */

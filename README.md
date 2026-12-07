@@ -470,6 +470,13 @@ picture but leaves skin close to the light's own grade (`protect: 0…1`; `mono`
 what a screen can show are pulled toward their own brightness instead of clipping, so a face's highlight never turns
 yellow and a red shirt's shadow never turns magenta (`tests/post.scene.js`).
 
+**Sound of the set.** A realistic shot sounds like where it is. Each scene has its room tone (a living room's air, a
+lab's ventilation, a street's traffic, wind over snow, rain), crossfaded over the cuts and ducked under the narration
+like the music. A person's clothes rustle and their foot shuffles each time they shift their weight, on the same seeded
+plan the body moves by, so the sound lands on the movement. A dog on its walk clip puts its paws down four times a cycle.
+Those sounds carry the set's room: the tiled lab rings, the living room is close, and the street answers once from across
+the road. `soundscape: false` turns it off, or `{ tone, cloth, steps, room }` sets the levels (`tests/soundscape.scene.js`).
+
 ## Type, foley and a score that listens
 
 Four engine modules turn the narration itself into picture and sound.
@@ -1226,7 +1233,7 @@ while nothing directed does is a warning (`texture boils: … — use //@texture
 `./reely qa videos/ice.scene.js` runs the page checks above and then measures the recorded mp4: every frame (black,
 flat, blown out, a brightness jump inside a scene, a picture frozen for 2 s), its size and bitrate per scene against
 `//@deliver` (a deliverable over its budget fails, any file more than 4× over it), and the loudness (the target ± 1 LUFS
-— −16 or `//@loudness`; true peak ≤ −1 dBTP). Findings name the scene and the time; exit code 1 on any error. Details:
+— −16 or `//@loudness`; true peak ≤ −1 dBTP; no clipped run of samples in the decoded audio). Findings name the scene and the time; exit code 1 on any error. Details:
 [docs/recording-and-qa.md](docs/recording-and-qa.md).
 
 ### Testing: `reely selftest` and `reely golden`
@@ -1386,7 +1393,7 @@ measurements on a smaller box.
 - ✅ **Recording:** only changed scenes are rendered (ice after a one-scene edit: 33 s instead of 74 s); one browser per core; render time per scene; seed (80 s) in 1 min 43 s *2-CPU*
 - ✅ **Automatic QA of the file:** black, flat, blown-out and jumping frames, frozen pictures, loudness and true peak
 - ✅ **Sound:** synthesised effects and music, narration ducking, mastered to −16 LUFS (−16.0 to −16.2 measured on all seven videos)
-- ✅ **Sound design and mix automation:** `sound: { beds, cues, samples }` from `Reel.synth` (bit-exact DSP: additive, noise, sub, swell, an endless Shepard rise that closes on itself, zero-crossing cuts of the narration); four buses with gain lanes, mutes, a tunable duck and stingers at any time; `reely render --stems`
+- ✅ **Sound design and mix automation:** `sound: { beds, cues, samples }` from `Reel.synth` (bit-exact DSP: additive, noise, sub, swell, an endless Shepard rise that closes on itself, footsteps, cloth, room tone, a short room reverb, zero-crossing cuts of the narration); four buses with gain lanes, mutes, a tunable duck and stingers at any time; `reely render --stems`
 - ✅ **Motion signatures:** `//@motion style` moves blocks, the actor, tracks and the camera the way each style's material moves (paper stops dead, rubber overshoots, pixels step on threes); `S.move` and `Reel.motion.*` for hand-built motion; `//@motion classic` is the historic pop, pixel for pixel
 - ✅ **Loop mode:** `//@loop on` loops seamlessly in picture and sound; `reely loopqa` measures the seam and names every layer that does not close
 - ✅ **Cuts that move:** `match` glues the outgoing scene's figure to the incoming one's and carries both pictures; `morph` turns one library object into another over that move (paths matched, colours in Lab); real `push` and `slide`; over tracks and captions ride the move correctly

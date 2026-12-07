@@ -18,7 +18,8 @@ What it checks
              frozen      the picture does not change for 2 s or more (warning: a held frame can be meant)
   loudness integrated loudness at the target ± 1 LUFS (EBU R128, measured on the file) — the build's //@loudness, else
            −16; --lufs overrides it; true peak of the mix ≤ −1 dBTP and the
-           encoded audio below full scale (AAC overshoots the mix by a few tenths of a dB); no long silence
+           encoded audio below full scale (AAC overshoots the mix by a few tenths of a dB); no flat top in the decoded
+           samples (3+ in a row at full scale: clipping); no long silence
   size     the file's size and bitrate, and the picture's bitrate scene by scene (from the packet sizes). With a
            //@deliver budget (whatsapp = 16 MB, or <N>MB) a file over it gets one line per scene that spends more than
            the budget leaves for the picture; without one the size is set against WhatsApp's 16 MB as a note
@@ -32,6 +33,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+import numpy as np
 
 ROOT = Path(__file__).resolve().parent
 W, H = 1080, 1920
@@ -86,6 +89,34 @@ def loudness(mp4):
     tp = re.search(r"Peak:\s+(-?[\d.]+) dBFS", summary)
     sil = [(float(a), float(b)) for a, b in re.findall(r"silence_end: ([\d.]+) \| silence_duration: ([\d.]+)", r.stderr)]
     return (float(i.group(1)) if i else None), (float(tp.group(1)) if tp else None), [(end - d, end) for end, d in sil]
+
+
+CLIP_LEVEL = 0.999  # a sample at or over this (of full scale) is at the rail
+CLIP_RUN = 3  # this many in a row on one channel is a flat top: the waveform was cut off, not a peak that touched
+
+
+def clipping(channels, sr, level=CLIP_LEVEL, run=CLIP_RUN):
+    """Flat tops in decoded audio: [(t seconds, run length in samples, channel)], the first of each run of ≥ `run` samples
+    at or over `level` of full scale, in time order. A lone full-scale sample is a peak that touched; a run is a waveform
+    cut off by the converter or a gain stage — audible as a crackle. `channels` is a list of 1-D arrays of floats."""
+    out = []
+    for c, x in enumerate(channels):
+        x = np.abs(np.asarray(x, dtype=np.float64)) >= level
+        if not x.any():
+            continue
+        d = np.diff(np.concatenate(([0], x.astype(np.int8), [0])))
+        a, b = np.flatnonzero(d == 1), np.flatnonzero(d == -1)
+        out += [(float(i / sr), int(j - i), c) for i, j in zip(a, b) if j - i >= run]
+    return sorted(out)
+
+
+def decoded_audio(mp4, sr=48000):
+    """The file's audio decoded to float samples: ([left, right], sr), or (None, sr) when there is none."""
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-v", "error", "-i", str(mp4), "-vn", "-ac", "2", "-ar", str(sr), "-f", "f32le", "-"], capture_output=True)
+    if r.returncode != 0 or not r.stdout:
+        return None, sr
+    x = np.frombuffer(r.stdout, dtype="<f4").reshape(-1, 2)
+    return [x[:, 0], x[:, 1]], sr
 
 
 def loudness_curve(mp4):
@@ -219,6 +250,14 @@ def check_video(mp4, html=None, target=None):
                     add("error", "loudness", f"true peak of the mix is {m['truePeakDb']:.1f} dBTP — it must stay at or under {MAX_TP:.0f} dBTP")
             except ValueError:
                 pass
+        # a flat top in the decoded samples: the waveform cut off somewhere (the codec, a gain stage) — heard as a crackle
+        chs, sr = decoded_audio(mp4)
+        if chs is not None:
+            clips = clipping(chs, sr)
+            facts["clipped"] = len(clips)
+            if clips:
+                t0 = clips[0][0]
+                add("error", "clipping", f"{len(clips)} flat top(s) in the decoded audio — {CLIP_RUN}+ samples in a row at full scale, the first at {t0:.3f} s (the longest {max(c[1] for c in clips)} samples); the mix must stay under −1 dBTP before it is encoded", round(t0, 3), where(t0))
         for a, b in silences:
             if a > 0.5:
                 add("warning", "audio", f"{b - a:.1f} s of silence ({a:.2f}–{b:.2f} s)", round(a, 3), where(a))

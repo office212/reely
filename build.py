@@ -86,7 +86,7 @@ AUDIO_FEATURES = ("level", "bass", "mid", "high", "onset")
 BEATS_FORMAT = "reely-beats/1"  # //@beats <name>.beats.json: written by `reely beats` (tools/beats.py), read by modules/beats.js
 BEATS_DECLARED = {"tempo": (20.0, 400.0), "offset": (0.0, 60.0), "meter": (1, 12)}  # //@beats tempo=128 offset=0.05 meter=4: a grid the author declares
 FRAME = 1 / 24  # a cut more than one frame off the bar grid is heard as off the beat
-STYLE_HELPERS = {"kit", "models", "hair", "skin", "cast", "gltf", "sets", "grammar"}  # `requires` entries that are shared modules in styles/_<name>.js, not vendored libraries
+STYLE_HELPERS = {"kit", "models", "hair", "skin", "cast", "gltf", "sets", "grammar", "acoustics"}  # `requires` entries that are shared modules in styles/_<name>.js, not vendored libraries
 NOTES = {"C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"}
 HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 MIME = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".webm": "audio/webm", ".flac": "audio/flac"}
