@@ -67,14 +67,14 @@ from pathlib import Path
 DEFAULTS = {
     "closeEye": 18.0, "midEye": 4.0,
     "weights": {"lens": 10, "focus": 10, "modeling": 12, "catchlight": 12, "skin": 12, "eyes": 4, "texture": 8, "asymmetry": 8, "pupils": 4, "clean": 10, "life": 6,
-                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6, "idle": 6, "micro": 5, "cloth": 5},
+                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6, "idle": 6, "micro": 5, "cloth": 5, "ground": 5},
     "series": {"seconds": 20.0, "fps": 10},
 }
-PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "micro", "idle", "cloth", "exposure", "presence")
+PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "micro", "idle", "cloth", "ground", "exposure", "presence")
 APPLIES = {
     "lens": ("close",), "focus": ("close", "mid"), "key": ("close", "mid"), "modeling": ("close", "mid"), "catchlight": ("close", "mid"), "skin": ("close", "mid"),
     "flush": ("close",), "flyaway": ("close",), "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
-    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"), "cloth": ("close", "mid"),
+    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"), "cloth": ("close", "mid"), "ground": ("mid", "far"),
     "exposure": ("close", "mid", "far"), "presence": ("close", "mid", "far"),
 }
 NATURAL_EYE = {"adult": 0.19, "child": 0.22}  # eyeball radius / interpupillary distance: 12 / 63 mm, 11.5 / 52 mm
@@ -813,6 +813,37 @@ def p_presence(rgb, sub_box):
     return part(s, round(ratio, 2), f"subject / surround {ratio:.2f} : 1" + ("" if s >= 1 else " — the subject melts into the background"))
 
 
+def p_ground(rgb, subject):
+    """
+    A person who stands on the floor stands IN it: the ground right under the feet is darker than the ground beside them
+    (a contact shadow — the light the body blocks — or the key light's own cast shadow: either grounds them). Full marks
+    at 0.9 of the ground beside them or darker, none at 1.0. Measured on the frame where the feet are in it: the median luminance of
+    a band under the soles (the middle 60 % of the subject's width) against the same band 0.35–0.9 widths to each side.
+    None when the subject is not grounded (it floats, or `contact: false`) or its feet are out of the frame.
+    """
+    import numpy as np
+    box = subject.get("box") if subject else None
+    if not box or not subject.get("grounded"):
+        return None
+    H, W = rgb.shape[:2]
+    x, y, w, h = box["x"], box["y"], box["w"], box["h"]
+    foot = y + h
+    if foot > H - 12 or foot < 0.3 * H or w < 8:
+        return None
+    Y = lum(linear(rgb))
+    y0, y1 = int(max(0, foot - 0.025 * h)), int(min(H, foot + 0.02 * h + 3))
+    under = Y[y0:y1, int(max(0, x + 0.2 * w)):int(min(W, x + 0.8 * w))]
+    sides = [Y[y0:y1, int(max(0, a)):int(min(W, b))] for a, b in ((x - 0.9 * w, x - 0.35 * w), (x + 1.35 * w, x + 1.9 * w))]
+    sides = [v for v in sides if v.size >= 4]
+    if under.size < 4 or not sides:
+        return None
+    a = float(np.median(under)) + 0.004
+    b = float(np.median(np.concatenate([v.ravel() for v in sides]))) + 0.004
+    ratio = a / b
+    s = ramp(ratio, 1.0, 0.9)
+    return part(s, round(ratio, 3), f"the ground under the feet at {ratio:.2f} of the ground beside them" + ("" if s >= 1 else " — the person floats over the floor: nothing darkens the ground under them"))
+
+
 # ── one frame ───────────────────────────────────────────────────────────────
 def grade_frame(rgb, probe, cfg=None, series=None):
     """
@@ -875,6 +906,8 @@ def grade_frame(rgb, probe, cfg=None, series=None):
             parts["idle"] = p_idle(body_track(series))
         if want("cloth"):
             parts["cloth"] = p_cloth(cloth_track(series))
+    if want("ground"):
+        parts["ground"] = p_ground(rgb, subject)
     sb = subject_box(subject, eyes, cx, cy, io, W, H)
     parts["exposure"] = p_exposure(rgb, sb)
     parts["presence"] = p_presence(rgb, sb)

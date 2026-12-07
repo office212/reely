@@ -296,6 +296,22 @@ dress = R.cloth_track([{"t": k / 10, "subjects": [{"object": "woman", "person": 
           "skirt": {"x": 0.0012 * math.sin(k / 10 * 1.7), "flare": 0.0, "twist": 0.0}}}]} for k in range(200)])
 check(R.p_cloth(dress)["score"] == 1, "cloth: a short-sleeved dress over tights has no joint to crease: its swinging hem scores 1")
 
+# ground (stage 7): the floor under a standing person's feet darker than beside them grounds them; a float loses
+def ground_frame(under=0.55, floor=0.6):
+    f = _np.full((1920, 1080, 3), int(255 * floor), _np.uint8)
+    f[1400:1460, 470:610] = int(255 * under)  # the shadow under the soles (the box's bottom at y 1440, x 440…640)
+    return f
+
+
+GBOX = {"x": 440.0, "y": 800.0, "w": 200.0, "h": 640.0}
+gnd = R.p_ground(ground_frame(), {"box": GBOX, "grounded": True})
+flt = R.p_ground(ground_frame(under=0.6), {"box": GBOX, "grounded": True})
+check(gnd["score"] == 1 and gnd["value"] < 0.9, f"ground: a shadow under the feet scores 1 ({gnd['text']})")
+check(flt["score"] == 0, f"ground: a floor as bright under the feet as beside them scores 0 ({flt['text']})")
+check(R.p_ground(ground_frame(), {"box": GBOX, "grounded": False}) is None, "ground: a floating subject is not judged")
+check(R.p_ground(ground_frame(), {"box": dict(GBOX, h=1200.0), "grounded": True}) is None, "ground: feet out of the frame are not judged")
+check(R.APPLIES["ground"] == ("mid", "far"), "ground: judged where the feet show (mid, far)")
+
 print(f"realism_test: {len(fails)} failure(s)" if fails else "realism_test: all passed")
 sys.exit(1 if fails else 0)
 

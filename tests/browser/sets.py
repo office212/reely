@@ -5,7 +5,13 @@ lens' side); contact shadows under every grounded subject (an orthographic depth
 reflections in polished, wet and tiled floors (a mirrored camera clipped at the ground, blurred); the set's own air and
 practical lights; and the aerial cap that keeps a wide figure from dissolving into haze. The probe's `set` reports it.
 """
+import sys
+from pathlib import Path
+
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "tools"))
+import realism  # noqa: E402
 
 TAGS = ("cast",)  # a heavy realistic-character check: CI runs it when the cast's files change, and every night
 
@@ -44,3 +50,8 @@ def run(h):
     la, lb = img[3][band][..., :3].mean(), img[4][band][..., :3].mean()
     h.check(la < lb * 0.97, f"the ground under the dog's feet is darker with a contact shadow: {la:.1f} vs {lb:.1f}")
     h.check(not a["set"]["layers"]["fg"], "the studio has no foreground element")
+
+    # 4 · the realism part `ground`: the woman in the room and the people on the wet street stand in the floor
+    for i, name in ((0, "the woman in the room"), (2, "the man on the night street")):
+        r = realism.p_ground(img[i][..., :3].astype(np.uint8), got[i]["subjects"][0])
+        h.check(r is not None and r["score"] >= 0.99, f"{name}: ground {None if r is None else r['text']}")

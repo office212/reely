@@ -206,6 +206,21 @@ word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene
   stance's motion, solved as a convolution of its past (pure), plus a turning subject's flare and drag (`spin` on the
   subject) on the skirt's `sway` `flare` `twist` morphs. The probe's `cloth` (`garments`, `sleeves`, `want`, `crease`,
   `skirt`); the realism part `cloth`. Fixture: `tests/cloth.scene.js`.
+- **Sets** (stage 7): `room` (an oak floor, a window with curtains, a sofa, a floor lamp, books, plants), `lab` (an epoxy
+  floor, tiled walls, a bench with glassware, a microscope, a fume hood) and `street` (pavement and asphalt, a row of
+  facades with shopfronts, lamp posts, a bench; wet with `rain`) are built in `styles/_sets.js` in three depth layers: the
+  distance, the floor the subject stands on and a foreground element beside the lens (a door jamb, a steel upright, a
+  stone pillar; placed from the camera at the scene's middle, out of focus, never in a shot closer than 1.4 m;
+  `foreground: false`). Each set brings its light (`window` `lab`; a set's practical lamp lights the night) and its air
+  (`dust`; the rainy street's `rain`); words: `living room` `home` `indoors` `interior` `laboratory` `city` `road`
+  `sidewalk` `pavement`. Every subject standing on the ground gets a **contact shadow** (an orthographic depth pass from
+  just under the floor over its footprint, blurred ≈ 2 cm at the soles and ≈ 15 cm under the body; `contact: false` turns it off)
+  and polished, tiled and wet floors **reflect** it (the world from a camera mirrored in the floor, clipped
+  there and blurred; the studio 0.18, the room 0.4, the lab 0.6, a wet street 0.85; `reflections: false` or 0…2). The
+  haze between the lens and the subject it frames is capped (`AERIAL`: an optical depth of 0.1) so a wide shot's people
+  never dissolve. New sets: `Reel.real.sets.<name> = { about, fog, light, air, build(grp, seed, k), fg(k) }` with
+  `Reel.real.setKit.texture` for seeded canvas textures. The probe's `set` (`name layers mirror contact air practical
+  aerial`) and each subject's `grounded`; the realism part `ground`. Fixture: `tests/sets.scene.js`.
 - One subject per shot is the norm; a list of `{ object, at: [x, z], turn, scale }` makes a group. Without `at`, subjects stand
   side by side as far apart as their widths need, and the camera frames all of them (a subject that gives light, such
   as `star`, or one marked `prop: true`, is a prop: it may fall outside the frame). Two subjects fit a `medium` shot.
@@ -700,7 +715,7 @@ frames) wants the nose and cheeks redder and the under-eyes darker than the lit 
 `flyaway` (close) wants strands standing off the hair's silhouette: a helmet of hair fails it; `idle` (close, mid; the
 probe's `body` over the series) wants a breath, a stance that moves off a loop and curled, living fingers; `micro` (close,
 mid) wants smile, brows and squint drifting, not a mask and not a loop; `cloth` (close, mid) wants garments that fold at the
-joints they cover, the sleeves the outfit asks for and a skirt that swings. A new realism part
+joints they cover, the sleeves the outfit asks for and a skirt that swings; `ground` (mid, far) wants the floor under a standing person's feet darker than beside it: a figure floating over the floor fails it. A new realism part
 goes into `tools/realism.py` (a `p_<name>` returning `part(score, value, text)`, its weight, the sizes it applies to)
 with a case in `tests/unit/realism_test.py`.
 
@@ -1145,6 +1160,9 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 
 | `set` | the ground and the distance |
 |---|---|
+| `room` | a living room: an oak floor that reflects, a window with drapes, a sofa, a lamp, books and a plant; dust in the light |
+| `lab` | a laboratory: a white epoxy floor that reflects, tiled walls, a bench of glassware, shelves of bottles, light panels |
+| `street` | a city street: a pavement of concrete slabs, the kerb, an asphalt road (wet and mirroring in the rain), shopfronts and facades across it, lamp posts, a bench, a tree |
 | `studio` | a seamless dark studio floor that fades into the backdrop |
 | `void` | no ground: the subject floats in dark haze |
 | `snow` | a snowfield with drifts and far hills |
