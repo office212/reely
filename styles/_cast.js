@@ -214,7 +214,7 @@
       width: child ? 0.7 : sex > 0.5 ? 0.92 : 1,
       skin: colour(o.tone, TONES, M.tone),
       eyes: colour(o.eyes, EYES, M.eyes),
-      hair: { style: hairIn.style || M.hair, color: hairColor, length: hairIn.length == null ? 1 : +hairIn.length, curl: hairIn.curl == null ? (hairIn.style === 'curly' ? 1 : 0) : +hairIn.curl },
+      hair: { style: hairIn.style || M.hair, color: hairColor, length: hairIn.length == null ? 1 : +hairIn.length, curl: hairIn.curl == null ? (hairIn.style === 'curly' ? 1 : 0) : +hairIn.curl, ...Object.fromEntries(['flyaway', 'patchy', 'strandVar', 'shiftVar'].filter(k => hairIn[k] != null).map(k => [k, +hairIn[k]])) },
       outfit: Object.assign({ top: '#556070', bottom: '#2b2f38', shoes: '#1d1a18', sleeves: 'long' }, outfitIn),
       beard: o.beard == null ? M.beard : o.beard === true ? 0.7 : +o.beard || 0,
       stoop: age > 65 ? clamp((age - 65) / 25) : 0,
@@ -798,6 +798,29 @@
     }
     return { tint: [r, g, b], move: [dx, dy, dz] };
   }
+  /**
+   * The ear by its shape, in the eye-distance units of complexionAt (x across, y up, z toward the lens, from the eyes'
+   * midpoint): what stands out of the skull's side behind the cheek. The Vitruvian skin carries its ears on the head bone
+   * (no vertex is weighted to the DEF-ear bones), so the bones cannot say where an ear is. 0…1, pure.
+   */
+  function earAt(x, y, z) {
+    const s4 = v => v * v * v * v;
+    return sm(1.06, 1.22, Math.abs(x)) * Math.exp(-(s4((y + 0.34) / 0.52) + s4((z + 1.42) / 0.32)));
+  }
+  /**
+   * How thin the flesh is at a point of the head (the same eye-distance units as complexionAt; ear: the ear bones'
+   * weight): 0 thick … 1 a thin edge light passes through — the ears, a nostril's wings and rim, the lips' red, a little
+   * of the nose's tip. Pure: the skin's back-scatter (realistic.js R_THICK) is scaled by it.
+   */
+  function thicknessAt(x, y, z, ear) {
+    const G = (a, b) => Math.exp(-(a * a + b * b)),
+      ax = Math.abs(x),
+      fwd = sm(-0.3, 0.15, z);
+    const wings = 0.65 * G((ax - 0.22) / 0.1, (y + 0.68) / 0.1) * fwd,
+      tip = 0.3 * G(x / 0.12, (y + 0.58) / 0.12) * sm(-0.1, 0.3, z),
+      lips = 0.4 * G(x / 0.36, (y + 1.12) / 0.12) * fwd;
+    return clamp(Math.min(1, ear) * 0.95 + wings + tip + lips);
+  }
   // ── the eyes: where they look, how they jump, the pupils ──────────────────
   /**
    * Fixations: the eyes rest on a point for 0.25–2 s (a long hold now and then), then jump to the next in ≈ 45 ms — a
@@ -1276,7 +1299,7 @@
   const strandsOn = ctx => !!(ctx.hair && REAL.hair && typeof REAL.hair.mesh === 'function' && !(ctx.o && ctx.o.shells));
   const skinOf = (ctx, o) =>
     strandsOn(ctx) && REAL.skin && typeof REAL.skin.params === 'function'
-      ? ctx.mat('skin', Object.assign(REAL.skin.params({ tone: o.tone, age: o.age, oil: o.oil, freckles: o.freckles, vertexColors: !!o.vertexColors, maps: o.maps, detail: o.detail }), o.vertexColors ? { vertexColors: true } : {}))
+      ? ctx.mat('skin', Object.assign(REAL.skin.params({ tone: o.tone, age: o.age, oil: o.oil, freckles: o.freckles, vertexColors: !!o.vertexColors, maps: o.maps, detail: o.detail }), o.vertexColors ? { vertexColors: true } : {}, o.thick ? { thick: true } : {}))
       : skinAPI().material(o);
   // the cast's hair styles → the groom styles
   const GROOM = { short: 'short', long: 'long', bob: 'bob', bun: 'bun', curly: 'curly', buzz: 'crop', bald: 'bald' };
@@ -2047,7 +2070,8 @@
           color: sp.hair.color,
           length: hb.length * sp.hair.length,
           curl: sp.hair.curl ? Math.max(hb.curl, sp.hair.curl) : hb.curl,
-          seed: 7,
+          seed: o.seed != null && isFinite(+o.seed) ? (Math.abs(Math.floor(+o.seed)) % 9973) + 7 : 7, // a seeded person grows their own hair
+          ...Object.fromEntries(['flyaway', 'patchy', 'strandVar', 'shiftVar'].filter(k => sp.hair[k] != null).map(k => [k, sp.hair[k]])),
           region: (x, y, z) => scalpAt(x / F, y / F, z / F),
           collide: [{ at: skullC, r: skullR }, { at: [neck[0], neck[1], neck[2]], r: [0.2, 0.3, 0.22] }, { at: [chest[0], chest[1] + 0.05, chest[2] - 0.05], r: [0.62, 0.22, 0.3] }],
           center: [skullC[0], skullC[1] + skullR[1] * 0.2, skullC[2]],
@@ -2389,7 +2413,7 @@
           y = (w.y - mid.y) / io,
           z = (w.z - mid.z) / io,
           near = x * x + (y + 0.8) * (y + 0.8) < 9, // the head and the neck only
-          f = near ? complexionAt(C, x, y, z, Math.min(1, ear)) : null;
+          f = near ? complexionAt(C, x, y, z, Math.min(1, Math.max(ear, earAt(x, y, z)))) : null;
         if (col) col.set(f ? f.tint : [1, 1, 1], i * 3);
         if (f && (f.move[0] || f.move[1] || f.move[2])) {
           w.x += f.move[0] * lr;
@@ -2404,6 +2428,41 @@
       if (col) colours = col;
     }
     return colours;
+  }
+  /**
+   * The skin's thickness per vertex (thicknessAt, on the head; 0 elsewhere) as an attribute `thick` on its geometry —
+   * its own copy, so it never reaches another person built from the same file. → the Float32Array.
+   */
+  function vitThickness(T3, skin, eyeW, owned) {
+    if (!skin) return null;
+    skin.updateMatrixWorld(true);
+    if (!owned) {
+      skin.geometry = skin.geometry.clone();
+      floatPositions(T3, skin.geometry);
+    }
+    const g = skin.geometry,
+      pos = g.attributes.position,
+      si = g.attributes.skinIndex,
+      sw = g.attributes.skinWeight,
+      bones = skin.skeleton ? skin.skeleton.bones : [],
+      isEar = bones.map(b => /^DEF-ear/.test(b.name)),
+      mid = eyeW.L.clone().add(eyeW.R).multiplyScalar(0.5),
+      io = Math.max(0.03, eyeW.L.distanceTo(eyeW.R)),
+      lr = Math.sign(eyeW.L.x - eyeW.R.x) || 1,
+      w = new T3.Vector3(),
+      th = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      w.fromBufferAttribute(pos, i).applyMatrix4(skin.matrixWorld);
+      const x = ((w.x - mid.x) * lr) / io,
+        y = (w.y - mid.y) / io,
+        z = (w.z - mid.z) / io;
+      if (x * x + (y + 0.8) * (y + 0.8) >= 9) continue;
+      let ear = 0;
+      if (si && sw) for (let k = 0; k < 4; k++) if (isEar[si.getComponent(i, k)]) ear += sw.getComponent(i, k);
+      th[i] = thicknessAt(x, y, z, Math.max(ear, earAt(x, y, z)));
+    }
+    g.setAttribute('thick', new T3.BufferAttribute(th, 1));
+    return th;
   }
   /**
    * A person's moles on a copy of their albedo: small soft brown discs at seeded points of the face and the neck (the skin's
@@ -2535,10 +2594,11 @@
       eyeRest[side] = new T3.Vector3(e0[0], e0[2], -e0[1]);
     }
     const complexion = complexionOf(sp, o, o.seed != null && isFinite(+o.seed) ? Math.abs(Math.floor(+o.seed)) * 7919 + 13 : seed), // `seed` names a person
-      skinTint = vitComplexion(T3, parts, eyeRest, complexion);
+      skinTint = vitComplexion(T3, parts, eyeRest, complexion),
+      thick = o.translucent === false ? null : vitThickness(T3, parts.skin, eyeRest, !!(complexion && complexion.on)); // thin flesh glows when backlit
     // ── materials
     const of = sp.outfit,
-      skinBase = skinOf(ctx, { tone: sp.skin, age: sp.age, oil: o.oil, freckles: o.freckles, sss: 0.32, bump: 0.0012, name: 'skin' }),
+      skinBase = skinOf(ctx, { tone: sp.skin, age: sp.age, oil: o.oil, freckles: o.freckles, sss: 0.32, bump: 0.0012, name: 'skin', thick: !!thick }),
       skinMat = skinBase.clone();
     skinMat.onBeforeCompile = skinBase.onBeforeCompile;
     skinMat.customProgramCacheKey = () => (skinBase.customProgramCacheKey ? skinBase.customProgramCacheKey() : '') + ':vitruvian';
@@ -2834,7 +2894,8 @@
           color: sp.hair.color,
           length: hb.length * sp.hair.length,
           curl: sp.hair.curl ? Math.max(hb.curl, sp.hair.curl) : hb.curl,
-          seed: 7,
+          seed: o.seed != null && isFinite(+o.seed) ? (Math.abs(Math.floor(+o.seed)) % 9973) + 7 : 7, // a seeded person grows their own hair
+          ...Object.fromEntries(['flyaway', 'patchy', 'strandVar', 'shiftVar'].filter(k => sp.hair[k] != null).map(k => [k, sp.hair[k]])),
           region: (x, y, z) => scalpAt(x / F, y / F, z / F),
           collide: [{ at: skullC, r: skullR }, { at: [neck.x, neck.y, neck.z], r: [0.2, 0.3, 0.22] }, { at: [chest.x, chest.y + 0.05, chest.z - 0.05], r: [0.62, 0.22, 0.3] }],
           center: [skullC[0], skullC[1] + skullR[1] * 0.2, skullC[2]],
@@ -2939,6 +3000,8 @@
     root.userData.rig = face;
     root.userData.vitruvian = { member: kind, height: sp.H, scale: k, keys: info.keys || [] };
     root.userData.complexion = complexion;
+    // the thin flesh's share of the head's skin and how thin it is where it is thinnest (null: translucent: false)
+    root.userData.translucency = thick ? { thin: +(thick.filter(v => v > 0.5).length / Math.max(1, thick.filter(v => v > 0).length)).toFixed(4), max: +Math.max(...thick).toFixed(3), ears: +(thick.filter(v => v > 0.85).length) } : null;
     const hips0 = bone('spine').position.clone();
     return {
       root,
@@ -3854,6 +3917,11 @@
           }
       }
       if (o.muscle != null && !(typeof o.muscle === 'number' && o.muscle >= 0 && o.muscle <= 1)) out.push(`${where}: subject ${name} options.muscle — a number 0…1`);
+      if (o.translucent != null && typeof o.translucent !== 'boolean') out.push(`${where}: subject ${name} options.translucent — true (the default: thin flesh — ears, nostrils, lips — glows when backlit) or false`);
+      if (o.translucent != null && o.base === 'stylized') out.push(`${where}: subject ${name} options.translucent: not on the stylized body — the stylized cast stays stylized`);
+      if (o.hair && typeof o.hair === 'object')
+        for (const k of ['flyaway', 'patchy', 'strandVar', 'shiftVar'])
+          if (o.hair[k] != null && !(typeof o.hair[k] === 'number' && o.hair[k] >= 0 && o.hair[k] <= 1)) out.push(`${where}: subject ${name} options.hair.${k} — a number 0…1 (${{ flyaway: 'the share of strands that leave their clump', patchy: 'how far the roots thin in patches', strandVar: 'how far strands differ in shade', shiftVar: 'how far the highlight band breaks strand by strand' }[k]})`);
       if (o.gaze != null && o.base !== 'stylized') {
         const bad = gazeProblem(o.gaze);
         if (bad) out.push(`${where}: subject ${name} options.gaze ${bad}`);
@@ -3864,5 +3932,5 @@
     return out;
   }
 
-  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);

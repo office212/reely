@@ -25,8 +25,8 @@ over as many sessions as it takes. **Read this file first in every session and r
 |---|---|---|
 | 0 | Quality gate: `reely frames` (before / after frames per PR) and the graded `realism` measure in judge.bar.json | merged (#27) |
 | 1 | Portrait lighting and camera: 3/4 portrait presets (side key, weak fill, rim), autofocus on the near eye, 50–85 mm on close-ups, never wide on a face; eyes: catchlights shaped like the source, slight pupil asymmetry, gaze / saccade support | merged (#30) |
-| 2 | Per-person skin and de-beautification: region tint per seed (nose, cheeks, ears, lips redness; under-eye darkness; moles, freckles; beard shadow); Generic_Asymmetry toward 0.4–0.5; natural eye size; nose and brow variation | in review |
-| 3 | Hair and skin optics: frizz, flyaways, non-uniform density, darker roots, anisotropic specular; thickness-aware SSS (ears, nostrils, lips glow when backlit) | — |
+| 2 | Per-person skin and de-beautification: region tint per seed (nose, cheeks, ears, lips redness; under-eye darkness; moles, freckles; beard shadow); Generic_Asymmetry toward 0.4–0.5; natural eye size; nose and brow variation | merged (#31) |
+| 3 | Hair and skin optics: frizz, flyaways, non-uniform density, darker roots, anisotropic specular; thickness-aware SSS (ears, nostrils, lips glow when backlit) | in review |
 | 4 | Body idle: breathing, weight shifts, non-periodic head / shoulder drift, finger micro-motion, no stiff fingers; the procedural idle on the stylized cast too | — |
 | 5 | Micro-expressions and gaze moods: irregular blinks (3–6 s ± variance), saccades, gaze to the speaker / side / subject, a breath before speaking, lip-sync from words.json | — |
 | 6 | Cloth: verlet for skirts, scarves, sleeves driven by the body; wrinkle normals that follow joint bends | — |
@@ -62,13 +62,15 @@ Each stage that adds a capability adds the realism part that measures it (tools/
   the nightly run; not the program's).
 - Stage 1 — PR #30: portrait rigs loop / rembrandt / window, 3/4 views, near-eye focus, ≥ 50 mm on faces, waist-up
   medium, shaped catchlights, pupil asymmetry, gaze tracks and irregular saccades; parts `key` and `saccades`. 91 → 93.
+- Stage 2 — PR #31: a per-person complexion on the Vitruvian cast (blood, under-eyes, beard shadow, moles, a seeded
+  asymmetry), `options.complexion`, the part `flush`. 93 → 94.
 
 ## Next step
 
-Stage 2 is the PR from branch `ccr-b6168584-bu1wfv`: a per-person complexion on the Vitruvian cast drawn from the seed
-(`complexionOf` / `complexionAt` in styles/_cast.js: nose, cheek and ear blood, under-eye darkness, a man's beard
-shadow, 0–3 moles painted into the albedo, a seeded asymmetry of nose, mouth corner, jaw, brows and an ear moved on the
-head's vertices), `options.complexion` (false, or overrides), the probe's `complexion`, the realism part `flush`.
-93 → 94 (`docs/quality/stage-02/`); golden: only the Vitruvian people's frames moved. Not covered (left for later
-stages if the grade asks): the MakeHuman and sculpted people, freckles on the cast, eye size. Wait for CI, merge it,
-restart the branch from main, then start stage 3 (hair and skin optics).
+Stage 3 is the PR from branch `ccr-b6168584-bu1wfv`: a head of hair grows unevenly (`patchy` roots, `flyaway` strands
+1–3 cm off the head, `strandVar` shades, `shiftVar` a broken highlight band — head styles only, never coats, brows or
+lashes; a seeded person grows their own hair) and thin flesh glows when backlit (`thicknessAt`, `earAt`: the ears are
+found by their shape, since the Vitruvian skin carries them on the head bone — which also makes stage 2's ear flush
+work; `translucent: false`); the probe's `translucency`; the realism part `flyaway`. 90 → 95 under the new part
+(`docs/quality/stage-03/`); golden: only people with head hair moved. Wait for CI, merge it, restart the branch from
+main, then start stage 4 (body idle).

@@ -257,7 +257,7 @@
     steel:   { color: '#c4c8ce', roughness: 0.3, metalness: 1, bump: 0.002, scale: 80, roughVar: 0.2 },
     gold:    { color: '#e2b04f', roughness: 0.22, metalness: 1, bump: 0.0015, scale: 80, roughVar: 0.15 },
   };
-  const INJECT_KEYS = ['bump', 'scale', 'vary', 'roughVar', 'sss', 'sssCol', 'sparkle', 'world', 'env'];
+  const INJECT_KEYS = ['bump', 'scale', 'vary', 'roughVar', 'sss', 'sssCol', 'sparkle', 'world', 'env', 'thick'];
   const PHYSICAL = ['clearcoat', 'sheen', 'ior', 'transmission', 'iridescence'];
   /**
    * A material by kind with overrides: mat('skin', { color: '#8d5a3c' }). Cached; vertexColors when asked. A texture
@@ -293,14 +293,16 @@
       tNoise: G.uNoise,
     };
     if (patch) Object.assign(u, patch.uniforms(T3, o));
-    const flags = (o.bump || o.vary || o.roughVar ? '#define R_NOISE\n' : '') + (o.bump ? '#define R_BUMP\n' : '') + (o.sss ? '#define R_SSS\n' : '') + (o.sparkle ? '#define R_SPARKLE\n' : '') + (patch ? `#define ${patch.define}\n` : '');
+    const flags = (o.bump || o.vary || o.roughVar ? '#define R_NOISE\n' : '') + (o.bump ? '#define R_BUMP\n' : '') + (o.sss ? '#define R_SSS\n' : '') + (o.sss && o.thick ? '#define R_THICK\n' : '') + (o.sparkle ? '#define R_SPARKLE\n' : '') + (patch ? `#define ${patch.define}\n` : '');
     if (flags) m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, u);
+      // a thickness per vertex (o.thick: the mesh carries a `thick` attribute, 0 thick … 1 a thin edge of flesh: an ear,
+      // a nostril's wing, a lip's rim) scales the light that comes through from behind
       sh.vertexShader =
-        'varying vec3 vRP; uniform float uRWorld;\n' +
-        sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRP = uRWorld > 0.5 ? (modelMatrix * vec4(position, 1.0)).xyz : position;');
+        (o.sss && o.thick ? 'attribute float thick; varying float vThick;\n' : '') + 'varying vec3 vRP; uniform float uRWorld;\n' +
+        sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRP = uRWorld > 0.5 ? (modelMatrix * vec4(position, 1.0)).xyz : position;' + (o.sss && o.thick ? ' vThick = thick;' : ''));
       sh.fragmentShader =
-        `${flags}varying vec3 vRP; uniform float uBump, uScale, uVar, uRoughVar, uSSS, uSparkle, uRWorld; uniform vec3 uSSSCol, uKeyDir, uKeyCol; ${NOISE_TEX}\n` +
+        `${flags}${o.sss && o.thick ? 'varying float vThick;\n' : ''}varying vec3 vRP; uniform float uBump, uScale, uVar, uRoughVar, uSSS, uSparkle, uRWorld; uniform vec3 uSSSCol, uKeyDir, uKeyCol; ${NOISE_TEX}\n` +
         sh.fragmentShader
           .replace(
             '#include <color_fragment>',
@@ -336,6 +338,9 @@
             #ifdef R_SSS
             { float ndl = dot(normal, uKeyDir), wrap = max(0.0, (ndl + uSSS) / (1.0 + uSSS)) - max(0.0, ndl);
               float back = pow(max(0.0, dot(-geometryViewDir, uKeyDir)), 3.0) * (1.0 - abs(dot(normal, geometryViewDir)));
+              #ifdef R_THICK
+              back *= 0.3 + 2.4 * vThick; back += pow(max(0.0, dot(-geometryViewDir, uKeyDir)), 1.5) * vThick * 0.6; // thin flesh glows when backlit, thick skin barely
+              #endif
               reflectedLight.directDiffuse += uKeyCol * uSSSCol * diffuseColor.rgb * (wrap * 0.55 + back * uSSS * 0.7) * RECIPROCAL_PI; }
             #endif
             #ifdef R_SPARKLE
@@ -1452,16 +1457,18 @@
       const box = xs.length ? { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) } : null;
       // the face rig's weights at t (styles/_cast.js faceAt): the lids, for the blink cadence
       let rig = null,
-        complexion = null;
+        complexion = null,
+        translucency = null;
       sub.holder.traverse(o => {
         if (!rig && o.userData && o.userData.rig && typeof o.userData.rig === 'object') rig = o.userData.rig;
         if (!complexion && o.userData && o.userData.complexion) complexion = o.userData.complexion;
+        if (!translucency && o.userData && o.userData.translucency) translucency = o.userData.translucency;
       });
       const fw = rig && REAL.cast && REAL.cast.faceAt ? REAL.cast.faceAt(rig, L.t).weights : null,
         face = fw ? { blink: Math.max(fw.blinkL || 0, fw.blinkR || 0), smile: fw.smile || 0, jaw: fw.jawOpen || 0 } : null;
       // a person for the realism grade: the realistic cast and the face — never the stylized cast, which stays stylized
       const stylized = !!(REAL.cast && REAL.cast.useStylized && REAL.cast.useStylized(name, sub.spec.options || {}));
-      return { i, object: name, box, face, stylized, complexion, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
+      return { i, object: name, box, face, stylized, complexion, translucency, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
     });
     const key = (L.w.keyDir || new T3.Vector3(0, 1, 1)).clone().normalize(),
       // the key's angle off the lens axis, seen from the subject (0: on the axis, 90: a side light)

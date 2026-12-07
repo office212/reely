@@ -3277,6 +3277,17 @@ each other, a sentence); <code>tests/browser/portrait.py</code> reads it through
 { object: 'woman', options: { complexion: { moles: 3, asymmetry: 0.9 } } }  // nose cheeks ears undereye beard 0…1, moles 0–6, asymmetry 0…1
 { object: 'man', options: { complexion: false } }                          // the asset's own face</code></pre>
 <p><code>Reel.real.probe()</code> reports each subject's <code>complexion</code>. The stylized cast has none (the option fails the build there). Fixture: <code>tests/complexion.scene.js</code>; <code>tests/browser/complexion.py</code>.</p>
+<p><b>Hair and skin optics.</b> A head of hair — <code>short crop bob long curly bun braid</code>, never a coat, brows, lashes or stubble — grows unevenly, as hair does:</p>
+<table><thead><tr><th>key</th><th>default</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>patchy</code></td><td>0.3</td><td>the roots thin in patches (a low-frequency field over the scalp)</td></tr>
+<tr><td><code>flyaway</code></td><td>0.05</td><td>the share of strands that leave their clump and stand 1–3 cm off the head</td></tr>
+<tr><td><code>strandVar</code></td><td>0.12</td><td>how far strands differ in shade</td></tr>
+<tr><td><code>shiftVar</code></td><td>0.5</td><td>how far the highlight band breaks, strand by strand</td></tr>
+</tbody></table>
+<pre><code>{ object: 'woman', options: { hair: { style: 'long', flyaway: 0.08 } } }
+{ object: 'woman', options: { hair: { style: 'bob', flyaway: 0, patchy: 0, strandVar: 0, shiftVar: 0 } } }   // a sculpted helmet
+{ object: 'man', options: { translucent: false } }                                                           // no light through the ears</code></pre>
+<p>A seeded person grows their own hair. Thin flesh — the ears (found by their shape), a nostril's wings, the lips' red — is thinner than the rest of the head, so it glows when the light comes from behind; the probe reports <code>translucency</code>. Fixture: <code>tests/optics.scene.js</code>; <code>tests/browser/optics.py</code>.</p>
 
 <h3 id="real-catalog">The full catalog</h3>
 <h4><code>subject</code> — what is in front of the lens</h4>
@@ -3701,6 +3712,7 @@ each with overrides (<code>mat('skin', { color: '#8d5a3c' })</code>). <code>buil
 <tr><td><code>eyes</code></td><td>Eyeball radius / eyes' distance 0.19 (a child 0.22)</td><td>4</td></tr>
 <tr><td><code>asymmetry</code></td><td>The eyes 1–3 % off a mirror image</td><td>8</td></tr>
 <tr><td><code>flush</code></td><td>Close only: the nose and the cheeks redder (a*) than the lit face, the skin under the eyes darker than the cheek — a flat, bloodless face is 0</td><td>6</td></tr>
+<tr><td><code>flyaway</code></td><td>Close only: thin strands stand off the top of the hair's silhouette (what an opening of 0.022 × the eyes' distance removes, outside the head's hull): 4 px per column per 100 px of eye distance; 2.2 or less — a helmet — is 0. A busy background, or no hair against it, is not measured</td><td>6</td></tr>
 <tr><td><code>pupils</code></td><td>The pupils 1–10 % apart</td><td>4</td></tr>
 <tr><td><code>clean</code></td><td>Under 0.15 % of the head's pixels speckled (1.5 %: 0)</td><td>10</td></tr>
 <tr><td><code>life</code> · <code>drift</code></td><td>The head wanders 1–25 % of the eyes' distance · its motion does not repeat like one sine</td><td>6 · 5</td></tr>

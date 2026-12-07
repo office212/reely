@@ -429,6 +429,12 @@ irregular, seeded intervals over whatever `gaze` names: the lens (default), a di
 mirror image. Two seeds are two people; `options.complexion: false` keeps the asset's face, and `{ nose, cheeks, ears,
 undereye, beard, moles, asymmetry }` overrides it (`tests/complexion.scene.js`). The stylized cast stays stylized.
 
+**Hair and skin optics.** A head of hair grows unevenly: the roots thin in patches, a few strands leave their clump and
+stand off the head (flyaways), strands differ a shade, and the highlight band breaks strand by strand — `hair: { style:
+'long', flyaway, patchy, strandVar, shiftVar }` sets each (0 turns it off; coats, brows and lashes are left alone). Thin
+flesh — the ears, a nostril's wings, the lips — glows when backlit; `translucent: false` turns it off
+(`tests/optics.scene.js`).
+
 ## Type, foley and a score that listens
 
 Four engine modules turn the narration itself into picture and sound.
@@ -1234,7 +1240,7 @@ Each frame is graded for **character realism** (`tools/realism.py`, 0–100) fro
 says it drew (`Reel.real.probe()`: the lens, the focus, the key light, every eye's place and size on screen — read-only,
 it never moves a pixel). The parts: a portrait lens on a face, focus on the near eye, the key at three quarters, a key / fill ratio across the face,
 catchlights shaped like the light, skin hue and its living variation, the skin's fine relief, natural eye size,
-asymmetry, the blood in the nose and cheeks, unequal pupils, no dithered speckle — and, from the scene posed over 20 s without rendering
+asymmetry, the blood in the nose and cheeks, flyaways off the hair's silhouette, unequal pupils, no dithered speckle — and, from the scene posed over 20 s without rendering
 (`Reel.real.probeSeries`), a head that wanders, a drift that is not one sine, irregular blinks and saccades (never on a clock). A close-up
 is graded on all of them, a medium shot on most, a far figure only on exposure and presence (and does not count).
 `reely judge` grades every realistic video's people the same way, at full size, as its `realism` measure: graded (it
