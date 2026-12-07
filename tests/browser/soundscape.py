@@ -12,6 +12,7 @@ Stage 10 of PROGRAM.md on tests/soundscape.scene.js: what a realistic shot sound
 The numbers are kept in out/selftest/soundscape/report.json.
 """
 import json
+import wave
 
 import numpy as np
 
@@ -32,6 +33,15 @@ SUM_JS = """async () => {
   let e = 0, m = 0;
   for (let c = 0; c < 2; c++) for (let i = 0; i < mix[c].length; i++) { const d = sum[c][i] - mix[c][i]; e += d * d; m += mix[c][i] * mix[c][i]; }
   return 10 * Math.log10(e / m); }"""
+
+
+def write_wav(path, chs):
+    """Keep a bounced stem (16-bit stereo at SR) for a look or a listen: out/selftest/soundscape/<stem>.wav."""
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(np.round(np.clip(np.stack(chs, axis=1), -1, 1) * 32767).astype("<i2").tobytes())
 
 
 def rms_db(x):
@@ -103,6 +113,9 @@ def run(h):
 
     # 4 · the room tone, on the bed stem
     bl, br = (np.array(c) for c in p.eval(ALONE_JS, ["bed", None]))
+    write_wav(h.out("bed.wav"), [bl, br])
+    fl, fr = (np.array(c) for c in p.eval(ALONE_JS, ["fx", None]))
+    write_wav(h.out("fx.wav"), [fl, fr])
     bed = (bl + br) / 2
     lv = []
     for k in range(6):

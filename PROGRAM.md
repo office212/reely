@@ -32,8 +32,8 @@ over as many sessions as it takes. **Read this file first in every session and r
 | 6 | Cloth: verlet for skirts, scarves, sleeves driven by the body; wrinkle normals that follow joint bends | merged (#35) |
 | 7 | Sets: room / street / lab presets with props, three depth layers, air dust, floor reflections, contact shadows | merged (#36) |
 | 8 | Camera language: subtle handheld, slow push-ins, rack focus on key words, beat-driven cuts, the 180° rule, gaze continuity across cuts | merged (#37) |
-| 9 | Post: exposure-reactive grain, subtle halation, skin-tone protection under strong grades, gamut checks | in review |
-| 10 | Audio: ducking under narration, procedural synced SFX (footsteps, cloth, room tone), a short reverb matched to the set, true-peak / clipping checks in QA | — |
+| 9 | Post: exposure-reactive grain, subtle halation, skin-tone protection under strong grades, gamut checks | merged (#38) |
+| 10 | Audio: ducking under narration, procedural synced SFX (footsteps, cloth, room tone), a short reverb matched to the set, true-peak / clipping checks in QA | in review |
 | 11 | QC hardening: golden + selftest render one face frame per character base, hash stability for untouched scenes, automatic failure on black / NaN frames, files over 16 MB, wrong durations | — |
 | ★ | Finish line: one showcase video exercising everything, judged 95+, in the README | — |
 
@@ -86,10 +86,17 @@ Each stage that adds a capability adds the realism part that measures it (tools/
   `coverage`, `keyWord`; the part `operator`. 97 → 97 (the quality fixture is locked off). A full `golden against main`
   flags some static realistic scenes that match main when run alone: a known noise of the full run.
 
+- Stage 9 — PR #38: the final pass — halation as a halo around a highlight, the grade twice with skin keeping the
+  rig's by `protect`, grain after `isoOf` (the push) in the lower mids, the gamut compressed after the grain; `mono`
+  neutral; the probe's `post`, the part `gamut`. 97 → 97. A full `golden against main` differs only in the realistic
+  targets (every realistic frame passes the new post).
+
 ## Next step
 
-Stage 9 is the PR from branch `ccr-b6168584-bu1wfv`: post. The final pass of `realistic.js`: halation as a halo around
-highlights, the grade done twice (the look's and the rig's own) with skin pixels keeping the rig's by `protect` (0.65;
-`mono` 0 and now neutral), the grain after `isoOf` (the push) in the lower mids with a little colour, the gamut
-compressed after the grain into a 2/255 margin for colours; the probe's `post`, the part `gamut`, fixture
-`tests/post.scene.js`. Wait for CI, merge it, restart the branch from main, then start stage 10 (audio).
+Stage 10 is the PR from branch `ccr-b6168584-bu1wfv`: audio. `styles/_acoustics.js` plans a realistic video's
+soundscape — room tone per set (bed bus, ducked like the music, crossfaded at the cuts), a cloth rustle and a shuffle on
+every weight shift (the body's own `weightPlan`, from the idle seed it draws: `acoustics.idleSeed`, the probe's
+`idleSeed`), an animal's footfalls on its walk clip — each in the set's short room (`Reel.synth.room`, baked into the
+buffer); new synth types `step rustle roomtone`; `soundscape: false | { tone, cloth, steps, room }`; `reely qa` fails a
+flat top (3+ samples at full scale) in the decoded audio. Fixture `tests/soundscape.scene.js`. Wait for CI, merge it,
+restart the branch from main, then start stage 11 (QC hardening).
