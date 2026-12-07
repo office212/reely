@@ -59,5 +59,5 @@ Each stage that adds a capability adds the realism part that measures it (tools/
 
 ## Next step
 
-Stage 0: branch `ccr-b6168584-bu1wfv` — finish the full selftest and the golden proof, open the stage-0 PR with
-`docs/quality/stage-00/frames.md`, wait for CI, merge, then start stage 1 on a fresh branch from main.
+Stage 0 is PR #27 (branch `ccr-b6168584-bu1wfv`): selftest green, golden identical, proof in docs/quality/stage-00.
+Wait for CI on #27, merge it, restart the branch from main, then start stage 1 (portrait lighting and camera; eyes).
