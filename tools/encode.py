@@ -14,6 +14,11 @@ How it fits (MB = 10⁶ bytes, as everywhere in Reely; 16 MB also stays under Wh
      average (High profile, yuv420p, BT.709, the frame rate and size of the master, +faststart);
   3. the file is measured; over the budget, the picture's bitrate is lowered by the overshoot and it is encoded again
      (at most 3 tries). A picture under 1 Mbit/s at 1080×1920 looks soft: the run says so and how to make it cheaper.
+The sound's true peak: AAC overshoots the mix's −1 dBTP (the lower the bitrate, the more), so every encode that touches
+the sound first limits it to −1.5 dBTP (a look-ahead limiter at 4× the rate, no make-up gain), encodes it at the planned
+bitrate and measures it as `reely qa` does; still over −1 dBTP, the ceiling comes down and it is encoded again (at most 4
+tries). The picture's encodes copy that sound. A master that fits keeps its sound, unless it peaks over −1 dBTP: then only
+the sound is limited (the picture still copied).
 The director's script (`reely reverse`) is carried over; --poster [PNG] sets the cover art instead (ffmpeg's mp4 muxer
 writes one or the other, never both; WhatsApp shows the first frame anyway). The result is
 written to out/<name>/encode.latest.json; `reely qa <the file>` checks it as the deliverable. Exit 0 / 1 (it does not
@@ -39,6 +44,10 @@ SOFT_KBPS = 1000         # under this a 1080×1920 picture looks soft (flat anim
 MAX_KBPS = 12000         # no point spending more on a short vertical video (and the platforms' own cap)
 PLATFORM_CRF = 20
 TRIES = 3
+TP_CEILING = -1.5        # dBTP: the limiter's ceiling before AAC (the codec's overshoot is a few tenths of a dB)
+TP_LIMIT = -1.0          # dBTP: what the encoded sound must stay under (`reely qa`'s limit)
+TP_TRIES = 4
+PLATFORM_AUDIO = 192
 
 
 class Cannot(Exception):
@@ -103,15 +112,62 @@ def retarget(video_kbps, size_bytes, budget_mb, margin=MARGIN):
     return round(video_kbps / over * 0.98, 1)
 
 
-def inputs(src, poster):
-    return ["-i", str(src)] + (["-i", str(poster)] if poster else [])
+def inputs(src, poster, audio=None):
+    """The -i list: the master (0), --poster's image (1), the limited sound (last)."""
+    return ["-i", str(src)] + (["-i", str(poster)] if poster else []) + (["-i", str(audio)] if audio else [])
 
 
-def stream_maps(f, poster=None):
+def true_peak(path):
+    """→ (integrated LUFS, true peak dBTP) of a file's sound, measured as `reely qa` does (ebur128, peak=true)."""
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    lufs = re.findall(r"I:\s+(-?[\d.]+|-inf) LUFS", r.stderr)
+    peak = re.findall(r"Peak:\s+(-?[\d.]+|-inf) dBFS", r.stderr)
+    if not peak:
+        raise Cannot(f"the true peak of {path} could not be measured: {r.stderr.strip()[-300:]}")
+    return (float(lufs[-1]) if lufs else None), float(peak[-1])
+
+
+def limiter(ceiling, rate):
+    """A true-peak limiter: ffmpeg's look-ahead limiter at 4× the sample rate (so it sees the peaks between samples), then
+    back to the master's rate. `level=0`: no make-up gain — the loudness stays the mix's."""
+    return (f"aresample={rate * 4},alimiter=limit={10 ** (ceiling / 20):.5f}:level=0:attack=1:release=50:asc=1,"
+            f"aresample={rate}")
+
+
+def limit_audio(src, f, kbps, work, say=print):
+    """The master's sound, true-peak limited to TP_CEILING and encoded as AAC at kbps → (m4a path, report). The result is
+    measured; over TP_LIMIT (a codec overshoot bigger than the margin: low bitrates overshoot most) the ceiling comes down
+    and it is encoded again (at most TP_TRIES). Every encode then copies this sound, so what qa measures is what was measured here."""
+    a = f["audio"]
+    rate = int(a.get("sample_rate") or 48000)
+    m4a = Path(work) / "sound.m4a"
+    ceiling, tries = TP_CEILING, []
+    for _ in range(TP_TRIES):
+        ffmpeg(["-i", str(src), "-map", f"0:{a['index']}", "-af", limiter(ceiling, rate), "-c:a", "aac", "-b:a", f"{kbps}k",
+                "-ar", str(rate), str(m4a)], "limiting the sound")
+        lufs, tp = true_peak(m4a)
+        tries.append({"ceiling": round(ceiling, 2), "truePeak": tp})
+        if tp <= TP_LIMIT:
+            break
+        # A lower ceiling moves the encoded peak by less than itself (≈ 0.7 dB per dB at 64 kbit/s): aim 0.2 dB under the
+        # limit and step twice the gap.
+        ceiling -= 2 * (tp - TP_LIMIT + 0.2)
+    rep = {"ceiling": round(ceiling, 2), "truePeak": tp, "lufs": lufs, "kbps": kbps, "tries": tries}
+    say(f"  sound: true-peak limited to {ceiling:.1f} dBTP, AAC {kbps} kbit/s → {tp:.1f} dBTP"
+        + (f" · {lufs:.1f} LUFS" if lufs is not None else "") + (f" ({len(tries)} tries)" if len(tries) > 1 else ""))
+    if tp > TP_LIMIT:
+        raise Cannot(f"the sound still peaks at {tp:.1f} dBTP after {TP_TRIES} limiter passes (limit {TP_LIMIT:g})")
+    return m4a, rep
+
+
+def stream_maps(f, poster=None, audio=None):
     """The -map / codec options that carry the picture, the sound and the cover art over: --poster's image (as JPEG), else
-    the master's own cover (copied)."""
+    the master's own cover (copied). `audio`: the limited sound's input (copied) instead of the master's."""
     maps = ["-map", f"0:{f['video']['index']}"]
-    if f["audio"] is not None:
+    if audio:
+        maps += ["-map", f"{2 if poster else 1}:a:0", "-c:a", "copy"]
+    elif f["audio"] is not None:
         maps += ["-map", f"0:{f['audio']['index']}"]
     if poster:
         maps += ["-map", "1:0", "-c:v:1", "mjpeg", "-q:v:1", "2", "-disposition:v:1", "attached_pic"]
@@ -131,25 +187,25 @@ def tail_opts(cover):
     return ["-map_metadata", "0", "-movflags", "+faststart" if cover else "+faststart+use_metadata_tags"]
 
 
-def encode_budget(src, out, f, video_kbps, audio_kbps, preset, work, poster=None):
+def encode_budget(src, out, f, video_kbps, audio, preset, work, poster=None):
     log = str(Path(work) / "pass")
     rate = [f"-b:v:0", f"{video_kbps:.0f}k", "-maxrate:v:0", f"{video_kbps * 2:.0f}k", "-bufsize:v:0", f"{video_kbps * 4:.0f}k", "-preset", preset]
     ffmpeg(["-i", str(src), "-map", f"0:{f['video']['index']}", *x264(f, rate), "-pass", "1", "-passlogfile", log, "-an", "-f", "null", "-"], "encoding (pass 1)")
-    audio = ["-c:a", "aac", "-b:a", f"{audio_kbps}k"] if f["audio"] is not None else []
     cover = bool(poster) or f["cover"] is not None
-    ffmpeg([*inputs(src, poster), *stream_maps(f, poster), *x264(f, rate), "-pass:v:0", "2", "-passlogfile:v:0", log, *audio, *tail_opts(cover), str(out)], "encoding (pass 2)")
+    ffmpeg([*inputs(src, poster, audio), *stream_maps(f, poster, audio), *x264(f, rate), "-pass:v:0", "2", "-passlogfile:v:0", log,
+            *tail_opts(cover), str(out)], "encoding (pass 2)")
 
 
-def encode_platform(src, out, f, preset, poster=None):
+def encode_platform(src, out, f, preset, poster=None, audio=None):
     cap = ["-crf", str(PLATFORM_CRF), "-maxrate:v:0", f"{MAX_KBPS}k", "-bufsize:v:0", f"{MAX_KBPS}k", "-preset", preset]
-    audio = ["-c:a", "aac", "-b:a", "192k"] if f["audio"] is not None else []
     cover = bool(poster) or f["cover"] is not None
-    ffmpeg([*inputs(src, poster), *stream_maps(f, poster), *x264(f, cap), *audio, *tail_opts(cover), str(out)], "encoding")
+    ffmpeg([*inputs(src, poster, audio), *stream_maps(f, poster, audio), *x264(f, cap), *tail_opts(cover), str(out)], "encoding")
 
 
-def remux(src, out, f, poster=None):
+def remux(src, out, f, poster=None, audio=None):
     cover = bool(poster) or f["cover"] is not None
-    ffmpeg([*inputs(src, poster), *stream_maps(f, poster), "-c:v:0", "copy", "-c:a", "copy", *tail_opts(cover), str(out)], "remuxing")
+    copy = [] if audio else ["-c:a", "copy"]
+    ffmpeg([*inputs(src, poster, audio), *stream_maps(f, poster, audio), "-c:v:0", "copy", *copy, *tail_opts(cover), str(out)], "remuxing")
 
 
 def resolve(inp, mp4=None):
@@ -188,19 +244,36 @@ def run(inp, to=None, mp4=None, out=None, preset="medium", poster=None, say=prin
            "seconds": round(f["seconds"], 3), "masterMB": round(f["size"] / 1e6, 2), "tries": [], "notes": []}
     tmp = dest.with_name(dest.stem + ".part.mp4")
     with tempfile.TemporaryDirectory(prefix="reely-encode-") as work:
+        fits = f["size"] <= (tgt["budgetMB"] or 0) * 1e6 * MARGIN and f["video"].get("codec_name") == "h264" and (f["audio"] is None or f["audio"].get("codec_name") == "aac")
         if tgt["budgetMB"] is None:
-            encode_platform(master, tmp, f, preset, poster)
+            sound = None
+            if f["audio"] is not None:
+                sound, rep["sound"] = limit_audio(master, f, PLATFORM_AUDIO, work, say)
+            encode_platform(master, tmp, f, preset, poster, sound)
             rep["mode"] = f"crf {PLATFORM_CRF}, capped at {MAX_KBPS / 1000:g} Mbit/s"
-        elif f["size"] <= tgt["budgetMB"] * 1e6 * MARGIN and f["video"].get("codec_name") == "h264" and (f["audio"] is None or f["audio"].get("codec_name") == "aac"):
-            remux(master, tmp, f, poster)
-            rep["mode"] = "remux (the master fits)"
+        elif fits:
+            # The master's sound is copied as it is — unless its true peak is over the limit (a master from elsewhere, or
+            # one re-encoded on the way): then only the sound is limited and encoded again, the picture still copied.
+            sound = None
+            if f["audio"] is not None:
+                _, tp = true_peak(master)
+                if tp > TP_LIMIT:
+                    kbps = min(192, max(64, round(float(f["audio"].get("bit_rate") or 192000) / 1000)))
+                    sound, rep["sound"] = limit_audio(master, f, kbps, work, say)
+                else:
+                    rep["sound"] = {"truePeak": tp, "copied": True}
+            remux(master, tmp, f, poster, sound)
+            rep["mode"] = "remux (the master fits)" + (", the sound limited" if sound else "")
         else:
             p = plan(tgt["budgetMB"], f["seconds"])
             rep["mode"] = "two-pass"
             rep["audioKbps"] = p["audioKbps"]
             kbps = p["videoKbps"]
+            sound = None
+            if f["audio"] is not None:
+                sound, rep["sound"] = limit_audio(master, f, p["audioKbps"], work, say)
             for i in range(TRIES):
-                encode_budget(master, tmp, f, kbps, p["audioKbps"], preset, work, poster)
+                encode_budget(master, tmp, f, kbps, sound, preset, work, poster)
                 size = tmp.stat().st_size
                 rep["tries"].append({"videoKbps": kbps, "MB": round(size / 1e6, 3)})
                 say(f"  try {i + 1}: picture {kbps:,.0f} kbit/s + sound {p['audioKbps']} → {size / 1e6:.2f} MB")
