@@ -351,13 +351,14 @@ def shoot(builder, record, browser, root, out_dir, job):
             raise RuntimeError("build: " + "; ".join(e.args[0] if isinstance(e.args[0], list) else [str(e.args[0])])) from None
         style = record.read_meta(html).get("style")
         stage3d = "full" if style == "realistic" else "auto"  # what record.py records a realistic video with
-        js = SAMPLE_JS.replace("(GUARD)", "(" + record.GUARD_FN + ")")
+        guard = getattr(record, "GUARD_FN", None)  # `against <ref>` runs this file over an older record.py: no guard there
+        js = SAMPLE_JS.replace("(GUARD)", "(" + guard + ")" if guard else "(() => [0, 0, 0, 0])")
         page, errors = record.open_player(browser, html, stage3d)
         info = page.evaluate("({ starts: Array.from(player.sceneStarts), duration: player.duration })")
         res.update(scenes=len(info["starts"]) - 1, duration=round(info["duration"], 6))
         frames = plan(info["starts"], info["duration"], job["heavy"])
         for key, scene, t in frames[:1] + (frames[:0:-1] if job.get("reverse") else frames[1:]):  # the boot frame exists only before the first seek
-            r = page.evaluate(js, [t, CELL, style in record.GPU_STYLES])
+            r = page.evaluate(js, [t, CELL, style in getattr(record, "GPU_STYLES", ())])
             if (r["w"], r["h"]) != (W, H):
                 raise RuntimeError(f"the stage is {r['w']}×{r['h']}, not {W}×{H}")
             if r["nan"]:
