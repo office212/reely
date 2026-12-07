@@ -182,6 +182,13 @@ word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene
   their own hair. Thin flesh — the ears (found by their shape: the Vitruvian skin carries them on the head bone), a
   nostril's wings, the lips' red — is thinner (`Reel.real.cast.thicknessAt`, `earAt`) and glows when backlit;
   `translucent: false` keeps one even back-scatter; the probe reports `translucency`. Fixture: `tests/optics.scene.js`.
+- **Body idle** (stage 4): every person stands like a body (`Reel.real.cast.idleAt(t, seed, talking)`, pure, shared by the
+  Vitruvian, MakeHuman, sculpted and stylized bodies): a breath ≈ 15 a minute whose rate wanders ±30 % (quick in, slow out,
+  a rest, each breath its own depth; shallower while talking; the shoulders rise with it), the weight passed from leg to
+  leg at seeded holds of 3.5–10 s (the hips slide over the standing leg, the free knee eases, the spine bends back above),
+  shoulders, arms, elbows and wrists on slow non-periodic wanders, and hands in a relaxed curl (`HAND_CURL`, the fingers
+  drawn together; `handAxes` finds each rig's curl axes) whose fingers live a little. The probe reports each subject's
+  `body` (hips, chest, shoulders, each hand's wrist and middle-finger joints, world metres). Fixture: `tests/idle.scene.js`.
 - One subject per shot is the norm; a list of `{ object, at: [x, z], turn, scale }` makes a group. Without `at`, subjects stand
   side by side as far apart as their widths need, and the camera frames all of them (a subject that gives light, such
   as `star`, or one marked `prop: true`, is a prop: it may fall outside the frame). Two subjects fit a `medium` shot.
@@ -673,7 +680,8 @@ targets it does not aim at unchanged. `Reel.real.probe()` describes the last rea
 every eye: `x y r dist front pupil local dir catch`, each subject's `box`, `face` rig weights, `person` / `stylized`);
 `Reel.real.probeSeries(times)` poses the scene at each time without rendering. Both are read-only. The `flush` part (close
 frames) wants the nose and cheeks redder and the under-eyes darker than the lit face: a flat, bloodless face fails it;
-`flyaway` (close) wants strands standing off the hair's silhouette: a helmet of hair fails it. A new realism part
+`flyaway` (close) wants strands standing off the hair's silhouette: a helmet of hair fails it; `idle` (close, mid; the
+probe's `body` over the series) wants a breath, a stance that moves off a loop and curled, living fingers. A new realism part
 goes into `tools/realism.py` (a `p_<name>` returning `part(score, value, text)`, its weight, the sizes it applies to)
 with a case in `tests/unit/realism_test.py`.
 

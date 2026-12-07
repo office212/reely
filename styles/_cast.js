@@ -856,6 +856,131 @@
       e = k * k * (3 - 2 * k);
     return [prev[1] + (cur[1] - prev[1]) * e, prev[2] + (cur[2] - prev[2]) * e];
   }
+  // ── the body's idle: a person standing still is never still, and never a metronome ────────────────────────
+  /**
+   * Weight shifts: a person stands on one leg, then the other, now and then on both — holds of 3.5–10 s (seeded, never a
+   * clock), each change a 0.9–2 s transfer. Returns [[start, weight −1…1, transfer seconds], …] up to `until`, cached
+   * per seed (a pure function of the seed). −1 / 1: the weight on the right / left leg.
+   */
+  const WEIGHTS = new Map();
+  function weightPlan(seed, until) {
+    let f = WEIGHTS.get(seed);
+    if (!f) WEIGHTS.set(seed, (f = [[-2 - hash(seed + 61, 0) * 6, (hash(seed + 67, 0) < 0.5 ? -1 : 1) * (0.5 + 0.5 * hash(seed + 71, 0)), 1]]));
+    let k = f.length;
+    while (f[f.length - 1][0] < until + 1) {
+      const prev = f[f.length - 1],
+        d = 3.5 + 6.5 * Math.pow(hash(seed + 73, k), 1.3),
+        both = hash(seed + 79, k) < 0.2,
+        side = prev[1] > 0.15 ? -1 : prev[1] < -0.15 ? 1 : hash(seed + 83, k) < 0.5 ? -1 : 1,
+        w = both ? (hash(seed + 89, k) - 0.5) * 0.3 : side * (0.45 + 0.55 * hash(seed + 97, k));
+      f.push([prev[0] + d, w, 0.9 + 1.1 * hash(seed + 101, k)]);
+      k++;
+    }
+    return f;
+  }
+  /** The weight at t (−1…1), eased through each transfer. Pure. */
+  function weightAt(t, seed) {
+    const f = weightPlan(seed, t);
+    let i = 0;
+    while (i < f.length - 1 && f[i + 1][0] <= t) i++;
+    if (i === 0) return f[0][1];
+    const cur = f[i],
+      k = Math.min(1, Math.max(0, (t - cur[0]) / cur[2])),
+      e = k * k * (3 - 2 * k);
+    return f[i - 1][1] + (cur[1] - f[i - 1][1]) * e;
+  }
+  /**
+   * The breath at t, 0 (out) … ≈ 1 (in): ≈ 15 a minute, the rate wandering ±30 % (a phase drift, so it is never one
+   * period), the inhale quicker than the exhale with a rest after it, each breath its own depth; shallower while talking.
+   */
+  function breathAt(t, seed, talking) {
+    const nz = R.noise,
+      n = (x, s) => (nz ? nz.n1(x, seed + s) - 0.5 : 0),
+      P = 3.7 + (seed % 7) * 0.12,
+      ph = t / P + 0.9 * n(t * 0.05, 31) + 0.3 * n(t * 0.13, 37),
+      c = Math.floor(ph),
+      s = ph - c,
+      depth = 0.75 + 0.5 * hash(seed + 41, c + 4096),
+      v = s < 0.38 ? 0.5 - 0.5 * Math.cos((PI * s) / 0.38) : s < 0.9 ? 0.5 + 0.5 * Math.cos((PI * (s - 0.38)) / 0.52) : 0;
+    return v * depth * (1 - 0.35 * (talking || 0));
+  }
+  /** A slow wander −1…1 that never repeats: two octaves of value noise at incommensurate rates. */
+  const driftAt = (t, seed, k, rate = 1) => {
+    const nz = R.noise;
+    return nz ? (nz.n1(t * 0.21 * rate, seed + k) - 0.5) * 1.4 + (nz.n1(t * 0.57 * rate, seed + k + 5) - 0.5) * 0.6 : 0;
+  };
+  /** The relaxed hand: each knuckle's curl (radians) from the index to the little finger; the thumb folds a little. */
+  const HAND_CURL = { thumb: [0.1, 0.16, 0.12], index: [0.16, 0.26, 0.18], middle: [0.2, 0.32, 0.22], ring: [0.25, 0.36, 0.25], pinky: [0.3, 0.4, 0.28] },
+    HAND_CLOSE = { index: 0.07, ring: 0.06, pinky: 0.13 };
+  /**
+   * The body's idle at t, shared by every person (Vitruvian, MakeHuman, the sculpt and the stylized body): `br` the
+   * breath centred (−1…1.5), `weight` the stance (−1…1) with a small sway on top, `shoulder` [l, r] and `arm` [l, r]
+   * wanders, `elbow` [l, r], `wrist` [l, r] and `hand(side, f)`: the micro-motion of finger f's curl (radians, about the
+   * relaxed curl). `live` (≥ 1) grows the wanders while talking. Pure.
+   */
+  function idleAt(t, seed, talking) {
+    const b = breathAt(t, seed, talking),
+      live = 1 + (talking || 0) * 0.8,
+      flex = side => driftAt(t, seed, 140 + side * 3, 0.5) * 0.09 + driftAt(t, seed, 150 + side, 1.6) * 0.03 * live;
+    return {
+      breath: b,
+      br: (b - 0.5) * 2,
+      weight: weightAt(t, seed) + driftAt(t, seed, 190, 1.4) * 0.12,
+      shoulder: [driftAt(t, seed, 200) * live, driftAt(t, seed, 210) * live],
+      arm: [driftAt(t, seed, 230, 0.8), driftAt(t, seed, 240, 0.8)],
+      elbow: [driftAt(t, seed, 250, 0.6), driftAt(t, seed, 260, 0.6)],
+      wrist: [driftAt(t, seed, 270, 0.7), driftAt(t, seed, 280, 0.7)],
+      hand: (side, f) => flex(side) + driftAt(t, seed, 300 + side * 11 + f, 1.3) * 0.05,
+    };
+  }
+  const FINGERS = { thumb: 0, index: 1, middle: 2, ring: 3, pinky: 4 };
+  /**
+   * The curl axes of a skeleton's hands, in the rest pose's world frame: { [side]: { palm, [finger]: { axis, bones } } }.
+   * nameOf(side, finger, knuckle 1–3) → the rig's bone name; pos(name) → its rest world position (null when the rig
+   * has no such bone). The palm faces the thumb's side; each finger turns about the axis across it in the palm's plane.
+   */
+  function handAxes(T3, pos, nameOf, sides) {
+    const out = {};
+    for (const s of sides) {
+      const at = (f, j) => pos(nameOf(s, f, j)),
+        i1 = at('index', 1),
+        p1 = at('pinky', 1),
+        m1 = at('middle', 1),
+        m2 = at('middle', 2),
+        th = at('thumb', 3);
+      if (!i1 || !p1 || !m1 || !m2) continue;
+      const across = p1.clone().sub(i1).normalize(),
+        palm = new T3.Vector3().crossVectors(m2.clone().sub(m1).normalize(), across).normalize();
+      if (th && th.clone().sub(m1).dot(palm) < 0) palm.negate();
+      const H = { palm, Q: new T3.Quaternion() };
+      for (const f in HAND_CURL) {
+        const a = at(f, 1),
+          b = at(f, 2);
+        if (!a || !b) continue;
+        const df = b.clone().sub(a).normalize(),
+          // a relaxed hand closes its fan: each finger leans toward the middle one at its knuckle
+          side = f === 'middle' || f === 'thumb' ? 0 : Math.sign(new T3.Vector3().crossVectors(palm, df).dot(m1.clone().sub(a))) || 0;
+        H[f] = { axis: new T3.Vector3().crossVectors(df, palm).normalize(), close: new T3.Quaternion().setFromAxisAngle(palm, side * (HAND_CLOSE[f] || 0)), bones: [1, 2, 3].map(j => nameOf(s, f, j)) };
+      }
+      out[s] = H;
+    }
+    return out;
+  }
+  /** Curls one hand (handAxes) to the relaxed hand plus the idle's micro-motion; setW(name, worldQuaternion). */
+  function handPose(hands, s, i, I, setW, scale = 1) {
+    const H = hands[s];
+    if (!H) return;
+    for (const f in HAND_CURL) {
+      const F = H[f];
+      if (!F) continue;
+      const m = I ? I.hand(i, FINGERS[f]) : 0;
+      HAND_CURL[f].forEach((a, j) => {
+        H.Q.setFromAxisAngle(F.axis, a * scale + m * (j ? 0.7 : 1));
+        if (!j) H.Q.multiply(F.close);
+        setW(F.bones[j], H.Q);
+      });
+    }
+  }
   const GAZES = { away: [0.6, -0.1], down: [0.05, -0.7], up: [0.05, 0.55], left: [-0.7, -0.05], right: [0.7, -0.05], side: [0.75, -0.05] };
   /**
    * The eyes of a person: `options.gaze` — 'camera' (default: the eyes find the lens), 'away' 'down' 'up' 'left' 'right'
@@ -1539,8 +1664,7 @@
     const lips = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
       poses = o.act === 'auto' && R.kinetic && S && S.words ? R.kinetic.act(S.words, Object.keys(EXPR)) : null,
       rig = { mouth: lips, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false },
-      gaze = eyeDriver(o, seed, S),
-      breathe = 3.9 + (seed % 7) * 0.1;
+      gaze = eyeDriver(o, seed, S);
     root.userData.rig = rig;
     return {
       root,
@@ -1559,10 +1683,11 @@
         jaw.rotation.x = 0.3 * (W.jawOpen || 0);
         upperT.visible = lowerT.visible = tongue.visible = (W.jawOpen || 0) + (W.mouthTeeth || 0) + (W.mouthWide || 0) > 0.02;
         // idle: breathing, weight from foot to foot, the head's small life (larger while talking), the expression's tilt
-        const br = Math.sin((t / breathe) * PI * 2);
+        const I = idleAt(t, seed, F.talking),
+          br = I.br;
         body.scale.set(1 + br * 0.004, 1 + br * 0.002, 1 + br * 0.007);
-        root.rotation.z = Math.sin(t * 0.37 + seed) * 0.008;
-        root.position.x = Math.sin(t * 0.37 + seed) * 0.012;
+        root.rotation.z = I.weight * 0.012;
+        root.position.x = I.weight * 0.016;
         const nz = R.noise,
           live = 1 + F.talking * 1.6,
           wob = (k, sp2) => (nz ? (nz.n1(t * sp2, seed + k) - 0.5) * 2 : Math.sin(t * sp2 + k));
@@ -2145,7 +2270,6 @@
       poses = o.act === 'auto' && R.kinetic && S && S.words ? R.kinetic.act(S.words, Object.keys(EXPR)) : null,
       face = { mouth: lipsTrack, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false },
       gaze = eyeDriver(o, seed, S),
-      breathe = 3.9 + (seed % 7) * 0.1,
       morphed = Object.values(meshes).filter(m => m.morphTargetDictionary),
       E = new T3.Euler(),
       Qt = new T3.Quaternion(),
@@ -2160,6 +2284,7 @@
       };
     root.userData.rig = face;
     root.userData.makehuman = { macro, height: sp.H, scale: k };
+    root.userData.body = { hips: bone('root'), chest: bone('spine01'), shoulders: [bone('upperarm01.L'), bone('upperarm01.R')], hands: ['L', 'R'].map(s => ['wrist', 'finger3-1', 'finger3-2', 'finger3-3'].map(n => bone(n + '.' + s))) };
     const headSpanM = topY - chinY;
     anchor.position.set(0, (eyeC[1] + mouthY) / 2 - 0.005, eyeC[2]);
     return {
@@ -2180,22 +2305,32 @@
           b.grp.position.set(off[0], off[1], off[2]);
         }
         // the body's life: the breath (chest and shoulders), the weight from foot to foot, the head (more while talking)
-        const br = Math.sin((t / breathe) * PI * 2),
-          sway = Math.sin(t * 0.37 + seed),
+        const I = idleAt(t, seed, F2.talking),
+          br = I.br,
+          w = I.weight,
           nz = R.noise,
           live = 1 + F2.talking * 1.6,
           wob = (q, s2) => (nz ? (nz.n1(t * s2, seed + q) - 0.5) * 2 : Math.sin(t * s2 + q));
-        pose('root', 0, 0, sway * 0.012);
-        for (const s of ['L', 'R']) pose(`upperleg01.${s}`, 0, 0, -sway * 0.012);
-        bone('root').position.x = J[shape.byName.root].head[0] + sway * 0.008;
-        pose('spine03', -br * 0.008, 0, -sway * 0.006);
-        pose('spine01', -br * 0.012, 0, 0);
+        // the stance (idleAt): the hips over the standing leg, the free knee eased, the spine bending back above
+        pose('root', 0, 0, w * 0.026);
         for (const [s, sx] of [['L', 1], ['R', -1]]) {
-          pose(`clavicle.${s}`, 0, 0, sx * br * 0.012);
-          pose(`upperarm01.${s}`, 0.02 + br * 0.006, 0, sx * (0.01 + sway * 0.004));
-          pose(`lowerarm01.${s}`, 0, 0, 0);
-          pose(`wrist.${s}`, 0, 0, 0);
-          for (const f of [2, 3, 4, 5]) for (const seg of [1, 2, 3]) pose(`finger${f}-${seg}.${s}`, 0, 0, 0);
+          const free = Math.max(0, -sx * w);
+          pose(`upperleg01.${s}`, -free * 0.035, 0, -w * 0.026);
+          pose(`lowerleg01.${s}`, free * 0.06, 0, 0);
+        }
+        bone('root').position.x = J[shape.byName.root].head[0] + w * 0.016;
+        pose('spine03', -br * 0.009, 0, -w * 0.016);
+        pose('spine01', -br * 0.013, 0, -w * 0.008);
+        for (const [s, sx, i] of [['L', 1, 0], ['R', -1, 1]]) {
+          pose(`clavicle.${s}`, I.shoulder[i] * 0.012, 0, sx * (br * 0.028 + I.shoulder[i] * 0.012));
+          pose(`upperarm01.${s}`, 0.02 + br * 0.006 + I.arm[i] * 0.025, 0, sx * (0.012 + w * sx * 0.006));
+          pose(`lowerarm01.${s}`, -I.elbow[i] * 0.04, 0, 0);
+          pose(`wrist.${s}`, I.wrist[i] * 0.05, I.wrist[i] * 0.08, 0);
+          // the fingers keep their relaxed curl (the rest above) and live a little about it
+          for (const [f, fi] of [[2, 1], [3, 2], [4, 3], [5, 4]]) {
+            const m = I.hand(i, fi);
+            for (const seg of [1, 2, 3]) pose(`finger${f}-${seg}.${s}`, m * (seg === 1 ? 1 : 0.7), 0, 0);
+          }
         }
         const nod = F2.head.nod + wob(1, 0.35) * 0.025 * live,
           turn = F2.head.turn + wob(2, 0.22) * 0.05,
@@ -2987,12 +3122,14 @@
       fix.set(san('DEF-upper_arm.' + s), qa);
       fix.set(san('DEF-forearm.' + s), qa.clone().invert().multiply(qf).multiply(qa)); // in the frame the arm's fix leaves it in
     }
+    // the hands: a relaxed curl toward the palm (HAND_CURL), each finger about the axis across it in the palm's plane
+    const hands = handAxes(T3, n => (bones[san(n)] ? bones[san(n)].getWorldPosition(new T3.Vector3()) : null), (s, f, j) => `DEF-${f === 'thumb' ? f : 'f_' + f}.0${j}.${s}`, ['L', 'R']);
+    root.userData.body = { hips: bone('spine'), chest: bone('spine.003'), shoulders: [bone('upper_arm.L'), bone('upper_arm.R')], hands: ['L', 'R'].map(s => ['hand', 'f_middle.01', 'f_middle.02', 'f_middle.03'].map(n => bone(n + '.' + s))) };
     // ── the face's drivers (the rig of this file)
     const lipsTrack = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
       poses = o.act === 'auto' && R.kinetic && S && S.words ? R.kinetic.act(S.words, Object.keys(EXPR)) : null,
       face = { mouth: lipsTrack, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false },
       gaze = eyeDriver(o, seed, S),
-      breathe = 3.9 + (seed % 7) * 0.1,
       morphed = [];
     scene.traverse(n => {
       if (n.isMesh && n.morphTargetDictionary) morphed.push(n);
@@ -3014,21 +3151,28 @@
             dict = m.morphTargetDictionary;
           for (const u in dict) inf[dict[u]] = U[u] || 0;
         }
-        const br = Math.sin((t / breathe) * PI * 2),
-          sway = Math.sin(t * 0.37 + seed),
+        const I = idleAt(t, seed, F2.talking),
+          br = I.br,
+          w = I.weight,
           nz = R.noise,
           live = 1 + F2.talking * 1.6,
           wob = (q, s2) => (nz ? (nz.n1(t * s2, seed + q) - 0.5) * 2 : Math.sin(t * s2 + q));
-        pose('spine', 0, 0, sway * 0.012);
-        bone('spine').position.set(hips0.x + sway * 0.008, hips0.y, hips0.z);
-        for (const s of ['L', 'R']) pose('thigh.' + s, 0, 0, -sway * 0.012);
-        pose('spine.002', -br * 0.008, 0, -sway * 0.006);
-        pose('spine.003', -br * 0.012, 0, 0);
+        // the stance: the hips slide over the standing leg and drop on the free side, the spine bends back above them
+        pose('spine', 0, 0, w * 0.026);
+        bone('spine').position.set(hips0.x + w * 0.016, hips0.y, hips0.z);
         for (const [s, sx] of [['L', 1], ['R', -1]]) {
-          pose('shoulder.' + s, 0, 0, sx * br * 0.012);
-          pose('upper_arm.' + s, 0.02 + br * 0.006, 0, sx * (0.01 + sway * 0.004));
-          pose('forearm.' + s, 0, 0, 0);
-          pose('hand.' + s, 0, 0, 0);
+          const free = Math.max(0, -sx * w);
+          pose('thigh.' + s, -free * 0.035, 0, -w * 0.026);
+          pose('shin.' + s, free * 0.06, 0, 0);
+        }
+        pose('spine.002', -br * 0.009, 0, -w * 0.016);
+        pose('spine.003', -br * 0.013, 0, -w * 0.008);
+        for (const [s, sx, i] of [['L', 1, 0], ['R', -1, 1]]) {
+          pose('shoulder.' + s, I.shoulder[i] * 0.012, 0, sx * (br * 0.028 + I.shoulder[i] * 0.012));
+          pose('upper_arm.' + s, 0.02 + br * 0.006 + I.arm[i] * 0.025, 0, sx * (0.012 + w * sx * 0.006));
+          pose('forearm.' + s, -(0.05 + I.elbow[i] * 0.04), 0, 0);
+          pose('hand.' + s, I.wrist[i] * 0.05, I.wrist[i] * 0.08, sx * 0.04);
+          handPose(hands, s, i, I, setW);
         }
         const nod = F2.head.nod + wob(1, 0.35) * 0.025 * live,
           turn = F2.head.turn + wob(2, 0.22) * 0.05,
@@ -3790,33 +3934,45 @@
     const CURL = { thumb: [0.1, 0.18, 0.15], index: [0.18, 0.32, 0.24], middle: [0.24, 0.4, 0.3], ring: [0.3, 0.46, 0.34], pinky: [0.36, 0.52, 0.38] },
       Qc = new T3.Quaternion(),
       Z = new T3.Vector3(0, 0, 1);
-    for (const [s, sx] of [['l', 1], ['r', -1]])
-      for (const f in CURL)
-        CURL[f].forEach((a, j) => {
-          const n = `${f}_0${j + 1}_${s}`;
-          if (bones[n]) setW(n, Qc.setFromAxisAngle(Z, -sx * a * (o.curl == null ? 1 : clamp(o.curl, 0, 2))));
-        });
-    const breathe = 3.9 + (seed % 7) * 0.1,
-      pelvis0 = bones.pelvis.position.clone();
+    const curlHands = I =>
+      [['l', 1, 0], ['r', -1, 1]].forEach(([s, sx, i]) => {
+        for (const f in CURL)
+          CURL[f].forEach((a, j) => {
+            const n = `${f}_0${j + 1}_${s}`,
+              m = I ? I.hand(i, FINGERS[f]) * (j ? 0.7 : 1) : 0;
+            if (bones[n]) setW(n, Qc.setFromAxisAngle(Z, -sx * (a * (o.curl == null ? 1 : clamp(o.curl, 0, 2)) + m)));
+          });
+      });
+    curlHands(null);
+    const pelvis0 = bones.pelvis.position.clone();
+    root.userData.body = { hips: bones.pelvis, chest: bones.spine_03, shoulders: [bones.upperarm_l, bones.upperarm_r], hands: ['l', 'r'].map(s => ['hand', 'middle_01', 'middle_02', 'middle_03'].map(n => bones[n + '_' + s])) };
     root.userData.stylized = { member: kind, height: sp.H, scale: k, hair: pieces };
     return {
       root,
       head: { node: anchor, at: [0, 0, 0], span: topY - chinY },
       update(t) {
-        const br = Math.sin((t / breathe) * PI * 2),
-          sway = Math.sin(t * 0.37 + seed),
+        // the same idle as the realistic cast (idleAt): the stance, the breath, the shoulders, the arms, the fingers
+        const I = idleAt(t, seed, 0),
+          br = I.br,
+          w = I.weight,
           nz = R.noise,
           wob = (q, s2) => (nz ? (nz.n1(t * s2, seed + q) - 0.5) * 2 : Math.sin(t * s2 + q));
-        pose('pelvis', 0, 0, sway * 0.012);
-        bones.pelvis.position.set(pelvis0.x + sway * 0.008, pelvis0.y, pelvis0.z);
-        for (const s of ['l', 'r']) pose('thigh_' + s, 0, 0, -sway * 0.012);
-        pose('spine_02', -br * 0.008, 0, -sway * 0.006);
-        pose('spine_03', -br * 0.012, 0, 0);
+        pose('pelvis', 0, 0, w * 0.026);
+        bones.pelvis.position.set(pelvis0.x + w * 0.016, pelvis0.y, pelvis0.z);
         for (const [s, sx] of [['l', 1], ['r', -1]]) {
-          pose('clavicle_' + s, 0, 0, sx * br * 0.012);
-          pose('upperarm_' + s, 0.02 + br * 0.006, 0, sx * (0.01 + sway * 0.004));
-          pose('lowerarm_' + s, 0, 0, 0);
+          const free = Math.max(0, -sx * w);
+          pose('thigh_' + s, -free * 0.035, 0, -w * 0.026);
+          pose('calf_' + s, free * 0.06, 0, 0);
         }
+        pose('spine_02', -br * 0.009, 0, -w * 0.016);
+        pose('spine_03', -br * 0.013, 0, -w * 0.008);
+        for (const [s, sx, i] of [['l', 1, 0], ['r', -1, 1]]) {
+          pose('clavicle_' + s, I.shoulder[i] * 0.012, 0, sx * (br * 0.028 + I.shoulder[i] * 0.012));
+          pose('upperarm_' + s, 0.02 + br * 0.006 + I.arm[i] * 0.025, 0, sx * (0.012 + w * sx * 0.006));
+          pose('lowerarm_' + s, -I.elbow[i] * 0.04, 0, 0);
+          pose('hand_' + s, I.wrist[i] * 0.05, I.wrist[i] * 0.08, 0);
+        }
+        curlHands(I);
         const nod = wob(1, 0.35) * 0.025,
           turn = wob(2, 0.22) * 0.05,
           tilt = wob(3, 0.27) * 0.02;
@@ -3932,5 +4088,5 @@
     return out;
   }
 
-  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, idleAt, breathAt, weightAt, weightPlan, driftAt, HAND_CURL, HAND_CLOSE, handAxes, handPose, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);

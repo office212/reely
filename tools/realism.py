@@ -46,6 +46,9 @@ THE PARTS (each 0…1; the grade is the weighted mean of the parts that apply, �
               back over 0.55 (1); 0.9 — one sine — is 0
   blinks      close, mid: blinks every 2.5–7 s, the intervals varying by 20 % or more (the rig's lids)
   saccades    close: the eyes jump (0.4° or more between samples) at least once every 3 s
+  idle        close, mid: the body stands like a body (the probe's `body` joints) — it breathes (the shoulders over the
+              hips, 0.12–0.6 Hz, sd ≥ 0.6 mm), its weight moves (the hips travel ≥ 1.5 cm, not on one sine), the fingers
+              rest curled (12°–75°: a flat paddle is 0) and alive (the fingertip wanders ≥ 0.4 mm about the wrist)
   exposure    every size: under 0.5 % of the frame clipped and the subject not crushed into black
   presence    every size: the subject reads against what is around it — a linear luminance ratio of 1.5 is 1, 1.0 is 0
 
@@ -59,14 +62,14 @@ from pathlib import Path
 DEFAULTS = {
     "closeEye": 18.0, "midEye": 4.0,
     "weights": {"lens": 10, "focus": 10, "modeling": 12, "catchlight": 12, "skin": 12, "eyes": 4, "texture": 8, "asymmetry": 8, "pupils": 4, "clean": 10, "life": 6,
-                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6},
+                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6, "idle": 6},
     "series": {"seconds": 20.0, "fps": 10},
 }
-PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "exposure", "presence")
+PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "idle", "exposure", "presence")
 APPLIES = {
     "lens": ("close",), "focus": ("close", "mid"), "key": ("close", "mid"), "modeling": ("close", "mid"), "catchlight": ("close", "mid"), "skin": ("close", "mid"),
     "flush": ("close",), "flyaway": ("close",), "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
-    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",),
+    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "idle": ("close", "mid"),
     "exposure": ("close", "mid", "far"), "presence": ("close", "mid", "far"),
 }
 NATURAL_EYE = {"adult": 0.19, "child": 0.22}  # eyeball radius / interpupillary distance: 12 / 63 mm, 11.5 / 52 mm
@@ -607,6 +610,86 @@ def p_saccades(tr):
                 + ("" if s >= 1 else " — a fixed stare" if rate < 1 else " — on a clock"))
 
 
+def body_track(series):
+    """The hero's body joints through a series (the probe's `body`, world metres) → [(t, body)]."""
+    out = []
+    for pr in series or []:
+        sub, _ = hero(pr)
+        b = sub.get("body") if sub else None
+        if b and b.get("hips") and b.get("chest") and all(b.get("shoulders") or [None]):
+            out.append((pr.get("t", 0.0), b))
+    return out
+
+
+def _curl(h):
+    """A finger's curl in degrees: the angle between the hand's line (wrist → knuckle) and the last joint's (pip → dip)."""
+    import numpy as np
+    if not h or len(h) < 4 or any(p is None for p in h):
+        return None
+    w, m, p, d = (np.array(x, dtype=np.float64) for x in h)
+    a, b = m - w, d - p
+    na, nb = np.linalg.norm(a), np.linalg.norm(b)
+    if na < 1e-6 or nb < 1e-6:
+        return None
+    return float(np.degrees(np.arccos(np.clip(a.dot(b) / (na * nb), -1, 1))))
+
+
+def p_idle(bt):
+    """
+    The body stands like a body (stage 4): it breathes (the shoulders rise and fall against the hips, 0.12–0.6 Hz, an sd
+    of 0.6 mm or more), it moves its weight (the hips travel 1.5 cm or more, and not on one sine), the fingers rest
+    curled (12°–75° at the last joint; a flat paddle is 0) and alive (the fingertip wanders 0.4 mm or more about the wrist).
+    breath 0.3 · stance 0.3 · curl 0.25 · fingers 0.15.
+    """
+    import numpy as np
+    if len(bt) < 24:
+        return None
+    t = np.array([x[0] for x in bt], dtype=np.float64)
+    dt = float((t[-1] - t[0]) / max(1, len(t) - 1)) or 0.1
+    hips = np.array([x[1]["hips"] for x in bt], dtype=np.float64)
+    sh = np.array([np.mean(np.array(x[1]["shoulders"], dtype=np.float64), axis=0) for x in bt])
+    # the breath: the shoulders' height over the hips, band-passed (an FFT mask) to a breath's rates
+    y = sh[:, 1] - hips[:, 1]
+    y = y - np.polyval(np.polyfit(t, y, 1), t)
+    f = np.fft.rfftfreq(len(y), dt)
+    Y = np.fft.rfft(y)
+    Y[(f < 0.12) | (f > 0.6)] = 0
+    breath = float(np.fft.irfft(Y, len(y)).std())
+    s_breath = ramp(breath, 0.00015, 0.0006)
+    # the stance: how far the hips travel on the floor, and whether it is one sine
+    xz = hips[:, [0, 2]] - hips[:, [0, 2]].mean(axis=0)
+    u, sv, vt = np.linalg.svd(xz, full_matrices=False)
+    along = xz @ vt[0]
+    travel = float(along.max() - along.min())
+    per = periodicity(along, dt)
+    s_stance = ramp(travel, 0.003, 0.015) * (1.0 if per is None else 1.0 - 0.6 * ramp(per, 0.55, 0.9))
+    # the hands: the rest curl, and the fingertip's own life about the wrist
+    curls, life = [], []
+    for side in (0, 1):
+        hs = [x[1].get("hands", [None, None])[side] if len(x[1].get("hands") or []) > side else None for x in bt]
+        c = [v for v in (_curl(h) for h in hs) if v is not None]
+        if len(c) >= len(bt) // 2:
+            curls.append(float(np.mean(c)))
+            rel = np.array([np.array(h[3]) - np.array(h[0]) for h in hs if h and h[0] is not None and h[3] is not None], dtype=np.float64)
+            life.append(float(np.sqrt(((rel - rel.mean(axis=0)) ** 2).sum(axis=1).mean())))
+    if curls:
+        cm = float(np.mean(curls))
+        s_curl = ramp(cm, 4, 12) * (1.0 - ramp(cm, 75, 100))
+        fl = float(np.mean(life))
+        s_life = ramp(fl, 0.0001, 0.0004)
+        s = 0.3 * s_breath + 0.3 * s_stance + 0.25 * s_curl + 0.15 * s_life
+        hand = f", fingers curled {cm:.0f}° and wandering {fl * 1000:.1f} mm"
+    else:
+        s = (0.3 * s_breath + 0.3 * s_stance) / 0.6
+        hand, cm = "", None
+    weak = [n for n, v in (("no breath", s_breath), ("a planted stance" if travel < 0.015 else "a stance on a loop", s_stance)) if v < 1]
+    if curls:
+        weak += [n for n, v in (("stiff fingers", s_curl), ("frozen fingers", s_life)) if v < 1]
+    return part(s, {"breath": round(breath * 1000, 2), "travel": round(travel * 100, 2), "loop": None if per is None else round(per, 3), "curl": None if cm is None else round(cm, 1)},
+                f"breath {breath * 1000:.2f} mm, the hips travel {travel * 100:.1f} cm" + ("" if per is None else f" (repeats {per:.2f})") + hand
+                + ("" if not weak else " — " + ", ".join(weak)))
+
+
 def subject_box(subject, eyes, cx, cy, io, W, H):
     b = subject.get("box")
     if b and b["w"] > 2 and b["h"] > 2:
@@ -713,6 +796,8 @@ def grade_frame(rgb, probe, cfg=None, series=None):
         for k, fn in (("life", p_life), ("drift", p_drift), ("blinks", p_blinks), ("saccades", p_saccades)):
             if want(k):
                 parts[k] = fn(tr)
+        if want("idle"):
+            parts["idle"] = p_idle(body_track(series))
     sb = subject_box(subject, eyes, cx, cy, io, W, H)
     parts["exposure"] = p_exposure(rgb, sb)
     parts["presence"] = p_presence(rgb, sb)

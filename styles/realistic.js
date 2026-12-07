@@ -1458,17 +1458,26 @@
       // the face rig's weights at t (styles/_cast.js faceAt): the lids, for the blink cadence
       let rig = null,
         complexion = null,
-        translucency = null;
+        translucency = null,
+        bodyN = null;
       sub.holder.traverse(o => {
         if (!rig && o.userData && o.userData.rig && typeof o.userData.rig === 'object') rig = o.userData.rig;
         if (!complexion && o.userData && o.userData.complexion) complexion = o.userData.complexion;
         if (!translucency && o.userData && o.userData.translucency) translucency = o.userData.translucency;
+        if (!bodyN && o.userData && o.userData.body) bodyN = o.userData.body;
       });
+      // the body's joints in the world (metres): the idle's breath, stance, shoulders and hands (tools/realism.py idle)
+      const W3 = n => {
+          if (!n) return null;
+          const v = n.getWorldPosition(new T3.Vector3());
+          return [+v.x.toFixed(5), +v.y.toFixed(5), +v.z.toFixed(5)];
+        },
+        body = bodyN ? { hips: W3(bodyN.hips), chest: W3(bodyN.chest), shoulders: bodyN.shoulders.map(W3), hands: bodyN.hands.map(h => h.map(W3)) } : null;
       const fw = rig && REAL.cast && REAL.cast.faceAt ? REAL.cast.faceAt(rig, L.t).weights : null,
         face = fw ? { blink: Math.max(fw.blinkL || 0, fw.blinkR || 0), smile: fw.smile || 0, jaw: fw.jawOpen || 0 } : null;
       // a person for the realism grade: the realistic cast and the face — never the stylized cast, which stays stylized
       const stylized = !!(REAL.cast && REAL.cast.useStylized && REAL.cast.useStylized(name, sub.spec.options || {}));
-      return { i, object: name, box, face, stylized, complexion, translucency, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
+      return { i, object: name, box, face, stylized, complexion, translucency, body, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
     });
     const key = (L.w.keyDir || new T3.Vector3(0, 1, 1)).clone().normalize(),
       // the key's angle off the lens axis, seen from the subject (0: on the axis, 90: a side light)
