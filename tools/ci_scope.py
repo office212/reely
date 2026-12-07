@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 # the files the cast checks exercise most directly (a tagged test file counts as well, found by its tag)
 CAST_PATHS = (
     "styles/_cast.js", "styles/_skin.js", "styles/_models.js", "styles/realistic.js",
-    "styles/_hair.js", "styles/_gltf.js",
+    "styles/_hair.js", "styles/_gltf.js", "styles/_sets.js",
     "assets/*",
     "tools/realism.py", "tools/frames.py", "tools/vitruvian.py", "tools/makehuman.py", "tools/stylized.py",
     "tools/animal_import.py", "tools/bake_scan.py",
