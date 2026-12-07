@@ -54,14 +54,17 @@ test('every style grows finite strands', () => {
 test('the guide count is the masked area × the style density × density, the strands guides × children', () => {
   const s = sphere(0.3),
     half = 2 * Math.PI * 0.3 * 0.3, // a hemisphere's area
-    g1 = H.grow(s, { style: 'short', region: top, crown: 0 }),
-    g2 = H.grow(s, { style: 'short', region: top, density: 2, crown: 0 }),
+    g1 = H.grow(s, { style: 'short', region: top, crown: 0, patchy: 0 }),
+    g2 = H.grow(s, { style: 'short', region: top, density: 2, crown: 0, patchy: 0 }),
     g0 = H.grow(s, { style: 'short', region: () => 0 });
   assert.ok(Math.abs(g1.area - half) / half < 0.02, `area ${g1.area} vs ${half}`);
   assert.strictEqual(g1.guides, Math.round(g1.area * H.STYLES.short.gd));
   assert.strictEqual(g2.guides, Math.round(g1.area * H.STYLES.short.gd * 2));
   assert.strictEqual(g1.count, g1.guides * H.STYLES.short.children);
   assert.strictEqual(g0.count, 0);
+  // a head of hair grows unevenly by default: patches of thinner roots take a share of the guides, not most of them
+  const gp = H.grow(s, { style: 'short', region: top, crown: 0 });
+  assert.ok(gp.guides < g1.guides * 0.97 && gp.guides > g1.guides * 0.6, `patchy ${gp.guides} of ${g1.guides}`);
   // explicit roots (lashes): one guide each
   const lash = H.grow(null, { style: 'lash', roots: [{ p: [0, 0, 0], n: [0, 0, 1] }, { p: [0.01, 0, 0], n: [0, 0, 1] }] });
   assert.strictEqual(lash.guides, 2);
