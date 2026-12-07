@@ -97,6 +97,17 @@ PANELS = {
             ("tests/castbody.scene.js", 10, None, "horse", "draft", (3.4, 0.5, 0.575)),
         ],
     },
+    "showcase": {
+        "about": "the finish line: videos/voice.scene.js, every stage of PROGRAM.md in one realistic video",
+        "cols": 5, "tile": 270,
+        "tiles": [
+            ("videos/voice.scene.js", 1, None, "1 · window light", "full"),
+            ("videos/voice.scene.js", 3, None, "3 · the street", "full"),
+            ("videos/voice.scene.js", 5, None, "5 · the lab", "full"),
+            ("videos/voice.scene.js", 8, None, "8 · the rewind", "full"),
+            ("videos/voice.scene.js", 11, None, "11 · to camera", "full"),
+        ],
+    },
     "type": {
         "about": "kinetic type, acting and style genomes",
         "cols": 5, "tile": 270,
