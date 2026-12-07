@@ -1220,6 +1220,15 @@ stylized. The long program that raises this grade stage by stage is `PROGRAM.md`
 
 **Latest**
 
+- 🔊 **2026-12-07 · the delivery file passes its own QA.** After `reely encode --to whatsapp`, `reely qa` could fail on
+  one line only: the true peak, −0.0 dBTP against the −1 limit. The mix leaves the recorder at −1 dBTP, but AAC
+  overshoots it, and the lower the bitrate the more (≈ 1.4 dB at 64 kbit/s). `reely encode` now limits the sound to
+  −1.5 dBTP before AAC (a look-ahead limiter at 4× the sample rate, no make-up gain), encodes it at the planned bitrate
+  and measures it as `reely qa` does; still over −1 dBTP, the ceiling comes down and it is encoded again. Every encode
+  copies that sound; a master that fits keeps its own unless it peaks over −1 (then only the sound is limited, the
+  picture still copied). `encode.latest.json` has it under `sound`. `tests/unit/encode_test.py` mixes a master as
+  record.py does (−16 LUFS, −1 dBTP, transients on the ceiling), shows that plain AAC at 64 kbit/s takes it past −1,
+  and encodes it to 1 MB and for TikTok: `reely qa` passes both.
 - 🎯 **2026-12-07 · one headline score.** The judge's score and `reely tension`'s correlation used to be two numbers that
   could disagree — a video at r 0.59 lost all of tension's points, one at 0.61 got all of them, and the plot measured
   on another picture than the score. Now the tension fit is a graded component of the one score: it earns nothing at
@@ -1324,7 +1333,7 @@ measurements on a smaller box.
 - ✅ **Kinetic type and acting:** `kinetic: 'slam'` sets the say as type on its word timings (pop slam type wave stack split; emphasis, stress measured in the voice, beat snapping); `actor: { act: 'auto' }` acts the say by rules and moves the lips with the voice
 - ✅ **Foley, spatial sound and a score that listens:** `foley: 'auto'` places taps, ticks, swishes and thumps where the picture moves and pans each where its cause is; `voicescore: { follow: true }` thins the score under phrases, fills the breaths and answers a question with a suspended chord; `narrate --groove` puts stressed syllables on the beat
 - ✅ **Style genomes:** `reely style invent / breed` writes a visual style as data (`styles/genomes/`), contrast-checked on every mood, painted through the same interface as the hand-made styles (`//@style genome:zuba`)
-- ✅ **Eyetrace, variants, poster, delivery:** `reely eyetrace` predicts the gaze across every cut and flags a jump; `reely variants --judge` ranks N variants of one file; `reely poster` picks the cover frame; `reely encode` makes the delivery file at its size budget (two-pass, the script carried over)
+- ✅ **Eyetrace, variants, poster, delivery:** `reely eyetrace` predicts the gaze across every cut and flags a jump; `reely variants --judge` ranks N variants of one file; `reely poster` picks the cover frame; `reely encode` makes the delivery file at its size budget (two-pass, the sound true-peak limited so the file passes `reely qa`, the script carried over)
 - ✅ **The cast:** the Vitruvian people (CC0, CharMorph; a face rig that speaks and acts), MakeHuman bodies with scanned skin detail, the stylized game bodies with painted outfits, hung skirts and relaxed hands, sculpted people and licensed animals — every model offline, every licence in `CREDITS.md`
 - ✅ **Showreel:** ten reference productions in `showreel/`, built, checked, rendered as proxies and judged unattended by `reely showreel`
 - ✅ **Format and palettes:** any scene count and length; twelve named palettes, every style takes any of them

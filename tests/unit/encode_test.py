@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """tools/encode.py — the delivery encode: the shares of a budget, the retarget after an overshoot, the targets, and one
-small master (2 s of noise at 1080×1920, a script tag) encoded to 1 MB: it fits, keeps its script, and a cover replaces it."""
+small master (2 s of noise at 1080×1920, a script tag) encoded to 1 MB: it fits, keeps its script, and a cover replaces it;
+and a master mixed as record.py mixes it (−16 LUFS, limited to −1 dBTP) whose AAC re-encode would clip: encoded to 1 MB and
+to 16 MB with a hot sound, `reely qa` passes both."""
 import json
 import shutil
 import subprocess
@@ -70,6 +72,44 @@ with tempfile.TemporaryDirectory() as d:
         check(False, "a missing poster is refused")
     except E.Cannot as e:
         check("no image at" in str(e), f"a missing poster is named: {e}")
+
+# The true peak. A mix at −16 LUFS whose transients sit on the −1 dBTP ceiling (a square-wave hit and a 3.1 kHz ping every
+# 0.375 s over a quiet pad, limited at 4× the rate as audio.js / record.py do): AAC at a low bitrate overshoots it to 0 dBTP.
+MIX = ("aevalsrc='0.06*sin(2*PI*110*t)+0.04*sin(2*PI*165*t)+0.06*sin(2*PI*247*t+sin(2*PI*0.5*t))"
+       "+1.0*sgn(sin(2*PI*330*t))*exp(-60*mod(t,0.375))+0.8*sin(2*PI*3100*t)*exp(-90*mod(t+0.19,0.375))':d=8:s=48000:c=stereo")
+with tempfile.TemporaryDirectory() as d:
+    d = Path(d)
+    master = d / "mix.mp4"
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=30:d=8", "-f", "lavfi", "-i", MIX,
+                    "-af", "volume=-4.2dB,aresample=192000,alimiter=limit=0.891:level=0:attack=1:release=60,aresample=48000",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", str(master)], check=True)
+    lufs, tp = E.true_peak(master)
+    check(abs(lufs + 16) <= 0.5 and -1.6 <= tp <= -1.0, f"the master is mixed as record.py mixes it: {lufs} LUFS, {tp} dBTP")
+    naive = d / "naive.m4a"   # what encode did before: the master's sound straight into AAC at the budget's bitrate
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(master), "-vn", "-c:a", "aac", "-b:a", "64k", str(naive)], check=True)
+    check(E.true_peak(naive)[1] > E.TP_LIMIT, f"the fixture shows the bug: AAC at 64 kbit/s overshoots to {E.true_peak(naive)[1]} dBTP")
+
+    def qa(mp4):
+        r = subprocess.run([sys.executable, str(ROOT / "qa.py"), str(mp4)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        rep = json.loads((Path(mp4).parent / "qa.latest.json").read_text(encoding="utf-8")).get("video") or {}
+        return r.returncode, rep, r.stdout
+
+    for to, src, mode in (("1MB", master, "two-pass"), ("tiktok", master, "crf")):
+        code, rep = E.run(str(src), to, out=str(d / f"out.{to}.mp4"), preset="ultrafast", say=lambda s: None)
+        s = rep.get("sound") or {}
+        check(code == 0 and rep["mode"].startswith(mode) and s.get("truePeak", 0) <= E.TP_LIMIT and s.get("ceiling", 0) <= E.TP_CEILING,
+              f"--to {to}: the sound is true-peak limited (≤ {E.TP_CEILING} dBTP before AAC, ≤ {E.TP_LIMIT} after): {rep.get('sound')}")
+        qcode, q, said = qa(d / f"out.{to}.mp4")
+        loud = [x for x in q.get("findings", []) if "loudness" in json.dumps(x)]
+        check(qcode == 0 and q.get("ok") and not loud and q.get("true_peak", 0) <= E.TP_LIMIT,
+              f"reely qa passes the --to {to} file (true peak {q.get('true_peak')}): {loud or said[-600:]}")
+    hot = d / "hot.mp4"       # a master from elsewhere that fits but peaks over the limit: the picture copied, the sound limited
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(master), "-af", "volume=1.5dB", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", str(hot)], check=True)
+    code, rep = E.run(str(hot), "16MB", out=str(d / "hot.16MB.mp4"), say=lambda s: None)
+    check(code == 0 and rep["mode"] == "remux (the master fits), the sound limited" and E.true_peak(d / "hot.16MB.mp4")[1] <= E.TP_LIMIT,
+          f"a hot master that fits: remuxed, its sound limited: {rep['mode']} {rep.get('sound')}")
+    code, rep = E.run(str(master), "16MB", out=str(d / "cool.16MB.mp4"), say=lambda s: None)
+    check(code == 0 and rep["mode"] == "remux (the master fits)" and rep["sound"].get("copied"), f"a master under the limit keeps its sound: {rep.get('sound')}")
 
 print(f"{'✓' if not bad else '✗'} encode: {bad} failures")
 sys.exit(1 if bad else 0)
