@@ -175,6 +175,13 @@ word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene
   object overrides `nose cheeks ears undereye beard` (0…1), `moles` (0–6), `asymmetry` (0…1, default 0.45). Two seeds are
   two people. `Reel.real.probe()` reports it per subject (`complexion`); the stylized cast has none (refused there).
   Fixture: `tests/complexion.scene.js`.
+- **Hair and skin optics** (stage 3): a head of hair (`short crop bob long curly bun braid`; never a coat, brows, lashes
+  or stubble) grows unevenly — `patchy` (0.3: the roots thin in patches), `flyaway` (0.05: strands that leave their clump
+  and stand 1–3 cm off the head), `strandVar` (0.12: strands a shade apart), `shiftVar` (0.5: the highlight band broken
+  strand by strand); each is a key of a groom or of a person's `hair: { style, …, flyaway: 0 }`, and a seeded person grows
+  their own hair. Thin flesh — the ears (found by their shape: the Vitruvian skin carries them on the head bone), a
+  nostril's wings, the lips' red — is thinner (`Reel.real.cast.thicknessAt`, `earAt`) and glows when backlit;
+  `translucent: false` keeps one even back-scatter; the probe reports `translucency`. Fixture: `tests/optics.scene.js`.
 - One subject per shot is the norm; a list of `{ object, at: [x, z], turn, scale }` makes a group. Without `at`, subjects stand
   side by side as far apart as their widths need, and the camera frames all of them (a subject that gives light, such
   as `star`, or one marked `prop: true`, is a prop: it may fall outside the frame). Two subjects fit a `medium` shot.
@@ -665,7 +672,8 @@ and resume from its "next step". Every stage's PR shows `reely frames against ma
 targets it does not aim at unchanged. `Reel.real.probe()` describes the last realistic frame (lens, focus, key light,
 every eye: `x y r dist front pupil local dir catch`, each subject's `box`, `face` rig weights, `person` / `stylized`);
 `Reel.real.probeSeries(times)` poses the scene at each time without rendering. Both are read-only. The `flush` part (close
-frames) wants the nose and cheeks redder and the under-eyes darker than the lit face: a flat, bloodless face fails it. A new realism part
+frames) wants the nose and cheeks redder and the under-eyes darker than the lit face: a flat, bloodless face fails it;
+`flyaway` (close) wants strands standing off the hair's silhouette: a helmet of hair fails it. A new realism part
 goes into `tools/realism.py` (a `p_<name>` returning `part(score, value, text)`, its weight, the sizes it applies to)
 with a case in `tests/unit/realism_test.py`.
 

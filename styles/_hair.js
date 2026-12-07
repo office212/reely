@@ -11,6 +11,9 @@
  *   color, melanin (0 blond … 1 black), red (0…1 pheomelanin), length, density, clump, curl, frizz, part, seed,
  *   region(x, y, z) → 0…1 (where it grows, and how densely), lenAt(x, y, z) → 0…1 (length there), collide: { at, r } (an
  *   ellipsoid the strands rest on), comb [x, y, z] (the flow), lift (0 flat … 1 straight out), gravity, width, roots }.
+ * A head of hair (the scalp styles) also grows unevenly: patchy (0.3: roots thin in patches), flyaway (0.05: strands that
+ * leave their clump, 1–3 cm off the head), strandVar (0.12: strands a shade apart), shiftVar (0.5: the highlight broken per
+ * strand) — 0 for a coat, brows, lashes and stubble.
  *
  * Guides are grown from the masked area of a mesh (area-weighted, seeded): each a polyline bent by its flow, gravity, the
  * collider, a cut, curl. Children copy a guide with a root offset that clumps toward it at the tip, frizz and their own
