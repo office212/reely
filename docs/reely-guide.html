@@ -82,7 +82,7 @@ footer { text-align: center; color: var(--soft); font-size: 13px; margin-top: 60
 <li><a href="#ch-12">12. Effects: cuts, worlds, droste, depth, colour, tension</a><ul><li><a href="#cuts-that-move">Cuts that move</a></li><li><a href="#droste">Droste: the video that contains itself</a></li><li><a href="#time">Time warps</a></li><li><a href="#multiplane">Depth: planes and the lens</a></li><li><a href="#colorscript">The colour script</a></li><li><a href="#tension">Tension</a></li><li><a href="#reactive">Visuals that react to sound</a></li><li><a href="#loop">Loop mode</a></li></ul></li>
 <li><a href="#ch-13">13. Sound and music</a><ul><li><a href="#sound-music-meta">The generative score: //@music</a></li><li><a href="#sound-music-file">A music file: file=</a></li><li><a href="#sound-sfx">Automatic sound effects and the sfx list</a></li><li><a href="#sound-stingers">Stingers</a></li><li><a href="#sound-design">Sound design: sound — beds, cues, samples</a></li><li><a href="#sound-mix">The mix: mix</a></li><li><a href="#sound-buses">The buses and --stems</a></li><li><a href="#sound-loudness">Loudness mastering</a></li><li><a href="#sound-foley">Foley and spatial sound (modules/foley.js)</a></li><li><a href="#sound-voicescore">Voicescore — the score listens to the narrator (modules/voicescore.js)</a></li></ul></li>
 <li><a href="#ch-14">14. Kinetic type, acting and lip-sync</a><ul><li><a href="#kinetic-type">Kinetic type</a></li><li><a href="#actor">The character (actor)</a></li><li><a href="#act-auto">Automatic acting: act: &#x27;auto&#x27;</a></li><li><a href="#lipsync">Lip-sync (lips)</a></li></ul></li>
-<li><a href="#ch-15">15. Realistic mode and the cast</a><ul><li><a href="#real-shot">A shot as a sentence and as an object</a></li><li><a href="#real-catalog">The full catalog</a></li><li><a href="#real-tiers">Quality tiers and speed</a></li><li><a href="#real-cast">The cast: people and animals</a></li><li><a href="#real-assets">Remaking the assets (offline)</a></li><li><a href="#real-new-subject">A new subject</a></li><li><a href="#real-licences">Licences (CREDITS.md)</a></li></ul></li>
+<li><a href="#ch-15">15. Realistic mode and the cast</a><ul><li><a href="#real-shot">A shot as a sentence and as an object</a></li><li><a href="#real-portrait">Portraits: the light, the lens, the eyes</a></li><li><a href="#real-catalog">The full catalog</a></li><li><a href="#real-tiers">Quality tiers and speed</a></li><li><a href="#real-cast">The cast: people and animals</a></li><li><a href="#real-assets">Remaking the assets (offline)</a></li><li><a href="#real-new-subject">A new subject</a></li><li><a href="#real-licences">Licences (CREDITS.md)</a></li></ul></li>
 <li><a href="#ch-16">16. Quality control, judging and directing</a><ul><li><a href="#ch16-overview">At a glance: who checks what</a></li><li><a href="#ch16-check">reely check: the contact sheet and the layout checks</a></li><li><a href="#ch16-qa">reely qa: the recorded file</a></li><li><a href="#ch16-judge">reely judge: the score against the bar</a></li><li><a href="#ch16-frames">The quality gate: reely frames and the character realism grade</a></li><li><a href="#ch16-perfect">reely perfect: the four safe fixes</a></li><li><a href="#ch16-direct">reely direct: the whole pipeline, unattended</a></li><li><a href="#ch16-concepts">reely concepts: three competing concepts</a></li><li><a href="#ch16-fingerprint">reely fingerprint and the delivery ledger</a></li><li><a href="#ch16-eyetrace">reely eyetrace: where the eye goes</a></li><li><a href="#ch16-variants">reely variants: variants of one file</a></li><li><a href="#ch16-poster">reely poster: the cover image</a></li><li><a href="#ch16-encode">reely encode: the delivery file</a></li><li><a href="#ch16-reverse">reely reverse: from an mp4 back to a scene file</a></li><li><a href="#ch16-loopqa">reely loopqa: the seam of a loop</a></li></ul></li>
 <li><a href="#ch-17">17. Recording, the player and testing</a><ul><li><a href="#ch17-record">record.py / reely render</a></li><li><a href="#ch17-cache">The scene cache: only what changed is rendered</a></li><li><a href="#ch17-proxy">The proxy (--proxy)</a></li><li><a href="#ch17-stems">Stems (--stems)</a></li><li><a href="#ch17-long">Long recordings</a></li><li><a href="#ch17-tiers">The 3D quality tiers</a></li><li><a href="#ch17-gpu">GPU and determinism</a></li><li><a href="#ch17-player">The player</a></li><li><a href="#ch17-dev">The development server: reely dev</a></li><li><a href="#ch17-selftest">reely selftest</a></li><li><a href="#ch17-golden">reely golden: the regression baseline</a></li><li><a href="#ch17-showreel">reely showreel</a></li><li><a href="#ch17-ci">CI</a></li><li><a href="#ch17-gallery">tools/gallery.py: the README&#x27;s pictures</a></li></ul></li>
 <li><a href="#ch-18">18. The example videos and the showreel</a><ul><li><a href="#ch18-videos">The videos in videos/</a></li><li><a href="#ch18-showreel">The showreel: ten reference productions</a></li></ul></li>
@@ -3222,10 +3222,11 @@ shot camera lens light lit sky then while as over under behind through into very
 a focus anchor the narration does not say. The aliases the sentence understands:</p>
 <table><thead><tr><th>field</th><th>alias → name</th></tr></thead><tbody>
 <tr><td>set</td><td>snowfield, tundra → snow · glacier → ice · desert, dunes → sand · sea, ocean, lake → water · stone, rocks → rock · space, darkness, black → void (the <code>tundra</code> set is only available in the object form)</td></tr>
-<tr><td>light</td><td>sunrise → dawn · sunset, dusk, golden hour → golden · noon, daylight, sunny → day · cloudy, grey, gray → overcast · moonlight, moonlit → night · spotlight, dark → dramatic · clean → lab</td></tr>
+<tr><td>light</td><td>sunrise → dawn · sunset, dusk, golden hour → golden · noon, daylight, sunny → day · cloudy, grey, gray → overcast · moonlight, moonlit → night · spotlight, dark → dramatic · clean → lab · portrait light, portrait lighting, loop light → loop · rembrandt light → rembrandt · window light, window-lit → window</td></tr>
 <tr><td>particles</td><td>snowfall, snowing, snow falling, falling snow → snow · motes → dust · bokeh, fireflies → light (the word light alone does not count as particles) · fog, foggy, misty → mist · raining → rain · sparks → embers · plankton, pollen → spores</td></tr>
 <tr><td>move</td><td>push in → push-in · pull out, pull back → pull-out · tilt up → tilt-up · pan, glide → drift · crane → rise · locked off, still → static · hand-held → handheld</td></tr>
 <tr><td>size</td><td>close-up, closeup → close · extreme close-up → macro · wide shot → wide · full shot → full · medium shot → medium · head and shoulders → portrait · head shot → headshot</td></tr>
+<tr><td>angle</td><td>3/4 view, three-quarter, 3/4 short → <code>'3/4'</code> · 3/4 broad view → <code>'3/4 broad'</code> · profile → <code>'profile'</code> · front, frontal → <code>'front'</code></td></tr>
 </tbody></table>
 
 <p>The same shot as an object, with everything it can carry:</p>
@@ -3245,6 +3246,32 @@ a focus anchor the narration does not say. The aliases the sentence understands:
 <li><b>Blocks:</b> for numbers and diagrams use a block scene with a quiet shot behind it (<code>'snow, overcast, mist, drift'</code>), and keep the subject out of scenes whose block fills the stage. A scene with only a block gets a quiet, out-of-focus background.</li>
 <li><code>./reely real</code> prints the whole catalog.</li>
 </ul>
+
+<h3 id="real-portrait">Portraits: the light, the lens, the eyes</h3>
+<p>Three rigs light a face the way a portrait photographer does — a large soft key at three quarters, a weak fill from the
+camera's other side and a rim behind:</p>
+<table><thead><tr><th>light</th><th>key</th><th>key : fill on a face</th><th>in the eyes</th></tr></thead><tbody>
+<tr><td><code>loop</code></td><td>40° to the side, 32° up: a small loop of shadow under the nose</td><td>≈ 2 : 1</td><td>a softbox (a rounded rectangle)</td></tr>
+<tr><td><code>rembrandt</code></td><td>58° to the side, 42° up: a triangle of light on the far cheek</td><td>≈ 3.5 : 1</td><td>a smaller softbox</td></tr>
+<tr><td><code>window</code></td><td>72° to the side, low and cool: a tall window</td><td>≈ 5 : 1</td><td>a window's four panes</td></tr>
+</tbody></table>
+<pre><code>shot: { subject: 'man', set: 'studio', light: 'rembrandt', camera: { move: 'static', size: 'headshot', angle: '3/4' } }
+shot: 'woman in a studio, window light, head and shoulders, 3/4 view, locked off'</code></pre>
+<p>With a person in the lead the engine also: focuses on the eye nearest the lens; shoots the face at 50 mm or longer; frames
+<code>medium</code> waist up and <code>close</code> chest up; and, under the <code>studio</code> <code>dramatic</code> <code>lab</code> rigs (whose key is bare),
+adds a weak portrait fill. A shot without a person is lit exactly as before.</p>
+<p><b>The eyes.</b> Each cornea mirrors the key's own shape — the softbox, the window, or the sun's disc outdoors — on the iris
+(never under the lid or in the white). The pupils differ by a seeded 2–7 % and breathe slowly. Over what they look at, the eyes
+fixate for 0.25–2 s at a time and jump in 45 ms (saccades at irregular, seeded intervals — never a clock). The person's
+<code>gaze</code> option says what they look at:</p>
+<table><thead><tr><th>gaze</th><th>the eyes</th></tr></thead><tbody>
+<tr><td><code>'camera'</code> (default)</td><td>find the lens</td></tr>
+<tr><td><code>'away'</code> <code>'down'</code> <code>'up'</code> <code>'left'</code> <code>'right'</code> <code>'side'</code> · <code>[x, y]</code></td><td>a direction in the head (−1…1)</td></tr>
+<tr><td><code>{ at: [x, y, z] }</code> · <code>{ subject: n }</code></td><td>a point in the world · the head of the shot's subject n</td></tr>
+<tr><td><code>[[0, 'camera'], ['@there', { subject: 1 }], …]</code></td><td>a track: every change is a saccade, the eyes ahead of the head</td></tr>
+</tbody></table>
+<p>Fixture: <code>tests/portrait.scene.js</code> (the three rigs, a 24 mm lens asked of a face, a gaze track, two people looking at
+each other, a sentence); <code>tests/browser/portrait.py</code> reads it through <code>Reel.real.probe()</code>.</p>
 
 <h3 id="real-catalog">The full catalog</h3>
 <h4><code>subject</code> — what is in front of the lens</h4>
@@ -3291,6 +3318,9 @@ a focus anchor the narration does not say. The aliases the sentence understands:
 <tr><td><code>lab</code></td><td>clean cool light for science close-ups</td></tr>
 <tr><td><code>aurora</code></td><td>polar night under a green aurora, stars</td></tr>
 <tr><td><code>storm</code></td><td>a blizzard at dusk: flat cold light, deep blue</td></tr>
+<tr><td><code>loop</code></td><td>loop portrait light: a soft key at three quarters, a weak fill, a rim behind</td></tr>
+<tr><td><code>rembrandt</code></td><td>Rembrandt: the key high at the side, a triangle of light on the far cheek, little fill</td></tr>
+<tr><td><code>window</code></td><td>window light: a tall soft source at the side, daylight-cool, the room dim behind</td></tr>
 </tbody></table>
 
 <h4><code>particles</code> — what is in the air (one name or a list)</h4>
@@ -3330,10 +3360,10 @@ a focus anchor the narration does not say. The aliases the sentence understands:
 
 <h4>Other keys</h4>
 <table><thead><tr><th>key</th><th>what it does</th></tr></thead><tbody>
-<tr><td><code>camera.size</code></td><td>how much of the frame the subject fills: <code>wide</code> <code>full</code> <code>medium</code> <code>close</code> <code>macro</code> <code>portrait</code> <code>headshot</code> — or <code>[from, to]</code>. <code>portrait</code> and <code>headshot</code> frame the head</td></tr>
-<tr><td><code>camera.lens</code> · <code>camera.fstop</code></td><td>focal length in mm (default 85) and aperture (default 4): a longer lens and a lower f-stop blur the background more</td></tr>
-<tr><td><code>camera.angle</code> · <code>camera.height</code></td><td>where the camera stands: degrees around the subject, and <code>low</code> <code>eye</code> <code>high</code> <code>top</code></td></tr>
-<tr><td><code>focus</code></td><td><code>'subject'</code> <code>'background'</code> <code>'foreground'</code>, a subject's index, or a track <code>[[time or '@word', target], …]</code> — every change is a rack focus</td></tr>
+<tr><td><code>camera.size</code></td><td>how much of the frame the subject fills: <code>wide</code> <code>full</code> <code>medium</code> <code>close</code> <code>macro</code> <code>portrait</code> <code>headshot</code> — or <code>[from, to]</code>. <code>portrait</code> and <code>headshot</code> frame the head; with a person in the lead (and alone) <code>medium</code> is waist up and <code>close</code> chest up</td></tr>
+<tr><td><code>camera.lens</code> · <code>camera.fstop</code></td><td>focal length in mm (default 85) and aperture (default 4): a longer lens and a lower f-stop blur the background more. A person's face (<code>close</code> <code>macro</code> <code>portrait</code> <code>headshot</code>) is never shot wider than 50 mm: a shorter lens asked of it is shot at 50</td></tr>
+<tr><td><code>camera.angle</code> · <code>camera.height</code></td><td>where the camera stands: degrees around the subject, or a view — <code>'front'</code>, <code>'3/4'</code> (22° toward the key's far side: short lighting, the lit cheek turns away), <code>'3/4 broad'</code> (toward the key), <code>'profile'</code> — and <code>low</code> <code>eye</code> <code>high</code> <code>top</code></td></tr>
+<tr><td><code>focus</code></td><td><code>'subject'</code> (with a person in the lead: the eye nearest the lens), <code>'eye'</code>, <code>'background'</code> <code>'foreground'</code>, a subject's index, or a track <code>[[time or '@word', target], …]</code> — every change is a rack focus</td></tr>
 <tr><td><code>haze</code> · <code>gobo</code></td><td>0…1 of light-catching haze, and <code>blinds</code> <code>window</code> <code>leaves</code> between the key light and the subject (light shafts)</td></tr>
 <tr><td><code>exposure</code></td><td>stops, ±</td></tr>
 </tbody></table>
@@ -3653,13 +3683,14 @@ each with overrides (<code>mat('skin', { color: '#8d5a3c' })</code>). <code>buil
 <tr><td><code>… --publish docs/quality/stage-NN</code></td><td>A pull request's proof: the six frames at half size, <code>compare.png</code> and <code>frames.md</code> (the frames and every part's line, before → after)</td></tr>
 <tr><td><code>reely frames --list</code></td><td>The frames: scene, second, what each shows</td></tr>
 </tbody></table>
-<p>The grade reads the pixels and what the renderer says it drew. <code>Reel.real.probe()</code> describes the last realistic frame: the lens and f-stop, the focus distance, the key light's angle, every eye (its centre and radius on screen, its distance, whether it faces the lens, its pupil, its place in the head, its direction), each subject's box and its face rig's weights. <code>Reel.real.probeSeries(times)</code> poses the scene at each time without rendering, so behaviour over 20 s costs no pixels. Both are read-only: they never move a pixel.</p>
+<p>The grade reads the pixels and what the renderer says it drew. <code>Reel.real.probe()</code> describes the last realistic frame: the lens and f-stop, the focus distance, the key light's angle, every eye (its centre and radius on screen, its distance, whether it faces the lens, its pupil, its place in the head, its direction, its catchlight's shape), each subject's box and its face rig's weights. <code>Reel.real.probeSeries(times)</code> poses the scene at each time without rendering, so behaviour over 20 s costs no pixels. Both are read-only: they never move a pixel.</p>
 <p>A frame is graded on its largest person. Its size decides what is judged: <em>close</em> (an eye 18 px or more across) on every part, <em>mid</em> on all but the lens, the texture, the eyes' size, the pupils and the saccades, <em>far</em> on exposure and presence only — and a far frame does not count toward a video's grade while a nearer one exists.</p>
 <table><thead><tr><th>Part</th><th>Full marks when</th><th>Weight</th></tr></thead><tbody>
 <tr><td><code>lens</code></td><td>50–135 mm on a face (35 mm 0.3, wider 0)</td><td>10</td></tr>
 <tr><td><code>focus</code></td><td>The focus distance within 2 % of the near eye (20 % off: 0)</td><td>10</td></tr>
+<tr><td><code>key</code></td><td>The key light 25–85° off the lens axis, seen from the face (on the axis 0.3, behind the face 0.6; from below × 0.6)</td><td>6</td></tr>
 <tr><td><code>modeling</code></td><td>Key / fill across the face 2–6 : 1 in linear light (flat 1 : 1 is 0)</td><td>12</td></tr>
-<tr><td><code>catchlight</code></td><td>Every front eye reflects the light (0.4), as large as a softbox would be (+0.2), shaped like one, not a dot (+0.4)</td><td>12</td></tr>
+<tr><td><code>catchlight</code></td><td>Every front eye reflects the light on its iris (0.4), as large as a softbox would be (+0.2), shaped like one, not a dot (+0.4) — the shape is looked for at a few thresholds, so a lit white beside it does not swallow it</td><td>12</td></tr>
 <tr><td><code>skin</code></td><td>Skin hues (CIELab 15°–80°) at a skin chroma, and a living variation of redness (a* spread 3.5)</td><td>12</td></tr>
 <tr><td><code>texture</code></td><td>The cheeks' fine relief: an sd of 1.2–6 levels (wax under 0.5, noise over 9)</td><td>8</td></tr>
 <tr><td><code>eyes</code></td><td>Eyeball radius / eyes' distance 0.19 (a child 0.22)</td><td>4</td></tr>
@@ -3667,7 +3698,7 @@ each with overrides (<code>mat('skin', { color: '#8d5a3c' })</code>). <code>buil
 <tr><td><code>pupils</code></td><td>The pupils 1–10 % apart</td><td>4</td></tr>
 <tr><td><code>clean</code></td><td>Under 0.15 % of the head's pixels speckled (1.5 %: 0)</td><td>10</td></tr>
 <tr><td><code>life</code> · <code>drift</code></td><td>The head wanders 1–25 % of the eyes' distance · its motion does not repeat like one sine</td><td>6 · 5</td></tr>
-<tr><td><code>blinks</code> · <code>saccades</code></td><td>A blink every 2.5–7 s, irregularly · an eye jump at least every 3 s</td><td>5 · 5</td></tr>
+<tr><td><code>blinks</code> · <code>saccades</code></td><td>A blink every 2.5–7 s, irregularly · an eye jump at least every 3 s, at gaps that vary (on a clock: half)</td><td>5 · 5</td></tr>
 <tr><td><code>exposure</code> · <code>presence</code></td><td>Under 0.5 % of the frame clipped, the subject not crushed · the subject 1.5 : 1 against its surround</td><td>5 · 5</td></tr>
 </tbody></table>
 <p>Every part comes with a line of text, so a grade always says why. <code>PROGRAM.md</code> is the program that raises the grade stage by stage; each stage's pull request shows <code>reely frames against main</code>.</p>

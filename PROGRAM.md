@@ -23,8 +23,8 @@ over as many sessions as it takes. **Read this file first in every session and r
 
 | # | stage | status |
 |---|---|---|
-| 0 | Quality gate: `reely frames` (before / after frames per PR) and the graded `realism` measure in judge.bar.json | in review |
-| 1 | Portrait lighting and camera: 3/4 portrait presets (side key, weak fill, rim), autofocus on the near eye, 50–85 mm on close-ups, never wide on a face; eyes: catchlights shaped like the source, slight pupil asymmetry, gaze / saccade support | — |
+| 0 | Quality gate: `reely frames` (before / after frames per PR) and the graded `realism` measure in judge.bar.json | merged (#27) |
+| 1 | Portrait lighting and camera: 3/4 portrait presets (side key, weak fill, rim), autofocus on the near eye, 50–85 mm on close-ups, never wide on a face; eyes: catchlights shaped like the source, slight pupil asymmetry, gaze / saccade support | in review |
 | 2 | Per-person skin and de-beautification: region tint per seed (nose, cheeks, ears, lips redness; under-eye darkness; moles, freckles; beard shadow); Generic_Asymmetry toward 0.4–0.5; natural eye size; nose and brow variation | — |
 | 3 | Hair and skin optics: frizz, flyaways, non-uniform density, darker roots, anisotropic specular; thickness-aware SSS (ears, nostrils, lips glow when backlit) | — |
 | 4 | Body idle: breathing, weight shifts, non-periodic head / shoulder drift, finger micro-motion, no stiff fingers; the procedural idle on the stylized cast too | — |
@@ -55,9 +55,15 @@ Each stage that adds a capability adds the realism part that measures it (tools/
 
 ## Merged
 
-(nothing yet)
+- Stage 0 — PR #27: `reely frames`, the realism grade, the probe.
+- Side quest — PR #29: CI in parallel shards (≈ 10 min instead of 25–47), `selftest --quick` on main, the `cast`-tagged
+  tests by path filter (`tools/ci_scope.py`), a nightly run of everything. **A new heavy realistic-character test gets
+  `// tags: cast`** (browser test: `TAGS = ("cast",)`). Known: the SLOW test `cross_wave4.py` fails on main (seen by
+  the nightly run; not the program's).
 
 ## Next step
 
-Stage 0 is PR #27 (branch `ccr-b6168584-bu1wfv`): selftest green, golden identical, proof in docs/quality/stage-00.
-Wait for CI on #27, merge it, restart the branch from main, then start stage 1 (portrait lighting and camera; eyes).
+Stage 1 is the PR from branch `ccr-b6168584-bu1wfv` (portrait rigs loop / rembrandt / window, 3/4 views, near-eye
+focus, ≥ 50 mm on faces, waist-up medium, shaped catchlights, pupil asymmetry, gaze tracks and irregular saccades;
+realism parts `key` and the stricter `saccades`). Wait for CI, merge it, restart the branch from main, then start
+stage 2 (per-person skin and de-beautification).

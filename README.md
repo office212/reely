@@ -416,6 +416,14 @@ shot: { subject: { object: 'man', options: { base: 'stylized', outfit: 'check', 
 A shot frames the subject (`portrait` and `headshot` for a face); `reely catalog` lists every option. The fixtures in
 `tests/` (`vitruvian` `makehuman` `stylized` `cast` `castbody` `outfits` `coats`) show each body close and whole.
 
+**Portraits.** `light: 'loop' | 'rembrandt' | 'window'` light a face like a portrait photographer: a soft key at three
+quarters, a weak fill, a rim (`portrait light`, `rembrandt light`, `window light` in a sentence), and `camera: { angle:
+'3/4' }` (`3/4 view`) turns the camera to the key's far side. With a person in the lead the lens focuses on the near eye,
+a face is never shot wider than 50 mm, `medium` is waist up and `close` chest up. Each cornea mirrors the light's own shape
+on the iris (a softbox, a window's panes), the pupils differ a little and breathe, and the eyes fixate and jump at
+irregular, seeded intervals over whatever `gaze` names: the lens (default), a direction, a point, another subject's head
+(`{ subject: 1 }`), or a track of them timed on the narration's words.
+
 ## Type, foley and a score that listens
 
 Four engine modules turn the narration itself into picture and sound.
@@ -1219,10 +1227,10 @@ shows. A frame that did not change says so (`same pixels`).
 
 Each frame is graded for **character realism** (`tools/realism.py`, 0–100) from its pixels and from what the renderer
 says it drew (`Reel.real.probe()`: the lens, the focus, the key light, every eye's place and size on screen — read-only,
-it never moves a pixel). The parts: a portrait lens on a face, focus on the near eye, a key / fill ratio across the face,
+it never moves a pixel). The parts: a portrait lens on a face, focus on the near eye, the key at three quarters, a key / fill ratio across the face,
 catchlights shaped like the light, skin hue and its living variation, the skin's fine relief, natural eye size,
 asymmetry, unequal pupils, no dithered speckle — and, from the scene posed over 20 s without rendering
-(`Reel.real.probeSeries`), a head that wanders, a drift that is not one sine, irregular blinks and saccades. A close-up
+(`Reel.real.probeSeries`), a head that wanders, a drift that is not one sine, irregular blinks and saccades (never on a clock). A close-up
 is graded on all of them, a medium shot on most, a far figure only on exposure and presence (and does not count).
 `reely judge` grades every realistic video's people the same way, at full size, as its `realism` measure: graded (it
 earns weight × grade / 100 of the score), required, and passing at 95. The stylized cast is never graded: it stays

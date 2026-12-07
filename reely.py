@@ -845,10 +845,10 @@ def real_md(real):
                              ("looks", "look", "a colour grade on top of the light rig's own")):
         out += [f"| `{title}` | {lead} |", "|---|---|"] + [f"| `{md_cell(x['name'])}` | {md_cell(x['about'])} |" for x in real[key]] + [""]
     out += ["| other keys | |", "|---|---|",
-            f"| `camera.size` | how much of the frame the subject fills: {', '.join('`' + x + '`' for x in real['sizes'])} — or `[from, to]` |",
-            "| `camera.lens`, `camera.fstop` | focal length in mm (default 85) and aperture (default 4): a longer lens and a lower f-stop blur the background more |",
-            "| `camera.angle`, `camera.height` | where the camera stands: degrees around the subject, and `low` `eye` `high` `top` |",
-            "| `focus` | `'subject'` `'background'` `'foreground'`, a subject's index, or a track `[[time or '@word', target], …]` — every change is a rack focus |",
+            f"| `camera.size` | how much of the frame the subject fills: {', '.join('`' + x + '`' for x in real['sizes'])} — or `[from, to]`; a person in the lead at `medium` is framed waist up, at `close` chest up |",
+            "| `camera.lens`, `camera.fstop` | focal length in mm (default 85) and aperture (default 4): a longer lens and a lower f-stop blur the background more; a person's face (`close` `macro` `portrait` `headshot`) is never shot wider than 50 mm |",
+            "| `camera.angle`, `camera.height` | where the camera stands: degrees around the subject, or `'front'` `'3/4'` (on the key's far side: short lighting) `'3/4 broad'` `'profile'` (sentence: `3/4 view`, `three-quarter`, `profile`); and `low` `eye` `high` `top` |",
+            "| `focus` | `'subject'` (a person in the lead: the near eye) `'eye'` `'background'` `'foreground'`, a subject's index, or a track `[[time or '@word', target], …]` — every change is a rack focus |",
             "| `haze`, `gobo` | 0…1 of light-catching haze, and `blinds` `window` `leaves` between the key light and the subject (light shafts) |",
             "| `exposure` | stops, ±  |", ""]
     return out

@@ -400,6 +400,44 @@
     cache.set(key, t);
     return t;
   }
+  /**
+   * The catchlight's picture: the light source as the cornea mirrors it — white inside a soft edge (the mirror is a
+   * curved, wet surface: the edge never cuts). 'box' a softbox (rounded corners), 'window' four panes behind mullions,
+   * 'disc' the sun or a bulb. Cached per shape.
+   */
+  function catchTexture(T3, shape) {
+    const key = 'catch:' + shape;
+    if (cache.has(key)) return cache.get(key);
+    const n = 64,
+      cv = R.makeCanvas(n, n, true),
+      c = cv.getContext('2d'),
+      img = c.createImageData(n, n),
+      sm = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }; // prettier-ignore
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const u = ((x + 0.5) / n) * 2 - 1,
+          v = ((y + 0.5) / n) * 2 - 1;
+        let a;
+        if (shape === 'disc') a = 1 - sm(0.7, 1, Math.hypot(u, v));
+        else {
+          const r = 0.22, // corner radius
+            qx = Math.max(Math.abs(u) - (0.86 - r), 0),
+            qy = Math.max(Math.abs(v) - (0.86 - r), 0),
+            d = Math.hypot(qx, qy) - r + Math.min(Math.max(Math.abs(u) - 0.86, Math.abs(v) - 0.86), 0); // signed distance to the rounded box
+          a = 1 - sm(-0.1, 0.1, d);
+          if (shape === 'window') a *= Math.min(sm(0.04, 0.11, Math.abs(u)), sm(0.04, 0.11, Math.abs(v))); // the mullions' cross
+          a *= 0.88 + 0.12 * sm(1, -0.6, v); // a softbox is brighter at its top, where it faces the subject most squarely
+        }
+        const i = (y * n + x) * 4;
+        img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+        img.data[i + 3] = Math.round(255 * Math.max(0, Math.min(1, a)));
+      }
+    c.putImageData(img, 0, 0);
+    const t = new T3.CanvasTexture(cv);
+    t.colorSpace = T3.SRGBColorSpace;
+    cache.set(key, t);
+    return t;
+  }
   /** An eyeball: sclera, textured iris set back under a clear cornea, a pupil that can open and close. */
   function eyeball(T3, mat, radius, colour, seed, o = {}) {
     const g = new T3.Group(),
@@ -435,19 +473,46 @@
       m.renderOrder = 5;
       return m;
     };
-    const g1 = glint(o.glint || 0.085, 1.7),
-      g2 = glint((o.glint || 0.085) * 0.45, 1.1);
+    // A person's eye (`o.shaped`, styles/_cast.js) mirrors the light's own shape instead: the softbox as a soft-edged
+    // upright rectangle, a window as its panes, the sun as a disc — sized like the source seen in a convex mirror the size
+    // of a cornea (≈ 0.15 × 0.19 of the eye's radius for a large softbox). `look(cam, key, src)` takes the shape.
+    const shaped = (shape, wd, ht, bright) => {
+      const m = new T3.Mesh(new T3.PlaneGeometry(radius * wd * 2, radius * ht * 2), new T3.MeshBasicMaterial({ color: new T3.Color(bright, bright, bright * 0.97), map: catchTexture(T3, shape), transparent: true, depthWrite: false, fog: false }));
+      m.renderOrder = 5;
+      return m;
+    };
+    const g1 = o.shaped ? shaped('box', 0.1, 0.125, 1.6) : glint(o.glint || 0.085, 1.7),
+      g2 = o.shaped ? shaped('box', 0.028, 0.036, 0.9) : glint((o.glint || 0.085) * 0.45, 1.1);
+    if (o.shaped) {
+      g1.userData.size = [0.1, 0.125];
+      g1.userData.shape = 'box';
+    }
     for (const m of [iris, pupil, limbus, cornea, g1, g2]) m.castShadow = false;
     sclera.castShadow = sclera.receiveShadow = true;
     g.add(sclera, iris, pupil, limbus, cornea, g1, g2);
     g.userData.pupil = pupil;
     g.userData.eyeR = radius; // read by Reel.real.probe() (the quality gate): never by the picture
+    if (o.shaped) g.userData.catch = g1; // …and the catchlight's shape, for the probe
     const a = new T3.Vector3(),
       b = new T3.Vector3(),
       q = new T3.Quaternion(),
       zAxis = new T3.Vector3(0, 0, 1),
-      rr = radius * 1.035 + ir * 0.16;
-    g.userData.look = (cam, key) => {
+      rr = radius * 1.035 + ir * 0.16,
+      rc = ir * 1.22, // the cornea's sphere (as built above)
+      cc = new T3.Vector3(0, 0, z - ir * 0.62);
+    // the light's shape (Reel.real's light rig): 'box' (a softbox), 'window' (panes), 'disc' (the sun, a bare bulb)
+    const reshape = src => {
+      const shape = (src && src.shape) || 'box',
+        sz = (src && src.size) || [0.1, 0.125];
+      if (g1.userData.shape === shape && g1.userData.size[0] === sz[0] && g1.userData.size[1] === sz[1]) return;
+      g1.userData.shape = shape;
+      g1.userData.size = sz;
+      g1.material.map = catchTexture(T3, shape);
+      g1.material.needsUpdate = true;
+      g1.scale.set(sz[0] / 0.1, sz[1] / 0.125, 1);
+    };
+    g.userData.look = (cam, key, src) => {
+      if (o.shaped) reshape(src);
       g.updateWorldMatrix(true, false);
       g.getWorldQuaternion(q).invert();
       g.getWorldPosition(a);
@@ -461,6 +526,24 @@
         const k = (irisMat.userData.depth.value * 2 * ir) / Math.max(a.z, 0.3);
         pupil.position.x = a.x * k;
         pupil.position.y = a.y * k;
+      }
+      if (o.shaped) {
+        // a mirror: the light shows where the cornea's normal halves the angle between the lens and the light — on the
+        // cornea's own sphere (its centre `cc`, radius `rc`), not the eyeball's, so it sits on the iris and not under the lid
+        const l = b.copy(key || zAxis).applyQuaternion(q),
+          hv = l.add(a).normalize();
+        // a key high above the lens would mirror under the upper lid: the reflection is held in the open iris (≈ 10–2 o'clock)
+        // and a side key would mirror on the iris's rim, into the white: it is held inside the iris as well
+        if (hv.y > 0.16) (hv.y = 0.16), hv.normalize();
+        const off = Math.hypot(hv.x, hv.y);
+        if (off > 0.28) (hv.x *= 0.28 / off), (hv.y *= 0.28 / off), (hv.z = Math.sqrt(1 - 0.28 * 0.28));
+        g1.position.copy(hv).multiplyScalar(rc * 1.012).add(cc);
+        g1.quaternion.setFromUnitVectors(zAxis, hv);
+        // the fill, low on the other side: a dim, small second window
+        b.set(-hv.x * 0.8, -Math.abs(hv.y) * 0.5 - 0.12, hv.z).normalize();
+        g2.position.copy(b).multiplyScalar(rc * 1.012).add(cc);
+        g2.quaternion.setFromUnitVectors(zAxis, b);
+        return;
       }
       g1.position.copy(b).multiplyScalar(rr);
       g1.quaternion.setFromUnitVectors(zAxis, b);
@@ -591,7 +674,7 @@
       const root = new T3.Group(), eyes = [], seed = Math.floor(rng() * 1e5), lidMat = mat('skin', SK.params({ tone: skin, age: o.age, oil: o.oil }));
       const browCol = o.brows || (bald ? '#3a2c22' : hairCol), lashCol = o.brows || H.melanin(Math.max(0.85, gs.melanin == null ? 0.85 : gs.melanin));
       for (const sx of [1, -1]) {
-        const e = eyeball(T3, mat, 0.043, o.eyes || '#5a4632', seed, { glint: 0.07 });
+        const e = eyeball(T3, mat, 0.043, o.eyes || '#5a4632', seed, { glint: 0.07, shaped: true });
         e.position.set(0.105 * sx, 1.056, 0.252);
         eyes.push(e);
         // lids: two soft shells over the top and bottom of the eyeball
@@ -638,10 +721,14 @@
         add.push(top);
       }
       root.add(...add);
+      let drive = null;
       return { root, update(t, env) {
         const gx = (noise.n1(t * 0.3, 21) - 0.5) * 0.35, gy = (noise.n1(t * 0.27, 22) - 0.5) * 0.14, cyc = (t + 1.3) % 3.7, blink = cyc < 0.16 ? Math.sin((cyc / 0.16) * PI) : 0;
         root.rotation.y = Math.sin(t * 0.25) * 0.1;
-        for (const e of eyes) { e.rotation.set(gy, gx, 0); e.userData.lid.rotation.x = -0.1 + blink * 0.75; if (env) e.userData.look(env.cam, env.key); }
+        for (const e of eyes) e.userData.lid.rotation.x = -0.1 + blink * 0.75;
+        // the eyes: a person's gaze, saccades and pupils (styles/_cast.js eyeDriver: the lens unless options.gaze says otherwise)
+        if (env && env.cam && REAL.cast && REAL.cast.eyeDriver) { root.updateWorldMatrix(true, true); (drive || (drive = REAL.cast.eyeDriver(o, seed, env.S)))(eyes, t, env); }
+        else for (const e of eyes) { e.rotation.set(gy, gx, 0); if (env) e.userData.look(env.cam, env.key); }
       } };
     },
   });
@@ -926,7 +1013,7 @@
   // prettier-ignore
   const ALIAS = {
     set: { snowfield: 'snow', tundra: 'snow', glacier: 'ice', desert: 'sand', dunes: 'sand', sea: 'water', ocean: 'water', lake: 'water', stone: 'rock', rocks: 'rock', space: 'void', darkness: 'void', black: 'void' },
-    light: { sunrise: 'dawn', sunset: 'golden', dusk: 'golden', 'golden hour': 'golden', noon: 'day', daylight: 'day', sunny: 'day', cloudy: 'overcast', grey: 'overcast', gray: 'overcast', moonlight: 'night', moonlit: 'night', spotlight: 'dramatic', dark: 'dramatic', clean: 'lab' },
+    light: { sunrise: 'dawn', sunset: 'golden', dusk: 'golden', 'golden hour': 'golden', noon: 'day', daylight: 'day', sunny: 'day', cloudy: 'overcast', grey: 'overcast', gray: 'overcast', moonlight: 'night', moonlit: 'night', spotlight: 'dramatic', dark: 'dramatic', clean: 'lab', 'portrait light': 'loop', 'portrait lighting': 'loop', 'loop light': 'loop', 'loop lighting': 'loop', 'rembrandt light': 'rembrandt', 'rembrandt lighting': 'rembrandt', 'window light': 'window', 'window-lit': 'window' },
     particles: { snowfall: 'snow', snowing: 'snow', 'snow falling': 'snow', 'falling snow': 'snow', motes: 'dust', bokeh: 'light', fireflies: 'light', fog: 'mist', foggy: 'mist', misty: 'mist', raining: 'rain', sparks: 'embers', plankton: 'spores', pollen: 'spores' },
     move: { 'push in': 'push-in', 'pull out': 'pull-out', 'pull back': 'pull-out', 'tilt up': 'tilt-up', pan: 'drift', glide: 'drift', crane: 'rise', 'locked off': 'static', still: 'static', 'hand-held': 'handheld' },
     size: { 'close-up': 'close', closeup: 'close', 'extreme close-up': 'macro', 'wide shot': 'wide', 'full shot': 'full', 'medium shot': 'medium', 'head and shoulders': 'portrait', 'head shot': 'headshot' },
@@ -949,6 +1036,8 @@
     if ((m = take(/(\d+)\s*mm/))) (out.camera = out.camera || {}).lens = +m[1];
     if ((m = take(/f\s*\/\s*(\d+(?:\.\d+)?)/))) (out.camera = out.camera || {}).fstop = +m[1];
     if ((m = take(/through (blinds|leaves|a window|window)/))) out.gobo = m[1].replace('a ', '');
+    if ((m = take(/(?:,|^)\s*(?:in )?(?:a )?(3\/4|three[- ]quarter|profile|frontal|front)(?: (broad|short))?(?: view| angle)?(?=\s*,|\s*$)/)))
+      (out.camera = out.camera || {}).angle = m[1] === 'profile' ? 'profile' : /front/.test(m[1]) ? 'front' : '3/4' + (m[2] ? ' ' + m[2] : '');
     if ((m = take(/(?:,|^)\s*(heavy|thick|light|no|clear)? ?haze/))) out.haze = { heavy: 1, thick: 1, light: 0.3, no: 0, clear: 0 }[m[1]] == null ? 0.7 : { heavy: 1, thick: 1, light: 0.3, no: 0, clear: 0 }[m[1]];
     // every name (or alias) of `names` found in the sentence, in the order written; what is found is blanked out
     const find = names => {
@@ -968,8 +1057,8 @@
     const onSet = take(/\bon (?:the |a )?(snow|ice|sand|rock|water)\b/),
       weather = find(table(REAL.particles, ALIAS.particles, Object.assign({ light: 1 }, REAL.sets))), // 'light' alone is too common a word: say bokeh
       sets = onSet ? [onSet[1]] : find(table(REAL.sets, ALIAS.set)),
+      lights = find(table(REAL.lights, ALIAS.light)), // before the sizes: "portrait light" is a light, "portrait" a size
       size = find(table(SIZE_NAMES, ALIAS.size)),
-      lights = find(table(REAL.lights, ALIAS.light)),
       moves = find(table(REAL.moves, ALIAS.move)),
       looks = find(table(REAL.looks)),
       subjects = find(table(REAL.subjects));
