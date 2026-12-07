@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 42.16,
+  "scenes": [
+    {"text": "I wanted to tell you something. It took me a while to find the words, honestly. But here it is: the small things matter most.", "start": 0.0, "duration": 11.32, "words": [["I", 0.9, 1.076], ["wanted", 1.076, 1.604], ["to", 1.604, 1.78], ["tell", 1.78, 2.132], ["you", 2.132, 2.396], ["something.", 2.396, 3.187], ["It", 3.407, 3.583], ["took", 3.583, 3.935], ["me", 3.935, 4.111], ["a", 4.111, 4.287], ["while", 4.287, 4.727], ["to", 4.727, 4.903], ["find", 4.903, 5.255], ["the", 5.255, 5.519], ["words,", 5.519, 5.959], ["honestly.", 6.179, 6.882], ["But", 7.102, 7.366], ["here", 7.366, 7.718], ["it", 7.718, 7.894], ["is:", 7.894, 8.07], ["the", 8.29, 8.554], ["small", 8.554, 8.994], ["things", 8.994, 9.522], ["matter", 9.522, 10.05], ["most.", 10.05, 10.401]]},
+    {"text": "I wanted to tell you something. It took me a while to find the words, honestly. But here it is: the small things matter most.", "start": 11.32, "duration": 11.32, "words": [["I", 12.22, 12.396], ["wanted", 12.396, 12.924], ["to", 12.924, 13.1], ["tell", 13.1, 13.452], ["you", 13.452, 13.716], ["something.", 13.716, 14.507], ["It", 14.727, 14.903], ["took", 14.903, 15.255], ["me", 15.255, 15.431], ["a", 15.431, 15.607], ["while", 15.607, 16.047], ["to", 16.047, 16.223], ["find", 16.223, 16.575], ["the", 16.575, 16.839], ["words,", 16.839, 17.279], ["honestly.", 17.499, 18.202], ["But", 18.422, 18.686], ["here", 18.686, 19.038], ["it", 19.038, 19.214], ["is:", 19.214, 19.39], ["the", 19.61, 19.874], ["small", 19.874, 20.314], ["things", 20.314, 20.842], ["matter", 20.842, 21.37], ["most.", 21.37, 21.721]]},
+    {"text": "I wanted to tell you something. It took me a while to find the words, honestly. But here it is: the small things matter most.", "start": 22.64, "duration": 11.32, "words": [["I", 23.54, 23.716], ["wanted", 23.716, 24.244], ["to", 24.244, 24.42], ["tell", 24.42, 24.772], ["you", 24.772, 25.036], ["something.", 25.036, 25.827], ["It", 26.047, 26.223], ["took", 26.223, 26.575], ["me", 26.575, 26.751], ["a", 26.751, 26.927], ["while", 26.927, 27.367], ["to", 27.367, 27.543], ["find", 27.543, 27.895], ["the", 27.895, 28.159], ["words,", 28.159, 28.599], ["honestly.", 28.819, 29.522], ["But", 29.742, 30.006], ["here", 30.006, 30.358], ["it", 30.358, 30.534], ["is:", 30.534, 30.71], ["the", 30.93, 31.194], ["small", 31.194, 31.634], ["things", 31.634, 32.162], ["matter", 32.162, 32.69], ["most.", 32.69, 33.041]]},
+    {"text": "He only listens, and you can still see him thinking about every word that is said to him.", "start": 33.96, "duration": 8.2, "words": [["He", 34.86, 35.036], ["only", 35.036, 35.388], ["listens,", 35.388, 36.004], ["and", 36.224, 36.488], ["you", 36.488, 36.751], ["can", 36.751, 37.015], ["still", 37.015, 37.455], ["see", 37.455, 37.719], ["him", 37.719, 37.983], ["thinking", 37.983, 38.687], ["about", 38.687, 39.127], ["every", 39.127, 39.567], ["word", 39.567, 39.919], ["that", 39.919, 40.271], ["is", 40.271, 40.447], ["said", 40.447, 40.798], ["to", 40.798, 40.974], ["him.", 40.974, 41.238]]}
+  ]
+}

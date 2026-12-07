@@ -23,10 +23,13 @@
  *   options.lips: true        the scene's say, through modules/kinetic.js's viseme track (the voice's level and colour
  *                             with recorded narration, the letters without), refined with consonant shapes (f v → FV,
  *                             s t d z n ch j → teeth) and smoothed over ±50 ms (coarticulation)
- *   automatic blinks          seeded per subject, 2–5 s apart, now and then a double blink (options.blink: false: none)
+ *   automatic blinks          a seeded renewal process, 2.2–6.8 s apart (mean ≈ 4 s), doubles and half blinks; a speaker
+ *                             blinks at the ends of phrases (blinkPlan, speechBlinks; options.blink: false: none)
+ *   the face's small life     a slow drift of smile, brows and squint; a speaker's brow flashes on long words and the
+ *                             breath before each phrase (lips part, the chest fills) — microAt (options.micro: false: none)
  *   options.act: 'auto'       expressions from modules/kinetic.js's acting rules (think, wow, wave, point, count)
  *   options.face              a held expression { smile: 0.4, browUp: 0.2, … } or keys [[time, { … }], …]
- *   options.gaze              'camera' (default: the eyes find the lens) · 'away' 'down' 'up' 'left' 'right' 'side' · [x, y] (head-relative, −1…1) · { at } · { subject: n } · a track (eyeDriver)
+ *   options.gaze              'camera' (default: the eyes find the lens) · 'conversation' (a speaker looks away at a phrase's start) · 'away' 'down' 'up' 'left' 'right' 'side' · [x, y] (head-relative, −1…1) · { at } · { subject: n } · a track (eyeDriver)
  *
  * OPTIONS of a person: { tone, age, build, hair, outfit, eyes, lips, act, face, gaze, blink, beard }
  *   tone    porcelain fair light medium olive tan brown dark deep, or a hex colour
@@ -916,10 +919,12 @@
    * The body's idle at t, shared by every person (Vitruvian, MakeHuman, the sculpt and the stylized body): `br` the
    * breath centred (−1…1.5), `weight` the stance (−1…1) with a small sway on top, `shoulder` [l, r] and `arm` [l, r]
    * wanders, `elbow` [l, r], `wrist` [l, r] and `hand(side, f)`: the micro-motion of finger f's curl (radians, about the
-   * relaxed curl). `live` (≥ 1) grows the wanders while talking. Pure.
+   * relaxed curl). `live` (≥ 1) grows the wanders while talking; `inhale` (0…1, faceAt's) fills the chest before a
+   * phrase. Pure.
    */
-  function idleAt(t, seed, talking) {
-    const b = breathAt(t, seed, talking),
+  function idleAt(t, seed, talking, inhale) {
+    const b0 = breathAt(t, seed, talking),
+      b = b0 + (1 - b0) * (inhale || 0), // the breath before a phrase (faceAt's inhale) fills the chest
       live = 1 + (talking || 0) * 0.8,
       flex = side => driftAt(t, seed, 140 + side * 3, 0.5) * 0.09 + driftAt(t, seed, 150 + side, 1.6) * 0.03 * live;
     return {
@@ -993,18 +998,34 @@
   function gazeProblem(g) {
     const one = v =>
       v === 'camera' || v === 'lens' || GAZES[v] || (Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && n >= -1 && n <= 1)) || (v && typeof v === 'object' && !Array.isArray(v) && ((Array.isArray(v.at) && v.at.length === 3) || Number.isInteger(v.subject)));
-    const list = `'camera', ${Object.keys(GAZES).map(k => `'${k}'`).join(', ')}, [x, y] (−1…1), { at: [x, y, z] }, { subject: n }, or a track [[time | '@word', gaze], …]`;
+    const list = `'camera', 'conversation', ${Object.keys(GAZES).map(k => `'${k}'`).join(', ')}, [x, y] (−1…1), { at: [x, y, z] }, { subject: n }, or a track [[time | '@word', gaze], …]`;
     if (Array.isArray(g) && Array.isArray(g[0])) {
       for (const k of g) if (!(Array.isArray(k) && k.length === 2 && (typeof k[0] === 'number' || (typeof k[0] === 'string' && k[0][0] === '@')) && one(k[1]))) return `track key ${JSON.stringify(k)} — [time | '@word', gaze] with a gaze of ${list}`;
       return null;
     }
-    return one(g) ? null : `${JSON.stringify(g)} — ${list}`;
+    return g === 'conversation' || one(g) ? null : `${JSON.stringify(g)} — ${list}`;
+  }
+  /**
+   * The gaze mood 'conversation': a speaker holds the lens, but at the start of a phrase of three words or more often
+   * looks away (55 %, seeded) — up and to a side, or to the side — while finding the words, and comes back 0.45–1.25 s
+   * in (gaze aversion while planning speech). → a gaze track [[time, gaze], …]; without words, the lens.
+   */
+  const AVERT = [[0.45, 0.3], [-0.45, 0.3], [0.55, -0.05], [-0.55, -0.05], [0.12, 0.5]];
+  function conversationGaze(words, seed) {
+    const tr = [[0, 'camera']];
+    for (const p of phrasesOf(words)) {
+      if (p.n < 3 || hash(seed + 31, p.i) >= 0.55) continue;
+      const d = AVERT[Math.floor(hash(seed + 37, p.i) * AVERT.length)],
+        back = p.t0 + 0.45 + 0.8 * hash(seed + 41, p.i);
+      tr.push([Math.max(0, p.t0 - 0.12), [d[0] * 0.75, d[1] * 0.75]], [Math.min(back, p.t1), 'camera']);
+    }
+    return tr;
   }
   function eyeDriver(o, seed, S) {
     const g = o.gaze == null ? 'camera' : o.gaze,
       isTrack = Array.isArray(g) && Array.isArray(g[0]),
       at = v => (typeof v === 'number' ? v : S && S.at ? S.at(v) : 0),
-      track = (isTrack ? g.map(([t, v]) => [at(t), v]) : [[0, g]]).sort((a, b) => a[0] - b[0]),
+      track = (isTrack ? g.map(([t, v]) => [at(t), v]) : g === 'conversation' ? conversationGaze(S && S.words, seed) : [[0, g]]).sort((a, b) => a[0] - b[0]),
       odd = hash(seed + 41, 0) < 0.5 ? 0 : 1, // the larger pupil
       aniso = 0.02 + 0.05 * hash(seed + 43, 0),
       Q = EYEQ,
@@ -1046,8 +1067,73 @@
       });
     };
   }
-  /** The lids' closure 0…1 at time t: a seeded blink every 2–5 s (one slot of 3.6 s holds one), now and then a double. Pure. */
-  function blinkAt(t, seed) {
+  // ── the face's own life (stage 5): blinks, the breath before a phrase, brow flashes, a face never frozen ─────
+  /**
+   * The phrases of a scene's words [{ w, t0, t1 }] — runs of words under `gap` (0.2 s) apart → [{ t0, t1, n, i }],
+   * cached per words array. A phrase is what one breath carries; the pause before it is where a person inhales.
+   */
+  const PHRASES = new WeakMap();
+  function phrasesOf(words, gap = 0.2) {
+    if (!Array.isArray(words) || !words.length) return [];
+    let f = PHRASES.get(words);
+    if (f) return f;
+    f = [];
+    let cur = null;
+    words.forEach((w, i) => {
+      if (cur && w.t0 - cur.t1 < gap) {
+        cur.t1 = w.t1;
+        cur.n++;
+      } else f.push((cur = { t0: w.t0, t1: w.t1, n: 1, i }));
+    });
+    PHRASES.set(words, f);
+    return f;
+  }
+  /**
+   * The blinks of a person: a renewal process, never a clock — intervals of 2.2–6.8 s (mean ≈ 4 s, a skewed seeded
+   * draw), now and then a double (12 %) or a half blink (18 %: the lids close to 0.55–0.8). Returns [[centre, depth], …]
+   * up to `until`, cached per seed.
+   */
+  const BLINKS = new Map();
+  function blinkPlan(seed, until) {
+    let f = BLINKS.get(seed);
+    if (!f) BLINKS.set(seed, (f = [[-0.4 - hash(seed + 5, 0) * 3, 1]]));
+    let k = f.length;
+    while (f[f.length - 1][0] < until + 1) {
+      const c = f[f.length - 1][0] + 2.2 + 4.6 * Math.pow(hash(seed + 3, k), 1.4),
+        depth = hash(seed + 9, k) < 0.18 ? 0.55 + 0.25 * hash(seed + 11, k) : 1;
+      f.push([c, depth]);
+      if (hash(seed + 7, k) < 0.12) f.push([c + 0.3 + 0.08 * hash(seed + 13, k), depth]);
+      k++;
+    }
+    return f;
+  }
+  /**
+   * Blinks that talking brings: at the end of a phrase (a pause of 0.2 s or more after it) a person usually blinks
+   * (60 %, seeded per phrase), and the scheduled blinks within 1 s of it give way. → [[centre, depth], …]
+   */
+  function speechBlinks(words, seed) {
+    return phrasesOf(words)
+      .filter((p, i, a) => (i + 1 < a.length ? a[i + 1].t0 - p.t1 >= 0.2 : true) && hash(seed + 17, p.i) < 0.6)
+      .map(p => [p.t1 + 0.12 + 0.1 * hash(seed + 19, p.i), 1]);
+  }
+  /** One blink's closure: quick to close (75 ms), a 30 ms hold, slower to open (150 ms). */
+  const lidCurve = d => (d < 0 ? sm(-0.075, 0, d) : d < 0.03 ? 1 : 1 - sm(0.03, 0.18, d));
+  /** The lids' closure 0…1 at time t (blinkPlan; with words, speechBlinks and the plan giving way around them). Pure. */
+  function blinkAt(t, seed, words) {
+    const plan = blinkPlan(seed, t + 1),
+      sp = words ? speechBlinks(words, seed) : [];
+    let v = 0;
+    for (const [c, depth] of plan) {
+      if (c < t - 0.4) continue;
+      if (c > t + 0.2) break;
+      if (sp.some(b => Math.abs(b[0] - c) < 1)) continue;
+      v = Math.max(v, lidCurve(t - c) * depth);
+    }
+    for (const [c, depth] of sp) if (Math.abs(t - c) < 0.4) v = Math.max(v, lidCurve(t - c) * depth);
+    return v;
+  }
+  /** An animal's blinks (unchanged by stage 5): one in each 3.6 s slot, now and then a double. Pure. */
+  function slotBlinkAt(t, seed) {
     const slot = 3.6,
       k0 = Math.floor(t / slot);
     let v = 0;
@@ -1061,6 +1147,48 @@
       }
     }
     return v;
+  }
+  /** The breath taken before a phrase: 0…1 over the 0.5 s before each phrase that follows a pause of 0.2 s or more (or opens the scene). Pure. */
+  function inhaleAt(words, t) {
+    let v = 0;
+    const ph = phrasesOf(words);
+    ph.forEach((p, i) => {
+      const room = i ? p.t0 - ph[i - 1].t1 : p.t0 + 1;
+      if (room < 0.2) return;
+      const len = Math.min(0.5, room - 0.04),
+        k = (t - (p.t0 - len - 0.03)) / len;
+      if (k > 0 && k < 1.15) v = Math.max(v, k < 1 ? Math.sin(k * PI * 0.5) : 1 - (k - 1) / 0.15);
+    });
+    return clamp(v);
+  }
+  /**
+   * The face's small life (`options.micro`, default on): conversational brow flashes on the long words of a phrase
+   * (seeded, one in three), the lips parting for the breath before a phrase, and a slow drift of the smile, the brows
+   * and the squint that never repeats. Returns weights to add, and the inhale. Pure.
+   */
+  function microAt(t, seed, words) {
+    const w = {},
+      sm2 = driftAt(t, seed, 400, 0.45),
+      br = driftAt(t, seed, 410, 0.8);
+    w.smile = 0.07 * Math.max(0, 0.35 + sm2);
+    w.browUp = 0.05 * Math.max(0, br);
+    w.browDown = 0.04 * Math.max(0, -br);
+    w.squint = 0.04 * Math.max(0, 0.2 + driftAt(t, seed, 420, 0.7));
+    const inhale = words ? inhaleAt(words, t) : 0;
+    if (words) {
+      let flash = 0;
+      for (let i = 0; i < words.length; i++) {
+        const x = words[i];
+        if (x.t0 > t + 0.2) break;
+        if (x.t0 < t - 1) continue;
+        if ((x.w || '').replace(/[^a-z]/gi, '').length < 5 || hash(seed + 23, i) > 0.36) continue;
+        const d = t - (x.t0 - 0.12);
+        flash = Math.max(flash, d < 0 ? sm(-0.12, 0, d) : 1 - sm(0.15, 0.75, d));
+      }
+      w.browUp += 0.3 * flash;
+      w.jawOpen = 0.08 * inhale;
+    }
+    return { weights: w, inhale };
   }
   /** The expression a pose of the acting rules gives (plus the head: tilt, nod). */
   const EXPR = {
@@ -1109,9 +1237,11 @@
     const add = (src, k = 1) => {
       for (const key in src) if (key[0] !== '_') w[key] = (w[key] || 0) + src[key] * k;
     };
-    const expr = expressionAt(rig.poses, t);
+    const expr = expressionAt(rig.poses, t),
+      micro = rig.micro === false ? null : microAt(t, rig.seed || 1, rig.mouth ? rig.words : null);
     add(faceKeys(rig.face, t));
     add(expr);
+    if (micro) add(micro.weights);
     let talking = 0;
     if (rig.mouth) {
       const taps = [-0.05, -0.025, 0, 0.025, 0.05],
@@ -1128,12 +1258,12 @@
       if (talking > 0) for (const key of ['jawOpen', 'mouthClose', 'mouthWide', 'mouthRound', 'mouthFV', 'mouthTeeth']) w[key] = lerp(w[key] || 0, lips[key] || 0, talking);
     }
     if (rig.blink !== false) {
-      const b = blinkAt(t, rig.seed || 1) * (1 - clamp((w.browUp || 0) - 0.6) * 2); // wide eyes in surprise do not blink
+      const b = blinkAt(t, rig.seed || 1, rig.micro === false || !rig.mouth ? null : rig.words) * (1 - clamp((w.browUp || 0) - 0.6) * 2); // wide eyes in surprise do not blink
       w.blinkL = Math.max(w.blinkL || 0, b);
       w.blinkR = Math.max(w.blinkR || 0, b);
     }
     for (const key in w) w[key] = clamp(w[key]);
-    return { weights: w, head: { tilt: expr._tilt || 0, nod: expr._nod || 0, turn: expr._turn || 0 }, talking };
+    return { weights: w, head: { tilt: expr._tilt || 0, nod: expr._nod || 0, turn: expr._turn || 0 }, talking, inhale: micro ? micro.inhale : 0 };
   }
 
   // ── blendshapes as deformation fields over the head (face units) ────────
@@ -1663,7 +1793,7 @@
     // the drivers
     const lips = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
       poses = o.act === 'auto' && R.kinetic && S && S.words ? R.kinetic.act(S.words, Object.keys(EXPR)) : null,
-      rig = { mouth: lips, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false },
+      rig = { mouth: lips, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false, micro: o.micro !== false },
       gaze = eyeDriver(o, seed, S);
     root.userData.rig = rig;
     return {
@@ -1683,7 +1813,7 @@
         jaw.rotation.x = 0.3 * (W.jawOpen || 0);
         upperT.visible = lowerT.visible = tongue.visible = (W.jawOpen || 0) + (W.mouthTeeth || 0) + (W.mouthWide || 0) > 0.02;
         // idle: breathing, weight from foot to foot, the head's small life (larger while talking), the expression's tilt
-        const I = idleAt(t, seed, F.talking),
+        const I = idleAt(t, seed, F.talking, F.inhale),
           br = I.br;
         body.scale.set(1 + br * 0.004, 1 + br * 0.002, 1 + br * 0.007);
         root.rotation.z = I.weight * 0.012;
@@ -2268,7 +2398,7 @@
     // ── the face's drivers (the rig of this file: visemes, blinks, act, held keys)
     const lipsTrack = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
       poses = o.act === 'auto' && R.kinetic && S && S.words ? R.kinetic.act(S.words, Object.keys(EXPR)) : null,
-      face = { mouth: lipsTrack, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false },
+      face = { mouth: lipsTrack, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false, micro: o.micro !== false },
       gaze = eyeDriver(o, seed, S),
       morphed = Object.values(meshes).filter(m => m.morphTargetDictionary),
       E = new T3.Euler(),
@@ -2305,7 +2435,7 @@
           b.grp.position.set(off[0], off[1], off[2]);
         }
         // the body's life: the breath (chest and shoulders), the weight from foot to foot, the head (more while talking)
-        const I = idleAt(t, seed, F2.talking),
+        const I = idleAt(t, seed, F2.talking, F2.inhale),
           br = I.br,
           w = I.weight,
           nz = R.noise,
@@ -3128,7 +3258,7 @@
     // ── the face's drivers (the rig of this file)
     const lipsTrack = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
       poses = o.act === 'auto' && R.kinetic && S && S.words ? R.kinetic.act(S.words, Object.keys(EXPR)) : null,
-      face = { mouth: lipsTrack, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false },
+      face = { mouth: lipsTrack, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false, micro: o.micro !== false },
       gaze = eyeDriver(o, seed, S),
       morphed = [];
     scene.traverse(n => {
@@ -3151,7 +3281,7 @@
             dict = m.morphTargetDictionary;
           for (const u in dict) inf[dict[u]] = U[u] || 0;
         }
-        const I = idleAt(t, seed, F2.talking),
+        const I = idleAt(t, seed, F2.talking, F2.inhale),
           br = I.br,
           w = I.weight,
           nz = R.noise,
@@ -3358,7 +3488,7 @@
       neck: [wob(4, 0.18) * 0.03 * live, wob(5, 0.15) * 0.08 * live, 0],
       tail: [0.05 * live, (kind === 'dog' ? Math.sin(t * (happy ? 13 : 3.2)) * (happy ? 0.5 : 0.14) : Math.sin(t * 1.1) * 0.18 + wob(6, 0.6) * 0.12) * Math.max(live, kind === 'dog' && happy ? 1 : 0)],
       ears,
-      blink: blinkAt(t, seed),
+      blink: slotBlinkAt(t, seed),
       breath: br * 0.014 * Math.max(live, 0.5),
     };
   }
@@ -4073,6 +4203,8 @@
           }
       }
       if (o.muscle != null && !(typeof o.muscle === 'number' && o.muscle >= 0 && o.muscle <= 1)) out.push(`${where}: subject ${name} options.muscle — a number 0…1`);
+      if (o.micro != null && typeof o.micro !== 'boolean') out.push(`${where}: subject ${name} options.micro — true (the default: the face's small life, the breath before a phrase, brow flashes) or false`);
+      if (o.micro != null && o.base === 'stylized') out.push(`${where}: subject ${name} options.micro: not on the stylized body — it has no face rig`);
       if (o.translucent != null && typeof o.translucent !== 'boolean') out.push(`${where}: subject ${name} options.translucent — true (the default: thin flesh — ears, nostrils, lips — glows when backlit) or false`);
       if (o.translucent != null && o.base === 'stylized') out.push(`${where}: subject ${name} options.translucent: not on the stylized body — the stylized cast stays stylized`);
       if (o.hair && typeof o.hair === 'object')
@@ -4088,5 +4220,5 @@
     return out;
   }
 
-  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, idleAt, breathAt, weightAt, weightPlan, driftAt, HAND_CURL, HAND_CLOSE, handAxes, handPose, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, idleAt, breathAt, weightAt, phrasesOf, conversationGaze, blinkPlan, slotBlinkAt, speechBlinks, inhaleAt, microAt, weightPlan, driftAt, HAND_CURL, HAND_CLOSE, handAxes, handPose, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);

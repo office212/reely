@@ -206,6 +206,27 @@ check(alive["score"] >= 0.99, f"idle: a body that breathes, moves its weight and
 check(alive["score"] - loop["score"] > 0.1, f"idle: a stance on one sine loses ({loop['text']})")
 check(R.p_idle(R.body_track(series(lambda t: (0, 0)))) is None, "idle: no body in the probe, no part")
 
+# micro (stage 5): a face whose smile, brows and squint drift scores 1; a mask 0; one sine on a loop loses
+def face_series(fn, n=200, fps=10):
+    out = []
+    for k in range(n):
+        t = k / fps
+        sm, br, sq = fn(t)
+        out.append({"t": t, "subjects": [{"object": "man", "person": True, "face": {"blink": 0, "smile": sm, "jaw": 0, "brow": br, "squint": sq},
+                                          "eyes": [EYE_L, EYE_R]}]})
+    return R.track(out)
+
+
+mask = R.p_micro(face_series(lambda t: (0.0, 0.0, 0.0)))
+walk = np.cumsum(np.random.default_rng(9).normal(0, 1, 200))
+walk = (walk - walk.min()) / (walk.max() - walk.min())
+alive_face = R.p_micro(face_series(lambda t: (0.06 * walk[int(round(t * 10))], 0.05 * walk[::-1][int(round(t * 10))], 0.02)))
+looped = R.p_micro(face_series(lambda t: (0.05 + 0.05 * math.sin(t * 2 * math.pi / 3), 0.0, 0.0)))
+check(mask["score"] == 0, f"micro: a mask is 0 ({mask['text']})")
+check(alive_face["score"] >= 0.99, f"micro: a drifting face is 1 ({alive_face['text']})")
+check(looped["score"] < 0.6, f"micro: one sine on a loop loses ({looped['text']})")
+check(R.p_micro(R.track(series(lambda t: (0, 0)))) is None, "micro: a probe without the brows (an older one) gives no part")
+
 # ── the judge's graded measure ─────────────────────────────────────────────
 bar = J.load_bar()
 cfg = bar["measures"]["realism"]
@@ -242,5 +263,17 @@ with tempfile.TemporaryDirectory() as tmp:
     check("pixel-identical" in md and "![before closeup](before-closeup.png)" in md, "frames.md shows the frames and says they are identical")
     check(json.dumps(F.FRAMES) and [f[0] for f in F.FRAMES] == ["closeup", "medium", "wide"], "the three standard frames")
 
+# periodicity: a loop comes back twice — smooth random noise that returns once in a 20 s window is not a loop
+import numpy as _np
+_rng = _np.random.default_rng(7)
+_hits = 0
+for _k in range(200):
+    _x = _np.convolve(_rng.standard_normal(400), _np.exp(-0.5 * (_np.arange(-60, 61) / 10.0) ** 2), "same")[100:301]
+    _hits += (R.periodicity(_x, 0.1) or 0) >= 0.6
+check(_hits <= 4, f"periodicity: smooth noise reads as a loop {_hits} times in 200 (one return is not a loop)")
+_t = _np.arange(201) * 0.1
+check(all(R.periodicity(_np.sin(2 * _np.pi * _t / P), 0.1) > 0.8 for P in (1.5, 3, 6)), "periodicity: a sine of 1.5 / 3 / 6 s is a loop")
+
 print(f"realism_test: {len(fails)} failure(s)" if fails else "realism_test: all passed")
 sys.exit(1 if fails else 0)
+
