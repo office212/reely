@@ -263,5 +263,17 @@ with tempfile.TemporaryDirectory() as tmp:
     check("pixel-identical" in md and "![before closeup](before-closeup.png)" in md, "frames.md shows the frames and says they are identical")
     check(json.dumps(F.FRAMES) and [f[0] for f in F.FRAMES] == ["closeup", "medium", "wide"], "the three standard frames")
 
+# periodicity: a loop comes back twice — smooth random noise that returns once in a 20 s window is not a loop
+import numpy as _np
+_rng = _np.random.default_rng(7)
+_hits = 0
+for _k in range(200):
+    _x = _np.convolve(_rng.standard_normal(400), _np.exp(-0.5 * (_np.arange(-60, 61) / 10.0) ** 2), "same")[100:301]
+    _hits += (R.periodicity(_x, 0.1) or 0) >= 0.6
+check(_hits <= 4, f"periodicity: smooth noise reads as a loop {_hits} times in 200 (one return is not a loop)")
+_t = _np.arange(201) * 0.1
+check(all(R.periodicity(_np.sin(2 * _np.pi * _t / P), 0.1) > 0.8 for P in (1.5, 3, 6)), "periodicity: a sine of 1.5 / 3 / 6 s is a loop")
+
 print(f"realism_test: {len(fails)} failure(s)" if fails else "realism_test: all passed")
 sys.exit(1 if fails else 0)
+

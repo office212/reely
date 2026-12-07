@@ -525,9 +525,11 @@ def p_life(tr):
 
 def periodicity(x, dt, lo=0.8):
     """
-    How much a detrended series repeats itself: the highest normalised autocorrelation at a lag past its first zero
-    crossing (and past `lo` s), up to half its span — a pure sine comes back to 1 at its period; noise, once it has
-    decorrelated, does not come back (a series that never decorrelates in the span is a slow drift: 0).
+    How much a detrended series repeats itself: a loop comes back twice — the highest min(ac(L), ac(2L)) of the
+    normalised autocorrelation over lags L past its first zero crossing (and past `lo` s), with 2L inside two thirds of
+    the span (a 20 s series sees periods up to ≈ 6.5 s). A pure sine scores ≈ 1; smooth noise that happens to come back
+    once in a short window does not count (one return alone reads 0.6 on one random series in ten; two returns, on one
+    in two hundred); a series that never decorrelates in the span is a slow drift: 0.
     """
     import numpy as np
     x = np.asarray(x, dtype=np.float64)
@@ -539,12 +541,12 @@ def periodicity(x, dt, lo=0.8):
     v = float((x * x).sum())
     if v <= 1e-12:
         return None
-    ac = [float((x[:-lag] * x[lag:]).sum()) / v * n / (n - lag) for lag in range(1, n // 2)]
-    zero = next((k for k, a in enumerate(ac) if a < 0), None)
+    ac = [1.0] + [float((x[:-lag] * x[lag:]).sum()) / v * n / (n - lag) for lag in range(1, (2 * n) // 3)]
+    zero = next((k for k, a in enumerate(ac) if k and a < 0), None)
     if zero is None:
         return 0.0
-    tail = ac[max(zero, int(round(lo / dt)) - 1):]
-    return max(0.0, max(tail)) if tail else 0.0
+    pairs = [min(ac[L], ac[2 * L]) for L in range(max(zero, int(round(lo / dt))), (len(ac) - 1) // 2 + 1)]
+    return max(0.0, max(pairs)) if pairs else 0.0
 
 
 def p_drift(tr):
