@@ -67,14 +67,14 @@ from pathlib import Path
 DEFAULTS = {
     "closeEye": 18.0, "midEye": 4.0,
     "weights": {"lens": 10, "focus": 10, "modeling": 12, "catchlight": 12, "skin": 12, "eyes": 4, "texture": 8, "asymmetry": 8, "pupils": 4, "clean": 10, "life": 6,
-                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6, "idle": 6, "micro": 5, "cloth": 5, "ground": 5, "operator": 4},
+                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6, "idle": 6, "micro": 5, "cloth": 5, "ground": 5, "operator": 4, "gamut": 4},
     "series": {"seconds": 20.0, "fps": 10},
 }
-PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "micro", "idle", "cloth", "ground", "operator", "exposure", "presence")
+PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "micro", "idle", "cloth", "ground", "operator", "gamut", "exposure", "presence")
 APPLIES = {
     "lens": ("close",), "focus": ("close", "mid"), "key": ("close", "mid"), "modeling": ("close", "mid"), "catchlight": ("close", "mid"), "skin": ("close", "mid"),
     "flush": ("close",), "flyaway": ("close",), "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
-    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"), "cloth": ("close", "mid"), "ground": ("mid",), "operator": ("close", "mid"),
+    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"), "cloth": ("close", "mid"), "ground": ("mid",), "operator": ("close", "mid"), "gamut": ("close", "mid", "far"),
     "exposure": ("close", "mid", "far"), "presence": ("close", "mid", "far"),
 }
 NATURAL_EYE = {"adult": 0.19, "child": 0.22}  # eyeball radius / interpupillary distance: 12 / 63 mm, 11.5 / 52 mm
@@ -798,6 +798,28 @@ def p_operator(series):
                 + ("" if s >= 1 else " — a tripod" if sd < 0.006 else " — seasick" if big > 1.5 else " — on a loop" if per >= 0.6 else ""))
 
 
+def p_gamut(rgb, sub_box):
+    """
+    The colour fits the screen (stage 9): inside the subject's box, the share of pixels where one channel is clipped
+    while the colour is still a colour — a channel at 255 with another under 200, or one at 0 with another over 60. A
+    hard clip there shifts the hue (a face's highlight turning yellow, a red shirt's shadow turning magenta); the post
+    chain compresses the gamut toward the pixel's own luminance instead. 0.1 % or less is 1, 1 % is 0.
+    """
+    import numpy as np
+    if sub_box is None:
+        return None
+    x0, y0, x1, y1 = (int(round(v)) for v in sub_box)
+    box = rgb[max(0, y0):max(0, y1), max(0, x0):max(0, x1)].astype(np.int16)
+    if box.size == 0 or box.shape[0] * box.shape[1] < 400:
+        return None
+    hi, lo = box.max(axis=2), box.min(axis=2)
+    bad = ((hi >= 255) & (lo < 200)) | ((lo <= 0) & (hi > 60))
+    frac = float(bad.mean())
+    s = 1.0 - ramp(frac, 0.001, 0.01)
+    return part(s, round(frac, 5), f"{frac * 100:.2f} % of the subject clips a channel while it still has a colour"
+                + ("" if s >= 1 else " — the hue shifts there"))
+
+
 def p_exposure(rgb, sub_box):
     import numpy as np
     Y = luma8(rgb)
@@ -938,6 +960,8 @@ def grade_frame(rgb, probe, cfg=None, series=None):
         parts["ground"] = p_ground(rgb, subject)
     sb = subject_box(subject, eyes, cx, cy, io, W, H)
     parts["exposure"] = p_exposure(rgb, sb)
+    if want("gamut"):
+        parts["gamut"] = p_gamut(rgb, sb)
     parts["presence"] = p_presence(rgb, sb)
     parts = {k: v for k, v in parts.items() if v is not None}
     wts = cfg["weights"]

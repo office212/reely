@@ -77,6 +77,13 @@
   // A person lit by a studio rig that names no fill gets this one (a portrait wants ≈ 3 : 1 on the face, not the
   // 7 : 1 a bare key leaves); scenes without people never see it.
   const PERSON_FILL = { studio: 0.24, dramatic: 0.1, lab: 0.22 };
+  // ── post (stage 9) ───────────────────────────────────────────────────────
+  // How far a skin pixel keeps the light rig's own grade under a look (0: the look everywhere; 1: skin untouched by it).
+  const PROTECT = 0.65;
+  /** The film's push: 0 for a well-lit frame; more as the exposure is pushed (1.5 a stop) and as the key falls
+   *  under a studio's (a night, an overcast day): the grain grows with it. 0…2. */
+  const isoOf = (exposure, L) => clamp(Math.log2(Math.max(1e-3, exposure)) * 1.5 + clamp((2.6 - (L.keyI || 3)) / 1.2), 0, 2);
+  REAL.post = { PROTECT, isoOf };
   const MOOD_LIGHT = { day: 'day', warm: 'golden', cool: 'overcast', night: 'night', soft: 'studio', vivid: 'dramatic' };
 
   // ── looks: a grade on top of the rig's own ───────────────────────────────
@@ -87,7 +94,7 @@
     bleach:        { about: 'low saturation, hard contrast',        sat: 0.6, contrast: 1.22 },
     warm:          { about: 'amber cast, soft contrast',            wb: [1.08, 1, 0.9], contrast: 0.98 },
     cold:          { about: 'blue cast',                            wb: [0.9, 1, 1.12] },
-    mono:          { about: 'black and white',                      sat: 0, contrast: 1.15 },
+    mono:          { about: 'black and white',                      sat: 0, contrast: 1.15, protect: 0, shadow: '#000000', high: '#ffffff' }, // black and white on purpose: the skin goes grey with the rest
   });
 
   // ── shaders ──────────────────────────────────────────────────────────────
@@ -156,26 +163,50 @@
     bright: `uniform sampler2D tColor; uniform vec2 uTexel; uniform float uThreshold; varying vec2 vUv;
       void main(){ vec3 c = (texture2D(tColor, vUv + uTexel * vec2(-1.0, -1.0)).rgb + texture2D(tColor, vUv + uTexel * vec2(1.0, -1.0)).rgb + texture2D(tColor, vUv + uTexel * vec2(-1.0, 1.0)).rgb + texture2D(tColor, vUv + uTexel * vec2(1.0, 1.0)).rgb) * 0.25;
         c = min(c, vec3(48.0)); float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(uThreshold, uThreshold + 0.8, l), 1.0); }`,
-    // The lens and the film: fringe, depth of field, haze, bloom, halation, vignette → ACES → grade → sRGB → grain.
-    final: `uniform sampler2D tColor, tDof, tVol, tB1, tB2, tB3; uniform float uBloom, uHalation, uVignette, uGrain, uSeed, uFringe, uExposure, uContrast, uSat, uAspect; uniform vec3 uWB, uShadow, uHigh; varying vec2 vUv; ${NOISE}
+    // The lens and the film: fringe, depth of field, haze, bloom, halation, vignette → ACES → grade → sRGB → grain → gamut.
+    // Stage 9 (post): the halation is a red halo AROUND a highlight (the light that crossed the film's base and came back),
+    // never a tint over the highlight itself; the grade is done twice — the look's and the light rig's own — and a skin
+    // pixel takes the rig's back by uProtect, so a strong look never turns a face green or grey (a mono look sets 0);
+    // the gamut is compressed toward the pixel's own luminance before the clamp, so a pushed colour keeps its hue
+    // instead of clipping a channel; the grain grows with the exposure's push (uIso) and lives in the lower mids,
+    // with a little colour in it.
+    final: `uniform sampler2D tColor, tDof, tVol, tB1, tB2, tB3; uniform float uBloom, uHalation, uVignette, uGrain, uIso, uSeed, uFringe, uExposure, uContrast, uSat, uContrast0, uSat0, uProtect, uAspect;
+      uniform vec3 uWB, uShadow, uHigh, uWB0, uShadow0, uHigh0; varying vec2 vUv; ${NOISE}
       vec3 aces(vec3 v){ const mat3 m1 = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
         const mat3 m2 = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
         v = m1 * v; vec3 a = v * (v + 0.0245786) - 0.000090537, b = v * (0.983729 * v + 0.4329510) + 0.238081; return clamp(m2 * (a / b), 0.0, 1.0); }
       vec3 lens(vec2 uv){ vec4 d = texture2D(tDof, uv); return mix(texture2D(tColor, uv).rgb, d.rgb, smoothstep(0.035, 0.2, d.a)); }
+      vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+      vec3 grade(vec3 c, vec3 wb, float sat, vec3 sh, vec3 hi, float con){ c = aces(c * wb * uExposure / 0.6);
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        c = mix(vec3(l), c, sat); c += sh * (1.0 - l) * (1.0 - l) * 0.22; c *= mix(vec3(1.0), hi, smoothstep(0.25, 0.95, l));
+        return (srgb(c) - 0.5) * con + 0.5; }
+      // skin: the YCbCr box of human skin (every tone), soft-edged, on the rig's own picture — a person reads as skin
+      // whatever the look does to them
+      float skin(vec3 c){ float y = dot(c, vec3(0.299, 0.587, 0.114)), cb = (c.b - y) * 0.564, cr = (c.r - y) * 0.713;
+        return smoothstep(0.08, 0.14, y) * smoothstep(0.97, 0.9, y) * smoothstep(-0.2, -0.17, cb) * smoothstep(0.01, -0.02, cb) * smoothstep(0.015, 0.035, cr) * smoothstep(0.2, 0.16, cr); }
+      // gamut: pull an out-of-range colour toward its own luminance just far enough to fit, so the hue survives the clamp
+      // (into a margin of 2/255: an edge colour stays a colour, never a channel at 0 or 255)
+      vec3 gamut(vec3 c){ float lo = min(c.r, min(c.g, c.b)), hi = max(c.r, max(c.g, c.b)), e = 0.008 * smoothstep(0.03, 0.12, hi - lo), // a grey keeps its true black and white
+          l = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), e, 1.0 - e), k = 1.0;
+        if (lo < e) k = min(k, (l - e) / max(l - lo, 1e-5)); if (hi > 1.0 - e) k = min(k, (1.0 - e - l) / max(hi - l, 1e-5));
+        return vec3(l) + (c - vec3(l)) * clamp(k, 0.0, 1.0); }
       void main(){ vec2 cc = vUv - 0.5; float r2 = dot(cc * vec2(uAspect, 1.0), cc * vec2(uAspect, 1.0)); vec2 f = cc * r2 * uFringe;
         vec3 col = vec3(lens(vUv + f).r, lens(vUv).g, lens(vUv - f).b);
         vec4 vol = texture2D(tVol, vUv); col = col * vol.a + vol.rgb;
         vec3 b3 = texture2D(tB3, vUv).rgb; col += (texture2D(tB1, vUv).rgb * 0.5 + texture2D(tB2, vUv).rgb * 0.38 + b3 * 0.32) * uBloom;
-        col += vec3(1.0, 0.22, 0.06) * dot(b3, vec3(0.33)) * uHalation;
-        col *= uWB * (1.0 - uVignette * smoothstep(0.04, 0.42, r2));
-        col = aces(col * uExposure / 0.6);
-        float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-        col = mix(vec3(l), col, uSat); col += uShadow * (1.0 - l) * (1.0 - l) * 0.22; col *= mix(vec3(1.0), uHigh, smoothstep(0.25, 0.95, l));
-        col = mix(col * 12.92, 1.055 * pow(max(col, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, col));
-        col = (col - 0.5) * uContrast + 0.5;
-        float gl = clamp(dot(col, vec3(0.3333)), 0.0, 1.0), gr = (vn(vec3(gl_FragCoord.xy / 1.4, uSeed)) - 0.5) * 0.7 + (h12(gl_FragCoord.xy + uSeed * 7.31) - 0.5) * 1.1;
-        col += gr * uGrain * (1.0 - 0.6 * (2.0 * gl - 1.0) * (2.0 * gl - 1.0)) * vec3(1.0, 0.96, 1.05);
-        gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0); }`,
+        float own = dot(col, vec3(0.2126, 0.7152, 0.0722)), halo = max(dot(b3, vec3(0.33)) - 0.35 * dot(texture2D(tB1, vUv).rgb, vec3(0.33)), 0.0);
+        col += vec3(1.0, 0.22, 0.06) * halo * uHalation * (1.0 - smoothstep(0.35, 1.6, own));
+        col *= 1.0 - uVignette * smoothstep(0.04, 0.42, r2);
+        vec3 rig = grade(col, uWB0, uSat0, uShadow0, uHigh0, uContrast0);
+        col = grade(col, uWB, uSat, uShadow, uHigh, uContrast);
+        col = mix(col, rig, uProtect * skin(clamp(rig, 0.0, 1.0)));
+        float gl = clamp(dot(col, vec3(0.3333)), 0.0, 1.0), g = (vn(vec3(gl_FragCoord.xy / 1.4, uSeed)) - 0.5) * 0.7 + (h12(gl_FragCoord.xy + uSeed * 7.31) - 0.5) * 1.1;
+        vec3 gc = vec3(h12(gl_FragCoord.xy + uSeed * 3.17), h12(gl_FragCoord.xy + uSeed * 5.29 + 17.0), h12(gl_FragCoord.xy + uSeed * 9.71 + 41.0)) - 0.5;
+        float amt = uGrain * (1.0 + 0.55 * uIso) * (0.3 + 0.95 * exp(-(gl - 0.32) * (gl - 0.32) / 0.07));
+        float chroma = min(uSat, 1.0); // a black-and-white picture has black-and-white grain
+        col += (g * mix(vec3(1.0), vec3(1.0, 0.96, 1.05), chroma) + gc * 0.35 * (0.5 + 0.5 * uIso) * chroma) * amt;
+        gl_FragColor = vec4(clamp(gamut(col), 0.0, 1.0), 1.0); }`,
     // GPU particles: the position is a pure function of the per-particle seed and uTime. Out of focus they grow into
     // bokeh discs (same circle of confusion as the lens); `uShadowed` hides the ones the key light does not reach.
     pv: `attribute vec4 aSeed; uniform float uTime, uPx, uFocus, uCocK, uMaxCoc, uSway, uTwinkle, uSizeMin, uSizeMax, uShadowed, uAlpha; uniform vec3 uBox, uOrigin, uVel; uniform sampler2D tLight; uniform mat4 uLightVP;
@@ -782,7 +813,11 @@
       raw: !!raw,
       subjects,
       L: Object.assign({}, REAL.lights[names.light], REAL.looks[names.look], d.grade),
+      // the light rig's own grade (a written grade included, the look left out): what a skin pixel keeps under a strong look
+      L0: Object.assign({}, REAL.lights[names.light], d.grade),
+      protect: d.protect != null ? +d.protect : REAL.looks[names.look].protect != null ? REAL.looks[names.look].protect : PROTECT,
       lightName: names.light,
+      lookName: names.look,
       setName: names.set,
       set: REAL.sets[names.set],
       move: REAL.moves[names.move],
@@ -1194,7 +1229,7 @@
       contactMat: new T3.MeshDepthMaterial(),
       mirrorCam: new T3.PerspectiveCamera(30, W / H, 0.1, 400),
       mirrorClip: [new T3.Plane(new T3.Vector3(0, 1, 0), -0.002)], // the mirror pass keeps what is above the floor
-      mFinal: sm(FRAG.final, { tColor: U(null), tDof: U(null), tVol: U(null), tB1: U(null), tB2: U(null), tB3: U(null), uBloom: U(0.6), uHalation: U(0.25), uVignette: U(0.5), uGrain: U(0.024), uSeed: U(0), uFringe: U(0.006), uExposure: U(1), uContrast: U(1), uSat: U(1), uAspect: U(W / H), uWB: U(new T3.Vector3(1, 1, 1)), uShadow: U(new T3.Color()), uHigh: U(new T3.Color()) }),
+      mFinal: sm(FRAG.final, { tColor: U(null), tDof: U(null), tVol: U(null), tB1: U(null), tB2: U(null), tB3: U(null), uBloom: U(0.6), uHalation: U(0.25), uVignette: U(0.5), uGrain: U(0.024), uIso: U(0), uSeed: U(0), uFringe: U(0.006), uExposure: U(1), uContrast: U(1), uSat: U(1), uContrast0: U(1), uSat0: U(1), uProtect: U(0.65), uAspect: U(W / H), uWB: U(new T3.Vector3(1, 1, 1)), uShadow: U(new T3.Color()), uHigh: U(new T3.Color()), uWB0: U(new T3.Vector3(1, 1, 1)), uShadow0: U(new T3.Color()), uHigh0: U(new T3.Color()) }),
     }; // prettier-ignore
     resize(W, H);
     if (REAL.gltf && REAL.gltf.pending()) await REAL.gltf.preload(T3); // model files (styles/_gltf.js): parsed before the first frame
@@ -1703,6 +1738,14 @@
     fu.uContrast.value = L.contrast || 1;
     fu.uSat.value = L.sat == null ? 1 : L.sat;
     fu.uWB.value.fromArray(L.wb || [1, 1, 1]);
+    const L0 = sh.L0 || L;
+    fu.uContrast0.value = L0.contrast || 1;
+    fu.uSat0.value = L0.sat == null ? 1 : L0.sat;
+    fu.uWB0.value.fromArray(L0.wb || [1, 1, 1]);
+    fu.uShadow0.value.set(L0.shadow || '#000000');
+    fu.uHigh0.value.set(L0.high || '#ffffff');
+    fu.uProtect.value = sh.protect == null ? PROTECT : sh.protect;
+    fu.uIso.value = isoOf(fu.uExposure.value, L);
     fu.uShadow.value.set(L.shadow || '#000000');
     fu.uHigh.value.set(L.high || '#ffffff');
     fu.uSeed.value = (Math.round(t * 24) % 997) + S.i * 37;
@@ -1826,6 +1869,8 @@
         pos: [+cam.position.x.toFixed(4), +cam.position.y.toFixed(4), +cam.position.z.toFixed(4)],
         dir: [+fwd.x.toFixed(5), +fwd.y.toFixed(5), +fwd.z.toFixed(5)],
       },
+      // the post chain (stage 9): how far skin keeps the rig's grade, the film's push and the grain it brings, the halation
+      post: { look: L.sh.lookName, protect: G.mFinal.uniforms.uProtect.value, iso: +G.mFinal.uniforms.uIso.value.toFixed(3), grain: +(G.mFinal.uniforms.uGrain.value * (1 + 0.55 * G.mFinal.uniforms.uIso.value)).toFixed(4), halation: G.mFinal.uniforms.uHalation.value },
       coverage: L.sh.coverage && (L.sh.coverage.eyeline != null || L.sh.coverage.screen || L.sh.coverage.crossed) ? JSON.parse(JSON.stringify(L.sh.coverage)) : null,
       keyWord: L.sh.keyWord,
       subjects,
@@ -2058,6 +2103,7 @@
         if (d.foreground != null && d.foreground !== false && d.foreground !== true) problems.push(`${where}: foreground — true (the default where the set has one: a wall edge or a pillar close to the lens) or false`);
         if (d.reflections != null && d.reflections !== false && d.reflections !== true && !(typeof d.reflections === 'number' && d.reflections >= 0 && d.reflections <= 2))
           problems.push(`${where}: reflections — true (the default: as polished as the floor is), false, or a number 0…2 that scales the floor's mirror`);
+        if (d.protect != null && !(typeof d.protect === 'number' && d.protect >= 0 && d.protect <= 1)) problems.push(`${where}: protect — 0…1, how far a skin pixel keeps the light rig's own grade under the look (default 0.65; 0 for mono)`);
         if (d.line != null && d.line !== false && d.line !== 'cross') problems.push(`${where}: line — false (the 180° rule leaves this shot alone) or 'cross' (the camera crosses the line on purpose: the screen sides turn from here on)`);
         const hh = d.camera && typeof d.camera === 'object' ? d.camera.handheld : null;
         if (hh != null && hh !== false && !(typeof hh === 'number' && hh >= 0 && hh <= 1)) problems.push(`${where}: camera handheld — a number 0…1 (0: locked off, 0.25: the subtle hold a moving shot of a person gets, 1: handheld) or false`);
