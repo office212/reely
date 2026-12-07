@@ -39,7 +39,8 @@ over as many sessions as it takes. **Read this file first in every session and r
 
 ## The gate's baseline (stage 0, `reely frames` on main 9b87c1c)
 
-Character realism ≈ 86–91 / 100 (close-up ≈ 85–87, medium ≈ 86–91; the wide frame is far and does not count).
+Character realism 91 / 100 (close-up 90, medium 91; the wide frame is far and does not count). Proof: `docs/quality/stage-00/`.
+The probe is read-only: `reely golden against origin/main` on the 12 realistic targets — 116 samples identical.
 The weakest parts, which the stages own:
 
 - `catchlight` (stage 1): the cornea shows two round dots, not the softbox; the close-up's second eye is under the hair.
