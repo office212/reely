@@ -852,7 +852,8 @@ def real_md(real):
             "| `focus` | `'subject'` (a person in the lead: the near eye) `'eye'` `'background'` `'foreground'`, a subject's index, or a track `[[time or '@word', target], …]` — every change is a rack focus. Unwritten, with a person in the lead and a *starred* word in the say, the lens opens on the foreground (or the distance) and racks onto the person 0.25 s before the word |",
             "| `line` | the 180° rule across the cuts: a two-shot of a pair sets their screen sides; a later single of one of them looks just off the lens toward the other's side, from a camera turned 18° that way (unless `angle` or `gaze` is written); a shot that swaps the sides is a build warning. `'cross'`: the crossing is the point (the sides turn from here on); `false`: the rule leaves this shot alone |",
             "| `haze`, `gobo` | 0…1 of light-catching haze, and `blinds` `window` `leaves` between the key light and the subject (light shafts) |",
-            "| `exposure` | stops, ±  |", ""]
+            "| `exposure` | stops, ±  |",
+            "| `protect` | 0…1: how far a skin pixel keeps the light rig's own grade under a `look` (default 0.65: a strong look never turns a face green or grey; `mono` sets 0) |", ""]
     return out
 
 

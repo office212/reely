@@ -67,7 +67,7 @@ small = probe(eyes=[dict(EYE_L, r=5.0), dict(EYE_R, r=5.0)])
 check(R.grade_frame(face_frame(), small)["size"] == "mid", "an eye 10 px across is mid")
 check("lens" not in R.grade_frame(face_frame(), small)["parts"], "the lens is judged on a close-up only")
 far = R.grade_frame(face_frame(), probe(eyes=[dict(EYE_L, r=1.0), dict(EYE_R, r=1.0)]))
-check(far["size"] == "far" and set(far["parts"]) <= {"exposure", "presence"}, f"a far figure is graded on exposure and presence only: {sorted(far['parts'])}")
+check(far["size"] == "far" and set(far["parts"]) <= {"exposure", "presence", "gamut"}, f"a far figure is graded on exposure, presence and the gamut only: {sorted(far['parts'])}")
 check(R.grade_frame(face_frame(), probe(person=False))["grade"] is None, "a frame with no person (a stylized cast member) is not graded")
 check(R.overall([{"grade": 80, "size": "close"}, {"grade": 100, "size": "far"}]) == 80, "far frames do not count while nearer ones exist")
 check(R.overall([{"grade": 70, "size": "far"}]) == 70 and R.overall([{"grade": None}]) is None, "only far frames: they count; none graded: None")
@@ -327,6 +327,24 @@ check(still["score"] == 0, f"operator: a held camera that never moves scores 0 (
 check(boat["score"] == 0, f"operator: a roll past 3° is seasick ({boat['text']})")
 check(R.p_operator(op_series(lambda t: 0.0, held=0)) is None, "operator: a locked-off camera is not judged")
 check(R.p_operator([]) is None, "operator: no series, no part")
+
+# gamut (stage 9): a subject whose colours fit the screen scores 1; one that clips a channel while still coloured loses
+def gamut_frame(clipped=0):
+    f = _np.full((400, 300, 3), 120, _np.uint8)
+    f[..., 0] = 180  # a warm, in-gamut colour
+    if clipped:
+        f[:clipped, :, 0] = 255  # a red channel clipped while green and blue stay mid
+    return f
+
+
+fits = R.p_gamut(gamut_frame(), (0, 0, 300, 400))
+clips = R.p_gamut(gamut_frame(clipped=20), (0, 0, 300, 400))
+grey = _np.full((400, 300, 3), 255, _np.uint8)
+check(fits["score"] == 1 and fits["value"] == 0, f"gamut: colours inside the screen score 1 ({fits['text']})")
+check(clips["score"] == 0, f"gamut: 5 % of the subject clipping its red channel scores 0 ({clips['text']})")
+check(R.p_gamut(grey, (0, 0, 300, 400))["score"] == 1, "gamut: a white that clips every channel is white, not a hue shift")
+check(R.p_gamut(gamut_frame(), None) is None, "gamut: no subject box, no part")
+check("far" in R.APPLIES["gamut"], "gamut: judged at every size")
 
 print(f"realism_test: {len(fails)} failure(s)" if fails else "realism_test: all passed")
 sys.exit(1 if fails else 0)

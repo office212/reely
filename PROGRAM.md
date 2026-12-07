@@ -31,8 +31,8 @@ over as many sessions as it takes. **Read this file first in every session and r
 | 5 | Micro-expressions and gaze moods: irregular blinks (3–6 s ± variance), saccades, gaze to the speaker / side / subject, a breath before speaking, lip-sync from words.json | merged (#34) |
 | 6 | Cloth: verlet for skirts, scarves, sleeves driven by the body; wrinkle normals that follow joint bends | merged (#35) |
 | 7 | Sets: room / street / lab presets with props, three depth layers, air dust, floor reflections, contact shadows | merged (#36) |
-| 8 | Camera language: subtle handheld, slow push-ins, rack focus on key words, beat-driven cuts, the 180° rule, gaze continuity across cuts | in review |
-| 9 | Post: exposure-reactive grain, subtle halation, skin-tone protection under strong grades, gamut checks | — |
+| 8 | Camera language: subtle handheld, slow push-ins, rack focus on key words, beat-driven cuts, the 180° rule, gaze continuity across cuts | merged (#37) |
+| 9 | Post: exposure-reactive grain, subtle halation, skin-tone protection under strong grades, gamut checks | in review |
 | 10 | Audio: ducking under narration, procedural synced SFX (footsteps, cloth, room tone), a short reverb matched to the set, true-peak / clipping checks in QA | — |
 | 11 | QC hardening: golden + selftest render one face frame per character base, hash stability for untouched scenes, automatic failure on black / NaN frames, files over 16 MB, wrong durations | — |
 | ★ | Finish line: one showcase video exercising everything, judged 95+, in the README | — |
@@ -80,13 +80,16 @@ Each stage that adds a capability adds the realism part that measures it (tools/
   practical lamp; contact shadows (an orthographic depth pass from under the floor); floor reflections (a mirrored camera,
   rendered with this frame's uniforms so any order gives the same frame); the aerial cap; the probe's `set` and
   `grounded`, the part `ground`. 97 → 97 (the wide frame clearer).
+- Stage 8 — PR #37: `styles/_grammar.js` — the operator's hands (`operatorAt`, `camera.handheld`, 0.25 by default on a
+  moving shot of a person), the coverage plan (screen sides, the eyeline match, the 180° rule as a build warning through
+  the style's new `warnings(video)` channel; `line: 'cross' | false`), the key-word rack; the probe's `camera`,
+  `coverage`, `keyWord`; the part `operator`. 97 → 97 (the quality fixture is locked off). A full `golden against main`
+  flags some static realistic scenes that match main when run alone: a known noise of the full run.
 
 ## Next step
 
-Stage 8 is the PR from branch `ccr-b6168584-bu1wfv`: camera language. `styles/_grammar.js` — the operator's hands
-(`operatorAt`: breath, sway, tremor in pan / tilt / roll; `camera.handheld`, 0.25 by default on a moving shot of a person),
-the coverage plan (`plan`: a pair's screen sides, the eyeline match of a single — gaze, a 16° body turn, a camera turned
-18° — and the 180° rule as a build warning through the new style `warnings(video)` channel in build.py; `line: 'cross' |
-false`), the key-word rack (a starred word in the say, no written focus). The probe's `camera`, `coverage`, `keyWord`;
-the part `operator`; fixture `tests/coverage.scene.js`. Wait for CI, merge it, restart the branch from main, then start
-stage 9 (post).
+Stage 9 is the PR from branch `ccr-b6168584-bu1wfv`: post. The final pass of `realistic.js`: halation as a halo around
+highlights, the grade done twice (the look's and the rig's own) with skin pixels keeping the rig's by `protect` (0.65;
+`mono` 0 and now neutral), the grain after `isoOf` (the push) in the lower mids with a little colour, the gamut
+compressed after the grain into a 2/255 margin for colours; the probe's `post`, the part `gamut`, fixture
+`tests/post.scene.js`. Wait for CI, merge it, restart the branch from main, then start stage 10 (audio).

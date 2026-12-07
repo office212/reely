@@ -233,6 +233,15 @@ word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene
   (or the distance) and racks onto the person 0.25 s before the word. Cuts on the music: `reely narrate … --grid bar`.
   The probe's `camera` (`move handheld pan tilt roll lift angle pos dir`), `coverage`, `keyWord`; the realism part
   `operator`. Fixture: `tests/coverage.scene.js`.
+- **Post** (stage 9, the final pass of `realistic.js`): the halation is a red halo *around* a highlight, never a tint over
+  it; the grade runs twice — the look's and the light rig's own — and a skin pixel (a soft YCbCr box: every tone) keeps
+  the rig's by `protect` (0.65; a shot's `protect: 0…1`, the `mono` look 0), so a strong look never turns a face green or
+  grey; after the grain the gamut is compressed toward the pixel's own luminance (into a 2/255 margin for a colour, a grey
+  keeps its true black and white) instead of clipping a channel and shifting the hue; the grain grows with the film's
+  push — `Reel.real.post.isoOf(exposure, light)`: 1.5 a stop of exposure, more under a weak key (night, overcast) — sits
+  in the lower mids and carries a little colour (none in a black-and-white look, which is now neutral: no tinted shadows
+  or highlights). The probe's `post` (`look protect iso grain halation`); the realism part `gamut`. Fixture:
+  `tests/post.scene.js`.
 - One subject per shot is the norm; a list of `{ object, at: [x, z], turn, scale }` makes a group. Without `at`, subjects stand
   side by side as far apart as their widths need, and the camera frames all of them (a subject that gives light, such
   as `star`, or one marked `prop: true`, is a prop: it may fall outside the frame). Two subjects fit a `medium` shot.
@@ -727,7 +736,7 @@ frames) wants the nose and cheeks redder and the under-eyes darker than the lit 
 `flyaway` (close) wants strands standing off the hair's silhouette: a helmet of hair fails it; `idle` (close, mid; the
 probe's `body` over the series) wants a breath, a stance that moves off a loop and curled, living fingers; `micro` (close,
 mid) wants smile, brows and squint drifting, not a mask and not a loop; `cloth` (close, mid) wants garments that fold at the
-joints they cover, the sleeves the outfit asks for and a skirt that swings; `ground` (mid) wants the floor under a standing person's feet darker than beside it: a figure floating over the floor fails it; `operator` (close, mid; the probe's `camera` over the series) wants a moving shot of a person to roll a little and never on a loop: a tripod that pretends to move, a seasick frame and a sine fail it (a locked-off shot is not judged). A new realism part
+joints they cover, the sleeves the outfit asks for and a skirt that swings; `ground` (mid) wants the floor under a standing person's feet darker than beside it: a figure floating over the floor fails it; `operator` (close, mid; the probe's `camera` over the series) wants a moving shot of a person to roll a little and never on a loop: a tripod that pretends to move, a seasick frame and a sine fail it (a locked-off shot is not judged); `gamut` (every size) wants no channel clipped inside the subject while the colour is still a colour (a hue shift). A new realism part
 goes into `tools/realism.py` (a `p_<name>` returning `part(score, value, text)`, its weight, the sizes it applies to)
 with a case in `tests/unit/realism_test.py`.
 
@@ -1242,6 +1251,7 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `line` | the 180° rule across the cuts: a two-shot of a pair sets their screen sides; a later single of one of them looks just off the lens toward the other's side, from a camera turned 18° that way (unless `angle` or `gaze` is written); a shot that swaps the sides is a build warning. `'cross'`: the crossing is the point (the sides turn from here on); `false`: the rule leaves this shot alone |
 | `haze`, `gobo` | 0…1 of light-catching haze, and `blinds` `window` `leaves` between the key light and the subject (light shafts) |
 | `exposure` | stops, ±  |
+| `protect` | 0…1: how far a skin pixel keeps the light rig's own grade under a `look` (default 0.65: a strong look never turns a face green or grey; `mono` sets 0) |
 
 ### Engine modules
 
