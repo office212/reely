@@ -196,6 +196,16 @@ word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene
   squint, never on a loop (`microAt`); `options.micro: false` keeps the still face. `gaze: 'conversation'`: a speaker holds
   the lens but looks away at the start of a phrase (up and to a side, or aside) and comes back 0.45–1.25 s in
   (`conversationGaze`). The probe's `face` adds `brow` and `squint`. Fixture: `tests/microface.scene.js`.
+- **Cloth** (stage 6): a long-sleeved outfit (`casual shirt stripes check suit jacket coat skirt`) wears real sleeves on the
+  Vitruvian body, whose shirt is a T-shirt: a set-in sleeve from the shoulder seam over the T-shirt's own sleeve to the
+  wrist, fitted to the arm's outline with an ease (`sleeveRings`), each point skinned like the arm under it. Sleeves and
+  trousers crease at the joints — a `crease` attribute per garment (`creaseVerts`: the band around each elbow, knee and
+  ankle, heavier on the joint's inner side) folded by the `crease` material patch, as deep as `creaseAt` says from the
+  joint's bend (a garment keeps a little at rest: the inner elbow, trousers broken over the shoe). A skirt (Vitruvian and
+  stylized) swings on the hips: `clothAt(t, seed, { drop, spin })` is a damped spring (1.15 Hz, ζ 0.22) driven by the
+  stance's motion, solved as a convolution of its past (pure), plus a turning subject's flare and drag (`spin` on the
+  subject) on the skirt's `sway` `flare` `twist` morphs. The probe's `cloth` (`garments`, `sleeves`, `want`, `crease`,
+  `skirt`); the realism part `cloth`. Fixture: `tests/cloth.scene.js`.
 - One subject per shot is the norm; a list of `{ object, at: [x, z], turn, scale }` makes a group. Without `at`, subjects stand
   side by side as far apart as their widths need, and the camera frames all of them (a subject that gives light, such
   as `star`, or one marked `prop: true`, is a prop: it may fall outside the frame). Two subjects fit a `medium` shot.
@@ -689,7 +699,8 @@ every eye: `x y r dist front pupil local dir catch`, each subject's `box`, `face
 frames) wants the nose and cheeks redder and the under-eyes darker than the lit face: a flat, bloodless face fails it;
 `flyaway` (close) wants strands standing off the hair's silhouette: a helmet of hair fails it; `idle` (close, mid; the
 probe's `body` over the series) wants a breath, a stance that moves off a loop and curled, living fingers; `micro` (close,
-mid) wants smile, brows and squint drifting, not a mask and not a loop. A new realism part
+mid) wants smile, brows and squint drifting, not a mask and not a loop; `cloth` (close, mid) wants garments that fold at the
+joints they cover, the sleeves the outfit asks for and a skirt that swings. A new realism part
 goes into `tools/realism.py` (a `p_<name>` returning `part(score, value, text)`, its weight, the sizes it applies to)
 with a case in `tests/unit/realism_test.py`.
 

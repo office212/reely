@@ -445,6 +445,11 @@ blink — and a speaker blinks as a phrase ends, breathes in before the next (th
 words; every face lets its smile, brows and squint drift. `gaze: 'conversation'` has a speaker look away while finding
 the words and come back to the lens; `micro: false` keeps the still face (`tests/microface.scene.js`).
 
+**Cloth.** Clothes are worn, not painted on: a long-sleeved outfit has real sleeves to the wrist, set in at the shoulder
+and fitted to the arm; sleeves gather in soft folds at the elbows and trousers at the knees and over the shoes, deeper
+as a joint bends; a skirt swings a few millimetres as the weight shifts and flares out when its wearer turns
+(`spin` on the subject) — all of it a pure function of time (`tests/cloth.scene.js`).
+
 ## Type, foley and a score that listens
 
 Four engine modules turn the narration itself into picture and sound.

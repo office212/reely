@@ -560,6 +560,16 @@ each other, a sentence); <code>tests/browser/portrait.py</code> reads it through
 { object: 'man', options: { micro: false } }                            // the still face</code></pre>
 <p><code>gaze: 'conversation'</code> holds the lens, but at the start of a phrase of three words or more a speaker often looks away — up and to a side, or aside — while finding the words, and comes back 0.45–1.25 s in. The probe's <code>face</code> reports <code>brow</code> and <code>squint</code>. Fixture: <code>tests/microface.scene.js</code>; <code>tests/browser/microface.py</code>.</p>
 
+<p><b>Cloth.</b> Clothes move and fold with the body under them:</p>
+<table><thead><tr><th>part</th><th>what it does</th></tr></thead><tbody>
+<tr><td>sleeves</td><td>a long-sleeved outfit (<code>casual shirt stripes check suit jacket coat skirt</code>) wears real sleeves on the Vitruvian body: set in at the shoulder over its T-shirt, fitted to the arm with an ease, to the wrist, bending exactly like the arm</td></tr>
+<tr><td>creases</td><td>sleeves fold at the elbows, trousers at the knees and over the shoes — soft diagonal folds that die out, heavier on the joint's inner side, deeper as the joint bends; a little always stays</td></tr>
+<tr><td>skirts</td><td>a skirt or a dress (Vitruvian and stylized) hangs on a damped spring: it sways a few millimetres as the weight shifts, and a turning subject's skirt flares out and trails the turn</td></tr>
+</tbody></table>
+<pre><code>{ object: 'woman', spin: 150, options: { outfit: 'skirt' } }   // turns at 150° a second: the midi skirt flares
+{ object: 'man', options: { outfit: 'shirt' } }                 // long sleeves, folded at the elbows</code></pre>
+<p>Everything is a pure function of time: the swing is the spring's response to the hips' past motion, recomputed for every frame. The probe reports each subject's <code>cloth</code> (its garments and their crease bands, the sleeves it wears and the ones its outfit asks for, the creases' amounts, the skirt's swing), and the realism part <code>cloth</code> measures it. Fixture: <code>tests/cloth.scene.js</code>; <code>tests/browser/cloth.py</code>.</p>
+
 <h3 id="real-catalog">The full catalog</h3>
 <h4><code>subject</code> — what is in front of the lens</h4>
 <table><thead><tr><th>subject</th><th>what it is</th></tr></thead><tbody>
