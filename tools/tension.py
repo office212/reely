@@ -275,7 +275,10 @@ def run(a):
         times, designed, source, measured, motion, loud, starts, D, spec, mads, db = measure_here(a, html, bool(J.load_bar()["measures"]["tension"].get("arc")))
         how = "measured here, full size" + (" (a diagnostic: not the score's r)" if rep else "")
     found = disagreements(times, list(designed), list(measured), starts + [D]) if designed is not None else []
-    r = None if designed is None else (float(np.corrcoef(designed, measured)[0, 1]) if np.std(designed) > 1e-9 and np.std(measured) > 1e-9 else 0.0)
+    if not own and curves:  # the score's own r (the stored curves are rounded: recomputing them could differ in the third decimal)
+        r = float(tm["value"])
+    else:
+        r = None if designed is None else (float(np.corrcoef(designed, measured)[0, 1]) if np.std(designed) > 1e-9 and np.std(measured) > 1e-9 else 0.0)
     label = (SOURCE[source] + (f" '{spec}'" if isinstance(spec, str) else "")) if designed is not None else "level (no curve)"
     sound = "" if a.no_audio else " + loudness" + (" (with the voice)" if a.with_voice else " (no voice)")
     title = f"{name} · designed: {label} · measured: motion{sound} · every {a.step:g} s · {how}" + (f" · r {r:.2f}" if r is not None else "")
