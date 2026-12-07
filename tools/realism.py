@@ -51,6 +51,9 @@ THE PARTS (each 0…1; the grade is the weighted mean of the parts that apply, �
   idle        close, mid: the body stands like a body (the probe's `body` joints) — it breathes (the shoulders over the
               hips, 0.12–0.6 Hz, sd ≥ 0.6 mm), its weight moves (the hips travel ≥ 1.5 cm, not on one sine), the fingers
               rest curled (12°–75°: a flat paddle is 0) and alive (the fingertip wanders ≥ 0.4 mm about the wrist)
+  cloth       mid: the clothes are worn, not painted on (the probe's `cloth`) — the garments fold at the joints (a crease
+              band at the elbows, knees, ankles), a long-sleeved outfit has its sleeves to the wrist, and a skirt's hem
+              moves with the body under it (sd ≥ 0.3 mm over the series, or a turning skirt's flare)
   exposure    every size: under 0.5 % of the frame clipped and the subject not crushed into black
   presence    every size: the subject reads against what is around it — a linear luminance ratio of 1.5 is 1, 1.0 is 0
 
@@ -64,14 +67,14 @@ from pathlib import Path
 DEFAULTS = {
     "closeEye": 18.0, "midEye": 4.0,
     "weights": {"lens": 10, "focus": 10, "modeling": 12, "catchlight": 12, "skin": 12, "eyes": 4, "texture": 8, "asymmetry": 8, "pupils": 4, "clean": 10, "life": 6,
-                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6, "idle": 6, "micro": 5},
+                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6, "idle": 6, "micro": 5, "cloth": 5},
     "series": {"seconds": 20.0, "fps": 10},
 }
-PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "micro", "idle", "exposure", "presence")
+PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "micro", "idle", "cloth", "exposure", "presence")
 APPLIES = {
     "lens": ("close",), "focus": ("close", "mid"), "key": ("close", "mid"), "modeling": ("close", "mid"), "catchlight": ("close", "mid"), "skin": ("close", "mid"),
     "flush": ("close",), "flyaway": ("close",), "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
-    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"),
+    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"), "cloth": ("mid",),
     "exposure": ("close", "mid", "far"), "presence": ("close", "mid", "far"),
 }
 NATURAL_EYE = {"adult": 0.19, "child": 0.22}  # eyeball radius / interpupillary distance: 12 / 63 mm, 11.5 / 52 mm
@@ -633,6 +636,50 @@ def p_micro(tr):
                 + ("" if s >= 1 else " — a mask" if sd < 0.006 else " — on a loop" if per >= 0.6 else ""))
 
 
+def cloth_track(series):
+    """The hero's cloth through a series (the probe's `cloth`) → [(t, cloth)]."""
+    out = []
+    for pr in series or []:
+        sub, _ = hero(pr)
+        c = sub.get("cloth") if sub else None
+        if c:
+            out.append((pr.get("t", 0.0), c))
+    return out
+
+
+def p_cloth(ct):
+    """
+    The clothes are worn, not painted on (stage 6): the garments carry a crease band at the joints and fold there (0.4),
+    a long-sleeved outfit wears its sleeves (0.35), and a skirt's hem swings with the body (0.25: the sd of its sideways
+    swing over the series, 0.05 mm is 0, 0.3 mm or a turning skirt's flare is 1). Parts that do not apply are left out.
+    """
+    import numpy as np
+    if len(ct) < 12:
+        return None
+    last = ct[-1][1]
+    garments = last.get("garments") or []
+    if not garments and not last.get("skirt"):
+        return None
+    folds = 1.0 if any(g.get("creased", 0) > 0 for g in garments) and any(x > 0 for x in (last.get("crease") or [])) else 0.0
+    parts = [(0.4, folds)]
+    want = last.get("want") or 0
+    if want:
+        parts.append((0.35, 1.0 if (last.get("sleeves") or 0) >= want else 0.0))
+    sk = [c.get("skirt") for _, c in ct if c.get("skirt")]
+    sd = None
+    if sk:
+        sd = float(np.std([x["x"] for x in sk]))
+        flare = max(abs(x.get("flare", 0.0)) for x in sk)
+        parts.append((0.25, 1.0 if flare > 0.002 else ramp(sd, 0.00005, 0.0003)))
+    s = sum(w * v for w, v in parts) / sum(w for w, _ in parts)
+    bits = [f"creased at the joints ({sum(g.get('creased', 0) for g in garments)} points)" if folds else "no folds at the joints"]
+    if want:
+        bits.append(f"sleeves {last.get('sleeves') or 0} of {want}")
+    if sd is not None:
+        bits.append(f"the hem swings {sd * 1000:.2f} mm")
+    return part(s, round(s, 3), ", ".join(bits) + ("" if s >= 1 else " — painted-on clothes"))
+
+
 def body_track(series):
     """The hero's body joints through a series (the probe's `body`, world metres) → [(t, body)]."""
     out = []
@@ -823,6 +870,8 @@ def grade_frame(rgb, probe, cfg=None, series=None):
             parts["micro"] = p_micro(tr)
         if want("idle"):
             parts["idle"] = p_idle(body_track(series))
+        if want("cloth"):
+            parts["cloth"] = p_cloth(cloth_track(series))
     sb = subject_box(subject, eyes, cx, cy, io, W, H)
     parts["exposure"] = p_exposure(rgb, sb)
     parts["presence"] = p_presence(rgb, sb)

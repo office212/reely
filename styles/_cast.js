@@ -938,6 +938,192 @@
       hand: (side, f) => flex(side) + driftAt(t, seed, 300 + side * 11 + f, 1.3) * 0.05,
     };
   }
+  // ── cloth (stage 6): a hung garment swings on the body under it, and a sleeve creases where its joint bends ─────
+  /**
+   * A skirt's hem as a damped spring hung from the hips: y'' + 2ζω y' + ω² y = −a(t), where a is the acceleration of the
+   * hips under it (the stance of idleAt: the hips slide w · 0.016 m and the pelvis rolls w · 0.026 rad, which the hem
+   * feels at `drop` metres below the waist) — solved as the convolution of the impulse response with the driver's past
+   * (pure: no state, any frame alone). A spin (degrees a second, the subject's own) adds the cone of a turning skirt
+   * (tan θ = ω² r / g, r ≈ 0.22 m) and a little air drag that trails the hem behind the turn. Returns
+   * { x, flare, twist }: the hem's sideways offset from where the skinning puts it (m), its outward flare (m) and its
+   * twist about the body's axis (radians), all in the body's own frame. `free` (0…1) is how loose the cloth is.
+   */
+  const CLOTH = { freq: 1.15, damping: 0.22, span: 2.6, dt: 1 / 40, drag: 0.06 };
+  function clothAt(t, seed, o = {}) {
+    const drop = o.drop == null ? 0.5 : o.drop,
+      free = o.free == null ? 1 : o.free,
+      hips = tt => weightAt(tt, seed) * (0.016 + 0.026 * drop),
+      w = 2 * PI * CLOTH.freq,
+      z = CLOTH.damping,
+      wd = w * Math.sqrt(1 - z * z),
+      dt = CLOTH.dt,
+      n = Math.round(CLOTH.span / dt);
+    let y = 0;
+    for (let k = 1; k <= n; k++) {
+      const tau = k * dt,
+        tt = t - tau,
+        a = (hips(tt + dt) - 2 * hips(tt) + hips(tt - dt)) / (dt * dt);
+      y -= ((Math.exp(-z * w * tau) * Math.sin(wd * tau)) / wd) * a * dt;
+    }
+    const om = ((o.spin || 0) * PI) / 180;
+    return {
+      x: y * free,
+      flare: Math.min(0.6, (om * om * 0.22) / 9.81) * drop * free,
+      twist: -CLOTH.drag * om * free,
+    };
+  }
+  /**
+   * The creases a sleeve or a trouser leg gathers at a joint: how much (0…1) each of the joints shows them, from the
+   * bend (radians off straight) — a garment always keeps a little (`rest`: an elbow's inner fold, the trousers broken
+   * over the shoe), and folds up as the joint flexes. The joints: 1 2 the elbows (L R), 3 4 the knees, 5 6 the ankles.
+   */
+  const CREASE = { rest: [0.35, 0.35, 0.2, 0.2, 0.55, 0.55], full: [1.4, 1.4, 1.2, 1.2, 0.6, 0.6] };
+  function creaseAt(bends) {
+    return CREASE.rest.map((r, i) => clamp(r + (1 - r) * Math.max(0, (bends[i] || 0) - 0.08) / CREASE.full[i]));
+  }
+  /**
+   * A skirt's three swing shapes, as relative morph targets: `sway` (1 m sideways at the hem), `flare` (1 m outward from
+   * the body's axis) and `twist` (1 radian about it, linearised), each fading up from the waist (t: 0 the waistband,
+   * 1 the hem). clothMorph(MS, n, t, dx, dz, toLocal) fills vertex n: dx, dz its offset from the axis in the world,
+   * toLocal(wx, wz) a world displacement in the mesh's own frame. clothSet(mesh, c) applies clothAt's { x, flare, twist }.
+   */
+  const CLOTH_MORPHS = ['sway', 'flare', 'twist'];
+  const clothMorphs = nv => CLOTH_MORPHS.map(() => new Float32Array(nv * 3));
+  function clothMorph(MS, n, t, dx, dz, toLocal) {
+    const r = Math.hypot(dx, dz) || 1,
+      d = [
+        toLocal(Math.pow(t, 1.6), 0),
+        toLocal((dx / r) * Math.pow(t, 1.8), (dz / r) * Math.pow(t, 1.8)),
+        toLocal(dz * Math.pow(t, 1.5), -dx * Math.pow(t, 1.5)),
+      ];
+    for (let k = 0; k < 3; k++) MS[k].set(d[k], n * 3);
+  }
+  function clothGeometry(T3, g, MS) {
+    g.morphAttributes.position = MS.map((a, k) => {
+      const b = new T3.BufferAttribute(a, 3);
+      b.name = CLOTH_MORPHS[k];
+      return b;
+    });
+    g.morphTargetsRelative = true;
+  }
+  function clothSet(mesh, c) {
+    const inf = mesh && mesh.morphTargetInfluences,
+      dict = mesh && mesh.morphTargetDictionary;
+    if (!inf || !dict) return;
+    inf[dict.sway] = c.x;
+    inf[dict.flare] = c.flare;
+    inf[dict.twist] = c.twist;
+  }
+  /**
+   * Where a garment creases: a vec4 per vertex — the joint (0 none, 1–6 as in CREASE), the band (0…1: how near the joint,
+   * heavier on its inner side: the inside of an elbow, the back of a knee, the front of a broken trouser leg), s (metres
+   * along the limb from the joint) and θ (radians around the limb). The fragment shader folds the surface along s, its
+   * rings bent by θ, by the joint's amount (creaseAt). `pts` the rest world points, `member(i, j)` → 0…1 how much of
+   * vertex i the bones of joint j carry, joints [{ id, at, axis, fwd, width, inner }] (Vector3-likes as arrays).
+   */
+  function creaseVerts(pts, member, joints) {
+    const out = new Float32Array(pts.length * 4),
+      dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+      cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const J = joints.map(j => ({ ...j, side: cross(j.axis, j.fwd) }));
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      let best = 0;
+      for (const j of J) {
+        const m = member(i, j);
+        if (m < 0.35) continue;
+        const d = [p[0] - j.at[0], p[1] - j.at[1], p[2] - j.at[2]],
+          sv = dot(d, j.axis);
+        if (Math.abs(sv) > j.width * 2.6) continue;
+        const r = [d[0] - j.axis[0] * sv, d[1] - j.axis[1] * sv, d[2] - j.axis[2] * sv],
+          th = Math.atan2(dot(r, j.side), dot(r, j.fwd)),
+          band = Math.exp(-((sv / j.width) ** 2)) * clamp((m - 0.35) / 0.4) * (0.4 + 0.6 * (0.5 + 0.5 * j.inner * Math.cos(th)));
+        if (band > best) {
+          best = band;
+          out.set([j.id, band, sv, th], i * 4);
+        }
+      }
+    }
+    return out;
+  }
+  /**
+   * A sleeve's rings fitted to an arm (stage 6), pure: `arm` and `shirt` are points in the arm's frame [s (along the
+   * axis), u (forward), v (sideways)]. A set-in sleeve: it starts at the shoulder (sA, where the shirt's own sleeve
+   * begins — its edge is the sleeve's seam) and wraps the T-shirt's sleeve 3 mm outside it down to that sleeve's hem
+   * (sHem), then closes onto the arm over `blend` metres and runs to the wrist (s1). Each of n + 1 rings has M radii
+   * (θ = 2πi / M from u toward v): the farthest point in each angular sector (gaps filled, smoothed) plus the cloth's
+   * ease — more at the elbow (sElbow), a little at the cuff.
+   */
+  function sleeveRings(arm, shirt, sA, sHem, s1, sElbow, n = 30, M = 24, blend = 0.07) {
+    const outline = (pts, sc, half) => {
+      const r = new Array(M).fill(0);
+      for (const q of pts) {
+        if (Math.abs(q[0] - sc) > half) continue;
+        const th = Math.atan2(q[2], q[1]),
+          k = ((Math.round((th / (2 * PI)) * M) % M) + M) % M;
+        r[k] = Math.max(r[k], Math.hypot(q[1], q[2]));
+      }
+      for (let pass = 0; pass < M && r.some(x => !x) && r.some(x => x); pass++)
+        for (let k = 0; k < M; k++) if (!r[k]) r[k] = Math.max(r[(k + 1) % M], r[(k + M - 1) % M]) * 0.999;
+      for (let pass = 0; pass < 2; pass++) {
+        const c = r.slice();
+        for (let k = 0; k < M; k++) r[k] = 0.25 * c[(k + M - 1) % M] + 0.5 * c[k] + 0.25 * c[(k + 1) % M];
+      }
+      return r;
+    };
+    const hemR = outline(shirt, sHem - 0.01, 0.012),
+      rings = [],
+      s0 = sA + 0.03;
+    for (let j = 0; j <= n; j++) {
+      const sc = s0 + ((s1 - s0) * j) / n,
+        a = outline(arm, sc, 0.014),
+        sh = sc <= sHem ? outline(shirt, sc, 0.012) : null,
+        elbow = Math.exp(-(((sc - sElbow) / 0.07) ** 2)),
+        cuff = clamp((sc - (s1 - 0.05)) / 0.05),
+        ease = 0.007 + 0.006 * elbow + 0.004 * cuff,
+        k = sm(0, blend, sc - sHem),
+        r = a.map((x, i) => {
+          const fit = (x || 0.03) + ease;
+          if (sh) return Math.max((sh[i] || hemR[i] || 0) + 0.003 * sm(0, 0.025, sc - s0), fit * sm(-0.01, 0.04, sc - s0) + (sh[i] || 0) * (1 - sm(-0.01, 0.04, sc - s0)));
+          return (hemR[i] ? hemR[i] + 0.003 : fit) * (1 - k) + fit * k;
+        });
+      rings.push({ s: sc, r, t: j / n });
+    }
+    return rings;
+  }
+  let CREASE_SEQ = 0;
+  /**
+   * The Vitruvian rig's crease joints at rest: the elbows (the inner elbow faces forward), the knees (the back of the
+   * knee) and the ankles (the trousers break at the front, a few centimetres above the foot). wp(name) → a bone's rest
+   * world position, bone(name) → the bone or undefined. Null when the rig lacks a limb.
+   */
+  function vitCreaseJoints(T3, wp, bone) {
+    const need = ['upper_arm.L', 'forearm.L', 'hand.L', 'upper_arm.R', 'forearm.R', 'hand.R', 'thigh.L', 'shin.L', 'foot.L', 'thigh.R', 'shin.R', 'foot.R'];
+    if (need.some(n => !bone(n))) return null;
+    const P = n => wp(n),
+      fwd0 = bone('toe.L') ? P('toe.L').sub(P('foot.L')) : new T3.Vector3(0, 0, 1);
+    fwd0.y = 0;
+    if (fwd0.lengthSq() < 1e-8) fwd0.set(0, 0, 1);
+    fwd0.normalize();
+    const joint = (id, at, a, b, width, inner, bones) => {
+      const axis = P(b).sub(P(a)).normalize(),
+        f = fwd0.clone().addScaledVector(axis, -fwd0.dot(axis)).normalize();
+      return { id, at: at.toArray(), axis: axis.toArray(), fwd: f.toArray(), width, inner, bones };
+    };
+    const out = [];
+    for (const [S, k] of [['L', 0], ['R', 1]]) {
+      out.push(joint(1 + k, P('forearm.' + S), 'upper_arm.' + S, 'hand.' + S, 0.075, 1, new RegExp('^DEF-(upper_arm|forearm)' + S)));
+      out.push(joint(3 + k, P('shin.' + S), 'thigh.' + S, 'foot.' + S, 0.085, -1, new RegExp('^DEF-(thigh|shin)' + S)));
+      out.push(joint(5 + k, P('foot.' + S).add(new T3.Vector3(0, 0.05, 0)), 'shin.' + S, 'foot.' + S, 0.06, 1, new RegExp('^DEF-(shin|foot)' + S)));
+    }
+    return out;
+  }
+  /** A joint's bend (radians off its rest angle) between two bones' world directions now. */
+  function jointBend(T3, a, b, rest) {
+    const ya = new T3.Vector3(0, 1, 0).applyQuaternion(a.getWorldQuaternion(new T3.Quaternion())),
+      yb = new T3.Vector3(0, 1, 0).applyQuaternion(b.getWorldQuaternion(new T3.Quaternion()));
+    return Math.max(0, ya.angleTo(yb) - rest);
+  }
   const FINGERS = { thumb: 0, index: 1, middle: 2, ring: 3, pinky: 4 };
   /**
    * The curl axes of a skeleton's hands, in the rest pose's world frame: { [side]: { palm, [finger]: { axis, bones } } }.
@@ -2985,6 +3171,142 @@
         : fabric('cloth', of.bottom || of.top, of.bottomPattern, null, 6);
     // a skirt (dress, skirt): a mesh of rings hung from the waist on the pants' own outline, skinned to the hips and the
     // thighs (the hem follows the legs)
+    // ── long sleeves (stage 6): the Vitruvian shirt is a T-shirt; a long-sleeved outfit carries its sleeves on from
+    // their hem to the wrist — a tube fitted to the arm's own outline (sleeveRings), opening into the T-shirt's sleeve
+    // where it starts, each point skinned like the arm under it (the nearest arm vertex's bones and weights)
+    const sleeveMeshes = [];
+    if (of.sleeves !== 'short' && !of.dress && parts.shirt && parts.skin.isSkinnedMesh) {
+      const sk = parts.skin,
+        names = g0 => g0.skeleton.bones.map(b => b.name),
+        weightOn = (m, nm, i, re) => {
+          const si = m.geometry.attributes.skinIndex,
+            sw = m.geometry.attributes.skinWeight;
+          let w = 0;
+          for (let k = 0; k < 4; k++) if (re.test(nm[si.getComponent(i, k)] || '')) w += sw.getComponent(i, k);
+          return w;
+        },
+        skN = names(sk),
+        shN = names(parts.shirt),
+        skP = restPoints(sk, 1),
+        shP = restPoints(parts.shirt, 1),
+        fwdW = bone('toe.L') ? wp('toe.L').sub(wp('foot.L')) : new T3.Vector3(0, 0, 1);
+      fwdW.y = 0;
+      if (fwdW.lengthSq() < 1e-8) fwdW.set(0, 0, 1);
+      fwdW.normalize();
+      for (const S of ['L', 'R']) {
+        if (!bone('upper_arm.' + S) || !bone('forearm.' + S) || !bone('hand.' + S)) continue;
+        const a = wp('upper_arm.' + S),
+          axis = wp('hand.' + S).sub(a),
+          Lw = axis.length();
+        axis.normalize();
+        const u = fwdW.clone().addScaledVector(axis, -fwdW.dot(axis)).normalize(),
+          v = new T3.Vector3().crossVectors(axis, u),
+          frame = q => {
+            const d = q.clone().sub(a);
+            return [d.dot(axis), d.dot(u), d.dot(v)];
+          },
+          armRe = new RegExp('^DEF-(upper_arm|forearm)' + S),
+          armIdx = [],
+          arm = [],
+          shirt = [];
+        skP.forEach((q, i) => {
+          if (weightOn(sk, skN, i, armRe) >= 0.5) armIdx.push(i), arm.push(frame(q));
+        });
+        shP.forEach((q, i) => {
+          if (weightOn(parts.shirt, shN, i, new RegExp('^DEF-upper_arm' + S)) >= 0.5) shirt.push(frame(q));
+        });
+        if (arm.length < 50 || shirt.length < 20) continue;
+        let sA = Infinity,
+          sHem = -Infinity;
+        for (const q of shirt) (sA = Math.min(sA, q[0])), (sHem = Math.max(sHem, q[0]));
+        const s1 = Lw - 0.012,
+          rings = sleeveRings(arm, shirt, sA, sHem, s1, frame(wp('forearm.' + S))[0]),
+          M = rings[0].r.length,
+          nv = rings.length * (M + 1),
+          P = new Float32Array(nv * 3),
+          UV = new Float32Array(nv * 2),
+          SI = new Uint16Array(nv * 4),
+          SW = new Float32Array(nv * 4),
+          ssi = sk.geometry.attributes.skinIndex,
+          ssw = sk.geometry.attributes.skinWeight,
+          q = new T3.Vector3(),
+          rest = [];
+        rings.forEach((rg, j) => {
+          for (let i = 0; i <= M; i++) {
+            const th = (2 * PI * i) / M,
+              r = rg.r[i % M],
+              n = j * (M + 1) + i;
+            q.copy(a).addScaledVector(axis, rg.s).addScaledVector(u, Math.cos(th) * r).addScaledVector(v, Math.sin(th) * r);
+            // skinned like the arm under it: the nearest arm vertex's bones and weights
+            let best = 0,
+              bd = Infinity;
+            for (let k = 0; k < armIdx.length; k++) {
+              const d = skP[armIdx[k]].distanceToSquared(q);
+              if (d < bd) (bd = d), (best = armIdx[k]);
+            }
+            for (let k = 0; k < 4; k++) (SI[n * 4 + k] = ssi.getComponent(best, k)), (SW[n * 4 + k] = ssw.getComponent(best, k));
+            rest[n] = [q.x, q.y, q.z];
+            sk.worldToLocal(q);
+            P.set([q.x, q.y, q.z], n * 3);
+            UV.set([i / M, 1 - rg.t], n * 2);
+          }
+        });
+        const ix = [];
+        for (let j = 0; j < rings.length - 1; j++)
+          for (let i = 0; i < M; i++) {
+            const c = j * (M + 1) + i,
+              d = c + M + 1;
+            ix.push(c, d, c + 1, c + 1, d, d + 1);
+          }
+        const g = new T3.BufferGeometry();
+        g.setAttribute('position', new T3.BufferAttribute(P, 3));
+        g.setAttribute('uv', new T3.BufferAttribute(UV, 2));
+        g.setAttribute('skinIndex', new T3.BufferAttribute(SI, 4));
+        g.setAttribute('skinWeight', new T3.BufferAttribute(SW, 4));
+        g.setIndex(ix);
+        g.computeVertexNormals();
+        const sl = new T3.SkinnedMesh(g, fabric(topKind, of.top, of.pattern, of.accent, 3, { side: 2 }));
+        sl.name = 'sleeve.' + S;
+        sl.castShadow = sl.receiveShadow = true;
+        sl.frustumCulled = false;
+        sk.parent.add(sl);
+        sl.position.copy(sk.position);
+        sl.quaternion.copy(sk.quaternion);
+        sl.scale.copy(sk.scale);
+        sl.updateMatrixWorld(true);
+        sl.bind(sk.skeleton, sk.bindMatrix);
+        sl.userData.rest = rest; // its rest points in the world, as built (the crease attribute reads them)
+        sleeveMeshes.push(sl);
+      }
+    }
+    // ── creases (stage 6): the shirt gathers at the elbows, the trousers at the knees and where they break over the
+    // shoes; each garment's `crease` attribute (creaseVerts) and one uniform of amounts per person (creaseAt, update)
+    const creaseId = 'vit' + ++CREASE_SEQ,
+      creaseJoints = vitCreaseJoints(T3, wp, bone),
+      creased = [];
+    for (const [g, ids] of [...sleeveMeshes.map(m => [m, [1, 2]]), [skirted ? null : parts.pants, [3, 4, 5, 6]]]) {
+      if (!g || !g.isSkinnedMesh || !creaseJoints) continue;
+      const js = creaseJoints.filter(j => ids.includes(j.id)),
+        names = g.skeleton.bones.map(b => b.name),
+        si = g.geometry.attributes.skinIndex,
+        sw = g.geometry.attributes.skinWeight,
+        pts = g.userData.rest || restPoints(g, 1).map(q => [q.x, q.y, q.z]),
+        member = (i, j) => {
+          let m = 0;
+          for (let k = 0; k < 4; k++) if (j.bones.test(names[si.getComponent(i, k)] || '')) m += sw.getComponent(i, k);
+          return m;
+        };
+      g.geometry = g.geometry.clone();
+      g.geometry.setAttribute('crease', new T3.BufferAttribute(creaseVerts(pts, member, js), 4));
+      const m0 = g.material,
+        made = m0.userData && m0.userData.made;
+      if (made) g.material = mat(made[0], Object.assign({}, made[1], { patch: 'crease', crease: creaseId }));
+      creased.push(g);
+    }
+    const clothInfo = (root.userData.cloth = { garments: creased.map(m => ({ name: m.name, creased: m.geometry.attributes.crease ? m.geometry.attributes.crease.array.filter((x, i) => i % 4 === 1 && x > 0.05).length : 0 })), sleeves: sleeveMeshes.length, want: of.sleeves !== 'short' && !of.dress ? 2 : 0, crease: null, skirt: null });
+    const creasePairs = [['upper_arm.L', 'forearm.L'], ['upper_arm.R', 'forearm.R'], ['thigh.L', 'shin.L'], ['thigh.R', 'shin.R'], ['shin.L', 'foot.L'], ['shin.R', 'foot.R']],
+      creaseRest = creased.length ? creasePairs.map(([a, b]) => jointBend(T3, bone(a), bone(b), 0)) : null;
+    let skirtSwing = null; // the skirt's swing morphs and its drop below the waist (update: clothAt)
     const hem = skirted ? SKIRTS[of.skirt] || SKIRTS.knee : null;
     if (hem != null && parts.pants) {
       const pts = restPoints(parts.pants, 1),
@@ -3022,6 +3344,7 @@
         UV = new Float32Array(nv * 2),
         SI = new Uint16Array(nv * 4),
         SW = new Float32Array(nv * 4),
+        MS = clothMorphs(nv),
         v = new T3.Vector3();
       for (let j = 0; j <= R; j++) {
         const r = rings[j];
@@ -3037,6 +3360,11 @@
           P[n * 3] = v.x;
           P[n * 3 + 1] = v.y;
           P[n * 3 + 2] = v.z;
+          clothMorph(MS, n, r.t, x - cx, z - cz, (dx, dz) => {
+            const q = new T3.Vector3(x + dx, r.y, z + dz);
+            parts.skin.worldToLocal(q);
+            return [q.x - v.x, q.y - v.y, q.z - v.z];
+          });
           UV[n * 2] = i / Mseg;
           UV[n * 2 + 1] = 1 - r.t;
           const leg = sm(0.12, 0.85, r.t),
@@ -3059,9 +3387,12 @@
       g.setAttribute('skinWeight', new T3.BufferAttribute(SW, 4));
       g.setIndex(ix);
       g.computeVertexNormals();
+      clothGeometry(T3, g, MS);
       const col = of.skirtColor || of.top,
         sk = new T3.SkinnedMesh(g, fabric('cloth', col, of.skirtColor ? null : of.pattern, of.accent, 3, { side: 2 }));
       sk.name = 'skirt';
+      sk.updateMorphTargets();
+      skirtSwing = { mesh: sk, drop: waist - hemY };
       sk.castShadow = sk.receiveShadow = true;
       sk.frustumCulled = false;
       parts.skin.parent.add(sk);
@@ -3286,7 +3617,9 @@
           w = I.weight,
           nz = R.noise,
           live = 1 + F2.talking * 1.6,
+          cl = skirtSwing ? clothAt(t, seed, { drop: skirtSwing.drop, spin: ctx.spin }) : null,
           wob = (q, s2) => (nz ? (nz.n1(t * s2, seed + q) - 0.5) * 2 : Math.sin(t * s2 + q));
+        if (cl) clothSet(skirtSwing.mesh, cl), (clothInfo.skirt = { x: +cl.x.toFixed(5), flare: +cl.flare.toFixed(5), twist: +cl.twist.toFixed(5) });
         // the stance: the hips slide over the standing leg and drop on the free side, the spine bends back above them
         pose('spine', 0, 0, w * 0.026);
         bone('spine').position.set(hips0.x + w * 0.016, hips0.y, hips0.z);
@@ -3309,6 +3642,13 @@
           tilt = F2.head.tilt + wob(3, 0.27) * 0.02 * live;
         for (const n of ['spine.004', 'spine.005']) pose(n, nod * 0.3, turn * 0.33, tilt * 0.33);
         pose('spine.006', nod * 0.4, turn * 0.34, tilt * 0.34);
+        // the creases: each joint's bend now, off its rest angle (creaseAt), into the person's uniform
+        if (creaseRest) {
+          const U = REAL.creaseU(creaseId).value,
+            amt = creaseAt(creasePairs.map(([a, b], k) => (k >= 4 ? 0 : jointBend(T3, bone(a), bone(b), creaseRest[k]))));
+          for (let k = 0; k < 6; k++) U[k + 1] = amt[k];
+          clothInfo.crease = amt.map(x => +x.toFixed(4));
+        }
         // the eyes: the gaze, its saccades, the pupils (eyeDriver)
         if (env && env.cam) {
           root.updateWorldMatrix(true, true);
@@ -4220,5 +4560,5 @@
     return out;
   }
 
-  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, idleAt, breathAt, weightAt, phrasesOf, conversationGaze, blinkPlan, slotBlinkAt, speechBlinks, inhaleAt, microAt, weightPlan, driftAt, HAND_CURL, HAND_CLOSE, handAxes, handPose, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, idleAt, breathAt, weightAt, phrasesOf, conversationGaze, CLOTH, clothAt, CREASE, creaseAt, CLOTH_MORPHS, clothMorph, creaseVerts, vitCreaseJoints, sleeveRings, blinkPlan, slotBlinkAt, speechBlinks, inhaleAt, microAt, weightPlan, driftAt, HAND_CURL, HAND_CLOSE, handAxes, handPose, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);
