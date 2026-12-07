@@ -1319,7 +1319,7 @@
    * resolution, the floors hidden and everything under them clipped, on a transparent clear — so the floor blends in only
    * what stands above it. Lightly blurred: no floor is a perfect mirror.
    */
-  function mirrorPass(w, sh, cam, aim) {
+  function mirrorPass(w, sh, cam, aim, t) {
     G.uMirrorOn.value = 0;
     if (!(w.mirrorAmt > 0) || sh.reflections === false || sh.reflections === 0) return;
     const mc = G.mirrorCam,
@@ -1330,6 +1330,10 @@
     mc.lookAt(aim.x, -aim.y, aim.z);
     mc.updateProjectionMatrix();
     mc.updateMatrixWorld();
+    // this frame's time and lights, seen from the mirror camera (the shutter loop sets them again for the lens)
+    G.uTime.value = t;
+    G.uKeyDir.value.copy(w.keyDir).transformDirection(mc.matrixWorldInverse);
+    G.uPointPos.value.copy(G.point.position).applyMatrix4(mc.matrixWorldInverse);
     for (const f of w.floors) f.visible = false;
     for (const o of w.parts) o.visible = false;
     G.sky.visible = false;
@@ -1442,8 +1446,6 @@
     for (const o of w.soft) o.visible = true;
     if (w.fg) w.fg.visible = true;
     mark('lightDepth');
-    mirrorPass(w, sh, cam, aim);
-    mark('mirror');
     // lens
     const focus = focusAt(w, c0, t),
       f = sh.lens,
@@ -1484,6 +1486,9 @@
       const gq = gm.mesh.userData.groom.spec.quality;
       REAL.hair.apply(gm.mesh, REAL.hair.lod({ frac: sub.height / (2 * d * Math.tan((c0.fov * PI) / 360)), tier: G.tier, total: gm.mesh.userData.groom.total, quality: gq == null ? REAL.hair.quality : gq }), pxScale);
     }
+    // the floor's reflection, once the fur and the grooms have their level of detail for this frame (never the last one's)
+    mirrorPass(w, sh, cam, aim, t);
+    mark('mirror');
     // 1 the shutter: several moments, each a sub-pixel apart, averaged
     const N = Q.sub,
       shutter = 0.5 / 24;
