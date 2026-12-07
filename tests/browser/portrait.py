@@ -5,6 +5,8 @@ quarters with the catchlight in the light's own shape, the lens focuses on the n
 saccades never tick on a clock, the pupils differ a little, and a shot sentence reads the new words.
 """
 
+TAGS = ("cast",)  # a heavy realistic-character check: CI runs it when the cast's files change, and every night
+
 
 def run(h):
     p = h.open("tests/portrait.scene.js", stage3d="preview")

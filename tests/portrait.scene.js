@@ -7,6 +7,7 @@
 //@durations 3, 3, 3, 3, 3
 //
 // expect: ok
+// tags: cast        (a heavy realistic-character check: CI runs it when the cast's files change, and every night)
 // Stage 1 of PROGRAM.md: the portrait rigs (loop, rembrandt, window) at a three-quarter view, a wide lens asked of a
 // face (the engine shoots it at 50 mm), a gaze track (the lens, then down, then subject 1's head), a medium shot of a
 // person (waist up) and the same as a sentence. tests/browser/portrait.py reads them through Reel.real.probe().
