@@ -9,8 +9,9 @@ against the same file with `tension: 'steady'` (0.5 everywhere) and with no curv
   captions  the caption at the peak pops harder than as authored (the frames differ there, not in the calm)
   music     the score's level climbs into the peak further with the curve than without (bounce RMS, scene 3 against 1)
   S.tension the scene's getter reads the curve
-  tool      `reely tension` draws both curves, finds the calm it measures under the designed peak, and runs on a video
-            without a curve (the measured one alone)
+  tool      `reely tension --no-judge` draws both curves, finds the calm it measures under the designed peak, holds a video
+            without a curve to the director's arc; by default it shows the judge's own curves (the same r) and the tension
+            component of the headline score (its points, the score without it, how far it moved it)
 """
 import json
 import subprocess
@@ -80,7 +81,7 @@ def run(h):
     for name, scene in (("curve", SCENE), ("none", None)):
         out = h.tmp / f"tension-{name}"
         target = SCENE if scene else str(h.tmp / "none.scene.js")
-        r = subprocess.run([sys.executable, str(h.root / "reely.py"), "tension", target, "--out", str(out), "--step", "0.5"],
+        r = subprocess.run([sys.executable, str(h.root / "reely.py"), "tension", target, "--out", str(out), "--step", "0.5", "--no-judge"],
                            cwd=h.root, capture_output=True, text=True, timeout=300)
         h.check(r.returncode == 0, f"reely tension ({name}) exited {r.returncode}: {(r.stderr or r.stdout)[-400:]}")
         if r.returncode:
@@ -92,5 +93,20 @@ def run(h):
             h.check(rep["active"] and rep["designed"] and max(rep["designed"]) > 0.95, "reely tension: the designed curve is missing or never peaks")
             h.check(any(d["side"] == "under" and d["scene"] == 3 for d in rep["disagreements"]) and "scene 3" in r.stdout,
                     "reely tension: the still drift at the designed peak (scene 3) is not named: " + r.stdout[-400:])
-        else:
-            h.check(rep["designed"] is None and not rep["disagreements"] and "no tension curve" in r.stdout, "reely tension without a curve: " + r.stdout[-300:])
+        else:  # no curve: the director's arc (four scenes: hook, payoff, closer levels) is the design
+            h.check(rep["source"] == "arc" and rep["designed"] and len(set(rep["designed"])) > 1 and "the director's arc" in r.stdout
+                    and rep["component"] is None, "reely tension without a curve: " + r.stdout[-300:])
+    # ── one score: by default `reely tension` shows the judge's own curves and the tension component of its score ──
+    out = h.tmp / "tension-judged"
+    r = subprocess.run([sys.executable, str(h.root / "reely.py"), "tension", SCENE, "--out", str(out)],
+                       cwd=h.root, capture_output=True, text=True, timeout=900)
+    h.check(r.returncode == 0, f"reely tension (judged) exited {r.returncode}: {(r.stderr or r.stdout)[-400:]}")
+    if r.returncode == 0:
+        rep = json.loads((out / "tension.latest.json").read_text(encoding="utf-8"))
+        jr = json.loads((h.root / "out" / "tension" / "judge.latest.json").read_text(encoding="utf-8"))
+        jt = next(m for m in jr["measures"] if m["id"] == "tension")
+        tp = rep["component"]
+        h.check(tp and rep["how"] == "as judged on the proxy" and abs(rep["r"] - jt["value"]) < 1e-3 and tp["r"] == jt["value"]
+                and abs(tp["without"] + tp["moved"] - jr["score"]) < 0.11 and rep["score"] == jr["score"],
+                f"one r, one score: tension {rep['r']} · judge {jt['value']} · component {tp} · score {jr['score']}")
+        h.check("tension moved it" in r.stdout and f"headline: {jr['score']:.1f}/100" in r.stdout, "the component lines: " + r.stdout[-400:])

@@ -36,8 +36,12 @@ def run(h):
     # every measure on the page's inputs: the motion measure fails, nothing that does not apply is judged
     frame0 = {"YAVG": 120, "YMIN": 0, "YMAX": 255, "YLOW": 30, "YHIGH": 220}
     ms = {x["id"]: x for x in J.measure_all(facts, diffs, n, frame0, None, {"errors": 0, "findings": [], "brokenFrames": []}, None, {}, bar)}
-    h.equal({k: ms[k]["pass"] for k in ("motion", "deadAir", "loop", "tension", "sync", "layout")},
-            {"motion": False, "deadAir": None, "loop": None, "tension": None, "sync": True, "layout": True}, "the verdicts")
+    h.equal({k: ms[k]["pass"] for k in ("motion", "deadAir", "loop", "sync", "layout")},
+            {"motion": False, "deadAir": None, "loop": None, "sync": True, "layout": True}, "the verdicts")
+    # no tension curve: the video is held to the director's arc (its three scenes' intensities), graded into the score
+    t = ms["tension"]
+    h.check(t["pass"] is not None and t["curves"]["source"] == "arc" and 0 <= t["credit"] <= 1 and len(set(facts["tension"]["arc"])) > 1,
+            f"tension against the director's arc: {t['text']} · arc levels {sorted(set(facts['tension']['arc']))}")
 
     # ── sync: blocks timed to a word, and when blocks.js lands them ──
     q = h.open("tests/texture_cost.scene.js")
