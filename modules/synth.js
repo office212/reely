@@ -21,6 +21,9 @@
  *                                                      that glide `octaves` octaves in `dur`. loop: true closes it: the
  *                                                      sample after the last one is the first one again (to ~1e-7), so
  *                                                      loop(buffer, n) and a looping AudioBufferSource never click
+ *     step({ surface, weight, scuff })                 one footstep: heel and toe on hard wood tile snow gravel sand wet grass
+ *     rustle({ fabric, amount })                       cloth moving: cotton denim wool silk coat knit
+ *     roomtone({ place })                              a place's own sound: room lab street studio wind water rain void
  *   operations (buffers → a new buffer; nothing is changed in place)
  *     cut(buffer, t0, t1, { zeroCross, search, fade })   seconds t0…t1; zeroCross moves each edge to the nearest rising
  *                                                      zero crossing within `search` s (default 0.01)
@@ -31,6 +34,7 @@
  *     filter(buffer, { type, f, q, gain })             an RBJ biquad: lowpass highpass bandpass notch peaking lowshelf
  *                                                      highshelf allpass; f in Hz, or a sweep [[t, Hz], …] (log between)
  *     normalize(buffer, { peak = -1 } | { rms })       to a peak (dBFS) or an RMS level (dBFS)
+ *     room(buffer, { rt60, damp, wet, predelay, slap })   a short room (combs + allpasses): a stereo buffer with its tail
  *     seamless(buffer, xfade)                          a loopable buffer: the last `xfade` s crossfaded (equal power)
  *                                                      into the head, then cut off — for noise beds that must loop
  *   data
@@ -538,8 +542,278 @@
     return m;
   }
 
+  // ── the world's own sounds (stage 10): a room, a footstep, cloth, a place's tone ─────────────────────────────
+  /**
+   * room(buffer, { rt60, predelay, damp, wet, dry, size, slap, seed }) — a short room: eight damped feedback combs and four
+   * allpasses per channel (the Schroeder / Moorer reverb as Freeverb tunes it), each comb's feedback set so the tail falls
+   * 60 dB in `rt60` seconds (0.05…4), `damp` (0…1) the high frequencies the walls swallow (0 tiles … 1 curtains), `size`
+   * the delays' scale (0.5…1.5), `predelay` (s) before the tail, `slap` { t, gain }: one early echo (a facade across the
+   * street). The right channel's delays are spread by 23 samples (Freeverb's stereo). Returns a stereo buffer, the input's
+   * length plus the tail: dry × input + wet × the tail, the tail scaled so an impulse's tail carries `wet` of its energy
+   * (wet 0.2: the room is felt, not heard). Pure: the same input gives the same samples.
+   */
+  const COMBS = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617],
+    ALLPASS = [556, 441, 341, 225];
+  function room(b, o = {}) {
+    need(b, 'room');
+    const sr = b.sr,
+      rt = Math.min(4, Math.max(0.05, num(o.rt60) ? o.rt60 : 0.5)),
+      damp = Math.min(0.95, Math.max(0, num(o.damp) ? o.damp : 0.4)),
+      size = Math.min(1.5, Math.max(0.5, num(o.size) ? o.size : Math.min(1.5, Math.max(0.5, 0.55 + rt * 0.45)))),
+      wet = Math.max(0, num(o.wet) ? o.wet : 0.2),
+      dry = num(o.dry) ? o.dry : 1,
+      pre = Math.round(Math.max(0, num(o.predelay) ? o.predelay : 0.008) * sr),
+      tail = Math.round(Math.min(rt * 1.1, 4) * sr),
+      n = length(b),
+      N = n + pre + tail,
+      scale = sr / 44100,
+      input = new Float64Array(n);
+    for (const c of b.channels) for (let i = 0; i < n; i++) input[i] += c[i] / b.channels.length;
+    const wetCh = [];
+    for (let ch = 0; ch < 2; ch++) {
+      const y = new Float64Array(N);
+      for (const base of COMBS) {
+        const d = Math.max(1, Math.round((base + ch * 23) * scale * size)),
+          g = Math.pow(10, (-3 * d) / (rt * sr)),
+          buf = new Float64Array(d);
+        let k = 0,
+          lp = 0;
+        for (let i = 0; i < N; i++) {
+          const out = buf[k];
+          lp = out * (1 - damp) + lp * damp;
+          const x = i >= pre && i - pre < n ? input[i - pre] : 0;
+          buf[k] = x + lp * g;
+          y[i] += out;
+          if (++k === d) k = 0;
+        }
+      }
+      for (const base of ALLPASS) {
+        const d = Math.max(1, Math.round((base + ch * 23) * scale)),
+          buf = new Float64Array(d);
+        let k = 0;
+        for (let i = 0; i < N; i++) {
+          const bo = buf[k],
+            x = y[i];
+          buf[k] = x + bo * 0.5;
+          y[i] = bo - x;
+          if (++k === d) k = 0;
+        }
+      }
+      wetCh.push(y);
+    }
+    // the tail's level: what a unit impulse would put into it, measured once per (rt, damp, size, sr)
+    const unit = roomUnit(rt, damp, size, sr),
+      k = wet / unit,
+      out = buffer(N, 2, sr),
+      slapAt = o.slap && num(o.slap.t) ? Math.round(o.slap.t * sr) : 0,
+      slapG = o.slap && num(o.slap.gain) ? o.slap.gain : 0;
+    for (let ch = 0; ch < 2; ch++) {
+      const x = out.channels[ch],
+        src = b.channels[Math.min(ch, b.channels.length - 1)],
+        w = wetCh[ch];
+      for (let i = 0; i < N; i++) {
+        let v = w[i] * k;
+        if (i < n) v += dry * src[i];
+        if (slapG && i >= slapAt && i - slapAt < n) v += slapG * src[i - slapAt] * (ch ? 0.8 : 1);
+        x[i] = v;
+      }
+    }
+    return out;
+  }
+  const UNITS = new Map();
+  /** The RMS-over-the-tail of room()'s raw wet signal for a unit impulse: what `wet` is measured against. */
+  function roomUnit(rt, damp, size, sr) {
+    const key = [rt, damp, size, sr].join(':');
+    if (UNITS.has(key)) return UNITS.get(key);
+    UNITS.set(key, 1);
+    const imp = buffer(1, 1, sr);
+    imp.channels[0][0] = 1;
+    const r = room(imp, { rt60: rt, damp, size, wet: 1, dry: 0, predelay: 0 });
+    let e = 0;
+    for (const c of r.channels) for (let i = 0; i < c.length; i++) e += c[i] * c[i];
+    const u = Math.sqrt(e / 2) || 1;
+    UNITS.set(key, u);
+    return u;
+  }
+
+  /** A decaying sine burst into x at sample i0: f Hz, `tau` s decay, amplitude a (a heel's thump, a body's knock). */
+  function thump(x, sr, i0, f, tau, a, glide = 0) {
+    const m = Math.min(x.length - i0, Math.round(tau * 6 * sr));
+    for (let i = 0; i < m; i++) {
+      const t = i / sr,
+        ff = f * (1 + glide * Math.exp(-t / 0.01));
+      x[i0 + i] += a * Math.exp(-t / tau) * Math.sin(TAU * ff * t) * Math.min(1, i / (0.0015 * sr));
+    }
+  }
+  /** Filtered noise grains into x: each grain [t (s), len (s), amp] through a biquad of `f` Hz / q. */
+  function grains(x, sr, list, f, q, type, r) {
+    const c = coeffs(type || 'bandpass', f, q || 1, 0, sr);
+    for (const [t, len, a] of list) {
+      const i0 = Math.round(t * sr),
+        m = Math.min(x.length - i0, Math.round(len * sr));
+      let x1 = 0,
+        x2 = 0,
+        y1 = 0,
+        y2 = 0;
+      for (let i = 0; i < m; i++) {
+        const w = r() * 2 - 1,
+          v = c[0] * w + c[1] * x1 + c[2] * x2 - c[3] * y1 - c[4] * y2;
+        x2 = x1;
+        x1 = w;
+        y2 = y1;
+        y1 = v;
+        const u = i / m,
+          env = Math.min(1, u * 12) * Math.pow(1 - u, 2);
+        x[i0 + i] += a * v * env;
+      }
+    }
+  }
+  /**
+   * step({ surface, weight, scuff, dur, seed, gain }) — one footstep: a heel strike (a low thump and the surface's own
+   * crack) and, 50–90 ms later, the toe. `surface`: hard (concrete, a studio floor) · wood (a floor that rings a little) ·
+   * tile (bright) · snow (a crunch of tiny grains) · gravel (many clicks) · sand (a soft hiss) · wet (a splash on top of the
+   * hard step) · grass. `weight` 0…1 (a child 0.3, a horse 1), `scuff` 0…1 (a shuffle: the sole drags after the step).
+   */
+  const SURFACES = {
+    hard: { f: 2600, q: 1.1, len: 0.03, thump: 95, tau: 0.018, grains: 1, hiss: 0 },
+    wood: { f: 900, q: 2.2, len: 0.05, thump: 120, tau: 0.03, grains: 1, hiss: 0 },
+    tile: { f: 3400, q: 1.6, len: 0.025, thump: 110, tau: 0.015, grains: 1, hiss: 0 },
+    snow: { f: 1800, q: 0.8, len: 0.006, thump: 70, tau: 0.02, grains: 26, spread: 0.13, hiss: 0 },
+    gravel: { f: 3000, q: 1.4, len: 0.004, thump: 80, tau: 0.015, grains: 18, spread: 0.07, hiss: 0 },
+    sand: { f: 2200, q: 0.6, len: 0.09, thump: 60, tau: 0.02, grains: 1, hiss: 0.5 },
+    wet: { f: 2600, q: 1.1, len: 0.03, thump: 95, tau: 0.018, grains: 1, hiss: 0, splash: 1 },
+    grass: { f: 2400, q: 0.7, len: 0.07, thump: 65, tau: 0.02, grains: 6, spread: 0.06, hiss: 0.3 },
+  };
+  function step(o = {}) {
+    const sr = o.sr || SR,
+      n = samples(o, 0.35),
+      S = SURFACES[o.surface || 'hard'] || SURFACES.hard,
+      wgt = num(o.weight) ? Math.min(1, Math.max(0, o.weight)) : 0.6,
+      scuff = num(o.scuff) ? Math.min(1, Math.max(0, o.scuff)) : 0,
+      r = R.rng(R.seedOf('synth:step', o.surface || 'hard', o.seed == null ? 1 : o.seed)),
+      b = buffer(n, 1, sr),
+      x = b.channels[0],
+      toe = 0.05 + 0.04 * r();
+    for (const [at, a] of [[0.002, 1], [toe, 0.55 + 0.2 * r()]]) {
+      thump(x, sr, Math.round(at * sr), S.thump * (0.8 + 0.4 * wgt) * (0.9 + 0.2 * r()), S.tau * (0.7 + 0.6 * wgt), a * (0.35 + 0.65 * wgt), 0.3);
+      const list = [];
+      for (let k = 0; k < S.grains; k++) list.push([at + (S.grains > 1 ? r() * S.spread : 0), S.len * (0.6 + 0.8 * r()), a * (S.grains > 1 ? 0.5 + 0.5 * r() : 1) * 0.9]);
+      grains(x, sr, list, S.f * (0.85 + 0.3 * r()), S.q, 'bandpass', r);
+      if (S.hiss) grains(x, sr, [[at, 0.12, a * S.hiss * 0.6]], 3200, 0.5, 'highpass', r);
+      if (S.splash) grains(x, sr, [[at + 0.004, 0.11, a * 0.7], [at + 0.03, 0.08, a * 0.35]], 4200, 0.6, 'highpass', r);
+    }
+    if (scuff) grains(x, sr, [[toe + 0.02, 0.14 + 0.1 * scuff, scuff * 0.35]], S.f * 0.7, 0.7, 'bandpass', r);
+    let peak = 0;
+    for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(x[i]));
+    const g = (num(o.gain) ? o.gain : 0.5) / (peak || 1),
+      ev = envelope({ attack: 0.0005, release: 0.03 }, n / sr);
+    shape(b, t => g * ev(t));
+    return spread(b, o.channels || 1);
+  }
+  /**
+   * rustle({ fabric, dur, amount, seed, gain }) — cloth moving: noise in the fabric's band, broken into grains (fibres
+   * catching on each other) under a swell over `dur`. `fabric`: cotton · denim · wool · silk · coat (a heavy outer layer)
+   * · knit. `amount` 0…1: how much the cloth moves (the grains' density and level).
+   */
+  const FABRICS = { cotton: [2400, 0.9], denim: [1500, 1.1], wool: [900, 0.8], silk: [4800, 1.2], coat: [1100, 0.9], knit: [1300, 0.7] };
+  function rustle(o = {}) {
+    const sr = o.sr || SR,
+      n = samples(o, 0.6),
+      dur = n / sr,
+      F = FABRICS[o.fabric || 'cotton'] || FABRICS.cotton,
+      amt = num(o.amount) ? Math.min(1, Math.max(0, o.amount)) : 0.5,
+      r = R.rng(R.seedOf('synth:rustle', o.fabric || 'cotton', o.seed == null ? 1 : o.seed)),
+      b = buffer(n, 1, sr),
+      x = b.channels[0],
+      count = Math.round(dur * (20 + 60 * amt)),
+      list = [];
+    for (let k = 0; k < count; k++) {
+      const t = r() * dur * 0.92,
+        sw = Math.sin(Math.PI * (t / dur)); // the move swells and falls
+      list.push([t, 0.008 + 0.03 * r(), sw * (0.25 + 0.75 * r())]);
+    }
+    grains(x, sr, list, F[0], F[1], 'bandpass', r);
+    // the soft bed under the grains: the whole surface brushing
+    grains(x, sr, [[0, dur * 0.98, 0.18 + 0.2 * amt]], F[0] * 0.7, 0.5, 'bandpass', r);
+    let peak = 0;
+    for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(x[i]));
+    const g = ((num(o.gain) ? o.gain : 0.5) * (0.5 + 0.5 * amt)) / (peak || 1),
+      ev = envelope({ attack: 0.02, release: 0.06 }, dur);
+    shape(b, t => g * ev(t));
+    return spread(b, o.channels || 1);
+  }
+  /**
+   * roomtone({ place, dur, seed, gain, channels }) — the sound of a place with nobody making one: what a set sounds like
+   * between the words. `place`: room (a quiet flat: low air, a far fridge hum) · lab (ventilation: a band of air, a 100 Hz
+   * hum and a fan's whine) · street (traffic: a low rumble whose cars pass on seeded swells, the city's hiss) · studio
+   * (almost nothing: a low air) · wind (open land: gusts through a moving band) · water (a slow swell of waves) · rain (a
+   * dense patter) · void (a deep, faint drone). Stereo by default (each channel its own noise: wide, not phasey).
+   */
+  const PLACES = ['room', 'lab', 'street', 'studio', 'wind', 'water', 'rain', 'void'];
+  function roomtone(o = {}) {
+    const sr = o.sr || SR,
+      n = samples(o, 4),
+      dur = n / sr,
+      place = o.place || 'room',
+      seed = o.seed == null ? 1 : o.seed,
+      chs = o.channels || 2,
+      out = buffer(n, chs, sr),
+      vn = (t, s) => (R.noise ? R.noise.n1(t, seed * 131 + s) : 0.5); // a slow value noise 0…1
+    for (let c = 0; c < chs; c++) {
+      const r = R.rng(R.seedOf('synth:roomtone', place, seed, c)),
+        x = out.channels[c],
+        layer = (color, ftype, f, q, a, mod) => {
+          const raw = { sr, channels: [noiseData(n, color, r)] },
+            y = filter(raw, { type: ftype, f, q }).channels[0];
+          for (let i = 0; i < n; i++) x[i] += a * y[i] * (mod ? mod(i / sr) : 1);
+        },
+        hum = (f, a) => {
+          for (let i = 0; i < n; i++) x[i] += a * Math.sin(TAU * f * (i / sr) + c * 0.7);
+        };
+      if (place === 'room') {
+        layer('pink', 'lowpass', 500, 0.7, 0.5);
+        layer('brown', 'lowpass', 180, 0.7, 0.6);
+        hum(120, 0.008);
+      } else if (place === 'lab') {
+        layer('pink', 'bandpass', 260, 0.6, 0.9);
+        layer('white', 'highpass', 3500, 0.7, 0.03);
+        hum(100, 0.025);
+        hum(200, 0.012);
+        hum(1730, 0.003);
+      } else if (place === 'street') {
+        const cars = t => 0.45 + 1.1 * Math.pow(vn(t * 0.18, 7 + c), 2.2);
+        layer('brown', 'lowpass', 260, 0.7, 1.1, cars);
+        layer('pink', 'bandpass', 900, 0.5, 0.25, cars);
+        layer('white', 'highpass', 2500, 0.7, 0.04);
+      } else if (place === 'studio') {
+        layer('pink', 'lowpass', 220, 0.7, 0.35);
+      } else if (place === 'wind') {
+        const gust = t => 0.3 + 1.2 * Math.pow(vn(t * 0.22, 11), 1.6);
+        layer('pink', 'bandpass', 520, 0.7, 1.0, gust);
+        layer('brown', 'lowpass', 150, 0.7, 0.6, gust);
+      } else if (place === 'water') {
+        const swell = t => 0.35 + 0.9 * Math.pow(0.5 + 0.5 * Math.sin(TAU * t / (6.5 + c * 0.4) + vn(t * 0.1, 13) * 3), 2);
+        layer('pink', 'lowpass', 1400, 0.6, 1.0, swell);
+        layer('brown', 'lowpass', 200, 0.7, 0.5);
+      } else if (place === 'rain') {
+        layer('white', 'bandpass', 4200, 0.4, 0.5);
+        layer('pink', 'lowpass', 900, 0.7, 0.4);
+      } else {
+        layer('brown', 'lowpass', 110, 0.7, 0.9);
+        hum(55, 0.01);
+      }
+    }
+    // to a fixed RMS (the gain is the level of the place, not of its loudest moment), then the edges click-proofed
+    let e = 0;
+    for (const x of out.channels) for (let i = 0; i < n; i++) e += x[i] * x[i];
+    const rms = Math.sqrt(e / (n * chs)) || 1,
+      g = (num(o.gain) ? o.gain : 0.1) / rms,
+      ev = envelope({ attack: 0.02, release: 0.02 }, dur);
+    return shape(out, t => g * ev(t));
+  }
+
   // ── data: a generator named by its type ──────────────────────────────────
-  const GEN = { additive, noise, sub, swell, shepard };
+  const GEN = { additive, noise, sub, swell, shepard, step, rustle, roomtone };
   const COMMON = ['type', 'dur', 'sr', 'channels', 'gain', 'seed'];
   const OPTIONS = {
     additive: COMMON.concat(['f', 'partials', 'env']),
@@ -547,6 +821,9 @@
     sub: COMMON.concat(['f', 'pulse', 'harmonics', 'env']),
     swell: COMMON.concat(['f', 'notes', 'from', 'to', 'curve', 'release']),
     shepard: COMMON.concat(['partials', 'direction', 'base', 'octaves', 'loop', 'tail']),
+    step: COMMON.concat(['surface', 'weight', 'scuff']),
+    rustle: COMMON.concat(['fabric', 'amount']),
+    roomtone: COMMON.concat(['place']),
   };
   /** Levenshtein distance, for the did-you-mean of a misspelt type or option. */
   function lev(a, b) {
@@ -601,6 +878,10 @@
     }
     if (spec.type === 'sub' && spec.pulse != null && !num(spec.pulse) && !(spec.pulse && typeof spec.pulse === 'object' && num(spec.pulse.rate)))
       out.push(`${where}.pulse: a rate in Hz (2) or { rate: 2, depth: 0.75, decay: 0.15 } — got ${quote(spec.pulse)}`);
+    if (spec.type === 'step' && spec.surface != null && !SURFACES[spec.surface]) out.push(`${where}.surface: ${quote(spec.surface)} — use one of ${Object.keys(SURFACES).join(' ')}`);
+    if (spec.type === 'rustle' && spec.fabric != null && !FABRICS[spec.fabric]) out.push(`${where}.fabric: ${quote(spec.fabric)} — use one of ${Object.keys(FABRICS).join(' ')}`);
+    if (spec.type === 'roomtone' && spec.place != null && !PLACES.includes(spec.place)) out.push(`${where}.place: ${quote(spec.place)} — use one of ${PLACES.join(' ')}`);
+    for (const k of ['weight', 'scuff', 'amount']) if (spec[k] != null && !(num(spec[k]) && spec[k] >= 0 && spec[k] <= 1)) out.push(`${where}.${k}: 0…1 — got ${quote(spec[k])}`);
     if (spec.env != null && spec.env !== false && !Array.isArray(spec.env) && typeof spec.env !== 'object') out.push(`${where}.env: { attack, decay, sustain, release } or [[t, level], …] — got ${quote(spec.env)}`);
     if (Array.isArray(spec.env) && !spec.env.every(p => Array.isArray(p) && num(p[0]) && num(p[1]))) out.push(`${where}.env: points [[t, level], …] with numbers — got ${quote(spec.env)}`);
     return out;
@@ -612,12 +893,12 @@
     return GEN[spec.type](Object.assign({}, spec, extra));
   }
 
-  R.synth = { near: nearest, buffer, length, duration, envelope, additive, noise, sub, swell, shepard, cut, loop, mix, gain, fade, filter, normalize, seamless, closure, make, check, TYPES: Object.keys(GEN), OPTIONS, SR };
+  R.synth = { near: nearest, buffer, length, duration, envelope, additive, noise, sub, swell, shepard, cut, loop, mix, gain, fade, filter, normalize, seamless, closure, make, check, room, step, rustle, roomtone, SURFACES, FABRICS, PLACES, TYPES: Object.keys(GEN), OPTIONS, SR };
   if (R.extend)
     R.extend({
       id: 'synth',
       order: 58,
-      about: 'Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless',
+      about: 'Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, room (a short reverb), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless',
       keys: { scene: [], video: [], meta: [] },
     });
 })(typeof window !== 'undefined' ? window : globalThis);
