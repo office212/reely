@@ -1,6 +1,6 @@
 {
   "format": "reely-bar/1",
-  "about": "The bar `reely judge` scores a video against (tools/judge.py; `--bar other.json` names another). A video clears the bar when every applicable measure marked required passes and the weighted score (the share of the applicable weights whose measure passes, 0-100) is at least `score`. A measure that does not apply to the video (a loop seam without //@loop on, dead air without narration, a tension fit without a curve) is left out of both. Motion is the mean absolute difference of the 8-bit luma of adjacent frames, measured on the proxy (540x960) - on the proxy's own frames when the texture holds still, on the page with the texture held still (Reel.texture.force('static')) where it moves, so a boiling grain is never counted as directed motion. Every time is in seconds.",
+  "about": "The bar `reely judge` scores a video against (tools/judge.py; `--bar other.json` names another). A video clears the bar when every applicable measure marked required passes and the weighted score - the headline: 100 x the sum of weight x credit over the applicable measures, divided by the sum of their weights; a measure's credit is 1 when it passes and 0 when it fails, the tension fit's rises with its correlation - is at least `score`. A measure that does not apply to the video (a loop seam without //@loop on, dead air without narration, a tension fit without a tension curve) is left out of both. Motion is the mean absolute difference of the 8-bit luma of adjacent frames, measured on the proxy (540x960) - on the proxy's own frames when the texture holds still, on the page with the texture held still (Reel.texture.force('static')) where it moves, so a boiling grain is never counted as directed motion. Every time is in seconds.",
   "score": 80,
   "measures": {
     "hook": {
@@ -37,9 +37,9 @@
       "errors": 0
     },
     "tension": {
-      "about": "a video with a tension curve only: the Pearson correlation of the designed curve with the measured one (half motion, half momentary loudness, every `step` seconds, smoothed over a second) is at least `r`",
-      "required": false, "weight": 10,
-      "r": 0.6, "step": 0.5
+      "about": "the designed tension against the measured one (half motion, half the short-term loudness of the mix less its voice, every `step` seconds, smoothed over a second): their Pearson correlation r, graded into the score - the measure earns nothing at r `zero` or under, its whole weight at r `full` or over, a straight line between; it passes (the mark) from `r`. The designed curve is the video's `tension`; a video without one is left out (n/a), unless `arc` is 1: then it is held to the director's arc of per-scene intensities when that is not level. `reely tension` shows this component: its points, the score without it and how far it moved the headline",
+      "required": false, "weight": 15,
+      "r": 0.6, "zero": 0.0, "full": 0.8, "arc": 0, "step": 0.5
     },
     "sync": {
       "about": "a block whose `at` names a word starts its entrance on the word and arrives later: it arrives more than `late` seconds after the word (land: '@word' lands it on the word)",

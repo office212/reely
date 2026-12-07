@@ -193,7 +193,7 @@ def main():
     check(J.m_tension(times, up, up[::-1], starts, cfg["tension"])["pass"] is False, "tension: the opposite curve")
     check(J.m_tension(times, None, None, starts, cfg["tension"])["pass"] is None, "tension: n/a without a curve")
     # ── tension graded into the score: nothing at r `zero`, everything at r `full`, a line between ──
-    tc = dict(cfg["tension"], zero=0.0, full=0.8, r=0.6)
+    tc = dict(cfg["tension"], zero=0.0, full=0.8, r=0.6, arc=1)
     got = [round(J.tension_credit(r, tc), 3) for r in (-0.5, 0.0, 0.4, 0.6, 0.8, 0.95)]
     check(got == [0.0, 0.0, 0.5, 0.75, 1.0, 1.0], f"tension credit along r: {got}")
     check(J.tension_credit(0.59, dict(tc, full=0.0)) == 0.0 and J.tension_credit(0.61, dict(tc, full=0.0)) == 1.0, "tension credit: full ≤ zero grades pass / fail at r")
@@ -207,6 +207,7 @@ def main():
     check(J.designed_curve(dict(facts, tension=dict(facts["tension"], active=True, curve=[0.1, 0.9, 0.2, 0.1])), tc)[1] == "curve", "designed: the curve wins")
     check(J.designed_curve({"tension": {"active": False, "curve": [0.5] * 4, "arc": [0.5] * 4}}, tc) == (None, None), "designed: a level arc is no design")
     check(J.designed_curve(facts, dict(tc, arc=0)) == (None, None), "designed: arc 0 in the bar judges curves only")
+    check(cfg["tension"]["arc"] == 0 and cfg["tension"]["weight"] == 15 and cfg["tension"]["full"] == 0.8, f"judge.bar.json: tension {cfg['tension']}")
     blocks = [{"scene": 2, "block": 1, "type": "figure", "at": "@ice", "word": "@ice", "wordT": 1.0, "arrives": 1.85, "late": 0.85},
               {"scene": 3, "block": 1, "type": "figure", "at": "@sun-0.6", "word": "@sun", "wordT": 1.0, "arrives": 1.25, "late": 0.25}]
     m = J.m_sync(blocks, starts, cfg["sync"])

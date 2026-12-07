@@ -36,7 +36,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       embeds them; --no-script leaves them out); any other mp4 → a measured scaffold
 ./reely loopqa videos/<name>.scene.js  a //@loop on video's seam: picture (frame D vs 0, the wrap's step) and sound → loopqa.latest.json
 ./reely analyze videos/<name>.scene.js   the soundtrack per frame (mix + stems: level, bass/mid/high, onset, waveform) → videos/<name>.audio.json (//@analysis)
-./reely tension videos/<name>.scene.js   the designed tension curve against the measured one (motion + loudness) → out/<name>/tension.latest.png
+./reely tension videos/<name>.scene.js   the judge's tension component: the designed curve against the measured one (motion +
+                                      loudness), its points and how far it moved the headline score → out/<name>/tension.latest.png
 ./reely colorscript videos/<name>.scene.js   the colour script as one strip: thumbnails, the palette per moment, the tension curve
                                       → out/<name>/colorscript.latest.png + .json (--frames N, --out DIR)
 ./reely style invent --seed N | breed a b | sheet <name> | show | list | check   style genomes: a visual style as data
@@ -615,13 +616,18 @@ half scale, crf 26 veryfast, cache in `.proxy/`), and measures against `judge.ba
 **motion** (no 2 s run of 1 s windows under 0.15, measured with the texture held still), **dead air** (no voice gap over
 1 s outside a cut), **cost** (`reely check`'s estimate against `//@deliver`; per world in a living-styles video),
 **loop** (`loopqa`, `//@loop on` only), **loudness** (integrated ± 1 LU, ≥ 4 LU short-term range, no hole; not required),
-**layout** (0 QA errors), **tension** (r ≥ 0.6 against the measured curve, with a curve; not required), **sync** (a block
+**layout** (0 QA errors), **tension** (the designed curve's Pearson r against the measured one, graded: no credit at r ≤ 0,
+the whole weight from r 0.8, a line between; passes from 0.6; with a curve only — the bar's `arc: 1` holds a video
+without one to the director's arc; not required, weight 15), **sync** (a block
 with `at: '@word'` arrives ≤ 0.35 s after it), **eyetrace** (no cut that makes the gaze jump over 45 % of the diagonal,
 no scene that never settles; not required, weight 5), **rewind** (the video's `rewind` moment is marked: in [at − 0.3, at + 0.8] s the
 picture peaks ≥ 3× the median motion, the sound swings ≥ 8 LU or a freeze / `mix.mute` starts; not required, weight 5).
 Declared stillness is on purpose: a `time` freeze or a ≥ 1 s stretch where the tension curve is ≤ `calm` (0.15) is no dead
 stretch, a freeze or a `mix.mute` no dead air, a mute of all no loudness hole. One line per measure with its value, threshold and where (scene, time);
-the video clears the bar when every applicable required measure passes and the weighted score is ≥ 80 — exit 0 / 1 / 2
+the score is ONE headline number — 100 × Σ weight × credit ÷ Σ weight over the measures that apply (credit 1 for a pass,
+0 for a fail, the tension fit's graded) — and `judge.latest.json`'s `tension` says what the tension component earned
+(`points` of `of`, the score `without` it, how far it `moved` it); the video clears the bar when every applicable
+required measure passes and the score is ≥ 80 — exit 0 / 1 / 2
 (clears / below / cannot judge). `--proxy f.mp4` judges that file (a full record too), `--no-render` refuses to render.
 `reely perfect` makes four kinds of edit only — `//@texture static` on a boil, `pace: 'tight'` on a scene with dead air
 at its tail, `at:` → `land:` on a late block, `reely narrate` again when the manifest is stale — prints each diff and logs
@@ -658,8 +664,12 @@ catalog ("Colour script").
 in the catalog), points `[[time, 0…1, ease], …]` in global times, or a scene's `tension: 0.8`. It drives the score's
 intensity, named camera moves' energy, entrance speed (never slower), the captions' pop, the accent texture and each
 cut's length (not one whose `duration` the scene writes). 0.5 changes nothing (`'steady'`); without a curve nothing is
-installed. `reely tension x.scene.js` plots the designed curve against the measured motion and loudness — the loudness of
-the mix less its voice stem, what the curve shapes (`--with-voice`: the whole mix); `reely judge` measures it the same way.
+installed. The fit is a component of `reely judge`'s headline score (graded by r, weight 15). `reely tension x.scene.js`
+is its diagnostic: it reads the judge's report of this build (or runs the judge) and plots the judge's own curves — the
+designed one against the measured motion and loudness, the loudness of the mix less its voice stem, what the curve
+shapes — so it prints the same r, the component's points, the score without it and how far it moved the headline.
+`--with-voice` (the whole mix: the old measure), `--no-audio`, `--step` and `--no-judge` measure on the full-size page
+instead, a diagnostic r of their own beside the judge's component.
 
 ### Reactive (modules/reactive.js, tools/analyze.py)
 

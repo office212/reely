@@ -115,7 +115,7 @@ DEFAULTS = {
     "loop": {"required": True, "weight": 10},
     "loudness": {"required": False, "weight": 10, "tolerance": 1.0, "rangeLU": 4.0, "settle": 3.0, "holeLU": 20.0, "holeSeconds": 1.5},
     "layout": {"required": True, "weight": 15, "errors": 0},
-    "tension": {"required": False, "weight": 15, "r": 0.6, "step": 0.5, "zero": 0.0, "full": 0.8, "arc": 1},
+    "tension": {"required": False, "weight": 15, "r": 0.6, "step": 0.5, "zero": 0.0, "full": 0.8, "arc": 0},
     "sync": {"required": True, "weight": 5, "late": 0.35},
     "eyetrace": {"required": False, "weight": 5, "jump": 0.45, "fps": 6, "flags": 0},
     "rewind": {"required": False, "weight": 5, "before": 0.3, "after": 0.8, "picture": 3.0, "sound": 8.0},
@@ -468,12 +468,14 @@ SOURCE = {"curve": "the tension curve", "arc": "the director's arc"}
 
 def m_tension(times, designed, measured, starts, cfg, source="curve"):
     """
-    The designed tension (the video's curve, or — without one — the director's arc of per-scene intensities, which the
-    score already plays) against the measured one: Pearson r, graded into the score by tension_credit.
+    The designed tension (the video's curve, or — without one, when the bar's `arc` is on — the director's arc of
+    per-scene intensities, which the score already plays) against the measured one: Pearson r, graded into the score
+    by tension_credit.
     """
     import numpy as np
     if designed is None:
-        return skipped("tension", cfg, "n/a — no tension curve, and the director's arc is level")
+        return skipped("tension", cfg, "n/a — the video has no tension curve" + (", and the director's arc is level" if cfg.get("arc") else
+                                         " (add `tension: 'rise-break-release'` or points next to `scenes` and the fit counts in the score)"))
     from tools import tension as tn
     d, m = np.asarray(designed, dtype=float), np.asarray(measured, dtype=float)
     r = pearson(d, m)

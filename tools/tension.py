@@ -18,9 +18,9 @@ It prints the component: its points, the score without it and how far it moved t
 --step and --no-judge measure here instead, on the full-size page (a diagnostic of their own: the r they print is not
 the score's; the judge's component is shown beside it when there is one).
 
-The DESIGNED curve is the video's `tension` (modules/tension.js: Reel.tension.at); a video without one is held to the
-director's arc — every scene's intensity (Reel.beats[i].intensity), which the score already plays. The MEASURED one is
-what a viewer gets:
+The DESIGNED curve is the video's `tension` (modules/tension.js: Reel.tension.at). A video without one has no tension
+component (the bar leaves it out) — unless judge.bar.json's `tension.arc` is 1: then it is held to the director's arc,
+every scene's intensity (Reel.beats[i].intensity), which the score already plays. The MEASURED one is what a viewer gets:
   motion     how much the picture changes from one frame to the next (the mean absolute luma difference of adjacent
              frames, measured by the encoding-cost sampler, tools/_cost.py), every --step seconds
   loudness   the short-term level of what the curve shapes: the bounced mix without the narrator (the mix less its voice
@@ -29,8 +29,8 @@ what a viewer gets:
 each spread onto 0…1 between its own quiet (10th percentile) and loud (95th) end, smoothed over a second; the measured
 tension is their mean. Where the two curves are more than 0.35 apart for a second or more the tool says so, scene and
 time, and what the scene would need: a designed peak that is still and quiet, or a designed calm that is busy and loud.
-A video whose director's arc is level and has no curve gets the measured one alone (a picture of its shape, no
-findings, no component).
+A video without a curve (and without the arc) gets the measured one alone: a picture of its shape, no findings, no
+component.
 
 Exit codes: 0 measured (disagreements are findings, not failures) · 2 cannot run (no such file, the video does not
 build, the judge cannot run).
@@ -186,14 +186,14 @@ def judged(html, out):
 def component_lines(tp, own=False):
     """The tension component of the headline score, as this tool prints it."""
     if not tp:
-        return ["  · tension is not in the score: no tension curve, and the director's arc is level"]
+        return ["  · tension is not in the score: the video has no tension curve — add `tension: 'rise-break-release'` (or points) next to `scenes`"]
     head = "the judge's tension component" if own else "tension component"
     return [f"  {head}: r {tp['r']:.2f} ({SOURCE.get(tp['source'], tp['source'])}) → {tp['credit'] * 100:.0f} % of its weight = "
             f"{tp['points']:.1f} of {tp['of']:.1f} points",
             f"  headline: {tp['without'] + tp['moved']:.1f}/100 · without tension {tp['without']:.1f} → tension moved it {tp['moved']:+.1f}"]
 
 
-def measure_here(a, html):
+def measure_here(a, html, arc=False):
     """The full-size page measured here (the diagnostic path) → (times, designed | None, source, measured, motion, loud, starts, D, spec)."""
     import numpy as np
     import record
@@ -230,7 +230,7 @@ def measure_here(a, html):
     measured = (motion + loud) / 2 if loud is not None else motion
     if info["active"]:
         designed, source = np.array(info["curve"]), "curve"
-    elif max(info["arc"]) - min(info["arc"]) > 1e-6:
+    elif arc and max(info["arc"]) - min(info["arc"]) > 1e-6:
         designed, source = np.array(info["arc"]), "arc"
     else:
         designed, source = None, None
@@ -272,7 +272,7 @@ def run(a):
         loud = np.array(curves["loudness"]) if curves.get("loudness") else None
         source, spec, mads, db, how = curves["source"], None, None, None, "as judged on the proxy"
     else:
-        times, designed, source, measured, motion, loud, starts, D, spec, mads, db = measure_here(a, html)
+        times, designed, source, measured, motion, loud, starts, D, spec, mads, db = measure_here(a, html, bool(J.load_bar()["measures"]["tension"].get("arc")))
         how = "measured here, full size" + (" (a diagnostic: not the score's r)" if rep else "")
     found = disagreements(times, list(designed), list(measured), starts + [D]) if designed is not None else []
     r = None if designed is None else (float(np.corrcoef(designed, measured)[0, 1]) if np.std(designed) > 1e-9 and np.std(measured) > 1e-9 else 0.0)
@@ -291,7 +291,7 @@ def run(a):
     (out / "tension.latest.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(f"tension · {scene} · {title.split(' · ', 1)[1]}")
     if designed is None:
-        print("  ! no tension curve and a level director's arc: the measured one alone — add `tension: 'rise-break-release'` (or points) next to `scenes`")
+        print("  ! no tension curve: the measured one alone — add `tension: 'rise-break-release'` (or points) next to `scenes` to design one")
     elif not found:
         print(f"  ✓ the video follows {SOURCE[source]} (never more than {APART} apart for {LASTING:g} s; r {r:.2f})")
     for f in found:
