@@ -65,6 +65,18 @@
     aurora:   { about: 'polar night under a green aurora, stars',     sun: [128, 30],  key: '#8fb2ff', keyI: 1.7, zen: '#01040c', hor: '#0b2b36', gnd: '#061219', amb: 0.6,  rim: 1.0, haze: 0.4,  exp: 1.2,  bloom: 1.2,  wb: [0.9, 1, 1.06],     shadow: '#02242c', high: '#d8f4ff', contrast: 1.12, sat: 1.05, stars: 1, aurora: 1, cloud: 0 },
     storm:    { about: 'a blizzard at dusk: flat cold light, deep blue', sun: [118, 26], key: '#aebfd8', keyI: 1.7, zen: '#17232f', hor: '#3c4c5e', gnd: '#1a2530', amb: 1.25, rim: 1.0, haze: 1.0,  exp: 1.05, bloom: 1.0,  wb: [0.93, 1, 1.07],    shadow: '#06222e', high: '#dfeaf6', contrast: 1.1,  sat: 0.72, cloud: 0 },
   });
+  // Portrait rigs (stage 1 of PROGRAM.md): a soft key at three quarters, a weak fill from the camera's other side
+  // (`fill`: its share of the key — the key : fill ratio lands near 1 / fill on the face), a rim behind. `catch` is the
+  // source's shape in the cornea ('box' a softbox, 'window' its panes) and its size [w, h] in eye radii.
+  // prettier-ignore
+  Object.assign(REAL.lights, {
+    loop:      { about: 'loop portrait light: a soft key at three quarters, a weak fill, a rim behind', sun: [40, 32],  key: '#fff1e2', keyI: 3.2, zen: '#121418', hor: '#23262e', gnd: '#121418', amb: 0.3,  rim: 1.2, haze: 0.15, exp: 1.0,  bloom: 0.55, wb: [1.01, 1, 0.99], shadow: '#080b12', high: '#fff2e2', contrast: 1.06, sat: 1.0,  softbox: 1, fill: 0.05, catch: { shape: 'box', size: [0.1, 0.125] } },
+    rembrandt: { about: 'Rembrandt: the key high at the side, a triangle of light on the far cheek, little fill', sun: [58, 42],  key: '#ffe9d2', keyI: 3.6, zen: '#0b0c0f', hor: '#17191f', gnd: '#0c0d10', amb: 0.28, rim: 1.0, haze: 0.2,  exp: 1.02, bloom: 0.6,  wb: [1.03, 1, 0.97], shadow: '#06080e', high: '#ffeedd', contrast: 1.1,  sat: 0.98, softbox: 1, fill: 0.05, catch: { shape: 'box', size: [0.08, 0.1] } },
+    window:    { about: 'window light: a tall soft source at the side, daylight-cool, the room dim behind', sun: [72, 14],  key: '#f2f5ff', keyI: 3.0, zen: '#1a1d22', hor: '#2c3036', gnd: '#16181b', amb: 0.45, rim: 0.5, haze: 0.25, exp: 1.02, bloom: 0.5,  wb: [0.99, 1, 1.02], shadow: '#0a0e14', high: '#f4f7ff', contrast: 1.05, sat: 0.98, softbox: 1, fill: 0.22, catch: { shape: 'window', size: [0.09, 0.13] } },
+  });
+  // A person lit by a studio rig that names no fill gets this one (a portrait wants ≈ 3 : 1 on the face, not the
+  // 7 : 1 a bare key leaves); scenes without people never see it.
+  const PERSON_FILL = { studio: 0.24, dramatic: 0.1, lab: 0.22 };
   const MOOD_LIGHT = { day: 'day', warm: 'golden', cool: 'overcast', night: 'night', soft: 'studio', vivid: 'dramatic' };
 
   // ── looks: a grade on top of the rig's own ───────────────────────────────
@@ -627,6 +639,23 @@
   });
   const SIZES = { wide: 0.2, full: 0.33, medium: 0.48, close: 0.8, macro: 1.45, portrait: 0.3, headshot: 0.56 }; // the subject's share of the frame height
   const HEAD_SIZES = { portrait: 1, headshot: 1 }; // …of the head's height, for a subject that has one (the cast): head and shoulders, the face
+  const PORTRAIT_TURN = 22; // degrees: the three-quarter view of a portrait or headshot
+  const VIEWS = { front: 0, '3/4': -1, 'three-quarter': -1, '3/4 short': -1, '3/4 broad': 1, profile: -80 / PORTRAIT_TURN };
+  /** camera.angle → degrees: a number as written; a named view turned by the key's side (sun azimuth: + from the right). */
+  function angleOf(a, L) {
+    if (a == null) return 0;
+    if (typeof a === 'number') return a;
+    if (!(a in VIEWS)) throw new Error(`shot camera angle "${a}" is unknown (have: a number of degrees, ${Object.keys(VIEWS).join(', ')})`);
+    const side = Math.sign(Math.sin(((L.sun[0] || 0) * PI) / 180)) || 1;
+    return VIEWS[a] * side * PORTRAIT_TURN;
+  }
+  const FACE_SIZES = { close: 1, macro: 1, portrait: 1, headshot: 1 }; // sizes that put a person's face large: 50 mm or longer
+  // A person framed by a named size: [bottom, top] of the body (× its height) that fills `fill` of the frame height —
+  // a medium shot is waist up, a close-up chest up (other subjects keep SIZES: the whole subject).
+  const PERSON_FRAMES = { medium: { part: [0.46, 1.04], fill: 0.86 }, close: { part: [0.64, 1.05], fill: 0.86 } };
+  const PEOPLE = { man: 1, woman: 1, elder: 1, child: 1, face: 1 };
+  /** A shot's subject spec that is a realistic person (the cast or the face; never the stylized body). */
+  const isPersonSpec = s => !!s && !!PEOPLE[s.object] && !(REAL.cast && REAL.cast.useStylized && REAL.cast.useStylized(s.object, s.options || {}));
   const HEIGHTS = { low: 0.16, eye: 0.82, high: 1.7, top: 3.2 }; // camera height × subject height
 
   /** The shot of scene S, normalised once: subjects, set, light, particles, camera, focus track. */
@@ -647,6 +676,7 @@
     const particles = part.map(p => (typeof p === 'string' ? { type: p } : p));
     for (const p of particles) if (!REAL.particles[p.type]) throw new Error(`scene ${S.i + 1}: shot particles "${p.type}" is unknown (have: ${Object.keys(REAL.particles).join(', ')})`);
     const size = cam.size == null ? (raw ? 'medium' : 'wide') : cam.size,
+      faces = subjects.length && isPersonSpec(subjects[0]) && [].concat(size).some(v => FACE_SIZES[v] || (typeof v === 'number' && v >= 0.7)),
       frac = v => (typeof v === 'number' ? v : SIZES[v] || SIZES.full);
     // focus: a target, or a track of [time | '@word', target] — every change is a rack centred on its time
     const ft = d.focus == null ? [[0, raw && subjects.length ? 'subject' : 'near']] : Array.isArray(d.focus) && Array.isArray(d.focus[0]) ? d.focus.map(([t, v]) => [S.at(t), v]) : [[0, d.focus]];
@@ -660,11 +690,14 @@
       set: REAL.sets[names.set],
       move: REAL.moves[names.move],
       particles,
-      lens: cam.lens || (raw ? 85 : 50),
+      lens: Math.max(faces ? 50 : 0, cam.lens || (raw ? 85 : 50)), // never a wide lens on a face: 50 mm at the least
+      sizeName: typeof size === 'string' ? size : null,
       fstop: cam.fstop || (raw ? 4 : 1.4),
       size: Array.isArray(size) ? size.map(frac) : [frac(size), frac(size)],
       head: [].concat(size).some(v => HEAD_SIZES[v]), // portrait / headshot: the lens frames the first subject's head
-      angle: cam.angle || 0,
+      // degrees around the subject, or a named view: 'front', '3/4' (the camera on the key's far side — short lighting, the
+      // lit cheek turns away and the face gets its depth), '3/4 broad' (on the key's side), 'profile'
+      angle: angleOf(cam.angle, REAL.lights[names.light]),
       height: cam.height == null ? 'eye' : cam.height,
       amount: cam.amount == null ? 1 : cam.amount,
       rack: cam.rack || 0.9,
@@ -810,7 +843,32 @@
         w.head = { node: hd.node, at: new T3.Vector3(...hd.at), span: hd.span * hd.node.getWorldScale(new T3.Vector3()).y };
         w.aim = hd.node.localToWorld(w.head.at.clone());
       }
+      // a person in the lead: the lens focuses on the near eye, a medium shot is waist up and a close-up chest up
+      if (isPersonSpec(cast[0].spec) && !cast[0].spec.model) {
+        w.person = cast[0];
+        w.eyes = [];
+        cast[0].holder.traverse(o => o.userData && o.userData.eyeR && w.eyes.push(o));
+        const pf = !w.head && cast.length === 1 && PERSON_FRAMES[sh.sizeName];
+        if (pf) {
+          const h = cast[0].height;
+          w.part = { span: (pf.part[1] - pf.part[0]) * h, fill: pf.fill };
+          w.aim = cast[0].base.clone();
+          w.aim.y += ((pf.part[0] + pf.part[1]) / 2) * h;
+        }
+      }
     } else w.aim = w.center.clone();
+    // what a person's cornea mirrors (styles/_models.js eyeball, shaped): the rig's own `catch`, the window a gobo frames,
+    // a softbox, or the sun as a disc
+    const L0 = sh.L;
+    w.catchSrc = L0.catch || (sh.gobo === 'window' ? { shape: 'window', size: [0.09, 0.13] } : L0.softbox ? { shape: 'box', size: [0.1, 0.125] } : { shape: 'disc', size: [0.05, 0.05] });
+    // gaze: { subject: n } looks at subject n's head (or its point of interest)
+    w.heads = n => {
+      const sub = w.subs[n];
+      if (!sub) return null;
+      const hd = sub.made.head;
+      if (hd && hd.node) return hd.node.localToWorld(new T3.Vector3(...hd.at));
+      return sub.focus.clone().add(sub.holder.position);
+    };
     sh.particles.forEach((p, n) => {
       const def = Object.assign({}, REAL.particles[p.type], p.amount != null ? { n: Math.round(REAL.particles[p.type].n * p.amount) } : null),
         cloud = particleCloud(def, seed + 500 + n);
@@ -844,8 +902,8 @@
       u = lerp(u0, ease.ioSine(u0), 0.35), // a slow move never quite stops
       m = sh.move.f(lerp(0.5, u, sh.amount)),
       fov = 2 * Math.atan(18 / sh.lens), // the 36 mm side of the sensor is vertical
-      frac = lerp(sh.size[0], sh.size[1], u),
-      span = w.head ? w.head.span : Math.max(w.height, (w.width || 0) * (H / W) * 0.9),
+      frac = w.part ? w.part.fill : lerp(sh.size[0], sh.size[1], u),
+      span = w.head ? w.head.span : w.part ? w.part.span : Math.max(w.height, (w.width || 0) * (H / W) * 0.9),
       dist = (span / frac / (2 * Math.tan(fov / 2))) * (m.dist || 1),
       az = ((sh.angle + (m.az || 0)) * PI) / 180,
       hk = typeof sh.height === 'number' ? sh.height : HEIGHTS[sh.height] || HEIGHTS.eye,
@@ -861,7 +919,18 @@
     aim.y += noise.wob(t, sd + 4, sh.move.shake ? 1.0 : 0.22) * k * 0.5;
     return { pos, aim, fov: (fov * 180) / PI, dist };
   }
+  /** The distance to the eye of the lead person nearest the lens (autofocus on the near eye), or null. */
+  function nearEye(w, c) {
+    if (!w.eyes || !w.eyes.length) return null;
+    let d = Infinity;
+    for (const e of w.eyes) d = Math.min(d, c.pos.distanceTo(e.getWorldPosition(_v())));
+    return d;
+  }
   function focusDist(w, c, target) {
+    if (target === 'subject' || target === 'eye' || target === 'eyes') {
+      const d = nearEye(w, c);
+      if (d != null) return d;
+    }
     if (typeof target === 'number' && target < w.subs.length && Number.isInteger(target)) return c.pos.distanceTo(w.subs[target].focus.clone().add(w.subs[target].holder.position));
     if (typeof target === 'number') return target;
     if (Array.isArray(target)) return c.pos.distanceTo(_v().fromArray(target));
@@ -913,13 +982,15 @@
     scene.add(sky);
     const hemi = new T3.HemisphereLight('#ffffff', '#888888', 1),
       key = new T3.DirectionalLight('#ffffff', 3),
-      rim = new T3.DirectionalLight('#ffffff', 1);
+      rim = new T3.DirectionalLight('#ffffff', 1),
+      fill = new T3.DirectionalLight('#ffffff', 0); // the portrait fill: only a shot with a person in the lead turns it on
+    fill.visible = false;
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
     key.shadow.bias = -0.0004;
     key.shadow.normalBias = 0.025;
     const point = new T3.PointLight('#ffffff', 0, 0, 2); // one practical light per shot (a glowing subject); dark when there is none
-    scene.add(hemi, key, key.target, rim, rim.target, point);
+    scene.add(hemi, key, key.target, rim, rim.target, fill, fill.target, point);
     const tri = new T3.BufferGeometry();
     tri.setAttribute('position', new T3.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     tri.setAttribute('uv', new T3.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
@@ -930,7 +1001,7 @@
     quad.frustumCulled = false;
     qs.add(quad);
     G = {
-      canvas, renderer, scene, camera, sky, hemi, key, rim, quad, qs, tier, Q, w: 0, h: 0,
+      canvas, renderer, scene, camera, sky, hemi, key, rim, fill, quad, qs, tier, Q, w: 0, h: 0,
       qc: new T3.OrthographicCamera(-1, 1, 1, -1, 0, 1),
       pmrem: new T3.PMREMGenerator(renderer),
       mats: new Map(), envs: {}, worlds: [], shots: [],
@@ -1032,7 +1103,7 @@
       const sp = s.spec;
       s.holder.rotation.y = s.turn + ((sp.spin || 0) * t * PI) / 180;
       s.holder.position.y = s.base.y + (s.def.floating || w.floating ? Math.sin(t * 0.7 + s.base.x) * 0.035 * s.height : 0);
-      if (s.made.update) s.made.update(t, { S, cam, aim: c.aim, R, key: w.keyDir });
+      if (s.made.update) s.made.update(t, { S, cam, aim: c.aim, R, key: w.keyDir, catch: w.catchSrc, heads: w.heads });
     }
     if (w.grooms && w.grooms.length) swing(S, w, t, c);
     if (w.sh.set.animate) w.sh.set.animate(w.grp, t);
@@ -1061,7 +1132,7 @@
           past[i].push([p.x, p.y, p.z]);
         });
       }
-      if (sub.made.update) sub.made.update(t, { S, cam: G.camera, aim: c.aim, R, key: w.keyDir });
+      if (sub.made.update) sub.made.update(t, { S, cam: G.camera, aim: c.aim, R, key: w.keyDir, catch: w.catchSrc, heads: w.heads });
       gs.forEach((g, i) => {
         const sw = REAL.hair.swing(tk => past[i][Math.round((tk / REAL.hair.SWING.span) * REAL.hair.SWING.steps)], g.mesh.userData.groom.gain),
           u = g.mesh.material.uniforms.uSwing.value,
@@ -1119,6 +1190,19 @@
     G.rim.intensity = L.rim * 1.6;
     G.rim.position.copy(aim).add(_v().set(-sd.x * 8, 5, -Math.abs(sd.z) * 8 - 6));
     G.rim.target.position.copy(aim);
+    // the portrait fill: from the camera's side away from the key, a little above the eyes, no shadow — a rig's `fill`,
+    // or for a person in the lead under a studio rig PERSON_FILL; never in a shot without a person
+    const fillShare = w.person ? (L.fill != null ? L.fill : PERSON_FILL[sh.lightName] || 0) : L.fill || 0;
+    G.fill.visible = fillShare > 0;
+    if (fillShare > 0) {
+      const fwd = _v().subVectors(aim, c0.pos).normalize(),
+        right = _v().crossVectors(fwd, _v().set(0, 1, 0)).normalize(),
+        side = Math.sign(sd.dot(right)) || 1;
+      G.fill.color.set(L.key).lerp(new T3.Color(L.hor), 0.25);
+      G.fill.intensity = L.keyI * fillShare;
+      G.fill.position.copy(aim).addScaledVector(fwd, -10).addScaledVector(right, -side * 6).add(_v().set(0, 1.5, 0));
+      G.fill.target.position.copy(aim);
+    }
     // the practical: the first subject that gives light (a star, an orb)
     const lamp = w.subs.find(x => x.made.light);
     if (lamp) {
@@ -1350,6 +1434,7 @@
           toLens: ax.dot(toCam),
           dir: [ax.x, ax.y, ax.z], // where it looks, in the world
           pupil: pu ? pu.scale.x * (pu.geometry.parameters.radius / o.userData.eyeR) : null, // the pupil's radius / the eyeball's
+          catch: o.userData.catch ? o.userData.catch.userData.shape : null, // the catchlight: the light's shape (a person's eye) or null (a dot)
           local: [o.position.x / o.userData.eyeR, o.position.y / o.userData.eyeR, o.position.z / o.userData.eyeR], // in its parent, in eye radii
         });
       });
@@ -1597,7 +1682,9 @@
           if (REAL.cast) problems.push(...REAL.cast.validate(typeof s === 'string' ? { object: s } : s, sc, where));
           // times inside a subject's options (an egg's crack track, its pip) may be word anchors: check them now
           const o = s && typeof s === 'object' ? s.options || {} : {},
-            times = (Array.isArray(o.crack) ? o.crack.map(x => x && x[0]) : []).concat(typeof o.pip === 'string' ? [o.pip] : []);
+            times = (Array.isArray(o.crack) ? o.crack.map(x => x && x[0]) : [])
+              .concat(typeof o.pip === 'string' ? [o.pip] : [])
+              .concat(Array.isArray(o.gaze) && Array.isArray(o.gaze[0]) ? o.gaze.map(x => x && x[0]).filter(x => typeof x === 'string') : []); // a gaze track's times
           for (const t of times) {
             try {
               R.timeOf(i, t);
@@ -1608,6 +1695,8 @@
         }
         has('sets', d.set, 'set');
         has('lights', d.light, 'light');
+        const ang = d.camera && typeof d.camera === 'object' ? d.camera.angle : null;
+        if (ang != null && typeof ang !== 'number' && !(ang in VIEWS)) problems.push(`${where}: camera angle ${JSON.stringify(ang)} — degrees around the subject, or ${Object.keys(VIEWS).join(', ')}`);
         has('looks', d.look, 'look');
         has('moves', typeof d.camera === 'string' ? d.camera : d.camera && d.camera.move, 'camera move');
         for (const p of d.particles == null ? [] : Array.isArray(d.particles) ? d.particles : [d.particles]) has('particles', typeof p === 'string' ? p : p && p.type, 'particles');

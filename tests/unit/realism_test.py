@@ -41,6 +41,10 @@ def face_frame(ratio=1.0, colour=SKIN, catch=None, bg=(20, 22, 28)):
         img[em] = (40, 30, 25)
         if catch == "rect":
             img[int(e["y"]) - 10:int(e["y"]) - 2, int(e["x"]) + 4:int(e["x"]) + 16] = 250
+        elif catch == "rect+white":  # a softbox on the iris beside a white of the eye lit brighter still
+            img[int(e["y"]) - 10:int(e["y"]) - 2, int(e["x"]) + 2:int(e["x"]) + 10] = 240
+            sclera = (((xx - e["x"] - 22) ** 2 + (yy - e["y"]) ** 2) <= 70) & (((xx - e["x"]) ** 2 + (yy - e["y"]) ** 2) > (0.5 * e["r"]) ** 2)
+            img[sclera] = 252
         elif catch == "dot":
             img[int(e["y"]) - 4:int(e["y"]) - 2, int(e["x"]) + 4:int(e["x"]) + 6] = 250
     return img
@@ -51,14 +55,14 @@ EYE_R = {"x": 620.0, "y": 820.0, "r": 30.0, "dist": 0.91, "front": True, "toLens
 
 
 def probe(lens=85, focus=0.9, eyes=None, person=True, obj="woman", box=None):
-    return {"lens": lens, "fstop": 4, "focus": focus, "key": {"angle": 50, "side": "right"}, "subjects": [
+    return {"lens": lens, "fstop": 4, "focus": focus, "key": {"angle": 50, "elevation": 30, "side": "right"}, "subjects": [
         {"i": 0, "object": obj, "person": person, "box": box, "face": {"blink": 0}, "eyes": eyes if eyes is not None else [dict(EYE_L), dict(EYE_R)]}]}
 
 
 # ── geometry, sizes, applicability ─────────────────────────────────────────
 g = R.grade_frame(face_frame(3.0, catch="rect"), probe())
 check(g["size"] == "close", f"an eye 60 px across is a close-up: {g['size']}")
-check(set(g["parts"]) >= {"lens", "focus", "modeling", "catchlight", "skin", "eyes", "asymmetry", "pupils", "clean", "exposure", "presence"}, f"a close-up grades every frame part: {sorted(g['parts'])}")
+check(set(g["parts"]) >= {"lens", "focus", "key", "modeling", "catchlight", "skin", "eyes", "asymmetry", "pupils", "clean", "exposure", "presence"}, f"a close-up grades every frame part: {sorted(g['parts'])}")
 small = probe(eyes=[dict(EYE_L, r=5.0), dict(EYE_R, r=5.0)])
 check(R.grade_frame(face_frame(), small)["size"] == "mid", "an eye 10 px across is mid")
 check("lens" not in R.grade_frame(face_frame(), small)["parts"], "the lens is judged on a close-up only")
@@ -79,6 +83,10 @@ check(abs(lit["value"] - 3.0) < 0.3, f"modeling measures the ratio in linear lig
 r_rect = R.catch_one(face_frame(catch="rect"), EYE_L)
 r_dot = R.catch_one(face_frame(catch="dot"), EYE_L)
 r_none = R.catch_one(face_frame(), EYE_L)
+r_white = R.catch_one(face_frame(catch="rect+white"), EYE_L)
+check(r_white[0] >= 0.95 and "shape" in r_white[1], f"a softbox on the iris beside a brighter white of the eye is still found: {r_white}")
+k_good, k_flat, k_back = (R.p_key(dict(probe(), key={"angle": a, "elevation": el, "side": "right"})) for a, el in ((50, 30), (4, 2), (160, 20)))
+check(k_good["score"] == 1 and k_flat["score"] < 0.4 and k_back["score"] < 0.7, f"the key at three quarters 1, on the lens axis {k_flat['score']}, behind {k_back['score']}")
 check(r_rect[0] >= 0.95, f"a softbox-shaped catchlight scores fully: {r_rect}")
 check(0.4 <= r_dot[0] <= 0.65, f"a dot catchlight is present but not shaped: {r_dot}")
 check(r_none[0] == 0, f"no catchlight: 0 {r_none}")
@@ -128,7 +136,12 @@ check(0.5 < R.p_blinks(regular)["score"] < 0.8, f"blinks every 4 s exactly: too 
 check(R.p_blinks(irregular)["score"] == 1, f"blinks at irregular intervals: 1 ({R.p_blinks(irregular)['text']})")
 locked = R.track(series(lambda t: (0, 0)))
 jumpy = R.track(series(lambda t: (0, 0), dirs=lambda t: [0.02 * (int(t) % 2), 0, 1]))
-check(R.p_saccades(locked)["score"] == 0 and R.p_saccades(jumpy)["score"] == 1, "saccades: a locked stare 0, a jump a second 1")
+GAPS = [0.0, 0.7, 2.1, 2.5, 4.4, 5.0, 6.8, 7.3, 9.9, 10.4, 11.2, 13.6, 14.1, 16.0, 17.7, 18.2, 19.5]  # irregular fixations
+fix = lambda t: sum(1 for g in GAPS if g <= t) % 2  # noqa: E731
+irregular_eyes = R.track(series(lambda t: (0, 0), dirs=lambda t: [0.02 * fix(t), 0, 1]))
+check(R.p_saccades(locked)["score"] == 0, f"saccades: a locked stare 0 ({R.p_saccades(locked)['text']})")
+check(R.p_saccades(jumpy)["score"] <= 0.55, f"saccades on a clock (a jump every second) lose half: {R.p_saccades(jumpy)}")
+check(R.p_saccades(irregular_eyes)["score"] == 1, f"saccades at irregular gaps: 1 ({R.p_saccades(irregular_eyes)['text']})")
 gs = R.grade_frame(face_frame(3.0, catch="rect"), probe(), None, series(lambda t: (noise_x[int(round(t * 10))], noise_y[int(round(t * 10))]), blinks=[0.8, 3.5, 9.2, 12.0, 17.5], dirs=lambda t: [0.02 * (int(t) % 2), 0, 1]))
 check({"life", "drift", "blinks", "saccades"} <= set(gs["parts"]), f"a series adds the behaviour parts: {sorted(gs['parts'])}")
 

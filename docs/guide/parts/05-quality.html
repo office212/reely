@@ -131,13 +131,14 @@
 <tr><td><code>… --publish docs/quality/stage-NN</code></td><td>A pull request's proof: the six frames at half size, <code>compare.png</code> and <code>frames.md</code> (the frames and every part's line, before → after)</td></tr>
 <tr><td><code>reely frames --list</code></td><td>The frames: scene, second, what each shows</td></tr>
 </tbody></table>
-<p>The grade reads the pixels and what the renderer says it drew. <code>Reel.real.probe()</code> describes the last realistic frame: the lens and f-stop, the focus distance, the key light's angle, every eye (its centre and radius on screen, its distance, whether it faces the lens, its pupil, its place in the head, its direction), each subject's box and its face rig's weights. <code>Reel.real.probeSeries(times)</code> poses the scene at each time without rendering, so behaviour over 20 s costs no pixels. Both are read-only: they never move a pixel.</p>
+<p>The grade reads the pixels and what the renderer says it drew. <code>Reel.real.probe()</code> describes the last realistic frame: the lens and f-stop, the focus distance, the key light's angle, every eye (its centre and radius on screen, its distance, whether it faces the lens, its pupil, its place in the head, its direction, its catchlight's shape), each subject's box and its face rig's weights. <code>Reel.real.probeSeries(times)</code> poses the scene at each time without rendering, so behaviour over 20 s costs no pixels. Both are read-only: they never move a pixel.</p>
 <p>A frame is graded on its largest person. Its size decides what is judged: <em>close</em> (an eye 18 px or more across) on every part, <em>mid</em> on all but the lens, the texture, the eyes' size, the pupils and the saccades, <em>far</em> on exposure and presence only — and a far frame does not count toward a video's grade while a nearer one exists.</p>
 <table><thead><tr><th>Part</th><th>Full marks when</th><th>Weight</th></tr></thead><tbody>
 <tr><td><code>lens</code></td><td>50–135 mm on a face (35 mm 0.3, wider 0)</td><td>10</td></tr>
 <tr><td><code>focus</code></td><td>The focus distance within 2 % of the near eye (20 % off: 0)</td><td>10</td></tr>
+<tr><td><code>key</code></td><td>The key light 25–85° off the lens axis, seen from the face (on the axis 0.3, behind the face 0.6; from below × 0.6)</td><td>6</td></tr>
 <tr><td><code>modeling</code></td><td>Key / fill across the face 2–6 : 1 in linear light (flat 1 : 1 is 0)</td><td>12</td></tr>
-<tr><td><code>catchlight</code></td><td>Every front eye reflects the light (0.4), as large as a softbox would be (+0.2), shaped like one, not a dot (+0.4)</td><td>12</td></tr>
+<tr><td><code>catchlight</code></td><td>Every front eye reflects the light on its iris (0.4), as large as a softbox would be (+0.2), shaped like one, not a dot (+0.4) — the shape is looked for at a few thresholds, so a lit white beside it does not swallow it</td><td>12</td></tr>
 <tr><td><code>skin</code></td><td>Skin hues (CIELab 15°–80°) at a skin chroma, and a living variation of redness (a* spread 3.5)</td><td>12</td></tr>
 <tr><td><code>texture</code></td><td>The cheeks' fine relief: an sd of 1.2–6 levels (wax under 0.5, noise over 9)</td><td>8</td></tr>
 <tr><td><code>eyes</code></td><td>Eyeball radius / eyes' distance 0.19 (a child 0.22)</td><td>4</td></tr>
@@ -145,7 +146,7 @@
 <tr><td><code>pupils</code></td><td>The pupils 1–10 % apart</td><td>4</td></tr>
 <tr><td><code>clean</code></td><td>Under 0.15 % of the head's pixels speckled (1.5 %: 0)</td><td>10</td></tr>
 <tr><td><code>life</code> · <code>drift</code></td><td>The head wanders 1–25 % of the eyes' distance · its motion does not repeat like one sine</td><td>6 · 5</td></tr>
-<tr><td><code>blinks</code> · <code>saccades</code></td><td>A blink every 2.5–7 s, irregularly · an eye jump at least every 3 s</td><td>5 · 5</td></tr>
+<tr><td><code>blinks</code> · <code>saccades</code></td><td>A blink every 2.5–7 s, irregularly · an eye jump at least every 3 s, at gaps that vary (on a clock: half)</td><td>5 · 5</td></tr>
 <tr><td><code>exposure</code> · <code>presence</code></td><td>Under 0.5 % of the frame clipped, the subject not crushed · the subject 1.5 : 1 against its surround</td><td>5 · 5</td></tr>
 </tbody></table>
 <p>Every part comes with a line of text, so a grade always says why. <code>PROGRAM.md</code> is the program that raises the grade stage by stage; each stage's pull request shows <code>reely frames against main</code>.</p>

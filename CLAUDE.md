@@ -164,6 +164,11 @@ word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene
 - Write the shot as a sentence of names from the realistic catalog below (subject · `on` set · light · particles ·
   camera move · size · look, plus `85mm`, `f/2`, `haze`, `through blinds`, `rack focus on @word`), or as the object
   shown there when you need positions, several subjects or a focus track. Unknown words fail the build.
+- **Portraits** (stage 1): the `loop` `rembrandt` `window` rigs put a soft key at three quarters with a weak fill and a rim
+  (sentence: `portrait light`, `rembrandt light`, `window light`); `camera.angle: '3/4'` turns the camera to the key's far
+  side (short lighting; `'3/4 broad'`, `'profile'`, `'front'`; sentence: `3/4 view`). With a person in the lead the lens
+  focuses on the near eye, a face (`close` `macro` `portrait` `headshot`) is never shot wider than 50 mm, `medium` is
+  waist up and `close` chest up, and a studio rig adds a weak portrait fill. Fixture: `tests/portrait.scene.js`.
 - One subject per shot is the norm; a list of `{ object, at: [x, z], turn, scale }` makes a group. Without `at`, subjects stand
   side by side as far apart as their widths need, and the camera frames all of them (a subject that gives light, such
   as `star`, or one marked `prop: true`, is a prop: it may fall outside the frame). Two subjects fit a `medium` shot.
@@ -192,7 +197,11 @@ bald` or `{ style, color, length, curl }`), `outfit` (`casual shirt tee dress sk
 denim`, skirts `mini knee midi`; without an outfit a `seed` picks one from the member's wardrobe, so a crowd does not dress
 alike), `eyes` (`brown blue green hazel grey`), `seed`, `muscle`, `ethnicity`, `body`, `detail` (see below), and the facial rig: `lips: true` (the mouth on the narration's visemes; needs `//@narration` and a `say`),
 `act: 'auto'` (expressions from the say), `face: { smile: 0.6 }` (held weights of `jawOpen mouthClose mouthWide mouthRound
-mouthFV mouthTeeth smile browUp browDown squint blinkL blinkR`), `blink: false`. Every person wears strand (or card) hair,
+mouthFV mouthTeeth smile browUp browDown squint blinkL blinkR`), `blink: false`, and the eyes: `gaze` (`'camera'` — the
+default — `'away' 'down' 'up' 'left' 'right' 'side'`, `[x, y]` head-relative, `{ at: [x, y, z] }`, `{ subject: n }` another
+subject's head, or a track `[[time | '@word', gaze], …]` whose changes are saccades). Over the target the eyes fixate for
+0.25–2 s at a time and jump (seeded, irregular: `Reel.real.cast.saccadeAt`), the pupils differ by a seeded 2–7 % and breathe,
+and each cornea mirrors the light's own shape (a softbox's rectangle, a window's panes, the sun's disc) on the iris. Every person wears strand (or card) hair,
 brows, lashes on the lids and, with a beard, stubble, over the skin model; animals wear a groomed coat, blink, breathe and
 wag (no lips). `shells: true` keeps the old fur shells and plain skin (cheaper). Camera sizes `portrait` and `headshot`
 (sentence: `head and shoulders`, `head shot`) frame the head.
@@ -648,7 +657,7 @@ puts back the files of its last run.
 and resume from its "next step". Every stage's PR shows `reely frames against main --publish docs/quality/stage-NN`
 (the frozen fixture `tests/quality.scene.js` — never edit it: improve the engine's defaults) and must keep the golden
 targets it does not aim at unchanged. `Reel.real.probe()` describes the last realistic frame (lens, focus, key light,
-every eye: `x y r dist front pupil local dir`, each subject's `box`, `face` rig weights, `person` / `stylized`);
+every eye: `x y r dist front pupil local dir catch`, each subject's `box`, `face` rig weights, `person` / `stylized`);
 `Reel.real.probeSeries(times)` poses the scene at each time without rendering. Both are read-only. A new realism part
 goes into `tools/realism.py` (a `p_<name>` returning `part(score, value, text)`, its weight, the sizes it applies to)
 with a case in `tests/unit/realism_test.py`.
@@ -1115,6 +1124,9 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `lab` | clean cool light for science close-ups |
 | `aurora` | polar night under a green aurora, stars |
 | `storm` | a blizzard at dusk: flat cold light, deep blue |
+| `loop` | loop portrait light: a soft key at three quarters, a weak fill, a rim behind |
+| `rembrandt` | Rembrandt: the key high at the side, a triangle of light on the far cheek, little fill |
+| `window` | window light: a tall soft source at the side, daylight-cool, the room dim behind |
 
 | `particles` | what is in the air — one name or a list |
 |---|---|
@@ -1150,10 +1162,10 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 
 | other keys | |
 |---|---|
-| `camera.size` | how much of the frame the subject fills: `wide`, `full`, `medium`, `close`, `macro`, `portrait`, `headshot` — or `[from, to]` |
-| `camera.lens`, `camera.fstop` | focal length in mm (default 85) and aperture (default 4): a longer lens and a lower f-stop blur the background more |
-| `camera.angle`, `camera.height` | where the camera stands: degrees around the subject, and `low` `eye` `high` `top` |
-| `focus` | `'subject'` `'background'` `'foreground'`, a subject's index, or a track `[[time or '@word', target], …]` — every change is a rack focus |
+| `camera.size` | how much of the frame the subject fills: `wide`, `full`, `medium`, `close`, `macro`, `portrait`, `headshot` — or `[from, to]`; a person in the lead at `medium` is framed waist up, at `close` chest up |
+| `camera.lens`, `camera.fstop` | focal length in mm (default 85) and aperture (default 4): a longer lens and a lower f-stop blur the background more; a person's face (`close` `macro` `portrait` `headshot`) is never shot wider than 50 mm |
+| `camera.angle`, `camera.height` | where the camera stands: degrees around the subject, or `'front'` `'3/4'` (on the key's far side: short lighting) `'3/4 broad'` `'profile'` (sentence: `3/4 view`, `three-quarter`, `profile`); and `low` `eye` `high` `top` |
+| `focus` | `'subject'` (a person in the lead: the near eye) `'eye'` `'background'` `'foreground'`, a subject's index, or a track `[[time or '@word', target], …]` — every change is a rack focus |
 | `haze`, `gobo` | 0…1 of light-catching haze, and `blinds` `window` `leaves` between the key light and the subject (light shafts) |
 | `exposure` | stops, ±  |
 

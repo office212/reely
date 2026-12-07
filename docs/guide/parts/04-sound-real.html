@@ -473,10 +473,11 @@ shot camera lens light lit sky then while as over under behind through into very
 a focus anchor the narration does not say. The aliases the sentence understands:</p>
 <table><thead><tr><th>field</th><th>alias → name</th></tr></thead><tbody>
 <tr><td>set</td><td>snowfield, tundra → snow · glacier → ice · desert, dunes → sand · sea, ocean, lake → water · stone, rocks → rock · space, darkness, black → void (the <code>tundra</code> set is only available in the object form)</td></tr>
-<tr><td>light</td><td>sunrise → dawn · sunset, dusk, golden hour → golden · noon, daylight, sunny → day · cloudy, grey, gray → overcast · moonlight, moonlit → night · spotlight, dark → dramatic · clean → lab</td></tr>
+<tr><td>light</td><td>sunrise → dawn · sunset, dusk, golden hour → golden · noon, daylight, sunny → day · cloudy, grey, gray → overcast · moonlight, moonlit → night · spotlight, dark → dramatic · clean → lab · portrait light, portrait lighting, loop light → loop · rembrandt light → rembrandt · window light, window-lit → window</td></tr>
 <tr><td>particles</td><td>snowfall, snowing, snow falling, falling snow → snow · motes → dust · bokeh, fireflies → light (the word light alone does not count as particles) · fog, foggy, misty → mist · raining → rain · sparks → embers · plankton, pollen → spores</td></tr>
 <tr><td>move</td><td>push in → push-in · pull out, pull back → pull-out · tilt up → tilt-up · pan, glide → drift · crane → rise · locked off, still → static · hand-held → handheld</td></tr>
 <tr><td>size</td><td>close-up, closeup → close · extreme close-up → macro · wide shot → wide · full shot → full · medium shot → medium · head and shoulders → portrait · head shot → headshot</td></tr>
+<tr><td>angle</td><td>3/4 view, three-quarter, 3/4 short → <code>'3/4'</code> · 3/4 broad view → <code>'3/4 broad'</code> · profile → <code>'profile'</code> · front, frontal → <code>'front'</code></td></tr>
 </tbody></table>
 
 <p>The same shot as an object, with everything it can carry:</p>
@@ -496,6 +497,32 @@ a focus anchor the narration does not say. The aliases the sentence understands:
 <li><b>Blocks:</b> for numbers and diagrams use a block scene with a quiet shot behind it (<code>'snow, overcast, mist, drift'</code>), and keep the subject out of scenes whose block fills the stage. A scene with only a block gets a quiet, out-of-focus background.</li>
 <li><code>./reely real</code> prints the whole catalog.</li>
 </ul>
+
+<h3 id="real-portrait">Portraits: the light, the lens, the eyes</h3>
+<p>Three rigs light a face the way a portrait photographer does — a large soft key at three quarters, a weak fill from the
+camera's other side and a rim behind:</p>
+<table><thead><tr><th>light</th><th>key</th><th>key : fill on a face</th><th>in the eyes</th></tr></thead><tbody>
+<tr><td><code>loop</code></td><td>40° to the side, 32° up: a small loop of shadow under the nose</td><td>≈ 2 : 1</td><td>a softbox (a rounded rectangle)</td></tr>
+<tr><td><code>rembrandt</code></td><td>58° to the side, 42° up: a triangle of light on the far cheek</td><td>≈ 3.5 : 1</td><td>a smaller softbox</td></tr>
+<tr><td><code>window</code></td><td>72° to the side, low and cool: a tall window</td><td>≈ 5 : 1</td><td>a window's four panes</td></tr>
+</tbody></table>
+<pre><code>shot: { subject: 'man', set: 'studio', light: 'rembrandt', camera: { move: 'static', size: 'headshot', angle: '3/4' } }
+shot: 'woman in a studio, window light, head and shoulders, 3/4 view, locked off'</code></pre>
+<p>With a person in the lead the engine also: focuses on the eye nearest the lens; shoots the face at 50 mm or longer; frames
+<code>medium</code> waist up and <code>close</code> chest up; and, under the <code>studio</code> <code>dramatic</code> <code>lab</code> rigs (whose key is bare),
+adds a weak portrait fill. A shot without a person is lit exactly as before.</p>
+<p><b>The eyes.</b> Each cornea mirrors the key's own shape — the softbox, the window, or the sun's disc outdoors — on the iris
+(never under the lid or in the white). The pupils differ by a seeded 2–7 % and breathe slowly. Over what they look at, the eyes
+fixate for 0.25–2 s at a time and jump in 45 ms (saccades at irregular, seeded intervals — never a clock). The person's
+<code>gaze</code> option says what they look at:</p>
+<table><thead><tr><th>gaze</th><th>the eyes</th></tr></thead><tbody>
+<tr><td><code>'camera'</code> (default)</td><td>find the lens</td></tr>
+<tr><td><code>'away'</code> <code>'down'</code> <code>'up'</code> <code>'left'</code> <code>'right'</code> <code>'side'</code> · <code>[x, y]</code></td><td>a direction in the head (−1…1)</td></tr>
+<tr><td><code>{ at: [x, y, z] }</code> · <code>{ subject: n }</code></td><td>a point in the world · the head of the shot's subject n</td></tr>
+<tr><td><code>[[0, 'camera'], ['@there', { subject: 1 }], …]</code></td><td>a track: every change is a saccade, the eyes ahead of the head</td></tr>
+</tbody></table>
+<p>Fixture: <code>tests/portrait.scene.js</code> (the three rigs, a 24 mm lens asked of a face, a gaze track, two people looking at
+each other, a sentence); <code>tests/browser/portrait.py</code> reads it through <code>Reel.real.probe()</code>.</p>
 
 <h3 id="real-catalog">The full catalog</h3>
 <h4><code>subject</code> — what is in front of the lens</h4>
@@ -542,6 +569,9 @@ a focus anchor the narration does not say. The aliases the sentence understands:
 <tr><td><code>lab</code></td><td>clean cool light for science close-ups</td></tr>
 <tr><td><code>aurora</code></td><td>polar night under a green aurora, stars</td></tr>
 <tr><td><code>storm</code></td><td>a blizzard at dusk: flat cold light, deep blue</td></tr>
+<tr><td><code>loop</code></td><td>loop portrait light: a soft key at three quarters, a weak fill, a rim behind</td></tr>
+<tr><td><code>rembrandt</code></td><td>Rembrandt: the key high at the side, a triangle of light on the far cheek, little fill</td></tr>
+<tr><td><code>window</code></td><td>window light: a tall soft source at the side, daylight-cool, the room dim behind</td></tr>
 </tbody></table>
 
 <h4><code>particles</code> — what is in the air (one name or a list)</h4>
@@ -581,10 +611,10 @@ a focus anchor the narration does not say. The aliases the sentence understands:
 
 <h4>Other keys</h4>
 <table><thead><tr><th>key</th><th>what it does</th></tr></thead><tbody>
-<tr><td><code>camera.size</code></td><td>how much of the frame the subject fills: <code>wide</code> <code>full</code> <code>medium</code> <code>close</code> <code>macro</code> <code>portrait</code> <code>headshot</code> — or <code>[from, to]</code>. <code>portrait</code> and <code>headshot</code> frame the head</td></tr>
-<tr><td><code>camera.lens</code> · <code>camera.fstop</code></td><td>focal length in mm (default 85) and aperture (default 4): a longer lens and a lower f-stop blur the background more</td></tr>
-<tr><td><code>camera.angle</code> · <code>camera.height</code></td><td>where the camera stands: degrees around the subject, and <code>low</code> <code>eye</code> <code>high</code> <code>top</code></td></tr>
-<tr><td><code>focus</code></td><td><code>'subject'</code> <code>'background'</code> <code>'foreground'</code>, a subject's index, or a track <code>[[time or '@word', target], …]</code> — every change is a rack focus</td></tr>
+<tr><td><code>camera.size</code></td><td>how much of the frame the subject fills: <code>wide</code> <code>full</code> <code>medium</code> <code>close</code> <code>macro</code> <code>portrait</code> <code>headshot</code> — or <code>[from, to]</code>. <code>portrait</code> and <code>headshot</code> frame the head; with a person in the lead (and alone) <code>medium</code> is waist up and <code>close</code> chest up</td></tr>
+<tr><td><code>camera.lens</code> · <code>camera.fstop</code></td><td>focal length in mm (default 85) and aperture (default 4): a longer lens and a lower f-stop blur the background more. A person's face (<code>close</code> <code>macro</code> <code>portrait</code> <code>headshot</code>) is never shot wider than 50 mm: a shorter lens asked of it is shot at 50</td></tr>
+<tr><td><code>camera.angle</code> · <code>camera.height</code></td><td>where the camera stands: degrees around the subject, or a view — <code>'front'</code>, <code>'3/4'</code> (22° toward the key's far side: short lighting, the lit cheek turns away), <code>'3/4 broad'</code> (toward the key), <code>'profile'</code> — and <code>low</code> <code>eye</code> <code>high</code> <code>top</code></td></tr>
+<tr><td><code>focus</code></td><td><code>'subject'</code> (with a person in the lead: the eye nearest the lens), <code>'eye'</code>, <code>'background'</code> <code>'foreground'</code>, a subject's index, or a track <code>[[time or '@word', target], …]</code> — every change is a rack focus</td></tr>
 <tr><td><code>haze</code> · <code>gobo</code></td><td>0…1 of light-catching haze, and <code>blinds</code> <code>window</code> <code>leaves</code> between the key light and the subject (light shafts)</td></tr>
 <tr><td><code>exposure</code></td><td>stops, ±</td></tr>
 </tbody></table>

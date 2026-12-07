@@ -52,12 +52,12 @@ from pathlib import Path
 DEFAULTS = {
     "closeEye": 18.0, "midEye": 4.0,
     "weights": {"lens": 10, "focus": 10, "modeling": 12, "catchlight": 12, "skin": 12, "eyes": 4, "texture": 8, "asymmetry": 8, "pupils": 4, "clean": 10, "life": 6,
-                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5},
+                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6},
     "series": {"seconds": 20.0, "fps": 10},
 }
-PARTS = ("lens", "focus", "modeling", "catchlight", "skin", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "exposure", "presence")
+PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "exposure", "presence")
 APPLIES = {
-    "lens": ("close",), "focus": ("close", "mid"), "modeling": ("close", "mid"), "catchlight": ("close", "mid"), "skin": ("close", "mid"),
+    "lens": ("close",), "focus": ("close", "mid"), "key": ("close", "mid"), "modeling": ("close", "mid"), "catchlight": ("close", "mid"), "skin": ("close", "mid"),
     "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
     "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",),
     "exposure": ("close", "mid", "far"), "presence": ("close", "mid", "far"),
@@ -179,6 +179,23 @@ def p_focus(probe, eyes):
     return part(s, round(err, 4), f"focus {foc:.2f} m, the near eye {near:.2f} m ({err * 100:.1f} % off)")
 
 
+def p_key(probe):
+    """
+    Where the key light stands, seen from the face: off the lens axis by 25–85° (loop, Rembrandt, a window, butterfly
+    from above) and above the eyes. Flat on the axis the face loses its shape; behind the subject it is a silhouette.
+    """
+    k = probe.get("key") or {}
+    a, el = k.get("angle"), k.get("elevation")
+    if a is None or el is None:
+        return None
+    a, el = float(a), float(el)
+    s = (0.3 + 0.7 * ramp(a, 8, 25)) if a < 25 else 1.0 if a <= 85 else 0.8 if a <= 130 else 0.6
+    if el < 0:
+        s *= 0.6
+    why = "" if s >= 1 else " — flat on the lens axis" if a < 25 else " — a side light" if a <= 130 else " — behind the face"
+    return part(s, round(a, 1), f"the key {a:.0f}° off the lens, {el:.0f}° up ({k.get('side', '?')})" + why + (" — from below" if el < 0 else ""))
+
+
 def p_modeling(rgb, cx, cy, io):
     import numpy as np
     x0, y0 = cx - 1.0 * io, cy - 0.35 * io
@@ -210,7 +227,8 @@ def catch_one(rgb, e):
     if box.size == 0:
         return 0.0, "off frame"
     h, w = box.shape[:2]
-    disc = ellipse_mask(h, w, e["x"] - ox, e["y"] - oy, 0.75 * r, 0.75 * r)
+    # the cornea over the iris (the iris is half the eyeball's radius): a lit sclera beside it is no catchlight
+    disc = ellipse_mask(h, w, e["x"] - ox, e["y"] - oy, 0.56 * r, 0.56 * r)
     Y = luma8(box)
     vals = Y[disc]
     if vals.size < 9:
@@ -218,26 +236,43 @@ def catch_one(rgb, e):
     top, med = float(vals.max()), float(np.median(vals))
     if top < 185 or top - med < 70:
         return 0.0, f"no catchlight (brightest {top:.0f}, the eye's median {med:.0f})"
-    thr = top - 0.35 * (top - med)
-    hot = (Y >= thr) & disc
-    # the component of the brightest pixel: a flood fill on the 4-neighbourhood
-    iy, ix = np.unravel_index(np.argmax(np.where(disc, Y, -1)), Y.shape)
-    seen = np.zeros_like(hot)
-    stack = [(iy, ix)]
-    seen[iy, ix] = True
-    pts = []
-    while stack:
-        y, x = stack.pop()
-        pts.append((y, x))
-        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            yy, xx = y + dy, x + dx
-            if 0 <= yy < h and 0 <= xx < w and hot[yy, xx] and not seen[yy, xx]:
-                seen[yy, xx] = True
-                stack.append((yy, xx))
-    area = len(pts)
-    ys, xs = [p[0] for p in pts], [p[1] for p in pts]
-    bw, bh = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
-    fill = area / float(bw * bh)
+    # the bright components (flood fills on the 4-neighbourhood) seeded in the middle of the iris, at a few thresholds
+    # from near the top down: a catchlight beside a lit white of the eye merges with it at a low threshold, and the white
+    # itself can be the brightest thing in the eye — so the cleanest shape wins, else the brightest blob at the widest
+    inner = ellipse_mask(h, w, e["x"] - ox, e["y"] - oy, 0.42 * r, 0.42 * r)
+    best = None
+    for frac in (0.12, 0.2, 0.28, 0.35):
+        hot = (Y >= top - frac * (top - med)) & disc
+        seen = np.zeros_like(hot)
+        seeds = np.argwhere(hot & inner)
+        if not len(seeds):
+            continue
+        order = np.argsort(-Y[hot & inner])
+        for iy, ix in seeds[order]:
+            if seen[iy, ix]:
+                continue
+            stack = [(iy, ix)]
+            seen[iy, ix] = True
+            pts = []
+            while stack:
+                y, x = stack.pop()
+                pts.append((y, x))
+                for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    yy, xx = y + dy, x + dx
+                    if 0 <= yy < h and 0 <= xx < w and hot[yy, xx] and not seen[yy, xx]:
+                        seen[yy, xx] = True
+                        stack.append((yy, xx))
+            area = len(pts)
+            ys, xs = [p[0] for p in pts], [p[1] for p in pts]
+            bw, bh = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+            fill = area / float(bw * bh)
+            ok = fill >= 0.86 and area >= 12 and max(bw, bh) >= 4
+            key = (ok, area if ok or frac == 0.35 else -1)
+            if best is None or key > best[0]:
+                best = (key, area, bw, bh, fill)
+    if best is None:
+        return 0.0, f"no catchlight on the iris (brightest {top:.0f}, the eye's median {med:.0f})"
+    _, area, bw, bh, fill = best
     iris = math.pi * (0.5 * r) ** 2
     share = area / iris
     shaped = fill >= 0.86 and area >= 12 and max(bw, bh) >= 4
@@ -460,7 +495,10 @@ def p_blinks(tr):
 
 
 def p_saccades(tr):
-    """The eyes are never locked: small jumps (saccades, 0.4° or more between samples) at least every 3 s."""
+    """
+    The eyes are never locked: small jumps (saccades, 0.4° or more between samples) at least every 3 s — and never on a
+    clock: the gaps between them vary (coefficient of variation 0.35 or more; a metronome's is 0).
+    """
     import numpy as np
     if len(tr) < 24:
         return None
@@ -473,11 +511,16 @@ def p_saccades(tr):
         dirs.append(d / max(np.linalg.norm(d), 1e-9))
     dirs = np.array(dirs)
     ang = np.degrees(np.arccos(np.clip((dirs[1:] * dirs[:-1]).sum(axis=1), -1, 1)))
-    jumps = int(((ang >= 0.4) & (np.concatenate([[0], ang[:-1]]) < 0.4)).sum())
+    starts = (ang >= 0.4) & (np.concatenate([[0], ang[:-1]]) < 0.4)
+    jumps = int(starts.sum())
     span = tr[-1][0] - tr[0][0]
     rate = jumps / max(span, 1e-6) * 3
-    s = ramp(rate, 0.0, 1.0)
-    return part(s, jumps, f"{jumps} saccade(s) in {span:.0f} s" + ("" if s >= 1 else " — a fixed stare"))
+    ts = np.array([tr[i + 1][0] for i in np.nonzero(starts)[0]])
+    gaps = np.diff(ts)
+    cv = float(gaps.std() / gaps.mean()) if len(gaps) >= 3 and gaps.mean() > 0 else None
+    s = ramp(rate, 0.0, 1.0) * (1.0 if cv is None else 0.5 + 0.5 * ramp(cv, 0.15, 0.35))
+    return part(s, jumps, f"{jumps} saccade(s) in {span:.0f} s" + ("" if cv is None else f", gaps vary {cv * 100:.0f} %")
+                + ("" if s >= 1 else " — a fixed stare" if rate < 1 else " — on a clock"))
 
 
 def subject_box(subject, eyes, cx, cy, io, W, H):
@@ -559,6 +602,8 @@ def grade_frame(rgb, probe, cfg=None, series=None):
         parts["lens"] = p_lens(probe)
     if eyes and want("focus"):
         parts["focus"] = p_focus(probe, eyes)
+    if eyes and want("key"):
+        parts["key"] = p_key(probe)
     if eyes and want("modeling"):
         parts["modeling"] = p_modeling(rgb, cx, cy, io)
     if eyes and want("catchlight"):
@@ -633,7 +678,8 @@ def overall(frames):
 def sample_times(starts, at=0.5, most=8):
     """One frame `at` of the way into each scene (`starts` ends with the video's end); at most `most` scenes, evenly."""
     n = len(starts) - 1
-    pick = list(range(n)) if n <= most else sorted({round(k * (n - 1) / (most - 1)) for k in range(most)})
+    most = max(1, int(most))
+    pick = list(range(n)) if n <= most else [0] if most == 1 else sorted({round(k * (n - 1) / (most - 1)) for k in range(most)})
     return [round(starts[i] + at * (starts[i + 1] - starts[i]), 4) for i in pick]
 
 

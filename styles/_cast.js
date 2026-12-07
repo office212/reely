@@ -26,7 +26,7 @@
  *   automatic blinks          seeded per subject, 2–5 s apart, now and then a double blink (options.blink: false: none)
  *   options.act: 'auto'       expressions from modules/kinetic.js's acting rules (think, wow, wave, point, count)
  *   options.face              a held expression { smile: 0.4, browUp: 0.2, … } or keys [[time, { … }], …]
- *   options.gaze              'camera' (default: the eyes find the lens) · 'away' · [x, y] (head-relative, −1…1)
+ *   options.gaze              'camera' (default: the eyes find the lens) · 'away' 'down' 'up' 'left' 'right' 'side' · [x, y] (head-relative, −1…1) · { at } · { subject: n } · a track (eyeDriver)
  *
  * OPTIONS of a person: { tone, age, build, hair, outfit, eyes, lips, act, face, gaze, blink, beard }
  *   tone    porcelain fair light medium olive tan brown dark deep, or a hex colour
@@ -709,6 +709,106 @@
     h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
     return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
   };
+  // ── the eyes: where they look, how they jump, the pupils ──────────────────
+  /**
+   * Fixations: the eyes rest on a point for 0.25–2 s (a long hold now and then), then jump to the next in ≈ 45 ms — a
+   * saccade. Intervals are drawn from a seeded skewed distribution, never a clock: a person's eyes do not tick.
+   * Returns [[start, yaw, pitch], …] up to `until`, cached per seed (a pure function of the seed).
+   */
+  const FIX = new Map(),
+    EYEQ = {};
+  function fixations(seed, until) {
+    let f = FIX.get(seed);
+    if (!f) FIX.set(seed, (f = [[-1e9, 0, 0]]));
+    let k = f.length;
+    while (f[f.length - 1][0] < until + 3) {
+      const last = f[f.length - 1][0] < -1e8 ? -0.4 - hash(seed + 11, 0) * 1.2 : f[f.length - 1][0],
+        u = hash(seed + 13, k),
+        d = 0.25 + 1.55 * Math.pow(u, 1.7) + (hash(seed + 17, k) < 0.14 ? 0.8 + hash(seed + 19, k) * 1.4 : 0),
+        a = hash(seed + 23, k) * Math.PI * 2,
+        r = 0.006 + 0.026 * Math.sqrt(hash(seed + 29, k)); // ≈ 0.3–1.8°: small jumps about the point of regard
+      f.push([last + d, Math.cos(a) * r, Math.sin(a) * r * 0.75]);
+      k++;
+    }
+    return f;
+  }
+  /** The fixation offset (yaw, pitch) at t: each saccade is a 45 ms move, eased. Pure. */
+  function saccadeAt(t, seed) {
+    const f = fixations(seed, t);
+    let i = 1;
+    while (i < f.length - 1 && f[i + 1][0] <= t) i++;
+    if (f[i][0] > t) i = 0;
+    const cur = f[i],
+      prev = f[Math.max(0, i - 1)],
+      k = Math.min(1, Math.max(0, (t - cur[0]) / 0.045)),
+      e = k * k * (3 - 2 * k);
+    return [prev[1] + (cur[1] - prev[1]) * e, prev[2] + (cur[2] - prev[2]) * e];
+  }
+  const GAZES = { away: [0.6, -0.1], down: [0.05, -0.7], up: [0.05, 0.55], left: [-0.7, -0.05], right: [0.7, -0.05], side: [0.75, -0.05] };
+  /**
+   * The eyes of a person: `options.gaze` — 'camera' (default: the eyes find the lens), 'away' 'down' 'up' 'left' 'right'
+   * 'side', [x, y] (head-relative, −1…1), { at: [x, y, z] } (a point in the world), { subject: n } (the head of the shot's
+   * subject n), or a track [[time | '@word', gaze], …] whose every change is a saccade (the eyes lead, 60 ms). Over the
+   * target the fixations jump (saccadeAt); the pupils differ by a seeded 2–7 % (anisocoria) and breathe slowly (hippus).
+   * Returns drive(eyes, t, env), called by every realistic body each frame after its head is posed.
+   */
+  /** What is wrong with a gaze (null when it can be read). */
+  function gazeProblem(g) {
+    const one = v =>
+      v === 'camera' || v === 'lens' || GAZES[v] || (Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && n >= -1 && n <= 1)) || (v && typeof v === 'object' && !Array.isArray(v) && ((Array.isArray(v.at) && v.at.length === 3) || Number.isInteger(v.subject)));
+    const list = `'camera', ${Object.keys(GAZES).map(k => `'${k}'`).join(', ')}, [x, y] (−1…1), { at: [x, y, z] }, { subject: n }, or a track [[time | '@word', gaze], …]`;
+    if (Array.isArray(g) && Array.isArray(g[0])) {
+      for (const k of g) if (!(Array.isArray(k) && k.length === 2 && (typeof k[0] === 'number' || (typeof k[0] === 'string' && k[0][0] === '@')) && one(k[1]))) return `track key ${JSON.stringify(k)} — [time | '@word', gaze] with a gaze of ${list}`;
+      return null;
+    }
+    return one(g) ? null : `${JSON.stringify(g)} — ${list}`;
+  }
+  function eyeDriver(o, seed, S) {
+    const g = o.gaze == null ? 'camera' : o.gaze,
+      isTrack = Array.isArray(g) && Array.isArray(g[0]),
+      at = v => (typeof v === 'number' ? v : S && S.at ? S.at(v) : 0),
+      track = (isTrack ? g.map(([t, v]) => [at(t), v]) : [[0, g]]).sort((a, b) => a[0] - b[0]),
+      odd = hash(seed + 41, 0) < 0.5 ? 0 : 1, // the larger pupil
+      aniso = 0.02 + 0.05 * hash(seed + 43, 0),
+      Q = EYEQ,
+      T = window.THREE;
+    if (!Q.a) Object.assign(Q, { a: new T.Quaternion(), b: new T.Quaternion(), p: new T.Vector3(), m: new T.Matrix4(), up: new T.Vector3(0, 1, 0) });
+    // one target's rotation for eye e (in its parent's frame) → into quaternion q
+    const aimAt = (e, v, env, q) => {
+      let pt = null;
+      if (v === 'camera' || v === 'lens') pt = env.cam.position;
+      else if (v && !Array.isArray(v) && Array.isArray(v.at)) pt = Q.p.fromArray(v.at);
+      else if (v && !Array.isArray(v) && v.subject != null && env.heads) pt = env.heads(v.subject);
+      if (pt) {
+        // as Object3D.lookAt for a non-camera object: +z toward the point, in the parent's frame
+        const wp = e.getWorldPosition(new T.Vector3());
+        Q.m.lookAt(pt, wp, Q.up);
+        q.setFromRotationMatrix(Q.m);
+        if (e.parent) q.premultiply(e.parent.getWorldQuaternion(new T.Quaternion()).invert());
+        return q;
+      }
+      const d = Array.isArray(v) ? v : GAZES[v] || GAZES.away;
+      return q.setFromEuler(new T.Euler(-d[1] * 0.35, d[0] * 0.45, 0));
+    };
+    return function drive(eyes, t, env) {
+      let i = 0;
+      while (i < track.length - 1 && track[i + 1][0] <= t) i++;
+      const k = i > 0 ? Math.min(1, Math.max(0, (t - track[i][0]) / 0.06)) : 1,
+        e2 = k * k * (3 - 2 * k),
+        sac = saccadeAt(t, seed),
+        hip = R.noise ? (R.noise.n1(t * 0.23, seed + 47) - 0.5) * 0.05 + (R.noise.n1(t * 0.9, seed + 53) - 0.5) * 0.012 : 0;
+      eyes.forEach((e, n) => {
+        aimAt(e, track[i][1], env, Q.b);
+        if (e2 < 1) Q.b.slerpQuaternions(aimAt(e, track[i - 1][1], env, Q.a).clone(), Q.b.clone(), e2);
+        e.quaternion.copy(Q.b);
+        e.rotateY(sac[0]); // both eyes jump together
+        e.rotateX(sac[1]);
+        const pu = e.userData.pupil;
+        if (pu) pu.scale.setScalar((1 + hip) * (n === odd ? 1 + aniso : 1));
+        if (e.userData.look) e.userData.look(env.cam, env.key, env.catch);
+      });
+    };
+  }
   /** The lids' closure 0…1 at time t: a seeded blink every 2–5 s (one slot of 3.6 s holds one), now and then a double. Pure. */
   function blinkAt(t, seed) {
     const slot = 3.6,
@@ -1195,7 +1295,7 @@
       wet = (color, sss) => mat('wet', { color, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04, vary: 0, bump: 0, sss: sss || 0, sssCol: '#ff5040' }),
       onLid = (th, ph, r) => new T3.Vector3(r * Math.sin(th) * Math.sin(ph), r * Math.cos(th), r * Math.sin(th) * Math.cos(ph));
     for (const sx of [1, -1]) {
-      const e = REAL.eyeball(T3, mat, eyeR, sp.eyes, seed, { glint: 0.07 });
+      const e = REAL.eyeball(T3, mat, eyeR, sp.eyes, seed, { glint: 0.07, shaped: true });
       e.position.set(EYE.x * sx, EYE.y, EYE.z);
       eyes.push(e);
       hg.add(e);
@@ -1327,7 +1427,7 @@
     const lips = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
       poses = o.act === 'auto' && R.kinetic && S && S.words ? R.kinetic.act(S.words, Object.keys(EXPR)) : null,
       rig = { mouth: lips, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false },
-      gaze = o.gaze || 'camera',
+      gaze = eyeDriver(o, seed, S),
       breathe = 3.9 + (seed % 7) * 0.1;
     root.userData.rig = rig;
     return {
@@ -1355,20 +1455,10 @@
           live = 1 + F.talking * 1.6,
           wob = (k, sp2) => (nz ? (nz.n1(t * sp2, seed + k) - 0.5) * 2 : Math.sin(t * sp2 + k));
         pivot.rotation.set(F.head.nod + wob(1, 0.35) * 0.025 * live + (W.jawOpen || 0) * 0.03, F.head.turn + wob(2, 0.22) * 0.05, F.head.tilt + wob(3, 0.27) * 0.02 * live);
-        // the eyes find the lens (with small saccades), or look away
+        // the eyes: the gaze, its saccades, the pupils (eyeDriver)
         if (env && env.cam) {
           root.updateWorldMatrix(true, true);
-          for (const e of eyes) {
-            if (gaze === 'camera') e.lookAt(env.cam.position);
-            else {
-              const g = Array.isArray(gaze) ? gaze : [0.6, -0.1];
-              e.rotation.set(-g[1] * 0.35, g[0] * 0.45, 0);
-            }
-            const sac = Math.floor(t * 1.7);
-            e.rotateY((hash(seed, sac) - 0.5) * 0.05); // both eyes jump together
-            e.rotateX((hash(seed + 5, sac) - 0.5) * 0.04);
-            if (e.userData.look) e.userData.look(env.cam, env.key);
-          }
+          gaze(eyes, t, env);
         }
       },
     };
@@ -1806,7 +1896,7 @@
     const eyes = [];
     for (const side of ['L', 'R']) {
       const s = mhSphere(shape.parts['eye.' + side]),
-        e = REAL.eyeball(T3, mat, s.r * 0.97, sp.eyes, seed + (side === 'L' ? 0 : 1), { glint: 0.07 });
+        e = REAL.eyeball(T3, mat, s.r * 0.97, sp.eyes, seed + (side === 'L' ? 0 : 1), { glint: 0.07, shaped: true });
       e.position.set(...local(s.c));
       onHead.add(e);
       eyes.push(e);
@@ -1941,7 +2031,7 @@
     const lipsTrack = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
       poses = o.act === 'auto' && R.kinetic && S && S.words ? R.kinetic.act(S.words, Object.keys(EXPR)) : null,
       face = { mouth: lipsTrack, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false },
-      gaze = o.gaze || 'camera',
+      gaze = eyeDriver(o, seed, S),
       breathe = 3.9 + (seed % 7) * 0.1,
       morphed = Object.values(meshes).filter(m => m.morphTargetDictionary),
       E = new T3.Euler(),
@@ -1999,20 +2089,10 @@
           tilt = F2.head.tilt + wob(3, 0.27) * 0.02 * live;
         for (const n of ['neck01', 'neck02', 'neck03']) pose(n, nod * 0.2, turn * 0.22, tilt * 0.22);
         pose('head', nod * 0.4, turn * 0.34, tilt * 0.34);
-        // the eyes find the lens (with small saccades together), or look away
+        // the eyes: the gaze, its saccades, the pupils (eyeDriver)
         if (env && env.cam) {
           root.updateWorldMatrix(true, true);
-          for (const e of eyes) {
-            if (gaze === 'camera') e.lookAt(env.cam.position);
-            else {
-              const gz = Array.isArray(gaze) ? gaze : [0.6, -0.1];
-              e.rotation.set(-gz[1] * 0.35, gz[0] * 0.45, 0);
-            }
-            const sac = Math.floor(t * 1.7);
-            e.rotateY((hash(seed, sac) - 0.5) * 0.05);
-            e.rotateX((hash(seed + 5, sac) - 0.5) * 0.04);
-            if (e.userData.look) e.userData.look(env.cam, env.key);
-          }
+          gaze(eyes, t, env);
         }
       },
     };
@@ -2460,7 +2540,7 @@
       const e0 = (info.eyes || {})[side] || [side === 'L' ? 0.033 : -0.033, -0.05, 1.63, 0.0125],
         w = new T3.Vector3(e0[0], e0[2], -e0[1]);
       eyeW[side] = w;
-      const e = REAL.eyeball(T3, mat, e0[3] * 0.97, sp.eyes, seed + (side === 'L' ? 0 : 1), { glint: 0.07 });
+      const e = REAL.eyeball(T3, mat, e0[3] * 0.97, sp.eyes, seed + (side === 'L' ? 0 : 1), { glint: 0.07, shaped: true });
       e.position.copy(hl(w));
       onHead.add(e);
       eyes.push(e);
@@ -2628,7 +2708,7 @@
     const lipsTrack = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
       poses = o.act === 'auto' && R.kinetic && S && S.words ? R.kinetic.act(S.words, Object.keys(EXPR)) : null,
       face = { mouth: lipsTrack, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false },
-      gaze = o.gaze || 'camera',
+      gaze = eyeDriver(o, seed, S),
       breathe = 3.9 + (seed % 7) * 0.1,
       morphed = [];
     scene.traverse(n => {
@@ -2669,19 +2749,10 @@
           tilt = F2.head.tilt + wob(3, 0.27) * 0.02 * live;
         for (const n of ['spine.004', 'spine.005']) pose(n, nod * 0.3, turn * 0.33, tilt * 0.33);
         pose('spine.006', nod * 0.4, turn * 0.34, tilt * 0.34);
+        // the eyes: the gaze, its saccades, the pupils (eyeDriver)
         if (env && env.cam) {
           root.updateWorldMatrix(true, true);
-          for (const e of eyes) {
-            if (gaze === 'camera') e.lookAt(env.cam.position);
-            else {
-              const gz = Array.isArray(gaze) ? gaze : [0.6, -0.1];
-              e.rotation.set(-gz[1] * 0.35, gz[0] * 0.45, 0);
-            }
-            const sac = Math.floor(t * 1.7);
-            e.rotateY((hash(seed, sac) - 0.5) * 0.05);
-            e.rotateX((hash(seed + 5, sac) - 0.5) * 0.04);
-            if (e.userData.look) e.userData.look(env.cam, env.key);
-          }
+          gaze(eyes, t, env);
         }
       },
     };
@@ -3549,11 +3620,15 @@
         if (o.beard != null && o.beard !== true && o.beard !== false && o.beard !== 'full') out.push(`${where}: subject ${name} options.beard on the stylized body — true (the pack's full beard) or false`);
       }
       if (o.muscle != null && !(typeof o.muscle === 'number' && o.muscle >= 0 && o.muscle <= 1)) out.push(`${where}: subject ${name} options.muscle — a number 0…1`);
+      if (o.gaze != null && o.base !== 'stylized') {
+        const bad = gazeProblem(o.gaze);
+        if (bad) out.push(`${where}: subject ${name} options.gaze ${bad}`);
+      }
       if (o.detail != null && !(typeof o.detail === 'number' && o.detail >= 0 && o.detail <= 3)) out.push(`${where}: subject ${name} options.detail — the scan skin's depth, a number 0…3`);
       if (o.face && !Array.isArray(o.face)) for (const k of Object.keys(o.face)) if (!RIG.includes(k)) out.push(`${where}: subject ${name} options.face.${k} — the rig has ${RIG.join(' ')}`);
     }
     return out;
   }
 
-  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);
