@@ -24,7 +24,11 @@
     // the story's tension, scene by scene: the hook, a calm explanation that builds to the stranger on the tape (the
     // rewind), the twist, and a quiet release; the music's level follows it (mix.lanes)
     rewind: '8:@strange',
-    mix: { lanes: { music: [['1:0', -5], ['2:0', -11, 'ioSine'], ['4:0', -9, 'ioSine'], ['6:0', -6, 'ioSine'], ['7:0', -3, 'ioSine'], ['8:0', 0, 'ioSine'], ['9:0', -1], ['9:2', -12, 'outQuad'], ['10:0', -14, 'ioSine'], ['@end', -18, 'ioSine']] } },
+    mix: { lanes: {
+      music: [['1:0', -6], ['2:0', -13, 'ioSine'], ['4:0', -10, 'ioSine'], ['6:0', -4, 'ioSine'], ['7:0', 0, 'ioSine'], ['8:0', 3, 'ioSine'], ['9:0', 2], ['9:2', -12, 'outQuad'], ['10:0', -16, 'ioSine'], ['@end', -22, 'ioSine']],
+      // the whole mix breathes with the story: a step back for the calm explanation, the full level at the stranger, a hush for the release
+      master: [['1:0', 0], ['2:0', -2, 'ioSine'], ['5:0', -1, 'ioSine'], ['7:0', 0, 'ioSine'], ['9:2', 0], ['10:0', -4, 'ioSine'], ['11:0', -6, 'ioSine']],
+    } },
     foley: 'auto',
     voicescore: { follow: true },
     scenes: [
