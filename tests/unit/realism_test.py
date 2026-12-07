@@ -345,6 +345,16 @@ check(clips["score"] == 0, f"gamut: 5 % of the subject clipping its red channel 
 check(R.p_gamut(grey, (0, 0, 300, 400))["score"] == 1, "gamut: a white that clips every channel is white, not a hue shift")
 check(R.p_gamut(gamut_frame(), None) is None, "gamut: no subject box, no part")
 check("far" in R.APPLIES["gamut"], "gamut: judged at every size")
+# the 2D overlay (a caption's accent chip, a title's accent word: saturated, clipped on purpose) is not the shot
+cap = _np.full((600, 1080, 3), 120, _np.uint8)
+cap[..., 0] = 180
+cap[100:160, 300:780] = (255, 196, 107)  # the caption's highlighted word, 4.4 % of the box
+check(R.p_gamut(cap, (0, 0, 1080, 600))["score"] == 0, "gamut: a clipped accent chip counts when nothing says it is the overlay")
+over = R.p_gamut(cap, (0, 0, 1080, 600), [[300, 100, 480, 60]])
+check(over["score"] == 1 and over["value"] == 0, f"gamut: the layout QA's boxes (the overlay) are left out ({over['text']})")
+half = _np.full((600, 540, 3), 120, _np.uint8)
+half[50:80, 150:390] = (255, 196, 107)  # the same chip on a frame drawn at half size
+check(R.p_gamut(half, (0, 0, 540, 600), [[300, 100, 480, 60]])["score"] == 1, "gamut: the boxes are frame px, scaled onto a smaller frame")
 
 print(f"realism_test: {len(fails)} failure(s)" if fails else "realism_test: all passed")
 sys.exit(1 if fails else 0)
