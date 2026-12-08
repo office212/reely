@@ -115,7 +115,7 @@
   "layout:tests/extend_hooks": 4.5,
   "layout:tests/eyetrace_fixed": 3.4,
   "layout:tests/eyetrace_jump": 3.2,
-  "layout:tests/fairness": 230.0,
+  "layout:tests/fairness": 1300.0,
   "layout:tests/foley": 6.0,
   "layout:tests/frame0": 6.1,
   "layout:tests/genome": 8.6,
