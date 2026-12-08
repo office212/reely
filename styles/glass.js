@@ -73,7 +73,7 @@
     c.globalCompositeOperation = 'source-over';
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = 'low';
     ctx.drawImage(F.c, 0, 0, fw, fh, 0, 0, W, H);
     ctx.restore();
   }
@@ -222,8 +222,9 @@
       shapes.roundRect(c, x + 1, y + 1, w - 2, h - 2, r);
       c.stroke();
     });
-  const grain = () =>
-    sprite('gs:grain', W / 2, H / 2, (c, w, h) => {
+  /** A fine static grain so the gradients never band, under a soft vignette: one sprite per ground, one composite a frame. */
+  const grain = dark =>
+    sprite(`gs:grain:${dark ? 1 : 0}`, W / 2, H / 2, (c, w, h) => {
       const r = R.rng(91),
         img = c.createImageData(Math.ceil(w), Math.ceil(h)),
         d = img.data;
@@ -233,6 +234,9 @@
         d[i + 3] = Math.floor(r() * 10);
       }
       c.putImageData(img, 0, 0);
+      const vc = dark ? '#05041a' : '#3a2f7a';
+      c.fillStyle = grad.radial(c, w / 2, h / 2, h * 0.4, h * 0.75, [rgba(vc, 0), rgba(vc, dark ? 0.4 : 0.12)]);
+      c.fillRect(0, 0, w, h);
     });
 
   R.style({
@@ -267,10 +271,9 @@
       ctx.restore();
     },
 
-    /** A fine static grain so the gradients never band, and a soft vignette. */
+    /** The grain and the vignette, baked together. */
     texture(ctx) {
-      ctx.drawImage(grain(), 0, 0, W, H);
-      K.vignette(ctx, cur.dark ? '#05041a' : '#3a2f7a', cur.dark ? 0.4 : 0.12, 0.4, 0.75);
+      ctx.drawImage(grain(cur.dark), 0, 0, W, H);
     },
 
     /** Glass bubbles drifting up the margins, catching the light. */

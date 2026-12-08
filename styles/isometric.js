@@ -30,6 +30,30 @@
   });
   const ISO = { x: Math.cos(PI / 6), y: Math.sin(PI / 6) }, // the grid's axes leave a point at ±30°
     cur = { M: null, dark: false };
+  /** WCAG contrast of two colours. */
+  const ratio = (a, b) => {
+    const L = c => {
+      const v = R.parseColor(c).slice(0, 3).map(x => ((x /= 255) <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)));
+      return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+    };
+    const x = L(a),
+      y = L(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  const ACC = new Map();
+  /** The accent, deepened on a ground it would not read on (3 : 1 against both ends of the mood's sky). */
+  function accentOn(M) {
+    if (!M || M.dark) return P.accent;
+    const key = P.accent + M.top + M.bottom;
+    let c = ACC.get(key);
+    if (c) return c;
+    c = P.accent;
+    for (let k = 0.1; k <= 1.001 && Math.min(ratio(c, M.top), ratio(c, M.bottom)) < 3.2; k += 0.1) c = K.mx(P.accent, '#7a1606', k);
+    ACC.set(key, c);
+    return c;
+  }
+  const PAL = Object.assign({}, P);
+  Object.defineProperty(PAL, 'accent', { enumerable: true, get: () => accentOn(cur.M) });
   const light = c => K.mx(c, '#ffffff', 0.32),
     dark = c => K.mx(c, P.ink, 0.3);
 
@@ -400,7 +424,7 @@
   R.style({
     id: 'isometric',
     requires: ['kit'],
-    palette: P,
+    palette: PAL,
     fonts: { display: 'Outfit', body: 'Outfit' },
     textureMode: 'static',
     contrast: () => (cur.dark ? '#ffffff' : P.ink),
@@ -479,17 +503,18 @@
       weight: 800,
       size: 106,
       lineHeight: 1.06,
+      maxLines: 2, // three lines of 106 px would reach the apps' top strip: a long title shrinks instead
       effect: 'slide',
       stagger: 0.08,
       dur: 0.6,
       color: P.ink,
-      accent: P.accent,
+      accent: PAL.accent,
       y: 330,
       maxWidth: 900,
       /** Extruded lettering: a stack of shaded layers up and to the right, the face on top. */
       paint(ctx, w) {
-        const face = w.em ? P.accent : cur.dark ? '#ffffff' : P.ink,
-          side = w.em ? K.mx(P.accent, P.ink, 0.4) : cur.dark ? K.mx(cur.M ? cur.M.hue : P.colors[1], P.ink, 0.25) : K.mx(cur.M ? cur.M.hue : P.colors[1], P.ink, 0.35),
+        const face = w.em ? accentOn(cur.M) : cur.dark ? '#ffffff' : P.ink,
+          side = w.em ? K.mx(accentOn(cur.M), P.ink, 0.4) : cur.dark ? K.mx(cur.M ? cur.M.hue : P.colors[1], P.ink, 0.25) : K.mx(cur.M ? cur.M.hue : P.colors[1], P.ink, 0.35),
           n = 7,
           step = w.size * 0.016;
         ctx.fillStyle = rgba(P.ink, cur.dark ? 0.35 : 0.14); // the long shadow under the type
