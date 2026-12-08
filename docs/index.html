@@ -1276,7 +1276,7 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
     const body = cut < 0 ? [el('b', { textContent: text })] : [el('b', { textContent: text.slice(0, cut) }), text.slice(cut)];
     list.append(el('li', { className: part === 2 ? 'p2' : '' }, [el('span', { className: 'n', textContent: String(n).padStart(2, '0') }), el('span', {}, body)]));
   });
-  list.append(el('li', { className: 'next' }, [el('span', { className: 'n', textContent: '★★' }), el('span', {}, [el('b', { textContent: 'Next' }), ': a showcase made entirely in the studio, judged 95+'])]));
+  list.append(el('li', { className: 'next' }, [el('span', { className: 'n', textContent: '★★' }), el('span', {}, [el('b', { textContent: 'Done' }), ': the rain showcase, made entirely in the studio, judged 95/100'])]));
 
   // ── cards light up under the pointer ──
   document.querySelectorAll('.glow').forEach(card => card.addEventListener('pointermove', e => {
