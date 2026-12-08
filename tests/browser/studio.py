@@ -181,6 +181,39 @@ def run(h):
         page.keyboard.press("Escape")
         h.check(not page.evaluate("document.getElementById('help').open"), "Esc closes them")
 
+        # ── the sound switches of the whole video, a label pinned to the shot ──
+        page.select_option("#v-form", "on")
+        page.select_option("#v-foley", "on")
+        page.select_option("#s3-block", "pin")
+        h.check(page.is_visible("#s3-b-to") and page.is_visible("#s3-b-text"), "a pin card has its label and what it points at")
+        page.fill("#s3-b-text", "here")
+        page.fill("#s3-b-at", "1.5")
+        page.select_option("#s3-b-when", "land")
+        page.select_option("#v-tension", "pulse")
+        page.fill("#s3-tension", "0.8")
+        page.keyboard.press("Control+s")
+        page.wait_for_function("document.getElementById('dirty').textContent === ''", timeout=120_000)
+        v = SF.SceneFile.parse(scene.read_text(encoding="utf-8")).node.value
+        b3 = v["scenes"][2].get("block") or {}
+        h.check(b3.get("land") == 1.5 and "at" not in b3, f"'has arrived by' writes land: {b3}")
+        h.check(v.get("tension") == "pulse" and v["scenes"][2].get("tension") == 0.8, f"the curve and a card's tension: {v.get('tension')} {v['scenes'][2].get('tension')}")
+        h.check(page.is_disabled("#v-lanes"), "no mix lanes: nothing to take out")
+        page.select_option("#s3-block", "")
+        page.select_option("#v-tension", "")
+        page.fill("#s3-tension", "")
+        page.keyboard.press("Control+s")
+        page.wait_for_function("document.getElementById('dirty').textContent === ''", timeout=120_000)
+        v = SF.SceneFile.parse(scene.read_text(encoding="utf-8")).node.value
+        h.check(v.get("music") == {"form": "auto"} and v.get("foley") == "auto" and "voicescore" not in v, f"the switches write music.form and foley: {v.get('music')} {v.get('foley')}")
+        h.check("tension" not in v and "tension" not in v["scenes"][2], "the tension taken out again")
+        page.select_option("#v-form", "")
+        page.select_option("#v-foley", "")
+        page.keyboard.press("Control+s")
+        page.wait_for_function("document.getElementById('dirty').textContent === ''", timeout=120_000)
+        v = SF.SceneFile.parse(scene.read_text(encoding="utf-8")).node.value
+        h.check("music" not in v and "foley" not in v, "switched off, the keys are gone")
+        h.check(page.is_visible("#run-perfect"), "a Perfect button")
+
         # ── a frame of a card ──
         page.click("#s2-frame")
         page.wait_for_selector("#s2-figure img", timeout=120_000)

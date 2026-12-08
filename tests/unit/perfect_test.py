@@ -151,6 +151,25 @@ def main():
     new, why = P.apply_fix(SRC, got[0]["fix"], SAYS, [{}, {}, {}]) if got else (None, "no plan")
     check(len(got) == 1 and new and "mix: { lanes:" in new and P.describe(got[0]["fix"]).startswith("mix.lanes.music"), f"lanes: a failing tension plans the edit ({why})")
     check("r = 0.30" in P.cause({"measure": "tension", "finding": got[0]["finding"], "fix": got[0]["fix"]}), "lanes: the cause names the fit")
+    # --score: past the bar until the score is there too
+    from types import SimpleNamespace as NS
+    check(P.reached({"pass": True, "score": 82}, NS(score=None)) and not P.reached({"pass": True, "score": 82}, NS(score=95))
+          and P.reached({"pass": True, "score": 95.0}, NS(score=95)) and not P.reached({"pass": False, "score": 99}, NS(score=95)), "--score: the aim past the bar")
+    # a loudness wall in a video with a curve: the whole mix moves a little with it (mix.lanes.master), beside the music's lane
+    from tools import judge as J
+    wall = {"id": "loudness", "pass": False, "where": [{"what": "a wall: the short-term loudness moves only 2.2 LU"}], "findings": []}
+    J.wall_lanes(wall, times, designed, [0, 6, 12, 20])
+    fx = wall["findings"][0]["fix"] if wall["findings"] else {}
+    check(fx.get("bus") == "master" and fx["keys"][0] == ["1:0", P.MASTER_LOW] and any(r[1] == P.MASTER_HIGH for r in fx["keys"]),
+          f"lanes: a loudness wall plans the master lane ({fx})")
+    new, why = P.fix_lanes(P.fix_lanes(SRC, rows)[0], fx["keys"], "master")
+    check(new and "music: [['1:0', -6]" in new and "master: [['1:0', -3]" in new and P.describe(fx).startswith("mix.lanes.master"), f"lanes: the master lane beside the music's ({why})")
+    hole = {"id": "loudness", "pass": False, "where": [{"what": "a hole: 2.0 s more than 20 LU under"}], "findings": []}
+    nocurve = dict(wall, findings=[])
+    passed = dict(wall, findings=[], **{"pass": True})
+    for m, d in ((hole, designed), (nocurve, None), (passed, designed)):
+        J.wall_lanes(m, times, d, [0, 6, 12, 20])
+        check(not m["findings"], f"lanes: no master lane without a wall or a curve ({m})")
     # the edit written and undone: `reely perfect --undo` puts the file back as it was before the lane
     with tempfile.TemporaryDirectory() as d:
         sc = Path(d) / "x.scene.js"

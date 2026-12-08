@@ -58,7 +58,7 @@ first, because every later stage is cheaper with them; the no-code studio comes 
 | 23 | Infrastructure: scenes rendered in parallel across machines (shards merged by the scene cache), a live editor in `reely dev` (a timeline, click a scene, change a light or an angle, see it at once) | ✓ #49 |
 | 24 | A likeness from a photo: appearance parameters (tone, hair, eye colour, face-shape morphs) measured from one photo of the user, behind an explicit consent flag in the scene file; refused for a photo without it, never a named public figure | ✓ #50 |
 | 25 | The studio: a no-code app (`reely studio`) on top of everything — a topic in, the director's concepts, scenes edited as cards (say, shot, block, music) with live preview, judge and render buttons, the delivery file out; accessible (keyboard throughout, screen-reader labels, contrast, captions, reduced motion), installable and documented for people who never write code | ✓ #52 |
-| ★★ | Finish line two: a showcase made entirely in the studio, judged 95+, in the README | — |
+| ★★ | Finish line two: a showcase made entirely in the studio, judged 95+, in the README | ✓ 95 (PR pending) |
 
 ## The gate's baseline (stage 0, `reely frames` on main 9b87c1c)
 
@@ -167,8 +167,18 @@ Each stage that adds a capability adds the realism part that measures it (tools/
   gets 40 minutes in CI (the fairness set runs on a shard of its own). Frames 97 → 97 through every stage.
   Open: two scene-file editors (`tools/_scenefile.py` for the studio, `tools/_scenesrc.py` for `reely dev`) to unify;
   the voice showcase's scene 9 scores 0 on `life`.
+- ★★ — PR pending (branch s26, on s25): finish line two. `videos/rain.scene.js`, *Why Does Rain Smell So Good?* (10
+  scenes, 79 s, the Kokoro voice), made entirely in `reely studio` by its own page (`tools/studio_showcase.py`: topic →
+  concept 1 → the video's form → ten cards → Narrate → Check → Perfect until 95 → Render → Encode); judged 95/100 (realism
+  96, loudness 5.0 LU, tension r = 0.52 the one partial measure). What the studio gained on the way: the shot sentence
+  reads `talking to camera`, hair, `rain starts at @w`, `turning to twilight at @w`, `the lamp switches on at @w`,
+  `breath vapour`, `phone screen lights her face at @w`; a pin block; a card's tension; a block's `land`; switches for
+  the music form, voicescore, foley, the tension arc and the mix lanes; Perfect (with `--score`) and a draft render.
+  `reely perfect` makes a sixth edit: mix.lanes.master from the curve on a loudness wall (the voice holds a music lane
+  still). Open: the tension fit (0.52) — the wide block shots measure calmer than any curve that keeps the story.
 
 ## Next step
 
-★★, finish line two: a showcase made entirely in `reely studio` (a topic in, the concepts, cards, preview, judge,
-render, the delivery file out — no code written by hand), judged 95+, in the README. Then the open items above.
+The open items above: one scene-file editor for the studio and `reely dev`, the voice showcase's scene 9 `life`, the
+fairness gap (dark and deep-skinned women), and a tension fit above 0.6 for the studio showcase (a full-quality record of it
+on a machine with a GPU).

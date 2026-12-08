@@ -72,9 +72,15 @@
     graph: [{ k: 'kind', type: 'choice', choices: ['', 'bar', 'line'], label: 'Kind' }, { k: 'data', type: 'pairs', a: 'label', b: 'value', number: true, label: 'Data — one per line: label | value' },
       { k: 'unit', label: 'Unit after each value' }, { k: 'axis', label: 'Caption under the chart' }],
     kinetic: [{ k: 'style', type: 'choice', choices: ['', 'pop', 'slam', 'type', 'wave', 'stack', 'split'], label: 'How the words arrive' }],
+    pin: [{ k: 'text', label: 'Label' }, { k: 'note', label: 'Second line' },
+      { k: 'to', type: 'choice', choices: ['', 'head', 'face', 'eye', 'eyes', 'hand', 'left hand', 'chest', 'hips', 'feet', 'subject', 'waveform', 'head 2'], label: 'Points at (in the shot)' }],
   };
   const BLOCK_NAMES = { figure: 'One picture', comparison: 'Two things side by side', cutaway: 'A cross-section in layers', flow: 'Steps with arrows', counter: 'A big number that counts',
-    timeline: 'Events on a line', zoom: 'Zoom into a detail', graph: 'A chart', kinetic: 'The narration as moving words' };
+    timeline: 'Events on a line', zoom: 'Zoom into a detail', graph: 'A chart', kinetic: 'The narration as moving words', pin: 'A label pinned to the shot' };
+  // what happens in a shot: a person's action and the world changing (the sentence parser's phrases; @word is a word of the say)
+  const SHOT_ACTIONS = ['talking to camera', 'with her hair in a bun', 'with short hair', 'walks in from the left', 'walks in from the right', 'sitting on the sofa', 'leaning on the bench', 'holding a phone',
+    'with a cup of coffee', 'with a microphone', 'rain starts at @word', 'snow starts at @word', 'turning to twilight at @word', 'turning to night at @word',
+    'the lamp switches on at @word', 'breath vapour', 'phone screen lights her face at @word', 'a glowing waveform', 'rack focus on @word'];
   const SHOT_GROUPS = [['subjects', 'Subject'], ['sets', 'Place (set)'], ['lights', 'Light'], ['particles', 'In the air'], ['moves', 'Camera move'], ['sizes', 'Shot size'], ['looks', 'Colour look']];
   function shotPhrase(group, w) {   // the words the shot sentence parser reads unambiguously (styles/_models.js REAL.parse)
     if (group === 'sets') return ['snow', 'ice', 'sand', 'rock', 'water', 'street'].includes(w) ? `on ${w}` : w;
@@ -224,6 +230,50 @@
     $('music-file').textContent = mu.file ? `The music is the file ${mu.file}: mood still picks the sound effects; tempo and key do not apply.` : '';
     styleHint(); paletteHint();
     for (const e of document.querySelectorAll('#video-form input, #video-form select')) e.disabled = !!S.readOnly;
+    fillSwitches();
+    fillCurve();
+  }
+  // video keys the form switches on and off (next to `scenes`): a value the file writes in another way is kept, shown as written
+  const VIDEO_SWITCHES = [
+    { id: 'v-form', on: 'auto', get: v => v.music && typeof v.music === 'object' ? v.music.form : undefined,
+      put: (v, on) => { const m = v.music && typeof v.music === 'object' && !isCode(v.music) ? v.music : {}; if (on) m.form = 'auto'; else delete m.form; if (Object.keys(m).length) v.music = m; else delete v.music; } },
+    { id: 'v-follow', on: true, get: v => v.voicescore && typeof v.voicescore === 'object' ? v.voicescore.follow : undefined,
+      put: (v, on) => { const m = v.voicescore && typeof v.voicescore === 'object' && !isCode(v.voicescore) ? v.voicescore : {}; if (on) m.follow = true; else delete m.follow; if (Object.keys(m).length) v.voicescore = m; else delete v.voicescore; } },
+    { id: 'v-foley', on: 'auto', get: v => v.foley, put: (v, on) => { if (on) v.foley = 'auto'; else delete v.foley; } },
+  ];
+  const TENSION_ARCS = [['rise-break-release', 'rise, break, release'], ['slow-burn', 'slow burn'], ['pulse', 'pulse: three waves'], ['hook-hold', 'hook and hold'],
+    ['crescendo', 'crescendo'], ['decay', 'decay'], ['steady', 'steady']];
+  const lanesOf = v => (v.mix && typeof v.mix === 'object' && !isCode(v.mix) && v.mix.lanes && typeof v.mix.lanes === 'object' ? v.mix.lanes : null);
+  function fillCurve() {
+    const t = S.video.tension, known = TENSION_ARCS.some(a => a[0] === t);
+    const own = t !== undefined && !known;
+    options($('v-tension'), [['', 'none'], ...TENSION_ARCS].concat(own ? [['file', 'as written in the file (points)']] : []), own ? 'file' : t || '');
+    $('v-tension').disabled = !!S.readOnly || own;
+    const ln = lanesOf(S.video), has = !!(ln && (ln.music !== undefined || ln.master !== undefined));
+    const coded = S.video.mix !== undefined && !lanesOf(S.video) && isCode(S.video.mix);
+    options($('v-lanes'), [['', 'none (Perfect writes them from the curve)']].concat(has ? [['keep', `written: ${['music', 'master'].filter(k => ln[k] !== undefined).join(' and ')}`]] : []), has ? 'keep' : '');
+    $('v-lanes').disabled = !!S.readOnly || coded || !has;
+  }
+  function readCurve() {
+    const t = $('v-tension').value;
+    if (t !== 'file') { if (t) S.video.tension = t; else delete S.video.tension; }
+    const ln = lanesOf(S.video);
+    if ($('v-lanes').value === '' && ln) {
+      delete ln.music; delete ln.master;
+      if (!Object.keys(ln).length) delete S.video.mix.lanes;
+      if (!Object.keys(S.video.mix).length) delete S.video.mix;
+    }
+  }
+  function fillSwitches() {
+    for (const w of VIDEO_SWITCHES) {
+      const cur = w.get(S.video), sel = $(w.id);
+      const authored = cur !== undefined && cur !== false && cur !== w.on;
+      options(sel, [['', 'off'], ['on', 'on']].concat(authored ? [['file', 'as written in the file']] : []), authored ? 'file' : cur === w.on ? 'on' : '');
+      sel.disabled = !!S.readOnly || authored;
+    }
+  }
+  function readSwitches() {
+    for (const w of VIDEO_SWITCHES) { const v = $(w.id).value; if (v !== 'file') w.put(S.video, v === 'on'); }
   }
   function styleHint() {
     const s = S.cat.styles.find(x => x.name === $('v-style').value);
@@ -246,6 +296,8 @@
     mu.arp = $('v-arp').value; mu.sub = $('v-sub').value;
     m.music = kvText(mu);
     m.deliver = $('v-deliver').value || null;
+    readSwitches();
+    readCurve();
   }
 
   // ── the scene cards ─────────────────────────────────────────────────────
@@ -317,6 +369,13 @@
       options(sel, [['', 'the style\'s default'], ...S.cat.bg.map(b => [b, b])], sc.bg || '');
       fields.append(field(`${p}-bg`, 'Background mood', sel));
     }
+    // this scene's tension: a point of the video's curve in its middle
+    if (isCode(sc.tension)) fields.append(codeField(`${p}-tension`, 'Tension here', sc.tension));
+    else {
+      const inp = el('input', { id: `${p}-tension`, type: 'number', min: 0, max: 1, step: 0.05, value: sc.tension == null ? '' : String(sc.tension), disabled: ro,
+        on: { input: e => { const v = e.target.value.trim(); if (v === '' || !isFinite(+v)) delete sc.tension; else sc.tension = Math.min(1, Math.max(0, +v)); changed(); } } });
+      fields.append(field(`${p}-tension`, 'Tension here', inp, '0 calm … 1 the peak. Empty: the video\'s tension curve decides. It drives the music, the camera\'s energy and the cut.'));
+    }
     // a realistic shot
     if (sc.shot !== undefined || (S.meta.style || '') === 'realistic') fields.append(shotEditor(sc, p, ro));
     // the block
@@ -360,6 +419,9 @@
       for (const w of words) og.append(el('option', { value: shotPhrase(g, w), text: about[w] ? `${w} — ${about[w]}`.slice(0, 90) : w }));
       sel.append(og);
     }
+    const acts = el('optgroup', { label: 'What happens (write the word for @word)' });
+    for (const a of SHOT_ACTIONS) acts.append(el('option', { value: a, text: a }));
+    sel.append(acts);
     const add = el('button', { type: 'button', class: 'small', id: `${p}-shot-add`, text: 'Add to the shot', disabled: ro, on: { click: () => {
       if (!sel.value) { sel.focus(); return; }
       const cur = inp.value.trim();
@@ -401,10 +463,31 @@
     if (!b) return box;
     const grid = el('div', { class: 'grid' });
     for (const f of BLOCK_FIELDS[type] || []) grid.append(blockField(b, f, `${p}-b-${f.k.replace(/\W/g, '-')}`, ro));
-    grid.append(blockField(b, { k: b.land !== undefined ? 'land' : 'at', label: b.land !== undefined ? 'Arrived by (seconds or @word)' : 'Appears at (seconds or @word)' }, `${p}-b-at`, ro,
-      'Leave empty for the default. @word: when the narrator says that word.'));
+    grid.append(...timingFields(b, p, ro));
     box.append(grid);
     return box;
+  }
+
+  // when the block is there: its entrance starts at the time (at) or has ended by it (land: arrived as the word is said)
+  function timingFields(b, p, ro) {
+    const key = () => (b.land !== undefined ? 'land' : 'at');
+    const cur = b[key()];
+    if (isCode(cur)) return [codeField(`${p}-b-at`, 'Appears at', cur)];
+    const when = el('select', { id: `${p}-b-when`, disabled: ro, on: { change: e => {
+      const v = b[key()];
+      delete b.at; delete b.land;
+      if (v !== undefined) b[e.target.value] = v;
+      changed();
+    } } });
+    options(when, [['at', 'starts to appear at'], ['land', 'has arrived by']], key());
+    const inp = el('input', { id: `${p}-b-at`, type: 'text', value: cur == null ? '' : String(cur), disabled: ro, on: { input: e => {
+      const v = e.target.value.trim();
+      delete b.at; delete b.land;
+      if (v !== '') b[when.value] = isFinite(+v) ? +v : v;
+      changed();
+    } } });
+    return [field(`${p}-b-when`, 'Timing', when, 'Has arrived by: the entrance ends on the word, so it is there as it is said.'),
+      field(`${p}-b-at`, 'Time (seconds or @word)', inp, 'Leave empty for the default. @word: when the narrator says that word.')];
   }
 
   function blockField(b, f, id, ro, hintText) {
@@ -530,7 +613,8 @@
       const eng = $('o-engine').value;
       if (eng === 'estimate') options.estimate = true; else options.engine = eng;
     }
-    if (kind === 'render') options.proxy = $('o-proxy').checked;
+    if (kind === 'perfect' && $('o-score').value) options.score = +$('o-score').value;
+    if (kind === 'render') { options.proxy = $('o-proxy').checked; if ($('o-draft').checked) options.quality = 'draft'; }
     if (kind === 'encode' && $('o-to').value) options.to = $('o-to').value;
     try {
       const j = await api('/api/jobs', { project: S.name, kind, options });
@@ -568,10 +652,11 @@
   async function finished(v) {
     const ok = v.status === 'ok';
     const what = { narrate: ok ? 'The narration is recorded and the scenes are timed.' : '', check: ok ? 'No layout problem.' : 'The check found problems (see the log).',
-      judge: ok ? 'The video clears the bar.' : 'The video is below the bar (see the log).', render: ok ? 'The video file is recorded.' : '',
+      judge: ok ? 'The video clears the bar.' : 'The video is below the bar (see the log).',
+      perfect: ok ? 'The video clears the bar (the edits are in the file).' : 'Perfect made what safe edits it could; the log says what is left.', render: ok ? 'The video file is recorded.' : '',
       encode: ok ? 'The delivery file is ready (see Files).' : '', preview: ok ? 'The frame is ready.' : '' }[v.kind] || '';
     status(`${v.label} ${ok ? 'finished' : v.status === 'cancelled' ? 'was cancelled' : `failed (exit ${v.code})`}${v.seconds ? ` in ${v.seconds} s` : ''}. ${what}`, ok ? 'ok' : 'bad');
-    if (v.kind === 'check' || v.kind === 'judge') {
+    if (v.kind === 'check' || v.kind === 'judge' || v.kind === 'perfect') {
       const lines = ($('log').textContent || '').split('\n').filter(l => /^\s*✗/.test(l)).map(l => l.trim().replace(/^✗\s*/, ''));
       showProblems(lines.slice(0, 40), []);
     }
@@ -700,7 +785,7 @@
     $('play').addEventListener('click', play);
     for (const b of document.querySelectorAll('#side [data-job]')) b.addEventListener('click', () => runJob(b.dataset.job));
     for (const id of ['v-title', 'v-tempo']) $(id).addEventListener('input', () => { changed(); if (id === 'v-title') $('editor-h').textContent = $('v-title').value || S.name; });
-    for (const id of ['v-style', 'v-palette', 'v-mood', 'v-key', 'v-arp', 'v-sub', 'v-deliver']) $(id).addEventListener('change', () => {
+    for (const id of ['v-style', 'v-palette', 'v-mood', 'v-key', 'v-arp', 'v-sub', 'v-deliver', 'v-form', 'v-follow', 'v-foley', 'v-tension', 'v-lanes']) $(id).addEventListener('change', () => {
       changed();
       if (id === 'v-style') { styleHint(); readVideoForm(); renderScenes(); $('v-style').focus(); }
       if (id === 'v-palette') paletteHint();

@@ -126,10 +126,14 @@ def loudness(m, ctx):
     hole = any("a hole" in (w.get("what") or "") for w in m.get("where") or [])
     integ = any("integrated" in (w.get("what") or "") for w in m.get("where") or [])
     rows = ctx.get("lanes")
+    master = next(((f.get("fix") or {}).get("keys") for f in m.get("findings") or [] if (f.get("fix") or {}).get("bus") == "master"), None)
     if wall:
         if rows:
             texts.append("a mix that moves: mix.lanes.music after the tension curve (louder at the peak, down in the calm)")
             edits.append(("mix.lanes.music from the tension curve", lambda s: P.fix_lanes(s, rows)))
+        if master:
+            texts.append("and the whole mix a little with it: mix.lanes.master (−3 dB in the calm, +1.5 dB at the peak) — the voice holds a music lane's level still")
+            edits.append(("mix.lanes.master from the tension curve", lambda s: P.fix_lanes(s, master, "master")))
         else:
             texts.append("a mix that moves: `mix: { lanes: { music: [['1:0', -6], ['5:0', 2, 'ioSine'], ['7:0', -3, 'ioSine']] } }` — or a `tension` curve the score follows")
     if hole:

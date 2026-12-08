@@ -1056,6 +1056,21 @@ def tension_measure(times, designed, source, val, has, curve, score_db, starts, 
     return m
 
 
+def wall_lanes(m, times, designed, starts):
+    """A loudness wall in a video with a tension curve: the mechanical fix `reely perfect` makes is the whole mix moving a
+    little with the curve (mix.lanes.master, perfect.MASTER_LOW … MASTER_HIGH dB) — the music's own lane alone moves a
+    voiced mix by a LU or two, the voice holds the short-term level still."""
+    if m.get("id") != "loudness" or m.get("pass") is not False or designed is None:
+        return
+    if not any("a wall" in (w.get("what") or "") for w in m.get("where") or []):
+        return
+    from tools import perfect
+    keys = perfect.lane_keys(list(times), [float(x) for x in designed], list(starts), perfect.MASTER_LOW, perfect.MASTER_HIGH)
+    if keys:
+        m.setdefault("findings", []).append({"kind": "lanes", "message": f"a wall: the short-term loudness moves only {m.get('value') or 0:.1f} LU — the voice holds it",
+                                             "fix": {"type": "lanes", "bus": "master", "keys": keys}})
+
+
 def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
     """Every measure of the bar on the collected inputs → [measure] in the bar's order."""
     import qa
@@ -1083,6 +1098,7 @@ def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
         m_taste(starts, facts.get("shots"), meta.get("style"), cfg["taste"]),
         m_realism(facts.get("realism"), cfg["realism"], starts),
     ]
+    wall_lanes(next(m for m in measures if m["id"] == "loudness"), times, designed if source == "curve" else None, starts)
     return [m if not cfg[m["id"]]["off"] else skipped(m["id"], cfg[m["id"]], "not judged — the bar leaves it out") for m in measures]
 
 

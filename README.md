@@ -451,13 +451,18 @@ flowchart LR
 ./reely studio            # → http://127.0.0.1:4180   (--open: open the browser · --port N · --videos DIR · --host)
 ```
 
-A local web app for people who never write code, on top of the same pipeline (stage 25). Type the question the video
-answers and the director proposes **three ideas** (`reely concepts`: a thesis, a look, colours, music, a tension shape, the
-moment to replay); pick one and the studio writes `videos/<name>.scene.js`, timed at a reading pace so it plays at once.
-**Save** (Ctrl+S) rewrites only what you changed and builds; **Preview a frame** shows a card's picture (`reely preview`)
-and **Play** the whole video in the player. **Narrate, Check, Judge, Render, Encode** run the command line in the
-background, one job at a time, with the log streamed into the page; the delivery file is under *Files*, playable with
-captions and ready to download.
+A local web app for people who never write code, on top of the same pipeline (stage 25). Type the question the video answers and the
+director proposes **three ideas** (`reely concepts`: a thesis, a look, colours, music, a tension shape, the moment to
+replay); pick one and the studio writes `videos/<name>.scene.js`, timed at a reading pace so it plays at once. Every scene
+is a **card**: the title, what the narrator says, the background mood, what it shows (a block and its main fields as forms),
+and for the realistic look the shot as a sentence with the catalog's words offered in a list. **Save** (Ctrl+S) rewrites
+only what you changed and builds; **Preview a frame** shows a card's picture (`reely preview`) and **Play** the whole video
+in the player. **Narrate, Check, Judge, Perfect, Render, Encode** run the command line in the background, one job at a time, with the
+log streamed into the page (a render as the fast proxy, at draft quality or full); the delivery file is under *Files*, playable with captions and ready to download.
+A card also takes its scene's **tension** (0 calm … 1 the peak) and a block's timing (*starts to appear at* or *has arrived
+by* a word); a realistic shot offers *What happens* — a person talking to camera, walking in, sitting, holding a cup, the
+rain starting, the light turning to twilight, a lamp switched on on a word — and the whole video has switches for a music
+form, a score that listens to the narrator, foley, the tension arc and the mix lanes *Perfect* writes from it.
 
 | what the studio edits | in the scene file |
 |---|---|
@@ -702,6 +707,22 @@ the rewind moment in scene 8 and down to a hushed ending.
 `reely judge` scores it **97/100**: hook, motion, dead air, cost, loudness, layout, sync, eyetrace, the rewind moment and
 character realism (97) all pass; the tension fit is r ≈ 0.6 (0.65 when it was finished, 0.61 after the voice was
 re-recorded in stage 13). Its scene 9 still scores 0 on the realism grade's `life` part ([status](#status)).
+
+### The second showcase: made in the studio
+
+<img src="docs/img/readme-studio.webp" alt="Five frames of the studio showcase: a woman talking to camera on a street, a label pinned to her nose as the rain starts, the street at twilight behind a counter of five parts per trillion, the woman on a sofa, the woman at night under the street lamps" width="100%">
+
+`videos/rain.scene.js` — *Why Does Rain Smell So Good?*, 10 scenes, 79 s — was made entirely in `reely studio`, no
+line of it written by hand: the topic typed, the director's first concept picked, the whole video's form (realistic,
+calm music in F, a music form, a score that listens to the narrator, foley) and ten cards filled in — titles, what the
+narrator says, a tension for each scene, the shots in words from *What happens* (*talking to camera*, *sitting on the
+sofa*, *with a cup of coffee*, *rain starts at @burst*, *turning to twilight at @detector*, *the street lamps switch on at
+@waking*, *breath vapour*), and the blocks (a figure, a zoom, a pin on her face that rides the handheld camera, a
+counter, a comparison) — then the page's own buttons: Narrate (the Kokoro voice), Preview, Check, Perfect until 95,
+Render, Encode. `python3 tools/studio_showcase.py` drives the page through all of it again (`--steps`).
+
+`reely judge` scores it **95/100**: hook, motion, dead air, cost, loudness (5.0 LU of range), layout, sync, eyetrace,
+taste and character realism (96) pass; *Perfect* wrote the music and master lanes from the cards' tension (r = 0.52).
 
 ### The cast
 
@@ -1623,6 +1644,7 @@ Most commands that open a browser also take `--chrome PATH` (or `$REELY_CHROME`)
 | `videos/penguin.scene.js` | How Do Penguins Survive the Cold? | 10 scenes, narration-timed ≈ 84 s | `realistic` | the realistic render mode: shots, a huddle of eight subjects, rack focus on words, blocks over shots |
 | `videos/yawn.scene.js` | Why do we yawn? | 11 scenes, narration-timed ≈ 84 s (a recorded voice) | `flat` | the first video made end to end with `/direct` and `reely direct`: a tension curve, a colour script that heats the picture and flips it cold, a 0.6 s freeze with every sound cut, mix lanes that follow the heat; judged 94/100, delivered to WhatsApp at 14.2 MB |
 | `videos/voice.scene.js` | Why Does Your Voice Sound Weird? | 11 scenes, narration-timed = 70 s | `realistic` | [the showcase](#the-showcase-every-stage-in-one-video): the speaking Vitruvian cast in four neural voices in three sets, coverage across a two-shot, blocks and kinetic type over shots, foley, voicescore, mix lanes on a tension curve, a rewind; judged 97/100 |
+| `videos/rain.scene.js` | Why Does Rain Smell So Good? | 10 scenes, narration-timed = 79 s | `realistic` | [the second showcase](#the-second-showcase-made-in-the-studio), made in `reely studio` without code: a speaker on the street and on the sofa, rain that starts on a word, golden hour turning to twilight, a lamp switched on, breath in the cold, a pin on her face, a music form, voicescore, foley; judged 95/100 |
 
 ## Showreel
 
@@ -2102,7 +2124,7 @@ fixture `tests/quality.scene.js` (close-up, medium, wide) before and after, each
 | 23 | infrastructure | shards across machines, the scene cache as a tar, the live editor in `reely dev` | [#49](https://github.com/office212/reely/pull/49) | 97 |
 | 24 | a likeness from a photo | tone, hair, eyes and face shape from one photo, behind consent | [#50](https://github.com/office212/reely/pull/50) | 97 |
 | 25 | the studio | `reely studio`: a no-code, accessible, installable app over all of it | [#52](https://github.com/office212/reely/pull/52) | 97 |
-| ★★ | finish line two | a showcase made entirely in the studio, judged 95+ | — | *next* |
+| ★★ | finish line two | [the rain showcase](#the-second-showcase-made-in-the-studio), made entirely in the studio, judged 95/100 | ★★ PR | 96 |
 
 <sub>The realism column is the gate's grade on `tests/quality.scene.js` (the mean of the close-up and the medium frame).
 ¹ Stage 3 added the `flyaway` part, which lowered the baseline to 90 before the stage raised it to 95. Stages 14–25 were
@@ -2169,7 +2191,7 @@ the realistic people, its before / after proof. It is not called 1.0 yet, for th
 - **Nineteen styles** cover nineteen videos with no repeat (sixteen without the GPU styles); `reely style invent` / `breed`
   writes more as genomes. The goal is fifty hand-made ones.
 
-**Next:** ★★, finish line two — a showcase made entirely in `reely studio`, judged 95+ — then the open items above.
+**Next:** the open items above (★★, the studio showcase, is done: judged 95/100).
 Planned: the `thesis` key (the video's one sentence, read back against its scenes). **Shelved:** the realistic Sphynx cat
 and Akhal-Teke horse (Animal Animator, CC BY 4.0): the `cat` stays sculpted and the `horse` plays Quaternius's CC0 model
 (`assets/animals/README.md`).

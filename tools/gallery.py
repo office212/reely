@@ -124,6 +124,17 @@ PANELS = {
             ("videos/voice.scene.js", 11, None, "11 · to camera", "full"),
         ],
     },
+    "studio": {
+        "about": "finish line two: videos/rain.scene.js, made entirely in reely studio (tools/studio_showcase.py)",
+        "cols": 5, "tile": 270,
+        "tiles": [
+            ("videos/rain.scene.js", 1, "@first", "1 · to camera", "full"),
+            ("videos/rain.scene.js", 5, "@nose", "5 · rain starts · a pin", "full"),
+            ("videos/rain.scene.js", 6, "@swimming", "6 · golden → twilight", "full"),
+            ("videos/rain.scene.js", 8, "@food", "8 · on the sofa", "full"),
+            ("videos/rain.scene.js", 10, "@exactly", "10 · the lamps on", "full"),
+        ],
+    },
     "type": {
         "about": "kinetic type, acting and style genomes",
         "cols": 5, "tile": 270,
