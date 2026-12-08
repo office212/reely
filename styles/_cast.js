@@ -4833,6 +4833,34 @@
   const useMakeHuman = o => !(o && (o.body === 'sculpt' || o.base === 'sculpt' || o.base === 'stylized')) && !!(REAL.gltf && REAL.gltf.parsed && REAL.gltf.parsed[MH_FILE]);
 
   /** An animal: { root, update, head }. */
+  /**
+   * An animal watching the speaker (stage 17; options.watch = { subject, plan } — realistic.js writes it in a shot with a
+   * speaking person): → a function (t, env, from) → { yaw, pitch, look, away, ears } — the head's turn toward the speaker's
+   * head (radians, in the animal's frame: + yaw to its left, + pitch up), the look-aways and ear flicks of styles/_world.js
+   * watchAt laid over it. The direction is measured whenever the pose has the world (env.heads) and kept for the poses
+   * that do not (the coat's swing recomputes the past without it). `from` gives the head pivot in the animal's root frame.
+   */
+  function watcher(o, root) {
+    const W = o && o.watch && o.watch.plan && REAL.world ? o.watch : null;
+    if (!W) return null;
+    let dir = null;
+    return (t, env, from) => {
+      if (env && env.heads) {
+        const p = env.heads(W.subject);
+        if (p) {
+          root.updateWorldMatrix(true, false);
+          const q = root.worldToLocal(p.clone()).sub(from);
+          dir = [Math.atan2(q.x, q.z), Math.atan2(q.y, Math.hypot(q.x, q.z))];
+        }
+      }
+      const A = REAL.world.watchAt(W.plan, t),
+        yaw = (dir ? clamp(dir[0], -1.1, 1.1) * A.look : 0) + A.away[0],
+        pitch = (dir ? clamp(dir[1], -0.45, 0.45) * A.look : 0) + A.away[1],
+        out = { subject: W.subject, look: +A.look.toFixed(4), yaw: +yaw.toFixed(4), pitch: +pitch.toFixed(4), ears: A.ears.map(v => +v.toFixed(4)), toward: dir ? dir.map(v => +v.toFixed(4)) : null };
+      root.userData.watch = out;
+      return out;
+    };
+  }
   function buildAnimal(kind, ctx) {
     const { T3, mat, o, rng } = ctx,
       A = animalParts(kind, o),
@@ -4905,7 +4933,8 @@
       root.add(tail);
       groom(tm, kind + 'tail', { length: len * (kind === 'horse' ? 10 : 1.6), scale: kind === 'horse' ? 12 : 1.6, droop: 1 });
     }
-    const happy = o.mood === 'happy';
+    const happy = o.mood === 'happy',
+      watch = watcher(o, root);
     return {
       root,
       head: { node: hp, at: [A.focus[0], A.focus[1] - A.headPivot[1], A.focus[2] - A.headPivot[2]], span: A.height * (kind === 'horse' ? 0.35 : 0.42) },
@@ -4914,7 +4943,12 @@
         body.scale.set(1 + br * 0.008, 1 + br * 0.006, 1);
         const nz = R.noise,
           wob = (k, s2) => (nz ? (nz.n1(t * s2, seed + k) - 0.5) * 2 : Math.sin(t * s2 + k));
-        hp.rotation.set(wob(1, 0.25) * 0.06 + (kind === 'dog' ? Math.max(0, Math.sin(t * 0.9)) ** 8 * 0.05 : 0), wob(2, 0.2) * 0.22, wob(3, 0.3) * 0.05);
+        if (watch) {
+          // watching the speaker: the head turns to it (its own wander smaller), the nod follows the speaker's height
+          const V = watch(t, env, hp.position),
+            calm = 1 - 0.65 * V.look;
+          hp.rotation.set(wob(1, 0.25) * 0.06 * calm - V.pitch * 0.85, wob(2, 0.2) * 0.22 * calm + V.yaw * 0.85, wob(3, 0.3) * 0.05 + V.yaw * 0.06);
+        } else hp.rotation.set(wob(1, 0.25) * 0.06 + (kind === 'dog' ? Math.max(0, Math.sin(t * 0.9)) ** 8 * 0.05 : 0), wob(2, 0.2) * 0.22, wob(3, 0.3) * 0.05);
         if (tail) {
           if (kind === 'dog') tail.rotation.set(-0.5, Math.sin(t * (happy ? 13 : 3.2)) * (happy ? 0.55 : 0.18), 0);
           else tail.rotation.set(0.05, Math.sin(t * 1.1) * 0.2 + wob(4, 0.6) * 0.15, 0);
@@ -5201,15 +5235,26 @@
       furred = furOnModel(T3, ctx, scene, { style: 'fur-short', color: 'surface', tip: '#f6efe4', length: COAT.length * lenK, density: COAT.density, width: COAT.width, gd: COAT.gd, comb: [0, -0.6, -1], seed: 31 }, tint, mask);
     }
     const headBone = B.head[0] || null,
-      hs = headBone ? headBone.getWorldScale(new T3.Vector3()).y : 1;
+      hs = headBone ? headBone.getWorldScale(new T3.Vector3()).y : 1,
+      watch = watcher(o, root),
+      headAt = headBone ? root.worldToLocal(headBone.getWorldPosition(new T3.Vector3())) : new T3.Vector3(0, meta.height * 0.8, 0);
     return {
       root,
       model: { file: M.file, clip: pick && pick.clip, furred },
       head: headBone ? { node: headBone, at: [0, 0, 0], span: (meta.height * (kind === 'horse' ? 0.35 : 0.42)) / hs } : null,
-      update(t) {
+      update(t, env) {
         for (const [b, r] of rest) b.quaternion.copy(r.q);
         if (mixer) mixer.setTime(pick.at != null ? pick.at : Math.max(0, t));
         const C = animalChannels(kind, t, seed, o.mood, live);
+        if (watch) {
+          // watching the speaker (stage 17): the neck takes a third of the turn, the head the rest; an ear flicks on a
+          // stressed word
+          const V = watch(t, env, headAt),
+            calm = 1 - 0.65 * V.look;
+          C.head = [C.head[0] * calm - V.pitch * 0.6, C.head[1] * calm + V.yaw * 0.6, C.head[2]];
+          C.neck = [C.neck[0] * calm - V.pitch * 0.3, C.neck[1] * calm + V.yaw * 0.3 * Math.max(1, B.neck.length), 0];
+          C.ears = [Math.max(C.ears[0], V.ears[0]), Math.max(C.ears[1], V.ears[1])];
+        }
         B.head.forEach(b => turn(b, C.head[0], C.head[1], C.head[2]));
         B.neck.forEach(b => turn(b, C.neck[0], C.neck[1] / Math.max(1, B.neck.length), 0));
         B.tail.forEach((b, i) => turn(b, C.tail[0], C.tail[1] * (0.6 + i * 0.25), 0));
@@ -5763,6 +5808,8 @@
     if ((o.lips || o.act) && !isHuman) out.push(`${where}: subject ${name}: lips and act move a person's face — the cast's people are ${Object.keys(MEMBERS).join(', ')}`);
     if ((o.lips || o.act) && (sc.say == null || sc.say === '')) out.push(`${where}: subject ${name} options.${o.lips ? 'lips' : 'act'}: the face speaks / acts the scene's say, and the scene has no \`say\``);
     if (o.act != null && o.act !== 'auto' && o.act !== false) out.push(`${where}: subject ${name} options.act: 'auto' or false`);
+    if (o.watch != null && o.watch !== false) out.push(`${where}: subject ${name} options.watch: false turns it off (stage 17: an animal in a shot with a speaking person watches the speaker — set by the shot)`);
+    else if (o.watch === false && !['dog', 'cat', 'horse'].includes(name)) out.push(`${where}: subject ${name} options.watch: the animals watch a speaker (dog, cat, horse)`);
     for (const k of ['listen', 'glance', 'flinch']) if (o[k] != null && o[k] !== false) out.push(`${where}: subject ${name} options.${k}: false turns it off (stage 15: ${k === 'listen' ? 'a listener nods and mirrors the speaker — set by the shot' : k === 'glance' ? 'a speaker glances at a block as it lands' : 'a flinch when a title slams'}); the shot sets the rest`);
     for (const k of ['gestures', 'emotion']) if (o[k] != null && o[k] !== 'auto' && o[k] !== false) out.push(`${where}: subject ${name} options.${k}: 'auto' or false (stage 14: ${k === 'gestures' ? 'the hands act the say — on by default with act' : 'the face colours a word: cringe, strange, a warm line'})`);
     if ((o.gestures === 'auto' || o.emotion === 'auto') && (sc.say == null || sc.say === '')) out.push(`${where}: subject ${name} options.${o.gestures === 'auto' ? 'gestures' : 'emotion'}: they act the scene's say, and the scene has no \`say\``);

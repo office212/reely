@@ -38,8 +38,12 @@
     return t;
   };
   // the night rigs light the practicals; by day a lamp is off
-  const DARK = { night: 1, aurora: 1, storm: 0.7, dramatic: 0.8, golden: 0.45, dawn: 0.5, studio: 0.6, rembrandt: 0.6 };
+  const DARK = { night: 1, aurora: 1, storm: 0.7, dramatic: 0.8, golden: 0.45, dawn: 0.5, studio: 0.6, rembrandt: 0.6, twilight: 0.75 };
   const lampOn = k => (DARK[k.lightName] == null ? 0.15 : DARK[k.lightName]);
+  /** How far a set's lamps are on under a rig (0…1): a light track into the night turns them up (stage 17). */
+  KIT.lampOn = name => (DARK[name] == null ? 0.15 : DARK[name]);
+  /** A lamp's glowing material: built at full and its own (a uid) when the shot changes the lamps over time (k.lamps). */
+  const lampMat = (k, spec) => (k.lamps ? Object.assign({}, spec, { uid: 'lamp:' + k.uid }) : spec);
 
   // ── pieces ───────────────────────────────────────────────────────────────
   /** A box with its base at y0, centred on x, z. A prop casts a shadow unless o.cast is false. */
@@ -266,12 +270,12 @@
       // a floor lamp between the sofa and the window: a steel pole, a linen shade lit from inside (the practical)
       const lx = -0.7,
         lz = backZ + 0.5,
-        on = lampOn(k);
+        on = k.lamps ? 1 : lampOn(k);
       grp.add(cyl(k, k.mat('steel', { roughness: 0.35 }), 0.16, 0.16, 0.025, lx, 0, lz));
       grp.add(cyl(k, k.mat('steel', { roughness: 0.35 }), 0.012, 0.012, 1.48, lx, 0.02, lz));
-      const shadeM = k.mat('glow', { color: '#d8c8a8', emissive: '#ffcf8a', emissiveIntensity: 0.25 + 2.6 * on, roughness: 0.9, side: 2 });
+      const shadeM = k.mat('glow', lampMat(k, { color: '#d8c8a8', emissive: '#ffcf8a', emissiveIntensity: 0.25 + 2.6 * on, roughness: 0.9, side: 2 }));
       grp.add(cyl(k, shadeM, 0.15, 0.22, 0.3, lx, 1.4, lz, { open: true, cast: false }));
-      k.practical({ color: '#ffc982', intensity: 1.6 * on, at: [lx, 1.52, lz] });
+      k.practical({ color: '#ffc982', intensity: 1.6 * on, at: [lx, 1.52, lz], ...(k.lamps ? { glow: [{ mat: shadeM, off: 0.25, on: 2.85 }], level: lampOn(k) } : {}) });
       // a bookcase at the right of the window
       const bx = 4.0,
         bw = 1.3,
@@ -493,15 +497,16 @@
     g.add(box(k, k.mat('matte', { color: '#2a2a2a' }), w, 0.3, 0.5, x0 + w / 2, h - 0.3, z + 0.1, { cast: false })); // the cornice
     return g;
   }
-  function lampPost(k, x, z, on, glowAt) {
+  function lampPost(k, x, z, on, glowAt, heads) {
     const T3 = k.T3,
       g = new T3.Group(),
       iron = k.mat('metal', { color: '#2a2e31', roughness: 0.5, metalness: 0.6 });
     g.add(cyl(k, iron, 0.09, 0.12, 0.5, x, 0, z));
     g.add(cyl(k, iron, 0.045, 0.06, 4.6, x, 0.5, z));
     g.add(box(k, iron, 0.06, 0.06, 0.9, x, 5.0, z + 0.42));
-    const head = k.mat('glow', { color: '#1a1a1a', emissive: '#ffd59a', emissiveIntensity: 0.1 + 3 * on, roughness: 0.6 });
+    const head = k.mat('glow', lampMat(k, { color: '#1a1a1a', emissive: '#ffd59a', emissiveIntensity: 0.1 + 3 * on, roughness: 0.6 }));
     g.add(box(k, head, 0.32, 0.1, 0.46, x, 4.86, z + 0.82, { cast: false }));
+    if (heads && !heads.includes(head)) heads.push(head);
     if (glowAt) glowAt([x, 4.8, z + 0.82]);
     return g;
   }
@@ -513,17 +518,25 @@
     build(grp, seed, k) {
       const T3 = k.T3,
         r = k.rng(seed + 11),
-        wet = k.sh.particles.some(p => p.type === 'rain'),
+        wet = k.sh.particles.some(p => p.type === 'rain') || !!k.wetting, // rain that starts (stage 17): built wet, dried per frame
         on = lampOn(k),
+        posts = k.lamps ? 1 : on, // the lamp posts' heads: at full when the shot switches them (or a light track turns them up)
+        heads = [],
         slabs = k.texture(k, 'street-slabs', 512, 512, SLABS, [60 / 2.4, 60 / 2.4]),
         asphalt = k.texture(k, 'street-asphalt', 512, 512, ASPHALT, [8, 8]);
       // the pavement (where the subjects stand) ends at the kerb, 3 m behind them; the road is 12 cm lower
-      const pave = k.floor(k.mat('matte', { map: slabs, roughness: wet ? 0.35 : 0.85, clearcoat: wet ? 0.6 : 0, clearcoatRoughness: 0.2, world: 1, vary: 0.1, scale: 3, patch: 'ground', mirror: wet ? 0.45 : 0.04 }), 60);
+      const dyn = k.wetting ? { uid: 'wet:' + k.uid } : {};
+      const pave = k.floor(k.mat('matte', Object.assign({ map: slabs, roughness: wet ? 0.35 : 0.85, clearcoat: wet ? 0.6 : 0, clearcoatRoughness: 0.2, world: 1, vary: 0.1, scale: 3, patch: 'ground', mirror: wet ? 0.45 : 0.04 }, dyn)), 60);
       pave.geometry = pave.geometry.clone();
       pave.geometry.translate(0, 0, 27); // the plane spans z −3 … 57
       grp.add(pave);
       grp.add(box(k, k.mat('matte', { color: '#8f8c86', roughness: 0.8, vary: 0.15, scale: 4 }), 60, 0.12, 0.3, 0, -0.12, -3.0, { cast: false })); // the kerb
-      const road = k.floor(k.mat('matte', { map: asphalt, roughness: wet ? 0.2 : 0.9, clearcoat: wet ? 1 : 0, clearcoatRoughness: 0.1, world: 1, patch: 'ground', mirror: wet ? 0.85 : 0.02 }), 60);
+      const road = k.floor(k.mat('matte', Object.assign({ map: asphalt, roughness: wet ? 0.2 : 0.9, clearcoat: wet ? 1 : 0, clearcoatRoughness: 0.1, world: 1, patch: 'ground', mirror: wet ? 0.85 : 0.02 }, dyn)), 60);
+      if (k.wetting)
+        k.wets([
+          { mat: pave.material, dry: { roughness: 0.85, clearcoat: 0, mirror: 0.04 }, wet: { roughness: 0.35, clearcoat: 0.6, mirror: 0.45 } },
+          { mat: road.material, dry: { roughness: 0.9, clearcoat: 0, mirror: 0.02 }, wet: { roughness: 0.2, clearcoat: 1, mirror: 0.85 } },
+        ]);
       road.geometry = road.geometry.clone();
       road.geometry.translate(0, -0.12, -33.15); // z −63 … −3.15
       grp.add(road);
@@ -541,9 +554,10 @@
       }
       // the near side's furniture: lamp posts on the kerb, a bench, a bin, a tree in a pit, bollards
       let glow = null;
-      grp.add(lampPost(k, -3.4, 1.6, on, at => (glow = at)));
-      for (const lx of [6.5, 17.5, -15.5]) grp.add(lampPost(k, lx, -2.6, on));
-      if (on > 0.3 && glow) k.practical({ color: '#ffcf92', intensity: 26 * on, at: glow });
+      grp.add(lampPost(k, -3.4, 1.6, posts, at => (glow = at), heads));
+      for (const lx of [6.5, 17.5, -15.5]) grp.add(lampPost(k, lx, -2.6, posts, null, heads));
+      if (k.lamps && glow) k.practical({ color: '#ffcf92', intensity: 26, at: glow, glow: heads.map(m => ({ mat: m, off: 0.1, on: 3.1 })), level: on, gate: 0.3 });
+      else if (on > 0.3 && glow) k.practical({ color: '#ffcf92', intensity: 26 * on, at: glow });
       const wood = k.mat('matte', { color: '#6a4a32', roughness: 0.7, vary: 0.2, scale: 20 }),
         iron = k.mat('metal', { color: '#22262a', roughness: 0.5, metalness: 0.6 });
       const bx = -2.6,

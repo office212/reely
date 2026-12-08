@@ -508,6 +508,11 @@ also moves the stylized body (`tests/gestures.scene.js`).
 or a chart as it lands beside them and come back. A title that slams in with a "!" makes everyone flinch for a moment
 (`tests/interaction.scene.js`).
 
+**The world alive.** The world changes while a scene runs: a light track turns a golden street into night as its lamps
+come on (`light: [['@start', 'golden'], ['@down', 'twilight'], ['@end', 'night']]`), rain starts on a word and the pavement
+darkens into a mirror (`weather: [['@start', null], ['@rain', 'rain']]`), a room's lamp strikes on its word (`practical:
+'@lamp'`), a phone's screen lights a face from below (`screen: '@phone'`), a glass of water bends the room behind it, breath
+shows in the cold (`cold: true`), and a dog looks up at the person speaking (`tests/world.scene.js`).
 **Bodies in the set.** A person can walk into the shot — `walk: { from: 'left', at: '@here' }` — with feet that plant
 and never slide, the hips easing in and out on the stride, the arms swinging, two last steps that turn to the lens, and a
 footstep on the set's floor at every footfall. `pose: 'sit'` sits them on the room's sofa, the street's bench or the

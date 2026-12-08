@@ -317,6 +317,23 @@ is the showcase that uses every stage below at once (judged 97/100).
   person flinch (`flinchAt`: the lids shut, the brows jump, the head pulls back, over in under half a second). `listen`,
   `glance`, `flinch: false` on a person, `interact: false` on the shot turn them off. The probe's `face.nod`. Fixture:
   `tests/interaction.scene.js`; `tests/browser/interaction.py`.
+- **The world alive** (stage 17, `styles/_world.js`): the world changes inside a scene. `light` takes a track
+  `[[time or '@word', rig, ease], …]` — a sunset `[['@start', 'golden'], ['@down', 'twilight'], ['@end', 'night']]` (the new
+  `twilight` rig) — whose sun, key, sky, haze, fog and grade blend between the rigs (`mixRig`, in linear light; the
+  image-based light in eighths) while the set's lamps come up with the dark. `weather: 'rain'` or cues
+  `[['@start', null], ['@rain', 'rain'], …]` (`rain snow blizzard mist`; a cue `{ type, amount, ramp }`): the particles
+  thicken over the ramp, rain wets the floor over 5 s (its mirror, roughness, clear coat) and the room tone crossfades to
+  rain; rain, snow and a blizzard are outdoor only. `practical: '@lamp'` (or `{ on, off, flicker }`, a list) switches the
+  set's lamp (`room`, `street`) with a seeded strike flicker and a click. `screen: '@phone'` (or `{ on, off, at, color,
+  intensity }`) lights the lead's face from below with a cool light that shimmers as its picture changes — a key on the
+  shot, no phone needed. The `glass` subject (`options: { fill, kind: 'tumbler' | 'pane' }`) refracts what is behind it
+  (transmission; water ior 1.33). `cold: true` (on by itself with snow) shows breath vapour at every mouth and muzzle, a
+  puff on each breath out and while a word is spoken. An animal in a shot with a speaker (`lips: true`) watches the
+  speaker — the head (and a model's neck) turned to the speaker's head, a seeded look-away every 2.4–5.8 s, an ear flick on
+  a stressed word (`options.watch: false`). Everything is a pure function of t; a shot without these keys renders as
+  before. The probe's `world` (`light { from to k track key keyI sun amb }`, `weather`, `practical { mode level }`,
+  `screen`, `cold`, `vapour`, `glass`) and each subject's `vapour { flow puffs mouth }` and `watch { subject look ears
+  toward }`. Fixture: `tests/world.scene.js`; `tests/browser/world.py`.
 - **Bodies in the set** (stage 16, the Vitruvian body; the other bases refuse with a line): `walk: { from: 'left' | 'right'
   | [x, z], to, at: '@word', speed, distance, face }` (or `walk: 'left'`) walks a person in from the side to where they
   stand (`to`: their place in the shot) — a footfall plan (`walkPlan`: a half step, strides of ≈ 0.4 × the height at
@@ -1590,6 +1607,7 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `horse` | a horse standing in profile: sleek coat, dark mane and tail, a white star. options: { color: bay \| chestnut \| black \| grey \| white, eyes } With assets/animals/horse.glb (tools/animal_import.py) the licensed model plays instead: options: { pose: idle \| walk \| look \| a clip, coat: a coat name or #hex tint, mood, model: another assets/animals name, fur: false, body: sculpt } |
 | `sphere` | a polished ball |
 | `cube` | a rounded block |
+| `glass` | a drinking glass of water: clear glass that bends what stands behind it, the water inside bending it again (stage 17). options: { fill: 0…1 (0.6), kind: tumbler \| pane (a standing pane of old, wavy glass in a frame) } |
 | `boulder` | a weathered rock |
 | `iceberg` | a block of blue ice |
 | `orb` | a glowing sphere (a light source) |
@@ -1620,6 +1638,7 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `lab` | clean cool light for science close-ups |
 | `aurora` | polar night under a green aurora, stars |
 | `storm` | a blizzard at dusk: flat cold light, deep blue |
+| `twilight` | after sunset: a rose and violet sky, the light low, soft and cooling |
 | `loop` | loop portrait light: a soft key at three quarters, a weak fill, a rim behind |
 | `rembrandt` | Rembrandt: the key high at the side, a triangle of light on the far cheek, little fill |
 | `window` | window light: a tall soft source at the side, daylight-cool, the room dim behind |
@@ -1667,6 +1686,11 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `haze`, `gobo` | 0…1 of light-catching haze, and `blinds` `window` `leaves` between the key light and the subject (light shafts) |
 | `exposure` | stops, ±  |
 | `protect` | 0…1: how far a skin pixel keeps the light rig's own grade under a `look` (default 0.65: a strong look never turns a face green or grey; `mono` sets 0) |
+| `light` (a track) | `[[time or '@word', rig, ease], …]`: the light changes inside the scene — a sunset `[['@start', 'golden'], ['@down', 'twilight'], ['@end', 'night']]`; sun, key, sky, haze, fog and grade blend between the rigs (in linear light), the image-based light in eighths, and a set's lamps come up with the dark |
+| `weather` | `'rain'` `'snow'` `'blizzard'` `'mist'` from the first frame, or cues `[['@start', null], ['@rain', 'rain'], …]` (a cue: a kind, a list, `null` for clear, or `{ type, amount, ramp }`): the particles thicken over the ramp (rain 2.5 s, snow 3, mist 4); rain wets a floor over 5 s (its mirror, roughness and clear coat) and the room tone crossfades to rain. Rain, snow and a blizzard are outdoor only |
+| `practical` | the set's lamp (`room` `street`) switched: `'@word'` (on there), `{ on, off, flicker: false }` or a list of them; it strikes with a seeded flicker, and its shade or head glows with it |
+| `screen` | a phone's screen lights the lead's face from below: `'@word'` or `{ on, off, at: 'face' \| [x, y, z], color ('#a9c8ff'), intensity (1) }` — a small cool light that shimmers as the picture on it changes |
+| `cold` | 0…1 (or `true`): breath vapour at every person's mouth and every animal's muzzle, a puff on each breath out and while a word is spoken (on by itself under `weather` snow or blizzard) |
 
 ### Engine modules
 

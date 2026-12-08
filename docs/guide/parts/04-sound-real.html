@@ -687,6 +687,22 @@ shot: { subject: 'dog', set: 'studio', contact: false, reflections: false }   //
 <pre><code>shot: { subject: 'woman', light: 'loop', look: 'teal-orange', camera: { size: 'headshot' } }              // the face keeps the loop light's grade
 shot: { subject: 'woman', light: 'loop', look: 'teal-orange', protect: 0, camera: { size: 'headshot' } }   // the look everywhere</code></pre>
 
+<p><b>The world alive.</b> The world changes inside a scene (<code>styles/_world.js</code>). Every key below sits on the shot and takes word anchors; a shot without them renders exactly as before.</p>
+<table><thead><tr><th>key</th><th>what changes</th></tr></thead><tbody>
+<tr><td><code>light</code> as a track</td><td><code>[[time or '@word', rig, ease], …]</code>: the sun sinks, the key, sky, haze, fog and grade blend from one rig to the next (in linear light; the reflections in eighths), and the set's lamps come up with the dark. The <code>twilight</code> rig sits between <code>golden</code> and <code>night</code></td></tr>
+<tr><td><code>weather</code></td><td><code>'rain'</code> <code>'snow'</code> <code>'blizzard'</code> <code>'mist'</code> from the first frame, or cues <code>[['@start', null], ['@rain', 'rain']]</code> (a cue <code>{ type, amount, ramp }</code>): the drops thicken over the ramp (rain 2.5 s, snow 3 s, mist 4 s), rain wets the floor over 5 s — darker, glossier, a mirror — and the room tone crossfades to rain. Rain, snow and a blizzard fall outdoors only</td></tr>
+<tr><td><code>practical</code></td><td>the set's lamp (<code>room</code>, <code>street</code>) switched on a word: <code>'@lamp'</code>, or <code>{ on, off, flicker: false }</code>, or a list; it strikes with two or three seeded flashes, its shade glows with it, and a switch clicks</td></tr>
+<tr><td><code>screen</code></td><td>a phone's light on the lead's face: <code>'@phone'</code>, or <code>{ on, off, at: 'face' | [x, y, z], color, intensity }</code> — a small cool light below the chin that shimmers as the picture on it changes (no phone model needed)</td></tr>
+<tr><td><code>cold</code></td><td><code>true</code> or 0…2: breath vapour at every mouth and muzzle — a puff on each breath out, a steady plume while a word is spoken; on by itself under snow or a blizzard</td></tr>
+</tbody></table>
+<pre><code>shot: { subject: 'woman', set: 'street', light: [['@start', 'golden'], ['@down', 'twilight'], ['@end', 'night']] }   // a sunset in one scene
+shot: { subject: 'man', set: 'street', light: 'overcast', weather: [['@start', null], ['@rain', 'rain']] }       // rain that starts
+shot: { subject: 'woman', set: 'room', light: 'night', practical: '@lamp' }                                        // the lamp on its word
+shot: { subject: 'man', set: 'studio', light: 'night', screen: { on: '@phone' }, camera: { size: 'close' } }       // a screen lights the face
+shot: { subject: { object: 'glass', options: { fill: 0.6 } }, set: 'room', light: 'window' }                       // glass and water refract
+shot: { subject: [{ object: 'man', options: { lips: true } }, 'dog'], set: 'snow', light: 'dawn', cold: true }        // breath; the dog watches him</code></pre>
+<p>The <code>glass</code> subject — a tumbler (<code>options: { fill: 0…1 }</code>, water at ior 1.33) or a pane (<code>kind: 'pane'</code>) — bends what is behind it. An <b>animal watches the speaker</b>: in a shot with a person who speaks (<code>lips: true</code>), a dog, cat or horse turns its head (and a model's neck) toward the speaker's head, looks away now and then (every 2.4–5.8 s, seeded) and flicks an ear on a stressed word; <code>options.watch: false</code> keeps its own wander. The probe reports <code>world</code> (the light's blend <code>from to k</code>, the key and the sun, the weather's levels and wetness, the practical's level, the screen's, the cold, the vapour and glass counts) and each subject's <code>vapour</code> (flow, puffs, mouth on screen) and <code>watch</code> (whom, how much, the ears). Fixture: <code>tests/world.scene.js</code>; <code>tests/browser/world.py</code>.</p>
+
 <h3 id="real-catalog">The full catalog</h3>
 <h4><code>subject</code> — what is in front of the lens</h4>
 <table><thead><tr><th>subject</th><th>what it is</th></tr></thead><tbody>

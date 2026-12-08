@@ -99,7 +99,10 @@
       A = AC.SETS[set] || AC.SETS.studio,
       setDef = (REAL.sets || {})[set],
       parts = particlesOf(d || {}, setDef),
-      rain = parts.includes('rain'),
+      w0 = d && d.weather,
+      // weather that rains from the scene's start (stage 17): `weather: 'rain'`, or a cue at 0 / '@start'
+      rainNow = v => v === 'rain' || (v && typeof v === 'object' && !Array.isArray(v) && v.type === 'rain' && v.amount !== 0),
+      rain = parts.includes('rain') || rainNow(w0) || (Array.isArray(w0) && w0.some(c => Array.isArray(c) && (c[0] === '@start' || (typeof c[0] === 'number' && c[0] <= 0)) && rainNow(c[1]))),
       wind = parts.includes('blizzard');
     return {
       set,
@@ -154,6 +157,30 @@
           push({ key: key({ kind: 'synth', spec: { type: 'roomtone', place, dur: Math.min(600, span), seed: i + 1, gain: level * lv.tone } }), t: from, end: to, bus: 'bed', fadeIn: edge(from, 0) ? 0 : Math.min(x, span / 3), fadeOut: edge(to, D) ? 0 : Math.min(x, span / 3), bed: true, id: `room:${i + 1}:${place}` });
           info.tone += level * lv.tone;
         }
+        // rain that starts inside the scene (stage 17, a shot's `weather` cues): its patter crossfades in over the cue's
+        // ramp, and out again when a later cue clears it
+        for (const r of AC.rainSpans(d, i)) {
+          const a = t0 + r.from,
+            b = Math.min(to, r.to == null ? to : t0 + r.to + r.fadeOut),
+            len = b - a;
+          if (!(len > 0.2)) continue;
+          push({ key: key({ kind: 'synth', spec: { type: 'roomtone', place: 'rain', dur: Math.min(600, len), seed: i + 31, gain: 0.008 * r.amount * lv.tone } }), t: a, end: b, bus: 'bed', fadeIn: Math.min(r.fadeIn, len / 2), fadeOut: r.to == null ? Math.min(x, len / 3) : Math.min(r.fadeOut, len / 2), bed: true, id: `weather:${i + 1}:rain:${r.n}` });
+          (info.weather = info.weather || []).push({ kind: 'rain', from: +r.from.toFixed(3), fadeIn: +r.fadeIn.toFixed(3) });
+        }
+      }
+      // a practical switched on a word (stage 17): the switch clicks
+      if (lv.steps > 0 && REAL.world && d.practical != null && d.practical !== false) {
+        let ev = null;
+        try {
+          ev = REAL.world.switches(d.practical, tt => R.timeOf(i, tt));
+        } catch (e) {
+          ev = null;
+        }
+        for (const [k, e] of (ev || []).entries())
+          if (e.t >= 0 && e.t < dur) {
+            push({ key: key({ kind: 'synth', spec: { type: 'noise', color: 'white', dur: 0.014 }, room }), t: t0 + Math.max(0, e.t - 0.03), bus: 'fx', gain: 0.06 * lv.steps, pan: 0, id: `switch:${i + 1}:${k}` });
+            (info.switches = info.switches || []).push(+e.t.toFixed(3));
+          }
       }
       // ── the people: a rustle and a shuffle on every weight shift the body makes in this scene
       const subs = subjectsOf(d),
@@ -211,6 +238,35 @@
         }
       });
     });
+    return out;
+  };
+
+  /**
+   * The spans of rain a shot's `weather` cues bring after its start (scene-local seconds): [{ from, to (null: to the
+   * scene's end), fadeIn, fadeOut, amount, n }]. Rain from the start is the set's own bed (AC.of), not a span here. Pure.
+   */
+  AC.rainSpans = function (d, i) {
+    const WD = REAL.world;
+    if (!WD || !d || d.weather == null || !Array.isArray(d.weather)) return [];
+    let cues = null;
+    try {
+      cues = WD.weatherCues(d.weather, tt => R.timeOf(i, tt));
+    } catch (e) {
+      return [];
+    }
+    const out = [];
+    let cur = null;
+    for (const c of cues) {
+      const a = c.kinds.rain || 0;
+      if (a > 0 && !cur && c.t > 0) cur = { from: c.t, to: null, fadeIn: Math.max(0.3, c.ramp), fadeOut: 0, amount: a, n: out.length };
+      else if (!(a > 0) && cur) {
+        cur.to = c.t;
+        cur.fadeOut = Math.max(0.3, c.ramp);
+        out.push(cur);
+        cur = null;
+      }
+    }
+    if (cur) out.push(cur);
     return out;
   };
 
