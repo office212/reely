@@ -820,7 +820,12 @@
     const raw = S.def.shot || null,
       d = (typeof raw === 'string' ? REAL.parse(raw).shot : raw) || {},
       mood = (S.def.bg && S.def.bg.mood) || S.def.bg || 'day';
-    const one = s => (typeof s === 'string' ? { object: s } : Object.assign({}, s));
+    const one = s => {
+      const c = typeof s === 'string' ? { object: s } : Object.assign({}, s);
+      // a likeness (stage 24, //@likeness … consent=yes): the measured tone, hair, eyes and shape under the written options
+      if (c.options && c.options.likeness && REAL.cast && REAL.cast.withLikeness) c.options = REAL.cast.withLikeness(c.options, REAL.cast.likeness());
+      return c;
+    };
     const subjects = (d.subject == null ? [] : Array.isArray(d.subject) ? d.subject : [d.subject]).map(one);
     for (const s of subjects) if (s.model && !s.object && REAL.gltf) s.object = REAL.gltf.subject(s.model, s); // a model file (styles/_gltf.js)
     for (const s of subjects) if (!REAL.subjects[s.object]) throw new Error(`scene ${S.i + 1}: shot names the subject "${s.object}", which is not in the library (have: ${Object.keys(REAL.subjects).join(', ')})`);
@@ -1916,7 +1921,10 @@
               now: REAL.cast.gestureAt(act.gestures || [], L.t).map(g => ({ kind: g.kind, w: +g.w.toFixed(3), lift: +g.lift.toFixed(3), open: +g.open.toFixed(3) })),
             }
           : null;
-      return { i, object: name, box, face, stylized, complexion, translucency, body, cloth, gesture, grounded: !!sub.grounded, idleSeed: sub.idleSeed, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
+      // what the person looks like (stage 24: a likeness shows here): the tone, the hair and the eyes the spec resolved
+      const so = sub.spec.options || {},
+        look = REAL.cast && REAL.cast.MEMBERS && REAL.cast.MEMBERS[name] ? (sp0 => ({ tone: sp0.skin, hair: sp0.hair.style, hairColor: sp0.hair.color, eyes: sp0.eyes, shape: REAL.cast.shapeOf(so.shape), likeness: so.likeness ? (REAL.cast.likeness() || {}).digest || null : null }))(REAL.cast.humanSpec(name, so)) : null;
+      return { i, object: name, box, face, stylized, look, complexion, translucency, body, cloth, gesture, grounded: !!sub.grounded, idleSeed: sub.idleSeed, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
     });
     const key = (L.w.keyDir || new T3.Vector3(0, 1, 1)).clone().normalize(),
       // the key's angle off the lens axis, seen from the subject (0: on the axis, 90: a side light)
@@ -2158,6 +2166,7 @@
     /** Build-time checks of every shot (names and word anchors), run by build.py in Node. */
     validate(video) {
       const problems = [];
+      let worn = false; // does a person wear the video's likeness (//@likeness)?
       (video.scenes || []).forEach((sc, i) => {
         let d = sc && sc.shot;
         if (!d) return;
@@ -2177,6 +2186,11 @@
           }
           has('subjects', typeof s === 'string' ? s : s && s.object, 'subject');
           if (REAL.cast) problems.push(...REAL.cast.validate(typeof s === 'string' ? { object: s } : s, sc, where));
+          const lk = s && typeof s === 'object' && s.options ? s.options.likeness : null;
+          if (lk != null && lk !== false) {
+            if (REAL.cast && REAL.cast.MEMBERS[s.object]) worn = true;
+            else problems.push(`${where}: subject ${s && s.object} options.likeness: a likeness is a person's — the cast's people are ${REAL.cast ? Object.keys(REAL.cast.MEMBERS).join(', ') : 'man, woman, elder, child'}`);
+          }
           // times inside a subject's options (an egg's crack track, its pip) may be word anchors: check them now
           const o = s && typeof s === 'object' ? s.options || {} : {},
             times = (Array.isArray(o.crack) ? o.crack.map(x => x && x[0]) : [])
@@ -2216,6 +2230,8 @@
           }
       });
       problems.push(...REAL.acoustics.validate(video)); // soundscape: false | { tone, cloth, steps, room } (styles/_acoustics.js)
+      const L = REAL.cast && REAL.cast.likeness ? REAL.cast.likeness() : null;
+      if (L && !worn) problems.push(`//@likeness ${L.file}: no person in the video wears it — add  likeness: true  to the options of the person it is (a man, woman, elder or child in a shot)`);
       return problems;
     },
     /** The build's warnings: every crossing of the line between shots of the same pair (styles/_grammar.js). */
