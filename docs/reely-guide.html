@@ -82,7 +82,7 @@ footer { text-align: center; color: var(--soft); font-size: 13px; margin-top: 60
 <li><a href="#ch-12">12. Effects: cuts, worlds, droste, depth, colour, tension</a><ul><li><a href="#cuts-that-move">Cuts that move</a></li><li><a href="#edit-in-scene">The edit inside a scene: punch-ins, coverage, inserts</a></li><li><a href="#droste">Droste: the video that contains itself</a></li><li><a href="#time">Time warps</a></li><li><a href="#multiplane">Depth: planes and the lens</a></li><li><a href="#colorscript">The colour script</a></li><li><a href="#tension">Tension</a></li><li><a href="#reactive">Visuals that react to sound</a></li><li><a href="#loop">Loop mode</a></li></ul></li>
 <li><a href="#ch-13">13. Sound and music</a><ul><li><a href="#sound-music-meta">The generative score: //@music</a></li><li><a href="#sound-music-file">A music file: file=</a></li><li><a href="#sound-sfx">Automatic sound effects and the sfx list</a></li><li><a href="#sound-stingers">Stingers</a></li><li><a href="#sound-design">Sound design: sound — beds, cues, samples</a></li><li><a href="#sound-mix">The mix: mix</a></li><li><a href="#sound-buses">The buses and --stems</a></li><li><a href="#sound-loudness">Loudness mastering</a></li><li><a href="#sound-foley">Foley and spatial sound (modules/foley.js)</a></li><li><a href="#sound-voicescore">Voicescore — the score listens to the narrator (modules/voicescore.js)</a></li><li><a href="#sound-form">Music with a form (modules/musicform.js)</a></li><li><a href="#sound-mic">The voice where it is: mic and voiceColor (modules/mic.js)</a></li></ul></li>
 <li><a href="#ch-14">14. Kinetic type, acting and lip-sync</a><ul><li><a href="#kinetic-type">Kinetic type</a></li><li><a href="#actor">The character (actor)</a></li><li><a href="#act-auto">Automatic acting: act: &#x27;auto&#x27;</a></li><li><a href="#lipsync">Lip-sync (lips)</a></li></ul></li>
-<li><a href="#ch-15">15. Realistic mode and the cast</a><ul><li><a href="#real-shot">A shot as a sentence and as an object</a></li><li><a href="#real-portrait">Portraits: the light, the lens, the eyes</a></li><li><a href="#real-catalog">The full catalog</a></li><li><a href="#real-tiers">Quality tiers and speed</a></li><li><a href="#real-cast">The cast: people and animals</a></li><li><a href="#real-assets">Remaking the assets (offline)</a></li><li><a href="#real-new-subject">A new subject</a></li><li><a href="#real-licences">Licences (CREDITS.md)</a></li></ul></li>
+<li><a href="#ch-15">15. Realistic mode and the cast</a><ul><li><a href="#real-shot">A shot as a sentence and as an object</a></li><li><a href="#real-portrait">Portraits: the light, the lens, the eyes</a></li><li><a href="#real-catalog">The full catalog</a></li><li><a href="#real-tiers">Quality tiers and speed</a></li><li><a href="#real-cast">The cast: people and animals</a></li><li><a href="#real-likeness">A likeness from a photo — with consent (reely likeness)</a></li><li><a href="#real-assets">Remaking the assets (offline)</a></li><li><a href="#real-new-subject">A new subject</a></li><li><a href="#real-licences">Licences (CREDITS.md)</a></li></ul></li>
 <li><a href="#ch-16">16. Quality control, judging and directing</a><ul><li><a href="#ch16-overview">At a glance: who checks what</a></li><li><a href="#ch16-check">reely check: the contact sheet and the layout checks</a></li><li><a href="#ch16-qa">reely qa: the recorded file</a></li><li><a href="#ch16-judge">reely judge: the score against the bar</a></li><li><a href="#ch16-frames">The quality gate: reely frames and the character realism grade</a></li><li><a href="#ch16-perfect">reely perfect: the five safe fixes</a></li><li><a href="#ch16-direct">reely direct: the whole pipeline, unattended</a></li><li><a href="#ch16-concepts">reely concepts: three competing concepts</a></li><li><a href="#ch16-fingerprint">reely fingerprint and the delivery ledger</a></li><li><a href="#ch16-eyetrace">reely eyetrace: where the eye goes</a></li><li><a href="#ch16-variants">reely variants: variants of one file</a></li><li><a href="#ch16-poster">reely poster: the cover image</a></li><li><a href="#ch16-encode">reely encode: the delivery file</a></li><li><a href="#ch16-reverse">reely reverse: from an mp4 back to a scene file</a></li><li><a href="#ch16-loopqa">reely loopqa: the seam of a loop</a></li></ul></li>
 <li><a href="#ch-17">17. Recording, the player and testing</a><ul><li><a href="#ch17-record">record.py / reely render</a></li><li><a href="#ch17-guard">The frame guard</a></li><li><a href="#ch17-cache">The scene cache: only what changed is rendered</a></li><li><a href="#ch17-proxy">The proxy (--proxy)</a></li><li><a href="#ch17-stems">Stems (--stems)</a></li><li><a href="#ch17-long">Long recordings</a></li><li><a href="#ch17-tiers">The 3D quality tiers</a></li><li><a href="#ch17-gpu">GPU and determinism</a></li><li><a href="#ch17-player">The player</a></li><li><a href="#ch17-dev">The development server: reely dev</a></li><li><a href="#ch17-selftest">reely selftest</a></li><li><a href="#ch17-golden">reely golden: the regression baseline</a></li><li><a href="#ch17-showreel">reely showreel</a></li><li><a href="#ch17-ci">CI</a></li><li><a href="#ch17-gallery">tools/gallery.py: the README&#x27;s pictures</a></li></ul></li>
 <li><a href="#ch-18">18. The example videos and the showreel</a><ul><li><a href="#ch18-videos">The videos in videos/</a></li><li><a href="#ch18-showreel">The showreel: ten reference productions</a></li></ul></li>
@@ -3502,6 +3502,20 @@ each other, a sentence); <code>tests/browser/portrait.py</code> reads it through
 shot: { subject: …, interact: false }   // the old behaviour: everyone looks at the lens</code></pre>
 <p>A gaze you write wins. The probe reports the head's <code>face.nod</code>. Fixture: <code>tests/interaction.scene.js</code>; <code>tests/browser/interaction.py</code>.</p>
 
+<p><b>Graphics in the world.</b> Labels, light and cuts that belong to the shot rather than to the screen:</p>
+<table><thead><tr><th>write</th><th>what you get</th></tr></thead><tbody>
+<tr><td><code>block: { type: 'pin', text, to: 'head' }</code></td><td>a ring on the point, a leader line and a plated label beside it, all projected through the shot's camera on every frame: they ride the push-in and the operator's hands. Anchors: <code>head face eye eyes hand</code> <code>'left hand' chest hips feet subject waveform</code>, <code>'head 2'</code> (the second subject), <code>{ subject, part, offset: [x, y, z] }</code>, a point <code>[x, y, z]</code> in metres. Keys <code>side</code> (<code>auto</code>, <code>left</code>, <code>above-right</code>…), <code>offset</code> [dx, dy], <code>note</code>, <code>arrow</code>, <code>size</code>, <code>color</code>. In a 2D style <code>to: [x, y]</code> in frame px.</td></tr>
+<tr><td><code>shot: { …, graphics: [{ type: 'waveform' }] }</code></td><td>a ribbon of light hanging in the air before the subject (<code>at: 'front' | 'beside' | 'above' | [x, y, z]</code>, <code>width height color glow light from to turn</code>) whose height follows the narration's measured level; its core blooms and lights the haze. Sentence: <code>a glowing waveform</code>.</td></tr>
+<tr><td><code>transition: { type: 'into', target: 'head' }</code></td><td>on the next scene: the outgoing camera dollies into the target and the scene opens out of that point through an iris, its diagram growing from it (<code>stop</code>: metres short of it; <code>to</code>: the incoming mark). In a 2D video the outgoing picture zooms into a layout mark.</td></tr>
+<tr><td><code>captionStyle: 'word'</code></td><td>the captions one big word at a time, on the spoken word; a <i>*starred*</i> word in the highlight. <code>{ mode: 'word', size, upper, color, highlight, outline, plate, y }</code>.</td></tr>
+</tbody></table>
+<pre><code>{ say: 'Your voice starts in your *head* and leaves through the throat.',
+  shot: { subject: { object: 'man', options: { lips: true } }, camera: { move: 'push-in', size: 'medium' } },
+  blocks: [{ type: 'pin', text: 'your skull', to: 'head', at: '@head-0.4' },
+           { type: 'pin', text: 'the throat', to: { part: 'chest', offset: [0, 0.26, 0.08] }, side: 'below-right', arrow: true }] },
+{ title: 'Inside the *head*', transition: { type: 'into', target: 'head', duration: 1.3 }, block: { type: 'cutaway', shape: 'rings', … } }</code></pre>
+<p>Every label is a <code>Reel.blocks.text</code>, so <code>reely check</code> judges it where the camera puts it. <code>Reel.real.project(target, scene, t)</code> gives the point's frame position and depth (pure); the probe reports each waveform (<code>graphics</code>: <code>x y level amp alpha</code>). Fixtures: <code>tests/graphics.scene.js</code>, <code>tests/graphics2d.scene.js</code>; <code>tests/browser/graphics.py</code>.</p>
+
 <p><b>Cloth.</b> Clothes move and fold with the body under them:</p>
 <table><thead><tr><th>part</th><th>what it does</th></tr></thead><tbody>
 <tr><td>sleeves</td><td>a long-sleeved outfit (<code>casual shirt stripes check suit jacket coat skirt</code>) wears real sleeves on the Vitruvian body: set in at the shoulder over its T-shirt, fitted to the arm with an ease, to the wrist, bending exactly like the arm</td></tr>
@@ -3781,6 +3795,40 @@ on <code>hand</code>: <code>tone age oil</code>. Skin pores and lines are sized 
 <tr><td>horse</td><td>560 / 1330</td><td>970 / 2400</td></tr>
 </tbody></table>
 <p>A <code>face</code> close-up ≈ 1620 full / 650 draft; <code>chick</code> ≈ 1290 / 540. Each cast member adds 4–8 s of one-time building per scene. Long hair costs the most.</p>
+
+<h3 id="real-likeness">A likeness from a photo — with consent (<code>reely likeness</code>)</h3>
+<p>A realistic person can be made to look a little like <em>you</em>: one frontal photo of you is measured into the cast's own
+options — the skin's tone, the hair's colour and style, the eyes' colour and four proportions of the face. It runs offline and
+is deterministic (numpy and Pillow; no network, no face recognition), and it is an <b>approximation</b>: the light of a photo
+shifts every colour, a fringe or a beard hides the outline, a turned head misreads the proportions. What it cannot read it
+leaves out and says so; curls, a bun, age and sex are not measured — you choose the person (man, woman, elder, child).</p>
+<pre><code>reely likeness me.jpg --out videos/me.likeness.json --consent "I am the person in this photo or have their permission"
+reely likeness --check videos/me.likeness.json        # written by the tool, unchanged?</code></pre>
+<table><thead><tr><th>measured</th><th>how</th><th>becomes</th></tr></thead><tbody>
+<tr><td>the face and the eyes</td><td>the largest skin-coloured region, then the skin's own colour (CIE Lab); the white of each eye and the iris inside it</td><td>the unit of every ratio: the eyes' distance</td></tr>
+<tr><td>tone</td><td>the median of two cheek patches under the eyes</td><td><code>tone</code>: the nearest of <code>porcelain … deep</code></td></tr>
+<tr><td>hair</td><td>what is neither skin nor the background above the forehead, and where it ends beside the face</td><td><code>hair: { style, color }</code>: <code>bald buzz short bob long</code>, the nearest hair colour</td></tr>
+<tr><td>eyes</td><td>the iris less the white, the pupil and the highlight</td><td><code>eyes</code>: brown blue green hazel grey amber</td></tr>
+<tr><td>shape</td><td>the face's width, the jaw against it, the nose's length and the eyes-to-chin length, against the anthropometric means the cast is built on</td><td><code>shape: { width, jaw, nose, length }</code>, each −1…1</td></tr>
+</tbody></table>
+<p>The file (<code>reely-likeness/1</code>) keeps the derived parameters, the measured colours and ratios, the photo's sha256 and the
+consent statement — never the pixels, never a name — and a <code>digest</code> over the rest, so the build refuses a file the tool
+did not write or one edited by hand (write a change into the person's options instead: they win).</p>
+<pre><code>//@likeness me.likeness.json consent=yes
+shot: { subject: { object: 'woman', options: { likeness: true, lips: true } }, set: 'studio', light: 'loop', camera: { move: 'static', size: 'headshot' } }
+{ object: 'woman', options: { likeness: true, hair: 'bun' } }           // a written style keeps the measured colour
+{ object: 'man', options: { shape: { jaw: 0.6, nose: -0.3 } } }          // the shape alone, without a likeness</code></pre>
+<p><b>Consent is required twice.</b> The tool runs only with <code>--consent</code> and the statement word for word — the person in the
+photo agreed to their likeness being used — and the scene file must say <code>consent=yes</code> on <code>//@likeness</code>, or the
+build refuses with one line saying why. The tool also refuses a photo whose metadata (EXIF, IPTC, XMP) marks it as press,
+editorial, agency or stock work, or names someone in it (XMP <code>PersonInImage</code>) other than the <code>--name</code> you give
+(compared, never stored); the build refuses a <code>name=</code> on the <code>//@likeness</code> line. <b>Never use it for a named
+public figure, or for anyone who has not agreed.</b></p>
+<p>A step of 1 in <code>shape</code> is a face 7 % wider at the cheekbones, a jaw 10 % wider at its angles, the nose's base 3.5 mm
+lower, the chin 6 mm lower — moved on the Vitruvian head with the complexion (the eyes stay; the Vitruvian body only).
+<code>Reel.real.probe()</code> reports each person's <code>look</code> (tone, hair, hair colour, eyes, shape and the likeness's
+digest). Fixtures: <code>tests/likeness.scene.js</code> (a likeness measured from a synthetic face drawn by the unit test — never
+commit a real person's photo), <code>tests/likeness_*_bad.scene.js</code>; <code>tests/browser/likeness.py</code>.</p>
 
 <h3 id="real-assets">Remaking the assets (offline)</h3>
 <table><thead><tr><th>tool</th><th>what it writes</th></tr></thead><tbody>

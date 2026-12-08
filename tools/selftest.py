@@ -247,9 +247,11 @@ def run_layout(built):
         want = [text for kind, text in expectations(scene) if kind == "layout-error"]
         try:
             # --no-cost: the encoding-cost estimate has its own browser test; here it would only add seconds to every fixture
-            r = subprocess.run([sys.executable, str(ROOT / "sheet.py"), str(html), "--no-live", "--bench", "0", "--no-cost"], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(ROOT), timeout=1200)
+            # a heavy cast fixture (`// tags: cast`: twenty lit headshots and the like) gets 40 minutes, every other 20
+            limit = 2400 if "cast" in tags_of(scene) else 1200
+            r = subprocess.run([sys.executable, str(ROOT / "sheet.py"), str(html), "--no-live", "--bench", "0", "--no-cost"], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(ROOT), timeout=limit)
         except subprocess.TimeoutExpired:
-            return ("layout", name, False, "sheet.py was still running after 20 minutes")
+            return ("layout", name, False, f"sheet.py was still running after {limit // 60} minutes")
         found = [ln.strip()[2:] for ln in r.stdout.splitlines() if ln.strip().startswith("✗ ")]
         layout = [x for x in found if x.startswith("layout:")]
         other = [x for x in found if not x.startswith("layout:")]
@@ -378,6 +380,7 @@ def main(argv=None):
         for r in rows:
             if len(r) > 4 and r[0] in ("layout", "browser"):
                 secs[f"layout:{r[1]}" if r[0] == "layout" else f"browser:{r[1]}"] = round(r[4], 1)
+        tf.parent.mkdir(parents=True, exist_ok=True)  # a shard of one layout check has made no out/ of its own
         tf.write_text(json.dumps({"format": "reely-ci-timings/1", "about": "seconds per layout check and browser test, measured by `reely selftest --timings`: how --shard balances CI", "seconds": dict(sorted(secs.items()))}, indent=1) + "\n", encoding="utf-8")
 
     wide = max([len(r[1]) for r in rows] + [10])

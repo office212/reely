@@ -1,0 +1,62 @@
+{
+ "format": "reely-likeness/1",
+ "tool": "reely likeness",
+ "photo": {
+  "sha256": "85fba05e62e95e47e70c88120e0a33cbd002732e3d0d1f90f6e3d98189a4213d"
+ },
+ "consent": {
+  "statement": "I am the person in this photo or have their permission",
+  "given": true
+ },
+ "measured": {
+  "size": [
+   600,
+   800
+  ],
+  "ipd": 0.1289,
+  "skin": "#8b5a3c",
+  "skinLab": [
+   42.96,
+   16.8,
+   25.49
+  ],
+  "hair": "#b89460",
+  "hairLab": [
+   63.52,
+   6.79,
+   32.55
+  ],
+  "hairStyle": "bob",
+  "hairLength": 1.762,
+  "hairTop": 2.311,
+  "iris": "#786b47",
+  "irisLab": [
+   42.98,
+   -10.81,
+   17.98
+  ],
+  "ratios": {
+   "width": 2.3276,
+   "jaw": 0.8704,
+   "nose": 0.9322,
+   "length": 2.0745,
+   "eyes": 0.4296
+  }
+ },
+ "options": {
+  "tone": "porcelain",
+  "hair": {
+   "style": "bob",
+   "color": "blonde"
+  },
+  "eyes": "green",
+  "shape": {
+   "width": 1.0,
+   "jaw": 1.0,
+   "nose": 1.0,
+   "length": 1.0
+  }
+ },
+ "notes": [],
+ "digest": "11cb32531475ed60fdf02b75f49b1bc0bc786e4459503e98bdc39aabd0f6d204"
+}

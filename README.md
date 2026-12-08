@@ -211,6 +211,7 @@ and `qa.py`, which also run on their own (the option tables below are theirs). `
 ./reely eyetrace videos/x.scene.js         # the predicted gaze across every cut: jumps and scenes that never settle → out/x/eyetrace.latest.png
 ./reely variants videos/x.scene.js --judge # N variants (style, palette, hook, pace, music, tension), rendered, judged and ranked; --pick best
 ./reely poster   videos/x.scene.js         # the best frame as cover art → out/x/poster.png + thumb.png (encode --poster attaches it)
+./reely likeness me.jpg --out videos/me.likeness.json --consent "…"   # a realistic person's tone, hair, eyes and face shape from one photo of you (consent required)
 ./reely storyboard videos/x.scene.js       # the board before any render: every scene's title, say, shot, edit and cheap frames → out/x/storyboard.latest.png
 ./reely style    invent --seed 7           # a new visual style as data → styles/genomes/<name>.json (breed a b · sheet · show · list · check)
 ./reely showreel                           # the ten reference productions: build → check → proxy → judge, unattended
@@ -471,6 +472,14 @@ irregular, seeded intervals over whatever `gaze` names: the lens (default), a di
 mirror image. Two seeds are two people; `options.complexion: false` keeps the asset's face, and `{ nose, cheeks, ears,
 undereye, beard, moles, asymmetry }` overrides it (`tests/complexion.scene.js`). The stylized cast stays stylized.
 
+**A likeness, with consent.** `reely likeness me.jpg --out videos/me.likeness.json --consent "I am the person in this
+photo or have their permission"` measures one frontal photo (offline, deterministic, no face recognition) into the cast's
+options — the skin's tone, the hair's colour and style, the eyes' colour and four face proportions (`shape: { width, jaw,
+nose, length }`) — and `//@likeness me.likeness.json consent=yes` with `options: { likeness: true }` dresses a realistic
+person in them (written options win). It is an approximation; the file keeps derived numbers and the photo's hash, never
+pixels or a name. Both the tool and the build refuse without consent, the tool refuses a press / editorial photo or one
+whose metadata names someone else, and it must never be used for a public figure (`tests/likeness.scene.js`).
+
 **Hair and skin optics.** A head of hair grows unevenly: the roots thin in patches, a few strands leave their clump and
 stand off the head (flyaways), strands differ a shade, and the highlight band breaks strand by strand — `hair: { style:
 'long', flyaway, patchy, strandVar, shiftVar }` sets each (0 turns it off; coats, brows and lashes are left alone). Thin
@@ -498,6 +507,14 @@ also moves the stylized body (`tests/gestures.scene.js`).
 (never in time with anything), smiles along with a warm line; the speaker looks back. A speaker's eyes drop to a counter
 or a chart as it lands beside them and come back. A title that slams in with a "!" makes everyone flinch for a moment
 (`tests/interaction.scene.js`).
+
+**Graphics in the world.** Labels belong to the shot, not to the screen: a `pin` block points a plated label at the
+man's head, his eye, a hand or any point in metres, and the shot's camera projects it on every frame, so the ring and its
+leader line stay on the head through a push-in and the operator's breathing. A glowing waveform can hang in the air in
+front of a speaker and rise and fall with the narration's measured level (`shot: 'man in the studio, a glowing
+waveform'`). `transition: { type: 'into', target: 'head' }` flies the camera into the head and opens the next scene's
+diagram out of it, and `captionStyle: 'word'` sets the captions one big word at a time, as TikTok does
+(`tests/graphics.scene.js`).
 
 **Cloth.** Clothes are worn, not painted on: a long-sleeved outfit has real sleeves to the wrist, set in at the shoulder
 and fitted to the arm; sleeves gather in soft folds at the elbows and trousers at the knees and over the shoes, deeper
@@ -848,6 +865,7 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `//@texture` | | `static`, `live` or `off`: the style's texture held still, moving, or not drawn (default: the style's own — `retro` static, the others live) |
 | `//@deliver` | | `whatsapp` (16 MB), `tiktok`, `reels`, `shorts` (picture capped at 12 Mbit/s) or `<N>MB`: the size budget `reely check` and `reely qa` hold the video against |
 | `//@analysis` | | `<name>.audio.json`, written by `reely analyze`: the soundtrack's level, bands, onsets and waveform per frame, read by `react` and `S.audio.*`; the build refuses it when the sound or the timing changed |
+| `//@likeness` | | `<name>.likeness.json consent=yes`, written by `reely likeness` from one photo of a person who agreed: the tone, hair, eyes and face shape a person with `options: { likeness: true }` wears (realistic only); refused without `consent=yes`, with a name, or when the file was not written by the tool or was changed since |
 | `//@beats` | | the beat grid of a `//@music file=` track: `<name>.beats.json`, written by `reely beats` (the build refuses it when the track changed), or a grid you declare, `tempo=128 offset=0.05 meter=4`. The generative score needs none |
 
 **`//@music` options**

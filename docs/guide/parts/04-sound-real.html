@@ -630,6 +630,20 @@ each other, a sentence); <code>tests/browser/portrait.py</code> reads it through
 shot: { subject: …, interact: false }   // the old behaviour: everyone looks at the lens</code></pre>
 <p>A gaze you write wins. The probe reports the head's <code>face.nod</code>. Fixture: <code>tests/interaction.scene.js</code>; <code>tests/browser/interaction.py</code>.</p>
 
+<p><b>Graphics in the world.</b> Labels, light and cuts that belong to the shot rather than to the screen:</p>
+<table><thead><tr><th>write</th><th>what you get</th></tr></thead><tbody>
+<tr><td><code>block: { type: 'pin', text, to: 'head' }</code></td><td>a ring on the point, a leader line and a plated label beside it, all projected through the shot's camera on every frame: they ride the push-in and the operator's hands. Anchors: <code>head face eye eyes hand</code> <code>'left hand' chest hips feet subject waveform</code>, <code>'head 2'</code> (the second subject), <code>{ subject, part, offset: [x, y, z] }</code>, a point <code>[x, y, z]</code> in metres. Keys <code>side</code> (<code>auto</code>, <code>left</code>, <code>above-right</code>…), <code>offset</code> [dx, dy], <code>note</code>, <code>arrow</code>, <code>size</code>, <code>color</code>. In a 2D style <code>to: [x, y]</code> in frame px.</td></tr>
+<tr><td><code>shot: { …, graphics: [{ type: 'waveform' }] }</code></td><td>a ribbon of light hanging in the air before the subject (<code>at: 'front' | 'beside' | 'above' | [x, y, z]</code>, <code>width height color glow light from to turn</code>) whose height follows the narration's measured level; its core blooms and lights the haze. Sentence: <code>a glowing waveform</code>.</td></tr>
+<tr><td><code>transition: { type: 'into', target: 'head' }</code></td><td>on the next scene: the outgoing camera dollies into the target and the scene opens out of that point through an iris, its diagram growing from it (<code>stop</code>: metres short of it; <code>to</code>: the incoming mark). In a 2D video the outgoing picture zooms into a layout mark.</td></tr>
+<tr><td><code>captionStyle: 'word'</code></td><td>the captions one big word at a time, on the spoken word; a <i>*starred*</i> word in the highlight. <code>{ mode: 'word', size, upper, color, highlight, outline, plate, y }</code>.</td></tr>
+</tbody></table>
+<pre><code>{ say: 'Your voice starts in your *head* and leaves through the throat.',
+  shot: { subject: { object: 'man', options: { lips: true } }, camera: { move: 'push-in', size: 'medium' } },
+  blocks: [{ type: 'pin', text: 'your skull', to: 'head', at: '@head-0.4' },
+           { type: 'pin', text: 'the throat', to: { part: 'chest', offset: [0, 0.26, 0.08] }, side: 'below-right', arrow: true }] },
+{ title: 'Inside the *head*', transition: { type: 'into', target: 'head', duration: 1.3 }, block: { type: 'cutaway', shape: 'rings', … } }</code></pre>
+<p>Every label is a <code>Reel.blocks.text</code>, so <code>reely check</code> judges it where the camera puts it. <code>Reel.real.project(target, scene, t)</code> gives the point's frame position and depth (pure); the probe reports each waveform (<code>graphics</code>: <code>x y level amp alpha</code>). Fixtures: <code>tests/graphics.scene.js</code>, <code>tests/graphics2d.scene.js</code>; <code>tests/browser/graphics.py</code>.</p>
+
 <p><b>Cloth.</b> Clothes move and fold with the body under them:</p>
 <table><thead><tr><th>part</th><th>what it does</th></tr></thead><tbody>
 <tr><td>sleeves</td><td>a long-sleeved outfit (<code>casual shirt stripes check suit jacket coat skirt</code>) wears real sleeves on the Vitruvian body: set in at the shoulder over its T-shirt, fitted to the arm with an ease, to the wrist, bending exactly like the arm</td></tr>
@@ -909,6 +923,40 @@ on <code>hand</code>: <code>tone age oil</code>. Skin pores and lines are sized 
 <tr><td>horse</td><td>560 / 1330</td><td>970 / 2400</td></tr>
 </tbody></table>
 <p>A <code>face</code> close-up ≈ 1620 full / 650 draft; <code>chick</code> ≈ 1290 / 540. Each cast member adds 4–8 s of one-time building per scene. Long hair costs the most.</p>
+
+<h3 id="real-likeness">A likeness from a photo — with consent (<code>reely likeness</code>)</h3>
+<p>A realistic person can be made to look a little like <em>you</em>: one frontal photo of you is measured into the cast's own
+options — the skin's tone, the hair's colour and style, the eyes' colour and four proportions of the face. It runs offline and
+is deterministic (numpy and Pillow; no network, no face recognition), and it is an <b>approximation</b>: the light of a photo
+shifts every colour, a fringe or a beard hides the outline, a turned head misreads the proportions. What it cannot read it
+leaves out and says so; curls, a bun, age and sex are not measured — you choose the person (man, woman, elder, child).</p>
+<pre><code>reely likeness me.jpg --out videos/me.likeness.json --consent "I am the person in this photo or have their permission"
+reely likeness --check videos/me.likeness.json        # written by the tool, unchanged?</code></pre>
+<table><thead><tr><th>measured</th><th>how</th><th>becomes</th></tr></thead><tbody>
+<tr><td>the face and the eyes</td><td>the largest skin-coloured region, then the skin's own colour (CIE Lab); the white of each eye and the iris inside it</td><td>the unit of every ratio: the eyes' distance</td></tr>
+<tr><td>tone</td><td>the median of two cheek patches under the eyes</td><td><code>tone</code>: the nearest of <code>porcelain … deep</code></td></tr>
+<tr><td>hair</td><td>what is neither skin nor the background above the forehead, and where it ends beside the face</td><td><code>hair: { style, color }</code>: <code>bald buzz short bob long</code>, the nearest hair colour</td></tr>
+<tr><td>eyes</td><td>the iris less the white, the pupil and the highlight</td><td><code>eyes</code>: brown blue green hazel grey amber</td></tr>
+<tr><td>shape</td><td>the face's width, the jaw against it, the nose's length and the eyes-to-chin length, against the anthropometric means the cast is built on</td><td><code>shape: { width, jaw, nose, length }</code>, each −1…1</td></tr>
+</tbody></table>
+<p>The file (<code>reely-likeness/1</code>) keeps the derived parameters, the measured colours and ratios, the photo's sha256 and the
+consent statement — never the pixels, never a name — and a <code>digest</code> over the rest, so the build refuses a file the tool
+did not write or one edited by hand (write a change into the person's options instead: they win).</p>
+<pre><code>//@likeness me.likeness.json consent=yes
+shot: { subject: { object: 'woman', options: { likeness: true, lips: true } }, set: 'studio', light: 'loop', camera: { move: 'static', size: 'headshot' } }
+{ object: 'woman', options: { likeness: true, hair: 'bun' } }           // a written style keeps the measured colour
+{ object: 'man', options: { shape: { jaw: 0.6, nose: -0.3 } } }          // the shape alone, without a likeness</code></pre>
+<p><b>Consent is required twice.</b> The tool runs only with <code>--consent</code> and the statement word for word — the person in the
+photo agreed to their likeness being used — and the scene file must say <code>consent=yes</code> on <code>//@likeness</code>, or the
+build refuses with one line saying why. The tool also refuses a photo whose metadata (EXIF, IPTC, XMP) marks it as press,
+editorial, agency or stock work, or names someone in it (XMP <code>PersonInImage</code>) other than the <code>--name</code> you give
+(compared, never stored); the build refuses a <code>name=</code> on the <code>//@likeness</code> line. <b>Never use it for a named
+public figure, or for anyone who has not agreed.</b></p>
+<p>A step of 1 in <code>shape</code> is a face 7 % wider at the cheekbones, a jaw 10 % wider at its angles, the nose's base 3.5 mm
+lower, the chin 6 mm lower — moved on the Vitruvian head with the complexion (the eyes stay; the Vitruvian body only).
+<code>Reel.real.probe()</code> reports each person's <code>look</code> (tone, hair, hair colour, eyes, shape and the likeness's
+digest). Fixtures: <code>tests/likeness.scene.js</code> (a likeness measured from a synthetic face drawn by the unit test — never
+commit a real person's photo), <code>tests/likeness_*_bad.scene.js</code>; <code>tests/browser/likeness.py</code>.</p>
 
 <h3 id="real-assets">Remaking the assets (offline)</h3>
 <table><thead><tr><th>tool</th><th>what it writes</th></tr></thead><tbody>

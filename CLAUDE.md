@@ -66,6 +66,9 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       + .json (--frames N, --max N, --quality; see "The director's eye")
 ./reely voices list | install kokoro | say "…" --voice am_michael   the neural voice's speakers and model (fetched once)
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
+./reely likeness me.jpg --out videos/me.likeness.json --consent "I am the person in this photo or have their permission"
+                                      a person's tone, hair, eye colour and face shape from ONE photo of a person who agreed →
+                                      //@likeness me.likeness.json consent=yes (see "Likeness"; never a public figure)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
 ./reely showreel [--only 03,07] [--list]   the ten reference productions in showreel/: build → check → proxy → judge
@@ -112,6 +115,7 @@ The complete guide (`docs/reely-guide.html` + `.pdf`) is assembled from `docs/gu
 //@motion style                       optional — classic (default) | style | <style id> (see "Motion")
 //@loop on                            optional — a seamless loop (see "Loop mode")
 //@analysis ice.audio.json            optional — `reely analyze`'s analysis of the soundtrack, for react / S.audio (see "Reactive")
+//@likeness me.likeness.json consent=yes   optional, realistic only — a person measured from a photo, with consent (see "Likeness")
 (function () {
   'use strict';
   Reel.video({
@@ -140,7 +144,7 @@ Per scene:
 | `shot` | `//@style realistic` only: what the camera sees — a sentence or an object. See "Realistic videos". |
 | `actor` | the style's character: `pose` (name or `[[time, pose], …]` — `idle think point wow wave cheer`…), `x`, `y` (feet), `scale`, `from` (`left right bottom pop`), `enter` (a time; `0` or `'none'`: standing there on the first frame), `flip`, `front`, `rot` (a lean in radians, about the feet), `act: 'auto'` (poses from the say), `lips` (the mouth moves with the voice; see "Kinetic type and acting"). With an actor the stage is shorter (see "Layout"). Keep `y` ≈ 1390 and `scale` ≈ 0.6. |
 | `camera` | the virtual camera: a move (`'push-in'`), `{ move, amount, from, to, origin, dir, shake, blur, … }`, keyframes `[[time, { x, y, zoom, rot, look, frame, fill }, ease], …]` or `'continue'` — see "Camera moves" in the catalog. Titles and captions stay put (`title: { text, world: true }` lets the camera carry a title). |
-| `transition` | `{ type, duration }` to override the style's cut. `type: 'cut'` is a hard cut (no sound); `{ intro: false }` on scene 1 starts the video on the composed scene, without the opening wipe. `push` / `slide` / `match` / `morph` move the pictures (see "Cuts that move"). |
+| `transition` | `{ type, duration }` to override the style's cut. `type: 'cut'` is a hard cut (no sound); `{ intro: false }` on scene 1 starts the video on the composed scene, without the opening wipe. `push` / `slide` / `match` / `morph` / `into` move the pictures (see "Cuts that move"). |
 | `world` | the style that paints this whole scene: `'watercolor'` or `{ style, palette, via }` (see "Living styles"). |
 | `tension` · `react` | this scene's tension (0…1: a point in its middle, see "Tension") · its own `react` parts (see "Reactive"). |
 | `droste` · `rewind` | the scene inside itself: `{ frame: 'figure', depth: 4, zoom, rot, lag }` (`false`: the video's droste off here) · a tape rewind: `{ at: '@word', back: 1.5, dur: 0.6 }` (see "Droste and time"). |
@@ -155,6 +159,8 @@ Per scene:
 | `setup(S)` | once per scene; its return value is passed to `draw` as the third argument. |
 
 Video-level keys next to `scenes`: `sfx` (omit it and the director scores the video automatically),
+`music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' } }`), `beats` (override the director's arc),
+`mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle` (`'word'`: one word at a time), `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
 `music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' }, form: 'auto' }`), `beats` (override the director's arc),
 `mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
@@ -293,6 +299,23 @@ is the showcase that uses every stage below at once (judged 97/100).
   person flinch (`flinchAt`: the lids shut, the brows jump, the head pulls back, over in under half a second). `listen`,
   `glance`, `flinch: false` on a person, `interact: false` on the shot turn them off. The probe's `face.nod`. Fixture:
   `tests/interaction.scene.js`; `tests/browser/interaction.py`.
+- **Graphics in the world** (stage 18, `modules/graphics.js`): a `pin` block points a plated label at a 3D anchor of the
+  shot — `to: 'head'` (`face eye eyes hand 'left hand' chest hips feet subject waveform`, `'head 2'` for the second
+  subject, `{ subject, part, offset: [x, y, z] }`, a point `[x, y, z]` in metres) — projected through the shot's camera
+  on every frame (`Reel.real.project(target, scene, t)` → `{ x, y, depth, front, inside }`, pure), so the ring, the
+  leader and the label ride the push-in and the operator's hands; `side` (`auto` decides once, from where the point is),
+  `offset` [dx, dy] px, `arrow`, `note`, `size`, `color`; in a 2D style `to: [x, y]`. The label is `Reel.blocks.text`
+  (the QA sees it); a scene whose only blocks are pins keeps its shot undimmed. `shot.graphics: [{ type: 'waveform', at,
+  width, height, color, glow, light, from, to, turn }]` (sentence: `a glowing waveform`) hangs a ribbon of light in
+  the air before the subject (`at: 'front' | 'beside' | 'above' | [x, y, z]`): three travelling sines whose height is the
+  narration's measured level (`window.__VOICE__`; without audio, the words' timings), its core blooming and lighting the
+  haze. `transition: { type: 'into', target: 'head', stop, to }` on the next scene: the outgoing camera dollies at the
+  target (it runs on past its scene's end; the operator's hands settle) and the scene opens out of that point through an
+  iris, its diagram scaling up from it (`to`: the incoming mark, default its figures); in a 2D video the outgoing raster
+  zooms into a layout mark. `captionStyle: 'word'` (or `{ mode: 'word', size, upper, color, highlight, outline, plate,
+  y }`) sets the captions one big word at a time, on the spoken word, a *starred* word in the highlight. The probe's
+  `graphics` (`type x y level amp alpha`). Fixtures: `tests/graphics.scene.js` (realistic), `tests/graphics2d.scene.js`;
+  `tests/browser/graphics.py`.
 - One subject per shot is the norm; a list of `{ object, at: [x, z], turn, scale }` makes a group. Without `at`, subjects stand
   side by side as far apart as their widths need, and the camera frames all of them (a subject that gives light, such
   as `star`, or one marked `prop: true`, is a prop: it may fall outside the frame). Two subjects fit a `medium` shot.
@@ -397,6 +420,25 @@ the body's own outline (grown until it holds the hips), its hem by length (`mini
 thighs, and the arms hang a little wider over it; `tone` multiplies the skin; `hair` is a piece of the
 pack's set (`short long bun buzz bald`, `{ style, color }`), `beard: true` adds its beard. No face rig: `lips`, `act`,
 `face`, `eyes`, `build`, `age` fail the build (use the Vitruvian body). Fixture `tests/stylized.scene.js`.
+**Likeness** (stage 24, `tools/likeness.py`): `reely likeness me.jpg --out videos/me.likeness.json --consent "I am the
+person in this photo or have their permission"` measures one frontal head-and-shoulders photo (offline, deterministic,
+numpy + Pillow; no face recognition): the face (the largest skin-coloured region, then the skin's own Lab colour), the eyes
+(the white and the iris), the cheeks' median → `tone`, the colour above the forehead → the hair's colour and from where it
+ends its style (`bald buzz short bob long`), the iris → `eyes`, and four ratios in eye distances against CANON's means →
+`shape: { width, jaw, nose, length }` (−1…1). An approximation: light shifts colours, a fringe or a beard hides the
+outline; what it cannot read it leaves out (`notes`); curls, a bun, age and sex are not measured. It writes `reely-likeness/1`
+— the derived parameters, the measured colours and ratios, the photo's sha256 and the consent statement; never pixels or a
+name — with a `digest` (`--check FILE`). It runs only with `--consent` and that statement word for word, and refuses a photo
+whose EXIF / IPTC / XMP marks it press, editorial, agency or stock, or names someone in it (XMP PersonInImage) other than
+`--name` (compared, never stored). It must never be used for a named public figure or anyone who has not agreed. In the scene
+file `//@likeness me.likeness.json consent=yes` (realistic only; build.py embeds `window.__LIKENESS__`: file, digest, options)
+and a person's `options: { likeness: true }` (or the file's name): the likeness goes under the written options, which win (a
+`hair: 'bun'` keeps the measured colour, a `shape` key the others). The build refuses a likeness without `consent=yes`, a
+`name=` on the line, a file the tool did not write or one changed since, `likeness` with no //@likeness, one nobody wears,
+and one on the stylized body. `options.shape` also works without a likeness (the Vitruvian body only): a step of 1 is a face 7 %
+wider at the cheekbones, a jaw 10 % wider, the nose's base 3.5 mm lower, the chin 6 mm lower (`shapeMove`, on the complexion
+pass; the eyes stay). The probe's subject `look` (`tone hair hairColor eyes shape likeness`). Fixtures: `tests/likeness.scene.js`
+(a likeness measured from a synthetic face — never commit a real person's photo), `tests/likeness_*_bad.scene.js`.
 **Scan skin**: the Lee Perry-Smith head scan (CC BY 3.0, see CREDITS.md) baked into MakeHuman's UV space by
 `tools/bake_scan.py --scan <dir> --base <base.obj> --out assets/makehuman/` (≈ 100 s, deterministic): `skin_detail_normal`
 and `skin_cavity` (2048²), `skin_albedo_var` and `skin_spec` (1024²; its blue channel is the head weight), ≈ 750 KB as
@@ -729,6 +771,7 @@ transition: { type: 'push', dir: 'left', duration: 0.8 }          // the new pic
 transition: { type: 'slide', dir: 'up', shadow: false }            // the new picture slides over the old one (a 46 px shadow unless false)
 transition: { type: 'match', from: 'figure', to: { block: 1 } }    // A's mark at its end travels and scales into B's mark on B's FIRST frame
 transition: { type: 'morph', from: 'sun', to: 'globe', duration: 1.2 }   // the same move, and one library object turns into the other
+transition: { type: 'into', target: 'head', duration: 1.3 }       // the camera flies into the head; this scene's diagram opens out of it
 ```
 
 A target is a layout-QA mark as for the camera (`'figure'` default, a label's words, `{ block: n }`, `[x, y]`); the block a
@@ -736,6 +779,9 @@ match lands on must be there on its scene's first frame (`at: 0` / `enter: 'none
 scenes' blocks (or `{ object, at }`), and a match or morph into scene 1 needs `//@loop on`. In a framed style only the
 picture inside the border moves. Over tracks are held out of both pictures and drawn once; the incoming scene's labels
 and captions travel with it (the QA marks them `carried`); each type adds a whoosh at the cut beside the style's sound, unless that is a whoosh already.
+An `into` cut (`modules/graphics.js`) flies the outgoing picture at its `target` — a realistic shot's camera dollies at a 3D
+anchor (`'head'` default), a 2D scene's raster zooms into a mark — and opens the incoming scene out of that point through
+an iris; it holds the title like `match`, and needs a scene before it (a subject in a realistic one).
 
 ### Living styles (modules/worlds.js)
 
@@ -1334,6 +1380,28 @@ Entrance (what `land` counts back from): none of its own — it is there from th
 { type: 'kinetic', style: 'slam', emphasis: ['@float'] }
 ```
 
+#### `pin`
+
+A plated label with a leader line (or an arrow) to a point of the picture. In a realistic video the point is a 3D anchor of the shot — the head, an eye, a hand, [x, y, z] — projected through the shot's camera on every frame, so the pin moves with the push-in, the orbit and the operator's hands; in a 2D style it is a point of the frame (the 2D camera carries it).
+
+| parameter | |
+|---|---|
+| `text` | the label (required) |
+| `note` | a smaller second line under it |
+| `to` | where it points — realistic: 'head' 'face' 'eye' 'eyes' 'hand' 'left hand' 'chest' 'hips' 'feet' 'subject' 'waveform', `{ subject: n, part, offset: [x, y, z] }` or a point `[x, y, z]` in metres (see "Pin anchors"); 2D: `[x, y]` in frame px |
+| `side` | 'auto' (default: read once where the pin lands — toward the wider half of the frame, above when there is room) \| 'left' \| 'right' \| 'above' \| 'below' \| 'above-left' \| 'above-right' \| 'below-left' \| 'below-right' |
+| `offset` | `[dx, dy]` px from the point to the label’s centre, instead of `side` |
+| `arrow` | true: an arrow head on the point instead of a ring |
+| `color` | the ring’s colour (default the accent) |
+| `size` | the label’s type size in px (default 52) |
+| `plate` | false: no dark chip behind the label (default true: readable over any picture) |
+
+Entrance (what `land` counts back from): 0.85 s — the ring pops on the point, the line draws out of it, the label has settled.
+
+```js
+{ type: 'pin', text: 'vocal folds', note: 'they buzz', to: 'head', at: '@folds' }
+```
+
 ### Object catalog
 
 Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).
@@ -1397,10 +1465,10 @@ shot: 'penguin on snow at dawn, snow falling, slow push-in, close, rack focus on
 | `chick` | a penguin chick in thick down: dark cap, pale face, big amber eyes that catch the light, a white egg tooth on the bill; it blinks, shivers and looks around. options: { eyes, eggTooth: false \| size } |
 | `egg` | an egg: an ovoid shell that can crack and pip. options: { color, crack: 0…1 or a track [[time or @word, 0…1], …], pip: true \| time \| @word, speckle } |
 | `star` | a small fallen star: it glows, lights what is near it and hangs a halo in the haze. options: { color, height } |
-| `man` | a man in his thirties, standing: shirt, trousers, short hair, light stubble; the CC0 Vitruvian body (its rigify skeleton, ARKit 52 + viseme blendshapes, scanned skin, shirt and pants; MakeHuman's with base: 'makehuman'). options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: 'auto' (expressions, gestures and emotion from the say), gestures, emotion, face, gaze, base: 'makehuman' \| 'sculpt' \| 'stylized' (man, woman: the Quaternius game body — tone, hair, beard, outfit, curl; a dress or skirt is a hung mesh; no face rig) } |
-| `woman` | a woman in her thirties, standing: a dress, long hair; the CC0 Vitruvian body (its rigify skeleton, ARKit 52 + viseme blendshapes, scanned skin, shirt and pants; MakeHuman's with base: 'makehuman'). options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: 'auto' (expressions, gestures and emotion from the say), gestures, emotion, face, gaze, base: 'makehuman' \| 'sculpt' \| 'stylized' (man, woman: the Quaternius game body — tone, hair, beard, outfit, curl; a dress or skirt is a hung mesh; no face rig) } |
-| `elder` | an older man in his seventies: a coat, white hair, a lined face; the CC0 Vitruvian body (its rigify skeleton, ARKit 52 + viseme blendshapes, scanned skin, shirt and pants; MakeHuman's with base: 'makehuman'). options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: 'auto' (expressions, gestures and emotion from the say), gestures, emotion, face, gaze, base: 'makehuman' \| 'sculpt' \| 'stylized' (man, woman: the Quaternius game body — tone, hair, beard, outfit, curl; a dress or skirt is a hung mesh; no face rig) } |
-| `child` | a child of about eight: a T-shirt and jeans, a bob of dark hair; the CC0 Vitruvian body (its rigify skeleton, ARKit 52 + viseme blendshapes, scanned skin, shirt and pants; MakeHuman's with base: 'makehuman'). options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: 'auto' (expressions, gestures and emotion from the say), gestures, emotion, face, gaze, base: 'makehuman' \| 'sculpt' \| 'stylized' (man, woman: the Quaternius game body — tone, hair, beard, outfit, curl; a dress or skirt is a hung mesh; no face rig) } |
+| `man` | a man in his thirties, standing: shirt, trousers, short hair, light stubble; the CC0 Vitruvian body (its rigify skeleton, ARKit 52 + viseme blendshapes, scanned skin, shirt and pants; MakeHuman's with base: 'makehuman'). options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: 'auto' (expressions, gestures and emotion from the say), gestures, emotion, face, gaze, shape: { width, jaw, nose, length } (−1…1: the Vitruvian face's proportions), likeness: true (//@likeness: tone, hair, eyes and shape measured from a photo, with consent), base: 'makehuman' \| 'sculpt' \| 'stylized' (man, woman: the Quaternius game body — tone, hair, beard, outfit, curl; a dress or skirt is a hung mesh; no face rig) } |
+| `woman` | a woman in her thirties, standing: a dress, long hair; the CC0 Vitruvian body (its rigify skeleton, ARKit 52 + viseme blendshapes, scanned skin, shirt and pants; MakeHuman's with base: 'makehuman'). options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: 'auto' (expressions, gestures and emotion from the say), gestures, emotion, face, gaze, shape: { width, jaw, nose, length } (−1…1: the Vitruvian face's proportions), likeness: true (//@likeness: tone, hair, eyes and shape measured from a photo, with consent), base: 'makehuman' \| 'sculpt' \| 'stylized' (man, woman: the Quaternius game body — tone, hair, beard, outfit, curl; a dress or skirt is a hung mesh; no face rig) } |
+| `elder` | an older man in his seventies: a coat, white hair, a lined face; the CC0 Vitruvian body (its rigify skeleton, ARKit 52 + viseme blendshapes, scanned skin, shirt and pants; MakeHuman's with base: 'makehuman'). options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: 'auto' (expressions, gestures and emotion from the say), gestures, emotion, face, gaze, shape: { width, jaw, nose, length } (−1…1: the Vitruvian face's proportions), likeness: true (//@likeness: tone, hair, eyes and shape measured from a photo, with consent), base: 'makehuman' \| 'sculpt' \| 'stylized' (man, woman: the Quaternius game body — tone, hair, beard, outfit, curl; a dress or skirt is a hung mesh; no face rig) } |
+| `child` | a child of about eight: a T-shirt and jeans, a bob of dark hair; the CC0 Vitruvian body (its rigify skeleton, ARKit 52 + viseme blendshapes, scanned skin, shirt and pants; MakeHuman's with base: 'makehuman'). options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: 'auto' (expressions, gestures and emotion from the say), gestures, emotion, face, gaze, shape: { width, jaw, nose, length } (−1…1: the Vitruvian face's proportions), likeness: true (//@likeness: tone, hair, eyes and shape measured from a photo, with consent), base: 'makehuman' \| 'sculpt' \| 'stylized' (man, woman: the Quaternius game body — tone, hair, beard, outfit, curl; a dress or skirt is a hung mesh; no face rig) } |
 | `dog` | a dog (a retriever) standing: short soft coat, floppy ears, wet nose, a tail that wags. options: { color: golden \| black \| chocolate \| white \| grey, eyes, mood: calm \| happy } With assets/animals/dog.glb (tools/animal_import.py) the licensed model plays instead: options: { pose: idle \| walk \| look \| a clip, coat: a coat name or #hex tint, mood, model: another assets/animals name, fur: false, body: sculpt } |
 | `cat` | a cat sitting upright, tail around its paws: slit pupils, a pink nose. options: { color: tabby \| ginger \| black \| grey \| white, eyes } With assets/animals/cat.glb (tools/animal_import.py) the licensed model plays instead: options: { pose: idle \| walk \| look \| a clip, coat: a coat name or #hex tint, mood, model: another assets/animals name, fur: false, body: sculpt } |
 | `horse` | a horse standing in profile: sleek coat, dark mane and tail, a white star. options: { color: bay \| chestnut \| black \| grey \| white, eyes } With assets/animals/horse.glb (tools/animal_import.py) the licensed model plays instead: options: { pose: idle \| walk \| look \| a clip, coat: a coat name or #hex tint, mood, model: another assets/animals name, fur: false, body: sculpt } |
@@ -1505,6 +1573,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `reactive` | 45 | audio-reactive visuals — S.audio.level / band / onset / wave / silent read `reely analyze`'s per-frame analysis of the mix and the stems (//@analysis x.audio.json), a pure lookup at the frame's time; `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }` | scene `react` · video `react` · meta `analysis` | boot, scene, validate |
 | `morph` | 50 | match cuts and morphs — transition: { type: 'match', from, to } glues the outgoing scene's marked box to the incoming scene's and carries both pictures with it; { type: 'morph', from: 'sun', to: 'globe' } turns one library object into the other over that movement (paths resampled and matched, colours in Lab, the style's brushes); Reel.morph.path(a, b, k) for draw() code and tracks | — | validate |
 | `worlds` | 50 | living styles — `worlds: [{ from, to, style, palette, via }]` (global times) or a scene's `world: 'pixel'` hand stretches of the video to other styles; a change is a transition between universes: the same scene painted in both worlds through a mask (bloom, pixelate, paper-tear, scan or any transition), at a cut the cut itself; every style lookup answers per frame | scene `world` · video `worlds` | boot, transition, validate, styleFor, styles |
+| `graphics` | 52 | graphics in the world — a `pin` block points a plated label at a 3D anchor of the realistic shot (head, eye, hand, [x, y, z]) projected through its camera on every frame (Reel.real.project), so it moves with the push-in and the operator's hands; `transition: { type: 'into', target: 'head' }` flies the outgoing shot at the target and opens the next scene's diagram out of it through an iris; `captionStyle: 'word'` sets one word at a time; the shot's `graphics: [{ type: 'waveform' }]` (styles/realistic.js) hangs a glowing waveform in the air that moves with the voice | meta `style` `loop` | validate |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, room (a short reverb), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
 | `foley` | 62 | automatic foley and spatial sound — `foley: 'auto' \| { density, palette, gain }` listens to the picture (Reel.marks, the camera, the tracks, the cuts, the world changes) and places Reel.synth taps, knocks, ticks, swishes, thumps and air at their exact times on the fx bus, never doubling a sound the video makes; every foley sound (and an sfx, cue or bed with a `source`) is panned where its cause is on screen and placed at its depth; `mix: { spatial: false }` turns that off | video `foley` | validate |
@@ -1770,6 +1839,59 @@ tracks: [
 | `thermal` | scan |
 | `watercolor` | bloom |
 | `woodcut` | paper-tear |
+
+#### Pin anchors (`block: { type: 'pin', text, to }` in a realistic video; `{ subject: n, part, offset: [x, y, z] }` for another subject or a nudge, a point `[x, y, z]` in metres; in a 2D style `to: [x, y]` in frame px)
+
+| anchor | where |
+|---|---|
+| `subject` | the subject’s point of interest (its focus: a person’s upper chest, an animal’s head) |
+| `head` | the head (a person’s face; an animal’s head) |
+| `face` | the same as head |
+| `eye` | the eye nearest the lens |
+| `eyes` | between the two eyes |
+| `hand` | the subject’s right hand (the middle knuckle) |
+| `right hand` | the subject’s right hand |
+| `left hand` | the subject’s left hand |
+| `chest` | the chest (the spine under the collarbones) |
+| `hips` | the hips |
+| `feet` | the ground under the subject |
+| `waveform` | the middle of the shot’s first waveform (shot.graphics) |
+
+#### Graphics in the shot (`shot: { …, graphics: [{ type: 'waveform', … }] }`, //@style realistic; sentence: `a glowing waveform`)
+
+| key | what it does |
+|---|---|
+| `at` | where it hangs: 'front' (default: before the lead subject's chest, toward the lens), 'beside', 'above', or [x, y, z] in metres |
+| `width` | metres across (default 0.6) |
+| `height` | metres from crest to trough at full voice (default 0.22) |
+| `color` | its light (default '#7fdcff') |
+| `glow` | how bright, 0…4 (default 1.6): its core blooms and haloes in the lens |
+| `light` | how much it lights the haze and what is near, 0…2 (default 1; a set’s practical lamp or a glowing subject wins) |
+| `from` | when it appears (a time or a word anchor; default: there from the first frame) |
+| `to` | when it fades away (default: the scene’s end) |
+| `turn` | degrees it turns about the vertical (default: square to the lens) |
+| `audio` | what it listens to: 'voice' (the narration's measured level; without audio, its words' timings) |
+
+#### Into the diagram (`transition: { type: 'into', target, to, stop, duration }` on the scene the cut leads into)
+
+| key | what it does |
+|---|---|
+| `target` | what the outgoing camera flies at: a 3D anchor of a realistic shot (default 'head'; a pin's anchors), or a layout mark of a 2D scene ('figure' default, a label's words, { block: n }, [x, y]) |
+| `to` | the incoming scene's mark that opens out of it, read on its first frame (default: its figures, else the stage's middle) |
+| `stop` | metres short of the target the camera comes to rest (realistic; default: a head fills the frame) |
+| `duration` | seconds of the cut (default the style’s, at least 0.9 s is good); the outgoing scene runs on past its end while it plays |
+
+#### One-word captions (`captionStyle: 'word'` or `{ mode: 'word', … }` next to `scenes`)
+
+| key | what it does |
+|---|---|
+| `size` | the type size in px (default 118; a long word shrinks to fit 840 px) |
+| `upper` | true: in capitals |
+| `color` | the word's colour (default white) |
+| `highlight` | a *starred* word's colour (default the style's caption highlight, else //@ui) |
+| `outline` | the dark outline, × the size (default 0.16) |
+| `plate` | true: the style's caption chip behind the word instead of the outline |
+| `y` | the word’s centre (default: on the caption line, its bottom at y 1500) |
 
 #### Music form (`music: { form: 'auto' }` — from the tension curve or the director's arc — or `[[time, section], …]`, or a scene's `form: 'drop'`)
 
