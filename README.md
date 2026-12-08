@@ -67,7 +67,7 @@ a world that changes inside a shot, and a director that cuts, judges and deliver
   - [Music with a form, silence and the voice in the room](#music-with-a-form-silence-and-the-voice-in-the-room) (stage 19)
 - [Make your first video](#make-your-first-video) (from a topic to an mp4, step by step)
 - [Nineteen styles, one interface](#nineteen-styles-one-interface)
-  - [Twelve palettes](#twelve-palettes) · [A different style for every video](#a-different-style-for-every-video) · [Writing a new style](#writing-a-new-style)
+  - [Twelve palettes](#twelve-palettes) · [A different style for every video](#a-different-style-for-every-video) · [Variety](#variety-no-two-styles-look-alike) · [Writing a new style](#writing-a-new-style)
 - [The scene file](#the-scene-file) (meta keys, the scene context, vocabulary, fonts)
 - [The director](#the-director) (the arc; from a topic to a delivered file)
   - [The harder judge](#the-harder-judge) (stage 21) · [Delivery and growth](#delivery-and-growth) (stage 22)
@@ -1230,6 +1230,28 @@ python styles.py --assign titles.txt --with-palettes
   is only ever given on a topic match.
 - **Never twice.** With more titles than styles it stops with an error rather than repeating one.
 - `--with-palettes` also suggests a palette per video, cycling through `palettes.json`.
+
+### Variety: no two styles look alike
+
+`reely style distance` draws one reference scene (`tests/variety.scene.js`) in every style and genome and measures what
+the eye sees on the pixels — the dominant colours in OKLab, texture (edges, their orientation, grain), shape language
+(stroke or fill, round or square-cut, outlines), where the mass sits and the title's type — as one distance: 0 for the same
+pixels, about 1 for two ordinary different styles. It prints the closest pairs and draws `out/variety/variety.latest.png`
+(every style's frames, the matrix as a heatmap, the closest pairs side by side).
+
+```sh
+./reely style distance            # the matrix and the closest pairs
+./reely style distance --check    # exit 1 when two styles are closer than 0.25 (selftest runs it)
+./reely style distance --palettes # the palette axis, and which styles ignore //@palette
+./reely style library             # docs/styles-library.md: every style's traits and its nearest look
+./reely style differ --last 3     # the styles and palettes farthest from the last delivered videos
+```
+
+The check reads cached signatures (`tests/variety.signatures.json`) for unchanged style files and draws only a new or
+edited style, so a style added to `styles/` is checked by itself. Flat with one palette slot repainted lands at 0.03 and
+is caught; the closest two real looks today are genome:flatcut · genome:zuba (0.31) and papercut · glossy (0.33). The
+[style library](docs/styles-library.md) lists every look with its swatches, texture, motion signature and topics, and
+`reely concepts` prefers a style that looks unlike the last videos delivered.
 
 ### Writing a new style
 
