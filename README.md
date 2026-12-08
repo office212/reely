@@ -474,6 +474,14 @@ also moves the stylized body (`tests/gestures.scene.js`).
 or a chart as it lands beside them and come back. A title that slams in with a "!" makes everyone flinch for a moment
 (`tests/interaction.scene.js`).
 
+**Graphics in the world.** Labels belong to the shot, not to the screen: a `pin` block points a plated label at the
+man's head, his eye, a hand or any point in metres, and the shot's camera projects it on every frame, so the ring and its
+leader line stay on the head through a push-in and the operator's breathing. A glowing waveform can hang in the air in
+front of a speaker and rise and fall with the narration's measured level (`shot: 'man in the studio, a glowing
+waveform'`). `transition: { type: 'into', target: 'head' }` flies the camera into the head and opens the next scene's
+diagram out of it, and `captionStyle: 'word'` sets the captions one big word at a time, as TikTok does
+(`tests/graphics.scene.js`).
+
 **Cloth.** Clothes are worn, not painted on: a long-sleeved outfit has real sleeves to the wrist, set in at the shoulder
 and fitted to the arm; sleeves gather in soft folds at the elbows and trousers at the knees and over the shoes, deeper
 as a joint bends; a skirt swings a few millimetres as the weight shifts and flares out when its wearer turns

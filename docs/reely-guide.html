@@ -3359,6 +3359,20 @@ each other, a sentence); <code>tests/browser/portrait.py</code> reads it through
 shot: { subject: …, interact: false }   // the old behaviour: everyone looks at the lens</code></pre>
 <p>A gaze you write wins. The probe reports the head's <code>face.nod</code>. Fixture: <code>tests/interaction.scene.js</code>; <code>tests/browser/interaction.py</code>.</p>
 
+<p><b>Graphics in the world.</b> Labels, light and cuts that belong to the shot rather than to the screen:</p>
+<table><thead><tr><th>write</th><th>what you get</th></tr></thead><tbody>
+<tr><td><code>block: { type: 'pin', text, to: 'head' }</code></td><td>a ring on the point, a leader line and a plated label beside it, all projected through the shot's camera on every frame: they ride the push-in and the operator's hands. Anchors: <code>head face eye eyes hand</code> <code>'left hand' chest hips feet subject waveform</code>, <code>'head 2'</code> (the second subject), <code>{ subject, part, offset: [x, y, z] }</code>, a point <code>[x, y, z]</code> in metres. Keys <code>side</code> (<code>auto</code>, <code>left</code>, <code>above-right</code>…), <code>offset</code> [dx, dy], <code>note</code>, <code>arrow</code>, <code>size</code>, <code>color</code>. In a 2D style <code>to: [x, y]</code> in frame px.</td></tr>
+<tr><td><code>shot: { …, graphics: [{ type: 'waveform' }] }</code></td><td>a ribbon of light hanging in the air before the subject (<code>at: 'front' | 'beside' | 'above' | [x, y, z]</code>, <code>width height color glow light from to turn</code>) whose height follows the narration's measured level; its core blooms and lights the haze. Sentence: <code>a glowing waveform</code>.</td></tr>
+<tr><td><code>transition: { type: 'into', target: 'head' }</code></td><td>on the next scene: the outgoing camera dollies into the target and the scene opens out of that point through an iris, its diagram growing from it (<code>stop</code>: metres short of it; <code>to</code>: the incoming mark). In a 2D video the outgoing picture zooms into a layout mark.</td></tr>
+<tr><td><code>captionStyle: 'word'</code></td><td>the captions one big word at a time, on the spoken word; a <i>*starred*</i> word in the highlight. <code>{ mode: 'word', size, upper, color, highlight, outline, plate, y }</code>.</td></tr>
+</tbody></table>
+<pre><code>{ say: 'Your voice starts in your *head* and leaves through the throat.',
+  shot: { subject: { object: 'man', options: { lips: true } }, camera: { move: 'push-in', size: 'medium' } },
+  blocks: [{ type: 'pin', text: 'your skull', to: 'head', at: '@head-0.4' },
+           { type: 'pin', text: 'the throat', to: { part: 'chest', offset: [0, 0.26, 0.08] }, side: 'below-right', arrow: true }] },
+{ title: 'Inside the *head*', transition: { type: 'into', target: 'head', duration: 1.3 }, block: { type: 'cutaway', shape: 'rings', … } }</code></pre>
+<p>Every label is a <code>Reel.blocks.text</code>, so <code>reely check</code> judges it where the camera puts it. <code>Reel.real.project(target, scene, t)</code> gives the point's frame position and depth (pure); the probe reports each waveform (<code>graphics</code>: <code>x y level amp alpha</code>). Fixtures: <code>tests/graphics.scene.js</code>, <code>tests/graphics2d.scene.js</code>; <code>tests/browser/graphics.py</code>.</p>
+
 <p><b>Cloth.</b> Clothes move and fold with the body under them:</p>
 <table><thead><tr><th>part</th><th>what it does</th></tr></thead><tbody>
 <tr><td>sleeves</td><td>a long-sleeved outfit (<code>casual shirt stripes check suit jacket coat skirt</code>) wears real sleeves on the Vitruvian body: set in at the shoulder over its T-shirt, fitted to the arm with an ease, to the wrist, bending exactly like the arm</td></tr>

@@ -1397,6 +1397,7 @@
    */
   function drawCaptions(ctx, words, T, o = {}) {
     if (!words || !words.length) return;
+    if (o.mode === 'word') return drawWordCaption(ctx, words, T, o);
     const chunks = chunkWords(words, o),
       lead = 0.1,
       tail = o.tail == null ? 0.3 : o.tail;
@@ -1473,7 +1474,116 @@
     if (pm) out.m = pm;
     return out;
   }
-  const type = { layout: layoutText, title: drawTitle, captions: drawCaptions, paintWord, measure, fonts, cues, words: normWords };
+  /**
+   * One-word captions (captionStyle: 'word', stage 18 — the TikTok look): the word being said, alone, big, centred, with
+   * a heavy outline instead of a chip; a *starred* word of the say in the highlight colour; each word pops in as it is
+   * said (a spring past full size and back) and the last of a phrase lets go a moment after it ends. Options (the
+   * captionStyle object): size (118), upper (false), color, highlight, outline, plate (a chip behind it), x, y.
+   */
+  const wordCache = new WeakMap();
+  function wordList(words) {
+    let L = wordCache.get(words);
+    if (L) return L;
+    let on = false,
+      prev = null;
+    L = words.map(w => {
+      let s = String(w.w),
+        em = on;
+      if (s[0] === '*') {
+        em = on = true;
+        s = s.slice(1);
+      }
+      const m = s.match(/^(.*?)\*([^\w*]*)$/);
+      if (m) {
+        s = m[1] + m[2];
+        on = false;
+      }
+      // a caption of one word carries no comma or full stop; a question or an exclamation keeps its mark
+      const text = s
+        .replace(/\*/g, '')
+        .replace(/^[\s"'“‘(]+/, '')
+        .replace(/[\s"'”’),.;:…—–-]+$/, '');
+      // a word shows a moment before it is said (0.06 s), but never before the word before it is half over
+      const lead = prev == null ? 0.06 : Math.min(0.06, 0.25 * Math.max(0, w.t0 - prev));
+      prev = w.t0;
+      return { text: text || s.replace(/\*/g, ''), em, t0: w.t0, t1: w.t1, on: w.t0 - lead };
+    });
+    wordCache.set(words, L);
+    return L;
+  }
+  function drawWordCaption(ctx, words, T, o) {
+    const L = wordList(words),
+      hold = 0.35;
+    let lo = 0,
+      hi = L.length - 1,
+      n = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (L[mid].on <= T) {
+        n = mid;
+        lo = mid + 1;
+      } else hi = mid - 1;
+    }
+    if (n < 0) return;
+    const w = L[n],
+      next = L[n + 1],
+      t0 = w.on,
+      end = next && next.on < w.t1 + hold ? next.on : w.t1 + hold;
+    if (T >= end || !w.text) return;
+    const pm = o.place ? o.place({ words: [w], t0: w.t0, t1: w.t1, text: w.text }) : null,
+      base = o.size || 118,
+      str = o.upper ? w.text.toUpperCase() : w.text,
+      Lt = layoutText(ctx, str, { font: o.font || 'display', weight: o.weight || 900, size: base, maxWidth: o.maxWidth || 840, maxLines: 1, lineHeight: 1.1, minSize: base * 0.5 });
+    const s = Lt.size,
+      pop = o.pop == null ? 1 : Math.max(0, typeof o.pop === 'function' ? +o.pop(T) || 0 : +o.pop || 0),
+      kin = spring(T - t0, { stiffness: 520, damping: 17 }),
+      kout = next && next.on <= end + 1e-9 ? 1 : 1 - prog(T, end - 0.1, end),
+      sc = lerp(1 - 0.38 * Math.min(1.5, pop), 1, kin),
+      padX = s * 0.32,
+      padY = s * 0.16,
+      bw = Lt.width + padX * 2,
+      bh = Lt.height + padY * 2,
+      cx = o.x == null ? W / 2 : o.x,
+      cy = o.y != null ? o.y : o.bottom != null ? o.bottom - bh / 2 - 10 : 1590,
+      alpha = clamp((T - t0) / 0.05) * kout; // there in full as the word starts, however short it is
+    ctx.save();
+    if (pm) ctx.transform(pm[0], pm[1], pm[2], pm[3], pm[4], pm[5]);
+    ctx.translate(cx, cy);
+    ctx.globalAlpha *= alpha;
+    ctx.scale(sc, sc);
+    if (o.plate) {
+      shadow(ctx, 'rgba(0,0,0,.28)', 26, 0, 10);
+      shapes.roundRect(ctx, -bw / 2, -bh / 2, bw, bh, s * 0.3);
+      ctx.fillStyle = o.chip || 'rgba(22,24,36,.86)';
+      ctx.fill();
+      noShadow(ctx);
+    }
+    ctx.font = Lt.font;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.direction = 'ltr';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    for (const ln of Lt.lines)
+      for (const lw of ln.words) {
+        const x = lw.x,
+          y = lw.y + s * 0.03;
+        if (!o.plate) {
+          shadow(ctx, 'rgba(0,0,0,.45)', s * 0.22, 0, s * 0.06);
+          ctx.lineWidth = s * (o.outline == null ? 0.16 : o.outline);
+          ctx.strokeStyle = 'rgba(8,9,14,.92)';
+          ctx.strokeText(lw.text, x, y);
+          noShadow(ctx);
+        }
+        ctx.fillStyle = w.em ? o.highlight || '#ffd84d' : o.wordColor || '#ffffff';
+        ctx.fillText(lw.text, x, y);
+      }
+    ctx.restore();
+    const out = { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh, text: w.text, alpha, word: true, em: w.em };
+    if (pm) out.m = pm;
+    return out;
+  }
+  const type = { layout: layoutText, title: drawTitle, captions: drawCaptions, paintWord, measure, fonts, cues, words: normWords, wordList };
 
   // ══════════════════════════ 7. choreography ═══════════════════════════════
   /**
@@ -4894,7 +5004,17 @@
     if (!STY.per) texture.draw(ctx, t, i, local); // where worlds meet, each picture has had its own
     if (capWords && capWords.length) {
       ctx.save();
-      const box = drawCaptions(ctx, capWords, FR.t, Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, video.captionStyle, CARRY.on ? CARRY.opt : null));
+      const cs = video.captionStyle,
+        // one word at a time (stage 18): the style's chip colours do not apply — white type, its outline, the highlight
+        wordMode = !!cs && cs.mode === 'word',
+        box = drawCaptions(
+          ctx,
+          capWords,
+          FR.t,
+          wordMode
+            ? Object.assign({ highlight: (style.captionStyle && style.captionStyle.highlight) || meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, cs, cs.color ? { wordColor: cs.color } : null, CARRY.on ? CARRY.opt : null)
+            : Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, cs, CARRY.on ? CARRY.opt : null),
+        );
       ctx.restore();
       if (box && box.alpha > 0.5) {
         const it = Object.assign({ kind: 'caption', scene: i }, box);
