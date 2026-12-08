@@ -33,9 +33,14 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       when the master fits; the sound true-peak limited to −1.5 dBTP before AAC and measured ≤ −1, so qa passes;
                                       the script carried over; --poster: cover art instead) → encode.latest.json
 ./reely judge videos/<name>.scene.js  score the video against judge.bar.json on its proxy (rendered when missing or stale) → judge.latest.json
+                                      (a fix — a line, a diff where it can — for every failed measure; a predicted-retention curve
+                                      → out/<name>/retention.latest.png)
 ./reely frames [against <ref>]        the quality gate's three frames (close-up, medium, wide of tests/quality.scene.js), graded for
                                       character realism; against <ref>: before / after → out/frames/compare.png (--publish DIR: a PR's proof)
 ./reely perfect videos/<name>.scene.js   proxy → judge → safe edits → judge again, until the bar passes (--dry-run, --undo)
+./reely fairness [set.scene.js]       equal quality across skin tones: the twenty faces of tests/fairness.scene.js graded for character
+                                      realism, the spread (max − min) against its bound → out/fairness/fairness.latest.json + sheet.png
+                                      (--only 1,19, --quality full, --max-spread N; exit 1 over the bound)
 ./reely qa videos/<name>.scene.js     check + every frame and the loudness of the recorded mp4 → qa.latest.json
 ./reely direct videos/<name>.scene.js   deliver → narrate → build → check → perfect → render (+ encode) → qa → fingerprint, unattended;
                                       stops where a person is needed (exit code per step; --proxy-only) → direct.latest.json
@@ -56,6 +61,9 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely variants videos/<name>.scene.js   N variants of one scene file (style, palette, hook, pace, music, tension) → out/<name>/variants/
                                       (--n 6, --axes, --seed; --judge: a ranked table; --pick K|best adopts one; see "Variants and poster")
 ./reely poster videos/<name>.scene.js   the best frame as cover art → out/<name>/poster.png + thumb.png (--at; encode … --poster attaches it)
+./reely storyboard videos/<name>.scene.js   the director's board before any render: every scene's title, say, shot, edit and cheap
+                                      frames (one per piece of its edit; a realistic video at the preview tier) → out/<name>/storyboard.latest.png
+                                      + .json (--frames N, --max N, --quality; see "The director's eye")
 ./reely voices list | install kokoro | say "…" --voice am_michael   the neural voice's speakers and model (fetched once)
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
@@ -138,19 +146,21 @@ Per scene:
 | `droste` · `rewind` | the scene inside itself: `{ frame: 'figure', depth: 4, zoom, rot, lag }` (`false`: the video's droste off here) · a tape rewind: `{ at: '@word', back: 1.5, dur: 0.6 }` (see "Droste and time"). |
 | `planes` · `lens` | depth planes around the scene, moving with the camera by their depth (`false`: the video's off here) · the lens over them: focus, depth of field, bokeh, haze (see "Multiplane"). |
 | `kinetic` | the say set as moving type on its word timings: `'slam'` or `{ style, emphasis, beat, … }` — a `kinetic` block after the scene's own (see "Kinetic type and acting"). |
+| `punch` · `coverage` · `insert` | the edit inside the scene: jump cuts closer on its stressed words · two angles and an edit between them on its phrases · a B-roll cutaway while the narration runs on (see "The director's eye") |
 | `voice` | who speaks this scene's `say` for `reely narrate`: a Kokoro speaker (`af_heart` `am_michael` `bf_emma` … — `reely voices list`) with `--engine kokoro`; the espeak-ng draft takes its accent and sex. A video of several people gives each their own voice |
+| `form` · `mic` · `voiceColor` | this scene's section of the score's form (`'drop'` or `{ section, at: '@word' }`) · where the voice is (`'auto'` or `{ proximity, place }`) · `'inside'` / `'tape'` (see "Music with a form, and the voice"). |
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
 | `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
 | `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
 | `setup(S)` | once per scene; its return value is passed to `draw` as the third argument. |
 
 Video-level keys next to `scenes`: `sfx` (omit it and the director scores the video automatically),
-`music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' } }`), `beats` (override the director's arc),
+`music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' }, form: 'auto' }`), `beats` (override the director's arc),
 `mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
 (layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive")
 `worlds` (see "Living styles"), `droste` and `time` (see "Droste and time"), `planes` and `lens` (see "Multiplane"),
-`colorscript` (see "Colour script"), `foley` (see "Foley and spatial sound"), `voicescore` (see "Voicescore"), `rewind` (the
+`colorscript` (see "Colour script"), `foley` (see "Foley and spatial sound"), `voicescore` (see "Voicescore"), `mic` and `voiceColor` (see "Music with a form, and the voice"), `rewind` (the
 rewind moment: `'7:@word'` or `{ at, what }`, a global time `reely judge` checks — see "Judging a video").
 Every key of the video, a scene and `mix` must be one the engine or a module reads: an unknown one fails the build with
 a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`) says
@@ -434,7 +444,7 @@ string instead of seconds:
 | `'@start'`, `'@end'`, `'@end-1'` | the scene's first / last instant |
 | `'@beat'`, `'@beat#3'`, `'@bar#2'`, `'@half#5'`, `'@beat:2#1'` | the music's beat grid: the first beat at or after the scene's start, the third, the second bar line, the fifth half-beat, the first beat 2 of a bar (see "Music") |
 | `'@beat~@word'`, `'@bar~@word'` | the beat (bar line) nearest to that word |
-| `'@onset#2'`, `'@onset:0.8'`, `'@drop'`, `'@section:break'` | the music's accents (the second; the first at least 0.8 strong) and a music file's sections (`'@section:start'`: where the music starts, in every grid — again at each pass of a looping track) |
+| `'@onset#2'`, `'@onset:0.8'`, `'@drop'`, `'@section:break'` | the music's accents (the second; the first at least 0.8 strong) and a music file's sections — or the generative score's form: `'@drop'`, `'@section:build'` (see "Music with a form, and the voice") (`'@section:start'`: where the music starts, in every grid — again at each pass of a looping track) |
 | `'@"beat"'` | a quoted phrase: always the spoken word, also for words that are anchor heads (`beat` `bar` `half` `onset` `drop` `section` `start` `end`) |
 
 Matching ignores case and punctuation. An anchor that names a word the scene does not say **fails the build**
@@ -592,7 +602,8 @@ frame and the fingerprints of it and the scene after it).
 
 **Speed** (stage 12): a scene's fingerprint (`record.py` `FINGERPRINT_JS`) holds what its pixels depend on — never the
 mix, the sound design, the foley or the score, so a sound edit re-renders no frame (the soundtrack alone is bounced
-again); a function an engine module installs carries `.engine` and is not the scene file's code. `Reel.marks()` renders
+again; a module marks its sound-only keys `keys: { audio: [...] }` — `form`, `mic`, `voiceColor` — and the fingerprint leaves them
+out); a function an engine module installs carries `.engine` and is not the scene file's code. `Reel.marks()` renders
 with `qa.marking` on: a style may skip pixels that report no box (the realistic shot is not lit there), so foley's
 sampling costs milliseconds. Under `Reel.texture.force('static' | 'off')` the realistic grain holds still. Fixture:
 `tests/browser/speed.py`, `tests/unit/speed_test.py`.
@@ -780,23 +791,46 @@ half scale, crf 26 veryfast, cache in `.proxy/`) — or judges the full record o
 1 s outside a cut), **cost** (`reely check`'s estimate against `//@deliver`; per world in a living-styles video),
 **loop** (`loopqa`, `//@loop on` only), **loudness** (integrated ± 1 LU, ≥ 4 LU short-term range, no hole; not required),
 **layout** (0 QA errors), **realism** (a realistic video's people only: the character realism grade of
-`tools/realism.py` on a full-size frame per scene ≥ 95; graded — it earns weight × grade / 100; never the stylized cast), **tension** (the designed curve's Pearson r against the measured one, graded: no credit at r ≤ 0,
+`tools/realism.py` on a full-size frame of EVERY scene whose shot has a person in it — `Reel.real.parse` reads each shot
+without drawing, a scene without a person is never drawn for it — ≥ 95, reported per scene (`scenes`: grade, size,
+subject, weakest parts); graded — it earns weight × grade / 100; never the stylized cast), **tension** (the designed curve's Pearson r against the measured one, graded: no credit at r ≤ 0,
 the whole weight from r 0.8, a line between; passes from 0.6; with a curve only — the bar's `arc: 1` holds a video
 without one to the director's arc; not required, weight 15), **sync** (a block
 with `at: '@word'` arrives ≤ 0.35 s after it), **eyetrace** (no cut that makes the gaze jump over 45 % of the diagonal,
 no scene that never settles; not required, weight 5), **rewind** (the video's `rewind` moment is marked: in [at − 0.3, at + 0.8] s the
-picture peaks ≥ 3× the median motion, the sound swings ≥ 8 LU or a freeze / `mix.mute` starts; not required, weight 5).
+picture peaks ≥ 3× the median motion, the sound swings ≥ 8 LU or a freeze / `mix.mute` starts; not required, weight 5),
+**taste** (graded, not required, weight 5, passes at 75 %: the mean of the parts that apply — the cut rhythm: the scene
+lengths' coefficient of variation, nothing at 0.03, all of it from 0.15, halved when the lengths only grow or only shrink;
+the shot sizes: a realistic subject never the same `camera.size` three times in a row; the rigs: a realistic shot's set ·
+light · look, or a 2D scene's named camera move, never three times in a row — each scene past the second of a run costs
+a quarter; its findings name the scene to change and the size, light or move to give it).
 Declared stillness is on purpose: a `time` freeze or a ≥ 1 s stretch where the tension curve is ≤ `calm` (0.15) is no dead
-stretch, a freeze or a `mix.mute` no dead air, a mute of all no loudness hole. One line per measure with its value, threshold and where (scene, time);
+stretch, a freeze, a `mix.mute` or a form's silence before its drop no dead air, a mute of all (or the form's) no loudness hole. One line per measure with its value, threshold and where (scene, time);
 the score is ONE headline number — 100 × Σ weight × credit ÷ Σ weight over the measures that apply (credit 1 for a pass,
 0 for a fail, the tension fit's graded) — and `judge.latest.json`'s `tension` says what the tension component earned
 (`points` of `of`, the score `without` it, how far it `moved` it); the video clears the bar when every applicable
 required measure passes and the score is ≥ 80 — exit 0 / 1 / 2
 (clears / below / cannot judge). `--proxy f.mp4` judges that file (a full record too), `--no-render` refuses to render.
-`reely perfect` makes four kinds of edit only — `//@texture static` on a boil, `pace: 'tight'` on a scene with dead air
-at its tail, `at:` → `land:` on a late block, `reely narrate` again when the manifest is stale — prints each diff and logs
-it with its measure in `perfect.latest.json`, then lists what a person must fix. `--dry-run` writes nothing; `--undo`
-puts back the files of its last run.
+**A fix for every failure** (`tools/_fixes.py`): each failed measure carries `fix: { text, diff, edits, refused }` in
+`judge.latest.json`, printed under its line — one instruction, and where the scene file can say it the edit as a unified
+diff of the file: `//@texture static`, `pace: 'tight'`, `land:`, `transition: { intro: false }` and the title `at: 0` on
+the hook, `camera: 'push-in'` on a dead 2D scene, `camera: 'continue'` across a jump cut, mix.lanes.music after the tension
+curve, another `camera.size` or `light` on a realistic shot, another camera move on a 2D one (a scene is found by its
+`say`, else by its place in the `scenes` array). Nothing is written: `reely perfect` applies the safe ones.
+**Predicted retention** (`tools/retention.py`, `judge.latest.json`'s `retention`, `out/<name>/retention.latest.png`): the
+share of viewers still watching at each second — a HEURISTIC, not trained on viewer data: per second a hazard of 0.8 %,
+plus the opening's swipe-away (6–16 % over the first 3 s by the hook's strength: half its checks, half its opening
+motion), 2.5 % × the stillness (1 − ramp(motion, 0.15, 1.5)), 3 % × the share of a silence in the voice, 0.4 % a second
+past 6 s without a cut (at most 2 %), all × (1.2 − 0.4 × the designed tension); it prints the share at 3 s, half way and
+the end, the average share watched and the steepest seconds with their cause. Never part of the score: use it to
+compare versions of one video.
+`reely perfect` makes five kinds of edit only — `//@texture static` on a boil, `pace: 'tight'` on a scene with dead air
+at its tail, `at:` → `land:` on a late block, `reely narrate` again when the manifest is stale, and **mix.lanes.music from
+the tension curve** when the tension fit fails (r under 0.6): the music at −6 dB in the curve's calmest stretch and +2 dB
+at its peak, a straight map between, simplified to at most 16 eased keys written per scene (`'3:1.5'`), into the video's
+`mix` (a new one above `scenes`); a video that writes its own music lane is left alone (a mix-only edit: no frame is
+drawn again) — prints each diff and logs it with its measure in `perfect.latest.json`, then lists what a person must fix
+(with each measure's fix). `--dry-run` writes nothing; `--undo` puts back the files of its last run.
 
 ### The quality gate (tools/frames.py, tools/realism.py, PROGRAM.md)
 
@@ -814,6 +848,14 @@ joints they cover, the sleeves the outfit asks for and a skirt that swings; `gro
 (3 cm off its rest), the hands back at rest between units and each emotion of the text on the face; `gamut` (every size) wants no channel clipped inside the subject while the colour is still a colour (a hue shift; the 2D overlay — title, captions, blocks: the layout QA's boxes — is left out). A new realism part
 goes into `tools/realism.py` (a `p_<name>` returning `part(score, value, text)`, its weight, the sizes it applies to)
 with a case in `tests/unit/realism_test.py`.
+**Equal quality across skin tones** (`tools/fairness.py`, `reely fairness`): `tests/fairness.scene.js` (`// tags: cast`)
+holds twenty headshots of the Vitruvian people over all nine `tone` names, women and men, children and elders, in one
+light (`loop`), one lens, one size; each face is graded (the draft tier by default) and the report gives the spread
+(max − min), the mean per tone and per member, the grade's correlation with the tone (light → deep) and the parts that
+differ most. Measured at stage 21: 87.0 … 99.9, a spread of 12.9 — the women with dark and deep skin grade lowest (89, 87:
+a sheen that flattens the key / fill ratio, `modeling`, and less measurable blood, `flush`). The bound
+(`fairness.MAX_SPREAD`, 14) keeps that gap from growing; it comes down to 8 with the renderer change that closes it —
+never raise it to pass. `tests/browser/fairness.py` grades four faces (the woman and the man, porcelain and deep).
 
 ### Multiplane (modules/multiplane.js)
 
@@ -928,6 +970,38 @@ gets a `groove` record (`unit source tempo lock: off stretch before after`); the
 (`lock=on` fails) and the build refuses the manifest when the tempo or track moves. Grooving runs before `--grid`.
 `Reel.voicescore`, `Reel.audio.session.voiceplan` → `{ phrases, turns, inside(t, pad) }`.
 
+### Music with a form, and the voice (modules/musicform.js, modules/mic.js)
+
+```js
+music: { form: 'auto' },                                              // next to scenes: intro · build · drop on the tension peak · landing
+music: { form: { sections: [['@start', 'intro'], ['3:0', 'build'], ['5:@now', 'drop'], ['7:0', 'landing']], silence: 'beat', hush: 'music' } },
+// on a scene: form: 'drop'  ·  form: { section: 'drop', at: '@everything' }  ·  mic: 'auto' | { proximity: 0…1, place: 'auto' | −1…1 }  ·  voiceColor: 'inside' | 'tape'
+```
+
+**Form** (the generative score only; `//@music file=` fails the build). `'auto'` takes the drop from the tension curve's
+peak (the bar line nearest it; without a curve, the director's most intense scene), a 2–4-bar build on the climb before
+it, a drop of 2–4 bars, an intro before and a landing after; it needs 4 bars. Written rows `[[time, section], …]` (or
+`sections:` inside an object) snap to the nearest bar line, in time order, one per bar. A scene's own `form` replaces
+the video's sections inside that scene; one that pins the drop of an `'auto'` form moves the whole form with it. What
+each section plays and the keys (`silence` · `hush` · `riser` · `impact`) are in the catalog ("Music form", "Form
+keys"); a section's own intensity replaces the arc's and the filter follows the video's brightest mood, so a darker
+scene never dims a drop. The silence before a drop (default one beat; `hush: 'all'` mutes the whole mix and is refused
+when it cuts a word) is in `Reel.audio.session.mutes` with `form: true`: `reely judge` counts it as declared, never
+dead air or a loudness hole. On the generative score `'@drop'` and `'@section:build'` read the form (a tension curve
+timed on `'@drop'` with `form: 'auto'` is refused: the curve would be timed on itself). `Reel.musicform.plan / at /
+auto`, `Reel.audio.describe().form` (`source sections silences drops`).
+**The voice**: the narration take is processed per scene in pure JS before it plays (`Reel.mic.process`, crossfaded
+40 ms at the scene's edges, untouched outside the scenes it names). `proximity` (`'auto'`: a realistic shot that frames a
+person's face — `close macro portrait headshot` — gets +5 dB of low shelf at 200 Hz; 0…1 as written); `place`
+(`'auto'`: the speaker — the subject with `lips: true` — panned where it stands, on a realistic shot of two or more, or
+on any shot / a 2D actor's x when the scene's own `mic` asks; at most ±0.45, equal power, a profile keeps little; a
+video-level `mic: 'auto'` alone never pans a single speaker); `voiceColor: 'inside'` (low shelf, softened highs, a
+0.3 s room — stereo) and `'tape'` (300 Hz – 3.4 kHz, wow and flutter, a soft saturation), each at the take's loudness.
+Nothing rises above the take's peak (a pan's louder side: −1 dBFS or the take's own peak). Needs `//@narration`.
+`Reel.audio.describe().mic` says what each scene got. A video without `form`, `mic` and `voiceColor` composes and
+plays exactly as before. Fixture: `tests/musicform.scene.js` (`tests/browser/musicform.py`, `tests/unit/musicform.test.js`,
+`tests/unit/mic.test.js`).
+
 ### Style genomes (tools/genome.py, styles/_genome.js)
 
 `//@style genome:zuba` paints the video with a style written as data: `styles/genomes/<name>.json` (`reely-genome/1`:
@@ -966,7 +1040,8 @@ then pairs; duplicates are skipped (`! only K different variant(s) …`). `style
 with `file=` or a `--grid` manifest) edit the `//@` lines; `hook` (scene 1's title as a question or a number, everything
 there at 0, `intro: false`, a `settle` camera when none is set), `pace` (every scene `tight`, narrated again beside the
 variant with the manifest's voice) and `tension` (another arc) are a prelude around `Reel.video` — delete it and the file
-is the original. Meta paths are rebased onto the original's files. A variant that does not build tries the axis's next
+is the original. A realistic video's hook also opens closer: scene 1's shot one size nearer (a person's close-up → the
+headshot) on a push-in, and its `closer` form keeps the title. Meta paths are rebased onto the original's files. A variant that does not build tries the axis's next
 choice (3 tries). `--judge` renders and judges every variant and the original (v0) → a ranked table (score, bar, hook,
 motion, cost, axes); `--pick K | best` copies one over the original, backing up the scene file, manifest and audio in
 `out/<name>/variants/backup/` (put back if it does not build).
@@ -1022,6 +1097,42 @@ since the panel read it (409). The server stays on 127.0.0.1: editing is off on 
 the page's token. `--no-editor`: the page alone at `/`. Tests: `tests/unit/scenesrc_test.py` (shapes, edits, refusals, the
 choices against `reely real --json`), `tests/unit/devedit_test.py` (the server without a browser),
 `tests/browser/dev_editor.py`.
+### The director's eye (modules/edit.js, tools/storyboard.py)
+
+```js
+{ say: 'Ice is just solid water, and yet it *floats*.', punch: 'auto' },                  // or punch: ['@floats', 3.2] · { at, zoom: 1.25, hold: 1 }
+{ say: '…', coverage: ['wide', 'close'] },                                                 // realistic: ['front', '3/4'] · { angles, cut: 'auto' | [times], min, max }
+{ say: '…like a snowflake.', insert: { at: '@snowflake-0.2', dur: 1.4, object: 'snowflake', label: 'a snowflake' } },   // or block: {…} · shot: '…'
+```
+
+An edit INSIDE a scene, written as data and timed by the narration's words (deterministic: the same manifest, the same
+cuts). **Punch-ins** (`punch`): a jump cut ~1.2× closer on a word (one frame before it), held to the end of its phrase
+(0.6–2.5 s), then a jump back out; `'auto'` picks the *starred* words, then the words the voice stresses
+(`Reel.kinetic.stressOf` on the narration audio), then long content words — `gap` (2 s) apart, at most one per 3.5 s, not in
+the first 0.6 s or the last 0.8 s. A 2D punch zooms the camera about the figure (`on`); a realistic one is a longer lens
+from where the camera stands. **Coverage** (`coverage`): two to four angles of the scene, the edit cutting between them in
+turn — realistic: views (`front` `3/4` `profile`, degrees), sizes or `{ angle, size, lens, height }` of the 3D camera (the
+set's foreground element is left out: it stands beside one lens only); other styles: `wide` `medium` (1.3×) `close` (1.6×)
+or `{ zoom, on }` of the 2D camera. `cut: 'auto'` cuts in the pause before a phrase, every shot at least `min` (1.5 s), a
+shot over `max` (4.5 s) split on its stressed word. **Inserts** (`insert`, one or a list): a B-roll cutaway from `at` for
+`dur` (1.2 s) or `to`, the narration, title and captions running on — a `block` (on the scene's background, filling the
+stage, settled on the cut), an `object` as a figure (with a `label`), or in a realistic video another `shot` (its own world;
+its focus times are seconds into the insert). Inserts come first: an angle cut or a punch never lands inside one, a cut
+ends a punch, and no piece of the edit is shorter than 0.4 s. A cut is a jump: the camera's motion blur (2D) and the
+shutter's samples (realistic) never smear across it. A scene without the keys renders exactly as before. Refused with one
+line each (did-you-mean): an unknown key or angle, a 3D view in a 2D video, a cut outside the scene, an insert past the
+scene's end or overlapping another, a punch inside a cutaway, `punch: 'auto'` without a narration manifest, a kinetic
+block as an insert, a `shot` insert outside a realistic video, a punch or coverage on a droste scene. `Reel.edit.plan(i)`,
+`.at(i, t)` → `{ angle, zoom, insert, id }`, `.cuts()`, `.describe(i)`; the realistic probe's `edit` and `insert`. The keys
+are in the catalog ("The edit inside a scene").
+
+**The storyboard**: `reely storyboard x.scene.js` draws the board before anything is recorded — a row per scene with its
+number, length, title, say, shot (as a sentence) and edit (`Reel.edit.describe`), and frames of it at half size: one in
+each piece of its edit (the longest `--max` 4), or `--frames N` along a scene without one (one: at 65 %), never in the cut
+into the scene; a realistic video draws at its `preview` tier (`--quality draft | full`), so a board costs seconds a scene.
+→ `out/<name>/storyboard.latest.png` and `storyboard.latest.json` (`reely-storyboard/1`: per scene the plan and per frame
+its time and what it shows). Fixtures: `tests/edit.scene.js` (`tests/browser/edit.py`), `tests/edit_real.scene.js`
+(`tests/browser/edit_real.py`); `tests/unit/edit.test.js`, `tests/unit/storyboard_test.py`.
 
 <!-- catalog:start (generated by `reely catalog --write` — do not edit by hand) -->
 ### Block catalog
@@ -1383,6 +1494,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 |---|---|---|---|---|
 | `motion` | 10 | motion signatures — //@motion classic \| style \| <style id> and a video-level `motion` give blocks' entrances, the actor, tracks' enter / exit and the camera the style's ease, overshoot, anticipation, settle, twos and stagger; S.move(at, opts), Reel.motion.anticipate / overshoot / follow / arc / hold; the `pulse:` key's checks | video `motion` · meta `motion` | boot, scene, validate |
 | `tension` | 15 | the tension curve — `tension: 'rise-break-release'` (a named arc), points [[time, value, ease], …] or a scene's `tension: 0.8`; Reel.tension.at(T), S.tension; it drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture's accent and the cuts' length | scene `tension` · video `tension` | boot, scene, transition, validate |
+| `edit` | 17 | the director's eye — `coverage: ['front', '3/4']` (two angles of a scene and an edit between them on the phrases), `punch: 'auto' \| ['@word']` (jump cuts ~1.2× closer on the stressed words), `insert: { at: '@word', dur, block \| object \| shot }` (a B-roll cutaway while the narration runs on); Reel.edit.plan(i) / at(i, t) / cuts() | scene `punch` `coverage` `insert` | boot, world, validate |
 | `multiplane` | 18 | real depth — `planes: [{ depth: 0…3, object \| objects \| draw \| block \| track, at, size, blur }]` on a scene or the video move with the camera by their depth (travel × depth, zoom^depth), sorted far to near; `lens: { focus, aperture, bokeh, haze, vignette, grain }` blurs each plane by \|depth − focus\| × aperture (a rack focus as a track or a camera key's focus), opens its highlights into bokeh and tints far planes; text stays sharp | scene `planes` `lens` · video `planes` `lens` | boot, world, validate |
 | `droste` | 19 | the video that contains itself — `droste: { frame: 'figure' \| { block: n } \| [x, y, w, h], depth, zoom: 'loop' \| n, rot, lag, sound: 'shepard' }` on a scene or the video draws the world at T into its own frame, recursively, outermost first from one buffer; zoom 'loop' flies one level in over the video (magnified s^(−t/D) about the frame's fixed point), so a //@loop on video's last frame runs into its first, and the Shepard bed rises with it | scene `droste` · video `droste` | boot, world, validate |
 | `camera` | 20 | the virtual camera above every 2D scene: named moves (push-in pull-out drift orbit rise descend tilt-up static handheld whip settle), keyframes aimed at marks (look, frame), shake, `continue` across a cut; the background moves at `bgParallax` and never shows an edge, the title and captions stay put. `Reel.camera.at(T)`, `S.cam` | scene `camera` · video `camera` · meta `motion` `loop` | boot, scene, world, validate |
@@ -1396,7 +1508,9 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, room (a short reverb), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
 | `foley` | 62 | automatic foley and spatial sound — `foley: 'auto' \| { density, palette, gain }` listens to the picture (Reel.marks, the camera, the tracks, the cuts, the world changes) and places Reel.synth taps, knocks, ticks, swishes, thumps and air at their exact times on the fx bus, never doubling a sound the video makes; every foley sound (and an sfx, cue or bed with a `source`) is panned where its cause is on screen and placed at its depth; `mix: { spatial: false }` turns that off | video `foley` | validate |
+| `musicform` | 63 | music with a form — `music: { form: 'auto' \| [[time, section], …] }` or a scene's `form: 'drop'`: the generative score plays an intro, a build (the filter opening, the arpeggio doubling, a riser), a drop on the tension peak (an impact after a declared silence: a mute of the music bus, or `hush: 'all'`) and the landing; '@drop' and '@section:build' anchors on the score | scene `form` · meta `music` | validate |
 | `voicescore` | 64 | the score listens to the narrator — `voicescore: { follow: true }`: the generative score thins its pad and drops the arpeggio under every phrase, plays a pickup into each breath, and resolves a sentence that rises (a question) to a suspended chord and one that falls home (the voice's pitch: window.__VOICE__.pitch); `groove: 'beat' \| 'half'` is `reely narrate --groove`: the stressed syllables on the beat grid | video `voicescore` · meta `narration` `music` | validate |
+| `mic` | 66 | where the voice is — `mic: 'auto' \| { proximity, place }` (a scene, or the video): a close mic's low shelf when the realistic camera frames a face, the voice panned where its speaker stands (a shot of two or more, or a scene that asks); `voiceColor: 'inside' \| 'tape'`: the voice inside your head or on a recording — the narration processed per scene in pure JS, crossfaded at the cuts, never louder at its peak | scene `mic` `voiceColor` · video `mic` `voiceColor` · meta `narration` | validate |
 | `timewarp` | 95 | time as material — `time: [[clock, world, ease], …]` (freeze, ramp, reverse; { stutter: { at, len, repeats } }) and a scene's `rewind: { at, back, dur }` part the world's time from the clock's: the picture, the music and the effects follow the world (a freeze is a tape-stop, a ramp varispeed), the narration and the captions keep the clock | scene `rewind` · video `time` `rewind` | boot, post, validate, time |
 | `colorscript` | 97 | the colour script — `colorscript: 'auto'` (the colour follows the tension curve: calm cool and soft, the peak hot and contrasty, the release warm and light) or keys [[time, { palette, hue, sat, light, temp, grade, accent }, ease], …]: palette slots blended in OKLab and a grade (lift, gamma, gain, contrast, temperature, vignette) on the drawn frame; S.ink re-derived per frame, a label that would drop under 3 : 1 has the grade pulled back over it (reported), the captions keep their chip | video `colorscript` | boot, post, validate |
 
@@ -1447,6 +1561,20 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `crescendo` | one straight climb from calm to the peak at the end | 0 → 0.2 · 1 → 1 |
 | `decay` | starts at the peak and lets go | 0 → 1 · 1 → 0.2 |
 | `steady` | level at 0.5: everything as authored, a fixed reference | 0 → 0.5 · 1 → 0.5 |
+
+#### The edit inside a scene (`punch`, `coverage`, `insert` on a scene; times are scene-local seconds or word anchors)
+
+| key | default | what it does |
+|---|---|---|
+| `punch` | — | `'auto'` · `['@word', 3.2, …]` · `{ at, zoom, hold, on, gap, max }`: a jump cut closer on a word, held to its phrase's end, then a jump back out; two held into each other step in deeper (at most 1.6×) |
+| `punch.at` | 'auto' | `'auto'`: *starred* words, then the voice's stressed ones, then long content words — not in the first 0.6 s or the last 0.8 s, `gap` apart, one per 3.5 s at most (`max`) |
+| `punch.zoom · hold` | 1.2 · 'phrase' | 1.05…1.6 closer · `'phrase'` (to the end of the word's phrase, 0.6–2.5 s) or seconds |
+| `punch.on · gap · max` | 'figure' · 2 · dur / 3.5 | what a 2D punch zooms about (a realistic punch lengthens the lens: the camera stays) · the fewest seconds between automatic punches · how many at most |
+| `coverage` | — | `['front', '3/4']` or `{ angles, cut, min, max }`: two to four angles of the scene, the edit cutting between them in turn (the first opens the scene) |
+| `coverage.angles` | required | realistic: a view (`front` `3/4` `3/4 broad` `profile`, degrees), a size (`wide` … `headshot`) or `{ angle, size, lens, height }` — the 3D camera moves; other styles: `wide` `medium` (1.3×) `close` (1.6×) about the figure, or `{ zoom, on }` |
+| `coverage.cut · min · max` | 'auto' · 1.5 · 4.5 | `'auto'`: in the pause before a phrase, every shot at least `min` s, a shot over `max` s split on its stressed word; or a list of times |
+| `insert` | — | `{ at, dur \| to, block \| object (+ label) \| shot }` or a list: a B-roll cutaway — the world is the insert from `at` (default 1.2 s long) while the narration, the title and the captions carry on |
+| `insert.block · object · shot` | — | a block on the scene's background, filling the stage and settled on the cut (its own `at` / `land` time it) · a library object as a figure (with `label`) · realistic: another shot, a sentence or an object as a scene's |
 
 #### Planes (`planes: [ … ]` on a scene, or next to `scenes` with global times)
 
@@ -1643,6 +1771,25 @@ tracks: [
 | `watercolor` | bloom |
 | `woodcut` | paper-tear |
 
+#### Music form (`music: { form: 'auto' }` — from the tension curve or the director's arc — or `[[time, section], …]`, or a scene's `form: 'drop'`)
+
+| section | what the score does |
+|---|---|
+| `intro` | the pad alone, darker and lower; no sub, a sparse arpeggio |
+| `build` | the filter opens, the arpeggio thickens, the sub comes in; the last bar's arpeggio doubles and a riser climbs into the drop |
+| `drop` | everything: the brightest pad, the full arpeggio, the sub pumping on every beat; an impact on its first beat after a declared silence |
+| `landing` | the afterglow: the pad settles warm, a sparse arpeggio, the sub without its pulse |
+
+#### Form keys (`music: { form: { … } }`)
+
+| key | default | what it does |
+|---|---|---|
+| `sections` | 'auto' | 'auto' (the drop on the tension peak, else on the director's most intense scene) or rows [[time, section], …]; every section starts on the nearest bar line |
+| `silence` | 'beat' | the declared silence before a drop: 'half' · 'beat' · 'bar' · seconds 0.05–2 · false — a mute the judge's dead-air and loudness checks read as on purpose |
+| `hush` | 'music' | what the silence mutes: 'music' (the score) or 'all' (the whole mix; refused when it would cut a word) |
+| `riser` | true | a riser over the build's last bar, into the drop |
+| `impact` | true | a sub drop under the chord on the drop's first beat |
+
 #### Voicescore (`voicescore: { … }` next to `scenes`; `reely narrate … --groove` reads `groove`)
 
 | key | default | what it does |
@@ -1652,6 +1799,15 @@ tracks: [
 | `fill` | true | a pickup of 1–4 notes in every breath of 0.3 s or more, climbing into the next phrase’s chord |
 | `harmony` | true | a sentence ending on a rising pitch resolves to a suspended chord, a falling one to the tonic |
 | `groove` | — | 'beat' · 'half': `reely narrate` lands the stressed syllables within 40 ms of the grid (phrases nudged in their silences, stretched ±6 %) |
+
+#### The voice (`mic: 'auto'`, `mic: { proximity, place }`, `voiceColor` — on a scene, or next to `scenes` for every scene)
+
+| key | what it does |
+|---|---|
+| `proximity` | 'auto': a low shelf (+5 dB at 200 Hz) when the realistic camera frames a person's face (close macro portrait headshot) · 0…1 · false |
+| `place` | 'auto': the voice panned where its speaker (lips: true) stands — on a shot of two or more, or on a scene whose own `mic` asks (a 2D actor by its x); −1…1: the speaker's screen x; at most ±0.45 pan, equal power |
+| `inside` | your voice inside your head: more low end (the bone carries the lows), the highs softened, a little room |
+| `tape` | your voice on a recording: band-limited 300 Hz – 3.4 kHz, a slight saturation, the wow of a tape |
 
 #### Time warps (`time: [[clock, world, ease], …]` next to `scenes`, global times; a scene's `rewind`)
 

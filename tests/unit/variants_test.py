@@ -113,6 +113,34 @@ check("Reel.video = function" not in t2 and "//@palette ocean" in t2 and "//@nar
 t3 = V.render(SRC, meta, {"id": "v3", "axes": {"pace": "tight"}}, ROOT / "videos", ROOT / "out", "ice.scene.js", narration="ice.v3.narration.json")
 check("//@narration ice.v3.narration.json" in t3 and "s.pace = 'tight'" in t3, "pace: its own manifest, every scene tight")
 
+# ── a realistic video's hook: it opens closer (the shot one size nearer, on a push-in) ─────────────
+RSRC = SRC.replace("//@style flat", "//@style realistic").replace(
+    "[{ title: 'Ice *floats*', say: 'Ice floats by 9 percent.' }]",
+    "[{ title: 'Ice *floats*', say: 'Ice floats by 9 percent.', shot: 'woman in a room, window light, drift, medium' }]")
+rinfo = info(meta=builder.parse_meta(RSRC), src=RSRC)
+ok, why = V.applicable(rinfo)
+check("hook" in ok and "style" not in ok, f"a realistic video varies its hook, never its style: {ok} {why}")
+forms = V.pool_forms(rinfo)
+check(forms.get("closer") == "Ice *floats*" and "question" in forms, f"a realistic hook adds the 'closer' form: {forms}")
+check("closer" not in V.pool_forms(info()), "a 2D video has no 'closer' form")
+rh = [v for v in V.plan(rinfo, 12, ["hook"], 0, CAT)]
+check(rh and all(v["axes"]["hook"].get("real") for v in rh), f"every realistic hook opens closer: {rh}")
+check(all("real" not in v["axes"].get("hook", {}) for v in V.plan(info(), 12, None, 0, CAT)), "a 2D hook spec is as before")
+rt = V.render(RSRC, rinfo["meta"], {"id": "v1", "axes": {"hook": {"form": "closer", "title": "Ice *floats*", "real": True}}}, ROOT / "videos", ROOT / "videos", "ice.scene.js")
+check("cam.move = 'push-in'" in rt and "Reel.real.parse" in rt and "move: 'settle'" not in rt, "the realistic prelude: the 3D shot nearer, no 2D settle camera")
+# the prelude run on the definition (in Node, with a stand-in parse): medium → close on a push-in; a person's close → headshot
+import subprocess  # noqa: E402
+pre = V.prelude({"hook": {"form": "closer", "title": "Ice", "real": True}})
+js = ("var Reel = { real: { parse: function (s) { return { shot: { subject: 'woman', set: 'room', camera: { move: 'drift', size: s.indexOf('close') >= 0 ? 'close' : 'medium' } } }; } },"
+      " video: function (d) { console.log(JSON.stringify(d.scenes.map(function (s) { return [s.shot.camera, s.title, s.transition]; }))); } };\n" + pre
+      + "Reel.video({ scenes: [{ title: 'Ice', shot: 'woman in a room, medium' }] });\n"
+      + "Reel.video({ scenes: [{ title: 'Ice', shot: { subject: 'woman', camera: { size: 'close' } } }] });\n"
+      + "Reel.video({ scenes: [{ title: 'Ice', shot: { subject: 'sphere', camera: 'orbit' } }] });\n")
+outp = subprocess.run(["node", "-e", js], capture_output=True, text=True).stdout.split("\n")
+check(outp[0] == '[[{"move":"push-in","size":"close"},{"text":"Ice","at":0},{"intro":false}]]', f"a sentence's medium opens close, on a push-in: {outp[0]}")
+check(outp[1].startswith('[[{"size":"headshot","move":"push-in"}'), f"a person's close-up opens on the headshot: {outp[1]}")
+check(outp[2].startswith('[[{"move":"push-in","size":"close"}'), f"an unwritten size counts as medium: {outp[2]}")
+
 # ── how a pace variant is timed again ──────────────────────────────────────
 args, how = V.narrate_args({"audio": None, "voice": "estimate 150 wpm (no audio)", "lead": 0.9, "tail": 0.7}, ROOT, "/tmp")
 check(how == "estimate" and "--estimate" in args and args[args.index("--rate") + 1] == "150", f"no audio: --estimate at the same rate ({args})")

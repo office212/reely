@@ -12,6 +12,10 @@ perfect_test.py — tools/perfect.py's edits on scene-file text (the loop itself
                   a finished recording is refused with the reason
   plan            only failing measures' findings with a fix, once each
   renarrate       a pace edit is refused when the manifest cannot be made again (a finished recording, unreadable)
+  lanes           the designed tension curve → mix.lanes.music rows (−6 dB at the calm, +2 at the peak, a few keys, per
+                  scene); written as a new `mix` above `scenes`, into a `mix` without lanes, into `lanes` without music;
+                  an authored music lane is refused; a level curve gives none; the edit is a plan item of a failing tension
+  scenes array    a scene without a `say` is found by its place in the `scenes` array
 
 Run: python3 tests/unit/perfect_test.py   (reely selftest runs it). Exit code 0 = pass; one ✗ line per failure.
 """
@@ -123,6 +127,43 @@ def main():
         check(P.can_renarrate(sc) == (True, None), "renarrate: an estimate can")
         sc.write_text(SRC, encoding="utf-8")
         check(P.can_renarrate(sc) == (True, None), "renarrate: no manifest at all (//@durations): nothing to follow")
+    # ── the music lane from the tension curve ──
+    times = [k * 0.5 for k in range(41)]
+    designed = [0.2 + 0.8 * min(1.0, t / 14.0) if t <= 14 else 0.25 for t in times]
+    rows = P.lane_keys(times, designed, [0, 6, 12, 20])
+    check(rows and rows[0] == ["1:0", -6.0] and any(r[1] == 2.0 for r in rows) and all(len(r) == 3 and r[2] == "ioSine" for r in rows[1:]) and len(rows) <= P.LANE_KEYS,
+          f"lanes: from −6 dB at the calm to +2 at the peak, eased: {rows}")
+    check(all(r[0].split(":")[0] in ("1", "2", "3") and float(r[0].split(":")[1]) < 8 for r in rows), f"lanes: per scene, inside it: {rows}")
+    check(P.lane_keys(times, [0.5] * len(times), [0, 6, 12, 20]) is None, "lanes: a level curve has nothing to follow")
+    new, why = P.fix_lanes(SRC, rows)
+    check(new and "    mix: { lanes: { music: [['1:0', -6]" in new and new.index("mix: {") < new.index("scenes: ["), f"lanes: a new mix above scenes ({why})")
+    with_mix = SRC.replace("  Reel.video({\n", "  Reel.video({\n    mix: { music: 0.4 },\n")
+    new, why = P.fix_lanes(with_mix, rows)
+    check(new and "mix: { lanes: { music: [['1:0', -6]" in new and "music: 0.4 }" in new, f"lanes: into a mix without lanes ({why})")
+    with_lanes = SRC.replace("  Reel.video({\n", "  Reel.video({\n    mix: { lanes: { master: [['@end-2', 0], ['@end', -3]] } },\n")
+    new, why = P.fix_lanes(with_lanes, rows)
+    check(new and "lanes: { music: [['1:0', -6]" in new and "master: [['@end-2', 0]" in new, f"lanes: beside another lane ({why})")
+    authored = SRC.replace("  Reel.video({\n", "  Reel.video({\n    mix: { lanes: { music: [['1:0', -3]] } },\n")
+    new, why = P.fix_lanes(authored, rows)
+    check(new is None and "its own mix.lanes.music" in why, f"lanes: an authored music lane is the author's ({why})")
+    rep = {"measures": [{"id": "tension", "pass": False, "findings": [{"kind": "lanes", "r": 0.3, "fix": {"type": "lanes", "bus": "music", "keys": rows}}]}]}
+    got = P.plan(rep)
+    new, why = P.apply_fix(SRC, got[0]["fix"], SAYS, [{}, {}, {}]) if got else (None, "no plan")
+    check(len(got) == 1 and new and "mix: { lanes:" in new and P.describe(got[0]["fix"]).startswith("mix.lanes.music"), f"lanes: a failing tension plans the edit ({why})")
+    check("r = 0.30" in P.cause({"measure": "tension", "finding": got[0]["finding"], "fix": got[0]["fix"]}), "lanes: the cause names the fit")
+    # the edit written and undone: `reely perfect --undo` puts the file back as it was before the lane
+    with tempfile.TemporaryDirectory() as d:
+        sc = Path(d) / "x.scene.js"
+        sc.write_text(SRC, encoding="utf-8")
+        run = P.Run(sc, Path(d) / "out", False, lambda s: None)
+        new, _ = P.fix_lanes(SRC, rows)
+        run.edit(SRC, new, {"fix_text": "mix.lanes.music", "measure": "tension", "because": "r 0.3", "fix": {"type": "lanes", "keys": rows}}, 1)
+        check("mix: { lanes: { music:" in sc.read_text(encoding="utf-8") and run.log[0]["diff"].count("+    mix:") == 1, "lanes: written, its diff logged")
+        check(P.restore(run.undo, lambda s: None) == 1 and sc.read_text(encoding="utf-8") == SRC, "lanes: --undo puts the file back")
+    # ── a scene without a say: its place in the array ──
+    nosay = SRC.replace("say: \"Water sinks.\", ", "")
+    objs = P.scene_objects(nosay, [SAYS[0], None, SAYS[2]])
+    check(objs[1] and nosay[objs[1][0]:objs[1][1]].startswith("{ bg: 'cool', title: 'Two'"), f"scenes array: the second element ({objs})")
     print(f"perfect_test: {'all passed' if not FAILS else f'{len(FAILS)} failed'}")
     return 1 if FAILS else 0
 

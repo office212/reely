@@ -1,0 +1,14 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 16.31,
+  "scenes": [
+    {"text": "From far away it is only a rock. Come closer, and it is *ancient*, cracked by a million winters.", "start": 0.0, "duration": 8.99, "words": [["From", 0.9, 1.252], ["far", 1.252, 1.516], ["away", 1.516, 1.868], ["it", 1.868, 2.044], ["is", 2.044, 2.22], ["only", 2.22, 2.572], ["a", 2.572, 2.748], ["rock.", 2.748, 3.099], ["Come", 3.319, 3.671], ["closer,", 3.671, 4.199], ["and", 4.419, 4.683], ["it", 4.683, 4.859], ["is", 4.859, 5.035], ["*ancient*,", 5.035, 5.651], ["cracked", 5.871, 6.487], ["by", 6.487, 6.662], ["a", 6.662, 6.838], ["million", 6.838, 7.454], ["winters.", 7.454, 8.07]]},
+    {"text": "A glowing ball sits in the dark, and somewhere far away an iceberg drifts.", "start": 8.99, "duration": 7.32, "words": [["A", 9.89, 10.066], ["glowing", 10.066, 10.682], ["ball", 10.682, 11.034], ["sits", 11.034, 11.386], ["in", 11.386, 11.562], ["the", 11.562, 11.825], ["dark,", 11.825, 12.177], ["and", 12.397, 12.661], ["somewhere", 12.661, 13.453], ["far", 13.453, 13.717], ["away", 13.717, 14.069], ["an", 14.069, 14.245], ["iceberg", 14.245, 14.861], ["drifts.", 14.861, 15.389]]}
+  ]
+}
