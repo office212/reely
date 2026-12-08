@@ -462,6 +462,13 @@ blink — and a speaker blinks as a phrase ends, breathes in before the next (th
 words; every face lets its smile, brows and squint drift. `gaze: 'conversation'` has a speaker look away while finding
 the words and come back to the lens; `micro: false` keeps the still face (`tests/microface.scene.js`).
 
+**Gestures and emotion.** A speaker with `act: 'auto'` talks with the hands too: a finger toward the lens on *you* and
+*this*, both palms up and out on a question, the other hand counting a list one finger more each item, both hands open on
+an exclamation, and small down strokes on the stressed words — each gesture rising just before its word and held through
+a run of strokes before the hands go back to rest. The text colours the face: *cringe* is a grimace, *strange* raises one
+brow, a warm line (*thank you, my friend*) smiles. `gestures: false` or `emotion: false` turns one off; `gestures: 'auto'`
+also moves the stylized body (`tests/gestures.scene.js`).
+
 **Cloth.** Clothes are worn, not painted on: a long-sleeved outfit has real sleeves to the wrist, set in at the shoulder
 and fitted to the arm; sleeves gather in soft folds at the elbows and trousers at the knees and over the shoes, deeper
 as a joint bends; a skirt swings a few millimetres as the weight shifts and flares out when its wearer turns

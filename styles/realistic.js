@@ -1819,8 +1819,10 @@
         complexion = null,
         translucency = null,
         bodyN = null,
-        clothN = null;
+        clothN = null,
+        acting = null;
       sub.holder.traverse(o => {
+        if (!acting && o.userData && o.userData.acting) acting = o.userData.acting;
         if (!rig && o.userData && o.userData.rig && typeof o.userData.rig === 'object') rig = o.userData.rig;
         if (!complexion && o.userData && o.userData.complexion) complexion = o.userData.complexion;
         if (!translucency && o.userData && o.userData.translucency) translucency = o.userData.translucency;
@@ -1842,6 +1844,7 @@
               jaw: fw.jawOpen || 0,
               brow: (fw.browUp || 0) - (fw.browDown || 0),
               squint: fw.squint || 0,
+              raise: fw.browRaise || 0, // one brow (stage 14: doubt)
               // the lips' channels (stage 13: they follow the aligned phonemes)
               lips: { close: fw.mouthClose || 0, wide: fw.mouthWide || 0, round: fw.mouthRound || 0, fv: fw.mouthFV || 0, teeth: fw.mouthTeeth || 0 },
             }
@@ -1850,7 +1853,17 @@
       const stylized = !!(REAL.cast && REAL.cast.useStylized && REAL.cast.useStylized(name, sub.spec.options || {}));
       // the cloth (styles/_cast.js, stage 6): its creases' amounts this frame, the garments that carry them, the skirt's swing
       const cloth = clothN ? JSON.parse(JSON.stringify(clothN)) : null;
-      return { i, object: name, box, face, stylized, complexion, translucency, body, cloth, grounded: !!sub.grounded, idleSeed: sub.idleSeed, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
+      // the gestures and the emotions (stage 14): the plan drawn from the say, and what each arm does at t
+      const act = rig && (rig.gestures || rig.emotions) ? rig : acting,
+        gesture =
+        act && (act.gestures || act.emotions) && REAL.cast && REAL.cast.gestureAt
+          ? {
+              plan: (act.gestures || []).map(e => ({ kind: e.kind, side: e.side, at: +e.ts.toFixed(3) })),
+              emotions: (act.emotions || []).map(e => ({ id: e.id, word: e.word, at: +(e.t0 + 0.2).toFixed(3) })),
+              now: REAL.cast.gestureAt(act.gestures || [], L.t).map(g => ({ kind: g.kind, w: +g.w.toFixed(3), lift: +g.lift.toFixed(3), open: +g.open.toFixed(3) })),
+            }
+          : null;
+      return { i, object: name, box, face, stylized, complexion, translucency, body, cloth, gesture, grounded: !!sub.grounded, idleSeed: sub.idleSeed, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
     });
     const key = (L.w.keyDir || new T3.Vector3(0, 1, 1)).clone().normalize(),
       // the key's angle off the lens axis, seen from the subject (0: on the axis, 90: a side light)

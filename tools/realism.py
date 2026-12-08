@@ -67,14 +67,14 @@ from pathlib import Path
 DEFAULTS = {
     "closeEye": 18.0, "midEye": 4.0,
     "weights": {"lens": 10, "focus": 10, "modeling": 12, "catchlight": 12, "skin": 12, "eyes": 4, "texture": 8, "asymmetry": 8, "pupils": 4, "clean": 10, "life": 6,
-                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6, "idle": 6, "micro": 5, "cloth": 5, "ground": 5, "operator": 4, "gamut": 4},
+                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6, "idle": 6, "micro": 5, "cloth": 5, "ground": 5, "operator": 4, "gamut": 4, "gesture": 5},
     "series": {"seconds": 20.0, "fps": 10},
 }
-PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "micro", "idle", "cloth", "ground", "operator", "gamut", "exposure", "presence")
+PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "micro", "idle", "cloth", "ground", "operator", "gesture", "gamut", "exposure", "presence")
 APPLIES = {
     "lens": ("close",), "focus": ("close", "mid"), "key": ("close", "mid"), "modeling": ("close", "mid"), "catchlight": ("close", "mid"), "skin": ("close", "mid"),
     "flush": ("close",), "flyaway": ("close",), "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
-    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"), "cloth": ("close", "mid"), "ground": ("mid",), "operator": ("close", "mid"), "gamut": ("close", "mid", "far"),
+    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"), "cloth": ("close", "mid"), "ground": ("mid",), "operator": ("close", "mid"), "gesture": ("close", "mid"), "gamut": ("close", "mid", "far"),
     "exposure": ("close", "mid", "far"), "presence": ("close", "mid", "far"),
 }
 NATURAL_EYE = {"adult": 0.19, "child": 0.22}  # eyeball radius / interpupillary distance: 12 / 63 mm, 11.5 / 52 mm
@@ -798,6 +798,73 @@ def p_operator(series):
                 + ("" if s >= 1 else " — a tripod" if sd < 0.006 else " — seasick" if big > 1.5 else " — on a loop" if per >= 0.6 else ""))
 
 
+def p_gesture(series):
+    """
+    The speaker acts the say (stage 14): the probe's `gesture` plan (strokes drawn from the say) is carried out by the
+    hands — at each stroke in the series the hand that makes it stands 3 cm or more off where it rests (0.5: the share
+    of strokes; under 1 cm is 0); the hands come back to rest between units and are not held up the whole time (0.2:
+    1 at 15–85 % of the series with a hand up, 0 at none or all); and each emotion of the text reaches the face — a
+    grimace pulls the brows down, a doubt raises one, a warm line smiles (0.3). A person with no plan (no say, or
+    `gestures: false`) is not judged: None.
+    """
+    import numpy as np
+    rows = []
+    for pr in series or []:
+        sub, _ = hero(pr)
+        if sub and sub.get("gesture") and sub.get("body"):
+            rows.append((pr.get("t", 0.0), sub))
+    if len(rows) < 12:
+        return None
+    g0 = rows[0][1]["gesture"]
+    plan, emos = g0.get("plan") or [], g0.get("emotions") or []
+    t = np.array([r[0] for r in rows], dtype=np.float64)
+    if not plan and not emos:
+        return None
+    lines, total, wsum = [], 0.0, 0.0
+    if plan:
+        wrist = {s: np.array([np.array(r[1]["body"]["hands"][s][0] or [np.nan] * 3, dtype=np.float64) for r in rows]) for s in (0, 1)}
+        up = np.array([[(r[1]["gesture"]["now"][s]["w"] if r[1]["gesture"].get("now") else 0.0) for s in (0, 1)] for r in rows])
+        off = {}
+        for s in (0, 1):
+            rest = wrist[s][up[:, s] < 0.02]
+            base = np.nanmedian(rest, axis=0) if len(rest) else np.nanmedian(wrist[s], axis=0)
+            off[s] = np.linalg.norm(wrist[s] - base, axis=1)
+        moved, seen = 0.0, 0
+        for e in plan:
+            if not (t[0] <= e["at"] <= t[-1]):
+                continue
+            k = int(np.argmin(np.abs(t - e["at"])))
+            sides = (0, 1) if e["side"] == 2 else (e["side"],)
+            d = max(float(off[s][k]) for s in sides)
+            moved += ramp(d, 0.01, 0.03)
+            seen += 1
+        if seen:
+            s_strokes = moved / seen
+            frac = float((up.max(axis=1) > 0.5).mean())
+            s_rest = ramp(frac, 0.0, 0.15) * (1.0 - ramp(frac, 0.85, 1.0))
+            total += 0.5 * s_strokes + 0.2 * s_rest
+            wsum += 0.7
+            lines.append(f"{seen} stroke(s), the hands {s_strokes * 100:.0f} % there, up {frac * 100:.0f} % of the time")
+    if emos:
+        hits, seen = 0.0, 0
+        for e in emos:
+            if not (t[0] <= e["at"] + 0.3 <= t[-1]):
+                continue
+            k = int(np.argmin(np.abs(t - (e["at"] + 0.4))))
+            f = rows[k][1].get("face") or {}
+            v = -(f.get("brow") or 0.0) if e["id"] == "grimace" else (f.get("raise") or 0.0) if e["id"] == "doubt" else (f.get("smile") or 0.0)
+            hits += ramp(v, 0.05, 0.25)
+            seen += 1
+        if seen:
+            total += 0.3 * hits / seen
+            wsum += 0.3
+            lines.append(f"{seen} emotion(s) on the face {hits / seen * 100:.0f} %")
+    if not wsum:
+        return None
+    sc = total / wsum
+    return part(sc, round(sc, 3), "; ".join(lines) + ("" if sc >= 0.8 else " — the hands or the face do not act the say"))
+
+
 def ui_mask(shape, ui, pad=6):
     """The 2D overlay of a frame (the title, the captions, a block's labels and figures: the layout QA's items, as
     [x, y, w, h] in 1080-wide frame px) as a boolean mask over an image of `shape` — True where the overlay is."""
@@ -979,6 +1046,8 @@ def grade_frame(rgb, probe, cfg=None, series=None, ui=None):
             parts["cloth"] = p_cloth(cloth_track(series))
         if want("operator"):
             parts["operator"] = p_operator(series)
+        if want("gesture"):
+            parts["gesture"] = p_gesture(series)
     if want("ground"):
         parts["ground"] = p_ground(rgb, subject)
     sb = subject_box(subject, eyes, cx, cy, io, W, H)
