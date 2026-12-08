@@ -85,6 +85,10 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       a person's tone, hair, eye colour and face shape from ONE photo of a person who agreed →
                                       //@likeness me.likeness.json consent=yes (see "Likeness"; never a public figure)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
+./reely studio [--port 4180] [--open]   the no-code studio at http://127.0.0.1:4180 (tools/studio.py + studio/): a topic → three
+                                      concepts → cards (title, say, bg, block, shot, music) → preview, narrate / check / judge /
+                                      render / encode as background jobs → the delivery file; saves rewrite only the values edited
+                                      (tools/_scenefile.py), a draw()/setup() file is read-only; installable (PWA); accessible
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
 ./reely showreel [--only 03,07] [--list]   the ten reference productions in showreel/: build → check → proxy → judge
                                       (→ loopqa) each, unattended → out/showreel/showreel.latest.json

@@ -46,18 +46,18 @@ first, because every later stage is cheaper with them; the no-code studio comes 
 |---|---|---|
 | 12 | Speed: the picture and the sound cached apart (a mix-only change re-renders no frame of the proxy or the record); the judge reuses the record's frames when they are newer; the stall after the last frame found and fixed | ✓ #42 |
 | 13 | The voice: a neural TTS engine behind `reely narrate` (offline, licence-clean), breaths and room on the voice, lip-sync from phonemes (forced alignment), stress measured on the real voice | ✓ #43 |
-| 14 | Gestures and emotion: hand and arm gestures timed to the phrases and the stressed words (beats, points, counts, open palms); emotion from the text (`cringe` a grimace, `strange` a raised brow, a soft smile on a warm line) | in progress |
-| 15 | Interaction: a pair that looks at each other, a listener that nods and reacts, a speaker that glances at the graphic as it lands, a flinch when a title slams | — |
-| 16 | Bodies in the set: walking into and across the frame, sitting on the sofa, leaning on the bench; objects held in the hand (a phone, a cup, a microphone) with a real grip | — |
-| 17 | The world alive: time of day and weather that change inside a scene (sunset, rain that starts), practicals that switch on a word, a phone screen lighting a face, glass and water that refract, breath vapour in the cold, an animal that watches the speaker | — |
-| 18 | Graphics in the world: labels and arrows tracked onto the set (they move with the camera), realistic blocks (a glowing waveform in the air), a move from the shot into a diagram (into the head, the skull cut open), one-word TikTok captions | — |
-| 19 | Music with a form: intro, build, a drop on the peak, the landing; silence as an effect; the proximity effect of a close mic; the voice placed where its speaker stands; the "inside / on the tape" voice demo as a sound recipe | built on branch s19 |
-| 20 | The director's eye: a storyboard pass (cheap frames of every scene before any real render), coverage (two angles of one scene and an automatic edit between them), punch-ins and jump cuts on stressed words, B-roll inserts, hook variants for realistic videos | — |
-| 21 | A harder judge: every scene with a person graded, `reely perfect` writes the mix lanes from the tension curve, a taste measure (cut rhythm, shot-size variety, no repeated rig in a row), a fix as a diff for every failed measure, a predicted-retention curve, equal quality across skin tones (a 20-face fairness set) | — |
-| 22 | Delivery and growth: 16:9 and 1:1 from the same scene file (the 1080×1920-only rule changes with it), the poster on every delivery, analytics imported from a file (views, retention) to reweight the judge, series (a bible: cast, set, opening), a ranked topic library, time-of-day variants, the next episode from a file of viewers' questions | — |
-| 23 | Infrastructure: scenes rendered in parallel across machines (shards merged by the scene cache), a live editor in `reely dev` (a timeline, click a scene, change a light or an angle, see it at once) | — |
-| 24 | A likeness from a photo: appearance parameters (tone, hair, eye colour, face-shape morphs) measured from one photo of the user, behind an explicit consent flag in the scene file; refused for a photo without it, never a named public figure | — |
-| 25 | The studio: a no-code app (`reely studio`) on top of everything — a topic in, the director's concepts, scenes edited as cards (say, shot, block, music) with live preview, judge and render buttons, the delivery file out; accessible (keyboard throughout, screen-reader labels, contrast, captions, reduced motion), installable and documented for people who never write code | — |
+| 14 | Gestures and emotion: hand and arm gestures timed to the phrases and the stressed words (beats, points, counts, open palms); emotion from the text (`cringe` a grimace, `strange` a raised brow, a soft smile on a warm line) | ✓ #44 |
+| 15 | Interaction: a pair that looks at each other, a listener that nods and reacts, a speaker that glances at the graphic as it lands, a flinch when a title slams | ✓ #45 |
+| 16 | Bodies in the set: walking into and across the frame, sitting on the sofa, leaning on the bench; objects held in the hand (a phone, a cup, a microphone) with a real grip | ✓ #54 |
+| 17 | The world alive: time of day and weather that change inside a scene (sunset, rain that starts), practicals that switch on a word, a phone screen lighting a face, glass and water that refract, breath vapour in the cold, an animal that watches the speaker | ✓ #55 |
+| 18 | Graphics in the world: labels and arrows tracked onto the set (they move with the camera), realistic blocks (a glowing waveform in the air), a move from the shot into a diagram (into the head, the skull cut open), one-word TikTok captions | ✓ #51 |
+| 19 | Music with a form: intro, build, a drop on the peak, the landing; silence as an effect; the proximity effect of a close mic; the voice placed where its speaker stands; the "inside / on the tape" voice demo as a sound recipe | ✓ #46 |
+| 20 | The director's eye: a storyboard pass (cheap frames of every scene before any real render), coverage (two angles of one scene and an automatic edit between them), punch-ins and jump cuts on stressed words, B-roll inserts, hook variants for realistic videos | ✓ #47 |
+| 21 | A harder judge: every scene with a person graded, `reely perfect` writes the mix lanes from the tension curve, a taste measure (cut rhythm, shot-size variety, no repeated rig in a row), a fix as a diff for every failed measure, a predicted-retention curve, equal quality across skin tones (a 20-face fairness set) | ✓ #48 |
+| 22 | Delivery and growth: 16:9 and 1:1 from the same scene file (the 1080×1920-only rule changes with it), the poster on every delivery, analytics imported from a file (views, retention) to reweight the judge, series (a bible: cast, set, opening), a ranked topic library, time-of-day variants, the next episode from a file of viewers' questions | ✓ #53 |
+| 23 | Infrastructure: scenes rendered in parallel across machines (shards merged by the scene cache), a live editor in `reely dev` (a timeline, click a scene, change a light or an angle, see it at once) | ✓ #49 |
+| 24 | A likeness from a photo: appearance parameters (tone, hair, eye colour, face-shape morphs) measured from one photo of the user, behind an explicit consent flag in the scene file; refused for a photo without it, never a named public figure | ✓ #50 |
+| 25 | The studio: a no-code app (`reely studio`) on top of everything — a topic in, the director's concepts, scenes edited as cards (say, shot, block, music) with live preview, judge and render buttons, the delivery file out; accessible (keyboard throughout, screen-reader labels, contrast, captions, reduced motion), installable and documented for people who never write code | ✓ #52 |
 | ★★ | Finish line two: a showcase made entirely in the studio, judged 95+, in the README | — |
 
 ## The gate's baseline (stage 0, `reely frames` on main 9b87c1c)
@@ -139,9 +139,36 @@ Each stage that adds a capability adds the realism part that measures it (tools/
   phonemes (the cast's rig and the 2D actor); a scene's `voice:`. The showcase narrated by four speakers, judged 97.
   Selftest 371/371, frames 97 → 97.
 
+- Stages 14–25 — built in parallel (one branch each, s14–s25) and merged as a chain, each PR containing the one before:
+  - 14 (#44) gestures and emotion: `gesturePlan` (points, open palms, counts, beats on stressed words), `armRig`,
+    `emotionPlan`; the part `gesture`.
+  - 15 (#45) interaction: a listener nods after a phrase and mirrors a warm line, a speaker glances at a block as it
+    lands, a flinch on a slammed title (`listenPlan`, `glancePlan`, `flinchAt`; the probe's `face.nod`).
+  - 19 (#46) music with a form: intro, build, drop, landing; silence as an effect; a close mic's proximity; the voice
+    placed where its speaker stands.
+  - 20 (#47) the director's eye: a storyboard pass, coverage and an automatic edit (`modules/edit.js`), punch-ins,
+    B-roll inserts, hook variants for realistic videos.
+  - 21 (#48) a harder judge: every scene with a person graded, mix lanes from the tension curve, a taste measure, a fix
+    for every failed measure, a retention curve, the 20-face fairness set. Known: dark and deep-skinned women grade
+    87–89, a gap the renderer still owes.
+  - 23 (#49) infrastructure: scenes rendered in parallel across machines, a live editor in `reely dev`.
+  - 24 (#50) a likeness from a photo behind `//@likeness … consent=yes` (tone, hair, eyes, face shape; never a named
+    public figure).
+  - 18 (#51) graphics in the world: tracked labels and arrows, a glowing waveform in the air, the shot into a diagram,
+    one-word captions.
+  - 22 (#53) delivery and growth: 16:9 and 1:1 from one file, the poster on every delivery, analytics, series, a topic
+    library, time-of-day variants.
+  - 16 (#54) bodies in the set: `walk`, `pose: 'sit' | 'lean'`, `hold` (a phone, a cup, a mic) with IK feet and a closed
+    grip; the parts `feet` and `grip`.
+  - 17 (#55) the world alive: `light` tracks and `twilight`, `weather`, `practical`, `screen`, `glass`, `cold` breath, an
+    animal that watches the speaker.
+  - 25 (#52) the studio: `reely studio`, a no-code, accessible app over all of it.
+  Fixed on the way: the judge's tension component adds up to the headline as printed; a cast fixture's layout check
+  gets 40 minutes in CI (the fairness set runs on a shard of its own). Frames 97 → 97 through every stage.
+  Open: two scene-file editors (`tools/_scenefile.py` for the studio, `tools/_scenesrc.py` for `reely dev`) to unify;
+  the voice showcase's scene 9 scores 0 on `life`.
+
 ## Next step
 
-Stage 14, gestures and emotion, on branch `ccr-b6168584-bu1wfv`. Built: `gesturePlan` (McNeill's phases: points on
-*you*, open palms on a question, a count on the other hand, beats on the stressed words), `armRig` aiming the arms
-through the rest fixes, the fingers per gesture, `emotionPlan` (grimace, doubt — the rig's new `browRaise` — warm), the
-realism part `gesture`. Stages 15–25 are being built in parallel on branches s15–s25 and merge in order after it.
+★★, finish line two: a showcase made entirely in `reely studio` (a topic in, the concepts, cards, preview, judge,
+render, the delivery file out — no code written by hand), judged 95+, in the README. Then the open items above.

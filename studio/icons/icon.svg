@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Reely Studio">
+  <rect width="512" height="512" rx="112" fill="#14161f"/>
+  <rect x="148" y="72" width="216" height="368" rx="36" fill="#262a3d" stroke="#ffd166" stroke-width="20"/>
+  <path d="M220 180 L332 256 L220 332 Z" fill="#ffd166"/>
+</svg>

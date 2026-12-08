@@ -88,6 +88,7 @@ footer { text-align: center; color: var(--soft); font-size: 13px; margin-top: 60
 <li><a href="#ch-18">18. The example videos and the showreel</a><ul><li><a href="#ch18-videos">The videos in videos/</a></li><li><a href="#ch18-showreel">The showreel: ten reference productions</a></li></ul></li>
 <li><a href="#ch-19">19. The file map</a><ul><li><a href="#ch19-top">The top level</a></li><li><a href="#ch19-tools">tools/: every file in a line</a></li><li><a href="#ch19-modules">modules/, styles/ and assets/</a></li><li><a href="#ch19-tests">tests/, videos/, showreel/ and docs/</a></li><li><a href="#ch19-out">out/: what is written where</a></li><li><a href="#ch19-formats">The file formats</a></li></ul></li>
 <li><a href="#ch-20">20. Troubleshooting, limits and licensing</a><ul><li><a href="#ch20-trouble">Troubleshooting</a></li><li><a href="#ch20-limits">What does not exist yet, and what comes next</a></li><li><a href="#ch20-rules">Rules of the road</a></li><li><a href="#ch20-license">Licensing and credits</a></li></ul></li>
+<li><a href="#ch-21">21. The studio: making a video without code</a><ul><li><a href="#ch21-start">Starting the studio</a></li><li><a href="#ch21-new">A new video in four steps</a></li><li><a href="#ch21-cards">The scene cards</a></li><li><a href="#ch21-buttons">The buttons</a></li><li><a href="#ch21-open">Opening a video written by hand</a></li><li><a href="#ch21-access">Keyboard and accessibility</a></li><li><a href="#ch21-how">For the curious: how it works</a></li></ul></li>
 </ol></nav>
 <section class="chapter" id="ch-01">
 <h2>01. What Reely is</h2>
@@ -309,6 +310,8 @@ tap the stage. From outside, the player can be driven like this: <code>window.se
 <code>dev</code>, <code>preview</code>, <code>catalog</code>, <code>real</code>, <code>build</code>. <strong>Passed on</strong>: <code>check</code> hands over to <code>sheet.py</code>,
 <code>render</code> to <code>record.py</code> and <code>qa</code> to <code>qa.py</code>, every option passed unchanged. And <strong>tools from <code>tools/</code></strong>: <code>style</code>
 (the file <code>tools/genome.py</code>), <code>analyze</code>, <code>beats</code>, <code>colorscript</code>, <code>concepts</code>, <code>direct</code>, <code>encode</code>, <code>eyetrace</code>,
+<code>fingerprint</code>, <code>golden</code>, <code>judge</code>, <code>loopqa</code>, <code>perfect</code>, <code>poster</code>, <code>reverse</code>, <code>selftest</code>, <code>showreel</code>,
+<code>studio</code>, <code>tension</code>, <code>variants</code>. Every command has <code>./reely &lt;cmd&gt; --help</code>. When names clash, the built-in command wins over the tool.</p>
 <code>fairness</code>, <code>fingerprint</code>, <code>golden</code>, <code>judge</code>, <code>loopqa</code>, <code>perfect</code>, <code>poster</code>, <code>reverse</code>, <code>selftest</code>, <code>showreel</code>,
 <code>tension</code>, <code>variants</code>. Every command has <code>./reely &lt;cmd&gt; --help</code>. When names clash, the built-in command wins over the tool.</p>
 <code>fingerprint</code>, <code>golden</code>, <code>judge</code>, <code>loopqa</code>, <code>perfect</code>, <code>poster</code>, <code>reverse</code>, <code>selftest</code>, <code>showreel</code>,
@@ -317,6 +320,7 @@ tap the stage. From outside, the player can be driven like this: <code>window.se
 <h3 id="ch03-summary">Summary table</h3>
 
 <table><thead><tr><th>Command</th><th>What it does</th><th>What it writes</th></tr></thead><tbody>
+<tr><td><code>studio</code></td><td>The no-code studio: a local web app for the whole flow (chapter 21)</td><td>scene files in <code>videos/</code>; frames in <code>out/&lt;name&gt;/studio/</code></td></tr>
 <tr><td><code>concepts</code></td><td>Three competing concepts for a topic, scored (novelty, cost, fit)</td><td>stdout; with <code>--scaffold</code> also <code>videos/&lt;name&gt;.scene.js</code></td></tr>
 <tr><td><code>new</code></td><td>A scene-file skeleton from the director's arc</td><td><code>videos/&lt;name&gt;.scene.js</code></td></tr>
 <tr><td><code>script</code></td><td>The director's brief: beats and word budgets</td><td>stdout</td></tr>
@@ -4814,6 +4818,125 @@ python3 tools/gallery.py --list</code></pre>
 <tr><td><code>assets/animals/dog.glb</code>, <code>horse.glb</code>, <code>shiba.glb</code>, <code>wolf.glb</code></td><td>Quaternius's Animated Animal Pack (Husky, Horse, Shiba Inu, Wolf)</td><td>CC0 1.0</td></tr>
 </tbody></table>
 <div class="warn">A CC BY model (the fox, the skin scan) must be credited wherever a video that uses it is published. The entry in <code>CREDITS.md</code> is the text. <code>tools/animal_import.py</code> writes it itself (<code>--credit</code>, <code>--license</code>, <code>--source</code>).</div>
+</section>
+
+
+<section class="chapter" id="ch-21">
+<h2>21. The studio: making a video without code</h2>
+
+<p>The studio is Reely with buttons. It is a small app that runs on your own computer and opens in your web browser. You
+type a question, choose one of three ideas, fill in what each scene shows and says, and press buttons to hear the narration,
+check the layout, score the video, record it and make the file you post. You never see code, and you never need to.</p>
+<p>Behind every button is the same command line the rest of this guide describes. What the studio writes is an ordinary
+scene file (<code>videos/&lt;name&gt;.scene.js</code>), so a video started in the studio can be finished by hand, and a video
+written by hand opens in the studio.</p>
+
+<h3 id="ch21-start">Starting the studio</h3>
+<p>Someone sets Reely up once (chapter 2: Python, Chromium, ffmpeg). Then, in the Reely folder:</p>
+<pre><code>./reely studio            # then open http://127.0.0.1:4180 in Chrome, Edge, Firefox or Safari
+./reely studio --open     # …and open the browser for you
+./reely studio --port 4190            # another port, when 4180 is taken
+./reely studio --videos ~/my-videos   # keep the scene files in another folder</code></pre>
+<p>Leave the window with the command running while you work; close it (or press <kbd>Ctrl</kbd>+<kbd>C</kbd>) to stop the
+studio. The studio only answers your own computer: nobody else on the network can open it.</p>
+<div class="tip"><strong>Install it as an app.</strong> In Chrome or Edge an <em>Install the studio</em> button appears at the top
+of the page (or use the install icon in the address bar). The studio then opens in its own window with its own icon, like any
+other program. The command above must still be running for it to work: the app is the window, the command is the engine.</div>
+
+<h3 id="ch21-new">A new video in four steps</h3>
+<ol>
+<li><strong>Your question.</strong> Type the question your video answers (<em>Why does ice float?</em>) and press
+<em>Get three ideas</em>. The director (<code>reely concepts</code>) proposes three different ways to tell it. Each idea shows its
+<em>thesis</em> (the one sentence the video proves), its look, its colours, its music, the shape of its tension and the one
+moment a viewer would replay. Words between <code>&lt;</code> and <code>&gt;</code> are gaps for you to fill in the scenes.
+<em>Three other ideas</em> draws three more.</li>
+<li><strong>Choose and create.</strong> Pick an idea (the arrow keys move between them), check the file name and press
+<em>Create the video</em>. The studio writes ten scenes, one per beat of the director's arc, each with a note saying what that
+beat is for and roughly how many words it wants. The scenes are timed at a reading pace straight away, so the video can be
+previewed before anyone records a voice.</li>
+<li><strong>Fill in the cards.</strong> Every scene is a card (see below). Write the title and what the narrator says; choose
+what the scene shows. Press <em>Save</em> (or <kbd>Ctrl</kbd>+<kbd>S</kbd>) often: the studio writes the file, times it again and
+builds it, and the <em>Problems</em> list says at once if something will not work.</li>
+<li><strong>Make the video.</strong> Use the buttons on the right, top to bottom: <em>Narrate</em>, <em>Check</em>,
+<em>Judge</em>, <em>Render</em>, <em>Encode</em>. Then download the delivery file under <em>Files</em>.</li>
+</ol>
+
+<h3 id="ch21-cards">The scene cards</h3>
+<table><thead><tr><th>Field</th><th>What it is</th><th>In the scene file</th></tr></thead><tbody>
+<tr><td>Title on screen</td><td>The headline, 3–6 words. Put a word between stars (<code>*float*</code>) to emphasise it; leave it empty for none.</td><td><code>title</code></td></tr>
+<tr><td>What the narrator says</td><td>One or two sentences. The scene lasts as long as this takes to say; the counter under the box estimates it.</td><td><code>say</code></td></tr>
+<tr><td>Background mood</td><td>day, warm, cool, night, soft or vivid: each style paints its own world for each.</td><td><code>bg</code></td></tr>
+<tr><td>Block</td><td>What the scene shows: one picture, two things side by side, steps with arrows, a big number, events on a line, a zoom into a detail, a chart, a cross-section, or the narration as moving words. Its main fields appear under it (labels, pictures, lines of steps, data as <code>label | value</code>).</td><td><code>block</code></td></tr>
+<tr><td>Appears at</td><td>When the block comes in: seconds, or a word the narrator says written as <code>@word</code> (the block arrives as that word is spoken). Empty: the default.</td><td><code>block.at</code></td></tr>
+<tr><td>Realistic shot</td><td>Only for the <em>realistic</em> look: what the camera sees, in words (<em>penguin on snow at dawn, snow falling, slow push-in, close</em>). Pick words from <em>Words a shot knows</em> (subjects, places, lights, what is in the air, camera moves, shot sizes, colour looks) and press <em>Add to the shot</em>.</td><td><code>shot</code></td></tr>
+</tbody></table>
+<p>Each card has <em>Preview a frame</em> (a picture of the scene 60 % of the way in, made by <code>reely preview</code> in a second
+or two; a realistic scene takes longer), <em>Move up</em>, <em>Move down</em> and <em>Remove</em>. <em>Add a scene at the end</em> is
+under the last card. <em>The whole video</em> at the top holds the title, the look (style), the colours (palette), the music's
+mood, tempo and key, and where the video goes (WhatsApp, TikTok, Reels, Shorts).</p>
+<p><em>Play the video here</em> shows the whole video in the player, with the narration's words drawn in as captions.</p>
+
+<h3 id="ch21-buttons">The buttons</h3>
+<table><thead><tr><th>Button</th><th>Runs</th><th>What you get</th></tr></thead><tbody>
+<tr><td>Save</td><td>writes the scene file, times a draft again, builds</td><td>the <em>Problems</em> list; the player is up to date</td></tr>
+<tr><td>Narrate</td><td><code>reely narrate</code> (the draft voice, the neural voice if installed, or timing only)</td><td>the voice and the exact timing of every word</td></tr>
+<tr><td>Check</td><td><code>reely check</code></td><td>layout and contrast problems, each with its scene and time</td></tr>
+<tr><td>Judge</td><td><code>reely judge</code> (renders a small proxy first)</td><td>a score out of 100 and whether it clears the bar</td></tr>
+<tr><td>Render</td><td><code>reely render</code> (or the fast proxy)</td><td>the recorded video file</td></tr>
+<tr><td>Encode</td><td><code>reely encode</code></td><td>the delivery file at its size budget: the file you post</td></tr>
+</tbody></table>
+<p>Jobs run one at a time, in the background; the next one waits for the one before. The <em>Status</em> line says what is
+running and how it ended (screen readers announce it), the <em>Log</em> shows the command's own output as it happens, and
+<em>Stop</em> in the job list cancels a job. Every button saves first when there are unsaved changes. Rendering a realistic video
+on a computer without a graphics card takes a long time: start it and come back.</p>
+<p>Under <em>Files</em> each video plays in the page with captions made from the narration, and has a download link. The
+<em>Delivery file</em> is the one to post.</p>
+
+<h3 id="ch21-open">Opening a video written by hand</h3>
+<p><em>Open a video</em> lists every scene file in <code>videos/</code>. A file written as data (title, say, bg, block, shot per
+scene) opens as cards, and Save rewrites <strong>only what you changed</strong>: the comments, the layout of the file, keys the
+studio has no field for (a camera move, a sound, an actor) and anything written as code (<code>Math.PI / 2</code>, a
+<code>const</code> above the scenes) stay exactly as they were. A field written as code is shown greyed out with
+<em>written as code in the file</em>.</p>
+<p>A file with hand-written drawing code (<code>draw()</code>, <code>setup()</code>), or in the older shape
+(<code>//@scenes</code>, a <code>titles</code> list), opens <strong>read-only</strong>: the studio shows why and the file's text, every
+field is disabled and Save is off, so it can never damage code it cannot edit. The buttons on the right still work on it.</p>
+<p>When the same file was changed in a text editor while the studio had it open, Save refuses and says so: reload the video (your
+edits in the page are kept until you do).</p>
+
+<h3 id="ch21-access">Keyboard and accessibility</h3>
+<p>Everything in the studio works with the keyboard alone: <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move through the
+controls in reading order, the focus is always drawn as a thick yellow ring, and the first <kbd>Tab</kbd> offers <em>Skip to the
+editor</em>. Press <kbd>?</kbd> for the list of shortcuts:</p>
+<table><thead><tr><th>Keys</th><th>What they do</th></tr></thead><tbody>
+<tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd> (<kbd>⌘</kbd>+<kbd>S</kbd> on a Mac)</td><td>Save, also while typing</td></tr>
+<tr><td><kbd>?</kbd></td><td>The list of shortcuts (<kbd>Esc</kbd> closes it)</td></tr>
+<tr><td><kbd>N</kbd> · <kbd>O</kbd></td><td>A new video · open a video</td></tr>
+<tr><td><kbd>]</kbd> · <kbd>[</kbd></td><td>The next · the previous scene card</td></tr>
+<tr><td><kbd>F</kbd></td><td>Preview a frame of the scene you are in</td></tr>
+<tr><td><kbd>P</kbd> · <kbd>L</kbd></td><td>Play the video · go to the job's log</td></tr>
+</tbody></table>
+<p>The single-letter shortcuts only work when the cursor is not in a text field, so they never get in the way of typing.</p>
+<ul>
+<li><strong>Screen readers.</strong> Every field has a visible label; the page has landmarks (banner, navigation, main,
+the <em>Make the video</em> panel, footer) and headings for each scene; the job status is a live region; frame previews have
+alt text with the scene's title and its narration; the player and the video files carry captions.</li>
+<li><strong>Contrast.</strong> All text meets WCAG AA (4.5 : 1, measured by the studio's own test on every text of the page), and
+no state is shown by colour alone: problems start with <em>Problem:</em>, jobs say <em>finished ✓</em> or <em>failed ✗</em>.</li>
+<li><strong>Zoom and small screens.</strong> At 200 % zoom (or on a narrow window) the page becomes one column and nothing
+scrolls sideways.</li>
+<li><strong>Reduced motion.</strong> With <em>reduce motion</em> set in your system, the studio has no animation at all.</li>
+</ul>
+
+<h3 id="ch21-how">For the curious: how it works</h3>
+<p><code>tools/studio.py</code> is a small web server from Python's standard library (no extra install), serving the page in
+<code>studio/</code> (plain HTML, CSS and JavaScript, no build step) on 127.0.0.1 only. A change to a file needs the studio's
+own request header, which other web pages cannot send, and every job is an argument list checked against the options the studio
+offers, never a shell command. <code>tools/_scenefile.py</code> reads the object handed to <code>Reel.video({…})</code> without
+running it, remembering where every value starts and ends, and a save replaces exactly the values that changed. The tests:
+<code>tests/unit/studio_test.py</code> (every data-shape scene file in the repository saves back byte for byte; edits; refusals;
+the job commands; the HTTP API) and <code>tests/browser/studio.py</code> (the whole flow by keyboard, labels, tab order,
+contrast, 200 % zoom, reduced motion) — <code>./reely selftest studio</code>.</p>
 </section>
 
 <footer>Reely · the complete guide · <code>docs/reely-guide.html</code></footer>

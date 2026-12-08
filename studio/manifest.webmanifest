@@ -1,0 +1,20 @@
+{
+  "name": "Reely Studio",
+  "short_name": "Reely",
+  "description": "Make a vertical explainer video without writing code: a topic in, the director's ideas, scenes as cards, a preview, the delivery file out.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#14161f",
+  "theme_color": "#14161f",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["productivity", "video"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
