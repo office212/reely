@@ -28,6 +28,9 @@
  *   the face's small life     a slow drift of smile, brows and squint; a speaker's brow flashes on long words and the
  *                             breath before each phrase (lips part, the chest fills) — microAt (options.micro: false: none)
  *   options.act: 'auto'       expressions from modules/kinetic.js's acting rules (think, wow, wave, point, count)
+ *                             — and (stage 14) the hands' gestures (gesturePlan: point, open palms, count, beats on the
+ *                             stressed words) and the text's emotion (emotionPlan: a grimace, one brow up, a warm smile);
+ *                             options.gestures / options.emotion: 'auto' or false, each on its own
  *   options.face              a held expression { smile: 0.4, browUp: 0.2, … } or keys [[time, { … }], …]
  *   options.gaze              'camera' (default: the eyes find the lens) · 'conversation' (a speaker looks away at a phrase's start) · 'away' 'down' 'up' 'left' 'right' 'side' · [x, y] (head-relative, −1…1) · { at } · { subject: n } · a track (eyeDriver)
  *
@@ -680,7 +683,7 @@
   }
 
   // ── the facial rig: pure weights ────────────────────────────────────────
-  const RIG = ['jawOpen', 'mouthClose', 'mouthWide', 'mouthRound', 'mouthFV', 'mouthTeeth', 'smile', 'browUp', 'browDown', 'squint', 'blinkL', 'blinkR'];
+  const RIG = ['jawOpen', 'mouthClose', 'mouthWide', 'mouthRound', 'mouthFV', 'mouthTeeth', 'smile', 'browUp', 'browDown', 'squint', 'blinkL', 'blinkR', 'browRaise'];
   const MORPHS = RIG.slice(0, 10);
   /** A viseme of modules/kinetic.js ({ shape: closed | open | wide | round, open: 0…1 } or null) and a consonant (fv | teeth | null) → rig weights. */
   function visemeWeights(v, cons) {
@@ -938,6 +941,352 @@
       hand: (side, f) => flex(side) + driftAt(t, seed, 300 + side * 11 + f, 1.3) * 0.05,
     };
   }
+  // ── gestures and emotion (stage 14): the hands and the face act the say ─────────────────────────────────
+  /**
+   * A speaker's hands, after McNeill: a gesture rises before its stroke (`lead`), strokes on its word, holds, and goes
+   * back to rest only when the next stroke on that hand is further than `unit` away (a gesture unit keeps the hands up
+   * through a run of strokes). The kinds (GESTURE_POSE, each a target pose of the arm: `lift` the upper arm forward,
+   * `bend` the elbow, `out` the arm from the side, `turn` the palm up, `open` the fingers, `point` the index alone,
+   * `count` fingers held up): `beat` a small down stroke of the dominant hand on a stressed word, `point` the dominant
+   * arm toward the lens (you, this, here, look), `count` the other hand up with one more finger for each list item,
+   * `open` both palms up and out on a question, `spread` both hands open on an exclamation or an emphasised word, `wave`
+   * a greeting. The plan is drawn from modules/kinetic.js's pose track (act) and the stressed words (the voice's own
+   * peaks — kinetic.stressOf — or the long words of a phrase without audio), and seeded: the dominant hand (right in
+   * 88 % of seeds), each stroke's size. Pure.
+   */
+  const GESTURE = { lead: 0.32, retract: 0.6, unit: 1.5, beatGap: 0.75, flick: 0.085, tail: 0.35 };
+  const GESTURE_POSE = {
+    beat: { lift: 0.32, bend: 0.85, out: 0.08, turn: 0.45, open: 0.55 },
+    point: { lift: 1.12, bend: 0.2, out: 0.04, turn: -0.35, open: 0, point: 1 },
+    count: { lift: 0.22, bend: 1.5, out: 0.1, turn: -0.55, open: 0 },
+    open: { lift: 0.34, bend: 0.95, out: 0.32, turn: 1, open: 1 },
+    spread: { lift: 0.34, bend: 0.85, out: 0.38, turn: 0.6, open: 1 },
+    wave: { lift: 0.6, bend: 1.7, out: 0.35, turn: -0.5, open: 1 },
+  };
+
+  const GESTURE_KEYS = ['lift', 'bend', 'out', 'turn', 'open', 'point', 'count'];
+  /** The act track's poses as gestures: [kind, hand ('dom' | 'off' | 'both'), fingers]. */
+  const GESTURE_OF = { point: ['point', 'dom'], count1: ['count', 'off', 1], count2: ['count', 'off', 2], count3: ['count', 'off', 3], think: ['open', 'both'], wow: ['spread', 'both'], cheer: ['spread', 'both'], wave: ['wave', 'dom'] };
+  const GESTURE_STOP = new Set('the a an and or but of to in on at for with by from as is are was were be been it its this that these those you your i we they he she his her our their my me us them not no so if then than there here what which who how why when where do does did have has had just very really can will would could should about into over'.split(' '));
+  /**
+   * A speaker's gesture plan → [{ kind, side: 0 (left) | 1 (right) | 2 (both), ts (the stroke), te (the end of its
+   * hold), amp, n (fingers) }], sorted by ts. words [{ w, t0, t1 }] scene-local; o: { poses (act's track), stressed
+   * (indices of stressed words, or null: the long words), seed }.
+   */
+  function gesturePlan(words, o = {}) {
+    if (!Array.isArray(words) || !words.length) return [];
+    const seed = o.seed || 1,
+      dom = hash(seed, 1401) < 0.12 ? 0 : 1,
+      side = h => (h === 'both' ? 2 : h === 'dom' ? dom : 1 - dom),
+      out = [],
+      track = Array.isArray(o.poses) ? o.poses : [],
+      ends = words[words.length - 1].t1;
+    track.forEach(([t, p], n) => {
+      const g = GESTURE_OF[p];
+      if (!g) return;
+      const next = track[n + 1] ? track[n + 1][0] : Math.max(t + 1.2, ends);
+      out.push({ kind: g[0], side: side(g[1]), ts: t + 0.25, te: Math.max(t + 0.7, next), amp: 0.85 + 0.3 * hash(seed + 7, n), n: g[2] || 0 });
+    });
+    // beats: the stressed words no other gesture covers, a beat-gap apart
+    const W = words.map(w => ({ text: bare(w.w || w.text || ''), t0: w.t0, t1: w.t1 })),
+      stressed = new Set([
+        ...(Array.isArray(o.stressed) ? o.stressed : []),
+        ...phrasesOf(words).flatMap(ph => {
+              // without the voice's own peaks: the longest content word of each phrase (and a second in a long phrase)
+              const idx = [];
+              for (let i = ph.i; i < ph.i + ph.n; i++) if (W[i].text.length >= 5 && !GESTURE_STOP.has(W[i].text)) idx.push(i);
+              idx.sort((a, b) => W[b].text.length - W[a].text.length || a - b);
+              return idx.slice(0, ph.n >= 7 ? 2 : 1);
+            }),
+      ]);
+    let last = -1e9;
+    [...stressed].sort((a, b) => a - b).forEach(i => {
+      const w = W[i];
+      if (!w || w.t0 - last < GESTURE.beatGap) return;
+      if (out.some(e => e.kind !== 'beat' && (e.side === dom || e.side === 2) && w.t0 > e.ts - GESTURE.lead - 0.15 && w.t0 < e.te + 0.1)) return; // the dominant hand is busy
+      out.push({ kind: 'beat', side: dom, ts: w.t0, te: w.t1 + GESTURE.tail, amp: 0.7 + 0.45 * hash(seed + 11, i), n: 0 });
+      last = w.t0;
+    });
+    return out.sort((a, b) => a.ts - b.ts);
+  }
+  /**
+   * The arms at t from a gesture plan → [left, right], each { lift, bend, out, turn, open, point, count, flick, wave, w }
+   * (w: how far the arm is out of rest, 0…1; flick: a beat's down stroke, 0…1; wave: the hand's swing −1…1). A side's
+   * gestures cross-fade into one another inside a unit; the rest pose is all zeros. Pure.
+   */
+  function gestureAt(plan, t) {
+    const arms = [0, 1].map(() => ({ lift: 0, bend: 0, out: 0, turn: 0, open: 0, point: 0, count: 0, flick: 0, wave: 0, w: 0, kind: null, fingers: { thumb: 1, index: 1, middle: 1, ring: 1, pinky: 1 } }));
+    if (!plan || !plan.length) return arms;
+    for (const s of [0, 1]) {
+      const ev = plan.filter(e => e.side === s || e.side === 2),
+        A = arms[s];
+      let top = 0;
+      ev.forEach((e, n) => {
+        const nx = ev[n + 1],
+          rise = sm(e.ts - GESTURE.lead, e.ts, t),
+          bridged = nx && nx.ts - GESTURE.lead - e.te < GESTURE.unit,
+          fall = bridged ? 1 - sm(nx.ts - GESTURE.lead, nx.ts, t) : 1 - sm(e.te, e.te + GESTURE.retract, t),
+          k = rise * fall;
+        if (k <= 0) return;
+        const P = GESTURE_POSE[e.kind],
+          a = Math.min(1.15, e.amp);
+        for (const key of ['lift', 'bend', 'out']) A[key] += k * (P[key] || 0) * a;
+        for (const key of ['turn', 'open', 'point']) A[key] += k * (P[key] || 0);
+        A.count += k * e.n;
+        A.w += k;
+        const fs = fingerScale(e.kind, P, e.n);
+        for (const f in A.fingers) A.fingers[f] += k * (fs[f] - 1);
+        if (k > top) (top = k), (A.kind = e.kind);
+        if (e.kind === 'beat') A.flick += k * a * Math.exp(-(((t - e.ts) / GESTURE.flick) ** 2));
+        if (e.kind === 'wave') A.wave += k * Math.sin(2 * PI * 2.1 * (t - e.ts));
+      });
+      A.w = Math.min(1, A.w);
+    }
+    return arms;
+  }
+  /** Each finger's curl as a multiple of the relaxed curl (HAND_CURL) for a gesture: 0 straight, 1 relaxed, 2 a fist. */
+  const FINGER_ORDER = ['index', 'middle', 'ring', 'pinky'];
+  function fingerScale(kind, P, n) {
+    if (kind === 'point') return { thumb: 1.6, index: 0.05, middle: 2, ring: 2.1, pinky: 2.2 };
+    if (kind === 'count') {
+      const out = { thumb: 1.7 };
+      FINGER_ORDER.forEach((f, j) => (out[f] = j < n ? 0.05 : 2.1));
+      return out;
+    }
+    const o = 1 - 0.85 * (P.open || 0);
+    return { thumb: o, index: o, middle: o, ring: o, pinky: o };
+  }
+  /**
+   * A gesture's arm (gestureAt) as directions in the body's frame (x the arm's side, y up, z toward the lens): the upper
+   * arm swung forward by `lift` and out by `out`, the forearm carried with it and bent at the elbow toward the front by
+   * `bend` (less a beat's flick), opened outward with the arm; `hinge` the elbow's axis and `side` the wrist's wave axis.
+   * up0, fore0: the rest directions. At rest (all zero) it gives them back exactly. Pure. → { up, fore, hinge, side }
+   */
+  const ARM = { lift: 1.05, out: 0.55, bend: 1.3, turn: 1.4, flick: 0.32, wave: 0.38, shrug: 0.05, spread: 0.7 };
+  function armDirs(g, sx, up0, fore0) {
+    const a = ARM.lift * g.lift,
+      b = ARM.out * g.out,
+      c = ARM.bend * g.bend - ARM.flick * g.flick,
+      rx = (v, t) => [v[0], v[1] * Math.cos(t) + v[2] * Math.sin(t), -v[1] * Math.sin(t) + v[2] * Math.cos(t)],
+      rz = (v, t) => [v[0] * Math.cos(t) - v[1] * Math.sin(t), v[0] * Math.sin(t) + v[1] * Math.cos(t), v[2]],
+      ry = (v, t) => [v[0] * Math.cos(t) + v[2] * Math.sin(t), v[1], -v[0] * Math.sin(t) + v[2] * Math.cos(t)],
+      nrm = v => {
+        const l = Math.hypot(v[0], v[1], v[2]) || 1;
+        return [v[0] / l, v[1] / l, v[2] / l];
+      },
+      cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]],
+      up = rz(rx(up0, a), sx * b),
+      f1 = rz(rx(fore0, a), sx * b);
+    if (!c && !b) return { up, fore: f1, hinge: nrm(cross(f1, [0, 0, 1])), side: nrm(cross(f1, cross(f1, [0, 0, 1]))) };
+    const fl = nrm(f1),
+      d = fl[2],
+      P = nrm([-fl[0] * d, -fl[1] * d, 1 - fl[2] * d]), // the front, square to the forearm
+      k = nrm(cross(fl, P)),
+      kv = cross(k, fl),
+      bent = [0, 1, 2].map(j => fl[j] * Math.cos(c) + kv[j] * Math.sin(c)),
+      fore = ry(bent, sx * b * ARM.spread);
+    return { up, fore, hinge: k, side: nrm(cross(fore, k)) };
+  }
+  /**
+   * The arms of a skinned body, aimed (stage 14). sides: [{ upper, fore, sx, bindUp, bindFore, restUp, restFore }]
+   * (bone names, the bind pose's directions and the rest pose's, Vector3s). Sets the rest fixes in `fix` — the rotation
+   * that turns each bone's bind direction into its rest one, less what the parent's already turned — exactly as the
+   * bodies always did; aim(i, g) sets them for a gesture's directions (armDirs) and returns the hand's own turn (palm
+   * up, the flick, the wave), a quaternion in the bind frame, or null at rest.
+   */
+  function armRig(T3, fix, sides) {
+    const fixes = (S, up, fore) => {
+      const qa = new T3.Quaternion().setFromUnitVectors(S.bindUp, up),
+        foreNow = S.bindFore.clone().applyQuaternion(qa),
+        qf = new T3.Quaternion().setFromUnitVectors(foreNow, fore);
+      return { qa, qf, fore: qa.clone().invert().multiply(qf).multiply(qa) };
+    };
+    for (const S of sides) {
+      S.rest = fixes(S, S.restUp, S.restFore);
+      fix.set(S.upper, S.rest.qa);
+      fix.set(S.fore, S.rest.fore);
+    }
+    const V = a => new T3.Vector3(a[0], a[1], a[2]).normalize();
+    return {
+      sides,
+      aim(i, g) {
+        const S = sides[i];
+        if (!g || !(g.w > 0)) {
+          fix.set(S.upper, S.rest.qa);
+          fix.set(S.fore, S.rest.fore);
+          return null;
+        }
+        const d = armDirs(g, S.sx, S.restUp.toArray(), S.restFore.toArray()),
+          f = fixes(S, V(d.up), V(d.fore));
+        fix.set(S.upper, f.qa);
+        fix.set(S.fore, f.fore);
+        const Di = f.qf.clone().multiply(f.qa).invert(),
+          axis = a => V(a).applyQuaternion(Di);
+        return new T3.Quaternion()
+          .setFromAxisAngle(axis(d.side), ARM.wave * g.wave)
+          .multiply(new T3.Quaternion().setFromAxisAngle(axis(d.hinge), ARM.flick * 0.7 * g.flick))
+          .multiply(new T3.Quaternion().setFromAxisAngle(axis(d.fore), -S.sx * ARM.turn * g.turn));
+      },
+    };
+  }
+  /**
+   * Emotion from the text: a word in EMOTION's lexicon colours the face around it — `grimace` (cringe, awful, gross…:
+   * the brows down, the eyes narrowed, the mouth stretched, the head away a little), `doubt` (strange, weird, odd…: one
+   * brow up, a tilt), `warm` (love, friend, home, thank…: a soft smile and smiling eyes over the whole sentence). The
+   * face's channels add to the act's and the drift's; the voice's mouth channels still win. Pure.
+   */
+  const EMOTION = {
+    grimace: { span: 'word', hold: 0.9, face: { browDown: 0.5, squint: 0.55, mouthWide: 0.45, _tilt: 0.05, _turn: 0.05 }, words: 'cringe cringes cringing cringy cringeworthy awful gross ugh yuck hate hates embarrassing embarrassed painful terrible horrible wince winces eww yikes disgusting hurts ouch'.split(' ') },
+    doubt: { span: 'word', hold: 1.1, face: { browRaise: 0.85, squint: 0.15, _tilt: -0.05 }, words: 'strange weird weirdly odd oddly funny curious suspicious surprising surprisingly actually wait huh mysterious bizarre unexpected unexpectedly'.split(' ') },
+    warm: { span: 'sentence', hold: 0.4, face: { smile: 0.4, squint: 0.12, browUp: 0.08 }, words: 'love loves loved warm warmth friend friends home thank thanks kind kindness beautiful smile happy together gentle sweet glad enjoy family hug cozy'.split(' ') },
+  };
+  /** The emotion plan of a say → [{ id, t0, t1, word }] scene-local, from words [{ w, t0, t1 }]. Pure. */
+  function emotionPlan(words) {
+    if (!Array.isArray(words) || !words.length) return [];
+    const W = words.map(w => ({ raw: String(w.w || w.text || ''), text: bare(w.w || w.text || ''), t0: w.t0, t1: w.t1 })),
+      sentenceOf = i => {
+        let a = i,
+          b = i;
+        while (a > 0 && !/[.!?]["')\]*]*$/.test(W[a - 1].raw)) a--;
+        while (b < W.length - 1 && !/[.!?]["')\]*]*$/.test(W[b].raw)) b++;
+        return [W[a].t0, W[b].t1];
+      },
+      out = [];
+    W.forEach((w, i) => {
+      for (const id in EMOTION) {
+        const E = EMOTION[id];
+        if (!E.words.includes(w.text)) continue;
+        const [a, b] = E.span === 'sentence' ? sentenceOf(i) : [w.t0, w.t1];
+        if (out.some(o => o.id === id && o.t0 <= a && o.t1 >= b)) continue;
+        out.push({ id, t0: a - 0.2, t1: b + E.hold, word: w.text });
+      }
+    });
+    return out;
+  }
+  /** The face's channels from an emotion plan at t: { browDown, squint, …, _tilt, _turn }, each faded in and out over 0.25 s. */
+  function emotionAt(plan, t) {
+    const out = {};
+    for (const e of plan || []) {
+      const k = sm(e.t0, e.t0 + 0.25, t) * (1 - sm(e.t1 - 0.25, e.t1, t));
+      if (k <= 0) continue;
+      const F = EMOTION[e.id].face;
+      for (const key in F) out[key] = Math.max(out[key] || 0, F[key] * k) + Math.min(0, F[key] * k);
+    }
+    return out;
+  }
+  /**
+   * What a person acts from the scene's say (stage 14): the act track (modules/kinetic.js), the emotion plan and the
+   * gesture plan. `act: 'auto'` turns all three on; `gestures` and `emotion` (each 'auto' or false) override it one by
+   * one (`gestures: 'auto'` works without act, on any body with arms). → { poses, emotions, gestures }.
+   */
+  function actingOf(o, S, seed) {
+    const words = S && S.words,
+      auto = o.act === 'auto',
+      on = k => (o[k] === false ? false : o[k] === 'auto' || auto),
+      poses = auto && R.kinetic && words ? R.kinetic.act(words, Object.keys(EXPR)) : null;
+    const listen = o.listen != null && o.listen !== false && words && words.length ? listenPlan(words, seed + 5) : null,
+      flinch = Array.isArray(o.flinch) ? o.flinch.filter(x => typeof x === 'number') : null;
+    if (o.listen != null && o.listen !== false) return { poses: null, emotions: null, gestures: null, listen, flinch }; // a listener acts nothing of the say
+    if (!words || !words.length) return { poses, emotions: null, gestures: null, listen: null, flinch };
+    let stressed = null;
+    if (on('gestures') && R.kinetic && R.kinetic.stressOf) {
+      const V = (typeof window !== 'undefined' ? window : globalThis).__VOICE__,
+        st = R.kinetic.stressOf(words, V, (S && S.start) || 0);
+      stressed = st.map((v, i) => (v ? i : -1)).filter(i => i >= 0);
+    }
+    return {
+      poses,
+      emotions: on('emotion') ? emotionPlan(words) : null,
+      gestures: on('gestures') ? gesturePlan(words, { poses: poses || (R.kinetic ? R.kinetic.act(words, Object.keys(GESTURE_OF)) : null), stressed, seed }) : null,
+      listen: null,
+      flinch,
+    };
+  }
+  // ── interaction (stage 15): a pair that look at each other, a listener who nods, a glance at the graphic, a flinch ──
+  /**
+   * A listener's backchannel from the speaker's words [{ w, t0, t1 }]: a nod at most phrase ends (a seeded 70 %, one in
+   * four a double nod), and the speaker's emotions mirrored, softer — a smile with a warm line, the brows up with a doubt,
+   * a small wince with a grimace. → { nods: [t], mirror: emotionPlan entries }. Pure.
+   */
+  const LISTEN = { share: 0.7, double: 0.25, delay: 0.12, nod: 0.09, mirror: { warm: { smile: 0.3, squint: 0.1 }, doubt: { browUp: 0.3, _tilt: -0.03 }, grimace: { browDown: 0.2, squint: 0.2 } } };
+  function listenPlan(words, seed) {
+    if (!Array.isArray(words) || !words.length) return { nods: [], mirror: [] };
+    const nods = [];
+    phrasesOf(words).forEach((p, n) => {
+      if (hash(seed + 61, n) >= LISTEN.share) return;
+      const t = p.t1 + LISTEN.delay + 0.15 * hash(seed + 67, n);
+      nods.push(t);
+      if (hash(seed + 71, n) < LISTEN.double) nods.push(t + 0.42);
+    });
+    return { nods, mirror: emotionPlan(words) };
+  }
+  /** A listener's face and head at t → { weights, nod } (radians, down positive), from listenPlan. Pure. */
+  function listenAt(plan, t) {
+    const w = {};
+    let nod = 0;
+    if (!plan) return { weights: w, nod };
+    for (const n of plan.nods) {
+      const d = t - n;
+      if (d > -0.05 && d < 0.6) nod += LISTEN.nod * Math.sin(Math.PI * clamp(d / 0.55)) * (d < 0 ? 0 : 1);
+    }
+    for (const e of plan.mirror) {
+      const k = sm(e.t0 + 0.25, e.t0 + 0.6, t) * (1 - sm(e.t1, e.t1 + 0.4, t)),
+        M = LISTEN.mirror[e.id];
+      if (k > 0 && M) for (const key in M) if (key[0] !== '_') w[key] = Math.max(w[key] || 0, M[key] * k);
+    }
+    return { weights: w, nod };
+  }
+  /**
+   * A flinch at each time in `times` (a title that slams in, a slammed word): the eyes shut for a moment, the head pulls
+   * back and the brows jump, over 0.35 s. → { weights, nod } (nod negative: back). Pure.
+   */
+  function flinchAt(times, t) {
+    const w = {};
+    let nod = 0;
+    for (const f of times || []) {
+      const d = t - f;
+      if (d < -0.02 || d > 0.45) continue;
+      const k = d < 0.06 ? sm(-0.02, 0.06, d) : 1 - sm(0.06, 0.45, d);
+      w.blinkL = Math.max(w.blinkL || 0, k * 0.85);
+      w.blinkR = Math.max(w.blinkR || 0, k * 0.85);
+      w.browUp = Math.max(w.browUp || 0, k * 0.45);
+      w.squint = Math.max(w.squint || 0, k * 0.3);
+      nod = Math.min(nod, -0.07 * k);
+    }
+    return { weights: w, nod };
+  }
+  /**
+   * Where a speaker glances when a graphic lands: a block's slot → a head-relative gaze [x, y] (x toward the frame's right
+   * from the viewer, y up), held `hold` seconds from 0.15 s after the block's time, then back to what the eyes were doing.
+   * blocks [{ t, slot }] → [{ t0, t1, dir }]. Pure.
+   */
+  const GLANCE = { hold: 0.85, lead: 0.15, dirs: { full: [0.15, -0.55], top: [0.1, 0.45], bottom: [0.05, -0.7], left: [-0.7, -0.2], right: [0.7, -0.2] } };
+  function glancePlan(blocks) {
+    const out = [];
+    for (const b of blocks || []) {
+      if (!(b.t >= 0)) continue;
+      const t0 = b.t + GLANCE.lead;
+      if (out.length && t0 < out[out.length - 1].t1 + 0.4) continue;
+      out.push({ t0, t1: t0 + GLANCE.hold, dir: GLANCE.dirs[b.slot] || GLANCE.dirs.full });
+    }
+    return out;
+  }
+  /** A gaze track ([[t, gaze], …], sorted) with glances laid over it: each glance, then back to the gaze it interrupted. */
+  function withGlances(track, glances) {
+    if (!glances || !glances.length) return track;
+    const at = t => {
+      let v = track[0][1];
+      for (const [k, g] of track) if (k <= t) v = g;
+      return v;
+    };
+    let out = track.slice();
+    for (const g of glances) {
+      const back = at(g.t1);
+      out = out.filter(([k]) => k < g.t0 || k > g.t1);
+      out.push([g.t0, g.dir], [g.t1, back]);
+    }
+    return out.sort((a, b) => a[0] - b[0]);
+  }
   // ── cloth (stage 6): a hung garment swings on the body under it, and a sleeve creases where its joint bends ─────
   /**
    * A skirt's hem as a damped spring hung from the hips: y'' + 2ζω y' + ω² y = −a(t), where a is the acceleration of the
@@ -1164,9 +1513,10 @@
     for (const f in HAND_CURL) {
       const F = H[f];
       if (!F) continue;
-      const m = I ? I.hand(i, FINGERS[f]) : 0;
+      const m = I ? I.hand(i, FINGERS[f]) : 0,
+        sc = typeof scale === 'function' ? scale(f) : scale;
       HAND_CURL[f].forEach((a, j) => {
-        H.Q.setFromAxisAngle(F.axis, a * scale + m * (j ? 0.7 : 1));
+        H.Q.setFromAxisAngle(F.axis, a * sc + m * (j ? 0.7 : 1) * Math.min(1, sc));
         if (!j) H.Q.multiply(F.close);
         setW(F.bones[j], H.Q);
       });
@@ -1211,7 +1561,7 @@
     const g = o.gaze == null ? 'camera' : o.gaze,
       isTrack = Array.isArray(g) && Array.isArray(g[0]),
       at = v => (typeof v === 'number' ? v : S && S.at ? S.at(v) : 0),
-      track = (isTrack ? g.map(([t, v]) => [at(t), v]) : g === 'conversation' ? conversationGaze(S && S.words, seed) : [[0, g]]).sort((a, b) => a[0] - b[0]),
+      track = withGlances((isTrack ? g.map(([t, v]) => [at(t), v]) : g === 'conversation' ? conversationGaze(S && S.words, seed) : [[0, g]]).sort((a, b) => a[0] - b[0]), isTrack ? null : o.glances),
       odd = hash(seed + 41, 0) < 0.5 ? 0 : 1, // the larger pupil
       aniso = 0.02 + 0.05 * hash(seed + 43, 0),
       Q = EYEQ,
@@ -1424,9 +1774,14 @@
       for (const key in src) if (key[0] !== '_') w[key] = (w[key] || 0) + src[key] * k;
     };
     const expr = expressionAt(rig.poses, t),
+      emo = rig.emotions && rig.emotions.length ? emotionAt(rig.emotions, t) : null,
       micro = rig.micro === false ? null : microAt(t, rig.seed || 1, rig.mouth ? rig.words : null);
     add(faceKeys(rig.face, t));
     add(expr);
+    if (emo) add(emo);
+    const lis = rig.listen ? listenAt(rig.listen, t) : null,
+      fl = rig.flinch && rig.flinch.length ? flinchAt(rig.flinch, t) : null;
+    if (lis) add(lis.weights);
     if (micro) add(micro.weights);
     let talking = 0;
     if (rig.mouth) {
@@ -1437,19 +1792,21 @@
       taps.forEach((d, n) => {
         const v = rig.mouth(t + d);
         if (v) heard += tw[n];
-        const ww = visemeWeights(v, v ? consonantAt(rig.words, t + d) : null);
+        const ww = visemeWeights(v, !v ? null : v.cons !== undefined ? v.cons : consonantAt(rig.words, t + d)); // the phoneme's own consonant (modules/kinetic.js), else the letters'
         for (const key in ww) lips[key] = (lips[key] || 0) + (ww[key] * tw[n]) / 9;
       });
       talking = heard / 9;
       if (talking > 0) for (const key of ['jawOpen', 'mouthClose', 'mouthWide', 'mouthRound', 'mouthFV', 'mouthTeeth']) w[key] = lerp(w[key] || 0, lips[key] || 0, talking);
     }
+    if (fl) for (const key in fl.weights) w[key] = Math.max(w[key] || 0, fl.weights[key]); // the flinch's shut eyes and brows
     if (rig.blink !== false) {
       const b = blinkAt(t, rig.seed || 1, rig.micro === false || !rig.mouth ? null : rig.words) * (1 - clamp((w.browUp || 0) - 0.6) * 2); // wide eyes in surprise do not blink
       w.blinkL = Math.max(w.blinkL || 0, b);
       w.blinkR = Math.max(w.blinkR || 0, b);
     }
     for (const key in w) w[key] = clamp(w[key]);
-    return { weights: w, head: { tilt: expr._tilt || 0, nod: expr._nod || 0, turn: expr._turn || 0 }, talking, inhale: micro ? micro.inhale : 0 };
+    const eh = emo || {};
+    return { weights: w, head: { tilt: (expr._tilt || 0) + (eh._tilt || 0), nod: (expr._nod || 0) + (eh._nod || 0) + (lis ? lis.nod : 0) + (fl ? fl.nod : 0), turn: (expr._turn || 0) + (eh._turn || 0) }, talking, inhale: micro ? micro.inhale : 0 };
   }
 
   // ── blendshapes as deformation fields over the head (face units) ────────
@@ -1978,8 +2335,9 @@
     hg.add(upperT, jaw, throat);
     // the drivers
     const lips = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
-      poses = o.act === 'auto' && R.kinetic && S && S.words ? R.kinetic.act(S.words, Object.keys(EXPR)) : null,
-      rig = { mouth: lips, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false, micro: o.micro !== false },
+      acting = actingOf(o, S, seed),
+      poses = acting.poses,
+      rig = { mouth: lips, words: S && S.words, poses, emotions: acting.emotions, gestures: acting.gestures, listen: acting.listen, flinch: acting.flinch, face: o.face, seed: seed + 3, blink: o.blink !== false, micro: o.micro !== false },
       gaze = eyeDriver(o, seed, S);
     root.userData.rig = rig;
     return {
@@ -2125,6 +2483,7 @@
     squint: [['eye-left-slit', 0.7], ['eye-right-slit', 0.7]],
     blinkL: [['eye-left-closure', 1]],
     blinkR: [['eye-right-closure', 1]],
+    browRaise: [['eyebrows-left-up', 0.95], ['eyebrows-left-inner-up', 0.25]], // one brow (stage 14: doubt)
   };
   const MH_USED = [...new Set(Object.values(MH_UNITS).flatMap(l => l.map(u => u[0])))];
   /** Rig weights { channel: 0…1 } → expression unit weights { unit: w } (summed, at most 1). Pure. */
@@ -2583,8 +2942,9 @@
     const restOf = n => rest.get(n) || null;
     // ── the face's drivers (the rig of this file: visemes, blinks, act, held keys)
     const lipsTrack = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
-      poses = o.act === 'auto' && R.kinetic && S && S.words ? R.kinetic.act(S.words, Object.keys(EXPR)) : null,
-      face = { mouth: lipsTrack, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false, micro: o.micro !== false },
+      acting = actingOf(o, S, seed),
+      poses = acting.poses,
+      face = { mouth: lipsTrack, words: S && S.words, poses, emotions: acting.emotions, gestures: acting.gestures, listen: acting.listen, flinch: acting.flinch, face: o.face, seed: seed + 3, blink: o.blink !== false, micro: o.micro !== false },
       gaze = eyeDriver(o, seed, S),
       morphed = Object.values(meshes).filter(m => m.morphTargetDictionary),
       E = new T3.Euler(),
@@ -2699,6 +3059,7 @@
     squint: { eyeSquintLeft: 0.8, eyeSquintRight: 0.8 },
     blinkL: { eyeBlinkLeft: 1 },
     blinkR: { eyeBlinkRight: 1 },
+    browRaise: { browOuterUpLeft: 0.95, browInnerUp: 0.25 }, // one brow (stage 14: doubt)
   };
   /** The rig's weights → the blendshape weights of a Vitruvian GLB { name: 0…1 }. Pure. */
   function vitWeights(W) {
@@ -3563,33 +3924,35 @@
       Qi.copy(rw).invert();
       b.quaternion.copy(restL.get(n)).multiply(Qi).multiply(Qw).multiply(rw);
     };
-    const pose = (name, x, y, z) => {
+    const pose = (name, x, y, z, q) => {
       const n = 'DEF-' + name;
       E.set(x, y, z);
       Qt.setFromEuler(E);
+      if (q) Qt.premultiply(q); // a gesture's turn of the hand (armRig)
       const f = fix.get(san(n));
       if (f) Qt.multiply(f);
       setW(n, Qt);
     };
     // the rest pose: arms down from the A pose, elbows a little bent. Each fix is a world rotation that turns the bone's
     // rest direction into the wanted one, less what its parent's fix already turned (the fixes compose down the chain)
-    for (const [s, sx] of [['L', 1], ['R', -1]]) {
-      const a = wp('upper_arm.' + s),
-        b = wp('forearm.' + s),
-        c = wp('hand.' + s),
-        qa = new T3.Quaternion().setFromUnitVectors(b.clone().sub(a).normalize(), new T3.Vector3(sx * 0.16, -1, -0.02).normalize()),
-        foreNow = c.clone().sub(b).normalize().applyQuaternion(qa),
-        qf = new T3.Quaternion().setFromUnitVectors(foreNow, new T3.Vector3(sx * 0.1, -1, 0.22).normalize());
-      fix.set(san('DEF-upper_arm.' + s), qa);
-      fix.set(san('DEF-forearm.' + s), qa.clone().invert().multiply(qf).multiply(qa)); // in the frame the arm's fix leaves it in
-    }
+    const arms = armRig(
+      T3,
+      fix,
+      [['L', 1], ['R', -1]].map(([s, sx]) => {
+        const a = wp('upper_arm.' + s),
+          b = wp('forearm.' + s),
+          c = wp('hand.' + s);
+        return { upper: san('DEF-upper_arm.' + s), fore: san('DEF-forearm.' + s), sx, bindUp: b.clone().sub(a).normalize(), bindFore: c.clone().sub(b).normalize(), restUp: new T3.Vector3(sx * 0.16, -1, -0.02).normalize(), restFore: new T3.Vector3(sx * 0.1, -1, 0.22).normalize() };
+      })
+    );
     // the hands: a relaxed curl toward the palm (HAND_CURL), each finger about the axis across it in the palm's plane
     const hands = handAxes(T3, n => (bones[san(n)] ? bones[san(n)].getWorldPosition(new T3.Vector3()) : null), (s, f, j) => `DEF-${f === 'thumb' ? f : 'f_' + f}.0${j}.${s}`, ['L', 'R']);
     root.userData.body = { hips: bone('spine'), chest: bone('spine.003'), shoulders: [bone('upper_arm.L'), bone('upper_arm.R')], hands: ['L', 'R'].map(s => ['hand', 'f_middle.01', 'f_middle.02', 'f_middle.03'].map(n => bone(n + '.' + s))) };
     // ── the face's drivers (the rig of this file)
     const lipsTrack = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
-      poses = o.act === 'auto' && R.kinetic && S && S.words ? R.kinetic.act(S.words, Object.keys(EXPR)) : null,
-      face = { mouth: lipsTrack, words: S && S.words, poses, face: o.face, seed: seed + 3, blink: o.blink !== false, micro: o.micro !== false },
+      acting = actingOf(o, S, seed),
+      poses = acting.poses,
+      face = { mouth: lipsTrack, words: S && S.words, poses, emotions: acting.emotions, gestures: acting.gestures, listen: acting.listen, flinch: acting.flinch, face: o.face, seed: seed + 3, blink: o.blink !== false, micro: o.micro !== false },
       gaze = eyeDriver(o, seed, S),
       morphed = [];
     scene.traverse(n => {
@@ -3630,12 +3993,16 @@
         }
         pose('spine.002', -br * 0.009, 0, -w * 0.016);
         pose('spine.003', -br * 0.013, 0, -w * 0.008);
+        const G = face.gestures && face.gestures.length ? gestureAt(face.gestures, t) : null;
         for (const [s, sx, i] of [['L', 1, 0], ['R', -1, 1]]) {
-          pose('shoulder.' + s, I.shoulder[i] * 0.012, 0, sx * (br * 0.028 + I.shoulder[i] * 0.012));
+          const g = G ? G[i] : null,
+            hq = arms.aim(i, g),
+            shrug = g ? sx * ARM.shrug * g.out : 0;
+          pose('shoulder.' + s, I.shoulder[i] * 0.012, 0, sx * (br * 0.028 + I.shoulder[i] * 0.012) + shrug);
           pose('upper_arm.' + s, 0.02 + br * 0.006 + I.arm[i] * 0.025, 0, sx * (0.012 + w * sx * 0.006));
           pose('forearm.' + s, -(0.05 + I.elbow[i] * 0.04), 0, 0);
-          pose('hand.' + s, I.wrist[i] * 0.05, I.wrist[i] * 0.08, sx * 0.04);
-          handPose(hands, s, i, I, setW);
+          pose('hand.' + s, I.wrist[i] * 0.05, I.wrist[i] * 0.08, sx * 0.04, hq);
+          handPose(hands, s, i, I, setW, g && g.w > 0 ? f => g.fingers[f] : 1);
         }
         const nod = F2.head.nod + wob(1, 0.35) * 0.025 * live,
           turn = F2.head.turn + wob(2, 0.22) * 0.05,
@@ -4099,7 +4466,7 @@
 
   /** A person on the stylized body: { root, update, head } — the same contract as buildVitruvian. */
   function buildStylized(kind, ctx) {
-    const { T3, o, rng } = ctx,
+    const { T3, o, rng, S } = ctx,
       sp = humanSpec(kind, o),
       g = REAL.gltf.parsed[STY_FILE(kind)],
       hairG = REAL.gltf.parsed[STY_HAIR_FILE],
@@ -4390,39 +4757,45 @@
       Qi.copy(rw).invert();
       b.quaternion.copy(restL.get(n)).multiply(Qi).multiply(Qw).multiply(rw);
     };
-    const pose = (n, x, y, z) => {
+    const pose = (n, x, y, z, q) => {
       E.set(x, y, z);
       Qt.setFromEuler(E);
+      if (q) Qt.premultiply(q); // a gesture's turn of the hand (armRig)
       const f = fix.get(n);
       if (f) Qt.multiply(f);
       setW(n, Qt);
     };
     // a skirt flares at the hip: the arms hang a little wider so the hands fall beside it, not through it
     const spread = of.dress || of.skirt ? [0.3, 0.32] : [0.26, 0.1];
-    for (const [s, sx] of [['l', 1], ['r', -1]]) {
-      const a = wp('upperarm_' + s),
-        b = wp('lowerarm_' + s),
-        c = wp('hand_' + s),
-        qa = new T3.Quaternion().setFromUnitVectors(b.clone().sub(a).normalize(), new T3.Vector3(sx * spread[0], -1, -0.03).normalize()),
-        foreNow = c.clone().sub(b).normalize().applyQuaternion(qa),
-        qf = new T3.Quaternion().setFromUnitVectors(foreNow, new T3.Vector3(sx * spread[1], -1, 0.2).normalize());
-      fix.set('upperarm_' + s, qa);
-      fix.set('lowerarm_' + s, qa.clone().invert().multiply(qf).multiply(qa));
-    }
+    const arms = armRig(
+      T3,
+      fix,
+      [['l', 1], ['r', -1]].map(([s, sx]) => {
+        const a = wp('upperarm_' + s),
+          b = wp('lowerarm_' + s),
+          c = wp('hand_' + s);
+        return { upper: 'upperarm_' + s, fore: 'lowerarm_' + s, sx, bindUp: b.clone().sub(a).normalize(), bindFore: c.clone().sub(b).normalize(), restUp: new T3.Vector3(sx * spread[0], -1, -0.03).normalize(), restFore: new T3.Vector3(sx * spread[1], -1, 0.2).normalize() };
+      })
+    );
     // the hands at rest: the fingers curl toward the palm, a little more at each knuckle and toward the little finger (in
     // the T pose the palms face down and the fingers point out along ±x, so the curl is a turn about z); the thumb folds in
     const CURL = { thumb: [0.1, 0.18, 0.15], index: [0.18, 0.32, 0.24], middle: [0.24, 0.4, 0.3], ring: [0.3, 0.46, 0.34], pinky: [0.36, 0.52, 0.38] },
       Qc = new T3.Quaternion(),
       Z = new T3.Vector3(0, 0, 1);
-    const curlHands = I =>
+    const curlHands = (I, G) =>
       [['l', 1, 0], ['r', -1, 1]].forEach(([s, sx, i]) => {
         for (const f in CURL)
           CURL[f].forEach((a, j) => {
             const n = `${f}_0${j + 1}_${s}`,
-              m = I ? I.hand(i, FINGERS[f]) * (j ? 0.7 : 1) : 0;
-            if (bones[n]) setW(n, Qc.setFromAxisAngle(Z, -sx * (a * (o.curl == null ? 1 : clamp(o.curl, 0, 2)) + m)));
+              sc = G && G[i].w > 0 ? G[i].fingers[f] : 1, // a gesture's fingers (stage 14): straight, relaxed or a fist
+              m = I ? I.hand(i, FINGERS[f]) * (j ? 0.7 : 1) * Math.min(1, sc) : 0;
+            if (bones[n]) setW(n, Qc.setFromAxisAngle(Z, -sx * (a * sc * (o.curl == null ? 1 : clamp(o.curl, 0, 2)) + m)));
           });
       });
+    // the hands act the say only when asked (gestures: 'auto'): the stylized body has no face to act with
+    const acting = o.gestures === 'auto' ? actingOf({ gestures: 'auto', emotion: false }, S, seed) : null,
+      plan = acting && acting.gestures;
+    if (plan && plan.length) root.userData.acting = { gestures: plan, emotions: null };
     curlHands(null);
     const pelvis0 = bones.pelvis.position.clone();
     root.userData.body = { hips: bones.pelvis, chest: bones.spine_03, shoulders: [bones.upperarm_l, bones.upperarm_r], hands: ['l', 'r'].map(s => ['hand', 'middle_01', 'middle_02', 'middle_03'].map(n => bones[n + '_' + s])) };
@@ -4452,13 +4825,17 @@
         }
         pose('spine_02', -br * 0.009, 0, -w * 0.016);
         pose('spine_03', -br * 0.013, 0, -w * 0.008);
+        const G = plan && plan.length ? gestureAt(plan, t) : null;
         for (const [s, sx, i] of [['l', 1, 0], ['r', -1, 1]]) {
-          pose('clavicle_' + s, I.shoulder[i] * 0.012, 0, sx * (br * 0.028 + I.shoulder[i] * 0.012));
+          const g = G ? G[i] : null,
+            hq = arms.aim(i, g),
+            shrug = g ? sx * ARM.shrug * g.out : 0;
+          pose('clavicle_' + s, I.shoulder[i] * 0.012, 0, sx * (br * 0.028 + I.shoulder[i] * 0.012) + shrug);
           pose('upperarm_' + s, 0.02 + br * 0.006 + I.arm[i] * 0.025, 0, sx * (0.012 + w * sx * 0.006));
           pose('lowerarm_' + s, -I.elbow[i] * 0.04, 0, 0);
-          pose('hand_' + s, I.wrist[i] * 0.05, I.wrist[i] * 0.08, 0);
+          pose('hand_' + s, I.wrist[i] * 0.05, I.wrist[i] * 0.08, 0, hq);
         }
-        curlHands(I);
+        curlHands(I, G);
         const nod = wob(1, 0.35) * 0.025,
           turn = wob(2, 0.22) * 0.05,
           tilt = wob(3, 0.27) * 0.02;
@@ -4469,7 +4846,7 @@
   }
 
   // ── the catalog ─────────────────────────────────────────────────────────
-  const HUMAN_OPTS = 'options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: \'auto\', face, gaze, base: \'makehuman\' | \'sculpt\' | \'stylized\' (man, woman: the Quaternius game body — tone, hair, beard, outfit, curl; a dress or skirt is a hung mesh; no face rig) }';
+  const HUMAN_OPTS = 'options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: \'auto\' (expressions, gestures and emotion from the say), gestures, emotion, face, gaze, base: \'makehuman\' | \'sculpt\' | \'stylized\' (man, woman: the Quaternius game body — tone, hair, beard, outfit, curl; a dress or skirt is a hung mesh; no face rig) }';
   const human = (name, about) =>
     REAL.subject(name, {
       about: `${about}; the CC0 Vitruvian body (its rigify skeleton, ARKit 52 + viseme blendshapes, scanned skin, shirt and pants; MakeHuman's with base: 'makehuman'). ${HUMAN_OPTS}`,
@@ -4518,6 +4895,10 @@
     if ((o.lips || o.act) && !isHuman) out.push(`${where}: subject ${name}: lips and act move a person's face — the cast's people are ${Object.keys(MEMBERS).join(', ')}`);
     if ((o.lips || o.act) && (sc.say == null || sc.say === '')) out.push(`${where}: subject ${name} options.${o.lips ? 'lips' : 'act'}: the face speaks / acts the scene's say, and the scene has no \`say\``);
     if (o.act != null && o.act !== 'auto' && o.act !== false) out.push(`${where}: subject ${name} options.act: 'auto' or false`);
+    for (const k of ['listen', 'glance', 'flinch']) if (o[k] != null && o[k] !== false) out.push(`${where}: subject ${name} options.${k}: false turns it off (stage 15: ${k === 'listen' ? 'a listener nods and mirrors the speaker — set by the shot' : k === 'glance' ? 'a speaker glances at a block as it lands' : 'a flinch when a title slams'}); the shot sets the rest`);
+    for (const k of ['gestures', 'emotion']) if (o[k] != null && o[k] !== 'auto' && o[k] !== false) out.push(`${where}: subject ${name} options.${k}: 'auto' or false (stage 14: ${k === 'gestures' ? 'the hands act the say — on by default with act' : 'the face colours a word: cringe, strange, a warm line'})`);
+    if ((o.gestures === 'auto' || o.emotion === 'auto') && (sc.say == null || sc.say === '')) out.push(`${where}: subject ${name} options.${o.gestures === 'auto' ? 'gestures' : 'emotion'}: they act the scene's say, and the scene has no \`say\``);
+    if ((o.gestures === 'auto' || o.emotion === 'auto') && !isHuman) out.push(`${where}: subject ${name}: gestures and emotion are a person's — the cast's people are ${Object.keys(MEMBERS).join(', ')}`);
     if (!isHuman) {
       const p = Array.isArray(o.pose) ? o.pose[0] : o.pose;
       if (o.pose != null && !(typeof p === 'string' && (!Array.isArray(o.pose) || (o.pose.length === 2 && typeof o.pose[1] === 'number')))) out.push(`${where}: subject ${name} options.pose — idle, walk, look or a clip's name, or [clip, seconds]`);
@@ -4541,7 +4922,7 @@
       if (o.base != null && !['vitruvian', 'makehuman', 'sculpt', 'stylized'].includes(o.base)) out.push(`${where}: subject ${name} options.base "${o.base}" — 'vitruvian' (default for ${VIT_MEMBERS.join(', ')}), 'makehuman', 'sculpt' or 'stylized' (${STY_MEMBERS.join(', ')})`);
       if (o.base === 'stylized') {
         if (!STY_MEMBERS.includes(name)) out.push(`${where}: subject ${name} options.base 'stylized' — the stylized body is a ${STY_MEMBERS.join(' or a ')} (the pack has no child or elder)`);
-        for (const k of ['lips', 'act', 'face', 'blink', 'gaze']) if (o[k] != null && o[k] !== false) out.push(`${where}: subject ${name} options.${k}: the stylized body has no face rig (no blendshapes) — use the Vitruvian body (no base) for a face that speaks or acts`);
+        for (const k of ['lips', 'act', 'face', 'blink', 'gaze', 'emotion']) if (o[k] != null && o[k] !== false) out.push(`${where}: subject ${name} options.${k}: the stylized body has no face rig (no blendshapes) — use the Vitruvian body (no base) for a face that speaks or acts`);
         for (const k of ['eyes', 'build', 'muscle', 'ethnicity', 'detail', 'age']) if (o[k] != null) out.push(`${where}: subject ${name} options.${k}: not on the stylized body — it takes tone, hair, beard, outfit, curl and seed`);
         if (hs != null && !STY_HAIRS.includes(hs)) out.push(`${where}: subject ${name} options.hair "${hs}" on the stylized body — ${STY_HAIRS.join(' ')} (the pack's hair set)`);
         if (o.curl != null && !(typeof o.curl === 'number' && o.curl >= 0 && o.curl <= 2)) out.push(`${where}: subject ${name} options.curl — how far the fingers curl, 0 (flat, the pack's T-pose hands) … 1 (relaxed, the default) … 2 (a loose fist)`);
@@ -4576,5 +4957,5 @@
     return out;
   }
 
-  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, idleAt, breathAt, weightAt, phrasesOf, conversationGaze, CLOTH, clothAt, CREASE, creaseAt, CLOTH_MORPHS, clothMorph, creaseVerts, vitCreaseJoints, sleeveRings, blinkPlan, slotBlinkAt, speechBlinks, inhaleAt, microAt, weightPlan, driftAt, HAND_CURL, HAND_CLOSE, handAxes, handPose, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, idleAt, breathAt, weightAt, phrasesOf, GESTURE, GESTURE_POSE, gesturePlan, gestureAt, fingerScale, ARM, armDirs, armRig, EMOTION, emotionPlan, emotionAt, actingOf, LISTEN, listenPlan, listenAt, flinchAt, GLANCE, glancePlan, withGlances, conversationGaze, CLOTH, clothAt, CREASE, creaseAt, CLOTH_MORPHS, clothMorph, creaseVerts, vitCreaseJoints, sleeveRings, blinkPlan, slotBlinkAt, speechBlinks, inhaleAt, microAt, weightPlan, driftAt, HAND_CURL, HAND_CLOSE, handAxes, handPose, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);

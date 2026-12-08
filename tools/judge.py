@@ -721,7 +721,7 @@ PAGE_JS = """([times, hook]) => {
   out.texture = Object.assign(info, { timed: info.split || info.driven || (st.texture ? st.texture.length > 1 : false) });
   out.holds = Reel.timewarp && Reel.timewarp.holds ? Reel.timewarp.holds() : [];   // declared holds: the `time` freezes
   out.moment = Reel.timewarp && Reel.timewarp.moment ? Reel.timewarp.moment() : null;   // the video's rewind moment
-  out.mutes = ((Reel.audio && Reel.audio.session && Reel.audio.session.mutes) || []).filter(m => m.bus === 'master').map(m => [m.t0, m.t1]);   // declared silences
+  out.mutes = ((Reel.audio && Reel.audio.session && Reel.audio.session.mutes) || []).filter(m => m.bus === 'master' || m.form).map(m => [m.t0, m.t1]);   // declared silences: a mute of all, a form's silence before its drop
   out.tension = { active: !!(Reel.tension && Reel.tension.active && Reel.tension.active()), curve: times.map(t => (Reel.tension ? Reel.tension.at(t) : 0.5)) };
   const lvl = i => { const b = Reel.beats && Reel.beats[i]; return b && b.intensity != null ? +b.intensity : 0.5; };   // the director's arc: each scene's intensity, as the score plays it
   out.tension.arc = times.map(t => { let i = 0; while (i < n - 1 && t >= starts[i + 1]) i++; return lvl(i); });

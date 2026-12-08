@@ -230,6 +230,7 @@ Reel.video({
 <tr><td><code>scenes[i].text</code></td><td>The sentence the timings belong to; it must equal the scene's <code>say</code>.</td></tr>
 <tr><td><code>scenes[i].start</code>, <code>.duration</code></td><td>Where the scene sits on the timeline (seconds). Durations must be 1.5–60.</td></tr>
 <tr><td><code>scenes[i].words</code></td><td><code>[word, t0, t1]</code> in seconds <strong>on the video's timeline</strong> (the audio file starts at 0). A word outside its scene's window is an error.</td></tr>
+<tr><td><code>scenes[i].phones</code></td><td><code>[phoneme, t0, t1]</code> on the same timeline: espeak-ng's phonemes aligned on the voice (stage 13; written by <code>reely narrate</code> with any voice when <code>libespeak-ng</code> is installed, not with <code>--estimate</code>). The lips read them; a manifest without them still works.</td></tr>
 <tr><td><code>grid</code>, <code>scenes[i].grid</code></td><td>Only after <code>--grid</code>: <code>{ unit, source, tempo, lock }</code> of the beat grid the cuts were put on, and the seconds each scene's tail was padded by. The build refuses the manifest when the tempo or the track has moved.</td></tr>
 <tr><td><code>groove</code></td><td>Only after <code>--groove</code>: <code>unit source tempo lock: off stretch before after</code>.</td></tr>
 </tbody></table>
@@ -247,7 +248,8 @@ Reel.video({
 <tr><td><code>--rate N</code></td><td>Words per minute (default 155).</td></tr>
 <tr><td><code>--lead S</code></td><td>Seconds of picture before the first word (default 0.9). A scene's own pace wins.</td></tr>
 <tr><td><code>--tail S</code></td><td>Seconds after the last word (default 0.7).</td></tr>
-<tr><td><code>--voice V</code></td><td>The espeak-ng voice (default <code>en-us</code>).</td></tr>
+<tr><td><code>--engine kokoro</code></td><td>The neural voice (offline; <code>reely voices install kokoro</code> once): whole sentences, breaths, a booth.</td></tr>
+<tr><td><code>--voice V</code></td><td>The espeak-ng voice (default <code>en-us</code>), or the Kokoro speaker (default <code>af_heart</code>).</td></tr>
 <tr><td><code>--grid beat|bar</code></td><td>Pads each scene's tail forward so that every cut lands on the next beat / bar line; the score then plays its tempo as written (<code>lock=off</code>). With a finished recording each cut moves inside the silence between sentences.</td></tr>
 <tr><td><code>--groove [beat|half]</code></td><td>(Without a value: <code>beat</code>.) The stressed syllables onto the beat grid: each phrase moves inside its silence (never closer than 0.08 s to the one before) and stretches by up to ±6 % (WSOLA, pitch kept), so that the stressed onsets land within 40 ms of a grid line. Not with <code>--estimate</code>. <code>voicescore: { groove }</code> in the file sets it too. Runs before <code>--grid</code>.</td></tr>
 <tr><td><code>--stretch</code></td><td>With <code>--audio</code> and <code>--groove</code>: stretch the recording's phrases as well (otherwise they only move).</td></tr>

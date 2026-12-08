@@ -1,3 +1,5 @@
 playwright>=1.40
 pillow>=9.0
 numpy>=1.24
+# the neural voice (reely narrate --engine kokoro; optional: the model itself is fetched by reely voices install kokoro)
+sherpa-onnx>=1.12

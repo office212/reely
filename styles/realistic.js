@@ -730,6 +730,56 @@
   const isPersonSpec = s => !!s && !!PEOPLE[s.object] && !(REAL.cast && REAL.cast.useStylized && REAL.cast.useStylized(s.object, s.options || {}));
   const HEIGHTS = { low: 0.16, eye: 0.82, high: 1.7, top: 3.2 }; // camera height × subject height
 
+  /**
+   * Interaction (stage 15), written into the subjects' options where the scene file left them unwritten: in a shot with
+   * two or more people, the one who speaks (`lips`) is the speaker — the others listen (`listen`: nods at the phrase
+   * ends, the speaker's emotions mirrored, styles/_cast.js listenPlan) and look at the speaker, and the speaker looks at
+   * the first listener; a speaker glances at each block of the scene as it lands (`glances`, from the block's slot); and
+   * everyone flinches when a title ending in "!" lands or a slammed word of kinetic type hits (`flinch`). The shot's
+   * `interact: false` leaves the people alone; an option set to false (listen, glance, flinch) turns that one off.
+   */
+  function interaction(S, subjects) {
+    const C = REAL.cast;
+    if (!C || !C.glancePlan) return;
+    const people = subjects.map((sp, n) => (isPersonSpec(sp) ? n : -1)).filter(n => n >= 0);
+    if (!people.length) return;
+    const opts = n => {
+      const s0 = (subjects[n] = Object.assign({}, subjects[n]));
+      return (s0.options = Object.assign({}, s0.options || {}));
+    };
+    const speaker = people.find(n => (subjects[n].options || {}).lips);
+    const listeners = speaker == null ? [] : people.filter(n => n !== speaker && !(subjects[n].options || {}).lips && (subjects[n].options || {}).listen !== false);
+    for (const n of listeners) {
+      const o = opts(n);
+      o.listen = speaker;
+      if (o.gaze == null) o.gaze = { subject: speaker };
+    }
+    if (speaker != null && listeners.length) {
+      const o = opts(speaker);
+      if (o.gaze == null) o.gaze = { subject: listeners[0] };
+    }
+    // glances: the speaker's eyes go to a block as it lands
+    const def = S.def || {},
+      blocks = (def.blocks || (def.block ? [def.block] : [])).filter(b => b && typeof b === 'object');
+    if (speaker != null && blocks.length) {
+      const o = opts(speaker);
+      if (o.glance !== false && !(Array.isArray(o.gaze) && Array.isArray(o.gaze[0]))) {
+        const at = v => (typeof v === 'number' ? v : typeof v === 'string' ? S.at(v) : null);
+        o.glances = C.glancePlan(blocks.map(b => ({ t: b.land != null ? at(b.land) : b.at != null ? at(b.at) : 1.0 * (S.timeScale || 1), slot: b.slot || 'full' })));
+      }
+    }
+    // the flinch: a title that lands with a "!", or the slammed words of kinetic type
+    const times = [],
+      ti = R.titleOf ? R.titleOf(S.i) : null;
+    if (ti && ti.enter !== 'none' && /!\s*\**\s*$/.test(String(ti.text || ''))) times.push((ti.at || 0) + 0.3);
+    const kin = def.kinetic || blocks.find(b => b.type === 'kinetic');
+    if (kin && (kin === 'slam' || kin.style === 'slam') && Array.isArray(S.words)) for (const w of S.words) if (/\*/.test(String(w.w || ''))) times.push(w.t0 - 0.05 + 0.12);
+    if (times.length)
+      for (const n of people) {
+        const o = opts(n);
+        if (o.flinch == null) o.flinch = times.slice().sort((a, b) => a - b);
+      }
+  }
   /** The shot of scene S, normalised once: subjects, set, light, particles, camera, focus track. */
   /**
    * The coverage across the cuts (styles/_grammar.js, stage 8): every scene's people and written camera angle, planned
@@ -813,6 +863,7 @@
       if (s0.turn == null) s0.turn = 16 * cov.eyeline; // the body turns a little toward the partner
       if (o.gaze == null) o.gaze = { at: [cov.eyeline * 0.42 * h, 0.93 * h, 0.75 * h] }; // the eyes find the partner's, just off the lens
     }
+    if (raw && d.interact !== false) interaction(S, subjects);
     ft.sort((a, b) => a[0] - b[0]);
     return (G.shots[S.i] = {
       raw: !!raw,
@@ -1884,8 +1935,10 @@
         complexion = null,
         translucency = null,
         bodyN = null,
-        clothN = null;
+        clothN = null,
+        acting = null;
       sub.holder.traverse(o => {
+        if (!acting && o.userData && o.userData.acting) acting = o.userData.acting;
         if (!rig && o.userData && o.userData.rig && typeof o.userData.rig === 'object') rig = o.userData.rig;
         if (!complexion && o.userData && o.userData.complexion) complexion = o.userData.complexion;
         if (!translucency && o.userData && o.userData.translucency) translucency = o.userData.translucency;
@@ -1899,13 +1952,36 @@
           return [+v.x.toFixed(5), +v.y.toFixed(5), +v.z.toFixed(5)];
         },
         body = bodyN ? { hips: W3(bodyN.hips), chest: W3(bodyN.chest), shoulders: bodyN.shoulders.map(W3), hands: bodyN.hands.map(h => h.map(W3)) } : null;
-      const fw = rig && REAL.cast && REAL.cast.faceAt ? REAL.cast.faceAt(rig, L.t).weights : null,
-        face = fw ? { blink: Math.max(fw.blinkL || 0, fw.blinkR || 0), smile: fw.smile || 0, jaw: fw.jawOpen || 0, brow: (fw.browUp || 0) - (fw.browDown || 0), squint: fw.squint || 0 } : null;
+      const fa = rig && REAL.cast && REAL.cast.faceAt ? REAL.cast.faceAt(rig, L.t) : null,
+        fw = fa ? fa.weights : null,
+        face = fw
+          ? {
+              blink: Math.max(fw.blinkL || 0, fw.blinkR || 0),
+              smile: fw.smile || 0,
+              jaw: fw.jawOpen || 0,
+              brow: (fw.browUp || 0) - (fw.browDown || 0),
+              squint: fw.squint || 0,
+              raise: fw.browRaise || 0, // one brow (stage 14: doubt)
+              nod: +fa.head.nod.toFixed(4), // the head's nod (stage 15: a listener's nods, a flinch pulls back)
+              // the lips' channels (stage 13: they follow the aligned phonemes)
+              lips: { close: fw.mouthClose || 0, wide: fw.mouthWide || 0, round: fw.mouthRound || 0, fv: fw.mouthFV || 0, teeth: fw.mouthTeeth || 0 },
+            }
+          : null;
       // a person for the realism grade: the realistic cast and the face — never the stylized cast, which stays stylized
       const stylized = !!(REAL.cast && REAL.cast.useStylized && REAL.cast.useStylized(name, sub.spec.options || {}));
       // the cloth (styles/_cast.js, stage 6): its creases' amounts this frame, the garments that carry them, the skirt's swing
       const cloth = clothN ? JSON.parse(JSON.stringify(clothN)) : null;
-      return { i, object: name, box, face, stylized, complexion, translucency, body, cloth, grounded: !!sub.grounded, idleSeed: sub.idleSeed, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
+      // the gestures and the emotions (stage 14): the plan drawn from the say, and what each arm does at t
+      const act = rig && (rig.gestures || rig.emotions) ? rig : acting,
+        gesture =
+        act && (act.gestures || act.emotions) && REAL.cast && REAL.cast.gestureAt
+          ? {
+              plan: (act.gestures || []).map(e => ({ kind: e.kind, side: e.side, at: +e.ts.toFixed(3) })),
+              emotions: (act.emotions || []).map(e => ({ id: e.id, word: e.word, at: +(e.t0 + 0.2).toFixed(3) })),
+              now: REAL.cast.gestureAt(act.gestures || [], L.t).map(g => ({ kind: g.kind, w: +g.w.toFixed(3), lift: +g.lift.toFixed(3), open: +g.open.toFixed(3) })),
+            }
+          : null;
+      return { i, object: name, box, face, stylized, complexion, translucency, body, cloth, gesture, grounded: !!sub.grounded, idleSeed: sub.idleSeed, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
     });
     const key = (L.w.keyDir || new T3.Vector3(0, 1, 1)).clone().normalize(),
       // the key's angle off the lens axis, seen from the subject (0: on the axis, 90: a side light)

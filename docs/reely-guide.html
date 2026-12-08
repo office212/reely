@@ -80,7 +80,7 @@ footer { text-align: center; color: var(--soft); font-size: 13px; margin-top: 60
 <li><a href="#ch-10">10. Styles, palettes and motion</a><ul><li><a href="#styles-list">Nineteen styles, one interface</a></li><li><a href="#palettes">Twelve palettes</a></li><li><a href="#style-choice">A different style for every video</a></li><li><a href="#gpu-tiers">GPU styles and the 3D quality tiers</a></li><li><a href="#motion">Motion signatures</a></li><li><a href="#genomes">Style genomes: a style as data</a></li><li><a href="#worlds">Living styles: worlds</a></li></ul></li>
 <li><a href="#ch-11">11. Camera, tracks and the beat</a><ul><li><a href="#camera">The 2D camera</a></li><li><a href="#tracks">Tracks</a></li><li><a href="#beats">The beat grid</a></li></ul></li>
 <li><a href="#ch-12">12. Effects: cuts, worlds, droste, depth, colour, tension</a><ul><li><a href="#cuts-that-move">Cuts that move</a></li><li><a href="#edit-in-scene">The edit inside a scene: punch-ins, coverage, inserts</a></li><li><a href="#droste">Droste: the video that contains itself</a></li><li><a href="#time">Time warps</a></li><li><a href="#multiplane">Depth: planes and the lens</a></li><li><a href="#colorscript">The colour script</a></li><li><a href="#tension">Tension</a></li><li><a href="#reactive">Visuals that react to sound</a></li><li><a href="#loop">Loop mode</a></li></ul></li>
-<li><a href="#ch-13">13. Sound and music</a><ul><li><a href="#sound-music-meta">The generative score: //@music</a></li><li><a href="#sound-music-file">A music file: file=</a></li><li><a href="#sound-sfx">Automatic sound effects and the sfx list</a></li><li><a href="#sound-stingers">Stingers</a></li><li><a href="#sound-design">Sound design: sound — beds, cues, samples</a></li><li><a href="#sound-mix">The mix: mix</a></li><li><a href="#sound-buses">The buses and --stems</a></li><li><a href="#sound-loudness">Loudness mastering</a></li><li><a href="#sound-foley">Foley and spatial sound (modules/foley.js)</a></li><li><a href="#sound-voicescore">Voicescore — the score listens to the narrator (modules/voicescore.js)</a></li></ul></li>
+<li><a href="#ch-13">13. Sound and music</a><ul><li><a href="#sound-music-meta">The generative score: //@music</a></li><li><a href="#sound-music-file">A music file: file=</a></li><li><a href="#sound-sfx">Automatic sound effects and the sfx list</a></li><li><a href="#sound-stingers">Stingers</a></li><li><a href="#sound-design">Sound design: sound — beds, cues, samples</a></li><li><a href="#sound-mix">The mix: mix</a></li><li><a href="#sound-buses">The buses and --stems</a></li><li><a href="#sound-loudness">Loudness mastering</a></li><li><a href="#sound-foley">Foley and spatial sound (modules/foley.js)</a></li><li><a href="#sound-voicescore">Voicescore — the score listens to the narrator (modules/voicescore.js)</a></li><li><a href="#sound-form">Music with a form (modules/musicform.js)</a></li><li><a href="#sound-mic">The voice where it is: mic and voiceColor (modules/mic.js)</a></li></ul></li>
 <li><a href="#ch-14">14. Kinetic type, acting and lip-sync</a><ul><li><a href="#kinetic-type">Kinetic type</a></li><li><a href="#actor">The character (actor)</a></li><li><a href="#act-auto">Automatic acting: act: &#x27;auto&#x27;</a></li><li><a href="#lipsync">Lip-sync (lips)</a></li></ul></li>
 <li><a href="#ch-15">15. Realistic mode and the cast</a><ul><li><a href="#real-shot">A shot as a sentence and as an object</a></li><li><a href="#real-portrait">Portraits: the light, the lens, the eyes</a></li><li><a href="#real-catalog">The full catalog</a></li><li><a href="#real-tiers">Quality tiers and speed</a></li><li><a href="#real-cast">The cast: people and animals</a></li><li><a href="#real-assets">Remaking the assets (offline)</a></li><li><a href="#real-new-subject">A new subject</a></li><li><a href="#real-licences">Licences (CREDITS.md)</a></li></ul></li>
 <li><a href="#ch-16">16. Quality control, judging and directing</a><ul><li><a href="#ch16-overview">At a glance: who checks what</a></li><li><a href="#ch16-check">reely check: the contact sheet and the layout checks</a></li><li><a href="#ch16-qa">reely qa: the recorded file</a></li><li><a href="#ch16-judge">reely judge: the score against the bar</a></li><li><a href="#ch16-frames">The quality gate: reely frames and the character realism grade</a></li><li><a href="#ch16-perfect">reely perfect: the four safe fixes</a></li><li><a href="#ch16-direct">reely direct: the whole pipeline, unattended</a></li><li><a href="#ch16-concepts">reely concepts: three competing concepts</a></li><li><a href="#ch16-fingerprint">reely fingerprint and the delivery ledger</a></li><li><a href="#ch16-eyetrace">reely eyetrace: where the eye goes</a></li><li><a href="#ch16-variants">reely variants: variants of one file</a></li><li><a href="#ch16-poster">reely poster: the cover image</a></li><li><a href="#ch16-encode">reely encode: the delivery file</a></li><li><a href="#ch16-reverse">reely reverse: from an mp4 back to a scene file</a></li><li><a href="#ch16-loopqa">reely loopqa: the seam of a loop</a></li></ul></li>
@@ -156,7 +156,7 @@ on its own and stops wherever a person is needed, with an exit code that names t
 <tr><td><code>videos/faceid.scene.js</code></td><td>How Does a Phone See Your Face in the Dark?</td><td>5 × 8 s = 40 s</td><td><code>dotmatrix</code></td><td>A short format written for one style's helpers</td></tr>
 <tr><td><code>videos/penguin.scene.js</code></td><td>How Do Penguins Survive the Cold?</td><td>10 scenes, ≈ 84 s</td><td><code>realistic</code></td><td>Shots, a huddle of eight penguins, rack focus on words, blocks over shots</td></tr>
 <tr><td><code>videos/yawn.scene.js</code></td><td>Why do we yawn?</td><td>11 scenes, ≈ 84 s (recorded voice)</td><td><code>flat</code></td><td>The first video made end to end with <code>/direct</code> and <code>reely direct</code>: a tension curve, a colour script, a 0.6 s freeze in which all the sound cuts out; judge score 94/100, delivered for WhatsApp at 14.2 MB</td></tr>
-<tr><td><code>videos/voice.scene.js</code></td><td>Why Does Your Voice Sound Weird?</td><td>11 scenes, 73 s</td><td><code>realistic</code></td><td>The showcase of the realism program: the speaking Vitruvian cast in the room, the lab and the street, coverage across a two-shot, blocks and kinetic type over shots, foley, a score that follows the narrator, mix lanes on a tension curve, a rewind; judge score 97/100</td></tr>
+<tr><td><code>videos/voice.scene.js</code></td><td>Why Does Your Voice Sound Weird?</td><td>11 scenes, 70 s</td><td><code>realistic</code></td><td>The showcase of the realism program: the speaking Vitruvian cast in four neural voices in the room, the lab and the street, coverage across a two-shot, blocks and kinetic type over shots, foley, a score that follows the narrator, mix lanes on a tension curve, a rewind; judge score 97/100</td></tr>
 </tbody></table>
 
 <p>In addition, the <code>showreel/</code> folder holds ten reference productions of rising difficulty. Each proves a different capability of the engine, and <code>reely showreel</code> runs them all (chapter 3).</p>
@@ -175,7 +175,8 @@ on its own and stops wherever a person is needed, with an exit code that names t
 <tr><td><code>ffmpeg</code> (and <code>ffprobe</code>) on the <code>PATH</code></td><td>Recording, encoding, narration, audio analysis, <code>reely qa</code></td><td><code>build.py</code>, <code>sheet.py</code> and <code>styles.py</code> do not need it</td></tr>
 <tr><td>Playwright + Chromium</td><td>Anything that draws a frame: preview, check, render, judge and more</td><td><code>playwright install chromium</code>, or any installed Chrome through <code>--chrome</code> / <code>REELY_CHROME</code></td></tr>
 <tr><td>Pillow, NumPy</td><td>Sheets, measurements and images</td><td>With Playwright they are the whole of <code>requirements.txt</code>: <code>playwright&gt;=1.40</code>, <code>pillow&gt;=9.0</code>, <code>numpy&gt;=1.24</code></td></tr>
-<tr><td><code>espeak-ng</code> (or <code>espeak</code>)</td><td>The draft voice of <code>reely narrate</code></td><td>Optional: you can use <code>--tts-cmd</code> (your own voice engine), <code>--audio … --words …</code> (a finished recording) or <code>--estimate</code> (no audio). The espeak-ng voice is a draft only and must never reach a delivered video</td></tr>
+<tr><td><code>sherpa-onnx</code> + <code>reely voices install kokoro</code></td><td>The neural voice of <code>reely narrate --engine kokoro</code></td><td>Optional: the model (≈ 132 MB, Apache-2.0) is fetched once into <code>~/.cache/reely/voices</code> (or <code>$REELY_VOICES</code>); a build never needs it, the narration's audio is committed</td></tr>
+<tr><td><code>espeak-ng</code> (or <code>espeak</code>)</td><td>The draft voice of <code>reely narrate</code>, and the phoneme aligner's reference</td><td>Optional: you can use <code>--tts-cmd</code> (your own voice engine), <code>--audio … --words …</code> (a finished recording) or <code>--estimate</code> (no audio). The espeak-ng voice is a draft only and must never reach a delivered video</td></tr>
 </tbody></table>
 
 <h3 id="ch02-install">Installing</h3>
@@ -415,8 +416,18 @@ it is where possible. The command prints a table of durations per scene and warn
 seconds is held at 1.5 seconds. On a re-record the <code>revision</code> counter goes up, and it prints which durations moved. The emphasis asterisks
 (<code>*float*</code>) are not spoken.</p>
 
+<p><strong>Words and phonemes are measured on the voice</strong> (stage 13). espeak-ng is asked for the text's own word and
+phoneme events through its library, and when another voice speaks (Kokoro, a <code>--tts-cmd</code> engine) espeak says the
+same text at that voice's pace and the two recordings are aligned frame by frame (MFCC features, dynamic time warping):
+every word anchor lands where the voice says the word, and the manifest carries each scene's <code>phones</code>
+(<code>[phoneme, t0, t1]</code>). A finished recording's words come timed; each word's phonemes share its span. The mouth
+reads the phonemes first — the lips close on <code>m b p</code>, meet the teeth on <code>f v</code>, round on <code>u: w</code>,
+spread on <code>i: e</code>, a vowel opens as wide as the voice is loud — on the 2D actor and on a realistic person. Without
+<code>libespeak-ng</code> the words are spread over each phrase as before and the mouth follows the voice's level.</p>
+
 <table><thead><tr><th>Mode</th><th>Result</th></tr></thead><tbody>
 <tr><td><code>reely narrate x.scene.js</code></td><td>espeak-ng speaks each phrase, each phrase is measured, and the audio is assembled. This is a draft voice</td></tr>
+<tr><td><code>--engine kokoro --voice am_michael</code></td><td>The neural voice (Kokoro-82M, Apache-2.0, offline through sherpa-onnx): each sentence is read whole, numbers and symbols spelled out, a breath before a phrase that follows a pause, a small booth on the whole track. Run <code>reely voices install kokoro</code> once (≈ 132 MB); <code>reely voices list</code> names its 28 English speakers</td></tr>
 <tr><td><code>--tts-cmd 'my-tts --text {text} --out {out}'</code></td><td>Your own voice engine, one call per sentence. It must write a WAV</td></tr>
 <tr><td><code>--audio voice.mp3 --words words.json</code></td><td>A finished recording with word timestamps (Whisper or ElevenLabs JSON: <code>[{word,start,end}]</code>, or <code>[word,t0,t1]</code>). The scenes are cut at the silences between sentences</td></tr>
 <tr><td><code>--estimate</code></td><td>No audio: the words are timed at a reading pace. For drafts and silent videos</td></tr>
@@ -428,7 +439,12 @@ seconds is held at 1.5 seconds. On a re-record the <code>revision</code> counter
 <tr><td><code>--audio FILE</code></td><td>—</td><td>A finished recording (only together with <code>--words</code>)</td></tr>
 <tr><td><code>--words FILE</code></td><td>—</td><td>The recording's word timestamps</td></tr>
 <tr><td><code>--tts-cmd CMD</code></td><td>—</td><td>Your own voice command with <code>{text}</code> and <code>{out}</code>, which writes a WAV</td></tr>
-<tr><td><code>--voice</code></td><td><code>en-us</code></td><td>The espeak-ng voice</td></tr>
+<tr><td><code>--engine</code></td><td><code>espeak</code></td><td><code>espeak</code> (the draft voice) or <code>kokoro</code> (the neural voice)</td></tr>
+<tr><td><code>--voice</code></td><td><code>en-us</code> · <code>af_heart</code></td><td>The espeak-ng voice, or the Kokoro speaker (<code>af_</code> / <code>am_</code> American, <code>bf_</code> / <code>bm_</code> British)</td></tr>
+<tr><td><code>--speed</code></td><td><code>1.0</code></td><td>Kokoro's speaking speed</td></tr>
+<tr><td><code>--room booth|room|none</code></td><td><code>booth</code> for kokoro</td><td>The voice in a small room: a few early reflections and a short damped tail</td></tr>
+<tr><td><code>--no-breaths</code></td><td>—</td><td>Kokoro without the breath before a phrase</td></tr>
+<tr><td>a scene's <code>voice: 'bf_emma'</code></td><td>—</td><td>Who speaks that scene: a Kokoro speaker (a video of several people gives each their own; espeak-ng drafts it in its accent and sex). An unknown name fails with the nearest one</td></tr>
 <tr><td><code>--rate</code></td><td><code>155</code></td><td>Words per minute</td></tr>
 <tr><td><code>--lead</code></td><td><code>0.9</code></td><td>Seconds of picture before the first word of a scene (the transition's time). A scene can set its own: <code>lead: 0.2</code></td></tr>
 <tr><td><code>--tail</code></td><td><code>0.7</code></td><td>Seconds after the last word. A scene can set <code>tail: 0.1</code>, or both at once with <code>pace: 'tight'</code> (0.15 / 0.1)</td></tr>
@@ -1530,6 +1546,7 @@ Reel.video({
 <tr><td><code>scenes[i].text</code></td><td>The sentence the timings belong to; it must equal the scene's <code>say</code>.</td></tr>
 <tr><td><code>scenes[i].start</code>, <code>.duration</code></td><td>Where the scene sits on the timeline (seconds). Durations must be 1.5–60.</td></tr>
 <tr><td><code>scenes[i].words</code></td><td><code>[word, t0, t1]</code> in seconds <strong>on the video's timeline</strong> (the audio file starts at 0). A word outside its scene's window is an error.</td></tr>
+<tr><td><code>scenes[i].phones</code></td><td><code>[phoneme, t0, t1]</code> on the same timeline: espeak-ng's phonemes aligned on the voice (stage 13; written by <code>reely narrate</code> with any voice when <code>libespeak-ng</code> is installed, not with <code>--estimate</code>). The lips read them; a manifest without them still works.</td></tr>
 <tr><td><code>grid</code>, <code>scenes[i].grid</code></td><td>Only after <code>--grid</code>: <code>{ unit, source, tempo, lock }</code> of the beat grid the cuts were put on, and the seconds each scene's tail was padded by. The build refuses the manifest when the tempo or the track has moved.</td></tr>
 <tr><td><code>groove</code></td><td>Only after <code>--groove</code>: <code>unit source tempo lock: off stretch before after</code>.</td></tr>
 </tbody></table>
@@ -1547,7 +1564,8 @@ Reel.video({
 <tr><td><code>--rate N</code></td><td>Words per minute (default 155).</td></tr>
 <tr><td><code>--lead S</code></td><td>Seconds of picture before the first word (default 0.9). A scene's own pace wins.</td></tr>
 <tr><td><code>--tail S</code></td><td>Seconds after the last word (default 0.7).</td></tr>
-<tr><td><code>--voice V</code></td><td>The espeak-ng voice (default <code>en-us</code>).</td></tr>
+<tr><td><code>--engine kokoro</code></td><td>The neural voice (offline; <code>reely voices install kokoro</code> once): whole sentences, breaths, a booth.</td></tr>
+<tr><td><code>--voice V</code></td><td>The espeak-ng voice (default <code>en-us</code>), or the Kokoro speaker (default <code>af_heart</code>).</td></tr>
 <tr><td><code>--grid beat|bar</code></td><td>Pads each scene's tail forward so that every cut lands on the next beat / bar line; the score then plays its tempo as written (<code>lock=off</code>). With a finished recording each cut moves inside the silence between sentences.</td></tr>
 <tr><td><code>--groove [beat|half]</code></td><td>(Without a value: <code>beat</code>.) The stressed syllables onto the beat grid: each phrase moves inside its silence (never closer than 0.08 s to the one before) and stretches by up to ±6 % (WSOLA, pitch kept), so that the stressed onsets land within 40 ms of a grid line. Not with <code>--estimate</code>. <code>voicescore: { groove }</code> in the file sets it too. Runs before <code>--grid</code>.</td></tr>
 <tr><td><code>--stretch</code></td><td>With <code>--audio</code> and <code>--groove</code>: stretch the recording's phrases as well (otherwise they only move).</td></tr>
@@ -3099,6 +3117,48 @@ With <code>--audio … --words …</code> the phrases only move; <code>--stretch
 The manifest gets a <code>groove</code> record (<code>unit source tempo lock: off stretch before after</code>); the score then plays its tempo as written,
 and <code>lock=on</code> fails; the build refuses the manifest if the tempo or the track has moved.</p>
 <div class="warn">Voicescore needs <code>//@narration</code> and the generative score: with <code>//@music file=</code> the build fails. An unknown key, a <code>follow</code>/<code>fill</code>/<code>harmony</code> that is not a boolean, or a <code>space</code> outside 0…1 — fail.</div>
+
+<h3 id="sound-form">Music with a form (<code>modules/musicform.js</code>)</h3>
+<pre><code>music: { form: 'auto' },                                   // next to scenes
+music: { form: { sections: [['@start', 'intro'], ['3:0', 'build'], ['5:@now', 'drop'], ['7:0', 'landing']], silence: 'beat' } },
+// on a scene: form: 'drop'  ·  form: { section: 'drop', at: '@everything' }</code></pre>
+<p>The generative score gets a shape. <code>'auto'</code> puts the <b>drop</b> on the bar line nearest the tension curve's peak (without a curve,
+on the director's most intense scene), a <b>build</b> of 2–4 bars on the climb before it, a drop of 2–4 bars, an <b>intro</b> before and a
+<b>landing</b> after (it needs a score of 4 bars). Written rows snap to the nearest bar line, one per bar, in time order. A scene's own
+<code>form</code> replaces the video's sections inside that scene; one that pins the drop of an <code>'auto'</code> form moves the whole form with it.</p>
+<table><thead><tr><th>section</th><th>what the score does</th></tr></thead><tbody>
+<tr><td><code>intro</code></td><td>the pad alone, darker and lower; no sub, a sparse arpeggio</td></tr>
+<tr><td><code>build</code></td><td>the filter opens, the arpeggio thickens, the sub comes in; the last bar's arpeggio doubles and a riser climbs into the drop</td></tr>
+<tr><td><code>drop</code></td><td>everything: the brightest pad, the full arpeggio, the sub pumping on every beat; an impact on its first beat after a declared silence</td></tr>
+<tr><td><code>landing</code></td><td>the afterglow: the pad settles warm, a sparse arpeggio, the sub without its pulse</td></tr>
+</tbody></table>
+<table><thead><tr><th>key</th><th>default</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>sections</code></td><td><code>'auto'</code></td><td><code>'auto'</code> or rows <code>[[time, section], …]</code></td></tr>
+<tr><td><code>silence</code></td><td><code>'beat'</code></td><td>the silence before a drop: <code>'half'</code> · <code>'beat'</code> · <code>'bar'</code> · seconds 0.05–2 · <code>false</code></td></tr>
+<tr><td><code>hush</code></td><td><code>'music'</code></td><td>what the silence mutes: the score, or <code>'all'</code> — the whole mix (refused when it would cut a word)</td></tr>
+<tr><td><code>riser</code> · <code>impact</code></td><td>true</td><td>the riser over the build's last bar · the sub drop under the drop's first chord</td></tr>
+</tbody></table>
+<p><b>Silence as an effect.</b> The silence before a drop is a mute in <code>Reel.audio.session.mutes</code> marked <code>form: true</code>:
+<code>reely judge</code> counts it as declared — never dead air, never a loudness hole. <b>Anchors</b>: on the generative score
+<code>'@drop'</code> and <code>'@section:build'</code> read the form, so a block can land on the drop (<code>at: '@drop-0.2'</code>).
+<code>Reel.audio.describe().form</code> lists <code>source sections silences drops</code>.</p>
+<div class="warn">A form is the generative score's: with <code>//@music file=</code> the build fails. So do an unknown section or key (with the spelling
+that works), two sections on one bar, rows out of time order, and a tension curve timed on <code>'@drop'</code> under <code>form: 'auto'</code> (the curve would be timed on itself).</div>
+
+<h3 id="sound-mic">The voice where it is: <code>mic</code> and <code>voiceColor</code> (<code>modules/mic.js</code>)</h3>
+<pre><code>mic: 'auto',                                               // next to scenes: proximity and place where the shot calls for them
+// on a scene: mic: { proximity: 0…1 | 'auto', place: 'auto' | −1…1 }  ·  voiceColor: 'inside' | 'tape'</code></pre>
+<table><thead><tr><th>key</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>proximity</code></td><td><code>'auto'</code>: a realistic shot that frames a person's face (<code>close macro portrait headshot</code>) gets a close mic's low shelf, +5 dB at 200 Hz · 0…1 as written</td></tr>
+<tr><td><code>place</code></td><td><code>'auto'</code>: the speaker (the subject with <code>lips: true</code>) panned where it stands — on a shot of two or more, or on any shot (a 2D actor by its x) when the scene's own <code>mic</code> asks; −1…1: the screen x. At most ±0.45, equal power, so the voice folds to mono within a fraction of a decibel; a profile keeps little of it</td></tr>
+<tr><td><code>voiceColor: 'inside'</code></td><td>your voice inside your head: more low end, the highs softened, a little room (stereo)</td></tr>
+<tr><td><code>voiceColor: 'tape'</code></td><td>your voice on a recording: band-limited 300 Hz – 3.4 kHz, a soft saturation, the wow of a tape</td></tr>
+</tbody></table>
+<p>The narration take is processed per scene in pure JS before it plays, crossfaded over 40 ms at the scene's edges and untouched outside the scenes
+it names; a colour keeps the take's loudness, and nothing rises above the take's peak (a pan's louder side: −1 dBFS or the take's own peak).
+<code>Reel.audio.describe().mic</code> says what each scene got. <code>form</code>, <code>mic</code> and <code>voiceColor</code> are sound only: the record's scene cache
+leaves them out, so changing one renders no frame again. A video without them sounds exactly as before.</p>
+<div class="warn"><code>mic</code> and <code>voiceColor</code> need <code>//@narration</code>. An unknown key or value fails the build with the spelling that works.</div>
 </section>
 
 <section class="chapter" id="ch-14">
@@ -3360,6 +3420,31 @@ each other, a sentence); <code>tests/browser/portrait.py</code> reads it through
 <pre><code>{ object: 'woman', options: { lips: true, gaze: 'conversation' } }   // looks away at a phrase's start, comes back
 { object: 'man', options: { micro: false } }                            // the still face</code></pre>
 <p><code>gaze: 'conversation'</code> holds the lens, but at the start of a phrase of three words or more a speaker often looks away — up and to a side, or aside — while finding the words, and comes back 0.45–1.25 s in. The probe's <code>face</code> reports <code>brow</code> and <code>squint</code>. Fixture: <code>tests/microface.scene.js</code>; <code>tests/browser/microface.py</code>.</p>
+
+<p><b>Gestures and emotion.</b> A person with <code>act: 'auto'</code> acts the say with the hands and the face, not just the face:</p>
+<table><thead><tr><th>gesture</th><th>when</th><th>what the arms do</th></tr></thead><tbody>
+<tr><td>point</td><td><i>you, this, these, here, look, see</i></td><td>the dominant arm toward the lens, the index alone straight, the others in a fist</td></tr>
+<tr><td>open</td><td>a question</td><td>both palms turned up and out at the waist</td></tr>
+<tr><td>count</td><td>a list (first, then, finally — or "a, b and c")</td><td>the other hand up in front, one finger more for each item</td></tr>
+<tr><td>spread</td><td>an exclamation or a <i>*starred*</i> word</td><td>both hands open, a little out</td></tr>
+<tr><td>wave</td><td>a greeting (hi, hello, bye…)</td><td>the hand up and swinging</td></tr>
+<tr><td>beat</td><td>a stressed word (the voice's own peaks, or a phrase's longest word)</td><td>a small down stroke of the dominant hand on the word</td></tr>
+</tbody></table>
+<p>Each gesture rises about a third of a second before its word, strokes on it and holds; the hands stay up through a run of strokes and go back to rest only after a pause of 1.5 s or more. The dominant hand is the right in most seeds. The text also colours the face: a grimace on <i>cringe, awful, gross, embarrassing…</i>, one brow up on <i>strange, weird, odd…</i>, a soft smile through a sentence with <i>love, friend, thank, home…</i>.</p>
+<pre><code>{ object: 'man', options: { lips: true, act: 'auto' } }                 // face, hands and emotion
+{ object: 'woman', options: { lips: true, act: 'auto', gestures: false } }   // the face only
+{ object: 'man', options: { base: 'stylized', gestures: 'auto' } }      // the stylized body gestures too</code></pre>
+<p>The Vitruvian and stylized bodies gesture; the MakeHuman and sculpted people keep their idle arms. The probe reports each subject's <code>gesture</code> (the plan, the emotions, what each arm is doing) and <code>face.raise</code>; the realism part <code>gesture</code> checks that every stroke really moves the hand and every emotion reaches the face. Fixture: <code>tests/gestures.scene.js</code>; <code>tests/browser/gestures.py</code>.</p>
+
+<p><b>People react to each other.</b> Nothing to write: in a shot with a speaker (<code>lips: true</code>) and someone without lips, they interact.</p>
+<table><thead><tr><th>who</th><th>what they do</th><th>turn it off</th></tr></thead><tbody>
+<tr><td>the listener</td><td>looks at the speaker, nods just after most phrase ends (each person on their own rhythm), smiles with a warm line, raises the brows with a doubt</td><td><code>listen: false</code></td></tr>
+<tr><td>the speaker</td><td>looks back at the listener; glances at each block (a counter, a graph) as it lands, toward its slot, and back</td><td><code>glance: false</code></td></tr>
+<tr><td>everyone</td><td>flinches when a title lands with a "!" or kinetic type slams a <i>*starred*</i> word: the eyes shut, the brows jump, the head pulls back</td><td><code>flinch: false</code></td></tr>
+</tbody></table>
+<pre><code>shot: { subject: [{ object: 'woman', options: { lips: true, act: 'auto' } }, { object: 'man' }], set: 'room', camera: { size: 'medium' } }
+shot: { subject: …, interact: false }   // the old behaviour: everyone looks at the lens</code></pre>
+<p>A gaze you write wins. The probe reports the head's <code>face.nod</code>. Fixture: <code>tests/interaction.scene.js</code>; <code>tests/browser/interaction.py</code>.</p>
 
 <p><b>Cloth.</b> Clothes move and fold with the body under them:</p>
 <table><thead><tr><th>part</th><th>what it does</th></tr></thead><tbody>
@@ -4271,7 +4356,7 @@ python3 tools/gallery.py --list</code></pre>
 <tr><td><code>videos/faceid.scene.js</code></td><td>How Does a Phone See Your Face in the Dark?</td><td>5 × 8 s = 40 s</td><td><code>dotmatrix</code></td><td>Short format written for one style's helper functions</td></tr>
 <tr><td><code>videos/penguin.scene.js</code></td><td>How Do Penguins Survive the Cold?</td><td>10 scenes, ≈ 84 s (estimated timing, no voice)</td><td><code>realistic</code></td><td>The realistic render mode: shots, a huddle of eight figures, rack focus on words, blocks over shots. CI renders a frame of it</td></tr>
 <tr><td><code>videos/yawn.scene.js</code></td><td>Why do we yawn?</td><td>11 scenes, ≈ 84 s (a real voice recording, <code>yawn.narration.wav</code>)</td><td><code>flat</code>, <code>//@deliver whatsapp</code>, <code>//@texture static</code></td><td>The first video made end to end with <code>/direct</code> and <code>reely direct</code>: a tension curve, a colour script that warms the picture and turns it cold, a 0.6-second freeze in which all the sound cuts out, mix lanes that follow the heat. It scored 90/100 and was delivered for WhatsApp at 14.2 MB</td></tr>
-<tr><td><code>videos/voice.scene.js</code></td><td>Why Does Your Voice Sound Weird?</td><td>11 scenes, 73 s</td><td><code>realistic</code></td><td>The showcase of the realism program: the speaking Vitruvian cast in the room, the lab and the street, coverage across a two-shot, blocks and kinetic type over shots, foley, a score that follows the narrator, mix lanes on a tension curve, a rewind; judge score 97/100</td></tr>
+<tr><td><code>videos/voice.scene.js</code></td><td>Why Does Your Voice Sound Weird?</td><td>11 scenes, 70 s</td><td><code>realistic</code></td><td>The showcase of the realism program: the speaking Vitruvian cast in four neural voices in the room, the lab and the street, coverage across a two-shot, blocks and kinetic type over shots, foley, a score that follows the narrator, mix lanes on a tension curve, a rewind; judge score 97/100</td></tr>
 </tbody></table>
 <p>Beside the files: <code>ice.narration.json</code> + <code>ice.narration.mp3</code>, <code>sky.narration.json</code>, <code>penguin.narration.json</code>, <code>yawn.narration.json</code> + <code>yawn.narration.wav</code>, and <code>.ledger.json</code> (the delivery ledger). Most of the example videos predate the 2D camera, the tracks, the beat grid and the other modules. The fixtures in <code>tests/</code> and the showreel are what use them, and yawn uses tension, a <code>time</code> freeze, beds, mix lanes and a colour script. <code>yawn</code> was recorded most recently, scored 90/100 and passes <code>reely qa</code>. The other videos were last recorded on 2026-12-01, when all seven passed <code>reely qa</code> (loudness measured between −16.0 and −16.2 LUFS).</p>
 
