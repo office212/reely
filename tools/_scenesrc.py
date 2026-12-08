@@ -525,7 +525,7 @@ def replace_node(src, node, text):
 BG = ["day", "warm", "cool", "night", "soft", "vivid"]
 CAMERA_MOVES = ["push-in", "pull-out", "drift", "orbit", "rise", "descend", "tilt-up", "static", "handheld", "whip", "settle", "continue"]
 REAL = {
-    "light": ["day", "dawn", "golden", "overcast", "night", "studio", "dramatic", "lab", "aurora", "storm", "loop", "rembrandt", "window"],
+    "light": ["day", "dawn", "golden", "overcast", "night", "twilight", "studio", "dramatic", "lab", "aurora", "storm", "loop", "rembrandt", "window"],
     "set": ["room", "lab", "street", "studio", "void", "snow", "ice", "sand", "rock", "tundra", "water"],
     "look": ["natural", "teal-orange", "bleach", "warm", "cold", "mono"],
     "camera.move": ["push-in", "pull-out", "drift", "orbit", "rise", "descend", "tilt-up", "static", "handheld"],
