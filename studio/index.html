@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reely Studio</title>
+<meta name="description" content="Make a vertical explainer video without writing code: a topic in, the director's ideas, scenes as cards, a preview, the delivery file out.">
+<meta name="theme-color" content="#14161f">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/studio.css">
+<script src="/studio.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the editor</a>
+<header class="top">
+  <h1 class="brand"><img src="/icons/icon.svg" alt="" width="32" height="32"> Reely Studio</h1>
+  <nav aria-label="Videos" class="topnav">
+    <label for="open-video">Open a video</label>
+    <select id="open-video"><option value="">Choose a video…</option></select>
+    <button type="button" id="new-video">New video</button>
+    <button type="button" id="help-open" aria-haspopup="dialog">Keyboard shortcuts</button>
+    <button type="button" id="install" hidden>Install the studio</button>
+  </nav>
+</header>
+
+<div class="layout">
+<main id="main" tabindex="-1">
+
+  <section id="start" aria-labelledby="start-h">
+    <h2 id="start-h">Start a new video</h2>
+    <p class="lead">Write the question your video answers. The director suggests three different ways to tell it; pick one and the studio writes the scenes for you to fill in.</p>
+    <form id="topic-form" class="row-form">
+      <div class="field grow">
+        <label for="topic">Your question <span class="req">(required)</span></label>
+        <input id="topic" name="topic" type="text" required maxlength="200" autocomplete="off" placeholder="Why does ice float?" aria-describedby="topic-hint">
+        <p id="topic-hint" class="hint">One question, in plain words. English only.</p>
+      </div>
+      <button type="submit" class="primary" id="get-ideas">Get three ideas</button>
+    </form>
+    <div id="start-status" class="status" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="ideas" hidden>
+      <form id="create-form">
+        <fieldset>
+          <legend>Choose one idea</legend>
+          <div id="concepts" class="concepts"></div>
+        </fieldset>
+        <div class="row-form">
+          <div class="field">
+            <label for="video-name">File name of the video</label>
+            <input id="video-name" name="name" type="text" required pattern="[a-z0-9][a-z0-9_\-]*" maxlength="48" autocomplete="off" aria-describedby="video-name-hint">
+            <p id="video-name-hint" class="hint">Small letters, digits and dashes. It becomes videos/<span id="name-echo">name</span>.scene.js</p>
+          </div>
+          <button type="button" id="more-ideas">Three other ideas</button>
+          <button type="submit" class="primary" id="create">Create the video</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <section id="editor" aria-labelledby="editor-h" hidden>
+    <h2 id="editor-h">Video</h2>
+    <p id="editor-file" class="hint"></p>
+    <div id="banner" class="banner" role="alert" hidden></div>
+    <pre id="source" class="source" tabindex="0" aria-label="The scene file's text (read-only)" hidden></pre>
+
+    <form id="video-form" class="video-form" novalidate>
+      <fieldset>
+        <legend>The whole video</legend>
+        <div class="grid">
+          <div class="field wide"><label for="v-title">Title <span class="req">(required)</span></label><input id="v-title" type="text" maxlength="120" required></div>
+          <div class="field"><label for="v-style">Look (style)</label><select id="v-style" aria-describedby="v-style-hint"></select><p id="v-style-hint" class="hint"></p></div>
+          <div class="field"><label for="v-palette">Colours (palette)</label><select id="v-palette" aria-describedby="v-palette-hint"></select><p id="v-palette-hint" class="hint"></p></div>
+          <div class="field"><label for="v-mood">Music mood</label><select id="v-mood"></select></div>
+          <div class="field"><label for="v-tempo">Music tempo (beats per minute)</label><input id="v-tempo" type="number" min="40" max="200" step="1" inputmode="numeric"></div>
+          <div class="field"><label for="v-key">Music key</label><select id="v-key"></select></div>
+          <div class="field"><label for="v-arp">Arpeggio</label><select id="v-arp"><option value="on">on</option><option value="off">off</option></select></div>
+          <div class="field"><label for="v-sub">Sub bass</label><select id="v-sub"><option value="on">on</option><option value="off">off</option></select></div>
+          <div class="field"><label for="v-deliver">Where it goes</label><select id="v-deliver" aria-describedby="v-deliver-hint">
+            <option value="">Not set (the 16 MB WhatsApp budget)</option><option value="whatsapp">WhatsApp (16 MB)</option><option value="tiktok">TikTok</option><option value="reels">Instagram Reels</option><option value="shorts">YouTube Shorts</option></select>
+            <p id="v-deliver-hint" class="hint">The delivery file is encoded for this.</p></div>
+        </div>
+        <p id="music-file" class="hint" hidden></p>
+      </fieldset>
+    </form>
+
+    <section aria-labelledby="scenes-h" class="scenes-section">
+      <h3 id="scenes-h">Scenes</h3>
+      <p class="hint">Each scene lasts as long as its sentence takes to say. Put a word between stars in a title (<code>*float*</code>) to emphasise it. A time can be a word the narrator says: <code>@ice</code>.</p>
+      <ol id="scenes" class="scenes"></ol>
+      <button type="button" id="add-scene">Add a scene at the end</button>
+    </section>
+  </section>
+</main>
+
+<aside id="side" aria-labelledby="make-h" hidden>
+  <h2 id="make-h">Make the video</h2>
+  <p id="dirty" class="dirty" aria-live="polite"></p>
+  <div class="actions" role="group" aria-label="Steps">
+    <button type="button" id="save" class="primary" aria-keyshortcuts="Control+S">Save</button>
+    <div class="action">
+      <button type="button" id="run-narrate" data-job="narrate">Narrate</button>
+      <label for="o-engine">Voice</label>
+      <select id="o-engine"><option value="espeak">Draft voice (espeak)</option><option value="kokoro">Neural voice (Kokoro, if installed)</option><option value="estimate">No voice: timing only</option></select>
+    </div>
+    <div class="action"><button type="button" id="run-check" data-job="check">Check</button><span class="hint">layout and contrast</span></div>
+    <div class="action"><button type="button" id="run-judge" data-job="judge">Judge</button><span class="hint">score against the bar (renders a proxy)</span></div>
+    <div class="action">
+      <button type="button" id="run-render" data-job="render">Render</button>
+      <input type="checkbox" id="o-proxy"><label for="o-proxy">Fast proxy only</label>
+    </div>
+    <div class="action">
+      <button type="button" id="run-encode" data-job="encode">Encode</button>
+      <label for="o-to">for</label>
+      <select id="o-to"><option value="">its delivery target</option><option value="whatsapp">WhatsApp</option><option value="tiktok">TikTok</option><option value="reels">Reels</option><option value="shorts">Shorts</option></select>
+    </div>
+  </div>
+
+  <h3 id="status-h">Status</h3>
+  <div id="status" class="status" role="status" aria-live="polite" aria-atomic="true">Nothing is running.</div>
+  <details id="log-box" open>
+    <summary>Log of the current job</summary>
+    <pre id="log" class="log" tabindex="0" role="log" aria-live="off" aria-label="Log of the current job"></pre>
+  </details>
+  <h3 id="jobs-h">Jobs</h3>
+  <ul id="jobs" class="jobs" aria-labelledby="jobs-h"></ul>
+
+  <h3 id="problems-h">Problems</h3>
+  <ul id="problems" class="problems" aria-labelledby="problems-h"><li>None found yet.</li></ul>
+
+  <h3 id="watch-h">Watch</h3>
+  <button type="button" id="play" aria-keyshortcuts="P">Play the video here</button>
+  <div id="player-box" class="player-box" hidden></div>
+  <h3 id="files-h">Files</h3>
+  <p class="hint">The delivery file is what you post. Every video file plays with captions.</p>
+  <ul id="files" class="files" aria-labelledby="files-h"><li>No file yet: Render, then Encode.</li></ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <p>Reely Studio writes ordinary scene files (<code>videos/&lt;name&gt;.scene.js</code>) that the command line reads unchanged. Press <kbd>?</kbd> for the keyboard shortcuts.</p>
+</footer>
+
+<dialog id="help" aria-labelledby="help-h">
+  <h2 id="help-h">Keyboard shortcuts</h2>
+  <p>Every control is reachable with <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd>; buttons work with <kbd>Enter</kbd> or <kbd>Space</kbd>. The single-key shortcuts work when the cursor is not in a text field.</p>
+  <table class="keys">
+    <caption>Shortcuts</caption>
+    <thead><tr><th scope="col">Keys</th><th scope="col">What they do</th></tr></thead>
+    <tbody>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd> (<kbd>⌘</kbd>+<kbd>S</kbd> on a Mac)</td><td>Save the video (also in a text field)</td></tr>
+      <tr><td><kbd>?</kbd></td><td>Show this list</td></tr>
+      <tr><td><kbd>N</kbd></td><td>Start a new video</td></tr>
+      <tr><td><kbd>O</kbd></td><td>Open a video</td></tr>
+      <tr><td><kbd>]</kbd> and <kbd>[</kbd></td><td>Go to the next / previous scene</td></tr>
+      <tr><td><kbd>F</kbd></td><td>Preview a frame of the scene you are in</td></tr>
+      <tr><td><kbd>P</kbd></td><td>Play the video</td></tr>
+      <tr><td><kbd>L</kbd></td><td>Go to the log of the current job</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Close this list</td></tr>
+    </tbody>
+  </table>
+  <form method="dialog"><button type="submit" class="primary" id="help-close">Close</button></form>
+</dialog>
+<p id="announce" class="visually-hidden" aria-live="assertive"></p>
+</body>
+</html>

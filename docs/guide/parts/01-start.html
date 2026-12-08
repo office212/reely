@@ -207,11 +207,12 @@ tap the stage. From outside, the player can be driven like this: <code>window.se
 <code>render</code> to <code>record.py</code> and <code>qa</code> to <code>qa.py</code>, every option passed unchanged. And <strong>tools from <code>tools/</code></strong>: <code>style</code>
 (the file <code>tools/genome.py</code>), <code>analyze</code>, <code>beats</code>, <code>colorscript</code>, <code>concepts</code>, <code>direct</code>, <code>encode</code>, <code>eyetrace</code>,
 <code>fingerprint</code>, <code>golden</code>, <code>judge</code>, <code>loopqa</code>, <code>perfect</code>, <code>poster</code>, <code>reverse</code>, <code>selftest</code>, <code>showreel</code>,
-<code>tension</code>, <code>variants</code>. Every command has <code>./reely &lt;cmd&gt; --help</code>. When names clash, the built-in command wins over the tool.</p>
+<code>studio</code>, <code>tension</code>, <code>variants</code>. Every command has <code>./reely &lt;cmd&gt; --help</code>. When names clash, the built-in command wins over the tool.</p>
 
 <h3 id="ch03-summary">Summary table</h3>
 
 <table><thead><tr><th>Command</th><th>What it does</th><th>What it writes</th></tr></thead><tbody>
+<tr><td><code>studio</code></td><td>The no-code studio: a local web app for the whole flow (chapter 21)</td><td>scene files in <code>videos/</code>; frames in <code>out/&lt;name&gt;/studio/</code></td></tr>
 <tr><td><code>concepts</code></td><td>Three competing concepts for a topic, scored (novelty, cost, fit)</td><td>stdout; with <code>--scaffold</code> also <code>videos/&lt;name&gt;.scene.js</code></td></tr>
 <tr><td><code>new</code></td><td>A scene-file skeleton from the director's arc</td><td><code>videos/&lt;name&gt;.scene.js</code></td></tr>
 <tr><td><code>script</code></td><td>The director's brief: beats and word budgets</td><td>stdout</td></tr>

@@ -189,6 +189,8 @@ playwright install chromium            # or use any installed Chrome via --chrom
 python styles.py                           # → out/styles.png             contact sheet + soundness check, all 19 styles
 ```
 
+No code at all? `./reely studio` and open **http://127.0.0.1:4180** — see [The studio (no code)](#the-studio-no-code).
+
 `reely` is one front door: `build`, `check`, `render` and `qa` hand over to `build.py`, `sheet.py`, `record.py`
 and `qa.py`, which also run on their own (the option tables below are theirs). `./reely --help` lists the rest:
 `new`, `script`, `narrate`, `dev`, `real`, `catalog`, and the tools from `tools/`:
@@ -233,6 +235,33 @@ flowchart LR
 ```
 
 Every option of every script is listed in **[docs/commands.md](docs/commands.md)**; `./reely <command> --help` prints the same.
+
+## The studio (no code)
+
+```sh
+./reely studio            # → http://127.0.0.1:4180   (--open: open the browser · --port N · --videos DIR)
+```
+
+A local web app for people who never write code, on top of the same pipeline. Type the question the video answers and the
+director proposes **three ideas** (`reely concepts`: a thesis, a look, colours, music, a tension shape, the moment to
+replay); pick one and the studio writes `videos/<name>.scene.js`, timed at a reading pace so it plays at once. Every scene
+is a **card**: the title, what the narrator says, the background mood, what it shows (a block and its main fields as forms),
+and for the realistic look the shot as a sentence with the catalog's words offered in a list. **Save** (Ctrl+S) rewrites
+only what you changed and builds; **Preview a frame** shows a card's picture (`reely preview`) and **Play** the whole video
+in the player. **Narrate, Check, Judge, Render, Encode** run the command line in the background, one job at a time, with the
+log streamed into the page; the delivery file is under *Files*, playable with captions and ready to download.
+
+- **Ordinary scene files, both ways.** A file written by hand in the data shape opens as cards and saves back with every
+  comment, expression and key the studio does not edit untouched (`tools/_scenefile.py`; every such file in the repository
+  round-trips byte for byte). A file with `draw()` / `setup()` code opens read-only, with the reason.
+- **Accessible.** Keyboard throughout (visible focus, a skip link, shortcuts behind `?`), a label on every field, landmarks and
+  a live job status for screen readers, WCAG AA contrast measured on every text, alt text and captions on the media, no colour-only
+  signals, no motion under *reduce motion*, one column at 200 % zoom.
+- **Installable.** A web app manifest, icons and a service worker: Chrome and Edge offer *Install the studio* as an app.
+- **Only on this machine.** It answers 127.0.0.1 / localhost only; writes need the page's own header; jobs are checked
+  argument lists, never a shell.
+
+The guide's chapter 21 walks through it for a first-time user; `./reely selftest studio` tests it.
 
 ## The authoring layer: videos from blocks
 

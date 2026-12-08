@@ -54,6 +54,10 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely voices list | install kokoro | say "…" --voice am_michael   the neural voice's speakers and model (fetched once)
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
+./reely studio [--port 4180] [--open]   the no-code studio at http://127.0.0.1:4180 (tools/studio.py + studio/): a topic → three
+                                      concepts → cards (title, say, bg, block, shot, music) → preview, narrate / check / judge /
+                                      render / encode as background jobs → the delivery file; saves rewrite only the values edited
+                                      (tools/_scenefile.py), a draw()/setup() file is read-only; installable (PWA); accessible
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
 ./reely showreel [--only 03,07] [--list]   the ten reference productions in showreel/: build → check → proxy → judge
                                       (→ loopqa) each, unattended → out/showreel/showreel.latest.json
