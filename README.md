@@ -17,8 +17,12 @@ One scene file — or a few cards in the no-code studio — in; a finished, judg
 Eighteen stylised looks plus a realistic mode, a neural voice, people who gesture, react, walk, sit and hold things,<br>
 a world that changes inside a shot, and a director that cuts, judges and delivers — a likeness from a photo too, with consent.
 
+**🌐 [See it all on the website → office212.github.io/reely](https://office212.github.io/reely/)**
+
 <br>
 
+[![Website](https://img.shields.io/badge/🌐_website-office212.github.io%2Freely-f7b267?style=for-the-badge)](https://office212.github.io/reely/)
+&nbsp;
 [![Live demo](https://img.shields.io/badge/▶_live_demo-ff6b8b?style=for-the-badge)](https://office212.github.io/reely/demo/)
 &nbsp;
 [![Status: beta](https://img.shields.io/badge/status-beta-3fb950?style=for-the-badge)](#status)
