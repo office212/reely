@@ -3258,6 +3258,7 @@
   const qa = {
     on: false,
     mute: false,
+    marking: false, // a render only for what it reports (Reel.marks): a style may skip pixels that report nothing (a 3D shot)
     always: false, // a module reads where the text of every frame is (modules/colorscript.js): render() collects it outside the layout QA too
     items: [],
     bake: 0, // > 0 while Reel.sprite paints a sprite
@@ -3923,9 +3924,10 @@
     if (got) return got;
     if (MARKING.has(key)) return []; // asked again from inside its own render
     MARKING.add(key);
-    const was = { on: qa.on, mute: qa.mute, items: qa.items, rec: qa.rec, bake: qa.bake };
+    const was = { on: qa.on, mute: qa.mute, items: qa.items, rec: qa.rec, bake: qa.bake, marking: qa.marking };
     qa.on = true;
     qa.mute = false;
+    qa.marking = true;
     qa.items = [];
     qa.rec = null;
     qa.bake = 0;

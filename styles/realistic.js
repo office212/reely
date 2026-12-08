@@ -1370,6 +1370,11 @@
   const px = new Uint8Array(4);
   let last = 0;
   /** Profiling (Reel.real.prof = {}): finish the queued GL work and book the time since the last mark under `name`. */
+  /** QA measures directed motion with the texture held still (Reel.texture.force): the film grain is this style's texture. */
+  function stillGrain() {
+    const f = R.texture && R.texture.forced;
+    return f === 'static' || f === 'off';
+  }
   function mark(name) {
     if (!REAL.prof) return;
     const gl = G.renderer.getContext();
@@ -1690,7 +1695,7 @@
     }
     v.uFalloff.value = w.floating ? 0.02 : 0.22;
     v.uMaxDist.value = Math.max(30, c0.dist * 4);
-    v.uSeed.value = (Math.round(t * 24) % 64) * 3.7 + S.i;
+    v.uSeed.value = (stillGrain() ? 0 : Math.round(t * 24) % 64) * 3.7 + S.i; // QA's texture held still: the haze's dither holds still too
     v.uGlowPos.value.copy(G.point.position);
     v.uGlowCol.value.copy(G.point.color).multiplyScalar(G.point.intensity * 0.012);
     pass(G.mVol, G.vol);
@@ -1753,7 +1758,7 @@
     fu.uIso.value = isoOf(fu.uExposure.value, L);
     fu.uShadow.value.set(L.shadow || '#000000');
     fu.uHigh.value.set(L.high || '#ffffff');
-    fu.uSeed.value = (Math.round(t * 24) % 997) + S.i * 37;
+    fu.uSeed.value = (stillGrain() ? 0 : Math.round(t * 24) % 997) + S.i * 37; // the grain is the film's texture: held still when QA holds the texture still
     pass(G.mFinal, null);
     mark('lens');
     G.last = { S, w, sh, t, focus, fov: c0.fov, op: c0.op }; // what Reel.real.probe() reads: nothing drawn depends on it
@@ -1978,6 +1983,17 @@
     resize,
     /** The shot is the background: render it, then put it on the 2D frame. */
     background(ctx, S, t) {
+      if (R.qa && R.qa.marking) {
+        // a render only for its reports (Reel.marks, foley's onsets): the shot reports no box, so it is not lit at all —
+        // a flat ground at the page colour, under the blocks' own dimming, keeps the 2D layer exactly where it is
+        ctx.fillStyle = (window.__VIDEO_META__ && window.__VIDEO_META__.bg) || '#05070c';
+        ctx.fillRect(0, 0, W, H);
+        if (S.blocks || !S.def.shot) {
+          ctx.fillStyle = 'rgba(6,8,14,.42)';
+          ctx.fillRect(0, 0, W, H);
+        }
+        return;
+      }
       renderShot(S, t);
       // The finished pixels are read back and handed over through a 2D canvas, scaled with plain bilinear filtering:
       // 2D → 2D is exactly repeatable, which the browser's high-quality resampling is not (±1 in a few dozen pixels).

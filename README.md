@@ -1018,6 +1018,15 @@ Every scene has a fingerprint, so a second `record.py` run renders only the scen
 other segments (`--no-cache` renders everything). Each run ends with the render time of every scene and writes it
 to `out/<name>/render.latest.json`. Details: [docs/recording-and-qa.md](docs/recording-and-qa.md).
 
+**The picture and the sound are cached apart** (stage 12). A scene's fingerprint holds only what its pixels depend on:
+the mix (`mix`), the sound design, the foley and the score are not in it, so an edit to the sound re-renders no frame —
+the soundtrack alone is bounced again (seconds). A function an engine module installs (the tension curve's caption pop)
+is engine code, not the scene file's, so it no longer ties every scene to the whole file. `Reel.marks()` — what foley and
+the QA ask a scene for — renders it only for what it reports: a 3D shot reports no box, so it is not lit (`qa.marking`),
+and the soundtrack of a realistic video with `foley: 'auto'` bounces in about 18 s instead of over an hour. `reely judge`
+judges a full record of exactly this build when there is one (measured at the proxy's size) instead of rendering a
+proxy, and the realistic style's film grain holds still with the texture when the judge measures directed motion.
+
 **The frame guard** (stage 11). `record.py` measures every frame it captures, on the pixels it hands the encoder,
 and fails the run (exit 1) on a frame that is black or one flat colour outside the first and last 0.6 s, or — in a WebGL
 style — on the **NaN mark**: the realistic style's final pass paints a pixel whose light is not a number (a shader's 0 / 0,

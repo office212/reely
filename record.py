@@ -192,7 +192,9 @@ def guard_report(problems, fps, bounds):
 # starts, its words, its beat — and the same of the scene before it, which is still on screen during the transition.
 FINGERPRINT_JS = """() => {
   const v = Reel._video, n = Reel.SCENES, code = [];
-  const ser = (x, i) => JSON.stringify(x === undefined ? null : x, (k, val) => { if (typeof val === 'function') { code[i] = true; return 'fn:' + val.toString(); } return val; });
+  // a function an engine module installed (it carries .engine) is engine code, not the scene file's: its source is in the
+  // shared scripts and what it reads is in that module's fingerprint(), so it does not tie the scene to the whole file
+  const ser = (x, i) => JSON.stringify(x === undefined ? null : x, (k, val) => { if (typeof val === 'function') { if (val.engine) return 'engine:' + val.engine; code[i] = true; return 'fn:' + val.toString(); } return val; });
   const one = i => [ser(v.scenes[i], i), ser(v.titles[i], i), Reel.SCENE_DURS[i], ser(Reel.sceneWords(i).map(w => [w.w, w.t0, w.t1]), i), ser(Reel.beats[i], i)];
   // what an engine module says scene i also depends on (the camera: every camera of the video and the cuts) — appended
   // only when a module says something, so the fingerprints of a video that uses no such module stay as they were
@@ -236,24 +238,36 @@ def page_scripts(html):
     return shared + "".join(hashlib.sha1(src.encode("utf-8")).hexdigest() for _, src in scripts[:-1]), scripts[-1][1]
 
 
-def scene_keys(html, settings, frames, chrome, gpu, stage3d, size=(W, H)):
+def scene_keys(html, settings, frames, chrome, gpu, stage3d, size=(W, H), browser=None):
     """
     One fingerprint per scene: equal fingerprints mean equal frames. A scene written as data (title, say, block, shot)
     depends on its own definition only; a scene with code in it (draw, setup) also depends on the whole scene file,
-    because its functions may call helpers defined anywhere in it.
+    because its functions may call helpers defined anywhere in it. `browser`: an open one to use (a test's), else one is
+    launched for this.
     """
-    from playwright.sync_api import sync_playwright
     shared, scene_src = page_scripts(html)
-    with sync_playwright() as p:
-        browser = launch(p, chrome, gpu)
-        page = browser.new_page(viewport={"width": 320, "height": 568}, device_scale_factor=1)
-        page.goto(Path(html).resolve().as_uri() + "?capture=1&stage3d=preview&frame=0")
-        page.wait_for_function("window.__ready === true || !!window.__error", timeout=180_000)
-        err = page.evaluate("window.__error || null")
-        if err:
-            raise RuntimeError(f"player failed to boot: {err}")
-        fp = page.evaluate(FINGERPRINT_JS)
-        browser.close()
+
+    def read(br):
+        page = br.new_page(viewport={"width": 320, "height": 568}, device_scale_factor=1)
+        try:
+            page.goto(Path(html).resolve().as_uri() + "?capture=1&stage3d=preview&frame=0")
+            page.wait_for_function("window.__ready === true || !!window.__error", timeout=180_000)
+            err = page.evaluate("window.__error || null")
+            if err:
+                raise RuntimeError(f"player failed to boot: {err}")
+            return page.evaluate(FINGERPRINT_JS)
+        finally:
+            page.close()
+    if browser is not None:
+        fp = read(browser)
+    else:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            br = launch(p, chrome, gpu)
+            try:
+                fp = read(br)
+            finally:
+                br.close()
     base = shared + json.dumps(settings, sort_keys=True) + f"{size[0]}x{size[1]}|{stage3d}|{int(bool(gpu))}"
     return [hashlib.sha1((base + f"|{n}|" + sc + (scene_src if code else "")).encode("utf-8")).hexdigest() for sc, code, n in zip(fp["scenes"], fp["code"], frames)]
 
