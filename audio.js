@@ -894,6 +894,67 @@
     a.gain.setTargetAtTime(0, a0 + hold - 0.02, 0.12);
     g.link(a, g.music);
   }
+  /** modules/musicform.js: noise through a band-pass sweeping up and a saw gliding an octave, climbing into a drop. */
+  function riserVoice(g, ev, t, r) {
+    const d = ev.dur,
+      f0 = mtof(ev.note),
+      n = g.noise('white', t, t + d + 0.06, r),
+      bp = g.filter('bandpass', 260, 1.4),
+      a = g.gain(0),
+      s = g.osc('sawtooth', f0, t, t + d + 0.06),
+      lp = g.filter('lowpass', 350, 1.5),
+      sa = g.gain(0);
+    env(bp.frequency, t, [
+      [0, 260],
+      [d, 5200, 1],
+    ]);
+    env(a.gain, t, [
+      [0, 0.0001],
+      [d, ev.gain, 1],
+      [d + 0.03, 0],
+    ]);
+    env(s.frequency, t, [
+      [0, f0],
+      [d, f0 * 2, 1],
+    ]);
+    env(lp.frequency, t, [
+      [0, 350],
+      [d, 3600, 1],
+    ]);
+    env(sa.gain, t, [
+      [0, 0.0001],
+      [d, ev.gain * 0.35, 1],
+      [d + 0.03, 0],
+    ]);
+    g.link(n, bp, a, g.music);
+    g.link(s, lp, sa, g.music);
+    g.link(a, g.gain(ev.rev), g.send.music);
+  }
+  /** modules/musicform.js: the drop lands — a sub falling from 82 to 31 Hz, a low thump of noise, the chord rung high. */
+  function impactVoice(g, ev, t, r) {
+    const s = g.osc('sine', 82, t, t + 1.9),
+      a = g.gain(0),
+      n = g.noise('brown', t, t + 0.6, r),
+      lp = g.filter('lowpass', 160, 0.7),
+      na = g.gain(0);
+    env(s.frequency, t, [
+      [0, 82],
+      [1.0, 31, 1],
+    ]);
+    env(a.gain, t, [
+      [0, 0],
+      [0.006, ev.gain],
+      [1.7, 0.0001, 1],
+    ]);
+    env(na.gain, t, [
+      [0, ev.gain * 0.8],
+      [0.45, 0.0001, 1],
+    ]);
+    g.link(s, a, g.music);
+    g.link(n, lp, na, g.music);
+    const N = ev.notes.length;
+    ev.notes.forEach((m, i) => bell(g, t + i * 0.02, m + 12, ev.gain * 0.32, 2.4, N > 1 ? lerp(-0.5, 0.5, i / (N - 1)) : 0, 0.7, 0.6, 0.25));
+  }
   /** Bell / pluck used by arpeggios and stingers. */
   function bell(g, t, m, gain, dur, pan, bright, rev, delay) {
     const f = mtof(m),
@@ -963,14 +1024,17 @@
       bars = Math.max(1, Math.round(S.duration / bar)), // a video shorter than half a bar still gets its one chord (the stingers read it)
       r = rng(seedOf(S.seed, 'music')),
       key = S.key,
-      TZ = tensionCurve(); // a tension curve (modules/tension.js): the intensity follows it continuously instead of stepping per scene
+      TZ = tensionCurve(), // a tension curve (modules/tension.js): the intensity follows it continuously instead of stepping per scene
+      FM = S.form, // a form (modules/musicform.js): intro, build, drop, landing shape the bars they cover
+      FC = FM ? Math.max(...S.sceneMusic.map(m => m.cutoff)) : 0;
     let centre = 63;
     const chordAt = [];
     for (let b = 0; b < bars; b++) {
       const t = b * bar,
         i = S.sceneAt(t),
         M = S.sceneMusic[i],
-        I = TZ ? TZ(t + bar / 2) : S.intensity[i],
+        F = FM ? Reel.musicform.at(FM, b) : null, // this bar's section: its own intensity, and multipliers on what that gives
+        I = F ? F.level : TZ ? TZ(t + bar / 2) : S.intensity[i],
         sc = SCALES[M.scale],
         last = !S.loop && b === bars - 1; // a loop has no last bar: its final chord leads back into the first
       const d = (last ? 1 : M.prog[b % M.prog.length]) - 1,
@@ -984,7 +1048,7 @@
       const notes = [...new Set([48 + rootPc - (rootPc > 6 ? 12 : 0), ...upper])].sort((x, y) => x - y);
       centre = lerp(centre, upper.reduce((s, m) => s + m, 0) / upper.length, 0.5); // voice-leading: stay near the last voicing
       chordAt.push(S.voicescore ? { t, notes, d, chord: M.chord, upper, scale: M.scale } : { t, notes });
-      ev.push({
+      const pad = {
         type: 'pad',
         t,
         dur: bar,
@@ -996,14 +1060,21 @@
         release: last ? 2.2 : Math.min(1.6, bar * 0.7),
         wave: M.wave,
         rev: M.reverb,
-      });
-      if (M.subOn) {
+      };
+      // in a form the filter follows the sections alone: from the video's brightest mood, so a scene's darker mood never dims a drop
+      if (F) Object.assign(pad, { gain: pad.gain * F.pad, cutoff: FC * lerp(0.75, 1.5, I) * F.cutoff, section: F.name });
+      ev.push(pad);
+      if (M.subOn && !(F && F.sub === 0)) {
         let n = 36 + rootPc;
         if (n > 45) n -= 12;
-        ev.push({ type: 'sub', t, dur: bar, note: n, gain: M.sub * lerp(0.6, 1, I), pulse: M.pulse, beat });
+        const sub = { type: 'sub', t, dur: bar, note: n, gain: M.sub * lerp(0.6, 1, I), pulse: M.pulse, beat };
+        if (F) Object.assign(sub, { gain: sub.gain * F.sub, pulse: F.pulse > 0 ? Math.max(M.pulse, F.pulse) : F.pulse < 0 ? 0 : M.pulse });
+        ev.push(sub);
       }
       if (M.arpOn && !last) {
-        const A = M.arp,
+        const A = F ? Object.assign({}, M.arp, { rate: M.arp.rate * (F.name === 'build' && F.last && F.next === 'drop' ? 2 : 1) }) : M.arp, // the build's last bar doubles
+          fa = F ? F.arp : 1,
+          fg = F ? F.arpGain : 1,
           steps = 4 * A.rate,
           pool = upper
             .slice()
@@ -1016,7 +1087,7 @@
             hum = r() * 0.012,
             vel = r(),
             Is = TZ ? TZ(t + (s * beat) / A.rate) : I; // each note at its own point on the curve
-          if (roll > A.prob * lerp(0.55, 1.05, Is) * (acc ? 1.15 : 0.85)) continue;
+          if (roll > A.prob * lerp(0.55, 1.05, Is) * (acc ? 1.15 : 0.85) * fa) continue;
           const tri = s % (2 * (n - 1)),
             idx =
               A.pattern === 'up'
@@ -1036,7 +1107,7 @@
             type: 'arp',
             t: t + (s * beat) / A.rate + hum,
             note: pool[idx] + 12 * A.oct,
-            gain: A.gain * (acc ? 1 : 0.7) * lerp(0.75, 1, vel) * lerp(0.7, 1.1, Is),
+            gain: A.gain * (acc ? 1 : 0.7) * lerp(0.75, 1, vel) * lerp(0.7, 1.1, Is) * fg,
             dur: (beat / A.rate) * 2.4,
             pan: s % 2 ? 0.35 : -0.35,
             bright: lerp(0.3, 0.9, Is),
@@ -1052,8 +1123,31 @@
         c = chordAt.filter(x => x.t <= t + 1e-3).pop() || chordAt[0];
       if (STINGERS[S.stingers[k]] && i < S.scenes) ev.push({ type: 'sting', name: S.stingers[k], t, notes: c.notes, gain: 0.8 });
     }
+    if (FM) ev.push(...formVoices(FM, chordAt, bar));
     S.chords = chordAt; // the chord of every bar: mix.stingers ring in it
     return S.voicescore ? listen(ev, chordAt, beat, bar) : ev;
+  }
+  /**
+   * modules/musicform.js: the form's own voices — a riser over the build's last bar into each drop (up to its declared
+   * silence) and an impact on the drop's first beat, in the drop's chord. Music-bus events, data like the rest of the score.
+   */
+  function formVoices(FM, chords, bar) {
+    const out = [],
+      cfg = FM.cfg || {},
+      beat = bar / 4;
+    FM.sections.forEach((s, k) => {
+      if (s.name !== 'drop') return;
+      const c = chords[Math.min(chords.length - 1, s.bar)] || chords[0],
+        hush = FM.silences.find(x => Math.abs(x.t1 + 0.005 - s.t) < 1e-3),
+        prev = FM.sections[k - 1];
+      if (cfg.riser !== false && prev && s.bar > 0) {
+        const t0 = Math.max(prev.t, s.t - bar),
+          t1 = hush ? hush.t0 : s.t;
+        if (t1 - t0 >= beat) out.push({ type: 'riser', t: +t0.toFixed(6), dur: +(t1 - t0).toFixed(6), note: c.notes[0] + 12, gain: 0.32, rev: 0.4 });
+      }
+      if (cfg.impact !== false) out.push({ type: 'impact', t: s.t, notes: c.notes.slice(), gain: 0.85 });
+    });
+    return out;
   }
   /**
    * modules/voicescore.js: the score listens to the narration — space under the phrases, pickups in the breaths, the
@@ -1103,6 +1197,8 @@
     else if (ev.type === 'sting') STINGERS[ev.name](g, when, ev, r);
     else if (ev.type === 'fx') FX[ev.fx](g, when, ev, r);
     else if (ev.type === 'buffer') bufferVoice(g, ev, when, skip);
+    else if (ev.type === 'riser') riserVoice(g, ev, when, r);
+    else if (ev.type === 'impact') impactVoice(g, ev, when, r);
     if (g.cur) {
       g.voices.push(g.cur);
       g.cur = null;
@@ -1284,10 +1380,24 @@
   function playNarration(g, buf, when, skip) {
     if (!buf || skip >= buf.duration || (g.stem && g.stem !== 'voice')) return;
     const s = g.ctx.createBufferSource();
-    s.buffer = buf;
+    s.buffer = S.mic ? micBuffer(g, buf) : buf; // modules/mic.js: the take as each scene hears it (the trim stays the take's own)
     g.link(s, g.gain(buf.trim || (buf.trim = voiceTrim(buf))), g.voice);
     s.start(Math.max(0, when), Math.max(0, skip));
     g.track(s);
+  }
+
+  /**
+   * modules/mic.js: the decoded take through the session's voice plan (proximity, place, colour) — made once per decoded
+   * buffer, in pure JS (Reel.mic.process), so the same take gives the same samples in the player and in the bounce.
+   */
+  function micBuffer(g, buf) {
+    if (buf.mic) return buf.mic;
+    const chs = [];
+    for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
+    const y = Reel.mic.process({ sr: buf.sampleRate, channels: chs }, S.mic, S.narrationAt),
+      ab = g.ctx.createBuffer(y.channels.length, Math.max(1, y.channels[0].length), y.sr);
+    y.channels.forEach((c, k) => ab.copyToChannel(c, k));
+    return (buf.mic = ab);
   }
 
   /**
@@ -1414,6 +1524,10 @@
       return M;
     });
     S.stingers = Object.assign({}, ...o.beats.map((b, i) => (b.stinger ? { [i]: b.stinger } : {})), vm.stingers);
+    // modules/musicform.js: the score's form (intro, build, drop, landing) on its own bars; null without one
+    S.form = !S.track && Reel.musicform ? Reel.musicform.forScore(o.video, { bar: S.beat * 4, DURATION: S.duration, STARTS: S.starts, intensity: S.intensity, tension: tensionCurve() }) : null;
+    // modules/mic.js: the voice per scene (proximity, place, colour); null when nothing is processed
+    S.mic = Reel.mic ? Reel.mic.forVoice(o.video, { STARTS: S.starts, DURATION: S.duration, style: meta.style }) : null;
     const ev = S.track ? [] : compose();
     const auto = meta.sfx !== 'off' && o.video.autoSfx !== false;
     // modules/foley.js: `foley` scores the effects off the picture (once the player can be read: hear()), and spatial sound
@@ -1465,7 +1579,7 @@
     // take ids of their own ('x0', 'x1', …), so adding a cue never reshuffles the seeded voices of the score around it.
     const mx = resolveMix(o.video.mix || {}, { timeAt: Reel.timeAt, DURATION: S.duration });
     if (mx.problems.length) throw new Error(mx.problems[0]);
-    Object.assign(S, { lanes: mx.lanes, mutes: mx.mutes, duckP: mx.duck, auto: {}, recipes: {}, uses: {} });
+    Object.assign(S, { lanes: mx.lanes, mutes: S.form && S.form.silences.length ? mx.mutes.concat(S.form.silences) : mx.mutes, duckP: mx.duck, auto: {}, recipes: {}, uses: {} }); // a form's silences before its drops are mutes
     const more = mx.stingers.map(st => ({ type: 'sting', name: st.name, t: st.t, notes: chordAt(st.t), gain: 0.8 }));
     const snd = Reel.sound && Reel.ext && Reel.ext('sound') ? Reel.sound.plan(o.video, { voice: !!S.narration, loop: S.loop, DURATION: S.duration, meta }) : null;
     if (snd) {
@@ -2327,6 +2441,8 @@
       foley: S.foley ? { on: !!S.foley.cfg, spatial: !!S.spatial, heard: !!S.foley.done, events: S.events.filter(e => e.foley).length } : null,
       moods: (S.sceneMusic || []).map(m => m.scale),
       soundscape: S.soundscape || null,
+      form: S.form ? { source: S.form.source, sections: S.form.sections, silences: S.form.silences, drops: S.form.drops } : null,
+      mic: S.mic ? S.mic.scenes : null,
     }),
     session: S,
     FX,

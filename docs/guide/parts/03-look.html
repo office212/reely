@@ -521,7 +521,7 @@ draw(ctx, S) {
 <section class="chapter" id="ch-12">
 <h2>12. Effects: cuts, worlds, droste, depth, colour, tension</h2>
 
-<p>More modules change the picture itself: a cut can turn one object into another (<code>morph</code>), a scene can contain itself (<code>droste</code>), time can freeze, slow down and run backwards (<code>time</code>), scenery can stand at depths in front of and behind the scene under a lens (<code>planes</code>, <code>lens</code>), the whole picture can be graded along the tension curve (<code>colorscript</code>), and the picture can answer the sound (<code>react</code>). Worlds (<code>worlds</code>) are described in chapter 10.</p>
+<p>More modules change the picture itself: a scene can cut inside itself (<code>punch</code>, <code>coverage</code>, <code>insert</code>), a cut can turn one object into another (<code>morph</code>), a scene can contain itself (<code>droste</code>), time can freeze, slow down and run backwards (<code>time</code>), scenery can stand at depths in front of and behind the scene under a lens (<code>planes</code>, <code>lens</code>), the whole picture can be graded along the tension curve (<code>colorscript</code>), and the picture can answer the sound (<code>react</code>). Worlds (<code>worlds</code>) are described in chapter 10.</p>
 
 <figure><img src="img/readme-effects.webp" alt="Five frames: a world change into pixel, a sun turning into a globe, a droste phone inside itself, a cabin between blurred depth planes, a graded peak"><figcaption>A world change into <code>pixel</code>, a morph halfway from the sun to the globe, the droste, a multiplane landscape under a lens, and the colour script at the peak of the curve.</figcaption></figure>
 
@@ -552,6 +552,26 @@ transition: { type: 'morph', from: 'sun', to: 'globe', duration: 1.2 }   // the 
 </ul>
 </div>
 <p>For <code>draw()</code> code and tracks: <code>Reel.morph.path(a, b, k, { closed, n })</code>, <code>Reel.morph.shapes(from, to, k, o)</code>, <code>Reel.morph.draw(ctx, S, from, to, k, x, y, size, o)</code>, <code>Reel.morph.lab(a, b, k)</code>.</p>
+
+<h3 id="edit-in-scene">The edit inside a scene: punch-ins, coverage, inserts</h3>
+
+<p>A scene need not be one shot. Three scene keys (<code>modules/edit.js</code>) cut inside it, timed by the narration's own words: a re-record moves the
+cuts but never loses them, the same manifest gives the same cuts, and a scene without the keys renders exactly as before.</p>
+<pre><code>{ say: 'Ice is just solid water, and yet it *floats*.', punch: 'auto' },        // or ['@floats', 3.2] · { at, zoom: 1.25, hold: 1, on }
+{ say: '…', coverage: ['wide', 'close'] },                                       // realistic: ['front', '3/4'] · { angles, cut: 'auto' | [times], min, max }
+{ say: '…like a snowflake.', insert: { at: '@snowflake-0.2', dur: 1.4, object: 'snowflake', label: 'a snowflake' } }   // or block: {…} · shot: '…'</code></pre>
+<table><thead><tr><th>key</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>punch</code></td><td>A jump cut ~1.2× closer one frame before a word, held to the end of its phrase (0.6–2.5 s), then a jump back out; two held into each other step in deeper (at most 1.6×). <code>'auto'</code> picks the <em>starred</em> words, then those the voice stresses (measured in the narration audio), then long content words — <code>gap</code> (2 s) apart, at most one per 3.5 s, not in the first 0.6 s or the last 0.8 s. A 2D punch zooms the camera about the figure (<code>on</code>); a realistic one is a longer lens from where the camera stands.</td></tr>
+<tr><td><code>coverage</code></td><td>Two to four angles of the scene and an edit between them, in turn. Realistic: views (<code>front 3/4 profile</code>, degrees), sizes (<code>wide</code> … <code>headshot</code>) or <code>{ angle, size, lens, height }</code> of the 3D camera (the set's foreground element is left out: it stands beside one lens only). Other styles: <code>wide</code>, <code>medium</code> (1.3×), <code>close</code> (1.6×) or <code>{ zoom, on }</code> of the 2D camera. <code>cut: 'auto'</code> cuts in the pause before a phrase, every shot at least <code>min</code> (1.5 s), a shot over <code>max</code> (4.5 s) split on its stressed word; or a list of times.</td></tr>
+<tr><td><code>insert</code></td><td>One or a list of B-roll cutaways from <code>at</code> for <code>dur</code> (1.2 s) or <code>to</code>, while the narration, the title and the captions run on: a <code>block</code> (on the scene's background, filling the stage, settled on the cut), an <code>object</code> as a figure (with a <code>label</code>), or in a realistic video another <code>shot</code> — its own world (its focus times are seconds into the insert).</td></tr>
+</tbody></table>
+<p>Inserts come first: an angle cut or a punch never lands inside one, a cut ends a punch, and no piece of the edit is shorter than 0.4 s. A cut is a
+jump: the 2D camera's motion blur and the realistic shutter's samples never smear across it. Every mistake is one build line with a did-you-mean: an
+unknown key or angle, a 3D view in a 2D video, a cut outside the scene, an insert past the scene's end or over another, a punch inside a cutaway,
+<code>punch: 'auto'</code> without a narration manifest, a kinetic block as an insert, a <code>shot</code> insert outside a realistic video, a punch or
+coverage on a droste scene. In code: <code>Reel.edit.plan(i)</code>, <code>.at(i, t)</code> → <code>{ angle, zoom, insert, id }</code>, <code>.cuts()</code>,
+<code>.describe(i)</code>; the realistic probe reports <code>edit</code> and <code>insert</code>. <code>reely storyboard</code> (chapter 03) draws a frame of every
+piece of the edit before anything is recorded.</p>
 
 <h3 id="droste">Droste: the video that contains itself</h3>
 

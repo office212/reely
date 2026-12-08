@@ -3733,8 +3733,8 @@
       throw new Error(`${who}: anchors must be an object of functions { head(arg, ctx) → seconds }`);
     if (def.about != null && typeof def.about !== 'string') throw new Error(`${who}: about must be one line of text`);
     if (def.keys != null) {
-      const bad = typeof def.keys !== 'object' || Object.entries(def.keys).some(([k, v]) => !['scene', 'video', 'meta', 'mix'].includes(k) || !Array.isArray(v) || v.some(x => typeof x !== 'string'));
-      if (bad) throw new Error(`${who}: keys must be { scene: ['…'], video: ['…'], mix: ['…'], meta: ['…'] } — the names of the keys it reads (and so makes legal: a scene, video or mix key nobody registers fails the build)`);
+      const bad = typeof def.keys !== 'object' || Object.entries(def.keys).some(([k, v]) => !['scene', 'video', 'meta', 'mix', 'audio'].includes(k) || !Array.isArray(v) || v.some(x => typeof x !== 'string'));
+      if (bad) throw new Error(`${who}: keys must be { scene: ['…'], video: ['…'], mix: ['…'], meta: ['…'], audio: ['…'] } — the names of the keys it reads (and so makes legal: a scene, video or mix key nobody registers fails the build; \`audio\` marks those of them that change only the sound, so record.py's scene cache leaves them out)`);
     }
     if (state.ready && (def.boot || def.scene)) throw new Error(`${who}: the player has booted — its boot / scene hooks would never run. Register extensions before Reel.boot() (in a module, or above Reel.video in the scene file)`);
     if (busy) throw new Error(`${who} was called from inside a hook — the hook lists cannot change while they run. Register every extension up front: in a module, or above Reel.video in the scene file`);

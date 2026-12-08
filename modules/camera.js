@@ -187,6 +187,7 @@
     o.sy = s.sy;
     o.sr = s.sr;
     o.shake = s.shake;
+    if (s.jump !== undefined) o.jump = s.jump; // which piece of a cut-up shot (modules/edit.js): the smear stops at a cut
     return o;
   };
   /**
@@ -999,6 +1000,7 @@
     out.sx = out.sy = out.sr = out.shake = 0;
     if (sc.shakes.length) shakeAt(sc.shakes, T, out);
     if (MODS.size) {
+      out.jump = 0; // a modifier that cuts (modules/edit.js) numbers its pieces: the shutter never smears across a cut
       for (const [id, fn] of MODS) {
         let r;
         try {
@@ -1213,8 +1215,14 @@
     MP = [1, 0, 0, 1, 0, 0],
     SM = [0, 0];
   let SMEAR = null; // the one scratch canvas the smear copies from (made once, resized only when the frame size changes)
-  function travel(sc, S, T, M) {
+  function travel(sc, S, T, M, cur) {
+    const jump = (cur || sc.st).jump;
     stateOf(sc, S, T - sc.blur / 24, PREV);
+    if ((PREV.jump || 0) !== (jump || 0)) {
+      // a cut inside the shutter (a jump cut, another angle): film would not smear it
+      SM[0] = SM[1] = 0;
+      return SM;
+    }
     matrix(PREV, 1, MP);
     const det = M[0] * M[3] - M[1] * M[2],
       ux = CX - M[4],
@@ -1470,7 +1478,7 @@
         if (!sc || !sc.blur) return 0;
         const S = host.scene(i),
           st = stateOf(sc, S, T, identity()),
-          d = travel(sc, S, T, contentMatrix(sc, st)),
+          d = travel(sc, S, T, contentMatrix(sc, st), st),
           len = Math.hypot(d[0], d[1]);
         return len >= BLUR_PX ? len : 0;
       },

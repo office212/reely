@@ -51,10 +51,11 @@ ROOT = Path(__file__).resolve().parent
 CORE = ["engine.js", "audio.js", "director.js", "objects.js", "blocks.js"]
 MODULES = ROOT / "modules"  # engine modules: each registers itself with Reel.extend({...}); every one goes into every build, after CORE
 REQUIRED = ["title", "bg", "ui", "style", "fonts", "music"]
-OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "durations", "palette", "loudness", "texture", "deliver", "beats", "motion", "analysis"]
+OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "durations", "palette", "loudness", "texture", "deliver", "beats", "motion", "analysis", "likeness"]
 PAGE_KEYS = ("seed", "loop", "autoplay", "outro", "sfx", "loudness", "texture", "deliver", "beats", "motion", "analysis")  # optional meta keys the page (and Reel.validate) sees as written
 # //@motion classic | style | <style id> is read and checked by modules/motion.js (Reel.validate)
 # //@analysis <name>.audio.json: the soundtrack's per-frame analysis (`reely analyze`, tools/analyze.py), read by modules/reactive.js
+# //@likeness <name>.likeness.json consent=yes: a person's appearance measured from a photo of them (`reely likeness`, tools/likeness.py)
 # planned, not built yet (unknown keys until their modules land): //@fps
 # several styles in one build: modules/worlds.js (`worlds`, a scene's `world`) names them through the styles hook; see world_styles
 WORLDS_RE = re.compile(r"\bworlds?\s*:")  # a scene file that may name worlds (only then is the extra probe run: other builds stay as they were)
@@ -335,6 +336,7 @@ box.__VIDEO_META__ = format;   // the engine and the director size themselves fr
 box.__PAGE_META__ = pageMeta;  // the page's own //@ keys (music, beats, loop) for the modules that read them before validate runs (modules/beats.js)
 if (extra.beats) box.__BEATS__ = extra.beats;   // the beat grid the page embeds (//@beats)
 if (extra.file) box.__SCENE_FILE__ = extra.file;   // for the messages: `reely beats <this file>`
+if (extra.likeness) box.__LIKENESS__ = extra.likeness;   // //@likeness: the derived parameters the page embeds (styles/_cast.js)
 vm.createContext(box);
 const out = { errors: [] };
 for (const f of files) {
@@ -368,8 +370,8 @@ if (v) {
     warnings: (() => { try { return st && typeof st.warnings === 'function' ? st.warnings(v) || [] : []; } catch (e) { return ['style warnings: ' + e.message]; } })(),
     music: v.music || null, beats: Array.isArray(v.beats) ? v.beats.length : null,
     // the realistic shots' subjects as written (build.py embeds the cast files they need): { object, model, base } or { sentence }
-    subjects: (v.scenes || []).flatMap(s => {
-      const sh = s && typeof s === 'object' ? s.shot : null;
+    // (a scene's own shot, and its B-roll inserts' shots: modules/edit.js)
+    subjects: (v.scenes || []).flatMap(s => !s || typeof s !== 'object' ? [] : [s.shot].concat((Array.isArray(s.insert) ? s.insert : [s.insert]).map(x => x && typeof x === 'object' ? x.shot : null))).flatMap(sh => {
       if (!sh) return [];
       if (typeof sh === 'string') return [{ sentence: sh }];
       const sub = typeof sh === 'object' ? sh.subject : null, list = Array.isArray(sub) ? sub : sub != null ? [sub] : [];
@@ -413,12 +415,12 @@ process.stdout.write(JSON.stringify(out));
 """
 
 
-def node_probe(files, style_id, fmt, page_meta=None, beats=None, scene_file=None, signature=False):
+def node_probe(files, style_id, fmt, page_meta=None, beats=None, scene_file=None, signature=False, likeness=None):
     node = shutil.which("node")
     if not node:
         return None
     r = subprocess.run([node, "-e", NODE_PROBE, json.dumps([f if isinstance(f, dict) else str(f) for f in files]), style_id, json.dumps(fmt), json.dumps(page_meta or {})],
-                       input=json.dumps({"beats": beats, "file": scene_file, "signature": signature}), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+                       input=json.dumps({"beats": beats, "file": scene_file, "signature": signature, "likeness": likeness}), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     if r.returncode != 0:
         raise BuildError("node validation crashed:\n" + (r.stderr.strip() or r.stdout.strip()))
     return json.loads(r.stdout)
@@ -734,6 +736,47 @@ def audio_signature(probe_signature, scene_path, narration_audio=None, music=Non
     for f in (narration_audio, (Path(scene_path).parent / music["file"]).resolve() if music and music.get("file") else None):
         h.update(b"|" + (hashlib.sha256(Path(f).read_bytes()).hexdigest().encode("ascii") if f and Path(f).is_file() else b"-"))
     return h.hexdigest()
+
+
+def load_likeness(scene_path, value, style_id, problems):
+    """
+    //@likeness me.likeness.json consent=yes — the appearance `reely likeness` measured from one photo of a person who
+    agreed (tools/likeness.py, reely-likeness/1), as styles/_cast.js reads it (window.__LIKENESS__: { file, digest,
+    options } — the derived parameters only), or None after saying what is wrong. Refused: without consent=yes, a name
+    on the line (a likeness is never of a named person), a file the tool did not write or one changed since.
+    """
+    from tools import likeness as _likeness
+    words = (value or "").split()
+    files = [w for w in words if "=" not in w]
+    kv = parse_kv(" ".join(w for w in words if "=" in w))
+    stem = re.sub(r"\.scene$", "", Path(scene_path).stem)
+    if len(files) != 1 or not files[0].endswith(".likeness.json"):
+        problems.append(f"//@likeness needs the likeness file next to the scene file and the consent flag, e.g.  //@likeness {stem}.likeness.json consent=yes  "
+                        f"(`reely likeness <photo> --out videos/{stem}.likeness.json --consent …` writes it)")
+        return None
+    named = [k for k in kv if k in ("name", "person", "who", "of", "celebrity", "public")]
+    if named:
+        problems.append(f"//@likeness {files[0]}: {named[0]}= — a likeness is never named, and never of a named public figure: it is measured from a photo of "
+                        f"a person who agreed to their likeness being used, and it carries no name")
+        return None
+    for k in kv:
+        if k != "consent":
+            problems.append(f"//@likeness: unknown option {k}= (only consent=yes)")
+    if kv.get("consent", "").lower() != "yes":
+        problems.append(f"//@likeness {files[0]}: add consent=yes — it says the person in the photo agreed to their likeness being used in this video "
+                        f"(`reely likeness` asked for that consent when it measured the photo; the scene file must say it too). Never for a public figure "
+                        f"or anyone who has not agreed")
+        return None
+    if style_id != "realistic":
+        problems.append(f"//@likeness: a likeness dresses a realistic person — it needs //@style realistic (this video's style is {style_id!r})")
+        return None
+    path = (Path(scene_path).parent / files[0]).resolve()
+    try:
+        doc = _likeness.load(path)
+    except _likeness.LikenessError as e:
+        problems.append(f"//@likeness: {e}")
+        return None
+    return {"file": files[0], "digest": doc["digest"], "options": doc["options"]}
 
 
 def load_audio(scene_path, value, problems):
@@ -1272,6 +1315,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             problems.append(f"//@beats {grid}: no such file next to {scene_path.name} — `reely beats {scene_path.name}` measures the //@music file= track and writes it")
         else:
             beats = load_beats(scene_path, grid, music, problems)
+    likeness = load_likeness(scene_path, meta["likeness"], meta.get("style", ""), problems) if "likeness" in meta else None
     analysis = None
     if "analysis" in meta and not analysis_pass:  # the soundtrack's per-frame analysis (modules/reactive.js reads it)
         analysis = load_audio(scene_path, meta["analysis"], problems)
@@ -1322,7 +1366,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     if analysis_pass:
         probe_meta["analysis"] = meta.get("analysis") or "(being analysed)"
     sign = signature or "analysis" in meta  # the soundtrack's signature: an analysis must be the one of this soundtrack
-    probe = node_probe(files, style_id, dict(fmt, palette=palette) if palette else fmt, probe_meta, beats, scene_label(scene_path), sign) if validate or sign else None
+    probe = node_probe(files, style_id, dict(fmt, palette=palette) if palette else fmt, probe_meta, beats, scene_label(scene_path), sign, likeness) if validate or sign else None
     if probe is None:
         info = genome[2] if genome else regex_probe(style_src)
         if validate and not quiet:
@@ -1504,12 +1548,16 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     if "palettes" in probe_meta:
         page_meta["palettes"] = probe_meta["palettes"]
     if worlds and own_fonts:
-        page_meta["fontsOwn"] = True  # //@fonts names the fonts: every world speaks in them
+        page_meta["fontsOwn"] = True
+    if likeness:
+        page_meta["likeness"] = likeness["digest"]  # record.py: a scene's frames depend on it (the scene cache)  # //@fonts names the fonts: every world speaks in them
     head_js = "window.__VIDEO_META__=" + json.dumps(page_meta, ensure_ascii=False) + ";"
     if analysis_pass:
         head_js += "window.__AUDIO_PENDING__=1;"  # reely analyze: the readers read silence while the soundtrack is bounced
     if analysis:
         head_js += "window.__AUDIO__=" + json.dumps(analysis, separators=(",", ":")) + ";"  # features per frame only (modules/reactive.js)
+    if likeness:
+        head_js += "window.__LIKENESS__=" + json.dumps(likeness, separators=(",", ":"), ensure_ascii=False) + ";"  # derived parameters only, never the photo (styles/_cast.js)
     if beats:
         head_js += "window.__BEATS__=" + json.dumps(beats, separators=(",", ":")) + ";"  # timing data only (modules/beats.js)
     if style_id == "realistic" and (SKIN_MAPS_RE.search(scene_src) or MAKEHUMAN_NAME in models):  # a MakeHuman cast wears the scan too

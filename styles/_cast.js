@@ -735,8 +735,9 @@
       dark = clamp((lum(TONES.porcelain) - lum(sp.skin)) / (lum(TONES.porcelain) - lum(TONES.deep))), // redness shows less on dark skin
       adultMan = !sp.child && sp.sex < 0.5,
       num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d),
-      A = clamp(num(over.asymmetry, 0.45)) / 0.45; // 0.45: the asset's own + this ≈ CharMorph's Generic_Asymmetry 0.4–0.5
-    if (off) return { on: false, nose: 0, cheeks: 0, ears: 0, undereye: 0, beard: 0, moles: 0, asym: null, scale: 0 };
+      A = clamp(num(over.asymmetry, 0.45)) / 0.45, // 0.45: the asset's own + this ≈ CharMorph's Generic_Asymmetry 0.4–0.5
+      shape = shapeOf(o && o.shape);
+    if (off) return { on: false, nose: 0, cheeks: 0, ears: 0, undereye: 0, beard: 0, moles: 0, asym: null, scale: 0, shape };
     const flush = 1 - 0.6 * dark,
       beardBase = adultMan ? (sp.beard > 0 ? 0.75 : 0.5) * (sp.age > 60 ? 0.55 : 1) : 0;
     return {
@@ -756,8 +757,47 @@
         ear: +(A * sgn(16) * pick(17, 1, 2.6)).toFixed(3), // mm: one ear higher
       },
       scale: A,
+      shape,
       seed,
     };
+  }
+  // ── the face's shape (stage 24): a likeness's proportions on the Vitruvian head ───────────────────────────
+  // options.shape: { width, jaw, nose, length }, each −1…1 — a step of 1 is a face 7 % wider at the cheekbones, a jaw 10 %
+  // wider at its angles, a nose whose base sits 3.5 mm lower, a chin 6 mm lower (tools/likeness.py measures them from a
+  // photo against the anthropometric means CANON is built on). The eyes stay where the asset has them.
+  const SHAPE_KEYS = ['width', 'jaw', 'nose', 'length'];
+  /** options.shape → { width, jaw, nose, length } (each −1…1) or null when it moves nothing. Pure. */
+  function shapeOf(v) {
+    if (!v || typeof v !== 'object') return null;
+    const out = {};
+    let any = false;
+    for (const k of SHAPE_KEYS) {
+      out[k] = typeof v[k] === 'number' && isFinite(v[k]) ? +clamp(v[k], -1, 1).toFixed(3) : 0;
+      any = any || out[k] !== 0;
+    }
+    return any ? out : null;
+  }
+  /**
+   * The likeness a video carries (build.py embeds `//@likeness <file> consent=yes` as window.__LIKENESS__: { file,
+   * digest, options }) — null without one.
+   */
+  const likeness = () => {
+    const w = typeof window !== 'undefined' ? window : globalThis;
+    return (w && w.__LIKENESS__) || null;
+  };
+  /**
+   * A person's options with the likeness under them (stage 24): `likeness: true` (or the file's name) takes the measured
+   * tone, eyes, hair and shape; whatever the options write wins — a hair style keeps the measured colour, a shape key
+   * the others. Without `likeness` (or a likeness on the page) the options as they are. Pure.
+   */
+  function withLikeness(o, L) {
+    if (!o || !o.likeness || !L || !L.options) return o;
+    const m = L.options,
+      out = Object.assign({}, m, o);
+    if (m.hair) out.hair = o.hair == null ? Object.assign({}, m.hair) : typeof o.hair === 'string' ? { style: o.hair, color: m.hair.color } : Object.assign({}, m.hair, o.hair);
+    if (out.hair && out.hair.color == null) delete out.hair.color;
+    if (m.shape) out.shape = Object.assign({}, m.shape, o.shape || {});
+    return out;
   }
   /**
    * The complexion on a face, as fields over its rest points: the eye frame (`mid`, the eyes' midpoint; `io`, their
@@ -769,7 +809,7 @@
       front = sm(-0.9, -0.2, z),
       ax = Math.abs(x);
     let r = 1, g = 1, b = 1, dx = 0, dy = 0, dz = 0; // prettier-ignore
-    if (!C || !C.on) return { tint: [r, g, b], move: [dx, dy, dz] };
+    if (!C || !C.on) return C && C.shape ? { tint: [r, g, b], move: shapeMove(C.shape, x, y, z) } : { tint: [r, g, b], move: [dx, dy, dz] };
     // blood: the nose (its tip and wings), the cheeks' apples, the ears; red keeps, green and blue fall
     const red = C.nose * G(x / 0.2, (y + 0.6) / 0.24) * sm(-0.2, 0.15, z) + C.cheeks * G((ax - 0.6) / 0.3, (y + 0.55) / 0.26) * front + C.ears * ear;
     g *= 1 - 0.2 * red;
@@ -802,7 +842,30 @@
       dy += (a.brow[0] * bl + a.brow[1] * br) * sm(0.14, 0.3, y) * front * mm;
       dy += a.ear * ear * (x > 0 ? 1 : 0) * mm;
     }
+    if (C.shape) {
+      const m = shapeMove(C.shape, x, y, z);
+      dx += m[0];
+      dy += m[1];
+      dz += m[2];
+    }
     return { tint: [r, g, b], move: [dx, dy, dz] };
+  }
+  /**
+   * The face's shape (options.shape) as a move of a head point, in complexionAt's eye-distance units → [dx, dy, dz] in
+   * eye distances × IO_M metres (the asset's eyes are ≈ 64 mm apart). The face only (the back of the head stays): the
+   * cheekbones' width, the jaw's angles, the nose's lower half and the chin. Pure.
+   */
+  const IO_M = 0.064;
+  function shapeMove(sh, x, y, z) {
+    const G = (a, b) => Math.exp(-(a * a + b * b)),
+      front = sm(-1.6, -0.6, z);
+    let dx = 0,
+      dy = 0;
+    dx += x * IO_M * 0.07 * sh.width * G(0, (y + 0.35) / 1.05) * front;
+    dx += x * IO_M * 0.1 * sh.jaw * sm(-0.6, -1.0, y) * sm(-2.5, -1.9, y) * front;
+    dy -= 0.0035 * sh.nose * G(x / 0.35, (y + 0.68) / 0.28) * sm(-0.35, 0.2, z);
+    dy -= 0.006 * sh.length * sm(-0.95, -1.75, y) * sm(-2.9, -2.2, y) * sm(-1.2, -0.4, z);
+    return [dx, dy, 0];
   }
   /**
    * The ear by its shape, in the eye-distance units of complexionAt (x across, y up, z toward the lens, from the eyes'
@@ -3195,7 +3258,7 @@
    * albedo). `eyeW` = { L, R } world points of the eyes. → per-vertex colours for the skin, or null.
    */
   function vitComplexion(T3, parts, eyeW, C) {
-    if (!C || !C.on || !parts.skin) return null;
+    if (!C || (!C.on && !C.shape) || !parts.skin) return null;
     const mid = eyeW.L.clone().add(eyeW.R).multiplyScalar(0.5),
       io = Math.max(0.03, eyeW.L.distanceTo(eyeW.R)),
       lr = Math.sign(eyeW.L.x - eyeW.R.x) || 1, // the person's left toward +x in the frame
@@ -3215,7 +3278,7 @@
         bones = m.skeleton ? m.skeleton.bones : [],
         isEar = bones.map(b => /^DEF-ear/.test(b.name)),
         inv = new T3.Matrix4().copy(m.matrixWorld).invert(),
-        col = role === 'skin' ? new Float32Array(pos.count * 3) : null;
+        col = role === 'skin' && C.on ? new Float32Array(pos.count * 3) : null;
       for (let i = 0; i < pos.count; i++) {
         v.fromBufferAttribute(pos, i);
         w.copy(v).applyMatrix4(m.matrixWorld);
@@ -3407,7 +3470,7 @@
     }
     const complexion = complexionOf(sp, o, o.seed != null && isFinite(+o.seed) ? Math.abs(Math.floor(+o.seed)) * 7919 + 13 : seed), // `seed` names a person
       skinTint = vitComplexion(T3, parts, eyeRest, complexion),
-      thick = o.translucent === false ? null : vitThickness(T3, parts.skin, eyeRest, !!(complexion && complexion.on)); // thin flesh glows when backlit
+      thick = o.translucent === false ? null : vitThickness(T3, parts.skin, eyeRest, !!(complexion && (complexion.on || complexion.shape))); // thin flesh glows when backlit
     // ── materials
     const of = sp.outfit,
       skinBase = skinOf(ctx, { tone: sp.skin, age: sp.age, oil: o.oil, freckles: o.freckles, sss: 0.32, bump: 0.0012, name: 'skin', thick: !!thick }),
@@ -4846,7 +4909,7 @@
   }
 
   // ── the catalog ─────────────────────────────────────────────────────────
-  const HUMAN_OPTS = 'options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: \'auto\' (expressions, gestures and emotion from the say), gestures, emotion, face, gaze, base: \'makehuman\' | \'sculpt\' | \'stylized\' (man, woman: the Quaternius game body — tone, hair, beard, outfit, curl; a dress or skirt is a hung mesh; no face rig) }';
+  const HUMAN_OPTS = 'options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: \'auto\' (expressions, gestures and emotion from the say), gestures, emotion, face, gaze, shape: { width, jaw, nose, length } (−1…1: the Vitruvian face\'s proportions), likeness: true (//@likeness: tone, hair, eyes and shape measured from a photo, with consent), base: \'makehuman\' | \'sculpt\' | \'stylized\' (man, woman: the Quaternius game body — tone, hair, beard, outfit, curl; a dress or skirt is a hung mesh; no face rig) }';
   const human = (name, about) =>
     REAL.subject(name, {
       about: `${about}; the CC0 Vitruvian body (its rigify skeleton, ARKit 52 + viseme blendshapes, scanned skin, shirt and pants; MakeHuman's with base: 'makehuman'). ${HUMAN_OPTS}`,
@@ -4939,6 +5002,22 @@
             else if (k === 'moles' ? !(Number.isInteger(c[k]) && c[k] >= 0 && c[k] <= 6) : !(typeof c[k] === 'number' && c[k] >= 0 && c[k] <= 1)) out.push(`${where}: subject ${name} options.complexion.${k} — ${k === 'moles' ? 'a count 0…6' : 'a number 0…1'}`);
           }
       }
+      if (o.likeness != null && o.likeness !== false) {
+        const L = likeness();
+        if (o.likeness !== true && !(typeof o.likeness === 'string' && /\.likeness\.json$/.test(o.likeness))) out.push(`${where}: subject ${name} options.likeness — true (the video's //@likeness) or its file's name, e.g. 'me.likeness.json'`);
+        else if (!L) out.push(`${where}: subject ${name} options.likeness: the video carries no likeness — add  //@likeness <name>.likeness.json consent=yes  (\`reely likeness <photo> --consent …\` measures it from a photo of a person who agreed)`);
+        else if (typeof o.likeness === 'string' && o.likeness !== L.file) out.push(`${where}: subject ${name} options.likeness '${o.likeness}': the video's likeness is ${L.file} (//@likeness) — one likeness per video`);
+        if (o.base === 'stylized') out.push(`${where}: subject ${name} options.likeness: not on the stylized body — a likeness is measured for the realistic face (the Vitruvian body)`);
+      }
+      if (o.shape != null) {
+        const v = o.shape;
+        if (!(v && typeof v === 'object' && !Array.isArray(v))) out.push(`${where}: subject ${name} options.shape — { ${SHAPE_KEYS.join(', ')} }, each −1…1`);
+        else
+          for (const k of Object.keys(v))
+            if (!SHAPE_KEYS.includes(k)) out.push(`${where}: subject ${name} options.shape.${k} — a shape takes ${SHAPE_KEYS.join(', ')} (each −1…1)`);
+            else if (!(typeof v[k] === 'number' && v[k] >= -1 && v[k] <= 1)) out.push(`${where}: subject ${name} options.shape.${k} — a number −1…1 (${{ width: 'the face 7 % wider at the cheekbones a step', jaw: 'the jaw 10 % wider at its angles', nose: 'the nose 3.5 mm longer', length: 'the chin 6 mm lower' }[k]})`);
+        if ((o.base != null && o.base !== 'vitruvian') || o.body != null) out.push(`${where}: subject ${name} options.shape: the Vitruvian body only (no base or body, or base: 'vitruvian')`);
+      }
       if (o.muscle != null && !(typeof o.muscle === 'number' && o.muscle >= 0 && o.muscle <= 1)) out.push(`${where}: subject ${name} options.muscle — a number 0…1`);
       if (o.micro != null && typeof o.micro !== 'boolean') out.push(`${where}: subject ${name} options.micro — true (the default: the face's small life, the breath before a phrase, brow flashes) or false`);
       if (o.micro != null && o.base === 'stylized') out.push(`${where}: subject ${name} options.micro: not on the stylized body — it has no face rig`);
@@ -4957,5 +5036,5 @@
     return out;
   }
 
-  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, idleAt, breathAt, weightAt, phrasesOf, GESTURE, GESTURE_POSE, gesturePlan, gestureAt, fingerScale, ARM, armDirs, armRig, EMOTION, emotionPlan, emotionAt, actingOf, LISTEN, listenPlan, listenAt, flinchAt, GLANCE, glancePlan, withGlances, conversationGaze, CLOTH, clothAt, CREASE, creaseAt, CLOTH_MORPHS, clothMorph, creaseVerts, vitCreaseJoints, sleeveRings, blinkPlan, slotBlinkAt, speechBlinks, inhaleAt, microAt, weightPlan, driftAt, HAND_CURL, HAND_CLOSE, handAxes, handPose, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, SHAPE_KEYS, shapeOf, shapeMove, likeness, withLikeness, earAt, thicknessAt, idleAt, breathAt, weightAt, phrasesOf, GESTURE, GESTURE_POSE, gesturePlan, gestureAt, fingerScale, ARM, armDirs, armRig, EMOTION, emotionPlan, emotionAt, actingOf, LISTEN, listenPlan, listenAt, flinchAt, GLANCE, glancePlan, withGlances, conversationGaze, CLOTH, clothAt, CREASE, creaseAt, CLOTH_MORPHS, clothMorph, creaseVerts, vitCreaseJoints, sleeveRings, blinkPlan, slotBlinkAt, speechBlinks, inhaleAt, microAt, weightPlan, driftAt, HAND_CURL, HAND_CLOSE, handAxes, handPose, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);

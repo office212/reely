@@ -22,9 +22,9 @@ CEN_STEP = 50.0
 FLOOR = 0.004  # RMS under this (about −48 dBFS) is silence: no centroid
 FORMAT = "reely-voice/1"
 
-# A scene file that reads the voice: a kinetic block or scene key, an actor that acts or moves its lips, a waveform in a
-# realistic shot (stage 18: it moves with the voice).
-VOICE_READERS = re.compile(r"""\bkinetic\b|\bact\s*:|\blips\s*:|\bvoicescore\s*:|['"]waveform['"]|\bshot\s*:\s*['"][^'"\n]*\bwave ?form\b""")
+# A scene file that reads the voice: a kinetic block or scene key, an actor that acts or moves its lips, the edit's
+# stressed words (punch, coverage), a waveform in a realistic shot (stage 18: it moves with the voice).
+VOICE_READERS = re.compile(r"""\bkinetic\b|\bact\s*:|\blips\s*:|\bvoicescore\s*:|\bpunch\s*:|\bcoverage\s*:|['"]waveform['"]|\bshot\s*:\s*['"][^'"\n]*\bwave ?form\b""")
 # A scene file whose score listens to the voice (modules/voicescore.js): it needs the pitch as well.
 PITCH_READERS = re.compile(r"""\bvoicescore\s*:""")
 PITCH_WINDOW = 0.04  # two periods of a 50 Hz voice
