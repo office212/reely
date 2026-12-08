@@ -52,7 +52,7 @@ check(a == b, "the same seed gives the same plan")
 check(V.plan(info(), 6, None, 1, CAT) != a, "another seed gives another plan")
 check(len(a) == 6 and [v["id"] for v in a] == [f"v{i}" for i in range(1, 7)], f"six variants v1…v6: {[v['id'] for v in a]}")
 check(all(1 <= len(v["axes"]) <= 2 for v in a), "each variant differs along one or two axes")
-check(sorted(next(iter(v["axes"])) for v in a) == sorted(V.AXES), f"six variants: every axis alone once ({[list(v['axes']) for v in a]})")
+check(sorted(next(iter(v["axes"])) for v in a) == sorted(x for x in V.AXES if x != "time"), f"six variants of a 2D video: every axis alone once (time is a realistic video's) ({[list(v['axes']) for v in a]})")
 eight = V.plan(info(), 8, None, 0, CAT)
 check(all(len(v["axes"]) == 2 for v in eight[6:]), "after the singles come pairs")
 for v in V.plan(info(), 20, None, 3, CAT):
@@ -151,5 +151,16 @@ check(how == "espeak-ng" and "--voice" in args and "en-gb" in args and "--estima
 rows = [{"id": "v1", "judge": {"score": 90, "pass": False}}, {"id": "v2", "judge": {"score": 82, "pass": True}},
         {"id": "v3", "judge": {"score": None, "pass": False}}, {"id": "v0", "judge": {"score": 82, "pass": True}}]
 check([r["id"] for r in V.rank(rows)] == ["v0", "v2", "v1", "v3"], f"rank: clears the bar, then score, then id ({[r['id'] for r in V.rank(rows)]})")
+
+# ── the time axis: a realistic video's time of day ─────────────────────────
+r = info(meta={"style": "realistic", "music": "mood=calm key=C tempo=80"}, light="night")
+ok, why = V.applicable(r)
+check("time" in ok and "style" not in ok, f"time applies to a realistic video, style does not ({ok})")
+check("time" not in V.applicable(info())[0] and "realistic" in V.applicable(info())[1]["time"], "time is a realistic video's axis only")
+tp = V.plan(r, 3, ["time"], 0, CAT)
+check([v["axes"]["time"] for v in tp] and all(v["axes"]["time"] in V.TIMES and v["axes"]["time"] != "night" for v in tp)
+      and len({v["axes"]["time"] for v in tp}) == 3, f"three times of day, none the video's own (night): {tp}")
+pre = V.prelude({"time": "golden"})
+check("light: \"golden\"" in pre and "Reel.real.parse(sh)" in pre, "the prelude lights every shot at that time (a sentence read first)")
 
 sys.exit(1 if bad else 0)

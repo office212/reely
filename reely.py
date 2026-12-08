@@ -841,7 +841,7 @@ def cmd_preview(a):
         fail("Playwright is missing:  pip install playwright && playwright install chromium")
     import record
     try:
-        html = builder.build(scene, a.style, palette_override=a.palette, quiet=True, validate=not a.no_validate) if scene.suffix == ".js" else scene.resolve()
+        html = builder.build(scene, a.style, palette_override=a.palette, quiet=True, validate=not a.no_validate, aspect_override=a.aspect) if scene.suffix == ".js" else scene.resolve()
     except builder.BuildError as e:
         builder.die(e.args[0])
     t_build = time.time() - t0
@@ -870,10 +870,12 @@ def cmd_preview(a):
     from urllib.parse import quote
     url = html.as_uri() + f"?capture=1&stage3d={a.quality}&frame={quote(frame, safe=':@.')}"
     errors = []
+    from tools import aspect as _aspect
+    fw, fh = _aspect.frame_of(html)  # 1080×1920, or the frame //@aspect / --aspect gives it
     with sync_playwright() as p:
         browser = record.launch(p, a.chrome, a.gpu)
         t_launch = time.time() - t0 - t_build
-        page = browser.new_page(viewport={"width": record.W, "height": record.H}, device_scale_factor=1)
+        page = browser.new_page(viewport={"width": fw, "height": fh}, device_scale_factor=1)
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.goto(url)
@@ -888,9 +890,9 @@ def cmd_preview(a):
         t_frame = time.time() - t0 - t_build - t_launch
         out.parent.mkdir(parents=True, exist_ok=True)
         if out.suffix.lower() in (".jpg", ".jpeg"):
-            page.screenshot(path=str(out), type="jpeg", quality=92, clip={"x": 0, "y": 0, "width": record.W, "height": record.H})
+            page.screenshot(path=str(out), type="jpeg", quality=92, clip={"x": 0, "y": 0, "width": fw, "height": fh})
         else:
-            page.screenshot(path=str(out), type="png", clip={"x": 0, "y": 0, "width": record.W, "height": record.H})
+            page.screenshot(path=str(out), type="png", clip={"x": 0, "y": 0, "width": fw, "height": fh})
         browser.close()
     total = time.time() - t0
     say(f"{builder.tint(32, '✓')} {out}  ·  scene {info['scene']} at {info['local']:.2f} s (t = {info['t']:.2f} s) · style {info['style']}" + (f" · {info['tier']} quality" if info["tier"] else ""))
@@ -1148,6 +1150,7 @@ def main():
     p.add_argument("--style")
     p.add_argument("--palette")
     p.add_argument("--no-validate", action="store_true", help="skip the Node structural check of the build (saves a moment)")
+    p.add_argument("--aspect", help="the frame: 9:16 (default), 16:9 or 1:1 — overrides //@aspect (the build goes to out/<name>-16x9/)")
     p.add_argument("--chrome")
     p.add_argument("--gpu", action="store_true")
     p = sub.add_parser("catalog", help="print the block and object catalog; --write puts it into CLAUDE.md")

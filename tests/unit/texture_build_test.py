@@ -83,10 +83,10 @@ for raw in ("", "email", "16", "0.5MB", "5000MB", "16 GB"):
         builder.parse_deliver(raw)
         check(False, f"parse_deliver({raw!r}) should be refused")
     except ValueError as e:
-        check("//@deliver must be whatsapp, tiktok, reels, shorts or a size budget such as 16MB" in str(e) and repr(raw) in str(e), f"parse_deliver({raw!r}): the message should say what to write and what it got: {e}")
+        check("//@deliver must be whatsapp, tiktok, reels, shorts, youtube or a size budget such as 16MB" in str(e) and repr(raw) in str(e), f"parse_deliver({raw!r}): the message should say what to write and what it got: {e}")
 meta, problems = build("//@deliver 25 mb")
 check(problems is None and meta.get("deliver") == "25MB", f"//@deliver 25 mb → page meta deliver '25MB', got {meta.get('deliver') if meta else problems}")
-fails_with("//@deliver email", "//@deliver must be whatsapp, tiktok, reels, shorts or a size budget such as 16MB")
+fails_with("//@deliver email", "//@deliver must be whatsapp, tiktok, reels, shorts, youtube or a size budget such as 16MB")
 
 print(f"{'FAILED' if failures else 'ok'}: //@texture, //@deliver and scene texture keys through build.py ({len(failures)} failure(s))")
 sys.exit(1 if failures else 0)

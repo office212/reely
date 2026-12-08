@@ -513,7 +513,7 @@
    * the scene has when nothing matches.
    */
   function resolveTarget(target, marks, where) {
-    if (Array.isArray(target)) return { x: target[0], y: target[1], w: 0, h: 0 };
+    if (Array.isArray(target)) return { x: R.aspect.x(target[0]), y: R.aspect.y(target[1]), w: 0, h: 0 }; // in the 9:16 frame (the aspect map)
     const all = aimable(marks || []),
       miss = what =>
         new Error(
@@ -610,8 +610,8 @@
             `${where}[${n}]: the key at ${quote(row[0])} (${t.toFixed(2)} s) comes before the key above it (${last.toFixed(2)} s) — keys run in time order`,
           );
         last = t;
-        if (p.x != null) k.x = p.x;
-        if (p.y != null) k.y = p.y;
+        if (p.x != null) k.x = R.aspect.x(p.x); // a world point written in the 9:16 frame (engine.js's aspect map; the identity there)
+        if (p.y != null) k.y = R.aspect.y(p.y);
         if (p.zoom != null) k.lz = Math.log(p.zoom);
         if (p.rot != null) k.rot = p.rot;
         k.crop = p.crop === true; // a key's own: it does not hold into the next key

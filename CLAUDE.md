@@ -1,6 +1,7 @@
 # Reely — working notes for agents
 
-Reely turns one scene file into a 1080×1920 vertical video (Shorts / Reels / TikTok, English, 70–90 s).
+Reely turns one scene file into a 1080×1920 vertical video (Shorts / Reels / TikTok, English, 70–90 s) — and, from the same
+file, a 1920×1080 or a 1080×1080 one (`//@aspect`, `--aspect`; see "Aspect ratios").
 `render(t)` is a pure function of time: the same build always gives the same pixels and the same audio.
 
 A video is **data**: ten or so scenes, each with a title, a narration sentence and a block. You should not
@@ -24,6 +25,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely render videos/<name>.scene.js record out/<name>/<name>.mp4 (unchanged scenes are reused; --no-cache; --stems: each bus as a WAV;
                                       a black, flat or NaN-marked frame or a file of the wrong length fails it — --no-guard;
                                       --proxy: 540×960, fast encode → out/<name>/<name>.proxy.mp4, its own cache;
+                                      --aspect 16:9 | 1:1: the same file in another frame → out/<name>-16x9/; build, check, preview,
+                                      qa, judge, poster and encode take it too)
                                       --shard K/N: only that shard's scenes into the cache · --merge SRC…: the mp4 from other
                                       machines' caches, nothing rendered · --cache-dir DIR; see "Shards and the live editor")
 ./reely shard plan videos/<name>.scene.js --n N   which scenes each of N machines renders (balanced by cost; --costs a render.latest.json)
@@ -31,8 +34,10 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely encode videos/<name>.scene.js   the delivery file: the recorded master → out/<name>/<name>.whatsapp.mp4 at its size budget
                                       (//@deliver, else whatsapp: 16 MB; --to 25MB | tiktok | reels | shorts; two-pass, a remux
                                       when the master fits; the sound true-peak limited to −1.5 dBTP before AAC and measured ≤ −1, so qa passes;
-                                      the script carried over; --poster: cover art instead) → encode.latest.json
+                                      the poster as its cover art on every delivery — poster.png, made when missing or older than
+                                      the master; --no-poster: the director's script instead; --to youtube) → encode.latest.json
 ./reely judge videos/<name>.scene.js  score the video against judge.bar.json on its proxy (rendered when missing or stale) → judge.latest.json
+                                      (the bar's weights moved by videos/.analytics.json when there is one — --no-analytics)
                                       (a fix — a line, a diff where it can — for every failed measure; a predicted-retention curve
                                       → out/<name>/retention.latest.png)
 ./reely frames [against <ref>]        the quality gate's three frames (close-up, medium, wide of tests/quality.scene.js), graded for
@@ -58,8 +63,18 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       → styles/genomes/<name>.json, used with //@style genome:<name> (see "Style genomes")
 ./reely eyetrace videos/<name>.scene.js   the predicted gaze across every cut: cuts that make the eye jump, scenes that never
                                       settle → out/<name>/eyetrace.latest.png + .json (--jump 0.45, --fps 8; see "Eyetrace")
-./reely variants videos/<name>.scene.js   N variants of one scene file (style, palette, hook, pace, music, tension) → out/<name>/variants/
+./reely variants videos/<name>.scene.js   N variants of one scene file (style, palette, hook, pace, music, tension; a realistic
+                                      video's time of day) → out/<name>/variants/
                                       (--n 6, --axes, --seed; --judge: a ranked table; --pick K|best adopts one; see "Variants and poster")
+./reely poster videos/<name>.scene.js   the best frame as cover art → out/<name>/poster.png + thumb.png (--at; encode attaches it)
+./reely series new <name> | show | list | episode <name> --topic "…"   a series' bible: cast, set, light, look, music, an
+                                      opening → series/<name>.json, used with //@series <name>; episode: videos/<name>-NN.scene.js
+./reely episode next <series> --questions q.txt   the next episode from viewers' questions: clustered (no network), the most
+                                      asked that is not answered yet scaffolded (--list, --pick K, --dry-run)
+./reely topics [ideas.txt] [--series s]   a topic library ranked: novelty against the delivered videos, fit, hook, demand
+                                      (--top N, --json, --scaffold NAME --pick K)
+./reely analytics import stats.csv | show | weights   views and retention per second (CSV / JSON) → videos/.analytics.json;
+                                      `reely judge` reweights the bar by what kept viewers watching (see "Delivery and growth")
 ./reely poster videos/<name>.scene.js   the best frame as cover art → out/<name>/poster.png + thumb.png (--at; encode … --poster attaches it)
 ./reely storyboard videos/<name>.scene.js   the director's board before any render: every scene's title, say, shot, edit and cheap
                                       frames (one per piece of its edit; a realistic video at the preview tier) → out/<name>/storyboard.latest.png
@@ -96,7 +111,8 @@ and checks this file's catalog — on a PR in parallel jobs (unit + build, six s
 `tests/ci-timings.json`, styles + renders); a push to `main` runs only `selftest --quick`; every night runs everything,
 `--slow` included. A heavy realistic-character test carries `// tags: cast` (a browser test `TAGS = ("cast",)`): a PR runs
 it only when `tools/ci_scope.py` finds a cast file changed (`_cast.js` `_skin.js` `_models.js` `realistic.js`, assets, …).
-A new heavy cast test gets the tag; `reely selftest --plan --shard 6/6` shows where every check runs. Do not change the look of the existing styles or palettes. English only, 1080×1920 only.
+A new heavy cast test gets the tag; `reely selftest --plan --shard 6/6` shows where every check runs. Do not change the look of the existing styles or palettes. English only; the frame is 1080×1920 (9:16) unless the
+file says `//@aspect 16:9` or `1:1` — the 9:16 render of every file stays byte for byte what it was (see "Aspect ratios").
 The README's pictures (`docs/img/readme-*.webp`) are drawn from the repository by `python3 tools/gallery.py` (`--only <panel>`,
 `--list`): after a change that shows, draw its panel again and commit it with the change.
 The complete guide (`docs/reely-guide.html` + `.pdf`) is assembled from `docs/guide/parts/*.html` by
@@ -111,7 +127,9 @@ The complete guide (`docs/reely-guide.html` + `.pdf`) is assembled from `docs/gu
 //@style flat                         required — one of styles/*.js, or genome:<name> (see "Style genomes")
 //@palette arctic                     optional — a name from palettes.json (or key=value pairs)
 //@texture static                     optional — static | live | off (default: the style's own; see "Encoding cost")
-//@deliver whatsapp                   optional — whatsapp | tiktok | reels | shorts | <N>MB: the size budget
+//@deliver whatsapp                   optional — whatsapp | tiktok | reels | shorts | youtube | <N>MB: the size budget
+//@aspect 9:16                        optional — 9:16 (default) | 16:9 | 1:1: the frame (see "Aspect ratios")
+//@series kitchen                     optional — series/kitchen.json lays its look, cast and opening under the file (see "Series")
 //@fonts default                      required — or display=Rubik body=Rubik
 //@music mood=wonder key=D tempo=96 arp=on sub=on      required (see "Music")
 //@narration ice.narration.json       the narration manifest (see below)
@@ -576,7 +594,7 @@ sentences). With a finished recording, `lead: 0` on a scene cuts exactly on its 
 
 ## Layout
 
-The frame is 1080×1920. `Reel.ZONES`:
+The frame is 1080×1920 (at another aspect: "Aspect ratios" below). `Reel.ZONES`:
 
 | zone | rectangle | |
 |---|---|---|
@@ -588,6 +606,35 @@ The frame is 1080×1920. `Reel.ZONES`:
 | `captions` | chip bottom at y 1510 | word-by-word captions from the manifest |
 
 Videos with `say` / blocks use this "safe" layout automatically (captions sit above the bottom strip).
+
+### Aspect ratios (`//@aspect`, tools/aspect.py)
+
+`//@aspect 16:9` (1920×1080: YouTube, a laptop) or `//@aspect 1:1` (1080×1080: a feed post) sets the frame; `9:16` is the
+default, and `--aspect 16:9 | 1:1 | 9:16` on `build` `check` `preview` `render` `qa` `judge` `poster` `encode` renders the
+same file in another frame, into its own folder (`out/<name>-16x9/`, `out/<name>-1x1/`; no suffix for the file's own aspect).
+A scene file is written once, in the 9:16 frame: the engine carries what it writes in frame pixels — an actor's `x` `y`
+`scale`, a block's `box`, a scene's `stage`, a track's keys and path, a plane's `at`, a droste rectangle, a camera key's
+`x` `y` — into the new frame zone by zone (`Reel.aspect`: piecewise linear between the title band, the stage and the
+captions of the 9:16 frame and the same zones of the new one; at 9:16 every function is the identity and hands back the
+very object it was given, so a vertical video draws exactly as before and its page carries no `aspect` key). A title is
+centred in the title band and set on at most two lines; the captions span the caption zone.
+
+| zone | 16:9 (1920×1080) | 1:1 (1080×1080) |
+|---|---|---|
+| `safe` | x 60–1860, y 30–1050 (no app column) | x 40–1040, y 40–1040 |
+| `title` | x 160–1760, y 36–252 | x 90–990, y 44–244 |
+| `stage` | x 360–1560, y 270–860 | x 120–960, y 262–818 |
+| `stageActor` | x 580–1340, y 270–860: the actor stands in a column beside it, on the side it was written on | x 120–960, y 262–682: the actor below |
+| `captions` | x 360–1560, y 875–1035 | x 90–990, y 858–1028 |
+
+A style says which frames it draws (`aspects: ['9:16', '16:9', '1:1']` on the style object): flat, halftone, neon, noir,
+papercut, pixel, thermal, watercolor (the showreel's styles) and realistic (its camera's field of view follows the frame:
+the vertical angle is kept for a tall frame, the horizontal one for a wide frame) do; any other style at another aspect
+fails the build with one line — `//@aspect 16:9: the woodcut style draws 9:16 only so far — styles that draw 16:9: …` — and
+so does a world in such a style. Raw `draw` code reads `S.W`, `S.H` and `S.stage`. The layout QA judges each frame in its
+own zones; `reely judge` measures a wide or square proxy at half size (its eyetrace and realism measures, calibrated on
+the 9:16 frame, are left out there). `reely encode` of a wide or square master onto `tiktok` `reels` `shorts` notes that
+the platform letterboxes it; `--to youtube` has no size budget beyond the 12 Mbit/s cap.
 
 ### Layout QA — `reely check`
 
@@ -1101,7 +1148,58 @@ largest figure or actor 30, contrast 30, no caption chip 10; a cut in flight or 
 `poster.latest.json`. `reely encode … --poster [PNG]` puts it on the delivery file as cover art. An mp4 holds either the
 cover art (iTunes metadata) or the director's script (an mdta key), never both — ffmpeg writes one or the other — so the
 master keeps its script (`reely reverse` reads it) and `reely render … --poster` attaches a cover only to a master
-recorded with `--no-script` (otherwise a `!` line says where the cover goes).
+recorded with `--no-script` (otherwise a `!` line says where the cover goes). **The poster on every delivery**: the
+delivery file is not the master, so `reely encode` puts the cover on it by default — `out/<name>/poster.png` when it is
+there and no older than the master, else `reely poster` chooses the frame now (an mp4 given without its scene file and
+without a poster beside it goes out bare, with a note); `--poster PNG` names another, `--no-poster` carries the script
+instead. `encode.latest.json` says which (`poster`). The `time` axis of `reely variants` (a realistic video only) lights
+every shot at another time of day — `dawn` `day` `golden` `night`, never the one the video mostly uses — through the
+prelude (a sentence shot is read into its object form, `Reel.real.parse`, and its `light` set).
+
+## Delivery and growth
+
+### Series (tools/series.py, modules/series.js)
+
+A series is a run of videos that share a look, a cast, a set and an opening. Its bible is `series/<name>.json`
+(`reely-series/1`; `reely series new kitchen --title "Kitchen Science" --style flat --palette citrus --music "…"`, for a
+realistic one `--set room --light window --cast host=woman:tone=medium,hair=bob`):
+
+| key | |
+|---|---|
+| `meta` | `//@` keys laid under the scene file's own (the file wins): `style palette bg ui fonts music deliver aspect texture motion loudness` |
+| `cast` | `{ host: { object: 'woman', options: { … } } }`: a realistic shot's subject named `host` (or `{ object: 'host', at, … }`, or the word in a shot sentence) is that member, its options under the subject's own |
+| `set` · `light` | a realistic shot that writes none takes these |
+| `actor` | keys laid under every scene's `actor` (2D: the style's host — `x`, `scale`, `from` …) |
+| `templates` | scenes by name: `{ series: 'opening' }` in a scene file is the template with the scene's own keys on top (`opening`, `closing`, any) |
+| `video` | `tension` `colorscript` `foley` `captionStyle` for a video that writes none |
+| `scenes` · `episodes` | an episode's scene count, and the episodes scaffolded so far (`{ n, topic, file }`) |
+
+A scene file joins with `//@series kitchen`; `build.py` reads the bible (a missing or broken one fails the build with one
+line), and `modules/series.js` lays it under `Reel.video` before anything reads the definition (`window.__SERIES__`).
+`series: 'x'` without `//@series`, or a template the bible does not have, fails the build. `reely series episode kitchen
+--topic "Why does bread rise?"` scaffolds `videos/kitchen-NN.scene.js` (the opening with the episode's title over it, a
+scene per beat, the closing; the concept's arc and rewind moment from `reely concepts`) and records it in the bible.
+Fixtures: `tests/series.scene.js`, `tests/series_bad.scene.js` (`series/kitchen.json`).
+
+### Analytics, the topic library and the next episode (tools/analytics.py, tools/topics.py, tools/episode.py)
+
+`reely analytics import stats.csv` reads what a platform exports — CSV long (`video,second,retention[,views]`), CSV wide
+(`video,views,0,1,2,…`) or JSON (`[{ video, views, retention: [shares] }]`; percentages are read as shares) — into
+`videos/.analytics.json` (`reely-analytics/1`: per video its views, its retention curve at whole seconds, the mean share
+still watching, the share at 3 s and at the end, and a snapshot of the credit each bar measure earned in its last
+`reely judge`). **Reweighting**: for each measure over the videos with a snapshot where it applies, r = Pearson's
+correlation of its credit with the mean retention; with n ≥ 3 and a credit that varies, its weight × clamp(1 + 0.5 · r · n
+/ (n + 5), 0.5, 1.5). Only the weights move (never a threshold, what is required or the score to clear); `reely judge`
+prints and reports (`analytics`) what moved; `--no-analytics` judges by the bar as written, and no file changes nothing.
+`reely topics [file]` ranks a library (the built-in one, or one topic a line / a JSON list / a CSV with a `topic`
+column): 40 % novelty (1 − its largest word overlap with a delivered video's title or a series' episode), 30 % fit (the
+best concept's), 15 % hook (a question, a number, 3–9 words), 15 % demand (the retention of analysed videos that share its
+words; 0.5 without analytics); `--scaffold NAME` writes the chosen one (with `--series`: the series' next episode).
+`reely episode next kitchen --questions comments.txt` clusters viewers' questions (content words, greedily by the word
+most of them share), takes the representative of each (the question sharing most words with the rest), ranks them by how
+many asked × novelty (one already answered — overlap ≥ 0.5 with an episode or a delivered title — is listed, never picked)
+and scaffolds the first through `reely series episode`, the questions it answers in its header. All of it deterministic,
+no network.
 
 ### Shards and the live editor (tools/shard.py, tools/cache.py, tools/_devedit.py, tools/_scenesrc.py)
 
@@ -1564,6 +1662,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 
 | module | order | what it does | reads | hooks |
 |---|---|---|---|---|
+| `series` | 5 | series — //@series <name> lays series/<name>.json (a bible: cast, set, light, look, music, an opening) under the scene file: a scene's `series: 'opening'` is the bible's template, a shot's subject named after a cast member is that member, a shot without a set or a light takes the bible's | scene `series` | validate |
 | `motion` | 10 | motion signatures — //@motion classic \| style \| <style id> and a video-level `motion` give blocks' entrances, the actor, tracks' enter / exit and the camera the style's ease, overshoot, anticipation, settle, twos and stagger; S.move(at, opts), Reel.motion.anticipate / overshoot / follow / arc / hold; the `pulse:` key's checks | video `motion` · meta `motion` | boot, scene, validate |
 | `tension` | 15 | the tension curve — `tension: 'rise-break-release'` (a named arc), points [[time, value, ease], …] or a scene's `tension: 0.8`; Reel.tension.at(T), S.tension; it drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture's accent and the cuts' length | scene `tension` · video `tension` | boot, scene, transition, validate |
 | `edit` | 17 | the director's eye — `coverage: ['front', '3/4']` (two angles of a scene and an edit between them on the phrases), `punch: 'auto' \| ['@word']` (jump cuts ~1.2× closer on the stressed words), `insert: { at: '@word', dur, block \| object \| shot }` (a B-roll cutaway while the narration runs on); Reel.edit.plan(i) / at(i, t) / cuts() | scene `punch` `coverage` `insert` | boot, world, validate |

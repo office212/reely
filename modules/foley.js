@@ -55,8 +55,8 @@
     DEDUP = 0.1, // seconds: a foley sound this close to a sound the video already makes is left out
     NEAR = 0.15, // seconds: an sfx without a pan or source takes the pan of the visual event this close to it
     WIDTH = 0.8, // the pan of a source at the frame's edge (never hard left / right: a phone speaker is narrow)
-    W = 1080,
-    H = 1920,
+    W = R.W,
+    H = R.H,
     // the material each style's world sounds of (any other: soft)
     STYLE_PALETTE = {
       flat: 'soft', noir: 'soft', realistic: 'soft', three3d: 'soft', glossy: 'glass', stainedglass: 'glass', space: 'glass',

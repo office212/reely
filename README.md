@@ -884,6 +884,8 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `//@durations` | | one length per scene instead, for a video without narration: `2.75, 4, 1.5, 3.5` (each 1.5 to 60 s; numbers or fractions) |
 | `//@palette` | | a named palette, a name plus overrides, or full `key=value` pairs |
 | `//@seed` | | a number; changes every seeded choice in the video |
+| `//@aspect` | | the frame: `9:16` (default, 1080×1920), `16:9` (1920×1080) or `1:1` (1080×1080); `--aspect` renders any file in another (see "Delivery and growth") |
+| `//@series` | | a series' bible, `series/<name>.json`: its look, music, cast, set and opening laid under the file |
 | `//@narration` | | a narration manifest `<name>.narration.json` written by `reely narrate` (audio + word timings: per-scene durations, captions and word anchors — see CLAUDE.md), or simply an audio file next to the scene file (`.mp3` `.wav` `.m4a` `.ogg` `.webm` `.flac`); it is embedded in the page, level-matched, and drives the ducking |
 | `//@sfx` | | `off` stops the director from scoring sound effects automatically |
 | `//@loop` | | `on`: a seamless loop — no opening wipe or closing fade, scene 1 cut in from the last scene, the sound's tail folded onto its head; `./reely loopqa` measures the seam |
@@ -1014,9 +1016,19 @@ Code command) runs the whole path:
 | **Judge** | `reely judge` · `reely perfect` | ONE headline score against `judge.bar.json` (hook, motion, dead air, cost, loop seam, loudness arc, layout, the tension fit — graded by its correlation —, sync, eyetrace, the rewind moment), one line each with where; `perfect` applies the four safe edits and lists the rest |
 | **Look** | `reely storyboard` · `reely eyetrace` · `reely tension` · `reely colorscript` | the board before any render (every scene's words, shot, edit and cheap frames), where the eye goes across every cut, the tension component of the score (designed against measured, and how far it moved the headline), the colour script as one strip |
 | **Choose** | `reely variants --judge` · `reely poster` | N variants (style, palette, hook, pace, music, tension) rendered, judged and ranked (`--pick best` adopts one); the best frame as cover art |
-| **Deliver** | `reely direct` · `reely encode` · `reely fingerprint --add` | the full record and its QA; the delivery file at its size budget (WhatsApp 16 MB, TikTok, Reels, Shorts); the layout recorded so the next video does not repeat it |
+| **Deliver** | `reely direct` · `reely encode` · `reely fingerprint --add` | the full record and its QA; the delivery file at its size budget (WhatsApp 16 MB, TikTok, Reels, Shorts, YouTube) with the poster as its cover art; the layout recorded so the next video does not repeat it |
 
-`videos/yawn.scene.js` was made this way, from the topic to a 14.2 MB WhatsApp file judged 94/100. Every recorded mp4
+`videos/yawn.scene.js` was made this way, from the topic to a 14.2 MB WhatsApp file judged 94/100.
+
+### Delivery and growth
+
+| | command | what it does |
+|---|---|---|
+| **Every frame** | `//@aspect 16:9` · `reely render x.scene.js --aspect 1:1` | the same scene file as a 1920×1080 or 1080×1080 video: written once in the 9:16 frame, its stage, boxes, actor, tracks and camera carried into the new frame zone by zone (the actor of a wide frame stands beside the stage); the 9:16 render is unchanged byte for byte |
+| **Series** | `reely series new kitchen` · `//@series kitchen` · `reely series episode kitchen --topic "…"` | a bible — look, music, a cast, a set and light, an opening — laid under every episode's scene file; the next episode scaffolded and recorded |
+| **What to make** | `reely topics` · `reely episode next kitchen --questions comments.txt` | a topic library ranked on novelty against what was delivered, fit, hook and demand; viewers' questions clustered and the most asked one scaffolded as the next episode |
+| **What worked** | `reely analytics import stats.csv` | views and retention per second from the platform's export; `reely judge` then weighs each measure by how it went with retention (bounded, deterministic; `--no-analytics`) |
+| **Time of day** | `reely variants x.scene.js --axes time` | a realistic video lit at dawn, by day, at golden hour or at night | Every recorded mp4
 carries its own scene file: `reely reverse out/x/x.mp4` gives it back byte for byte.
 
 What the director's tools show, on the yawn video:
@@ -1236,6 +1248,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `assets/` | the cast's committed models and maps (`vitruvian/` `makehuman/` `stylized/` `animals/`), each with its licence in `CREDITS.md` |
 | `styles/realistic.js` · `styles/_models.js` | the realistic render mode: renderer, light rigs, lens, particles · the sculpting kit and the subjects |
 | `blocks.js` · `objects.js` | the block catalog (comparison, flow, graph…) and the icon library every style draws in its own look |
+| `modules/*.js` | nineteen engine modules bundled into every video: `series` `camera` `tracks` `beats` `motion` `tension` `loop` `morph` `worlds` `reactive` `droste` `timewarp` `multiplane` `colorscript` `kinetic` `foley` `voicescore` `sound` `synth` (`./reely catalog` lists what each reads and hooks) |
 | `modules/*.js` | twenty engine modules bundled into every video: `camera` `tracks` `beats` `motion` `tension` `loop` `morph` `worlds` `reactive` `droste` `timewarp` `multiplane` `colorscript` `kinetic` `foley` `musicform` `voicescore` `mic` `sound` `synth` (`./reely catalog` lists what each reads and hooks) |
 | `palettes.json` | twelve named palettes; every style takes any palette |
 | `videos/seed.scene.js` | the proof video (watercolor, 10 × 8 s) |
@@ -1586,6 +1599,7 @@ measurements on a smaller box.
 - ✅ **Camera:** eleven named moves, keyframes aimed at what a scene shows, seeded shake, a move that runs on over a cut, motion blur; each style says whether its decoration rides with the world
 - ✅ **Tracks:** layers on the video's timeline that live across cuts — keys, paths, follow, cycles in seconds or beats — under, over or on the hud
 - ✅ **Beat grid:** exact for the generative score, measured from a music file by `reely beats` (NumPy only); beat, bar, onset and section anchors, `S.pulse`; cuts put on the bar by `narrate --grid` and `beats --snap`
+- ✅ **Engine modules:** `Reel.extend` with its hook points and anchor heads; nineteen modules are built on it (series, camera, tracks, beats, motion, tension, loop, morph, worlds, reactive, droste, timewarp, multiplane, colour script, kinetic, foley, voicescore, sound, synth), and a scene file can add its own
 - ✅ **Engine modules:** `Reel.extend` with its hook points and anchor heads; twenty modules are built on it (camera, tracks, beats, motion, tension, loop, morph, worlds, reactive, droste, timewarp, multiplane, colour script, kinetic, foley, music form, voicescore, mic, sound, synth), and a scene file can add its own
 - ✅ **Regression harness:** `reely selftest` (unit tests, fixtures that declare their outcome, browser tests on real pixels and sound) and `reely golden` (sampled frames and audio bounces against a baseline); CI runs the selftest
 - ✅ **Realistic render mode:** 23 subjects (the cast of seven among them), 8 sets, 10 light rigs, 8 kinds of particles, 9 camera moves; depth of field with rack focus on a word, volumetric light, motion blur, groomed hair and fur, a skin model, a cast with a facial rig, glTF model files, catchlights

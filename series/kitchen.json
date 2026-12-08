@@ -1,0 +1,55 @@
+{
+ "format": "reely-series/1",
+ "name": "kitchen",
+ "title": "Kitchen Science",
+ "about": "Short kitchen-science explainers: one everyday question per episode, the same host, look and opening.",
+ "meta": {
+  "style": "flat",
+  "bg": "#10131f",
+  "ui": "#ffffff",
+  "fonts": "default",
+  "music": "mood=playful key=G tempo=112 arp=on sub=on",
+  "palette": "citrus"
+ },
+ "actor": {
+  "x": 220,
+  "y": 1390,
+  "scale": 0.6,
+  "from": "left"
+ },
+ "templates": {
+  "opening": {
+   "bg": "warm",
+   "title": {
+    "text": "Kitchen *Science*",
+    "at": 0
+   },
+   "say": "Welcome back to Kitchen Science, where dinner is an experiment.",
+   "transition": {
+    "intro": false
+   },
+   "block": {
+    "type": "figure",
+    "object": "flame",
+    "label": "today's experiment",
+    "at": 0
+   }
+  },
+  "closing": {
+   "bg": "soft",
+   "title": "Try it *tonight*",
+   "say": "Try it tonight, and send us your next kitchen question.",
+   "block": {
+    "type": "figure",
+    "object": "question",
+    "label": "your question next",
+    "at": "@question"
+   }
+  }
+ },
+ "video": {
+  "tension": "rise-break-release"
+ },
+ "scenes": 6,
+ "episodes": []
+}

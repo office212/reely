@@ -201,7 +201,7 @@
       }
       for (let i = 0; i < 5; i++) {
         const x = r.range(0, W) + Math.sin(S.T * 0.2 + i) * 60,
-          y = r.range(900, 1700) - ((S.T * 14) % 200),
+          y = r.range(900 * (H / 1920), 1700 * (H / 1920)) - ((S.T * 14) % 200),
           rad = r.range(180, 320);
         ctx.fillStyle = R.grad.radial(ctx, x, y, 0, rad, [rgba(WHITE, 0.05 * clamp(t)), rgba(WHITE, 0)]);
         ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
@@ -209,6 +209,7 @@
     },
 
     character: { name: 'Sam', draw: drawSam, poses: R.POSES },
+    aspects: ['9:16', '16:9', '1:1'], // the frames it draws (//@aspect): its world is laid out from W, H and the aspect map
 
     titleStyle: {
       font: 'display',

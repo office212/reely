@@ -968,7 +968,7 @@
           blur: spec.blur == null ? 'auto' : spec.blur,
           items: items
             ? items.map((it, n) => {
-                const at = Array.isArray(it.at) ? it.at : Array.isArray(spec.at) ? spec.at : [W / 2, H / 2],
+                const at = Array.isArray(it.at) ? R.aspect.point(it.at) : Array.isArray(spec.at) ? R.aspect.point(spec.at) : [W / 2, H / 2], // at: in the 9:16 frame (the aspect map)
                   size = num(it.size) ? it.size : num(spec.size) ? spec.size : SIZE,
                   o = { object: it.object, params: it.params || (kind === 'object' ? spec.params : undefined), colors: it.colors || (kind === 'object' ? spec.colors : undefined), flip: !!(it.flip != null ? it.flip : spec.flip) };
                 return Object.assign(o, { x: at[0], y: at[1], size, alpha: num(it.alpha) && kind === 'objects' ? it.alpha : 1, seed: n, key: JSON.stringify([o.object, size, o.flip, o.params || null, o.colors || null]) });
