@@ -395,18 +395,18 @@ quality tiers with measured times, and how to sculpt a new subject.
 
 <img src="docs/img/readme-showcase.webp" alt="Five frames of the showcase video: a woman in window light asking if that is really her, a man on the street, an elder in the lab, a child in the living room, the woman again speaking to the camera" width="100%">
 
-`videos/voice.scene.js` — *Why Does Your Voice Sound Weird?*, 11 scenes, 73 s — is the finish line of the realism
+`videos/voice.scene.js` — *Why Does Your Voice Sound Weird?*, 11 scenes, 70 s — is the finish line of the realism
 program ([PROGRAM.md](PROGRAM.md)): one video that uses all of it at once. Four Vitruvian people, each with their own
-complexion, hair and idle body, speak the narration (lips, `act: 'auto'`, blinks after phrases, breaths before them, a
-conversation gaze); they stand in the room, the lab and the street (depth layers, floor reflections, contact shadows)
+complexion, hair and idle body, speak the narration in their own neural voices (Kokoro, a `voice:` per scene; the lips
+on the aligned phonemes; `act: 'auto'`, blinks after phrases, breaths before them, a conversation gaze); they stand in the room, the lab and the street (depth layers, floor reflections, contact shadows)
 under window, loop and Rembrandt light; the camera is held by someone, keeps the 180° rule across the two-shot and the
 single after it, and racks onto a face on a starred word; post grain, halation and skin protection finish each frame.
 Blocks (a flow, a cutaway, a comparison) and kinetic type sit over quiet shots of the same sets. The sound has each set's
 room tone and foley, a score that listens to the narrator (`voicescore`), and music and master lanes that follow a
 per-scene tension curve up to the rewind moment in scene 8 and down to a hushed ending.
 
-`reely judge` scores it **97/100**: hook, motion, dead air, cost, loudness (7.1 LU of range), layout, sync, eyetrace,
-the rewind moment and character realism (97) all pass; the tension fit is r = 0.65.
+`reely judge` scores it **97/100**: hook, motion, dead air, cost, loudness (7.9 LU of range), layout, sync, eyetrace,
+the rewind moment and character realism (97) all pass; the tension fit is r = 0.61.
 
 ### The cast
 
@@ -468,6 +468,11 @@ an exclamation, and small down strokes on the stressed words — each gesture ri
 a run of strokes before the hands go back to rest. The text colours the face: *cringe* is a grimace, *strange* raises one
 brow, a warm line (*thank you, my friend*) smiles. `gestures: false` or `emotion: false` turns one off; `gestures: 'auto'`
 also moves the stylized body (`tests/gestures.scene.js`).
+
+**People react.** In a two-shot the one who does not speak listens: looks at the speaker, nods just after the phrases end
+(never in time with anything), smiles along with a warm line; the speaker looks back. A speaker's eyes drop to a counter
+or a chart as it lands beside them and come back. A title that slams in with a "!" makes everyone flinch for a moment
+(`tests/interaction.scene.js`).
 
 **Cloth.** Clothes are worn, not painted on: a long-sleeved outfit has real sleeves to the wrist, set in at the shoulder
 and fitted to the arm; sleeves gather in soft folds at the elbows and trousers at the knees and over the shoes, deeper
@@ -963,7 +968,7 @@ What the director's tools show, on the yawn video:
 | `videos/faceid.scene.js` | How Does a Phone See Your Face in the Dark? | 5 × 8 s = 40 s | `dotmatrix` | a short format written for one style's own helpers |
 | `videos/penguin.scene.js` | How Do Penguins Survive the Cold? | 10 scenes, narration-timed ≈ 84 s | `realistic` | the realistic render mode: shots, a huddle of eight subjects, rack focus on words, blocks over shots |
 | `videos/yawn.scene.js` | Why do we yawn? | 11 scenes, narration-timed ≈ 84 s (a recorded voice) | `flat` | the first video made end to end with `/direct` and `reely direct`: a tension curve, a colour script that heats the picture and flips it cold, a 0.6 s freeze with every sound cut, mix lanes that follow the heat; judged 94/100, delivered to WhatsApp at 14.2 MB |
-| `videos/voice.scene.js` | Why Does Your Voice Sound Weird? | 11 scenes, narration-timed = 73 s | `realistic` | [the showcase](#the-showcase-every-stage-in-one-video): the speaking Vitruvian cast in three sets, coverage across a two-shot, blocks and kinetic type over shots, foley, voicescore, mix lanes on a tension curve, a rewind; judged 97/100 |
+| `videos/voice.scene.js` | Why Does Your Voice Sound Weird? | 11 scenes, narration-timed = 70 s | `realistic` | [the showcase](#the-showcase-every-stage-in-one-video): the speaking Vitruvian cast in four neural voices in three sets, coverage across a two-shot, blocks and kinetic type over shots, foley, voicescore, mix lanes on a tension curve, a rewind; judged 97/100 |
 
 ## Showreel
 

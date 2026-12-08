@@ -620,6 +620,16 @@ each other, a sentence); <code>tests/browser/portrait.py</code> reads it through
 { object: 'man', options: { base: 'stylized', gestures: 'auto' } }      // the stylized body gestures too</code></pre>
 <p>The Vitruvian and stylized bodies gesture; the MakeHuman and sculpted people keep their idle arms. The probe reports each subject's <code>gesture</code> (the plan, the emotions, what each arm is doing) and <code>face.raise</code>; the realism part <code>gesture</code> checks that every stroke really moves the hand and every emotion reaches the face. Fixture: <code>tests/gestures.scene.js</code>; <code>tests/browser/gestures.py</code>.</p>
 
+<p><b>People react to each other.</b> Nothing to write: in a shot with a speaker (<code>lips: true</code>) and someone without lips, they interact.</p>
+<table><thead><tr><th>who</th><th>what they do</th><th>turn it off</th></tr></thead><tbody>
+<tr><td>the listener</td><td>looks at the speaker, nods just after most phrase ends (each person on their own rhythm), smiles with a warm line, raises the brows with a doubt</td><td><code>listen: false</code></td></tr>
+<tr><td>the speaker</td><td>looks back at the listener; glances at each block (a counter, a graph) as it lands, toward its slot, and back</td><td><code>glance: false</code></td></tr>
+<tr><td>everyone</td><td>flinches when a title lands with a "!" or kinetic type slams a <i>*starred*</i> word: the eyes shut, the brows jump, the head pulls back</td><td><code>flinch: false</code></td></tr>
+</tbody></table>
+<pre><code>shot: { subject: [{ object: 'woman', options: { lips: true, act: 'auto' } }, { object: 'man' }], set: 'room', camera: { size: 'medium' } }
+shot: { subject: …, interact: false }   // the old behaviour: everyone looks at the lens</code></pre>
+<p>A gaze you write wins. The probe reports the head's <code>face.nod</code>. Fixture: <code>tests/interaction.scene.js</code>; <code>tests/browser/interaction.py</code>.</p>
+
 <p><b>Cloth.</b> Clothes move and fold with the body under them:</p>
 <table><thead><tr><th>part</th><th>what it does</th></tr></thead><tbody>
 <tr><td>sleeves</td><td>a long-sleeved outfit (<code>casual shirt stripes check suit jacket coat skirt</code>) wears real sleeves on the Vitruvian body: set in at the shoulder over its T-shirt, fitted to the arm with an ease, to the wrist, bending exactly like the arm</td></tr>
