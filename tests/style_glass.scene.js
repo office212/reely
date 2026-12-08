@@ -36,7 +36,7 @@
         title: 'Before and *after*',
         say: 'Restless nights turn into deep, steady sleep.',
         block: { type: 'comparison', left: { object: 'cloud', label: 'restless', note: 'up at three' }, right: { object: 'moon', label: 'deep sleep', note: 'all night', at: '@deep' }, highlight: 'right' },
-        camera: { move: 'drift', dir: 'left' },
+        camera: { move: 'drift', dir: 'right' },
       },
       {
         bg: 'cool',

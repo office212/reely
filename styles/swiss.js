@@ -190,6 +190,33 @@
   // the palette the blocks read: its accent is the sheet's (red reads on paper, yellow on the red sheet)
   const PAL = Object.assign({}, P);
   Object.defineProperty(PAL, 'accent', { enumerable: true, get: () => cur.M.accent || P.accent });
+  // …and its colours: one that does not reach 3 : 1 on the sheet's paper (red on the yellow sheet) is deepened until it
+  // does, so a big comparison value or a label in a block colour reads on every sheet
+  const ratio = (a, b) => {
+    const L = c => {
+      const v = R.parseColor(c).slice(0, 3).map(x => ((x /= 255) <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)));
+      return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+    };
+    const x = L(a),
+      y = L(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  const LISTS = new Map();
+  const listOn = (src, M) => {
+    const key = src.join() + M.paper + M.ink;
+    let out = LISTS.get(key);
+    if (!out) {
+      out = src.map(c => {
+        let d = c;
+        for (let k = 0.1; k <= 1.001 && ratio(d, M.paper) < 3.2; k += 0.1) d = K.mx(c, M.ink, k);
+        return d;
+      });
+      LISTS.set(key, out);
+    }
+    return out;
+  };
+  for (const name of ['colors', 'list'])
+    if (Array.isArray(P[name])) Object.defineProperty(PAL, name, { enumerable: true, get: () => listOn(P[name], cur.M) });
 
   R.style({
     id: 'swiss',

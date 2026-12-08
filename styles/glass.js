@@ -213,12 +213,12 @@
       c.translate(CARD_M - x, CARD_M - y);
       c.save();
       R.shadow(c, dark ? 'rgba(0,0,0,.45)' : 'rgba(40,30,110,.16)', 60, 0, 24);
-      c.fillStyle = dark ? 'rgba(255,255,255,.06)' : 'rgba(255,255,255,.34)';
+      c.fillStyle = dark ? 'rgba(16,12,52,.46)' : 'rgba(255,255,255,.34)'; // on a dark ground: smoked glass, so white type reads over the brightest aurora
       shapes.roundRect(c, x, y, w, h, r);
       c.fill();
       c.restore();
       // frost: a pale wash over what lies behind, lighter toward the top
-      c.fillStyle = grad.linear(c, 0, y, 0, y + h, dark ? ['rgba(255,255,255,.1)', 'rgba(255,255,255,.03)'] : ['rgba(255,255,255,.32)', 'rgba(255,255,255,.12)']);
+      c.fillStyle = grad.linear(c, 0, y, 0, y + h, dark ? ['rgba(255,255,255,.09)', 'rgba(255,255,255,.02)'] : ['rgba(255,255,255,.32)', 'rgba(255,255,255,.12)']);
       shapes.roundRect(c, x, y, w, h, r);
       c.fill();
       c.lineWidth = 2.5;
@@ -227,10 +227,14 @@
       c.stroke();
     });
 
+  // the palette the blocks read: on a dark ground the accent is a light pink (the deep one does not read on smoked glass)
+  const PAL = Object.assign({}, P);
+  Object.defineProperty(PAL, 'accent', { enumerable: true, get: () => (cur.dark && !R.palette ? '#ffa8d8' : P.accent) });
+
   R.style({
     id: 'glass',
     requires: ['kit'],
-    palette: P,
+    palette: PAL,
     fonts: { display: 'Sora', body: 'Sora' },
     textureMode: 'static',
     contrast: () => (cur.dark ? '#ffffff' : P.ink),
