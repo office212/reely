@@ -247,9 +247,11 @@ def run_layout(built):
         want = [text for kind, text in expectations(scene) if kind == "layout-error"]
         try:
             # --no-cost: the encoding-cost estimate has its own browser test; here it would only add seconds to every fixture
-            r = subprocess.run([sys.executable, str(ROOT / "sheet.py"), str(html), "--no-live", "--bench", "0", "--no-cost"], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(ROOT), timeout=1200)
+            # a heavy cast fixture (`// tags: cast`: twenty lit headshots and the like) gets 40 minutes, every other 20
+            limit = 2400 if "cast" in tags_of(scene) else 1200
+            r = subprocess.run([sys.executable, str(ROOT / "sheet.py"), str(html), "--no-live", "--bench", "0", "--no-cost"], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(ROOT), timeout=limit)
         except subprocess.TimeoutExpired:
-            return ("layout", name, False, "sheet.py was still running after 20 minutes")
+            return ("layout", name, False, f"sheet.py was still running after {limit // 60} minutes")
         found = [ln.strip()[2:] for ln in r.stdout.splitlines() if ln.strip().startswith("✗ ")]
         layout = [x for x in found if x.startswith("layout:")]
         other = [x for x in found if not x.startswith("layout:")]
