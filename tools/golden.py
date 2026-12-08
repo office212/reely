@@ -225,17 +225,23 @@ def unpack(text, dtype, width):
     return np.frombuffer(b"".join(raw[k * n:(k + 1) * n] for k in range(width)), dtype=np.uint8).reshape(width, n).T.copy().view(dtype).reshape(-1)
 
 
-def frame_diff(a, b):
+def frame_size(s):
+    """A sample's frame (w, h): a //@aspect 16:9 or 1:1 target carries its own; every other one is 1080×1920."""
+    return tuple(s.get("frame") or (W, H)) if isinstance(s, dict) else (W, H)
+
+
+def frame_diff(a, b, size=(W, H)):
     """How different two frames are, from their cell sums: (mean absolute difference 0…255, changed box (x, y, w, h) or None)."""
     import numpy as np
+    fw, fh = size
     x, y = unpack(a, "<u4", 4).astype(np.int64), unpack(b, "<u4", 4).astype(np.int64)
     if x.shape != y.shape:
-        return 255.0, (0, 0, W, H)
-    d = np.abs(x - y).reshape(H // CELL, W // CELL)
+        return 255.0, (0, 0, fw, fh)
+    d = np.abs(x - y).reshape(fh // CELL, fw // CELL)
     if not d.any():
         return 0.0, None  # the hashes differ, the cell sums do not: the change cancels out inside every cell
     ys, xs = np.nonzero(d)
-    return float(d.sum()) / (3 * W * H), (int(xs.min()) * CELL, int(ys.min()) * CELL, int(xs.max() - xs.min() + 1) * CELL, int(ys.max() - ys.min() + 1) * CELL)
+    return float(d.sum()) / (3 * fw * fh), (int(xs.min()) * CELL, int(ys.min()) * CELL, int(xs.max() - xs.min() + 1) * CELL, int(ys.max() - ys.min() + 1) * CELL)
 
 
 def envelope(wav):
@@ -349,7 +355,9 @@ def shoot(builder, record, browser, root, out_dir, job):
             html = builder.build(root / job["scene"], job["style"], name=safe(job["name"]), out_dir=out_dir, quiet=True)
         except builder.BuildError as e:
             raise RuntimeError("build: " + "; ".join(e.args[0] if isinstance(e.args[0], list) else [str(e.args[0])])) from None
-        style = record.read_meta(html).get("style")
+        meta = record.read_meta(html)
+        style = meta.get("style")
+        fw, fh = {"16:9": (1920, 1080), "1:1": (1080, 1080)}.get(meta.get("aspect"), (W, H))  # //@aspect
         stage3d = "full" if style == "realistic" else "auto"  # what record.py records a realistic video with
         guard = getattr(record, "GUARD_FN", None)  # `against <ref>` runs this file over an older record.py: no guard there
         js = SAMPLE_JS.replace("(GUARD)", "(" + guard + ")" if guard else "(() => [0, 0, 0, 0])")
@@ -359,13 +367,15 @@ def shoot(builder, record, browser, root, out_dir, job):
         frames = plan(info["starts"], info["duration"], job["heavy"])
         for key, scene, t in frames[:1] + (frames[:0:-1] if job.get("reverse") else frames[1:]):  # the boot frame exists only before the first seek
             r = page.evaluate(js, [t, CELL, style in getattr(record, "GPU_STYLES", ())])
-            if (r["w"], r["h"]) != (W, H):
-                raise RuntimeError(f"the stage is {r['w']}×{r['h']}, not {W}×{H}")
+            if (r["w"], r["h"]) != (fw, fh):
+                raise RuntimeError(f"the stage is {r['w']}×{r['h']}, not {fw}×{fh}")
             if r["nan"]:
                 raise RuntimeError(f"{key} (t={t:.2f}s): {r['nan']} pixel(s) whose light is not a number (the NaN mark, record.py's frame guard)")
             s = res["samples"][key] = {"scene": scene, "t": round(t or 0.0, 6), "hash": r["hash"], "sig": pack(base64.b64decode(r["sig"]))}
+            if (fw, fh) != (W, H):
+                s["frame"] = [fw, fh]  # only a non-vertical target says so: a 9:16 baseline is byte for byte what it was
             if job["frames"] == "all" or (job["frames"] == "changed" and job["known"].get(key) not in (None, r["hash"])):
-                s["jpeg"] = page.evaluate(FRAME_JS, [FRAME_W, FRAME_H])
+                s["jpeg"] = page.evaluate(FRAME_JS, [FRAME_W, FRAME_H] if (fw, fh) == (W, H) else [FRAME_H * fw // max(fw, fh), FRAME_H * fh // max(fw, fh)])
         if errors:
             raise RuntimeError("page error while rendering: " + errors[0])
         if job["audio"]:
@@ -589,7 +599,7 @@ def merge_passes(passes):
                 t = (o.get("samples") or {}).get(key)
                 if t and t["hash"] != s["hash"]:
                     s["unstable"] = True
-                    s["noise"] = round(max(s.get("noise", 0.0), frame_diff(s["sig"], t["sig"])[0]), 5)
+                    s["noise"] = round(max(s.get("noise", 0.0), frame_diff(s["sig"], t["sig"], frame_size(s))[0]), 5)
                     unstable.append(f"{name} {key}")
             a, b = res.get("audio"), o.get("audio")
             if a and b:
@@ -742,7 +752,7 @@ def compare(base, now, targets, in_scope):
             elif s["hash"] == o["hash"]:
                 rows[name][0] += 1
             else:
-                mad, box = frame_diff(o["sig"], s["sig"])
+                mad, box = frame_diff(o["sig"], s["sig"], frame_size(s)) if frame_size(o) == frame_size(s) else (255.0, (0, 0) + frame_size(s))
                 if o.get("unstable") and mad <= max(0.05, 4 * o.get("noise", 0)):  # a frame that was not bit-stable when the baseline was saved
                     rows[name][0] += 1
                     continue
@@ -781,15 +791,15 @@ def line(d):
     return f"{where} · {d['text']}"
 
 
-def thumb(sig):
+def thumb(sig, size=(W, H)):
     """A grey 54×96 picture from a signature — the old side of a diff when no JPEG was kept."""
     import numpy as np
     from PIL import Image
-    g = (unpack(sig, "<u4", 4).astype(np.float64) / (3 * CELL * CELL)).clip(0, 255).astype(np.uint8).reshape(H // CELL, W // CELL)
+    g = (unpack(sig, "<u4", 4).astype(np.float64) / (3 * CELL * CELL)).clip(0, 255).astype(np.uint8).reshape(size[1] // CELL, size[0] // CELL)
     return Image.fromarray(g).convert("RGB").resize((FRAME_W, FRAME_H), Image.BILINEAR)
 
 
-def write_diff(path, title, old_jpeg, old_sig, new_jpeg, new_sig, box):
+def write_diff(path, title, old_jpeg, old_sig, new_jpeg, new_sig, box, size=(W, H)):
     """baseline | now | where it changed — one PNG."""
     import numpy as np
     from PIL import Image, ImageDraw, ImageFont
@@ -798,12 +808,12 @@ def write_diff(path, title, old_jpeg, old_sig, new_jpeg, new_sig, box):
         f_head, f_lab = sheet.font(17), sheet.font(15)
     except BaseException:  # noqa: BLE001 - sheet.py exits when its own imports are missing; the labels then use Pillow's built-in face
         f_head = f_lab = ImageFont.load_default()
-    old = Image.open(old_jpeg).convert("RGB").resize((FRAME_W, FRAME_H)) if old_jpeg and Path(old_jpeg).is_file() else thumb(old_sig)
-    new = Image.open(io.BytesIO(new_jpeg)).convert("RGB").resize((FRAME_W, FRAME_H)) if new_jpeg else thumb(new_sig)
+    old = Image.open(old_jpeg).convert("RGB").resize((FRAME_W, FRAME_H)) if old_jpeg and Path(old_jpeg).is_file() else thumb(old_sig, size)
+    new = Image.open(io.BytesIO(new_jpeg)).convert("RGB").resize((FRAME_W, FRAME_H)) if new_jpeg else thumb(new_sig, size)
     a, b = unpack(old_sig, "<u4", 4).astype(np.float64), unpack(new_sig, "<u4", 4).astype(np.float64)
     heat = Image.blend(new, Image.new("RGB", new.size, (0, 0, 0)), 0.72)
     if a.shape == b.shape:  # how much each 20 px cell changed, strongest change = full red (square root, so faint changes still show)
-        d = np.abs(a - b).reshape(H // CELL, W // CELL)
+        d = np.abs(a - b).reshape(size[1] // CELL, size[0] // CELL)
         k = np.sqrt(d / d.max()) if d.max() > 0 else d
         red = Image.fromarray((k * 255).astype(np.uint8)).resize((FRAME_W, FRAME_H), Image.NEAREST)
         heat = Image.composite(Image.new("RGB", new.size, (255, 48, 48)), heat, red)
@@ -818,7 +828,7 @@ def write_diff(path, title, old_jpeg, old_sig, new_jpeg, new_sig, box):
         out.paste(im, (x, y))
         dr.text((x, head + 4), name, font=f_lab, fill=(200, 205, 215))
         if box:
-            k = FRAME_W / W
+            k = FRAME_W / size[0]
             dr.rectangle([x + box[0] * k - 1, y + box[1] * k - 1, x + (box[0] + box[2]) * k, y + (box[1] + box[3]) * k], outline=(255, 70, 70), width=2)
     path.parent.mkdir(parents=True, exist_ok=True)
     out.save(path)
@@ -875,7 +885,7 @@ def cmd_check(a, base=None, base_path=None, title="golden check"):
                 continue
             s, o = now[d["target"]]["samples"][d["key"]], base["targets"][d["target"]]["samples"][d["key"]]
             write_diff(out / d["target"] / (d["key"].replace(":", "-") + ".png"), (f"{d['target']} · scene {d['scene']} · t={d['t']:.2f}s ({label(d['key'])})", d["text"]),
-                       frame_file(folder, d["target"], d["key"]), o["sig"], base64.b64decode(s["jpeg"]) if s.get("jpeg") else None, s["sig"], d.get("box"))
+                       frame_file(folder, d["target"], d["key"]), o["sig"], base64.b64decode(s["jpeg"]) if s.get("jpeg") else None, s["sig"], d.get("box"), frame_size(s))
             n += 1
         say(f"  pictures  {n} side-by-side PNG(s) in {out}/" + ("" if folder.is_dir() or not n else "   (the baseline kept no JPEGs — `save --frames` — so the old side is its 54×96 signature)"))
 

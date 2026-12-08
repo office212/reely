@@ -56,7 +56,8 @@ def _on_audio(wav, n, ev):
         if e.type == _EV_WORD:
             _STATE["events"].append(("W", e.text_position, e.length, e.sample))
         elif e.type == _EV_PHONEME:
-            _STATE["events"].append(("P", e.id.string.decode("ascii", "replace"), e.sample))
+            # some espeak-ng builds prefix the phoneme's stress (' primary, , secondary): the name alone
+            _STATE["events"].append(("P", e.id.string.decode("ascii", "replace").lstrip("',%="), e.sample))
         k += 1
     return 0
 

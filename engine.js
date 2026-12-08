@@ -44,9 +44,12 @@
       }
     }
   }
-  const W = 1080,
-    H = 1920,
-    FORMAT = root.__VIDEO_META__ || {}, // build.py writes the scene file's //@ meta here, ahead of every script
+  const FORMAT = root.__VIDEO_META__ || {}, // build.py writes the scene file's //@ meta here, ahead of every script
+    // //@aspect 9:16 (the default) · 16:9 · 1:1 — the frame's size; every zone below is derived from it (see ASPECT_ZONES)
+    FRAMES = { '9:16': [1080, 1920], '16:9': [1920, 1080], '1:1': [1080, 1080] },
+    ASPECT = FRAMES[FORMAT.aspect] ? FORMAT.aspect : '9:16',
+    W = FRAMES[ASPECT][0],
+    H = FRAMES[ASPECT][1],
     SCENES = Math.max(1, Math.round(+FORMAT.scenes) || 10),
     SCENE_DUR = +FORMAT.sceneDuration > 0 ? +FORMAT.sceneDuration : 8,
     // Narration-driven timing: a narration manifest (//@narration x.narration.json) gives every scene its own length.
@@ -96,15 +99,82 @@
    * the top strip, the bottom strip and a column of buttons on the lower right. Blocks draw inside `stage`; with an
    * actor on screen the stage ends higher (`stageActor`). sheet.py's layout QA checks every frame against these.
    */
-  const ZONES = {
-    frame: { x: 0, y: 0, w: W, h: H },
-    safe: { x: 40, y: 200, w: 1000, h: 1320 }, // y 200 … 1520
-    right: { x: 960, y: 1000, w: 120, h: 520 }, // the like / comment / share column
-    title: { x: 90, y: 215, w: 900, h: 285 },
-    stage: { x: 120, y: 540, w: 840, h: 790 }, // y 540 … 1330
-    stageActor: { x: 120, y: 540, w: 840, h: 560 }, // y 540 … 1100, the actor stands below
-    captions: { x: 90, y: 1340, w: 900, h: 175 }, // the caption chip's bottom edge sits at y 1510
+  const ASPECT_ZONES = {
+    '9:16': {
+      frame: { x: 0, y: 0, w: W, h: H },
+      safe: { x: 40, y: 200, w: 1000, h: 1320 }, // y 200 … 1520
+      right: { x: 960, y: 1000, w: 120, h: 520 }, // the like / comment / share column
+      title: { x: 90, y: 215, w: 900, h: 285 },
+      stage: { x: 120, y: 540, w: 840, h: 790 }, // y 540 … 1330
+      stageActor: { x: 120, y: 540, w: 840, h: 560 }, // y 540 … 1100, the actor stands below
+      captions: { x: 90, y: 1340, w: 900, h: 175 }, // the caption chip's bottom edge sits at y 1510
+    },
+    // 16:9 (YouTube, a laptop): no app column; the title across the top, the stage in the middle, an actor beside it
+    '16:9': {
+      frame: { x: 0, y: 0, w: W, h: H },
+      safe: { x: 60, y: 30, w: 1800, h: 1020 }, // y 30 … 1050: the player's own controls sit under the bottom strip
+      right: { x: W, y: H, w: 0, h: 0 }, // no button column
+      title: { x: 160, y: 36, w: 1600, h: 216 },
+      stage: { x: 360, y: 270, w: 1200, h: 590 }, // y 270 … 860
+      stageActor: { x: 580, y: 270, w: 760, h: 590 }, // the actor stands in a column beside it (left or right, as written)
+      captions: { x: 360, y: 875, w: 1200, h: 160 }, // the chip's bottom edge sits at y 1030
+    },
+    // 1:1 (a feed post): the 9:16 layout pressed to a square
+    '1:1': {
+      frame: { x: 0, y: 0, w: W, h: H },
+      safe: { x: 40, y: 40, w: 1000, h: 1000 },
+      right: { x: W, y: H, w: 0, h: 0 },
+      title: { x: 90, y: 44, w: 900, h: 200 },
+      stage: { x: 120, y: 262, w: 840, h: 556 }, // y 262 … 818
+      stageActor: { x: 120, y: 262, w: 840, h: 420 }, // y 262 … 682, the actor stands below
+      captions: { x: 90, y: 858, w: 900, h: 170 }, // the chip's bottom edge sits at y 1023
+    },
   };
+  const ZONES = ASPECT_ZONES[ASPECT];
+  /**
+   * The aspect map. A scene file is written once, in the 1080×1920 frame: an actor's x / y / scale, a block's `box`, a
+   * track's keys and path, a plane's `at`, a scene's own `stage`. At another aspect those coordinates are carried into
+   * its frame zone by zone — piecewise linear between the 9:16 frame's zone edges and the same edges of the new frame
+   * (the title band, the stage, the captions), so a point on the stage stays at its place on the stage. At 9:16 every
+   * function here is the identity and hands back what it was given (the same object): a vertical video draws exactly
+   * as it always did. Raw draw() code reads S.W, S.H and S.stage.
+   */
+  const aspect = (() => {
+    const Z = ASPECT_ZONES['9:16'],
+      same = ASPECT === '9:16';
+    const xs = [0, Z.stage.x, Z.stage.x + Z.stage.w, 1080],
+      ys = [0, Z.title.y, Z.title.y + Z.title.h, Z.stage.y, Z.stage.y + Z.stage.h, Z.captions.y + Z.captions.h, 1920],
+      Xs = [0, ZONES.stage.x, ZONES.stage.x + ZONES.stage.w, W],
+      Ys = [0, ZONES.title.y, ZONES.title.y + ZONES.title.h, ZONES.stage.y, ZONES.stage.y + ZONES.stage.h, ZONES.captions.y + ZONES.captions.h, H];
+    const pw = (a, b, v) => {
+      if (typeof v !== 'number' || !isFinite(v)) return v;
+      let k = 0;
+      while (k < a.length - 2 && v > a[k + 1]) k++;
+      return b[k] + ((v - a[k]) * (b[k + 1] - b[k])) / (a[k + 1] - a[k]);
+    };
+    const x = v => (same ? v : pw(xs, Xs, v)),
+      y = v => (same ? v : pw(ys, Ys, v)),
+      // a length across or down: the local scale of the zone it lies in (the stage's)
+      sx = (Xs[2] - Xs[1]) / (xs[2] - xs[1]),
+      sy = (Ys[4] - Ys[3]) / (ys[4] - ys[3]);
+    const box = b => {
+      if (same || !b || typeof b !== 'object') return b;
+      const x0 = x(b.x),
+        y0 = y(b.y),
+        x1 = x(b.x + b.w),
+        y1 = y(b.y + b.h);
+      return Object.assign({}, b, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+    };
+    // the actor: 9:16 stands it below the stage; 16:9 in a column beside it (the side it was written on); 1:1 below
+    const FEET = { '9:16': 1390, '16:9': 990, '1:1': 935 }[ASPECT],
+      GROW = { '9:16': 1, '16:9': 1.35, '1:1': 1 }[ASPECT];
+    const actor = (ax, ay, sc) => {
+      if (same) return [ax, ay, sc];
+      const X = ASPECT === '16:9' ? (ax <= 540 ? lerp(70, ZONES.stageActor.x - 20, ax / 540) : lerp(ZONES.stageActor.x + ZONES.stageActor.w + 20, W - 70, (ax - 540) / 540)) : x(ax);
+      return [X, FEET + (ay - 1390) * GROW, sc * GROW];
+    };
+    return { id: ASPECT, frames: FRAMES, zones: ASPECT_ZONES, same, x, y, sx, sy, box, actor, point: p => (same || !Array.isArray(p) ? p : [x(p[0]), y(p[1])].concat(p.slice(2))) };
+  })();
 
   // ══════════════════════════ 1. math + easing ══════════════════════════════
   const PI = Math.PI,
@@ -1269,7 +1339,7 @@
       here = o.enter === 'none';
     if (t < at && !o.times && !here) return L;
     ctx.save();
-    ctx.translate(o.x == null ? W / 2 : o.x, o.y == null ? 330 : o.y);
+    ctx.translate(o.x == null ? W / 2 : o.x, o.y == null ? aspect.y(330) : o.y);
     if (o.rot) ctx.rotate(o.rot);
     ctx.font = L.font;
     ctx.textBaseline = 'middle';
@@ -1397,6 +1467,7 @@
    */
   function drawCaptions(ctx, words, T, o = {}) {
     if (!words || !words.length) return;
+    if (o.mode === 'word') return drawWordCaption(ctx, words, T, o);
     const chunks = chunkWords(words, o),
       lead = 0.1,
       tail = o.tail == null ? 0.3 : o.tail;
@@ -1410,7 +1481,7 @@
       weight: o.weight || 800,
       size: base,
       // in the safe layout the CHIP (text + its padding) must stay left of the button column (x 960): 840 px wide at most
-      maxWidth: o.maxWidth || (o.bottom != null ? 840 - base * 1.2 : 840),
+      maxWidth: o.maxWidth || (o.bottom != null ? ZONES.captions.w - 60 - base * 1.2 : ZONES.captions.w - 60),
       maxLines: 2,
       lineHeight: 1.25,
       minSize: base * 0.7,
@@ -1425,7 +1496,7 @@
     ctx.save();
     if (pm) ctx.transform(pm[0], pm[1], pm[2], pm[3], pm[4], pm[5]);
     const cx = o.x == null ? W / 2 : o.x,
-      cy = o.bottom != null ? o.bottom - bh / 2 : o.y == null ? 1590 : o.y; // o.bottom pins the chip's lower edge (safe layout)
+      cy = o.bottom != null ? o.bottom - bh / 2 : o.y == null ? aspect.y(1590) : o.y; // o.bottom pins the chip's lower edge (safe layout)
     ctx.translate(cx, cy);
     ctx.globalAlpha *= clamp(kin * 1.5) * kout;
     // o.pop: how hard the chip and the highlight pop (1: as always) — a number, or a function of T (the tension curve's)
@@ -1473,7 +1544,116 @@
     if (pm) out.m = pm;
     return out;
   }
-  const type = { layout: layoutText, title: drawTitle, captions: drawCaptions, paintWord, measure, fonts, cues, words: normWords };
+  /**
+   * One-word captions (captionStyle: 'word', stage 18 — the TikTok look): the word being said, alone, big, centred, with
+   * a heavy outline instead of a chip; a *starred* word of the say in the highlight colour; each word pops in as it is
+   * said (a spring past full size and back) and the last of a phrase lets go a moment after it ends. Options (the
+   * captionStyle object): size (118), upper (false), color, highlight, outline, plate (a chip behind it), x, y.
+   */
+  const wordCache = new WeakMap();
+  function wordList(words) {
+    let L = wordCache.get(words);
+    if (L) return L;
+    let on = false,
+      prev = null;
+    L = words.map(w => {
+      let s = String(w.w),
+        em = on;
+      if (s[0] === '*') {
+        em = on = true;
+        s = s.slice(1);
+      }
+      const m = s.match(/^(.*?)\*([^\w*]*)$/);
+      if (m) {
+        s = m[1] + m[2];
+        on = false;
+      }
+      // a caption of one word carries no comma or full stop; a question or an exclamation keeps its mark
+      const text = s
+        .replace(/\*/g, '')
+        .replace(/^[\s"'“‘(]+/, '')
+        .replace(/[\s"'”’),.;:…—–-]+$/, '');
+      // a word shows a moment before it is said (0.06 s), but never before the word before it is half over
+      const lead = prev == null ? 0.06 : Math.min(0.06, 0.25 * Math.max(0, w.t0 - prev));
+      prev = w.t0;
+      return { text: text || s.replace(/\*/g, ''), em, t0: w.t0, t1: w.t1, on: w.t0 - lead };
+    });
+    wordCache.set(words, L);
+    return L;
+  }
+  function drawWordCaption(ctx, words, T, o) {
+    const L = wordList(words),
+      hold = 0.35;
+    let lo = 0,
+      hi = L.length - 1,
+      n = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (L[mid].on <= T) {
+        n = mid;
+        lo = mid + 1;
+      } else hi = mid - 1;
+    }
+    if (n < 0) return;
+    const w = L[n],
+      next = L[n + 1],
+      t0 = w.on,
+      end = next && next.on < w.t1 + hold ? next.on : w.t1 + hold;
+    if (T >= end || !w.text) return;
+    const pm = o.place ? o.place({ words: [w], t0: w.t0, t1: w.t1, text: w.text }) : null,
+      base = o.size || 118,
+      str = o.upper ? w.text.toUpperCase() : w.text,
+      Lt = layoutText(ctx, str, { font: o.font || 'display', weight: o.weight || 900, size: base, maxWidth: o.maxWidth || 840, maxLines: 1, lineHeight: 1.1, minSize: base * 0.5 });
+    const s = Lt.size,
+      pop = o.pop == null ? 1 : Math.max(0, typeof o.pop === 'function' ? +o.pop(T) || 0 : +o.pop || 0),
+      kin = spring(T - t0, { stiffness: 520, damping: 17 }),
+      kout = next && next.on <= end + 1e-9 ? 1 : 1 - prog(T, end - 0.1, end),
+      sc = lerp(1 - 0.38 * Math.min(1.5, pop), 1, kin),
+      padX = s * 0.32,
+      padY = s * 0.16,
+      bw = Lt.width + padX * 2,
+      bh = Lt.height + padY * 2,
+      cx = o.x == null ? W / 2 : o.x,
+      cy = o.y != null ? o.y : o.bottom != null ? o.bottom - bh / 2 - 10 : 1590,
+      alpha = clamp((T - t0) / 0.05) * kout; // there in full as the word starts, however short it is
+    ctx.save();
+    if (pm) ctx.transform(pm[0], pm[1], pm[2], pm[3], pm[4], pm[5]);
+    ctx.translate(cx, cy);
+    ctx.globalAlpha *= alpha;
+    ctx.scale(sc, sc);
+    if (o.plate) {
+      shadow(ctx, 'rgba(0,0,0,.28)', 26, 0, 10);
+      shapes.roundRect(ctx, -bw / 2, -bh / 2, bw, bh, s * 0.3);
+      ctx.fillStyle = o.chip || 'rgba(22,24,36,.86)';
+      ctx.fill();
+      noShadow(ctx);
+    }
+    ctx.font = Lt.font;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.direction = 'ltr';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    for (const ln of Lt.lines)
+      for (const lw of ln.words) {
+        const x = lw.x,
+          y = lw.y + s * 0.03;
+        if (!o.plate) {
+          shadow(ctx, 'rgba(0,0,0,.45)', s * 0.22, 0, s * 0.06);
+          ctx.lineWidth = s * (o.outline == null ? 0.16 : o.outline);
+          ctx.strokeStyle = 'rgba(8,9,14,.92)';
+          ctx.strokeText(lw.text, x, y);
+          noShadow(ctx);
+        }
+        ctx.fillStyle = w.em ? o.highlight || '#ffd84d' : o.wordColor || '#ffffff';
+        ctx.fillText(lw.text, x, y);
+      }
+    ctx.restore();
+    const out = { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh, text: w.text, alpha, word: true, em: w.em };
+    if (pm) out.m = pm;
+    return out;
+  }
+  const type = { layout: layoutText, title: drawTitle, captions: drawCaptions, paintWord, measure, fonts, cues, words: normWords, wordList };
 
   // ══════════════════════════ 7. choreography ═══════════════════════════════
   /**
@@ -3623,8 +3803,8 @@
       throw new Error(`${who}: anchors must be an object of functions { head(arg, ctx) → seconds }`);
     if (def.about != null && typeof def.about !== 'string') throw new Error(`${who}: about must be one line of text`);
     if (def.keys != null) {
-      const bad = typeof def.keys !== 'object' || Object.entries(def.keys).some(([k, v]) => !['scene', 'video', 'meta', 'mix'].includes(k) || !Array.isArray(v) || v.some(x => typeof x !== 'string'));
-      if (bad) throw new Error(`${who}: keys must be { scene: ['…'], video: ['…'], mix: ['…'], meta: ['…'] } — the names of the keys it reads (and so makes legal: a scene, video or mix key nobody registers fails the build)`);
+      const bad = typeof def.keys !== 'object' || Object.entries(def.keys).some(([k, v]) => !['scene', 'video', 'meta', 'mix', 'audio'].includes(k) || !Array.isArray(v) || v.some(x => typeof x !== 'string'));
+      if (bad) throw new Error(`${who}: keys must be { scene: ['…'], video: ['…'], mix: ['…'], meta: ['…'], audio: ['…'] } — the names of the keys it reads (and so makes legal: a scene, video or mix key nobody registers fails the build; \`audio\` marks those of them that change only the sound, so record.py's scene cache leaves them out)`);
     }
     if (state.ready && (def.boot || def.scene)) throw new Error(`${who}: the player has booted — its boot / scene hooks would never run. Register extensions before Reel.boot() (in a module, or above Reel.video in the scene file)`);
     if (busy) throw new Error(`${who} was called from inside a hook — the hook lists cannot change while they run. Register every extension up front: in a module, or above Reel.video in the scene file`);
@@ -3993,7 +4173,7 @@
       },
       /** Where blocks draw: the frame between the title and the captions (shorter when an actor stands below). */
       get stage() {
-        return def.stage || (def.actor && !style.character.inStage ? ZONES.stageActor : ZONES.stage);
+        return def.stage ? aspect.box(def.stage) : def.actor && !style.character.inStage ? ZONES.stageActor : ZONES.stage;
       },
       /** The words this scene says, scene-local: [{ w, t0, t1 }]. */
       get words() {
@@ -4136,9 +4316,10 @@
       g = Reel.motion && Reel.motion.sigIn(S), // the active motion signature (modules/motion.js; a short beat's, in a short beat); null: the historic entrance
       k = at <= 0 ? 1 : g ? Reel.motion.shape(Reel.motion.progress(S.t, at, 0.7 * S.timeScale, g), g) : ease.outBack(prog(S.t, at, at + 0.7 * S.timeScale)); // enter ≤ 0: standing in place on the scene's first frame — no entrance to be caught in
     if (S.t < at) return;
-    let x = a.x == null ? W / 2 : a.x,
+    let x = a.x == null ? 540 : a.x,
       y = a.y == null ? 1380 : a.y,
       sc = a.scale || 1;
+    if (!aspect.same) [x, y, sc] = aspect.actor(x, y, sc); // written in the 9:16 frame (the aspect map)
     const from = a.from || 'bottom';
     if (from === 'left') x -= (1 - k) * 760;
     else if (from === 'right') x += (1 - k) * 760;
@@ -4163,6 +4344,16 @@
       b = beats[S.i] || {},
       // the style's and the director's timing is a default (it shrinks in a short beat); what the scene file wrote is kept
       o = Object.assign(quickTitle(Object.assign({ at: 0.55, y: 330, maxWidth: 900, maxLines: 3 }, style.titleStyle, b.title || {}), S.timeScale), S.def.title || {}, t);
+    if (!aspect.same) {
+      // written for the 9:16 title band (around y 330, 900 wide, three lines): carried into this frame's band — its
+      // middle, its width, two lines at most, and type no taller than two lines of the band
+      const Z = ZONES.title;
+      o.y = Z.y + Z.h / 2 + ((o.y == null ? 330 : o.y) - 330) * (Z.h / 285);
+      if (o.x != null) o.x = aspect.x(o.x);
+      o.maxWidth = Math.min(Z.w, ((o.maxWidth || 900) * Z.w) / 900);
+      o.maxLines = Math.min(o.maxLines || 3, 2);
+      if (o.size) o.size = Math.min(o.size, Z.h / (2 * (o.lineHeight || 1.1)));
+    }
     // Frame 0: a title whose `at` is at or before the scene's first instant (`at: 0`, '@start'), or that says
     // enter: 'none', is simply there — complete, no entrance. In a //@loop on video that is what a title is unless it
     // names its own time: frame 0 is the picture every pass returns to.
@@ -4409,7 +4600,7 @@
     ctx.restore();
     if (qa.on && L && local >= (ti.at == null ? 0.4 : ti.at) && !(ti.out != null && local > ti.out)) {
       const tx = ti.x == null ? W / 2 : ti.x,
-        ty = ti.y == null ? 330 : ti.y; // drawTitle lays the lines out around this point, and turns them about it (title.rot)
+        ty = ti.y == null ? aspect.y(330) : ti.y; // drawTitle lays the lines out around this point, and turns them about it (title.rot)
       qa.add({ kind: 'title', scene: S.i, text: String(ti.text).replace(/\*/g, ''), x: tx - L.width / 2, y: ty - L.height / 2, w: L.width, h: L.height, size: L.size }, ctx, ti.rot ? { rot: ti.rot, x: tx, y: ty } : null);
     }
   }
@@ -4894,7 +5085,17 @@
     if (!STY.per) texture.draw(ctx, t, i, local); // where worlds meet, each picture has had its own
     if (capWords && capWords.length) {
       ctx.save();
-      const box = drawCaptions(ctx, capWords, FR.t, Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, video.captionStyle, CARRY.on ? CARRY.opt : null));
+      const cs = video.captionStyle,
+        // one word at a time (stage 18): the style's chip colours do not apply — white type, its outline, the highlight
+        wordMode = !!cs && cs.mode === 'word',
+        box = drawCaptions(
+          ctx,
+          capWords,
+          FR.t,
+          wordMode
+            ? Object.assign({ highlight: (style.captionStyle && style.captionStyle.highlight) || meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, cs, cs.color ? { wordColor: cs.color } : null, CARRY.on ? CARRY.opt : null)
+            : Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, cs, CARRY.on ? CARRY.opt : null),
+        );
       ctx.restore();
       if (box && box.alpha > 0.5) {
         const it = Object.assign({ kind: 'caption', scene: i }, box);
@@ -5424,6 +5625,8 @@
     SCENE_STARTS: STARTS,
     DURATION,
     ZONES,
+    ASPECT,
+    aspect,
     qa,
     timeOf,
     sceneWords,

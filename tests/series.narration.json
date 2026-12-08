@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 24.43,
+  "scenes": [
+    {"text": "Welcome back to Kitchen Science, where dinner is an experiment.", "start": 0.0, "duration": 6.61, "words": [["Welcome", 0.9, 1.516], ["back", 1.516, 1.868], ["to", 1.868, 2.044], ["Kitchen", 2.044, 2.66], ["Science,", 2.66, 3.275], ["where", 3.495, 3.935], ["dinner", 3.935, 4.463], ["is", 4.463, 4.639], ["an", 4.639, 4.815], ["experiment.", 4.815, 5.695]]},
+    {"text": "Yeast is alive, and it eats the sugar in the dough.", "start": 6.61, "duration": 5.47, "words": [["Yeast", 7.51, 7.95], ["is", 7.95, 8.126], ["alive,", 8.126, 8.566], ["and", 8.786, 9.05], ["it", 9.05, 9.226], ["eats", 9.226, 9.577], ["the", 9.577, 9.841], ["sugar", 9.841, 10.281], ["in", 10.281, 10.457], ["the", 10.457, 10.721], ["dough.", 10.721, 11.161]]},
+    {"text": "As it eats, it breathes out bubbles of gas that the dough traps.", "start": 12.08, "duration": 6.44, "words": [["As", 12.98, 13.156], ["it", 13.156, 13.332], ["eats,", 13.332, 13.684], ["it", 13.904, 14.08], ["breathes", 14.08, 14.784], ["out", 14.784, 15.047], ["bubbles", 15.047, 15.663], ["of", 15.663, 15.839], ["gas", 15.839, 16.103], ["that", 16.103, 16.455], ["the", 16.455, 16.719], ["dough", 16.719, 17.159], ["traps.", 17.159, 17.599]]},
+    {"text": "Try it tonight, and send us your next kitchen question.", "start": 18.52, "duration": 5.91, "words": [["Try", 19.42, 19.684], ["it", 19.684, 19.86], ["tonight,", 19.86, 20.476], ["and", 20.696, 20.96], ["send", 20.96, 21.311], ["us", 21.311, 21.487], ["your", 21.487, 21.839], ["next", 21.839, 22.191], ["kitchen", 22.191, 22.807], ["question.", 22.807, 23.511]]}
+  ]
+}

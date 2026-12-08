@@ -356,6 +356,60 @@ half = _np.full((600, 540, 3), 120, _np.uint8)
 half[50:80, 150:390] = (255, 196, 107)  # the same chip on a frame drawn at half size
 check(R.p_gamut(half, (0, 0, 540, 600), [[300, 100, 480, 60]])["score"] == 1, "gamut: the boxes are frame px, scaled onto a smaller frame")
 
+# feet (stage 16): a walk whose planted feet stay put, that steps and arrives scores 1; feet that skate lose
+def walk_series(slide=0.0, arrive=True, n=60, fps=10):
+    out, last = [], [None, None]
+    for k in range(n):
+        t = k / fps
+        x = min(3.0, max(0.0, (t - 0.5) * 1.0)) - 3.0
+        feet = []
+        for f in (0, 1):
+            if t >= 3.6:
+                feet.append({"planted": True, "swing": -1, "ankle": last[f]})
+                continue
+            c = t * 1.8 + f * 0.5
+            ph = c % 1.0
+            planted = ph < 0.6
+            ax = math.floor(c) / 1.8 - 3.0 + slide * ph + (0.0 if planted else ph - 0.6)
+            last[f] = [ax, 0.08, 0.1 * (1 if f else -1)]
+            feet.append({"planted": planted, "swing": -1 if planted else (ph - 0.6) / 0.4, "ankle": last[f]})
+        pos = [x if arrive else x * 0.5 - 1.5, 0.0]
+        out.append({"t": t, "subjects": [{"object": "woman", "person": True, "eyes": [{"x": 500, "y": 400, "r": 4}], "walk": {"D": 3.0, "to": [0.0, 0.0], "end": 3.6, "pos": pos, "feet": feet}}]})
+    return out
+
+
+good = R.p_feet(walk_series())
+skate = R.p_feet(walk_series(slide=0.12))
+lost = R.p_feet(walk_series(arrive=False))
+check(good and good["score"] >= 0.95, f"feet: planted feet, steps and an arrival score 1 ({good and good['text']})")
+check(skate and skate["score"] <= 0.45, f"feet: a planted foot that slides 6 cm loses ({skate and skate['text']})")
+check(lost and lost["score"] < good["score"] - 0.15, f"feet: a walk that stops short loses ({lost and lost['text']})")
+check(R.p_feet(series(lambda t: (0, 0))) is None, "feet: a person who does not walk is not judged")
+
+
+# grip (stage 16): a thing that keeps to the palm with the fingers around it scores 1; one floating off the hand loses
+def grip_series(drift=0.0, tips=0.03, radius=0.02, n=40):
+    return [{"t": k / 10, "subjects": [{"object": "man", "person": True, "eyes": [{"x": 500, "y": 400, "r": 4}], "hold": {"object": "mic", "gap": 0.03 + drift * math.sin(k), "tips": [tips] * 4, "radius": radius}}]} for k in range(n)]
+
+
+held = R.p_grip(grip_series())
+floats = R.p_grip(grip_series(drift=0.01))
+open_hand = R.p_grip(grip_series(tips=0.09))
+check(held and held["score"] >= 0.95, f"grip: the mic in a closed hand scores 1 ({held and held['text']})")
+check(floats and floats["score"] <= 0.55, f"grip: a thing that wanders off the palm loses ({floats and floats['text']})")
+check(open_hand and open_hand["score"] <= 0.55, f"grip: an open hand beside it loses ({open_hand and open_hand['text']})")
+check(R.p_grip(series(lambda t: (0, 0))) is None, "grip: nothing held, no part")
+check("feet" in R.PARTS and "grip" in R.PARTS and R.DEFAULTS["weights"]["feet"] > 0, "feet and grip are parts of the grade")
+
+# every scene with a person (stage 21): the scenes the judge grades, and when
+shots = [{"people": [{"object": "woman"}]}, {"people": []}, None, {"people": [{"object": "man"}, {"object": "child"}]}, {"people": [{"model": "x.glb"}]}]
+check(R.person_scenes(shots) == [0, 3, 4] and R.person_scenes(None) is None, f"person scenes: {R.person_scenes(shots)}")
+st = [0.0, 4.0, 10.0, 12.0, 20.0, 26.0]
+check(R.scene_times(st, [0, 3, 4]) == [(0, 2.0), (3, 16.0), (4, 23.0)], f"scene times: every scene with a person, halfway: {R.scene_times(st, [0, 3, 4])}")
+check(R.scene_times(st, [0, 3, 4], 0.5, 2) == [(0, 2.0), (4, 23.0)], "scene times: `most` caps it, evenly")
+check(R.scene_times(st, []) == [] and R.sample_times(st, 0.5, 8) == [2.0, 7.0, 11.0, 16.0, 23.0], "scene times: none · the old sample_times")
+check(isinstance(R.SHOTS_JS, str) and "people" in R.SHOTS_JS and "useStylized" in R.SHOTS_JS, "the shots script reads the people and leaves the stylized cast out")
+
 print(f"realism_test: {len(fails)} failure(s)" if fails else "realism_test: all passed")
 sys.exit(1 if fails else 0)
 

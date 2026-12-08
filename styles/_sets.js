@@ -219,6 +219,8 @@
     fog: 0.004,
     light: 'window',
     air: 'dust',
+    // stage 16: the sofa's two places (the cushions below: x = sofaX ± 0.48, top 0.6, the pillows' front, the seat's edge)
+    seats: [-2.78, -1.82].map(x => ({ x, y: 0.6, back: -3.72, front: -3.11, soft: true, about: 'the sofa' })),
     build(grp, seed, k) {
       const T3 = k.T3,
         r = k.rng(seed + 7),
@@ -345,6 +347,9 @@
     fog: 0.004,
     light: 'lab',
     air: 'dust',
+    // stage 16: the stool by the island (a seat without a back) and the back bench's front edge to lean on (its resin top)
+    seats: [{ x: 2.35, z: -1.0, y: 0.7, back: null, front: -0.83, about: 'the stool' }],
+    leans: [-0.55, 0.55].map(x => ({ x, z: -3.3, y: 0.935, about: 'the bench' })),
     build(grp, seed, k) {
       const T3 = k.T3,
         r = k.rng(seed + 3),
@@ -508,6 +513,8 @@
   REAL.sets.street = {
     about: 'a city street: a pavement of concrete slabs, the kerb, an asphalt road (wet and mirroring in the rain), shopfronts and facades across it, lamp posts, a bench, a tree',
     fog: 0.007,
+    // stage 16: the bench's two places (bx = −2.6 ± 0.45, the slats' top 0.48, the backrest's front, the seat's edge)
+    seats: [-3.05, -2.15].map(x => ({ x, y: 0.48, back: -2.235, front: -1.74, about: 'the bench' })),
     build(grp, seed, k) {
       const T3 = k.T3,
         r = k.rng(seed + 11),

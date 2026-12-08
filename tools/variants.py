@@ -13,10 +13,14 @@ A variant is the original scene file plus a change along one or two named axes:
     style     another 2D style (or a genome from styles/genomes, as genome:<name>)       //@style
     palette   another palette from palettes.json                                          //@palette
     hook      scene 1's title as a question or a number, its block and title there on frame 0, and
-              transition: { intro: false } — the video opens on the composed picture
+              transition: { intro: false } — the video opens on the composed picture. A realistic video's hook
+              also opens closer: scene 1's shot one size nearer (wide → full → medium → close, a person's
+              close-up → headshot, portrait → headshot) on a push-in; its 'closer' form keeps the title and changes only the shot
     pace      every scene paced 'tight' (lead 0.15 s, tail 0.1 s); the narration is timed again
     music     another mood and tempo for the generative score (a music file: the mood only)  //@music
     tension   another named tension arc                                                    tension: '<arc>'
+    time      //@style realistic only: another time of day — dawn, day, golden or night — on every shot's light rig
+              (a sentence shot is read into its object form first: Reel.real.parse)
 
 Files: out/<name>/variants/<name>.v1.scene.js … (each builds to out/<name>.vK/), and out/<name>/variants.latest.json (the
 plan, the builds, the judge's numbers). Meta paths (//@narration, //@beats, //@analysis, //@music file=) are rewritten to
@@ -43,7 +47,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 FORMAT = "reely-variants/1"
-AXES = ("style", "palette", "hook", "pace", "music", "tension")
+AXES = ("style", "palette", "hook", "pace", "music", "tension", "time")
+TIMES = ("dawn", "day", "golden", "night")  # the time-of-day light rigs of the realistic style (its `light` catalog)
 NO_VARIANT_STYLES = ("realistic", "three3d", "space")  # 3D / GPU: an hour on a CPU, and a scene file written for them
 TEMPO = {"dreamy": (70, 84), "calm": (68, 82), "wonder": (88, 102), "playful": (108, 124), "tense": (118, 134)}
 MOODS = ("dreamy", "playful", "tense", "wonder", "calm")
@@ -136,6 +141,8 @@ def applicable(info):
             why[ax] = "no scenes"
         elif ax == "style" and info["meta"].get("style") in NO_VARIANT_STYLES:
             why[ax] = f"a {info['meta'].get('style')} video is written for its 3D style"
+        elif ax == "time" and info["meta"].get("style") != "realistic":
+            why[ax] = "a time of day is a realistic video's light rig (//@style realistic)"
         else:
             out.append(ax)
     return out, why
@@ -150,8 +157,9 @@ def pools(info, cat):
     pal = [p for p in cat["palettes"] if p != meta.get("palette")]
     moods = [m for m in cat.get("moods") or MOODS if m != mk.get("mood")]
     arcs = [a for a in cat.get("arcs") or ARCS if a != "steady" and a != info.get("tension")]
-    forms = hook_forms(info.get("title", ""), info.get("numbers", ()), info.get("duration"))
-    return {"style": styles, "palette": pal, "hook": sorted(forms), "pace": ["tight"], "music": moods, "tension": arcs, "_forms": forms}
+    forms = pool_forms(info)
+    times = [t for t in TIMES if t != info.get("light")]
+    return {"style": styles, "palette": pal, "hook": sorted(forms), "pace": ["tight"], "music": moods, "tension": arcs, "time": times, "_forms": forms}
 
 
 def choose(axis, r, pool, info, used, k=0):
@@ -162,7 +170,10 @@ def choose(axis, r, pool, info, used, k=0):
     order = shuffled(r, cand)
     v = order[k % len(order)]
     if axis == "hook":
-        return {"form": v, "title": pool_forms(info)[v]}
+        out = {"form": v, "title": pool_forms(info)[v]}
+        if realistic(info):
+            out["real"] = True  # the prelude also opens scene 1's shot closer, on a push-in
+        return out
     if axis == "music":
         mk = music_keys(info["meta"].get("music", ""))
         lo, hi = TEMPO.get(v, (84, 112))
@@ -171,8 +182,22 @@ def choose(axis, r, pool, info, used, k=0):
     return v
 
 
+def realistic(info):
+    return (info.get("meta") or {}).get("style") == "realistic"
+
+
 def pool_forms(info):
-    return hook_forms(info.get("title", ""), info.get("numbers", ()), info.get("duration"))
+    """The hook forms of this video: hook_forms, and for a realistic video 'closer' (the title as written, the shot nearer)."""
+    forms = hook_forms(info.get("title", ""), info.get("numbers", ()), info.get("duration"))
+    if realistic(info) and info.get("title"):
+        forms["closer"] = str(info["title"])
+    return forms
+
+
+# A realistic hook's shot, one size nearer (an unwritten size counts as medium; a person's close-up goes to the headshot,
+# a thing's close-up stays: nearer, it would leave the frame).
+CLOSER = {"wide": "full", "full": "medium", "medium": "close", "portrait": "headshot"}
+PEOPLE = ("man", "woman", "elder", "child")
 
 
 def combos(axes, n, r):
@@ -257,13 +282,39 @@ def prelude(axes):
             "    [].concat(s.block || [], s.blocks || []).forEach(function (b) { if (b && typeof b === 'object') { delete b.land; b.at = 0; } });",
             "    if (s.actor && typeof s.actor === 'object') s.actor.enter = 0;",
             "    s.transition = Object.assign({}, s.transition, { intro: false });",
-            "    if (s.camera == null && def.camera == null) s.camera = { move: 'settle', amount: 0.1 };  // the composed frame still moves at once",
-            "  }",
         ]
+        if axes["hook"].get("real"):  # a realistic shot opens nearer, on a push-in (the 3D camera; no 2D camera on it)
+            js += [
+                "    var sh = s.shot;",
+                "    if (typeof sh === 'string' && Reel.real && Reel.real.parse) sh = Reel.real.parse(sh).shot;",
+                "    if (sh && typeof sh === 'object') {",
+                "      sh = Object.assign({}, sh);",
+                "      var cam = typeof sh.camera === 'string' ? { move: sh.camera } : Object.assign({}, sh.camera);",
+                f"      var near = {json.dumps(CLOSER)}, size = cam.size == null ? 'medium' : cam.size;",
+                f"      var person = [].concat(sh.subject == null ? [] : sh.subject).some(function (x) {{ return {json.dumps(list(PEOPLE))}.indexOf(typeof x === 'string' ? x : x && x.object) >= 0; }});",
+                "      if (typeof size === 'string') cam.size = size === 'close' && person ? 'headshot' : near[size] || size;",
+                "      cam.move = 'push-in';",
+                "      sh.camera = cam;",
+                "      s.shot = sh;",
+                "    }",
+                "  }",
+            ]
+        else:
+            js += [
+                "    if (s.camera == null && def.camera == null) s.camera = { move: 'settle', amount: 0.1 };  // the composed frame still moves at once",
+                "  }",
+            ]
     if "pace" in axes:
         js += ["  (def.scenes || []).forEach(function (s) { if (s && typeof s === 'object') { delete s.lead; delete s.tail; s.pace = 'tight'; } });"]
     if "tension" in axes:
         js += [f"  def.tension = {json.dumps(axes['tension'])};"]
+    if "time" in axes:  # every shot lit at another time of day (a sentence is read into its object form first)
+        js += ["  (def.scenes || []).forEach(function (s) {",
+               "    if (!s || typeof s !== 'object' || s.shot == null) return;",
+               "    var sh = s.shot;",
+               "    if (typeof sh === 'string') { if (!(Reel.real && Reel.real.parse)) return; sh = Reel.real.parse(sh).shot; }",
+               f"    if (sh && typeof sh === 'object' && !Array.isArray(sh)) s.shot = Object.assign({{}}, sh, {{ light: {json.dumps(axes['time'])} }});",
+               "  });"]
     if not js:
         return ""
     return "\n".join(["(function () {", "  var video = Reel.video;", "  Reel.video = function (def) {"]
@@ -365,11 +416,17 @@ def read_info(scene, cat):
         except ValueError:
             duration = None
     tension = re.search(r"\btension:\s*'([\w-]+)'", src)
+    lights = re.findall(r"\blight:\s*'(\w+)'|\b(dawn|golden|night|day)\b(?=[^'\n]*')", src)  # the time of day the shots are lit at, most often
+    counts = {}
+    for a, b in lights:
+        if (a or b) in TIMES:
+            counts[a or b] = counts.get(a or b, 0) + 1
     return {"name": stem_of(scene), "meta": meta, "src": src, "scenes": len(script.get("say") or titles), "title": title,
             "numbers": [title] + [s or "" for s in (script.get("say") or [])] + list(titles[1:]), "duration": duration,
             "narrated": bool(manifest and meta.get("narration")), "manifest": manifest,
             "gridLocked": bool((manifest or {}).get("grid") or (manifest or {}).get("groove")),
-            "tension": tension.group(1) if tension else None}
+            "tension": tension.group(1) if tension else None,
+            "light": max(sorted(counts), key=lambda k: counts[k]) if counts else None}
 
 
 def catalog():

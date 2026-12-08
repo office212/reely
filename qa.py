@@ -179,8 +179,12 @@ def check_video(mp4, html=None, target=None):
     fps = float(num) / float(den or 1)
     dur = float(info.get("format", {}).get("duration") or 0)
     facts.update(width=v.get("width"), height=v.get("height"), fps=fps, duration=dur, frames=int(v.get("nb_frames") or 0))
-    if (v.get("width"), v.get("height")) != (W, H):
-        add("error", "file", f"the picture is {v.get('width')}×{v.get('height')}, expected {W}×{H}")
+    fw, fh = (W, H)
+    if html and Path(html).is_file():
+        from tools import aspect as _aspect  # //@aspect 16:9 or 1:1: the page draws another frame
+        fw, fh = _aspect.SIZES[_aspect.of_meta(read_meta(html))]
+    if (v.get("width"), v.get("height")) != (fw, fh):
+        add("error", "file", f"the picture is {v.get('width')}×{v.get('height')}, expected {fw}×{fh}")
     starts = scene_starts(read_meta(html)) if html and Path(html).is_file() else None
     if starts and abs(dur - starts[-1]) > 0.1:
         add("error", "file", f"the file lasts {dur:.2f} s but the build is {starts[-1]:.2f} s long — record it again")
@@ -292,7 +296,7 @@ def broken_strip(mp4, broken, out, fps):
     if not picks:
         return None
     sel = "+".join(f"eq(n\\,{f['frame']})" for f in picks)
-    r = run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(mp4), "-vf", f"select='{sel}',scale=270:480,tile={len(picks)}x1", "-frames:v", "1", str(out)])
+    r = run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(mp4), "-vf", f"select='{sel}',scale=270:-2,tile={len(picks)}x1", "-frames:v", "1", str(out)])
     return out if r.returncode == 0 else None
 
 
@@ -302,6 +306,7 @@ def main():
     ap.add_argument("--render", action="store_true", help="(scene file) record the mp4 first when it is missing or older than the scene file")
     ap.add_argument("--no-sheet", action="store_true", help="skip the page checks (contact sheet, layout) and look at the recorded file only")
     ap.add_argument("--mp4", help="the recorded file (default: out/<name>/<name>.mp4)")
+    ap.add_argument("--aspect", help="(scene file) the frame: 9:16, 16:9 or 1:1 — overrides //@aspect (out/<name>-16x9/)")
     ap.add_argument("--lufs", type=float, help="the loudness the file must have (default: the build's //@loudness, else -16) — e.g. --lufs -14 for a file normalised for delivery")
     a, rest = ap.parse_known_args()  # anything else goes to sheet.py (and record.py with --render)
     for stream in (sys.stdout, sys.stderr):
@@ -315,17 +320,18 @@ def main():
     if src.suffix == ".mp4":
         mp4, html = src, src.parent / "index.html"
     else:
-        name = re.sub(r"\.scene$", "", src.stem) if src.suffix == ".js" else src.parent.name
+        from tools import aspect as _aspect
+        name = _aspect.folder(src, a.aspect) if src.suffix == ".js" else src.parent.name
         html = ROOT / "out" / name / "index.html" if src.suffix == ".js" else src.resolve()
         mp4 = Path(a.mp4) if a.mp4 else html.parent / f"{name}.mp4"
         if not a.no_sheet:
             print(tint(1, "── page: contact sheet, layout, sampled frames ──"))
-            code = subprocess.call([sys.executable, str(ROOT / "sheet.py"), str(src), "--layout-strict", *rest])
+            code = subprocess.call([sys.executable, str(ROOT / "sheet.py"), str(src), "--layout-strict", *rest, *(["--aspect", a.aspect] if a.aspect else [])])
             report["page"] = {"ok": code == 0, "sheet": str(html.parent / "sheet.latest.png"), "layout": str(html.parent / "layout.latest.json")}
             failed |= code != 0
         if a.render and src.suffix == ".js" and (not mp4.is_file() or mp4.stat().st_mtime < src.stat().st_mtime):
             print(tint(1, "\n── recording ──"))
-            if subprocess.call([sys.executable, str(ROOT / "record.py"), str(src), "--out", str(mp4)]) != 0:
+            if subprocess.call([sys.executable, str(ROOT / "record.py"), str(src), "--out", str(mp4), *(["--aspect", a.aspect] if a.aspect else [])]) != 0:
                 sys.exit(1)
     print(tint(1, "\n── recorded file: frames, loudness, size ──"))
     if not mp4.is_file():
