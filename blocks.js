@@ -610,7 +610,7 @@
         n = st.length,
         times = itemTimes(S, spec, st, ev(0)),
         across = spec.direction === 'right';
-      const node = across ? Math.min(260, (box.w / n) * 0.78, box.h - 190) : Math.min(190, (box.h / n) * 0.7),
+      const node = across ? Math.max(Math.min(260, (box.w / n) * 0.78, box.h - 190), Math.min(72, (box.w / n) * 0.78)) : Math.min(190, (box.h / n) * 0.7), // a short box keeps a node its number can be read on
         cell = across ? box.w / n : box.h / n;
       st.forEach((s, i) => {
         const k = pop(S, times[i], 0.5),

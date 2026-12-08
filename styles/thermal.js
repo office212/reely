@@ -167,13 +167,14 @@
   });
 
   /** The tear bar's teeth along a horizontal edge. */
-  function teeth(ctx, y, dir, color) {
+  function teeth(ctx, y, dir, color, band) {
+    if (band == null) band = 60;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(-10, y);
     for (let x = -10, i = 0; x <= W + 30; x += 18, i++) ctx.lineTo(x, y + (i % 2 ? 0 : 14 * dir));
-    ctx.lineTo(W + 30, y - 60 * dir);
-    ctx.lineTo(-10, y - 60 * dir);
+    ctx.lineTo(W + 30, y - band * dir);
+    ctx.lineTo(-10, y - band * dir);
     ctx.closePath();
     ctx.fill();
   }
@@ -210,12 +211,15 @@
     decorate(ctx, S) {
       if (S.def.decor === false) return;
       const d = dark();
-      teeth(ctx, 30, -1, rgba(d ? '#000000' : '#2a2724', d ? 0.6 : 0.85));
+      // the bar above the title band and the cut line under the captions, carried by the aspect map (the same at 9:16)
+      const top = R.aspect.y(30),
+        cut = R.aspect.y(1640);
+      teeth(ctx, top, -1, rgba(d ? '#000000' : '#2a2724', d ? 0.6 : 0.85), R.aspect.y(90) - top);
       ctx.fillStyle = rgba(headInk(), 0.55);
-      for (let x = 40; x < W - 40; x += 28) ctx.fillRect(x, 1640, 14, 4);
+      for (let x = 40; x < W - 40; x += 28) ctx.fillRect(x, cut, 14, 4);
       ctx.font = '700 30px "JetBrains Mono"';
       ctx.textBaseline = 'middle';
-      ctx.fillText('✂', 40, 1641);
+      ctx.fillText('✂', 40, cut + 1);
     },
 
     character: { name: 'Roll', draw: drawRoll, poses: R.POSES },
