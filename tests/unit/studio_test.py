@@ -210,8 +210,11 @@ check(A("preview", scene, {"scene": 3}, out_png="/o/s.png")[3:] == ["preview", s
 check(A("render", scene, {"proxy": True})[-1] == "--proxy" and A("render", scene)[-1] == scene, "render: the master or the proxy")
 check(A("encode", scene, {"to": "tiktok"})[-2:] == ["--to", "tiktok"] and A("encode", scene, {"to": "25MB"})[-1] == "25MB", "encode: a target")
 check(A("check", scene)[-2:] == ["check", scene] and A("judge", scene)[-2:] == ["judge", scene], "check and judge")
+check(A("perfect", scene)[-2:] == ["perfect", scene], "perfect: the judge's safe fixes")
+check(A("perfect", scene, {"score": 95})[-4:] == ["perfect", scene, "--score", "95"], "perfect: until the score is 95")
+check(A("render", scene, {"quality": "draft"})[-2:] == ["--quality", "draft"], "render: a draft rehearsal")
 for bad in (("rm", {}), ("narrate", {"engine": "say; rm -rf /"}), ("narrate", {"voice": "a b"}), ("encode", {"to": "--no-script"}),
-            ("preview", {"scene": "x"}), ("preview", {"scene": 2, "at": "1; ls"})):
+            ("preview", {"scene": "x"}), ("preview", {"scene": 2, "at": "1; ls"}), ("render", {"quality": "--no-guard"}), ("perfect", {"score": "95; ls"}), ("perfect", {"score": 120})):
     try:
         A(bad[0], scene, bad[1])
         check(False, f"refused: {bad}")

@@ -5,6 +5,7 @@ clears the bar or nothing safe is left. Then it prints what only a human (or an 
 
     reely perfect videos/x.scene.js              loop: proxy → judge → fix → proxy … (at most --passes times, default 4)
     reely perfect videos/x.scene.js --dry-run    judge once and print the diffs it would apply, without writing them
+    reely perfect videos/x.scene.js --score 95   go on past the bar until the score is 95 too (or nothing safe is left)
     reely perfect videos/x.scene.js --undo       put back the files as they were before the last run's first edit
 
 The fixes — each a small edit of the scene file, printed as a diff and logged with the measure that caused it:
@@ -14,6 +15,8 @@ The fixes — each a small edit of the scene file, printed as a diff and logged 
   mix.lanes.music        tension: the measured tension does not follow the designed curve (r under the bar's `r`) —
                          the music's level written as lanes that follow the curve (−6 dB in the calmest stretch, +2 dB
                          at the peak, a few eased keys per scene); a video that writes its own music lane is left alone
+  mix.lanes.master       loudness: a wall (the short-term range under the bar's) in a video with a tension curve — the
+                         whole mix a little with the curve (−3 dB in the calm, +1.5 dB at the peak), beside the music's lane
   reely narrate          the build refuses a stale narration manifest: narrate again, the way the manifest was made
                          (--estimate, the espeak voice, a --tts-cmd, --lead / --tail / --grid as it records them)
 It never edits narration text, titles or what a block shows. An edit it cannot place unambiguously (a scene built by a
@@ -21,7 +24,7 @@ helper function, two blocks with the same anchor), an authored value it would ov
 scene's own `texture:`) or a fix that did not help the first time is left to you, with the reason. Every edit is
 logged in out/<name>/perfect.latest.json; the files as they were before the first edit are kept in out/<name>/perfect.undo/.
 
-Exit codes: 0 the video clears the bar · 1 it does not (the list says what is left) · 2 cannot run.
+Exit codes: 0 the video clears the bar (and --score) · 1 it does not (the list says what is left) · 2 cannot run.
 """
 import argparse
 import difflib
@@ -416,6 +419,7 @@ def fix_camera_move(src, says, scene, value):
 
 # ── the mix lanes from the tension curve ───────────────────────────────────
 LANE_LOW, LANE_HIGH = -6.0, 2.0  # dB on the music bus: the calmest stretch of the curve, its peak
+MASTER_LOW, MASTER_HIGH = -3.0, 1.5  # dB on the master bus, when the music's lane leaves a loudness wall (the voice holds it)
 LANE_TOLERANCE = 0.75  # dB a dropped point may be off the line between the kept ones
 LANE_KEYS = 16  # at most
 
@@ -700,6 +704,11 @@ def build_problems(scene):
         return list(e.args[0]) if isinstance(e.args[0], list) else [str(e.args[0])]
 
 
+def reached(rep, a):
+    """The bar cleared — and the score at the aim, when `--score` asks for more than the bar does."""
+    return bool(rep["pass"]) and rep["score"] + 1e-9 >= (getattr(a, "score", None) or 0)
+
+
 def perfect(a, say=print):
     """The loop → (exit code, report)."""
     from tools import judge as J
@@ -724,8 +733,9 @@ def perfect(a, say=print):
         rep = J.judge(scene, bar, None, True, a.out, a.chrome, a.workers, False, say)
         for m in rep["measures"]:
             say(J.line(m))
-        say(f"  score {rep['score']:.0f}/100 · " + ("✓ clears the bar" if rep["pass"] else "✗ below the bar"))
-        if rep["pass"]:
+        say(f"  score {rep['score']:.0f}/100 · " + ("✓ clears the bar" if rep["pass"] else "✗ below the bar")
+            + (f" · under the aim of {a.score:g}" if rep["pass"] and not reached(rep, a) else ""))
+        if reached(rep, a):
             break
         says = [s.get("say") for s in rep["scenes"]]
         wrote, narrate_after = False, False
@@ -765,10 +775,10 @@ def perfect(a, say=print):
             break
     else:
         rep = J.judge(scene, bar, None, True, a.out, a.chrome, a.workers, False, say) if not a.dry_run else rep
-    return finish(run, rep, passes, out, say)
+    return finish(run, rep, passes, out, say, getattr(a, "score", None))
 
 
-def finish(run, rep, passes, out, say):
+def finish(run, rep, passes, out, say, aim=None):
     """The verdict, what is left for a human, the log → exit code."""
     from tools import judge as J
     left = []
@@ -781,15 +791,16 @@ def finish(run, rep, passes, out, say):
                 if not (mech and run.dry):
                     how = (m.get("fix") or {}).get("text") or m.get("advice")
                     left.append(f"{m['name']}: {m['text']}" + (f"\n      {where}" if where else "") + (f"\n      → {how}" if how else ""))
-    ok = bool(rep and rep["pass"])
-    report = {"scene": str(run.scene), "passes": passes, "dryRun": run.dry, "pass": ok, "score": rep and rep["score"], "edits": run.log,
+    ok = bool(rep and rep["pass"] and rep["score"] + 1e-9 >= (aim or 0))
+    report = {"scene": str(run.scene), "passes": passes, "dryRun": run.dry, "pass": ok, "score": rep and rep["score"], "aim": aim, "edits": run.log,
               "human": run.human + left, "undo": str(run.undo) if run.backed else None}
     out.mkdir(parents=True, exist_ok=True)
     (out / "perfect.latest.json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
     say("── result ──")
     wrote = [e for e in run.log if e["written"]]
     say(f"  {len(wrote)} edit(s) written" + (f", {len(run.log)} proposed (--dry-run)" if run.dry else "") + f" in {passes} pass(es)"
-        + (f" · score {rep['score']:.0f}/100 · " + ("✓ clears the bar" if ok else "✗ below the bar") if rep else ""))
+        + (f" · score {rep['score']:.0f}/100 · " + ("✓ clears the bar" if rep["pass"] else "✗ below the bar")
+           + (f" · {'✓' if ok else '✗'} the aim of {aim:g}" if aim and rep["pass"] else "") if rep else ""))
     if report["human"]:
         say("  only you can fix:" if not run.dry else "  left after these edits (judge again once they are written):")
         for h in report["human"]:
@@ -818,6 +829,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="reely perfect", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("scene", help="a scene file")
     ap.add_argument("--dry-run", action="store_true", help="judge once and print the diffs, without writing anything")
+    ap.add_argument("--score", type=float, help="go on past the bar until the headline score is at least this (e.g. 95)")
     ap.add_argument("--passes", type=int, default=4, help="render → judge → fix rounds at most (default 4)")
     ap.add_argument("--undo", action="store_true", help="put back the scene file, its manifest and its audio as they were before the last run's first edit")
     ap.add_argument("--bar", help="the bar (default judge.bar.json)")

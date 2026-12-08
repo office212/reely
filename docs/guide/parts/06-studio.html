@@ -44,13 +44,20 @@ builds it, and the <em>Problems</em> list says at once if something will not wor
 <tr><td>What the narrator says</td><td>One or two sentences. The scene lasts as long as this takes to say; the counter under the box estimates it.</td><td><code>say</code></td></tr>
 <tr><td>Background mood</td><td>day, warm, cool, night, soft or vivid: each style paints its own world for each.</td><td><code>bg</code></td></tr>
 <tr><td>Block</td><td>What the scene shows: one picture, two things side by side, steps with arrows, a big number, events on a line, a zoom into a detail, a chart, a cross-section, or the narration as moving words. Its main fields appear under it (labels, pictures, lines of steps, data as <code>label | value</code>).</td><td><code>block</code></td></tr>
-<tr><td>Appears at</td><td>When the block comes in: seconds, or a word the narrator says written as <code>@word</code> (the block arrives as that word is spoken). Empty: the default.</td><td><code>block.at</code></td></tr>
-<tr><td>Realistic shot</td><td>Only for the <em>realistic</em> look: what the camera sees, in words (<em>penguin on snow at dawn, snow falling, slow push-in, close</em>). Pick words from <em>Words a shot knows</em> (subjects, places, lights, what is in the air, camera moves, shot sizes, colour looks) and press <em>Add to the shot</em>.</td><td><code>shot</code></td></tr>
+<tr><td>Timing · Time</td><td>When the block comes in: seconds, or a word the narrator says written as <code>@word</code>. <em>Starts to appear at</em> begins its entrance there; <em>has arrived by</em> ends it there, so the block is in place as the word is spoken. Empty: the default.</td><td><code>block.at</code> · <code>block.land</code></td></tr>
+<tr><td>Tension here</td><td>How tense this scene is, 0 (calm) to 1 (the peak): a point of the video's tension curve in the middle of the scene. The music's intensity, the camera's energy and the cuts follow it, and the judge checks that the picture and the sound do. Empty: the curve decides.</td><td><code>tension</code></td></tr>
+<tr><td>Realistic shot</td><td>Only for the <em>realistic</em> look: what the camera sees, in words (<em>penguin on snow at dawn, snow falling, slow push-in, close</em>). Pick words from <em>Words a shot knows</em> (subjects, places, lights, what is in the air, camera moves, shot sizes, colour looks) and press <em>Add to the shot</em>. Under <em>What happens</em> are a person's actions and the world changing: <em>talking to camera</em> (the lips follow the narration, the face and the hands act it), <em>walks in from the left</em>, <em>sitting on the sofa</em>, <em>with a cup of coffee</em>, <em>with her hair in a bun</em>, <em>rain starts at @word</em>, <em>turning to twilight at @word</em>, <em>the lamp switches on at @word</em>, <em>breath vapour</em> — write a word of the narration where it says <code>@word</code>.</td><td><code>shot</code></td></tr>
 </tbody></table>
 <p>Each card has <em>Preview a frame</em> (a picture of the scene 60 % of the way in, made by <code>reely preview</code> in a second
 or two; a realistic scene takes longer), <em>Move up</em>, <em>Move down</em> and <em>Remove</em>. <em>Add a scene at the end</em> is
 under the last card. <em>The whole video</em> at the top holds the title, the look (style), the colours (palette), the music's
 mood, tempo and key, and where the video goes (WhatsApp, TikTok, Reels, Shorts).</p>
+<p>Three switches under the music change the sound: <em>Music with a form</em> (an intro, a build, a drop on the peak and a
+landing: <code>music: { form: 'auto' }</code>), <em>Music listens to the narrator</em> (<code>voicescore</code>) and <em>Sounds from the
+picture</em> (<code>foley: 'auto'</code>). <em>Tension curve</em> picks the shape of the video's energy (rise, break, release; a
+slow burn; pulses …) and <em>The mix over time</em> shows the level lanes <em>Perfect</em> wrote from it — take them out after
+changing the curve or a card's tension, and the next <em>Perfect</em> writes them again for the new curve. A block <em>A label pinned to the shot</em> (<code>pin</code>) points a label at a part of a
+realistic shot — the head, a hand, the waveform — and moves with the camera.</p>
 <p><em>Play the video here</em> shows the whole video in the player, with the narration's words drawn in as captions.</p>
 
 <h3 id="ch21-buttons">The buttons</h3>
@@ -59,7 +66,8 @@ mood, tempo and key, and where the video goes (WhatsApp, TikTok, Reels, Shorts).
 <tr><td>Narrate</td><td><code>reely narrate</code> (the draft voice, the neural voice if installed, or timing only)</td><td>the voice and the exact timing of every word</td></tr>
 <tr><td>Check</td><td><code>reely check</code></td><td>layout and contrast problems, each with its scene and time</td></tr>
 <tr><td>Judge</td><td><code>reely judge</code> (renders a small proxy first)</td><td>a score out of 100 and whether it clears the bar</td></tr>
-<tr><td>Render</td><td><code>reely render</code> (or the fast proxy)</td><td>the recorded video file</td></tr>
+<tr><td>Perfect</td><td><code>reely perfect</code> (<em>until the score is</em> 90 or 95: on past the bar)</td><td>the judge's safe fixes made in the file (the music's level on the tension curve — and the whole mix's, a little, when the loudness is a wall —, a block that lands on its word, a tight pace on a scene that ends in silence, …), then judged again</td></tr>
+<tr><td>Render</td><td><code>reely render</code> (or the fast proxy; <em>Draft quality</em> for a quick rehearsal of a 3D look)</td><td>the recorded video file</td></tr>
 <tr><td>Encode</td><td><code>reely encode</code></td><td>the delivery file at its size budget: the file you post</td></tr>
 </tbody></table>
 <p>Jobs run one at a time, in the background; the next one waits for the one before. The <em>Status</em> line says what is
@@ -68,6 +76,15 @@ running and how it ended (screen readers announce it), the <em>Log</em> shows th
 on a computer without a graphics card takes a long time: start it and come back.</p>
 <p>Under <em>Files</em> each video plays in the page with captions made from the narration, and has a download link. The
 <em>Delivery file</em> is the one to post.</p>
+
+<h3 id="ch21-showcase">A video made here: the second showcase</h3>
+<p><code>videos/rain.scene.js</code>, <em>Why Does Rain Smell So Good?</em> (10 scenes, 79 seconds), was made entirely in the
+studio: the topic typed, the first concept picked, the whole video's form and ten cards filled in — a tension for each
+scene, the shots in words from <em>What happens</em> (<em>talking to camera</em>, <em>sitting on the sofa</em>, <em>rain starts at
+@burst</em>, <em>turning to twilight at @detector</em>, <em>the street lamps switch on at @waking</em>), a pin on her face — then
+Narrate with the neural voice, Check, <em>Perfect</em> until the score is 95, Render and Encode. The judge scores it 95/100.
+<code>python3 tools/studio_showcase.py</code> drives the studio's own page through the same steps, so you can watch every
+choice that made it.</p>
 
 <h3 id="ch21-open">Opening a video written by hand</h3>
 <p><em>Open a video</em> lists every scene file in <code>videos/</code>. A file written as data (title, say, bg, block, shot per

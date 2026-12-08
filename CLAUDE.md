@@ -42,7 +42,7 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       → out/<name>/retention.latest.png)
 ./reely frames [against <ref>]        the quality gate's three frames (close-up, medium, wide of tests/quality.scene.js), graded for
                                       character realism; against <ref>: before / after → out/frames/compare.png (--publish DIR: a PR's proof)
-./reely perfect videos/<name>.scene.js   proxy → judge → safe edits → judge again, until the bar passes (--dry-run, --undo)
+./reely perfect videos/<name>.scene.js   proxy → judge → safe edits → judge again, until the bar passes (--score 95: and the score; --dry-run, --undo)
 ./reely fairness [set.scene.js]       equal quality across skin tones: the twenty faces of tests/fairness.scene.js graded for character
                                       realism, the spread (max − min) against its bound → out/fairness/fairness.latest.json + sheet.png
                                       (--only 1,19, --quality full, --max-spread N; exit 1 over the bound)
@@ -86,9 +86,12 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       //@likeness me.likeness.json consent=yes (see "Likeness"; never a public figure)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
 ./reely studio [--port 4180] [--open]   the no-code studio at http://127.0.0.1:4180 (tools/studio.py + studio/): a topic → three
-                                      concepts → cards (title, say, bg, block, shot, music) → preview, narrate / check / judge /
-                                      render / encode as background jobs → the delivery file; saves rewrite only the values edited
-                                      (tools/_scenefile.py), a draw()/setup() file is read-only; installable (PWA); accessible
+                                      concepts → cards (title, say, bg, block — a pin too, `at` or `land` —, a scene's tension, shot,
+                                      music; the music form, voicescore and foley switches, the tension arc, the mix lanes) → preview, narrate / check / judge / perfect / render (proxy, draft) /
+                                      encode as background jobs → the delivery file; saves rewrite only the values edited
+                                      (tools/_scenefile.py), a draw()/setup() file is read-only; installable (PWA); accessible.
+                                      `python3 tools/studio_showcase.py` remakes the second showcase, videos/rain.scene.js (judged 95), by
+                                      driving the studio's own page (topic → concept → cards → Narrate … Encode; --steps)
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
 ./reely showreel [--only 03,07] [--list]   the ten reference productions in showreel/: build → check → proxy → judge
                                       (→ loopqa) each, unattended → out/showreel/showreel.latest.json
@@ -337,7 +340,9 @@ is the showcase that uses every stage below at once (judged 97/100).
   a stressed word (`options.watch: false`). Everything is a pure function of t; a shot without these keys renders as
   before. The probe's `world` (`light { from to k track key keyI sun amb }`, `weather`, `practical { mode level }`,
   `screen`, `cold`, `vapour`, `glass`) and each subject's `vapour { flow puffs mouth }` and `watch { subject look ears
-  toward }`. Fixture: `tests/world.scene.js`; `tests/browser/world.py`.
+  toward }`. Words of a shot sentence: `rain starts at @word` (`snow`, `mist`), `golden hour, turning to twilight at @word`,
+  `the lamp switches on at @word`, `breath vapour`, `phone screen lights her face at @word`; a person `talking (to camera)`
+  (`lips: true, act: 'auto'`) and `with her hair in a bun` / `with short hair`. Fixture: `tests/world.scene.js`; `tests/browser/world.py`.
 - **Bodies in the set** (stage 16, the Vitruvian body; the other bases refuse with a line): `walk: { from: 'left' | 'right'
   | [x, z], to, at: '@word', speed, distance, face }` (or `walk: 'left'`) walks a person in from the side to where they
   stand (`to`: their place in the shot) — a footfall plan (`walkPlan`: a half step, strides of ≈ 0.4 × the height at
@@ -956,12 +961,13 @@ motion), 2.5 % × the stillness (1 − ramp(motion, 0.15, 1.5)), 3 % × the shar
 past 6 s without a cut (at most 2 %), all × (1.2 − 0.4 × the designed tension); it prints the share at 3 s, half way and
 the end, the average share watched and the steepest seconds with their cause. Never part of the score: use it to
 compare versions of one video.
-`reely perfect` makes five kinds of edit only — `//@texture static` on a boil, `pace: 'tight'` on a scene with dead air
-at its tail, `at:` → `land:` on a late block, `reely narrate` again when the manifest is stale, and **mix.lanes.music from
+`reely perfect` makes six kinds of edit only — `//@texture static` on a boil, `pace: 'tight'` on a scene with dead air
+at its tail, `at:` → `land:` on a late block, `reely narrate` again when the manifest is stale, **mix.lanes.music from
 the tension curve** when the tension fit fails (r under 0.6): the music at −6 dB in the curve's calmest stretch and +2 dB
 at its peak, a straight map between, simplified to at most 16 eased keys written per scene (`'3:1.5'`), into the video's
 `mix` (a new one above `scenes`); a video that writes its own music lane is left alone (a mix-only edit: no frame is
-drawn again) — prints each diff and logs it with its measure in `perfect.latest.json`, then lists what a person must fix
+drawn again) — and **mix.lanes.master from the curve** on a loudness wall in a video with a curve (−3 dB in the calm,
++1.5 dB at the peak: the voice holds a music lane's level still; `judge.wall_lanes`) — prints each diff and logs it with its measure in `perfect.latest.json`, then lists what a person must fix
 (with each measure's fix). `--dry-run` writes nothing; `--undo` puts back the files of its last run.
 
 ### The quality gate (tools/frames.py, tools/realism.py, PROGRAM.md)

@@ -254,8 +254,12 @@ replay); pick one and the studio writes `videos/<name>.scene.js`, timed at a rea
 is a **card**: the title, what the narrator says, the background mood, what it shows (a block and its main fields as forms),
 and for the realistic look the shot as a sentence with the catalog's words offered in a list. **Save** (Ctrl+S) rewrites
 only what you changed and builds; **Preview a frame** shows a card's picture (`reely preview`) and **Play** the whole video
-in the player. **Narrate, Check, Judge, Render, Encode** run the command line in the background, one job at a time, with the
-log streamed into the page; the delivery file is under *Files*, playable with captions and ready to download.
+in the player. **Narrate, Check, Judge, Perfect, Render, Encode** run the command line in the background, one job at a time, with the
+log streamed into the page (a render as the fast proxy, at draft quality or full); the delivery file is under *Files*, playable with captions and ready to download.
+A card also takes its scene's **tension** (0 calm … 1 the peak) and a block's timing (*starts to appear at* or *has arrived
+by* a word); a realistic shot offers *What happens* — a person talking to camera, walking in, sitting, holding a cup, the
+rain starting, the light turning to twilight, a lamp switched on on a word — and the whole video has switches for a music
+form, a score that listens to the narrator, foley, the tension arc and the mix lanes *Perfect* writes from it.
 
 - **Ordinary scene files, both ways.** A file written by hand in the data shape opens as cards and saves back with every
   comment, expression and key the studio does not edit untouched (`tools/_scenefile.py`; every such file in the repository
@@ -462,6 +466,22 @@ per-scene tension curve up to the rewind moment in scene 8 and down to a hushed 
 
 `reely judge` scores it **97/100**: hook, motion, dead air, cost, loudness (7.9 LU of range), layout, sync, eyetrace,
 the rewind moment and character realism (97) all pass; the tension fit is r = 0.61.
+
+### The second showcase: made in the studio
+
+<img src="docs/img/readme-studio.webp" alt="Five frames of the studio showcase: a woman talking to camera on a street, a label pinned to her nose as the rain starts, the street at twilight behind a counter of five parts per trillion, the woman on a sofa, the woman at night under the street lamps" width="100%">
+
+`videos/rain.scene.js` — *Why Does Rain Smell So Good?*, 10 scenes, 79 s — was made entirely in `reely studio`, no
+line of it written by hand: the topic typed, the director's first concept picked, the whole video's form (realistic,
+calm music in F, a music form, a score that listens to the narrator, foley) and ten cards filled in — titles, what the
+narrator says, a tension for each scene, the shots in words from *What happens* (*talking to camera*, *sitting on the
+sofa*, *with a cup of coffee*, *rain starts at @burst*, *turning to twilight at @detector*, *the street lamps switch on at
+@waking*, *breath vapour*), and the blocks (a figure, a zoom, a pin on her face that rides the handheld camera, a
+counter, a comparison) — then the page's own buttons: Narrate (the Kokoro voice), Preview, Check, Perfect until 95,
+Render, Encode. `python3 tools/studio_showcase.py` drives the page through all of it again (`--steps`).
+
+`reely judge` scores it **95/100**: hook, motion, dead air, cost, loudness (5.0 LU of range), layout, sync, eyetrace,
+taste and character realism (96) pass; *Perfect* wrote the music and master lanes from the cards' tension (r = 0.52).
 
 ### The cast
 
@@ -1073,6 +1093,7 @@ What the director's tools show, on the yawn video:
 | `videos/penguin.scene.js` | How Do Penguins Survive the Cold? | 10 scenes, narration-timed ≈ 84 s | `realistic` | the realistic render mode: shots, a huddle of eight subjects, rack focus on words, blocks over shots |
 | `videos/yawn.scene.js` | Why do we yawn? | 11 scenes, narration-timed ≈ 84 s (a recorded voice) | `flat` | the first video made end to end with `/direct` and `reely direct`: a tension curve, a colour script that heats the picture and flips it cold, a 0.6 s freeze with every sound cut, mix lanes that follow the heat; judged 94/100, delivered to WhatsApp at 14.2 MB |
 | `videos/voice.scene.js` | Why Does Your Voice Sound Weird? | 11 scenes, narration-timed = 70 s | `realistic` | [the showcase](#the-showcase-every-stage-in-one-video): the speaking Vitruvian cast in four neural voices in three sets, coverage across a two-shot, blocks and kinetic type over shots, foley, voicescore, mix lanes on a tension curve, a rewind; judged 97/100 |
+| `videos/rain.scene.js` | Why Does Rain Smell So Good? | 10 scenes, narration-timed = 79 s | `realistic` | [the second showcase](#the-second-showcase-made-in-the-studio), made in `reely studio` without code: a speaker on the street and on the sofa, rain that starts on a word, golden hour turning to twilight, a lamp switched on, breath in the cold, a pin on her face, a music form, voicescore, foley; judged 95/100 |
 
 ## Showreel
 

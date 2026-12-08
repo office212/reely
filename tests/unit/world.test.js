@@ -168,3 +168,26 @@ test('the soundscape: rain crossfades in where it starts, the switch clicks', ()
   const all = AC.plan({ scenes: [{ say: '', shot: { subject: 'man', set: 'street', weather: 'rain' } }] }, { STARTS: [0], DURS: [6], DURATION: 6, seed: 1, loop: false });
   assert.ok(all.events.some(e => /^room:1:rain/.test(e.id)));
 });
+
+test('the shot sentence: a speaker, a light that turns, rain that starts, a lamp switched on, breath, a screen', () => {
+  const s = t => load.plain(R.real.parse(t));
+  const a = s('woman talking to camera on the street at golden hour, turning to twilight at @dark, rain starts at @rain, street lamps switch on at @lamps, medium');
+  assert.deepEqual(a.unknown, []);
+  assert.deepEqual(a.shot.subject, { object: 'woman', options: { lips: true, act: 'auto' } });
+  assert.deepEqual(a.shot.light, [['@start', 'golden'], ['@dark', 'twilight', 'ioSine']]);
+  assert.deepEqual(a.shot.weather, [['@start', null], ['@rain', 'rain']]);
+  assert.equal(a.shot.practical, '@lamps');
+  assert.equal(a.shot.particles, undefined, 'rain that starts is weather, not particles from the first frame');
+  assert.equal(a.shot.set, 'street');
+  const b = s('man sitting on the sofa holding a phone, speaking, living room, the lamp turns on at @evening, cold breath, phone screen lights his face at @glow');
+  assert.deepEqual(b.unknown, []);
+  assert.deepEqual(b.shot.subject.options, { pose: 'sit', hold: 'phone', lips: true, act: 'auto' });
+  assert.equal(b.shot.practical, '@evening');
+  assert.equal(b.shot.cold, true);
+  assert.equal(b.shot.screen, '@glow');
+  assert.deepEqual(s('woman with her hair in a bun, talking').shot.subject.options, { hair: 'bun', lips: true, act: 'auto' });
+  assert.deepEqual(s('man with short hair walks in from the right').shot.subject.options, { walk: 'right', hair: 'short' });
+  assert.deepEqual(s('woman, sunset fading into night at @late').shot.light, [['@start', 'golden'], ['@late', 'night', 'ioSine']]);
+  assert.deepEqual(s('man, fading to purple at @x').unknown, ['purple'], 'an unknown rig is an unknown word');
+  assert.deepEqual(load.plain(R.real.world.validate(b.shot, 'scene 1 shot', () => 0)), []);
+});

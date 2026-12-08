@@ -11,7 +11,7 @@ The flow: a topic in → the director's three concepts (`reely concepts`) → pi
 cards: title, what the narrator says, the background mood, the block and its main fields, a realistic shot as a sentence
 with the catalog's words offered as buttons, the music → Save writes the file back and builds it → a frame per card
 (`reely preview`) and the whole video in the player → Narrate, Check, Judge, Render, Encode run the command line in the
-background, one job at a time, with their log streamed into the page → the delivery file to download, with captions.
+background, one job at a time, with their log streamed into the page (Perfect: `reely perfect`, the judge's safe fixes) → the delivery file to download, with captions.
 
 The studio writes ordinary scene files: the command line reads them unchanged, and a file written by hand opens in the
 studio and saves back with only the edited values rewritten (tools/_scenefile.py: comments, formatting, expressions and
@@ -193,10 +193,24 @@ def job_argv(kind, scene, options=None, out_png=None, py=None):
         if out_png:
             argv += ["--out", str(out_png)]
         return argv
+    if kind == "perfect":
+        argv = base + ["perfect", scene]
+        aim = o.get("score")
+        if aim not in (None, ""):
+            if not (isinstance(aim, (int, float)) and not isinstance(aim, bool) and 50 <= aim <= 100):
+                raise ValueError(f"perfect: the score to aim for is a number from 50 to 100 — got {aim!r}")
+            argv += ["--score", f"{aim:g}"]
+        return argv
     if kind in ("build", "check", "judge", "qa"):
         return base + [kind, scene]
     if kind == "render":
-        return base + ["render", scene] + (["--proxy"] if o.get("proxy") else [])
+        argv = base + ["render", scene] + (["--proxy"] if o.get("proxy") else [])
+        q = o.get("quality")
+        if q not in (None, ""):
+            if q not in ("draft", "full"):
+                raise ValueError(f"render: the quality is draft or full — got {q!r}")
+            argv += ["--quality", q]
+        return argv
     if kind == "encode":
         argv = base + ["encode", scene]
         to = o.get("to")
@@ -205,7 +219,7 @@ def job_argv(kind, scene, options=None, out_png=None, py=None):
                 raise ValueError(f"encode: the target is {', '.join(TARGETS)} or a size such as 25MB — got {to!r}")
             argv += ["--to", str(to)]
         return argv
-    raise ValueError(f"unknown job {kind!r} (the studio runs narrate, preview, build, check, judge, qa, render, encode)")
+    raise ValueError(f"unknown job {kind!r} (the studio runs narrate, preview, build, check, judge, perfect, qa, render, encode)")
 
 
 class Job:
@@ -567,7 +581,7 @@ class Studio:
         except ValueError as e:
             raise StudioError(400, str(e))
         label = {"narrate": "Narrate" + (" (draft timing)" if opts.get("estimate") else ""), "preview": f"Frame of scene {opts.get('scene')}",
-                 "build": "Build", "check": "Check", "judge": "Judge", "qa": "QA", "render": "Render" + (" (proxy)" if opts.get("proxy") else ""),
+                 "build": "Build", "check": "Check", "judge": "Judge", "perfect": "Perfect" + (f" (aim {opts['score']:g})" if isinstance(opts.get("score"), (int, float)) else ""), "qa": "QA", "render": "Render" + (" (proxy)" if opts.get("proxy") else "") + (" (draft)" if opts.get("quality") == "draft" else ""),
                  "encode": "Encode" + (f" for {opts['to']}" if opts.get("to") else "")}[kind]
         return self.jobs.submit(kind, name, argv, label).view()
 
@@ -827,10 +841,18 @@ def make_handler(studio, port_ref):
     return Handler
 
 
+class _Server(http.server.ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        """A page that went away mid-request (a reload, a closed tab) is no error worth a traceback."""
+        if isinstance(sys.exc_info()[1], (ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def serve(studio, host="127.0.0.1", port=PORT):
     """Start the server in a thread → (server, url)."""
     port_ref = [port]
-    server = http.server.ThreadingHTTPServer((host, port), make_handler(studio, port_ref))
+    server = _Server((host, port), make_handler(studio, port_ref))
     server.daemon_threads = True
     port_ref[0] = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()

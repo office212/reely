@@ -1045,6 +1045,19 @@
     else if ((m = take(/\b(?:leans|leaning)(?: (?:back )?(?:on|against) (?:the |a )?(?:bench|counter))?/))) doing.pose = 'lean';
     if ((m = take(/\b(?:holding|holds|with) (?:a |an |the |her |his )?(phone|smartphone|cup(?: of (?:coffee|tea))?|coffee|mug|mic|microphone)\b/)))
       doing.hold = /^mic/.test(m[1]) ? 'mic' : /phone/.test(m[1]) ? 'phone' : 'cup';
+    // a head of hair (the cast's styles): 'with short hair', 'her hair in a bun', 'with a bob'
+    if ((m = take(/\b(?:with (?:(?:her|his) )?(short|long|curly|buzzed) hair|(?:with )?(?:(?:her|his) )?hair (?:up )?in a (bun|bob)|with a (bun|bob))(?=[\s,])/)))
+      doing.hair = (m[1] || m[2] || m[3]).replace('buzzed', 'buzz');
+    // the speaker: the lips on the narration, the face, the hands and the emotion acting the say (stages 13–15)
+    if ((m = take(/\b(?:talking|speaking|talks|speaks)(?: to (?:the )?(?:camera|lens|us|viewer))?(?=[\s,])/))) Object.assign(doing, { lips: true, act: 'auto' });
+    // stage 17: the world changes inside the shot — a light that turns, weather that starts, a lamp switched on, breath, a screen
+    const ANCH = '(@[^,]+?)(?=\\s*,|\\s*$)';
+    const lightTo = take(new RegExp('\\b(?:turning|turns|fading|fades|going|goes|changing|changes) (?:in)?to ([a-z][a-z -]*?) (?:at|on|by) ' + ANCH));
+    if ((m = take(new RegExp('\\b(rain|snow|mist|fog|(?:a )?blizzard) (?:starts|begins|comes|rolls in|sets in|falls)(?: to fall)? (?:at|on) ' + ANCH))))
+      out.weather = [['@start', null], [m[2].trim(), { fog: 'mist', 'a blizzard': 'blizzard' }[m[1]] || m[1]]];
+    if ((m = take(new RegExp('\\b(?:the |a )?(?:street ?)?(?:lamps?|lights?) (?:switch(?:es)?|turns?|comes?|goes?|flicks?|clicks?) on (?:at|on) ' + ANCH)))) out.practical = m[1].trim();
+    if ((m = take(/(?:,|^)\s*(?:cold (?:air|breath)|(?:visible |frosty )?breath vapou?r|breath (?:shows|steams))(?=\s*,|\s*$)/))) out.cold = true;
+    if ((m = take(new RegExp('\\b(?:a |the )?phone screen lights (?:up )?(?:her|his|the|their) face(?: (?:at|on) ' + ANCH + ')?')))) out.screen = m[1] ? m[1].trim() : true;
     if ((m = take(/(?:,|^)\s*(?:a |an )?(?:glowing |shining )?(?:voice )?wave ?form(?: in the air)?(?=\s*,|\s*$)/))) out.graphics = [{ type: 'waveform' }]; // stage 18: light in the air
     if ((m = take(/(?:,|^)\s*(heavy|thick|light|no|clear)? ?haze/))) out.haze = { heavy: 1, thick: 1, light: 0.3, no: 0, clear: 0 }[m[1]] == null ? 0.7 : { heavy: 1, thick: 1, light: 0.3, no: 0, clear: 0 }[m[1]];
     // every name (or alias) of `names` found in the sentence, in the order written; what is found is blanked out
@@ -1077,6 +1090,11 @@
     }
     if (sets.length) out.set = sets[0];
     if (lights.length) out.light = lights[0];
+    if (lightTo) {
+      const to = table(REAL.lights, ALIAS.light)[lightTo[1].trim()];
+      if (!to) unknown.push(...lightTo[1].trim().split(/\s+/));
+      else out.light = [['@start', lights[0] || 'day'], [lightTo[2].trim(), to, 'ioSine']];
+    }
     if (looks.length) out.look = looks[0];
     if (weather.length) out.particles = weather.length > 1 ? [...new Set(weather)] : weather[0];
     if (moves.length) (out.camera = out.camera || {}).move = moves[0];

@@ -80,6 +80,11 @@
           <div class="field"><label for="v-deliver">Where it goes</label><select id="v-deliver" aria-describedby="v-deliver-hint">
             <option value="">Not set (the 16 MB WhatsApp budget)</option><option value="whatsapp">WhatsApp (16 MB)</option><option value="tiktok">TikTok</option><option value="reels">Instagram Reels</option><option value="shorts">YouTube Shorts</option></select>
             <p id="v-deliver-hint" class="hint">The delivery file is encoded for this.</p></div>
+          <div class="field"><label for="v-form">Music with a form</label><select id="v-form" aria-describedby="v-form-hint"></select><p id="v-form-hint" class="hint">An intro, a build, a drop on the peak and a landing.</p></div>
+          <div class="field"><label for="v-follow">Music listens to the narrator</label><select id="v-follow" aria-describedby="v-follow-hint"></select><p id="v-follow-hint" class="hint">Space under every phrase, a fill in every breath.</p></div>
+          <div class="field"><label for="v-foley">Sounds from the picture (foley)</label><select id="v-foley" aria-describedby="v-foley-hint"></select><p id="v-foley-hint" class="hint">Taps, swishes and thumps where things move.</p></div>
+          <div class="field"><label for="v-tension">Tension curve</label><select id="v-tension" aria-describedby="v-tension-hint"></select><p id="v-tension-hint" class="hint">The shape of the video's energy: the music, the camera and the cuts follow it; a card's own tension wins in its scene.</p></div>
+          <div class="field"><label for="v-lanes">The mix over time</label><select id="v-lanes" aria-describedby="v-lanes-hint"></select><p id="v-lanes-hint" class="hint">Level lanes that follow the tension. Perfect writes them; take them out to have them written again for a new curve.</p></div>
         </div>
         <p id="music-file" class="hint" hidden></p>
       </fieldset>
@@ -106,9 +111,12 @@
     </div>
     <div class="action"><button type="button" id="run-check" data-job="check">Check</button><span class="hint">layout and contrast</span></div>
     <div class="action"><button type="button" id="run-judge" data-job="judge">Judge</button><span class="hint">score against the bar (renders a proxy)</span></div>
+    <div class="action"><button type="button" id="run-perfect" data-job="perfect">Perfect</button><label for="o-score">until the score is</label>
+      <select id="o-score"><option value="">the bar</option><option value="90">90</option><option value="95">95</option></select><span class="hint">judge, make the safe fixes, judge again</span></div>
     <div class="action">
       <button type="button" id="run-render" data-job="render">Render</button>
       <input type="checkbox" id="o-proxy"><label for="o-proxy">Fast proxy only</label>
+      <input type="checkbox" id="o-draft"><label for="o-draft">Draft quality (3D looks: a quick rehearsal)</label>
     </div>
     <div class="action">
       <button type="button" id="run-encode" data-job="encode">Encode</button>
