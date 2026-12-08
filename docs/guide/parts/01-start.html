@@ -8,8 +8,8 @@ and their intended length is 70 to 90 seconds (a loop, <code>//@loop on</code>, 
 
 <p>A Reely video is <strong>data</strong>: ten or so scenes, each with a title, a narration sentence and a "block" (a diagram, a comparison,
 a timeline, a counter and so on). The engine and the modules fill in the style, the music, the effects, the captions and the timing. Most of the time you do not
-write any drawing code at all. There are 19 styles. 18 of them are stylised (<code>flat</code>, <code>watercolor</code>, <code>papercut</code>,
-<code>neon</code> and more; two of them, <code>three3d</code> and <code>space</code>, are drawn in 3D). The nineteenth is the realistic camera mode (<code>//@style realistic</code>), in which every scene is a lit 3D shot,
+write any drawing code at all. There are 22 styles. 21 of them are stylised (<code>flat</code>, <code>watercolor</code>, <code>papercut</code>,
+<code>neon</code> and more; two of them, <code>three3d</code> and <code>space</code>, are drawn in 3D). The twenty-second is the realistic camera mode (<code>//@style realistic</code>), in which every scene is a lit 3D shot,
 with a cast of people and animals.</p>
 
 <figure><img src="img/readme-videos.webp" alt="One frame from each example video: yawn, ice, sky, salt, seed, leaves, faceid and penguin"><figcaption>A frame from each video in the <code>videos/</code> folder: flat, watercolor, papercut, dotmatrix and the realistic camera mode.</figcaption></figure>
@@ -58,7 +58,7 @@ on its own and stops wherever a person is needed, with an exit code that names t
 
 <table><thead><tr><th>File</th><th>Video</th><th>Format</th><th>Style</th><th>What it shows</th></tr></thead><tbody>
 <tr><td><code>videos/seed.scene.js</code></td><td>How Does a Seed Know Which Way Is Up?</td><td>10 × 8 s = 80 s</td><td><code>watercolor</code></td><td>The proof video and the live demo</td></tr>
-<tr><td><code>videos/sky.scene.js</code></td><td>Why is the sky blue?</td><td>10 scenes, ≈ 76 s from the narration</td><td>any style</td><td>Built from blocks only and independent of style. This is the file <code>styles.py</code> renders in all 19 styles</td></tr>
+<tr><td><code>videos/sky.scene.js</code></td><td>Why is the sky blue?</td><td>10 scenes, ≈ 76 s from the narration</td><td>any style</td><td>Built from blocks only and independent of style. This is the file <code>styles.py</code> renders in all 22 styles</td></tr>
 <tr><td><code>videos/ice.scene.js</code></td><td>Why Does Ice Float?</td><td>10 scenes, ≈ 73 s</td><td><code>flat</code> + <code>arctic</code></td><td>Blocks only, narrated, every event anchored to a word</td></tr>
 <tr><td><code>videos/leaves.scene.js</code></td><td>Why Do Leaves Change Colour?</td><td>9 × 70/9 s = 70 s</td><td><code>papercut</code></td><td>A fractional scene length</td></tr>
 <tr><td><code>videos/salt.scene.js</code></td><td>Why Is the Ocean Salty?</td><td>12 × 7.5 s = 90 s</td><td><code>flat</code></td><td>The long format, all its sound from the automatic director</td></tr>
@@ -120,7 +120,7 @@ Playwright's Chromium.</p>
 ./reely render  videos/seed.scene.js --proxy  # → out/seed/seed.proxy.mp4    540×960, fast encode, its own cache
 ./reely encode  videos/seed.scene.js          # → out/seed/seed.whatsapp.mp4 the delivery file at its size budget
 ./reely qa      videos/seed.scene.js          # → out/seed/qa.latest.json    every frame and the loudness of the mp4
-python styles.py                              # → out/styles.png             contact sheet + soundness check, all 19 styles</code></pre>
+python styles.py                              # → out/styles.png             contact sheet + soundness check, all 22 styles</code></pre>
 
 <p><code>reely</code> (the file <code>reely.py</code>) is the single way in. <code>build</code>, <code>check</code>, <code>render</code>
 and <code>qa</code> hand their options unchanged to <code>build.py</code>, <code>sheet.py</code>, <code>record.py</code> and <code>qa.py</code>,
@@ -972,7 +972,7 @@ the luma) and <strong>clean</strong> 10 (no caption chip). A frame mid-transitio
 frame zone by zone (<code>Reel.aspect</code>: piecewise linear between the title band, the stage and the captions of both frames). In a wide frame the
 actor stands in a column beside the stage, on the side it was written on. At 9:16 the map is the identity and the page carries no <code>aspect</code> key: a
 vertical video renders byte for byte as before. Styles that draw the other frames say so (<code>aspects</code> on the style): flat, halftone, neon, noir,
-papercut, pixel, thermal, watercolor and realistic (its field of view follows the frame). Any other style fails the build with one line naming those that can.</p>
+papercut, pixel, thermal, watercolor, isometric, swiss, glass and realistic (its field of view follows the frame). Any other style fails the build with one line naming those that can.</p>
 
 <table><thead><tr><th>Zone</th><th>16:9 (1920×1080)</th><th>1:1 (1080×1080)</th></tr></thead><tbody>
 <tr><td><code>safe</code></td><td>x 60–1860, y 30–1050</td><td>x 40–1040, y 40–1040</td></tr>
@@ -1304,7 +1304,7 @@ be <strong>declared</strong>: a <code>time</code> freeze that covers it exempts 
 <code>· 0.5 s held on purpose</code>. Undeclared, they fail.</p>
 
 <h4 id="ch04-style">9.4 The style serves the idea, and is invented when none fits</h4>
-<p>Choose the thesis first, then ask which material tells it. A style chosen first turns every topic into a demonstration of the style. The nineteen styles
+<p>Choose the thesis first, then ask which material tells it. A style chosen first turns every topic into a demonstration of the style. The twenty-two styles
 are a starter kit, not a menu. When the thesis needs a material none of them has (a thermal camera, embroidery, a receipt printer, a child's crayons),
 write a new style (SKILL.md section 7, or a genome with <code>reely style</code>). That is expected; it is how the library grows. The same holds for every capability:
 the camera, the tension curve, the worlds, the morphs and the reactive visuals exist to carry an idea. Using them only because they exist is the newest

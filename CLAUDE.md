@@ -668,7 +668,7 @@ centred in the title band and set on at most two lines; the captions span the ca
 | `captions` | x 360–1560, y 875–1035 | x 90–990, y 858–1028 |
 
 A style says which frames it draws (`aspects: ['9:16', '16:9', '1:1']` on the style object): flat, halftone, neon, noir,
-papercut, pixel, thermal, watercolor (the showreel's styles) and realistic (its camera's field of view follows the frame:
+papercut, pixel, thermal, watercolor (the showreel's styles), isometric, swiss, glass and realistic (its camera's field of view follows the frame:
 the vertical angle is kept for a tall frame, the horizontal one for a wide frame) do; any other style at another aspect
 fails the build with one line — `//@aspect 16:9: the woodcut style draws 9:16 only so far — styles that draw 16:9: …` — and
 so does a world in such a style. Raw `draw` code reads `S.W`, `S.H` and `S.stage`. The layout QA judges each frame in its
