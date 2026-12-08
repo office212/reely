@@ -1045,6 +1045,7 @@
     else if ((m = take(/\b(?:leans|leaning)(?: (?:back )?(?:on|against) (?:the |a )?(?:bench|counter))?/))) doing.pose = 'lean';
     if ((m = take(/\b(?:holding|holds|with) (?:a |an |the |her |his )?(phone|smartphone|cup(?: of (?:coffee|tea))?|coffee|mug|mic|microphone)\b/)))
       doing.hold = /^mic/.test(m[1]) ? 'mic' : /phone/.test(m[1]) ? 'phone' : 'cup';
+    if ((m = take(/(?:,|^)\s*(?:a |an )?(?:glowing |shining )?(?:voice )?wave ?form(?: in the air)?(?=\s*,|\s*$)/))) out.graphics = [{ type: 'waveform' }]; // stage 18: light in the air
     if ((m = take(/(?:,|^)\s*(heavy|thick|light|no|clear)? ?haze/))) out.haze = { heavy: 1, thick: 1, light: 0.3, no: 0, clear: 0 }[m[1]] == null ? 0.7 : { heavy: 1, thick: 1, light: 0.3, no: 0, clear: 0 }[m[1]];
     // every name (or alias) of `names` found in the sentence, in the order written; what is found is blanked out
     const find = names => {

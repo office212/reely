@@ -179,7 +179,8 @@ class Harness:
         if html.suffix != ".html":
             html = self.build(scene_or_html, style, **options)
         if query:
-            page = self.browser.new_page(viewport={"width": self.record.W, "height": self.record.H}, device_scale_factor=1)
+            fw, fh = self.record.frame_of(html)
+            page = self.browser.new_page(viewport={"width": fw, "height": fh}, device_scale_factor=1)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)

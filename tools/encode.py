@@ -19,8 +19,11 @@ the sound first limits it to −1.5 dBTP (a look-ahead limiter at 4× the rate, 
 bitrate and measures it as `reely qa` does; still over −1 dBTP, the ceiling comes down and it is encoded again (at most 4
 tries). The picture's encodes copy that sound. A master that fits keeps its sound, unless it peaks over −1 dBTP: then only
 the sound is limited (the picture still copied).
-The director's script (`reely reverse`) is carried over; --poster [PNG] sets the cover art instead (ffmpeg's mp4 muxer
-writes one or the other, never both; WhatsApp shows the first frame anyway). The result is
+The poster goes on every delivery: the cover art is out/<name>/poster.png (`reely poster` — made here when a scene file
+has none yet, or the master is newer than it), --poster PNG another image, --no-poster none. ffmpeg's mp4 muxer writes
+the cover art or the director's script, never both: the delivery carries the cover, the master keeps its script
+(`reely reverse` reads the master); with --no-poster the script is carried over instead. --aspect 16:9 | 1:1 encodes the
+record of that frame (out/<name>-16x9/<name>-16x9.mp4, `reely render … --aspect 16:9`). The result is
 written to out/<name>/encode.latest.json; `reely qa <the file>` checks it as the deliverable. Exit 0 / 1 (it does not
 fit) / 2 (cannot run). Deterministic for the same master, options and ffmpeg.
 """
@@ -37,7 +40,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-HELP = "the delivery encode: the recorded mp4 → out/<name>/<name>.whatsapp.mp4 (or --to <N>MB | tiktok | reels | shorts) that fits its size budget"
+HELP = "the delivery encode: the recorded mp4 → out/<name>/<name>.whatsapp.mp4 (or --to <N>MB | tiktok | reels | shorts | youtube) that fits its size budget, the poster as its cover (--no-poster)"
 MARGIN = 0.97            # share of the budget the streams may use (the rest: container, index, cover art)
 AUDIO_STEPS = ((2500, 128), (1000, 96), (0, 64))  # picture kbit/s at least … → audio kbit/s
 SOFT_KBPS = 1000         # under this a 1080×1920 picture looks soft (flat animation holds up well at 1.4 Mbit/s: 16 MB over 80 s)
@@ -208,40 +211,77 @@ def remux(src, out, f, poster=None, audio=None):
     ffmpeg([*inputs(src, poster, audio), *stream_maps(f, poster, audio), "-c:v:0", "copy", *copy, *tail_opts(cover), str(out)], "remuxing")
 
 
-def resolve(inp, mp4=None):
-    """A scene file or an mp4 → (master mp4, out dir, name, //@deliver of the scene file or None)."""
+def resolve(inp, mp4=None, aspect=None):
+    """A scene file or an mp4 → (master mp4, out dir, name, //@deliver of the scene file or None). `aspect`: the record of the
+    scene file in that frame (its folder out/<name>-16x9/ when it is not the file's own //@aspect)."""
     p = Path(inp)
     if p.suffix == ".mp4":
         if not p.is_file():
             raise Cannot(f"no such file {p}")
-        name = re.sub(r"\.(proxy|whatsapp|tiktok|reels|shorts|\d+(\.\d+)?MB)$", "", p.stem, flags=re.I)
+        name = re.sub(r"\.(proxy|whatsapp|tiktok|reels|shorts|youtube|\d+(\.\d+)?MB)$", "", p.stem, flags=re.I)
         return p, p.parent, name, None
     if not p.is_file():
         raise Cannot(f"no such file {p}")
-    name = p.name.split(".")[0]
+    from tools import aspect as _aspect
+    try:
+        name = _aspect.folder(p, aspect) if aspect else p.name.split(".")[0]
+    except ValueError as e:
+        raise Cannot(str(e).replace("//@aspect must", "--aspect must"))
     m = re.search(r"^//@deliver[ \t]+(.+?)\s*$", p.read_text(encoding="utf-8"), re.M)
     out_dir = ROOT / "out" / name
     master = Path(mp4) if mp4 else out_dir / f"{name}.mp4"
     if not master.is_file():
-        raise Cannot(f"no recorded master at {master} — `reely render {inp}` first")
+        raise Cannot(f"no recorded master at {master} — `reely render {inp}{' --aspect ' + aspect if aspect else ''}` first")
     if master.stat().st_mtime < p.stat().st_mtime:
         print(f"  ! {master.name} is older than {p.name}: the delivery is encoded from the last record")
     return master, out_dir, name, m.group(1) if m else None
 
 
-def run(inp, to=None, mp4=None, out=None, preset="medium", poster=None, say=print):
-    """→ (exit code, report). The report is also written beside the output as encode.latest.json."""
-    master, out_dir, name, declared = resolve(inp, mp4)
+def cover_for(inp, master, out_dir, aspect=None, make=True, say=print):
+    """
+    The poster that goes on the delivery when nothing else is asked (→ (path or None, a note or None)): out/<name>/poster.png
+    when it is there and no older than the master; else, for a scene file, `reely poster` makes it now (tools/poster.py: the
+    best frame, a browser for a few seconds); an mp4 without one beside it gets none, and the note says how to make one.
+    """
+    png = Path(out_dir) / "poster.png"
+    if png.is_file() and png.stat().st_mtime >= Path(master).stat().st_mtime:
+        return png, None
+    if Path(inp).suffix != ".js" or not make:
+        if png.is_file():
+            return png, f"{png.name} is older than the master — `reely poster` chooses the frame again"
+        return None, f"no poster.png beside the master — `reely poster` makes one (the cover art on every delivery)"
+    from tools import poster as P
+    try:
+        rep = P.poster(inp, out=str(out_dir), say=say, aspect=aspect)
+    except Exception as e:  # noqa: BLE001 - PosterError, or no browser: the delivery still goes out, without a cover
+        return None, f"the poster could not be made ({str(e).splitlines()[0]}) — the delivery has no cover art"
+    say(f"  poster: scene {rep['sceneNo']} at {rep['local']:.2f} s (score {rep['score']:.0f}) → {rep['poster']}")
+    return Path(rep["poster"]), None
+
+
+def run(inp, to=None, mp4=None, out=None, preset="medium", poster="auto", say=print, aspect=None):
+    """→ (exit code, report). The report is also written beside the output as encode.latest.json. `poster`: 'auto' (the
+    default — the poster on every delivery: cover_for), a path, or None / False (none: the director's script instead)."""
+    master, out_dir, name, declared = resolve(inp, mp4, aspect)
     tgt = target_of(to or declared or "whatsapp")
+    note = None
     if poster == "auto":
-        poster = out_dir / "poster.png"
+        poster, note = cover_for(inp, master, out_dir, aspect, say=say)
+    elif poster == "make":  # `--poster` with no image: the one beside the master (as before), made when it is missing
+        poster, note = cover_for(inp, master, out_dir, aspect, say=say)
+        if poster is None:
+            raise Cannot(f"--poster: no image at {Path(out_dir) / 'poster.png'} — `reely poster` writes out/<name>/poster.png")
     if poster and not Path(poster).is_file():
         raise Cannot(f"--poster: no image at {poster} — `reely poster` writes out/<name>/poster.png")
     f = facts(ffprobe(master))
     dest = Path(out) if out else out_dir / f"{name}.{tgt['target']}.mp4"
     dest.parent.mkdir(parents=True, exist_ok=True)
     rep = {"format": "reely-encode/1", "master": str(master), "file": str(dest), "target": tgt["target"], "budgetMB": tgt["budgetMB"],
-           "seconds": round(f["seconds"], 3), "masterMB": round(f["size"] / 1e6, 2), "tries": [], "notes": []}
+           "seconds": round(f["seconds"], 3), "masterMB": round(f["size"] / 1e6, 2), "tries": [], "notes": [note] if note else [],
+           "poster": str(poster) if poster else None, "size": [int(f["video"].get("width") or 0), int(f["video"].get("height") or 0)]}
+    vertical = rep["size"][1] > rep["size"][0]
+    if tgt["target"] in ("tiktok", "reels", "shorts") and not vertical:
+        rep["notes"].append(f"a {rep['size'][0]}×{rep['size'][1]} picture on {tgt['target']}, a vertical platform: it will be letterboxed — deliver the 9:16 record there")
     tmp = dest.with_name(dest.stem + ".part.mp4")
     with tempfile.TemporaryDirectory(prefix="reely-encode-") as work:
         fits = f["size"] <= (tgt["budgetMB"] or 0) * 1e6 * MARGIN and f["video"].get("codec_name") == "h264" and (f["audio"] is None or f["audio"].get("codec_name") == "aac")
@@ -282,7 +322,7 @@ def run(inp, to=None, mp4=None, out=None, preset="medium", poster=None, say=prin
                 kbps = retarget(kbps, size, tgt["budgetMB"])
             rep["videoKbps"] = kbps
             if kbps < SOFT_KBPS:
-                rep["notes"].append(f"the picture gets {kbps:,.0f} kbit/s — under {SOFT_KBPS:,} a 1080×1920 picture looks soft: shorten the video, "
+                rep["notes"].append(f"the picture gets {kbps:,.0f} kbit/s — under {SOFT_KBPS:,} a {rep['size'][0]}×{rep['size'][1]} picture looks soft: shorten the video, "
                                     f"or make it cheaper (//@texture static; `reely check` names the scenes that cost the most)")
     size = tmp.stat().st_size
     tmp.replace(dest)
@@ -311,7 +351,11 @@ def main(argv=None):
     ap.add_argument("--to", help="whatsapp (16 MB) · <N>MB · tiktok · reels · shorts (default: the scene file's //@deliver, else whatsapp)")
     ap.add_argument("--mp4", help="the master to encode (default out/<name>/<name>.mp4)")
     ap.add_argument("--out", help="the output file (default out/<name>/<name>.<target>.mp4)")
-    ap.add_argument("--poster", nargs="?", const="auto", metavar="PNG", help="cover art: out/<name>/poster.png (`reely poster`) or this image — the delivery then carries no script")
+    ap.add_argument("--poster", nargs="?", const="make", default="auto", metavar="PNG",
+                    help="cover art (the default: out/<name>/poster.png, made by `reely poster` when a scene file has none) or this image — the delivery then carries "
+                         "the cover instead of the script (the master keeps it)")
+    ap.add_argument("--no-poster", dest="poster", action="store_const", const=None, help="no cover art: the director's script is carried over instead")
+    ap.add_argument("--aspect", help="the record of the scene file in this frame: 16:9 or 1:1 (out/<name>-16x9/), 9:16 the vertical one")
     ap.add_argument("--preset", default="medium", help="x264 preset (default medium; slow spends more time for a little more quality)")
     a = ap.parse_args(argv)
     for tool in ("ffmpeg", "ffprobe"):
@@ -319,7 +363,7 @@ def main(argv=None):
             print(f"✗ encode: {tool} is not installed")
             return 2
     try:
-        code, _ = run(a.input, a.to, a.mp4, a.out, a.preset, a.poster)
+        code, _ = run(a.input, a.to, a.mp4, a.out, a.preset, a.poster, aspect=a.aspect)
         return code
     except Cannot as e:
         print(f"✗ encode: {e}")

@@ -38,7 +38,7 @@
     vivid: { sky: ['#20062c', '#56105a', '#a01868'], glow: '#ffe53d', grid: '#ff3df0', sun: ['#ffe53d', '#ff3df0'] },
   };
   const cur = { M: MOODS.day },
-    HORIZON = 1330;
+    HORIZON = R.aspect.y(1330); // the floor's horizon: the stage's foot (1330 at 9:16)
 
   // ── glow primitives ──────────────────────────────────────────────────────
   /** Stroke the current path as a neon tube. path(ctx) must (re)build the path. */
@@ -264,24 +264,24 @@
           c.rect(0, 0, W, HORIZON);
           c.clip();
           c.globalAlpha = 0.72;
-          c.drawImage(sun, 540 - 210, HORIZON - 210, 420, 420);
+          c.drawImage(sun, W / 2 - 210, HORIZON - 210, 420, 420);
           c.restore();
           c.fillStyle = '#05060f';
           c.fillRect(0, HORIZON, W, H - HORIZON);
           c.globalCompositeOperation = 'lighter';
-          c.fillStyle = grad.radial(c, 540, HORIZON, 0, 760, [rgba(M.glow, 0.42), rgba(M.glow, 0.1), rgba(M.glow, 0)]);
+          c.fillStyle = grad.radial(c, W / 2, HORIZON, 0, 760, [rgba(M.glow, 0.42), rgba(M.glow, 0.1), rgba(M.glow, 0)]);
           c.save();
-          c.translate(540, HORIZON);
+          c.translate(W / 2, HORIZON);
           c.scale(1, 0.34);
-          c.translate(-540, -HORIZON);
+          c.translate(-W / 2, -HORIZON);
           c.fillRect(-300, HORIZON - 800, W + 600, 1600);
           c.restore();
           c.strokeStyle = rgba(M.grid, 0.34);
           c.lineWidth = 2;
           c.beginPath();
           for (let j = -9; j <= 9; j++) {
-            c.moveTo(540 + j * 26, HORIZON);
-            c.lineTo(540 + j * 330, H + 20);
+            c.moveTo(W / 2 + j * 26, HORIZON);
+            c.lineTo(W / 2 + j * 330 * (W / 1080), H + 20);
           }
           c.stroke();
         }),
@@ -367,7 +367,7 @@
           sp = 0.42 + i * 0.11,
           pos = tt => {
             const a = tt * sp + i * PI;
-            return [540 + Math.cos(a) * 505 * (1 + 0.03 * Math.sin(a * 3)), 960 + Math.sin(a) * 900];
+            return [W / 2 + Math.cos(a) * (W / 2 - 35) * (1 + 0.03 * Math.sin(a * 3)), H / 2 + Math.sin(a) * (H / 2 - 60)];
           };
         for (let k = 26; k >= 1; k--) {
           const a = pos(T - k * 0.03),
@@ -387,6 +387,7 @@
     },
 
     character: { name: 'Volt', draw: drawVolt, poses: POSES },
+    aspects: ['9:16', '16:9', '1:1'], // the frames it draws (//@aspect): its world is laid out from W, H and the aspect map
 
     titleStyle: {
       font: 'display',

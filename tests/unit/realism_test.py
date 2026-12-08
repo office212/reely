@@ -401,6 +401,15 @@ check(open_hand and open_hand["score"] <= 0.55, f"grip: an open hand beside it l
 check(R.p_grip(series(lambda t: (0, 0))) is None, "grip: nothing held, no part")
 check("feet" in R.PARTS and "grip" in R.PARTS and R.DEFAULTS["weights"]["feet"] > 0, "feet and grip are parts of the grade")
 
+# every scene with a person (stage 21): the scenes the judge grades, and when
+shots = [{"people": [{"object": "woman"}]}, {"people": []}, None, {"people": [{"object": "man"}, {"object": "child"}]}, {"people": [{"model": "x.glb"}]}]
+check(R.person_scenes(shots) == [0, 3, 4] and R.person_scenes(None) is None, f"person scenes: {R.person_scenes(shots)}")
+st = [0.0, 4.0, 10.0, 12.0, 20.0, 26.0]
+check(R.scene_times(st, [0, 3, 4]) == [(0, 2.0), (3, 16.0), (4, 23.0)], f"scene times: every scene with a person, halfway: {R.scene_times(st, [0, 3, 4])}")
+check(R.scene_times(st, [0, 3, 4], 0.5, 2) == [(0, 2.0), (4, 23.0)], "scene times: `most` caps it, evenly")
+check(R.scene_times(st, []) == [] and R.sample_times(st, 0.5, 8) == [2.0, 7.0, 11.0, 16.0, 23.0], "scene times: none · the old sample_times")
+check(isinstance(R.SHOTS_JS, str) and "people" in R.SHOTS_JS and "useStylized" in R.SHOTS_JS, "the shots script reads the people and leaves the stylized cast out")
+
 print(f"realism_test: {len(fails)} failure(s)" if fails else "realism_test: all passed")
 sys.exit(1 if fails else 0)
 

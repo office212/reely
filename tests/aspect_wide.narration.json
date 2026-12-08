@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 24.73,
+  "scenes": [
+    {"text": "One scene file can be a tall video, a wide one or a square.", "start": 0.0, "duration": 6.17, "words": [["One", 0.9, 1.164], ["scene", 1.164, 1.604], ["file", 1.604, 1.956], ["can", 1.956, 2.22], ["be", 2.22, 2.396], ["a", 2.396, 2.572], ["tall", 2.572, 2.923], ["video,", 2.923, 3.363], ["a", 3.583, 3.759], ["wide", 3.759, 4.111], ["one", 4.111, 4.375], ["or", 4.375, 4.551], ["a", 4.551, 4.727], ["square.", 4.727, 5.255]]},
+    {"text": "The stage moves with the frame, and every block finds its box.", "start": 6.17, "duration": 6.35, "words": [["The", 7.07, 7.334], ["stage", 7.334, 7.774], ["moves", 7.774, 8.214], ["with", 8.214, 8.566], ["the", 8.566, 8.83], ["frame,", 8.83, 9.269], ["and", 9.489, 9.753], ["every", 9.753, 10.193], ["block", 10.193, 10.633], ["finds", 10.633, 11.073], ["its", 11.073, 11.337], ["box.", 11.337, 11.601]]},
+    {"text": "Steps, numbers and charts still fit their part of the stage.", "start": 12.52, "duration": 6.26, "words": [["Steps,", 13.42, 13.86], ["numbers", 14.08, 14.696], ["and", 14.696, 14.96], ["charts", 14.96, 15.487], ["still", 15.487, 15.927], ["fit", 15.927, 16.191], ["their", 16.191, 16.631], ["part", 16.631, 16.983], ["of", 16.983, 17.159], ["the", 17.159, 17.423], ["stage.", 17.423, 17.863]]},
+    {"text": "A box placed by hand is carried into the new frame as well.", "start": 18.78, "duration": 5.95, "words": [["A", 19.68, 19.856], ["box", 19.856, 20.12], ["placed", 20.12, 20.648], ["by", 20.648, 20.824], ["hand", 20.824, 21.176], ["is", 21.176, 21.352], ["carried", 21.352, 21.967], ["into", 21.967, 22.319], ["the", 22.319, 22.583], ["new", 22.583, 22.847], ["frame", 22.847, 23.287], ["as", 23.287, 23.463], ["well.", 23.463, 23.815]]}
+  ]
+}
