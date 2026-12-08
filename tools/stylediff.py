@@ -449,7 +449,8 @@ def shoot(browser, label, tmp):
 
 
 def frame_path(label, key, i):
-    return OUT / "frames" / f"{re.sub(r'[^\w.-]+', '-', label)[:60]}-{key[:10]}-{i}.png"
+    safe = re.sub(r"[^\w.-]+", "-", label)[:60]
+    return OUT / "frames" / f"{safe}-{key[:10]}-{i}.png"
 
 
 def save_frames(label, key, frames):
@@ -546,19 +547,20 @@ def heat(v, lo=0.0, hi=1.6):
     return stops[-1][1]
 
 
-def draw_sheet(labels, M, G, keys, out, bar=BAR, title="Style distance"):
-    """A grid of every style's four contact frames, the matrix as a heatmap, and the closest pairs side by side."""
+def draw_sheet(labels, M, G, keys, out, bar=BAR, title="Style distance", real=None):
+    """A grid of every style's four contact frames, the matrix as a heatmap, and the closest pairs (of `real` styles:
+    not the probes) side by side."""
     from PIL import Image, ImageDraw
     n = len(labels)
     tw, th, gap, pad = 96, 171, 4, 28
     tile = 4 * tw + 3 * gap
     cols = 4
     rows = -(-n // cols)
-    grid_h = rows * (th + 40)
+    grid_h = rows * (th + 46)
     cell = 34
     lab_w = 190
     hm = lab_w + n * cell
-    close = pairs(labels, M, G)[:6]
+    close = [p for p in pairs(labels, M, G) if real is None or (p[1] in real and p[2] in real)][:6]
     pw, ph = 180, 320
     pair_h = 2 * ph // 2 + 70
     W = max(pad * 2 + cols * tile + (cols - 1) * pad, pad * 2 + hm + 40 + 3 * (2 * pw + 30))
@@ -569,12 +571,14 @@ def draw_sheet(labels, M, G, keys, out, bar=BAR, title="Style distance"):
     d.text((pad, 66), f"tests/variety.scene.js in every style · the same four frames · distance 0 = the same pixels, ≈ 1 = two ordinary different styles · the bar {bar:.2f}", font=_font(17), fill=(160, 160, 176))
     y = 110
     for i, lab in enumerate(labels):
-        x0, y0 = pad + (i % cols) * (tile + pad), y + (i // cols) * (th + 40)
+        x0, y0 = pad + (i % cols) * (tile + pad), y + (i // cols) * (th + 46)
         for k in range(4):
             im.paste(_thumb(lab, keys[lab], k, tw, th), (x0 + k * (tw + gap), y0))
-        nearest = min((M[i, j], labels[j]) for j in range(n) if j != i) if n > 1 else (0, "")
-        d.text((x0, y0 + th + 4), f"{lab}", font=_font(17), fill=(245, 245, 250) if nearest[0] >= bar else (255, 120, 120))
-        d.text((x0 + 4 + d.textlength(lab, font=_font(17)), y0 + th + 7), f"  nearest {nearest[1]} {nearest[0]:.2f}", font=_font(13), fill=(150, 160, 175))
+        others = [j for j in range(n) if j != i and (real is None or lab not in real or labels[j] in real)]
+        nearest = min((M[i, j], labels[j]) for j in others) if others else (0, "")
+        name = lab if len(lab) <= 24 else lab[:23] + "…"
+        d.text((x0, y0 + th + 4), name, font=_font(17), fill=(245, 245, 250) if nearest[0] >= bar else (255, 120, 120))
+        d.text((x0, y0 + th + 24), f"nearest {nearest[1][:22]} {nearest[0]:.2f}", font=_font(13), fill=(150, 160, 175))
     y += grid_h + 20
     d.text((pad, y), "The distance matrix", font=_font(24), fill=(245, 245, 250))
     y += 40
@@ -584,7 +588,7 @@ def draw_sheet(labels, M, G, keys, out, bar=BAR, title="Style distance"):
         ImageDraw.Draw(t).text((0, 2), lab[:22], font=_font(14), fill=(200, 200, 215))
         t = t.rotate(60, expand=True)
         im.paste(t, (hx + j * cell + cell // 2 - t.width // 2 + 30, y), t)
-    y += lab_w // 2 + 20
+    y += int(lab_w * 0.8) + 10
     for i, lab in enumerate(labels):
         d.text((pad, y + i * cell + 9), lab[:22], font=_font(14), fill=(200, 200, 215))
         for j in range(n):
@@ -788,8 +792,10 @@ def main(argv=None):
         print("NORM = " + json.dumps(calibrate({k: sigs[k] for k in labels if "@" not in k and not k.startswith("genome:")})))
     L, M, G = matrix(style_sigs)
     keys = {lab: cache_key(lab) for lab in every}
-    print("\nthe closest pairs")
-    for d, x, y, g in pairs(L, M, G)[:8]:
+    real = [lab for lab in L if "@" not in lab and "%" not in lab]
+    style_pairs = [p for p in pairs(L, M, G) if p[1] in real and p[2] in real]
+    print("\nthe closest pairs of styles")
+    for d, x, y, g in style_pairs[:8]:
         print(f"  {d:6.3f}  {x} · {y}" + ("   ✗ under the bar" if d < a.bar else "") + f"   shares: {', '.join(why_close(g)) or '—'}")
     fails, notes = check(L, M, G, a.bar, probes)
     report = {"format": FORMAT, "bar": a.bar, "weights": WEIGHTS, "norm": NORM, "labels": L, "matrix": [[round(float(v), 4) for v in row] for row in M],
@@ -806,7 +812,7 @@ def main(argv=None):
         pp = pairs(PL, PM)
         print(f"\nthe palette axis ({a.palette_style}; colour distance, the bar {PALETTE_BAR})")
         for d, x, y, _ in pp[:5]:
-            print(f"  {d:6.3f}  {x.split('@', 1)[1]} · {y.split('@', 1)[1]}" + ("   ✗ one palette" if d < PALETTE_BAR else ""))
+            print(f"  {d:6.3f}  {x.split('@', 1)[1]} · {y.split('@', 1)[1]}" + ("   ! read alike" if d < PALETTE_BAR else ""))
         pal_fails = [f"! the palettes {x.split('@', 1)[1]} and {y.split('@', 1)[1]} read alike in {a.palette_style}: colour distance {d:.3f} under {PALETTE_BAR}" for d, x, y, _ in pp if d < PALETTE_BAR]
         notes += pal_fails
         report["palettes"] = {"style": a.palette_style, "labels": [x.split("@", 1)[1] for x in PL], "matrix": [[round(float(v), 4) for v in row] for row in PM],
@@ -814,13 +820,13 @@ def main(argv=None):
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "variety.latest.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
     if not a.no_sheet:
-        size = draw_sheet(L, M, G, keys, OUT / "variety.latest.png", a.bar)
+        size = draw_sheet(L, M, G, keys, OUT / "variety.latest.png", a.bar, real=set(real))
         print(f"\nsheet  {(OUT / 'variety.latest.png').relative_to(ROOT)}  ({size[0]}×{size[1]})")
     print(f"report {(OUT / 'variety.latest.json').relative_to(ROOT)}")
     for line in notes + fails:
         print("  " + line)
     if not fails:
-        print(f"✓ every two styles are at least {a.bar:.2f} apart" + (f" (closest {pairs(L, M, G)[0][1]} · {pairs(L, M, G)[0][2]} {pairs(L, M, G)[0][0]:.3f})" if len(L) > 1 else ""))
+        print(f"✓ every two styles are at least {a.bar:.2f} apart" + (f" (closest {style_pairs[0][1]} · {style_pairs[0][2]} {style_pairs[0][0]:.3f})" if style_pairs else ""))
     return 1 if (fails and (a.check or a.update)) else 0
 
 

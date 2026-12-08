@@ -21,7 +21,7 @@ def run(h):
     L, M, G = D.matrix({k: sigs[k] for k in every})
     fails, notes = D.check(L, M, G, D.BAR, probes)
     for f in fails:
-        h.check(False, f)
+        h.check(False, f.lstrip("✗ "))
     h.check(any(n.startswith("✓") for n in notes), f"the near-duplicate probe is caught: {notes}")
     stale = [lab for lab in drawn if lab in labels]
     if stale:  # not a failure: the check drew them; the committed cache is refreshed with `reely style distance --update`
