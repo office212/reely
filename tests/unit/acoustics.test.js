@@ -114,3 +114,16 @@ test('stage 16: a walk lands its footfalls; no shuffle while walking or seated',
   assert.ok(!P.events.some(e => /^(step|cloth):2:/.test(e.id)), 'a sitter does not shuffle');
   assert.equal(AC.walkOf({ object: 'man', options: {} }, 0), null);
 });
+
+test('stage 16: the footfalls walk the path the shot lays out', () => {
+  const woman = { object: 'woman', options: { walk: { from: [-3, 0] } } },
+    man = { object: 'man' },
+    subs = [woman, man],
+    st = R.real.cast.standsOf(subs, null, x => !!R.real.cast.MEMBERS[x.object]),
+    w = AC.walkOf(woman, 0, subs, { subject: subs, set: 'street' });
+  assert.ok(st[0].at0[0] < -0.1 && st[1].at0[0] > 0.1, 'two people side by side');
+  assert.ok(Math.abs(w.D - Math.hypot(st[0].at0[0] + 3, st[0].at0[2])) < 1e-9, `the walk ends where she stands: ${w.D.toFixed(3)} m`);
+  assert.ok(Math.abs(w.D - 3) > 0.1, 'not the distance from the frame centre');
+  const sitter = R.real.cast.standsOf([{ object: 'man', options: { pose: 'sit' } }], { seats: [{ x: 1, y: 0.5, back: -0.6, front: 0 }] }, () => true)[0];
+  assert.equal(sitter.place.pose, 'sit');
+});

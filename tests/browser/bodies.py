@@ -55,6 +55,10 @@ def run(h):
         # the ankle the IK reached is the plan's ankle (the leg reaches the floor)
         off = max(math.hypot(f["ankle"][0] - f["plan"][0], f["ankle"][2] - f["plan"][1]) for q in ser for f in q["subjects"][0]["walk"]["feet"] if f["planted"])
         h.check(off < 0.03, f"the legs reach the planned footfalls: {off * 100:.1f} cm off at most")
+        # the soundscape's footsteps fall on the walk the body walks (the path the shot lays out)
+        steps = p.eval("() => ((Reel.audio.describe().soundscape || [])[0] || {}).steps || []")
+        falls = [f for f in last["falls"] if 0.05 <= f < ends[0] - S[0] - 0.05]
+        h.check(falls and all(any(abs(f - x) < 0.002 for x in steps) for f in falls), f"a footstep on every footfall the body makes: {falls} in {steps}")
         r = realism.p_feet(ser)
         h.check(r is not None and r["score"] >= 0.8, f"the realism part feet: {r and r['text']}")
 
@@ -70,13 +74,29 @@ def run(h):
             h.check(all(k[1] > seat - 0.05 for k in knees), "the knees over the seat's front")
     hold_checks(h, ser2, "phone", 0.02)
 
-    # 3 · leaning on the bench with a cup
+    # 3 · leaning back on the bench with a cup: the seat of the hips against the edge, the body inclined back from the
+    # heels, the free hand on the edge — and her skirt (seed 7 wears a dress) never lets the legs through
     ser3 = series(2, 0.25)
     sub = ser3[len(ser3) // 2]["subjects"][0]
-    h.check(sub["pose"] and sub["pose"]["pose"] == "lean", f"she leans: {sub['pose']}")
-    if sub["pose"] and sub["body"]:
-        h.check(sub["body"]["hips"][1] < sub["pose"]["seat"] + 0.15, f"the hips against the edge: {sub['body']['hips'][1]:.3f} m by a {sub['pose']['seat']:.3f} m edge")
+    P = sub["pose"]
+    h.check(P and P["pose"] == "lean" and P["edge"], f"she leans: {P and P['pose']}")
+    if P and P["edge"] and sub["body"]:
+        hips, edge = sub["body"]["hips"], P["edge"]
+        h.check(hips[1] < edge[1], f"the hips under the edge's top: {hips[1]:.3f} m by a {edge[1]:.3f} m edge")
+        h.check(0.0 < hips[2] - edge[2] < 0.16, f"the hips against the edge: {(hips[2] - edge[2]) * 100:.1f} cm in front of it")
+        sh = [sum(v[k] for v in sub["body"]["shoulders"]) / 2 for k in range(3)]
+        lean = math.degrees(math.atan2(hips[2] - sh[2], sh[1] - hips[1]))
+        h.check(4 < lean < 20, f"the trunk inclined back: the shoulders {(sh[2] - hips[2]) * 100:+.1f} cm over the hips ({lean:.0f}°)")
+        ahead = min(f[2] for f in P["feet"]) - hips[2]
+        h.check(ahead > 0.25, f"the feet well forward, the weight on the heels: {ahead * 100:.0f} cm ahead of the hips")
+        free = 1 - (sub["hold"]["side"] if sub["hold"] else 1)
+        hand = sub["body"]["hands"][free][0]
+        h.check(abs(hand[1] - edge[1]) < 0.1 and abs(hand[2] - edge[2]) < 0.2, f"the free hand on the edge: {[round((a - b) * 100) for a, b in zip(hand, edge)]} cm from it")
     hold_checks(h, ser3, "cup", 0.02)
+    skirt = [q["subjects"][0]["pose"]["skirt"] for q in ser3]
+    h.check(all(k is not None for k in skirt), "her dress is checked in every sample")
+    worst = max(skirt, key=lambda k: (k or {}).get("skin", 0)) or {}
+    h.check(worst.get("skin", 1) == 0, f"no skin comes through the skirt in any sample: {worst}")
 
     # 4 · the microphone at the mouth, the other hand free
     ser4 = series(3, 0.2)

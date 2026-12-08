@@ -1549,7 +1549,7 @@
   /** Where a sitting or leaning person goes (realistic.js places the subject there): the set's place `nth` (seats, leans)
    * or, with `seat` / `lean` a height in metres, right at `at` → { pose, at: [x, z], y, back, front, edge (m, from the
    * hips' point of the floor), turn (radians) }, or null when the set has no such place. */
-  const LEAN = { off: 0.13 };
+  const LEAN = { off: 0.13, seat: 0.1, under: 0.05, feet: 0.36, tilt: 0.08, trunk: 0.04 }; // m · radians
   function placeOf(o, setDef, nth, at) {
     const own = o.pose === 'sit' ? o.seat : o.lean,
       p = at ? [at[0], at.length > 2 ? at[2] : at[1] || 0] : [0, 0];
@@ -1560,6 +1560,27 @@
     // the hips against the backrest — on a deep seat no further back than lets the knees clear its front edge
     const z = S.back == null ? S.z : Math.max(S.back + SIT.behind, S.front - SIT.reach);
     return { pose: 'sit', at: [S.x, z], y: S.y - (S.soft ? SIT.settle : 0), back: S.back == null ? null : S.back - z, front: S.front - z, turn: S.turn || 0, about: S.about };
+  }
+  /**
+   * Where each subject of a shot stands (pure; styles/realistic.js places them by it, and the soundscape walks the same
+   * path): without `at`, side by side as far apart as their widths need, centred; a sitter or a leaner on the set's
+   * places in turn (placeOf). subs: the shot's subjects ({ object, options, at, scale }); setDef: the set; isPerson(s).
+   * → [{ place, at0: [x, y, z], k (the subject's scale) }]
+   */
+  function standsOf(subs, setDef, isPerson) {
+    const defs = subs.map(s => REAL.subjects[s.object] || {}),
+      tall = (d, s) => (d.sizeOf ? d.sizeOf(s.options || {}) : d.height || 1.6),
+      widths = subs.map((s, j) => tall(defs[j], s) * (s.scale || 1) * (defs[j].scale || 1) * (defs[j].wide || 0.8)),
+      gap = 0.12 * Math.max(...subs.map((s, j) => tall(defs[j], s) * (s.scale || 1) * (defs[j].scale || 1)), 0),
+      span = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, widths.length - 1),
+      lay = [],
+      seated = { sit: 0, lean: 0 };
+    widths.reduce((x, wd, i) => ((lay[i] = x + wd / 2), x + wd + gap), -span / 2);
+    return subs.map((s, n) => {
+      const o = (s.options && typeof s.options === 'object' && s.options) || {},
+        place = (!isPerson || isPerson(s)) && (o.pose === 'sit' || o.pose === 'lean') ? placeOf(o, setDef, seated[o.pose]++, s.at) : null;
+      return { place, at0: place ? [place.at[0], 0, place.at[1]] : s.at || [lay[n], 0, 0], k: (s.scale || 1) * (defs[n].scale || 1) };
+    });
   }
   /** A walk written in the options → the walk's spec (walkPlan's o, its time resolved): `to` where the subject stands
    * (at), `from` 'left' | 'right' (`distance`, 3 m, off to that side) or [x, z], `at` a time or '@word', `speed` m/s,
@@ -3980,7 +4001,7 @@
       const hemY = hemAt(hem, crotch, knee, ankle),
         R = 28,
         Mseg = 64,
-        rings = skirtRings(y => bins.get(Math.round(y / BIN)) || null, waist, hemY, R, 0.012, 0.05 + 0.03 * Math.max(0, hem - 1)),
+        rings = skirtRings(y => bins.get(Math.round(y / BIN)) || null, waist, hemY, R, ctx.place || ctx.walkSpec ? 0.02 : 0.012, 0.05 + 0.03 * Math.max(0, hem - 1)),
         bi = n => parts.skin.skeleton.bones.indexOf(bone(n)),
         iS = bi('spine'),
         iL = bi('thigh.L'),
@@ -4016,7 +4037,7 @@
           UV[n * 2 + 1] = 1 - r.t;
           // (stage 16: a body that walks, sits or leans carries the skirt on its thighs from higher up, or the thighs
           // swinging forward would come through the cloth; a person who stands keeps the skirt as it was)
-          const leg = ctx.place || ctx.walkSpec ? sm(0.0, 0.42, r.t) : sm(0.12, 0.85, r.t),
+          const leg = ctx.place || ctx.walkSpec ? sm(-0.04, 0.3, r.t) : sm(0.12, 0.85, r.t),
             wl = sm(-0.05, 0.05, (x - cx) * sideL);
           SI.set([iS, iL, iR, 0], n * 4);
           SW.set([1 - leg, leg * wl, leg * (1 - wl), 0], n * 4);
@@ -4423,15 +4444,21 @@
             targets = legs.map(L => new T3.Vector3(L.sx * 0.11 / k, L.ankle.y, fz));
             poles = [V([0.1, 0.5, 1]), V([-0.1, 0.5, 1])];
           } else if (place && place.pose === 'lean') {
-            // perched back against an edge: the hips down and back to it, the feet forward, the legs long
-            tilt = -0.06;
+            // leaning back on an edge: the seat of the hips against it, a little under its top, the body inclined back
+            // from the heels (the feet well forward, the legs long and straight down to them), the weight on the heels and
+            // on the hands behind
+            tilt = -LEAN.tilt;
             roll = w * 0.008;
-            const hipY = Math.min(hipMid.y - 0.05 / k, (place.y - 0.06) * m2r + minY),
-              want = new T3.Vector3(0, hipY, 0);
+            const fz = LEAN.feet * m2r,
+              hz = (place.edge + LEAN.seat) * m2r,
+              reach = 0.97 * (legs[0].a + legs[0].b),
+              legY = legs[0].ankle.y + Math.sqrt(Math.max(0, reach * reach - (fz - hz) ** 2)),
+              hipY = Math.min(hipMid.y - 0.05 * m2r, (place.y - LEAN.under) * m2r + minY, legY),
+              want = new T3.Vector3(0, hipY, hz);
             pelvisQ.setFromEuler(E2.set(tilt, 0, 0));
             dP = want.sub(hipMid.clone().sub(P0).applyQuaternion(pelvisQ)).sub(P0);
-            dP.x += w * 0.01;
-            targets = legs.map(L => new T3.Vector3(L.ankle.x * 0.95, L.ankle.y, 0.3 / k));
+            dP.x += w * 0.006;
+            targets = legs.map(L => new T3.Vector3(L.ankle.x, L.ankle.y, fz));
           } else {
             // standing or walking: the feet where the walk put them on the floor (at rest: where they stand)
             const th = W ? W.heading : 0,
@@ -4498,7 +4525,7 @@
         /** The spine above the pelvis: a seat reclines it, a lean sets it back a little, a walk turns the chest against the hips. */
         spine(W, m) {
           if (place && place.pose === 'sit') return { s1: place.back != null ? 0.06 : 0.1, s3: 0.03, yaw: 0 };
-          if (place && place.pose === 'lean') return { s1: -0.02, s3: 0, yaw: 0 };
+          if (place && place.pose === 'lean') return { s1: -LEAN.trunk, s3: -LEAN.trunk * 0.5, yaw: 0 };
           return { s1: -0.02 * m, s3: 0, yaw: W ? 0.1 * clamp(((W.feet[0].z - W.feet[1].z) * Math.cos(W.heading) + (W.feet[0].x - W.feet[1].x) * Math.sin(W.heading)) / Math.max(0.2, plan.l), -1, 1) * m : 0 };
         },
         /** Arm i when this stage drives it (a held thing, a hand on the thigh or on the edge behind): posed, true; else false. */
@@ -4546,10 +4573,11 @@
           }
           if (place && place.pose === 'lean') {
             // the hands on the edge behind, beside the hips, the fingers over it
-            const edgeY = place.y / ks() + minY,
-              palmAt = V([A.sx * 0.25 / k, edgeY + 0.03 / k, (place.edge || -0.13) / k - 0.05 / k]),
-              Wh = handTurn(i, V([A.sx * 0.35, -0.2, 1]), V([0, -1, 0]));
-            armTo(i, palmAt, Wh, [A.sx * 0.35, 0, -1]);
+            const m2r = 1 / ks(),
+              edgeY = place.y * m2r + minY,
+              palmAt = V([A.sx * 0.26 * m2r, edgeY + 0.025 * m2r, (place.edge - 0.13) * m2r]), // back on the top: the weight on it, the elbow behind
+              Wh = handTurn(i, V([A.sx * 0.3, -0.25, 1]), V([0, -1, 0]));
+            armTo(i, palmAt, Wh, [A.sx * 0.15, -0.2, -1]);
             handPose(hands, A.s, i, I, setW, 1.1);
             return true;
           }
@@ -4560,6 +4588,74 @@
           feet: [bone('foot.L'), bone('foot.R')],
           toes: [bone('toe.L'), bone('toe.R')],
           tips: ['L', 'R'].map(s => ['index', 'middle', 'ring', 'pinky'].map(f => bone(`f_${f}.03.${s}`))),
+        },
+        /**
+         * A skirt over a body that walks, sits or leans: how many of the legs' points (the skin's and the tights', the
+         * thighs and the shins) come out through the cloth now, and how far — each point skinned as it is drawn, against
+         * the skirt's own skinned rings at its height and angle (3 mm of slack). → { skin, tights, worst (m) } or null.
+         */
+        skirtThrough() {
+          if (!skirtSwing) return null;
+          const sk = skirtSwing.mesh,
+            RR = 28,
+            MS2 = 64,
+            v = Vv();
+          root.updateMatrixWorld(true);
+          const world = (m, i) => {
+            v.fromBufferAttribute(m.geometry.attributes.position, i);
+            m.applyBoneTransform(i, v);
+            return v.applyMatrix4(m.matrixWorld).clone();
+          };
+          [sk, parts.skin, parts.pants].forEach(m => m && m.skeleton && m.skeleton.update());
+          const rings = [];
+          for (let j = 0; j <= RR; j++) {
+            const pts = [];
+            for (let i = 0; i < MS2; i++) pts.push(world(sk, j * (MS2 + 1) + i));
+            const c = pts.reduce((a, q) => a.add(q), Vv()).multiplyScalar(1 / MS2);
+            rings.push({ c, r: pts.map(q => Math.hypot(q.x - c.x, q.z - c.z)), a: pts.map(q => Math.atan2(q.x - c.x, q.z - c.z)) });
+          }
+          const radiusAt = (R2, ang) => {
+            let best = 0,
+              bd = 9;
+            R2.a.forEach((a, i) => {
+              const d = Math.abs(Math.atan2(Math.sin(ang - a), Math.cos(ang - a)));
+              if (d < bd) (bd = d), (best = i);
+            });
+            return R2.r[best];
+          };
+          const out = { skin: 0, tights: 0, worst: 0 };
+          for (const [m, kindOf] of [[parts.skin, 'skin'], [parts.pants, 'tights']]) {
+            if (!m || !m.skeleton) continue;
+            const idx = m.geometry.attributes.skinIndex,
+              wt = m.geometry.attributes.skinWeight,
+              legBone = m.skeleton.bones.map(b => /DEF-(thigh|shin)/.test(b.name));
+            for (let i = 0; i < m.geometry.attributes.position.count; i++) {
+              let top = 0,
+                tw = -1;
+              for (let c = 0; c < 4; c++) if (wt.getComponent(i, c) > tw) (tw = wt.getComponent(i, c)), (top = idx.getComponent(i, c));
+              if (!legBone[top]) continue;
+              const q = world(m, i);
+              if (q.y > rings[0].c.y - 0.04 || q.y < rings[RR].c.y + 0.02) continue;
+              let j = 0;
+              while (j < RR - 1 && rings[j + 1].c.y > q.y) j++;
+              const A = rings[j],
+                B = rings[j + 1],
+                u = clamp((A.c.y - q.y) / Math.max(1e-6, A.c.y - B.c.y)),
+                cx = A.c.x + (B.c.x - A.c.x) * u,
+                cz = A.c.z + (B.c.z - A.c.z) * u,
+                ang = Math.atan2(q.x - cx, q.z - cz),
+                r = radiusAt(A, ang) * (1 - u) + radiusAt(B, ang) * u,
+                over = Math.hypot(q.x - cx, q.z - cz) - r - 0.003;
+              if (over > 0) {
+                out[kindOf]++;
+                const fwd = Math.cos(ang - (ctx.place ? ctx.place.turn || 0 : 0)) > 0 ? 'front' : 'back';
+                out[fwd] = (out[fwd] || 0) + 1;
+                if (over > out.worst) (out.worst = over), (out.at = [+(rings[0].c.y - q.y).toFixed(3), fwd]);
+              }
+            }
+          }
+          out.worst = +out.worst.toFixed(4);
+          return out;
         },
         /** The held hand's fingertips' gaps to the thing's surface now (m; < 0 inside it): index, middle, ring, little. */
         tipGaps() {
@@ -5667,5 +5763,5 @@
     return out;
   }
 
-  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, idleAt, breathAt, weightAt, phrasesOf, GESTURE, GESTURE_POSE, gesturePlan, gestureAt, fingerScale, ARM, armDirs, armRig, EMOTION, emotionPlan, emotionAt, actingOf, LISTEN, listenPlan, listenAt, flinchAt, GLANCE, glancePlan, withGlances, conversationGaze, CLOTH, clothAt, CREASE, creaseAt, CLOTH_MORPHS, clothMorph, creaseVerts, vitCreaseJoints, sleeveRings, blinkPlan, slotBlinkAt, speechBlinks, inhaleAt, microAt, weightPlan, driftAt, HAND_CURL, HAND_CLOSE, handAxes, handPose, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN, WALK, walkPlan, walkAt, propGap, HOLD_GAP, walkDistance, limbIK, HOLD, HANDS, holdOf, freeHandPlan, SIT, seatOf, propMesh, LEAN, placeOf, walkSpecOf, nearName, bodyProblems };
+  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, idleAt, breathAt, weightAt, phrasesOf, GESTURE, GESTURE_POSE, gesturePlan, gestureAt, fingerScale, ARM, armDirs, armRig, EMOTION, emotionPlan, emotionAt, actingOf, LISTEN, listenPlan, listenAt, flinchAt, GLANCE, glancePlan, withGlances, conversationGaze, CLOTH, clothAt, CREASE, creaseAt, CLOTH_MORPHS, clothMorph, creaseVerts, vitCreaseJoints, sleeveRings, blinkPlan, slotBlinkAt, speechBlinks, inhaleAt, microAt, weightPlan, driftAt, HAND_CURL, HAND_CLOSE, handAxes, handPose, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN, WALK, walkPlan, walkAt, propGap, HOLD_GAP, walkDistance, limbIK, HOLD, HANDS, holdOf, freeHandPlan, SIT, seatOf, propMesh, LEAN, placeOf, walkSpecOf, standsOf, nearName, bodyProblems };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);

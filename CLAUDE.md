@@ -284,16 +284,16 @@ is the showcase that uses every stage below at once (judged 97/100).
   1.15 m/s, a closing step, two steps that turn to the lens or to `face`: degrees, `'path'`) whose planted feet are points
   of the floor (heel rise, swing, heel strike, the ankle held where it landed), the hips eased in and out on the stride,
   the pelvis dropping to what the planted legs reach (the bob), the arms swinging against the legs; the legs and the arms
-  are two-bone IK (`limbIK`). Each footfall is a step on the set's floor in the soundscape. `pose: 'sit'` sits on the set's
+  are two-bone IK (`limbIK`). Each footfall is a step on the set's floor in the soundscape, on the path the shot lays out (`standsOf`: where realistic.js places every subject). `pose: 'sit'` sits on the set's
   seat (`seats` in `styles/_sets.js`: the room's sofa, the street's bench, the lab's stool; or `seat: 0.25…0.95` m
   anywhere) — the hips on the cushion, the thighs over its front, the back against the backrest, the hands on the thighs;
-  `pose: 'lean'` leans back on an edge (the lab's bench; or `lean: 0.6…1.15` m), the hands on it. `hold: 'phone' | 'cup'
+  `pose: 'lean'` leans back on an edge (the lab's bench; or `lean: 0.6…1.15` m): the seat of the hips against it, the body inclined back from the heels (`LEAN`: the feet 0.36 m forward, the pelvis 5° and the trunk back), the free hand back on its top. A skirt over a walk, a seat or a lean hangs on the thighs from higher up, and the probe's `pose.skirt` counts the legs' points that come through it (`skin`, `tights`, `worst`) `hold: 'phone' | 'cup'
   | 'mic'` or `{ object, hand: 'left' | 'right' }` puts a thing in the hand (default: the hand that does not gesture) —
   parented to the hand bone, each finger curled until its tip meets the thing's surface (solved once at build: `propGap`), the forearm in its carry (a phone read in
   front of the chest, a cup at the waist, a microphone at the mouth); the free hand keeps every gesture. A walker or a
   sitter with none of these keys renders exactly as before. Words: `walks in (from the left)`, `sitting on the sofa`,
   `leaning on the bench`, `holding a phone`, `with a cup of coffee`, `with a microphone`. The probe's `walk` (`s D speed
-  moving heading pos from to falls feet`), `pose` (`pose seat about`) and `hold` (`object side at axis palm gap tips`: each fingertip's gap to the surface);
+  moving heading pos from to falls feet`), `pose` (`pose seat about edge feet skirt`) and `hold` (`object side at axis palm gap tips`: each fingertip's gap to the surface);
   the realism parts `feet` (a planted foot slides ≤ 1 cm, each foot steps, the walk arrives) and `grip` (the thing keeps
   to the palm, the fingertips about a centimetre off it). Fixture: `tests/bodies.scene.js`; `tests/browser/bodies.py`.
 - One subject per shot is the norm; a list of `{ object, at: [x, z], turn, scale }` makes a group. Without `at`, subjects stand

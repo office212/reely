@@ -1002,13 +1002,14 @@
       span = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, widths.length - 1),
       lay = [];
     widths.reduce((x, wd, i) => ((lay[i] = x + wd / 2), x + wd + gap), -span / 2);
-    const seated = { sit: 0, lean: 0 }; // stage 16: the sitters take the set's places in turn
+    // stage 16: the sitters take the set's places in turn (REAL.cast.standsOf: the soundscape walks the same paths)
+    const stands = REAL.cast && REAL.cast.standsOf ? REAL.cast.standsOf(sh.subjects, sh.set, isPersonSpec) : null;
     sh.subjects.forEach((s, n) => {
       const def = REAL.subjects[s.object],
         o16 = (s.options && typeof s.options === 'object' && s.options) || {},
         k = (s.scale || 1) * (def.scale || 1),
         // stage 16 (styles/_cast.js): a seat or an edge of the set (pose 'sit' | 'lean'), a walk along the floor
-        place = REAL.cast && isPersonSpec(s) && (o16.pose === 'sit' || o16.pose === 'lean') ? REAL.cast.placeOf(o16, sh.set, seated[o16.pose]++, s.at) : null,
+        place = stands ? stands[n].place : null,
         at0 = place ? [place.at[0], 0, place.at[1]] : s.at || [lay[n], 0, 0],
         walkSpec = REAL.cast && isPersonSpec(s) && o16.walk ? REAL.cast.walkSpecOf(o16.walk, at0, s, S, k) : null,
         key = s.object + JSON.stringify(s.options || {}),
@@ -1968,7 +1969,11 @@
           tips = b16.tipGaps().map(v => (v == null ? null : +v.toFixed(4))); // each fingertip's gap to the thing's surface
         hold = { object: b16.held.object, side: b16.held.side, at: [+c.x.toFixed(4), +c.y.toFixed(4), +c.z.toFixed(4)], axis: [+ax.x.toFixed(4), +ax.y.toFixed(4), +ax.z.toFixed(4)], palm: [+palm.x.toFixed(4), +palm.y.toFixed(4), +palm.z.toFixed(4)], gap: +c.distanceTo(palm).toFixed(4), tips };
       }
-      const pose16 = b16 ? { pose: posed, seat: b16.place ? b16.place.y : null, about: b16.place ? b16.place.about || null : null } : null;
+      // the pose: its seat's (or edge's) height, a lean's edge in the world and the ankles (the incline from the heels)
+      const hs16 = sub.holder.scale.x || 1,
+        edgeV = b16 && b16.place && b16.place.pose === 'lean' ? sub.holder.localToWorld(new T3.Vector3(0, b16.place.y / hs16, b16.place.edge / hs16)) : null,
+        edge16 = edgeV ? [+edgeV.x.toFixed(5), +edgeV.y.toFixed(5), +edgeV.z.toFixed(5)] : null,
+        pose16 = b16 ? { pose: posed, seat: b16.place ? b16.place.y : null, about: b16.place ? b16.place.about || null : null, edge: edge16, feet: b16.bones.feet.map(W3), skirt: b16.skirtThrough() } : null;
       return { i, object: name, box, face, stylized, complexion, translucency, body, cloth, gesture, walk, pose: pose16, hold, grounded: !!sub.grounded, idleSeed: sub.idleSeed, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
     });
     const key = (L.w.keyDir || new T3.Vector3(0, 1, 1)).clone().normalize(),
