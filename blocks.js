@@ -332,7 +332,7 @@
     for (const spec of S.blocks) {
       const def = types[spec.type];
       if (!def) throw new Error(`scene ${S.i + 1}: unknown block type "${spec.type}" (have: ${Object.keys(types).join(', ')})`);
-      const box = spec.box || slotBox(S.stage, spec.slot),
+      const box = spec.box ? R.aspect.box(spec.box) : slotBox(S.stage, spec.slot),
         { T, ev } = timing(S, spec);
       R.qa.add({ kind: 'block', scene: S.i, block: spec.type, x: box.x, y: box.y, w: box.w, h: box.h });
       if (S.t < T - 0.3 && !early(S, spec, def)) continue;

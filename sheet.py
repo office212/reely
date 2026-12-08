@@ -656,6 +656,7 @@ def main():
     ap.add_argument("--stage3d", "--quality", dest="stage3d", choices=["auto", "ultra", "full", "draft", "preview"], default="auto", help="3D styles — see record.py --help (default on a CPU: draft)")
     ap.add_argument("--style", help="(scene file input) override //@style")
     ap.add_argument("--palette", help="(scene file input) override //@palette: a name from palettes.json, key=value pairs, or 'none'")
+    ap.add_argument("--aspect", help="(scene file input) override //@aspect: 9:16, 16:9 or 1:1 — the layout QA judges that frame's zones")
     a = ap.parse_args()
     for stream in (sys.stdout, sys.stderr):  # UTF-8 output everywhere: a Windows pipe defaults to a legacy code page
         if hasattr(stream, "reconfigure"):
@@ -668,9 +669,13 @@ def main():
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import build as builder
         try:
-            html = builder.build(html, a.style, palette_override=a.palette)
+            html = builder.build(html, a.style, palette_override=a.palette, aspect_override=a.aspect)
         except builder.BuildError as e:
             builder.die(e.args[0])
+    global W, H
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from tools import aspect as _aspect
+    W, H = _aspect.frame_of(html)  # the frame the page draws: 1080×1920, or its //@aspect's
     n_scenes, starts = read_format(html)
     duration = starts[-1]
     lengths = [starts[k + 1] - starts[k] for k in range(n_scenes)]

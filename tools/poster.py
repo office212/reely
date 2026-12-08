@@ -145,8 +145,10 @@ def thumb_layout(marks, size=THUMB):
 
 
 def make_thumb(img, marks, size=THUMB):
-    """The thumbnail (a PIL image) from the poster and the marks of its frame."""
+    """The thumbnail (a PIL image) from the poster and the marks of its frame. Another aspect than 9:16: the frame at half size."""
     from PIL import Image, ImageDraw, ImageFilter
+    if img.size != (W, H) or (W, H) != (1080, 1920):
+        return img.resize((img.size[0] // 2, img.size[1] // 2), Image.LANCZOS).convert("RGB")
     lay = thumb_layout(marks, size)
     tw, th = size
     out = img.crop(lay["crop"]).resize(size, Image.LANCZOS)
@@ -164,15 +166,15 @@ def make_thumb(img, marks, size=THUMB):
 
 
 # ══════════════════════════ the browser part ═══════════════════════════════
-PROBE_JS = """t => {
+PROBE_JS = """([t, sw, sh]) => {
   const L = player.layout(t), c = document.getElementById('rl-stage');
-  const s = document.createElement('canvas'); s.width = %d; s.height = %d;
+  const s = document.createElement('canvas'); s.width = sw; s.height = sh;
   const g = s.getContext('2d'); g.drawImage(c, 0, 0, s.width, s.height);
   const d = g.getImageData(0, 0, s.width, s.height).data, lum = new Array(s.width * s.height);
   for (let i = 0, j = 0; i < d.length; i += 4, j++) lum[j] = Math.round(0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]);
   return { scene: L.scene, local: L.local, cut: L.cut == null ? null : L.cut,
     items: L.items.map(it => ({ kind: it.kind, x: it.x, y: it.y, w: it.w, h: it.h, text: it.text || null })), lum };
-}""" % SMALL
+}"""
 
 
 def saliency_contrast(lum, items=()):
@@ -206,8 +208,10 @@ def saliency_contrast(lum, items=()):
     return contrast_of(lum), "contrast"
 
 
-def poster(scene, at=None, per_scene=None, chrome=None, out=None, say=print):
-    """Choose (or take `at`) the frame, write poster.png and thumb.png → a report (also poster.latest.json)."""
+def poster(scene, at=None, per_scene=None, chrome=None, out=None, say=print, aspect=None):
+    """Choose (or take `at`) the frame, write poster.png and thumb.png → a report (also poster.latest.json). `aspect`: the
+    same scene file in another frame (16:9, 1:1 — its build folder out/<name>-16x9/); the poster is then that frame."""
+    global W, H
     import numpy as np
     from PIL import Image
     import build as builder
@@ -217,10 +221,12 @@ def poster(scene, at=None, per_scene=None, chrome=None, out=None, say=print):
     if not scene.is_file():
         raise PosterError(f"no such file {scene}")
     try:
-        html = Path(builder.build(scene, quiet=True)) if scene.suffix == ".js" else scene.resolve()
+        html = Path(builder.build(scene, quiet=True, aspect_override=aspect)) if scene.suffix == ".js" else scene.resolve()
     except builder.BuildError as e:
         raise PosterError("the video does not build:\n  " + "\n  ".join(e.args[0] if isinstance(e.args[0], list) else [str(e.args[0])]))
     n, starts = record.read_format(html)
+    W, H = record.frame_of(html)  # 1080×1920, or the frame of the page's //@aspect
+    small = SMALL if (W, H) == (1080, 1920) else (round(W / 8), round(H / 8))
     outdir = Path(out) if out else html.parent
     outdir.mkdir(parents=True, exist_ok=True)
     fr = FRACTIONS if not per_scene else tuple(0.3 + 0.65 * i / max(1, per_scene - 1) for i in range(per_scene))
@@ -241,9 +247,10 @@ def poster(scene, at=None, per_scene=None, chrome=None, out=None, say=print):
             times = candidate_times(starts, fr)
         cands = []
         for t in times:
-            r = page.evaluate(PROBE_JS, t)
-            lum = np.asarray(r["lum"], dtype=np.float64).reshape(SMALL[1], SMALL[0]) / 255.0
-            con, how = saliency_contrast(lum, r["items"])
+            r = page.evaluate(PROBE_JS, [t, small[0], small[1]])
+            lum = np.asarray(r["lum"], dtype=np.float64).reshape(small[1], small[0]) / 255.0
+            # the eye's saliency (tools/eyetrace.py) is a model of the 9:16 frame: another aspect is judged on its contrast
+            con, how = saliency_contrast(lum, r["items"]) if small == SMALL else (contrast_of(lum), "contrast")
             s, parts = score_frame(r["items"], r["cut"], con, flat=float(lum.std()) < 0.01)
             cands.append({"t": t, "scene": r["scene"] + 1, "local": r["local"], "score": s, "parts": parts, "saliency": how,
                           "marks": [m for m in r["items"] if m["kind"] in ("title", "figure", "actor", "caption", "text")]})
@@ -257,7 +264,7 @@ def poster(scene, at=None, per_scene=None, chrome=None, out=None, say=print):
     ppath, tpath = outdir / "poster.png", outdir / "thumb.png"
     img.save(ppath)
     make_thumb(img, pick["marks"]).save(tpath)
-    rep = {"format": "reely-poster/1", "scene": str(scene), "t": pick["t"], "sceneNo": pick["scene"], "local": pick["local"], "score": pick["score"],
+    rep = {"format": "reely-poster/1", "scene": str(scene), "size": [W, H], "t": pick["t"], "sceneNo": pick["scene"], "local": pick["local"], "score": pick["score"],
            "parts": pick["parts"], "poster": str(ppath), "thumb": str(tpath),
            "candidates": [{k: c[k] for k in ("t", "scene", "score", "parts")} for c in cands]}
     (outdir / "poster.latest.json").write_text(json.dumps(rep, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -273,6 +280,7 @@ def main(argv=None):
     ap.add_argument("--at", help="this frame: seconds on the video's timeline, or a time spec ('3:@word', '2:1.5', '@end-1')")
     ap.add_argument("--per-scene", type=int, help=f"candidates per scene (default {len(FRACTIONS)})")
     ap.add_argument("--out", help="the folder for poster.png and thumb.png (default out/<name>/)")
+    ap.add_argument("--aspect", help="the frame: 9:16 (default), 16:9 or 1:1 — overrides //@aspect (out/<name>-16x9/)")
     ap.add_argument("--chrome")
     a = ap.parse_args(argv)
     try:
@@ -281,14 +289,14 @@ def main(argv=None):
     except Exception:  # noqa: BLE001
         pass
     try:
-        rep = poster(a.scene, a.at, a.per_scene, a.chrome, a.out)
+        rep = poster(a.scene, a.at, a.per_scene, a.chrome, a.out, aspect=a.aspect)
     except PosterError as e:
         print(f"reely poster: {e}", file=sys.stderr)
         return 2
     p = rep["parts"]
     print(f"✓ {rep['poster']}  ·  scene {rep['sceneNo']} at {rep['local']:.2f} s (t = {rep['t']:.2f} s) · score {rep['score']:.0f}/100 "
           + ("(" + " · ".join(f"{k} {v:g}" for k, v in p.items() if k != "why") + ")" if "why" not in p else f"({p['why']})"))
-    print(f"✓ {rep['thumb']}  ·  540×960, the title enlarged · {len(rep['candidates'])} frame(s) looked at")
+    print(f"✓ {rep['thumb']}  ·  {'540×960, the title enlarged' if rep.get('size', [1080, 1920]) == [1080, 1920] else 'the frame at half size'} · {len(rep['candidates'])} frame(s) looked at")
     return 0
 
 

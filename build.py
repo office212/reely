@@ -45,14 +45,15 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
+from tools import aspect as _aspect  # //@aspect: the frame's size (tools/aspect.py)
 from tools import _voice  # the narration's voice measured for lip-sync and stress (modules/kinetic.js)
 
 ROOT = Path(__file__).resolve().parent
 CORE = ["engine.js", "audio.js", "director.js", "objects.js", "blocks.js"]
 MODULES = ROOT / "modules"  # engine modules: each registers itself with Reel.extend({...}); every one goes into every build, after CORE
 REQUIRED = ["title", "bg", "ui", "style", "fonts", "music"]
-OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "durations", "palette", "loudness", "texture", "deliver", "beats", "motion", "analysis"]
-PAGE_KEYS = ("seed", "loop", "autoplay", "outro", "sfx", "loudness", "texture", "deliver", "beats", "motion", "analysis")  # optional meta keys the page (and Reel.validate) sees as written
+OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "durations", "palette", "loudness", "texture", "deliver", "beats", "motion", "analysis", "aspect", "series"]
+PAGE_KEYS = ("seed", "loop", "autoplay", "outro", "sfx", "loudness", "texture", "deliver", "beats", "motion", "analysis", "series")  # optional meta keys the page (and Reel.validate) sees as written
 # //@motion classic | style | <style id> is read and checked by modules/motion.js (Reel.validate)
 # //@analysis <name>.audio.json: the soundtrack's per-frame analysis (`reely analyze`, tools/analyze.py), read by modules/reactive.js
 # planned, not built yet (unknown keys until their modules land): //@fps
@@ -71,7 +72,7 @@ TEXTURE_MODES = ("static", "live", "off")  # //@texture: the style's texture hel
 # //@deliver: where the video is going. The size budget in MB (10⁶ bytes) the file must fit, or None where the platform takes
 # any file a short video can be and re-encodes it anyway. `<N>MB` sets a budget of one's own. `reely check` projects the
 # file size against it and `reely qa` measures the recorded file against it; the delivery encoder itself is a later tool.
-DELIVER = {"whatsapp": 16.0, "tiktok": None, "reels": None, "shorts": None}
+DELIVER = {"whatsapp": 16.0, "tiktok": None, "reels": None, "shorts": None, "youtube": None}  # youtube: the 16:9 home (//@aspect 16:9)
 DELIVER_MB = (1.0, 4000.0)
 SPELLING = {"sceneduration": "sceneDuration"}  # keys are matched case-insensitively; this is how they are written
 SCENES_RANGE, SCENE_SECONDS_RANGE = (3, 40), (1.5, 60)
@@ -128,7 +129,25 @@ def parse_meta(text):
         m = re.match(r"^//@(\w+)\s*(.*)$", s)
         if m:
             meta[m.group(1).lower()] = m.group(2).strip()
+    if meta.get("series"):  # //@series <name>: the bible's //@ keys (series/<name>.json "meta") under the file's own
+        from tools import series as _series
+        meta = _series.meta_under(meta)
     return meta
+
+
+def series_script(meta):
+    """
+    //@series <name> → ({"name", "code"} — the page script `window.__SERIES__=…;` modules/series.js reads — and the bible
+    as JS-ish text for the asset scans (the cast it names), or (None, "") without a series (or with one that cannot be read).
+    """
+    if not meta.get("series"):
+        return None, ""
+    from tools import series as _series
+    part = _series.page_part(meta["series"])
+    if part is None:
+        return None, ""
+    text = json.dumps(part, ensure_ascii=False, separators=(",", ":"))
+    return {"name": f"series/{meta['series']}.json", "code": "window.__SERIES__=" + text + ";"}, re.sub(r'"(\w+)":', r"\1: ", json.dumps(part, ensure_ascii=False))
 
 
 def parse_format(meta, problems):
@@ -349,7 +368,7 @@ if (st) {
   const names = [];
   const walk = x => { if (!x) return; if (typeof x === 'string') names.push(x); else if (Array.isArray(x)) x.forEach(walk); else if (typeof x === 'object' && x.fx) names.push(x.fx); };
   for (const k of ['signature', 'transition', 'title', 'accent']) walk(st.sfxPalette && st.sfxPalette[k]);
-  out.style = { id: st.id, fonts: st.fonts, requires: st.requires || [], gpu: !!st.gpu, poses: Object.keys(st.character.poses), sfx: names, transition: st.transition && st.transition.type, mood: st.sfxPalette && st.sfxPalette.mood };
+  out.style = { id: st.id, fonts: st.fonts, requires: st.requires || [], gpu: !!st.gpu, poses: Object.keys(st.character.poses), sfx: names, transition: st.transition && st.transition.type, mood: st.sfxPalette && st.sfxPalette.mood, aspects: Array.isArray(st.aspects) ? st.aspects : ['9:16'] };
 }
 if (v) {
   const poses = [], trans = [];
@@ -434,7 +453,7 @@ box.window = box.self = box.globalThis = box;
 box.__VIDEO_META__ = a.format; box.__PAGE_META__ = a.page;
 vm.createContext(box);
 let failed = null;
-for (const f of a.files) { try { vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f }); } catch (e) { failed = e.message; break; } }
+for (const f of a.files) { try { vm.runInContext(typeof f === 'string' ? fs.readFileSync(f, 'utf8') : f.code, box, { filename: typeof f === 'string' ? f : f.name }); } catch (e) { failed = e.message; break; } }
 const R = box.Reel || {}, problems = [];
 const got = !failed && R.validate && R.validate.styles && R._video ? R.validate.styles(R._video, problems) : [];
 process.stdout.write(JSON.stringify({ styles: got, problems, failed }));
@@ -451,7 +470,8 @@ def world_styles(scene_path, fmt, page, problems):
     node = shutil.which("node")
     if not node:
         return []
-    files = [str(ROOT / f) for f in CORE] + [str(f) for f in module_files()] + [str(Path(scene_path).resolve())]
+    ser = series_script(page)[0] if page.get("series") else None
+    files = [str(ROOT / f) for f in CORE] + [str(f) for f in module_files()] + ([ser] if ser else []) + [str(Path(scene_path).resolve())]
     r = subprocess.run([node, "-e", WORLDS_PROBE], input=json.dumps({"files": files, "format": fmt, "page": page}), capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=60)
     if r.returncode != 0:
@@ -504,7 +524,7 @@ const box = { console: { log: noop, warn: noop, error: noop, info: noop }, perfo
   clearInterval: noop, requestAnimationFrame: noop, addEventListener: noop, location: { search: '', hash: '' }, navigator: { userAgent: 'node' } };
 box.window = box.self = box.globalThis = box; box.__VIDEO_META__ = {};
 vm.createContext(box);
-for (const f of files) vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f });
+for (const f of files) vm.runInContext(typeof f === 'string' ? fs.readFileSync(f, 'utf8') : f.code, box, { filename: typeof f === 'string' ? f : f.name });
 const v = (box.Reel || {})._video || {};
 process.stdout.write(JSON.stringify({ titles: (v.titles || []).map(t => (t && t.text) || t || ''), say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null), pace: (v.scenes || []).map(paceOf),
   voice: (v.scenes || []).map(s => s && typeof s === 'object' && typeof s.voice === 'string' ? s.voice : null),
@@ -517,7 +537,8 @@ def read_script(scene_path):
     node = shutil.which("node")
     if not node:
         raise BuildError("node is needed to read the narration script from a scene file")
-    files = [str(ROOT / f) for f in CORE] + [str(f) for f in module_files()] + [str(Path(scene_path).resolve())]  # what the page loads before the scene file (minus the style)
+    ser = series_script(parse_meta(read(Path(scene_path), "scene file")))[0]  # //@series: the bible's templates carry says too
+    files = [str(ROOT / f) for f in CORE] + [str(f) for f in module_files()] + ([ser] if ser else []) + [str(Path(scene_path).resolve())]  # what the page loads before the scene file (minus the style)
     r = subprocess.run([node, "-e", SCRIPT_PROBE, json.dumps(files)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     if r.returncode != 0:
         raise BuildError("could not read the scene file:\n" + (r.stderr.strip().splitlines() or ["node failed"])[-1])
@@ -1141,6 +1162,17 @@ def genome_style(name):
     return (f"styles/genomes/{name}.json", code, {"fonts": {"display": g["fonts"]["display"], "body": g["fonts"]["body"]}, "requires": ["kit"], "gpu": False})
 
 
+def aspect_styles(aspect):
+    """The styles whose module says it draws this aspect (`aspects: ['9:16', '16:9', '1:1']`)."""
+    out = []
+    for n in style_names():
+        src = (ROOT / "styles" / f"{n}.js").read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"\baspects\s*:\s*\[([^\]]*)\]", src)
+        if (m and f"'{aspect}'" in m.group(1)) or (not m and aspect == _aspect.DEFAULT):
+            out.append(n)
+    return out
+
+
 def regex_probe(style_src):
     """Fallback when Node is not installed: read fonts/requires straight from the style source."""
     m = re.search(r"fonts\s*:\s*\{\s*display\s*:\s*['\"]([^'\"]+)['\"]\s*,\s*body\s*:\s*['\"]([^'\"]+)['\"]", style_src)
@@ -1168,10 +1200,13 @@ def font_css(families, manifest, fonts_dir):
     return "\n".join(css), embedded
 
 
-def build(scene_path, style_override=None, name=None, out_dir=None, validate=True, quiet=False, palette_override=None, report=None, signature=False, analysis_pass=False):
+def build(scene_path, style_override=None, name=None, out_dir=None, validate=True, quiet=False, palette_override=None, report=None, signature=False, analysis_pass=False,
+          aspect_override=None):
     """
     Bundle a scene file → the path of its index.html. `report`, a dict, receives what the probe learnt: report["grid"]
     (modules/beats.js) and, with `signature` (or //@analysis), report["audioSignature"]: the soundtrack an analysis belongs to.
+    `aspect_override` ('16:9', '1:1', '9:16'): the same scene file in another frame (`--aspect`); the build folder then
+    says so (out/<name>-16x9/) unless the file's own //@aspect is that one.
     `analysis_pass`: the build `reely analyze` bounces — //@analysis is not read (it may be missing or stale: it is what is
     about to be written) and every audio reader on the page reads silence.
     """
@@ -1179,6 +1214,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     problems = []
     scene_src = read(scene_path, "scene file")
     meta = parse_meta(scene_src)
+    series_js, series_text = series_script(meta)  # //@series: the bible's page script, and its text for the scans below
+    scan_src = scene_src + ("\n" + series_text if series_text else "")
     if style_override:
         meta["style"] = style_override
     if palette_override is not None:
@@ -1263,6 +1300,17 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             meta["deliver"] = parse_deliver(meta["deliver"])["target"]
         except ValueError as e:
             problems.append(str(e))
+    own_aspect = aspect = _aspect.DEFAULT
+    try:  # //@aspect 9:16 | 16:9 | 1:1 — the frame (engine.js derives its zones from it); --aspect renders the same file in another
+        own_aspect = aspect = _aspect.parse(meta["aspect"]) if meta.get("aspect") else _aspect.DEFAULT
+        if aspect_override:
+            aspect = _aspect.parse(aspect_override)
+    except ValueError as e:
+        problems.append(str(e))
+    meta.pop("aspect", None)
+    if meta.get("series"):  # //@series <name>: the bible was merged in by series_source(); only a missing one reaches here
+        from tools import series as _series
+        problems.extend(_series.problems(meta["series"]))
     beats = None
     if "beats" in meta:  # the music's beat grid (modules/beats.js reads it): a manifest next to the scene file, or a declared line
         grid, stem = meta["beats"], re.sub(r"\.scene$", "", scene_path.stem)
@@ -1298,11 +1346,13 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     for f in CORE:
         if not (ROOT / f).is_file():
             problems.append(f"missing core module {f}")
+    if aspect != _aspect.DEFAULT:
+        fmt = dict(fmt, aspect=aspect)  # the engine sizes its frame from __VIDEO_META__.aspect (absent at 9:16: the page is as it always was)
     probe_meta = dict({"title": meta["title"], "bg": meta["bg"], "ui": meta["ui"], "style": style_id, "music": music}, **{k: meta[k] for k in PAGE_KEYS if meta.get(k)})
-    if COLORSCRIPT_RE.search(scene_src):
+    if COLORSCRIPT_RE.search(scan_src):
         probe_meta["palettes"] = named_palettes()  # a key's `palette: 'ocean'` (modules/colorscript.js)
     # living styles (modules/worlds.js): the other styles the video's worlds name are bundled after its own
-    worlds = world_styles(scene_path, dict(fmt, palette=palette) if palette else fmt, probe_meta, problems) if WORLDS_RE.search(scene_src) and not problems else []
+    worlds = world_styles(scene_path, dict(fmt, palette=palette) if palette else fmt, probe_meta, problems) if WORLDS_RE.search(scan_src) and not problems else []
     if worlds and style_id in THREE_D_STYLES:
         problems.append(f"worlds: the video's own style {style_id!r} is a 3D stage, and a world change paints a scene twice through a mask — living styles need a 2D //@style")
     if problems:
@@ -1318,7 +1368,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     modules = module_files()
     extra = world_scripts(worlds)
     files = [ROOT / f for f in CORE] + modules + ([kit] if kit else []) + helpers + ([{"name": genome[0], "code": genome[1]}] if genome else []) + [style_path] + [
-        ROOT / n if n.startswith("styles/") else {"name": n, "code": c} for n, c in extra] + [scene_path]
+        ROOT / n if n.startswith("styles/") else {"name": n, "code": c} for n, c in extra] + ([series_js] if series_js else []) + [scene_path]
     if analysis_pass:
         probe_meta["analysis"] = meta.get("analysis") or "(being analysed)"
     sign = signature or "analysis" in meta  # the soundtrack's signature: an analysis must be the one of this soundtrack
@@ -1333,6 +1383,9 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         if not probe.get("style"):
             raise BuildError(f"styles/{style_id}.js did not register a style with id \"{style_id}\"")
         info = probe["style"]
+        if aspect not in (info.get("aspects") or [_aspect.DEFAULT]):
+            raise BuildError(f"//@aspect {aspect}: the {style_id} style draws {', '.join(info.get('aspects') or [_aspect.DEFAULT])} only so far — "
+                             f"styles that draw {aspect}: {', '.join(aspect_styles(aspect)) or 'none'} (render it with --style <one of them>, or keep 9:16)")
         v = probe.get("video")
         if not v:
             raise BuildError(f"{scene_path.name} never calls Reel.video({{…}})")
@@ -1403,7 +1456,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         if v["beats"] not in (None, n_scenes):
             problems.append(f"beats override must list {n_scenes} beats, found {v['beats']}")
         grid, was = probe.get("beatgrid") or {}, (narr or {}).get("grid") or (narr or {}).get("groove")
-        drivers = beat_drivers(scene_src)
+        drivers = beat_drivers(scan_src)
         if grid.get("none") and drivers:  # every frame that reads the pulse would throw: say it now, with the command that makes a grid
             problems.append(f"{', '.join(drivers)}: this video {grid['none']}")
         if isinstance(was, dict) and grid and not grid.get("none"):  # the grid `reely narrate --grid` padded the scenes onto is still the music's
@@ -1416,7 +1469,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
                                 f"run `reely narrate {scene_path.name} --{how} {was.get('unit', 'bar')}` again")
         if report is not None:
             report["grid"] = grid
-        readers, stem = audio_readers(scene_src), re.sub(r"\.scene$", "", scene_path.stem)
+        readers, stem = audio_readers(scan_src), re.sub(r"\.scene$", "", scene_path.stem)
         if readers and "analysis" not in meta and not analysis_pass:  # every frame that reads the analysis would throw: say it now, with the command that makes it
             problems.append(f"{', '.join(readers)}: this video has no audio analysis — run `reely analyze {scene_label(scene_path)}` (it bounces the soundtrack "
                             f"once and writes {stem}.audio.json) and add //@analysis {stem}.audio.json to the scene file")
@@ -1456,24 +1509,24 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         vendor = ROOT / "vendor" / f"{dep}.min.js"
         scripts.append((f"vendor/{dep}.min.js", read(vendor, f"vendored dependency for style \"{style_id}\"")))
     models = {}
-    if style_id == "realistic" and MODEL_RE.search(scene_src):
-        models, bad = model_assets(scene_path, scene_src)
+    if style_id == "realistic" and MODEL_RE.search(scan_src):
+        models, bad = model_assets(scene_path, scan_src)
         if bad:
             raise BuildError(bad)
     if style_id == "realistic":
         subjects = ((probe or {}).get("video") or {}).get("subjects")
-        vit, need_mh = vitruvian_assets(scene_src, subjects=subjects)
+        vit, need_mh = vitruvian_assets(scan_src, subjects=subjects)
         models.update(vit)
         if need_mh:
-            mh, bad = makehuman_asset(scene_src)
+            mh, bad = makehuman_asset(scan_src)
             if bad:
                 raise BuildError(bad)
             models.update(mh)
-        an, bad = animal_assets(scene_src)
+        an, bad = animal_assets(scan_src)
         if bad:
             raise BuildError(bad)
         models.update(an)
-        st, bad = stylized_assets(scene_src, subjects=subjects)
+        st, bad = stylized_assets(scan_src, subjects=subjects)
         if bad:
             raise BuildError(bad)
         models.update(st)
@@ -1491,6 +1544,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         scripts.append(genome[:2])
     scripts.append((f"styles/{style_path.stem if genome else style_id}.js", style_src))
     scripts.extend(extra)  # the worlds' styles (modules/worlds.js)
+    if series_js:
+        scripts.append((series_js["name"], series_js["code"]))  # modules/series.js lays the bible under Reel.video
     scripts.append((scene_path.name, scene_src))
 
     page_meta = {"title": meta["title"], "bg": meta["bg"], "ui": meta["ui"], "style": style_id, "fonts": fonts, "music": music}
@@ -1501,6 +1556,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         page_meta.update(fmt)
     if palette:
         page_meta["palette"] = palette
+    if aspect != _aspect.DEFAULT:
+        page_meta["aspect"] = aspect
     if "palettes" in probe_meta:
         page_meta["palettes"] = probe_meta["palettes"]
     if worlds and own_fonts:
@@ -1512,7 +1569,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         head_js += "window.__AUDIO__=" + json.dumps(analysis, separators=(",", ":")) + ";"  # features per frame only (modules/reactive.js)
     if beats:
         head_js += "window.__BEATS__=" + json.dumps(beats, separators=(",", ":")) + ";"  # timing data only (modules/beats.js)
-    if style_id == "realistic" and (SKIN_MAPS_RE.search(scene_src) or MAKEHUMAN_NAME in models):  # a MakeHuman cast wears the scan too
+    if style_id == "realistic" and (SKIN_MAPS_RE.search(scan_src) or MAKEHUMAN_NAME in models):  # a MakeHuman cast wears the scan too
         maps = skin_maps()
         if maps:
             head_js += "window.__SKIN_MAPS__=" + json.dumps(maps, separators=(",", ":")) + ";"  # styles/_skin.js decodes them at init
@@ -1524,10 +1581,10 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     if narr:
         if nar_audio:
             head_js += "window.__NARRATION__=" + json.dumps(f"data:{MIME[nar_audio.suffix.lower()]};base64," + base64.b64encode(nar_audio.read_bytes()).decode("ascii")) + ";"
-            if _voice.VOICE_READERS.search(scene_src):  # modules/kinetic.js: the voice's level and colour per 10 ms, for lip-sync and stress
+            if _voice.VOICE_READERS.search(scan_src):  # modules/kinetic.js: the voice's level and colour per 10 ms, for lip-sync and stress
                 try:
                     # modules/voicescore.js: the score follows the voice's pitch contour as well
-                    head_js += "window.__VOICE__=" + json.dumps(_voice.voice_of(nar_audio, pitch=bool(_voice.PITCH_READERS.search(scene_src))), separators=(",", ":")) + ";"
+                    head_js += "window.__VOICE__=" + json.dumps(_voice.voice_of(nar_audio, pitch=bool(_voice.PITCH_READERS.search(scan_src))), separators=(",", ":")) + ";"
                 except _voice.VoiceError as e:
                     raise BuildError(f"//@narration: {e}")
     elif meta.get("narration"):
@@ -1550,7 +1607,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         "<script>Reel.boot().catch(function(e){console.error('Reel boot failed: '+(e&&e.message||e))});</script>", "</body>", "</html>", ""])
 
     name = name or re.sub(r"\.scene$", "", scene_path.stem) + ("-" + re.sub(r"[^\w.-]+", "-", style_override) if style_override else "") + (
-        "-" + re.sub(r"[^\w]+", "", palette["name"]) if palette and palette_override else "")
+        "-" + re.sub(r"[^\w]+", "", palette["name"]) if palette and palette_override else "") + (
+        "-" + _aspect.slug(aspect) if aspect != own_aspect else "")
     dest = Path(out_dir or ROOT / "out").resolve() / name
     dest.mkdir(parents=True, exist_ok=True)
     out = dest / "index.html"
@@ -1560,7 +1618,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         print(f"{tint(32, '✓')} {out}  ({kb:,.0f} KB)")
         shape = (f"{n_scenes} scenes, {min(durs):.3g}–{max(durs):.3g} s each ({'narration-timed' if narr else '//@durations'}) = {total:g} s" if durs
                  else f"{n_scenes} scenes × {float(scene_dur):.4g} s = {total:g} s")
-        print(f"  {shape} · style {style_id}{' · palette ' + palette['name'] if palette else ''}{' · worlds ' + ', '.join(w['key'] for w in worlds) if worlds else ''} · fonts {', '.join(embedded)} · {len(scripts)} scripts inlined"
+        print(f"  {shape}{' · ' + aspect + ' (' + str(_aspect.SIZES[aspect][0]) + '×' + str(_aspect.SIZES[aspect][1]) + ')' if aspect != _aspect.DEFAULT else ''} · style {style_id}{' · palette ' + palette['name'] if palette else ''}{' · worlds ' + ', '.join(w['key'] for w in worlds) if worlds else ''} · fonts {', '.join(embedded)} · {len(scripts)} scripts inlined"
               + (" · narration embedded" if meta.get("narration") and (nar_audio or not narr) else " · narration timings only (no audio)" if narr else "")
               + (" · music file embedded" if music.get("file") else "")
               + (f" · beat grid {'embedded' if beats.get('source') == 'manifest' else 'declared'}" if beats else "")
@@ -1572,7 +1630,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         for line in ((probe or {}).get("video") or {}).get("warnings") or []:
             print(f"  ! {line}")
         for line in grid_warnings((probe or {}).get("beatgrid"), scene_path, bool(narr), (narr or {}).get("grid", {}).get("unit") if isinstance((narr or {}).get("grid"), dict) else None,
-                                 scene_src):
+                                 scan_src):
             print(f"  ! {line}")
         if style_id == "realistic":
             print("  ! realistic renders lit 3D shots. Without a GPU the player and the QA sheet use the draft tier; `reely render` records at full quality\n"
@@ -1590,11 +1648,12 @@ def main():
     ap.add_argument("--palette", help="override //@palette: a name from palettes.json, key=value pairs, or 'none' for the style's own colours")
     ap.add_argument("--name", help="output folder name (default: scene file name)")
     ap.add_argument("--out", help="output root (default: ./out)")
+    ap.add_argument("--aspect", help="override //@aspect: 9:16 (default), 16:9 or 1:1 — the same scenes in another frame (folder <name>-16x9)")
     ap.add_argument("--no-validate", action="store_true", help="skip the Node structural check")
     a = ap.parse_args()
     console()
     try:
-        build(a.scene, a.style, a.name, a.out, validate=not a.no_validate, palette_override=a.palette)
+        build(a.scene, a.style, a.name, a.out, validate=not a.no_validate, palette_override=a.palette, aspect_override=a.aspect)
     except BuildError as e:
         die(e.args[0])
 

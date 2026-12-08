@@ -816,7 +816,8 @@ def page_inputs(html, bar, n_frames, file_diffs=None, chrome=None, loop=False, o
     with sync_playwright() as pw:
         br = record.launch(pw, chrome)
         try:
-            size = (round(record.W * record.PROXY_SCALE), round(record.H * record.PROXY_SCALE))
+            fw, fh = record.frame_of(html)  # the page's own frame (//@aspect)
+            size = (round(fw * record.PROXY_SCALE), round(fh * record.PROXY_SCALE))
             page, errs = record.open_player(br, html, "draft", size)
             return collect(Player(page, errs, html), bar, n_frames, file_diffs, loop, out, say)
         finally:

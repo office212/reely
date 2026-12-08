@@ -387,6 +387,15 @@
         if (!PROPS.includes(p)) bad('keys.' + p, `there is no key ${show(p)}${near(p, PROPS)} — keys: ${PROPS.join(', ')}`);
         else if (spec.keys[p] != null) keys[p] = channel(spec.keys[p], 'keys.' + p, p);
       }
+    // a frame point written in the 9:16 frame, carried into this aspect's (engine.js's aspect map; the identity at 9:16)
+    const AM = R.aspect;
+    if (AM && !AM.same && spec.follow == null)
+      for (const p of ['x', 'y'])
+        if (keys[p]) {
+          const f = AM[p];
+          if (keys[p].rows === null) keys[p].c = typeof keys[p].c === 'number' ? f(keys[p].c) : keys[p].c;
+          else if (keys[p].rows) for (const r of keys[p].rows) if (typeof r[1] === 'number') r[1] = f(r[1]);
+        }
     if (keys.k && kind === 'block') bad('keys.k', 'a block times its own entrance (its at / land / enter) — leave keys.k out');
 
     let path = null;
@@ -394,7 +403,7 @@
       if (!Array.isArray(spec.path) || spec.path.length < 2) bad('path', `a path is two or more points [[x, y], …] (or marks { at: 'figure', scene: N }) — got ${show(spec.path)}`);
       else {
         const pts = spec.path.map((p, m) =>
-          Array.isArray(p) && p.length === 2 && p.every(num) ? p.slice() : plainObject(p) && 'at' in p ? ref(p, `path[${m}]`) : bad(`path[${m}]`, `a point is [x, y] or a mark { at: 'figure', scene: N } — got ${show(p)}`),
+          Array.isArray(p) && p.length === 2 && p.every(num) ? (R.aspect ? R.aspect.point(p.slice()) : p.slice()) : plainObject(p) && 'at' in p ? ref(p, `path[${m}]`) : bad(`path[${m}]`, `a point is [x, y] or a mark { at: 'figure', scene: N } — got ${show(p)}`),
         );
         const along = spec.along == null ? { c: null, rows: [[from, 0, ease.linear, 0], [to, 1, ease.ioSine, 1]] } : channel(spec.along, 'along', 'along');
         path = { pts, along, d: null, L: null, gen: -1, x: 0, y: 0, angle: 0 };

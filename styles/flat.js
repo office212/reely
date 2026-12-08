@@ -250,7 +250,7 @@
           at = 0.5 + r() * 2.5,
           ph = r() * TAU,
           rot = r() * TAU;
-        if (Math.abs(x - 540) < 330) continue; // the middle belongs to the scene
+        if (Math.abs(x - W / 2) < 330 * (W / 1080)) continue; // the middle belongs to the scene
         const k = spring(t - at, { stiffness: 220, damping: 11 });
         if (k <= 0) continue;
         ctx.save();
@@ -281,6 +281,7 @@
     },
 
     character: { name: 'Bobo', draw: drawBobo, poses: POSES },
+    aspects: ['9:16', '16:9', '1:1'], // the frames it draws (//@aspect): its world is laid out from W and H
 
     titleStyle: {
       font: 'display',

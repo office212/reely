@@ -230,7 +230,13 @@
       def = R.internals.scene(i).def,
       blocks = blocksOf(def);
     let rect, object;
-    if (Array.isArray(d.frame)) rect = d.frame.slice();
+    if (Array.isArray(d.frame)) {
+      rect = d.frame.slice();
+      if (!R.aspect.same) {
+        const b = R.aspect.box({ x: rect[0], y: rect[1], w: rect[2], h: rect[3] }); // written in the 9:16 frame (the aspect map)
+        rect = [b.x, b.y, b.w, b.h];
+      }
+    }
     else {
       const marks = R.marks(i).filter(m => m.w > 0 && m.h > 0),
         figs = marks.filter(m => m.kind === 'figure' && !m.droste);

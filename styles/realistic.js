@@ -1148,7 +1148,7 @@
       u0 = clamp(t / (S.dur + 1)),
       u = lerp(u0, ease.ioSine(u0), 0.35), // a slow move never quite stops
       m = sh.move.f(lerp(0.5, u, sh.amount)),
-      fov = 2 * Math.atan(18 / sh.lens), // the 36 mm side of the sensor is vertical
+      fov = 2 * Math.atan((H >= W ? 18 : (18 * H) / W) / sh.lens), // the 36 mm side of the sensor lies along the frame's long side (vertical at 9:16; across at 16:9)
       frac = w.part ? w.part.fill : lerp(sh.size[0], sh.size[1], u),
       span = w.head ? w.head.span : w.part ? w.part.span : Math.max(w.height, (w.width || 0) * (H / W) * 0.9),
       dist = (span / frac / (2 * Math.tan(fov / 2))) * (m.dist || 1),
@@ -1824,7 +1824,7 @@
     const cam = G.camera,
       v = new T3.Vector3(),
       e = new T3.Vector3(),
-      toPx = p => [((p.x + 1) / 2) * 1080, ((1 - p.y) / 2) * 1920];
+      toPx = p => [((p.x + 1) / 2) * W, ((1 - p.y) / 2) * H];
     const fwd = new T3.Vector3();
     cam.getWorldDirection(fwd);
     const subjects = L.w.subs.map((sub, i) => {
@@ -1835,7 +1835,7 @@
         const dist = v.distanceTo(cam.position),
           r = o.userData.eyeR * o.getWorldScale(e).x;
         const p = v.clone().project(cam),
-          rpx = (r / (2 * dist * Math.tan((L.fov * PI) / 360))) * 1920;
+          rpx = (r / (2 * dist * Math.tan((L.fov * PI) / 360))) * H;
         // where the eye looks: its +z axis in the world, against the way to the lens
         const ax = new T3.Vector3(0, 0, 1).transformDirection(o.matrixWorld),
           toCam = cam.position.clone().sub(v).normalize();
@@ -2103,11 +2103,15 @@
     texture() {},
     /** Scrims so the title and the captions read over any shot. */
     decorate(ctx) {
-      ctx.fillStyle = grad.linear(ctx, 0, 0, 0, 640, ['rgba(0,0,0,.62)', 'rgba(0,0,0,.3)', 'rgba(0,0,0,0)']);
-      ctx.fillRect(0, 0, W, 640);
-      ctx.fillStyle = grad.linear(ctx, 0, 1300, 0, H, ['rgba(0,0,0,0)', 'rgba(0,0,0,.5)']);
-      ctx.fillRect(0, 1300, W, H - 1300);
+      const Z = R.ZONES,
+        top = Z.title.y + Z.title.h + 140, // 640 at 9:16: under the title band
+        bot = Z.captions.y - 40; // 1300 at 9:16: over the captions
+      ctx.fillStyle = grad.linear(ctx, 0, 0, 0, top, ['rgba(0,0,0,.62)', 'rgba(0,0,0,.3)', 'rgba(0,0,0,0)']);
+      ctx.fillRect(0, 0, W, top);
+      ctx.fillStyle = grad.linear(ctx, 0, bot, 0, H, ['rgba(0,0,0,0)', 'rgba(0,0,0,.5)']);
+      ctx.fillRect(0, bot, W, H - bot);
     },
+    aspects: ['9:16', '16:9', '1:1'], // the frames it draws (//@aspect): the lens's long side follows the frame's
     /** There is no cartoon host here: the subject of the shot is the character. S.char() draws a small light. */
     character: {
       name: 'Lumen',

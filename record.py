@@ -52,7 +52,7 @@ import threading
 import time
 from pathlib import Path
 
-W, H = 1080, 1920  # frame size; scene count and length come from the page (see read_format)
+W, H = 1080, 1920  # the 9:16 frame; a page built with //@aspect 16:9 or 1:1 draws another (tools/aspect.py: frame_of) — scene count and length come from the page too (see read_format)
 # GPU off: Canvas 2D is rasterised by Skia on the CPU and WebGL by the SwiftShader that ships inside Chromium, with fixed
 # colour and font settings. No GPU, driver or system GL is in the loop, so the same browser draws the same frame every run.
 CHROME_ARGS = ["--disable-gpu", "--enable-unsafe-swiftshader", "--force-color-profile=srgb", "--font-render-hinting=none", "--disable-lcd-text",
@@ -239,7 +239,7 @@ def page_scripts(html):
     return shared + "".join(hashlib.sha1(src.encode("utf-8")).hexdigest() for _, src in scripts[:-1]), scripts[-1][1]
 
 
-def scene_keys(html, settings, frames, chrome, gpu, stage3d, size=(W, H), browser=None):
+def scene_keys(html, settings, frames, chrome, gpu, stage3d, size=None, browser=None):
     """
     One fingerprint per scene: equal fingerprints mean equal frames. A scene written as data (title, say, block, shot)
     depends on its own definition only; a scene with code in it (draw, setup) also depends on the whole scene file,
@@ -269,6 +269,7 @@ def scene_keys(html, settings, frames, chrome, gpu, stage3d, size=(W, H), browse
                 fp = read(br)
             finally:
                 br.close()
+    size = size or frame_of(html)
     base = shared + json.dumps(settings, sort_keys=True) + f"{size[0]}x{size[1]}|{stage3d}|{int(bool(gpu))}"
     return [hashlib.sha1((base + f"|{n}|" + sc + (scene_src if code else "")).encode("utf-8")).hexdigest() for sc, code, n in zip(fp["scenes"], fp["code"], frames)]
 
@@ -318,6 +319,12 @@ def soft3d_workers(budget):
     return n
 
 
+def frame_of(html):
+    """(width, height) of the frame a built page draws: 1080×1920, or what its //@aspect makes it."""
+    from tools import aspect
+    return aspect.frame_of(html)
+
+
 def read_meta(html):
     """The meta build.py wrote into the page (title, style, format, …); {} when there is none."""
     text = Path(html).read_text(encoding="utf-8", errors="replace")
@@ -358,8 +365,10 @@ def launch(p, chrome=None, gpu=False):
     raise RuntimeError("no usable Chromium — run `playwright install chromium` or pass --chrome /path/to/chrome\n  " + "\n  ".join(tried))
 
 
-def open_player(browser, html, stage3d="auto", size=(W, H)):
-    """The page in capture mode, booted → (page, errors). `size` other than 1080×1920 (--proxy): the stage is drawn at that size."""
+def open_player(browser, html, stage3d="auto", size=None):
+    """The page in capture mode, booted → (page, errors). `size` other than the page's own frame (--proxy): the stage is drawn at that size."""
+    full = frame_of(html)
+    size = tuple(size or full)
     page = browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -369,8 +378,8 @@ def open_player(browser, html, stage3d="auto", size=(W, H)):
     err = page.evaluate("window.__error || null")
     if err:
         raise RuntimeError(f"player failed to boot: {err}")
-    if tuple(size) != (W, H):
-        got = page.evaluate(SCALE_JS, size[0] / W)
+    if tuple(size) != tuple(full):
+        got = page.evaluate(SCALE_JS, size[0] / full[0])
         if tuple(got) != tuple(size):
             raise RuntimeError(f"the stage could not be drawn at {size[0]}×{size[1]} (it is {got[0]}×{got[1]})")
     return page, errors
@@ -694,6 +703,8 @@ def main():
     ap.add_argument("--style", help="(scene file input) override //@style")
     ap.add_argument("--palette", help="(scene file input) override //@palette: a name from palettes.json, key=value pairs, or 'none'")
     ap.add_argument("--name", help="(scene file input) output folder name")
+    ap.add_argument("--aspect", help="(scene file input) the frame: 9:16, 16:9 (1920×1080) or 1:1 (1080×1080) — overrides //@aspect; the record goes to "
+                                     "out/<name>-16x9/<name>-16x9.mp4 beside the vertical one")
     ap.add_argument("--chrome", help="path to a Chrome/Chromium binary")
     ap.add_argument("--gpu", action="store_true", help="render on the real GPU (needed for full-quality three3d; pixels may differ slightly between machines)")
     ap.add_argument("--stage3d", "--quality", dest="stage3d", choices=["auto", "ultra", "full", "draft", "preview"], default="auto",
@@ -709,7 +720,7 @@ def main():
         a.crf = PROXY_CRF if a.proxy else 18
     if a.preset is None:
         a.preset = PROXY_PRESET if a.proxy else "medium"
-    size = (round(W * PROXY_SCALE), round(H * PROXY_SCALE)) if a.proxy else (W, H)
+    size = None  # the frame comes from the page (its //@aspect): set once the build is known
 
     for tool in ("ffmpeg", "ffprobe"):
         if not shutil.which(tool):
@@ -726,7 +737,7 @@ def main():
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import build as builder
         try:
-            html = builder.build(src, a.style, a.name, palette_override=a.palette)
+            html = builder.build(src, a.style, a.name, palette_override=a.palette, aspect_override=a.aspect)
         except builder.BuildError as e:
             builder.die(e.args[0])
     else:
@@ -739,6 +750,8 @@ def main():
     if a.keep_frames and mode == "raw":
         mode = "png"
 
+    fw, fh = frame_of(html)
+    size = (round(fw * PROXY_SCALE), round(fh * PROXY_SCALE)) if a.proxy else (fw, fh)
     # ── plan: scenes -> frame ranges ───────────────────────────────────────
     n_scenes, starts = read_format(html)
     if a.stage3d == "auto" and read_meta(html).get("style") == "realistic":
