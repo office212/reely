@@ -1,5 +1,5 @@
 //@title Meet Halo
-//@bg #eaf0ff
+//@bg #16153a
 //@ui #7a5cff
 //@style glass
 //@fonts default
