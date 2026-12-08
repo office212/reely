@@ -560,6 +560,8 @@ def m_eyetrace(rep, cfg):
     """tools/eyetrace.py on the judge's page: the cuts that make the gaze jump and the scenes that never settle."""
     if rep is None:
         return skipped("eyetrace", cfg, "n/a — the gaze model did not run")
+    if rep.get("skip"):
+        return skipped("eyetrace", cfg, rep["skip"])
     fs = rep.get("findings") or []
     where = [{"scene": f["scene"], "t": f["t"], "local": 0.0 if f["kind"] == "cut" else round(f["t"] - rep["starts"][f["scene"] - 1], 3),
               **({"to": f["to"]} if "to" in f else {}), "what": f["text"].split(": ", 1)[-1]} for f in fs]
@@ -813,6 +815,8 @@ def collect(p, bar, n_frames, file_diffs=None, loop=False, out=None, say=print):
     if et and not et.get("off") and record_frame(p.html) == (1080, 1920):  # the gaze model is calibrated on the 9:16 frame
         from tools import eyetrace
         facts["eyetrace"] = eyetrace.measure(p, et["fps"] or eyetrace.FPS, et["jump"])
+    elif et and not et.get("off"):
+        facts["eyetrace"] = {"skip": "n/a — the gaze model is calibrated on the 9:16 frame (//@aspect)"}
     if p.errors:
         raise JudgeError(f"page error while measuring: {p.errors[0][:300]}")
     return facts, diffs, looprep
