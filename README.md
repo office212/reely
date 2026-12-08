@@ -498,8 +498,9 @@ The guide's chapter 21 walks through it for a first-time user; `./reely selftest
 ## The authoring layer: videos from blocks
 
 A video no longer has to be hand-written canvas code. Each scene is a title, a narration sentence and a **block**
-(`comparison`, `cutaway`, `flow`, `counter`, `timeline`, `zoom`, `graph`, `figure`, `kinetic`, and `pin` — a label
-tracked onto a realistic shot, see [graphics in the world](#graphics-in-the-world)) drawn through the active style,
+(`comparison`, `cutaway`, `flow`, `counter`, `timeline`, `zoom`, `graph`, `figure`, `kinetic`, `pin` — a label
+tracked onto a realistic shot, see [graphics in the world](#graphics-in-the-world) — and the effects `particles` and
+`liquid`, see [particles, liquid and light](#particles-liquid-and-light)) drawn through the active style,
 with **library objects** (sun, tree, phone, globe, drop…) that take on the style's look. Scenes last as long as
 their sentence, events are anchored to spoken words (`at: '@molecules'`), and `reely check` verifies the layout.
 
@@ -522,6 +523,32 @@ What a scene can say about time and about its first frame:
 [`CLAUDE.md`](CLAUDE.md) is the reference: the scene format, the block and object catalogs, word anchors, the
 narration manifest and the layout checks. `videos/sky.scene.js` and `videos/ice.scene.js` are built this way.
 Everything below (the classic scene file, `build.py`, `sheet.py`, `record.py`) keeps working unchanged.
+
+### Particles, liquid and light
+
+Three blocks from `modules/fx.js` make a stylized scene dense and alive, each a pure function of time (any frame renders
+alone; a `//@loop on` video closes):
+
+- **`particles`** — confetti, sparks, bubbles, dust, snow, rain, smoke, steam, stars, petals, leaves or any library
+  object, from an area, a point, a line, a burst on a word (`burst: '@won'`), a fountain, an orbit, or drawn into a
+  mark (`emit: 'attract', target: 'figure'`). As a block, or as a scene's or the video's layer
+  (`particles: { kind: 'snow' }` behind the blocks, `layer: 'front'` over them).
+- **`liquid`** — a glass, beaker, flask, bottle, jar, tank or round flask that fills on a word with a sloshing surface;
+  a pour, drops that splash, fizz, lava-lamp blobs that merge, a readout that counts with the level (`follow` a counter).
+- **`shine` / `flare`** — on any block (`shine: '@new'`) or the title (`shine: { on: 'title', at: '@word' }`): a
+  specular band that sweeps across the shape itself, and a lens flare on a word.
+
+```js
+{ title: 'One *million* views', say: 'We just passed one million views. Thank you!',
+  shine: { on: 'title', at: '@million' },
+  particles: { kind: 'confetti', burst: '@thank', origin: [540, 1240] },
+  block: { type: 'counter', to: 1000000, unit: 'views', shine: '@views', flare: '@thank' } }
+```
+
+Cost at 1080×1920 (Chromium's software canvas on the 4-core build machine, the median of 24 frames, simulate + draw):
+FXPERF
+
+`tests/fx.scene.js` shows every kind; the parameters and defaults are in the catalog ([`CLAUDE.md`](CLAUDE.md)).
 
 ## Camera, tracks and the beat
 

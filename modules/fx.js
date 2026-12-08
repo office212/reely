@@ -389,7 +389,7 @@
     }
     // the alpha: in over a moment, out over the kind's share of the life
     const fin = Math.min(0.25, L * 0.12),
-      fo = Math.max(0.02, F.fade) * L;
+      fo = (F.emit === 'attract' ? 0.06 : Math.max(0.02, F.fade)) * L;
     let a = smooth(0, fin, age) * (1 - smooth(L - fo, L, age));
     if (F.kind === 'stars') a = Math.sin(Math.PI * k) ** 1.6;
     else if (F.kind === 'sparks') a *= Math.pow(1 - k, 0.7);
@@ -1112,7 +1112,7 @@
     const w = geo.w;
     // the slow wave that is always there (closing over a loop: a whole number of cycles in the period)
     const f = period > 0 ? Math.max(1, Math.round(0.55 * period)) / period : 0.55;
-    y += Math.sin(TAU * (u * 1.3 - f * t)) * w * 0.006 + Math.sin(TAU * (u * 2.7 + f * 1.7 * t) + 1.3) * w * 0.0035;
+    y += Math.sin(TAU * (u * 1.3 - f * t)) * w * 0.006 + Math.sin(TAU * (u * 2.7 + f * 2 * t) + 1.3) * w * 0.0035;
     for (const e of events) {
       const a = t - e.t;
       if (a <= 0 || a > 4) continue;
@@ -2092,6 +2092,8 @@
   def.CONTAINERS = CONTAINERS;
   def.compile = compile;
   def.simulate = simulate;
+  def.draw = draw;
+  def.colorsOf = colorsOf;
   def.arrivals = arrivals;
   def.surface = surface;
   def.metaballs = metaballs;
