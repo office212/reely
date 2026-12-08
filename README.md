@@ -469,6 +469,11 @@ a run of strokes before the hands go back to rest. The text colours the face: *c
 brow, a warm line (*thank you, my friend*) smiles. `gestures: false` or `emotion: false` turns one off; `gestures: 'auto'`
 also moves the stylized body (`tests/gestures.scene.js`).
 
+**People react.** In a two-shot the one who does not speak listens: looks at the speaker, nods just after the phrases end
+(never in time with anything), smiles along with a warm line; the speaker looks back. A speaker's eyes drop to a counter
+or a chart as it lands beside them and come back. A title that slams in with a "!" makes everyone flinch for a moment
+(`tests/interaction.scene.js`).
+
 **Cloth.** Clothes are worn, not painted on: a long-sleeved outfit has real sleeves to the wrist, set in at the shoulder
 and fitted to the arm; sleeves gather in soft folds at the elbows and trousers at the knees and over the shoes, deeper
 as a joint bends; a skirt swings a few millimetres as the weight shifts and flares out when its wearer turns

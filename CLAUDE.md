@@ -269,6 +269,15 @@ is the showcase that uses every stage below at once (judged 97/100).
   `false`) switch each alone; `gestures: 'auto'` also moves the stylized body (it has no face). Vitruvian and stylized
   bodies gesture (MakeHuman and the sculpt keep the idle arms). The probe's `gesture` (`plan emotions now`) and
   `face.raise`; the realism part `gesture`. Fixture: `tests/gestures.scene.js`.
+- **Interaction** (stage 15): people react to each other and to the picture. In a shot with a speaker (`lips: true`) and
+  people without lips, each of those listens (`listenPlan`): looks at the speaker (`gaze: { subject }`, unless written) and
+  nods just after most of the speaker's phrase ends (seeded, never in unison, never on a clock), and mirrors the speaker's
+  emotions softly (a smile with a warm line, the brows with a doubt); the speaker looks back at the first listener. A
+  speaker glances at each block as it lands (`glancePlan`: toward its slot, 0.85 s, then back to the gaze it interrupted;
+  a written gaze track wins). A title that lands with a `!`, or a slammed *starred* word of kinetic type, makes every
+  person flinch (`flinchAt`: the lids shut, the brows jump, the head pulls back, over in under half a second). `listen`,
+  `glance`, `flinch: false` on a person, `interact: false` on the shot turn them off. The probe's `face.nod`. Fixture:
+  `tests/interaction.scene.js`; `tests/browser/interaction.py`.
 - One subject per shot is the norm; a list of `{ object, at: [x, z], turn, scale }` makes a group. Without `at`, subjects stand
   side by side as far apart as their widths need, and the camera frames all of them (a subject that gives light, such
   as `star`, or one marked `prop: true`, is a prop: it may fall outside the frame). Two subjects fit a `medium` shot.

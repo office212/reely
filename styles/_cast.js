@@ -1184,7 +1184,10 @@
       auto = o.act === 'auto',
       on = k => (o[k] === false ? false : o[k] === 'auto' || auto),
       poses = auto && R.kinetic && words ? R.kinetic.act(words, Object.keys(EXPR)) : null;
-    if (!words || !words.length) return { poses, emotions: null, gestures: null };
+    const listen = o.listen != null && o.listen !== false && words && words.length ? listenPlan(words, seed + 5) : null,
+      flinch = Array.isArray(o.flinch) ? o.flinch.filter(x => typeof x === 'number') : null;
+    if (o.listen != null && o.listen !== false) return { poses: null, emotions: null, gestures: null, listen, flinch }; // a listener acts nothing of the say
+    if (!words || !words.length) return { poses, emotions: null, gestures: null, listen: null, flinch };
     let stressed = null;
     if (on('gestures') && R.kinetic && R.kinetic.stressOf) {
       const V = (typeof window !== 'undefined' ? window : globalThis).__VOICE__,
@@ -1195,7 +1198,94 @@
       poses,
       emotions: on('emotion') ? emotionPlan(words) : null,
       gestures: on('gestures') ? gesturePlan(words, { poses: poses || (R.kinetic ? R.kinetic.act(words, Object.keys(GESTURE_OF)) : null), stressed, seed }) : null,
+      listen: null,
+      flinch,
     };
+  }
+  // ── interaction (stage 15): a pair that look at each other, a listener who nods, a glance at the graphic, a flinch ──
+  /**
+   * A listener's backchannel from the speaker's words [{ w, t0, t1 }]: a nod at most phrase ends (a seeded 70 %, one in
+   * four a double nod), and the speaker's emotions mirrored, softer — a smile with a warm line, the brows up with a doubt,
+   * a small wince with a grimace. → { nods: [t], mirror: emotionPlan entries }. Pure.
+   */
+  const LISTEN = { share: 0.7, double: 0.25, delay: 0.12, nod: 0.09, mirror: { warm: { smile: 0.3, squint: 0.1 }, doubt: { browUp: 0.3, _tilt: -0.03 }, grimace: { browDown: 0.2, squint: 0.2 } } };
+  function listenPlan(words, seed) {
+    if (!Array.isArray(words) || !words.length) return { nods: [], mirror: [] };
+    const nods = [];
+    phrasesOf(words).forEach((p, n) => {
+      if (hash(seed + 61, n) >= LISTEN.share) return;
+      const t = p.t1 + LISTEN.delay + 0.15 * hash(seed + 67, n);
+      nods.push(t);
+      if (hash(seed + 71, n) < LISTEN.double) nods.push(t + 0.42);
+    });
+    return { nods, mirror: emotionPlan(words) };
+  }
+  /** A listener's face and head at t → { weights, nod } (radians, down positive), from listenPlan. Pure. */
+  function listenAt(plan, t) {
+    const w = {};
+    let nod = 0;
+    if (!plan) return { weights: w, nod };
+    for (const n of plan.nods) {
+      const d = t - n;
+      if (d > -0.05 && d < 0.6) nod += LISTEN.nod * Math.sin(Math.PI * clamp(d / 0.55)) * (d < 0 ? 0 : 1);
+    }
+    for (const e of plan.mirror) {
+      const k = sm(e.t0 + 0.25, e.t0 + 0.6, t) * (1 - sm(e.t1, e.t1 + 0.4, t)),
+        M = LISTEN.mirror[e.id];
+      if (k > 0 && M) for (const key in M) if (key[0] !== '_') w[key] = Math.max(w[key] || 0, M[key] * k);
+    }
+    return { weights: w, nod };
+  }
+  /**
+   * A flinch at each time in `times` (a title that slams in, a slammed word): the eyes shut for a moment, the head pulls
+   * back and the brows jump, over 0.35 s. → { weights, nod } (nod negative: back). Pure.
+   */
+  function flinchAt(times, t) {
+    const w = {};
+    let nod = 0;
+    for (const f of times || []) {
+      const d = t - f;
+      if (d < -0.02 || d > 0.45) continue;
+      const k = d < 0.06 ? sm(-0.02, 0.06, d) : 1 - sm(0.06, 0.45, d);
+      w.blinkL = Math.max(w.blinkL || 0, k * 0.85);
+      w.blinkR = Math.max(w.blinkR || 0, k * 0.85);
+      w.browUp = Math.max(w.browUp || 0, k * 0.45);
+      w.squint = Math.max(w.squint || 0, k * 0.3);
+      nod = Math.min(nod, -0.07 * k);
+    }
+    return { weights: w, nod };
+  }
+  /**
+   * Where a speaker glances when a graphic lands: a block's slot → a head-relative gaze [x, y] (x toward the frame's right
+   * from the viewer, y up), held `hold` seconds from 0.15 s after the block's time, then back to what the eyes were doing.
+   * blocks [{ t, slot }] → [{ t0, t1, dir }]. Pure.
+   */
+  const GLANCE = { hold: 0.85, lead: 0.15, dirs: { full: [0.15, -0.55], top: [0.1, 0.45], bottom: [0.05, -0.7], left: [-0.7, -0.2], right: [0.7, -0.2] } };
+  function glancePlan(blocks) {
+    const out = [];
+    for (const b of blocks || []) {
+      if (!(b.t >= 0)) continue;
+      const t0 = b.t + GLANCE.lead;
+      if (out.length && t0 < out[out.length - 1].t1 + 0.4) continue;
+      out.push({ t0, t1: t0 + GLANCE.hold, dir: GLANCE.dirs[b.slot] || GLANCE.dirs.full });
+    }
+    return out;
+  }
+  /** A gaze track ([[t, gaze], …], sorted) with glances laid over it: each glance, then back to the gaze it interrupted. */
+  function withGlances(track, glances) {
+    if (!glances || !glances.length) return track;
+    const at = t => {
+      let v = track[0][1];
+      for (const [k, g] of track) if (k <= t) v = g;
+      return v;
+    };
+    let out = track.slice();
+    for (const g of glances) {
+      const back = at(g.t1);
+      out = out.filter(([k]) => k < g.t0 || k > g.t1);
+      out.push([g.t0, g.dir], [g.t1, back]);
+    }
+    return out.sort((a, b) => a[0] - b[0]);
   }
   // ── cloth (stage 6): a hung garment swings on the body under it, and a sleeve creases where its joint bends ─────
   /**
@@ -1471,7 +1561,7 @@
     const g = o.gaze == null ? 'camera' : o.gaze,
       isTrack = Array.isArray(g) && Array.isArray(g[0]),
       at = v => (typeof v === 'number' ? v : S && S.at ? S.at(v) : 0),
-      track = (isTrack ? g.map(([t, v]) => [at(t), v]) : g === 'conversation' ? conversationGaze(S && S.words, seed) : [[0, g]]).sort((a, b) => a[0] - b[0]),
+      track = withGlances((isTrack ? g.map(([t, v]) => [at(t), v]) : g === 'conversation' ? conversationGaze(S && S.words, seed) : [[0, g]]).sort((a, b) => a[0] - b[0]), isTrack ? null : o.glances),
       odd = hash(seed + 41, 0) < 0.5 ? 0 : 1, // the larger pupil
       aniso = 0.02 + 0.05 * hash(seed + 43, 0),
       Q = EYEQ,
@@ -1689,6 +1779,9 @@
     add(faceKeys(rig.face, t));
     add(expr);
     if (emo) add(emo);
+    const lis = rig.listen ? listenAt(rig.listen, t) : null,
+      fl = rig.flinch && rig.flinch.length ? flinchAt(rig.flinch, t) : null;
+    if (lis) add(lis.weights);
     if (micro) add(micro.weights);
     let talking = 0;
     if (rig.mouth) {
@@ -1705,6 +1798,7 @@
       talking = heard / 9;
       if (talking > 0) for (const key of ['jawOpen', 'mouthClose', 'mouthWide', 'mouthRound', 'mouthFV', 'mouthTeeth']) w[key] = lerp(w[key] || 0, lips[key] || 0, talking);
     }
+    if (fl) for (const key in fl.weights) w[key] = Math.max(w[key] || 0, fl.weights[key]); // the flinch's shut eyes and brows
     if (rig.blink !== false) {
       const b = blinkAt(t, rig.seed || 1, rig.micro === false || !rig.mouth ? null : rig.words) * (1 - clamp((w.browUp || 0) - 0.6) * 2); // wide eyes in surprise do not blink
       w.blinkL = Math.max(w.blinkL || 0, b);
@@ -1712,7 +1806,7 @@
     }
     for (const key in w) w[key] = clamp(w[key]);
     const eh = emo || {};
-    return { weights: w, head: { tilt: (expr._tilt || 0) + (eh._tilt || 0), nod: (expr._nod || 0) + (eh._nod || 0), turn: (expr._turn || 0) + (eh._turn || 0) }, talking, inhale: micro ? micro.inhale : 0 };
+    return { weights: w, head: { tilt: (expr._tilt || 0) + (eh._tilt || 0), nod: (expr._nod || 0) + (eh._nod || 0) + (lis ? lis.nod : 0) + (fl ? fl.nod : 0), turn: (expr._turn || 0) + (eh._turn || 0) }, talking, inhale: micro ? micro.inhale : 0 };
   }
 
   // ── blendshapes as deformation fields over the head (face units) ────────
@@ -2243,7 +2337,7 @@
     const lips = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
       acting = actingOf(o, S, seed),
       poses = acting.poses,
-      rig = { mouth: lips, words: S && S.words, poses, emotions: acting.emotions, gestures: acting.gestures, face: o.face, seed: seed + 3, blink: o.blink !== false, micro: o.micro !== false },
+      rig = { mouth: lips, words: S && S.words, poses, emotions: acting.emotions, gestures: acting.gestures, listen: acting.listen, flinch: acting.flinch, face: o.face, seed: seed + 3, blink: o.blink !== false, micro: o.micro !== false },
       gaze = eyeDriver(o, seed, S);
     root.userData.rig = rig;
     return {
@@ -2850,7 +2944,7 @@
     const lipsTrack = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
       acting = actingOf(o, S, seed),
       poses = acting.poses,
-      face = { mouth: lipsTrack, words: S && S.words, poses, emotions: acting.emotions, gestures: acting.gestures, face: o.face, seed: seed + 3, blink: o.blink !== false, micro: o.micro !== false },
+      face = { mouth: lipsTrack, words: S && S.words, poses, emotions: acting.emotions, gestures: acting.gestures, listen: acting.listen, flinch: acting.flinch, face: o.face, seed: seed + 3, blink: o.blink !== false, micro: o.micro !== false },
       gaze = eyeDriver(o, seed, S),
       morphed = Object.values(meshes).filter(m => m.morphTargetDictionary),
       E = new T3.Euler(),
@@ -3858,7 +3952,7 @@
     const lipsTrack = !!o.lips && R.kinetic && S && S.words ? R.kinetic.mouthOf(S) : null,
       acting = actingOf(o, S, seed),
       poses = acting.poses,
-      face = { mouth: lipsTrack, words: S && S.words, poses, emotions: acting.emotions, gestures: acting.gestures, face: o.face, seed: seed + 3, blink: o.blink !== false, micro: o.micro !== false },
+      face = { mouth: lipsTrack, words: S && S.words, poses, emotions: acting.emotions, gestures: acting.gestures, listen: acting.listen, flinch: acting.flinch, face: o.face, seed: seed + 3, blink: o.blink !== false, micro: o.micro !== false },
       gaze = eyeDriver(o, seed, S),
       morphed = [];
     scene.traverse(n => {
@@ -4801,6 +4895,7 @@
     if ((o.lips || o.act) && !isHuman) out.push(`${where}: subject ${name}: lips and act move a person's face — the cast's people are ${Object.keys(MEMBERS).join(', ')}`);
     if ((o.lips || o.act) && (sc.say == null || sc.say === '')) out.push(`${where}: subject ${name} options.${o.lips ? 'lips' : 'act'}: the face speaks / acts the scene's say, and the scene has no \`say\``);
     if (o.act != null && o.act !== 'auto' && o.act !== false) out.push(`${where}: subject ${name} options.act: 'auto' or false`);
+    for (const k of ['listen', 'glance', 'flinch']) if (o[k] != null && o[k] !== false) out.push(`${where}: subject ${name} options.${k}: false turns it off (stage 15: ${k === 'listen' ? 'a listener nods and mirrors the speaker — set by the shot' : k === 'glance' ? 'a speaker glances at a block as it lands' : 'a flinch when a title slams'}); the shot sets the rest`);
     for (const k of ['gestures', 'emotion']) if (o[k] != null && o[k] !== 'auto' && o[k] !== false) out.push(`${where}: subject ${name} options.${k}: 'auto' or false (stage 14: ${k === 'gestures' ? 'the hands act the say — on by default with act' : 'the face colours a word: cringe, strange, a warm line'})`);
     if ((o.gestures === 'auto' || o.emotion === 'auto') && (sc.say == null || sc.say === '')) out.push(`${where}: subject ${name} options.${o.gestures === 'auto' ? 'gestures' : 'emotion'}: they act the scene's say, and the scene has no \`say\``);
     if ((o.gestures === 'auto' || o.emotion === 'auto') && !isHuman) out.push(`${where}: subject ${name}: gestures and emotion are a person's — the cast's people are ${Object.keys(MEMBERS).join(', ')}`);
@@ -4862,5 +4957,5 @@
     return out;
   }
 
-  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, idleAt, breathAt, weightAt, phrasesOf, GESTURE, GESTURE_POSE, gesturePlan, gestureAt, fingerScale, ARM, armDirs, armRig, EMOTION, emotionPlan, emotionAt, actingOf, conversationGaze, CLOTH, clothAt, CREASE, creaseAt, CLOTH_MORPHS, clothMorph, creaseVerts, vitCreaseJoints, sleeveRings, blinkPlan, slotBlinkAt, speechBlinks, inhaleAt, microAt, weightPlan, driftAt, HAND_CURL, HAND_CLOSE, handAxes, handPose, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, idleAt, breathAt, weightAt, phrasesOf, GESTURE, GESTURE_POSE, gesturePlan, gestureAt, fingerScale, ARM, armDirs, armRig, EMOTION, emotionPlan, emotionAt, actingOf, LISTEN, listenPlan, listenAt, flinchAt, GLANCE, glancePlan, withGlances, conversationGaze, CLOTH, clothAt, CREASE, creaseAt, CLOTH_MORPHS, clothMorph, creaseVerts, vitCreaseJoints, sleeveRings, blinkPlan, slotBlinkAt, speechBlinks, inhaleAt, microAt, weightPlan, driftAt, HAND_CURL, HAND_CLOSE, handAxes, handPose, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);
