@@ -14,21 +14,22 @@
  *            in the last. dir: up (default: it rises) down left right, color, color2, waves (1…3: how choppy)
  *   zoom     zoom-through: the camera rushes into the outgoing picture and the incoming one pulls out of the same point,
  *            with motion blur and a breath of light where they meet. at: [x, y], amount (1.5…6, default 3), blur 0…1 (1)
- *   flash    a light leak: warm light burns across the frame and blows out to near white, the new scene under it.
+ *   flash    a light leak: warm light flares in from the edges of the frame and blooms, the new scene under its brightest moment.
  *            color (the leak, default warm orange), color2 (its core), peak 0…1 (how white it gets, 0.6)
- *   split    the outgoing picture splits into panels that slide apart (alternate ones each way, staggered, each with a
- *            shadow), the new scene settling in from just behind it. panels 2…6 (3), dir: left (rows) right up (columns)
+ *   panels   the outgoing picture splits into panels that slide apart (alternate ones each way, staggered, each with a
+ *            shadow), the new scene settling in from just behind it. count 2…6 (3), dir: left (rows) right up (columns).
+ *            (Not `split`: the kit's two doors, styles/_kit.js, keep that name.)
  *            down, color (a thin edge on each panel; false: none)
  *   stripes  venetian stripes: the new scene slides in stripe by stripe from alternating sides, a stripe of colour
  *            leading each. count 3…14 (7), angle (degrees, −45…45; −12), color (false: none)
  *
  * Every type has its own default length and ease (Reel.transitions.<type>.defaults, read by engine.js transitionFor under
  * what the scene writes); with //@motion style the eased ones take the signature's camera ease and its tempo. Each has a
- * subtle sound of its own (`.sfx`: director.js adds it at the cut, on top of the style's). fold, curl, zoom and split move
+ * subtle sound of its own (`.sfx`: director.js adds it at the cut, on top of the style's). fold, curl, zoom and panels move
  * pictures (`moves`: over tracks are held out of both pictures and drawn once); zoom scales the incoming picture, so its
  * labels and captions are carried (`env.carry`) and its title is held (`holdTitle`) like a match cut. Every type tells the
  * layout QA where the new scene shows (`env.reveal`). A framed style (blueprint, woodcut, …) keeps its border on the
- * lens: only the picture inside it folds, curls, zooms or splits. Each is a pure function of the cut's progress: any
+ * lens: only the picture inside it folds, curls, zooms or slides apart. Each is a pure function of the cut's progress: any
  * frame alone is the same frame; a //@loop on video's cut into scene 1 from the last is one of them like any other.
  *
  *   block: { type: 'fold', style: 'gatefold' | 'accordion' | 'corner', label, note, object, color, paper, at }
@@ -42,7 +43,7 @@
  *       its own is refused).
  *
  * Pure, for tests: Reel.cuts.core — { flapStrips, curlGeometry, shapePath, liquidEdge, zoomScale, flashEnvelope,
- * splitOffsets, stripeSpans, rackFocus, defaultsOf }.
+ * panelOffsets, stripeSpans, rackFocus, defaultsOf }.
  */
 (function (root) {
   'use strict';
@@ -75,9 +76,9 @@
     zoom: { keys: ['at', 'amount', 'blur'], duration: 0.8, ease: 'linear', sig: false, sfx: { fx: 'whoosh', gain: 0.6, pitch: 0.65 }, moves: true, holdTitle: true,
       about: 'zoom-through: the camera rushes into the outgoing picture and the incoming one pulls out of the same point, with motion blur and a breath of light', example: "{ type: 'zoom', at: [540, 900], amount: 3 }" },
     flash: { keys: ['color', 'color2', 'peak'], duration: 0.8, ease: 'linear', sig: false, sfx: { fx: 'shine', gain: 0.45, pitch: 0.8 }, moves: false,
-      about: 'a light leak: warm light burns across the frame and blows out to near white, the new scene under it', example: "{ type: 'flash', color: '#ff8a3d' }" },
-    split: { keys: ['panels', 'dir', 'color'], duration: 0.95, ease: 'linear', sig: true, sfx: { fx: 'whoosh', gain: 0.5, pitch: 1.25 }, moves: true,
-      about: 'the outgoing picture splits into panels that slide apart, alternate ones each way, the new scene settling in behind them', example: "{ type: 'split', panels: 3, dir: 'left' }" },
+      about: 'a light leak: warm light flares in from the edges of the frame and blooms, the new scene under its brightest moment', example: "{ type: 'flash', color: '#ff8a3d' }" },
+    panels: { keys: ['count', 'dir', 'color'], duration: 0.95, ease: 'linear', sig: true, sfx: { fx: 'whoosh', gain: 0.5, pitch: 1.25 }, moves: true,
+      about: 'the outgoing picture splits into panels that slide apart, alternate ones each way, the new scene settling in behind them', example: "{ type: 'panels', count: 3, dir: 'left' }" },
     stripes: { keys: ['count', 'angle', 'color'], duration: 0.95, ease: 'linear', sig: true, sfx: { fx: 'whoosh', gain: 0.45, pitch: 1.4 }, moves: false,
       about: 'venetian stripes: the new scene slides in stripe by stripe from alternating sides, a stripe of colour leading each', example: "{ type: 'stripes', count: 7, angle: -12 }" },
   };
@@ -255,8 +256,8 @@
   function flashEnvelope(p, peak) {
     return { leak: Math.pow(Math.sin(PI * clamp(p)), 0.7), white: peak * Math.exp(-Math.pow((p - 0.5) / 0.13, 2)), mix: smooth(0.42, 0.58, p) };
   }
-  /** The split's panels at raw progress p: each panel's offset 0…1 (of the distance it travels), staggered. */
-  function splitOffsets(p, n, ease) {
+  /** The panels cut at raw progress p: each panel's offset 0…1 (of the distance it travels), staggered. */
+  function panelOffsets(p, n, ease) {
     const out = [],
       st = n > 1 ? 0.22 / (n - 1) : 0,
       span = 1 - 0.22;
@@ -932,17 +933,17 @@
     ctx.restore();
   };
 
-  // ── split ──
-  T.split = function (ctx, B, env) {
+  // ── panels ──
+  T.panels = function (ctx, B, env) {
     const o = optsOf(env),
       W = env.W,
       H = env.H,
       s = sheet(env),
-      n = num(o.panels) ? clamp(Math.round(o.panels), 2, 6) : 3,
+      n = num(o.count) ? clamp(Math.round(o.count), 2, 6) : 3,
       dir = DIRS.includes(o.dir) ? o.dir : 'left',
       rows = dir === 'left' || dir === 'right', // rows slide sideways, columns up and down
       first = dir === 'left' || dir === 'up' ? -1 : 1,
-      off = splitOffsets(env.p, n, 'inOutQuart'),
+      off = panelOffsets(env.p, n, 'inOutQuart'),
       A = env.outgoing(),
       dev = A.width / W,
       edge = o.color === false ? null : colorOf(env, o.color, 'accent'),
@@ -1470,7 +1471,7 @@
         if (t === 'shape' && tr.shape != null && !(SHAPES.includes(tr.shape) || (typeof tr.shape === 'string' && R.objects.has(tr.shape))))
           out.push(`${where}: transition shape.shape must be ${SHAPES.join(', ')} or a library object (${R.objects.names().join(', ')}) — got ${quote(tr.shape)}`);
         if (tr.at != null && !(Array.isArray(tr.at) && tr.at.length === 2 && num(tr.at[0]) && num(tr.at[1]))) out.push(`${where}: transition ${t}.at is a point [x, y] in frame px — got ${quote(tr.at)}`);
-        for (const [k, lo, hi] of [['crease', 0.2, 0.8], ['shadow', 0, 1], ['amount', 1.5, 6], ['blur', 0, 1], ['peak', 0, 1], ['panels', 2, 6], ['count', 3, 14], ['angle', -45, 45], ['waves', 1, 3], ['spin', -720, 720]])
+        for (const [k, lo, hi] of [['crease', 0.2, 0.8], ['shadow', 0, 1], ['amount', 1.5, 6], ['blur', 0, 1], ['peak', 0, 1], ['count', t === 'panels' ? 2 : 3, t === 'panels' ? 6 : 14], ['angle', -45, 45], ['waves', 1, 3], ['spin', -720, 720]])
           if (tr[k] != null && !(k === 'blur' && tr[k] === false) && !(num(tr[k]) && tr[k] >= lo && tr[k] <= hi)) out.push(`${where}: transition ${t}.${k} must be a number ${lo}…${hi} — got ${quote(tr[k])}`);
       }
       if (sc.rack != null) {
@@ -1512,7 +1513,7 @@
     id: 'cuts',
     order: 16,
     about:
-      "premium cuts and paper folds — transition types fold (a paper fold), curl (a page curl), shape (circle, diamond, blob or a library object grows from a point), liquid (a fluid wipe with a meniscus), zoom (zoom-through with motion blur), flash (a light leak), split (panels slide apart), stripes (venetian stripes), each with its own length, ease and sound; a `fold` block (a card that unfolds: gatefold, accordion, corner); a scene's `rack: '@word'` racks the lens's focus onto the figure on the word",
+      "premium cuts and paper folds — transition types fold (a paper fold), curl (a page curl), shape (circle, diamond, blob or a library object grows from a point), liquid (a fluid wipe with a meniscus), zoom (zoom-through with motion blur), flash (a light leak), panels (the picture splits into panels that slide apart), stripes (venetian stripes), each with its own length, ease and sound; a `fold` block (a card that unfolds: gatefold, accordion, corner); a scene's `rack: '@word'` racks the lens's focus onto the figure on the word",
     keys: { scene: ['rack'] },
     boot,
     validate,
@@ -1529,6 +1530,7 @@
           ['tear', 'the style’s', 'tilt, jag, rim, paper, shadow', 'the top sheet is torn away'],
           ['push · slide', '0.9 · ioCubic', 'dir, shadow', 'the pictures move (engine.js): see "Cuts that move"'],
           ['match · morph · into', '0.9 · ioCubic', 'from, to · target, stop', 'the cut hides in a movement (modules/morph.js, modules/graphics.js)'],
+          ['dots · pixels · blinds · clock · scan · split · diamonds', 'the style’s', 'gap · cell · slats, vertical · — · line, lineWidth · vertical · gap', 'the kit’s masks (styles/_kit.js), for a style built on the kit or a genome: dots, pixels, slats, a clock hand, a scan line, two doors from the middle, diamonds'],
         ].concat(Object.entries(TYPES).map(([n, d]) => [n, `${d.duration} · ${d.ease}${d.sig ? ' (a signature’s under //@motion style)' : ''}`, d.keys.join(', '), d.about])),
         example: [
           "transition: { type: 'fold', dir: 'left' }                     // the old picture folds in half like paper and leaves",
@@ -1536,11 +1538,11 @@
           "transition: { type: 'shape', shape: 'star', at: [540, 900] }   // the new scene grows through a star",
           "transition: { type: 'liquid', dir: 'up', color: 2 }             // a fluid wipe in palette colour 2",
           "transition: { type: 'zoom', amount: 3 }                          // zoom-through",
-          "transition: { type: 'flash' }  ·  { type: 'split', panels: 3 }  ·  { type: 'stripes', count: 7, angle: -12 }",
+          "transition: { type: 'flash' }  ·  { type: 'panels', count: 3 }  ·  { type: 'stripes', count: 7, angle: -12 }",
         ].join('\n'),
       },
     ],
   });
-  def.core = { flapStrips, curlGeometry, shapePath, coverOf, liquidEdge, zoomScale, flashEnvelope, splitOffsets, stripeSpans, rackFocus, defaultsOf, TYPES };
+  def.core = { flapStrips, curlGeometry, shapePath, coverOf, liquidEdge, zoomScale, flashEnvelope, panelOffsets, stripeSpans, rackFocus, defaultsOf, TYPES };
   R.cuts = def;
 })(typeof window !== 'undefined' ? window : globalThis);

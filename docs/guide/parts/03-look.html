@@ -553,6 +553,49 @@ transition: { type: 'morph', from: 'sun', to: 'globe', duration: 1.2 }   // the 
 </div>
 <p>For <code>draw()</code> code and tracks: <code>Reel.morph.path(a, b, k, { closed, n })</code>, <code>Reel.morph.shapes(from, to, k, o)</code>, <code>Reel.morph.draw(ctx, S, from, to, k, x, y, size, o)</code>, <code>Reel.morph.lab(a, b, k)</code>.</p>
 
+<h3 id="premium-cuts">Premium cuts, paper folds and a rack focus</h3>
+
+<p><code>modules/cuts.js</code> adds eight cuts for the stylized styles. Each is a pure function of the cut's progress, brings its own
+length, ease and a quiet sound of its own (paper, a whoosh, a splash, a shine) beside the style's, and works under a lens, at the seam
+of a <code>//@loop on</code> video, at 16:9 and 1:1 and inside a framed style's border.</p>
+<pre><code>transition: { type: 'fold', dir: 'left' }                     // the old picture folds in half like paper, then the half-sheet leaves
+transition: { type: 'curl', from: 'bottom-right' }             // a page curl from a corner
+transition: { type: 'shape', shape: 'star', at: [540, 900] }   // the new scene grows through a star (circle diamond blob, any object)
+transition: { type: 'liquid', dir: 'up', color: 2 }             // two waves of colour with a meniscus and droplets
+transition: { type: 'zoom', amount: 3 }                          // zoom-through: into the old picture, out of the new one
+transition: { type: 'flash' }                                    // a light leak from the frame's edges
+transition: { type: 'panels', count: 3, dir: 'left' }           // the picture splits into panels that slide apart
+transition: { type: 'stripes', count: 7, angle: -12 }           // venetian stripes from alternating sides</code></pre>
+
+<table><thead><tr><th>Type</th><th>Length · ease</th><th>Keys</th><th>Moves the pictures</th></tr></thead><tbody>
+<tr><td><code>fold</code></td><td>1.15 s · ioSine</td><td><code>dir crease shadow paper</code></td><td>yes</td></tr>
+<tr><td><code>curl</code></td><td>1.05 s · ioCubic</td><td><code>from shadow paper</code></td><td>yes</td></tr>
+<tr><td><code>shape</code></td><td>0.95 s · ioCubic</td><td><code>shape at color spin</code></td><td>no (a mask)</td></tr>
+<tr><td><code>liquid</code></td><td>1.2 s · ioSine</td><td><code>dir color color2 waves</code></td><td>no (a mask)</td></tr>
+<tr><td><code>zoom</code></td><td>0.8 s · its own envelope</td><td><code>at amount blur</code></td><td>yes: carries the incoming labels and holds the title</td></tr>
+<tr><td><code>flash</code></td><td>0.8 s · its own envelope</td><td><code>color color2 peak</code></td><td>no (a mask)</td></tr>
+<tr><td><code>panels</code></td><td>0.95 s · staggered</td><td><code>count dir color</code></td><td>yes</td></tr>
+<tr><td><code>stripes</code></td><td>0.95 s · staggered</td><td><code>count angle color</code></td><td>no (a mask)</td></tr>
+</tbody></table>
+
+<p><strong>Timing.</strong> Under <code>//@motion style</code> a cut takes the signature's camera ease and its length moves with the
+signature's tempo (noir's folds are slow, pixel's quick); the zoom and the flash keep their own envelope. What the scene writes
+(<code>duration</code>, <code>ease</code>) always wins. Over tracks, the reveal for the layout QA and the captions behave as for every cut
+that moves. The kit's own <code>split</code> (two doors from the middle) keeps its name: the panels cut is <code>panels</code>.</p>
+
+<p><strong>The fold block.</strong> A card that unfolds: <code>{ type: 'fold', style: 'gatefold' | 'accordion' | 'corner', object, label,
+note, panels, paper, dur, at }</code>. Each facet is foreshortened and lit by its angle, the card casts a contact shadow, and the
+paper is white on a light scene and a dark sheet on a dark one (<code>paper</code> to choose). Its entrance is <code>dur</code> (1.1 s):
+<code>land: '@word'</code> opens it on the word.</p>
+
+<p><strong>Rack focus in one line.</strong> <code>rack: '@word'</code> on a scene with <code>planes</code> racks its lens from the near planes onto
+the figure over 0.6 s centred on the word (<code>{ at, from, to, dur, aperture }</code>); a scene's own <code>lens</code> keeps its other keys.
+In papercut and origami the planes cast shadows instead of blurring, so a rack moves the shadows.</p>
+
+<div class="warn">Refused, each with one line: an unknown key of a cut (with the keys it takes), a <code>dir</code> or corner it does not know,
+a shape that is neither built in nor a library object, a number out of its range, a <code>rack</code> beside a lens that racks itself or
+beside <code>lens: false</code>.</div>
+
 <h3 id="edit-in-scene">The edit inside a scene: punch-ins, coverage, inserts</h3>
 
 <p>A scene need not be one shot. Three scene keys (<code>modules/edit.js</code>) cut inside it, timed by the narration's own words: a re-record moves the

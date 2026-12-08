@@ -855,7 +855,7 @@ The final mix is normalised to −16 LUFS / −1 dBTP by `record.py`. `//@loudne
 (−24 to −9 LUFS) instead; `reely qa` then checks the file against that target. A file loudness-normalised after
 the render is checked with `reely qa <file.mp4> --lufs -14`.
 
-### Cuts that move (engine.js push / slide, modules/morph.js match / morph)
+### Cuts that move (engine.js push / slide, modules/morph.js match / morph, modules/cuts.js fold / curl / zoom / split …)
 
 ```js
 transition: { type: 'push', dir: 'left', duration: 0.8 }          // the new picture pushes the old one off toward dir (left right up down)
@@ -1545,6 +1545,29 @@ Entrance (what `land` counts back from): 0.85 s — the ring pops on the point, 
 { type: 'pin', text: 'vocal folds', note: 'they buzz', to: 'head', at: '@folds' }
 ```
 
+#### `fold`
+
+A card that unfolds from a crease — a gatefold (two doors swinging open), an accordion (a zig-zag of panels dropping open) or a folded corner turning back — each facet foreshortened and lit by its angle, its face (an object, a label, a note) revealed as it opens.
+
+| parameter | |
+|---|---|
+| `style` | 'gatefold' (default) \| 'accordion' \| 'corner' — how the card is folded |
+| `label` | the card’s headline (one line) |
+| `note` | a smaller line under it |
+| `object` | a library object on the card’s face |
+| `panels` | accordion: 2–5 panels (default 3) |
+| `color` | the accent: the band behind the object and the back of the folded paper (default the accent) |
+| `paper` | the card's paper (default: white on a light scene, a dark sheet on a dark one) |
+| `dur` | seconds the unfolding takes (default 1.1) |
+| `params` | parameters of a parametric object |
+| `colors` | slot overrides of the object |
+
+Entrance (what `land` counts back from): `dur` (1.1 s) — the card is fully open and its face settled.
+
+```js
+{ type: 'fold', style: 'gatefold', object: 'bulb', label: 'one idea', note: 'unfolded', at: '@idea' }
+```
+
 ### Object catalog
 
 Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).
@@ -1713,6 +1736,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `series` | 5 | series — //@series <name> lays series/<name>.json (a bible: cast, set, light, look, music, an opening) under the scene file: a scene's `series: 'opening'` is the bible's template, a shot's subject named after a cast member is that member, a shot without a set or a light takes the bible's | scene `series` | validate |
 | `motion` | 10 | motion signatures — //@motion classic \| style \| <style id> and a video-level `motion` give blocks' entrances, the actor, tracks' enter / exit and the camera the style's ease, overshoot, anticipation, settle, twos and stagger; S.move(at, opts), Reel.motion.anticipate / overshoot / follow / arc / hold; the `pulse:` key's checks | video `motion` · meta `motion` | boot, scene, validate |
 | `tension` | 15 | the tension curve — `tension: 'rise-break-release'` (a named arc), points [[time, value, ease], …] or a scene's `tension: 0.8`; Reel.tension.at(T), S.tension; it drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture's accent and the cuts' length | scene `tension` · video `tension` | boot, scene, transition, validate |
+| `cuts` | 16 | premium cuts and paper folds — transition types fold (a paper fold), curl (a page curl), shape (circle, diamond, blob or a library object grows from a point), liquid (a fluid wipe with a meniscus), zoom (zoom-through with motion blur), flash (a light leak), split (panels slide apart), stripes (venetian stripes), each with its own length, ease and sound; a `fold` block (a card that unfolds: gatefold, accordion, corner); a scene's `rack: '@word'` racks the lens's focus onto the figure on the word | scene `rack` | boot, validate |
 | `edit` | 17 | the director's eye — `coverage: ['front', '3/4']` (two angles of a scene and an edit between them on the phrases), `punch: 'auto' \| ['@word']` (jump cuts ~1.2× closer on the stressed words), `insert: { at: '@word', dur, block \| object \| shot }` (a B-roll cutaway while the narration runs on); Reel.edit.plan(i) / at(i, t) / cuts() | scene `punch` `coverage` `insert` | boot, world, validate |
 | `multiplane` | 18 | real depth — `planes: [{ depth: 0…3, object \| objects \| draw \| block \| track, at, size, blur }]` on a scene or the video move with the camera by their depth (travel × depth, zoom^depth), sorted far to near; `lens: { focus, aperture, bokeh, haze, vignette, grain }` blurs each plane by \|depth − focus\| × aperture (a rack focus as a track or a camera key's focus), opens its highlights into bokeh and tints far planes; text stays sharp | scene `planes` `lens` · video `planes` `lens` | boot, world, validate |
 | `droste` | 19 | the video that contains itself — `droste: { frame: 'figure' \| { block: n } \| [x, y, w, h], depth, zoom: 'loop' \| n, rot, lag, sound: 'shepard' }` on a scene or the video draws the world at T into its own frame, recursively, outermost first from one buffer; zoom 'loop' flies one level in over the video (magnified s^(−t/D) about the frame's fixed point), so a //@loop on video's last frame runs into its first, and the Shepard bed rises with it | scene `droste` · video `droste` | boot, world, validate |
@@ -1781,6 +1805,36 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `crescendo` | one straight climb from calm to the peak at the end | 0 → 0.2 · 1 → 1 |
 | `decay` | starts at the peak and lets go | 0 → 1 · 1 → 0.2 |
 | `steady` | level at 0.5: everything as authored, a fixed reference | 0 → 0.5 · 1 → 0.5 |
+
+#### Transitions (`transition: { type, duration, ease, … }` on the scene the cut leads into; modules/cuts.js adds the premium ones)
+
+| type | length · ease | keys | what it does |
+|---|---|---|---|
+| `cut` | 0 | — | a hard cut: the new scene is simply there (no sound) |
+| `dissolve` | 0.9 · ioCubic | scale, band | an organic noise dissolve (the default when a style names none) |
+| `wipe` | the style’s | angle, feather, bands, bandWidth | an angled soft wipe, bands of colour ahead of it |
+| `iris` | the style’s | x, y, feather, ring, ringWidth, ringGlow | a circle opens from a point, a glowing ring on its edge |
+| `brush` | the style’s | strokes, wet, wetAlpha | broad brush strokes paint the new scene on |
+| `tear` | the style’s | tilt, jag, rim, paper, shadow | the top sheet is torn away |
+| `push · slide` | 0.9 · ioCubic | dir, shadow | the pictures move (engine.js): see "Cuts that move" |
+| `match · morph · into` | 0.9 · ioCubic | from, to · target, stop | the cut hides in a movement (modules/morph.js, modules/graphics.js) |
+| `fold` | 1.15 · ioSine (a signature’s under //@motion style) | dir, crease, paper, shadow | the outgoing picture folds in half along a crease like paper (a lit front, the back of the sheet, a shadow), then the folded half-sheet lifts and leaves |
+| `curl` | 1.05 · ioCubic (a signature’s under //@motion style) | from, paper, shadow | a page curl: a corner of the outgoing picture peels back over the page and off it, the new scene under it |
+| `shape` | 0.95 · ioCubic (a signature’s under //@motion style) | shape, at, color, spin | the new scene grows through a shape from a point (circle, diamond, blob, or a library object), a band of colour just ahead of it |
+| `liquid` | 1.2 · ioSine (a signature’s under //@motion style) | dir, color, color2, waves | a fluid wipe: two waves of colour with a lit meniscus and droplets rise through the frame, the new scene in the last |
+| `zoom` | 0.8 · linear | at, amount, blur | zoom-through: the camera rushes into the outgoing picture and the incoming one pulls out of the same point, with motion blur and a breath of light |
+| `flash` | 0.8 · linear | color, color2, peak | a light leak: warm light flares in from the edges of the frame and blooms, the new scene under its brightest moment |
+| `split` | 0.95 · linear (a signature’s under //@motion style) | panels, dir, color | the outgoing picture splits into panels that slide apart, alternate ones each way, the new scene settling in behind them |
+| `stripes` | 0.95 · linear (a signature’s under //@motion style) | count, angle, color | venetian stripes: the new scene slides in stripe by stripe from alternating sides, a stripe of colour leading each |
+
+```js
+transition: { type: 'fold', dir: 'left' }                     // the old picture folds in half like paper and leaves
+transition: { type: 'curl', from: 'bottom-right' }             // a page curl
+transition: { type: 'shape', shape: 'star', at: [540, 900] }   // the new scene grows through a star
+transition: { type: 'liquid', dir: 'up', color: 2 }             // a fluid wipe in palette colour 2
+transition: { type: 'zoom', amount: 3 }                          // zoom-through
+transition: { type: 'flash' }  ·  { type: 'split', panels: 3 }  ·  { type: 'stripes', count: 7, angle: -12 }
+```
 
 #### The edit inside a scene (`punch`, `coverage`, `insert` on a scene; times are scene-local seconds or word anchors)
 

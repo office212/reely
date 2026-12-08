@@ -14,13 +14,13 @@
 //   2 → 3  curl      (flat)       a page curl from the bottom-right corner
 //   3 → 4  shape     (papercut)   the new scene grows through a star, a band of colour ahead of it
 //   4 → 5  liquid    (papercut)   a fluid wipe rising with a meniscus and droplets
-//   5 → 6  split     (papercut)   three panels slide apart
+//   5 → 6  panels    (papercut)   three panels slide apart
 //   6 → 7  zoom      (neon)       zoom-through with motion blur (its labels and captions are carried, the title held)
 //   7 → 8  flash     (neon)       a warm light leak blowing out to white
 //   8 → 9  stripes   (neon)       venetian stripes from alternating sides
 //   9 → 10 shape     (neon)       a blob that wobbles as it grows
-// Scene 2 shows the fold block (a gatefold), scene 5 an accordion, scene 9 a folded corner; scene 4 racks focus with
-// `rack: '@sharp'` (a near plane of leaves → the figure). tests/browser/cuts.py renders frames inside every cut.
+// Scene 2 shows the fold block (a gatefold), scene 5 an accordion, scene 9 a folded corner; scenes 3 (flat: a blur) and 4
+// (papercut: its planes cast shadows) rack focus from a near plane of leaves onto the figure (`rack: '@next'`, '@sharp'). tests/browser/cuts.py renders frames inside every cut.
 (function () {
   'use strict';
   Reel.video({
@@ -33,7 +33,7 @@
         transition: { type: 'fold', dir: 'left' },
         block: { type: 'fold', style: 'gatefold', object: 'bulb', label: 'one idea', note: 'unfolded', at: '@folds' },
       },
-      { bg: 'cool', title: 'A page *curl*', say: 'Then a corner peels back to show the next page.', transition: { type: 'curl', from: 'bottom-right' }, block: { type: 'figure', object: 'leaf', label: 'next page', at: 0 } },
+      { bg: 'cool', title: 'A page *curl*', say: 'Then a corner peels back to show the next page.', transition: { type: 'curl', from: 'bottom-right' }, rack: '@next', planes: [{ id: 'leaves', depth: 2.4, objects: [{ object: 'leaf', at: [140, 1250], size: 320 }, { object: 'leaf', at: [950, 600], size: 250, flip: true }] }], block: { type: 'figure', object: 'leaf', label: 'next page', at: 0 } },
       {
         bg: 'day',
         title: 'Through a *star*',
@@ -50,7 +50,7 @@
         transition: { type: 'liquid', dir: 'up' },
         block: { type: 'fold', style: 'accordion', object: 'drop', label: 'three folds', at: '@wave' },
       },
-      { bg: 'warm', title: 'Split *apart*', say: 'Here the picture splits into panels that slide away.', transition: { type: 'split', panels: 3, dir: 'left' }, block: { type: 'counter', to: 3, label: 'panels', object: 'arrow', at: 0 } },
+      { bg: 'warm', title: 'Split *apart*', say: 'Here the picture splits into panels that slide away.', transition: { type: 'panels', count: 3, dir: 'left' }, block: { type: 'counter', to: 3, label: 'panels', object: 'arrow', at: 0 } },
       {
         bg: 'night',
         title: 'Zoom *through*',

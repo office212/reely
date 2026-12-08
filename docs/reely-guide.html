@@ -79,7 +79,7 @@ footer { text-align: center; color: var(--soft); font-size: 13px; margin-top: 60
 <li><a href="#ch-09">9. The engine API and ways to extend it</a><ul><li><a href="#escape-hatch">The escape hatch: draw(ctx, S) and setup(S)</a></li><li><a href="#engine-api">The engine API (inside draw)</a></li><li><a href="#new-block">A new block</a></li><li><a href="#new-object">A new object</a></li><li><a href="#extensions">Extensions: Reel.extend</a></li><li><a href="#anchors-api">Anchors and keys of your own: Reel.anchors</a></li><li><a href="#new-style">Writing a new style</a></li></ul></li>
 <li><a href="#ch-10">10. Styles, palettes and motion</a><ul><li><a href="#styles-list">Nineteen styles, one interface</a></li><li><a href="#palettes">Twelve palettes</a></li><li><a href="#style-choice">A different style for every video</a></li><li><a href="#gpu-tiers">GPU styles and the 3D quality tiers</a></li><li><a href="#motion">Motion signatures</a></li><li><a href="#genomes">Style genomes: a style as data</a></li><li><a href="#worlds">Living styles: worlds</a></li></ul></li>
 <li><a href="#ch-11">11. Camera, tracks and the beat</a><ul><li><a href="#camera">The 2D camera</a></li><li><a href="#tracks">Tracks</a></li><li><a href="#beats">The beat grid</a></li></ul></li>
-<li><a href="#ch-12">12. Effects: cuts, worlds, droste, depth, colour, tension</a><ul><li><a href="#cuts-that-move">Cuts that move</a></li><li><a href="#edit-in-scene">The edit inside a scene: punch-ins, coverage, inserts</a></li><li><a href="#droste">Droste: the video that contains itself</a></li><li><a href="#time">Time warps</a></li><li><a href="#multiplane">Depth: planes and the lens</a></li><li><a href="#colorscript">The colour script</a></li><li><a href="#tension">Tension</a></li><li><a href="#reactive">Visuals that react to sound</a></li><li><a href="#loop">Loop mode</a></li></ul></li>
+<li><a href="#ch-12">12. Effects: cuts, worlds, droste, depth, colour, tension</a><ul><li><a href="#cuts-that-move">Cuts that move</a></li><li><a href="#premium-cuts">Premium cuts, paper folds and a rack focus</a></li><li><a href="#edit-in-scene">The edit inside a scene: punch-ins, coverage, inserts</a></li><li><a href="#droste">Droste: the video that contains itself</a></li><li><a href="#time">Time warps</a></li><li><a href="#multiplane">Depth: planes and the lens</a></li><li><a href="#colorscript">The colour script</a></li><li><a href="#tension">Tension</a></li><li><a href="#reactive">Visuals that react to sound</a></li><li><a href="#loop">Loop mode</a></li></ul></li>
 <li><a href="#ch-13">13. Sound and music</a><ul><li><a href="#sound-music-meta">The generative score: //@music</a></li><li><a href="#sound-music-file">A music file: file=</a></li><li><a href="#sound-sfx">Automatic sound effects and the sfx list</a></li><li><a href="#sound-stingers">Stingers</a></li><li><a href="#sound-design">Sound design: sound — beds, cues, samples</a></li><li><a href="#sound-mix">The mix: mix</a></li><li><a href="#sound-buses">The buses and --stems</a></li><li><a href="#sound-loudness">Loudness mastering</a></li><li><a href="#sound-foley">Foley and spatial sound (modules/foley.js)</a></li><li><a href="#sound-voicescore">Voicescore — the score listens to the narrator (modules/voicescore.js)</a></li><li><a href="#sound-form">Music with a form (modules/musicform.js)</a></li><li><a href="#sound-mic">The voice where it is: mic and voiceColor (modules/mic.js)</a></li></ul></li>
 <li><a href="#ch-14">14. Kinetic type, acting and lip-sync</a><ul><li><a href="#kinetic-type">Kinetic type</a></li><li><a href="#actor">The character (actor)</a></li><li><a href="#act-auto">Automatic acting: act: &#x27;auto&#x27;</a></li><li><a href="#lipsync">Lip-sync (lips)</a></li></ul></li>
 <li><a href="#ch-15">15. Realistic mode and the cast</a><ul><li><a href="#real-shot">A shot as a sentence and as an object</a></li><li><a href="#real-portrait">Portraits: the light, the lens, the eyes</a></li><li><a href="#real-catalog">The full catalog</a></li><li><a href="#real-tiers">Quality tiers and speed</a></li><li><a href="#real-cast">The cast: people and animals</a></li><li><a href="#real-likeness">A likeness from a photo — with consent (reely likeness)</a></li><li><a href="#real-assets">Remaking the assets (offline)</a></li><li><a href="#real-new-subject">A new subject</a></li><li><a href="#real-licences">Licences (CREDITS.md)</a></li></ul></li>
@@ -1550,7 +1550,7 @@ is not done yet.</p>
 <tr><td><code>shot</code></td><td>Only with <code>//@style realistic</code>: what the camera sees, as a sentence or an object.</td></tr>
 <tr><td><code>actor</code></td><td>The style's character: <code>pose</code> (a name or <code>[[time, pose], …]</code>: <code>idle think point wow wave cheer sleepy</code>, and also <code>count1 count2 count3</code>), <code>x</code>, <code>y</code> (the feet), <code>scale</code>, <code>from</code> (<code>left right bottom pop</code>), <code>enter</code> (a time; <code>0</code> or <code>'none'</code>: standing there from the first frame), <code>flip</code>, <code>front</code>, <code>rot</code> (a lean in radians, about the feet), <code>act: 'auto'</code> (poses from the say), <code>lips</code>. With an actor the stage is shorter (<code>stageActor</code>). Keep <code>y</code> ≈ 1390 and <code>scale</code> ≈ 0.6.</td></tr>
 <tr><td><code>camera</code></td><td>The virtual camera: a named move (<code>'push-in'</code>), an object <code>{ move, amount, from, to, origin, dir, shake, blur, … }</code>, keyframes, or <code>'continue'</code>. The title and the captions stay put.</td></tr>
-<tr><td><code>transition</code></td><td><code>{ type, duration }</code> instead of the style's cut. <code>type: 'cut'</code> is a hard cut with no sound; <code>{ intro: false }</code> on scene 1 starts on the composed scene without the opening wipe; <code>push slide match morph</code> move the pictures. Types: <code>wipe iris dissolve brush tear cut push slide match morph</code>.</td></tr>
+<tr><td><code>transition</code></td><td><code>{ type, duration }</code> instead of the style's cut. <code>type: 'cut'</code> is a hard cut with no sound; <code>{ intro: false }</code> on scene 1 starts on the composed scene without the opening wipe; <code>push slide match morph</code> move the pictures. Types: <code>wipe iris dissolve brush tear cut push slide match morph</code>, and the premium cuts <code>fold curl shape liquid zoom flash panels stripes</code> (see “Premium cuts”).</td></tr>
 <tr><td><code>world</code></td><td>The style that paints this whole scene: <code>'watercolor'</code> or <code>{ style, palette, via }</code> (living styles).</td></tr>
 <tr><td><code>tension</code></td><td>The scene's tension (0…1: a point in its middle).</td></tr>
 <tr><td><code>react</code></td><td>The scene's own <code>react</code> parts (they replace the video's).</td></tr>
@@ -2695,6 +2695,49 @@ transition: { type: 'morph', from: 'sun', to: 'globe', duration: 1.2 }   // the 
 </ul>
 </div>
 <p>For <code>draw()</code> code and tracks: <code>Reel.morph.path(a, b, k, { closed, n })</code>, <code>Reel.morph.shapes(from, to, k, o)</code>, <code>Reel.morph.draw(ctx, S, from, to, k, x, y, size, o)</code>, <code>Reel.morph.lab(a, b, k)</code>.</p>
+
+<h3 id="premium-cuts">Premium cuts, paper folds and a rack focus</h3>
+
+<p><code>modules/cuts.js</code> adds eight cuts for the stylized styles. Each is a pure function of the cut's progress, brings its own
+length, ease and a quiet sound of its own (paper, a whoosh, a splash, a shine) beside the style's, and works under a lens, at the seam
+of a <code>//@loop on</code> video, at 16:9 and 1:1 and inside a framed style's border.</p>
+<pre><code>transition: { type: 'fold', dir: 'left' }                     // the old picture folds in half like paper, then the half-sheet leaves
+transition: { type: 'curl', from: 'bottom-right' }             // a page curl from a corner
+transition: { type: 'shape', shape: 'star', at: [540, 900] }   // the new scene grows through a star (circle diamond blob, any object)
+transition: { type: 'liquid', dir: 'up', color: 2 }             // two waves of colour with a meniscus and droplets
+transition: { type: 'zoom', amount: 3 }                          // zoom-through: into the old picture, out of the new one
+transition: { type: 'flash' }                                    // a light leak from the frame's edges
+transition: { type: 'panels', count: 3, dir: 'left' }           // the picture splits into panels that slide apart
+transition: { type: 'stripes', count: 7, angle: -12 }           // venetian stripes from alternating sides</code></pre>
+
+<table><thead><tr><th>Type</th><th>Length · ease</th><th>Keys</th><th>Moves the pictures</th></tr></thead><tbody>
+<tr><td><code>fold</code></td><td>1.15 s · ioSine</td><td><code>dir crease shadow paper</code></td><td>yes</td></tr>
+<tr><td><code>curl</code></td><td>1.05 s · ioCubic</td><td><code>from shadow paper</code></td><td>yes</td></tr>
+<tr><td><code>shape</code></td><td>0.95 s · ioCubic</td><td><code>shape at color spin</code></td><td>no (a mask)</td></tr>
+<tr><td><code>liquid</code></td><td>1.2 s · ioSine</td><td><code>dir color color2 waves</code></td><td>no (a mask)</td></tr>
+<tr><td><code>zoom</code></td><td>0.8 s · its own envelope</td><td><code>at amount blur</code></td><td>yes: carries the incoming labels and holds the title</td></tr>
+<tr><td><code>flash</code></td><td>0.8 s · its own envelope</td><td><code>color color2 peak</code></td><td>no (a mask)</td></tr>
+<tr><td><code>panels</code></td><td>0.95 s · staggered</td><td><code>count dir color</code></td><td>yes</td></tr>
+<tr><td><code>stripes</code></td><td>0.95 s · staggered</td><td><code>count angle color</code></td><td>no (a mask)</td></tr>
+</tbody></table>
+
+<p><strong>Timing.</strong> Under <code>//@motion style</code> a cut takes the signature's camera ease and its length moves with the
+signature's tempo (noir's folds are slow, pixel's quick); the zoom and the flash keep their own envelope. What the scene writes
+(<code>duration</code>, <code>ease</code>) always wins. Over tracks, the reveal for the layout QA and the captions behave as for every cut
+that moves. The kit's own <code>split</code> (two doors from the middle) keeps its name: the panels cut is <code>panels</code>.</p>
+
+<p><strong>The fold block.</strong> A card that unfolds: <code>{ type: 'fold', style: 'gatefold' | 'accordion' | 'corner', object, label,
+note, panels, paper, dur, at }</code>. Each facet is foreshortened and lit by its angle, the card casts a contact shadow, and the
+paper is white on a light scene and a dark sheet on a dark one (<code>paper</code> to choose). Its entrance is <code>dur</code> (1.1 s):
+<code>land: '@word'</code> opens it on the word.</p>
+
+<p><strong>Rack focus in one line.</strong> <code>rack: '@word'</code> on a scene with <code>planes</code> racks its lens from the near planes onto
+the figure over 0.6 s centred on the word (<code>{ at, from, to, dur, aperture }</code>); a scene's own <code>lens</code> keeps its other keys.
+In papercut and origami the planes cast shadows instead of blurring, so a rack moves the shadows.</p>
+
+<div class="warn">Refused, each with one line: an unknown key of a cut (with the keys it takes), a <code>dir</code> or corner it does not know,
+a shape that is neither built in nor a library object, a number out of its range, a <code>rack</code> beside a lens that racks itself or
+beside <code>lens: false</code>.</div>
 
 <h3 id="edit-in-scene">The edit inside a scene: punch-ins, coverage, inserts</h3>
 
