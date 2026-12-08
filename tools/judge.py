@@ -646,6 +646,17 @@ def proxy_status(html):
     return mp4, bool(mp4.is_file() and rep.get("proxy") and rep.get("page") == sha1(html) and Path(rep.get("file", "")).resolve() == mp4.resolve())
 
 
+def record_status(html):
+    """(path of the full record, True when it was recorded from exactly this build): `reely render`'s own report."""
+    html = Path(html)
+    mp4 = html.parent / f"{html.parent.name}.mp4"
+    try:
+        rep = json.loads((html.parent / "render.latest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return mp4, False
+    return mp4, bool(mp4.is_file() and not rep.get("proxy") and rep.get("page") == sha1(html) and Path(rep.get("file", "")).resolve() == mp4.resolve())
+
+
 def render_proxy(html, workers=2, chrome=None, say=print):
     """record.py --proxy on the built page (its own cache: only the scenes that changed are drawn again) → the mp4."""
     cmd = [sys.executable, str(ROOT / "record.py"), str(html), "--proxy", "--workers", str(max(1, workers))] + (["--chrome", chrome] if chrome else [])
@@ -658,14 +669,21 @@ def render_proxy(html, workers=2, chrome=None, say=print):
     return Path(html).parent / f"{Path(html).parent.name}.proxy.mp4"
 
 
+PROXY_SIZE = (540, 960)
+
+
 def file_motion(mp4):
-    """The file's frames (qa.frame_stats at the file's own size) → ({k: YDIF to frame k − 1}, stats of frame 0, frame count, (w, h))."""
+    """
+    The file's frames (qa.frame_stats at the proxy's size: a full record is measured as its proxy would be) → ({k: YDIF to
+    frame k − 1}, stats of frame 0, frame count, (w, h) of the file).
+    """
     import qa
     info = qa.probe(mp4)
     v = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), None)
     if not v:
         raise JudgeError(f"{mp4} has no video stream")
-    frames, _, _ = qa.frame_stats(mp4, scale=None)
+    big = (v.get("width") or 0) > PROXY_SIZE[0]
+    frames, _, _ = qa.frame_stats(mp4, scale=f"{PROXY_SIZE[0]}:{PROXY_SIZE[1]}" if big else None)
     if not frames:
         raise JudgeError(f"{mp4}: no frame could be decoded")
     # A key frame is coded afresh: against the frame before it, it differs by the codec's own noise even where nothing moves,
@@ -917,6 +935,10 @@ def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, worke
             raise JudgeError(f"--proxy: no such file {mp4}")
     else:
         mp4, ok = proxy_status(html)
+        full, full_ok = record_status(html)
+        if not ok and full_ok:  # a full record of exactly this build is there: it is measured as its proxy (nothing is drawn again)
+            say(f"  judging the full record of this build ({full.name}, measured at the proxy's size): no proxy is rendered")
+            mp4, ok = full, True
         if not ok:
             if not render:
                 raise JudgeError(f"{mp4} is missing or was rendered from another build — `reely render {scene} --proxy` (or drop --no-render)")

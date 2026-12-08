@@ -557,12 +557,15 @@
     let px = null;
     const region = (i, t, r) => {
       px = px || In.buffer('foley:px');
-      const was = R.qa.mute;
+      const was = R.qa.mute,
+        marking = R.qa.marking;
       R.qa.mute = true;
+      R.qa.marking = true; // the onset of a 2D figure: a 3D shot behind it need not be lit (and its motion is no onset)
       try {
         In.renderScene(px, i, clamp(t, 0, DURS[i]), { hooks: false });
       } finally {
         R.qa.mute = was;
+        R.qa.marking = marking;
       }
       const s = px.canvas.width / W;
       return px.getImageData(Math.floor(r.x * s), Math.floor(r.y * s), Math.max(1, Math.round(r.w * s)), Math.max(1, Math.round(r.h * s))).data;

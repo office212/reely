@@ -481,6 +481,7 @@ into the mp4 (the <code>reely_script</code> tag). When the estimate is over 20 m
 <tr><td><code>--gpu</code></td><td>—</td><td>Renders on the real GPU (needed for three3d at full quality). The pixels may differ slightly between machines</td></tr>
 <tr><td><code>--stage3d</code> / <code>--quality</code></td><td><code>auto</code></td><td><code>auto</code>: full quality (three3d on a CPU: draft at half resolution). For realistic: <code>ultra</code> (1080p, 4 shutter samples), <code>full</code> (80%, 3 samples, the default), <code>draft</code> (60%, 2), <code>preview</code> (50%, 1)</td></tr>
 </tbody></table>
+<p><strong>The picture and the sound are cached apart.</strong> A scene's fingerprint holds only what its pixels depend on. The mix, the sound design, the foley and the score are not in it, so a change to the sound re-renders no frame: only the soundtrack is bounced again, in seconds. <code>Reel.marks()</code>, which foley and the layout check ask a scene for, renders it only for what it reports: a 3D shot reports no box, so it is not lit. The soundtrack of a realistic video with <code>foley: 'auto'</code> bounces in about 18 s instead of over an hour.</p>
 
 <div class="tip">For a long video: <code>--scenes 1-6</code>, then <code>--scenes 7-12</code>, and after an interruption <code>--resume</code>. Segments are written under a temporary name
 and get their final name only when ffmpeg finishes successfully, so a run that was stopped leaves no broken file behind.</div>

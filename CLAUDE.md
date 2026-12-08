@@ -549,6 +549,13 @@ sample, and `reely check` reports one as a broken frame. `tests/bases.scene.js` 
 frame, unmarked, the same hash in any order and after a rebuild, and a change to one scene moves only that scene's
 frame and the fingerprints of it and the scene after it).
 
+**Speed** (stage 12): a scene's fingerprint (`record.py` `FINGERPRINT_JS`) holds what its pixels depend on — never the
+mix, the sound design, the foley or the score, so a sound edit re-renders no frame (the soundtrack alone is bounced
+again); a function an engine module installs carries `.engine` and is not the scene file's code. `Reel.marks()` renders
+with `qa.marking` on: a style may skip pixels that report no box (the realistic shot is not lit there), so foley's
+sampling costs milliseconds. Under `Reel.texture.force('static' | 'off')` the realistic grain holds still. Fixture:
+`tests/browser/speed.py`, `tests/unit/speed_test.py`.
+
 Raw `draw` code joins the QA by using `S.text(ctx, str, x, y, opts)` for labels and
 `S.mark('figure', x, y, w, h)` for anything important it paints.
 
@@ -725,7 +732,8 @@ scene before while the clock is in the next) is a `!` warning in `reely check`, 
 ### Judging a video (tools/judge.py, tools/perfect.py, judge.bar.json)
 
 `reely judge x.scene.js` builds, renders the proxy when it is missing or stale (`record.py --proxy`: the engine draws at
-half scale, crf 26 veryfast, cache in `.proxy/`), and measures against `judge.bar.json` (`--bar` names another): **hook**
+half scale, crf 26 veryfast, cache in `.proxy/`) — or judges the full record of exactly this build when there is one
+(`render.latest.json`, measured at the proxy's size) — and measures against `judge.bar.json` (`--bar` names another): **hook**
 (first 1.5 s: frame 0 a picture, mean diff ≥ 0.5, no 6 frames under 0.15, a title on screen, the first word by 1.5 s),
 **motion** (no 2 s run of 1 s windows under 0.15, measured with the texture held still), **dead air** (no voice gap over
 1 s outside a cut), **cost** (`reely check`'s estimate against `//@deliver`; per world in a living-styles video),

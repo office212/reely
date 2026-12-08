@@ -185,7 +185,11 @@
           return spec.mode === 'live' ? a * clamp(0.3 + 1.4 * z) : Math.max(a, clamp((z - 0.75) * 4));
         });
       const cs = video.captionStyle && typeof video.captionStyle === 'object' ? video.captionStyle : {};
-      if (cs.pop == null) video.captionStyle = Object.assign({}, cs, { pop: T => popOf(at(T)) });
+      if (cs.pop == null) {
+        const pop = T => popOf(at(T));
+        pop.engine = 'tension'; // installed by this module, not written in the scene file: the record's fingerprint reads the curve (fingerprint()) instead
+        video.captionStyle = Object.assign({}, cs, { pop });
+      }
     },
     scene(S) {
       if (!('tension' in S)) Object.defineProperty(S, 'tension', { get: () => at(S.T), enumerable: false });

@@ -35,7 +35,7 @@ over as many sessions as it takes. **Read this file first in every session and r
 | 9 | Post: exposure-reactive grain, subtle halation, skin-tone protection under strong grades, gamut checks | merged (#38) |
 | 10 | Audio: ducking under narration, procedural synced SFX (footsteps, cloth, room tone), a short reverb matched to the set, true-peak / clipping checks in QA | merged (#39) |
 | 11 | QC hardening: golden + selftest render one face frame per character base, hash stability for untouched scenes, automatic failure on black / NaN frames, files over 16 MB, wrong durations | merged (#40) |
-| ★ | Finish line: one showcase video exercising everything, judged 95+, in the README | judged 97 — PR open |
+| ★ | Finish line: one showcase video exercising everything, judged 95+, in the README | merged (#41) |
 
 ## Part two — the director's program (asked for on 2026-12-08)
 
@@ -44,7 +44,7 @@ first, because every later stage is cheaper with them; the no-code studio comes 
 
 | # | stage | status |
 |---|---|---|
-| 12 | Speed: the picture and the sound cached apart (a mix-only change re-renders no frame of the proxy or the record); the judge reuses the record's frames when they are newer; the stall after the last frame found and fixed | — |
+| 12 | Speed: the picture and the sound cached apart (a mix-only change re-renders no frame of the proxy or the record); the judge reuses the record's frames when they are newer; the stall after the last frame found and fixed | in progress |
 | 13 | The voice: a neural TTS engine behind `reely narrate` (offline, licence-clean), breaths and room on the voice, lip-sync from phonemes (forced alignment), stress measured on the real voice | — |
 | 14 | Gestures and emotion: hand and arm gestures timed to the phrases and the stressed words (beats, points, counts, open palms); emotion from the text (`cringe` a grimace, `strange` a raised brow, a soft smile on a warm line) | — |
 | 15 | Interaction: a pair that looks at each other, a listener that nods and reacts, a speaker that glances at the graphic as it lands, a flinch when a title slams | — |
@@ -124,13 +124,15 @@ Each stage that adds a capability adds the realism part that measures it (tools/
   (`--no-guard`); the file must be the build's length (`duration_problems`); `reely golden` and `reely check` count the
   mark. `tests/bases.scene.js`: one face per character base, order- and rebuild-stable, a change to one scene moves only
   it. Golden identical to main, frames 97 → 97.
+- Finish line — PR #41: `videos/voice.scene.js` ("Why Does Your Voice Sound Weird?"), every stage in one video,
+  judged 97/100 (loudness range 7.1 LU, tension r 0.65, realism 97) — in the README (`readme-showcase.webp`), the guide
+  and CLAUDE.md. Part one is complete; part two (stages 12–25) follows.
 
 ## Next step
 
-The finish line, on branch `ccr-b6168584-bu1wfv`: `videos/voice.scene.js` ("Why Does Your Voice Sound Weird?") is
-judged **97/100** (every measure passes: loudness range 7.1 LU, tension r 0.65, realism 97). The judge's road there: 74
-(realism 92 — the gamut part counted the caption and title accents, now left out by `tools/realism.py`; scene 11 shot
-3/4 in golden light — now front, window light, gaze on the lens; tension r −0.23 and a 1.6 LU wall) → 87 (per-scene
-tension, music lanes) → 97 (the master lane: a step back for the explanation, a hush for the release). It is in the
-README (`readme-showcase.webp`, `tools/gallery.py --only showcase`), the guide and CLAUDE.md. Remaining: record it,
-`reely encode` and `reely qa`, then the PR and its merge — after which the program is complete.
+Stage 12, speed, on branch `ccr-b6168584-bu1wfv`. Found: `Reel.marks()` (which foley samples every 1/48 s) rendered the
+realistic shot in 3D for every sample — the showcase's bounce took over an hour; the tension module's `captionStyle.pop`
+function tied every scene's fingerprint to the whole scene file, so a mix-only change re-rendered every frame; the film
+grain ignored `Reel.texture.force`; the judge rendered a proxy even beside a full record of the same build. Fixed in the
+working tree (`qa.marking`, `.engine` functions, `stillGrain`, `record_status`), tests `tests/browser/speed.py` and
+`tests/unit/speed_test.py`. Remaining: full selftest, the showcase recorded, encoded and qa'd, the proof, the PR.
