@@ -166,11 +166,21 @@
             seed = AC.idleSeed(env.seed, i, n),
             outfit = typeof o.outfit === 'string' ? o.outfit : o.outfit && o.outfit.base,
             fabric = AC.FABRIC[outfit] || (s.object === 'elder' ? 'coat' : 'cotton'),
-            plan = REAL.cast.weightPlan(seed, dur + 1);
+            plan = REAL.cast.weightPlan(seed, dur + 1),
+            // stage 16: a walk's footfalls (its plan, as the body walks it), and no shuffle while walking or seated
+            walk = AC.walkOf(s, i, subs, d),
+            busy = at => (o.pose === 'sit') || (walk && at > walk.t0 - 0.3 && at < walk.end + 0.5);
+          if (walk && lv.steps > 0 && A.surface)
+            walk.falls.forEach((f, k) => {
+              if (f.t < 0.05 || f.t >= dur - 0.05) return;
+              const shuffle = f.kind === 'shuffle';
+              push({ key: key({ kind: 'synth', spec: { type: 'step', surface: A.surface, weight: s.object === 'child' ? 0.35 : shuffle ? 0.4 : 0.7, scuff: shuffle ? 0.6 : 0.25, seed: seed + 400 + k }, room }), t: t0 + f.t, bus: 'fx', gain: AC.GAIN.step * lv.steps * (shuffle ? 0.6 : f.f ? 0.92 : 1), pan: panOf(n), id: `walk:${i + 1}:${n}:${k}` });
+              info.steps.push(+f.t.toFixed(3));
+            });
           for (let k = 1; k < plan.length; k++) {
             const [at, w, tr] = plan[k],
               shift = Math.abs(w - plan[k - 1][1]);
-            if (at < 0.15 || at >= dur - 0.2 || shift < AC.MIN_SHIFT) continue;
+            if (at < 0.15 || at >= dur - 0.2 || shift < AC.MIN_SHIFT || busy(at)) continue;
             const amount = clamp(shift / 1.4, 0.2, 1);
             if (lv.cloth > 0) {
               push({ key: key({ kind: 'synth', spec: { type: 'rustle', fabric, amount: +amount.toFixed(3), dur: +Math.min(2, tr).toFixed(3), seed: seed + k }, room }), t: t0 + at, bus: 'fx', gain: AC.GAIN.cloth * lv.cloth, pan: panOf(n), id: `cloth:${i + 1}:${n}:${k}` });
@@ -202,6 +212,24 @@
       });
     });
     return out;
+  };
+
+  /**
+   * A person's walk in scene i (stage 16), as the body will walk it: REAL.cast.walkPlan from the subject's options (its
+   * start resolved on the scene's words) → { t0, end, falls: [{ t, f, kind }] } or null. The walk's length is what the
+   * footfalls need, on the path the shot lays out (REAL.cast.standsOf: the subject's place, as realistic.js puts it).
+   */
+  AC.walkOf = function (s, i, subs, d) {
+    const o = (s && s.options) || {};
+    if (!o.walk || !REAL.cast || !REAL.cast.walkSpecOf || !REAL.cast.MEMBERS[s.object]) return null;
+    // the path the body walks: from where the shot places the subject (standsOf, as realistic.js lays the shot out)
+    const list = subs || [s],
+      n = Math.max(0, list.indexOf(s)),
+      setDef = d && REAL.sets ? REAL.sets[typeof d.set === 'string' ? d.set : AC.of(d).set] : null,
+      st = REAL.cast.standsOf && REAL.subjects ? REAL.cast.standsOf(list, setDef, x => !!REAL.cast.MEMBERS[x.object])[n] : { at0: s.at || [0, 0, 0], k: s.scale || 1 },
+      S = { at: v => R.timeOf(i, v) },
+      spec = REAL.cast.walkSpecOf(o.walk, st.at0, s, S, st.k);
+    return REAL.cast.walkPlan(spec, REAL.cast.humanSpec(s.object, o).H * st.k);
   };
 
   /** The build's checks of `soundscape` (the video's and every scene's): realistic.js's validate() reports them. */

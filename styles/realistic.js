@@ -1008,19 +1008,26 @@
       span = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, widths.length - 1),
       lay = [];
     widths.reduce((x, wd, i) => ((lay[i] = x + wd / 2), x + wd + gap), -span / 2);
+    // stage 16: the sitters take the set's places in turn (REAL.cast.standsOf: the soundscape walks the same paths)
+    const stands = REAL.cast && REAL.cast.standsOf ? REAL.cast.standsOf(sh.subjects, sh.set, isPersonSpec) : null;
     sh.subjects.forEach((s, n) => {
       const def = REAL.subjects[s.object],
+        o16 = (s.options && typeof s.options === 'object' && s.options) || {},
+        k = (s.scale || 1) * (def.scale || 1),
+        // stage 16 (styles/_cast.js): a seat or an edge of the set (pose 'sit' | 'lean'), a walk along the floor
+        place = stands ? stands[n].place : null,
+        at0 = place ? [place.at[0], 0, place.at[1]] : s.at || [lay[n], 0, 0],
+        walkSpec = REAL.cast && isPersonSpec(s) && o16.walk ? REAL.cast.walkSpecOf(o16.walk, at0, s, S, k) : null,
         key = s.object + JSON.stringify(s.options || {}),
-        ctx = { T3, mat, mesh, lump, fur, hair, rng: rng(seed + n * 31), o: s.options || s, noise, R, real: REAL, S, spin: s.spin || 0 },
+        ctx = { T3, mat, mesh, lump, fur, hair, rng: rng(seed + n * 31), o: s.options || s, noise, R, real: REAL, S, spin: s.spin || 0, place, walkSpec },
         made = def.build(ctx),
         holder = new T3.Group(),
-        at = s.at || [lay[n], 0, 0],
-        k = (s.scale || 1) * (def.scale || 1);
+        at = walkSpec ? [walkSpec.to[0], 0, walkSpec.to[1]] : at0;
       holder.add(made.root);
       holder.position.set(at[0], at.length > 2 ? at[1] : 0, at[at.length > 2 ? 2 : 1] || 0);
       if (def.floating || w.floating) holder.position.y += w.floating && !def.floating ? 0.35 : 0;
       holder.scale.setScalar(k);
-      holder.rotation.y = (((s.turn == null ? def.turn || 0 : s.turn)) * PI) / 180;
+      holder.rotation.y = place ? place.turn : walkSpec ? walkSpec.face1 || 0 : (((s.turn == null ? def.turn || 0 : s.turn)) * PI) / 180;
       // a subject that stands on the ground is seen by the contact pass (layer 1): its solid meshes, not its hair or glass
       const grounded = !def.floating && !w.floating && sh.contact !== false;
       holder.traverse(o => {
@@ -1029,8 +1036,12 @@
         if (grounded && o.isMesh && !o.userData.shell && !o.userData.groom && o.material && !o.material.transparent && !o.material.isShaderMaterial) o.layers.enable(1);
       });
       grp.add(holder);
-      const h = tall(def, s) * k;
-      w.subs.push({ def, made, holder, spec: s, key, idleSeed: ctx.idleSeed == null ? null : ctx.idleSeed, grounded, height: h, width: h * (def.wide || 0.8), prop: !!(s.prop || made.light), base: holder.position.clone(), turn: holder.rotation.y, focus: new T3.Vector3(...((def.focusOf && def.focusOf(s.options || {})) || def.focus || [0, (def.height || 1.6) * 0.62, 0])).multiplyScalar(k) });
+      const hs = tall(def, s) * k,
+        // a seated person is framed by the head's height over the floor (the hips on the seat, the trunk above them)
+        h = place && place.pose === 'sit' ? (place.y + (REAL.cast.SIT.hip + 0.47 * hs / k) ) * k : hs,
+        focus = new T3.Vector3(...((def.focusOf && def.focusOf(s.options || {})) || def.focus || [0, (def.height || 1.6) * 0.62, 0])).multiplyScalar(k);
+      if (h !== hs) focus.y -= hs - h;
+      w.subs.push({ def, made, holder, spec: s, key, idleSeed: ctx.idleSeed == null ? null : ctx.idleSeed, grounded, height: h, width: hs * (def.wide || 0.8), prop: !!(s.prop || made.light), base: holder.position.clone(), turn: holder.rotation.y, focus, walk: made.walk || null });
       top = Math.max(top, h);
     });
     if (w.subs.length) {
@@ -1757,6 +1768,18 @@
     G.renderer.render(G.qs, G.qc);
   }
 
+  /** A subject's place at t: its turn (and spin), a float's bob, and a walker's point of the floor and heading (stage 16). */
+  function place16(s, t, w) {
+    const sp = s.spec;
+    s.holder.rotation.y = s.turn + ((sp.spin || 0) * t * PI) / 180;
+    s.holder.position.y = s.base.y + (s.def.floating || w.floating ? Math.sin(t * 0.7 + s.base.x) * 0.035 * s.height : 0);
+    if (s.walk) {
+      const W = REAL.cast.walkAt(s.walk, t);
+      s.holder.position.x = W.pos[0];
+      s.holder.position.z = W.pos[1];
+      s.holder.rotation.y = W.heading;
+    }
+  }
   /** Put the world of scene S into its state at scene time t (camera, subjects, particles). */
   function pose(S, w, t, tf) {
     const c = camState(S, w, t, tf),
@@ -1786,9 +1809,7 @@
   /** The subjects (and the shot's graphics, stage 18) in their state at scene time t, seen from `cam`. */
   function poseSubjects(S, w, t, c, cam) {
     for (const s of w.subs) {
-      const sp = s.spec;
-      s.holder.rotation.y = s.turn + ((sp.spin || 0) * t * PI) / 180;
-      s.holder.position.y = s.base.y + (s.def.floating || w.floating ? Math.sin(t * 0.7 + s.base.x) * 0.035 * s.height : 0);
+      place16(s, t, w);
       if (s.made.update) s.made.update(t, { S, cam, aim: c.aim, R, key: w.keyDir, catch: w.catchSrc, heads: w.heads });
     }
     if (w.graphics && w.graphics.length) for (const g of w.graphics) poseGraphic(S, w, g, t);
@@ -2285,8 +2306,10 @@
         translucency = null,
         bodyN = null,
         clothN = null,
-        acting = null;
+        acting = null,
+        b16 = null;
       sub.holder.traverse(o => {
+        if (!b16 && o.userData && o.userData.stage16) b16 = o.userData.stage16;
         if (!acting && o.userData && o.userData.acting) acting = o.userData.acting;
         if (!rig && o.userData && o.userData.rig && typeof o.userData.rig === 'object') rig = o.userData.rig;
         if (!complexion && o.userData && o.userData.complexion) complexion = o.userData.complexion;
@@ -2330,10 +2353,45 @@
               now: REAL.cast.gestureAt(act.gestures || [], L.t).map(g => ({ kind: g.kind, w: +g.w.toFixed(3), lift: +g.lift.toFixed(3), open: +g.open.toFixed(3) })),
             }
           : null;
+      // bodies in the set (stage 16): the walk now (the ankles where the IK put them, which feet are planted), the pose and
+      // its seat, the thing in the hand and how close the fingers are around it
+      let walk = null,
+        hold = null;
+      const posed = b16 && b16.place ? b16.place.pose : 'stand';
+      if (b16 && b16.plan) {
+        const W = REAL.cast.walkAt(b16.plan, L.t),
+          P = b16.plan;
+        walk = {
+          s: +W.s.toFixed(4),
+          D: +P.D.toFixed(4),
+          speed: +W.speed.toFixed(4),
+          moving: +W.moving.toFixed(4),
+          heading: +W.heading.toFixed(4),
+          pos: [+sub.holder.position.x.toFixed(4), +sub.holder.position.z.toFixed(4)],
+          from: P.from,
+          to: P.to,
+          t0: +P.t0.toFixed(3),
+          end: +P.end.toFixed(3),
+          falls: P.falls.map(f => +f.t.toFixed(3)),
+          feet: W.feet.map((f, k) => ({ planted: f.planted, swing: +f.swing.toFixed(3), ankle: W3(b16.bones.feet[k]), toe: W3(b16.bones.toes[k]), plan: [+f.x.toFixed(4), +f.z.toFixed(4)] })),
+        };
+      }
+      if (b16 && b16.held && b16.prop) {
+        const c = b16.prop.getWorldPosition(new T3.Vector3()),
+          ax = new T3.Vector3(0, 1, 0).applyQuaternion(b16.prop.getWorldQuaternion(new T3.Quaternion())),
+          palm = b16.palmAt(),
+          tips = b16.tipGaps().map(v => (v == null ? null : +v.toFixed(4))); // each fingertip's gap to the thing's surface
+        hold = { object: b16.held.object, side: b16.held.side, at: [+c.x.toFixed(4), +c.y.toFixed(4), +c.z.toFixed(4)], axis: [+ax.x.toFixed(4), +ax.y.toFixed(4), +ax.z.toFixed(4)], palm: [+palm.x.toFixed(4), +palm.y.toFixed(4), +palm.z.toFixed(4)], gap: +c.distanceTo(palm).toFixed(4), tips };
+      }
+      // the pose: its seat's (or edge's) height, a lean's edge in the world and the ankles (the incline from the heels)
+      const hs16 = sub.holder.scale.x || 1,
+        edgeV = b16 && b16.place && b16.place.pose === 'lean' ? sub.holder.localToWorld(new T3.Vector3(0, b16.place.y / hs16, b16.place.edge / hs16)) : null,
+        edge16 = edgeV ? [+edgeV.x.toFixed(5), +edgeV.y.toFixed(5), +edgeV.z.toFixed(5)] : null,
+        pose16 = b16 ? { pose: posed, seat: b16.place ? b16.place.y : null, about: b16.place ? b16.place.about || null : null, edge: edge16, feet: b16.bones.feet.map(W3), skirt: b16.skirtThrough() } : null;
       // what the person looks like (stage 24: a likeness shows here): the tone, the hair and the eyes the spec resolved
       const so = sub.spec.options || {},
         look = REAL.cast && REAL.cast.MEMBERS && REAL.cast.MEMBERS[name] ? (sp0 => ({ tone: sp0.skin, hair: sp0.hair.style, hairColor: sp0.hair.color, eyes: sp0.eyes, shape: REAL.cast.shapeOf(so.shape), likeness: so.likeness ? (REAL.cast.likeness() || {}).digest || null : null }))(REAL.cast.humanSpec(name, so)) : null;
-      return { i, object: name, box, face, stylized, look, complexion, translucency, body, cloth, gesture, grounded: !!sub.grounded, idleSeed: sub.idleSeed, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
+      return { i, object: name, box, face, stylized, look, complexion, translucency, body, cloth, gesture, walk, pose: pose16, hold, grounded: !!sub.grounded, idleSeed: sub.idleSeed, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
     });
     const key = (L.w.keyDir || new T3.Vector3(0, 1, 1)).clone().normalize(),
       // the key's angle off the lens axis, seen from the subject (0: on the axis, 90: a side light)
@@ -2624,7 +2682,15 @@
           const o = s && typeof s === 'object' ? s.options || {} : {},
             times = (Array.isArray(o.crack) ? o.crack.map(x => x && x[0]) : [])
               .concat(typeof o.pip === 'string' ? [o.pip] : [])
-              .concat(Array.isArray(o.gaze) && Array.isArray(o.gaze[0]) ? o.gaze.map(x => x && x[0]).filter(x => typeof x === 'string') : []); // a gaze track's times
+              .concat(Array.isArray(o.gaze) && Array.isArray(o.gaze[0]) ? o.gaze.map(x => x && x[0]).filter(x => typeof x === 'string') : []) // a gaze track's times
+              .concat(o.walk && typeof o.walk === 'object' && typeof o.walk.at === 'string' ? [o.walk.at] : []); // when a walk starts
+          // stage 16: a sitter needs the set's seat (or a height), a leaner its edge (or a height)
+          const setDef = REAL.sets[d.set || 'studio'];
+          for (const [pz, kind, own, what] of [['sit', 'seats', 'seat', 'a seat'], ['lean', 'leans', 'lean', 'an edge to lean on']])
+            if (o.pose === pz && !(own in o) && !(setDef && setDef[kind] && setDef[kind].length)) {
+              const have = Object.keys(REAL.sets).filter(n => REAL.sets[n][kind] && REAL.sets[n][kind].length);
+              problems.push(`${where}: subject ${s.object} options.pose '${pz}': the set ${d.set || 'studio'} has no ${what} (${have.map(n => `${n}: ${REAL.sets[n][kind][0].about}`).join(', ')}) — use one of those sets, or give options.${own}: a height in metres and the subject's at`);
+            }
           for (const t of times) {
             try {
               R.timeOf(i, t);

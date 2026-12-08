@@ -508,6 +508,12 @@ also moves the stylized body (`tests/gestures.scene.js`).
 or a chart as it lands beside them and come back. A title that slams in with a "!" makes everyone flinch for a moment
 (`tests/interaction.scene.js`).
 
+**Bodies in the set.** A person can walk into the shot — `walk: { from: 'left', at: '@here' }` — with feet that plant
+and never slide, the hips easing in and out on the stride, the arms swinging, two last steps that turn to the lens, and a
+footstep on the set's floor at every footfall. `pose: 'sit'` sits them on the room's sofa, the street's bench or the
+lab's stool (`seat` for a height of your own); `pose: 'lean'` leans them back on the lab's bench. `hold: 'phone'`,
+`'cup'` or `'mic'` puts the thing in a hand with the fingers closed around it — read in front of the chest, held at the
+waist, raised to the mouth — while the other hand keeps gesturing (`tests/bodies.scene.js`).
 **Graphics in the world.** Labels belong to the shot, not to the screen: a `pin` block points a plated label at the
 man's head, his eye, a hand or any point in metres, and the shot's camera projects it on every frame, so the ring and its
 leader line stay on the head through a push-in and the operator's breathing. A glowing waveform can hang in the air in
