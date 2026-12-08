@@ -92,6 +92,9 @@
     thermal: { ease: 'outExpo', enter: 0.55, exit: 0.3, overshoot: 0, anticipation: 0, settle: 0, follow: 0.05, twos: 2, stagger: 0.8, entrance: 'fade', camera: { ease: 'ioQuad', amount: 0.04 } },
     three3d: { ease: 'outCubic', enter: 0.55, exit: 0.35, overshoot: 0.12, anticipation: 0.04, settle: 0.4, follow: 0.1, twos: false, stagger: 1, entrance: 'pop', camera: { ease: 'ioSine', amount: 0.08 } },
     realistic: { ease: 'outQuint', enter: 0.8, exit: 0.5, overshoot: 0, anticipation: 0, settle: 0, follow: 0.15, twos: false, stagger: 1.2, entrance: 'fade', camera: { ease: 'ioSine', amount: 0.06 } },
+    isometric: { ease: 'outQuart', enter: 0.5, exit: 0.3, overshoot: 0.1, anticipation: 0, settle: 0.3, follow: 0.08, twos: false, stagger: 0.95, entrance: 'rise', camera: { ease: 'ioCubic', amount: 0.07 } },
+    swiss: { ease: 'outExpo', enter: 0.42, exit: 0.25, overshoot: 0, anticipation: 0, settle: 0, follow: 0.05, twos: false, stagger: 0.7, entrance: 'rise', camera: { ease: 'ioQuart', amount: 0.1 } },
+    glass: { ease: 'outQuint', enter: 0.75, exit: 0.45, overshoot: 0.04, anticipation: 0, settle: 0.3, follow: 0.12, twos: false, stagger: 1.1, entrance: 'bloom', camera: { ease: 'ioSine', amount: 0.06 } },
   };
 
   // ── reading a signature ──────────────────────────────────────────────────

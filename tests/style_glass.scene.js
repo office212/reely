@@ -1,63 +1,62 @@
-//@title Where Does Power Come From?
-//@bg #c7e3ff
-//@ui #ffc53d
+//@title Meet Halo
+//@bg #eaf0ff
+//@ui #7a5cff
 //@style glass
 //@fonts default
-//@music mood=playful key=F tempo=104 arp=on sub=on
+//@music mood=dreamy key=E tempo=92 arp=on sub=on
 //@narration style_glass.narration.json
 //
 // expect: ok
 //
-// The isometric style's demo (styles/isometric.js): a figure with the actor, a comparison, a flow, a graph, a counter
-// and kinetic type, under camera moves, with the captions on. Narration timings are estimated (`reely narrate
-// tests/style_glass.scene.js --estimate`). `reely preview` any scene of it to see the style at full size.
+// The glass style's demo (styles/glass.js), a product ad for a made-up sleep ring: a figure with the actor, a counter,
+// a comparison, a graph, a flow and kinetic type to close, under camera moves, with the captions on. Narration timings
+// are estimated (`reely narrate tests/style_glass.scene.js --estimate`).
 (function () {
   'use strict';
   Reel.video({
     scenes: [
       {
-        bg: 'day',
-        title: { text: 'Where does *power* come from?', at: 0 },
-        say: 'Flip a switch and the light comes on. But where does that power come from?',
-        actor: { pose: [[0, 'wave'], ['@light', 'point'], ['@where', 'think']], x: 250, y: 1390, scale: 0.6, enter: 0 },
-        block: { type: 'figure', object: 'bulb', label: 'one small switch', badge: '?', at: 0, badgeAt: '@where' },
+        bg: 'night',
+        title: { text: 'Meet *Halo*', at: 0 },
+        say: 'Meet Halo. A tiny ring that learns how you sleep.',
+        actor: { pose: [[0, 'wave'], ['@ring', 'point']], x: 250, y: 1390, scale: 0.6, enter: 0 },
+        block: { type: 'figure', object: 'moon', label: 'sleep, measured', badge: 'new', at: 0, badgeAt: '@ring' },
         camera: 'push-in',
         transition: { intro: false },
       },
       {
-        bg: 'cool',
-        title: 'Two kinds of *plant*',
-        say: 'Some plants burn fuel. Others catch the sun and the wind.',
-        block: { type: 'comparison', left: { object: 'flame', label: 'burn fuel', note: 'coal and gas' }, right: { object: 'sun', label: 'catch it', note: 'sun and wind', at: '@sun' }, highlight: 'right' },
-        camera: { move: 'drift', dir: 'left' },
-      },
-      {
-        bg: 'warm',
-        title: 'From plant to *plug*',
-        say: 'The power runs out on high wires, steps down in a substation, and reaches your home.',
-        block: { type: 'flow', steps: [{ label: 'the power plant', object: 'bolt' }, { label: 'high wires', at: '@wires' }, { label: 'a substation', at: '@substation' }, { label: 'your home', object: 'house', at: '@home' }] },
-        camera: 'orbit',
+        bg: 'day',
+        title: 'Every *night*',
+        say: 'It listens to eight hours of your night, quietly.',
+        block: { type: 'counter', to: 8, unit: 'hours', label: 'of sleep, measured', object: 'star', land: '@hours' },
+        camera: 'settle',
       },
       {
         bg: 'soft',
-        title: 'Sunshine is *growing*',
-        say: 'Every year, more of it comes from sunshine.',
-        block: { type: 'graph', data: [{ label: '2010', value: 1 }, { label: '2015', value: 3 }, { label: '2020', value: 6 }, { label: '2025', value: 11, at: '@sunshine' }], unit: '%', highlight: 3, axis: 'share of the world’s power' },
+        title: 'Before and *after*',
+        say: 'Restless nights turn into deep, steady sleep.',
+        block: { type: 'comparison', left: { object: 'cloud', label: 'restless', note: 'up at three' }, right: { object: 'moon', label: 'deep sleep', note: 'all night', at: '@deep' }, highlight: 'right' },
+        camera: { move: 'drift', dir: 'left' },
+      },
+      {
+        bg: 'cool',
+        title: 'Deep sleep *grows*',
+        say: 'Most people gain forty minutes of deep sleep in a month.',
+        block: { type: 'graph', data: [{ label: 'week 1', value: 52 }, { label: 'week 2', value: 63 }, { label: 'week 3', value: 78 }, { label: 'week 4', value: 92, at: '@month' }], unit: ' min', highlight: 3, axis: 'deep sleep a night' },
         camera: 'rise',
       },
       {
-        bg: 'night',
-        title: 'A city at *night*',
-        say: 'A big city uses as much power as a million homes.',
-        actor: { pose: [[0, 'idle'], ['@million', 'wow']], x: 830, y: 1390, scale: 0.6, from: 'right' },
-        block: { type: 'counter', to: 1000000, unit: 'homes', label: 'one big city', object: 'house', land: '@million' },
-        camera: 'settle',
+        bg: 'warm',
+        title: 'Three *steps*',
+        say: 'Wear it to bed, sleep like always, and wake up to your story.',
+        block: { type: 'flow', steps: [{ label: 'wear it to bed', object: 'heart' }, { label: 'sleep like always', object: 'moon', at: '@sleep' }, { label: 'wake up to your story', object: 'sun', at: '@wake' }] },
+        camera: 'orbit',
       },
       {
         bg: 'vivid',
         title: '',
-        say: 'So next time, *thank* the wires.',
-        kinetic: { style: 'slam', emphasis: ['@wires'] },
+        say: 'Sleep *better*, starting tonight.',
+        kinetic: { style: 'wave', emphasis: ['@tonight'] },
       },
     ],
   });

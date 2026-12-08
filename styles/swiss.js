@@ -241,7 +241,6 @@
       // rules: one under the title band, one over the foot
       const kR = ease.outExpo(clamp((t - 0.15) / 0.8));
       ctx.fillStyle = M.ink;
-      ctx.fillRect(m, R.aspect ? R.aspect.y(176) : 176, (W - 2 * m) * kR, 6 * u);
       ctx.fillRect(W - m - (W - 2 * m) * 0.5 * kR, H - 240 * u, (W - 2 * m) * 0.5 * kR, 3 * u);
       // a slow circle drifting behind the stage: the one curve of the sheet
       const cx = W * (0.78 - 0.04 * Math.sin(S.T * 0.21)),
@@ -275,6 +274,10 @@
         ctx.fillRect(sx > 0 ? x : x - L, y - (sy > 0 ? 0 : 3), L, 3);
         ctx.fillRect(x - (sx > 0 ? 0 : 3), sy > 0 ? y : y - L, 3, L);
       }
+      // the head rule, on the lens with the folio: the camera never tilts the masthead
+      const m = 60 * u,
+        kR = ease.outExpo(clamp((t - 0.15) / 0.8));
+      ctx.fillRect(m, R.aspect ? R.aspect.y(176) : 176, (W - 2 * m) * kR, 6 * u);
       const n = count(),
         k = clamp(t / 0.4);
       if (!n || k <= 0) return;
@@ -284,7 +287,7 @@
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
       const y = R.aspect ? R.aspect.y(142) : 142,
-        x = 60 * u;
+        x = m;
       ctx.fillText(two(S.i + 1) + ' / ' + two(n), x, y);
       // a row of squares: one for every scene, this one filled
       const q = 14 * u,

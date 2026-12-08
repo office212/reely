@@ -1,63 +1,61 @@
-//@title Where Does Power Come From?
-//@bg #c7e3ff
-//@ui #ffc53d
+//@title Your Heart in Numbers
+//@bg #f1ede4
+//@ui #e5351b
 //@style swiss
 //@fonts default
-//@music mood=playful key=F tempo=104 arp=on sub=on
+//@music mood=tense key=A tempo=118 arp=on sub=on
 //@narration style_swiss.narration.json
 //
 // expect: ok
 //
-// The isometric style's demo (styles/isometric.js): a figure with the actor, a comparison, a flow, a graph, a counter
-// and kinetic type, under camera moves, with the captions on. Narration timings are estimated (`reely narrate
-// tests/style_swiss.scene.js --estimate`). `reely preview` any scene of it to see the style at full size.
+// The swiss style's demo (styles/swiss.js): kinetic type that opens and closes it, a counter with the actor, a
+// comparison of two big values, a bar graph and a flow, under camera moves, with the captions on. Narration timings are
+// estimated (`reely narrate tests/style_swiss.scene.js --estimate`).
 (function () {
   'use strict';
   Reel.video({
     scenes: [
       {
-        bg: 'day',
-        title: { text: 'Where does *power* come from?', at: 0 },
-        say: 'Flip a switch and the light comes on. But where does that power come from?',
-        actor: { pose: [[0, 'wave'], ['@light', 'point'], ['@where', 'think']], x: 250, y: 1390, scale: 0.6, enter: 0 },
-        block: { type: 'figure', object: 'bulb', label: 'one small switch', badge: '?', at: 0, badgeAt: '@where' },
-        camera: 'push-in',
+        bg: 'vivid',
+        title: '',
+        say: 'Your heart never takes a *day* off.',
+        kinetic: { style: 'stack' },
         transition: { intro: false },
       },
       {
-        bg: 'cool',
-        title: 'Two kinds of *plant*',
-        say: 'Some plants burn fuel. Others catch the sun and the wind.',
-        block: { type: 'comparison', left: { object: 'flame', label: 'burn fuel', note: 'coal and gas' }, right: { object: 'sun', label: 'catch it', note: 'sun and wind', at: '@sun' }, highlight: 'right' },
-        camera: { move: 'drift', dir: 'left' },
+        bg: 'day',
+        title: { text: 'Every single *day*', at: 0 },
+        say: 'It beats about one hundred thousand times every single day.',
+        actor: { pose: [[0, 'idle'], ['@hundred', 'point'], ['@day', 'cheer']], x: 230, y: 1390, scale: 0.6, enter: 0 },
+        block: { type: 'counter', to: 100000, unit: 'beats', label: 'in one day', object: 'heart', land: '@thousand' },
+        camera: 'push-in',
       },
       {
         bg: 'warm',
-        title: 'From plant to *plug*',
-        say: 'The power runs out on high wires, steps down in a substation, and reaches your home.',
-        block: { type: 'flow', steps: [{ label: 'the power plant', object: 'bolt' }, { label: 'high wires', at: '@wires' }, { label: 'a substation', at: '@substation' }, { label: 'your home', object: 'house', at: '@home' }] },
+        title: 'Rest and *run*',
+        say: 'Sixty beats a minute at rest. Up to one hundred and sixty when you run.',
+        block: { type: 'comparison', left: { value: '60', big: true, label: 'at rest', note: 'beats a minute' }, right: { value: '160', big: true, label: 'running', note: 'beats a minute', at: '@run' }, highlight: 'right' },
+        camera: { move: 'drift', dir: 'right' },
+      },
+      {
+        bg: 'cool',
+        title: 'Small hearts are *fast*',
+        say: 'A mouse heart races. A whale heart beats just eight times a minute.',
+        block: { type: 'graph', data: [{ label: 'mouse', value: 600 }, { label: 'cat', value: 150 }, { label: 'human', value: 70 }, { label: 'whale', value: 8, at: '@whale' }], highlight: 0, axis: 'beats a minute' },
+        camera: 'settle',
+      },
+      {
+        bg: 'night',
+        title: 'One *loop*',
+        say: 'Blood comes in, picks up air in the lungs, and goes back out to the body.',
+        block: { type: 'flow', steps: [{ label: 'in through the veins', object: 'heart' }, { label: 'air in the lungs', at: '@lungs' }, { label: 'out to the body', object: 'person', at: '@body' }] },
         camera: 'orbit',
       },
       {
         bg: 'soft',
-        title: 'Sunshine is *growing*',
-        say: 'Every year, more of it comes from sunshine.',
-        block: { type: 'graph', data: [{ label: '2010', value: 1 }, { label: '2015', value: 3 }, { label: '2020', value: 6 }, { label: '2025', value: 11, at: '@sunshine' }], unit: '%', highlight: 3, axis: 'share of the world’s power' },
-        camera: 'rise',
-      },
-      {
-        bg: 'night',
-        title: 'A city at *night*',
-        say: 'A big city uses as much power as a million homes.',
-        actor: { pose: [[0, 'idle'], ['@million', 'wow']], x: 830, y: 1390, scale: 0.6, from: 'right' },
-        block: { type: 'counter', to: 1000000, unit: 'homes', label: 'one big city', object: 'house', land: '@million' },
-        camera: 'settle',
-      },
-      {
-        bg: 'vivid',
         title: '',
-        say: 'So next time, *thank* the wires.',
-        kinetic: { style: 'slam', emphasis: ['@wires'] },
+        say: 'So *thank* it. It works for free.',
+        kinetic: { style: 'split', emphasis: ['@free'] },
       },
     ],
   });

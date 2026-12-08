@@ -239,10 +239,11 @@
     R.sprite(`iso:plate:${M.key}:${M.top}:${M.bottom}:${M.hue}`, W, H, c => {
       c.fillStyle = grad.linear(c, 0, 0, 0, H, [M.top, M.bottom]);
       c.fillRect(0, 0, W, H);
-      const hw = Math.min(W * 0.62, H * 0.36),
+      // a tall frame stands the whole platform under the stage; a wide or square one lets it run off the foot
+      const hw = Math.max(Math.min(W * 0.62, H * 0.36), W * 0.42),
         hh = hw * Math.tan(PI / 6),
         cx = W / 2,
-        cy = Math.min(H - hh - 40, H * 0.77),
+        cy = Math.min(Math.max(H - hh - 40, H - hh * 0.35), H * 0.77),
         th = Math.max(46, hw * 0.12),
         floor = M.dark ? K.mx(M.hue, P.ink, 0.45) : K.mx(M.hue, '#ffffff', 0.35);
       // the slab's two sides
