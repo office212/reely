@@ -5,7 +5,7 @@ reely — one command line for the whole pipeline.
     reely new ice --topic "Why does ice float?"      scaffold videos/ice.scene.js from the director's arc
     reely script "Why does ice float?"               print the director's brief (beats, word budgets) for a topic
     reely narrate videos/ice.scene.js                record the narration, write the manifest (audio + word timings)
-    reely dev videos/ice.scene.js                    live preview: rebuilds and refreshes when a file changes
+    reely dev videos/ice.scene.js                    live preview + editor: a timeline, a panel that edits the scene, rebuilt on save
     reely preview videos/ice.scene.js --scene 3      one test frame as a PNG, in a few seconds
     reely real                                       what a realistic shot can name: subjects, sets, lights, camera moves
     reely check videos/ice.scene.js                  QA sheet + layout checks (exit 1 on any error)
@@ -736,10 +736,18 @@ setInterval(function(){fetch('/__reely').then(function(r){return r.json()}).then
 
 
 def cmd_dev(a):
+    """
+    The live preview, and its editor: `/` is a shell around the built page (`/__reely/stage`) with a timeline of the
+    scenes and a panel that writes the selected scene's fields into the scene file (tools/_devedit.py, tools/_scenesrc.py);
+    --no-editor serves the page alone at `/`, as before. Editing is on only on a loopback host.
+    """
+    from tools import _devedit as devedit
     scene = Path(a.scene).resolve()
     if not scene.is_file():
         fail(f"not found: {a.scene}")
     state = {"version": 0, "error": "", "html": None}
+    editable = devedit.is_loopback(a.host)
+    token = devedit.new_token()
 
     def watched():
         files = [scene, ROOT / "palettes.json", *(ROOT / f for f in builder.CORE), *builder.module_files(), *sorted((ROOT / "styles").glob("*.js")), *sorted(scene.parent.glob(re.sub(r"\.scene$", "", scene.stem) + ".narration.*"))]
@@ -758,19 +766,42 @@ def cmd_dev(a):
         state["version"] += 1
 
     class Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):
-            if self.path.startswith("/__reely"):
-                body, kind = json.dumps({"version": state["version"], "error": state["error"]}).encode(), "application/json"
-            elif state["html"] and Path(state["html"]).is_file():
-                body, kind = Path(state["html"]).read_text(encoding="utf-8").replace("</body>", RELOAD_JS + "</body>").encode(), "text/html; charset=utf-8"
-            else:
-                body, kind = f"<body style='background:#1b1b22;color:#ff8a80;font:16px monospace;white-space:pre-wrap;padding:32px'>{state['error']}{RELOAD_JS}</body>".encode(), "text/html; charset=utf-8"
-            self.send_response(200)
+        def send(self, code, body, kind):
+            self.send_response(code)
             self.send_header("Content-Type", kind)
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+        def do_POST(self):
+            if self.path.split("?")[0] != "/__reely/edit" or a.no_editor:
+                return self.send(404, b"{}", "application/json")
+            if self.headers.get("X-Reely-Token") != token:  # a page of another site cannot read the token, nor send the header
+                return self.send(403, devedit.reply_json({"error": "this edit does not carry the editor's token"}), "application/json")
+            try:
+                body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 1 << 20)).decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                return self.send(400, devedit.reply_json({"error": "the edit is not JSON"}), "application/json")
+            code, reply = devedit.apply(scene, body, editable)
+            if code == 200 and reply.get("changed"):
+                say(f"  ✎ scene {body['scene'] + 1}: {body['field']} = {json.dumps(body.get('value'), ensure_ascii=False)[:80]}")
+            self.send(code, devedit.reply_json(reply), "application/json")
+
+        def do_GET(self):
+            path = self.path.split("?")[0]
+            page = state["html"] and Path(state["html"]).is_file()
+            if path == "/__reely/scenes" and not a.no_editor:
+                body, kind = devedit.reply_json(devedit.payload(scene, state["html"], state["version"], state["error"], editable)), "application/json"
+            elif path == "/" and not a.no_editor:
+                body, kind = devedit.shell(scene.name, token).encode("utf-8"), "text/html; charset=utf-8"
+            elif path.startswith("/__reely") and path != "/__reely/stage":
+                body, kind = json.dumps({"version": state["version"], "error": state["error"]}).encode(), "application/json"
+            elif page:
+                body, kind = Path(state["html"]).read_text(encoding="utf-8").replace("</body>", RELOAD_JS + "</body>").encode(), "text/html; charset=utf-8"
+            else:
+                body, kind = f"<body style='background:#1b1b22;color:#ff8a80;font:16px monospace;white-space:pre-wrap;padding:32px'>{state['error']}{RELOAD_JS}</body>".encode(), "text/html; charset=utf-8"
+            self.send(200, body, kind)
 
         def log_message(self, *_):
             pass
@@ -779,6 +810,9 @@ def cmd_dev(a):
     server = http.server.ThreadingHTTPServer((a.host, a.port), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     say(f"reely dev  http://{a.host}:{server.server_address[1]}/   watching {scene.name}, its narration, the engine and the styles — Ctrl-C to stop")
+    if not a.no_editor:
+        say("          the editor: a timeline of the scenes, a panel that writes the selected scene's fields into the file"
+            + ("" if editable else f" (read-only: {a.host} is not this machine's loopback)") + f" · the page alone: /__reely/stage")
     seen = watched()
     try:
         while True:
@@ -1105,6 +1139,7 @@ def main():
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--style")
     p.add_argument("--palette")
+    p.add_argument("--no-editor", action="store_true", help="serve the video page alone at / (no timeline, no panel)")
     p.add_argument("--once", action="store_true", help=argparse.SUPPRESS)
     p = sub.add_parser("preview", help="render one test frame to out/<name>/preview.png (a few seconds)")
     p.add_argument("scene", help="a *.scene.js file (or a built index.html)")

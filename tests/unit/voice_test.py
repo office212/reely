@@ -7,7 +7,7 @@ synthesised here, and build.py's side: the page carries window.__VOICE__ only wh
   centroid   a 400 Hz tone is dark (round), a 4 kHz tone bright (wide); silence has none
   hop        one value per 10 ms, the first on t = 0
   pure       the same samples give the same numbers
-  readers    a kinetic block, act: or lips: read the voice; react: does not
+  readers    a kinetic block, act:, lips: or a waveform in the shot read the voice; react: and a comment do not
   build      tests/kinetic.scene.js embeds it, tests/smoke.scene.js does not
 
 Run: python3 tests/unit/voice_test.py   (reely selftest runs it). Exit code 0 = pass; one ✗ line per failure.
@@ -50,6 +50,8 @@ check(3600 <= c2 <= 4400, f"a 4 kHz tone's centroid is bright (got {c2} Hz)")
 check(V.measure(sig) == (amp, cen), "the same samples give the same numbers")
 
 for src, want in [("block: { type: 'kinetic' }", True), ("kinetic: 'slam'", True), ("actor: { act: 'auto' }", True), ("actor: { lips: true }", True),
+                  ("graphics: [{ type: 'waveform' }]", True), ("shot: 'man in the studio, a glowing waveform'", True),
+                  ("// a waveform of the mix", False),
                   ("react: { block: { scale: 'onset' } }", False), ("type: 'figure'", False)]:
     check(bool(V.VOICE_READERS.search(src)) == want, f"VOICE_READERS on {src!r} should be {want}")
 

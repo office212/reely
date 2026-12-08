@@ -942,6 +942,31 @@
     },
   });
 
+  // A label pinned to a point of the picture (stage 18). The geometry, the projection through a realistic shot's camera
+  // and the drawing live in modules/graphics.js (R.graphics).
+  define('pin', {
+    about: "A plated label with a leader line (or an arrow) to a point of the picture. In a realistic video the point is a 3D anchor of the shot — the head, an eye, a hand, [x, y, z] — projected through the shot's camera on every frame, so the pin moves with the push-in, the orbit and the operator's hands; in a 2D style it is a point of the frame (the 2D camera carries it).",
+    params: {
+      text: 'the label (required)',
+      note: 'a smaller second line under it',
+      to: "where it points — realistic: 'head' 'face' 'eye' 'eyes' 'hand' 'left hand' 'chest' 'hips' 'feet' 'subject' 'waveform', `{ subject: n, part, offset: [x, y, z] }` or a point `[x, y, z]` in metres (see \"Pin anchors\"); 2D: `[x, y]` in frame px",
+      side: "'auto' (default: read once where the pin lands — toward the wider half of the frame, above when there is room) | 'left' | 'right' | 'above' | 'below' | 'above-left' | 'above-right' | 'below-left' | 'below-right'",
+      offset: '`[dx, dy]` px from the point to the label’s centre, instead of `side`',
+      arrow: 'true: an arrow head on the point instead of a ring',
+      color: 'the ring’s colour (default the accent)',
+      size: 'the label’s type size in px (default 52)',
+      plate: 'false: no dark chip behind the label (default true: readable over any picture)',
+    },
+    example: "{ type: 'pin', text: 'vocal folds', note: 'they buzz', to: 'head', at: '@folds' }",
+    entrance: '0.85 s — the ring pops on the point, the line draws out of it, the label has settled',
+    lands: () => 0.85,
+    check: (spec, fail) => (R.graphics ? R.graphics.checkPin(spec, fail) : fail('the pin needs modules/graphics.js in the build')),
+    draw(ctx, S, spec, box, T) {
+      if (!R.graphics) throw new Error(`scene ${S.i + 1}: the pin block needs modules/graphics.js in the build`);
+      R.graphics.drawPin(ctx, S, spec, box, T);
+    },
+  });
+
   /** The parameters every block takes, and what goes with them — the head of the catalog (`reely catalog`). */
   const SHARED = {
     at: "when its entrance STARTS: seconds into the scene, or a word anchor like `'@word'` (default 1.0). An `at` of 0 or less (`0`, `'@start'`) means the block is fully there on the scene's first frame — nothing pops, a counter shows its value, a graph its grown bars",
