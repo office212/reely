@@ -5091,7 +5091,7 @@
         box = drawCaptions(
           ctx,
           capWords,
-          FR.t,
+          loops && FR.t >= DURATION ? FR.t - DURATION : FR.t, // a loop's clock is round: the instant after the last frame is 0 s
           wordMode
             ? Object.assign({ highlight: (style.captionStyle && style.captionStyle.highlight) || meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, cs, cs.color ? { wordColor: cs.color } : null, CARRY.on ? CARRY.opt : null)
             : Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, cs, CARRY.on ? CARRY.opt : null),
