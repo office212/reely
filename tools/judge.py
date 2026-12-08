@@ -23,6 +23,17 @@ its weight in the score. Every measure has a value, a threshold, a verdict and w
   sync      blocks whose `at` names a word and that arrive after it (`land:` lands them on it)
   eyetrace  where the eye is across every cut (tools/eyetrace.py's saliency model): a cut that makes the gaze jump more
             than `jump` of the frame diagonal (not a match / morph, no camera lead), a scene whose attention never settles
+  rewind    the video's named rewind moment is marked (a peak in the picture, a swing in the sound, a declared stop)
+  taste     graded: the cut rhythm (the scene lengths vary, not only growing or shrinking), the shot sizes of a realistic
+            video (not one camera.size three times in a row), the rigs (a realistic shot's set · light · look, a 2D
+            scene's camera move — not three times in a row)
+  realism   a realistic video's people: a full-size frame of EVERY scene with a person, graded (tools/realism.py) and
+            reported per scene
+
+Every measure that fails carries a fix (tools/_fixes.py): one instruction line and, where the scene file can say it, the
+edit as a unified diff (printed under the measure, and in judge.latest.json as `fix: {text, diff}`). Beside the score,
+`retention` is a predicted-retention curve (tools/retention.py: a heuristic from the hook, the motion, the silences,
+the cuts and the tension — not viewer data) → judge.latest.json and out/<name>/retention.latest.png.
 
 It reuses what the other tools measure: the frames and the loudness of the file (qa.py), the layout QA and the cost
 estimate (sheet.py → layout.latest.json — reused while the build is the same), the loop seam (loopqa.measure) and the
@@ -44,15 +55,15 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-HELP = "score a video against the bar (judge.bar.json): hook, motion, dead air, cost, loop seam, loudness arc, layout, tension, sync, eyetrace → out/<name>/judge.latest.json"
+HELP = "score a video against the bar (judge.bar.json): hook, motion, dead air, cost, loop seam, loudness arc, layout, tension, sync, eyetrace, taste, realism; a fix for every failure, a predicted-retention curve → out/<name>/judge.latest.json"
 
 FPS = 24
 BAR = ROOT / "judge.bar.json"
 BAR_FORMAT = "reely-bar/1"
-MEASURES = ("hook", "motion", "deadAir", "cost", "loop", "loudness", "layout", "tension", "sync", "eyetrace", "rewind", "realism")
+MEASURES = ("hook", "motion", "deadAir", "cost", "loop", "loudness", "layout", "tension", "sync", "eyetrace", "rewind", "taste", "realism")
 LABEL = {"hook": "hook", "motion": "motion", "deadAir": "dead air", "cost": "cost", "loop": "loop seam", "loudness": "loudness",
          "layout": "layout", "tension": "tension", "sync": "sync", "eyetrace": "eyetrace", "rewind": "rewind",
-         "realism": "realism"}
+         "taste": "taste", "realism": "realism"}
 SAMPLE_STEP = 3  # where the texture moves, the page measures every third frame pair (odd: both phases of anything on twos)
 EDGE = 0.6  # seconds at both ends where the loudness may be anything (the fade-in of the bounce, the closing fade)
 BLACK, FLAT_SPREAD, FLAT_RANGE, BLOWN = 6, 3, 12, 245  # qa.py's frame thresholds (on 0…255 luma)
@@ -120,7 +131,8 @@ DEFAULTS = {
     "sync": {"required": True, "weight": 5, "late": 0.35},
     "eyetrace": {"required": False, "weight": 5, "jump": 0.45, "fps": 6, "flags": 0},
     "rewind": {"required": False, "weight": 5, "before": 0.3, "after": 0.8, "picture": 3.0, "sound": 8.0},
-    "realism": {"required": True, "weight": 10, "grade": 95, "frames": 8, "closeEye": 18, "midEye": 4},
+    "taste": {"required": False, "weight": 5, "pass": 0.75, "cvLow": 0.03, "cv": 0.15, "run": 3, "cost": 0.25, "monotone": 0.5},
+    "realism": {"required": True, "weight": 10, "grade": 95, "frames": 0, "closeEye": 18, "midEye": 4},
 }
 
 
@@ -486,10 +498,16 @@ def m_tension(times, designed, measured, starts, cfg, source="curve"):
     ok = r >= cfg["r"] - 1e-9
     credit = tension_credit(r, cfg)
     w = cfg.get("weight", 0)
+    findings = []
+    if not ok:  # the mechanical fix `reely perfect` makes: the music's level follows the designed curve (mix.lanes.music)
+        from tools import perfect
+        keys = perfect.lane_keys(list(times), [float(x) for x in d], list(starts))
+        if keys:
+            findings.append({"kind": "lanes", "r": round(r, 3), "fix": {"type": "lanes", "bus": "music", "keys": keys}})
     text = (f"{SOURCE[source]} against the measured tension: r = {r:.2f} → {credit * 100:.0f} % of its {w:g} points"
             f" (all of them from r {cfg.get('full', cfg['r']):g}; passes from {cfg['r']:g})" + (f" · {len(found)} span(s) apart" if found else ""))
     out = result("tension", cfg, round(r, 3), cfg["r"], ok, text, where,
-                 None if ok else "run `reely tension` and follow its lines: each names the scene and what it needs", credit=credit)
+                 None if ok else "run `reely tension` and follow its lines: each names the scene and what it needs", findings, credit=credit)
     rnd = lambda v: [round(float(x), 3) for x in v]  # noqa: E731
     out["curves"] = {"source": source, "times": rnd(times), "designed": rnd(d), "measured": rnd(m)}
     return out
@@ -564,10 +582,11 @@ def m_eyetrace(rep, cfg):
     return result("eyetrace", cfg, n, cfg["flags"], ok, text, where, advice, fs)
 
 
-def m_realism(rep, cfg):
+def m_realism(rep, cfg, starts=None):
     """
-    The character realism grade (tools/realism.py) of a realistic video's people: graded, not pass / fail — the measure
-    earns its weight × grade / 100 of the score, and passes at `grade`.
+    The character realism grade (tools/realism.py) of a realistic video's people — a frame of every scene with a person
+    in it, graded and reported per scene: graded, not pass / fail — the measure earns its weight × grade / 100 of the
+    score, and passes at `grade`.
     """
     if rep is None or rep.get("grade") is None:
         return skipped("realism", cfg, "n/a — no person of the realistic cast on screen" if rep is not None else "n/a — not a realistic video")
@@ -579,11 +598,152 @@ def m_realism(rep, cfg):
         for k, v in f["parts"].items():
             weak[k] = weak.get(k, 0.0) + (1 - v["score"]) / len(graded)
     worst = [k for k, v in sorted(weak.items(), key=lambda kv: -kv[1]) if v > 0.15][:4]
-    text = f"character realism {g:.0f}/100 over {len(graded)} frame(s)" + (f" — weakest: {', '.join(worst)}" if worst else "")
-    where = [] if ok else [{"t": f["t"], "what": f["text"]} for f in graded if f["grade"] < cfg["grade"]]
+    per = [{"scene": f.get("scene"), "t": f["t"], "grade": f.get("grade"), "size": f.get("size"), "subject": f.get("subject"),
+            "weakest": [k for k, _ in sorted(f.get("parts", {}).items(), key=lambda kv: kv[1]["score"]) if f["parts"][k]["score"] < 0.85][:3]}
+           for f in rep["frames"]]
+    shown = " · ".join(f"{p['scene']} {p['grade']:.0f}" for p in per if p["scene"] and p["grade"] is not None)
+    text = (f"character realism {g:.0f}/100 over {len(graded)} scene(s) with a person" + (f" (scene grade: {shown})" if shown else "")
+            + (f" — weakest: {', '.join(worst)}" if worst else ""))
+
+    def at(f):
+        if starts and f.get("scene"):
+            return place(f["t"], starts, None, f["text"])
+        return {"t": f["t"], "what": f["text"]}
+    where = [] if ok else [at(f) for f in graded if f["grade"] < cfg["grade"]]
     advice = None if ok else "`reely frames` shows the standard close-up, medium and wide frames with every part's line; the weakest parts say what to fix"
     m = result("realism", cfg, g, cfg["grade"], ok, text, where, advice, unit="/100")
     m["credit"] = round(g / 100.0, 4)
+    m["scenes"] = per
+    m["frames"] = [dict({k: f.get(k) for k in ("scene", "t", "grade", "size", "subject", "text")}, parts={k: {"score": v["score"]} for k, v in (f.get("parts") or {}).items()})
+                   for f in rep["frames"]]
+    return m
+
+
+# ── taste: the cut rhythm, the shot sizes, the rigs (pure: tests/unit/judge_test.py) ──
+SIZE_ALT = {"close": ("medium", "headshot", "wide"), "headshot": ("medium", "close", "wide"), "medium": ("close", "wide", "headshot"),
+            "wide": ("medium", "close"), "full": ("close", "medium"), "portrait": ("close", "medium"), "macro": ("medium", "close")}
+LIGHT_ALT = {"people": ("rembrandt", "window", "loop", "dramatic"), "things": ("golden", "overcast", "dramatic", "day")}
+MOVE_ALT = ("drift", "push-in", "pull-out", "orbit", "static")
+
+
+def runs_equal(values, run):
+    """Runs of `run` or more equal, non-None values side by side → [(a, b, value)] (0-based, b past the last)."""
+    out, a = [], 0
+    for k in range(1, len(values) + 1):
+        if k == len(values) or values[k] != values[a] or values[k] is None:
+            if values[a] is not None and k - a >= run:
+                out.append((a, k, values[a]))
+            a = k
+    return out
+
+
+def to_change(a, b):
+    """In a run [a, b): the scenes to change so no `run` stay alike — the second, then every third (0-based)."""
+    return list(range(a + 1, b, 3))
+
+
+def rhythm_part(durs, cfg):
+    """
+    The cut rhythm → (score 0…1 | None, text, findings): the scene lengths' variety (their coefficient of variation: none at
+    `cvLow`, all of it at `cv`), × `monotone` when they only grow or only shrink across 4 scenes or more. None under 3 scenes.
+    """
+    n = len(durs)
+    if n < 3:
+        return None, "", []
+    mean = sum(durs) / n
+    cv = (sum((d - mean) ** 2 for d in durs) / n) ** 0.5 / mean if mean > 0 else 0.0
+    score = min(1.0, max(0.0, (cv - cfg["cvLow"]) / max(1e-9, cfg["cv"] - cfg["cvLow"])))
+    steps = [b - a for a, b in zip(durs, durs[1:])]
+    mono = n >= 4 and (all(x > 0.05 for x in steps) or all(x < -0.05 for x in steps))
+    if mono:
+        score *= cfg["monotone"]
+    found = []
+    if cv < cfg["cv"] - 1e-9:
+        found.append({"kind": "rhythm", "cv": round(cv, 3), "advice": "let the cuts breathe: a short beat (`pace: 'tight'`, or a shorter say) among the long scenes, a longer hold where the story lands"
+                      + (" — the scenes are all one length (//@durations: write them apart)" if cv < cfg["cvLow"] else "")})
+    if mono:
+        found.append({"kind": "rhythm", "monotone": "up" if steps[0] > 0 else "down", "advice": "the scenes only " + ("grow" if steps[0] > 0 else "shrink")
+                      + " — break the slope: one short scene in the middle"})
+    text = f"cut rhythm {score * 100:.0f} % (lengths {min(durs):.1f}–{max(durs):.1f} s, variation {cv:.2f}" + (", monotone" if mono else "") + ")"
+    return score, text, found
+
+
+def run_part(values, cfg, kind, what):
+    """
+    Repetition across consecutive scenes → (score | None, text, findings): every scene beyond the second of a run of
+    `run` or more equal values costs `cost`; each finding names a scene to change (`change`, 1-based; `to` is the
+    caller's). None when fewer than `run` scenes have a value.
+    """
+    if sum(1 for v in values if v is not None) < cfg["run"]:
+        return None, "", []
+    runs = runs_equal(values, cfg["run"])
+    found, excess = [], 0
+    for a, b, v in runs:
+        excess += (b - a) - (cfg["run"] - 1)
+        found += [{"kind": kind, "scenes": list(range(a + 1, b + 1)), "value": v, "change": i + 1, "to": None} for i in to_change(a, b)]
+    score = max(0.0, 1.0 - cfg["cost"] * excess)
+    text = f"{what}: " + ("varied" if not runs else "; ".join(f"{v} in scenes {a + 1}–{b}" for a, b, v in runs))
+    return score, text, found
+
+
+def other(alts, avoid):
+    """The first of `alts` that is none of `avoid`."""
+    return next((x for x in alts if x not in avoid), None)
+
+
+def m_taste(starts, shots, style, cfg):
+    """
+    Taste, graded: the cut rhythm (the scene lengths vary and do not only grow or shrink), the shot sizes of a realistic
+    video's subjects (not the same `camera.size` `run` times in a row), the rigs (a realistic shot's set + light + look,
+    a 2D scene's named camera move — not the same `run` times in a row). The credit is the mean of the parts that apply;
+    it passes at `pass`.
+    """
+    durs = [b - a for a, b in zip(starts, starts[1:])]
+    shots = shots or [None] * len(durs)
+    parts, texts, findings = {}, [], []
+    sc, tx, fd = rhythm_part(durs, cfg)
+    if sc is not None:
+        parts["rhythm"], texts, findings = sc, texts + [tx], findings + fd
+    if style == "realistic":
+        sizes = [s.get("size") if s and s.get("shot") and s.get("subjects") else None for s in shots]
+        sc, tx, fd = run_part(sizes, cfg, "size", "shot sizes")
+        for f in fd:
+            i = f["change"] - 1
+            f["to"] = other(SIZE_ALT.get(f["value"], ("medium", "close")), {sizes[j] for j in (i - 1, i, i + 1) if 0 <= j < len(sizes)})
+        if sc is not None:
+            parts["sizes"], texts, findings = sc, texts + [tx], findings + fd
+        rigs = [f"{s.get('set')} · {s.get('light')} · {s.get('look')}" if s and "light" in s else None for s in shots]
+        sc, tx, fd = run_part(rigs, cfg, "rig", "rigs")
+        for f in fd:
+            i = f["change"] - 1
+            group = "people" if (shots[i] or {}).get("people") else "things"
+            f["to"] = other(LIGHT_ALT[group], {(shots[j] or {}).get("light") for j in (i - 1, i, i + 1) if 0 <= j < len(shots)})
+        if sc is not None:
+            parts["rigs"], texts, findings = sc, texts + [tx], findings + fd
+    else:
+        moves = [s.get("camera") if s and s.get("camera") not in (None, "keys", "continue") else None for s in shots]
+        if sum(1 for v in moves if v) >= cfg["run"]:
+            sc, tx, fd = run_part(moves, cfg, "move", "camera moves")
+            for f in fd:
+                i = f["change"] - 1
+                f["to"] = other(MOVE_ALT, {moves[j] for j in (i - 1, i, i + 1) if 0 <= j < len(moves)})
+            if sc is not None:
+                parts["rigs"], texts, findings = sc, texts + [tx], findings + fd
+    if not parts:
+        return skipped("taste", cfg, "n/a — under three scenes: no rhythm, nothing in a row")
+    credit = sum(parts.values()) / len(parts)
+    ok = credit >= cfg["pass"] - 1e-9
+    where = []
+    for f in findings:
+        if f["kind"] == "rhythm":
+            where.append({"scene": None, "t": 0.0, "local": 0.0, "what": f["advice"]})
+        else:
+            a = f["scenes"][0]
+            where.append(place(starts[a - 1], starts, starts[f["scenes"][-1]], f"{f['value']} in scenes {f['scenes'][0]}–{f['scenes'][-1]}"))
+    text = f"taste {credit * 100:.0f} % of its {cfg.get('weight', 0):g} points — " + " · ".join(texts)
+    advice = None if ok else "vary what repeats: a scene length, a shot size, a light or a camera move (the fix says which scene)"
+    m = result("taste", cfg, round(credit, 3), cfg["pass"], ok, text, where, advice, findings, credit=credit)
+    m["parts"] = {k: round(v, 3) for k, v in parts.items()}
     return m
 
 
@@ -621,7 +781,7 @@ def tension_part(measures):
     score, without = weighted(measures), weighted(measures, ("tension",))
     return {"source": (m.get("curves") or {}).get("source", "curve"), "r": m["value"], "credit": credit_of(m), "weight": m["weight"],
             "points": round(100.0 * m["weight"] * credit_of(m) / total, 1), "of": round(100.0 * m["weight"] / total, 1),
-            "without": round(without, 1), "moved": round(score - without, 1)}
+            "without": round(without, 1), "moved": round(round(score, 1) - round(without, 1), 1)}  # the two add up to the headline as printed
 
 
 def line(m):
@@ -778,6 +938,8 @@ def collect(p, bar, n_frames, file_diffs=None, loop=False, out=None, say=print):
     times = [round(k * step, 6) for k in range(int((D - 1 / FPS) / step) + 1)]
     facts = p.eval(PAGE_JS, [times, hook])
     facts["times"] = times
+    from tools import realism
+    facts["shots"] = p.eval(realism.SHOTS_JS)  # every scene's shot (realistic) and 2D camera move: the taste measure
     diffs = dict(file_diffs or {})
     bounds = [round(s * FPS) for s in facts["starts"][:-1]] + [n_frames]  # player.sceneStarts ends with the video's end
     moving = moving_scenes(facts["texture"]) if file_diffs is not None else list(range(len(facts["starts"]) - 1))
@@ -898,9 +1060,45 @@ def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
         m_sync(facts["sync"], starts, cfg["sync"]),
         m_eyetrace(facts.get("eyetrace"), cfg["eyetrace"]),
         m_rewind(facts.get("moment"), val, has, curve, facts.get("holds"), facts.get("mutes"), starts, FPS, cfg["rewind"]),
-        m_realism(facts.get("realism"), cfg["realism"]),
+        m_taste(starts, facts.get("shots"), meta.get("style"), cfg["taste"]),
+        m_realism(facts.get("realism"), cfg["realism"], starts),
     ]
     return [m if not cfg[m["id"]]["off"] else skipped(m["id"], cfg[m["id"]], "not judged — the bar leaves it out") for m in measures]
+
+
+def fix_all(measures, scene, facts, meta, bar):
+    """A fix for every failed measure (tools/_fixes.py): its instruction line and, where the file can say it, a diff."""
+    from tools import _fixes, perfect
+    scene = Path(scene)
+    try:
+        src = scene.read_text(encoding="utf-8")
+    except OSError:
+        src = None
+    designed, _ = designed_curve(facts, bar["measures"]["tension"])
+    ctx = {"src": src, "name": scene.name, "scene": str(scene), "says": [s.get("say") for s in facts.get("scenes") or []], "scenes": facts.get("scenes"),
+           "shots": facts.get("shots"), "style": meta.get("style"), "starts": facts["starts"],
+           "lanes": perfect.lane_keys(facts["times"], designed, list(facts["starts"])) if designed is not None else None}
+    return _fixes.attach(measures, ctx)
+
+
+def predict_retention(facts, diffs, n, measures, bar):
+    """tools/retention.py's heuristic curve from what was measured: the hook, the motion per second, the silences in the
+    voice, the cuts and the designed tension."""
+    from tools import retention as RT
+    starts = list(facts["starts"])
+    D = facts["duration"]
+    val, has = samples(n, diffs)
+    motion = RT.per_second([(k / FPS, float(val[k])) for k in range(1, n) if has[k]], D)
+    hk = next((m for m in measures if m["id"] == "hook"), None)
+    checks = (hk or {}).get("findings") or []
+    end = min(n, round(1.5 * FPS))
+    opening = [float(val[k]) for k in range(1, end) if has[k]]
+    hook = RT.hook_strength(sum(1 for c in checks if c.get("pass")), len(checks), sum(opening) / len(opening) if opening else 0.0)
+    scenes = [{"start": starts[i], "end": starts[i + 1], "cut": facts["cuts"][i], "words": facts["words"][i]} for i in range(len(starts) - 1)]
+    gaps = [(g["from"], g["to"]) for g in voice_gaps(scenes, {"seconds": 0.6, "endHold": bar["measures"]["deadAir"].get("endHold", 1.5)})]
+    designed, _ = designed_curve(facts, bar["measures"]["tension"])
+    tension = RT.per_second(list(zip(facts["times"], designed)), D) if designed is not None else None
+    return RT.model(D, starts, motion, hook, gaps, tension)
 
 
 # ── the run ────────────────────────────────────────────────────────────────
@@ -972,8 +1170,14 @@ def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, worke
             raise JudgeError(str(e))
     measures = measure_all(facts, dd, n, frame0, curve, layout, looprep, meta, bar)
     score, passes, failed = verdict(measures, bar)
+    fix_all(measures, scene, facts, meta, bar)
+    retention = predict_retention(facts, dd, n, measures, bar)
+    if retention:
+        from tools import retention as RT
+        retention["plot"] = str(RT.plot(outdir / "retention.latest.png", retention, facts["starts"], f"predicted retention · {scene.name}"))
     report = {"format": "reely-judge/1", "scene": str(scene), "page": page_sha, "proxy": str(mp4), "size": list(size), "duration": D, "bar": bar["path"],
               "barScore": bar["score"], "score": score, "pass": passes, "failed": failed, "tension": tension_part(measures), "measures": measures,
+              "retention": retention,
               "scenes": facts["scenes"], "starts": starts,
               "inputs": {"layout": {k: layout.get(k) for k in ("errors", "findings", "brokenFrames", "cost", "failures")}, "frames": n,
                          "loudness": {"I": curve.get("I"), "TP": curve.get("TP")}}}
@@ -992,12 +1196,20 @@ def say_report(rep, say=print):
                 say(f"      {at_text(w) if w.get('scene') else 'the whole video'} — {w.get('what', '')}")
             if len(m["where"]) > 5:
                 say(f"      … and {len(m['where']) - 5} more (judge.latest.json)")
-            if m.get("advice"):
+            fx = m.get("fix")
+            if fx:
+                say(f"      → fix: {fx['text']}")
+                for ln in (fx.get("diff") or "").rstrip("\n").splitlines():
+                    say(f"        {ln}")
+            elif m.get("advice"):
                 say(f"      → {m['advice']}")
     tp = rep.get("tension")
     if tp:
         say(f"  tension component: {tp['points']:.1f} of {tp['of']:.1f} points ({SOURCE[tp['source']]}, r {tp['r']:.2f}) · "
             f"without it {tp['without']:.0f} → it moves the score {tp['moved']:+.1f}")
+    if rep.get("retention"):
+        from tools import retention as RT
+        say("  " + RT.summary(rep["retention"]) + (f" → {Path(rep['retention']['plot']).name}" if rep["retention"].get("plot") else ""))
     req = ", ".join(LABEL[f] for f in rep["failed"])
     say(f"score {rep['score']:.0f}/100 (the bar: {rep['barScore']:.0f}) · " + ("✓ clears the bar" if rep["pass"] else "✗ below the bar" + (f" — required: {req}" if req else "")))
     say(f"  → {rep['path']}")

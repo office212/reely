@@ -11,6 +11,9 @@ The fixes — each a small edit of the scene file, printed as a diff and logged 
   //@texture static      cost: "texture boils … for no directed motion" (the video's or the style's live texture)
   pace: 'tight'          dead air: the voice is silent too long after a scene's last word (its tail); then re-narrate
   land: '@word'          sync: a block whose `at: '@word'` makes it arrive after its word lands on the word instead
+  mix.lanes.music        tension: the measured tension does not follow the designed curve (r under the bar's `r`) —
+                         the music's level written as lanes that follow the curve (−6 dB in the calmest stretch, +2 dB
+                         at the peak, a few eased keys per scene); a video that writes its own music lane is left alone
   reely narrate          the build refuses a stale narration manifest: narrate again, the way the manifest was made
                          (--estimate, the espeak voice, a --tts-cmd, --lead / --tail / --grid as it records them)
 It never edits narration text, titles or what a block shows. An edit it cannot place unambiguously (a scene built by a
@@ -143,10 +146,48 @@ def tidy(text):
     return " ".join(str(text or "").split())
 
 
+def scenes_array(src):
+    """
+    The elements of the video's `scenes: [ … ]` array, in order → [(a, b) | None]: the span of each element that is an
+    object literal, None for one that is not (a helper's call, a variable). [] when no such array is written.
+    """
+    code, strings = scan(src)
+    m = next((m for m in re.finditer(r"\bscenes\s*:\s*\[", src) if code[m.start()]), None)
+    if not m:
+        return []
+    out, depth, start, k = [], 0, m.end(), m.end()
+    while k < len(src):
+        if not code[k]:
+            k = strings[k][0] if k in strings else k + 1
+            continue
+        c = src[k]
+        if c in "{[(":
+            depth += 1
+        elif c in "}])":
+            if depth == 0:  # the array's own ']'
+                piece = src[start:k]
+                if piece.strip():
+                    out.append(start + (len(piece) - len(piece.lstrip())))
+                break
+            depth -= 1
+        elif c == "," and depth == 0:
+            piece = src[start:k]
+            if piece.strip():
+                out.append(start + (len(piece) - len(piece.lstrip())))
+            start = k + 1
+        k += 1
+    spans = []
+    for a in out:
+        obj = enclosing(src, code, a + 1) if src[a] == "{" else None
+        spans.append(obj if obj and obj[0] == a else None)
+    return spans
+
+
 def scene_objects(src, says):
     """
     The object literal of every scene, found by its `say` → [(a, b) | None]: the i-th scene is the object whose
-    top-level `say` is a string equal to says[i] (whitespace aside), when exactly one object says it.
+    top-level `say` is a string equal to says[i] (whitespace aside), when exactly one object says it. A scene that says
+    nothing (None) is the i-th element of the `scenes` array when that array has one element per scene.
     """
     code, strings = scan(src)
     found = []
@@ -160,6 +201,10 @@ def scene_objects(src, says):
     for text in says:
         hits = [obj for t, obj in found if text is not None and t == tidy(text)]
         out.append(hits[0] if len(hits) == 1 else None)
+    if any(t is None for t in says):
+        arr = scenes_array(src)
+        if len(arr) == len(says):
+            out = [arr[i] if says[i] is None else o for i, o in enumerate(out)]
     return out
 
 
@@ -226,6 +271,235 @@ def fix_land(src, says, scene, at, block_type):
     return src[:k] + "land" + src[k + 2:], None
 
 
+NOT_FOUND = "scene {n}'s object cannot be found by its `say` text (a scene built by a function, or the same sentence twice)"
+
+
+def scene_obj(src, says, scene):
+    """The object literal of scene `scene` (1-based) → (a, b) or None."""
+    objs = scene_objects(src, says)
+    return objs[scene - 1] if 0 < scene <= len(objs) else None
+
+
+def insert_key(src, obj, key, value):
+    """`key: value, ` written into the object literal src[a:b]: in front of its `say` when it has one, else first."""
+    code, strings = scan(src)
+    keys = keys_of(src, code, strings, obj)
+    if "say" in keys:
+        k = keys["say"][0]
+        return src[:k] + f"{key}: {value}, " + src[k:]
+    a = obj[0]
+    return src[:a + 1] + f" {key}: {value}," + src[a + 1:]
+
+
+def fix_scene_key(src, says, scene, key, value):
+    """A key the scene does not write yet (`transition: { intro: false }`, `camera: 'push-in'`), on scene `scene`."""
+    obj = scene_obj(src, says, scene)
+    if not obj:
+        return None, NOT_FOUND.format(n=scene)
+    code, strings = scan(src)
+    if key in keys_of(src, code, strings, obj):
+        return None, f"scene {scene} already writes `{key}:` — change it there"
+    return insert_key(src, obj, key, value), None
+
+
+def quote(text):
+    """A JS string literal for text, in single quotes."""
+    return "'" + str(text).replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def fix_title_at0(src, says, scene):
+    """Scene `scene`'s title written as a plain string → `{ text: …, at: 0 }`: on screen from the first frame."""
+    obj = scene_obj(src, says, scene)
+    if not obj:
+        return None, NOT_FOUND.format(n=scene)
+    code, strings = scan(src)
+    keys = keys_of(src, code, strings, obj)
+    if "title" not in keys:
+        return None, f"scene {scene} writes no title"
+    _, v, text = keys["title"]
+    if text is None:
+        return None, f"scene {scene}'s title is not a plain string — give it `at: 0` there"
+    if not text.strip():
+        return None, f"scene {scene} has no headline (title: '') — write one, with `at: 0`"
+    end = strings[v][0]
+    return src[:v] + "{ text: " + src[v:end] + ", at: 0 }" + src[end:], None
+
+
+SIZE_WORDS = r"extreme close-up|close-up|closeup|wide shot|full shot|medium shot|head and shoulders|head shot|close|medium|wide|full|macro|portrait|headshot"
+LIGHT_ALIAS = {"loop": "loop light", "rembrandt": "rembrandt light", "window": "window light"}  # REAL.parse's aliases
+
+
+def literal_at(src, code, strings, v):
+    """What the value at index v is: ('string', text) · ('object', (a, b)) · ('other', None)."""
+    if v in strings:
+        return "string", strings[v][1]
+    if v < len(src) and src[v] == "{" and code[v]:
+        obj = enclosing(src, code, v + 1)
+        if obj and obj[0] == v:
+            return "object", obj
+    return "other", None
+
+
+def replace_value(src, strings, v, new_literal):
+    """The string literal at index v replaced by new_literal (already quoted)."""
+    return src[:v] + new_literal + src[strings[v][0]:]
+
+
+def fix_shot(src, says, scene, field, value):
+    """
+    A realistic scene's shot with another `light` (field 'light') or camera size (field 'size'): the shot object's key
+    (written or added), or the sentence's word replaced (or appended).
+    """
+    obj = scene_obj(src, says, scene)
+    if not obj:
+        return None, NOT_FOUND.format(n=scene)
+    code, strings = scan(src)
+    keys = keys_of(src, code, strings, obj)
+    if "shot" not in keys:
+        return None, f"scene {scene} writes no shot"
+    v = keys["shot"][1]
+    kind, what = literal_at(src, code, strings, v)
+    if kind == "string":
+        text = what
+        if field == "size":
+            m = re.search(rf"\b({SIZE_WORDS})\b", text)
+            new = text[:m.start()] + value + text[m.end():] if m else f"{text}, {value}"
+        else:
+            m = re.search(r"\b([a-z]+) light(ing)?\b", text)
+            word = LIGHT_ALIAS.get(value, value)
+            new = text[:m.start()] + word + text[m.end():] if m else f"{text}, {word}"
+        return replace_value(src, strings, v, quote(new)), None
+    if kind != "object":
+        return None, f"scene {scene}'s shot is not written in place (a variable or a call) — change its {field} where it is made"
+    skeys = keys_of(src, code, strings, what)
+    if field == "light":
+        if "light" in skeys and skeys["light"][2] is not None:
+            return replace_value(src, strings, skeys["light"][1], quote(value)), None
+        if "light" in skeys:
+            return None, f"scene {scene}'s shot light is not a plain name — change it there"
+        return src[:what[0] + 1] + f" light: {quote(value)}," + src[what[0] + 1:], None
+    if "camera" not in skeys:
+        return src[:what[0] + 1] + f" camera: {{ size: {quote(value)} }}," + src[what[0] + 1:], None
+    cv = skeys["camera"][1]
+    ck, cwhat = literal_at(src, code, strings, cv)
+    if ck == "string":
+        return src[:cv] + f"{{ move: {src[cv:strings[cv][0]]}, size: {quote(value)} }}" + src[strings[cv][0]:], None
+    if ck != "object":
+        return None, f"scene {scene}'s shot camera is not written in place — change its size where it is made"
+    ckeys = keys_of(src, code, strings, cwhat)
+    if "size" in ckeys and ckeys["size"][2] is not None:
+        return replace_value(src, strings, ckeys["size"][1], quote(value)), None
+    if "size" in ckeys:
+        return None, f"scene {scene}'s camera size is not a plain name (a range?) — change it there"
+    return src[:cwhat[0] + 1] + f" size: {quote(value)}," + src[cwhat[0] + 1:], None
+
+
+def fix_camera_move(src, says, scene, value):
+    """A 2D scene's named camera move replaced (`camera: 'drift'`, or the `move` of a camera object), or added."""
+    obj = scene_obj(src, says, scene)
+    if not obj:
+        return None, NOT_FOUND.format(n=scene)
+    code, strings = scan(src)
+    keys = keys_of(src, code, strings, obj)
+    if "camera" not in keys:
+        return insert_key(src, obj, "camera", quote(value)), None
+    v = keys["camera"][1]
+    kind, what = literal_at(src, code, strings, v)
+    if kind == "string":
+        return replace_value(src, strings, v, quote(value)), None
+    if kind == "object":
+        ck = keys_of(src, code, strings, what)
+        if "move" in ck and ck["move"][2] is not None:
+            return replace_value(src, strings, ck["move"][1], quote(value)), None
+    return None, f"scene {scene}'s camera is keyframed or not written in place — change its move there"
+
+
+# ── the mix lanes from the tension curve ───────────────────────────────────
+LANE_LOW, LANE_HIGH = -6.0, 2.0  # dB on the music bus: the calmest stretch of the curve, its peak
+LANE_TOLERANCE = 0.75  # dB a dropped point may be off the line between the kept ones
+LANE_KEYS = 16  # at most
+
+
+def _rdp(pts, tol):
+    """Ramer–Douglas–Peucker on [(t, v)]: the points a line through the kept ones misses by more than tol."""
+    if len(pts) < 3:
+        return list(pts)
+    (t0, v0), (t1, v1) = pts[0], pts[-1]
+    worst, at = -1.0, 0
+    for k in range(1, len(pts) - 1):
+        t, v = pts[k]
+        line = v0 + (v1 - v0) * (t - t0) / (t1 - t0) if t1 > t0 else v0
+        if abs(v - line) > worst:
+            worst, at = abs(v - line), k
+    if worst <= tol:
+        return [pts[0], pts[-1]]
+    return _rdp(pts[:at + 1], tol)[:-1] + _rdp(pts[at:], tol)
+
+
+def lane_keys(times, designed, starts, low=LANE_LOW, high=LANE_HIGH):
+    """
+    The designed tension curve (values at global `times`) → `mix.lanes.music` rows [['3:1.5', dB, 'ioSine'], …]: the music
+    at `high` dB where the curve peaks and `low` dB where it is calmest, a straight map between, the curve simplified to
+    a few keys (each within LANE_TOLERANCE dB). Times are written per scene ('scene:seconds', counted from 1), so a re-timed
+    narration moves them with their scenes. None when the curve is level (nothing to follow).
+    """
+    if not designed or len(designed) != len(times) or len(times) < 2:
+        return None
+    lo, hi = min(designed), max(designed)
+    if hi - lo < 1e-3:
+        return None
+    pts = [(float(t), low + (high - low) * (float(d) - lo) / (hi - lo)) for t, d in zip(times, designed)]
+    tol = LANE_TOLERANCE
+    keep = _rdp(pts, tol)
+    while len(keep) > LANE_KEYS:
+        tol *= 1.5
+        keep = _rdp(pts, tol)
+    rows = []
+    for k, (t, db) in enumerate(keep):
+        i = max(0, max(j for j in range(len(starts) - 1) if t + 1e-9 >= starts[j])) if len(starts) > 1 else 0
+        local = max(0.0, round(min(t, starts[i + 1] - 0.01) - starts[i], 2)) if i + 1 < len(starts) else max(0.0, round(t - starts[i], 2))
+        row = [f"{i + 1}:{local:g}", round(db, 1)]
+        if k:
+            row.append("ioSine")
+        rows.append(row)
+    return rows
+
+
+def lanes_literal(rows):
+    """[['1:0', -6], ['4:2.5', 2, 'ioSine']] as JS."""
+    return "[" + ", ".join("[" + ", ".join(quote(x) if isinstance(x, str) else f"{x:g}" for x in r) + "]" for r in rows) + "]"
+
+
+def fix_lanes(src, rows, bus="music"):
+    """`mix.lanes.<bus>` written next to `scenes`: into the video's `mix` (and its `lanes`) or a new `mix` above `scenes`."""
+    if not rows:
+        return None, "the tension curve is level: there is nothing for the music to follow"
+    code, strings = scan(src)
+    m = next((m for m in re.finditer(r"\bscenes\s*:", src) if code[m.start()]), None)
+    video = enclosing(src, code, m.start()) if m else None
+    if not video or keys_of(src, code, strings, video).get("scenes", (None,))[0] != m.start():
+        return None, "the video's object (the one with `scenes:`) cannot be found in the file"
+    lit = lanes_literal(rows)
+    keys = keys_of(src, code, strings, video)
+    if "mix" not in keys:
+        k = m.start()
+        line = src.rfind("\n", 0, k) + 1
+        indent = src[line:k] if not src[line:k].strip() else " "
+        return src[:k] + f"mix: {{ lanes: {{ {bus}: {lit} }} }},\n" + indent + src[k:], None
+    kind, mix = literal_at(src, code, strings, keys["mix"][1])
+    if kind != "object":
+        return None, "the video's `mix` is not written in place — add lanes.music there"
+    mkeys = keys_of(src, code, strings, mix)
+    if "lanes" not in mkeys:
+        return src[:mix[0] + 1] + f" lanes: {{ {bus}: {lit} }}," + src[mix[0] + 1:], None
+    kind, lanes = literal_at(src, code, strings, mkeys["lanes"][1])
+    if kind != "object":
+        return None, "the video's `mix.lanes` is not written in place — add the music lane there"
+    if bus in keys_of(src, code, strings, lanes):
+        return None, f"the video writes its own mix.lanes.{bus} — an authored automation; follow the tension curve there yourself"
+    return src[:lanes[0] + 1] + f" {bus}: {lit}," + src[lanes[0] + 1:], None
+
+
 def narrate_args(manifest):
     """The `reely narrate` options that made this manifest → (argv, None), or (None, why it cannot be repeated by itself)."""
     voice = str(manifest.get("voice") or "")
@@ -282,6 +556,8 @@ def describe(fix):
         return f"pace: 'tight' on scene {fix['scene']}"
     if t == "land":
         return f"land: {fix['at']!r} on scene {fix['scene']}'s {fix['blockType']} block"
+    if t == "lanes":
+        return f"mix.lanes.{fix.get('bus', 'music')} from the tension curve ({len(fix.get('keys') or [])} keys)"
     return t
 
 
@@ -298,6 +574,8 @@ def apply_fix(src, fix, says, scenes):
         return fix_pace(src, says, fix["scene"])
     if t == "land":
         return fix_land(src, says, fix["scene"], fix["at"], fix["blockType"])
+    if t == "lanes":
+        return fix_lanes(src, fix.get("keys"), fix.get("bus", "music"))
     return None, f"no mechanical fix for {t!r}"
 
 
@@ -383,6 +661,8 @@ def cause(p):
         return f"{f['seconds']:.1f} s of silence after the last word of scene {p['fix']['scene']}"
     if p["measure"] == "sync":
         return f"block {f['block']} of scene {f['scene']} arrives {f['late']:.2f} s after “{f['word'].lstrip('@')}”"
+    if p["measure"] == "tension":
+        return f"the measured tension follows the curve at r = {f.get('r', 0):.2f}: the music's level does not move with it"
     msg = f.get("message") or ""
     return (f"scene {f['scene']}: " if f.get("scene") else "") + (msg if len(msg) <= 160 else msg[:157] + "…")
 
@@ -499,7 +779,8 @@ def finish(run, rep, passes, out, say):
                 where = "; ".join((J.at_text(w) if w.get("scene") else "the whole video") + f" — {w.get('what', '')}" for w in m["where"][:3])
                 mech = all(json.dumps(f["fix"], sort_keys=True) in fixable for f in m.get("findings") or [] if f.get("fix")) and any(f.get("fix") for f in m.get("findings") or [])
                 if not (mech and run.dry):
-                    left.append(f"{m['name']}: {m['text']}" + (f"\n      {where}" if where else "") + (f"\n      → {m['advice']}" if m.get("advice") else ""))
+                    how = (m.get("fix") or {}).get("text") or m.get("advice")
+                    left.append(f"{m['name']}: {m['text']}" + (f"\n      {where}" if where else "") + (f"\n      → {how}" if how else ""))
     ok = bool(rep and rep["pass"])
     report = {"scene": str(run.scene), "passes": passes, "dryRun": run.dry, "pass": ok, "score": rep and rep["score"], "edits": run.log,
               "human": run.human + left, "undo": str(run.undo) if run.backed else None}

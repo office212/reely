@@ -38,6 +38,16 @@ def run(h):
     ms = {x["id"]: x for x in J.measure_all(facts, diffs, n, frame0, None, {"errors": 0, "findings": [], "brokenFrames": []}, None, {}, bar)}
     h.equal({k: ms[k]["pass"] for k in ("motion", "deadAir", "loop", "tension", "sync", "layout")},
             {"motion": False, "deadAir": None, "loop": None, "tension": None, "sync": True, "layout": True}, "the verdicts")
+    # stage 21: every scene's camera read for the taste measure (3, 4 and 3 s: a rhythm), a fix for the failed motion
+    # measure, and the predicted-retention curve steepest in the dead stretch
+    h.check(isinstance(facts.get("shots"), list) and len(facts["shots"]) == 3 and all("camera" in x for x in facts["shots"]), f"the shots: {facts.get('shots')}")
+    h.check(ms["taste"]["pass"] is not None and "rhythm" in ms["taste"]["parts"], f"taste: {ms['taste']['text']}")
+    J.fix_all(list(ms.values()), h.root / "tests/judge_dead.scene.js", facts, {"style": "retro"}, bar)
+    fx = ms["motion"].get("fix") or {}
+    h.check(fx.get("text") and "scene(s) 2" in fx["text"], f"the motion measure's fix names scene 2: {fx}")
+    ret = J.predict_retention(facts, diffs, n, list(ms.values()), bar)
+    h.check(ret["r"][0] == 1.0 and ret["end"] < ret["at3"] < 1.0 and any(4 <= d["t"] <= 6 and d["why"] == "still" for d in ret["drops"]),
+            f"retention: steepest in the dead stretch of scene 2: {ret['drops']}")
     # no tension curve: no tension component — unless the bar's `arc` holds the video to the director's arc (its three
     # scenes' intensities), graded into the score
     arcbar = dict(bar, measures=dict(bar["measures"], tension=dict(bar["measures"]["tension"], arc=1)))

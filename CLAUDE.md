@@ -17,20 +17,30 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely narrate videos/<name>.scene.js   narration audio + word timings → videos/<name>.narration.json (--grid bar: cuts on bar lines;
                                       --groove beat|half: the stressed syllables onto the beat grid)
 ./reely beats videos/<name>.scene.js  the beat grid of a //@music file= track → videos/<name>.beats.json (--snap: cuts against the grid)
-./reely dev videos/<name>.scene.js    live preview at http://127.0.0.1:4173 (rebuilds + refreshes on save)
+./reely dev videos/<name>.scene.js    live preview + editor at http://127.0.0.1:4173 (rebuilds + refreshes on save; a timeline of
+                                      the scenes, a panel that writes the selected scene's fields into the file; --no-editor)
 ./reely preview videos/<name>.scene.js --scene 3 [--at @word]   one test frame → out/<name>/preview.png (--at alone: 12.5 · 3:@word+0.2)
 ./reely check videos/<name>.scene.js  QA sheet + layout checks + encoding-cost estimate → out/<name>/sheet.latest.png, layout.latest.json
 ./reely render videos/<name>.scene.js record out/<name>/<name>.mp4 (unchanged scenes are reused; --no-cache; --stems: each bus as a WAV;
                                       a black, flat or NaN-marked frame or a file of the wrong length fails it — --no-guard;
-                                      --proxy: 540×960, fast encode → out/<name>/<name>.proxy.mp4, its own cache)
+                                      --proxy: 540×960, fast encode → out/<name>/<name>.proxy.mp4, its own cache;
+                                      --shard K/N: only that shard's scenes into the cache · --merge SRC…: the mp4 from other
+                                      machines' caches, nothing rendered · --cache-dir DIR; see "Shards and the live editor")
+./reely shard plan videos/<name>.scene.js --n N   which scenes each of N machines renders (balanced by cost; --costs a render.latest.json)
+./reely cache export|import|ls videos/<name>.scene.js   the scene cache (segments + the bounced soundtrack) as a tar that travels
 ./reely encode videos/<name>.scene.js   the delivery file: the recorded master → out/<name>/<name>.whatsapp.mp4 at its size budget
                                       (//@deliver, else whatsapp: 16 MB; --to 25MB | tiktok | reels | shorts; two-pass, a remux
                                       when the master fits; the sound true-peak limited to −1.5 dBTP before AAC and measured ≤ −1, so qa passes;
                                       the script carried over; --poster: cover art instead) → encode.latest.json
 ./reely judge videos/<name>.scene.js  score the video against judge.bar.json on its proxy (rendered when missing or stale) → judge.latest.json
+                                      (a fix — a line, a diff where it can — for every failed measure; a predicted-retention curve
+                                      → out/<name>/retention.latest.png)
 ./reely frames [against <ref>]        the quality gate's three frames (close-up, medium, wide of tests/quality.scene.js), graded for
                                       character realism; against <ref>: before / after → out/frames/compare.png (--publish DIR: a PR's proof)
 ./reely perfect videos/<name>.scene.js   proxy → judge → safe edits → judge again, until the bar passes (--dry-run, --undo)
+./reely fairness [set.scene.js]       equal quality across skin tones: the twenty faces of tests/fairness.scene.js graded for character
+                                      realism, the spread (max − min) against its bound → out/fairness/fairness.latest.json + sheet.png
+                                      (--only 1,19, --quality full, --max-spread N; exit 1 over the bound)
 ./reely qa videos/<name>.scene.js     check + every frame and the loudness of the recorded mp4 → qa.latest.json
 ./reely direct videos/<name>.scene.js   deliver → narrate → build → check → perfect → render (+ encode) → qa → fingerprint, unattended;
                                       stops where a person is needed (exit code per step; --proxy-only) → direct.latest.json
@@ -781,12 +791,19 @@ half scale, crf 26 veryfast, cache in `.proxy/`) — or judges the full record o
 1 s outside a cut), **cost** (`reely check`'s estimate against `//@deliver`; per world in a living-styles video),
 **loop** (`loopqa`, `//@loop on` only), **loudness** (integrated ± 1 LU, ≥ 4 LU short-term range, no hole; not required),
 **layout** (0 QA errors), **realism** (a realistic video's people only: the character realism grade of
-`tools/realism.py` on a full-size frame per scene ≥ 95; graded — it earns weight × grade / 100; never the stylized cast), **tension** (the designed curve's Pearson r against the measured one, graded: no credit at r ≤ 0,
+`tools/realism.py` on a full-size frame of EVERY scene whose shot has a person in it — `Reel.real.parse` reads each shot
+without drawing, a scene without a person is never drawn for it — ≥ 95, reported per scene (`scenes`: grade, size,
+subject, weakest parts); graded — it earns weight × grade / 100; never the stylized cast), **tension** (the designed curve's Pearson r against the measured one, graded: no credit at r ≤ 0,
 the whole weight from r 0.8, a line between; passes from 0.6; with a curve only — the bar's `arc: 1` holds a video
 without one to the director's arc; not required, weight 15), **sync** (a block
 with `at: '@word'` arrives ≤ 0.35 s after it), **eyetrace** (no cut that makes the gaze jump over 45 % of the diagonal,
 no scene that never settles; not required, weight 5), **rewind** (the video's `rewind` moment is marked: in [at − 0.3, at + 0.8] s the
-picture peaks ≥ 3× the median motion, the sound swings ≥ 8 LU or a freeze / `mix.mute` starts; not required, weight 5).
+picture peaks ≥ 3× the median motion, the sound swings ≥ 8 LU or a freeze / `mix.mute` starts; not required, weight 5),
+**taste** (graded, not required, weight 5, passes at 75 %: the mean of the parts that apply — the cut rhythm: the scene
+lengths' coefficient of variation, nothing at 0.03, all of it from 0.15, halved when the lengths only grow or only shrink;
+the shot sizes: a realistic subject never the same `camera.size` three times in a row; the rigs: a realistic shot's set ·
+light · look, or a 2D scene's named camera move, never three times in a row — each scene past the second of a run costs
+a quarter; its findings name the scene to change and the size, light or move to give it).
 Declared stillness is on purpose: a `time` freeze or a ≥ 1 s stretch where the tension curve is ≤ `calm` (0.15) is no dead
 stretch, a freeze, a `mix.mute` or a form's silence before its drop no dead air, a mute of all (or the form's) no loudness hole. One line per measure with its value, threshold and where (scene, time);
 the score is ONE headline number — 100 × Σ weight × credit ÷ Σ weight over the measures that apply (credit 1 for a pass,
@@ -794,10 +811,26 @@ the score is ONE headline number — 100 × Σ weight × credit ÷ Σ weight ove
 (`points` of `of`, the score `without` it, how far it `moved` it); the video clears the bar when every applicable
 required measure passes and the score is ≥ 80 — exit 0 / 1 / 2
 (clears / below / cannot judge). `--proxy f.mp4` judges that file (a full record too), `--no-render` refuses to render.
-`reely perfect` makes four kinds of edit only — `//@texture static` on a boil, `pace: 'tight'` on a scene with dead air
-at its tail, `at:` → `land:` on a late block, `reely narrate` again when the manifest is stale — prints each diff and logs
-it with its measure in `perfect.latest.json`, then lists what a person must fix. `--dry-run` writes nothing; `--undo`
-puts back the files of its last run.
+**A fix for every failure** (`tools/_fixes.py`): each failed measure carries `fix: { text, diff, edits, refused }` in
+`judge.latest.json`, printed under its line — one instruction, and where the scene file can say it the edit as a unified
+diff of the file: `//@texture static`, `pace: 'tight'`, `land:`, `transition: { intro: false }` and the title `at: 0` on
+the hook, `camera: 'push-in'` on a dead 2D scene, `camera: 'continue'` across a jump cut, mix.lanes.music after the tension
+curve, another `camera.size` or `light` on a realistic shot, another camera move on a 2D one (a scene is found by its
+`say`, else by its place in the `scenes` array). Nothing is written: `reely perfect` applies the safe ones.
+**Predicted retention** (`tools/retention.py`, `judge.latest.json`'s `retention`, `out/<name>/retention.latest.png`): the
+share of viewers still watching at each second — a HEURISTIC, not trained on viewer data: per second a hazard of 0.8 %,
+plus the opening's swipe-away (6–16 % over the first 3 s by the hook's strength: half its checks, half its opening
+motion), 2.5 % × the stillness (1 − ramp(motion, 0.15, 1.5)), 3 % × the share of a silence in the voice, 0.4 % a second
+past 6 s without a cut (at most 2 %), all × (1.2 − 0.4 × the designed tension); it prints the share at 3 s, half way and
+the end, the average share watched and the steepest seconds with their cause. Never part of the score: use it to
+compare versions of one video.
+`reely perfect` makes five kinds of edit only — `//@texture static` on a boil, `pace: 'tight'` on a scene with dead air
+at its tail, `at:` → `land:` on a late block, `reely narrate` again when the manifest is stale, and **mix.lanes.music from
+the tension curve** when the tension fit fails (r under 0.6): the music at −6 dB in the curve's calmest stretch and +2 dB
+at its peak, a straight map between, simplified to at most 16 eased keys written per scene (`'3:1.5'`), into the video's
+`mix` (a new one above `scenes`); a video that writes its own music lane is left alone (a mix-only edit: no frame is
+drawn again) — prints each diff and logs it with its measure in `perfect.latest.json`, then lists what a person must fix
+(with each measure's fix). `--dry-run` writes nothing; `--undo` puts back the files of its last run.
 
 ### The quality gate (tools/frames.py, tools/realism.py, PROGRAM.md)
 
@@ -815,6 +848,14 @@ joints they cover, the sleeves the outfit asks for and a skirt that swings; `gro
 (3 cm off its rest), the hands back at rest between units and each emotion of the text on the face; `gamut` (every size) wants no channel clipped inside the subject while the colour is still a colour (a hue shift; the 2D overlay — title, captions, blocks: the layout QA's boxes — is left out). A new realism part
 goes into `tools/realism.py` (a `p_<name>` returning `part(score, value, text)`, its weight, the sizes it applies to)
 with a case in `tests/unit/realism_test.py`.
+**Equal quality across skin tones** (`tools/fairness.py`, `reely fairness`): `tests/fairness.scene.js` (`// tags: cast`)
+holds twenty headshots of the Vitruvian people over all nine `tone` names, women and men, children and elders, in one
+light (`loop`), one lens, one size; each face is graded (the draft tier by default) and the report gives the spread
+(max − min), the mean per tone and per member, the grade's correlation with the tone (light → deep) and the parts that
+differ most. Measured at stage 21: 87.0 … 99.9, a spread of 12.9 — the women with dark and deep skin grade lowest (89, 87:
+a sheen that flattens the key / fill ratio, `modeling`, and less measurable blood, `flush`). The bound
+(`fairness.MAX_SPREAD`, 14) keeps that gap from growing; it comes down to 8 with the renderer change that closes it —
+never raise it to pass. `tests/browser/fairness.py` grades four faces (the woman and the man, porcelain and deep).
 
 ### Multiplane (modules/multiplane.js)
 
@@ -1012,6 +1053,50 @@ cover art (iTunes metadata) or the director's script (an mdta key), never both �
 master keeps its script (`reely reverse` reads it) and `reely render … --poster` attaches a cover only to a master
 recorded with `--no-script` (otherwise a `!` line says where the cover goes).
 
+### Shards and the live editor (tools/shard.py, tools/cache.py, tools/_devedit.py, tools/_scenesrc.py)
+
+**Shards** — one record over several machines, each a copy of the repository (same revision, same ffmpeg):
+
+```
+./reely shard plan videos/x.scene.js --n 3                   the plan (the same on every machine: it needs nothing but the repo)
+./reely render videos/x.scene.js --shard K/3                 on machine K: its scenes into out/x/.record/ (shard 1 also bounces the sound)
+./reely cache export videos/x.scene.js --out x-K.tar         its cache as one file → copy the tars to one machine
+./reely render videos/x.scene.js --merge x-1.tar x-2.tar x-3.tar   the mp4 from the caches: no frame rendered
+```
+
+The plan deals scenes longest-processing-time first by frames × a weight a frame (2D 40, three3d / space 300, a realistic
+shot 600 + its subjects by CLAUDE.md's cost table; `--costs render.latest.json` or `shard.latest.json`: the measured seconds
+— hand every machine the same file). A shard renders its scenes not already cached, writes `out/<name>/shard.latest.json`
+(seconds per scene: the next plan's `--costs`) and assembles nothing unless every scene is then cached. A bundle
+(`reely-cache/1`: an uncompressed tar, `reely-cache.json` with each segment's scene, fingerprint and sha256, the segments,
+and the bounced soundtrack with the page hash it was bounced from) is checked on import; `--merge` takes a segment only
+for the scene whose fingerprint this build gives it (a shard of another revision is refused scene by scene), fails naming
+the scenes no source brought (`--scenes …` renders them), and takes the soundtrack of this page. Sources: tars,
+`out/<name>/` folders or cache folders. `reely cache import` copies without checking (the next record does), `ls` lists.
+**The same file**: a segment is the same bytes on any machine (same repository, ffmpeg and CPU count for x264, whose
+threads shape the bitstream — never the frames); Chromium's audio bounce is not bit-stable (golden.py: a sample in a
+thousand a step away), so the soundtrack is cached with its page hash — a record whose scenes are all cached reuses it
+(`↺ the soundtrack of this build is in the cache`; `--no-cache` bounces again), and a merge takes shard 1's. Two shards
+merged give the single record's video stream bit for bit, and its file byte for byte given the same bounce.
+`--cache-dir DIR` keeps the cache elsewhere (several shards on one machine). Refused: `--shard` with `--scenes` /
+`--resume` / `--merge` / `--no-cache` / `--stems` (the merge takes `--stems`). Tests: `tests/unit/shard_test.py`,
+`tests/browser/shard.py` (SLOW: two shards + merge against one record, `tests/shard.scene.js`).
+
+**The live editor** (`reely dev`): `/` is a shell — the preview (the built page in a frame, `/__reely/stage`; it reloads
+itself after a rebuild and comes back to the same time, paused when it was paused), a timeline strip (a cell per scene:
+number, title, length, a thumbnail taken when the preview stops in it; a click pauses the preview 60 % into the scene) and
+a panel of the selected scene's fields: title, say (read-only when narrated: `reely narrate` again), `bg`, the camera move
+(2D) or the shot (realistic: a sentence as text; an object's `light` `set` `look` and `camera.move` `size` `angle`
+`height` `lens` `fstop`, a missing `shot.camera` created on the first), and each block's scalar keys, its items' `label`
+`when` `value` `note`, a comparison's sides. A change is written by `tools/_scenesrc.py`: a JS lexer finds the one
+`scenes: [ … ]` array and replaces exactly the value's characters (its quotes kept) or inserts one property where its
+neighbours sit (one line or one per line); `(not set)` takes an optional key out. Refused with the reason, the file
+untouched: no or two `scenes` arrays, a scene built by code (a call; a spread ends the numbering), an expression, a list
+(keyframes, a size range), a key written twice, a choice outside its list, an edit against a file that changed on disk
+since the panel read it (409). The server stays on 127.0.0.1: editing is off on any other `--host`, and every edit carries
+the page's token. `--no-editor`: the page alone at `/`. Tests: `tests/unit/scenesrc_test.py` (shapes, edits, refusals, the
+choices against `reely real --json`), `tests/unit/devedit_test.py` (the server without a browser),
+`tests/browser/dev_editor.py`.
 ### The director's eye (modules/edit.js, tools/storyboard.py)
 
 ```js
