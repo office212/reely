@@ -380,6 +380,7 @@ def main(argv=None):
         for r in rows:
             if len(r) > 4 and r[0] in ("layout", "browser"):
                 secs[f"layout:{r[1]}" if r[0] == "layout" else f"browser:{r[1]}"] = round(r[4], 1)
+        tf.parent.mkdir(parents=True, exist_ok=True)  # a shard of one layout check has made no out/ of its own
         tf.write_text(json.dumps({"format": "reely-ci-timings/1", "about": "seconds per layout check and browser test, measured by `reely selftest --timings`: how --shard balances CI", "seconds": dict(sorted(secs.items()))}, indent=1) + "\n", encoding="utf-8")
 
     wide = max([len(r[1]) for r in rows] + [10])
