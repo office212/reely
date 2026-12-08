@@ -395,18 +395,18 @@ quality tiers with measured times, and how to sculpt a new subject.
 
 <img src="docs/img/readme-showcase.webp" alt="Five frames of the showcase video: a woman in window light asking if that is really her, a man on the street, an elder in the lab, a child in the living room, the woman again speaking to the camera" width="100%">
 
-`videos/voice.scene.js` — *Why Does Your Voice Sound Weird?*, 11 scenes, 73 s — is the finish line of the realism
+`videos/voice.scene.js` — *Why Does Your Voice Sound Weird?*, 11 scenes, 70 s — is the finish line of the realism
 program ([PROGRAM.md](PROGRAM.md)): one video that uses all of it at once. Four Vitruvian people, each with their own
-complexion, hair and idle body, speak the narration (lips, `act: 'auto'`, blinks after phrases, breaths before them, a
-conversation gaze); they stand in the room, the lab and the street (depth layers, floor reflections, contact shadows)
+complexion, hair and idle body, speak the narration in their own neural voices (Kokoro, a `voice:` per scene; the lips
+on the aligned phonemes; `act: 'auto'`, blinks after phrases, breaths before them, a conversation gaze); they stand in the room, the lab and the street (depth layers, floor reflections, contact shadows)
 under window, loop and Rembrandt light; the camera is held by someone, keeps the 180° rule across the two-shot and the
 single after it, and racks onto a face on a starred word; post grain, halation and skin protection finish each frame.
 Blocks (a flow, a cutaway, a comparison) and kinetic type sit over quiet shots of the same sets. The sound has each set's
 room tone and foley, a score that listens to the narrator (`voicescore`), and music and master lanes that follow a
 per-scene tension curve up to the rewind moment in scene 8 and down to a hushed ending.
 
-`reely judge` scores it **97/100**: hook, motion, dead air, cost, loudness (7.1 LU of range), layout, sync, eyetrace,
-the rewind moment and character realism (97) all pass; the tension fit is r = 0.65.
+`reely judge` scores it **97/100**: hook, motion, dead air, cost, loudness (7.9 LU of range), layout, sync, eyetrace,
+the rewind moment and character realism (97) all pass; the tension fit is r = 0.61.
 
 ### The cast
 
@@ -493,6 +493,28 @@ like the music. A person's clothes rustle and their foot shuffles each time they
 plan the body moves by, so the sound lands on the movement. A dog on its walk clip puts its paws down four times a cycle.
 Those sounds carry the set's room: the tiled lab rings, the living room is close, and the street answers once from across
 the road. `soundscape: false` turns it off, or `{ tone, cloth, steps, room }` sets the levels (`tests/soundscape.scene.js`).
+
+## The voice
+
+`reely narrate` speaks the script in a draft voice (espeak-ng) or, with `--engine kokoro`, in a **neural voice** that runs
+offline: Kokoro-82M v1.0 (Apache-2.0) through sherpa-onnx, 28 English speakers (`reely voices list`), fetched once with
+`reely voices install kokoro` (≈ 132 MB, sha256-checked, outside the repository — the narration's audio is committed, so
+a build never needs it). Each sentence is read whole; numbers, years, ordinals, money and symbols are spelled out
+("206" → "two hundred and six"); a word the voice does not know is phonemised by espeak-ng into its lexicon instead of
+being skipped; a breath goes in before a phrase that follows a pause, and the track sits in a small booth.
+
+```bash
+./reely voices install kokoro                       # once
+./reely narrate videos/x.scene.js --engine kokoro --voice am_michael
+```
+
+**Words and phonemes are measured on the voice** (`tools/align.py`). espeak-ng reports the exact word and phoneme of
+every sample it speaks; for any other voice it says the same text at that voice's pace and the two recordings are
+warped onto each other frame by frame (MFCC + DTW — espeak at 190 wpm lands on espeak at 135 within a few milliseconds).
+Word anchors land where the voice really says the word, and the manifest carries each scene's phonemes. The mouth reads
+them — closed on *m b p*, the lower lip on the teeth for *f v*, rounded on *u w*, spread on *ee*, a vowel as open as the
+voice is loud — on the 2D actors and on the realistic people (`lips: true`). A finished recording's timed words get their
+phonemes too.
 
 ## Type, foley and a score that listens
 
@@ -925,7 +947,7 @@ What the director's tools show, on the yawn video:
 | `videos/faceid.scene.js` | How Does a Phone See Your Face in the Dark? | 5 × 8 s = 40 s | `dotmatrix` | a short format written for one style's own helpers |
 | `videos/penguin.scene.js` | How Do Penguins Survive the Cold? | 10 scenes, narration-timed ≈ 84 s | `realistic` | the realistic render mode: shots, a huddle of eight subjects, rack focus on words, blocks over shots |
 | `videos/yawn.scene.js` | Why do we yawn? | 11 scenes, narration-timed ≈ 84 s (a recorded voice) | `flat` | the first video made end to end with `/direct` and `reely direct`: a tension curve, a colour script that heats the picture and flips it cold, a 0.6 s freeze with every sound cut, mix lanes that follow the heat; judged 94/100, delivered to WhatsApp at 14.2 MB |
-| `videos/voice.scene.js` | Why Does Your Voice Sound Weird? | 11 scenes, narration-timed = 73 s | `realistic` | [the showcase](#the-showcase-every-stage-in-one-video): the speaking Vitruvian cast in three sets, coverage across a two-shot, blocks and kinetic type over shots, foley, voicescore, mix lanes on a tension curve, a rewind; judged 97/100 |
+| `videos/voice.scene.js` | Why Does Your Voice Sound Weird? | 11 scenes, narration-timed = 70 s | `realistic` | [the showcase](#the-showcase-every-stage-in-one-video): the speaking Vitruvian cast in four neural voices in three sets, coverage across a two-shot, blocks and kinetic type over shots, foley, voicescore, mix lanes on a tension curve, a rewind; judged 97/100 |
 
 ## Showreel
 

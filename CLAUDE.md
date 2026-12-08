@@ -51,6 +51,7 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely variants videos/<name>.scene.js   N variants of one scene file (style, palette, hook, pace, music, tension) → out/<name>/variants/
                                       (--n 6, --axes, --seed; --judge: a ranked table; --pick K|best adopts one; see "Variants and poster")
 ./reely poster videos/<name>.scene.js   the best frame as cover art → out/<name>/poster.png + thumb.png (--at; encode … --poster attaches it)
+./reely voices list | install kokoro | say "…" --voice am_michael   the neural voice's speakers and model (fetched once)
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
@@ -64,7 +65,7 @@ from blocks → build → QA sheet → fix → record. `/direct "topic"` (`.clau
 chosen for a reason → the scene file → `reely direct` until it is green.
 
 `reely` is `reely.py`; `build` / `check` / `render` / `qa` hand their options to `build.py` / `sheet.py` / `record.py` / `qa.py`,
-which still work on their own. Needs Python 3.10+, Node, ffmpeg, Playwright + Pillow + NumPy (`requirements.txt`).
+which still work on their own. Needs Python 3.10+, Node, ffmpeg, espeak-ng, Playwright + Pillow + NumPy (`requirements.txt`; sherpa-onnx for the neural voice).
 All Python must run on **3.10** (the render machine's version; CI runs 3.10): no 3.11+/3.12-only syntax or library calls —
 in an f-string's `{…}`, no backslash, no comment and never the string's own quote. `tests/unit/py310_test.py` checks every file.
 If Playwright's own Chromium is missing, set `REELY_CHROME=/path/to/chrome`.
@@ -132,6 +133,7 @@ Per scene:
 | `droste` · `rewind` | the scene inside itself: `{ frame: 'figure', depth: 4, zoom, rot, lag }` (`false`: the video's droste off here) · a tape rewind: `{ at: '@word', back: 1.5, dur: 0.6 }` (see "Droste and time"). |
 | `planes` · `lens` | depth planes around the scene, moving with the camera by their depth (`false`: the video's off here) · the lens over them: focus, depth of field, bokeh, haze (see "Multiplane"). |
 | `kinetic` | the say set as moving type on its word timings: `'slam'` or `{ style, emphasis, beat, … }` — a `kinetic` block after the scene's own (see "Kinetic type and acting"). |
+| `voice` | who speaks this scene's `say` for `reely narrate`: a Kokoro speaker (`af_heart` `am_michael` `bf_emma` … — `reely voices list`) with `--engine kokoro`; the espeak-ng draft takes its accent and sex. A video of several people gives each their own voice |
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
 | `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
 | `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
@@ -453,6 +455,7 @@ audio it describes. Commit both. Format `reely-narration/1`:
 | `scenes[i].text` | the sentence the timings belong to — must equal the scene's `say` |
 | `scenes[i].start`, `.duration` | where the scene sits on the video's timeline (seconds). Durations must be 1.5–60 s |
 | `scenes[i].words` | `[word, t0, t1]` in seconds **on the video's timeline** (the audio file starts at 0) |
+| `scenes[i].phones` | `[phoneme, t0, t1]` on the same timeline: espeak-ng's phonemes aligned on the voice (`tools/align.py`; not with `--estimate`). The lips read them first; an older manifest without them still builds |
 | `grid`, `scenes[i].grid` | only after `--grid`: `{ unit, source, tempo, lock }` of the beat grid the cuts were put on, and the seconds each scene's tail was padded by. The build refuses the manifest when the music's tempo or track has moved since |
 
 The contract:
@@ -468,11 +471,20 @@ Ways to narrate:
 | command | result |
 |---|---|
 | `reely narrate x.scene.js` | espeak-ng speaks each phrase, each phrase is measured, audio is assembled (draft voice) |
+| `… --engine kokoro --voice am_michael` | the neural voice (Kokoro-82M v1.0, Apache-2.0, offline via sherpa-onnx; `reely voices install kokoro` once, ≈ 132 MB into `~/.cache/reely/voices`): whole sentences, numbers and symbols spelled out (`tools/tts.speakable`), a word its lexicon lacks phonemised by espeak-ng, a breath before a phrase after a pause, the `booth` room (`--room`, `--no-breaths`, `--speed`); `reely voices list` names the 28 English speakers |
 | `… --tts-cmd 'my-tts --text {text} --out {out}'` | your own voice engine, one call per sentence (must write a WAV) |
 | `… --audio voice.mp3 --words words.json` | a finished recording + word timestamps (Whisper / ElevenLabs JSON: `[{word,start,end}]`); scenes are cut at the sentence gaps |
 | `… --estimate` | no audio: words timed at a reading pace (`--rate`), for drafts and silent videos |
 
-Options: `--groove beat|half` (stressed syllables onto the grid; see "Voicescore"), `--rate` (words per minute, default 155), `--lead`, `--tail` (the defaults; a scene's own pace wins),
+**Words and phonemes are measured on the voice** (stage 13, `tools/align.py`): espeak-ng's own word and phoneme events
+(libespeak-ng through ctypes), carried onto any other voice by a frame warp (MFCC + DTW; espeak at another pace lands
+within ~5 ms); a recording's timed words get espeak's phonemes inside their spans. The mouth reads `S.phones` first
+(`Reel.kinetic.PHONES`: closed on m b p, the teeth on f v s z, round on u: w, wide on i: e, open on a @; the lips 30 ms
+ahead; a vowel as open as the voice is loud) — the 2D actor and a realistic person's rig (`lips: true`; the probe's
+`face.lips`). Without libespeak-ng the words are spread over each phrase as before. Fixtures: `tests/phones.scene.js`,
+`tests/phones_real.scene.js`.
+
+Options: `--engine espeak|kokoro`, `--groove beat|half` (stressed syllables onto the grid; see "Voicescore"), `--rate` (words per minute, default 155), `--lead`, `--tail` (the defaults; a scene's own pace wins),
 `--voice`, `--grid beat|bar` (pad each scene's tail forward so every cut lands on the music's next beat / bar line; the
 score then plays its tempo as written, `lock=off`; a finished recording moves each cut inside the silence between
 sentences). With a finished recording, `lead: 0` on a scene cuts exactly on its first word.
@@ -1518,14 +1530,14 @@ tracks: [
 | `emphasis` | an emphasised (*starred*) word | wow |
 | `pointing` | a word: you your youre yours yourself this these here look see | point |
 
-#### Lip-sync visemes (`actor: { lips: true }`, the default with act: 'auto'; between words the mouth is the pose's)
+#### Lip-sync visemes (`actor: { lips: true }`, the default with act: 'auto', and a realistic person's `lips: true`; between words the mouth is the pose's; a vowel opens as wide as the voice is loud)
 
-| viseme | with audio (level, spectral centroid) | without audio (letters) |
-|---|---|---|
-| `closed` | level under 0.1 | m b p |
-| `round` | centroid under 1100 Hz | o u w |
-| `wide` | centroid over 2300 Hz | e i y |
-| `open` | anything else, as wide as the voice is loud | a (and, a little, every other letter) |
+| viseme | from the phonemes (`reely narrate` aligns them; first choice) | with audio (level, spectral centroid) | without audio (letters) |
+|---|---|---|---|
+| `closed` | p b m | level under 0.1 | m b p |
+| `round` | u: U O: w, and the round half of oU aU OI | centroid under 1100 Hz | o u w |
+| `wide` | i: I e E eI; s z S Z tS dZ T D on the teeth | centroid over 2300 Hz | e i y |
+| `open` | a A: @ V 3: aI; f v (lower lip on the teeth) and the other consonants a little | anything else, as wide as the voice is loud | a (and, a little, every other letter) |
 
 #### World changes (`worlds: [{ from, to, style, palette, via }]`, a scene's `world:`; `via` — or `out`, back to the video's style — takes these and every transition type)
 

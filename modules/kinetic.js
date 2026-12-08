@@ -587,6 +587,57 @@
     }
     return null;
   }
+  /**
+   * espeak-ng's phonemes (`reely narrate` aligns them: tools/align.py) → the mouth: [shape, open, consonant] — closed for
+   * p b m, the lower lip on the teeth for f v, the teeth for s z S Z tS dZ T D, rounded lips for the back vowels and w,
+   * spread lips for the front vowels, open for the open ones. A diphthong is two shapes over its two halves.
+   */
+  const PHONES = (() => {
+    const out = {},
+      put = (list, v) => list.split(' ').forEach(p => (out[p] = v));
+    put('p b m', ['closed', 0, null]);
+    put('f v', ['open', 0.1, 'fv']);
+    put('s z S Z tS dZ T D', ['wide', 0.12, 'teeth']);
+    put('t d n l r k g N h x ? j', ['open', 0.22, null]);
+    put('w W', ['round', 0.15, null]);
+    put('u: U u U@ O: O 0 o@ O@ o', ['round', 0.5, null]);
+    put('i: i I I2 I# e E e@ eI i@ i@3 E2 E3', ['wide', 0.5, null]);
+    put('a A: A@ a# @ @L @2 @5 V 3: 3 aa a2', ['open', 0.75, null]);
+    out.aI = [['open', 0.8, null], ['wide', 0.45, null]];
+    out.aU = [['open', 0.8, null], ['round', 0.45, null]];
+    out.oU = out['@U'] = [['open', 0.5, null], ['round', 0.45, null]];
+    out.OI = [['round', 0.55, null], ['wide', 0.4, null]];
+    out.eI = [['wide', 0.5, null], ['wide', 0.35, null]];
+    out['U@'] = [['round', 0.45, null], ['open', 0.5, null]];
+    return out;
+  })();
+  /** The table entry of a phoneme (its stress and length marks dropped when the whole name is not known). */
+  const phoneOf = p => PHONES[p] || PHONES[String(p).replace(/[',%=]/g, '')] || PHONES[String(p).replace(/[^A-Za-z@:]/g, '')] || ['open', 0.4, null];
+  /**
+   * The mouth from the phonemes at scene time t: { shape, open, cons } (cons: 'fv' | 'teeth' | null), or null outside them.
+   * The lips lead the sound by 30 ms; `level` (0…1, the voice's loudness there; null without audio) opens a vowel as wide
+   * as the voice is loud, else a vowel opens on a sine over its length.
+   */
+  function visemePhone(phones, t, level) {
+    const u = t + 0.03;
+    let lo = 0,
+      hi = phones.length - 1;
+    while (lo <= hi) {
+      const m = (lo + hi) >> 1;
+      if (phones[m].t1 <= u) lo = m + 1;
+      else if (phones[m].t0 > u) hi = m - 1;
+      else {
+        const ph = phones[m],
+          f = (u - ph.t0) / Math.max(1e-6, ph.t1 - ph.t0),
+          e = phoneOf(ph.p),
+          [shape, base, cons] = Array.isArray(e[0]) ? e[f < 0.5 ? 0 : 1] : e,
+          vowel = base >= 0.35,
+          open = !vowel ? base : level != null ? base * (0.45 + 0.75 * level) : base * (0.55 + 0.45 * Math.sin(Math.PI * f));
+        return { shape, open: clamp(open), cons, phone: ph.p };
+      }
+    }
+    return null;
+  }
   /** The scene's speaking spans (gaps under 0.3 s bridged): the mouth moves inside them and rests outside. */
   function speaking(words) {
     const out = [];
@@ -604,11 +655,25 @@
   function mouthOf(S) {
     const words = S.words,
       spans = speaking(words),
-      voice = root.__VOICE__;
+      voice = root.__VOICE__,
+      phones = S.phones || [];
+    const levelAt = t => {
+      if (!(voice && voice.amp)) return null;
+      const k = Math.round((S.start + t) / voice.hop);
+      let a = 0,
+        m = 0;
+      for (let j = k - 1; j <= k + 1; j++)
+        if (j >= 0 && j < voice.amp.length) {
+          a += voice.amp[j];
+          m++;
+        }
+      return m ? clamp((a / m / 99 - 0.1) / 0.6) : 0;
+    };
     return t => {
       let on = false;
       for (const sp of spans) if (t >= sp[0] - 0.04 && t < sp[1] + 0.06) on = true;
       if (!on) return null;
+      if (phones.length) return visemePhone(phones, t, levelAt(t)) || { shape: 'closed', open: 0.05, cons: null };
       if (voice && voice.amp) {
         const k = Math.round((S.start + t) / voice.hop),
           n = voice.amp.length;
@@ -686,13 +751,13 @@
         ]),
       },
       {
-        title: "Lip-sync visemes (`actor: { lips: true }`, the default with act: 'auto'; between words the mouth is the pose's)",
-        columns: ['viseme', 'with audio (level, spectral centroid)', 'without audio (letters)'],
+        title: "Lip-sync visemes (`actor: { lips: true }`, the default with act: 'auto', and a realistic person's `lips: true`; between words the mouth is the pose's; a vowel opens as wide as the voice is loud)",
+        columns: ['viseme', 'from the phonemes (`reely narrate` aligns them; first choice)', 'with audio (level, spectral centroid)', 'without audio (letters)'],
         rows: [
-          ['closed', 'level under 0.1', 'm b p'],
-          ['round', 'centroid under 1100 Hz', 'o u w'],
-          ['wide', 'centroid over 2300 Hz', 'e i y'],
-          ['open', 'anything else, as wide as the voice is loud', 'a (and, a little, every other letter)'],
+          ['closed', 'p b m', 'level under 0.1', 'm b p'],
+          ['round', 'u: U O: w, and the round half of oU aU OI', 'centroid under 1100 Hz', 'o u w'],
+          ['wide', 'i: I e E eI; s z S Z tS dZ T D on the teeth', 'centroid over 2300 Hz', 'e i y'],
+          ['open', 'a A: @ V 3: aI; f v (lower lip on the teeth) and the other consonants a little', 'anything else, as wide as the voice is loud', 'a (and, a little, every other letter)'],
         ],
       },
     ],
@@ -786,6 +851,9 @@
     act,
     visemeOf,
     visemeLetters,
+    PHONES,
+    phoneOf,
+    visemePhone,
     speaking,
     mouthOf,
     draw,

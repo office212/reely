@@ -103,8 +103,22 @@ def trim(samples, sr, floor=0.012):
     return samples[max(0, a - pad):min(len(samples), b + pad)]
 
 
-def voice_command(a):
-    """The command that speaks one chunk of text into a WAV file: ({text}, {out}) → argv."""
+def voice_command(a, words=()):
+    """
+    What speaks one chunk of text into a WAV file: ({text}, {out}) → argv to run, or a function that writes the file itself
+    (the neural voice, tools/tts.py) — and the voice's label for the manifest.
+    """
+    if getattr(a, "engine", "espeak") == "kokoro":
+        from tools import tts
+        try:
+            k = tts.Kokoro(a.voice or tts.DEFAULT_VOICE, getattr(a, "speed", 1.0) or 1.0, words=words)
+        except (tts.VoiceMissing, ValueError) as e:
+            fail(str(e))
+
+        def speak(text, out, voice=None):
+            x, sr = k.say(text, voice)
+            write_wav(out, [(0.0, x)], len(x), sr)
+        return speak, k.label
     if a.tts_cmd:
         return lambda text, out: [x.replace("{text}", text).replace("{out}", str(out)) for x in __import__("shlex").split(a.tts_cmd)], f"custom: {a.tts_cmd}"
     exe = shutil.which("espeak-ng") or shutil.which("espeak")
@@ -112,7 +126,9 @@ def voice_command(a):
         fail("no voice found. Install espeak-ng for a draft voice, pass your own with\n"
              "    --tts-cmd 'my-tts --text {text} --out {out}'      (must write a WAV file)\n"
              "bring a finished recording with --audio voice.mp3 --words words.json, or use --estimate for timings without audio.")
-    return lambda text, out: [exe, "-v", a.voice, "-s", str(a.rate), "-w", str(out), text], f"{Path(exe).name} {a.voice} {a.rate} wpm"
+    voice = a.voice or "en-us"
+    from tools import tts
+    return lambda text, out, own=None: [exe, "-v", tts.espeak_for(own or voice), "-s", str(a.rate), "-w", str(out), text], f"{Path(exe).name} {voice} {a.rate} wpm"
 
 
 def chunks_of(text, by_phrase):
@@ -144,39 +160,77 @@ def grid_snap(lines):
     return snap
 
 
-def narrate_tts(scenes, a, work, paces, snap=None, groove=None):
+def narrate_tts(scenes, a, work, paces, snap=None, groove=None, voices=None):
     """
     Speak every scene chunk by chunk, measure each chunk, and lay the audio out on the video's timeline. `groove`
     ({ lines, unit, stretch }, `--groove`): each chunk is placed (and time-stretched, ±6 %) so its stressed onsets land on
     the grid's lines (tools/groove.py); out[0]["groove"] then holds the share on the grid before and after.
     """
-    cmd, label = voice_command(a)
+    from tools import align
+    neural = getattr(a, "engine", "espeak") == "kokoro"
+    if neural:  # numbers, years, symbols spelled out: the neural voice skips what its lexicon lacks (tools/tts.py)
+        from tools import tts
+        speakable = tts.speakable
+    else:
+        speakable = lambda w: w.replace("*", "")  # noqa: E731 — *emphasis* is for the eye: the voice does not read the stars
+    voices = list(voices or [None] * len(scenes))  # a scene's own `voice:` (its speaker), else --voice
+    if neural:
+        bad = [f"scene {i + 1}: {tts.check_voice(v)}" for i, v in enumerate(voices) if v and tts.check_voice(v)]
+        if bad:
+            fail("\n       ".join(bad))
+    elif a.tts_cmd and any(voices):
+        say("  ! the scenes' own `voice:` is for --engine kokoro (and espeak-ng drafts): --tts-cmd speaks every scene in its one voice")
+        voices = [None] * len(scenes)
+    cmd, label = voice_command(a, [speakable(w) for text in scenes for w in text.split()])
+    if any(voices):
+        default = a.voice or ("af_heart" if neural else "en-us")
+        label += " · scene voices " + ", ".join(f"{i + 1}={v}" for i, v in enumerate(voices) if v and v != default)
+    timed = align.available()  # words and phonemes from espeak-ng's own events, carried onto the voice (tools/align.py)
     sr_out, spoken = 44100, []
     for i, text in enumerate(scenes):
         chunks = []
-        for j, (ws, gap) in enumerate(chunks_of(text, not a.tts_cmd)):
+        for j, (ws, gap) in enumerate(chunks_of(text, not (a.tts_cmd or neural))):  # a neural voice reads whole sentences: its own prosody
             wav = work / f"s{i:02d}_{j:02d}.wav"
-            r = subprocess.run(cmd(" ".join(ws).replace("*", ""), wav), capture_output=True, text=True)  # *emphasis* is for the eye: the voice does not read the stars
-            if r.returncode != 0 or not wav.is_file():
-                fail(f"the voice command failed on scene {i + 1}: {(r.stderr or r.stdout).strip()[-400:]}")
+            said = [speakable(w) for w in ws]
+            if neural:
+                cmd(" ".join(said), wav, voices[i])
+            else:
+                r = subprocess.run(cmd(" ".join(said), wav, voices[i]) if not a.tts_cmd else cmd(" ".join(said), wav), capture_output=True, text=True)
+                if r.returncode != 0 or not wav.is_file():
+                    fail(f"the voice command failed on scene {i + 1}: {(r.stderr or r.stdout).strip()[-400:]}")
             pcm = work / f"s{i:02d}_{j:02d}.pcm.wav"  # whatever the voice wrote → 44.1 kHz mono 16-bit
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(wav), "-ac", "1", "-ar", str(sr_out), "-c:a", "pcm_s16le", str(pcm)], check=True)
-            chunks.append((ws, gap, trim(read_wav(pcm)[0], sr_out)))
+            samples = trim(read_wav(pcm)[0], sr_out)
+            at = None
+            if timed and any(norm(w) for w in said):
+                who = voices[i] or a.voice or ""
+                aw, ap = align.timings(said, samples, sr_out, voice="en-gb" if who.startswith(("bf_", "bm_", "en-gb")) else "en-us")
+                at = ([[w, t0, t1] for w, (_, t0, t1) in zip(ws, aw)], ap)  # the words as written (stars and all)
+            chunks.append((ws, gap, samples, at))
         spoken.append(chunks)
-    out, pieces, before, end = tts_layout(spoken, paces, sr_out, snap, measure=bool(groove))
+    breaths = neural and not getattr(a, "no_breaths", False)
+    out, pieces, before, end = tts_layout(spoken, paces, sr_out, snap, measure=bool(groove), breaths=breaths)
     if groove:
-        out, pieces, after, end = tts_layout(spoken, paces, sr_out, snap, groove)
+        out, pieces, after, end = tts_layout(spoken, paces, sr_out, snap, groove, breaths=breaths)
         out[0]["groove"] = {"before": G.fraction(before, groove["lines"]), "after": G.fraction(after, groove["lines"]), "onsets": len(after)}
     for sc, text in zip(out, scenes):
         sc["text"] = text
     end = round(end * sr_out)
     wav = work / "narration.wav"
-    write_wav(wav, pieces, end, sr_out)
+    room = getattr(a, "room", None) or ("booth" if neural else "none")
+    post = None
+    if room != "none":
+        from tools import tts
+        post = lambda x: tts.room(x, sr_out, room)  # noqa: E731
+        label += f" · room {room}"
+    if breaths:
+        label += " · breaths"
+    write_wav(wav, pieces, end, sr_out, post)
     return out, wav, label
 
 
-def write_wav(path, pieces, length, sr):
-    """Mono 16-bit WAV of `length` samples with every piece (start in seconds, samples) laid in."""
+def write_wav(path, pieces, length, sr, post=None):
+    """Mono 16-bit WAV of `length` samples with every piece (start in seconds, samples) laid in; `post`: track → track (the room)."""
     import numpy as np
     track = np.zeros(length)
     for t, x in pieces:
@@ -184,6 +238,8 @@ def write_wav(path, pieces, length, sr):
         at = round(t * sr)
         n = max(0, min(len(x), length - at))
         track[at:at + n] += x[:n]
+    if post is not None:
+        track = post(track)
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
@@ -198,7 +254,7 @@ def chunk_onsets(ws, samples, sr):
     return G.stressed_onsets([[w, t0, t1] for w, t0, t1 in spread(ws, 0.0, len(samples) / sr)], amp, _voice.HOP)
 
 
-def tts_layout(spoken, paces, sr, snap=None, groove=None, measure=False):
+def tts_layout(spoken, paces, sr, snap=None, groove=None, measure=False, breaths=False):
     """
     Lay the spoken chunks out on the timeline → (scenes [{text, duration, words, held, grid}], pieces [(start, samples)],
     stressed onsets in seconds). Without `groove`: each chunk follows the one before after its gap (the classic layout).
@@ -209,8 +265,10 @@ def tts_layout(spoken, paces, sr, snap=None, groove=None, measure=False):
     for i, chunks in enumerate(spoken):
         t0 = t
         t += paces[i]["lead"]
-        words, gap = [], 0.0
-        for j, (ws, gap, samples) in enumerate(chunks):
+        words, phones, gap, gap_before = [], [], 0.0, 1.0
+        for j, chunk in enumerate(chunks):
+            ws, gap, samples = chunk[:3]
+            at = chunk[3] if len(chunk) > 3 else None
             natural, f = t, 1.0
             ons = chunk_onsets(ws, samples, sr) if groove or measure else []
             if groove:
@@ -221,17 +279,28 @@ def tts_layout(spoken, paces, sr, snap=None, groove=None, measure=False):
                     samples = G.wsola(samples, f, sr)
                 t = start
             dur = len(samples) / sr
+            if breaths and gap_before >= 0.3:  # a breath in before a phrase that follows a pause (tools/tts.py), never over the voice
+                from tools import tts
+                b = tts.breath(1000 * i + j + 1, sr)
+                start = t - 0.05 - len(b) / sr
+                if start >= max(0.0, prev_end + 0.04):
+                    pieces.append((start, b))
             pieces.append((t, samples))
-            words += spread(ws, t, t + dur)
+            if at:  # aligned: the voice's own word and phoneme timings (stretched with the chunk)
+                words += [[w, round(t + f * a0, 3), round(t + f * a1, 3)] for w, a0, a1 in at[0]]
+                phones += [[p, round(t + f * a0, 3), round(t + f * a1, 3)] for p, a0, a1 in at[1]]
+            else:
+                words += spread(ws, t, t + dur)
             onsets += [round(t + f * o, 4) for o in ons]
             prev_end = t + dur
+            gap_before = gap
             t += dur + gap
         t = t - gap + paces[i]["tail"]  # the last gap is the tail
         need = round(t - t0 + 0.004, 2)
         d = max(MIN_SCENE, need)  # a sentence shorter than the shortest scene is held: the rest is tail
         d, grid = snap(t0, d) if snap else (d, 0.0)  # --grid: held on to the music's next line
         t = round(t0 + d, 6)
-        out.append({"text": None, "duration": d, "words": words, "held": round(d - need - grid, 2), "grid": grid})
+        out.append({"text": None, "duration": d, "words": words, "held": round(d - need - grid, 2), "grid": grid, **({"phones": phones} if phones else {})})
     return out, pieces, onsets, t
 
 
@@ -454,12 +523,16 @@ def cmd_narrate(a):
                 out[0]["groove"] = stats
             else:
                 out, src, label = narrate_external(scenes, a, paces, lines)
+            from tools import align
+            if align.available():  # a recording's words are timed: each word's phonemes share its span (tools/align.py)
+                for sc in out:
+                    sc["phones"] = align.phones_in_words([w for w in sc["words"] if norm(w[0]) and w[2] > w[1]])
         elif a.estimate:
             out, src, label = narrate_estimate(scenes, a, paces, snap)
         else:
             if not shutil.which("ffmpeg"):
                 fail("ffmpeg is needed to assemble the narration audio")
-            out, src, label = narrate_tts(scenes, a, work, paces, snap, groove)
+            out, src, label = narrate_tts(scenes, a, work, paces, snap, groove, script.get("voice"))
         audio_name = sha = None
         if src:
             copy = a.audio and not groove
@@ -471,7 +544,7 @@ def cmd_narrate(a):
                     shutil.copyfile(src, dest)
             else:  # mono speech: 96 kb/s mp3 is transparent and keeps the built page small (a grooved recording: 160 kb/s;
                 # the espeak-ng draft voice, 22 kHz and band-limited, 48 kb/s: a 75 s draft stays under 450 KB in the repository)
-                rate = "160k" if a.audio else "96k" if a.tts_cmd else "48k"
+                rate = "160k" if a.audio else "96k" if (a.tts_cmd or getattr(a, "engine", "espeak") == "kokoro") else "48k"
                 subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-c:a", "libmp3lame", "-b:a", rate, "-ac", "1", str(dest)], check=True)
             sha = hashlib.sha256(dest.read_bytes()).hexdigest()
             for stale in scene.parent.glob(f"{stem}.narration.*"):
@@ -507,7 +580,9 @@ def cmd_narrate(a):
         # `grid`: the seconds --grid added to its tail (a cut moved inside its gap, for a finished recording; may be negative)
         "scenes": [{"text": sc["text"], "start": s, "duration": sc["duration"],
                     **{k: pc[k] for k in ("lead", "tail") if abs(pc[k] - getattr(a, k)) > 1e-9},
-                    **({"grid": sc["grid"]} if sc.get("grid") else {}), "words": sc["words"]} for s, sc, pc in zip(starts, out, paces)],
+                    **({"grid": sc["grid"]} if sc.get("grid") else {}), "words": sc["words"],
+                    # the phonemes, aligned on the voice (tools/align.py): the lips read them (modules/kinetic.js)
+                    **({"phones": sc["phones"]} if sc.get("phones") else {})} for s, sc, pc in zip(starts, out, paces)],
     }
     same = old and {k: v for k, v in old.items() if k != "revision"} == {k: v for k, v in manifest.items() if k != "revision"}
     if same:
@@ -1011,7 +1086,11 @@ def main():
     p.add_argument("--audio", help="a finished recording (with --words)")
     p.add_argument("--words", help="word timestamps of the recording: JSON list of {word,start,end} (Whisper, ElevenLabs) or [word,t0,t1]")
     p.add_argument("--tts-cmd", help="your own voice: a command with {text} and {out} that writes a WAV file")
-    p.add_argument("--voice", default="en-us", help="espeak-ng voice (default en-us)")
+    p.add_argument("--engine", choices=["espeak", "kokoro"], default="espeak", help="the voice: espeak (the draft voice, default) or kokoro (the neural voice, offline: `reely voices install kokoro` once)")
+    p.add_argument("--voice", help="espeak-ng: a voice name (default en-us); kokoro: a speaker (default af_heart; `reely voices list`)")
+    p.add_argument("--speed", type=float, default=1.0, help="kokoro: speaking speed (default 1.0)")
+    p.add_argument("--room", choices=["booth", "room", "none"], help="the voice in a small room (default: booth for kokoro, none for espeak)")
+    p.add_argument("--no-breaths", action="store_true", help="kokoro: no breath before a phrase that follows a pause")
     p.add_argument("--rate", type=int, default=155, help="words per minute (default 155)")
     p.add_argument("--lead", type=float, default=builder.LEAD, help="seconds of picture before the first word of a scene (default 0.9: the transition). A scene sets its own:  lead: 0.2")
     p.add_argument("--tail", type=float, default=builder.TAIL, help="seconds after the last word of a scene (default 0.7). A scene sets its own:  tail: 0.1  — or both with  pace: 'tight'")

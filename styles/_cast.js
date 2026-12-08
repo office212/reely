@@ -1437,7 +1437,7 @@
       taps.forEach((d, n) => {
         const v = rig.mouth(t + d);
         if (v) heard += tw[n];
-        const ww = visemeWeights(v, v ? consonantAt(rig.words, t + d) : null);
+        const ww = visemeWeights(v, !v ? null : v.cons !== undefined ? v.cons : consonantAt(rig.words, t + d)); // the phoneme's own consonant (modules/kinetic.js), else the letters'
         for (const key in ww) lips[key] = (lips[key] || 0) + (ww[key] * tw[n]) / 9;
       });
       talking = heard / 9;

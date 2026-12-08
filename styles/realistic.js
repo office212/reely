@@ -1835,7 +1835,17 @@
         },
         body = bodyN ? { hips: W3(bodyN.hips), chest: W3(bodyN.chest), shoulders: bodyN.shoulders.map(W3), hands: bodyN.hands.map(h => h.map(W3)) } : null;
       const fw = rig && REAL.cast && REAL.cast.faceAt ? REAL.cast.faceAt(rig, L.t).weights : null,
-        face = fw ? { blink: Math.max(fw.blinkL || 0, fw.blinkR || 0), smile: fw.smile || 0, jaw: fw.jawOpen || 0, brow: (fw.browUp || 0) - (fw.browDown || 0), squint: fw.squint || 0 } : null;
+        face = fw
+          ? {
+              blink: Math.max(fw.blinkL || 0, fw.blinkR || 0),
+              smile: fw.smile || 0,
+              jaw: fw.jawOpen || 0,
+              brow: (fw.browUp || 0) - (fw.browDown || 0),
+              squint: fw.squint || 0,
+              // the lips' channels (stage 13: they follow the aligned phonemes)
+              lips: { close: fw.mouthClose || 0, wide: fw.mouthWide || 0, round: fw.mouthRound || 0, fv: fw.mouthFV || 0, teeth: fw.mouthTeeth || 0 },
+            }
+          : null;
       // a person for the realism grade: the realistic cast and the face — never the stylized cast, which stays stylized
       const stylized = !!(REAL.cast && REAL.cast.useStylized && REAL.cast.useStylized(name, sub.spec.options || {}));
       // the cloth (styles/_cast.js, stage 6): its creases' amounts this frame, the garments that carry them, the skirt's swing

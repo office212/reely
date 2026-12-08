@@ -1,5 +1,5 @@
 name: Reely toolchain
-description: Python 3.10 (pip cache), Node 20, requirements.txt, Playwright's Chromium (cached per Playwright version) and ffmpeg
+description: Python 3.10 (pip cache), Node 20, requirements.txt, Playwright's Chromium (cached per Playwright version), ffmpeg and espeak-ng
 inputs:
   browser:
     description: install Chromium (false for the jobs that run no browser)
@@ -32,7 +32,12 @@ runs:
       shell: bash
       run: |
         if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then python -m playwright install-deps chromium; else python -m playwright install --with-deps chromium; fi
-    # ffmpeg decodes audio for `reely beats` and its tests (the runner image does not promise it)
-    - name: ffmpeg
+    # ffmpeg decodes audio for `reely beats` and its tests (the runner image does not promise it); espeak-ng is the draft
+    # voice and the phoneme aligner's reference (tools/align.py, its library through ctypes): `reely narrate` and its tests
+    - name: ffmpeg and espeak-ng
       shell: bash
-      run: command -v ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends ffmpeg; }
+      run: |
+        need=""
+        command -v ffmpeg >/dev/null || need="$need ffmpeg"
+        command -v espeak-ng >/dev/null || need="$need espeak-ng"
+        if [ -n "$need" ]; then sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends $need; fi
