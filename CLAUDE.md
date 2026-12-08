@@ -875,11 +875,12 @@ a transition name or a spec as written (scene 1's own `transition` always wins; 
 `arrange=on` (or `fit=on`) the generative score bends its tempo so the loop is a whole number of bars (25.2 s at 112 →
 114.29 BPM, 12 bars), and the arrangement's last bar is the dominant, turning back into the opening chord at the seam.
 **`reely loopqa`** also measures, at the wrap: the mean colour (luma and chroma against 3 × the median change, at least
-1 level), the beat (an error off a beat line, a warning off a bar line), the short-term loudness (a dip of more than
-1.5 LU under the level around the seam fails; `out/<name>/loopqa.seam-audio.png` plots it), the low / mid / high bands
-(no jump beyond the loop's own p90 + 3 dB) and a narrated loop's room (≥ 0.15 s of silence after the last word and
-before the first). A video that writes `loop` is held strict: its wrap must be a normal frame step, not as large as
-another cut. `--fix` makes the safe repairs — `fit=on`, `loop: { seam: 'auto' }`, `//@texture static`, narrating again
+2 levels), the beat (an error off a beat line, a warning off a bar line), the short-term loudness (a dip of more than
+1.5 LU under the level around the seam; `out/<name>/loopqa.seam-audio.png` plots it), the low / mid / high bands heard
+(within 20 dB of the loudest; no jump beyond the p90 + 3 dB of the beat lines and the loop) and a narrated loop's room
+(≥ 0.15 s of silence after the last word and before the first). A video that writes `loop` is held strict: its wrap
+must be a normal frame step, not as large as another cut, and a level dip or a spectrum jump is an error (for any
+other loop, a warning). `--fix` makes the safe repairs — `fit=on`, `loop: { seam: 'auto' }`, `//@texture static`, narrating again
 with room at the seam — and measures again. Fixtures: `tests/loop2.scene.js` (narrated, arranged, a morph seam),
 `tests/loop2_bare.scene.js` (no narration, a match seam).
 
@@ -891,7 +892,7 @@ the render is checked with `reely qa <file.mp4> --lufs -14`.
 loudness more than 6 LU under the level around it, outside a declared mute or freeze: a warning; more than 10 LU an
 error), the voice masked (in 300 Hz – 4 kHz the voice under 6 dB above everything else on more than 30 % of its spoken
 frames: a warning, an error when the median is under), the duck pumping (in a breath of 0.15–1.5 s the music's floor
-rising 4 dB over its level under the phrases either side, over 10 a minute: a warning) and a loop's seam (the 1.5 LU dip);
+rising 4 dB over its level under the phrases either side, over 10 a minute: a warning) and a loop's seam (the 1.5 LU dip: an error with `loop: { seam }`, else a warning);
 `--no-mix` skips it.
 
 ### Cuts that move (engine.js push / slide, modules/morph.js match / morph)

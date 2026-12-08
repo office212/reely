@@ -367,7 +367,7 @@ def page_mix(html, chrome=None):
             stats, data = p.audio_bytes()
             sr, mix = read_wav(data)
             info = p.eval("""() => { const S = Reel.audio.session;
-              return { narration: !!S.narration, loop: !!S.loop, D: Reel.DURATION,
+              return { narration: !!S.narration, loop: !!S.loop, designed: !!(Reel._video && Reel._video.loop), D: Reel.DURATION,
                        mutes: (S.mutes || []).map(m => [m.t0, m.t1]),
                        holds: Reel.timewarp && Reel.timewarp.holds ? Reel.timewarp.holds() : [] }; }""")
             voice = None
@@ -377,7 +377,7 @@ def page_mix(html, chrome=None):
         finally:
             p.close()
             br.close()
-    return {"sr": sr, "mix": mix, "voice": voice, "declared": [tuple(x) for x in info["mutes"]] + [tuple(x) for x in info["holds"]], "loop": info["loop"], "duration": info["D"]}
+    return {"sr": sr, "mix": mix, "voice": voice, "declared": [tuple(x) for x in info["mutes"]] + [tuple(x) for x in info["holds"]], "loop": info["loop"], "designed": info["designed"], "duration": info["D"]}
 
 
 def analyse(got, dip_lu=DIP_LU):
@@ -411,5 +411,5 @@ def analyse(got, dip_lu=DIP_LU):
         lv = seam_level(mix, sr)
         facts["seam"] = {k: v for k, v in lv.items() if k != "curve"}
         if lv["st_dip"] < -SEAM_DIP_LU:
-            out.append({"level": "error", "kind": "loop seam", "t": 0.0, "message": f"the loudness dips {lv['st_dip']:+.1f} LU at the loop's wrap (more than {SEAM_DIP_LU} LU) — `reely loopqa` shows where"})
+            out.append({"level": "error" if got.get("designed") else "warning", "kind": "loop seam", "t": 0.0, "message": f"the loudness dips {lv['st_dip']:+.1f} LU at the loop's wrap (more than {SEAM_DIP_LU} LU) — `reely loopqa` shows where"})
     return out, facts
