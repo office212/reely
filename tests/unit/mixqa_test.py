@@ -74,7 +74,14 @@ for b in range(32):  # 120 BPM: a beat every 0.5 s
     k0 = b * sr // 2
     kick[k0:k0 + sr // 8] += 0.6 * np.sin(2 * np.pi * 60 * tl[:sr // 8]) * np.exp(-tl[:sr // 8] * 30)
 sk = mixqa.spectrum_seam(kick, sr, at=[b * 0.5 for b in range(1, 32)])
-check(sk["ok"] and sk["against"] == "beats", f"spectrum_seam: a kick on every beat, judged on the beat lines, is ok, got {sk}")
+check(sk["ok"], f"spectrum_seam: a kick on every beat, judged on the beat lines, is ok, got {sk}")
+
+# band_jump: a band near silence on both sides (−80 → −50 dB under a loud mid) is not heard: no jump; a loud one is
+mid = 0.3 * np.sin(2 * np.pi * 1000 * tl)
+hiss = np.where(tl < 8, 1e-4, 3e-3) * rng.standard_normal(len(tl))
+check(mixqa.band_jump(mid + hiss, sr, 8.0, loop=False) < 1.0, f"band_jump: a faint hiss growing under a loud tone is no jump, got {mixqa.band_jump(mid + hiss, sr, 8.0, loop=False):.1f}")
+loudhi = np.where(tl < 8, 0.0, 0.3) * rng.standard_normal(len(tl))
+check(mixqa.band_jump(mid + loudhi, sr, 8.0, loop=False) > 10.0, "band_jump: a loud hiss coming in is")
 
 # masking: a voice (a 600 Hz buzz in syllables) over a quiet bed is clear; over a loud bed in its band it is masked
 syl = (np.sin(2 * np.pi * 1.25 * t) > 0).astype(float)  # phrases of 0.4 s, breaths of 0.4 s

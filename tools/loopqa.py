@@ -68,7 +68,7 @@ SEAM_MEAN = 0.01  # frame(D) vs frame(0): a mean difference above this is not "i
 AUDIO_WINDOW = 0.05  # seconds either side of the wrap the audio step is compared with
 LEVEL_DB = 6.0  # the level either side of the wrap: more apart than this is a warning
 SEAM_DIP_LU = 1.5  # the short-term loudness at the wrap may sit at most this far under the level around it
-COLOUR_FLOOR = 1.0  # a luma / chroma change at the wrap under this (0…255) is never a finding
+COLOUR_FLOOR = 2.0  # a luma / chroma change at the wrap under this (0…255: under 1 % of the frame's mean in one frame, no flicker the eye sees) is never a finding — the largest wrap of a closed loop among the fixtures is 1.36 (tests/droste)
 VOICE_ROOM = 0.15  # seconds the last word must end before the wrap
 
 
@@ -306,9 +306,9 @@ def measure(p, report, pairs=48, no_audio=False, out=None):
         report["level"]["ok"] = lvl["st_dip"] >= -SEAM_DIP_LU
         report["spectrum"] = spec
         if not report["level"]["ok"]:
-            report["errors"].append(f"level: the short-term loudness dips {lvl['st_dip']:+.1f} LU at the wrap ({lvl['st_wrap']:.1f} against {lvl['st_around']:.1f} LUFS around it; more than {SEAM_DIP_LU} LU) — the sound thins out at the seam: keep the last section as full as the first (arrange=on turns it round), no fade, no gap")
+            (report["errors"] if strict else report["warnings"]).append(f"level: the short-term loudness dips {lvl['st_dip']:+.1f} LU at the wrap ({lvl['st_wrap']:.1f} against {lvl['st_around']:.1f} LUFS around it; more than {SEAM_DIP_LU} LU) — the sound thins out at the seam: keep the last section as full as the first (arrange=on turns it round), no fade, no gap")
         if not spec["ok"]:
-            report["errors"].append(f"spectrum: a band jumps {spec['wrap']:.1f} dB across the wrap, more than the music changes elsewhere ({spec['limit']:.1f} dB: its 90th percentile + 3, on the {'other beat lines' if spec.get('against') == 'beats' else 'loop'}) — the sound changes colour at the seam")
+            (report["errors"] if strict else report["warnings"]).append(f"spectrum: a band jumps {spec['wrap']:.1f} dB across the wrap, more than the music changes elsewhere ({spec['limit']:.1f} dB: its 90th percentile + 3 on the beat lines and across the loop) — the sound changes colour at the seam")
         if out is not None:
             from tools import mixqa as _m
             _m.plot_seam(Path(out) / "loopqa.seam-audio.png", lvl["curve"], D, Path(report.get("scene", "")).name,

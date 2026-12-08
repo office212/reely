@@ -191,34 +191,42 @@ def band_levels(seg, sr):
     return out
 
 
+BAND_RANGE = 20.0  # a band more than this under the loudest one (either side) is not heard against it: it is floored there
+
+
 def band_jump(x, sr, at, span=0.3, loop=True):
-    """The largest change of a band's level from the `span` s before `at` to the `span` s after it (dB; the signal read round)."""
+    """
+    The largest change of a band's level from the `span` s before `at` to the `span` s after it (dB; the signal read
+    round). Each band is floored BAND_RANGE dB under the loudest band of the two windows: the balance of what is heard,
+    not a near-silent band's −80 → −50 dB.
+    """
     x = _mono2(x).mean(axis=1)
     n = len(x)
     c, w = int(round(at * sr)), int(round(span * sr))
     take = (lambda a, b: x[np.arange(a, b) % n]) if loop else (lambda a, b: x[max(0, a):min(n, b)])
     before, after = band_levels(take(c - w, c), sr), band_levels(take(c, c + w), sr)
-    return max(abs(a - b) for a, b in zip(before, after) if max(a, b) > -90) if any(max(a, b) > -90 for a, b in zip(before, after)) else 0.0
+    top = max(max(before), max(after))
+    if top <= -90:
+        return 0.0
+    fl = top - BAND_RANGE
+    return float(max(abs(max(a, fl) - max(b, fl)) for a, b in zip(before, after)))
 
 
 def spectrum_seam(x, sr, samples=24, span=0.3, at=None):
     """
     A loop's seam in the spectrum: the band jump across the wrap against the same jump at `samples` instants spread
-    over the loop (the music changes as it goes) — or at the instants `at` (s; the other beat lines: the wrap is on a
-    beat, and a kick on every beat jumps the low band there too) → { wrap, median, p90, limit, ok, against }: the wrap
-    may jump no more than the 90th percentile elsewhere plus 3 dB, and never needs to be under 6 dB.
+    over the loop (the music changes as it goes) and at the instants `at` (s; the beat lines: the wrap is on a beat, and
+    a kick on every beat jumps the low band there too) → { wrap, median, p90, limit, ok }: the wrap may jump no more
+    than the 90th percentile of those plus 3 dB, and never needs to be under 6 dB.
     """
     n = len(_mono2(x))
     D = n / sr
-    pts = [t for t in (at or []) if span <= t <= D - span]
-    against = "beats" if len(pts) >= 4 else "spread"
-    if against == "spread":
-        pts = [(k + 0.5) * D / samples for k in range(samples)]
+    pts = [t for t in (at or []) if span <= t <= D - span] + [(k + 0.5) * D / samples for k in range(samples)]
     js = [band_jump(x, sr, t, span) for t in pts]
     wrap = band_jump(x, sr, 0.0, span)
     p90 = float(np.percentile(js, 90)) if js else 0.0
     limit = max(6.0, p90 + 3.0)
-    return {"wrap": round(float(wrap), 2), "median": round(float(np.median(js)) if js else 0.0, 2), "p90": round(p90, 2), "limit": round(limit, 2), "ok": bool(wrap <= limit), "against": against}
+    return {"wrap": round(float(wrap), 2), "median": round(float(np.median(js)) if js else 0.0, 2), "p90": round(p90, 2), "limit": round(limit, 2), "ok": bool(wrap <= limit)}
 
 
 def _stft_band(x, sr, band=VOICE_BAND, win=0.05, hop=0.025):
