@@ -206,7 +206,7 @@ tap the stage. From outside, the player can be driven like this: <code>window.se
 <code>render</code> to <code>record.py</code> and <code>qa</code> to <code>qa.py</code>, every option passed unchanged. And <strong>tools from <code>tools/</code></strong>: <code>style</code>
 (the file <code>tools/genome.py</code>), <code>analyze</code>, <code>beats</code>, <code>colorscript</code>, <code>concepts</code>, <code>direct</code>, <code>encode</code>, <code>eyetrace</code>,
 <code>fingerprint</code>, <code>golden</code>, <code>judge</code>, <code>loopqa</code>, <code>perfect</code>, <code>poster</code>, <code>reverse</code>, <code>selftest</code>, <code>showreel</code>,
-<code>tension</code>, <code>variants</code>. Every command has <code>./reely &lt;cmd&gt; --help</code>. When names clash, the built-in command wins over the tool.</p>
+<code>storyboard</code>, <code>tension</code>, <code>variants</code>. Every command has <code>./reely &lt;cmd&gt; --help</code>. When names clash, the built-in command wins over the tool.</p>
 
 <h3 id="ch03-summary">Summary table</h3>
 
@@ -235,6 +235,7 @@ tap the stage. From outside, the player can be driven like this: <code>window.se
 <tr><td><code>eyetrace</code></td><td>Where the eye goes at every cut</td><td><code>eyetrace.latest.png</code> + <code>.json</code></td></tr>
 <tr><td><code>variants</code></td><td>N variants of a scene file</td><td><code>out/&lt;name&gt;/variants/</code>, <code>variants.latest.json</code></td></tr>
 <tr><td><code>poster</code></td><td>The best frame as a poster</td><td><code>poster.png</code>, <code>thumb.png</code>, <code>poster.latest.json</code></td></tr>
+<tr><td><code>storyboard</code></td><td>The director's board before any render: every scene's words, shot, edit and cheap frames</td><td><code>storyboard.latest.png</code> + <code>.json</code></td></tr>
 <tr><td><code>real</code></td><td>The catalog of the realistic camera mode</td><td>stdout</td></tr>
 <tr><td><code>build</code></td><td>Bundling only (under a second)</td><td><code>out/&lt;name&gt;/index.html</code></td></tr>
 <tr><td><code>catalog</code></td><td>The catalog of blocks, objects and modules</td><td>stdout, or <code>CLAUDE.md</code> with <code>--write</code></td></tr>
@@ -810,7 +811,7 @@ and <code>eyetrace.latest.json</code> (<code>reely-eyetrace/1</code>). Exit code
 <table><thead><tr><th>Axis</th><th>What changes</th></tr></thead><tbody>
 <tr><td><code>style</code></td><td>Another 2D style, or a genome (<code>//@style</code>)</td></tr>
 <tr><td><code>palette</code></td><td>Another palette (<code>//@palette</code>)</td></tr>
-<tr><td><code>hook</code></td><td>Scene 1's title becomes a question or a number, the block and the title are there from frame 0, <code>intro: false</code>, and a <code>settle</code> camera when there is no camera</td></tr>
+<tr><td><code>hook</code></td><td>Scene 1's title becomes a question or a number, the block and the title are there from frame 0, <code>intro: false</code>, and a <code>settle</code> camera when there is no camera. In a realistic video scene 1's shot also opens one size closer (wide → full → medium → close; a person's close-up → the headshot) on a push-in, and a <code>closer</code> form keeps the title and changes only the shot</td></tr>
 <tr><td><code>pace</code></td><td>Every scene <code>tight</code>, and the narration retimed</td></tr>
 <tr><td><code>music</code></td><td>Another mood and tempo for the generative score (with a music file: the mood only. Not with a <code>--grid</code> manifest)</td></tr>
 <tr><td><code>tension</code></td><td>Another tension arc</td></tr>
@@ -830,6 +831,29 @@ if the choice does not build. Everything is deterministic.</p>
 <tr><td><code>--no-original</code></td><td>—</td><td>With <code>--judge</code>: the original is left out of the table</td></tr>
 <tr><td><code>--pick K|best</code></td><td>—</td><td>Copies a variant over the original (<code>best</code> only with <code>--judge</code>)</td></tr>
 <tr><td><code>--workers N</code></td><td><code>2</code></td><td>Browsers</td></tr>
+<tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
+</tbody></table>
+
+<!-- ───────────────────────── storyboard ───────────────────────── -->
+<h3 id="ch03-storyboard"><code>reely storyboard</code>: the board before any render</h3>
+
+<pre><code>./reely storyboard videos/ice.scene.js                  # → out/&lt;name&gt;/storyboard.latest.png + storyboard.latest.json
+./reely storyboard videos/ice.scene.js --frames 3       # three frames along every scene without an edit
+./reely storyboard videos/penguin.scene.js --quality draft</code></pre>
+
+<p>A row per scene: its number, length and start, its title, its say, its shot (as a sentence) and its edit (<code>punch</code>, <code>coverage</code>,
+<code>insert</code>: chapter 12), beside frames of it drawn at half size (540×960, as the proxy draws them). A scene with an edit gets one frame in each piece
+of it (the middle of the piece; the longest pieces when there are more than <code>--max</code>), a scene without one <code>--frames</code> frames along it (one: at
+65 %); no frame sits in the cut into the scene. A realistic video draws at its <code>preview</code> tier, so a board costs seconds a scene where a record
+costs minutes. <code>storyboard.latest.json</code> (<code>reely-storyboard/1</code>) has per scene the plan of its edit and per frame its time and what it shows
+(<code>close · punch 1.20×</code>, <code>insert snowflake</code>).</p>
+
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>scene</code></td><td>(required)</td><td>The scene file</td></tr>
+<tr><td><code>--frames N</code></td><td><code>1</code></td><td>Frames along a scene without an edit (1…8)</td></tr>
+<tr><td><code>--max N</code></td><td><code>4</code></td><td>At most this many frames in a row (1…8)</td></tr>
+<tr><td><code>--quality</code></td><td><code>preview</code></td><td>A realistic video's tier: <code>preview draft full</code></td></tr>
+<tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>Where the files are written</td></tr>
 <tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
 </tbody></table>
 

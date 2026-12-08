@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 31.56,
+  "scenes": [
+    {"text": "Ice is just solid water, and yet it *floats* on the water it came from.", "start": 0.0, "duration": 6.7, "words": [["Ice", 0.9, 1.164], ["is", 1.164, 1.34], ["just", 1.34, 1.692], ["solid", 1.692, 2.132], ["water,", 2.132, 2.572], ["and", 2.791, 3.055], ["yet", 3.055, 3.319], ["it", 3.319, 3.495], ["*floats*", 3.495, 4.023], ["on", 4.023, 4.199], ["the", 4.199, 4.463], ["water", 4.463, 4.903], ["it", 4.903, 5.079], ["came", 5.079, 5.431], ["from.", 5.431, 5.783]]},
+    {"text": "Look at it from far away, and it is a cube. Come closer, and the cube is full of tiny gaps. The gaps are where the lightness lives.", "start": 6.7, "duration": 11.5, "words": [["Look", 7.6, 7.952], ["at", 7.952, 8.128], ["it", 8.128, 8.304], ["from", 8.304, 8.656], ["far", 8.656, 8.92], ["away,", 8.92, 9.272], ["and", 9.491, 9.755], ["it", 9.755, 9.931], ["is", 9.931, 10.107], ["a", 10.107, 10.283], ["cube.", 10.283, 10.635], ["Come", 10.855, 11.207], ["closer,", 11.207, 11.735], ["and", 11.955, 12.219], ["the", 12.219, 12.483], ["cube", 12.483, 12.835], ["is", 12.835, 13.011], ["full", 13.011, 13.362], ["of", 13.362, 13.538], ["tiny", 13.538, 13.89], ["gaps.", 13.89, 14.242], ["The", 14.462, 14.726], ["gaps", 14.726, 15.078], ["are", 15.078, 15.342], ["where", 15.342, 15.782], ["the", 15.782, 16.046], ["lightness", 16.046, 16.838], ["lives.", 16.838, 17.277]]},
+    {"text": "When water freezes, its molecules lock into open hexagons, like a snowflake.", "start": 18.2, "duration": 7.8, "words": [["When", 19.1, 19.452], ["water", 19.452, 19.892], ["freezes,", 19.892, 20.508], ["its", 20.728, 20.991], ["molecules", 20.991, 21.783], ["lock", 21.783, 22.135], ["into", 22.135, 22.487], ["open", 22.487, 22.839], ["hexagons,", 22.839, 23.543], ["like", 23.763, 24.115], ["a", 24.115, 24.291], ["snowflake.", 24.291, 25.082]]},
+    {"text": "So the same water takes up more room, and it floats.", "start": 26.0, "duration": 5.56, "words": [["So", 26.9, 27.076], ["the", 27.076, 27.34], ["same", 27.34, 27.692], ["water", 27.692, 28.132], ["takes", 28.132, 28.572], ["up", 28.572, 28.748], ["more", 28.748, 29.099], ["room,", 29.099, 29.451], ["and", 29.671, 29.935], ["it", 29.935, 30.111], ["floats.", 30.111, 30.639]]}
+  ]
+}
