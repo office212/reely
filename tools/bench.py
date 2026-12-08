@@ -12,7 +12,7 @@ spent:
               per frame, with the one-time costs apart (build, browser start, the page's boot, the first frame — where
               sprites are baked and caches filled — and the record's own start and assembly)
 
-The sample is fixed: per scene a run of consecutive frames in the cut into it and one at 55 % (30 fps), a warm-up kept
+The sample is fixed: per scene a run of consecutive frames in the cut into it and at 35, 55 and 80 % (30 fps), a warm-up kept
 out, the median and the 95th percentile reported. A calibration loop (a fixed Canvas 2D + JS workload, CALIBRATE_JS) is
 timed in the same run, between the styles, so a slower machine is normalised: a style's draw time × (the budget file's
 calibration / this run's) is what is compared with its budget.
@@ -91,10 +91,13 @@ CALIBRATE_JS = """reps => {
 }"""
 
 # The frames of the sample, the record's own way (record.CAPTURE_JS): seek(t) draws, then the full readback and the POST
-# to the recorder — each timed. → [[draw, readback, post] ms, …]; with url null nothing is read back or posted (--quick).
-SPLIT_JS = """async ([times, url]) => {
+# to the recorder — each timed. A record draws its frames in order, so each run of the sample is entered from the frame
+# before it (untimed): a style's per-scene caches are warm, as they are in a record. → [[draw, readback, post] ms, …]; with url null nothing is read back or posted (--quick).
+SPLIT_JS = """async ([times, url, fps]) => {
   const c = document.getElementById('rl-stage'), ctx = c.getContext('2d'), out = [];
   for (let k = 0; k < times.length; k++) {
+    // a run's first frame follows its own previous frame, drawn untimed, as in a record (frames in order, never a jump)
+    if (k === 0 || times[k] - times[k - 1] > 1.5 / fps) { window.seek(Math.max(0, times[k] - 1 / fps)); player.flush(); }
     const a = performance.now();
     window.seek(times[k]); player.flush();
     const b = performance.now();
@@ -177,13 +180,14 @@ def stats(values):
 def sample_times(starts, fps=FPS, run=4, warmup=2):
     """
     The fixed sample over scenes starting at `starts` (+ the end): per scene a run of `run` consecutive frames in the cut
-    into it (0.15 s in) and one at 55 % of it, on the fps grid. → (warm-up times, measured times), the warm-up being the
+    into it (0.15 s in) and one at 35, 55 and 80 % of it, on the fps grid — a quarter of the sample in a cut, about what a
+    video of short scenes spends in them. → (warm-up times, measured times), the warm-up being the
     first frames of the first run again (drawn, never counted). Deterministic: the same video, the same frames.
     """
     times = []
     for i in range(len(starts) - 1):
         a, b = starts[i], starts[i + 1]
-        for at in (a + 0.15, a + (b - a) * 0.55):
+        for at in (a + 0.15, a + (b - a) * 0.35, a + (b - a) * 0.55, a + (b - a) * 0.8):
             f0 = int(round(at * fps))
             last = int(math.floor((b - 1e-6) * fps))
             for k in range(run):
@@ -222,6 +226,7 @@ def judge(results, budgets, calibration, tolerance=1.0, styles=None):
     ref = (budgets.get("reference") or {}).get("calibration")
     table = budgets.get("styles") or {}
     fast = ((budgets.get("classes") or {}).get("fast") or {}).get("draw")
+    fast = round_up(fast * float(budgets.get("headroom") or HEADROOM), DRAW_STEP) if fast else None  # the target, with the budgets' headroom
     rows, problems = [], []
     for st, r in sorted(results.items()):
         draw = (r.get("draw") or {}).get("median")
@@ -255,6 +260,25 @@ def missing_budgets(budgets, root=ROOT):
     """The styles on disk that styles/budgets.json has no entry for (a new style must add its own)."""
     have = budgets.get("styles") or {}
     return [s for s in styles_on_disk(root) if s not in have]
+
+
+def check_line(style, avg_ms, calibration, budgets=None, size=(1080, 1920)):
+    """
+    `reely check`'s line on a style's draw time against its budget: (level, text) — level 'ok', 'warn' (over the budget
+    after normalising by the calibration loop) or None when there is nothing to say (another frame size, no style).
+    The budget was measured on tests/bench.scene.js, so a video's own average is a guide, not the benchmark: never an error.
+    """
+    if not style or tuple(size) != (1080, 1920) or avg_ms is None or style not in styles_on_disk():
+        return None, ""  # a genome, the photoreal style or another frame: not budgeted here
+    budgets = load_budgets() if budgets is None else budgets
+    b = (budgets.get("styles") or {}).get(style)
+    if not b:
+        return "warn", f"{style} has no render budget in styles/budgets.json — `reely bench --styles {style} --write-budgets`"
+    ref = (budgets.get("reference") or {}).get("calibration")
+    norm = normalise(avg_ms, calibration, ref)
+    how = f"{norm:.1f} ms normalised by the calibration loop ({calibration:.1f} ms here, {ref:g} on the reference)" if ref and calibration else f"{avg_ms:.1f} ms"
+    text = f"{style} ({b.get('class', '2d')}) draws a frame in {how} · budget {b['draw']} ms (measured on tests/bench.scene.js; `reely bench`)"
+    return ("warn" if norm > b["draw"] else "ok"), text
 
 
 def load_budgets(path=BUDGETS):
@@ -313,7 +337,11 @@ def build_page(style, out_root):
 
 
 def cpu_profile(page, times, html):
-    """A CPU profile (the DevTools protocol) over `times`: self time by function and by the script it is in → top 12."""
+    """
+    A CPU profile (the DevTools protocol, 0.2 ms sampling) over `times`, by function and the script it is in (build.py's
+    inlined `<script>/* name */`) → {self: top 10 by self time (the native canvas calls: where the pixels are paid),
+    inclusive: top 10 page functions by time with everything they call (where in the engine or the style it comes from)}, ms a frame.
+    """
     import re
     lines = Path(html).read_text(encoding="utf-8", errors="replace").split("\n")
     marks = [(i, m.group(1)) for i, line in enumerate(lines) for m in [re.match(r"<script>/\* (.*?) \*/", line)] if m]
@@ -334,23 +362,37 @@ def cpu_profile(page, times, html):
     prof = cdp.send("Profiler.stop")["profile"]
     cdp.detach()
     nodes = {n["id"]: n for n in prof["nodes"]}
+    parent = {c: n["id"] for n in prof["nodes"] for c in n.get("children", [])}
     dt = {}
     samples, deltas = prof.get("samples") or [], prof.get("timeDeltas") or []
     for k, sid in enumerate(samples):
         if k + 1 < len(deltas):
             dt[sid] = dt.get(sid, 0) + deltas[k + 1] / 1000.0
-    acc = {}
-    for nid, ms in dt.items():
+
+    def key(nid):
         cf = nodes[nid]["callFrame"]
         name = cf.get("functionName") or "(anonymous)"
-        where = script_of(cf.get("lineNumber", -1)) if cf.get("url") else "native"
         if name.startswith("(") and name != "(anonymous)":
-            where = "browser"
-        key = f"{name} · {where}"
-        acc[key] = acc.get(key, 0) + ms
+            return f"{name} · browser"
+        return f"{name} · {script_of(cf.get('lineNumber', -1)) if cf.get('url') else 'native'}"
+    own, incl = {}, {}
+    for nid, ms in dt.items():
+        k = key(nid)
+        own[k] = own.get(k, 0) + ms
+        seen, x = set(), nid
+        while x is not None:  # inclusive: every function on the stack once
+            kx = key(x)
+            if kx not in seen:
+                incl[kx] = incl.get(kx, 0) + ms
+                seen.add(kx)
+            x = parent.get(x)
     n = max(1, len(times))
-    top = sorted(acc.items(), key=lambda kv: -kv[1])[:12]
-    return [{"function": k, "ms": round(v / n, 2)} for k, v in top]
+    wrappers = {"(root) · browser", "(anonymous) · native", "evaluate · native", "seek · engine.js", "render · engine.js", "paintFrameBody · engine.js",
+                "paintFrameIn · engine.js", "flush · engine.js", "(program) · browser", "(idle) · browser"}
+    top_self = sorted(own.items(), key=lambda kv: -kv[1])[:10]
+    top_incl = [kv for kv in sorted(incl.items(), key=lambda kv: -kv[1]) if kv[0] not in wrappers and not kv[0].endswith("· native")][:10]
+    return {"self": [{"function": k, "ms": round(v / n, 2)} for k, v in top_self],
+            "inclusive": [{"function": k, "ms": round(v / n, 2)} for k, v in top_incl]}
 
 
 def encode_cost(raw, frames, size, crf=18, preset="medium"):
@@ -391,7 +433,7 @@ def measure(styles, quick=False, run=None, profile=True, record_it=True, out_roo
     """Every style in `styles` → (results {style: …}, calibration ms (median over the run), machine, loads)."""
     import record
     from playwright.sync_api import sync_playwright
-    run = run or (2 if quick else 4)
+    run = run or (2 if quick else 3)
     results, cals = {}, []
     load0 = loadavg()
     t_launch = time.time()
@@ -415,11 +457,11 @@ def measure(styles, quick=False, run=None, profile=True, record_it=True, out_roo
             t0 = time.time()
             page.evaluate("t => { window.seek(t); player.flush(); }", times[0])
             first_ms = (time.time() - t0) * 1000  # the style's first frame: sprites baked, caches filled
-            page.evaluate(SPLIT_JS, [warm, None])
+            page.evaluate(SPLIT_JS, [warm, None, FPS])
             row = {"style": st, "class": style_class(st), "gpu": gpu, "tier": info.get("tier"), "frames": len(times),
                    "oneTime": {"build": round(build_s, 2), "browser": round(launch_s, 2), "boot": round(boot_s, 2), "firstFrame": round(first_ms / 1000, 2)}}
             if quick:
-                split = page.evaluate(SPLIT_JS, [times, None])
+                split = page.evaluate(SPLIT_JS, [times, None, FPS])
                 row["draw"] = stats([s[0] for s in split])
             else:
                 with tempfile.TemporaryDirectory(dir=str(out_root)) as tmp:
@@ -427,7 +469,7 @@ def measure(styles, quick=False, run=None, profile=True, record_it=True, out_roo
                     with open(raw, "wb") as fh:
                         sink = record.FrameSink(lambda n: None, size)
                         sink.begin(fh)
-                        split = page.evaluate(SPLIT_JS, [times, sink.url])
+                        split = page.evaluate(SPLIT_JS, [times, sink.url, FPS])
                         sink.server.shutdown()
                         if sink.error:
                             raise RuntimeError(sink.error)
@@ -509,8 +551,11 @@ def markdown(report, budgets):
             continue
         parts = sorted(((k, v) for k, v in lay.items() if k != "total"), key=lambda kv: -kv[1])
         out.append(f"- **{r['style']}** ({_f(lay.get('total'))} ms): " + ", ".join(f"{k} {v:.1f}" for k, v in parts if v >= 0.05))
-        if r.get("profile"):
-            out.append("  — profile: " + ", ".join(f"`{p['function']}` {p['ms']:.1f}" for p in r["profile"][:6]))
+        prof = r.get("profile") or {}
+        if prof.get("inclusive"):
+            out.append("  — inclusive: " + ", ".join(f"`{p['function']}` {p['ms']:.1f}" for p in prof["inclusive"][:6]))
+        if prof.get("self"):
+            out.append("  — self: " + ", ".join(f"`{p['function']}` {p['ms']:.1f}" for p in prof["self"][:4]))
     if problems:
         out += ["", "## Over budget", ""] + [f"- {p}" for p in problems]
     out += ["", "Re-measure: `flock /tmp/reely-heavy.lock ./reely bench --publish` (≈ 15 min; `--styles a,b` for some). "
@@ -545,7 +590,7 @@ def main(argv=None):
     ap.add_argument("--quick", action="store_true", help="draw only, a few frames a style, no record (CI: the budget check in about a minute)")
     ap.add_argument("--check", action="store_true", help="exit 1 when a style is over its budget (normalised by the calibration loop) or has none")
     ap.add_argument("--tolerance", type=float, default=1.0, help="× the budgets before a style fails --check (CI machines: 1.3)")
-    ap.add_argument("--frames", type=int, help="consecutive frames per run of the sample (default 4; --quick 2)")
+    ap.add_argument("--frames", type=int, help="consecutive frames per run of the sample (default 3; --quick 2)")
     ap.add_argument("--no-record", action="store_true", help="skip the real record (no total, no 70 s projection)")
     ap.add_argument("--no-profile", action="store_true", help="skip the CPU profile of each style")
     ap.add_argument("--publish", action="store_true", help="also write docs/perf/bench.latest.json and docs/perf/README.md")
@@ -571,6 +616,11 @@ def main(argv=None):
         return 2
     report = {"format": FORMAT, "date": time.strftime("%Y-%m-%d"), "machine": m, "calibration": cal, "load": load, "quick": a.quick,
               "seconds": round(time.time() - t0, 1), "scene": "tests/bench.scene.js", "fps": FPS, "styles": results}
+    if a.write_budgets:
+        if a.quick:
+            print("reely bench: --write-budgets needs a full run (draw and the 70 s projection), not --quick", file=sys.stderr)
+            return 2
+        budgets = write_budgets(report, budgets)
     rows, problems = judge(results, budgets, cal, a.tolerance, every if a.check and not a.styles else None)
     report["check"] = {"tolerance": a.tolerance, "rows": rows, "problems": problems}
     ref = (budgets.get("reference") or {}).get("calibration")
@@ -583,10 +633,6 @@ def main(argv=None):
     (OUT / name).write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"  report  {OUT / name}")
     if a.write_budgets:
-        if a.quick:
-            print("reely bench: --write-budgets needs a full run (draw and the 70 s projection), not --quick", file=sys.stderr)
-            return 2
-        budgets = write_budgets(report, budgets)
         print(f"  budgets {BUDGETS}")
     if a.publish:
         PERF.mkdir(parents=True, exist_ok=True)
