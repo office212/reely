@@ -1333,8 +1333,8 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `//@aspect` | | the frame: `9:16` (default, 1080×1920), `16:9` (1920×1080) or `1:1` (1080×1080); `--aspect` renders any file in another (see "Delivery and growth") |
 | `//@series` | | a series' bible, `series/<name>.json`: its look, music, cast, set and opening laid under the file |
 | `//@narration` | | a narration manifest `<name>.narration.json` written by `reely narrate` (audio + word timings: per-scene durations, captions and word anchors — see CLAUDE.md), or simply an audio file next to the scene file (`.mp3` `.wav` `.m4a` `.ogg` `.webm` `.flac`); it is embedded in the page, level-matched, and drives the ducking |
-| `//@sfx` | | `off` stops the director from scoring sound effects automatically |
-| `//@loop` | | `on`: a seamless loop — no opening wipe or closing fade, scene 1 cut in from the last scene, the sound's tail folded onto its head; `./reely loopqa` measures the seam |
+| `//@sfx` | | `off` stops the director from scoring sound effects automatically; `subtle` plays them from a soft palette out of the voice's band (the default with `arrange=on`; `classic` keeps the style's own) |
+| `//@loop` | | `on`: a seamless loop — no opening wipe or closing fade, scene 1 cut in from the last scene, the sound's tail folded onto its head; `loop: { seam: 'auto' }` next to `scenes` makes the wrap a designed cut (a morph or a match); `./reely loopqa` measures the seam (`--fix` repairs it) |
 | `//@motion` | | `classic` (default: the historic motion), `style` (the style's motion signature: its ease, overshoot, cadence and stagger) or a style id to borrow one; a video-level `motion: { … }` overrides fields |
 | `//@autoplay` | | `on` or `off`: start playing on load (default on) |
 | `//@outro` | | length of the fade at the very end, in seconds (default 0.45) |
@@ -1349,13 +1349,15 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 
 | option | value |
 |---|---|
-| `mood` | `dreamy` `playful` `tense` `wonder` `calm` |
+| `mood` | `dreamy` `playful` `tense` `wonder` `calm` `upbeat` `tech` |
 | `file` | a music file next to the scene file (`file=track.mp3`): mixed in place of the generative score, level-matched, looped if short and ducked under the narration |
 | `key` | a note name: `C` `C#` `Db` `D` … `B` |
 | `scale` | `major` `minor` `dorian` `lydian` `mixolydian` `phrygian` `harmonic` |
 | `tempo` | 40 to 200 bpm |
 | `arp` · `sub` | `on` or `off`: the arpeggio and the sub bass |
 | `lock` | `on` (default) nudges the tempo so every scene is a whole number of bars and every cut lands on a bar line; `off` keeps the tempo exactly as written (`reely narrate --grid` sets it and pads the scenes onto the bar instead) |
+| `arrange` | `on`: the score arranged as a song — sections on bar lines (intro verse build drop breakdown outro), a quiet groove in the mood's feel, a bass line, a returning motif, fills, a riser and a crash; deterministic, opt-in |
+| `fit` | `on` (the default with `arrange=on` in a `//@loop on` video): the tempo bent so the loop is a whole number of bars |
 | `level` · `progression` | accepted and reserved: the score does not read them yet (set the music level with `mix: { music }`) |
 
 With a narration manifest every scene lasts as long as its sentence. Without one the total length is
@@ -1599,8 +1601,8 @@ Stage 21 made it harder and more useful:
 | `check <file>` | QA sheet + layout checks + encoding cost (`sheet.py`) | `--times` `--every` `--cost N` `--no-cost` `--no-layout` `--layout-strict` `--strict` `--no-verify` `--full DIR` `--quality` `--aspect` |
 | `judge <file>` | the headline score against `judge.bar.json`, a fix per failure, retention | `--proxy FILE` `--bar` `--no-render` `--fresh` `--workers` `--json` `--aspect` `--analytics` `--no-analytics` |
 | `perfect <file>` | proxy → judge → safe edits → again, until the bar passes | `--dry-run` `--passes` `--undo` `--bar` `--workers` |
-| `qa <file \| mp4>` | check + every frame and the loudness of the recorded mp4 (`qa.py`) | `--render` `--no-sheet` `--mp4` `--aspect` `--lufs` |
-| `loopqa <file>` | a `//@loop on` video's seam, picture and sound | `--pairs` `--no-audio` `--out` |
+| `qa <file \| mp4>` | check + every frame and the loudness of the recorded mp4 (`qa.py`); the mix: holes, the voice masked, the duck pumping | `--render` `--no-sheet` `--mp4` `--aspect` `--lufs` `--no-mix` |
+| `loopqa <file>` | a `//@loop on` video's seam: picture, colour, beat, level, spectrum and the voice's room | `--pairs` `--no-audio` `--out` `--fix` |
 | `tension <file>` | the judge's tension component, designed against measured | `--step` `--no-audio` `--with-voice` `--no-judge` `--out` |
 | `colorscript <file>` | the colour script as one strip | `--frames` `--out` |
 | `eyetrace <file>` | the predicted gaze across every cut | `--jump` `--fps` `--peaks` `--seconds` `--out` |

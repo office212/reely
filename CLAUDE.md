@@ -53,7 +53,7 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       an equal layout, a warning from 80 % shared cells; --add records a delivered video)
 ./reely reverse out/<name>/<name>.mp4   the scene file + narration manifest back out of a Reely mp4, byte for byte (record.py
                                       embeds them; --no-script leaves them out); any other mp4 → a measured scaffold
-./reely loopqa videos/<name>.scene.js  a //@loop on video's seam: picture (frame D vs 0, the wrap's step) and sound → loopqa.latest.json
+./reely loopqa videos/<name>.scene.js  a //@loop on video's seam: picture (frame D vs 0, the wrap's step, colour), beat and sound (level, spectrum, the voice's room) → loopqa.latest.json (--fix)
 ./reely analyze videos/<name>.scene.js   the soundtrack per frame (mix + stems: level, bass/mid/high, onset, waveform) → videos/<name>.audio.json (//@analysis)
 ./reely tension videos/<name>.scene.js   the judge's tension component: the designed curve against the measured one (motion +
                                       loudness), its points and how far it moved the headline score → out/<name>/tension.latest.png
@@ -787,7 +787,17 @@ New object: `Reel.objects.define(name, { about, natural, parts })` in `objects.j
 
 ## Music
 
-`//@music mood=wonder key=D tempo=96 arp=on sub=on` — generative score (`mood`: dreamy playful tense wonder calm).
+`//@music mood=wonder key=D tempo=96 arp=on sub=on` — generative score (`mood`: dreamy playful tense wonder calm upbeat tech).
+
+**Arranged** (`modules/arrange.js`, opt-in): `//@music mood=playful key=A tempo=112 arrange=on` (or `music: { arrange: {
+feel, drums: 0…2, bass, motif: true | seed, sections: 'auto' | [[time, section], …] } }`) plays the score as a song —
+sections on bar lines (`intro verse build drop breakdown outro`; the drop on the tension peak), a chord progression per
+mood, a quiet synthesised groove in the mood's feel (catalog: "Arranged score", "Feels"), a bass line, a two-bar motif
+that returns, fills into each section, a snare roll and a riser over a build, a crash on a drop, a filtered breakdown;
+the music bus is dipped 3.5 dB at 2.4 kHz under the voice. Deterministic (seeded); a file without `arrange` sounds
+exactly as before; `arrange=on` with `file=` fails the build. `//@sfx subtle` (the default with `arrange=on`; `//@sfx
+classic` keeps the style's own) plays the automatic effects from a soft palette (soft clicks, air, soft pops, a quiet
+chime) 20 % lower, the fx bus rolled off above 9 kHz and dipped at 2.5 kHz, so no effect masks a word.
 
 `//@music mood=wonder file=track.mp3` — use a music file instead (mp3 wav m4a ogg webm flac, next to the scene
 file). It is embedded in the build, level-matched (≈ −20 LUFS), looped if shorter than the video, and ducked
@@ -851,9 +861,30 @@ seam (`Reel.audio.seam()`: no click, no level jump over 6 dB, no dip) is ok — 
 run). A one-scene loop must close by itself: a style decoration that enters with the scene (origami's birds, pixel's
 sparkles) fails the seam and is not named — `decor: false` on the scene, or a second scene.
 
+**The seam as a cut** (opt-in, so every loop renders as before): `loop: { seam: 'auto' }` next to `scenes` lays the
+wrap's cut under scene 1 — `'auto'`: a `morph` when the last scene and scene 1 show two different library objects, a
+`match` when both show a figure (scene 1's there on its first frame), else the style's cut; `'match'` `'morph'` `'cut'`,
+a transition name or a spec as written (scene 1's own `transition` always wins; its `intro: false` is kept). With
+`arrange=on` (or `fit=on`) the generative score bends its tempo so the loop is a whole number of bars (25.2 s at 112 →
+114.29 BPM, 12 bars), and the arrangement's last bar is the dominant, turning back into the opening chord at the seam.
+**`reely loopqa`** also measures, at the wrap: the mean colour (luma and chroma against 3 × the median change, at least
+1 level), the beat (an error off a beat line, a warning off a bar line), the short-term loudness (a dip of more than
+1.5 LU under the level around the seam fails; `out/<name>/loopqa.seam-audio.png` plots it), the low / mid / high bands
+(no jump beyond the loop's own p90 + 3 dB) and a narrated loop's room (≥ 0.15 s of silence after the last word and
+before the first). A video that writes `loop` is held strict: its wrap must be a normal frame step, not as large as
+another cut. `--fix` makes the safe repairs — `fit=on`, `loop: { seam: 'auto' }`, `//@texture static`, narrating again
+with room at the seam — and measures again. Fixtures: `tests/loop2.scene.js` (narrated, arranged, a morph seam),
+`tests/loop2_bare.scene.js` (no narration, a match seam).
+
 The final mix is normalised to −16 LUFS / −1 dBTP by `record.py`. `//@loudness -14` masters it to another target
 (−24 to −9 LUFS) instead; `reely qa` then checks the file against that target. A file loudness-normalised after
 the render is checked with `reely qa <file.mp4> --lufs -14`.
+
+**The mix** (`tools/mixqa.py`): `reely qa` also bounces the mix and the voice stem and flags a hole (the short-term
+loudness more than 6 LU under the level around it, outside a declared mute or freeze: an error), the voice masked (in
+300 Hz – 4 kHz the voice under 6 dB above everything else on more than a quarter of its spoken frames: a warning, an
+error when the median is under), the duck pumping (the music surging between phrases and ducking back, over 10 a minute:
+a warning) and a loop's seam (the 1.5 LU dip); `--no-mix` skips it.
 
 ### Cuts that move (engine.js push / slide, modules/morph.js match / morph)
 
@@ -1720,13 +1751,14 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `beats` | 25 | the music's beat grid — Reel.beats.at(T), S.pulse, Reel.beats.drive; '@beat' '@bar' '@half' '@onset' '@drop' '@section' anchors | meta `music` `beats` `loop` | boot, scene, anchors `@beat` `@bar` `@half` `@onset` `@drop` `@section`, validate |
 | `tracks` | 30 | tracks: layers on the video's timeline (an object, a label, a draw() or a block) that live across scene cuts — keyframes, paths, follow-through, cycles; under / over the scene's world or on the hud | video `tracks` · meta `loop` | boot, transition, under, over, post, validate |
 | `kinetic` | 35 | kinetic type and acting — a `kinetic` block (or scene key) sets the say's words as moving type on their narration timings (pop slam type wave stack split; *emphasis*, stress measured in the voice, beat snapping; the captions step aside); `actor: { act: 'auto' }` acts the say by rules (think wow point wave count) and `lips` moves the mouth with the voice | scene `kinetic` · meta `narration` | boot, scene, validate |
-| `loop` | 40 | loop mode, the picture side: S.cycle(n) / Reel.loop.phase(T, n) and Reel.loop.noise(T, { seed, speed }) close over the video; Reel.loop.audit() names every layer that does not close its cycle (`reely loopqa` measures the seam) | meta `loop` `outro` | boot, scene, validate |
+| `loop` | 40 | loop mode, the picture side: S.cycle(n) / Reel.loop.phase(T, n) and Reel.loop.noise(T, { seed, speed }) close over the video; Reel.loop.audit() names every layer that does not close its cycle (`reely loopqa` measures the seam) | video `loop` · meta `loop` `outro` | boot, scene, validate |
 | `reactive` | 45 | audio-reactive visuals — S.audio.level / band / onset / wave / silent read `reely analyze`'s per-frame analysis of the mix and the stems (//@analysis x.audio.json), a pure lookup at the frame's time; `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }` | scene `react` · video `react` · meta `analysis` | boot, scene, validate |
 | `morph` | 50 | match cuts and morphs — transition: { type: 'match', from, to } glues the outgoing scene's marked box to the incoming scene's and carries both pictures with it; { type: 'morph', from: 'sun', to: 'globe' } turns one library object into the other over that movement (paths resampled and matched, colours in Lab, the style's brushes); Reel.morph.path(a, b, k) for draw() code and tracks | — | validate |
 | `worlds` | 50 | living styles — `worlds: [{ from, to, style, palette, via }]` (global times) or a scene's `world: 'pixel'` hand stretches of the video to other styles; a change is a transition between universes: the same scene painted in both worlds through a mask (bloom, pixelate, paper-tear, scan or any transition), at a cut the cut itself; every style lookup answers per frame | scene `world` · video `worlds` | boot, transition, validate, styleFor, styles |
 | `graphics` | 52 | graphics in the world — a `pin` block points a plated label at a 3D anchor of the realistic shot (head, eye, hand, [x, y, z]) projected through its camera on every frame (Reel.real.project), so it moves with the push-in and the operator's hands; `transition: { type: 'into', target: 'head' }` flies the outgoing shot at the target and opens the next scene's diagram out of it through an iris; `captionStyle: 'word'` sets one word at a time; the shot's `graphics: [{ type: 'waveform' }]` (styles/realistic.js) hangs a glowing waveform in the air that moves with the voice | meta `style` `loop` | validate |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, room (a short reverb), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
+| `arrange` | 61 | the score arranged — `//@music … arrange=on` (or `music: { arrange: { feel, drums, bass, motif, sections } }`): sections on bar lines (intro verse build drop breakdown outro; the drop on the tension peak), a chord progression per mood, a quiet synthesised groove with fills, a snare roll, a riser and a crash, a bass line and a two-bar motif that returns; a //@loop on video's arrangement turns back into its first bar (V → I at the seam) | meta `music` | validate |
 | `foley` | 62 | automatic foley and spatial sound — `foley: 'auto' \| { density, palette, gain }` listens to the picture (Reel.marks, the camera, the tracks, the cuts, the world changes) and places Reel.synth taps, knocks, ticks, swishes, thumps and air at their exact times on the fx bus, never doubling a sound the video makes; every foley sound (and an sfx, cue or bed with a `source`) is panned where its cause is on screen and placed at its depth; `mix: { spatial: false }` turns that off | video `foley` | validate |
 | `musicform` | 63 | music with a form — `music: { form: 'auto' \| [[time, section], …] }` or a scene's `form: 'drop'`: the generative score plays an intro, a build (the filter opening, the arpeggio doubling, a riser), a drop on the tension peak (an impact after a declared silence: a mute of the music bus, or `hush: 'all'`) and the landing; '@drop' and '@section:build' anchors on the score | scene `form` · meta `music` | validate |
 | `voicescore` | 64 | the score listens to the narrator — `voicescore: { follow: true }`: the generative score thins its pad and drops the arpeggio under every phrase, plays a pickup into each breath, and resolves a sentence that rises (a question) to a suspended chord and one that falls home (the voice's pitch: window.__VOICE__.pitch); `groove: 'beat' \| 'half'` is `reely narrate --groove`: the stressed syllables on the beat grid | video `voicescore` · meta `narration` `music` | validate |
@@ -2043,6 +2075,27 @@ tracks: [
 | `outline` | the dark outline, × the size (default 0.16) |
 | `plate` | true: the style's caption chip behind the word instead of the outline |
 | `y` | the word’s centre (default: on the caption line, its bottom at y 1500) |
+
+#### Arranged score (`//@music … arrange=on`, or `music: { arrange: { … } }` next to `scenes`)
+
+| section | what it plays |
+|---|---|
+| `intro` | the pad and a hint of the motif, a shaker; no kick, no bass |
+| `verse` | the groove at rest: kick, backbeat, bass, the motif stated and answered |
+| `build` | the filter opens, the hats double, a snare roll and a riser over its last bar |
+| `drop` | everything: a crash on its first beat, the full groove, the motif an octave up, doubled |
+| `breakdown` | the drums fall away and the pad is filtered down, then opens again; the motif far off |
+| `outro` | the groove thins: a kick on one, the motif once more, the pad settles |
+
+#### Feels (`music: { arrange: { feel } }`; default from the mood: dreamy calm → float, playful upbeat → bounce, wonder → glow, tense → pulse, tech → drive)
+
+| feel | what it plays |
+|---|---|
+| `float` | half time and soft: a low kick on one, a rim on three, a shaker in eighths |
+| `bounce` | pop on the beat: a bouncing kick, claps on two and four, eighth hats, a pushed bass |
+| `glow` | a soft backbeat: kick on one and the and of three, a rim on two and four, a shaker |
+| `pulse` | half time and dark: a heavy kick, a snare on three, sixteenth hats, toms in the fills |
+| `drive` | four on the floor: offbeat open hats, claps on two and four, an offbeat bass |
 
 #### Music form (`music: { form: 'auto' }` — from the tension curve or the director's arc — or `[[time, section], …]`, or a scene's `form: 'drop'`)
 
