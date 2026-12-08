@@ -84,7 +84,8 @@ on its own and stops wherever a person is needed, with an exit code that names t
 <tr><td><code>ffmpeg</code> (and <code>ffprobe</code>) on the <code>PATH</code></td><td>Recording, encoding, narration, audio analysis, <code>reely qa</code></td><td><code>build.py</code>, <code>sheet.py</code> and <code>styles.py</code> do not need it</td></tr>
 <tr><td>Playwright + Chromium</td><td>Anything that draws a frame: preview, check, render, judge and more</td><td><code>playwright install chromium</code>, or any installed Chrome through <code>--chrome</code> / <code>REELY_CHROME</code></td></tr>
 <tr><td>Pillow, NumPy</td><td>Sheets, measurements and images</td><td>With Playwright they are the whole of <code>requirements.txt</code>: <code>playwright&gt;=1.40</code>, <code>pillow&gt;=9.0</code>, <code>numpy&gt;=1.24</code></td></tr>
-<tr><td><code>espeak-ng</code> (or <code>espeak</code>)</td><td>The draft voice of <code>reely narrate</code></td><td>Optional: you can use <code>--tts-cmd</code> (your own voice engine), <code>--audio … --words …</code> (a finished recording) or <code>--estimate</code> (no audio). The espeak-ng voice is a draft only and must never reach a delivered video</td></tr>
+<tr><td><code>sherpa-onnx</code> + <code>reely voices install kokoro</code></td><td>The neural voice of <code>reely narrate --engine kokoro</code></td><td>Optional: the model (≈ 132 MB, Apache-2.0) is fetched once into <code>~/.cache/reely/voices</code> (or <code>$REELY_VOICES</code>); a build never needs it, the narration's audio is committed</td></tr>
+<tr><td><code>espeak-ng</code> (or <code>espeak</code>)</td><td>The draft voice of <code>reely narrate</code>, and the phoneme aligner's reference</td><td>Optional: you can use <code>--tts-cmd</code> (your own voice engine), <code>--audio … --words …</code> (a finished recording) or <code>--estimate</code> (no audio). The espeak-ng voice is a draft only and must never reach a delivered video</td></tr>
 </tbody></table>
 
 <h3 id="ch02-install">Installing</h3>
@@ -323,8 +324,18 @@ it is where possible. The command prints a table of durations per scene and warn
 seconds is held at 1.5 seconds. On a re-record the <code>revision</code> counter goes up, and it prints which durations moved. The emphasis asterisks
 (<code>*float*</code>) are not spoken.</p>
 
+<p><strong>Words and phonemes are measured on the voice</strong> (stage 13). espeak-ng is asked for the text's own word and
+phoneme events through its library, and when another voice speaks (Kokoro, a <code>--tts-cmd</code> engine) espeak says the
+same text at that voice's pace and the two recordings are aligned frame by frame (MFCC features, dynamic time warping):
+every word anchor lands where the voice says the word, and the manifest carries each scene's <code>phones</code>
+(<code>[phoneme, t0, t1]</code>). A finished recording's words come timed; each word's phonemes share its span. The mouth
+reads the phonemes first — the lips close on <code>m b p</code>, meet the teeth on <code>f v</code>, round on <code>u: w</code>,
+spread on <code>i: e</code>, a vowel opens as wide as the voice is loud — on the 2D actor and on a realistic person. Without
+<code>libespeak-ng</code> the words are spread over each phrase as before and the mouth follows the voice's level.</p>
+
 <table><thead><tr><th>Mode</th><th>Result</th></tr></thead><tbody>
 <tr><td><code>reely narrate x.scene.js</code></td><td>espeak-ng speaks each phrase, each phrase is measured, and the audio is assembled. This is a draft voice</td></tr>
+<tr><td><code>--engine kokoro --voice am_michael</code></td><td>The neural voice (Kokoro-82M, Apache-2.0, offline through sherpa-onnx): each sentence is read whole, numbers and symbols spelled out, a breath before a phrase that follows a pause, a small booth on the whole track. Run <code>reely voices install kokoro</code> once (≈ 132 MB); <code>reely voices list</code> names its 28 English speakers</td></tr>
 <tr><td><code>--tts-cmd 'my-tts --text {text} --out {out}'</code></td><td>Your own voice engine, one call per sentence. It must write a WAV</td></tr>
 <tr><td><code>--audio voice.mp3 --words words.json</code></td><td>A finished recording with word timestamps (Whisper or ElevenLabs JSON: <code>[{word,start,end}]</code>, or <code>[word,t0,t1]</code>). The scenes are cut at the silences between sentences</td></tr>
 <tr><td><code>--estimate</code></td><td>No audio: the words are timed at a reading pace. For drafts and silent videos</td></tr>
@@ -336,7 +347,12 @@ seconds is held at 1.5 seconds. On a re-record the <code>revision</code> counter
 <tr><td><code>--audio FILE</code></td><td>—</td><td>A finished recording (only together with <code>--words</code>)</td></tr>
 <tr><td><code>--words FILE</code></td><td>—</td><td>The recording's word timestamps</td></tr>
 <tr><td><code>--tts-cmd CMD</code></td><td>—</td><td>Your own voice command with <code>{text}</code> and <code>{out}</code>, which writes a WAV</td></tr>
-<tr><td><code>--voice</code></td><td><code>en-us</code></td><td>The espeak-ng voice</td></tr>
+<tr><td><code>--engine</code></td><td><code>espeak</code></td><td><code>espeak</code> (the draft voice) or <code>kokoro</code> (the neural voice)</td></tr>
+<tr><td><code>--voice</code></td><td><code>en-us</code> · <code>af_heart</code></td><td>The espeak-ng voice, or the Kokoro speaker (<code>af_</code> / <code>am_</code> American, <code>bf_</code> / <code>bm_</code> British)</td></tr>
+<tr><td><code>--speed</code></td><td><code>1.0</code></td><td>Kokoro's speaking speed</td></tr>
+<tr><td><code>--room booth|room|none</code></td><td><code>booth</code> for kokoro</td><td>The voice in a small room: a few early reflections and a short damped tail</td></tr>
+<tr><td><code>--no-breaths</code></td><td>—</td><td>Kokoro without the breath before a phrase</td></tr>
+<tr><td>a scene's <code>voice: 'bf_emma'</code></td><td>—</td><td>Who speaks that scene: a Kokoro speaker (a video of several people gives each their own; espeak-ng drafts it in its accent and sex). An unknown name fails with the nearest one</td></tr>
 <tr><td><code>--rate</code></td><td><code>155</code></td><td>Words per minute</td></tr>
 <tr><td><code>--lead</code></td><td><code>0.9</code></td><td>Seconds of picture before the first word of a scene (the transition's time). A scene can set its own: <code>lead: 0.2</code></td></tr>
 <tr><td><code>--tail</code></td><td><code>0.7</code></td><td>Seconds after the last word. A scene can set <code>tail: 0.1</code>, or both at once with <code>pace: 'tight'</code> (0.15 / 0.1)</td></tr>

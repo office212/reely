@@ -195,7 +195,8 @@ FINGERPRINT_JS = """() => {
   // a function an engine module installed (it carries .engine) is engine code, not the scene file's: its source is in the
   // shared scripts and what it reads is in that module's fingerprint(), so it does not tie the scene to the whole file
   const ser = (x, i) => JSON.stringify(x === undefined ? null : x, (k, val) => { if (typeof val === 'function') { if (val.engine) return 'engine:' + val.engine; code[i] = true; return 'fn:' + val.toString(); } return val; });
-  const one = i => [ser(v.scenes[i], i), ser(v.titles[i], i), Reel.SCENE_DURS[i], ser(Reel.sceneWords(i).map(w => [w.w, w.t0, w.t1]), i), ser(Reel.beats[i], i)];
+  const one = i => [ser(v.scenes[i], i), ser(v.titles[i], i), Reel.SCENE_DURS[i], ser(Reel.sceneWords(i).map(w => [w.w, w.t0, w.t1]), i), ser(Reel.beats[i], i)]
+    .concat(Reel.scenePhones && Reel.scenePhones(i).length ? [ser(Reel.scenePhones(i).map(x => [x.p, x.t0, x.t1]), i)] : []);  // the phonemes move the lips
   // what an engine module says scene i also depends on (the camera: every camera of the video and the cuts) — appended
   // only when a module says something, so the fingerprints of a video that uses no such module stay as they were
   const more = i => (Reel.ext && Reel.ext.all ? Reel.ext.all().map(d => (typeof d.fingerprint === 'function' && d.fingerprint(i)) || '').join('') : '');

@@ -494,6 +494,28 @@ plan the body moves by, so the sound lands on the movement. A dog on its walk cl
 Those sounds carry the set's room: the tiled lab rings, the living room is close, and the street answers once from across
 the road. `soundscape: false` turns it off, or `{ tone, cloth, steps, room }` sets the levels (`tests/soundscape.scene.js`).
 
+## The voice
+
+`reely narrate` speaks the script in a draft voice (espeak-ng) or, with `--engine kokoro`, in a **neural voice** that runs
+offline: Kokoro-82M v1.0 (Apache-2.0) through sherpa-onnx, 28 English speakers (`reely voices list`), fetched once with
+`reely voices install kokoro` (≈ 132 MB, sha256-checked, outside the repository — the narration's audio is committed, so
+a build never needs it). Each sentence is read whole; numbers, years, ordinals, money and symbols are spelled out
+("206" → "two hundred and six"); a word the voice does not know is phonemised by espeak-ng into its lexicon instead of
+being skipped; a breath goes in before a phrase that follows a pause, and the track sits in a small booth.
+
+```bash
+./reely voices install kokoro                       # once
+./reely narrate videos/x.scene.js --engine kokoro --voice am_michael
+```
+
+**Words and phonemes are measured on the voice** (`tools/align.py`). espeak-ng reports the exact word and phoneme of
+every sample it speaks; for any other voice it says the same text at that voice's pace and the two recordings are
+warped onto each other frame by frame (MFCC + DTW — espeak at 190 wpm lands on espeak at 135 within a few milliseconds).
+Word anchors land where the voice really says the word, and the manifest carries each scene's phonemes. The mouth reads
+them — closed on *m b p*, the lower lip on the teeth for *f v*, rounded on *u w*, spread on *ee*, a vowel as open as the
+voice is loud — on the 2D actors and on the realistic people (`lips: true`). A finished recording's timed words get their
+phonemes too.
+
 ## Type, foley and a score that listens
 
 Four engine modules turn the narration itself into picture and sound.
