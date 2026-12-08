@@ -201,9 +201,9 @@
       if (amount <= 0) return;
       const r = rng(4400 + Math.floor(t * 12));
       ctx.fillStyle = rgba(dark() ? '#000000' : PAPER, 0.85 * amount);
-      for (let i = 0; i < 2; i++) if (r() < 0.6) ctx.fillRect(Math.round(r.range(120, 960) / DOT) * DOT, 540, DOT, 790);
+      for (let i = 0; i < 2; i++) if (r() < 0.6) ctx.fillRect(Math.round(r.range(R.ZONES.stage.x, R.ZONES.stage.x + R.ZONES.stage.w) / DOT) * DOT, R.ZONES.stage.y, DOT, R.ZONES.stage.h);
       ctx.fillStyle = rgba(dark() ? PAPER : INK, 0.03 * amount * r());
-      ctx.fillRect(0, Math.round(r.range(500, 1300) / DOT) * DOT, W, DOT * r.int(2, 8));
+      ctx.fillRect(0, Math.round(r.range(R.aspect.y(500), R.aspect.y(1300)) / DOT) * DOT, W, DOT * r.int(2, 8));
     },
 
     /** On the lens: the tear bar's teeth at the top and a printed cut line at the foot. */
@@ -219,6 +219,7 @@
     },
 
     character: { name: 'Roll', draw: drawRoll, poses: R.POSES },
+    aspects: ['9:16', '16:9', '1:1'], // the frames it draws (//@aspect): its world is laid out from W, H and the aspect map
 
     titleStyle: {
       font: 'display',

@@ -682,8 +682,9 @@ def file_motion(mp4):
     v = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), None)
     if not v:
         raise JudgeError(f"{mp4} has no video stream")
-    big = (v.get("width") or 0) > PROXY_SIZE[0]
-    frames, _, _ = qa.frame_stats(mp4, scale=f"{PROXY_SIZE[0]}:{PROXY_SIZE[1]}" if big else None)
+    w, h = v.get("width") or 0, v.get("height") or 0
+    big = max(w, h) > PROXY_SIZE[1] + 40  # a full record (1920 px on its long side, 1080 for 1:1) is measured at the proxy's scale
+    frames, _, _ = qa.frame_stats(mp4, scale=(f"{PROXY_SIZE[0]}:{PROXY_SIZE[1]}" if h > w else f"{round(w / 2)}:{round(h / 2)}") if big else None)
     if not frames:
         raise JudgeError(f"{mp4}: no frame could be decoded")
     # A key frame is coded afresh: against the frame before it, it differs by the codec's own noise even where nothing moves,
@@ -800,12 +801,17 @@ def collect(p, bar, n_frames, file_diffs=None, loop=False, out=None, say=print):
         from tools import tension as tn
         facts["scoreDb"] = tn.score_db(p, times)
     et = bar["measures"].get("eyetrace") or {}
-    if et and not et.get("off"):
+    if et and not et.get("off") and record_frame(p.html) == (1080, 1920):  # the gaze model is calibrated on the 9:16 frame
         from tools import eyetrace
         facts["eyetrace"] = eyetrace.measure(p, et["fps"] or eyetrace.FPS, et["jump"])
     if p.errors:
         raise JudgeError(f"page error while measuring: {p.errors[0][:300]}")
     return facts, diffs, looprep
+
+
+def record_frame(html):
+    import record
+    return tuple(record.frame_of(html))
 
 
 def page_inputs(html, bar, n_frames, file_diffs=None, chrome=None, loop=False, out=None, say=print):
@@ -905,10 +911,12 @@ def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
 
 
 # ── the run ────────────────────────────────────────────────────────────────
-def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, workers=2, fresh=False, say=print):
+def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, workers=2, fresh=False, say=print, aspect=None, analytics=True):
     """
     Build, make sure there is a proxy of this build (or take `proxy`), measure, score → the report (also written to
-    out/<name>/judge.latest.json). Raises JudgeError when the video cannot be judged.
+    out/<name>/judge.latest.json). Raises JudgeError when the video cannot be judged. `aspect`: the scene file in another
+    frame (`--aspect 16:9`: its own build folder). `analytics`: True reads videos/.analytics.json (a path: that file;
+    False: none) and reweights the bar by what kept viewers watching (tools/analytics.py) — no file, the bar as written.
     """
     import build as builder
     import qa
@@ -916,8 +924,15 @@ def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, worke
     if not scene.is_file():
         raise JudgeError(f"no such file {scene}")
     bar = bar if isinstance(bar, dict) else load_bar(bar)
+    moved = None
+    if analytics:
+        from tools import analytics as _an
+        try:
+            bar, moved = _an.reweight(bar, _an.load(None if analytics is True else analytics))
+        except _an.AnalyticsError as e:
+            raise JudgeError(str(e))
     try:
-        html = Path(builder.build(scene, quiet=True))
+        html = Path(builder.build(scene, quiet=True, aspect_override=aspect))
     except builder.BuildError as e:
         probs = e.args[0] if isinstance(e.args[0], list) else [str(e.args[0])]
         err = JudgeError("the video does not build:\n  " + "\n  ".join(probs))
@@ -965,7 +980,7 @@ def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, worke
         layout = layout_and_cost(html, chrome)
     facts, dd, looprep = page_inputs(html, bar, n, diffs, chrome, meta.get("loop") == "on", outdir, say)
     rc = bar["measures"]["realism"]
-    if meta.get("style") == "realistic" and not rc.get("off"):  # the people of a realistic video, at full size and quality
+    if meta.get("style") == "realistic" and not rc.get("off") and record_frame(html) == (1080, 1920):  # the people of a realistic video, at full size and quality
         from tools import realism
         try:
             facts["realism"] = realism.measure(html, {"closeEye": rc["closeEye"], "midEye": rc["midEye"]}, chrome, say=say, most=int(rc["frames"]))
@@ -975,7 +990,7 @@ def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, worke
     score, passes, failed = verdict(measures, bar)
     report = {"format": "reely-judge/1", "scene": str(scene), "page": page_sha, "proxy": str(mp4), "size": list(size), "duration": D, "bar": bar["path"],
               "barScore": bar["score"], "score": score, "pass": passes, "failed": failed, "tension": tension_part(measures), "measures": measures,
-              "scenes": facts["scenes"], "starts": starts,
+              "scenes": facts["scenes"], "starts": starts, **({"analytics": moved} if moved else {}),
               "inputs": {"layout": {k: layout.get(k) for k in ("errors", "findings", "brokenFrames", "cost", "failures")}, "frames": n,
                          "loudness": {"I": curve.get("I"), "TP": curve.get("TP")}}}
     (outdir / "judge.latest.json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -999,6 +1014,9 @@ def say_report(rep, say=print):
     if tp:
         say(f"  tension component: {tp['points']:.1f} of {tp['of']:.1f} points ({SOURCE[tp['source']]}, r {tp['r']:.2f}) · "
             f"without it {tp['without']:.0f} → it moves the score {tp['moved']:+.1f}")
+    an = rep.get("analytics")
+    if an and an.get("moved"):
+        say(f"  analytics ({an['videos']} videos): weights moved by retention — " + " · ".join(f"{k} {v['from']:g}→{v['to']:g} (r {v['r']:+.2f}, n {v['n']})" for k, v in an["moved"].items()))
     req = ", ".join(LABEL[f] for f in rep["failed"])
     say(f"score {rep['score']:.0f}/100 (the bar: {rep['barScore']:.0f}) · " + ("✓ clears the bar" if rep["pass"] else "✗ below the bar" + (f" — required: {req}" if req else "")))
     say(f"  → {rep['path']}")
@@ -1015,6 +1033,9 @@ def main(argv=None):
     ap.add_argument("--out", help="where judge.latest.json goes (default: out/<name>/)")
     ap.add_argument("--json", action="store_true", help="print the report as JSON instead of the lines")
     ap.add_argument("--chrome", help="the Chromium to use (default: $REELY_CHROME, then record.py's search)")
+    ap.add_argument("--aspect", help="judge the scene file in another frame: 9:16 · 16:9 · 1:1 (its own build: out/<name>-16x9/)")
+    ap.add_argument("--analytics", help="reweight the bar by this analytics file (default: videos/.analytics.json when there is one)")
+    ap.add_argument("--no-analytics", action="store_true", help="the bar as written, whatever the analytics say")
     a = ap.parse_args(argv)
     try:
         import build as builder
@@ -1023,7 +1044,8 @@ def main(argv=None):
         pass
     quiet = (lambda s: None) if a.json else print
     try:
-        rep = judge(a.scene, a.bar, a.proxy, not a.no_render, a.out, a.chrome, a.workers, a.fresh, quiet)
+        rep = judge(a.scene, a.bar, a.proxy, not a.no_render, a.out, a.chrome, a.workers, a.fresh, quiet, a.aspect,
+                    False if a.no_analytics else (a.analytics or True))
     except JudgeError as e:
         print(f"reely judge: {e}", file=sys.stderr)
         return 2

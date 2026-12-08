@@ -347,9 +347,9 @@
       const r = S.rng('bits'),
         T = S.T;
       for (let i = 0; i < 9; i++) {
-        const x0 = r() < 0.5 ? r.range(60, 230) : r.range(850, 1020),
+        const x0 = r() < 0.5 ? r.range(R.aspect.x(60), R.aspect.x(230)) : r.range(R.aspect.x(850), R.aspect.x(1020)),
           sp = r.range(26, 60),
-          y = ((r.range(0, 1700) + T * sp) % 1700) + 120,
+          y = ((r.range(0, H - 220) + T * sp) % (H - 220)) + 120,
           col = r.pick(PAL.list),
           size = r.range(12, 24),
           ph = r() * TAU;
@@ -366,6 +366,7 @@
     },
 
     character: { name: 'Piper', draw: drawPiper, poses: POSES },
+    aspects: ['9:16', '16:9', '1:1'], // the frames it draws (//@aspect): its world is laid out from W, H and the aspect map
 
     titleStyle: {
       font: 'display',

@@ -363,7 +363,7 @@ for (const f of files) {
 }
 const R = box.Reel || {}, st = (R.styles || {})[styleId], v = R._video, A = R.audio || {};
 // living styles: every other style the page registers (a world's), as build.py needs to embed its fonts
-out.worlds = Object.keys(R.styles || {}).filter(k => k !== styleId).map(k => { const w = R.styles[k]; return { key: k, id: w.id, fonts: w.fonts, poses: Object.keys((w.character || {}).poses || {}) }; });
+out.worlds = Object.keys(R.styles || {}).filter(k => k !== styleId).map(k => { const w = R.styles[k]; return { key: k, id: w.id, fonts: w.fonts, poses: Object.keys((w.character || {}).poses || {}), aspects: Array.isArray(w.aspects) ? w.aspects : ['9:16'] }; });
 if (st) {
   const names = [];
   const walk = x => { if (!x) return; if (typeof x === 'string') names.push(x); else if (Array.isArray(x)) x.forEach(walk); else if (typeof x === 'object' && x.fx) names.push(x.fx); };
@@ -1386,6 +1386,10 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         if aspect not in (info.get("aspects") or [_aspect.DEFAULT]):
             raise BuildError(f"//@aspect {aspect}: the {style_id} style draws {', '.join(info.get('aspects') or [_aspect.DEFAULT])} only so far — "
                              f"styles that draw {aspect}: {', '.join(aspect_styles(aspect)) or 'none'} (render it with --style <one of them>, or keep 9:16)")
+        for w in probe.get("worlds") or []:  # a world's style draws the frame too
+            if aspect not in (w.get("aspects") or [_aspect.DEFAULT]):
+                raise BuildError(f"//@aspect {aspect}: the world {w.get('key')!r} is painted in the {w.get('id')} style, which draws {', '.join(w.get('aspects') or [_aspect.DEFAULT])} only so far — "
+                                 f"styles that draw {aspect}: {', '.join(aspect_styles(aspect)) or 'none'}")
         v = probe.get("video")
         if not v:
             raise BuildError(f"{scene_path.name} never calls Reel.video({{…}})")

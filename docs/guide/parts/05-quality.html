@@ -656,14 +656,17 @@ python3 tools/gallery.py --list</code></pre>
 <tr><td><code>_cost.py</code></td><td>What a video costs to encode: <code>reely check</code>'s estimate and the measurement</td></tr>
 <tr><td><code>_harness.py</code></td><td>What a browser test gets: building, opening as the recorder does, and measuring pixels and sound</td></tr>
 <tr><td><code>_voice.py</code></td><td>The narration's voice, measured for the picture (the actor's mouth, kinetic type, the pitch for voicescore); <code>reely-voice/1</code></td></tr>
+<tr><td><code>analytics.py</code></td><td><code>reely analytics</code>: views and retention imported → <code>videos/.analytics.json</code>; the judge's weights moved by them</td></tr>
 <tr><td><code>analyze.py</code></td><td><code>reely analyze</code>: the soundtrack frame by frame → <code>&lt;name&gt;.audio.json</code></td></tr>
 <tr><td><code>animal_import.py</code></td><td>A licensed animal model (.glb) → <code>assets/animals/&lt;name&gt;.glb</code> + <code>.json</code> (runs with bpy)</td></tr>
+<tr><td><code>aspect.py</code></td><td>The frame's aspect ratio (<code>//@aspect</code>, <code>--aspect</code>): sizes, folders, a built page's frame</td></tr>
 <tr><td><code>bake_scan.py</code></td><td>Real skin detail from a head scan, baked into MakeHuman's UV space</td></tr>
 <tr><td><code>beats.py</code></td><td><code>reely beats</code>: the beat grid of a music file → <code>&lt;name&gt;.beats.json</code></td></tr>
 <tr><td><code>colorscript.py</code></td><td><code>reely colorscript</code>: the colour script as one strip</td></tr>
 <tr><td><code>concepts.py</code></td><td><code>reely concepts</code>: three competing concepts, ranked</td></tr>
 <tr><td><code>direct.py</code></td><td><code>reely direct</code>: the whole pipeline, unattended</td></tr>
 <tr><td><code>encode.py</code></td><td><code>reely encode</code>: the delivery file within the size budget</td></tr>
+<tr><td><code>episode.py</code></td><td><code>reely episode next</code>: viewers' questions clustered into the next episode of a series</td></tr>
 <tr><td><code>eyetrace.py</code></td><td><code>reely eyetrace</code>: the predicted gaze at every cut</td></tr>
 <tr><td><code>fingerprint.py</code></td><td><code>reely fingerprint</code>: the layout against the ledger</td></tr>
 <tr><td><code>gallery.py</code></td><td>The README's pictures</td></tr>
@@ -678,15 +681,17 @@ python3 tools/gallery.py --list</code></pre>
 <tr><td><code>poster.py</code></td><td><code>reely poster</code>: the most striking frame as a cover</td></tr>
 <tr><td><code>reverse.py</code></td><td><code>reely reverse</code>: from an mp4 back to a scene file</td></tr>
 <tr><td><code>selftest.py</code></td><td><code>reely selftest</code></td></tr>
+<tr><td><code>series.py</code></td><td><code>reely series</code>: a series' bible (<code>series/&lt;name&gt;.json</code>) and its episodes</td></tr>
 <tr><td><code>showreel.py</code></td><td><code>reely showreel</code></td></tr>
 <tr><td><code>stylized.py</code></td><td>The Quaternius characters → <code>assets/stylized/</code></td></tr>
 <tr><td><code>tension.py</code></td><td><code>reely tension</code>: the designed tension against the measured</td></tr>
+<tr><td><code>topics.py</code></td><td><code>reely topics</code>: a topic library, ranked</td></tr>
 <tr><td><code>variants.py</code></td><td><code>reely variants</code>: variants of one file</td></tr>
 <tr><td><code>vitruvian.py</code></td><td>The Vitruvian people → <code>assets/vitruvian/</code> (runs with bpy and CharMorph)</td></tr>
 </tbody></table>
 
 <h3 id="ch19-modules"><code>modules/</code>, <code>styles/</code> and <code>assets/</code></h3>
-<p><strong><code>modules/</code></strong>: eighteen modules bundled into every video (alphabetically, after the core and before the style) that plug in through <code>Reel.extend</code>. By <code>order</code>: <code>motion</code> 10, <code>tension</code> 15, <code>multiplane</code> 18, <code>droste</code> 19, <code>camera</code> 20, <code>beats</code> 25, <code>tracks</code> 30, <code>kinetic</code> 35, <code>loop</code> 40, <code>reactive</code> 45, <code>morph</code> and <code>worlds</code> 50, <code>synth</code> 58, <code>sound</code> 60, <code>foley</code> 62, <code>voicescore</code> 64, <code>timewarp</code> 95, <code>colorscript</code> 97. <code>./reely catalog</code> lists what each reads and which hooks it uses.</p>
+<p><strong><code>modules/</code></strong>: nineteen modules bundled into every video (alphabetically, after the core and before the style) that plug in through <code>Reel.extend</code>. By <code>order</code>: <code>series</code> 5, <code>motion</code> 10, <code>tension</code> 15, <code>multiplane</code> 18, <code>droste</code> 19, <code>camera</code> 20, <code>beats</code> 25, <code>tracks</code> 30, <code>kinetic</code> 35, <code>loop</code> 40, <code>reactive</code> 45, <code>morph</code> and <code>worlds</code> 50, <code>synth</code> 58, <code>sound</code> 60, <code>foley</code> 62, <code>voicescore</code> 64, <code>timewarp</code> 95, <code>colorscript</code> 97. <code>./reely catalog</code> lists what each reads and which hooks it uses.</p>
 <p><strong><code>styles/</code></strong>: a module for each of the 19 styles (<code>blueprint</code> <code>chalkboard</code> <code>dotmatrix</code> <code>flat</code> <code>glossy</code> <code>halftone</code> <code>neon</code> <code>noir</code> <code>origami</code> <code>papercut</code> <code>pixel</code> <code>realistic</code> <code>retro</code> <code>space</code> <code>stainedglass</code> <code>thermal</code> <code>three3d</code> <code>watercolor</code> <code>woodcut</code>), plus: <code>_kit.js</code> (the shared kit), <code>_genome.js</code> (draws a style written as data), <code>_models.js</code> (the sculpting kit and the realistic subjects), <code>_cast.js</code> · <code>_gltf.js</code> · <code>_hair.js</code> · <code>_skin.js</code> (the cast, glTF models, hair, skin), <code>styles.json</code> (look, ground, character, subjects), and <code>genomes/</code> (<code>flatcut</code>, <code>thermal</code>, <code>zuba</code>, <code>zutaul</code>).</p>
 <p><strong><code>assets/</code></strong>: the cast's models and maps, each with a licence in CREDITS.md.</p>
 <table><thead><tr><th>Folder</th><th>Contents</th></tr></thead><tbody>
@@ -794,7 +799,7 @@ python3 tools/gallery.py --list</code></pre>
 <ul>
 <li><strong>Branches and PRs:</strong> work on a branch and open a pull request. Never push to <code>main</code>. CI runs on every PR (chapter 17), and <code>reely selftest</code> is run after every change.</li>
 <li><strong>Python 3.10:</strong> all Python must run on 3.10 (the render machine's version; CI runs it too). No 3.11 or 3.12+ syntax or library calls. Inside an f-string's <code>{…}</code>: no backslash, no comment, and never the string's own quote. <code>tests/unit/py310_test.py</code> checks every file.</li>
-<li><strong>English only, 1080×1920 only.</strong> The videos (titles, narration, captions) are in English and in one vertical format.</li>
+<li><strong>English only; 1080×1920 unless <code>//@aspect</code> says otherwise.</strong> The videos (titles, narration, captions) are in English; the frame is vertical (9:16) unless the file asks for 16:9 or 1:1, and the 9:16 render never changes because another frame exists.</li>
 <li><strong>Do not change the look</strong> of the existing styles and palettes.</li>
 <li><strong>No Mixamo or Ready Player Me assets:</strong> their licences forbid committing them. A new model comes in only through <code>tools/animal_import.py</code> (or the other asset builders), with an entry in CREDITS.md. Source files in <code>assets/incoming/</code> are not kept in git.</li>
 <li><strong>Do not commit outputs:</strong> <code>out/</code>, <code>*.mp4</code> and <code>*.log</code> are gitignored. A scene file, its manifests and their audio are committed together.</li>
