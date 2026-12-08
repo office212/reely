@@ -798,23 +798,44 @@ def p_operator(series):
                 + ("" if s >= 1 else " — a tripod" if sd < 0.006 else " — seasick" if big > 1.5 else " — on a loop" if per >= 0.6 else ""))
 
 
-def p_gamut(rgb, sub_box):
+def ui_mask(shape, ui, pad=6):
+    """The 2D overlay of a frame (the title, the captions, a block's labels and figures: the layout QA's items, as
+    [x, y, w, h] in 1080-wide frame px) as a boolean mask over an image of `shape` — True where the overlay is."""
+    import numpy as np
+    h, w = shape[:2]
+    m = np.zeros((h, w), dtype=bool)
+    k = w / 1080.0
+    for x, y, bw, bh in ui or ():
+        x0, y0 = max(0, int((x - pad) * k)), max(0, int((y - pad) * k))
+        x1, y1 = min(w, int((x + bw + pad) * k + 1)), min(h, int((y + bh + pad) * k + 1))
+        if x1 > x0 and y1 > y0:
+            m[y0:y1, x0:x1] = True
+    return m
+
+
+def p_gamut(rgb, sub_box, ui=None):
     """
     The colour fits the screen (stage 9): inside the subject's box, the share of pixels where one channel is clipped
     while the colour is still a colour — a channel at 255 with another under 200, or one at 0 with another over 60. A
     hard clip there shifts the hue (a face's highlight turning yellow, a red shirt's shadow turning magenta); the post
-    chain compresses the gamut toward the pixel's own luminance instead. 0.1 % or less is 1, 1 % is 0.
+    chain compresses the gamut toward the pixel's own luminance instead. 0.1 % or less is 1, 1 % is 0. The 2D overlay
+    (`ui`: the title, the captions, a block — drawn over the shot in the palette's own saturated accent) is not the
+    shot and is left out.
     """
     import numpy as np
     if sub_box is None:
         return None
     x0, y0, x1, y1 = (int(round(v)) for v in sub_box)
-    box = rgb[max(0, y0):max(0, y1), max(0, x0):max(0, x1)].astype(np.int16)
+    x0, y0 = max(0, x0), max(0, y0)
+    box = rgb[y0:max(0, y1), x0:max(0, x1)].astype(np.int16)
     if box.size == 0 or box.shape[0] * box.shape[1] < 400:
         return None
+    keep = ~ui_mask(rgb.shape, ui)[y0:y0 + box.shape[0], x0:x0 + box.shape[1]]
+    if keep.sum() < 400:
+        return None
     hi, lo = box.max(axis=2), box.min(axis=2)
-    bad = ((hi >= 255) & (lo < 200)) | ((lo <= 0) & (hi > 60))
-    frac = float(bad.mean())
+    bad = (((hi >= 255) & (lo < 200)) | ((lo <= 0) & (hi > 60))) & keep
+    frac = float(bad.sum()) / float(keep.sum())
     s = 1.0 - ramp(frac, 0.001, 0.01)
     return part(s, round(frac, 5), f"{frac * 100:.2f} % of the subject clips a channel while it still has a colour"
                 + ("" if s >= 1 else " — the hue shifts there"))
@@ -893,11 +914,13 @@ def p_ground(rgb, subject):
 
 
 # ── one frame ───────────────────────────────────────────────────────────────
-def grade_frame(rgb, probe, cfg=None, series=None):
+def grade_frame(rgb, probe, cfg=None, series=None, ui=None):
     """
     One frame → { grade (0…100 or None), size ('close' | 'mid' | 'far' | None), subject, parts: {id: {score, value,
     text}}, text }. `rgb` is uint8 [H, W, 3|4] at 1080×1920 (another size is scaled into the probe's frame), `probe` is
-    Reel.real.probe() at that frame, `series` Reel.real.probeSeries(times) of its scene (for the behaviour parts).
+    Reel.real.probe() at that frame, `series` Reel.real.probeSeries(times) of its scene (for the behaviour parts), `ui`
+    the boxes of the 2D overlay drawn over the shot ([x, y, w, h], frame px: the layout QA's items), which the colour
+    parts leave out.
     """
     import numpy as np
     cfg = config(cfg)
@@ -961,7 +984,7 @@ def grade_frame(rgb, probe, cfg=None, series=None):
     sb = subject_box(subject, eyes, cx, cy, io, W, H)
     parts["exposure"] = p_exposure(rgb, sb)
     if want("gamut"):
-        parts["gamut"] = p_gamut(rgb, sb)
+        parts["gamut"] = p_gamut(rgb, sb, ui)
     parts["presence"] = p_presence(rgb, sb)
     parts = {k: v for k, v in parts.items() if v is not None}
     wts = cfg["weights"]
@@ -974,11 +997,20 @@ def grade_frame(rgb, probe, cfg=None, series=None):
 
 
 # ── a page ──────────────────────────────────────────────────────────────────
-def probe_at(player, t):
-    """Draw the frame at t (global seconds) and read the probe → (rgb, probe | None)."""
-    px = player.pixels(t)
+UI_JS = """t => {
+  if (!(window.player && typeof player.layout === 'function')) return null;
+  const L = player.layout(t);
+  return (L && L.items || []).filter(i => i.w > 0 && i.h > 0).map(i => [i.x, i.y, i.w, i.h]);
+}"""
+
+
+def probe_at(player, t, ui=False):
+    """Draw the frame at t (global seconds) and read the probe → (rgb, probe | None), and with `ui` the boxes of its 2D
+    overlay (the layout QA's items: the frame is drawn once, by player.layout, and read as it is)."""
+    boxes = player.eval(UI_JS, player.at(t)) if ui else None
+    px = player.pixels(None) if boxes is not None else player.pixels(t)
     pr = player.eval("(() => (window.Reel && Reel.real && Reel.real.probe) ? Reel.real.probe() : null)()")
-    return px[..., :3], pr
+    return (px[..., :3], pr, boxes) if ui else (px[..., :3], pr)
 
 
 def grade_player(player, times, cfg=None, series=True):
@@ -990,12 +1022,12 @@ def grade_player(player, times, cfg=None, series=True):
     cfg = config(cfg)
     frames = []
     for t in times:
-        rgb, pr = probe_at(player, t)
+        rgb, pr, ui = probe_at(player, t, ui=True)
         ser = None
         if series and pr and hero(pr)[0] is not None:
             n = int(cfg["series"]["seconds"] * cfg["series"]["fps"]) + 1
             ser = player.eval("ts => Reel.real.probeSeries(ts)", [round(k / cfg["series"]["fps"], 4) for k in range(n)])
-        g = grade_frame(rgb, pr, cfg, ser)
+        g = grade_frame(rgb, pr, cfg, ser, ui)
         g["t"] = round(float(t), 3)
         g["probe"] = pr
         frames.append(g)
