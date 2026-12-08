@@ -80,7 +80,7 @@ footer { text-align: center; color: var(--soft); font-size: 13px; margin-top: 60
 <li><a href="#ch-10">10. Styles, palettes and motion</a><ul><li><a href="#styles-list">Nineteen styles, one interface</a></li><li><a href="#palettes">Twelve palettes</a></li><li><a href="#style-choice">A different style for every video</a></li><li><a href="#gpu-tiers">GPU styles and the 3D quality tiers</a></li><li><a href="#motion">Motion signatures</a></li><li><a href="#genomes">Style genomes: a style as data</a></li><li><a href="#worlds">Living styles: worlds</a></li></ul></li>
 <li><a href="#ch-11">11. Camera, tracks and the beat</a><ul><li><a href="#camera">The 2D camera</a></li><li><a href="#tracks">Tracks</a></li><li><a href="#beats">The beat grid</a></li></ul></li>
 <li><a href="#ch-12">12. Effects: cuts, worlds, droste, depth, colour, tension</a><ul><li><a href="#cuts-that-move">Cuts that move</a></li><li><a href="#droste">Droste: the video that contains itself</a></li><li><a href="#time">Time warps</a></li><li><a href="#multiplane">Depth: planes and the lens</a></li><li><a href="#colorscript">The colour script</a></li><li><a href="#tension">Tension</a></li><li><a href="#reactive">Visuals that react to sound</a></li><li><a href="#loop">Loop mode</a></li></ul></li>
-<li><a href="#ch-13">13. Sound and music</a><ul><li><a href="#sound-music-meta">The generative score: //@music</a></li><li><a href="#sound-music-file">A music file: file=</a></li><li><a href="#sound-sfx">Automatic sound effects and the sfx list</a></li><li><a href="#sound-stingers">Stingers</a></li><li><a href="#sound-design">Sound design: sound — beds, cues, samples</a></li><li><a href="#sound-mix">The mix: mix</a></li><li><a href="#sound-buses">The buses and --stems</a></li><li><a href="#sound-loudness">Loudness mastering</a></li><li><a href="#sound-foley">Foley and spatial sound (modules/foley.js)</a></li><li><a href="#sound-voicescore">Voicescore — the score listens to the narrator (modules/voicescore.js)</a></li></ul></li>
+<li><a href="#ch-13">13. Sound and music</a><ul><li><a href="#sound-music-meta">The generative score: //@music</a></li><li><a href="#sound-music-file">A music file: file=</a></li><li><a href="#sound-sfx">Automatic sound effects and the sfx list</a></li><li><a href="#sound-stingers">Stingers</a></li><li><a href="#sound-design">Sound design: sound — beds, cues, samples</a></li><li><a href="#sound-mix">The mix: mix</a></li><li><a href="#sound-buses">The buses and --stems</a></li><li><a href="#sound-loudness">Loudness mastering</a></li><li><a href="#sound-foley">Foley and spatial sound (modules/foley.js)</a></li><li><a href="#sound-voicescore">Voicescore — the score listens to the narrator (modules/voicescore.js)</a></li><li><a href="#sound-form">Music with a form (modules/musicform.js)</a></li><li><a href="#sound-mic">The voice where it is: mic and voiceColor (modules/mic.js)</a></li></ul></li>
 <li><a href="#ch-14">14. Kinetic type, acting and lip-sync</a><ul><li><a href="#kinetic-type">Kinetic type</a></li><li><a href="#actor">The character (actor)</a></li><li><a href="#act-auto">Automatic acting: act: &#x27;auto&#x27;</a></li><li><a href="#lipsync">Lip-sync (lips)</a></li></ul></li>
 <li><a href="#ch-15">15. Realistic mode and the cast</a><ul><li><a href="#real-shot">A shot as a sentence and as an object</a></li><li><a href="#real-portrait">Portraits: the light, the lens, the eyes</a></li><li><a href="#real-catalog">The full catalog</a></li><li><a href="#real-tiers">Quality tiers and speed</a></li><li><a href="#real-cast">The cast: people and animals</a></li><li><a href="#real-assets">Remaking the assets (offline)</a></li><li><a href="#real-new-subject">A new subject</a></li><li><a href="#real-licences">Licences (CREDITS.md)</a></li></ul></li>
 <li><a href="#ch-16">16. Quality control, judging and directing</a><ul><li><a href="#ch16-overview">At a glance: who checks what</a></li><li><a href="#ch16-check">reely check: the contact sheet and the layout checks</a></li><li><a href="#ch16-qa">reely qa: the recorded file</a></li><li><a href="#ch16-judge">reely judge: the score against the bar</a></li><li><a href="#ch16-frames">The quality gate: reely frames and the character realism grade</a></li><li><a href="#ch16-perfect">reely perfect: the four safe fixes</a></li><li><a href="#ch16-direct">reely direct: the whole pipeline, unattended</a></li><li><a href="#ch16-concepts">reely concepts: three competing concepts</a></li><li><a href="#ch16-fingerprint">reely fingerprint and the delivery ledger</a></li><li><a href="#ch16-eyetrace">reely eyetrace: where the eye goes</a></li><li><a href="#ch16-variants">reely variants: variants of one file</a></li><li><a href="#ch16-poster">reely poster: the cover image</a></li><li><a href="#ch16-encode">reely encode: the delivery file</a></li><li><a href="#ch16-reverse">reely reverse: from an mp4 back to a scene file</a></li><li><a href="#ch16-loopqa">reely loopqa: the seam of a loop</a></li></ul></li>
@@ -3072,6 +3072,48 @@ With <code>--audio … --words …</code> the phrases only move; <code>--stretch
 The manifest gets a <code>groove</code> record (<code>unit source tempo lock: off stretch before after</code>); the score then plays its tempo as written,
 and <code>lock=on</code> fails; the build refuses the manifest if the tempo or the track has moved.</p>
 <div class="warn">Voicescore needs <code>//@narration</code> and the generative score: with <code>//@music file=</code> the build fails. An unknown key, a <code>follow</code>/<code>fill</code>/<code>harmony</code> that is not a boolean, or a <code>space</code> outside 0…1 — fail.</div>
+
+<h3 id="sound-form">Music with a form (<code>modules/musicform.js</code>)</h3>
+<pre><code>music: { form: 'auto' },                                   // next to scenes
+music: { form: { sections: [['@start', 'intro'], ['3:0', 'build'], ['5:@now', 'drop'], ['7:0', 'landing']], silence: 'beat' } },
+// on a scene: form: 'drop'  ·  form: { section: 'drop', at: '@everything' }</code></pre>
+<p>The generative score gets a shape. <code>'auto'</code> puts the <b>drop</b> on the bar line nearest the tension curve's peak (without a curve,
+on the director's most intense scene), a <b>build</b> of 2–4 bars on the climb before it, a drop of 2–4 bars, an <b>intro</b> before and a
+<b>landing</b> after (it needs a score of 4 bars). Written rows snap to the nearest bar line, one per bar, in time order. A scene's own
+<code>form</code> replaces the video's sections inside that scene; one that pins the drop of an <code>'auto'</code> form moves the whole form with it.</p>
+<table><thead><tr><th>section</th><th>what the score does</th></tr></thead><tbody>
+<tr><td><code>intro</code></td><td>the pad alone, darker and lower; no sub, a sparse arpeggio</td></tr>
+<tr><td><code>build</code></td><td>the filter opens, the arpeggio thickens, the sub comes in; the last bar's arpeggio doubles and a riser climbs into the drop</td></tr>
+<tr><td><code>drop</code></td><td>everything: the brightest pad, the full arpeggio, the sub pumping on every beat; an impact on its first beat after a declared silence</td></tr>
+<tr><td><code>landing</code></td><td>the afterglow: the pad settles warm, a sparse arpeggio, the sub without its pulse</td></tr>
+</tbody></table>
+<table><thead><tr><th>key</th><th>default</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>sections</code></td><td><code>'auto'</code></td><td><code>'auto'</code> or rows <code>[[time, section], …]</code></td></tr>
+<tr><td><code>silence</code></td><td><code>'beat'</code></td><td>the silence before a drop: <code>'half'</code> · <code>'beat'</code> · <code>'bar'</code> · seconds 0.05–2 · <code>false</code></td></tr>
+<tr><td><code>hush</code></td><td><code>'music'</code></td><td>what the silence mutes: the score, or <code>'all'</code> — the whole mix (refused when it would cut a word)</td></tr>
+<tr><td><code>riser</code> · <code>impact</code></td><td>true</td><td>the riser over the build's last bar · the sub drop under the drop's first chord</td></tr>
+</tbody></table>
+<p><b>Silence as an effect.</b> The silence before a drop is a mute in <code>Reel.audio.session.mutes</code> marked <code>form: true</code>:
+<code>reely judge</code> counts it as declared — never dead air, never a loudness hole. <b>Anchors</b>: on the generative score
+<code>'@drop'</code> and <code>'@section:build'</code> read the form, so a block can land on the drop (<code>at: '@drop-0.2'</code>).
+<code>Reel.audio.describe().form</code> lists <code>source sections silences drops</code>.</p>
+<div class="warn">A form is the generative score's: with <code>//@music file=</code> the build fails. So do an unknown section or key (with the spelling
+that works), two sections on one bar, rows out of time order, and a tension curve timed on <code>'@drop'</code> under <code>form: 'auto'</code> (the curve would be timed on itself).</div>
+
+<h3 id="sound-mic">The voice where it is: <code>mic</code> and <code>voiceColor</code> (<code>modules/mic.js</code>)</h3>
+<pre><code>mic: 'auto',                                               // next to scenes: proximity and place where the shot calls for them
+// on a scene: mic: { proximity: 0…1 | 'auto', place: 'auto' | −1…1 }  ·  voiceColor: 'inside' | 'tape'</code></pre>
+<table><thead><tr><th>key</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>proximity</code></td><td><code>'auto'</code>: a realistic shot that frames a person's face (<code>close macro portrait headshot</code>) gets a close mic's low shelf, +5 dB at 200 Hz · 0…1 as written</td></tr>
+<tr><td><code>place</code></td><td><code>'auto'</code>: the speaker (the subject with <code>lips: true</code>) panned where it stands — on a shot of two or more, or on any shot (a 2D actor by its x) when the scene's own <code>mic</code> asks; −1…1: the screen x. At most ±0.45, equal power, so the voice folds to mono within a fraction of a decibel; a profile keeps little of it</td></tr>
+<tr><td><code>voiceColor: 'inside'</code></td><td>your voice inside your head: more low end, the highs softened, a little room (stereo)</td></tr>
+<tr><td><code>voiceColor: 'tape'</code></td><td>your voice on a recording: band-limited 300 Hz – 3.4 kHz, a soft saturation, the wow of a tape</td></tr>
+</tbody></table>
+<p>The narration take is processed per scene in pure JS before it plays, crossfaded over 40 ms at the scene's edges and untouched outside the scenes
+it names; a colour keeps the take's loudness, and nothing rises above the take's peak (a pan's louder side: −1 dBFS or the take's own peak).
+<code>Reel.audio.describe().mic</code> says what each scene got. <code>form</code>, <code>mic</code> and <code>voiceColor</code> are sound only: the record's scene cache
+leaves them out, so changing one renders no frame again. A video without them sounds exactly as before.</p>
+<div class="warn"><code>mic</code> and <code>voiceColor</code> need <code>//@narration</code>. An unknown key or value fails the build with the spelling that works.</div>
 </section>
 
 <section class="chapter" id="ch-14">
