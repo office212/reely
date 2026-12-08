@@ -71,15 +71,15 @@ def frame_of(html):
 
 
 def own(scene_path):
-    """The aspect a scene file writes (//@aspect), the default when it writes none (or one that does not parse)."""
-    import re
+    """The aspect a scene file writes (//@aspect, or its series' bible), the default when it writes none (or one that does not parse)."""
     try:
         text = Path(scene_path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return DEFAULT
-    m = re.search(r"^\s*//@aspect\s+(\S+)", text, re.M | re.I)
+    import build  # its meta reader: a series' bible (//@series) may set the aspect too
+    a = build.parse_meta(text).get("aspect")
     try:
-        return parse(m.group(1)) if m else DEFAULT
+        return parse(a) if a else DEFAULT
     except ValueError:
         return DEFAULT
 

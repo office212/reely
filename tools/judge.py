@@ -6,6 +6,8 @@ judge.py — `reely judge`: the video measured, and scored against the bar.
     reely judge videos/x.scene.js --proxy f.mp4   judge this file (a proxy, or a full record) instead
     reely judge videos/x.scene.js --bar my.json   another bar (default: judge.bar.json beside reely.py)
     reely judge videos/x.scene.js --no-render     fail instead of rendering a missing proxy
+    reely judge videos/x.scene.js --aspect 16:9   the same file in another frame (its own build: out/<name>-16x9/)
+    reely judge videos/x.scene.js --no-analytics  the bar's weights as written, whatever videos/.analytics.json says
 
 The bar (judge.bar.json, documented inside) holds one entry per measure: its thresholds, whether it is required, and
 its weight in the score. Every measure has a value, a threshold, a verdict and where it happens (scene and time):
@@ -27,6 +29,11 @@ its weight in the score. Every measure has a value, a threshold, a verdict and w
 It reuses what the other tools measure: the frames and the loudness of the file (qa.py), the layout QA and the cost
 estimate (sheet.py → layout.latest.json — reused while the build is the same), the loop seam (loopqa.measure) and the
 tension curve's spread / smooth / disagreements (tools/tension.py) and the gaze model (tools/eyetrace.measure). The proxy is record.py --proxy (540×960).
+
+With videos/.analytics.json (`reely analytics import`) the bar's weights are moved by what kept viewers watching: each
+measure's weight × clamp(1 + 0.5 · r · n / (n + 5), 0.5, 1.5), r its credit's correlation with the retention over the n ≥ 3
+judged videos (tools/analytics.py) — only the weights; the report's `analytics` says what moved. A wide or square
+proxy (//@aspect) is measured at half size; its eyetrace and realism measures, calibrated on the 9:16 frame, are left out.
 
 Exit codes: 0 the video clears the bar · 1 it does not · 2 cannot run (no such file, the video does not build, no proxy).
 """
@@ -569,6 +576,8 @@ def m_realism(rep, cfg):
     The character realism grade (tools/realism.py) of a realistic video's people: graded, not pass / fail — the measure
     earns its weight × grade / 100 of the score, and passes at `grade`.
     """
+    if rep is not None and rep.get("skip"):
+        return skipped("realism", cfg, rep["skip"])
     if rep is None or rep.get("grade") is None:
         return skipped("realism", cfg, "n/a — no person of the realistic cast on screen" if rep is not None else "n/a — not a realistic video")
     g = rep["grade"]
@@ -980,7 +989,9 @@ def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, worke
         layout = layout_and_cost(html, chrome)
     facts, dd, looprep = page_inputs(html, bar, n, diffs, chrome, meta.get("loop") == "on", outdir, say)
     rc = bar["measures"]["realism"]
-    if meta.get("style") == "realistic" and not rc.get("off") and record_frame(html) == (1080, 1920):  # the people of a realistic video, at full size and quality
+    if meta.get("style") == "realistic" and record_frame(html) != (1080, 1920):
+        facts["realism"] = {"skip": "n/a — the realism grade is calibrated on the 9:16 frame (//@aspect)"}
+    elif meta.get("style") == "realistic" and not rc.get("off"):  # the people of a realistic video, at full size and quality
         from tools import realism
         try:
             facts["realism"] = realism.measure(html, {"closeEye": rc["closeEye"], "midEye": rc["midEye"]}, chrome, say=say, most=int(rc["frames"]))
