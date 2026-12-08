@@ -1038,6 +1038,13 @@
     if ((m = take(/through (blinds|leaves|a window|window)/))) out.gobo = m[1].replace('a ', '');
     if ((m = take(/(?:,|^)\s*(?:in )?(?:a )?(3\/4|three[- ]quarter|profile|frontal|front)(?: (broad|short))?(?: view| angle)?(?=\s*,|\s*$)/)))
       (out.camera = out.camera || {}).angle = m[1] === 'profile' ? 'profile' : /front/.test(m[1]) ? 'front' : '3/4' + (m[2] ? ' ' + m[2] : '');
+    // stage 16: what a person does in the set — walks in, sits, leans, holds a thing (options of the first subject)
+    const doing = {};
+    if ((m = take(/\b(?:walks|walking|walk) in(?: from (?:the )?(left|right))?/))) doing.walk = m[1] || 'left';
+    if ((m = take(/\b(?:sits|sitting|seated)(?: (?:back )?(?:on|at) (?:the |a )?(?:sofa|couch|bench|stool))?/))) doing.pose = 'sit';
+    else if ((m = take(/\b(?:leans|leaning)(?: (?:back )?(?:on|against) (?:the |a )?(?:bench|counter))?/))) doing.pose = 'lean';
+    if ((m = take(/\b(?:holding|holds|with) (?:a |an |the |her |his )?(phone|smartphone|cup(?: of (?:coffee|tea))?|coffee|mug|mic|microphone)\b/)))
+      doing.hold = /^mic/.test(m[1]) ? 'mic' : /phone/.test(m[1]) ? 'phone' : 'cup';
     if ((m = take(/(?:,|^)\s*(?:a |an )?(?:glowing |shining )?(?:voice )?wave ?form(?: in the air)?(?=\s*,|\s*$)/))) out.graphics = [{ type: 'waveform' }]; // stage 18: light in the air
     if ((m = take(/(?:,|^)\s*(heavy|thick|light|no|clear)? ?haze/))) out.haze = { heavy: 1, thick: 1, light: 0.3, no: 0, clear: 0 }[m[1]] == null ? 0.7 : { heavy: 1, thick: 1, light: 0.3, no: 0, clear: 0 }[m[1]];
     // every name (or alias) of `names` found in the sentence, in the order written; what is found is blanked out
@@ -1064,6 +1071,10 @@
       looks = find(table(REAL.looks)),
       subjects = find(table(REAL.subjects));
     if (subjects.length) out.subject = subjects.length > 1 ? subjects : subjects[0];
+    if (subjects.length && Object.keys(doing).length) {
+      const first = { object: subjects[0], options: doing };
+      out.subject = subjects.length > 1 ? [first, ...subjects.slice(1)] : first;
+    }
     if (sets.length) out.set = sets[0];
     if (lights.length) out.light = lights[0];
     if (looks.length) out.look = looks[0];

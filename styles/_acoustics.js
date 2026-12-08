@@ -99,7 +99,10 @@
       A = AC.SETS[set] || AC.SETS.studio,
       setDef = (REAL.sets || {})[set],
       parts = particlesOf(d || {}, setDef),
-      rain = parts.includes('rain'),
+      w0 = d && d.weather,
+      // weather that rains from the scene's start (stage 17): `weather: 'rain'`, or a cue at 0 / '@start'
+      rainNow = v => v === 'rain' || (v && typeof v === 'object' && !Array.isArray(v) && v.type === 'rain' && v.amount !== 0),
+      rain = parts.includes('rain') || rainNow(w0) || (Array.isArray(w0) && w0.some(c => Array.isArray(c) && (c[0] === '@start' || (typeof c[0] === 'number' && c[0] <= 0)) && rainNow(c[1]))),
       wind = parts.includes('blizzard');
     return {
       set,
@@ -154,6 +157,30 @@
           push({ key: key({ kind: 'synth', spec: { type: 'roomtone', place, dur: Math.min(600, span), seed: i + 1, gain: level * lv.tone } }), t: from, end: to, bus: 'bed', fadeIn: edge(from, 0) ? 0 : Math.min(x, span / 3), fadeOut: edge(to, D) ? 0 : Math.min(x, span / 3), bed: true, id: `room:${i + 1}:${place}` });
           info.tone += level * lv.tone;
         }
+        // rain that starts inside the scene (stage 17, a shot's `weather` cues): its patter crossfades in over the cue's
+        // ramp, and out again when a later cue clears it
+        for (const r of AC.rainSpans(d, i)) {
+          const a = t0 + r.from,
+            b = Math.min(to, r.to == null ? to : t0 + r.to + r.fadeOut),
+            len = b - a;
+          if (!(len > 0.2)) continue;
+          push({ key: key({ kind: 'synth', spec: { type: 'roomtone', place: 'rain', dur: Math.min(600, len), seed: i + 31, gain: 0.008 * r.amount * lv.tone } }), t: a, end: b, bus: 'bed', fadeIn: Math.min(r.fadeIn, len / 2), fadeOut: r.to == null ? Math.min(x, len / 3) : Math.min(r.fadeOut, len / 2), bed: true, id: `weather:${i + 1}:rain:${r.n}` });
+          (info.weather = info.weather || []).push({ kind: 'rain', from: +r.from.toFixed(3), fadeIn: +r.fadeIn.toFixed(3) });
+        }
+      }
+      // a practical switched on a word (stage 17): the switch clicks
+      if (lv.steps > 0 && REAL.world && d.practical != null && d.practical !== false) {
+        let ev = null;
+        try {
+          ev = REAL.world.switches(d.practical, tt => R.timeOf(i, tt));
+        } catch (e) {
+          ev = null;
+        }
+        for (const [k, e] of (ev || []).entries())
+          if (e.t >= 0 && e.t < dur) {
+            push({ key: key({ kind: 'synth', spec: { type: 'noise', color: 'white', dur: 0.014 }, room }), t: t0 + Math.max(0, e.t - 0.03), bus: 'fx', gain: 0.06 * lv.steps, pan: 0, id: `switch:${i + 1}:${k}` });
+            (info.switches = info.switches || []).push(+e.t.toFixed(3));
+          }
       }
       // ── the people: a rustle and a shuffle on every weight shift the body makes in this scene
       const subs = subjectsOf(d),
@@ -166,11 +193,21 @@
             seed = AC.idleSeed(env.seed, i, n),
             outfit = typeof o.outfit === 'string' ? o.outfit : o.outfit && o.outfit.base,
             fabric = AC.FABRIC[outfit] || (s.object === 'elder' ? 'coat' : 'cotton'),
-            plan = REAL.cast.weightPlan(seed, dur + 1);
+            plan = REAL.cast.weightPlan(seed, dur + 1),
+            // stage 16: a walk's footfalls (its plan, as the body walks it), and no shuffle while walking or seated
+            walk = AC.walkOf(s, i, subs, d),
+            busy = at => (o.pose === 'sit') || (walk && at > walk.t0 - 0.3 && at < walk.end + 0.5);
+          if (walk && lv.steps > 0 && A.surface)
+            walk.falls.forEach((f, k) => {
+              if (f.t < 0.05 || f.t >= dur - 0.05) return;
+              const shuffle = f.kind === 'shuffle';
+              push({ key: key({ kind: 'synth', spec: { type: 'step', surface: A.surface, weight: s.object === 'child' ? 0.35 : shuffle ? 0.4 : 0.7, scuff: shuffle ? 0.6 : 0.25, seed: seed + 400 + k }, room }), t: t0 + f.t, bus: 'fx', gain: AC.GAIN.step * lv.steps * (shuffle ? 0.6 : f.f ? 0.92 : 1), pan: panOf(n), id: `walk:${i + 1}:${n}:${k}` });
+              info.steps.push(+f.t.toFixed(3));
+            });
           for (let k = 1; k < plan.length; k++) {
             const [at, w, tr] = plan[k],
               shift = Math.abs(w - plan[k - 1][1]);
-            if (at < 0.15 || at >= dur - 0.2 || shift < AC.MIN_SHIFT) continue;
+            if (at < 0.15 || at >= dur - 0.2 || shift < AC.MIN_SHIFT || busy(at)) continue;
             const amount = clamp(shift / 1.4, 0.2, 1);
             if (lv.cloth > 0) {
               push({ key: key({ kind: 'synth', spec: { type: 'rustle', fabric, amount: +amount.toFixed(3), dur: +Math.min(2, tr).toFixed(3), seed: seed + k }, room }), t: t0 + at, bus: 'fx', gain: AC.GAIN.cloth * lv.cloth, pan: panOf(n), id: `cloth:${i + 1}:${n}:${k}` });
@@ -202,6 +239,53 @@
       });
     });
     return out;
+  };
+
+  /**
+   * The spans of rain a shot's `weather` cues bring after its start (scene-local seconds): [{ from, to (null: to the
+   * scene's end), fadeIn, fadeOut, amount, n }]. Rain from the start is the set's own bed (AC.of), not a span here. Pure.
+   */
+  AC.rainSpans = function (d, i) {
+    const WD = REAL.world;
+    if (!WD || !d || d.weather == null || !Array.isArray(d.weather)) return [];
+    let cues = null;
+    try {
+      cues = WD.weatherCues(d.weather, tt => R.timeOf(i, tt));
+    } catch (e) {
+      return [];
+    }
+    const out = [];
+    let cur = null;
+    for (const c of cues) {
+      const a = c.kinds.rain || 0;
+      if (a > 0 && !cur && c.t > 0) cur = { from: c.t, to: null, fadeIn: Math.max(0.3, c.ramp), fadeOut: 0, amount: a, n: out.length };
+      else if (!(a > 0) && cur) {
+        cur.to = c.t;
+        cur.fadeOut = Math.max(0.3, c.ramp);
+        out.push(cur);
+        cur = null;
+      }
+    }
+    if (cur) out.push(cur);
+    return out;
+  };
+
+  /**
+   * A person's walk in scene i (stage 16), as the body will walk it: REAL.cast.walkPlan from the subject's options (its
+   * start resolved on the scene's words) → { t0, end, falls: [{ t, f, kind }] } or null. The walk's length is what the
+   * footfalls need, on the path the shot lays out (REAL.cast.standsOf: the subject's place, as realistic.js puts it).
+   */
+  AC.walkOf = function (s, i, subs, d) {
+    const o = (s && s.options) || {};
+    if (!o.walk || !REAL.cast || !REAL.cast.walkSpecOf || !REAL.cast.MEMBERS[s.object]) return null;
+    // the path the body walks: from where the shot places the subject (standsOf, as realistic.js lays the shot out)
+    const list = subs || [s],
+      n = Math.max(0, list.indexOf(s)),
+      setDef = d && REAL.sets ? REAL.sets[typeof d.set === 'string' ? d.set : AC.of(d).set] : null,
+      st = REAL.cast.standsOf && REAL.subjects ? REAL.cast.standsOf(list, setDef, x => !!REAL.cast.MEMBERS[x.object])[n] : { at0: s.at || [0, 0, 0], k: s.scale || 1 },
+      S = { at: v => R.timeOf(i, v) },
+      spec = REAL.cast.walkSpecOf(o.walk, st.at0, s, S, st.k);
+    return REAL.cast.walkPlan(spec, REAL.cast.humanSpec(s.object, o).H * st.k);
   };
 
   /** The build's checks of `soundscape` (the video's and every scene's): realistic.js's validate() reports them. */
