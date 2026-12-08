@@ -61,6 +61,9 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       → out/<name>/colorscript.latest.png + .json (--frames N, --out DIR)
 ./reely style invent --seed N | breed a b | sheet <name> | show | list | check   style genomes: a visual style as data
                                       → styles/genomes/<name>.json, used with //@style genome:<name> (see "Style genomes")
+./reely style distance [--check] [--palettes] | library | differ [--last 3]   how far apart the styles LOOK, measured on
+                                      their pixels → out/variety/variety.latest.png + .json; the style library
+                                      docs/styles-library.md; the looks farthest from the last delivered videos (see "Variety")
 ./reely eyetrace videos/<name>.scene.js   the predicted gaze across every cut: cuts that make the eye jump, scenes that never
                                       settle → out/<name>/eyetrace.latest.png + .json (--jump 0.45, --fps 8; see "Eyetrace")
 ./reely variants videos/<name>.scene.js   N variants of one scene file (style, palette, hook, pace, music, tension; a realistic
@@ -1152,6 +1155,33 @@ bad one). Every write and every build checks the contrast bounds: on each of the
 4.5 : 1 against both ends of the background, the accent 3 : 1 on every light mood (invent and breed repair a palette
 deterministically). A missing or invalid genome fails the build with one line (`//@style genome:x: no
 styles/genomes/x.json (have: …)`). Hand-written styles are untouched. Fixtures: `tests/genome*.scene.js`.
+
+### Variety (tools/stylediff.py)
+
+`reely style distance` draws the same reference scene, `tests/variety.scene.js` (four scenes: a title, a figure, a chart,
+a comparison, a flow, the actor, the captions — all there from each scene's first frame), in every 2D style and genome at
+the proxy's 540 × 960, one contact frame per scene, and measures a perceptual signature on the pixels: **colour** (eight
+dominant OKLab colours by k-means, compared by a debiased optimal-transport cost; lightness and chroma spread, dark / light
+/ saturated shares, a chroma-weighted hue histogram), **texture** (soft and hard edge density, the gradient-orientation
+histogram, the high-frequency share, the grain of flat areas), **shape** (stroke — what a 5 × 5 median removes — against
+fill, roundness, axis-aligned edges, dark outlines), **layout** (the mass on a 4 × 6 grid) and **type** (the title band's
+ink, polarity, stroke width, chroma). Each group is divided by its median between the hand-written styles (`NORM`;
+`--calibrate`) and weighted (`WEIGHTS`): 0 is the same pixels, ≈ 1 two ordinary different styles. It prints the closest
+pairs and writes `out/variety/variety.latest.json` (`reely-variety/1`) and `variety.latest.png` (every style's four frames,
+the matrix as a heatmap, the closest pairs side by side). `--check` exits 1 on two styles under `BAR` (0.25) or a probe
+the bar does not catch (`PROBES`: flat with one palette slot repainted — `label%slot=#hex` patches the style's palette in the
+page — origami in candy with its accent changed, origami in candy against its own colours). A signature comes from
+`tests/variety.signatures.json` while its key (the style's file or genome, the fixture, the palette) is unchanged, else it is
+drawn (≈ 6 s) — so a new style file is in the check by itself; `--update` measures everything again and rewrites the cache
+(do it when a style's look changes through the engine, which the key does not see). `--palettes`: the palette axis
+(origami in every palette, colour distance; a pair under 0.3 is a warning) and every style in `//@palette electric` — a
+style whose pixels do not change ignores `//@palette`. Measured: the closest pairs are genome:flatcut · genome:zuba 0.31
+and papercut · glossy 0.33; flat, watercolor, papercut, neon, retro and glossy ignore `//@palette`; ocean · arctic read
+alike. `reely style library` writes `docs/styles-library.md` + `docs/img/styles-library.webp` (each style's look, ground,
+colour, swatches, texture, type, motion signature, nearest look, best-for topics). `reely style differ [--last 3]` ranks the
+styles and palettes by their distance to the last delivered videos in `videos/.ledger.json` (cached signatures, nothing
+drawn); `reely concepts` leans its choice of style toward one that looks unlike them (`LOOK`, a tie-breaker, not scored).
+Tests: `tests/unit/stylediff_test.py` (the maths on synthetic pictures), `tests/browser/variety.py` (the check in selftest).
 
 ### Eyetrace (tools/eyetrace.py)
 
