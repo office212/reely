@@ -1038,6 +1038,7 @@
     if ((m = take(/through (blinds|leaves|a window|window)/))) out.gobo = m[1].replace('a ', '');
     if ((m = take(/(?:,|^)\s*(?:in )?(?:a )?(3\/4|three[- ]quarter|profile|frontal|front)(?: (broad|short))?(?: view| angle)?(?=\s*,|\s*$)/)))
       (out.camera = out.camera || {}).angle = m[1] === 'profile' ? 'profile' : /front/.test(m[1]) ? 'front' : '3/4' + (m[2] ? ' ' + m[2] : '');
+    if ((m = take(/(?:,|^)\s*(?:a |an )?(?:glowing |shining )?(?:voice )?wave ?form(?: in the air)?(?=\s*,|\s*$)/))) out.graphics = [{ type: 'waveform' }]; // stage 18: light in the air
     if ((m = take(/(?:,|^)\s*(heavy|thick|light|no|clear)? ?haze/))) out.haze = { heavy: 1, thick: 1, light: 0.3, no: 0, clear: 0 }[m[1]] == null ? 0.7 : { heavy: 1, thick: 1, light: 0.3, no: 0, clear: 0 }[m[1]];
     // every name (or alias) of `names` found in the sentence, in the order written; what is found is blanked out
     const find = names => {

@@ -23,6 +23,7 @@ CAST_PATHS = (
     "assets/*",
     "tools/realism.py", "tools/frames.py", "tools/vitruvian.py", "tools/makehuman.py", "tools/stylized.py",
     "tools/animal_import.py", "tools/bake_scan.py", "tools/likeness.py", "tests/*.likeness.json",
+    "modules/graphics.js",  # its pins, waveform and into cut on a realistic shot: tests/browser/graphics.py
     # CI itself: a change to how the checks are split runs every one of them once
     ".github/*", "tools/selftest.py", "tools/_harness.py", "tools/ci_scope.py", "tests/ci-timings.json",
 )

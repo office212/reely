@@ -907,6 +907,7 @@
       contact: d.contact, // false: no contact shadows
       reflections: d.reflections, // false: no floor mirror; a number scales it
       foreground: d.foreground, // false: no foreground layer
+      graphics: (Array.isArray(d.graphics) ? d.graphics : d.graphics ? [d.graphics] : []).map(g => (typeof g === 'string' ? { type: g } : g)), // stage 18: light in the air
     });
   }
 
@@ -1075,6 +1076,7 @@
         }
       }
     } else w.aim = w.center.clone();
+    buildGraphics(S, w); // the shot's graphics in the air (stage 18): none unless shot.graphics names them
     // what a person's cornea mirrors (styles/_models.js eyeball, shaped): the rig's own `catch`, the window a gobo frames,
     // a softbox, or the sun as a disc
     const L0 = sh.L;
@@ -1203,7 +1205,7 @@
   // ── camera + focus at a moment ───────────────────────────────────────────
   const _v = () => new T3.Vector3();
   /** The camera of scene S at time t (a shutter sample); tf is the frame's own time, which decides the edit's piece. */
-  function camState(S, w, t, tf) {
+  function camState(S, w, t, tf, noInto) {
     const sh = w.sh,
       ed = editOf(S, w, tf == null ? t : tf),
       F = ed && ed.frame,
@@ -1237,7 +1239,63 @@
     // the operator's hands (styles/_grammar.js): a breath, a sway, a tremor — pan, tilt and roll about the lens
     const op = REAL.grammar.operatorAt(t, S.i * 131 + 17, handheldOf(sh, w));
     pos.y += op.lift;
+    // into the diagram (stage 18): the cut into the next scene is `into` — past its end the camera flies at the target
+    // (the head, a hand…) and comes to rest just short of it, the aim on it, while the cut opens the diagram from it
+    const into = noInto ? null : intoOf(S);
+    if (into && t > S.dur) {
+      const at = intoPoint(S, w, into),
+        P = at.P,
+        u = clamp((t - S.dur) / into.dur),
+        e = u * u * (3 - 2 * u),
+        away = _v().subVectors(pos, P),
+        d0 = away.length() || 1;
+      pos.lerp(P.clone().addScaledVector(away, Math.min(1, at.stop / d0)), e);
+      aim.lerp(P, clamp(e * 1.6));
+      // the operator steadies as the lens closes in: the hands' turn fades with the distance
+      const keep = 1 - e;
+      op.pan *= keep;
+      op.tilt *= keep;
+      op.roll *= keep;
+      return { pos, aim, fov: (fov * 180) / PI, dist: pos.distanceTo(aim) || dist, op, lens, edit: ed ? { angle: ed.angle, zoom: ed.zoom, id: ed.id } : null, intoP: P, intoK: e };
+    }
     return { pos, aim, fov: (fov * 180) / PI, dist, op, lens, edit: ed ? { angle: ed.angle, zoom: ed.zoom, id: ed.id } : null };
+  }
+  /**
+   * The `into` cut out of scene S (stage 18, modules/graphics.js): when the next scene's transition is
+   * { type: 'into', target }, its target and length — else null. The cut runs past S's end, so the camera move does too.
+   */
+  function intoOf(S) {
+    const v = R._video,
+      nx = v && v.scenes && v.scenes[S.i + 1],
+      tr = nx && nx.transition;
+    if (!tr || typeof tr !== 'object' || tr.type !== 'into') return null;
+    let dur = tr.duration;
+    try {
+      dur = R.internals.transitionFor(S.i + 1).duration;
+    } catch (e) {
+      dur = typeof dur === 'number' ? dur : 1.2;
+    }
+    return { target: tr.target == null ? 'head' : tr.target, dur: Math.max(0.05, dur || 1.2), stop: tr.stop == null ? null : +tr.stop };
+  }
+  /** Where the `into` cut flies to: the target in the world at the scene's end (posed once, then remembered). */
+  function intoPoint(S, w, into) {
+    const key = JSON.stringify([into.target, into.stop]);
+    if (w.intoAt && w.intoAt.key === key) return w.intoAt;
+    const c = camState(S, w, S.dur, null, true),
+      cam = scratchCam();
+    aimCam(cam, c);
+    poseSubjects(S, w, S.dur, c, cam);
+    G.posedAt = null;
+    const P = anchorPoint(w, into.target, cam);
+    // stop short of it: a head or an eye fills the frame; a hand, the body or a point at the subject's size
+    const part = typeof into.target === 'string' ? into.target : into.target && into.target.part;
+    let stop = into.stop;
+    if (stop == null) {
+      const hd = w.subs[0] && w.subs[0].made.head,
+        span = w.head ? w.head.span : hd && hd.span ? hd.span * (hd.node ? hd.node.getWorldScale(_v()).y : 1) : w.height * 0.15;
+      stop = /eye/.test(part || '') ? span * 0.6 : /head|face/.test(part || '') ? span * 1.5 : Math.max(0.25, w.height * 0.18);
+    }
+    return (w.intoAt = { key, P: P.clone(), stop });
   }
   /** How much of an operator's hands a shot carries (0…1): as written; a handheld move 0.6; static 0; else the subtle
    *  hold (0.25) when a person leads the shot, none for things. */
@@ -1272,7 +1330,275 @@
     const tr = w.sh.focus;
     let inv = 1 / focusDist(w, c, tr[0][1]);
     for (let i = 1; i < tr.length; i++) inv = lerp(inv, 1 / focusDist(w, c, tr[i][1]), ease.ioCubic(prog(t, tr[i][0] - w.sh.rack * 0.5, tr[i][0] + w.sh.rack * 0.5)));
+    if (c.intoP) inv = lerp(inv, 1 / Math.max(0.05, c.pos.distanceTo(c.intoP)), c.intoK); // into the diagram: the lens holds the target
     return 1 / inv;
+  }
+
+  // ── graphics in the world (stage 18): anchors, projection, the glowing waveform ──
+  // A 3D point of the shot by name: what a pin points at (modules/graphics.js), where an `into` cut flies to.
+  const ANCHORS = (R.graphics && R.graphics.ANCHORS) || { subject: '', head: '', face: '', eye: '', eyes: '', hand: '', 'right hand': '', 'left hand': '', chest: '', hips: '', feet: '', waveform: '' }; // modules/graphics.js documents them
+  REAL.ANCHORS = ANCHORS;
+  const nearOf = (w, list) => (R.graphics && R.graphics.near ? R.graphics.near(w, list) : '');
+  /** A target spec → { part, subject, offset, at } (a world point at: [x, y, z]), or throws with what to write. */
+  function anchorSpec(target) {
+    if (Array.isArray(target) && target.length === 3 && target.every(v => typeof v === 'number' && isFinite(v))) return { at: target };
+    if (typeof target === 'string') {
+      const m = /^(.*?)(?:\s+(\d+))?$/.exec(target.trim().toLowerCase());
+      return { part: m[1], subject: m[2] ? +m[2] - 1 : 0, offset: null };
+    }
+    if (target && typeof target === 'object' && !Array.isArray(target)) return { part: target.part || 'subject', subject: target.subject == null ? 0 : +target.subject, offset: target.offset || null, at: target.at || null };
+    throw new Error(`a 3D anchor is a name (${Object.keys(ANCHORS).join(', ')}), { subject: n, part, offset: [x, y, z] } or a point [x, y, z] in metres — got ${JSON.stringify(target)}`);
+  }
+  /** The problem with a target spec at build time ('' when it is fine). */
+  REAL.anchorProblem = target => {
+    let a;
+    try {
+      a = anchorSpec(target);
+    } catch (e) {
+      return e.message;
+    }
+    if (a.at && !(Array.isArray(a.at) && a.at.length === 3 && a.at.every(Number.isFinite))) return `at is a point [x, y, z] in metres — got ${JSON.stringify(a.at)}`;
+    if (a.at && a.part == null) return '';
+    if (a.part != null && !(a.part in ANCHORS)) {
+      const names = Object.keys(ANCHORS);
+      return `${JSON.stringify(a.part)} is not an anchor of the shot${nearOf(a.part, names)} (have: ${names.join(', ')}, a point [x, y, z] in metres, or { subject: n, part, offset })`;
+    }
+    if (a.offset != null && !(Array.isArray(a.offset) && a.offset.length === 3 && a.offset.every(Number.isFinite))) return `offset is [x, y, z] in metres — got ${JSON.stringify(a.offset)}`;
+    if (!(Number.isInteger(a.subject) && a.subject >= 0)) return `subject is the subject's number from 0 (the lead) — got ${JSON.stringify(a.subject)}`;
+    return '';
+  };
+  /** The world point a target names, with the subjects posed as they are now (seen from `cam`: the near eye). */
+  function anchorPoint(w, target, cam) {
+    const a = anchorSpec(target),
+      out = _v();
+    if (a.at && a.part == null) return out.fromArray(a.at);
+    if (a.part === 'waveform') {
+      const g = w.graphics && w.graphics[0];
+      if (!g) throw new Error(`the anchor 'waveform' needs a waveform in the shot (shot.graphics: [{ type: 'waveform' }])`);
+      g.mesh.parent.updateWorldMatrix(true, false);
+      return g.mesh.parent.localToWorld(out.set(0, 0, 0));
+    }
+    const sub = w.subs[a.subject];
+    if (!sub) {
+      if (!w.subs.length) return out.copy(w.aim || w.center);
+      throw new Error(`the anchor names subject ${a.subject}, and the shot has ${w.subs.length} (counted from 0)`);
+    }
+    sub.holder.updateWorldMatrix(true, true);
+    let body = null,
+      eyes = [];
+    sub.holder.traverse(o => {
+      if (!body && o.userData && o.userData.body) body = o.userData.body;
+      if (o.userData && o.userData.eyeR != null && o.visible) eyes.push(o);
+    });
+    const at = n => (n ? n.getWorldPosition(_v()) : null),
+      hd = sub.made.head,
+      head = () => (hd && hd.node ? hd.node.localToWorld(new T3.Vector3(...hd.at)) : null),
+      focus = () => sub.focus.clone().add(sub.holder.position);
+    let p = null;
+    switch (a.part) {
+      case 'head':
+      case 'face':
+        p = head();
+        break;
+      case 'eye':
+      case 'eyes': {
+        if (eyes.length) {
+          if (a.part === 'eyes') {
+            p = _v();
+            for (const e of eyes) p.add(at(e));
+            p.multiplyScalar(1 / eyes.length);
+          } else p = eyes.map(at).sort((x, y) => x.distanceTo(cam.position) - y.distanceTo(cam.position))[0];
+        } else p = head();
+        break;
+      }
+      case 'hand':
+      case 'right hand':
+      case 'left hand':
+        if (body && body.hands) p = at(body.hands[a.part === 'left hand' ? 0 : 1][1] || body.hands[a.part === 'left hand' ? 0 : 1][0]);
+        break;
+      case 'chest':
+        p = body ? at(body.chest) : null;
+        break;
+      case 'hips':
+        p = body ? at(body.hips) : null;
+        break;
+      case 'feet':
+        p = sub.holder.position.clone();
+        p.y = sub.base.y;
+        break;
+    }
+    out.copy(p || focus());
+    if (a.offset) out.add(_v().fromArray(a.offset));
+    return out;
+  }
+  function scratchCam() {
+    if (!G.pcam) G.pcam = new T3.PerspectiveCamera(30, W / H, 0.1, 400);
+    return G.pcam;
+  }
+  /**
+   * Reel.real.project(target, i, t): where a 3D point of scene i's shot lands in the frame at scene time t —
+   * { x, y } in frame px (1080 × 1920), depth (metres from the lens), front (in front of the lens), inside (in the frame).
+   * The camera and the subjects are posed for exactly that instant (camState and the subjects' own update are pure
+   * functions of t): the same numbers whether or not the frame was rendered, in any order. The 2D layer drawn over the
+   * shot (a pin's leader line) lands on the picture through this.
+   */
+  function project(target, i, t) {
+    if (!G) throw new Error('Reel.real.project: the realistic style is not running (it projects through its own camera)');
+    const S = R.internals.scene(i);
+    if (!S) throw new Error(`Reel.real.project: no scene ${JSON.stringify(i)} — scenes count from 0`);
+    if (!(typeof t === 'number' && isFinite(t))) t = S.t;
+    const w = worldFor(S),
+      key = i + '|' + t;
+    if (!G.proj || G.proj.key !== key) {
+      const c = camState(S, w, t),
+        cam = scratchCam();
+      aimCam(cam, c);
+      cam.updateProjectionMatrix();
+      G.proj = { key, c, cam: cam.clone(), pts: new Map() };
+      G.posedAt = null;
+    }
+    const P = G.proj,
+      tk = JSON.stringify(target);
+    let hit = P.pts.get(tk);
+    if (!hit) {
+      if (G.posedAt !== key) {
+        poseSubjects(S, w, t, P.c, P.cam);
+        G.posedAt = key;
+      }
+      const wp = anchorPoint(w, target, P.cam),
+        v = wp.clone().project(P.cam),
+        depth = -wp.clone().applyMatrix4(P.cam.matrixWorldInverse).z,
+        x = ((v.x + 1) / 2) * W,
+        y = ((1 - v.y) / 2) * H;
+      hit = { x: +x.toFixed(3), y: +y.toFixed(3), depth: +depth.toFixed(4), front: depth > P.cam.near, inside: depth > P.cam.near && x >= 0 && x <= W && y >= 0 && y <= H, world: [+wp.x.toFixed(4), +wp.y.toFixed(4), +wp.z.toFixed(4)] };
+      P.pts.set(tk, hit);
+    }
+    return Object.assign({}, hit);
+  }
+  REAL.project = project;
+
+  // The glowing waveform: a ribbon of light in the air of the shot, as tall as the voice is loud.
+  const GRAPHIC_KEYS = { waveform: ['type', 'at', 'width', 'height', 'color', 'glow', 'light', 'from', 'to', 'turn', 'audio'] };
+  REAL.GRAPHICS = { waveform: { keys: (R.graphics && R.graphics.WAVEFORM) || {} } };
+  const COLS = 160;
+  const WAVE_FRAG = `uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv;
+    void main(){ float d = abs(vUv.y - 0.5) * 2.0;
+      float core = exp(-d * d * 60.0), halo = exp(-d * d * 5.0);
+      float ends = smoothstep(0.0, 0.06, vUv.x) * smoothstep(1.0, 0.94, vUv.x);
+      gl_FragColor = vec4(uColor * (core * 2.6 + halo * 0.45) * uAlpha * ends, 1.0); }`;
+  const WAVE_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  function buildGraphics(S, w) {
+    const list = w.sh.graphics || [];
+    w.graphics = list.map((spec, n) => {
+      const geo = new T3.BufferGeometry(),
+        pos = new Float32Array(COLS * 2 * 3),
+        uv = new Float32Array(COLS * 2 * 2),
+        idx = [];
+      for (let j = 0; j < COLS; j++) {
+        const u = j / (COLS - 1);
+        uv.set([u, 0, u, 1], j * 4);
+        if (j) idx.push(2 * j - 2, 2 * j - 1, 2 * j, 2 * j - 1, 2 * j + 1, 2 * j);
+      }
+      geo.setAttribute('position', new T3.BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new T3.BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      const glow = spec.glow == null ? 1.6 : +spec.glow,
+        mat0 = new T3.ShaderMaterial({ uniforms: { uColor: { value: new T3.Color(spec.color || '#7fdcff').multiplyScalar(glow) }, uAlpha: { value: 1 } }, vertexShader: WAVE_VERT, fragmentShader: WAVE_FRAG, transparent: true, depthWrite: false, blending: T3.AdditiveBlending, side: T3.DoubleSide }),
+        mesh = new T3.Mesh(geo, mat0),
+        holder = new T3.Group();
+      mesh.frustumCulled = false;
+      mesh.userData.cast = false;
+      mesh.userData.graphic = true;
+      holder.add(mesh);
+      // where it hangs: before the lead's chest, beside it, above it, or a point
+      const lead = w.subs.find(x => !x.prop) || w.subs[0],
+        width = spec.width == null ? 0.6 : +spec.width,
+        at = spec.at == null ? 'front' : spec.at;
+      if (Array.isArray(at)) holder.position.fromArray(at);
+      else if (lead) {
+        const b = lead.base,
+          h = lead.height;
+        if (at === 'beside') holder.position.set(b.x + lead.width * 0.5 + width * 0.55, b.y + h * 0.62, b.z + 0.1);
+        else if (at === 'above') holder.position.set(b.x, b.y + h * 1.08, b.z);
+        else holder.position.set(b.x, b.y + h * 0.7, b.z + Math.max(0.25, lead.width * 0.45));
+      } else holder.position.copy(w.aim);
+      holder.rotation.y = ((w.sh.angle + (spec.turn || 0)) * PI) / 180; // square to the lens (its azimuth)
+      w.grp.add(holder);
+      let from = 0,
+        to = Infinity;
+      try {
+        if (spec.from != null) from = S.at(spec.from);
+        if (spec.to != null) to = S.at(spec.to);
+      } catch (e) {
+        throw new Error(`scene ${S.i + 1} shot.graphics[${n}]: ${e.message.replace(/^scene \d+: /, '')}`);
+      }
+      return { spec, type: spec.type, mesh, width, height: spec.height == null ? 0.22 : +spec.height, glow, light: spec.light == null ? 1 : +spec.light, color: spec.color || '#7fdcff', from, to, state: { level: 0, amp: 0, alpha: 0 } };
+    });
+  }
+  /**
+   * The voice's level at scene time t of scene S, 0…1: the narration's measured level (window.__VOICE__, every 10 ms,
+   * averaged over ±20 ms) — without it, an envelope from the words' timings (each word swells and falls).
+   */
+  function voiceLevel(S, t) {
+    const v = window.__VOICE__;
+    if (v && v.amp && v.hop) {
+      const k = Math.round((S.start + t) / v.hop);
+      let a = 0,
+        m = 0;
+      for (let j = k - 2; j <= k + 2; j++)
+        if (j >= 0 && j < v.amp.length) {
+          a += v.amp[j];
+          m++;
+        }
+      return m ? clamp((a / m / 99 - 0.06) / 0.62) : 0;
+    }
+    let L = 0;
+    for (const wd of S.words || []) {
+      if (t < wd.t0 - 0.05 || t > wd.t1 + 0.08) continue;
+      const u = clamp((t - wd.t0 + 0.05) / Math.max(0.1, wd.t1 - wd.t0 + 0.13));
+      L = Math.max(L, Math.pow(Math.sin(PI * u), 0.6) * 0.8);
+    }
+    return L;
+  }
+  REAL.voiceLevel = (i, t) => voiceLevel(R.internals.scene(i), t);
+  /** The waveform at scene time t: every column's height from the level just before it (the middle answers first). */
+  function poseGraphic(S, w, g, t) {
+    const k = clamp((t - g.from) / 0.45) * (g.to === Infinity ? 1 : 1 - clamp((t - (g.to - 0.45)) / 0.45)),
+      half = g.height / 2,
+      th = Math.max(0.012, g.height * 0.16), // the ribbon's half thickness: the core is thin, the rest is its glow
+      arr = g.mesh.geometry.attributes.position.array,
+      F = [3.1, 5.3, 8.7],
+      A = [0.55, 0.32, 0.2],
+      Wv = [4.6, -6.9, 10.3],
+      lv = [];
+    for (let q = 0; q < 6; q++) lv.push(voiceLevel(S, t - q * 0.05)); // the last 0.3 s of the voice
+    const ys = new Float32Array(COLS);
+    let amp = 0;
+    for (let j = 0; j < COLS; j++) {
+      const u = j / (COLS - 1),
+        lag = Math.abs(u - 0.5) * 2 * 5, // the middle hears the voice now, the ends 0.25 s later
+        q = Math.min(4, Math.floor(lag)),
+        L = lerp(lv[q], lv[q + 1], lag - q),
+        env = Math.pow(Math.sin(PI * u), 1.3),
+        level = 0.05 + 0.95 * L;
+      let y = 0;
+      for (let f = 0; f < 3; f++) y += A[f] * Math.sin(2 * PI * F[f] * u - Wv[f] * t + f * 1.7);
+      ys[j] = y * env * level * half * k;
+      amp = Math.max(amp, Math.abs(ys[j]));
+    }
+    for (let j = 0; j < COLS; j++) {
+      const x = (j / (COLS - 1) - 0.5) * g.width,
+        dx = g.width / (COLS - 1),
+        dy = (ys[Math.min(COLS - 1, j + 1)] - ys[Math.max(0, j - 1)]) / (j > 0 && j < COLS - 1 ? 2 : 1),
+        n = Math.hypot(dx, dy) || 1,
+        nx = (-dy / n) * th,
+        ny = (dx / n) * th;
+      arr.set([x - nx, ys[j] - ny, 0, x + nx, ys[j] + ny, 0], j * 6);
+    }
+    g.mesh.geometry.attributes.position.needsUpdate = true;
+    g.mesh.material.uniforms.uAlpha.value = k;
+    g.mesh.visible = k > 0;
+    g.state = { level: +lv[0].toFixed(4), amp: +(amp / half).toFixed(4), alpha: +k.toFixed(4) };
   }
 
   // ── renderer + post chain ────────────────────────────────────────────────
@@ -1435,26 +1761,37 @@
   function pose(S, w, t, tf) {
     const c = camState(S, w, t, tf),
       cam = G.camera;
+    G.camTurned = aimCam(cam, c);
+    G.sky.position.copy(cam.position);
+    poseSubjects(S, w, t, c, cam);
+    G.posedAt = null; // the subjects are posed for a render: Reel.real.project poses them again for its own instant
+    if (w.grooms && w.grooms.length) swing(S, w, t, c);
+    if (w.sh.set.animate) w.sh.set.animate(w.grp, t);
+    return c;
+  }
+  /** Point a camera the way camState says: the lens, the position, the aim, the operator's pan, tilt and roll. → turned? */
+  function aimCam(cam, c) {
     cam.fov = c.fov;
     cam.position.copy(c.pos);
     cam.lookAt(c.aim);
-    G.camTurned = !!(c.op.pan || c.op.tilt || c.op.roll);
-    if (G.camTurned) {
+    const turned = !!(c.op.pan || c.op.tilt || c.op.roll);
+    if (turned) {
       cam.rotateY(c.op.pan);
       cam.rotateX(c.op.tilt);
       cam.rotateZ(c.op.roll);
     }
     cam.updateMatrixWorld();
-    G.sky.position.copy(cam.position);
+    return turned;
+  }
+  /** The subjects (and the shot's graphics, stage 18) in their state at scene time t, seen from `cam`. */
+  function poseSubjects(S, w, t, c, cam) {
     for (const s of w.subs) {
       const sp = s.spec;
       s.holder.rotation.y = s.turn + ((sp.spin || 0) * t * PI) / 180;
       s.holder.position.y = s.base.y + (s.def.floating || w.floating ? Math.sin(t * 0.7 + s.base.x) * 0.035 * s.height : 0);
       if (s.made.update) s.made.update(t, { S, cam, aim: c.aim, R, key: w.keyDir, catch: w.catchSrc, heads: w.heads });
     }
-    if (w.grooms && w.grooms.length) swing(S, w, t, c);
-    if (w.sh.set.animate) w.sh.set.animate(w.grp, t);
-    return c;
+    if (w.graphics && w.graphics.length) for (const g of w.graphics) poseGraphic(S, w, g, t);
   }
   /**
    * Secondary motion of the grooms: each groom's tip point is followed back over the last ~1.2 s of its subject's own
@@ -1675,6 +2012,13 @@
       G.point.color.set(w.practical.color);
       G.point.intensity = w.practical.intensity;
       G.point.position.fromArray(w.practical.at);
+    } else if (w.graphics && w.graphics.length && w.graphics[0].light > 0) {
+      // a glowing waveform (stage 18): its light in the haze and a little on what is near, as bright as the voice is loud
+      const g = w.graphics[0];
+      G.point.color.set(g.color);
+      G.point.intensity = g.light * g.glow * 0.5 * g.state.alpha * (0.3 + 0.7 * g.state.level);
+      g.mesh.parent.updateWorldMatrix(true, false);
+      G.point.position.copy(g.mesh.parent.localToWorld(_v().set(0, 0, 0)));
     } else G.point.intensity = 0;
     G.uPointCol.value.copy(G.point.color).multiplyScalar(G.point.intensity);
     G.uAmbSky.value.copy(G.hemi.color).multiplyScalar(G.hemi.intensity * 0.32);
@@ -2032,6 +2376,12 @@
       post: { look: L.sh.lookName, protect: G.mFinal.uniforms.uProtect.value, iso: +G.mFinal.uniforms.uIso.value.toFixed(3), grain: +(G.mFinal.uniforms.uGrain.value * (1 + 0.55 * G.mFinal.uniforms.uIso.value)).toFixed(4), halation: G.mFinal.uniforms.uHalation.value },
       coverage: L.sh.coverage && (L.sh.coverage.eyeline != null || L.sh.coverage.screen || L.sh.coverage.crossed) ? JSON.parse(JSON.stringify(L.sh.coverage)) : null,
       keyWord: L.sh.keyWord,
+      // graphics in the world (stage 18): each waveform's voice level, its height (of its full height) and where its
+      // middle lands in the frame
+      graphics: (L.w.graphics || []).map(g => {
+        const c = g.mesh.parent.localToWorld(new T3.Vector3()).project(cam);
+        return Object.assign({ type: g.type, x: +toPx(c)[0].toFixed(2), y: +toPx(c)[1].toFixed(2) }, g.state);
+      }),
       // the edit inside the scene (modules/edit.js): which coverage angle this frame shows, the punch-in, the piece's number
       edit: L.edit || null,
       insert: L.S.insertOf != null ? { scene: L.S.insertOf } : null,
@@ -2122,6 +2472,8 @@
   }
   const POSES = {};
   for (const k of Object.keys(R.POSES)) POSES[k] = {};
+  /** A diagram over the shot darkens it; pins (stage 18) are graphics in the shot and leave it as it is. */
+  const calmGround = S => (S.blocks && !(S.blocks.length && S.blocks.every(b => b && b.type === 'pin'))) || !S.def.shot;
 
   R.style({
     id: 'realistic',
@@ -2140,7 +2492,7 @@
         // a flat ground at the page colour, under the blocks' own dimming, keeps the 2D layer exactly where it is
         ctx.fillStyle = (window.__VIDEO_META__ && window.__VIDEO_META__.bg) || '#05070c';
         ctx.fillRect(0, 0, W, H);
-        if (S.blocks || !S.def.shot) {
+        if (calmGround(S)) {
           ctx.fillStyle = 'rgba(6,8,14,.42)';
           ctx.fillRect(0, 0, W, H);
         }
@@ -2165,7 +2517,7 @@
       ctx.scale(1, -1);
       ctx.drawImage(G.copy, 0, 0, W, H);
       ctx.restore();
-      if (S.blocks || !S.def.shot) {
+      if (calmGround(S)) {
         // diagrams need a calm ground: darken the stage a little behind them
         ctx.fillStyle = 'rgba(6,8,14,.42)';
         ctx.fillRect(0, 0, W, H);
@@ -2306,6 +2658,43 @@
             }
           }
       }
+      // graphics in the world (stage 18): a glowing waveform in the air
+      (video.scenes || []).forEach((sc, i) => {
+        let d = sc && sc.shot;
+        if (typeof d === 'string') d = REAL.parse(d).shot;
+        if (!d || d.graphics == null) return;
+        const list = Array.isArray(d.graphics) ? d.graphics : [d.graphics];
+        list.forEach((g0, n) => {
+          const g = typeof g0 === 'string' ? { type: g0 } : g0,
+            where = `scene ${i + 1} shot.graphics[${n}]`,
+            types = Object.keys(GRAPHIC_KEYS);
+          if (!g || typeof g !== 'object' || !GRAPHIC_KEYS[g.type]) {
+            const ty = g && typeof g === 'object' ? g.type : g;
+            problems.push(`${where}: type ${JSON.stringify(ty)} is not a graphic of the shot${typeof ty === 'string' ? nearOf(ty, types) : ''} (have: ${types.join(', ')})`);
+            return;
+          }
+          const ok = GRAPHIC_KEYS[g.type];
+          for (const k of Object.keys(g))
+            if (!ok.includes(k)) problems.push(`${where}: unknown key '${k}'${nearOf(k, ok)} (a ${g.type} takes ${ok.filter(x => x !== 'type').join(', ')})`);
+          const num = (k, lo, hi, what) => g[k] != null && !(typeof g[k] === 'number' && g[k] >= lo && g[k] <= hi) && problems.push(`${where}.${k}: ${what} — got ${JSON.stringify(g[k])}`);
+          num('width', 0.05, 20, 'metres across, 0.05…20');
+          num('height', 0.01, 10, 'metres from crest to trough at full voice, 0.01…10');
+          num('glow', 0, 4, 'how bright it glows, 0…4');
+          num('light', 0, 2, 'how much it lights the haze and what is near, 0…2');
+          num('turn', -180, 180, 'degrees about the vertical, −180…180');
+          if (g.at != null && !(['front', 'beside', 'above'].includes(g.at) || (Array.isArray(g.at) && g.at.length === 3 && g.at.every(Number.isFinite))))
+            problems.push(`${where}.at: 'front', 'beside', 'above' or a point [x, y, z] in metres — got ${JSON.stringify(g.at)}`);
+          if (g.color != null && !/^#[0-9a-f]{6}$/i.test(String(g.color))) problems.push(`${where}.color: a colour '#rrggbb' — got ${JSON.stringify(g.color)}`);
+          if (g.audio != null && g.audio !== 'voice') problems.push(`${where}.audio: 'voice' (the narration) — the only sound a waveform listens to yet; got ${JSON.stringify(g.audio)}`);
+          for (const k of ['from', 'to'])
+            if (g[k] != null)
+              try {
+                R.timeOf(i, g[k]);
+              } catch (e) {
+                problems.push(`${where}.${k}: ${e.message.replace(/^scene \d+: /, '')}`);
+              }
+        });
+      });
       problems.push(...REAL.acoustics.validate(video)); // soundscape: false | { tone, cloth, steps, room } (styles/_acoustics.js)
       const L = REAL.cast && REAL.cast.likeness ? REAL.cast.likeness() : null;
       if (L && !worn) problems.push(`//@likeness ${L.file}: no person in the video wears it — add  likeness: true  to the options of the person it is (a man, woman, elder or child in a shot)`);
