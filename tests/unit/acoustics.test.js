@@ -95,3 +95,22 @@ test('the plan: a set is a place, a floor and a room; people rustle on their wei
   assert.equal(AC.plan(Object.assign({}, video, { soundscape: false }), env).events.length, 0, 'soundscape: false — nothing at all');
   assert.deepEqual(load.plain(AC.validate({ soundscape: { tone: 3, rooms: 1 }, scenes: [] })), ['soundscape.tone: a level 0…2 (1 as designed) or false — got 3', "soundscape: no key 'rooms' — it takes tone, cloth, steps, room (levels 0…2; false: none)"]);
 });
+
+test('stage 16: a walk lands its footfalls; no shuffle while walking or seated', () => {
+  const video = {
+      scenes: [
+        { shot: { subject: { object: 'woman', options: { walk: { from: 'left', at: 0.5 } } }, set: 'street' } },
+        { shot: { subject: { object: 'man', options: { pose: 'sit' } }, set: 'room' } },
+      ],
+    },
+    env = { STARTS: [0, 8], DURS: [8, 8], DURATION: 16, seed: 77, loop: false },
+    P = AC.plan(video, env),
+    walk = AC.walkOf(video.scenes[0].shot.subject, 0);
+  assert.ok(walk && walk.falls.length >= 6, 'the walk is planned as the body walks it');
+  const steps = P.events.filter(e => /^walk:1:/.test(e.id));
+  assert.deepEqual(load.plain(steps.map(e => +e.t.toFixed(3))), load.plain(walk.falls.filter(f => f.t >= 0.05).map(f => +f.t.toFixed(3))), 'a step on every footfall');
+  assert.ok(steps.every(e => /"surface":"wet"|"surface":"hard"/.test(e.key)), "on the street's pavement");
+  assert.ok(!P.events.some(e => /^step:1:/.test(e.id) && e.t > walk.t0 - 0.3 && e.t < walk.end + 0.5), 'no idle shuffle during the walk');
+  assert.ok(!P.events.some(e => /^(step|cloth):2:/.test(e.id)), 'a sitter does not shuffle');
+  assert.equal(AC.walkOf({ object: 'man', options: {} }, 0), null);
+});

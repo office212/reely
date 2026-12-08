@@ -1287,6 +1287,292 @@
     }
     return out.sort((a, b) => a[0] - b[0]);
   }
+  // ── bodies in the set (stage 16): a walk across the floor, a seat, a lean, a thing held in the hand ────────────
+  /**
+   * A person's walk from one point of the floor to another, laid out as footfalls (pure): the step length follows the
+   * height (0.36 H at the default 1.15 m/s; longer when faster), the feet land on a path of steps — a half step to start,
+   * full strides, a closing step beside the other foot at the end — and every foot is planted where it lands until it
+   * lifts again (a stance foot never slides: the ankle is a point of the floor). A step lifts the heel first (the foot
+   * rolls over its ball), swings the foot through clear of the floor and lands it on the heel (it rolls flat); the hips
+   * follow the feet on a trapezoid of speed (they start a step late and arrive just after the closing step). With a
+   * `face` after the walk unlike the path's heading, two small steps turn the body there. o: { from: [x, z], to: [x, z],
+   * at: seconds (scene-local, resolved), speed, face0, face1 (radians, rotation.y), track: [[xL, zL], [xR, zR]] the rest
+   * ankles in the body frame (m) }. → { t0, end, D, dir, heading, l, T, feet: [moves, moves], falls: [t], … }
+   */
+  const WALK = { speed: 1.15, step: 0.36, swing: 0.8, rise: 0.3, strike: 0.15, lift: 0.07, narrow: 0.7, toe: -0.5, heel: 0.24, ball: 0.13, back: 0.05, ankle: 0.08, turn: 0.85 };
+  const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  function walkPlan(o, H) {
+    const sc = (H || 1.7) / 1.7,
+      v = o.speed || WALK.speed,
+      from = o.from,
+      to = o.to,
+      dx = to[0] - from[0],
+      dz = to[1] - from[1],
+      D = Math.hypot(dx, dz),
+      head = D > 1e-6 ? Math.atan2(dx, dz) : o.face0 || 0,
+      dir = [Math.sin(head), Math.cos(head)],
+      face0 = o.face0 == null ? head : o.face0,
+      face1 = o.face1 == null ? head : o.face1,
+      l0 = WALK.step * (H || 1.7) * clamp(Math.sqrt(v / WALK.speed), 0.75, 1.3),
+      n = Math.max(1, Math.round(D / l0 + 0.5)),
+      l = D / (n - 0.5),
+      T = Math.max(0.35, Math.min(0.8, l / v)),
+      vv = l / T,
+      t0 = o.at || 0,
+      c0 = WALK.rise * T + 0.05,
+      track = o.track || [[0.09 * sc, 0], [-0.09 * sc, 0]],
+      lead = o.lead == null ? 1 : o.lead,
+      // a foot's ankle in the world: `s` along the path from `from` (the body facing `yaw`), at its rest offset (narrowed in a stride)
+      foot = (f, s, yaw, narrow, base = from) => {
+        const [ox, oz] = track[f],
+          x = ox * narrow,
+          c = Math.cos(yaw),
+          sn = Math.sin(yaw);
+        return { x: base[0] + dir[0] * s + x * c + oz * sn, z: base[1] + dir[1] * s - x * sn + oz * c, yaw };
+      },
+      feet = [[], []],
+      start = [foot(0, 0, face0, 1), foot(1, 0, face0, 1)],
+      last = [start[0], start[1]],
+      move = (f, b, ts, te, pT, pH, lift) => {
+        feet[f].push({ a: last[f], b, ts, te, pT, pH, lift });
+        last[f] = b;
+      };
+    if (D > 1e-6) {
+      for (let i = 1; i <= n; i++) {
+        const f = i % 2 ? lead : 1 - lead,
+          ts = t0 + c0 + (i - 1) * T;
+        move(f, foot(f, (i - 0.5) * l, head, WALK.narrow), ts, ts + WALK.swing * T, i === 1 ? WALK.toe * 0.6 : WALK.toe, WALK.heel, WALK.lift * sc);
+      }
+      const f = n % 2 ? 1 - lead : lead,
+        ts = t0 + c0 + n * T;
+      move(f, foot(f, D, head, 1), ts, ts + WALK.swing * T, WALK.toe, WALK.heel * 0.6, WALK.lift * sc * 0.8); // the closing step
+    }
+    const tA = t0 + c0 + 0.4 * T,
+      r = T,
+      tB = D > 1e-6 ? tA + r + D / vv : t0,
+      turn = angDiff(head, face1),
+      tT = D > 1e-6 ? t0 + c0 + (n + WALK.swing) * T + 0.1 * T : t0;
+    let end = D > 1e-6 ? Math.max(tB, feet[0].concat(feet[1]).reduce((m, x) => Math.max(m, x.te), t0)) : t0;
+    if (Math.abs(turn) > 0.15) {
+      // two small steps turn the body to face where it was asked to, the foot on the turn's outside first
+      const first = turn > 0 ? 1 : 0;
+      [first, 1 - first].forEach((f, k) => move(f, foot(f, D, face1, 1), tT + 0.05 + k * 0.38, tT + 0.43 + k * 0.38, -0.2, 0.08, 0.035 * sc));
+      end = Math.max(end, tT + WALK.turn);
+    }
+    const falls = feet
+      .flatMap((ms, f) => ms.map(m => ({ t: m.te, f, kind: m.lift < 0.05 * sc ? 'shuffle' : 'step' })))
+      .sort((a, b) => a.t - b.t);
+    return { t0, end, D, from: from.slice(), to: to.slice(), dir, heading: head, face0, face1, turn, tT, l, T, v: vv, n, tA, tB, r, feet, start, falls, H: H || 1.7 };
+  }
+  /** How far along the path the hips are at t (m): a trapezoid of speed from tA to tB. Pure. */
+  function walkDistance(P, t) {
+    if (!(P.D > 1e-6) || t <= P.tA) return 0;
+    if (t >= P.tB) return P.D;
+    const u = t - P.tA,
+      Tt = P.tB - P.tA,
+      a = P.v / P.r;
+    return u < P.r ? 0.5 * a * u * u : u > Tt - P.r ? P.D - 0.5 * a * (Tt - u) ** 2 : P.v * (u - P.r / 2);
+  }
+  const lerpAng = (a, b, k) => a + angDiff(a, b) * k;
+  /**
+   * The walk at t (pure): { pos: [x, z] the hips' point of the floor, heading (rotation.y), s, speed (m/s), moving (0…1),
+   * feet: [{ x, z (the ankle over the floor), yaw, lift (the ankle above its rest height, m), pitch (radians, toe up +),
+   * planted (flat on the floor, not moving), swing (0…1 while in the air, else −1) } ×2 ] }.
+   */
+  function walkAt(P, t) {
+    const s = walkDistance(P, t),
+      dt = 0.02,
+      speed = (walkDistance(P, t + dt) - walkDistance(P, t - dt)) / (2 * dt),
+      pos = [P.from[0] + P.dir[0] * s, P.from[1] + P.dir[1] * s];
+    // the heading: the path's while walking (eased in from face0 over the first step), face1 after the turn steps
+    let heading = lerpAng(P.face0, P.heading, sm(P.t0, P.t0 + 0.3 + P.T, t));
+    if (Math.abs(P.turn) > 0.15) heading = lerpAng(heading, P.face1, sm(P.tT, P.tT + WALK.turn, t));
+    else heading = lerpAng(heading, P.face1, sm(P.tB - 0.2, P.tB + 0.3, t));
+    const feet = [0, 1].map(f => {
+      const ms = P.feet[f];
+      let at = P.start[f],
+        done = null,
+        next = null;
+      for (const m of ms) {
+        if (t >= m.te) (at = m.b), (done = m);
+        else {
+          next = m;
+          break;
+        }
+      }
+      const H = P.H / 1.7,
+        ball = WALK.ball * H,
+        hb = WALK.back * H,
+        ah = WALK.ankle * H,
+        // the ankle's offset (forward, up) when the foot pitches by p about its ball (p < 0, the heel up) or its heel (p > 0)
+        rock = p => (p < 0 ? [ball - ball * Math.cos(p) - ah * Math.sin(p), -ball * Math.sin(p) + ah * Math.cos(p) - ah] : [-hb + hb * Math.cos(p) - ah * Math.sin(p), hb * Math.sin(p) + ah * Math.cos(p) - ah]),
+        place = (q, p, yaw) => {
+          const [fw, up] = rock(p);
+          return { x: q.x + Math.sin(yaw) * fw, z: q.z + Math.cos(yaw) * fw, yaw, lift: up, pitch: p };
+        };
+      if (next && t >= next.ts) {
+        const u = clamp((t - next.ts) / (next.te - next.ts)),
+          e = u * u * (3 - 2 * u),
+          A = place(next.a, next.pT, next.a.yaw),
+          B = place(next.b, next.pH, next.b.yaw),
+          yaw = lerpAng(next.a.yaw, next.b.yaw, e);
+        return { x: lerp(A.x, B.x, e), z: lerp(A.z, B.z, e), yaw, lift: lerp(A.lift, B.lift, u) + next.lift * Math.sin(PI * u), pitch: lerp(next.pT, next.pH, sm(0, 1, u)), planted: false, swing: u };
+      }
+      if (next && t >= next.ts - WALK.rise * P.T) {
+        const k = sm(next.ts - WALK.rise * P.T, next.ts, t);
+        return Object.assign(place(at, next.pT * k, at.yaw), { planted: false, swing: -1 });
+      }
+      if (done && t < done.te + WALK.strike * P.T) {
+        const k = 1 - sm(done.te, done.te + WALK.strike * P.T, t);
+        return Object.assign(place(at, done.pH * k, at.yaw), { planted: false, swing: -1 });
+      }
+      return { x: at.x, z: at.z, yaw: at.yaw, lift: 0, pitch: 0, planted: true, swing: -1 };
+    });
+    return { pos, heading, s, speed, moving: clamp(Math.abs(speed) / P.v), feet };
+  }
+  /**
+   * The knee of a two-bone limb (pure): hip, ankle and pole as [x, y, z]; a, b the bones' lengths. The knee lies in the
+   * plane of the three points, toward the pole; an ankle out of reach is met by the straight limb. → [x, y, z]
+   */
+  function limbIK(hip, ankle, a, b, pole) {
+    const d0 = [ankle[0] - hip[0], ankle[1] - hip[1], ankle[2] - hip[2]],
+      L = Math.hypot(d0[0], d0[1], d0[2]) || 1e-9,
+      dir = d0.map(v => v / L),
+      d = clamp(L, Math.abs(a - b) + 1e-6, a + b - 1e-6),
+      x = (a * a - b * b + d * d) / (2 * d),
+      h = Math.sqrt(Math.max(0, a * a - x * x)),
+      pd = pole[0] * dir[0] + pole[1] * dir[1] + pole[2] * dir[2];
+    let p = [pole[0] - dir[0] * pd, pole[1] - dir[1] * pd, pole[2] - dir[2] * pd];
+    const pl = Math.hypot(p[0], p[1], p[2]);
+    p = pl > 1e-9 ? p.map(v => v / pl) : [0, 0, 1];
+    return [0, 1, 2].map(j => hip[j] + dir[j] * x + p[j] * h);
+  }
+  /**
+   * The things a hand can hold (stage 16), each sized in metres and placed in the hand's own frame: `grip` the fingers'
+   * curl as a multiple of the relaxed curl (0 straight, 1 relaxed, ≈ 2 a fist) — wrapped around the thing — `palm` how
+   * far its centre stands off the palm (m), `along` how far toward the fingers from the palm's middle, `axis` which of the
+   * hand's directions its long axis takes ('fingers': along them, 'across': from the little finger to the index, the
+   * thumb's side up), and `carry` where the arm takes it (from the shoulder, in the body's frame: x toward the midline,
+   * y up, z forward; `dir` the thing's long axis, `face` the palm's normal, both in the body frame).
+   */
+  const HOLD = {
+    phone: { about: 'a smartphone, the screen to the face', size: [0.072, 0.15, 0.008], palm: 0.017, along: 0.026, axis: 'across', grip: { thumb: 0.7, index: 1.45, middle: 1.55, ring: 1.65, pinky: 1.75 }, carry: { at: [0.13, -0.24, 0.3], dir: [-0.12, 0.62, 0.78], face: [0.05, 0.78, -0.62] } },
+    cup: { about: 'a paper cup of coffee with a lid, upright at the waist', size: [0.042, 0.12, 0.033], palm: 0.054, along: 0.0, axis: 'across', grip: { thumb: 1.25, index: 1.55, middle: 1.65, ring: 1.75, pinky: 1.85 }, carry: { at: [0.07, -0.36, 0.3], dir: [0, 1, 0], face: [-0.82, 0, -0.57] } },
+    mic: { about: 'a handheld microphone, the grille at the mouth', size: [0.019, 0.2, 0.03], palm: 0.028, along: 0.0, axis: 'across', grip: { thumb: 1.55, index: 1.9, middle: 2.0, ring: 2.05, pinky: 2.1 }, carry: { mouth: [0, -0.085, 0.075], grille: 0.123, dir: [-0.1, 0.8, -0.59], face: [-0.85, 0.1, 0.3], pole: [0.35, -1, 0.15] } },
+  };
+  /** A held thing's mesh (HOLD), in metres about its grip: y its long axis, z out of the palm (a phone's screen side). */
+  function propMesh(T3, mat, name) {
+    const g = new T3.Group(),
+      add = (geo, m, at, rot) => {
+        const o = new T3.Mesh(geo, m);
+        if (at) o.position.set(at[0], at[1], at[2]);
+        if (rot) o.rotation.set(rot[0], rot[1], rot[2]);
+        g.add(o);
+        return o;
+      },
+      rounded = (w, h, d, r) => {
+        const geo = new T3.BoxGeometry(w, h, d, 6, 10, 2),
+          p = geo.attributes.position,
+          v = new T3.Vector3(),
+          c = new T3.Vector3();
+        for (let i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i);
+          c.set(clamp(v.x, -w / 2 + r, w / 2 - r), clamp(v.y, -h / 2 + r, h / 2 - r), v.z);
+          const dx = v.x - c.x,
+            dy = v.y - c.y,
+            l = Math.hypot(dx, dy);
+          if (l > 1e-9) p.setXY(i, c.x + (dx / l) * Math.min(r, l), c.y + (dy / l) * Math.min(r, l));
+        }
+        geo.computeVertexNormals();
+        return geo;
+      };
+    if (name === 'phone') {
+      add(rounded(0.072, 0.15, 0.0078, 0.009), mat('metal', { color: '#2a2c30', roughness: 0.35 }));
+      add(rounded(0.0705, 0.1485, 0.0005, 0.0085), mat('plastic', { color: '#0b0c0f', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.04, emissive: '#2a3446', emissiveIntensity: 0.35 }), [0, 0, 0.0039]);
+      add(rounded(0.03, 0.03, 0.002, 0.007), mat('plastic', { color: '#16171a', roughness: 0.2, clearcoat: 1 }), [-0.016, 0.052, -0.0045]); // the camera's bump on the back
+    } else if (name === 'cup') {
+      const paper = mat('matte', { color: '#f1ede4', roughness: 0.8 });
+      add(new T3.CylinderGeometry(0.041, 0.031, 0.118, 36, 1, true), mat('matte', { color: '#f1ede4', roughness: 0.8, side: 2 }));
+      add(new T3.CircleGeometry(0.031, 24), paper, [0, -0.059, 0], [Math.PI / 2, 0, 0]);
+      add(new T3.CylinderGeometry(0.0395, 0.0355, 0.05, 36, 1, true), mat('matte', { color: '#9b6b43', roughness: 0.9 }), [0, -0.004, 0]).scale.setScalar(1.03); // the sleeve
+      add(new T3.CylinderGeometry(0.0425, 0.0435, 0.011, 36), mat('plastic', { color: '#f4f4f2', roughness: 0.4 }), [0, 0.064, 0]); // the lid
+      add(new T3.CylinderGeometry(0.03, 0.036, 0.008, 36), mat('plastic', { color: '#f4f4f2', roughness: 0.4 }), [0, 0.073, 0]);
+    } else if (name === 'mic') {
+      const body = mat('metal', { color: '#1d1e21', roughness: 0.45 });
+      add(new T3.CylinderGeometry(0.0205, 0.0155, 0.17, 32), body, [0, 0.0, 0]);
+      add(new T3.CylinderGeometry(0.024, 0.0205, 0.02, 32), mat('steel', { roughness: 0.25 }), [0, 0.095, 0]);
+      add(new T3.SphereGeometry(0.029, 32, 20), mat('metal', { color: '#8d9096', roughness: 0.62 }), [0, 0.123, 0]); // the grille
+    }
+    return g;
+  }
+  /** How far a point (in a held thing's own frame, metres) is from its surface — < 0 inside: a phone's rounded slab, a
+   * cup's and a microphone's tapered round body. Pure. */
+  const HOLD_GAP = 0.009;
+  function propGap(name, p) {
+    const x = p.x != null ? p.x : p[0],
+      y = p.y != null ? p.y : p[1],
+      z = p.z != null ? p.z : p[2];
+    if (name === 'phone') {
+      const q = [Math.abs(x) - 0.036, Math.abs(y) - 0.075, Math.abs(z) - 0.0039],
+        o = Math.hypot(Math.max(q[0], 0), Math.max(q[1], 0), Math.max(q[2], 0));
+      return o + Math.min(Math.max(q[0], q[1], q[2]), 0);
+    }
+    const [r0, r1, hh] = name === 'cup' ? [0.031, 0.041, 0.059] : [0.0155, 0.0205, 0.085],
+      r = r0 + ((r1 - r0) * (clamp(y, -hh, hh) + hh)) / (2 * hh),
+      side = Math.hypot(x, z) - r,
+      cap = Math.abs(y) - hh - (name === 'mic' && y > 0 ? 0.067 : 0);
+    return cap > 0 ? Math.hypot(Math.max(side, 0), cap) : side;
+  }
+  const HANDS = { left: 0, right: 1 };
+  /** A hold written in the options → { object, side (0 left, 1 right) } or null; `dom` the dominant hand (gestures keep it). */
+  function holdOf(h, dom) {
+    if (h == null || h === false) return null;
+    const object = typeof h === 'string' ? h : h.object,
+      side = typeof h === 'object' && h.hand != null ? HANDS[h.hand] : 1 - (dom == null ? 1 : dom);
+    return HOLD[object] ? { object, side } : null;
+  }
+  /** A gesture plan for a person whose hand `side` holds something: that hand's strokes go to the other hand. Pure. */
+  function freeHandPlan(plan, side) {
+    if (!plan || side == null) return plan;
+    return plan.map(e => (e.side === side || e.side === 2 ? Object.assign({}, e, { side: 1 - side }) : e));
+  }
+  /**
+   * The seat and the lean of a set (the sets declare them: styles/_sets.js `seats`, `leans`) → where a person's hips go:
+   * { x, z, y, back, front } (m) — `y` the seat's top (a soft cushion settles under the weight), `back` the backrest's
+   * front (null for a stool), `front` the seat's front edge. `n` picks a place on a seat for two.
+   */
+  const SIT = { settle: 0.04, hip: 0.095, behind: 0.12, knee: 0.08, reach: 0.36 };
+  function seatOf(setDef, n, kind = 'seats') {
+    const list = (setDef && setDef[kind]) || [];
+    return list.length ? list[Math.min(list.length - 1, Math.max(0, n | 0))] : null;
+  }
+  /** Where a sitting or leaning person goes (realistic.js places the subject there): the set's place `nth` (seats, leans)
+   * or, with `seat` / `lean` a height in metres, right at `at` → { pose, at: [x, z], y, back, front, edge (m, from the
+   * hips' point of the floor), turn (radians) }, or null when the set has no such place. */
+  const LEAN = { off: 0.13 };
+  function placeOf(o, setDef, nth, at) {
+    const own = o.pose === 'sit' ? o.seat : o.lean,
+      p = at ? [at[0], at.length > 2 ? at[2] : at[1] || 0] : [0, 0];
+    if (typeof own === 'number') return o.pose === 'sit' ? { pose: 'sit', at: p, y: own, back: null, front: 0.35, turn: 0 } : { pose: 'lean', at: p, y: own, edge: -LEAN.off, turn: 0 };
+    const S = seatOf(setDef, nth, o.pose === 'sit' ? 'seats' : 'leans');
+    if (!S) return null;
+    if (o.pose === 'lean') return { pose: 'lean', at: [S.x, S.z + LEAN.off], y: S.y, edge: -LEAN.off, turn: S.turn || 0, about: S.about };
+    // the hips against the backrest — on a deep seat no further back than lets the knees clear its front edge
+    const z = S.back == null ? S.z : Math.max(S.back + SIT.behind, S.front - SIT.reach);
+    return { pose: 'sit', at: [S.x, z], y: S.y - (S.soft ? SIT.settle : 0), back: S.back == null ? null : S.back - z, front: S.front - z, turn: S.turn || 0, about: S.about };
+  }
+  /** A walk written in the options → the walk's spec (walkPlan's o, its time resolved): `to` where the subject stands
+   * (at), `from` 'left' | 'right' (`distance`, 3 m, off to that side) or [x, z], `at` a time or '@word', `speed` m/s,
+   * `face` the facing after it in degrees (default: the subject's turn, 0 the lens) or 'path'. */
+  function walkSpecOf(w, at0, s, S, scale) {
+    if (w === true || typeof w === 'string') w = { from: w === true ? 'left' : w };
+    const to = Array.isArray(w.to) ? [w.to[0], w.to[w.to.length > 2 ? 2 : 1]] : [at0[0], at0[at0.length > 2 ? 2 : 1] || 0],
+      dist = w.distance || 3,
+      from = Array.isArray(w.from) ? [w.from[0], w.from[w.from.length > 2 ? 2 : 1]] : [to[0] + (w.from === 'right' ? dist : -dist), to[1]],
+      at = typeof w.at === 'string' ? (S && S.at ? S.at(w.at) : 0) : +w.at || 0,
+      face1 = w.face === 'path' ? null : typeof w.face === 'number' ? (w.face * PI) / 180 : (((s && s.turn) || 0) * PI) / 180;
+    return { from, to, at, speed: w.speed, face1, scale: scale || 1 };
+  }
   // ── cloth (stage 6): a hung garment swings on the body under it, and a sleeve creases where its joint bends ─────
   /**
    * A skirt's hem as a damped spring hung from the hips: y'' + 2ζω y' + ω² y = −a(t), where a is the acceleration of the
@@ -3728,7 +4014,9 @@
           });
           UV[n * 2] = i / Mseg;
           UV[n * 2 + 1] = 1 - r.t;
-          const leg = sm(0.12, 0.85, r.t),
+          // (stage 16: a body that walks, sits or leans carries the skirt on its thighs from higher up, or the thighs
+          // swinging forward would come through the cloth; a person who stands keeps the skirt as it was)
+          const leg = ctx.place || ctx.walkSpec ? sm(0.0, 0.42, r.t) : sm(0.12, 0.85, r.t),
             wl = sm(-0.05, 0.05, (x - cx) * sideL);
           SI.set([iS, iL, iR, 0], n * 4);
           SW.set([1 - leg, leg * wl, leg * (1 - wl), 0], n * 4);
@@ -3964,9 +4252,345 @@
     // the thin flesh's share of the head's skin and how thin it is where it is thinnest (null: translucent: false)
     root.userData.translucency = thick ? { thin: +(thick.filter(v => v > 0.5).length / Math.max(1, thick.filter(v => v > 0).length)).toFixed(4), max: +Math.max(...thick).toFixed(3), ears: +(thick.filter(v => v > 0.85).length) } : null;
     const hips0 = bone('spine').position.clone();
+    // ── bodies in the set (stage 16): the legs by IK for a walk, a seat or a lean; a thing held in the hand with a grip.
+    // A person with none of these keys never enters this code: the stance and the arms below stay as they were.
+    const held = holdOf(o.hold, hash(seed, 1401) < 0.12 ? 0 : 1),
+      place = ctx.place || null,
+      walkSpec = ctx.walkSpec || null;
+    let B16 = null;
+    if (held || place || walkSpec) {
+      if (held) face.gestures = freeHandPlan(face.gestures, held.side); // the free hand gestures
+      const Vq = () => new T3.Quaternion(),
+        Vv = () => new T3.Vector3(),
+        sceneQ = Vq(),
+        rp = n => scene.worldToLocal(bone(n).getWorldPosition(Vv())), // a bone's position in the rig's own frame, now
+        delta = n => {
+          scene.getWorldQuaternion(sceneQ);
+          return sceneQ.clone().invert().multiply(bone(n).getWorldQuaternion(Vq())).multiply(restW.get(san('DEF-' + n)).clone().invert());
+        },
+        legs = ['L', 'R'].map((s, i) => {
+          const hip = rp('thigh.' + s), knee = rp('shin.' + s), ankle = rp('foot.' + s), toe = rp('toe.' + s), tb = rp('toe_bend.' + s); // prettier-ignore
+          return { s, sx: i ? -1 : 1, hip, knee, ankle, toe, a: hip.distanceTo(knee), b: knee.distanceTo(ankle), rest: hip.distanceTo(ankle), up: knee.clone().sub(hip).normalize(), fore: ankle.clone().sub(knee).normalize(), foot: toe.clone().sub(ankle).normalize(), toeDir: tb.clone().sub(toe).normalize() };
+        }),
+        armsR = ['L', 'R'].map((s, i) => {
+          const sh = rp('upper_arm.' + s), el = rp('forearm.' + s), wr = rp('hand.' + s), m1 = rp('f_middle.01.' + s), i1 = rp('f_index.01.' + s), p1 = rp('f_pinky.01.' + s),
+            f0 = m1.clone().sub(wr).normalize(),
+            palm = (hands[s] ? hands[s].palm.clone() : new T3.Vector3(-(i ? -1 : 1), 0, 0)).addScaledVector(f0, -(hands[s] ? hands[s].palm.dot(f0) : 0)).normalize(),
+            across = new T3.Vector3().crossVectors(palm, f0).normalize(); // prettier-ignore
+          if (across.dot(i1.clone().sub(p1)) < 0) across.negate(); // toward the index: the thumb's side
+          const C = wr.clone().lerp(m1, 0.55); // the palm's middle
+          return { s, sx: i ? -1 : 1, sh, el, wr, a: sh.distanceTo(el), b: el.distanceTo(wr), up: el.clone().sub(sh).normalize(), fore: wr.clone().sub(el).normalize(), f0, palm, across, C, toC: C.clone().sub(wr) };
+        }),
+        P0 = rp('spine'),
+        chest0 = rp('spine.003'),
+        hipMid = legs[0].hip.clone().add(legs[1].hip).multiplyScalar(0.5),
+        ks = () => k * (root.parent ? root.parent.scale.x : 1),
+        basis = (x, y, z) => new T3.Quaternion().setFromRotationMatrix(new T3.Matrix4().makeBasis(x, y, z)),
+        R0 = armsR.map(A => basis(A.f0, A.palm, new T3.Vector3().crossVectors(A.f0, A.palm))); // each hand's rest frame
+      // a finger's last knuckle and its tip in the world (the tip: the last bone run on by 0.85 of the one before it)
+      const fingerEnds = names => {
+        const [b1, b2, b3] = names.map(n => bones[san(n)]);
+        if (!b3) return [];
+        const p2 = b2.getWorldPosition(Vv()),
+          p3 = b3.getWorldPosition(Vv()),
+          dir = Vv().set(0, 1, 0).applyQuaternion(b3.getWorldQuaternion(Vq()));
+        return [p3, p3.clone().addScaledVector(dir, p3.distanceTo(p2) * 0.85)];
+      };
+      // the thing in the hand: sculpted, parented to the hand's bone where the grip puts it
+      let prop = null;
+      if (held) {
+        const A = armsR[held.side],
+          Hd = HOLD[held.object],
+          c = A.C.clone().addScaledVector(A.palm, Hd.palm / k).addScaledVector(A.f0, Hd.along / k),
+          // the thing's own frame: y its long axis, z out of the palm
+          ys = Hd.axis === 'fingers' ? A.f0 : A.across,
+          zs = A.palm,
+          xs = new T3.Vector3().crossVectors(ys, zs).normalize(),
+          q0 = basis(xs, ys, zs),
+          hb = bone('hand.' + A.s),
+          rw = restW.get(san('DEF-hand.' + A.s));
+        prop = propMesh(T3, mat, held.object);
+        prop.scale.setScalar(1 / k);
+        prop.position.copy(c.clone().sub(A.wr).applyQuaternion(rw.clone().invert()));
+        prop.quaternion.copy(rw.clone().invert().multiply(q0));
+        prop.name = 'held-' + held.object;
+        prop.traverse(n => n.isMesh && ((n.castShadow = n.receiveShadow = true), (n.frustumCulled = false)));
+        hb.add(prop);
+        A.prop = { c, q0, axis: ys.clone() };
+        // the grip, closed once on the thing itself: each finger curls (in steps of its relaxed curl) until its tip or its
+        // last knuckle comes to the thing's surface — the hand's own frame and the thing's never change, so neither does it
+        A.grip = {};
+        const H0 = hands[A.s];
+        for (const f in HAND_CURL) {
+          const F = H0 && H0[f];
+          if (!F) continue;
+          let best = Hd.grip[f],
+            bestD = Infinity;
+          for (let sc = 0; sc <= 6.001; sc += 0.05) {
+            HAND_CURL[f].forEach((a, j) => {
+              H0.Q.setFromAxisAngle(F.axis, a * sc);
+              if (!j) H0.Q.multiply(F.close);
+              setW(F.bones[j], H0.Q);
+            });
+            const d = Math.min(...fingerEnds(F.bones).map(q => propGap(held.object, prop.worldToLocal(q))));
+            if (d < bestD) (bestD = d), (best = sc);
+            if (d <= HOLD_GAP) {
+              best = sc;
+              break;
+            }
+          }
+          A.grip[f] = best;
+          F.bones.forEach(n => setW(n, Vq()));
+        }
+      }
+      const H = sp.H,
+        plan = walkSpec ? walkPlan(Object.assign({}, walkSpec, { track: legs.map(L => [L.ankle.x * k * (walkSpec.scale || 1), L.ankle.z * k * (walkSpec.scale || 1)]) }), H * (walkSpec.scale || 1)) : null;
+      // a two-bone limb aimed at a target: the parent's world turn Dp, the bind directions, the wanted ones (and a twist
+      // of the upper bone about its own axis) → the fixes (each bone's turn less its parent's) and the world turns
+      const aimLimb = (Dp, u0, f0, u1, f1, twist) => {
+        const Q1 = Vq().setFromUnitVectors(u0.clone().applyQuaternion(Dp), u1);
+        if (twist) Q1.premultiply(Vq().setFromAxisAngle(u1, twist));
+        const Wu = Q1.multiply(Dp),
+          Q2 = Vq().setFromUnitVectors(f0.clone().applyQuaternion(Wu), f1),
+          Wf = Q2.multiply(Wu.clone());
+        return { fu: Dp.clone().invert().multiply(Wu), ff: Wu.clone().invert().multiply(Wf), Wu, Wf };
+      };
+      const setFix = (name, q) => fix.set(san('DEF-' + name), q);
+      const E2 = new T3.Euler(),
+        V = a => new T3.Vector3(a[0], a[1], a[2]);
+      // the arm to a palm target with the hand turned to `Wh` (a world turn of the hand's rest frame), elbow toward the pole
+      const armTo = (i, palmAt, Wh, pole) => {
+        const A = armsR[i],
+          Ds = delta('shoulder.' + A.s),
+          S0 = rp('upper_arm.' + A.s),
+          wrist = palmAt.clone().sub(A.toC.clone().applyQuaternion(Wh)),
+          el = V(limbIK(S0.toArray(), wrist.toArray(), A.a, A.b, pole)),
+          L = aimLimb(Ds, A.up, A.fore, el.clone().sub(S0).normalize(), wrist.clone().sub(el).normalize());
+        setFix('upper_arm.' + A.s, L.fu);
+        setFix('forearm.' + A.s, L.ff);
+        // the hand's turn, half of its twist about the forearm given to the forearm's twist bone (no wrung wrist)
+        const rel = L.Wf.clone().invert().multiply(Wh),
+          ax = A.fore,
+          p = rel.x * ax.x + rel.y * ax.y + rel.z * ax.z,
+          tw = new T3.Quaternion(ax.x * p, ax.y * p, ax.z * p, rel.w);
+        if (tw.lengthSq() < 1e-9) tw.set(0, 0, 0, 1);
+        tw.normalize();
+        const half = Vq().slerp(tw, 0.5),
+          W1 = L.Wf.clone().multiply(half);
+        setFix('forearm.' + A.s + '.001', half);
+        setFix('hand.' + A.s, W1.invert().multiply(Wh));
+        pose('upper_arm.' + A.s, 0, 0, 0);
+        pose('forearm.' + A.s, 0, 0, 0);
+        pose('forearm.' + A.s + '.001', 0, 0, 0);
+        pose('hand.' + A.s, 0, 0, 0);
+      };
+      // a world turn that takes hand i's rest frame (fingers, palm) to the wanted directions
+      const handTurn = (i, fingers, palm) => {
+        const f = fingers.clone().normalize(),
+          p = palm.clone().addScaledVector(f, -palm.dot(f)).normalize();
+        return basis(f, p, new T3.Vector3().crossVectors(f, p)).multiply(R0[i].clone().invert());
+      };
+      const pelvisQ = Vq();
+      B16 = {
+        plan,
+        held,
+        prop,
+        place,
+        /** The pelvis and the legs at t; returns { walk, m (0…1 walking), dP } — the stance of the idle (w) is kept standing. */
+        legs(t, I, w) {
+          const m2r = 1 / ks(),
+            W = plan ? walkAt(plan, t) : null,
+            m = W ? W.moving : 0;
+          let tilt = 0,
+            yaw = 0,
+            roll = w * 0.026,
+            dP = new T3.Vector3(w * 0.016, 0, 0),
+            targets,
+            poles = [V([0, 0, 1]), V([0, 0, 1])],
+            yaws = [0, 0],
+            pitches = [0, 0],
+            planted = [true, true];
+          if (place && place.pose === 'sit') {
+            // seated: the hips' joints over the seat (a cushion settles), the thighs forward, the feet on the floor
+            const back = place.back != null;
+            tilt = back ? -0.2 : -0.06;
+            roll = 0;
+            const hipY = (place.y + SIT.hip) * m2r + minY,
+              want = new T3.Vector3(0, hipY, 0);
+            pelvisQ.setFromEuler(E2.set(tilt, 0, 0));
+            dP = want.sub(hipMid.clone().sub(P0).applyQuaternion(pelvisQ)).sub(P0);
+            const fz = (Math.max(place.front || 0, legs[0].a * ks() * 0.9) + 0.06) * m2r; // the feet just past the knees
+            targets = legs.map(L => new T3.Vector3(L.sx * 0.11 / k, L.ankle.y, fz));
+            poles = [V([0.1, 0.5, 1]), V([-0.1, 0.5, 1])];
+          } else if (place && place.pose === 'lean') {
+            // perched back against an edge: the hips down and back to it, the feet forward, the legs long
+            tilt = -0.06;
+            roll = w * 0.008;
+            const hipY = Math.min(hipMid.y - 0.05 / k, (place.y - 0.06) * m2r + minY),
+              want = new T3.Vector3(0, hipY, 0);
+            pelvisQ.setFromEuler(E2.set(tilt, 0, 0));
+            dP = want.sub(hipMid.clone().sub(P0).applyQuaternion(pelvisQ)).sub(P0);
+            dP.x += w * 0.01;
+            targets = legs.map(L => new T3.Vector3(L.ankle.x * 0.95, L.ankle.y, 0.3 / k));
+          } else {
+            // standing or walking: the feet where the walk put them on the floor (at rest: where they stand)
+            const th = W ? W.heading : 0,
+              c = Math.cos(th),
+              sn = Math.sin(th);
+            targets = legs.map((L, f) => {
+              if (!W) return L.ankle.clone();
+              const F = W.feet[f],
+                dx = F.x - W.pos[0],
+                dz = F.z - W.pos[1];
+              yaws[f] = angDiff(th, F.yaw);
+              pitches[f] = F.pitch;
+              planted[f] = F.swing < 0;
+              return new T3.Vector3((dx * c - dz * sn) * m2r, L.ankle.y + F.lift * m2r, (dx * sn + dz * c) * m2r);
+            });
+            if (W) {
+              const zl = (targets[0].z - targets[1].z) * ks(),
+                lift = (W.feet[1].lift - W.feet[0].lift) / 0.06;
+              yaw = -0.16 * clamp(zl / Math.max(0.2, plan.l), -1, 1);
+              roll = roll * (1 - m) + 0.045 * clamp(lift, -1, 1) * m;
+              tilt = 0.05 * m;
+              dP.x = dP.x * (1 - m) + (0.022 * clamp(-lift, -1, 1) * m) / k;
+              poles = yaws.map(a => V([Math.sin(a), 0, Math.cos(a)]));
+            }
+            pelvisQ.setFromEuler(E2.set(tilt, yaw, roll));
+            // the hips come down as far as the planted feet need to be reached (a walk's bob), and a little in the stride
+            let drop = 0.012 * m / k;
+            legs.forEach((L, f) => {
+              if (!planted[f] && W && W.feet[f].swing >= 0) return;
+              const hj = P0.clone().add(dP).add(L.hip.clone().sub(P0).applyQuaternion(pelvisQ)),
+                A = targets[f],
+                h2 = (hj.x - A.x) ** 2 + (hj.z - A.z) ** 2,
+                Lm = Math.max(L.rest, 0.975 * (L.a + L.b));
+              if (h2 < Lm * Lm) drop = Math.max(drop, hj.y - A.y - Math.sqrt(Lm * Lm - h2));
+              else drop = Math.max(drop, hj.y - A.y);
+            });
+            dP.y -= drop;
+          }
+          pose('spine', tilt, yaw, roll);
+          bone('spine').position.copy(hips0).add(dP);
+          legs.forEach((L, f) => {
+            const hj = P0.clone().add(dP).add(L.hip.clone().sub(P0).applyQuaternion(pelvisQ)),
+              A = targets[f],
+              kn = V(limbIK(hj.toArray(), A.toArray(), L.a, L.b, poles[f].toArray())),
+              Lf = aimLimb(pelvisQ, L.up, L.fore, kn.clone().sub(hj).normalize(), A.clone().sub(kn).normalize(), place ? 0 : yaws[f] * 0.6);
+            setFix('thigh.' + L.s, Lf.fu);
+            setFix('shin.' + L.s, Lf.ff);
+            pose('thigh.' + L.s, 0, 0, 0);
+            pose('shin.' + L.s, 0, 0, 0);
+            // the foot flat on the floor (turned with its yaw), pitched as the step rolls it; the toes stay down
+            const want = L.foot.clone().applyAxisAngle(V([1, 0, 0]), -pitches[f]).applyAxisAngle(V([0, 1, 0]), yaws[f]),
+              Wft = Vq().setFromUnitVectors(L.foot.clone().applyQuaternion(Lf.Wf), want).multiply(Lf.Wf);
+            setFix('foot.' + L.s, Lf.Wf.clone().invert().multiply(Wft));
+            pose('foot.' + L.s, 0, 0, 0);
+            if (pitches[f] < 0) {
+              const flat = L.toeDir.clone().applyAxisAngle(V([0, 1, 0]), yaws[f]),
+                Wt = Vq().setFromUnitVectors(L.toeDir.clone().applyQuaternion(Wft), flat).multiply(Wft);
+              setFix('toe.' + L.s, Wft.clone().invert().multiply(Wt));
+            } else fix.delete(san('DEF-toe.' + L.s));
+            pose('toe.' + L.s, 0, 0, 0);
+          });
+          return { W, m, dP };
+        },
+        /** The spine above the pelvis: a seat reclines it, a lean sets it back a little, a walk turns the chest against the hips. */
+        spine(W, m) {
+          if (place && place.pose === 'sit') return { s1: place.back != null ? 0.06 : 0.1, s3: 0.03, yaw: 0 };
+          if (place && place.pose === 'lean') return { s1: -0.02, s3: 0, yaw: 0 };
+          return { s1: -0.02 * m, s3: 0, yaw: W ? 0.1 * clamp(((W.feet[0].z - W.feet[1].z) * Math.cos(W.heading) + (W.feet[0].x - W.feet[1].x) * Math.sin(W.heading)) / Math.max(0.2, plan.l), -1, 1) * m : 0 };
+        },
+        /** Arm i when this stage drives it (a held thing, a hand on the thigh or on the edge behind): posed, true; else false. */
+        arm(i, t, I, legsNow) {
+          const A = armsR[i],
+            Dc = delta('spine.003'),
+            chestNow = rp('spine.003'),
+            inChest = v => chestNow.clone().add(v.clone().sub(chest0).applyQuaternion(Dc));
+          if (held && held.side === i) {
+            const Hd = HOLD[held.object],
+              cr = Hd.carry,
+              sx = A.sx,
+              Bv = a => V([-sx * a[0], a[1], a[2]]).normalize(),
+              // a microphone: its grille just in front of the lips (below the eyes), the handle down and forward from there
+              target = cr.mouth
+                ? inChest(V([0, eyeMid.y + cr.mouth[1] / k, eyeMid.z + cr.mouth[2] / k]).addScaledVector(Bv(cr.dir), -cr.grille / k))
+                : inChest(A.sh.clone().add(V([-sx * cr.at[0], cr.at[1], cr.at[2]]).multiplyScalar(1 / k))),
+              dir = Bv(cr.dir).applyQuaternion(Dc),
+              faceN = Bv(cr.face).applyQuaternion(Dc),
+              // the thing's own frame now (y its axis, z out of the palm) → the hand's turn through the grip's fixed relation
+              zs = faceN.clone().addScaledVector(dir, -faceN.dot(dir)).normalize(),
+              q1 = basis(new T3.Vector3().crossVectors(dir, zs).normalize(), dir, zs),
+              Wh = q1.multiply(A.prop.q0.clone().invert()),
+              palmAt = target.clone().sub(A.prop.c.clone().sub(A.C).applyQuaternion(Wh)),
+              wob = 0.006 / k;
+            palmAt.x += driftAt(t, seed, 410 + i, 0.6) * wob;
+            palmAt.y += (driftAt(t, seed, 420 + i, 0.5) * wob) + I.br * 0.002 / k;
+            armTo(i, palmAt, Wh, cr.pole ? [sx * cr.pole[0], cr.pole[1], cr.pole[2]] : [sx * 0.75, -0.55, -0.35]);
+            handPose(hands, A.s, i, I, setW, f => (A.grip[f] != null ? A.grip[f] : Hd.grip[f]));
+            return true;
+          }
+          if (place && place.pose === 'sit' && legsNow) {
+            // the hand rests on the thigh, a little above the knee, the fingers along it and turned in
+            const L = legs[i],
+              hj = P0.clone().add(legsNow.dP).add(L.hip.clone().sub(P0).applyQuaternion(pelvisQ)),
+              kn = rp('shin.' + L.s),
+              along = kn.clone().sub(hj).normalize(),
+              up = V([0, 1, 0]).addScaledVector(along, -along.y).normalize(),
+              palmAt = hj.clone().lerp(kn, 0.62).addScaledVector(up, 0.085 / k).add(V([-A.sx * 0.025 / k, 0, 0])),
+              fingers = along.clone().add(V([-A.sx * 0.45, -0.25, 0])).normalize(),
+              Wh = handTurn(i, fingers, up.clone().negate());
+            armTo(i, palmAt, Wh, [A.sx * 0.6, -0.3, -0.7]);
+            handPose(hands, A.s, i, I, setW, f => (f === 'thumb' ? 0.8 : 0.75));
+            return true;
+          }
+          if (place && place.pose === 'lean') {
+            // the hands on the edge behind, beside the hips, the fingers over it
+            const edgeY = place.y / ks() + minY,
+              palmAt = V([A.sx * 0.25 / k, edgeY + 0.03 / k, (place.edge || -0.13) / k - 0.05 / k]),
+              Wh = handTurn(i, V([A.sx * 0.35, -0.2, 1]), V([0, -1, 0]));
+            armTo(i, palmAt, Wh, [A.sx * 0.35, 0, -1]);
+            handPose(hands, A.s, i, I, setW, 1.1);
+            return true;
+          }
+          return false;
+        },
+        /** A walk's arm swing for arm i: the arm forward as the other foot is, back as it is behind, as fast as she walks. */
+        bones: {
+          feet: [bone('foot.L'), bone('foot.R')],
+          toes: [bone('toe.L'), bone('toe.R')],
+          tips: ['L', 'R'].map(s => ['index', 'middle', 'ring', 'pinky'].map(f => bone(`f_${f}.03.${s}`))),
+        },
+        /** The held hand's fingertips' gaps to the thing's surface now (m; < 0 inside it): index, middle, ring, little. */
+        tipGaps() {
+          if (!held || !prop) return [];
+          const S2 = ['L', 'R'][held.side];
+          return ['index', 'middle', 'ring', 'pinky'].map(f => {
+            const ends = fingerEnds([1, 2, 3].map(j => `DEF-f_${f}.0${j}.${S2}`));
+            return ends.length ? propGap(held.object, prop.worldToLocal(ends[1])) : null;
+          });
+        },
+        /** The held hand's palm (its middle, as the grip measured it at rest) in the world now. */
+        palmAt() {
+          const A = armsR[held ? held.side : 1],
+            hb = bone('hand.' + A.s).updateWorldMatrix(true, false) || bone('hand.' + A.s),
+            local = A.C.clone().sub(A.wr).applyQuaternion(restW.get(san('DEF-hand.' + A.s)).clone().invert());
+          return hb.localToWorld(local);
+        },
+        swing(i, W, m) {
+          if (!W || m < 1e-3) return 0;
+          const th = W.heading,
+            z = f => (W.feet[f].x - W.pos[0]) * Math.sin(th) + (W.feet[f].z - W.pos[1]) * Math.cos(th),
+            v = clamp((z(1 - i) - z(i)) / Math.max(0.2, plan.l * 1.1), -1, 1) * m;
+          return v > 0 ? 0.3 * v : 0.2 * v;
+        },
+      };
+      root.userData.stage16 = B16;
+    }
     return {
       root,
       head: { node: anchor, at: [0, 0, 0], span: topY - chinY },
+      walk: B16 ? B16.plan : null,
       update(t, env) {
         const F2 = faceAt(face, t),
           U = vitWeights(F2.weights);
@@ -3984,20 +4608,42 @@
           wob = (q, s2) => (nz ? (nz.n1(t * s2, seed + q) - 0.5) * 2 : Math.sin(t * s2 + q));
         if (cl) clothSet(skirtSwing.mesh, cl), (clothInfo.skirt = { x: +cl.x.toFixed(5), flare: +cl.flare.toFixed(5), twist: +cl.twist.toFixed(5) });
         // the stance: the hips slide over the standing leg and drop on the free side, the spine bends back above them
-        pose('spine', 0, 0, w * 0.026);
-        bone('spine').position.set(hips0.x + w * 0.016, hips0.y, hips0.z);
-        for (const [s, sx] of [['L', 1], ['R', -1]]) {
-          const free = Math.max(0, -sx * w);
-          pose('thigh.' + s, -free * 0.035, 0, -w * 0.026);
-          pose('shin.' + s, free * 0.06, 0, 0);
+        // (stage 16: a walk, a seat or a lean put the pelvis and the legs where they go, by IK)
+        const L16 = B16 && (B16.plan || B16.place) ? B16.legs(t, I, w) : null;
+        if (!L16) {
+          pose('spine', 0, 0, w * 0.026);
+          bone('spine').position.set(hips0.x + w * 0.016, hips0.y, hips0.z);
+          for (const [s, sx] of [['L', 1], ['R', -1]]) {
+            const free = Math.max(0, -sx * w);
+            pose('thigh.' + s, -free * 0.035, 0, -w * 0.026);
+            pose('shin.' + s, free * 0.06, 0, 0);
+          }
+          pose('spine.002', -br * 0.009, 0, -w * 0.016);
+          pose('spine.003', -br * 0.013, 0, -w * 0.008);
+        } else {
+          const sp16 = B16.spine(L16.W, L16.m),
+            ws = B16.place ? 0 : w * (1 - L16.m);
+          pose('spine.001', sp16.s1, sp16.yaw * 0.4, 0);
+          pose('spine.002', -br * 0.009, sp16.yaw * 0.3, -ws * 0.016);
+          pose('spine.003', -br * 0.013 + sp16.s3, sp16.yaw * 0.3, -ws * 0.008);
         }
-        pose('spine.002', -br * 0.009, 0, -w * 0.016);
-        pose('spine.003', -br * 0.013, 0, -w * 0.008);
         const G = face.gestures && face.gestures.length ? gestureAt(face.gestures, t) : null;
         for (const [s, sx, i] of [['L', 1, 0], ['R', -1, 1]]) {
-          const g = G ? G[i] : null,
-            hq = arms.aim(i, g),
-            shrug = g ? sx * ARM.shrug * g.out : 0;
+          let g = G ? G[i] : null;
+          const sw = L16 && B16.plan ? B16.swing(i, L16.W, L16.m) : 0;
+          if (sw) {
+            const gw = g ? g.w : 0;
+            g = Object.assign({ lift: 0, bend: 0, out: 0, turn: 0, open: 0, point: 0, count: 0, flick: 0, wave: 0, w: 0, kind: null, fingers: { thumb: 1, index: 1, middle: 1, ring: 1, pinky: 1 } }, g || {});
+            g.lift += sw * (1 - gw);
+            g.bend += Math.abs(sw) * 0.35 * (1 - gw);
+            g.w = Math.max(gw, 1e-3);
+          }
+          const shrug = g ? sx * ARM.shrug * g.out : 0;
+          if (B16) {
+            pose('shoulder.' + s, I.shoulder[i] * 0.012, 0, sx * (br * 0.028 + I.shoulder[i] * 0.012) + shrug);
+            if (B16.arm(i, t, I, L16)) continue;
+          }
+          const hq = arms.aim(i, g);
           pose('shoulder.' + s, I.shoulder[i] * 0.012, 0, sx * (br * 0.028 + I.shoulder[i] * 0.012) + shrug);
           pose('upper_arm.' + s, 0.02 + br * 0.006 + I.arm[i] * 0.025, 0, sx * (0.012 + w * sx * 0.006));
           pose('forearm.' + s, -(0.05 + I.elbow[i] * 0.04), 0, 0);
@@ -4846,7 +5492,7 @@
   }
 
   // ── the catalog ─────────────────────────────────────────────────────────
-  const HUMAN_OPTS = 'options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: \'auto\' (expressions, gestures and emotion from the say), gestures, emotion, face, gaze, base: \'makehuman\' | \'sculpt\' | \'stylized\' (man, woman: the Quaternius game body — tone, hair, beard, outfit, curl; a dress or skirt is a hung mesh; no face rig) }';
+  const HUMAN_OPTS = 'options: { tone, age, build, muscle, ethnicity, detail, hair, outfit, eyes, lips: true (speaks the say), act: \'auto\' (expressions, gestures and emotion from the say), gestures, emotion, face, gaze, walk: { from: \'left\' | \'right\' | [x, z], to, at, speed, face } (walks into the shot), pose: \'sit\' | \'lean\' (the set\'s seat or edge; seat, lean: a height), hold: \'phone\' | \'cup\' | \'mic\' | { object, hand }, base: \'makehuman\' | \'sculpt\' | \'stylized\' (man, woman: the Quaternius game body — tone, hair, beard, outfit, curl; a dress or skirt is a hung mesh; no face rig) }';
   const human = (name, about) =>
     REAL.subject(name, {
       about: `${about}; the CC0 Vitruvian body (its rigify skeleton, ARKit 52 + viseme blendshapes, scanned skin, shirt and pants; MakeHuman's with base: 'makehuman'). ${HUMAN_OPTS}`,
@@ -4885,6 +5531,69 @@
   animal('cat', 'a cat sitting upright, tail around its paws: slit pupils, a pink nose. options: { color: tabby | ginger | black | grey | white, eyes } With assets/animals/cat.glb (tools/animal_import.py) the licensed model plays instead: options: { pose: idle | walk | look | a clip, coat: a coat name or #hex tint, mood, model: another assets/animals name, fur: false, body: sculpt }');
   animal('horse', 'a horse standing in profile: sleek coat, dark mane and tail, a white star. options: { color: bay | chestnut | black | grey | white, eyes } With assets/animals/horse.glb (tools/animal_import.py) the licensed model plays instead: options: { pose: idle | walk | look | a clip, coat: a coat name or #hex tint, mood, model: another assets/animals name, fur: false, body: sculpt }');
 
+  /** The closest of `names` to a misspelt `word` (an edit distance of at most a third of it), for a did-you-mean. */
+  function nearName(word, names) {
+    const d = (a, b) => {
+      const m = Array.from({ length: b.length + 1 }, (_, j) => j);
+      for (let i = 1; i <= a.length; i++) {
+        let p = m[0];
+        m[0] = i;
+        for (let j = 1; j <= b.length; j++) {
+          const q = m[j];
+          m[j] = Math.min(m[j] + 1, m[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1));
+          p = q;
+        }
+      }
+      return m[b.length];
+    };
+    const w = String(word).toLowerCase(),
+      best = names.map(n => [d(w, n), n]).sort((a, b) => a[0] - b[0])[0];
+    return best && best[0] <= Math.max(1, Math.ceil(w.length / 2.5)) ? best[1] : null;
+  }
+  const WALK_KEYS = ['from', 'to', 'at', 'speed', 'face', 'distance'];
+  /** Stage 16's option checks of a person: walk, pose, seat, lean, hold. */
+  function bodyProblems(o, name, where) {
+    const out = [],
+      dym = (v, list) => {
+        const n = nearName(v, list);
+        return n ? ` — did you mean '${n}'?` : '';
+      },
+      xz = v => Array.isArray(v) && (v.length === 2 || v.length === 3) && v.every(x => typeof x === 'number' && isFinite(x)),
+      used = ['walk', 'hold'].filter(k => o[k] != null && o[k] !== false).concat(o.pose != null && o.pose !== 'stand' ? ['pose'] : []);
+    if (used.length && (o.base === 'stylized' || o.base === 'makehuman' || o.base === 'sculpt' || o.body === 'sculpt' || o.body === 'makehuman'))
+      out.push(`${where}: subject ${name} options.${used[0]}: walking, sitting, leaning and holding are the Vitruvian body's (stage 16) — leave out base / body, or let this person stand`);
+    if (o.pose != null && !['stand', 'sit', 'lean'].includes(o.pose)) out.push(`${where}: subject ${name} options.pose "${o.pose}" — 'stand' (the default), 'sit' (on the set's seat) or 'lean' (back against the set's edge)${dym(o.pose, ['stand', 'sit', 'lean'])}`);
+    if (o.seat != null) {
+      if (o.pose !== 'sit') out.push(`${where}: subject ${name} options.seat goes with pose: 'sit' — the seat's height in metres where the set has none`);
+      else if (!(typeof o.seat === 'number' && o.seat >= 0.25 && o.seat <= 0.95)) out.push(`${where}: subject ${name} options.seat — a seat's height in metres, 0.25…0.95 (the sofa 0.6, a chair 0.45, a bar stool 0.75)`);
+    }
+    if (o.lean != null) {
+      if (o.pose !== 'lean') out.push(`${where}: subject ${name} options.lean goes with pose: 'lean' — the height of the edge behind the hips in metres`);
+      else if (!(typeof o.lean === 'number' && o.lean >= 0.6 && o.lean <= 1.15)) out.push(`${where}: subject ${name} options.lean — the edge's height in metres, 0.6…1.15 (a bench top 0.93, a railing 1.0)`);
+    }
+    if (o.hold != null && o.hold !== false) {
+      const h = o.hold,
+        obj = typeof h === 'string' ? h : h && typeof h === 'object' && !Array.isArray(h) ? h.object : undefined;
+      if (typeof h === 'object' && h && !Array.isArray(h)) for (const k of Object.keys(h)) if (!['object', 'hand'].includes(k)) out.push(`${where}: subject ${name} options.hold.${k} — a hold takes object and hand${dym(k, ['object', 'hand'])}`);
+      if (!HOLD[obj]) out.push(`${where}: subject ${name} options.hold ${JSON.stringify(obj === undefined ? h : obj)} — ${Object.keys(HOLD).join(', ')}, or { object, hand: 'left' | 'right' }${obj ? dym(obj, Object.keys(HOLD)) : ''}`);
+      if (typeof h === 'object' && h && h.hand != null && !(h.hand in HANDS)) out.push(`${where}: subject ${name} options.hold.hand "${h.hand}" — 'left' or 'right' (default: the hand that does not gesture)`);
+    }
+    if (o.walk != null && o.walk !== false) {
+      const w = o.walk;
+      if (o.pose === 'sit' || o.pose === 'lean') out.push(`${where}: subject ${name} options.walk: a walk ends standing — sit or lean in a scene of its own`);
+      if (w !== true && w !== 'left' && w !== 'right' && !(w && typeof w === 'object' && !Array.isArray(w))) out.push(`${where}: subject ${name} options.walk — true, 'left', 'right' (in from that side) or { ${WALK_KEYS.join(', ')} }`);
+      else if (typeof w === 'object') {
+        for (const k of Object.keys(w)) if (!WALK_KEYS.includes(k)) out.push(`${where}: subject ${name} options.walk.${k} — a walk takes ${WALK_KEYS.join(', ')}${dym(k, WALK_KEYS)}`);
+        if (w.from != null && w.from !== 'left' && w.from !== 'right' && !xz(w.from)) out.push(`${where}: subject ${name} options.walk.from — 'left', 'right' or a point of the floor [x, z] (m)`);
+        if (w.to != null && !xz(w.to)) out.push(`${where}: subject ${name} options.walk.to — a point of the floor [x, z] (m); default: where the subject stands`);
+        if (w.speed != null && !(typeof w.speed === 'number' && w.speed >= 0.4 && w.speed <= 2.2)) out.push(`${where}: subject ${name} options.walk.speed — metres a second, 0.4…2.2 (a stroll 0.9, the default 1.15, brisk 1.6)`);
+        if (w.distance != null && !(typeof w.distance === 'number' && w.distance > 0.3 && w.distance <= 20)) out.push(`${where}: subject ${name} options.walk.distance — how far off to the side the walk starts, metres (default 3)`);
+        if (w.face != null && w.face !== 'path' && !(typeof w.face === 'number' && isFinite(w.face))) out.push(`${where}: subject ${name} options.walk.face — degrees (0: the lens) or 'path' (keep the walking direction)`);
+        if (w.at != null && typeof w.at !== 'string' && !(typeof w.at === 'number' && w.at >= 0)) out.push(`${where}: subject ${name} options.walk.at — when the walk starts: seconds into the scene or '@word'`);
+      }
+    }
+    return out;
+  }
   /** Build-time checks of a cast subject's options (realistic.js's validate calls it). */
   function validate(s, sc, where) {
     const out = [],
@@ -4952,10 +5661,11 @@
         if (bad) out.push(`${where}: subject ${name} options.gaze ${bad}`);
       }
       if (o.detail != null && !(typeof o.detail === 'number' && o.detail >= 0 && o.detail <= 3)) out.push(`${where}: subject ${name} options.detail — the scan skin's depth, a number 0…3`);
+      out.push(...bodyProblems(o, name, where));
       if (o.face && !Array.isArray(o.face)) for (const k of Object.keys(o.face)) if (!RIG.includes(k)) out.push(`${where}: subject ${name} options.face.${k} — the rig has ${RIG.join(' ')}`);
     }
     return out;
   }
 
-  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, idleAt, breathAt, weightAt, phrasesOf, GESTURE, GESTURE_POSE, gesturePlan, gestureAt, fingerScale, ARM, armDirs, armRig, EMOTION, emotionPlan, emotionAt, actingOf, LISTEN, listenPlan, listenAt, flinchAt, GLANCE, glancePlan, withGlances, conversationGaze, CLOTH, clothAt, CREASE, creaseAt, CLOTH_MORPHS, clothMorph, creaseVerts, vitCreaseJoints, sleeveRings, blinkPlan, slotBlinkAt, speechBlinks, inhaleAt, microAt, weightPlan, driftAt, HAND_CURL, HAND_CLOSE, handAxes, handPose, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN };
+  REAL.cast = { vitBuildGain, vitBellyGain, STY_MEMBERS, STY_HAIRS, STY_BONES, styHairPiece, styRegions, useStylized, VIT_RIG, VIT_MEMBERS, vitWeights, vitToneMix, vitFile, useVitruvian, mhSource: () => mhSource(), mhShape, mhBoneShare, MH_FILE, MH_UNITS, TONE_ETHNIC, mhAgeValue, mhLevels, mhAges, ethnicMix, mhMacro, macroWeights, mhUnitWeights, useMakeHuman, headSpan, craniumOf, BREED, BODY, garmentParts, CANON, MM, LID, TEETH, EYE, MOUTH, JAW, lidEdge, dentalArch, earParts, TONES, HAIR, EYES, OUTFITS, WARDROBE, PATTERNS, SKIRTS, garmentPattern, skirtRings, MEMBERS, COATS, RIG, MORPHS, EXPR, humanSpec, headParts, bodyParts, scalpMask, animalParts, animalClip, earTwitch, coatTint, animalChannels, animalModel, ANIMAL_ROLES, visemeWeights, consonantAt, blinkAt, saccadeAt, fixations, eyeDriver, gazeProblem, GAZES, complexionOf, complexionAt, earAt, thicknessAt, idleAt, breathAt, weightAt, phrasesOf, GESTURE, GESTURE_POSE, gesturePlan, gestureAt, fingerScale, ARM, armDirs, armRig, EMOTION, emotionPlan, emotionAt, actingOf, LISTEN, listenPlan, listenAt, flinchAt, GLANCE, glancePlan, withGlances, conversationGaze, CLOTH, clothAt, CREASE, creaseAt, CLOTH_MORPHS, clothMorph, creaseVerts, vitCreaseJoints, sleeveRings, blinkPlan, slotBlinkAt, speechBlinks, inhaleAt, microAt, weightPlan, driftAt, HAND_CURL, HAND_CLOSE, handAxes, handPose, expressionAt, faceKeys, faceAt, morphAt, morphTargets, validate, STUB_HAIR, STUB_SKIN, WALK, walkPlan, walkAt, propGap, HOLD_GAP, walkDistance, limbIK, HOLD, HANDS, holdOf, freeHandPlan, SIT, seatOf, propMesh, LEAN, placeOf, walkSpecOf, nearName, bodyProblems };
 })(typeof window !== 'undefined' ? window.Reel : globalThis.Reel);

@@ -588,6 +588,19 @@ each other, a sentence); <code>tests/browser/portrait.py</code> reads it through
 shot: { subject: …, interact: false }   // the old behaviour: everyone looks at the lens</code></pre>
 <p>A gaze you write wins. The probe reports the head's <code>face.nod</code>. Fixture: <code>tests/interaction.scene.js</code>; <code>tests/browser/interaction.py</code>.</p>
 
+<p><b>Bodies in the set.</b> A person can walk into the shot, sit, lean and hold something (the Vitruvian body; the other bodies refuse these keys with a line that says so):</p>
+<table><thead><tr><th>option</th><th>what the person does</th></tr></thead><tbody>
+<tr><td><code>walk: { from, to, at, speed, distance, face }</code></td><td>walks from <code>from</code> (<code>'left'</code> · <code>'right'</code>, <code>distance</code> metres off — 3 by default — or <code>[x, z]</code>) to <code>to</code> (default: where the shot puts them), starting at <code>at</code> (seconds or <code>'@word'</code>), at <code>speed</code> m/s (1.15). The feet plant and never slide (the heel rises, the foot swings, the heel strikes), the hips ease in and out on the stride and bob with the legs, the arms swing, and two last steps turn the body to the lens (or to <code>face</code>: degrees, or <code>'path'</code>). Every footfall is a step on the set's floor. <code>walk: 'left'</code> is the short form.</td></tr>
+<tr><td><code>pose: 'sit'</code> · <code>seat</code></td><td>sits on the set's seat — the room's sofa, the street's bench, the lab's stool — the hips on the cushion, the knees over its front, the back against the backrest, the hands on the thighs; <code>seat: 0.45</code> (metres, 0.25–0.95) sits anywhere</td></tr>
+<tr><td><code>pose: 'lean'</code> · <code>lean</code></td><td>leans back on an edge — the lab's bench, or <code>lean: 0.9</code> (metres, 0.6–1.15) — the hands on it behind the hips</td></tr>
+<tr><td><code>hold: 'phone' | 'cup' | 'mic'</code> or <code>{ object, hand }</code></td><td>the thing in the hand that does not gesture (or <code>hand: 'left' | 'right'</code>), the fingers closed around it: a phone read in front of the chest, a cup at the waist, a microphone at the mouth. The other hand keeps every gesture.</td></tr>
+</tbody></table>
+<pre><code>shot: { subject: { object: 'woman', options: { walk: { from: 'left', at: '@here' } } }, set: 'street', camera: { size: 'full' } }
+shot: { subject: { object: 'man', options: { pose: 'sit', hold: 'phone' } }, set: 'room', camera: { size: 'medium' } }
+shot: 'woman leaning on the bench with a cup of coffee, laboratory, full'
+shot: { subject: { object: 'man', options: { lips: true, act: 'auto', hold: 'mic' } }, set: 'studio' }</code></pre>
+<p>The sentence knows <i>walks in (from the left / right)</i>, <i>sitting on the sofa / bench / stool</i>, <i>leaning on the bench</i>, <i>holding a phone</i>, <i>with a cup of coffee</i>, <i>with a microphone</i>. A sit or a lean in a set with nothing to sit or lean on fails the build and names the sets that have one; a misspelt option says what was meant. The probe reports each subject's <code>walk</code>, <code>pose</code> and <code>hold</code>; the realism parts <code>feet</code> (a planted foot slides no more than a centimetre, each foot steps, the walk arrives) and <code>grip</code> (the thing keeps to the palm, the fingertips close around it). Fixture: <code>tests/bodies.scene.js</code>; <code>tests/browser/bodies.py</code>.</p>
+
 <p><b>Cloth.</b> Clothes move and fold with the body under them:</p>
 <table><thead><tr><th>part</th><th>what it does</th></tr></thead><tbody>
 <tr><td>sleeves</td><td>a long-sleeved outfit (<code>casual shirt stripes check suit jacket coat skirt</code>) wears real sleeves on the Vitruvian body: set in at the shoulder over its T-shirt, fitted to the arm with an ease, to the wrist, bending exactly like the arm</td></tr>

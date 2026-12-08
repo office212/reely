@@ -54,6 +54,10 @@ THE PARTS (each 0…1; the grade is the weighted mean of the parts that apply, �
   cloth       close, mid: the clothes are worn, not painted on (the probe's `cloth`) — the garments fold at the joints (a crease
               band at the elbows, knees, ankles), a long-sleeved outfit has its sleeves to the wrist, and a skirt's hem
               moves with the body under it (sd ≥ 0.3 mm over the series, or a turning skirt's flare)
+  feet        every size, a person who walks (stage 16; the probe's `walk`): a planted foot stays where it landed (it
+              slides ≤ 1 cm in a run of planted samples), each foot steps, and the walk arrives where it goes
+  grip        every size, a thing held in the hand (the probe's `hold`): it keeps to the palm and the fingertips close
+              around it (1–2 cm off its surface)
   exposure    every size: under 0.5 % of the frame clipped and the subject not crushed into black
   presence    every size: the subject reads against what is around it — a linear luminance ratio of 1.5 is 1, 1.0 is 0
 
@@ -67,14 +71,14 @@ from pathlib import Path
 DEFAULTS = {
     "closeEye": 18.0, "midEye": 4.0,
     "weights": {"lens": 10, "focus": 10, "modeling": 12, "catchlight": 12, "skin": 12, "eyes": 4, "texture": 8, "asymmetry": 8, "pupils": 4, "clean": 10, "life": 6,
-                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6, "idle": 6, "micro": 5, "cloth": 5, "ground": 5, "operator": 4, "gamut": 4, "gesture": 5},
+                "drift": 5, "blinks": 5, "saccades": 5, "exposure": 5, "presence": 5, "key": 6, "flush": 6, "flyaway": 6, "idle": 6, "micro": 5, "cloth": 5, "ground": 5, "operator": 4, "gamut": 4, "gesture": 5, "feet": 5, "grip": 4},
     "series": {"seconds": 20.0, "fps": 10},
 }
-PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "micro", "idle", "cloth", "ground", "operator", "gesture", "gamut", "exposure", "presence")
+PARTS = ("lens", "focus", "key", "modeling", "catchlight", "skin", "flush", "flyaway", "texture", "eyes", "asymmetry", "pupils", "clean", "life", "drift", "blinks", "saccades", "micro", "idle", "cloth", "ground", "operator", "gesture", "feet", "grip", "gamut", "exposure", "presence")
 APPLIES = {
     "lens": ("close",), "focus": ("close", "mid"), "key": ("close", "mid"), "modeling": ("close", "mid"), "catchlight": ("close", "mid"), "skin": ("close", "mid"),
     "flush": ("close",), "flyaway": ("close",), "texture": ("close",), "eyes": ("close",), "asymmetry": ("close", "mid"), "pupils": ("close",), "clean": ("close", "mid"), "life": ("close", "mid"),
-    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"), "cloth": ("close", "mid"), "ground": ("mid",), "operator": ("close", "mid"), "gesture": ("close", "mid"), "gamut": ("close", "mid", "far"),
+    "drift": ("close", "mid"), "blinks": ("close", "mid"), "saccades": ("close",), "micro": ("close", "mid"), "idle": ("close", "mid"), "cloth": ("close", "mid"), "ground": ("mid",), "operator": ("close", "mid"), "gesture": ("close", "mid"), "feet": ("close", "mid", "far"), "grip": ("close", "mid", "far"), "gamut": ("close", "mid", "far"),
     "exposure": ("close", "mid", "far"), "presence": ("close", "mid", "far"),
 }
 NATURAL_EYE = {"adult": 0.19, "child": 0.22}  # eyeball radius / interpupillary distance: 12 / 63 mm, 11.5 / 52 mm
@@ -865,6 +869,85 @@ def p_gesture(series):
     return part(sc, round(sc, 3), "; ".join(lines) + ("" if sc >= 0.8 else " — the hands or the face do not act the say"))
 
 
+def p_feet(series):
+    """
+    A person walks like a body (stage 16): over the probe's series, every run of samples where the walk says a foot is
+    planted keeps that ankle where it landed — the most it slides in a run is ≤ 1 cm for 1, ≥ 3 cm for 0 (0.6); each
+    foot leaves the floor and lands again — a walk of a metre or more swings each foot at least twice (0.2); and a series
+    that runs past the walk's end finds the hips within 5 cm of where the walk goes (0.2; otherwise it is the hips moving
+    along the path: 0.2 when they travel half the way). A person who does not walk is not judged: None.
+    """
+    import numpy as np
+    rows = []
+    for pr in series or []:
+        sub, _ = hero(pr)
+        if sub and sub.get("walk"):
+            rows.append((pr.get("t", 0.0), sub["walk"]))
+    if len(rows) < 12:
+        return None
+    w0 = rows[0][1]
+    worst, swings = 0.0, [0, 0]
+    for f in (0, 1):
+        start, prev_planted, was_air = None, False, False
+        for _, w in rows:
+            ft = w["feet"][f]
+            a = np.array(ft.get("ankle") or [np.nan] * 3, dtype=np.float64)
+            if ft.get("planted"):
+                if not prev_planted:
+                    start = a
+                    if was_air:
+                        swings[f] += 1
+                    was_air = False
+                else:
+                    d = float(np.linalg.norm((a - start)[[0, 2]]))
+                    if np.isfinite(d):
+                        worst = max(worst, d)
+                prev_planted = True
+            else:
+                prev_planted = False
+                if ft.get("swing", -1) >= 0:
+                    was_air = True
+    s_slide = ramp(worst, 0.03, 0.01)
+    D = float(w0.get("D") or 0.0)
+    need = 2 if D >= 1.0 else 1 if D > 0.2 else 0
+    s_steps = 1.0 if not need else min(1.0, min(swings) / need)
+    t_end = rows[-1][0]
+    pos = np.array([r[1]["pos"] for r in rows], dtype=np.float64)
+    to = np.array(w0.get("to") or pos[-1], dtype=np.float64)
+    if t_end >= float(w0.get("end") or 0.0) + 0.2:
+        miss = float(np.linalg.norm(pos[-1] - to))
+        s_goal, goal = ramp(miss, 0.15, 0.05), f"ends {miss * 100:.0f} cm from where it goes"
+    else:
+        trav = float(np.linalg.norm(pos[-1] - pos[0]))
+        s_goal, goal = ramp(trav, 0.0, 0.5 * D) if D > 0 else 1.0, f"the hips travel {trav:.2f} m of {D:.2f}"
+    sc = 0.6 * s_slide + 0.2 * s_steps + 0.2 * s_goal
+    return part(sc, round(worst, 4), f"a planted foot slides {worst * 100:.1f} cm at most; steps {swings[0]} + {swings[1]}; {goal}" + ("" if sc >= 0.8 else " — the feet skate or the walk does not arrive"))
+
+
+def p_grip(series):
+    """
+    A thing held in the hand stays in it (stage 16): over the series, the thing's centre keeps its distance to the palm
+    (spread ≤ 2 mm for 1, ≥ 6 mm for 0: it is carried, not floating beside the hand — 0.5), and the fingers close around
+    it — the median of the fingertips' gaps to its surface (the probe's `tips`) about 1 cm (1 within ±2 cm of 1 cm, 0 at
+    ±4 cm: a hand that does not close, or closes through it — 0.5). No held thing: None.
+    """
+    import numpy as np
+    rows = []
+    for pr in series or []:
+        sub, _ = hero(pr)
+        if sub and sub.get("hold"):
+            rows.append(sub["hold"])
+    if len(rows) < 6:
+        return None
+    gaps = np.array([r.get("gap", np.nan) for r in rows], dtype=np.float64)
+    spread = float(np.nanmax(gaps) - np.nanmin(gaps)) if np.isfinite(gaps).any() else 1.0
+    tipgap = float(np.nanmedian([np.median([v for v in (r.get("tips") or []) if v is not None] or [np.nan]) - float(r.get("radius") or 0.0) for r in rows]))
+    s_keep = ramp(spread, 0.006, 0.002)
+    s_wrap = ramp(abs(tipgap - 0.01), 0.04, 0.02) if np.isfinite(tipgap) else 0.0
+    sc = 0.5 * s_keep + 0.5 * s_wrap
+    return part(sc, round(tipgap, 4), f"the {rows[0].get('object')} keeps to the palm within {spread * 1000:.1f} mm; the fingertips {tipgap * 100:+.1f} cm off its surface" + ("" if sc >= 0.8 else " — the thing floats, or the hand does not close on it"))
+
+
 def ui_mask(shape, ui, pad=6):
     """The 2D overlay of a frame (the title, the captions, a block's labels and figures: the layout QA's items, as
     [x, y, w, h] in 1080-wide frame px) as a boolean mask over an image of `shape` — True where the overlay is."""
@@ -1048,6 +1131,10 @@ def grade_frame(rgb, probe, cfg=None, series=None, ui=None):
             parts["operator"] = p_operator(series)
         if want("gesture"):
             parts["gesture"] = p_gesture(series)
+        if want("feet"):
+            parts["feet"] = p_feet(series)
+        if want("grip"):
+            parts["grip"] = p_grip(series)
     if want("ground"):
         parts["ground"] = p_ground(rgb, subject)
     sb = subject_box(subject, eyes, cx, cy, io, W, H)

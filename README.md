@@ -474,6 +474,13 @@ also moves the stylized body (`tests/gestures.scene.js`).
 or a chart as it lands beside them and come back. A title that slams in with a "!" makes everyone flinch for a moment
 (`tests/interaction.scene.js`).
 
+**Bodies in the set.** A person can walk into the shot — `walk: { from: 'left', at: '@here' }` — with feet that plant
+and never slide, the hips easing in and out on the stride, the arms swinging, two last steps that turn to the lens, and a
+footstep on the set's floor at every footfall. `pose: 'sit'` sits them on the room's sofa, the street's bench or the
+lab's stool (`seat` for a height of your own); `pose: 'lean'` leans them back on the lab's bench. `hold: 'phone'`,
+`'cup'` or `'mic'` puts the thing in a hand with the fingers closed around it — read in front of the chest, held at the
+waist, raised to the mouth — while the other hand keeps gesturing (`tests/bodies.scene.js`).
+
 **Cloth.** Clothes are worn, not painted on: a long-sleeved outfit has real sleeves to the wrist, set in at the shoulder
 and fitted to the arm; sleeves gather in soft folds at the elbows and trousers at the knees and over the shoes, deeper
 as a joint bends; a skirt swings a few millimetres as the weight shifts and flares out when its wearer turns
