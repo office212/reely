@@ -73,6 +73,13 @@ VOICE_ROOM = 0.15  # seconds the last word must end before the wrap
 
 
 # ── pure measurements (tests/unit/loopqa_test.py) ─────────────────────────
+
+def _plain(o):
+    """json.dumps' default: a numpy scalar (a bool_, a float64) as its Python value."""
+    if hasattr(o, "item"):
+        return o.item()
+    raise TypeError(f"{type(o).__name__} is not JSON serializable")
+
 def mad(a, b):
     """Mean absolute difference of two RGBA frames over RGB, 0…255."""
     import numpy as np
@@ -452,7 +459,7 @@ def run(a):
         p.close()
         br.close()
     report["ok"] = not report["errors"]
-    (out / "loopqa.latest.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    (out / "loopqa.latest.json").write_text(json.dumps(report, indent=1, default=_plain), encoding="utf-8")
     say(report, out)
     if getattr(a, "fix", False):
         todo = fixes_for(report)

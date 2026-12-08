@@ -48,6 +48,13 @@ TARGET_LUFS, LUFS_TOL, MAX_TP = -16.0, 1.0, -1.0  # the default target; a build'
 EDGE = 0.6  # seconds at both ends of the video where black is expected (intro, fade-out)
 
 
+
+def _plain(o):
+    """json.dumps' default: a numpy scalar (a bool_, a float64) as its Python value."""
+    if hasattr(o, "item"):
+        return o.item()
+    raise TypeError(f"{type(o).__name__} is not JSON serializable")
+
 def tint(code, text):
     return f"\033[{code}m{text}\033[0m" if sys.stdout.isatty() else text
 
@@ -377,7 +384,7 @@ def main():
         report["video"] = {"ok": not errors, "file": str(mp4), **facts, "findings": findings}
         failed |= bool(errors)
     out = (html.parent if html.parent.is_dir() else mp4.parent) / "qa.latest.json"
-    out.write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
+    out.write_text(json.dumps(report, indent=1, ensure_ascii=False, default=_plain), encoding="utf-8")
     print(f"\nqa report  {out}")
     print(tint(31, "QA FAILED") if failed else tint(32, "QA passed") + ("" if report["video"] and report["video"].get("ok") is not None else " (page only — the recorded file was not checked)"))
     sys.exit(1 if failed else 0)

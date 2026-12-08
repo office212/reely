@@ -212,7 +212,7 @@ def spectrum_seam(x, sr, samples=24, span=0.3):
     wrap = band_jump(x, sr, 0.0, span)
     p90 = float(np.percentile(js, 90)) if js else 0.0
     limit = max(6.0, p90 + 3.0)
-    return {"wrap": round(wrap, 2), "median": round(float(np.median(js)) if js else 0.0, 2), "p90": round(p90, 2), "limit": round(limit, 2), "ok": wrap <= limit}
+    return {"wrap": round(wrap, 2), "median": round(float(np.median(js)) if js else 0.0, 2), "p90": round(p90, 2), "limit": round(limit, 2), "ok": bool(wrap <= limit)}
 
 
 def _stft_band(x, sr, band=VOICE_BAND, win=0.05, hop=0.025):
