@@ -368,8 +368,8 @@ if (v) {
     warnings: (() => { try { return st && typeof st.warnings === 'function' ? st.warnings(v) || [] : []; } catch (e) { return ['style warnings: ' + e.message]; } })(),
     music: v.music || null, beats: Array.isArray(v.beats) ? v.beats.length : null,
     // the realistic shots' subjects as written (build.py embeds the cast files they need): { object, model, base } or { sentence }
-    subjects: (v.scenes || []).flatMap(s => {
-      const sh = s && typeof s === 'object' ? s.shot : null;
+    // (a scene's own shot, and its B-roll inserts' shots: modules/edit.js)
+    subjects: (v.scenes || []).flatMap(s => !s || typeof s !== 'object' ? [] : [s.shot].concat((Array.isArray(s.insert) ? s.insert : [s.insert]).map(x => x && typeof x === 'object' ? x.shot : null))).flatMap(sh => {
       if (!sh) return [];
       if (typeof sh === 'string') return [{ sentence: sh }];
       const sub = typeof sh === 'object' ? sh.subject : null, list = Array.isArray(sub) ? sub : sub != null ? [sub] : [];

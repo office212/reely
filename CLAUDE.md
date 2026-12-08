@@ -51,6 +51,9 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely variants videos/<name>.scene.js   N variants of one scene file (style, palette, hook, pace, music, tension) → out/<name>/variants/
                                       (--n 6, --axes, --seed; --judge: a ranked table; --pick K|best adopts one; see "Variants and poster")
 ./reely poster videos/<name>.scene.js   the best frame as cover art → out/<name>/poster.png + thumb.png (--at; encode … --poster attaches it)
+./reely storyboard videos/<name>.scene.js   the director's board before any render: every scene's title, say, shot, edit and cheap
+                                      frames (one per piece of its edit; a realistic video at the preview tier) → out/<name>/storyboard.latest.png
+                                      + .json (--frames N, --max N, --quality; see "The director's eye")
 ./reely voices list | install kokoro | say "…" --voice am_michael   the neural voice's speakers and model (fetched once)
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
@@ -133,6 +136,7 @@ Per scene:
 | `droste` · `rewind` | the scene inside itself: `{ frame: 'figure', depth: 4, zoom, rot, lag }` (`false`: the video's droste off here) · a tape rewind: `{ at: '@word', back: 1.5, dur: 0.6 }` (see "Droste and time"). |
 | `planes` · `lens` | depth planes around the scene, moving with the camera by their depth (`false`: the video's off here) · the lens over them: focus, depth of field, bokeh, haze (see "Multiplane"). |
 | `kinetic` | the say set as moving type on its word timings: `'slam'` or `{ style, emphasis, beat, … }` — a `kinetic` block after the scene's own (see "Kinetic type and acting"). |
+| `punch` · `coverage` · `insert` | the edit inside the scene: jump cuts closer on its stressed words · two angles and an edit between them on its phrases · a B-roll cutaway while the narration runs on (see "The director's eye") |
 | `voice` | who speaks this scene's `say` for `reely narrate`: a Kokoro speaker (`af_heart` `am_michael` `bf_emma` … — `reely voices list`) with `--engine kokoro`; the espeak-ng draft takes its accent and sex. A video of several people gives each their own voice |
 | `form` · `mic` · `voiceColor` | this scene's section of the score's form (`'drop'` or `{ section, at: '@word' }`) · where the voice is (`'auto'` or `{ proximity, place }`) · `'inside'` / `'tape'` (see "Music with a form, and the voice"). |
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
@@ -995,7 +999,8 @@ then pairs; duplicates are skipped (`! only K different variant(s) …`). `style
 with `file=` or a `--grid` manifest) edit the `//@` lines; `hook` (scene 1's title as a question or a number, everything
 there at 0, `intro: false`, a `settle` camera when none is set), `pace` (every scene `tight`, narrated again beside the
 variant with the manifest's voice) and `tension` (another arc) are a prelude around `Reel.video` — delete it and the file
-is the original. Meta paths are rebased onto the original's files. A variant that does not build tries the axis's next
+is the original. A realistic video's hook also opens closer: scene 1's shot one size nearer (a person's close-up → the
+headshot) on a push-in, and its `closer` form keeps the title. Meta paths are rebased onto the original's files. A variant that does not build tries the axis's next
 choice (3 tries). `--judge` renders and judges every variant and the original (v0) → a ranked table (score, bar, hook,
 motion, cost, axes); `--pick K | best` copies one over the original, backing up the scene file, manifest and audio in
 `out/<name>/variants/backup/` (put back if it does not build).
@@ -1006,6 +1011,43 @@ largest figure or actor 30, contrast 30, no caption chip 10; a cut in flight or 
 cover art (iTunes metadata) or the director's script (an mdta key), never both — ffmpeg writes one or the other — so the
 master keeps its script (`reely reverse` reads it) and `reely render … --poster` attaches a cover only to a master
 recorded with `--no-script` (otherwise a `!` line says where the cover goes).
+
+### The director's eye (modules/edit.js, tools/storyboard.py)
+
+```js
+{ say: 'Ice is just solid water, and yet it *floats*.', punch: 'auto' },                  // or punch: ['@floats', 3.2] · { at, zoom: 1.25, hold: 1 }
+{ say: '…', coverage: ['wide', 'close'] },                                                 // realistic: ['front', '3/4'] · { angles, cut: 'auto' | [times], min, max }
+{ say: '…like a snowflake.', insert: { at: '@snowflake-0.2', dur: 1.4, object: 'snowflake', label: 'a snowflake' } },   // or block: {…} · shot: '…'
+```
+
+An edit INSIDE a scene, written as data and timed by the narration's words (deterministic: the same manifest, the same
+cuts). **Punch-ins** (`punch`): a jump cut ~1.2× closer on a word (one frame before it), held to the end of its phrase
+(0.6–2.5 s), then a jump back out; `'auto'` picks the *starred* words, then the words the voice stresses
+(`Reel.kinetic.stressOf` on the narration audio), then long content words — `gap` (2 s) apart, at most one per 3.5 s, not in
+the first 0.6 s or the last 0.8 s. A 2D punch zooms the camera about the figure (`on`); a realistic one is a longer lens
+from where the camera stands. **Coverage** (`coverage`): two to four angles of the scene, the edit cutting between them in
+turn — realistic: views (`front` `3/4` `profile`, degrees), sizes or `{ angle, size, lens, height }` of the 3D camera (the
+set's foreground element is left out: it stands beside one lens only); other styles: `wide` `medium` (1.3×) `close` (1.6×)
+or `{ zoom, on }` of the 2D camera. `cut: 'auto'` cuts in the pause before a phrase, every shot at least `min` (1.5 s), a
+shot over `max` (4.5 s) split on its stressed word. **Inserts** (`insert`, one or a list): a B-roll cutaway from `at` for
+`dur` (1.2 s) or `to`, the narration, title and captions running on — a `block` (on the scene's background, filling the
+stage, settled on the cut), an `object` as a figure (with a `label`), or in a realistic video another `shot` (its own world;
+its focus times are seconds into the insert). Inserts come first: an angle cut or a punch never lands inside one, a cut
+ends a punch, and no piece of the edit is shorter than 0.4 s. A cut is a jump: the camera's motion blur (2D) and the
+shutter's samples (realistic) never smear across it. A scene without the keys renders exactly as before. Refused with one
+line each (did-you-mean): an unknown key or angle, a 3D view in a 2D video, a cut outside the scene, an insert past the
+scene's end or overlapping another, a punch inside a cutaway, `punch: 'auto'` without a narration manifest, a kinetic
+block as an insert, a `shot` insert outside a realistic video, a punch or coverage on a droste scene. `Reel.edit.plan(i)`,
+`.at(i, t)` → `{ angle, zoom, insert, id }`, `.cuts()`, `.describe(i)`; the realistic probe's `edit` and `insert`. The keys
+are in the catalog ("The edit inside a scene").
+
+**The storyboard**: `reely storyboard x.scene.js` draws the board before anything is recorded — a row per scene with its
+number, length, title, say, shot (as a sentence) and edit (`Reel.edit.describe`), and frames of it at half size: one in
+each piece of its edit (the longest `--max` 4), or `--frames N` along a scene without one (one: at 65 %), never in the cut
+into the scene; a realistic video draws at its `preview` tier (`--quality draft | full`), so a board costs seconds a scene.
+→ `out/<name>/storyboard.latest.png` and `storyboard.latest.json` (`reely-storyboard/1`: per scene the plan and per frame
+its time and what it shows). Fixtures: `tests/edit.scene.js` (`tests/browser/edit.py`), `tests/edit_real.scene.js`
+(`tests/browser/edit_real.py`); `tests/unit/edit.test.js`, `tests/unit/storyboard_test.py`.
 
 <!-- catalog:start (generated by `reely catalog --write` — do not edit by hand) -->
 ### Block catalog
@@ -1367,6 +1409,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 |---|---|---|---|---|
 | `motion` | 10 | motion signatures — //@motion classic \| style \| <style id> and a video-level `motion` give blocks' entrances, the actor, tracks' enter / exit and the camera the style's ease, overshoot, anticipation, settle, twos and stagger; S.move(at, opts), Reel.motion.anticipate / overshoot / follow / arc / hold; the `pulse:` key's checks | video `motion` · meta `motion` | boot, scene, validate |
 | `tension` | 15 | the tension curve — `tension: 'rise-break-release'` (a named arc), points [[time, value, ease], …] or a scene's `tension: 0.8`; Reel.tension.at(T), S.tension; it drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture's accent and the cuts' length | scene `tension` · video `tension` | boot, scene, transition, validate |
+| `edit` | 17 | the director's eye — `coverage: ['front', '3/4']` (two angles of a scene and an edit between them on the phrases), `punch: 'auto' \| ['@word']` (jump cuts ~1.2× closer on the stressed words), `insert: { at: '@word', dur, block \| object \| shot }` (a B-roll cutaway while the narration runs on); Reel.edit.plan(i) / at(i, t) / cuts() | scene `punch` `coverage` `insert` | boot, world, validate |
 | `multiplane` | 18 | real depth — `planes: [{ depth: 0…3, object \| objects \| draw \| block \| track, at, size, blur }]` on a scene or the video move with the camera by their depth (travel × depth, zoom^depth), sorted far to near; `lens: { focus, aperture, bokeh, haze, vignette, grain }` blurs each plane by \|depth − focus\| × aperture (a rack focus as a track or a camera key's focus), opens its highlights into bokeh and tints far planes; text stays sharp | scene `planes` `lens` · video `planes` `lens` | boot, world, validate |
 | `droste` | 19 | the video that contains itself — `droste: { frame: 'figure' \| { block: n } \| [x, y, w, h], depth, zoom: 'loop' \| n, rot, lag, sound: 'shepard' }` on a scene or the video draws the world at T into its own frame, recursively, outermost first from one buffer; zoom 'loop' flies one level in over the video (magnified s^(−t/D) about the frame's fixed point), so a //@loop on video's last frame runs into its first, and the Shepard bed rises with it | scene `droste` · video `droste` | boot, world, validate |
 | `camera` | 20 | the virtual camera above every 2D scene: named moves (push-in pull-out drift orbit rise descend tilt-up static handheld whip settle), keyframes aimed at marks (look, frame), shake, `continue` across a cut; the background moves at `bgParallax` and never shows an edge, the title and captions stay put. `Reel.camera.at(T)`, `S.cam` | scene `camera` · video `camera` · meta `motion` `loop` | boot, scene, world, validate |
@@ -1433,6 +1476,20 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `crescendo` | one straight climb from calm to the peak at the end | 0 → 0.2 · 1 → 1 |
 | `decay` | starts at the peak and lets go | 0 → 1 · 1 → 0.2 |
 | `steady` | level at 0.5: everything as authored, a fixed reference | 0 → 0.5 · 1 → 0.5 |
+
+#### The edit inside a scene (`punch`, `coverage`, `insert` on a scene; times are scene-local seconds or word anchors)
+
+| key | default | what it does |
+|---|---|---|
+| `punch` | — | `'auto'` · `['@word', 3.2, …]` · `{ at, zoom, hold, on, gap, max }`: a jump cut closer on a word, held to its phrase's end, then a jump back out; two held into each other step in deeper (at most 1.6×) |
+| `punch.at` | 'auto' | `'auto'`: *starred* words, then the voice's stressed ones, then long content words — not in the first 0.6 s or the last 0.8 s, `gap` apart, one per 3.5 s at most (`max`) |
+| `punch.zoom · hold` | 1.2 · 'phrase' | 1.05…1.6 closer · `'phrase'` (to the end of the word's phrase, 0.6–2.5 s) or seconds |
+| `punch.on · gap · max` | 'figure' · 2 · dur / 3.5 | what a 2D punch zooms about (a realistic punch lengthens the lens: the camera stays) · the fewest seconds between automatic punches · how many at most |
+| `coverage` | — | `['front', '3/4']` or `{ angles, cut, min, max }`: two to four angles of the scene, the edit cutting between them in turn (the first opens the scene) |
+| `coverage.angles` | required | realistic: a view (`front` `3/4` `3/4 broad` `profile`, degrees), a size (`wide` … `headshot`) or `{ angle, size, lens, height }` — the 3D camera moves; other styles: `wide` `medium` (1.3×) `close` (1.6×) about the figure, or `{ zoom, on }` |
+| `coverage.cut · min · max` | 'auto' · 1.5 · 4.5 | `'auto'`: in the pause before a phrase, every shot at least `min` s, a shot over `max` s split on its stressed word; or a list of times |
+| `insert` | — | `{ at, dur \| to, block \| object (+ label) \| shot }` or a list: a B-roll cutaway — the world is the insert from `at` (default 1.2 s long) while the narration, the title and the captions carry on |
+| `insert.block · object · shot` | — | a block on the scene's background, filling the stage and settled on the cut (its own `at` / `land` time it) · a library object as a figure (with `label`) · realistic: another shot, a sentence or an object as a scene's |
 
 #### Planes (`planes: [ … ]` on a scene, or next to `scenes` with global times)
 
