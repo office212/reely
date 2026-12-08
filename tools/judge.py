@@ -792,7 +792,7 @@ def tension_part(measures):
     score, without = weighted(measures), weighted(measures, ("tension",))
     return {"source": (m.get("curves") or {}).get("source", "curve"), "r": m["value"], "credit": credit_of(m), "weight": m["weight"],
             "points": round(100.0 * m["weight"] * credit_of(m) / total, 1), "of": round(100.0 * m["weight"] / total, 1),
-            "without": round(without, 1), "moved": round(score - without, 1)}
+            "without": round(without, 1), "moved": round(round(score, 1) - round(without, 1), 1)}  # the two add up to the headline as printed
 
 
 def line(m):
