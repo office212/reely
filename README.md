@@ -546,7 +546,22 @@ alone; a `//@loop on` video closes):
 ```
 
 Cost at 1080×1920 (Chromium's software canvas on the 4-core build machine, the median of 24 frames, simulate + draw):
-FXPERF
+
+| kind (emitter) | 300 particles | 1000 | 3000 |
+|---|---|---|---|
+| confetti (fall · burst) | 1.5 · 1.3 ms | 4.2 · 4.5 ms | 11.7 · 15.7 ms |
+| snow · dust (area) · dust (orbit) | 1.6 · 1.1 · 1.3 ms | 4.0 · 3.9 · 4.4 ms | 10.0 · 11.6 · 10.1 ms |
+| rain | 1.8 ms | 6.9 ms | 28.1 ms |
+| bubbles | 2.7 ms | 7.4 ms | 21.8 ms |
+| sparks (fountain, with the hot-spot glow) | 5.0 ms | 14.8 ms | 41.2 ms |
+| stars (twinkles) | 4.8 ms | 11.1 ms | 34.5 ms |
+| petals · leaves (turned sprites) | 6.8 · 6.4 ms | 21.6 · 20.4 ms | 64.5 · 88.3 ms |
+| icons (fall · attract, with trails) | 18.6 · 8.0 ms | — | — |
+| smoke · steam (large soft puffs) | 223 · 63 ms | — | — |
+
+Simulating is never the cost (≤ 1.3 ms for 5 000 particles); drawing is. Smoke and steam are priced by the area they
+cover, not their number: their defaults (30 and 20 puffs) cost ≈ 23 ms and ≈ 4 ms. The fixture's whole frames (the engine, the style and the
+effects; a median of 8 per scene) take 15–37 ms (its rain + smoke scene the most); the encoder pays more than the canvas: `reely check` estimates 1.4–5.8 Mbit/s a scene.
 
 `tests/fx.scene.js` shows every kind; the parameters and defaults are in the catalog ([`CLAUDE.md`](CLAUDE.md)).
 
