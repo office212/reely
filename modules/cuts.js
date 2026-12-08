@@ -15,7 +15,7 @@
  *   zoom     zoom-through: the camera rushes into the outgoing picture and the incoming one pulls out of the same point,
  *            with motion blur and a breath of light where they meet. at: [x, y], amount (1.5…6, default 3), blur 0…1 (1)
  *   flash    a light leak: warm light burns across the frame and blows out to near white, the new scene under it.
- *            color (the leak, default warm orange), color2 (its core), peak 0…1 (how white it gets, 0.85)
+ *            color (the leak, default warm orange), color2 (its core), peak 0…1 (how white it gets, 0.6)
  *   split    the outgoing picture splits into panels that slide apart (alternate ones each way, staggered, each with a
  *            shadow), the new scene settling in from just behind it. panels 2…6 (3), dir: left (rows) right up (columns)
  *            down, color (a thin edge on each panel; false: none)
@@ -804,18 +804,31 @@
 
   // ── zoom ──
   /** Draw src (a full frame) scaled by sc about (cx, cy), smeared along the zoom over a log-scale span `smear` (motion blur), onto c. */
-  function zoomBlit(c, src, cx, cy, sc, smear, W, H) {
-    const n = smear > 0.012 ? Math.min(7, 2 + Math.ceil(smear / 0.05)) : 1;
+  function zoomBlit(c, src, cx, cy, sc, smear, W, H, tmp) {
+    const k = c.canvas.width / W,
+      n = smear > 0.012 ? Math.min(7, 2 + Math.ceil(smear / 0.05)) : 1,
+      at = (t, z) => t.setTransform(k * z, 0, 0, k * z, k * (cx - z * cx), k * (cy - z * cy));
+    // pass 1: n samples spread over the smear; pass 2 (a long smear): that, four times, a quarter of a gap apart — the
+    // gaps between the copies filled, so the streak is a smear and never a row of ghosts (4n samples for 2n draws)
+    const two = n > 2 && tmp,
+      d = two ? tmp : c;
     for (let j = 0; j < n; j++) {
       const z = sc * Math.exp(-smear * (n > 1 ? j / (n - 1) - 0.5 : 0));
-      c.globalAlpha = 1 / (j + 1); // a running mean of the samples
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      const k = c.canvas.width / W;
-      c.setTransform(k * z, 0, 0, k * z, k * (cx - z * cx), k * (cy - z * cy));
-      c.drawImage(src, 0, 0, W, H);
+      d.globalAlpha = 1 / (j + 1); // a running mean of the samples
+      at(d, z);
+      d.drawImage(src, 0, 0, W, H);
+    }
+    if (two) {
+      const gap = smear / (n - 1);
+      for (let j = 0; j < 4; j++) {
+        c.globalAlpha = 1 / (j + 1);
+        at(c, Math.exp(-gap * (j / 4 - 0.375)));
+        c.drawImage(tmp.canvas, 0, 0, W, H);
+      }
+      tmp.globalAlpha = 1;
+      tmp.setTransform(k, 0, 0, k, 0, 0);
     }
     c.globalAlpha = 1;
-    const k = c.canvas.width / W;
     c.setTransform(k, 0, 0, k, 0, 0);
   }
   T.zoom = function (ctx, B, env) {
@@ -830,8 +843,8 @@
       A = env.outgoing();
     const LA = env.layer(0),
       LB = env.layer(1);
-    if (Z.mix < 1) zoomBlit(LA, A, cx, cy, Z.a, blur * Z.va * shutter * 8, W, H);
-    if (Z.mix > 0) zoomBlit(LB, B, cx, cy, Z.b, blur * Z.vb * shutter * 8, W, H);
+    if (Z.mix < 1) zoomBlit(LA, A, cx, cy, Z.a, blur * Z.va * shutter * 8, W, H, env.layer(4));
+    if (Z.mix > 0) zoomBlit(LB, B, cx, cy, Z.b, blur * Z.vb * shutter * 8, W, H, env.layer(4));
     ctx.save();
     clipTo(ctx, s);
     if (Z.mix < 1) ctx.drawImage(LA.canvas, 0, 0, W, H);
@@ -867,7 +880,7 @@
     const o = optsOf(env),
       W = env.W,
       H = env.H,
-      F = flashEnvelope(env.p, num(o.peak) ? clamp(o.peak) : 0.85),
+      F = flashEnvelope(env.p, num(o.peak) ? clamp(o.peak) : 0.6),
       c1 = colorOf(env, o.color, '#ff8a3d'),
       c2 = colorOf(env, o.color2, '#ffd9a0'),
       rng = R.rng(env.seed + 5),
@@ -883,27 +896,37 @@
     // the blow-out: the picture added to itself (its highlights clip first), then the leak, then the white
     if (F.white > 0.02) {
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = F.white * 0.45;
+      ctx.globalAlpha = F.white * 0.35;
       ctx.drawImage(ctx.canvas, 0, 0, W, H);
     }
     ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 1;
+    let hx = W / 2,
+      hy = H / 2;
     for (let j = 0; j < 3; j++) {
-      const x0 = rng() * W,
-        y0 = (0.15 + 0.7 * rng()) * H,
-        r = (0.45 + 0.4 * rng()) * Math.max(W, H),
-        x = x0 + sweep * (env.p - 0.5) * W * (0.5 + rng()),
-        y = y0 + (rng() - 0.5) * 0.2 * H * env.p,
+      // a leak enters from an edge of the frame (where the film was fogged), never a wash over the middle
+      const side = (j + (rng() < 0.5 ? 0 : 1)) % 2,
+        x0 = side ? W * (0.92 + 0.2 * rng()) : W * (0.08 - 0.2 * rng()),
+        y0 = (0.12 + 0.76 * rng()) * H,
+        r = (0.32 + 0.22 * rng()) * Math.max(W, H),
+        x = x0 + sweep * (env.p - 0.5) * W * (0.35 + 0.4 * rng()),
+        y = y0 + (rng() - 0.5) * 0.25 * H * env.p,
         g = ctx.createRadialGradient(x, y, 0, x, y, r),
         col = j === 1 ? c2 : c1;
-      g.addColorStop(0, R.rgba(col, 0.95 * F.leak));
-      g.addColorStop(0.45, R.rgba(col, 0.45 * F.leak));
+      if (j === 0) (hx = x), (hy = y);
+      g.addColorStop(0, R.rgba(col, 0.8 * F.leak));
+      g.addColorStop(0.4, R.rgba(col, 0.32 * F.leak));
       g.addColorStop(1, R.rgba(col, 0));
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
     }
     if (F.white > 0.01) {
-      ctx.fillStyle = R.rgba(R.mix(c2, '#ffffff', 0.7), F.white);
+      // the blow-out blooms from the brightest leak: never one flat colour over the frame (the frame guard)
+      const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, Math.hypot(W, H));
+      const wc = R.mix(c2, '#ffffff', 0.7);
+      g.addColorStop(0, R.rgba(wc, F.white));
+      g.addColorStop(1, R.rgba(wc, F.white * 0.35));
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
     }
     ctx.restore();
@@ -1104,9 +1127,14 @@
       h = Math.min(box.h * 0.94, spec.style === 'accordion' ? w * 1.05 : w * 1.02);
     return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h };
   }
+  /** The card's paper: as written, else white on a light scene and a dark sheet (the readable ink, nearly black) on a dark one. */
+  function paperOf(S, spec) {
+    if (spec.paper != null) return R.blocks.color(S, spec.paper);
+    return R.lum(S.ink) > 0.5 ? R.mix(S.ink, '#0b0b14', 0.86) : R.blocks.color(S, 'white');
+  }
   /** Paint the card's face at (x, y): the paper, the object, the label and the note (reported to the QA when it is the live face). */
   function paintFace(ctx, S, spec, cb, x, y) {
-    const paper = R.blocks.color(S, spec.paper == null ? 'white' : spec.paper),
+    const paper = paperOf(S, spec),
       ink = spec.ink ? R.blocks.color(S, spec.ink) : R.lum(paper) > 0.45 ? '#1f2340' : '#ffffff',
       accent = R.blocks.color(S, spec.color == null ? 'accent' : spec.color),
       r = Math.min(34, cb.w * 0.05);
@@ -1120,6 +1148,13 @@
     ctx.fillStyle = R.mix(accent, paper, 0.78);
     ctx.fillRect(x, y, cb.w, top);
     ctx.restore();
+    if (R.lum(paper) < 0.25) {
+      // a dark sheet on a dark scene: a faint rim of light shows its edge
+      R.shapes.roundRect(ctx, x + 1, y + 1, cb.w - 2, cb.h - 2, r);
+      ctx.strokeStyle = 'rgba(255,255,255,.14)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
     const size = Math.min(cb.w * 0.5, top * 0.78);
     if (spec.object) S.obj(ctx, spec.object, x + cb.w / 2, y + top / 2, size, { k: 1, params: spec.params, colors: spec.colors });
     let ty = y + top + (cb.h - top) * (spec.note ? 0.36 : 0.5);
@@ -1128,6 +1163,22 @@
       ty += Math.min(78, cb.w * 0.11) * 0.95;
     }
     if (spec.note) R.blocks.text(ctx, S, spec.note, x + cb.w / 2, ty, { size: Math.min(46, cb.w * 0.065), font: 'body', weight: 500, maxWidth: cb.w * 0.86, maxLines: 1, color: R.mix(ink, paper, 0.25), block: 'fold', box: { x, y, w: cb.w, h: cb.h } });
+  }
+  /** Only the soft shadow of a filled shape (the shape itself lands far off the canvas): a contact shadow under paper. */
+  function shadowOnly(ctx, path, blur, offY, alpha) {
+    const m = ctx.getTransform(),
+      D = 20000;
+    ctx.save();
+    ctx.shadowColor = `rgba(0,0,0,${alpha})`;
+    ctx.shadowBlur = blur;
+    ctx.shadowOffsetX = D * m.a;
+    ctx.shadowOffsetY = D * m.b + offY;
+    ctx.translate(-D, 0);
+    ctx.beginPath();
+    path(ctx);
+    ctx.fillStyle = '#000';
+    ctx.fill();
+    ctx.restore();
   }
   /** Strips of the face sprite foreshortened about a hinge, lit by angle (the same model as the fold cut). */
   function drawFlap(ctx, img, scale, o) {
@@ -1143,13 +1194,15 @@
         const sa = o.sgn > 0 ? o.src0 + st.u0 : o.src0 - st.u1,
           src = o.hor ? [sa, o.scross0, st.u1 - st.u0, o.scross1 - o.scross0] : [o.scross0, sa, o.scross1 - o.scross0, st.u1 - st.u0];
         ctx.drawImage(img, src[0] * scale, src[1] * scale, Math.max(1, src[2] * scale), Math.max(1, src[3] * scale), dst[0], dst[1], dst[2], dst[3]);
-        const dark = (1 - st.lit) * 0.55;
+        const dark = (1 - st.lit) * 0.5;
         if (dark > 0.004) {
+          // the shade on the strip's own width (the 0.75 px overlap left out: no darker seams between strips)
           ctx.fillStyle = `rgba(0,0,0,${dark})`;
-          ctx.fillRect(dst[0], dst[1], dst[2], dst[3]);
+          ctx.fillRect(dst[0], dst[1], o.hor ? dst[2] - 0.75 : dst[2], o.hor ? dst[3] : dst[3] - 0.75);
         }
       } else {
-        ctx.fillStyle = R.mix(o.back, '#000000', clamp((1 - st.lit) * 0.5));
+        const f = clamp(st.u0 / o.len); // 0 at the crease, 1 at the free edge: the paper darkens into the fold
+        ctx.fillStyle = R.mix(R.mix(o.back, '#ffffff', 0.1 * f), '#000000', clamp((1 - st.lit) * 0.32 + 0.16 * (1 - f) * (1 - f)));
         ctx.fillRect(dst[0], dst[1], dst[2], dst[3]);
       }
     }
@@ -1164,7 +1217,7 @@
       object: 'a library object on the card’s face',
       panels: "accordion: 2–5 panels (default 3)",
       color: 'the accent: the band behind the object and the back of the folded paper (default the accent)',
-      paper: "the card's paper (default 'white')",
+      paper: "the card's paper (default: white on a light scene, a dark sheet on a dark one)",
       dur: 'seconds the unfolding takes (default 1.1)',
       params: 'parameters of a parametric object',
       colors: 'slot overrides of the object',
@@ -1185,7 +1238,7 @@
         k = E('ioCubic')(clamp(raw)),
         cb = cardBox(spec, box),
         accent = R.blocks.color(S, spec.color == null ? 'accent' : spec.color),
-        back = R.mix(accent, '#000000', 0.08);
+        back = R.mix(accent, paperOf(S, spec), 0.22); // the outside of the fold: the accent, a little chalky
       if (raw <= 0) return;
       // the card itself arrives folded: it pops in over the first fifth, then opens
       const appear = clamp(raw / 0.22),
@@ -1207,7 +1260,7 @@
       spec.__n = spec.__n || (S.blocks || []).indexOf(spec);
       const img = faceSprite(S, spec, cb.w, cb.h, (x, X, Y) => paintFace(x, S, spec, cb, X, Y)),
         scale = img.width / cb.w,
-        P = 2.4 * Math.max(R.W, R.H),
+        P = 1.5 * Math.max(R.W, R.H),
         kk = clamp((raw - 0.15) / 0.85),
         open = E('ioCubic')(kk);
       ctx.save();
@@ -1222,25 +1275,20 @@
         const q = cb.w / 4,
           theta = PI * (1 - open); // π: shut over the middle, 0: open flat
         // the middle panel
-        ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,.25)';
-        ctx.shadowBlur = 26;
-        ctx.shadowOffsetY = 12;
-        ctx.fillStyle = '#000';
-        const sw = lerp(cb.w / 2, cb.w, open);
-        ctx.fillRect(cx - sw / 2 + 6, cb.y + 6, sw - 12, cb.h - 12);
-        ctx.restore();
+        const sw = 2 * q + 2 * q * Math.max(0, Math.cos(theta)); // the middle panel and the doors' footprint on the page
+        shadowOnly(ctx, c => c.rect(cx - sw / 2 + 6, cb.y + 6, sw - 12, cb.h - 12), 26, 12, 0.25);
         ctx.drawImage(img, q * scale, 0, 2 * q * scale, cb.h * scale, cb.x + q, cb.y, 2 * q, cb.h);
         // its shade where the doors still stand over it
-        const sh = 0.35 * Math.sin(theta);
+        const sh = 0.3 * Math.pow(Math.sin(theta), 1.5),
+          reach = q * (0.25 + 0.45 * Math.sin(theta)); // a standing door shades the panel by its hinge, not across it
         if (sh > 0.01) {
           for (const sg of [-1, 1]) {
             const hx = sg < 0 ? cb.x + q : cb.x + 3 * q,
-              g = ctx.createLinearGradient(hx, 0, hx - sg * q * 1.2, 0);
+              g = ctx.createLinearGradient(hx, 0, hx - sg * reach, 0);
             g.addColorStop(0, `rgba(0,0,0,${sh})`);
             g.addColorStop(1, 'rgba(0,0,0,0)');
             ctx.fillStyle = g;
-            ctx.fillRect(Math.min(hx, hx - sg * q * 1.2), cb.y, q * 1.2, cb.h);
+            ctx.fillRect(Math.min(hx, hx - sg * reach), cb.y, reach, cb.h);
           }
         }
         // the two doors: hinged at the middle panel's edges; the left one lies to the left at rest (sgn −1)
@@ -1260,46 +1308,61 @@
             mid: cx,
             P,
           });
+        if (theta > PI * 0.82) {
+          // shut: the doors meet in a seam down the middle, a sliver of shade between them
+          const a = clamp((theta - PI * 0.82) / (PI * 0.18));
+          ctx.fillStyle = `rgba(0,0,0,${0.28 * a})`;
+          ctx.fillRect(cx - 1.5, cb.y, 3, cb.h);
+          ctx.fillStyle = `rgba(255,255,255,${0.35 * a})`;
+          ctx.fillRect(cx + 1.5, cb.y, 1.5, cb.h);
+        }
       } else if (style === 'accordion') {
         const n = Number.isInteger(spec.panels) ? spec.panels : 3,
           ph = cb.h / n,
           phi = (PI / 2) * 0.92 * (1 - open); // each panel's tilt out of the page
         let y = cb.y;
         // the stack's shadow
-        ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,.25)';
-        ctx.shadowBlur = 24;
-        ctx.shadowOffsetY = 10;
-        ctx.fillStyle = '#000';
-        ctx.fillRect(cb.x + 6, cb.y + 4, cb.w - 12, n * ph * Math.cos(phi) - 8);
-        ctx.restore();
+        shadowOnly(ctx, c => c.rect(cb.x + 6, cb.y + 4, cb.w - 12, Math.max(1, n * ph * Math.cos(phi) - 8)), 24, 10, 0.25);
         for (let j = 0; j < n; j++) {
           const hj = ph * Math.cos(phi),
             up = j % 2 === 0, // a mountain fold: the panel's lower edge comes toward the lens; a valley: its upper edge
             rows = 16;
+          // the facet's light: the panels facing up take the light, the ones facing down are in shade (per row, on the
+          // row's own foreshortened width: no shade past the paper's edge)
+          const dark = up ? 0.04 + 0.1 * Math.sin(phi) : 0.08 + 0.42 * Math.sin(phi),
+            d0 = up ? dark * 0.4 : dark,
+            d1 = up ? dark : dark * 0.55;
+          // the panel is a trapezoid (its near edge wider): clipped to it, so its sides are straight lines, never steps
+          const wAt = v => cb.w * (P / (P - ph * Math.sin(phi) * (up ? v : 1 - v))),
+            wt = wAt(0),
+            wb = wAt(1);
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(cx - wt / 2, y);
+          ctx.lineTo(cx + wt / 2, y);
+          ctx.lineTo(cx + wb / 2, y + hj);
+          ctx.lineTo(cx - wb / 2, y + hj);
+          ctx.closePath();
+          ctx.clip();
           for (let r = 0; r < rows; r++) {
             const v0 = r / rows,
               v1 = (r + 1) / rows,
-              z = ph * Math.sin(phi) * (up ? (v0 + v1) / 2 : 1 - (v0 + v1) / 2),
-              s = P / (P - z),
-              w = cb.w * s,
-              dy0 = y + hj * v0,
-              dh = hj * (v1 - v0) + 0.75;
-            ctx.drawImage(img, 0, (j * ph + v0 * ph) * scale, cb.w * scale, Math.max(1, (v1 - v0) * ph * scale), cx - w / 2, dy0, w, dh);
+              w = Math.max(wAt(v0), wAt(v1)) + 2;
+            ctx.drawImage(img, 0, (j * ph + v0 * ph) * scale, cb.w * scale, Math.max(1, (v1 - v0) * ph * scale), cx - w / 2, y + hj * v0, w, hj * (v1 - v0) + 0.75);
           }
-          // the facet's light: the panels facing up take the light, the ones facing down are in shade
-          const dark = up ? 0.04 + 0.1 * Math.sin(phi) : 0.08 + 0.42 * Math.sin(phi),
-            g = ctx.createLinearGradient(0, y, 0, y + hj);
-          g.addColorStop(0, `rgba(0,0,0,${up ? dark * 0.4 : dark})`);
-          g.addColorStop(1, `rgba(0,0,0,${up ? dark : dark * 0.55})`);
-          ctx.fillStyle = g;
-          const wmax = cb.w * (P / (P - ph * Math.sin(phi)));
-          ctx.fillRect(cx - wmax / 2, y, wmax, hj + 0.5);
+          if (Math.max(d0, d1) > 0.004) {
+            const g = ctx.createLinearGradient(0, y, 0, y + hj);
+            g.addColorStop(0, `rgba(0,0,0,${d0})`);
+            g.addColorStop(1, `rgba(0,0,0,${d1})`);
+            ctx.fillStyle = g;
+            ctx.fillRect(cx - Math.max(wt, wb) / 2 - 2, y, Math.max(wt, wb) + 4, hj + 1);
+          }
+          ctx.restore();
           y += hj;
         }
       } else {
         // corner: the bottom-right corner is folded over the face and turns back to lie flat
-        const span = Math.min(cb.w, cb.h) * 0.95,
+        const span = Math.min(cb.w, cb.h) * 0.42, // folded: a dog-ear over the corner, most of the face already seen
           q = lerp(span, 0, open), // how far the fold line stands from the corner (along the diagonal)
           ux = -Math.SQRT1_2,
           uy = -Math.SQRT1_2,
@@ -1307,11 +1370,6 @@
           dist = p => (p[0] - C[0]) * ux + (p[1] - C[1]) * uy, // from the corner, inward
           poly = [[cb.x, cb.y], [cb.x + cb.w, cb.y], C, [cb.x, cb.y + cb.h]];
         // the part of the face that is flat: farther from the corner than the line
-        ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,.25)';
-        ctx.shadowBlur = 26;
-        ctx.shadowOffsetY = 12;
-        ctx.beginPath();
         const cut = [];
         for (let i = 0; i < 4; i++) {
           const a = poly[i],
@@ -1324,11 +1382,7 @@
             cut.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
           }
         }
-        cut.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
-        ctx.closePath();
-        ctx.fillStyle = '#000';
-        ctx.fill();
-        ctx.restore();
+        shadowOnly(ctx, c => cut.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))), 26, 12, 0.25);
         ctx.save();
         ctx.beginPath();
         cut.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
