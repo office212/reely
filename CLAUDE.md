@@ -881,10 +881,11 @@ The final mix is normalised to −16 LUFS / −1 dBTP by `record.py`. `//@loudne
 the render is checked with `reely qa <file.mp4> --lufs -14`.
 
 **The mix** (`tools/mixqa.py`): `reely qa` also bounces the mix and the voice stem and flags a hole (the short-term
-loudness more than 6 LU under the level around it, outside a declared mute or freeze: an error), the voice masked (in
-300 Hz – 4 kHz the voice under 6 dB above everything else on more than a quarter of its spoken frames: a warning, an
-error when the median is under), the duck pumping (the music surging between phrases and ducking back, over 10 a minute:
-a warning) and a loop's seam (the 1.5 LU dip); `--no-mix` skips it.
+loudness more than 6 LU under the level around it, outside a declared mute or freeze: a warning; more than 10 LU an
+error), the voice masked (in 300 Hz – 4 kHz the voice under 6 dB above everything else on more than 30 % of its spoken
+frames: a warning, an error when the median is under), the duck pumping (in a breath of 0.15–1.5 s the music's floor
+rising 4 dB over its level under the phrases either side, over 10 a minute: a warning) and a loop's seam (the 1.5 LU dip);
+`--no-mix` skips it.
 
 ### Cuts that move (engine.js push / slide, modules/morph.js match / morph)
 

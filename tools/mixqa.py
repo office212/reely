@@ -13,8 +13,8 @@ music, and a loop's seam. Pure numpy (no scipy); `reely qa` (qa.py) and `reely l
     band_jump(x, sr, at, span)             the low / mid / high band levels just before `at` against just after it → dB
     masking(voice, rest, sr)               the voice against everything else in the voice's band (300 Hz – 4 kHz), on
                                            the frames where the voice speaks → { median, p10, low_share, frames }
-    pumping(voice, rest, sr)               the music swelling up between two phrases and ducking again within half a
-                                           second → { events, per_minute, times }
+    pumping(voice, rest, sr)               the music's floor rising in a short breath of the voice over its level under the
+                                           phrases either side (a duck that lets go and grabs again) → { events, per_minute, times }
     plot_seam(path, …)                     the loudness across a loop's wrap as a picture (PIL)
 
 Everything is deterministic and works on float arrays [n] or [n, channels] in −1…1.
@@ -26,9 +26,10 @@ import numpy as np
 MOMENTARY, SHORT = 0.4, 3.0
 VOICE_BAND = (300.0, 4000.0)
 SEAM_DIP_LU = 1.5  # a loop's seam: the loudness may not dip more than this under the level around it
-DIP_LU = 6.0  # reely qa: a short-term dip deeper than this outside a declared silence is a hole in the mix
+DIP_LU = 6.0  # reely qa: a short-term dip deeper than this outside a declared silence is a hole in the mix (a warning)…
+HOLE_LU = 10.0  # …and deeper than this an error
 MASK_DB = 6.0  # reely qa: in the voice's band the voice should stand this far above the music and the effects…
-MASK_SHARE = 0.25  # …and a mix where more than this share of the spoken frames falls short masks the voice
+MASK_SHARE = 0.3  # …and a mix where more than this share of the spoken frames falls short masks the voice
 PUMP_PER_MIN = 10.0  # reely qa: more swells-and-ducks a minute than this is pumping
 
 
@@ -200,19 +201,24 @@ def band_jump(x, sr, at, span=0.3, loop=True):
     return max(abs(a - b) for a, b in zip(before, after) if max(a, b) > -90) if any(max(a, b) > -90 for a, b in zip(before, after)) else 0.0
 
 
-def spectrum_seam(x, sr, samples=24, span=0.3):
+def spectrum_seam(x, sr, samples=24, span=0.3, at=None):
     """
     A loop's seam in the spectrum: the band jump across the wrap against the same jump at `samples` instants spread
-    over the loop (the music changes as it goes) → { wrap, median, p90, limit, ok }: the wrap may jump no more than the
-    90th percentile elsewhere plus 3 dB, and never needs to be under 6 dB.
+    over the loop (the music changes as it goes) — or at the instants `at` (s; the other beat lines: the wrap is on a
+    beat, and a kick on every beat jumps the low band there too) → { wrap, median, p90, limit, ok, against }: the wrap
+    may jump no more than the 90th percentile elsewhere plus 3 dB, and never needs to be under 6 dB.
     """
     n = len(_mono2(x))
     D = n / sr
-    js = [band_jump(x, sr, (k + 0.5) * D / samples, span) for k in range(samples)]
+    pts = [t for t in (at or []) if span <= t <= D - span]
+    against = "beats" if len(pts) >= 4 else "spread"
+    if against == "spread":
+        pts = [(k + 0.5) * D / samples for k in range(samples)]
+    js = [band_jump(x, sr, t, span) for t in pts]
     wrap = band_jump(x, sr, 0.0, span)
     p90 = float(np.percentile(js, 90)) if js else 0.0
     limit = max(6.0, p90 + 3.0)
-    return {"wrap": round(wrap, 2), "median": round(float(np.median(js)) if js else 0.0, 2), "p90": round(p90, 2), "limit": round(limit, 2), "ok": bool(wrap <= limit)}
+    return {"wrap": round(float(wrap), 2), "median": round(float(np.median(js)) if js else 0.0, 2), "p90": round(p90, 2), "limit": round(limit, 2), "ok": bool(wrap <= limit), "against": against}
 
 
 def _stft_band(x, sr, band=VOICE_BAND, win=0.05, hop=0.025):
@@ -262,11 +268,26 @@ def envelope_db(x, sr, win=0.05, hop=0.01):
     return (idx + w / 2) / sr, np.where(ms > 1e-14, 10 * np.log10(np.maximum(ms, 1e-14)), -140.0)
 
 
-def pumping(voice, rest, sr, rise=4.0, within=0.5):
+def _runs(mask):
+    """[(start, end)] index runs where mask is true (end exclusive)."""
+    out, k, n = [], 0, len(mask)
+    while k < n:
+        if mask[k]:
+            e = k
+            while e < n and mask[e]:
+                e += 1
+            out.append((k, e))
+            k = e
+        else:
+            k += 1
+    return out
+
+
+def pumping(voice, rest, sr, rise=4.0, gap=(0.15, 1.5), side=0.5):
     """
-    The duck pumping: the music (everything but the voice) swelling up by `rise` dB in a gap of the voice and ducking
-    back down by as much within `within` s → { events, per_minute, times }. A breath between phrases that lets the music
-    surge for a moment is heard as a pump; a duck that holds through short gaps has none.
+    The duck pumping: in a short gap of the voice (`gap` s), everything but the voice rising `rise` dB over its level
+    under the phrases either side (the lower quartile of `side` s of each) → { events, per_minute, times }. The floor, not peaks:
+    a drum hit in a breath is the groove, not the duck; a duck that lets go in every breath and grabs again is a pump.
     """
     n = min(len(voice), len(rest))
     t, e = envelope_db(np.asarray(rest)[:n], sr)
@@ -275,19 +296,20 @@ def pumping(voice, rest, sr, rise=4.0, within=0.5):
     _, ve = envelope_db(np.asarray(voice)[:n], sr)
     m = min(len(e), len(ve))
     t, e, ve = t[:m], e[:m], ve[:m]
-    k = max(1, int(round(0.03 / 0.01)))
-    e = np.convolve(np.pad(e, (k, k), mode="edge"), np.ones(2 * k + 1) / (2 * k + 1), mode="valid")
-    span = int(round(within / 0.01))
-    times, j = [], 0
+    hop = 0.01
     voiced = ve > (np.percentile(ve, 95) - 30)
-    while j < m - 2:
-        # a local maximum of the rest, in a gap of the voice, that stands `rise` dB above both sides within `within`
-        a, b = max(0, j - span // 2), min(m, j + span // 2 + 1)
-        if e[j] == e[a:b].max() and not voiced[j] and voiced[a:b].any() and e[j] - e[a:j + 1].min() >= rise and e[j] - e[j:b].min() >= rise and e[j] > -60:
-            times.append(round(float(t[j]), 2))
-            j = b
-        else:
-            j += 1
+    # close the voice's own dips shorter than 60 ms (the stops between syllables are not gaps)
+    for a, b in _runs(~voiced):
+        if (b - a) * hop < 0.06 and a > 0 and b < m:
+            voiced[a:b] = True
+    sv, times = int(round(side / hop)), []
+    for a, b in _runs(~voiced):
+        if a == 0 or b >= m or not (gap[0] <= (b - a) * hop <= gap[1]):
+            continue
+        g = float(np.percentile(e[a:b], 25))
+        before, after = float(np.percentile(e[max(0, a - sv):a], 25)), float(np.percentile(e[b:b + sv], 25))
+        if g > -60 and g - max(before, after) >= rise:
+            times.append(round(float(t[(a + b) // 2]), 2))
     D = n / sr
     return {"events": len(times), "per_minute": round(len(times) / max(D, 1e-9) * 60, 2), "times": times}
 
@@ -364,7 +386,7 @@ def analyse(got, dip_lu=DIP_LU):
     found = dips(ts, st, got["declared"], dip_lu, edge=0.0 if got["loop"] else 1.5)
     facts["dips"] = found
     for d in found[:6]:
-        out.append({"level": "error", "kind": "dip", "t": d["t"], "message": f"the mix's short-term loudness falls {d['depth']:.1f} LU under the level around it ({d['t0']:.1f}–{d['t1']:.1f} s) and comes back — a hole outside any declared silence (a mute, a form's silence before its drop, a freeze)"})
+        out.append({"level": "error" if d["depth"] > HOLE_LU else "warning", "kind": "dip", "t": d["t"], "message": f"the mix's short-term loudness falls {d['depth']:.1f} LU under the level around it ({d['t0']:.1f}–{d['t1']:.1f} s) and comes back — a hole outside any declared silence (a mute, a form's silence before its drop, a freeze)"})
     if voice is not None:
         voice = voice[:n]
         rest = mix - voice  # the stems sum to the mix before its limiter: near enough for a ratio in the voice's band

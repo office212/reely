@@ -68,8 +68,16 @@ jump = np.where(tl < 8, rng.standard_normal(len(tl)) * 0.1, 0.3 * np.sin(2 * np.
 sj = mixqa.spectrum_seam(jump, sr)  # hiss first half, hum second: the wrap joins hum → hiss
 check(not sj["ok"] and sj["wrap"] > sj["limit"], f"spectrum_seam: hum into hiss at the wrap is a jump, got {sj}")
 
+# spectrum_seam on the beat lines: a kick on every beat (the wrap is one of them) is the groove, not a change of colour
+kick = rng.standard_normal(len(tl)) * 0.01
+for b in range(32):  # 120 BPM: a beat every 0.5 s
+    k0 = b * sr // 2
+    kick[k0:k0 + sr // 8] += 0.6 * np.sin(2 * np.pi * 60 * tl[:sr // 8]) * np.exp(-tl[:sr // 8] * 30)
+sk = mixqa.spectrum_seam(kick, sr, at=[b * 0.5 for b in range(1, 32)])
+check(sk["ok"] and sk["against"] == "beats", f"spectrum_seam: a kick on every beat, judged on the beat lines, is ok, got {sk}")
+
 # masking: a voice (a 600 Hz buzz in syllables) over a quiet bed is clear; over a loud bed in its band it is masked
-syl = (np.sin(2 * np.pi * 3 * t) > 0).astype(float)
+syl = (np.sin(2 * np.pi * 1.25 * t) > 0).astype(float)  # phrases of 0.4 s, breaths of 0.4 s
 voice = 0.2 * np.sign(np.sin(2 * np.pi * 600 * t)) * syl
 quiet = rng.standard_normal(len(t)) * 0.005
 loud = rng.standard_normal(len(t)) * 0.3
@@ -83,9 +91,13 @@ gaps = 1 - syl
 bed = rng.standard_normal(len(t)) * 0.02
 pumped = bed * (1 + 2.2 * gaps)
 held = bed.copy()
+hits = bed.copy()
+for k in range(0, len(t), sr // 4):  # a drum hit every quarter second, in the breaths too: the groove, not a pump
+    hits[k:k + sr // 20] *= 12
 pp, ph = mixqa.pumping(voice, pumped, sr), mixqa.pumping(voice, held, sr)
 check(pp["per_minute"] > mixqa.PUMP_PER_MIN, f"pumping: a surge in every gap pumps, got {pp['per_minute']}/min")
 check(ph["events"] == 0, f"pumping: a held duck does not, got {ph}")
+check(mixqa.pumping(voice, hits, sr)["events"] == 0, f"pumping: drum hits in the breaths are not a pump, got {mixqa.pumping(voice, hits, sr)}")
 
 if FAILS:
     sys.exit(1)

@@ -260,7 +260,7 @@ def measure(p, report, pairs=48, no_audio=False, out=None):
     if not ok_col:
         report["errors"].append(f"colour: the wrap changes the brightness by {wrap_c[0]:.2f} and the colour by {wrap_c[1]:.2f} (0…255), more than {climits[0]:.2f} / {climits[1]:.2f} ({crule[0]}; {crule[1]}) — a flash or a grade that does not close at the seam")
     # the beat: a loop is a whole number of beats (the wrap on the beat) — of bars, for the music to turn over on a bar line
-    g = p.eval("() => { const B = Reel.beats; if (!B || !B.has || !B.has()) return null; const g = B.grid; return { beat: g.beat, bar: g.bar, tempo: g.tempo, source: g.source || null }; }")
+    g = p.eval("() => { const B = Reel.beats; if (!B || !B.has || !B.has()) return null; const g = B.grid; return { beat: g.beat, bar: g.bar, tempo: g.tempo, offset: g.offset || 0, source: g.source || null }; }")
     if g:
         bc = beat_check(D, g["beat"], g["bar"])
         report["beat"] = dict(bc, tempo=round(g["tempo"], 3), source=g["source"])
@@ -297,14 +297,18 @@ def measure(p, report, pairs=48, no_audio=False, out=None):
         nsamp = int(round(D * sr))
         xs = x[:nsamp]
         lvl = mixqa.seam_level(xs, sr)
-        spec = mixqa.spectrum_seam(xs, sr)
+        beat_lines = None
+        if g:
+            o, nb = g.get("offset") or 0.0, int(D / g["beat"] + 1e-6)
+            beat_lines = [o + k * g["beat"] for k in range(1, nb + 1) if 1e-6 < o + k * g["beat"] < D - 1e-6]
+        spec = mixqa.spectrum_seam(xs, sr, at=beat_lines)
         report["level"] = {k: v for k, v in lvl.items() if k != "curve"}
         report["level"]["ok"] = lvl["st_dip"] >= -SEAM_DIP_LU
         report["spectrum"] = spec
         if not report["level"]["ok"]:
             report["errors"].append(f"level: the short-term loudness dips {lvl['st_dip']:+.1f} LU at the wrap ({lvl['st_wrap']:.1f} against {lvl['st_around']:.1f} LUFS around it; more than {SEAM_DIP_LU} LU) — the sound thins out at the seam: keep the last section as full as the first (arrange=on turns it round), no fade, no gap")
         if not spec["ok"]:
-            report["errors"].append(f"spectrum: a band jumps {spec['wrap']:.1f} dB across the wrap, more than the music changes elsewhere ({spec['limit']:.1f} dB: its 90th percentile + 3) — the sound changes colour at the seam")
+            report["errors"].append(f"spectrum: a band jumps {spec['wrap']:.1f} dB across the wrap, more than the music changes elsewhere ({spec['limit']:.1f} dB: its 90th percentile + 3, on the {'other beat lines' if spec.get('against') == 'beats' else 'loop'}) — the sound changes colour at the seam")
         if out is not None:
             from tools import mixqa as _m
             _m.plot_seam(Path(out) / "loopqa.seam-audio.png", lvl["curve"], D, Path(report.get("scene", "")).name,

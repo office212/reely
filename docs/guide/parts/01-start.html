@@ -679,10 +679,10 @@ and any file 4× over or more fails), and the loudness: the target ±1 LUFS (−
 ≤ −1 dBTP, and encoded audio below full scale. Findings name the scene and the time. <code>out/&lt;name&gt;/qa.broken.png</code> shows the broken
 frames, and <code>qa.latest.json</code> holds everything as data. Exit code 1 on any error. Success ends with <code>QA passed</code>.</p>
 <p><b>The mix</b> (<code>tools/mixqa.py</code>): the page's mix and voice stem are bounced and measured — a <b>hole</b> (the short-term loudness more than
-6 LU under the level around it, outside a declared mute, freeze or a form's silence: an error), the voice <b>masked</b> (in 300 Hz – 4 kHz the voice
-less than 6 dB over the music and the effects on more than a quarter of its spoken frames: a warning, an error when the median is under 6 dB),
-the duck <b>pumping</b> (the music swelling between phrases and ducking back, more than 10 times a minute: a warning) and a loop's <b>seam</b>
-(a dip of more than 1.5 LU at the wrap). <code>qa.latest.json</code> has the numbers under <code>mix</code>.</p>
+6 LU under the level around it, outside a declared mute, freeze or a form's silence: a warning, more than 10 LU an error), the voice <b>masked</b> (in
+300 Hz – 4 kHz the voice less than 6 dB over the music and the effects on more than 30 % of its spoken frames: a warning, an error when the median is
+under 6 dB), the duck <b>pumping</b> (in a breath of 0.15–1.5 s the music's floor rising 4 dB over its level under the phrases either side, more than
+10 times a minute: a warning) and a loop's <b>seam</b> (a dip of more than 1.5 LU at the wrap). <code>qa.latest.json</code> has the numbers under <code>mix</code>.</p>
 
 <table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>input</code></td><td>(required)</td><td>A <code>*.scene.js</code> file, a built <code>index.html</code>, or a recorded mp4</td></tr>
