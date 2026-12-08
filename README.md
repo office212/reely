@@ -371,8 +371,8 @@ A word the shot does not know, or a focus anchor the narration never says, fails
 |---|---|
 | **Subjects** | `penguin` `chick` `bear` `bird` `fish` · `eye` `brain` `hand` `face` · `egg` (cracks and pips on cue) · `star` `orb` `sphere` `cube` `boulder` `iceberg` — each one breathes, blinks or looks around |
 | **The cast** | `man` `woman` `elder` `child` (tone, age, hair, outfit, eyes; `lips: true` speaks the narration, `act: 'auto'` acts it) · `dog` `cat` `horse` · any glTF model file (`model: 'hero.glb'`) — see [The cast](#the-cast) |
-| **Sets** | `studio` `void` `snow` `tundra` `ice` `sand` `rock` `water` |
-| **Light** | `day` `dawn` `golden` `overcast` `night` `aurora` `storm` `studio` `dramatic` `lab`, plus `haze` and a `gobo` (`blinds` `window` `leaves`) for visible shafts |
+| **Sets** | `room` `lab` `street` (depth layers, reflecting floors) · `studio` `void` `snow` `tundra` `ice` `sand` `rock` `water` |
+| **Light** | `loop` `rembrandt` `window` (portrait rigs) · `day` `dawn` `golden` `overcast` `night` `aurora` `storm` `studio` `dramatic` `lab`, plus `haze` and a `gobo` (`blinds` `window` `leaves`) for visible shafts |
 | **In the air** | `snow` `blizzard` `dust` `light` `mist` `rain` `embers` `spores` |
 | **Camera** | `push-in` `pull-out` `drift` `orbit` `rise` `descend` `tilt-up` `static` `handheld`; framing `wide` → `macro`; lens, f-stop, focus tracks |
 | **Look** | `natural` `teal-orange` `bleach` `warm` `cold` `mono` |
@@ -390,6 +390,23 @@ Without a GPU a full-quality frame costs about 2–4 s on a 4-core machine (thre
 CPU), so the 84 s example took 77 minutes to record.
 **[docs/realistic.md](docs/realistic.md)** has the whole guide: every shot key, how each effect is done, the
 quality tiers with measured times, and how to sculpt a new subject.
+
+### The showcase: every stage in one video
+
+<img src="docs/img/readme-showcase.webp" alt="Five frames of the showcase video: a woman in window light asking if that is really her, a man on the street, an elder in the lab, a child in the living room, the woman again speaking to the camera" width="100%">
+
+`videos/voice.scene.js` — *Why Does Your Voice Sound Weird?*, 11 scenes, 73 s — is the finish line of the realism
+program ([PROGRAM.md](PROGRAM.md)): one video that uses all of it at once. Four Vitruvian people, each with their own
+complexion, hair and idle body, speak the narration (lips, `act: 'auto'`, blinks after phrases, breaths before them, a
+conversation gaze); they stand in the room, the lab and the street (depth layers, floor reflections, contact shadows)
+under window, loop and Rembrandt light; the camera is held by someone, keeps the 180° rule across the two-shot and the
+single after it, and racks onto a face on a starred word; post grain, halation and skin protection finish each frame.
+Blocks (a flow, a cutaway, a comparison) and kinetic type sit over quiet shots of the same sets. The sound has each set's
+room tone and foley, a score that listens to the narrator (`voicescore`), and music and master lanes that follow a
+per-scene tension curve up to the rewind moment in scene 8 and down to a hushed ending.
+
+`reely judge` scores it **97/100**: hook, motion, dead air, cost, loudness (7.1 LU of range), layout, sync, eyetrace,
+the rewind moment and character realism (97) all pass; the tension fit is r = 0.65.
 
 ### The cast
 
@@ -908,6 +925,7 @@ What the director's tools show, on the yawn video:
 | `videos/faceid.scene.js` | How Does a Phone See Your Face in the Dark? | 5 × 8 s = 40 s | `dotmatrix` | a short format written for one style's own helpers |
 | `videos/penguin.scene.js` | How Do Penguins Survive the Cold? | 10 scenes, narration-timed ≈ 84 s | `realistic` | the realistic render mode: shots, a huddle of eight subjects, rack focus on words, blocks over shots |
 | `videos/yawn.scene.js` | Why do we yawn? | 11 scenes, narration-timed ≈ 84 s (a recorded voice) | `flat` | the first video made end to end with `/direct` and `reely direct`: a tension curve, a colour script that heats the picture and flips it cold, a 0.6 s freeze with every sound cut, mix lanes that follow the heat; judged 94/100, delivered to WhatsApp at 14.2 MB |
+| `videos/voice.scene.js` | Why Does Your Voice Sound Weird? | 11 scenes, narration-timed = 73 s | `realistic` | [the showcase](#the-showcase-every-stage-in-one-video): the speaking Vitruvian cast in three sets, coverage across a two-shot, blocks and kinetic type over shots, foley, voicescore, mix lanes on a tension curve, a rewind; judged 97/100 |
 
 ## Showreel
 

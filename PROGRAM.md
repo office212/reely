@@ -35,7 +35,7 @@ over as many sessions as it takes. **Read this file first in every session and r
 | 9 | Post: exposure-reactive grain, subtle halation, skin-tone protection under strong grades, gamut checks | merged (#38) |
 | 10 | Audio: ducking under narration, procedural synced SFX (footsteps, cloth, room tone), a short reverb matched to the set, true-peak / clipping checks in QA | merged (#39) |
 | 11 | QC hardening: golden + selftest render one face frame per character base, hash stability for untouched scenes, automatic failure on black / NaN frames, files over 16 MB, wrong durations | merged (#40) |
-| ★ | Finish line: one showcase video exercising everything, judged 95+, in the README | — |
+| ★ | Finish line: one showcase video exercising everything, judged 95+, in the README | judged 97 — PR open |
 
 ## The gate's baseline (stage 0, `reely frames` on main 9b87c1c)
 
@@ -104,7 +104,10 @@ Each stage that adds a capability adds the realism part that measures it (tools/
 
 ## Next step
 
-The finish line, on branch `ccr-b6168584-bu1wfv`: `videos/voice.scene.js` ("Why Does Your Voice Sound Weird?"), the
-showcase that uses every stage at once — the speaking Vitruvian cast in the room, the lab and the street, portrait rigs,
-coverage of a two-shot and its single, blocks and kinetic type over quiet shots, foley, a tension curve, a score that
-follows the narrator and a rewind moment. Make `reely judge` score it 95+, record it, put it in the README, then one PR.
+The finish line, on branch `ccr-b6168584-bu1wfv`: `videos/voice.scene.js` ("Why Does Your Voice Sound Weird?") is
+judged **97/100** (every measure passes: loudness range 7.1 LU, tension r 0.65, realism 97). The judge's road there: 74
+(realism 92 — the gamut part counted the caption and title accents, now left out by `tools/realism.py`; scene 11 shot
+3/4 in golden light — now front, window light, gaze on the lens; tension r −0.23 and a 1.6 LU wall) → 87 (per-scene
+tension, music lanes) → 97 (the master lane: a step back for the explanation, a hush for the release). It is in the
+README (`readme-showcase.webp`, `tools/gallery.py --only showcase`), the guide and CLAUDE.md. Remaining: record it,
+`reely encode` and `reely qa`, then the PR and its merge — after which the program is complete.

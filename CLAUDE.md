@@ -155,7 +155,8 @@ The older shape — a `titles: []` array beside `scenes`, `//@scenes N` + `//@sc
 
 `//@style realistic` renders each scene as a lit 3D **shot** (PBR materials, soft shadows, light shafts in haze,
 depth of field, motion blur, grain, slow camera moves). Everything else in this file still applies: `title`, `say`,
-word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene.js` is the example.
+word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene.js` is the example; `videos/voice.scene.js`
+is the showcase that uses every stage below at once (judged 97/100).
 
 ```js
 { bg: 'cool', title: 'A coat of *feathers*', say: 'A penguin wears more feathers than almost any other bird.',
