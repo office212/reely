@@ -43,7 +43,7 @@
     FRAME = 1 / 24,
     UNITS = ['beat', 'bar', 'half'],
     SUBS = ['beat', 'bar', 'half', 'onset'],
-    LABELS = ['start', 'drop', 'break', 'change', 'end'], // what tools/beats.py labels a section
+    LABELS = ['start', 'drop', 'break', 'change', 'end', 'intro', 'build', 'landing'], // what tools/beats.py labels a section (and a score's form: modules/musicform.js)
     quote = v => JSON.stringify(v),
     num = v => typeof v === 'number' && isFinite(v),
     r6 = v => Math.round(v * 1e6) / 1e6;
@@ -467,7 +467,7 @@
       list = all.filter(s => (label ? s.label === label : inner(s))).map(s => s.t);
       if (label !== 'start' && !list.length && !all.some(inner))
         throw new Error(
-          `${where}the anchor ${quote(ctx.spec)} needs sections, and ${g.source === 'score' ? "the generative score has none (its sections are the scenes: '@start')" : `${(g.track && g.track.audio) || 'this beat grid'} lists none (tools/beats.py found no drop, break or change in it; its start is '@section:start')`} — time the moment with '@bar#N' instead${spoken(name, arg, ctx)}`,
+          `${where}the anchor ${quote(ctx.spec)} needs sections, and ${g.source === 'score' ? "the generative score has none without a form (its sections are the scenes: '@start'; `music: { form: 'auto' }` gives it an intro, a build, a drop and a landing)" : `${(g.track && g.track.audio) || 'this beat grid'} lists none (tools/beats.py found no drop, break or change in it; its start is '@section:start')`} — time the moment with '@bar#N' instead${spoken(name, arg, ctx)}`,
         );
     }
     got = list.filter(t => t >= lo - EPS && t < hi - EPS);
@@ -483,6 +483,8 @@
     let all = g.cache.get('sections');
     if (all) return all;
     all = g.sections;
+    // the generative score with a form (modules/musicform.js): its sections — '@drop', '@section:build'
+    if (g.source === 'score' && R.musicform && R.ext && R.ext('musicform')) all = all.concat(R.musicform.sections());
     if (!all.some(s => s.label === 'start')) {
       const P = g.loop && g.loop.period > 0 ? g.loop.period : 0,
         starts = [{ t: 0, label: 'start', loop: 0 }];
@@ -581,8 +583,15 @@
         for (const t of list) mix(t);
       }
       for (const o of g.onsets) mix(o[1]);
-      for (const s of g.sections) mix(s.t);
-      return JSON.stringify(['beats', g.source, g.tempo, g.meter, g.offset, (h >>> 0).toString(16), g.sections.map(s => s.label).join(',')]);
+      let secs = g.sections;
+      if (g.source === 'score' && R.musicform && R.musicform.wants(v))
+        try {
+          secs = sectionsOf(g); // the form's sections move '@drop' as much as the tempo does
+        } catch (e) {
+          secs = g.sections;
+        }
+      for (const s of secs) mix(s.t);
+      return JSON.stringify(['beats', g.source, g.tempo, g.meter, g.offset, (h >>> 0).toString(16), secs.map(s => s.label).join(',')]);
     },
     /** S.pulse · S.beatPhase · S.barPhase · S.grid · S.drive(value, spec) — at the scene's global time S.T. */
     scene(S) {

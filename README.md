@@ -558,6 +558,15 @@ pad under every phrase, play a pickup into each breath, and resolve a sentence t
 chord and one that falls home to the tonic. `reely narrate --groove beat` moves each phrase inside its silence and
 stretches it by at most 6 % so the stressed syllables land on the beat.
 
+**Music with a form, and the voice where it is** (`modules/musicform.js`, `modules/mic.js`): `music: { form: 'auto' }`
+gives the generative score a shape — an intro, a build whose filter opens and whose arpeggio doubles into a riser, a
+drop on the tension curve's peak (on its bar line, after a declared beat of silence the judge reads as on purpose, with
+an impact under it) and a landing; `[[time, section], …]` or a scene's `form: { section: 'drop', at: '@word' }` writes
+it, and `'@drop'` times the picture on it. The narrator's voice follows the shot: `mic: 'auto'` lifts the lows of a
+close mic when a realistic camera frames a face and pans the speaker of a two-shot to where they stand (a small,
+equal-power, mono-safe pan); `voiceColor: 'inside'` is your voice as you hear it in your head, `'tape'` as a recording
+plays it back. A video without these keys sounds exactly as before.
+
 **Style genomes** (`styles/_genome.js`, `tools/genome.py`): `//@style genome:zuba` paints a video with a style written as
 data — palette, fonts, brush, shape, a background per mood, texture, motion, decoration, transition, title, mascot and
 sound palette — through the same interface as the hand-written styles. `reely style invent --seed 7` makes one,
@@ -1123,7 +1132,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `assets/` | the cast's committed models and maps (`vitruvian/` `makehuman/` `stylized/` `animals/`), each with its licence in `CREDITS.md` |
 | `styles/realistic.js` · `styles/_models.js` | the realistic render mode: renderer, light rigs, lens, particles · the sculpting kit and the subjects |
 | `blocks.js` · `objects.js` | the block catalog (comparison, flow, graph…) and the icon library every style draws in its own look |
-| `modules/*.js` | eighteen engine modules bundled into every video: `camera` `tracks` `beats` `motion` `tension` `loop` `morph` `worlds` `reactive` `droste` `timewarp` `multiplane` `colorscript` `kinetic` `foley` `voicescore` `sound` `synth` (`./reely catalog` lists what each reads and hooks) |
+| `modules/*.js` | twenty engine modules bundled into every video: `camera` `tracks` `beats` `motion` `tension` `loop` `morph` `worlds` `reactive` `droste` `timewarp` `multiplane` `colorscript` `kinetic` `foley` `musicform` `voicescore` `mic` `sound` `synth` (`./reely catalog` lists what each reads and hooks) |
 | `palettes.json` | twelve named palettes; every style takes any palette |
 | `videos/seed.scene.js` | the proof video (watercolor, 10 × 8 s) |
 | `videos/leaves.scene.js` | 9 scenes × 70/9 s = 70 s (papercut) |
@@ -1148,7 +1157,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 
 **Everything past the core plugs in the same way.** Every `modules/*.js` is bundled into every video (alphabetically,
 after engine, audio, director, objects and blocks, before the style) and registers itself with `Reel.extend({ id,
-order, about, keys, …hooks })`; a lower `order` wraps the rest (motion 10, tension 15, multiplane 18, droste 19, camera 20, beats 25, tracks 30, kinetic 35, loop 40, reactive 45, morph and worlds 50, synth 58, sound 60, foley 62, voicescore 64, timewarp 95, colorscript 97). A scene file may
+order, about, keys, …hooks })`; a lower `order` wraps the rest (motion 10, tension 15, multiplane 18, droste 19, camera 20, beats 25, tracks 30, kinetic 35, loop 40, reactive 45, morph and worlds 50, synth 58, sound 60, foley 62, musicform 63, voicescore 64, mic 66, timewarp 95, colorscript 97). A scene file may
 register one of its own above `Reel.video`:
 
 ```js
@@ -1460,7 +1469,7 @@ measurements on a smaller box.
 - ✅ **Camera:** eleven named moves, keyframes aimed at what a scene shows, seeded shake, a move that runs on over a cut, motion blur; each style says whether its decoration rides with the world
 - ✅ **Tracks:** layers on the video's timeline that live across cuts — keys, paths, follow, cycles in seconds or beats — under, over or on the hud
 - ✅ **Beat grid:** exact for the generative score, measured from a music file by `reely beats` (NumPy only); beat, bar, onset and section anchors, `S.pulse`; cuts put on the bar by `narrate --grid` and `beats --snap`
-- ✅ **Engine modules:** `Reel.extend` with its hook points and anchor heads; eighteen modules are built on it (camera, tracks, beats, motion, tension, loop, morph, worlds, reactive, droste, timewarp, multiplane, colour script, kinetic, foley, voicescore, sound, synth), and a scene file can add its own
+- ✅ **Engine modules:** `Reel.extend` with its hook points and anchor heads; twenty modules are built on it (camera, tracks, beats, motion, tension, loop, morph, worlds, reactive, droste, timewarp, multiplane, colour script, kinetic, foley, music form, voicescore, mic, sound, synth), and a scene file can add its own
 - ✅ **Regression harness:** `reely selftest` (unit tests, fixtures that declare their outcome, browser tests on real pixels and sound) and `reely golden` (sampled frames and audio bounces against a baseline); CI runs the selftest
 - ✅ **Realistic render mode:** 23 subjects (the cast of seven among them), 8 sets, 10 light rigs, 8 kinds of particles, 9 camera moves; depth of field with rack focus on a word, volumetric light, motion blur, groomed hair and fur, a skin model, a cast with a facial rig, glTF model files, catchlights
 - ✅ **Preview:** one frame in ≈ 1 s (2D) or ≈ 7.5 s (realistic)
@@ -1479,6 +1488,7 @@ measurements on a smaller box.
 - ✅ **Multiplane and the colour script:** `planes: [{ depth: 0.12, object: 'mountain' }, { depth: 2.6, objects: [...] }]` stacks scenery in front of and behind a scene that moves with the camera by its depth, and `lens: { focus: [[0, 'leaves'], ['@cabin', 'figure']], aperture: 0.6, haze: { amount: 0.5 } }` racks focus over it (depth of field, bokeh, aerial haze; text stays sharp; papercut and origami cast paper shadows instead); `colorscript: 'auto'` grades the whole video along its tension curve — cool and soft when calm, hot and contrasty at the peak, warm and light in the release — or follows keys of palettes and grades, holding the grade back wherever a label would stop reading; `reely colorscript` paints the strip
 - ✅ **Kinetic type and acting:** `kinetic: 'slam'` sets the say as type on its word timings (pop slam type wave stack split; emphasis, stress measured in the voice, beat snapping); `actor: { act: 'auto' }` acts the say by rules and moves the lips with the voice
 - ✅ **Foley, spatial sound and a score that listens:** `foley: 'auto'` places taps, ticks, swishes and thumps where the picture moves and pans each where its cause is; `voicescore: { follow: true }` thins the score under phrases, fills the breaths and answers a question with a suspended chord; `narrate --groove` puts stressed syllables on the beat
+- ✅ **Music with a form, and the voice where it is:** `music: { form: 'auto' }` plays an intro, a build into a riser, a drop on the tension peak after a declared silence and a landing (`'@drop'` times the picture on it); `mic: 'auto'` gives a close shot of a face a close mic's lows and pans the speaker of a two-shot where they stand; `voiceColor: 'inside' | 'tape'`
 - ✅ **Style genomes:** `reely style invent / breed` writes a visual style as data (`styles/genomes/`), contrast-checked on every mood, painted through the same interface as the hand-made styles (`//@style genome:zuba`)
 - ✅ **Eyetrace, variants, poster, delivery:** `reely eyetrace` predicts the gaze across every cut and flags a jump; `reely variants --judge` ranks N variants of one file; `reely poster` picks the cover frame; `reely encode` makes the delivery file at its size budget (two-pass, the sound true-peak limited so the file passes `reely qa`, the script carried over)
 - ✅ **The cast:** the Vitruvian people (CC0, CharMorph; a face rig that speaks and acts), MakeHuman bodies with scanned skin detail, the stylized game bodies with painted outfits, hung skirts and relaxed hands, sculpted people and licensed animals — every model offline, every licence in `CREDITS.md`
