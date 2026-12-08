@@ -45,8 +45,8 @@ first, because every later stage is cheaper with them; the no-code studio comes 
 | # | stage | status |
 |---|---|---|
 | 12 | Speed: the picture and the sound cached apart (a mix-only change re-renders no frame of the proxy or the record); the judge reuses the record's frames when they are newer; the stall after the last frame found and fixed | ✓ #42 |
-| 13 | The voice: a neural TTS engine behind `reely narrate` (offline, licence-clean), breaths and room on the voice, lip-sync from phonemes (forced alignment), stress measured on the real voice | in progress |
-| 14 | Gestures and emotion: hand and arm gestures timed to the phrases and the stressed words (beats, points, counts, open palms); emotion from the text (`cringe` a grimace, `strange` a raised brow, a soft smile on a warm line) | — |
+| 13 | The voice: a neural TTS engine behind `reely narrate` (offline, licence-clean), breaths and room on the voice, lip-sync from phonemes (forced alignment), stress measured on the real voice | ✓ #43 |
+| 14 | Gestures and emotion: hand and arm gestures timed to the phrases and the stressed words (beats, points, counts, open palms); emotion from the text (`cringe` a grimace, `strange` a raised brow, a soft smile on a warm line) | in progress |
 | 15 | Interaction: a pair that looks at each other, a listener that nods and reacts, a speaker that glances at the graphic as it lands, a flinch when a title slams | — |
 | 16 | Bodies in the set: walking into and across the frame, sitting on the sofa, leaning on the bench; objects held in the hand (a phone, a cup, a microphone) with a real grip | — |
 | 17 | The world alive: time of day and weather that change inside a scene (sunset, rain that starts), practicals that switch on a word, a phone screen lighting a face, glass and water that refract, breath vapour in the cold, an animal that watches the speaker | — |
@@ -133,12 +133,15 @@ Each stage that adds a capability adds the realism part that measures it (tools/
   `.engine` and does not tie a scene's fingerprint to the file (a mix-only change re-renders no frame), the grain holds
   still under `Reel.texture.force`, the judge reuses a full record of the same build (measured at the proxy's size).
 
+- Stage 13 — PR #43: the voice. Kokoro-82M (int8, sherpa-onnx, 28 English speakers; `reely voices install kokoro`)
+  behind `reely narrate`, numbers and symbols spelled out, breaths in the pauses and a booth room; `tools/align.py`
+  (espeak-ng's own events warped onto the take by MFCC + DTW) writes `phones` into the manifest; the lips read the
+  phonemes (the cast's rig and the 2D actor); a scene's `voice:`. The showcase narrated by four speakers, judged 97.
+  Selftest 371/371, frames 97 → 97.
+
 ## Next step
 
-Stage 13, the voice, on branch `ccr-b6168584-bu1wfv`. Built: `tools/tts.py` (Kokoro-82M v1.0 int8 through sherpa-onnx,
-28 English speakers, installed by `reely voices install kokoro` outside the repository; numbers and symbols spelled out,
-a word the lexicon lacks phonemised by espeak-ng into Kokoro's symbols — the voice would skip it), breaths in the pauses
-and a booth room on the track; `tools/align.py` (espeak-ng's own word and phoneme events through libespeak-ng, warped
-onto the recording by MFCC + DTW) puts `phones` into the manifest; the lips read the phonemes 30 ms ahead (p b m close,
-f v on the teeth, u: round, i: wide), the cast's rig and the 2D actor alike; a scene's `voice:` picks its speaker. The
-showcase is narrated by four speakers. Remaining: judge ≥ 95, full selftest, the proof, the PR.
+Stage 14, gestures and emotion, on branch `ccr-b6168584-bu1wfv`. Built: `gesturePlan` (McNeill's phases: points on
+*you*, open palms on a question, a count on the other hand, beats on the stressed words), `armRig` aiming the arms
+through the rest fixes, the fingers per gesture, `emotionPlan` (grimace, doubt — the rig's new `browRaise` — warm), the
+realism part `gesture`. Stages 15–25 are being built in parallel on branches s15–s25 and merge in order after it.
