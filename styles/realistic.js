@@ -3006,7 +3006,7 @@
         }
         has('sets', d.set, 'set');
         if (!Array.isArray(d.light)) has('lights', d.light, 'light'); // keys of rigs: REAL.world.validate below
-        problems.push(...REAL.world.validate(d, where, t => R.timeOf(i, t))); // stage 17: light keys, weather, practical, screen, cold
+        if (REAL.world) problems.push(...REAL.world.validate(d, where, t => R.timeOf(i, t))); // stage 17: light keys, weather, practical, screen, cold
         const ang = d.camera && typeof d.camera === 'object' ? d.camera.angle : null;
         if (ang != null && typeof ang !== 'number' && !(ang in VIEWS)) problems.push(`${where}: camera angle ${JSON.stringify(ang)} — degrees around the subject, or ${Object.keys(VIEWS).join(', ')}`);
         has('looks', d.look, 'look');
