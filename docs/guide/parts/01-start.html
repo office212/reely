@@ -172,10 +172,22 @@ narration files (<code>&lt;name&gt;.narration.*</code>), <code>palettes.json</co
 and the browser refreshes itself and carries on from the same point in time. A failed build is shown as a red panel at the foot of the page, with every problem, and the page
 refreshes as soon as the fix is saved. Stop it with Ctrl-C.</p>
 
+<p><strong>The editor.</strong> Beside the preview the page shows a <strong>timeline</strong> of the scenes along the bottom (a cell per scene: its number, its title,
+its length and a thumbnail taken when the preview stops in it) and a <strong>panel</strong> on the right. Click a scene: the preview pauses 60 % into it and the
+panel shows its fields — the title, the say (read-only when the video is narrated: change it in the file, then <code>reely narrate</code>), the background mood,
+the camera move, for a realistic shot its light rig, set, look, camera move, size, angle, height, lens and f-stop (or the sentence, when the shot is written
+as one), and every block's labels and numbers (a flow's steps, a timeline's events, a graph's data, a comparison's sides). A change — a new choice, or text
+confirmed with Enter — is written into the scene file: exactly that value, in the quotes it had, or one new key where its neighbours sit; <em>(not set)</em>
+takes an optional key out. The server notices the save and rebuilds, and the preview comes back to the same frame, still paused, so you see the change at once.
+What the panel cannot place without guessing it shows read-only with the reason: a value written as an expression, camera keyframes, a size range, a scene
+built by code, a key written twice. If the file changed on disk since the panel read it (you saved it in your editor), the change is refused and the panel
+reloads. Editing only works on this machine (<code>127.0.0.1</code>): with any other <code>--host</code> the panel is read-only.</p>
+
 <table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>scene</code></td><td>(required)</td><td>The scene file</td></tr>
 <tr><td><code>--port</code></td><td><code>4173</code></td><td>The server's port</td></tr>
-<tr><td><code>--host</code></td><td><code>127.0.0.1</code></td><td>The address the server listens on</td></tr>
+<tr><td><code>--host</code></td><td><code>127.0.0.1</code></td><td>The address the server listens on (editing is off on any other)</td></tr>
+<tr><td><code>--no-editor</code></td><td>—</td><td>Serves the video page alone, without the timeline and the panel</td></tr>
 <tr><td><code>--style</code></td><td>—</td><td>Overrides <code>//@style</code></td></tr>
 <tr><td><code>--palette</code></td><td>—</td><td>Overrides <code>//@palette</code></td></tr>
 </tbody></table>
@@ -400,8 +412,9 @@ A track with no pulse, silence or a file shorter than 4 seconds gets <code>stead
 
 <!-- ───────────────────────── dev ───────────────────────── -->
 <h3 id="ch03-dev"><code>reely dev</code>: live preview</h3>
-<p>Rebuilds and refreshes on every save, at <code>http://127.0.0.1:4173</code>. The options (<code>--port 4173</code>, <code>--host 127.0.0.1</code>,
-<code>--style</code>, <code>--palette</code>) and how the command behaves are described in <a href="#ch02-dev">chapter 2</a>.</p>
+<p>Rebuilds and refreshes on every save, at <code>http://127.0.0.1:4173</code>, with a timeline of the scenes and a panel that edits the selected one. The options
+(<code>--port 4173</code>, <code>--host 127.0.0.1</code>, <code>--style</code>, <code>--palette</code>, <code>--no-editor</code>) and how the command and its editor behave are
+described in <a href="#ch02-dev">chapter 2</a>.</p>
 
 <!-- ───────────────────────── preview ───────────────────────── -->
 <h3 id="ch03-preview"><code>reely preview</code>: a test frame</h3>
@@ -481,6 +494,10 @@ into the mp4 (the <code>reely_script</code> tag). When the estimate is over 20 m
 <tr><td><code>--no-cache</code></td><td>—</td><td>Renders every scene, even one whose fingerprint has not changed</td></tr>
 <tr><td><code>--scenes 3,7-8</code></td><td>—</td><td>Renders only these scenes. The others' segments come from the cache</td></tr>
 <tr><td><code>--resume</code></td><td>—</td><td>After an interruption: only what did not finish, then assembly. Not together with <code>--scenes</code></td></tr>
+<tr><td><code>--shard K/N</code></td><td>—</td><td>Renders only the scenes shard K of N is given (the plan of <code>reely shard plan … --n N</code>, the same on every machine) into the scene cache; nothing is assembled unless every scene is then cached. Shard 1 also bounces the soundtrack. Not with <code>--scenes</code>, <code>--resume</code>, <code>--merge</code>, <code>--no-cache</code> or <code>--stems</code></td></tr>
+<tr><td><code>--costs JSON</code></td><td>—</td><td>With <code>--shard</code>: balance the plan by the seconds an earlier record measured (<code>render.latest.json</code> or <code>shard.latest.json</code>; give every machine the same file)</td></tr>
+<tr><td><code>--merge SRC…</code></td><td>—</td><td>Assembles the mp4 from other machines' scene caches (tars of <code>reely cache export</code>, <code>out/&lt;name&gt;/</code> or cache folders): a segment is taken only for the scene whose fingerprint this build gives it, nothing is rendered, and a scene no source brings fails the run</td></tr>
+<tr><td><code>--cache-dir DIR</code></td><td><code>out/&lt;name&gt;/.record</code></td><td>Where the scene cache lives (segments, fingerprints, the bounced soundtrack)</td></tr>
 <tr><td><code>--capture</code></td><td><code>raw</code></td><td><code>raw</code>: lossless pixels straight to the encoder (the fastest) · <code>png</code>: lossless screenshots to disk · <code>jpeg</code>: q92</td></tr>
 <tr><td><code>--jpeg</code></td><td>—</td><td>The same as <code>--capture jpeg</code></td></tr>
 <tr><td><code>--crf</code></td><td><code>18</code> (with <code>--proxy</code>: <code>26</code>)</td><td>x264 quality</td></tr>
@@ -499,8 +516,44 @@ into the mp4 (the <code>reely_script</code> tag). When the estimate is over 20 m
 </tbody></table>
 <p><strong>The picture and the sound are cached apart.</strong> A scene's fingerprint holds only what its pixels depend on. The mix, the sound design, the foley and the score are not in it, so a change to the sound re-renders no frame: only the soundtrack is bounced again, in seconds. <code>Reel.marks()</code>, which foley and the layout check ask a scene for, renders it only for what it reports: a 3D shot reports no box, so it is not lit. The soundtrack of a realistic video with <code>foley: 'auto'</code> bounces in about 18 s instead of over an hour.</p>
 
+<p><strong>The soundtrack is cached too.</strong> Chromium's offline audio bounce is not bit-stable: from one bounce to the next about one sample in a thousand lands a
+step away. So the bounce is kept in the cache with the page it was made from, and a record whose scenes are all cached reuses it (<code>↺ the soundtrack of this
+build is in the cache</code>; <code>--no-cache</code> bounces again): recording an unchanged build twice gives the same file.</p>
+
 <div class="tip">For a long video: <code>--scenes 1-6</code>, then <code>--scenes 7-12</code>, and after an interruption <code>--resume</code>. Segments are written under a temporary name
-and get their final name only when ffmpeg finishes successfully, so a run that was stopped leaves no broken file behind.</div>
+and get their final name only when ffmpeg finishes successfully, so a run that was stopped leaves no broken file behind. On several machines: see
+<a href="#ch03-shard">shards</a> below.</div>
+
+<!-- ───────────────────────── shard ───────────────────────── -->
+<h3 id="ch03-shard"><code>reely shard</code> and <code>reely cache</code>: one record on several machines</h3>
+
+<p>A long record splits across machines by scene. Give each machine a copy of the repository at the same revision, with the same ffmpeg (and, for files that are the
+same to the byte, the same number of CPUs: x264's threads shape the bitstream, never the frames). Then:</p>
+
+<pre><code>./reely shard plan videos/salt.scene.js --n 3                      # the plan: which scenes each machine renders
+./reely render videos/salt.scene.js --shard 1/3                    # on machine 1 (and 2/3, 3/3 on the others)
+./reely cache export videos/salt.scene.js --out salt-1.tar         # each machine: its cache as one file
+./reely render videos/salt.scene.js --merge salt-1.tar salt-2.tar salt-3.tar   # on one machine: the mp4, no frame rendered</code></pre>
+
+<p>The plan needs nothing but the repository, so every machine works out the same one for itself. It deals the scenes longest first, each onto the shard with
+the least work so far. A scene's work is its frames times a weight a frame: a 2D style 40, three3d and space 300, a realistic shot 600 plus what its subjects cost
+(a person 1500–2600, an animal 600–2400). With <code>--costs out/salt/render.latest.json</code> (or a <code>shard.latest.json</code>, which every shard writes) the seconds
+an earlier record measured are used instead — give every machine the same file. A shard renders its scenes not already in its cache and assembles nothing;
+shard 1 also bounces the soundtrack for the merge.</p>
+
+<p>A bundle is an uncompressed tar (<code>reely-cache.json</code>: each segment's scene, fingerprint and sha256; the segments; the bounced soundtrack with the page
+it belongs to). The merge checks every sha256, takes a segment only for the scene whose fingerprint this build gives it — a shard rendered from another revision
+is refused scene by scene — and fails naming any scene no source brought (render those with <code>--scenes</code>, or merge again with the missing shard). Its
+picture is the single-machine record's, bit for bit; its sound is the bounce shard 1 made. <code>reely cache import x.scene.js a.tar b.tar</code> copies a
+bundle into this machine's cache without the strict check (the next record checks every fingerprint), and <code>reely cache ls</code> lists the cache.
+<code>--cache-dir DIR</code> runs several shards on one machine, each in its own folder.</p>
+
+<table><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>reely shard plan x.scene.js --n N [--costs JSON] [--json]</code></td><td>Prints the scenes, frames and share of the work of every shard, and the commands to run</td></tr>
+<tr><td><code>reely cache export x.scene.js --out f.tar [--scenes 3,7-8] [--proxy]</code></td><td>The cached segments (and the soundtrack) as one tar</td></tr>
+<tr><td><code>reely cache import x.scene.js f.tar … [--proxy]</code></td><td>Bundles or other machines' folders into this cache</td></tr>
+<tr><td><code>reely cache ls x.scene.js [--proxy]</code></td><td>The cached segments: scene, fingerprint, size</td></tr>
+</tbody></table>
 
 <!-- ───────────────────────── encode ───────────────────────── -->
 <h3 id="ch03-encode"><code>reely encode</code>: the delivery file</h3>

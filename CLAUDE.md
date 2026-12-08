@@ -17,12 +17,17 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely narrate videos/<name>.scene.js   narration audio + word timings → videos/<name>.narration.json (--grid bar: cuts on bar lines;
                                       --groove beat|half: the stressed syllables onto the beat grid)
 ./reely beats videos/<name>.scene.js  the beat grid of a //@music file= track → videos/<name>.beats.json (--snap: cuts against the grid)
-./reely dev videos/<name>.scene.js    live preview at http://127.0.0.1:4173 (rebuilds + refreshes on save)
+./reely dev videos/<name>.scene.js    live preview + editor at http://127.0.0.1:4173 (rebuilds + refreshes on save; a timeline of
+                                      the scenes, a panel that writes the selected scene's fields into the file; --no-editor)
 ./reely preview videos/<name>.scene.js --scene 3 [--at @word]   one test frame → out/<name>/preview.png (--at alone: 12.5 · 3:@word+0.2)
 ./reely check videos/<name>.scene.js  QA sheet + layout checks + encoding-cost estimate → out/<name>/sheet.latest.png, layout.latest.json
 ./reely render videos/<name>.scene.js record out/<name>/<name>.mp4 (unchanged scenes are reused; --no-cache; --stems: each bus as a WAV;
                                       a black, flat or NaN-marked frame or a file of the wrong length fails it — --no-guard;
-                                      --proxy: 540×960, fast encode → out/<name>/<name>.proxy.mp4, its own cache)
+                                      --proxy: 540×960, fast encode → out/<name>/<name>.proxy.mp4, its own cache;
+                                      --shard K/N: only that shard's scenes into the cache · --merge SRC…: the mp4 from other
+                                      machines' caches, nothing rendered · --cache-dir DIR; see "Shards and the live editor")
+./reely shard plan videos/<name>.scene.js --n N   which scenes each of N machines renders (balanced by cost; --costs a render.latest.json)
+./reely cache export|import|ls videos/<name>.scene.js   the scene cache (segments + the bounced soundtrack) as a tar that travels
 ./reely encode videos/<name>.scene.js   the delivery file: the recorded master → out/<name>/<name>.whatsapp.mp4 at its size budget
                                       (//@deliver, else whatsapp: 16 MB; --to 25MB | tiktok | reels | shorts; two-pass, a remux
                                       when the master fits; the sound true-peak limited to −1.5 dBTP before AAC and measured ≤ −1, so qa passes;
@@ -972,6 +977,51 @@ largest figure or actor 30, contrast 30, no caption chip 10; a cut in flight or 
 cover art (iTunes metadata) or the director's script (an mdta key), never both — ffmpeg writes one or the other — so the
 master keeps its script (`reely reverse` reads it) and `reely render … --poster` attaches a cover only to a master
 recorded with `--no-script` (otherwise a `!` line says where the cover goes).
+
+### Shards and the live editor (tools/shard.py, tools/cache.py, tools/_devedit.py, tools/_scenesrc.py)
+
+**Shards** — one record over several machines, each a copy of the repository (same revision, same ffmpeg):
+
+```
+./reely shard plan videos/x.scene.js --n 3                   the plan (the same on every machine: it needs nothing but the repo)
+./reely render videos/x.scene.js --shard K/3                 on machine K: its scenes into out/x/.record/ (shard 1 also bounces the sound)
+./reely cache export videos/x.scene.js --out x-K.tar         its cache as one file → copy the tars to one machine
+./reely render videos/x.scene.js --merge x-1.tar x-2.tar x-3.tar   the mp4 from the caches: no frame rendered
+```
+
+The plan deals scenes longest-processing-time first by frames × a weight a frame (2D 40, three3d / space 300, a realistic
+shot 600 + its subjects by CLAUDE.md's cost table; `--costs render.latest.json` or `shard.latest.json`: the measured seconds
+— hand every machine the same file). A shard renders its scenes not already cached, writes `out/<name>/shard.latest.json`
+(seconds per scene: the next plan's `--costs`) and assembles nothing unless every scene is then cached. A bundle
+(`reely-cache/1`: an uncompressed tar, `reely-cache.json` with each segment's scene, fingerprint and sha256, the segments,
+and the bounced soundtrack with the page hash it was bounced from) is checked on import; `--merge` takes a segment only
+for the scene whose fingerprint this build gives it (a shard of another revision is refused scene by scene), fails naming
+the scenes no source brought (`--scenes …` renders them), and takes the soundtrack of this page. Sources: tars,
+`out/<name>/` folders or cache folders. `reely cache import` copies without checking (the next record does), `ls` lists.
+**The same file**: a segment is the same bytes on any machine (same repository, ffmpeg and CPU count for x264, whose
+threads shape the bitstream — never the frames); Chromium's audio bounce is not bit-stable (golden.py: a sample in a
+thousand a step away), so the soundtrack is cached with its page hash — a record whose scenes are all cached reuses it
+(`↺ the soundtrack of this build is in the cache`; `--no-cache` bounces again), and a merge takes shard 1's. Two shards
+merged give the single record's video stream bit for bit, and its file byte for byte given the same bounce.
+`--cache-dir DIR` keeps the cache elsewhere (several shards on one machine). Refused: `--shard` with `--scenes` /
+`--resume` / `--merge` / `--no-cache` / `--stems` (the merge takes `--stems`). Tests: `tests/unit/shard_test.py`,
+`tests/browser/shard.py` (SLOW: two shards + merge against one record, `tests/shard.scene.js`).
+
+**The live editor** (`reely dev`): `/` is a shell — the preview (the built page in a frame, `/__reely/stage`; it reloads
+itself after a rebuild and comes back to the same time, paused when it was paused), a timeline strip (a cell per scene:
+number, title, length, a thumbnail taken when the preview stops in it; a click pauses the preview 60 % into the scene) and
+a panel of the selected scene's fields: title, say (read-only when narrated: `reely narrate` again), `bg`, the camera move
+(2D) or the shot (realistic: a sentence as text; an object's `light` `set` `look` and `camera.move` `size` `angle`
+`height` `lens` `fstop`, a missing `shot.camera` created on the first), and each block's scalar keys, its items' `label`
+`when` `value` `note`, a comparison's sides. A change is written by `tools/_scenesrc.py`: a JS lexer finds the one
+`scenes: [ … ]` array and replaces exactly the value's characters (its quotes kept) or inserts one property where its
+neighbours sit (one line or one per line); `(not set)` takes an optional key out. Refused with the reason, the file
+untouched: no or two `scenes` arrays, a scene built by code (a call; a spread ends the numbering), an expression, a list
+(keyframes, a size range), a key written twice, a choice outside its list, an edit against a file that changed on disk
+since the panel read it (409). The server stays on 127.0.0.1: editing is off on any other `--host`, and every edit carries
+the page's token. `--no-editor`: the page alone at `/`. Tests: `tests/unit/scenesrc_test.py` (shapes, edits, refusals, the
+choices against `reely real --json`), `tests/unit/devedit_test.py` (the server without a browser),
+`tests/browser/dev_editor.py`.
 
 <!-- catalog:start (generated by `reely catalog --write` — do not edit by hand) -->
 ### Block catalog

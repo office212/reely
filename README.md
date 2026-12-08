@@ -212,6 +212,9 @@ and `qa.py`, which also run on their own (the option tables below are theirs). `
 ./reely poster   videos/x.scene.js         # the best frame as cover art → out/x/poster.png + thumb.png (encode --poster attaches it)
 ./reely style    invent --seed 7           # a new visual style as data → styles/genomes/<name>.json (breed a b · sheet · show · list · check)
 ./reely showreel                           # the ten reference productions: build → check → proxy → judge, unattended
+./reely dev      videos/x.scene.js         # live preview + editor: a timeline of the scenes, a panel that edits one, rebuilt at once
+./reely shard    plan videos/x.scene.js --n 3   # which scenes each of three machines renders (render --shard K/3, then --merge)
+./reely cache    export videos/x.scene.js --out x-1.tar   # the scene cache as a file that travels (import · ls)
 ```
 
 **Requirements:** Python 3.10+, a Chromium, and `ffmpeg` on the `PATH`. Node is optional; when present,
@@ -598,6 +601,13 @@ python build.py videos/cats.scene.js       # → out/cats/index.html, open it in
 A mistake stops the build with a plain message and a non-zero exit code: an unknown `//@` key, a
 colour that isn't hex, a font that isn't in `fonts/fonts.json`, a title count that doesn't match
 `//@scenes`, a sound effect or pose that doesn't exist, an anchor that names a word the scene never says.
+
+Or keep `./reely dev videos/cats.scene.js` open (http://127.0.0.1:4173): it rebuilds on every save, and beside the
+preview it shows a **timeline** of the scenes (number, title, length, a thumbnail) and a **panel** for the scene you
+click — title, background mood, the camera move, a realistic shot's light rig, set, size and angle, every block's labels
+and numbers. A change in the panel is written into the scene file — exactly that value, the rest of the file byte for
+byte — and the preview rebuilds and comes back to the same frame. Whatever the panel cannot place without guessing (a
+value that is an expression, camera keyframes, a scene built by code) it shows read-only, with the reason.
 
 **4. Run the QA sheet.** One image shows four moments of every scene, what each frame cost to render,
 any console errors, and whether the video is deterministic.
@@ -1073,6 +1083,29 @@ sample, and `reely check` reports one as a broken frame. `tests/bases.scene.js` 
 (Vitruvian, MakeHuman, sculpted, stylized) into every golden run and every selftest (`tests/browser/bases.py`: lit, in
 frame, unmarked, the same hash in any order and after a rebuild, and a change to one scene moves only that scene's
 frame and the fingerprints of it and the scene after it).
+
+### Several machines: shards
+
+A long record splits across machines by scene, and the scene cache carries the work back (stage 23). Each machine has
+a copy of the repository at the same revision (and the same ffmpeg):
+
+```sh
+./reely shard plan videos/salt.scene.js --n 3                       # the plan: the same on every machine, from the repository alone
+./reely render videos/salt.scene.js --shard 2/3                     # on machine 2: its scenes into out/salt/.record/, nothing assembled
+./reely cache export videos/salt.scene.js --out salt-2.tar          # its cached segments (+ shard 1: the soundtrack) as one tar
+./reely render videos/salt.scene.js --merge salt-1.tar salt-2.tar salt-3.tar   # on one machine: the mp4, no frame rendered
+```
+
+The plan deals the most expensive scene first onto the least-loaded shard; a scene's cost is its frames × a weight
+a frame (2D, the GPU styles, a realistic shot by the subjects it names), or the seconds an earlier record measured
+(`--costs out/salt/render.latest.json` — give every machine the same file). A merge takes a segment only for the scene
+whose fingerprint this build gives it, so a shard rendered from another revision is refused scene by scene, and it
+fails naming any scene no shard brought. The picture of a merged file is the single-machine record's bit for bit; the
+soundtrack is the bounce shard 1 made and carried in its cache, because Chromium's offline audio bounce is not
+bit-stable from one bounce to the next (a sample in a thousand a step away). With the same bounce the file is the same
+bytes — and a record whose scenes are all cached now reuses the soundtrack cached with them, so recording an unchanged
+build twice gives the same file. `--cache-dir DIR` puts the cache elsewhere; `reely cache import` / `ls` move and list
+it. `tests/browser/shard.py` records `tests/shard.scene.js` once on one "machine" and once as two shards and compares.
 
 ### Long records
 
