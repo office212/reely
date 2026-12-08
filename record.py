@@ -195,7 +195,12 @@ FINGERPRINT_JS = """() => {
   // a function an engine module installed (it carries .engine) is engine code, not the scene file's: its source is in the
   // shared scripts and what it reads is in that module's fingerprint(), so it does not tie the scene to the whole file
   const ser = (x, i) => JSON.stringify(x === undefined ? null : x, (k, val) => { if (typeof val === 'function') { if (val.engine) return 'engine:' + val.engine; code[i] = true; return 'fn:' + val.toString(); } return val; });
-  const one = i => [ser(v.scenes[i], i), ser(v.titles[i], i), Reel.SCENE_DURS[i], ser(Reel.sceneWords(i).map(w => [w.w, w.t0, w.t1]), i), ser(Reel.beats[i], i)]
+  // keys an engine module marks as sound only (Reel.extend keys.audio: a scene's `form`, `mic`, `voiceColor`) never change a
+  // pixel: left out of the scene's definition, so a sound edit draws no frame again (a scene without one is serialised as before)
+  const mods0 = Reel.ext && Reel.ext.all ? Reel.ext.all() : [], AUDIO = new Set(mods0.flatMap(d => (d.keys && d.keys.audio) || []));
+  const pic = x => { if (!x || typeof x !== 'object' || Array.isArray(x) || !Object.keys(x).some(k => AUDIO.has(k))) return x;
+    const o = {}; for (const k of Object.keys(x)) if (!AUDIO.has(k)) o[k] = x[k]; return o; };
+  const one = i => [ser(pic(v.scenes[i]), i), ser(v.titles[i], i), Reel.SCENE_DURS[i], ser(Reel.sceneWords(i).map(w => [w.w, w.t0, w.t1]), i), ser(Reel.beats[i], i)]
     .concat(Reel.scenePhones && Reel.scenePhones(i).length ? [ser(Reel.scenePhones(i).map(x => [x.p, x.t0, x.t1]), i)] : []);  // the phonemes move the lips
   // what an engine module says scene i also depends on (the camera: every camera of the video and the cuts) — appended
   // only when a module says something, so the fingerprints of a video that uses no such module stay as they were
@@ -207,7 +212,7 @@ FINGERPRINT_JS = """() => {
   // a video-level key an engine module reads (its Reel.extend keys.video: `tracks` live on the whole timeline, a video-level
   // `camera`) may change any scene — appended only when set, so the caches of videos without one stay valid
   const mods = Reel.ext && Reel.ext.all ? Reel.ext.all() : [],
-    wide = [...new Set(mods.flatMap(d => (d.keys && d.keys.video) || []))].filter(k => v[k] != null).sort();
+    wide = [...new Set(mods.flatMap(d => (d.keys && d.keys.video) || []))].filter(k => v[k] != null && !AUDIO.has(k)).sort();
   if (wide.length) {
     const all = ser(wide.map(k => [k, v[k]]), n);
     for (let i = 0; i < n; i++) scenes[i] += '|' + all;
@@ -672,6 +677,15 @@ def main():
     ap.add_argument("--no-cache", action="store_true", help="render every scene, also the ones whose fingerprint has not changed since the last record")
     ap.add_argument("--scenes", help="render only these scenes, e.g. 3,7-8; finished segments of the other scenes are reused")
     ap.add_argument("--resume", action="store_true", help="render only the scenes an interrupted run did not finish, then assemble")
+    ap.add_argument("--shard", metavar="K/N",
+                    help="render only the scenes shard K of N is given (`reely shard plan … --n N` prints the plan; the same on every machine) into the "
+                         "scene cache, and assemble nothing unless every scene is then cached; carry the cache over with `reely cache export`")
+    ap.add_argument("--costs", action="append", default=[], metavar="JSON",
+                    help="with --shard: balance the plan by the seconds an earlier record measured (render.latest.json / shard.latest.json; give every machine the same file)")
+    ap.add_argument("--merge", nargs="+", metavar="SRC",
+                    help="assemble from other shards' scene caches (tars of `reely cache export`, out/<name>/ or cache folders): each segment whose "
+                         "fingerprint is this build's is taken, nothing is rendered, and a scene no source brings fails the run")
+    ap.add_argument("--cache-dir", metavar="DIR", help="keep the scene cache (segments, fingerprints, the bounce) in DIR instead of out/<name>/.record (.proxy)")
     ap.add_argument("--capture", choices=["raw", "png", "jpeg"], default="raw",
                     help="raw: lossless canvas pixels piped to the encoder (default, fastest) · png: lossless screenshots on disk · jpeg: q92 screenshots")
     ap.add_argument("--jpeg", action="store_true", help="same as --capture jpeg")
@@ -706,6 +720,20 @@ def main():
         fail("--fps must be at least 1")
     if a.scenes and a.resume:
         fail("use --scenes or --resume, not both")
+    shard_k = shard_n = None
+    if a.shard:
+        try:
+            from tools.shard import parse_shard
+            shard_k, shard_n = parse_shard(a.shard)
+        except ValueError as e:
+            fail(str(e))
+    picked = [o for o, on in (("--scenes", a.scenes), ("--resume", a.resume), ("--shard", a.shard), ("--merge", a.merge)) if on]
+    if len(picked) > 1:
+        fail(f"use one of {' / '.join(picked)}: each picks the scenes this run renders")
+    if (a.shard or a.merge) and a.no_cache:
+        fail(f"{'--shard' if a.shard else '--merge'} works through the scene cache: drop --no-cache")
+    if a.costs and not a.shard:
+        fail("--costs balances a --shard plan: give --shard K/N too (or use `reely shard plan … --costs`)")
     if a.crf is None:
         a.crf = PROXY_CRF if a.proxy else 18
     if a.preset is None:
@@ -734,8 +762,8 @@ def main():
         html = src.resolve()
     name = html.parent.name
     out = Path(a.out).resolve() if a.out else html.parent / (f"{name}.proxy.mp4" if a.proxy else f"{name}.mp4")
-    work = html.parent / (".proxy" if a.proxy else ".record")  # a proxy shares no segment, fingerprint or bounce with the full record
-    work.mkdir(exist_ok=True)
+    work = Path(a.cache_dir).resolve() if a.cache_dir else html.parent / (".proxy" if a.proxy else ".record")  # a proxy shares no segment, fingerprint or bounce with the full record
+    work.mkdir(parents=True, exist_ok=True)
     mode = "jpeg" if a.jpeg else a.capture
     if a.keep_frames and mode == "raw":
         mode = "png"
@@ -767,6 +795,23 @@ def main():
             keys = scene_keys(html, key_settings, [bounds[k + 1] - bounds[k] for k in range(n_scenes)], a.chrome, a.gpu, a.stage3d, size)
         except Exception as e:  # noqa: BLE001 - no fingerprints, no reuse: render everything
             print(f"  ! could not fingerprint the scenes ({str(e).splitlines()[0]}); rendering all of them")
+    if (a.shard or a.merge) and not keys:
+        fail(f"{'--shard' if a.shard else '--merge'} needs every scene's fingerprint, and they could not be read (see above)")
+    if a.merge:  # other machines' segments into this cache: only the ones this build would draw the same
+        from tools import shard as sharding
+        try:
+            taken = sharding.merge(work, a.merge, keys, a.proxy, page_hash)
+        except ValueError as e:
+            fail(f"--merge: {e}")
+        manifest = sharding.read_manifest(work)
+        have = [s for s in range(n_scenes) if seg_of(s).is_file()]
+        missing = [s for s in range(n_scenes) if not (s in have and (manifest.get("keys") or {}).get(str(s)) == keys[s])]
+        segs_in = sorted(k for k in taken if k != "audio")
+        print(f"  ⇣ merged {len(segs_in)} segment(s) from {len(a.merge)} source(s)" + (f": scenes {', '.join(str(s + 1) for s in segs_in)}" if segs_in else "")
+              + (" and this build's bounced soundtrack" if "audio" in taken else ""))
+        if missing:
+            fail(f"--merge: no source holds scene(s) {', '.join(str(s + 1) for s in missing)} as this build draws them (rendered from another revision, "
+                 f"or that shard has not run). Render them: --scenes {','.join(str(s + 1) for s in missing)} — or merge again with the missing shard's cache")
     old_keys = manifest.get("keys") or {}
     if a.resume:
         if not have:
@@ -782,6 +827,13 @@ def main():
     else:  # the default: render what changed since the segments on disk were recorded, reuse what did not
         reused = [s for s in have if keys and old_keys.get(str(s)) == keys[s]]
         todo = [s for s in range(n_scenes) if s not in reused]
+        if a.shard:  # only this shard's scenes; the plan is the same on every machine (tools/shard.py)
+            from tools import shard as sharding
+            shard_plan = sharding.video_plan(html, src.read_text(encoding="utf-8") if src.suffix == ".js" else None, a.fps, shard_n, a.costs or None)
+            mine = shard_plan["shards"][shard_k - 1]
+            print(f"  shard {shard_k}/{shard_n}: scenes {', '.join(str(s + 1) for s in mine) or 'none'} "
+                  f"({100 * sum(shard_plan['costs'][s] for s in mine) / (sum(shard_plan['costs']) or 1):.0f} % of the {'measured' if shard_plan['measured'] else 'estimated'} work)")
+            todo = [s for s in todo if s in mine]
         for f in work.glob("seg_*"):
             if f.suffix != ".mp4" or f.stem.endswith(".tmp") or int(f.stem.split("_")[1]) not in reused:
                 f.unlink()
@@ -789,18 +841,27 @@ def main():
         seg_of(s).unlink(missing_ok=True)
     kept = {str(s): old_keys[str(s)] for s in range(n_scenes) if s not in todo and str(s) in old_keys}  # fingerprints of the segments that stay
 
+    # The soundtrack is cached beside the segments, with the page it was bounced from: Chromium's bounce is not bit-stable
+    # (tools/golden.py: one sample in a thousand lands a step away), so a record that reuses every scene reuses the bounce
+    # too, and a merge of shards takes the one shard 1 made — the same build, assembled anywhere, gives the same file.
+    wav, stats = work / "audio.wav", work / "audio.json"  # the measured loudness travels with audio.wav, so a resumed run can still report it
+    sound = manifest.get("audio") or {}
+    sound = sound if (not a.no_cache and sound.get("page") == page_hash and wav.is_file() and stats.is_file()
+                      and sound.get("sha256") == hashlib.sha256(wav.read_bytes()).hexdigest()) else None
+
     def save_manifest():
-        manifest_path.write_text(json.dumps({"settings": settings, "page": page_hash, "keys": kept}), encoding="utf-8")
+        manifest_path.write_text(json.dumps({"settings": settings, "page": page_hash, "keys": kept, **({"audio": sound} if sound else {})}), encoding="utf-8")
 
     save_manifest()
     after = sorted(set(have) | set(todo))
     complete = len(after) == n_scenes  # will every scene have a segment when this run ends?
-    wav = work / "audio.wav"
     if a.stems and a.no_audio:
         fail("--stems and --no-audio: the stems are the audio, one bus at a time — drop one of them")
     if a.stems and not complete:
         fail("--stems bounces the whole soundtrack: record every scene (drop --scenes, or finish with --resume first)")
-    want_audio = not a.no_audio and complete and (a.stems or not (a.resume and wav.is_file() and have))
+    if a.stems and a.shard:
+        fail("--stems bounces the whole soundtrack on the machine that assembles it: give --stems to the merge, not to a shard")
+    want_audio = not a.no_audio and (complete or shard_k == 1) and (a.stems or not ((a.resume and wav.is_file() and have) or sound))  # shard 1 bounces for the merge
 
     frames_todo = sum(bounds[s + 1] - bounds[s] for s in todo)
     todo.sort(key=lambda s: -(bounds[s + 1] - bounds[s]))  # longest scene first, so the browsers finish together
@@ -815,12 +876,13 @@ def main():
         print(f"  ↺ {len(reused)} scene(s) unchanged since the last record — reused: {', '.join(str(s + 1) for s in reused)}   (--no-cache renders them again)")
     t0 = time.time()
     audio = renderer = None
-    stats = work / "audio.json"  # the measured loudness travels with audio.wav, so a resumed run can still report it
     if not want_audio and not a.no_audio and wav.is_file() and stats.is_file():
         try:
             audio = json.loads(stats.read_text(encoding="utf-8"))
         except ValueError:
             pass
+        if sound and complete:
+            print("  ↺ the soundtrack of this build is in the cache — reused (--no-cache bounces it again)")
     if todo or want_audio:
         ctx = mp.get_context("spawn")
         q = ctx.Queue()
@@ -869,6 +931,8 @@ def main():
                 elif msg[0] == "audio":
                     audio = msg[1]
                     stats.write_text(json.dumps(audio), encoding="utf-8")
+                    sound = {"page": page_hash, "sha256": hashlib.sha256(wav.read_bytes()).hexdigest()}
+                    save_manifest()
                     print(f"  ♪ audio   {audio['lufs']:.1f} LUFS · true peak {audio['truePeakDb']:.1f} dBTP · {audio['events']} events · {audio['tempo']:.0f} bpm · {audio['seconds']}s")
                 elif msg[0] == "stem":
                     st = msg[1]
@@ -920,6 +984,18 @@ def main():
     segs = [seg_of(s) for s in range(n_scenes)]
     lost = [i + 1 for i, s in enumerate(segs) if not s.is_file()]
     if lost:
+        if a.shard:  # one machine's part: the segments are in the cache, the assembly is the merge's
+            rep = {"video": name, "shard": [shard_k, shard_n], "fps": a.fps, "cache": str(work), "proxy": bool(a.proxy),
+                   "scenes": [{"scene": s + 1, "frames": bounds[s + 1] - bounds[s], "seconds": took.get(s), "cached": s not in took}
+                              for s in shard_plan["shards"][shard_k - 1]]}
+            (html.parent / "shard.latest.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
+            if broken:
+                fail(f"frame guard: broken frame(s) in scene(s) {', '.join(str(k + 1) for k in sorted(broken))} — kept out of the cache (--no-guard for a frame meant to be black)")
+            print(f"\n{tint(32, '✓')} shard {shard_k}/{shard_n}: {len(todo)} scene(s) rendered in {time.time() - t0:.0f}s into {work}"
+                  + (f" ({len(shard_plan['shards'][shard_k - 1]) - len(todo)} already cached)" if len(shard_plan['shards'][shard_k - 1]) > len(todo) else ""))
+            print(f"  carry it over:  ./reely cache export {a.input} --out {name}-{shard_k}.tar{' --proxy' if a.proxy else ''}{' --cache-dir ' + str(work) if a.cache_dir else ''}"
+                  f"   then on one machine:  ./reely render {a.input} --merge {name}-1.tar … {name}-{shard_n}.tar")
+            return
         if a.scenes:  # a chunk of a longer job: nothing to assemble yet
             print(f"\n{tint(32, '✓')} {len(todo)} scene(s) recorded in {time.time() - t0:.0f}s · still to do: scenes {', '.join(map(str, lost))}  (--scenes … or --resume)")
             return

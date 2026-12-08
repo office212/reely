@@ -1050,6 +1050,10 @@
       w.center.set(c.x, c.y + top * 0.5, c.z);
       w.aim = cast[0].focus.clone().add(cast[0].base); // where the lens looks: the first subject's point of interest…
       if (cast.length > 1) w.aim.x = c.x; // …centred on the whole cast
+      // what a coverage angle (modules/edit.js) frames anew: the lead, how many share the frame, the aim before a size's
+      w.lead = cast[0];
+      w.castN = cast.length;
+      w.aimCast = w.aim.clone();
       const hd = cast[0].made.head;
       if (sh.head && hd && hd.node) {
         // portrait / headshot: the lens frames the head (styles/_cast.js and a model's build say where it is)
@@ -1103,7 +1107,9 @@
       }
       if (o.isPoints || o.isLineSegments || o.userData.shell || o.userData.groom || (o.isMesh && o.material && (o.material.transparent || o.material.depthWrite === false))) w.soft.push(o);
     });
-    if (sh.set.fg && sh.foreground !== false && w.subs.length) placeForeground(S, w, setKit(sh, w));
+    // the foreground element is placed for the shot's own camera: a scene cut into angles (coverage) keeps it out, as a
+    // pillar beside one lens would stand in front of another
+    if (sh.set.fg && sh.foreground !== false && w.subs.length && !hasCoverage(S)) placeForeground(S, w, setKit(sh, w));
     grp.visible = false;
     G.scene.add(grp);
     return (G.worlds[S.i] = w);
@@ -1146,22 +1152,81 @@
     w.fg = g;
   }
 
+  // ── the edit inside a scene (modules/edit.js, stage 20): coverage angles and punch-ins ──
+  /** Whether scene S cuts between angles (a realistic insert's own world never does). */
+  function hasCoverage(S) {
+    const sc = S.def;
+    return !!(R.edit && S.i < R.SCENES && sc && sc.coverage != null && sc.coverage !== false);
+  }
+  /** The edit at scene time tf: null, or { frame (the angle's framing, null for the shot's own), zoom (a punch), id }. */
+  function editOf(S, w, tf) {
+    if (!R.edit || !(S.i < R.SCENES)) return null;
+    const sc = S.def;
+    if (!sc || ((sc.coverage == null || sc.coverage === false) && (sc.punch == null || sc.punch === false))) return null;
+    const e = R.edit.at(S.i, tf);
+    if (!e) return null;
+    return { frame: e.angle == null ? null : angleFrame(w, e.angle, e.spec), zoom: e.zoom, angle: e.angle, id: e.id };
+  }
+  /** A coverage angle as the shot's camera with its view, size, lens and height changed — its framing, made once. */
+  function angleFrame(w, k, raw) {
+    if (!w.frames) w.frames = [];
+    if (w.frames[k]) return w.frames[k];
+    const sh = w.sh,
+      a = typeof raw === 'number' ? { angle: raw } : typeof raw === 'string' ? (raw in VIEWS ? { angle: raw } : { size: raw }) : raw || {},
+      f = { head: w.head, part: w.part, aim: w.aim, size: sh.size, angle: sh.angle, lens: sh.lens, height: sh.height };
+    if (a.size != null) {
+      const sz = a.size,
+        lead = w.lead,
+        hd = lead && lead.made.head;
+      f.size = [SIZES[sz], SIZES[sz]];
+      f.head = f.part = null;
+      f.aim = (w.aimCast || w.aim).clone();
+      if (HEAD_SIZES[sz] && hd && hd.node) {
+        lead.holder.updateWorldMatrix(true, true);
+        f.head = { node: hd.node, at: new T3.Vector3(...hd.at), span: hd.span * hd.node.getWorldScale(new T3.Vector3()).y };
+        f.aim = hd.node.localToWorld(f.head.at.clone());
+      } else if (w.person && w.castN === 1 && PERSON_FRAMES[sz]) {
+        const pf = PERSON_FRAMES[sz],
+          h = lead.height;
+        f.part = { span: (pf.part[1] - pf.part[0]) * h, fill: pf.fill };
+        f.aim = lead.base.clone();
+        f.aim.y += ((pf.part[0] + pf.part[1]) / 2) * h;
+      }
+      if (w.person && FACE_SIZES[sz]) f.lens = Math.max(50, f.lens); // never a wide lens on a face
+    }
+    if (a.angle != null) f.angle = angleOf(a.angle, REAL.lights[sh.lightName]);
+    if (a.lens != null) f.lens = w.person && FACE_SIZES[a.size || sh.sizeName] ? Math.max(50, a.lens) : a.lens;
+    if (a.height != null) f.height = a.height;
+    return (w.frames[k] = f);
+  }
+
   // ── camera + focus at a moment ───────────────────────────────────────────
   const _v = () => new T3.Vector3();
-  function camState(S, w, t) {
+  /** The camera of scene S at time t (a shutter sample); tf is the frame's own time, which decides the edit's piece. */
+  function camState(S, w, t, tf) {
     const sh = w.sh,
+      ed = editOf(S, w, tf == null ? t : tf),
+      F = ed && ed.frame,
+      head = F ? F.head : w.head,
+      part = F ? F.part : w.part,
+      lens0 = F ? F.lens : sh.lens,
+      size = F ? F.size : sh.size,
+      height = F ? F.height : sh.height,
       u0 = clamp(t / (S.dur + 1)),
       u = lerp(u0, ease.ioSine(u0), 0.35), // a slow move never quite stops
       m = sh.move.f(lerp(0.5, u, sh.amount)),
-      fov = 2 * Math.atan(18 / sh.lens), // the 36 mm side of the sensor is vertical
-      frac = w.part ? w.part.fill : lerp(sh.size[0], sh.size[1], u),
-      span = w.head ? w.head.span : w.part ? w.part.span : Math.max(w.height, (w.width || 0) * (H / W) * 0.9),
-      dist = (span / frac / (2 * Math.tan(fov / 2))) * (m.dist || 1),
-      az = ((sh.angle + (m.az || 0)) * PI) / 180,
-      hk = typeof sh.height === 'number' ? sh.height : HEIGHTS[sh.height] || HEIGHTS.eye,
-      aim = w.aim.clone();
+      fov0 = 2 * Math.atan(18 / lens0), // the 36 mm side of the sensor is vertical
+      frac = part ? part.fill : lerp(size[0], size[1], u),
+      span = head ? head.span : part ? part.span : Math.max(w.height, (w.width || 0) * (H / W) * 0.9),
+      dist = (span / frac / (2 * Math.tan(fov0 / 2))) * (m.dist || 1),
+      az = (((F ? F.angle : sh.angle) + (m.az || 0)) * PI) / 180,
+      hk = typeof height === 'number' ? height : HEIGHTS[height] || HEIGHTS.eye,
+      aim = (F ? F.aim : w.aim).clone(),
+      // a punch-in: the lens gets longer where the camera stands — the frame closes in on the aim, the perspective stays
+      lens = ed && ed.zoom !== 1 ? lens0 * ed.zoom : lens0,
+      fov = lens === lens0 ? fov0 : 2 * Math.atan(18 / lens);
     aim.y += (m.look || 0) * w.height;
-    const pos = _v().set(aim.x + Math.sin(az) * dist, w.head ? aim.y + (hk - 0.82) * span * 0.6 + (m.h == null ? 0 : (m.h - 0.82) * span * 0.5) : w.floating ? aim.y + (hk - 0.82) * w.height * 0.6 : Math.max(0.12, (m.h == null ? hk : m.h) * w.height), aim.z + Math.cos(az) * dist);
+    const pos = _v().set(aim.x + Math.sin(az) * dist, head ? aim.y + (hk - 0.82) * span * 0.6 + (m.h == null ? 0 : (m.h - 0.82) * span * 0.5) : w.floating ? aim.y + (hk - 0.82) * w.height * 0.6 : Math.max(0.12, (m.h == null ? hk : m.h) * w.height), aim.z + Math.cos(az) * dist);
     // the air moves: a little organic drift, more when handheld
     const k = (sh.move.shake ? 0.02 : 0.004) * dist,
       sd = S.i * 13;
@@ -1172,7 +1237,7 @@
     // the operator's hands (styles/_grammar.js): a breath, a sway, a tremor — pan, tilt and roll about the lens
     const op = REAL.grammar.operatorAt(t, S.i * 131 + 17, handheldOf(sh, w));
     pos.y += op.lift;
-    return { pos, aim, fov: (fov * 180) / PI, dist, op };
+    return { pos, aim, fov: (fov * 180) / PI, dist, op, lens, edit: ed ? { angle: ed.angle, zoom: ed.zoom, id: ed.id } : null };
   }
   /** How much of an operator's hands a shot carries (0…1): as written; a handheld move 0.6; static 0; else the subtle
    *  hold (0.25) when a person leads the shot, none for things. */
@@ -1367,8 +1432,8 @@
   }
 
   /** Put the world of scene S into its state at scene time t (camera, subjects, particles). */
-  function pose(S, w, t) {
-    const c = camState(S, w, t),
+  function pose(S, w, t, tf) {
+    const c = camState(S, w, t, tf),
       cam = G.camera;
     cam.fov = c.fov;
     cam.position.copy(c.pos);
@@ -1642,7 +1707,7 @@
     mark('lightDepth');
     // lens
     const focus = focusAt(w, c0, t),
-      f = sh.lens,
+      f = c0.lens, // the lens this frame (a punch-in is a longer one)
       cocMm = (f * f) / (sh.fstop * Math.max(1, focus * 1000 - f)), // blur circle on the sensor for a point at infinity
       cocPx = (cocMm / 36) * G.h, // …in pixels of the frame
       maxCoc = 22 * (G.h / H); // radius, in half-resolution pixels
@@ -1688,7 +1753,7 @@
       shutter = 0.5 / 24;
     for (let k = 0; k < N; k++) {
       const tk = N > 1 ? t + ((k + 0.5) / N - 0.5) * shutter : t;
-      if (N > 1) pose(S, w, tk);
+      if (N > 1) pose(S, w, tk, t); // every shutter sample in the frame's own piece of the edit: a cut is never blurred
       for (const p of w.parts) p.material.uniforms.uTime.value = tk + S.i * 7.7;
       G.uKeyDir.value.copy(sd).transformDirection(cam.matrixWorldInverse);
       G.uPointPos.value.copy(G.point.position).applyMatrix4(cam.matrixWorldInverse);
@@ -1817,7 +1882,7 @@
     fu.uSeed.value = (stillGrain() ? 0 : Math.round(t * 24) % 997) + S.i * 37; // the grain is the film's texture: held still when QA holds the texture still
     pass(G.mFinal, null);
     mark('lens');
-    G.last = { S, w, sh, t, focus, fov: c0.fov, op: c0.op }; // what Reel.real.probe() reads: nothing drawn depends on it
+    G.last = { S, w, sh, t, focus, fov: c0.fov, op: c0.op, lens: c0.lens, edit: c0.edit }; // what Reel.real.probe() reads: nothing drawn depends on it
   }
 
   /**
@@ -1933,7 +1998,7 @@
     return {
       scene: L.S.i,
       t: L.t,
-      lens: L.sh.lens,
+      lens: L.lens == null ? L.sh.lens : L.lens,
       fstop: L.sh.fstop,
       fov: L.fov,
       head: !!L.sh.head,
@@ -1959,7 +2024,7 @@
         tilt: +(((L.op && L.op.tilt) || 0) * 180 / PI).toFixed(5),
         roll: +(((L.op && L.op.roll) || 0) * 180 / PI).toFixed(5),
         lift: +(((L.op && L.op.lift) || 0)).toFixed(6),
-        angle: L.sh.angle,
+        angle: L.edit && L.edit.angle != null ? angleFrame(L.w, L.edit.angle).angle : L.sh.angle,
         pos: [+cam.position.x.toFixed(4), +cam.position.y.toFixed(4), +cam.position.z.toFixed(4)],
         dir: [+fwd.x.toFixed(5), +fwd.y.toFixed(5), +fwd.z.toFixed(5)],
       },
@@ -1967,6 +2032,9 @@
       post: { look: L.sh.lookName, protect: G.mFinal.uniforms.uProtect.value, iso: +G.mFinal.uniforms.uIso.value.toFixed(3), grain: +(G.mFinal.uniforms.uGrain.value * (1 + 0.55 * G.mFinal.uniforms.uIso.value)).toFixed(4), halation: G.mFinal.uniforms.uHalation.value },
       coverage: L.sh.coverage && (L.sh.coverage.eyeline != null || L.sh.coverage.screen || L.sh.coverage.crossed) ? JSON.parse(JSON.stringify(L.sh.coverage)) : null,
       keyWord: L.sh.keyWord,
+      // the edit inside the scene (modules/edit.js): which coverage angle this frame shows, the punch-in, the piece's number
+      edit: L.edit || null,
+      insert: L.S.insertOf != null ? { scene: L.S.insertOf } : null,
       subjects,
     };
   }
@@ -1982,7 +2050,7 @@
     if (!L) return null;
     const out = (times || []).map(t => {
       const c = pose(L.S, L.w, t);
-      return probeOf({ S: L.S, w: L.w, sh: L.sh, t, focus: focusAt(L.w, c, t), fov: c.fov, op: c.op });
+      return probeOf({ S: L.S, w: L.w, sh: L.sh, t, focus: focusAt(L.w, c, t), fov: c.fov, op: c.op, lens: c.lens, edit: c.edit });
     });
     pose(L.S, L.w, L.t);
     return out;
@@ -2167,10 +2235,15 @@
     validate(video) {
       const problems = [];
       let worn = false; // does a person wear the video's likeness (//@likeness)?
+      // a scene's shot, and the shot of each of its B-roll inserts (modules/edit.js: `insert: { shot }`, its own clock)
       (video.scenes || []).forEach((sc, i) => {
-        let d = sc && sc.shot;
+        if (!sc) return;
+        check(sc.shot, sc, i, `scene ${i + 1} shot`, false);
+        const ins = sc.insert == null ? [] : Array.isArray(sc.insert) ? sc.insert : [sc.insert];
+        ins.forEach((x, k) => x && x.shot && check(x.shot, Object.assign({}, sc, { say: '' }), i, `scene ${i + 1} insert${ins.length > 1 ? ` ${k + 1}` : ''} shot`, true));
+      });
+      function check(d, sc, i, where, insert) {
         if (!d) return;
-        const where = `scene ${i + 1} shot`;
         if (typeof d === 'string') {
           const p = REAL.parse(d);
           if (p.unknown.length) problems.push(`${where}: did not understand ${p.unknown.map(w => JSON.stringify(w)).join(', ')} in ${JSON.stringify(d)} — see \`reely real\` for the words a shot knows`);
@@ -2222,13 +2295,17 @@
         if (hh != null && hh !== false && !(typeof hh === 'number' && hh >= 0 && hh <= 1)) problems.push(`${where}: camera handheld — a number 0…1 (0: locked off, 0.25: the subtle hold a moving shot of a person gets, 1: handheld) or false`);
         if (Array.isArray(d.focus) && Array.isArray(d.focus[0]))
           for (const [t] of d.focus) {
+            if (insert) {
+              if (typeof t !== 'number') problems.push(`${where}.focus: ${JSON.stringify(t)} — an insert keeps its own clock: seconds into the insert`);
+              continue;
+            }
             try {
               R.timeOf(i, t);
             } catch (e) {
               problems.push(`${where}.focus: ${e.message.replace(/^scene \d+: /, '')}`);
             }
           }
-      });
+      }
       problems.push(...REAL.acoustics.validate(video)); // soundscape: false | { tone, cloth, steps, room } (styles/_acoustics.js)
       const L = REAL.cast && REAL.cast.likeness ? REAL.cast.likeness() : null;
       if (L && !worn) problems.push(`//@likeness ${L.file}: no person in the video wears it — add  likeness: true  to the options of the person it is (a man, woman, elder or child in a shot)`);
@@ -2245,5 +2322,6 @@
   REAL.fur = (base, o) => fur(base, o);
   REAL.gl = () => G; // the live GL state, for tools and tests
   REAL.SIZES = SIZES;
+  REAL.VIEWS = VIEWS; // the named views a camera angle (and a coverage angle, modules/edit.js) may take
   REAL.MATS = MATS;
 })(window.Reel);
