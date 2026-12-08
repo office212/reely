@@ -201,6 +201,10 @@ The older shape — a `titles: []` array beside `scenes`, `//@scenes N` + `//@sc
 
 ## Realistic videos
 
+> **Frozen (2026-12-08).** The program no longer spends work on photoreal people (PROGRAM.md, part three): the
+> realistic style and its cast stay built and tested, but nothing new goes into them or depends on them. New work is
+> for the stylized styles.
+
 `//@style realistic` renders each scene as a lit 3D **shot** (PBR materials, soft shadows, light shafts in haze,
 depth of field, motion blur, grain, slow camera moves). Everything else in this file still applies: `title`, `say`,
 word anchors, blocks (drawn over the shot), `reely check`. `videos/penguin.scene.js` is the example; `videos/voice.scene.js`
@@ -972,8 +976,8 @@ drawn again) — and **mix.lanes.master from the curve** on a loudness wall in a
 
 ### The quality gate (tools/frames.py, tools/realism.py, PROGRAM.md)
 
-`PROGRAM.md` is the long program that raises the realistic cast's quality stage by stage: read it first in every session
-and resume from its "next step". Every stage's PR shows `reely frames against main --publish docs/quality/stage-NN`
+`PROGRAM.md` is the program: read it first in every session and resume from its "next step" (part three: premium
+stylized videos rendered fast; parts one and two, which raised the realistic cast, are done and frozen). Every stage's PR shows `reely frames against main --publish docs/quality/stage-NN`
 (the frozen fixture `tests/quality.scene.js` — never edit it: improve the engine's defaults) and must keep the golden
 targets it does not aim at unchanged. `Reel.real.probe()` describes the last realistic frame (lens, focus, key light,
 every eye: `x y r dist front pupil local dir catch`, each subject's `box`, `face` rig weights, `person` / `stylized`);
