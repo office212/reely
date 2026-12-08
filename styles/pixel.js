@@ -147,9 +147,9 @@
         for (let x = 0; x < W; x += C * 2) {
           h = clamp(h + r.pick([-2, -1, 0, 0, 1, 2]) * C, 40, 260);
           c.fillStyle = col;
-          c.fillRect(x, snap(1520 + k * 150 - h), C * 2, H);
+          c.fillRect(x, snap(R.aspect.y(1520) + k * 150 - h), C * 2, H);
           c.fillStyle = K.mx(col, '#ffffff', 0.2);
-          c.fillRect(x, snap(1520 + k * 150 - h), C * 2, C);
+          c.fillRect(x, snap(R.aspect.y(1520) + k * 150 - h), C * 2, C);
         }
       }
     });
@@ -242,8 +242,8 @@
       if (S.def.decor === false) return;
       const r = S.rng('sparkle');
       for (let i = 0; i < 12; i++) {
-        const x = snap(r() < 0.5 ? r.range(50, 230) : r.range(850, 1030)),
-          y = snap(r.range(540, 1480)),
+        const x = snap(r() < 0.5 ? r.range(R.aspect.x(50), R.aspect.x(230)) : r.range(R.aspect.x(850), R.aspect.x(1030))),
+          y = snap(r.range(R.aspect.y(540), R.aspect.y(1480))),
           col = r.pick(P.colors),
           ph = r.int(0, 5);
         if (t < 0.5 + i * 0.12 || (Math.floor(S.T * 3) + ph) % 6 > 2) continue;
@@ -254,6 +254,7 @@
     },
 
     character: { name: 'Bit', draw: drawBit, poses: R.POSES },
+    aspects: ['9:16', '16:9', '1:1'], // the frames it draws (//@aspect): its world is laid out from W, H and the aspect map
 
     titleStyle: {
       font: 'display',

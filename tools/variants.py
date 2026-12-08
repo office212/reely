@@ -19,6 +19,8 @@ A variant is the original scene file plus a change along one or two named axes:
     pace      every scene paced 'tight' (lead 0.15 s, tail 0.1 s); the narration is timed again
     music     another mood and tempo for the generative score (a music file: the mood only)  //@music
     tension   another named tension arc                                                    tension: '<arc>'
+    time      //@style realistic only: another time of day — dawn, day, golden or night — on every shot's light rig
+              (a sentence shot is read into its object form first: Reel.real.parse)
 
 Files: out/<name>/variants/<name>.v1.scene.js … (each builds to out/<name>.vK/), and out/<name>/variants.latest.json (the
 plan, the builds, the judge's numbers). Meta paths (//@narration, //@beats, //@analysis, //@music file=) are rewritten to
@@ -45,7 +47,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 FORMAT = "reely-variants/1"
-AXES = ("style", "palette", "hook", "pace", "music", "tension")
+AXES = ("style", "palette", "hook", "pace", "music", "tension", "time")
+TIMES = ("dawn", "day", "golden", "night")  # the time-of-day light rigs of the realistic style (its `light` catalog)
 NO_VARIANT_STYLES = ("realistic", "three3d", "space")  # 3D / GPU: an hour on a CPU, and a scene file written for them
 TEMPO = {"dreamy": (70, 84), "calm": (68, 82), "wonder": (88, 102), "playful": (108, 124), "tense": (118, 134)}
 MOODS = ("dreamy", "playful", "tense", "wonder", "calm")
@@ -138,6 +141,8 @@ def applicable(info):
             why[ax] = "no scenes"
         elif ax == "style" and info["meta"].get("style") in NO_VARIANT_STYLES:
             why[ax] = f"a {info['meta'].get('style')} video is written for its 3D style"
+        elif ax == "time" and info["meta"].get("style") != "realistic":
+            why[ax] = "a time of day is a realistic video's light rig (//@style realistic)"
         else:
             out.append(ax)
     return out, why
@@ -153,7 +158,8 @@ def pools(info, cat):
     moods = [m for m in cat.get("moods") or MOODS if m != mk.get("mood")]
     arcs = [a for a in cat.get("arcs") or ARCS if a != "steady" and a != info.get("tension")]
     forms = pool_forms(info)
-    return {"style": styles, "palette": pal, "hook": sorted(forms), "pace": ["tight"], "music": moods, "tension": arcs, "_forms": forms}
+    times = [t for t in TIMES if t != info.get("light")]
+    return {"style": styles, "palette": pal, "hook": sorted(forms), "pace": ["tight"], "music": moods, "tension": arcs, "time": times, "_forms": forms}
 
 
 def choose(axis, r, pool, info, used, k=0):
@@ -302,6 +308,13 @@ def prelude(axes):
         js += ["  (def.scenes || []).forEach(function (s) { if (s && typeof s === 'object') { delete s.lead; delete s.tail; s.pace = 'tight'; } });"]
     if "tension" in axes:
         js += [f"  def.tension = {json.dumps(axes['tension'])};"]
+    if "time" in axes:  # every shot lit at another time of day (a sentence is read into its object form first)
+        js += ["  (def.scenes || []).forEach(function (s) {",
+               "    if (!s || typeof s !== 'object' || s.shot == null) return;",
+               "    var sh = s.shot;",
+               "    if (typeof sh === 'string') { if (!(Reel.real && Reel.real.parse)) return; sh = Reel.real.parse(sh).shot; }",
+               f"    if (sh && typeof sh === 'object' && !Array.isArray(sh)) s.shot = Object.assign({{}}, sh, {{ light: {json.dumps(axes['time'])} }});",
+               "  });"]
     if not js:
         return ""
     return "\n".join(["(function () {", "  var video = Reel.video;", "  Reel.video = function (def) {"]
@@ -403,11 +416,17 @@ def read_info(scene, cat):
         except ValueError:
             duration = None
     tension = re.search(r"\btension:\s*'([\w-]+)'", src)
+    lights = re.findall(r"\blight:\s*'(\w+)'|\b(dawn|golden|night|day)\b(?=[^'\n]*')", src)  # the time of day the shots are lit at, most often
+    counts = {}
+    for a, b in lights:
+        if (a or b) in TIMES:
+            counts[a or b] = counts.get(a or b, 0) + 1
     return {"name": stem_of(scene), "meta": meta, "src": src, "scenes": len(script.get("say") or titles), "title": title,
             "numbers": [title] + [s or "" for s in (script.get("say") or [])] + list(titles[1:]), "duration": duration,
             "narrated": bool(manifest and meta.get("narration")), "manifest": manifest,
             "gridLocked": bool((manifest or {}).get("grid") or (manifest or {}).get("groove")),
-            "tension": tension.group(1) if tension else None}
+            "tension": tension.group(1) if tension else None,
+            "light": max(sorted(counts), key=lambda k: counts[k]) if counts else None}
 
 
 def catalog():

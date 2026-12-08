@@ -591,7 +591,7 @@
 
   // ── backgrounds ──────────────────────────────────────────────────────────
   function bgSprite(M, seed, key) {
-    return sprite(`wc:bg:${key}:${seed}`, 540, 960, (c, w, h) => {
+    return sprite(`wc:bg:${key}:${seed}`, W / 2, H / 2, (c, w, h) => {
       const r = rng(seed);
       c.fillStyle = grad.linear(c, 0, 0, 0, h, M.sky); // graded wash
       c.fillRect(0, 0, w, h);
@@ -923,8 +923,8 @@
       const r = S.rng('splat'),
         M = cur.mood;
       for (let i = 0; i < 3; i++) {
-        const x = r() < 0.5 ? r.range(80, 250) : r.range(830, 1000),
-          y = r.range(540, 1440),
+        const x = r() < 0.5 ? r.range(R.aspect.x(80), R.aspect.x(250)) : r.range(R.aspect.x(830), R.aspect.x(1000)),
+          y = r.range(R.aspect.y(540), R.aspect.y(1440)),
           at = 1.1 + i * 1.7 + r() * 0.8,
           col = r.pick(M.blots),
           sc = r.range(0.7, 1.25),
@@ -940,6 +940,7 @@
     },
 
     character: { name: 'Pip', draw: drawPip, poses: POSES },
+    aspects: ['9:16', '16:9', '1:1'], // the frames it draws (//@aspect): its world is laid out from W, H and the aspect map
 
     titleStyle: {
       font: 'display',

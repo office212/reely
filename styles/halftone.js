@@ -216,6 +216,7 @@
     },
 
     character: { name: 'Zap', draw: drawZap, poses: R.POSES },
+    aspects: ['9:16', '16:9', '1:1'], // the frames it draws (//@aspect): its world is laid out from W, H and the aspect map
 
     titleStyle: {
       font: 'display',

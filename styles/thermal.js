@@ -167,13 +167,14 @@
   });
 
   /** The tear bar's teeth along a horizontal edge. */
-  function teeth(ctx, y, dir, color) {
+  function teeth(ctx, y, dir, color, band) {
+    if (band == null) band = 60;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(-10, y);
     for (let x = -10, i = 0; x <= W + 30; x += 18, i++) ctx.lineTo(x, y + (i % 2 ? 0 : 14 * dir));
-    ctx.lineTo(W + 30, y - 60 * dir);
-    ctx.lineTo(-10, y - 60 * dir);
+    ctx.lineTo(W + 30, y - band * dir);
+    ctx.lineTo(-10, y - band * dir);
     ctx.closePath();
     ctx.fill();
   }
@@ -201,24 +202,28 @@
       if (amount <= 0) return;
       const r = rng(4400 + Math.floor(t * 12));
       ctx.fillStyle = rgba(dark() ? '#000000' : PAPER, 0.85 * amount);
-      for (let i = 0; i < 2; i++) if (r() < 0.6) ctx.fillRect(Math.round(r.range(120, 960) / DOT) * DOT, 540, DOT, 790);
+      for (let i = 0; i < 2; i++) if (r() < 0.6) ctx.fillRect(Math.round(r.range(R.ZONES.stage.x, R.ZONES.stage.x + R.ZONES.stage.w) / DOT) * DOT, R.ZONES.stage.y, DOT, R.ZONES.stage.h);
       ctx.fillStyle = rgba(dark() ? PAPER : INK, 0.03 * amount * r());
-      ctx.fillRect(0, Math.round(r.range(500, 1300) / DOT) * DOT, W, DOT * r.int(2, 8));
+      ctx.fillRect(0, Math.round(r.range(R.aspect.y(500), R.aspect.y(1300)) / DOT) * DOT, W, DOT * r.int(2, 8));
     },
 
     /** On the lens: the tear bar's teeth at the top and a printed cut line at the foot. */
     decorate(ctx, S) {
       if (S.def.decor === false) return;
       const d = dark();
-      teeth(ctx, 30, -1, rgba(d ? '#000000' : '#2a2724', d ? 0.6 : 0.85));
+      // the bar above the title band and the cut line under the captions, carried by the aspect map (the same at 9:16)
+      const top = R.aspect.y(30),
+        cut = R.aspect.y(1640);
+      teeth(ctx, top, -1, rgba(d ? '#000000' : '#2a2724', d ? 0.6 : 0.85), R.aspect.y(90) - top);
       ctx.fillStyle = rgba(headInk(), 0.55);
-      for (let x = 40; x < W - 40; x += 28) ctx.fillRect(x, 1640, 14, 4);
+      for (let x = 40; x < W - 40; x += 28) ctx.fillRect(x, cut, 14, 4);
       ctx.font = '700 30px "JetBrains Mono"';
       ctx.textBaseline = 'middle';
-      ctx.fillText('✂', 40, 1641);
+      ctx.fillText('✂', 40, cut + 1);
     },
 
     character: { name: 'Roll', draw: drawRoll, poses: R.POSES },
+    aspects: ['9:16', '16:9', '1:1'], // the frames it draws (//@aspect): its world is laid out from W, H and the aspect map
 
     titleStyle: {
       font: 'display',

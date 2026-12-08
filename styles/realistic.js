@@ -1217,7 +1217,7 @@
       u0 = clamp(t / (S.dur + 1)),
       u = lerp(u0, ease.ioSine(u0), 0.35), // a slow move never quite stops
       m = sh.move.f(lerp(0.5, u, sh.amount)),
-      fov0 = 2 * Math.atan(18 / lens0), // the 36 mm side of the sensor is vertical
+      fov0 = 2 * Math.atan((H >= W ? 18 : (18 * H) / W) / lens0), // the 36 mm side of the sensor lies along the frame's long side (vertical at 9:16; across at 16:9)
       frac = part ? part.fill : lerp(size[0], size[1], u),
       span = head ? head.span : part ? part.span : Math.max(w.height, (w.width || 0) * (H / W) * 0.9),
       dist = (span / frac / (2 * Math.tan(fov0 / 2))) * (m.dist || 1),
@@ -1226,7 +1226,7 @@
       aim = (F ? F.aim : w.aim).clone(),
       // a punch-in: the lens gets longer where the camera stands — the frame closes in on the aim, the perspective stays
       lens = ed && ed.zoom !== 1 ? lens0 * ed.zoom : lens0,
-      fov = lens === lens0 ? fov0 : 2 * Math.atan(18 / lens);
+      fov = lens === lens0 ? fov0 : 2 * Math.atan((H >= W ? 18 : (18 * H) / W) / lens);
     aim.y += (m.look || 0) * w.height;
     const pos = _v().set(aim.x + Math.sin(az) * dist, head ? aim.y + (hk - 0.82) * span * 0.6 + (m.h == null ? 0 : (m.h - 0.82) * span * 0.5) : w.floating ? aim.y + (hk - 0.82) * w.height * 0.6 : Math.max(0.12, (m.h == null ? hk : m.h) * w.height), aim.z + Math.cos(az) * dist);
     // the air moves: a little organic drift, more when handheld
@@ -2238,7 +2238,7 @@
     const cam = G.camera,
       v = new T3.Vector3(),
       e = new T3.Vector3(),
-      toPx = p => [((p.x + 1) / 2) * 1080, ((1 - p.y) / 2) * 1920];
+      toPx = p => [((p.x + 1) / 2) * W, ((1 - p.y) / 2) * H];
     const fwd = new T3.Vector3();
     cam.getWorldDirection(fwd);
     const subjects = L.w.subs.map((sub, i) => {
@@ -2249,7 +2249,7 @@
         const dist = v.distanceTo(cam.position),
           r = o.userData.eyeR * o.getWorldScale(e).x;
         const p = v.clone().project(cam),
-          rpx = (r / (2 * dist * Math.tan((L.fov * PI) / 360))) * 1920;
+          rpx = (r / (2 * dist * Math.tan((L.fov * PI) / 360))) * H;
         // where the eye looks: its +z axis in the world, against the way to the lens
         const ax = new T3.Vector3(0, 0, 1).transformDirection(o.matrixWorld),
           toCam = cam.position.clone().sub(v).normalize();
@@ -2531,11 +2531,15 @@
     texture() {},
     /** Scrims so the title and the captions read over any shot. */
     decorate(ctx) {
-      ctx.fillStyle = grad.linear(ctx, 0, 0, 0, 640, ['rgba(0,0,0,.62)', 'rgba(0,0,0,.3)', 'rgba(0,0,0,0)']);
-      ctx.fillRect(0, 0, W, 640);
-      ctx.fillStyle = grad.linear(ctx, 0, 1300, 0, H, ['rgba(0,0,0,0)', 'rgba(0,0,0,.5)']);
-      ctx.fillRect(0, 1300, W, H - 1300);
+      const Z = R.ZONES,
+        top = Z.title.y + Z.title.h + 140, // 640 at 9:16: under the title band
+        bot = Z.captions.y - 40; // 1300 at 9:16: over the captions
+      ctx.fillStyle = grad.linear(ctx, 0, 0, 0, top, ['rgba(0,0,0,.62)', 'rgba(0,0,0,.3)', 'rgba(0,0,0,0)']);
+      ctx.fillRect(0, 0, W, top);
+      ctx.fillStyle = grad.linear(ctx, 0, bot, 0, H, ['rgba(0,0,0,0)', 'rgba(0,0,0,.5)']);
+      ctx.fillRect(0, bot, W, H - bot);
     },
+    aspects: ['9:16', '16:9', '1:1'], // the frames it draws (//@aspect): the lens's long side follows the frame's
     /** There is no cartoon host here: the subject of the shot is the character. S.char() draws a small light. */
     character: {
       name: 'Lumen',
