@@ -447,8 +447,8 @@
       out.push(`${where}.frame: 'figure', { block: n } (n from 1) or [x, y, w, h] in frame px — got ${JSON.stringify(f)}`);
     if (Array.isArray(f)) {
       if (!(f.length === 4 && f.every(num) && f[2] > 0 && f[3] > 0)) out.push(`${where}.frame: [x, y, w, h] — four numbers, w and h above 0 — got ${JSON.stringify(f)}`);
-      else if (f[0] < 0 || f[1] < 0 || f[0] + f[2] > W || f[1] + f[3] > H)
-        out.push(`${where}.frame: [${f.join(', ')}] reaches outside the ${W}×${H} frame — the picture nests inside itself: keep the frame within 0…${W} × 0…${H}`);
+      else if (f[0] < 0 || f[1] < 0 || f[0] + f[2] > 1080 || f[1] + f[3] > 1920) // written in the 9:16 frame at every aspect (the aspect map carries it)
+        out.push(`${where}.frame: [${f.join(', ')}] reaches outside the 1080×1920 frame — the picture nests inside itself: keep the frame within 0…1080 × 0…1920`);
       else if (!(Math.min(f[2] / W, f[3] / H) < 0.95))
         out.push(`${where}.frame: [${f.join(', ')}] holds the picture at ${((Math.min(f[2] / W, f[3] / H)) * 100).toFixed(0)} % — make it smaller than 95 % of the frame's width or height, or there is nothing to nest`);
     }
