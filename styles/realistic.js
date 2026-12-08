@@ -64,6 +64,8 @@
   Object.assign(REAL.lights, {
     aurora:   { about: 'polar night under a green aurora, stars',     sun: [128, 30],  key: '#8fb2ff', keyI: 1.7, zen: '#01040c', hor: '#0b2b36', gnd: '#061219', amb: 0.6,  rim: 1.0, haze: 0.4,  exp: 1.2,  bloom: 1.2,  wb: [0.9, 1, 1.06],     shadow: '#02242c', high: '#d8f4ff', contrast: 1.12, sat: 1.05, stars: 1, aurora: 1, cloud: 0 },
     storm:    { about: 'a blizzard at dusk: flat cold light, deep blue', sun: [118, 26], key: '#aebfd8', keyI: 1.7, zen: '#17232f', hor: '#3c4c5e', gnd: '#1a2530', amb: 1.25, rim: 1.0, haze: 1.0,  exp: 1.05, bloom: 1.0,  wb: [0.93, 1, 1.07],    shadow: '#06222e', high: '#dfeaf6', contrast: 1.1,  sat: 0.72, cloud: 0 },
+    // the end of a sunset (stage 17: golden → twilight → night inside one scene): the sun under the horizon, its glow low
+    twilight: { about: 'after sunset: a rose and violet sky, the light low, soft and cooling', sun: [160, 3], key: '#f0a6a0', keyI: 1.15, zen: '#28306a', hor: '#e49a8c', gnd: '#33344a', amb: 0.75, rim: 0.9, haze: 0.6, exp: 1.12, bloom: 0.95, wb: [0.99, 1, 1.04], shadow: '#121a3a', high: '#ffd8cc', contrast: 1.06, sat: 1.0 },
   });
   // Portrait rigs (stage 1 of PROGRAM.md): a soft key at three quarters, a weak fill from the camera's other side
   // (`fill`: its share of the key — the key : fill ratio lands near 1 / fill on the face), a rim behind. `catch` is the
@@ -228,6 +230,14 @@
         if (uShadowed > 0.0) { vec4 lp = uLightVP * vec4(p, 1.0); vec3 l = lp.xyz * 0.5 + 0.5; float lit = 1.0;
           if (l.x > 0.0 && l.x < 1.0 && l.y > 0.0 && l.y < 1.0 && l.z < 1.0) lit = step(l.z - 0.003, texture2D(tLight, l.xy).x);
           vA *= mix(1.0, 0.06 + 0.94 * lit, uShadowed); } }`,
+    // Breath vapour (stage 17): soft puffs at world positions the CPU writes each pose (styles/_world.js puffs), each as
+    // large as it has grown and as faint as it has thinned; out of focus they open with the lens like the particles.
+    vv: `attribute float aSize; attribute float aAlpha; uniform float uPx, uFocus, uCocK, uMaxCoc; varying float vA;
+      void main(){ vec4 mv = viewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; float d = max(-mv.z, 0.01);
+        float size = aSize * uPx / d, coc = min(abs(uCocK * (d - uFocus) / d), uMaxCoc) * 2.0, s2 = clamp(size + coc, 1.0, 512.0);
+        gl_PointSize = s2; vA = aAlpha * min(1.0, (size * size + 1.0) / (s2 * s2) * 1.3) * smoothstep(0.12, 0.45, d); }`,
+    vf: `uniform vec3 uColor; varying float vA;
+      void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = exp(-d * d * 3.2) * (1.0 - smoothstep(0.75, 1.0, d)); gl_FragColor = vec4(uColor, a * vA); }`,
     // Streaked snow (a blizzard): each flake is a short line from where it was a moment ago to where it is.
     lv: `attribute vec4 aSeed; attribute float aEnd; uniform float uTime, uStreak, uSway, uAlpha; uniform vec3 uBox, uOrigin, uVel; varying float vA;
       void main(){ float tt = uTime - aEnd * uStreak; vec3 p = position * uBox + uVel * tt * (0.6 + aSeed.w * 0.8);
@@ -292,8 +302,12 @@
     leather: { color: '#4a2c1e', roughness: 0.46, clearcoat: 0.35, clearcoatRoughness: 0.42, bump: 0.003, scale: 160, vary: 0.18, roughVar: 0.35 },
     steel:   { color: '#c4c8ce', roughness: 0.3, metalness: 1, bump: 0.002, scale: 80, roughVar: 0.2 },
     gold:    { color: '#e2b04f', roughness: 0.22, metalness: 1, bump: 0.0015, scale: 80, roughVar: 0.15 },
+    // glass and water that refract (stage 17): three's transmission — the opaque world drawn once more behind them and
+    // bent through their thickness by the index of refraction
+    glass:   { color: '#ffffff', roughness: 0.03, metalness: 0, transmission: 1, ior: 1.5, thickness: 0.006, specularIntensity: 1, env: true },
+    glasswater: { color: '#ffffff', roughness: 0.02, metalness: 0, transmission: 1, ior: 1.33, thickness: 0.07, attenuationColor: '#cfe8f2', attenuationDistance: 0.35, env: true },
   };
-  const INJECT_KEYS = ['bump', 'scale', 'vary', 'roughVar', 'sss', 'sssCol', 'sparkle', 'world', 'env', 'thick'];
+  const INJECT_KEYS = ['bump', 'scale', 'vary', 'roughVar', 'sss', 'sssCol', 'sparkle', 'world', 'env', 'thick', 'uid']; // uid: a material of its own (one a shot changes over time)
   const PHYSICAL = ['clearcoat', 'sheen', 'ior', 'transmission', 'iridescence'];
   /**
    * A material by kind with overrides: mat('skin', { color: '#8d5a3c' }). Cached; vertexColors when asked. A texture
@@ -308,7 +322,7 @@
     if (o.patch && !patch) throw new Error(`material patch "${o.patch}" is unknown (have: ${Object.keys(REAL.patches || {}).join(', ')})`);
     const std = {};
     for (const k in o) if (!INJECT_KEYS.includes(k) && !(patch && patch.keys.includes(k))) std[k] = o[k];
-    for (const k of ['color', 'emissive', 'sheenColor']) if (std[k] != null) std[k] = new T3.Color(std[k]);
+    for (const k of ['color', 'emissive', 'sheenColor', 'attenuationColor']) if (std[k] != null) std[k] = new T3.Color(std[k]);
     if (std.side === 2) std.side = T3.DoubleSide;
     // The physical lobes (clear coat, sheen) and image-based reflections cost about as much again as the base
     // material, so only the materials that show them pay for them: a snowfield is lit by the sun and the sky alone.
@@ -391,6 +405,7 @@
     m.customProgramCacheKey = () => 'reely-real:' + flags;
     m.envMapIntensity = 1;
     m.userData.made = [kind, over || {}]; // how it was made: a coat groom remakes it with the coat patch (hair() below)
+    m.userData.u = u; // its uniforms: a floor that gets wet in the rain moves its mirror (stage 17)
     G.mats.set(key, m);
     return m;
   }
@@ -551,6 +566,43 @@
   {
     REAL.subject('sphere',  { about: 'a polished ball',                 height: 1.6, build: ({ T3, mat, o }) => ({ root: mesh(new T3.SphereGeometry(0.8, 96, 64), mat(o.material || 'plastic', { color: o.color || '#c8452e' }), { at: [0, 0.8, 0] }) }) });
     REAL.subject('cube',    { about: 'a rounded block',                 height: 1.5, build: ({ T3, mat, o }) => ({ root: mesh(new T3.BoxGeometry(1.5, 1.5, 1.5, 4, 4, 4), mat(o.material || 'plastic', { color: o.color || '#2e7fc8' }), { at: [0, 0.75, 0], rot: [0, 0.6, 0] }) }) });
+    REAL.subject('glass', {
+      about: 'a drinking glass of water: clear glass that bends what stands behind it, the water inside bending it again (stage 17). options: { fill: 0…1 (0.6), kind: tumbler | pane (a standing pane of old, wavy glass in a frame) }',
+      height: 0.13,
+      wide: 0.9,
+      sizeOf: o => (o.kind === 'pane' ? 1.25 : 0.13),
+      focus: [0, 0.07, 0],
+      focusOf: o => (o.kind === 'pane' ? [0, 0.7, 0] : [0, 0.07, 0]),
+      build: ({ T3, mat, o }) => {
+        const root = new T3.Group(),
+          glassy = m => {
+            m.castShadow = false;
+            m.userData.cast = false;
+            m.userData.glass = true;
+            return m;
+          };
+        if (o.kind === 'pane') {
+          root.add(glassy(mesh(new T3.BoxGeometry(0.8, 1.1, 0.012, 1, 1, 1), mat('glass', { thickness: 0.05, bump: 0.0035, scale: 5, ior: 1.52 }), { at: [0, 0.7, 0], cast: false })));
+          const wood = mat('matte', { color: '#5a3f2a', roughness: 0.6, vary: 0.2, scale: 20 });
+          for (const [w, h, x, y] of [[0.9, 0.06, 0, 0.12], [0.9, 0.06, 0, 1.28], [0.05, 1.2, -0.425, 0.7], [0.05, 1.2, 0.425, 0.7]]) root.add(mesh(new T3.BoxGeometry(w, h, 0.05), wood, { at: [x, y, 0] }));
+          for (const x of [-0.3, 0.3]) root.add(mesh(new T3.BoxGeometry(0.06, 0.12, 0.3), wood, { at: [x, 0.06, 0] }));
+          return { root };
+        }
+        // a tumbler: the wall's profile turned on a lathe — out at the foot, up the side, over the lip and down inside
+        const P = (a, b) => new T3.Vector2(a, b),
+          H = 0.13,
+          ro = y => 0.034 + (0.005 * y) / H,
+          wall = [P(0.0001, 0), P(0.033, 0), P(0.034, 0.003), P(ro(H), H - 0.002), P(ro(H) - 0.0015, H), P(ro(H) - 0.003, H - 0.002), P(ro(0.014) - 0.003, 0.014), P(0.0001, 0.014)];
+        root.add(glassy(mesh(new T3.LatheGeometry(wall, 64), mat('glass'), { cast: false })));
+        const fill = clamp(o.fill == null ? 0.6 : +o.fill);
+        if (fill > 0.02) {
+          const top = 0.0145 + fill * (H - 0.03),
+            water = [P(0.0001, 0.0145), P(ro(0.0145) - 0.0033, 0.0145), P(ro(top) - 0.0033, top), P(0.0001, top)];
+          root.add(glassy(mesh(new T3.LatheGeometry(water, 64), mat('glasswater'), { cast: false })));
+        }
+        return { root };
+      },
+    });
     REAL.subject('boulder', { about: 'a weathered rock',                height: 1.4, build: ({ mat, rng }) => { const m = lump(mat('rock'), rng, 1.05, 0.72); m.position.y = 0.62; return { root: m }; } });
     REAL.subject('iceberg', { about: 'a block of blue ice',             height: 1.6, build: ({ mat, rng }) => { const m = lump(mat('ice'), rng, 1.1, 0.95); m.position.y = 0.72; return { root: m }; } });
     REAL.subject('orb',     { about: 'a glowing sphere (a light source)', height: 1.2, floating: true, build: ({ T3, mat, o }) => ({ root: mesh(new T3.SphereGeometry(0.5, 48, 32), mat('glow', { emissive: o.color || '#ffd9a0', emissiveIntensity: 6 }), { at: [0, 1.2, 0], cast: false }) }) });
@@ -629,6 +681,10 @@
     if (m.userData.groom.coat && made && !made[1].patch && REAL.patches && REAL.patches.coat && spec.coatLayer !== false) base.material = mat(made[0], Object.assign({}, made[1], REAL.hair.coatOver(spec)));
     return m;
   }
+  /** A weather cloud (stage 17): every particle has a rank, and only those under the cloud's density (uDensity 0…1) show —
+   *  rain that starts is a few drops, then more. Clouds without it keep their shaders as they were. */
+  const DENSITY_RANK = 'fract(aSeed.x * 7.31 + aSeed.y * 3.17 + aSeed.z * 1.93)';
+  const withDensity = vs => '#define R_DENSITY\nuniform float uDensity;\n' + vs.replace(/\}\s*$/, `\n#ifdef R_DENSITY\n vA *= clamp((uDensity - ${DENSITY_RANK}) * 30.0 + 1.0, 0.0, 1.0);\n#endif\n}`);
   function particleCloud(def, seed) {
     if (def.streak) {
       // a blizzard: two vertices per flake (now, and a moment ago)
@@ -654,8 +710,8 @@
       const l = new T3.LineSegments(
         g,
         new T3.ShaderMaterial({
-          uniforms: { uTime: U(0), uStreak: U(def.streak), uSway: U(def.sway), uAlpha: U(def.alpha), uBox: U(new T3.Vector3().fromArray(def.box)), uOrigin: U(new T3.Vector3()), uVel: U(new T3.Vector3().fromArray(def.vel)), uColor: U(new T3.Color('#ffffff')) },
-          vertexShader: FRAG.lv,
+          uniforms: Object.assign({ uTime: U(0), uStreak: U(def.streak), uSway: U(def.sway), uAlpha: U(def.alpha), uBox: U(new T3.Vector3().fromArray(def.box)), uOrigin: U(new T3.Vector3()), uVel: U(new T3.Vector3().fromArray(def.vel)), uColor: U(new T3.Color('#ffffff')) }, def.weather ? { uDensity: U(1) } : {}),
+          vertexShader: def.weather ? withDensity(FRAG.lv) : FRAG.lv,
           fragmentShader: FRAG.lf,
           transparent: true,
           depthWrite: false,
@@ -681,9 +737,9 @@
         uniforms: {
           uTime: U(0), uPx: U(1000), uFocus: U(5), uCocK: U(0), uMaxCoc: U(20), uSway: U(def.sway), uTwinkle: U(def.twinkle || 0), uSizeMin: U(def.size[0]), uSizeMax: U(def.size[1]),
           uShadowed: U(def.shadowed || 0), uAlpha: U(def.alpha), uBox: U(new T3.Vector3().fromArray(def.box)), uOrigin: U(new T3.Vector3(0, def.box[1] / 2 - 0.2, -2)), uVel: U(new T3.Vector3().fromArray(def.vel)),
-          tLight: U(null), uLightVP: G.uLightVP, uColor: U(new T3.Color('#ffffff')),
+          tLight: U(null), uLightVP: G.uLightVP, uColor: U(new T3.Color('#ffffff')), ...(def.weather ? { uDensity: U(1) } : {}),
         }, // prettier-ignore
-        vertexShader: FRAG.pv,
+        vertexShader: def.weather ? withDensity(FRAG.pv) : FRAG.pv,
         fragmentShader: FRAG.pf,
         transparent: true,
         depthWrite: false,
@@ -758,6 +814,13 @@
       const o = opts(speaker);
       if (o.gaze == null) o.gaze = { subject: listeners[0] };
     }
+    // the animals watch the speaker (stage 17): a dog, a cat or a horse turns its head to whoever speaks, looks away now and
+    // then and flicks an ear on the stressed words (styles/_world.js watchPlan); options.watch: false leaves it be
+    if (speaker != null && REAL.world)
+      subjects.forEach((sp, n) => {
+        if (!REAL.world.ANIMALS.includes(sp.object) || (sp.options || {}).watch != null) return;
+        opts(n).watch = { subject: speaker, plan: REAL.world.watchPlan(S.words, (S.seed('watch') >>> 0) % 100000 + n * 131, (S.dur || 30) + 2) };
+      });
     // glances: the speaker's eyes go to a block as it lands
     const def = S.def || {},
       blocks = (def.blocks || (def.block ? [def.block] : [])).filter(b => b && typeof b === 'object');
@@ -793,7 +856,7 @@
     let angle = null;
     if (cam.angle != null) {
       try {
-        angle = angleOf(cam.angle, REAL.lights[d.light || 'studio'] || REAL.lights.studio);
+        angle = angleOf(cam.angle, REAL.lights[(Array.isArray(d.light) ? (d.light[0] || [])[1] : d.light) || 'studio'] || REAL.lights.studio);
       } catch (e) {
         angle = null;
       }
@@ -827,7 +890,9 @@
     const cam = typeof d.camera === 'string' ? { move: d.camera } : Object.assign({}, d.camera),
       setDef = REAL.sets[d.set || 'studio'] || {}, // a built set names the light it is shot in and the air it holds (styles/_sets.js)
       part = d.particles == null ? (raw ? (setDef.air ? [setDef.air] : []) : ['light']) : (Array.isArray(d.particles) ? d.particles : [d.particles]).filter(Boolean).map(p => (typeof p === 'string' ? { type: p } : p)),
-      names = { light: d.light || setDef.light || MOOD_LIGHT[mood] || 'day', set: d.set || (raw ? 'studio' : 'studio'), move: cam.move || (raw ? 'push-in' : 'drift'), look: d.look || 'natural' };
+      WD = REAL.world,
+      lightTrack = WD.lightTrack(d.light, t => S.at(t)), // stage 17: keys of rigs, blended over the scene (a sunset)
+      names = { light: (lightTrack ? lightTrack[0][1] : d.light) || setDef.light || MOOD_LIGHT[mood] || 'day', set: d.set || (raw ? 'studio' : 'studio'), move: cam.move || (raw ? 'push-in' : 'drift'), look: d.look || 'natural' };
     for (const [what, table] of [['light', 'lights'], ['set', 'sets'], ['move', 'moves'], ['look', 'looks']])
       if (!REAL[table][names[what]]) throw new Error(`scene ${S.i + 1}: shot ${what === 'move' ? 'camera' : what} "${names[what]}" is unknown (have: ${Object.keys(REAL[table]).join(', ')})`); // prettier-ignore
     const particles = part.map(p => (typeof p === 'string' ? { type: p } : p));
@@ -865,7 +930,21 @@
     }
     if (raw && d.interact !== false) interaction(S, subjects);
     ft.sort((a, b) => a[0] - b[0]);
+    // the world alive (stage 17, styles/_world.js): weather cues, the set's lamps on a switch (or following a light track
+    // into the night), a screen lighting the lead's face, breath vapour in the cold
+    const at = t => S.at(t),
+      weather = WD.weatherCues(d.weather, at),
+      practical = WD.switches(d.practical, at);
+    for (const k of WD.kinds(weather)) if (!REAL.particles[WD.WEATHER[k].particles]) throw new Error(`scene ${S.i + 1}: weather "${k}" has no particles`);
     return (G.shots[S.i] = {
+      lightTrack,
+      grade: d.grade,
+      weather,
+      practical,
+      lamps: practical ? 'switch' : lightTrack && lightTrack.some(k => k[1] !== lightTrack[0][1]) ? 'rig' : null,
+      wetting: !!weather && WD.kinds(weather).some(k => WD.WEATHER[k].wets),
+      screen: WD.screenSpec(d.screen, at),
+      cold: WD.coldOf(d, weather),
       raw: !!raw,
       subjects,
       L: Object.assign({}, REAL.lights[names.light], REAL.looks[names.look], d.grade),
@@ -922,16 +1001,22 @@
       el = (L.sun[1] * PI) / 180;
     return new T3.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)); // az 0 → +z (behind the camera)
   };
+  /** A studio rig's softbox as a choice between two values: a, b as written for a rig with or without one; between them
+   *  for a light track's blend of the two (stage 17). */
+  const sbx = (L, a, b) => {
+    const v = +L.softbox || 0;
+    return v >= 1 ? a : v <= 0 ? b : lerp(b, a, v);
+  };
   function setSky(m, L, disc) {
     const u = m.uniforms;
     u.uZen.value.set(L.zen);
     u.uHor.value.set(L.hor);
     u.uGnd.value.set(L.gnd);
     u.uSunDir.value.copy(sunDir(L));
-    u.uSunCol.value.set(L.key).multiplyScalar(L.softbox ? 0.25 : 1);
-    u.uDisc.value = disc && !L.softbox ? 1 : 0;
+    u.uSunCol.value.set(L.key).multiplyScalar(sbx(L, 0.25, 1));
+    u.uDisc.value = disc ? sbx(L, 0, 1) : 0;
     u.uStars.value = L.stars || 0;
-    u.uCloud.value = L.cloud == null ? (L.softbox ? 0 : 0.5) : L.cloud;
+    u.uCloud.value = L.cloud == null ? sbx(L, 0, 0.5) : L.cloud;
     u.uAurora.value = L.aurora || 0;
   }
   /** Image-based light for a rig: the same sky, plus soft boxes for the studio rigs. Cached per rig. */
@@ -983,7 +1068,7 @@
     const sh = shotOf(S),
       grp = new T3.Group(),
       seed = S.seed('real') >>> 0,
-      w = { grp, sh, parts: [], subs: [], center: new T3.Vector3(0, 0.8, 0), height: 1.6, floating: !!sh.set.floating, floors: [], mirrorAmt: 0, practical: null };
+      w = { grp, sh, parts: [], subs: [], center: new T3.Vector3(0, 0.8, 0), height: 1.6, floating: !!sh.set.floating, floors: [], mirrorAmt: 0, practical: null, uid: 'scene' + S.i, seedW: (S.seed('world') >>> 0) % 100000, weatherParts: [], vapour: [], wets: null };
     sh.set.build(grp, seed % 100000, setKit(sh, w));
     // the floors (the meshes with the ground patch): hidden in the mirror pass, and how polished the most polished is
     grp.traverse(o => {
@@ -1020,7 +1105,7 @@
       holder.traverse(o => {
         if (o.isMesh && o.userData.cast !== false && o.material && !o.material.transparent) o.castShadow = true;
         if (o.isMesh && !o.userData.shell) o.receiveShadow = true;
-        if (grounded && o.isMesh && !o.userData.shell && !o.userData.groom && o.material && !o.material.transparent && !o.material.isShaderMaterial) o.layers.enable(1);
+        if (grounded && o.isMesh && !o.userData.shell && !o.userData.groom && !o.userData.glass && o.material && !o.material.transparent && !o.material.isShaderMaterial) o.layers.enable(1);
       });
       grp.add(holder);
       const h = tall(def, s) * k;
@@ -1084,6 +1169,24 @@
       grp.add(cloud);
       w.parts.push(cloud);
     });
+    // weather (stage 17): a cloud for each kind the cues bring, showing as many of its particles as the weather's level
+    for (const kind of REAL.world.kinds(sh.weather)) {
+      const base = REAL.particles[REAL.world.WEATHER[kind].particles],
+        most = Math.max(1, ...sh.weather.map(c => c.kinds[kind] || 0)),
+        cloud = particleCloud(Object.assign({}, base, { n: Math.round(base.n * most), weather: kind }), seed + 700 + w.weatherParts.length);
+      grp.add(cloud);
+      w.parts.push(cloud);
+      w.weatherParts.push({ cloud, kind, most });
+    }
+    // breath vapour (stage 17): a puff stream at the mouth of every person and animal in a cold shot
+    if (sh.cold > 0)
+      w.subs.forEach((sub, n) => {
+        const name = sub.spec.object;
+        if (!(PEOPLE[name] || REAL.world.ANIMALS.includes(name))) return;
+        const v = vapourFor(sub, S, seed + 900 + n * 17);
+        grp.add(v.pts);
+        w.vapour.push(v);
+      });
     if (sh.gobo) grp.add((w.gobo = gobo(sh.gobo, sunDir(sh.L))));
     // everything that must not write depth: particles, glass, and the gobo (which only the light may see)
     w.soft = [];
@@ -1096,12 +1199,88 @@
         w.envMats.push(o.material);
         o.material.envMap = envFor(sh.lightName, sh.L); // set before the first compile
       }
-      if (o.isPoints || o.isLineSegments || o.userData.shell || o.userData.groom || (o.isMesh && o.material && (o.material.transparent || o.material.depthWrite === false))) w.soft.push(o);
+      if (o.isPoints || o.isLineSegments || o.userData.shell || o.userData.groom || o.userData.glass || (o.isMesh && o.material && (o.material.transparent || o.material.depthWrite === false))) w.soft.push(o);
     });
     if (sh.set.fg && sh.foreground !== false && w.subs.length) placeForeground(S, w, setKit(sh, w));
     grp.visible = false;
     G.scene.add(grp);
     return (G.worlds[S.i] = w);
+  }
+  /**
+   * Breath vapour for one subject (stage 17): a point cloud of styles/_world.js's puffs, refilled at every pose from the
+   * mouth (a person's: below the eyes and a little in front; an animal's: at the muzzle) and the body's own breath — a
+   * person's idle breath (Reel.real.cast.breathAt, the seed the body draws) and the words it speaks, an animal's breathing.
+   */
+  function vapourFor(sub, S, seed) {
+    const n = REAL.world.PUFF.n,
+      g = new T3.BufferGeometry(),
+      U = v => ({ value: v });
+    g.setAttribute('position', new T3.BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute('aSize', new T3.BufferAttribute(new Float32Array(n), 1));
+    g.setAttribute('aAlpha', new T3.BufferAttribute(new Float32Array(n), 1));
+    const pts = new T3.Points(
+      g,
+      new T3.ShaderMaterial({ uniforms: { uPx: U(1000), uFocus: U(5), uCocK: U(0), uMaxCoc: U(20), uColor: U(new T3.Color('#ffffff')) }, vertexShader: FRAG.vv, fragmentShader: FRAG.vf, transparent: true, depthWrite: false }),
+    );
+    pts.frustumCulled = false;
+    pts.userData.vapour = true;
+    const name = sub.spec.object,
+      o = sub.spec.options || {},
+      animal = REAL.world.ANIMALS.includes(name),
+      rate = { cat: 1.6, horse: 0.9, dog: 1.2 }[name] || 1.2,
+      words = o.lips && Array.isArray(S.words) ? S.words : null,
+      bseed = sub.idleSeed == null ? 7 : sub.idleSeed,
+      breath = animal ? t => 0.5 + 0.5 * Math.sin(t * rate) : t => REAL.cast.breathAt(t, bseed, 0),
+      eyes = [];
+    sub.holder.traverse(x => x.userData && x.userData.eyeR && eyes.push(x));
+    return { sub, pts, eyes, animal, seed, flow: t => REAL.world.exhaleAt(breath, t, words), last: null };
+  }
+  /** Where a subject breathes out from, in the world, and which way its face points (flat). */
+  function mouthOf(v) {
+    const sub = v.sub,
+      hd = sub.made.head,
+      ry = sub.holder.rotation.y,
+      f = _v().set(Math.sin(ry), 0, Math.cos(ry)),
+      span = hd && hd.node ? hd.span * hd.node.getWorldScale(_v()).y : 0.23 * sub.holder.scale.x;
+    if (v.eyes.length >= 2) {
+      const mid = _v(),
+        ax = _v();
+      for (const e of v.eyes) {
+        mid.add(e.getWorldPosition(_v()));
+        ax.add(_v().set(0, 0, 1).transformDirection(e.matrixWorld));
+      }
+      mid.multiplyScalar(1 / v.eyes.length);
+      ax.y = 0;
+      if (ax.lengthSq() > 1e-6) f.add(ax.normalize()).normalize(); // half the body's facing, half the face's
+      return v.animal ? { p: mid.addScaledVector(f, 0.5 * span).add(_v().set(0, -0.14 * span, 0)), f, span } : { p: mid.addScaledVector(f, 0.06 * span).add(_v().set(0, -0.3 * span, 0)), f, span };
+    }
+    if (hd && hd.node) return { p: hd.node.localToWorld(_v().fromArray(hd.at)).addScaledVector(f, 0.35 * span), f, span };
+    return { p: sub.holder.position.clone().add(sub.focus), f, span };
+  }
+  /** Refill every vapour cloud of world w for time t (positions in the world, sizes in metres, alphas). */
+  function updateVapour(w, t) {
+    for (const v of w.vapour) {
+      const m = mouthOf(v),
+        k = Math.max(0.3, m.span / 0.23), // a child's breath is smaller, a horse's larger
+        side = _v().crossVectors(m.f, _v().set(0, 1, 0)).normalize(),
+        list = REAL.world.puffs(v.flow, t, v.seed),
+        G0 = v.pts.geometry,
+        P = G0.attributes.position.array,
+        Z = G0.attributes.aSize.array,
+        A = G0.attributes.aAlpha.array,
+        amt = w.sh.cold;
+      A.fill(0);
+      for (const q of list) {
+        const i = q.j;
+        P[i * 3] = m.p.x + (m.f.x * q.off[0] + side.x * q.off[2]) * k;
+        P[i * 3 + 1] = m.p.y + q.off[1] * k;
+        P[i * 3 + 2] = m.p.z + (m.f.z * q.off[0] + side.z * q.off[2]) * k;
+        Z[i] = q.size * k;
+        A[i] = clamp(q.a * 0.32 * amt, 0, 0.6);
+      }
+      G0.attributes.position.needsUpdate = G0.attributes.aSize.needsUpdate = G0.attributes.aAlpha.needsUpdate = true;
+      v.last = { flow: +v.flow(t).toFixed(4), puffs: list.length, mouth: [m.p.x, m.p.y, m.p.z] };
+    }
   }
   /** What a set's build (styles/_sets.js) works with: the renderer's own makers and the shot it is built for. */
   function setKit(sh, w) {
@@ -1110,6 +1289,11 @@
       texture: (k, name, tw, th, draw, rep) => REAL.setKit.texture(k, name, tw, th, draw, rep),
       floor: (material, size) => { const f = terrain(material, null, size || 60, 1); f.userData.floor = true; return f; },
       practical: p => (w.practical = p), // a lamp of the set: the shot's point light when no subject gives light
+      // stage 17: the lamps change over the scene ('switch': on a word; 'rig': with a light track into the night) — the set
+      // builds them at full and registers its glowing materials with the practical (glow: [{ mat, off, on }]); a floor
+      // that gets wet in the rain registers its dry and wet looks (wets: [{ mat, dry, wet }])
+      lamps: sh.lamps, uid: w.uid, wetting: sh.wetting,
+      wets: list => (w.wets = (w.wets || []).concat(list)),
     }; // prettier-ignore
   }
   /**
@@ -1384,6 +1568,7 @@
     }
     if (w.grooms && w.grooms.length) swing(S, w, t, c);
     if (w.sh.set.animate) w.sh.set.animate(w.grp, t);
+    if (w.vapour && w.vapour.length) updateVapour(w, t);
     return c;
   }
   /**
@@ -1543,10 +1728,42 @@
   }
   const AERIAL = 0.1; // the most haze (optical depth) between the lens and the subject it frames
   /** Render scene S at scene time t through the whole chain, onto G.canvas. */
+  /**
+   * The light of shot sh at t: its rig, or — under a light track (stage 17) — the two rigs it is between, blended, with the
+   * look and a written grade on top (L) and without the look (L0: what skin keeps). The image-based light is the blend's
+   * at the nearest eighth (Lenv, named envName), so a sunset needs at most nine environment maps.
+   */
+  function lightAt(sh, t) {
+    if (!sh.lightTrack) return { L: sh.L, L0: sh.L0, from: sh.lightName, to: sh.lightName, k: 0, Lenv: sh.L, envName: sh.lightName };
+    const WD = REAL.world,
+      r = WD.rigAt(sh.lightTrack, t),
+      A = REAL.lights[r.from],
+      B = REAL.lights[r.to],
+      base = WD.mixRig(A, B, r.k),
+      q = Math.round(r.k * 8) / 8;
+    return {
+      L: Object.assign({}, base, REAL.looks[sh.lookName], sh.grade),
+      L0: Object.assign({}, base, sh.grade),
+      from: r.from,
+      to: r.to,
+      k: r.k,
+      Lenv: q <= 0 ? A : q >= 1 ? B : WD.mixRig(A, B, q),
+      envName: q <= 0 ? r.from : q >= 1 ? r.to : `${r.from}>${r.to}@${q}`,
+    };
+  }
+  /** How far the set's lamps are on at t (1: as the set built them): a switch's level, or a light track's darkness. */
+  function lampLevel(w, sh, lit, t) {
+    const p = w.practical;
+    if (!p || !p.glow) return 1;
+    if (sh.practical) return REAL.world.switchAt(sh.practical, t, w.seedW + 7);
+    const KL = REAL.setKit.lampOn;
+    return lerp(KL(lit.from), KL(lit.to), lit.k);
+  }
   function renderShot(S, t) {
     const w = worldFor(S),
       sh = w.sh,
-      L = sh.L,
+      lit = lightAt(sh, t),
+      L = lit.L,
       rn = G.renderer,
       cam = G.camera,
       Q = G.Q;
@@ -1554,16 +1771,28 @@
     // light rig
     const sd = sunDir(L);
     setSky(G.sky.material, L, true);
-    const env = envFor(sh.lightName, L);
+    const env = envFor(lit.envName, lit.Lenv);
     for (const m of w.envMats) {
       m.envMap = env;
-      m.envMapIntensity = L.softbox ? 0.9 : 0.55 * L.amb;
+      m.envMapIntensity = sbx(L, 0.9, 0.55 * L.amb);
     }
-    G.scene.fog.color.set(L.hor).multiplyScalar(L.softbox ? 0.6 : 0.85);
+    G.scene.fog.color.set(L.hor).multiplyScalar(sbx(L, 0.6, 0.85));
     G.scene.fog.density = sh.set.fog * (0.25 + 0.6 * (sh.haze == null ? L.haze : sh.haze));
     G.hemi.color.set(L.zen).lerp(new T3.Color(L.hor), 0.35);
     G.hemi.groundColor.set(L.gnd);
-    G.hemi.intensity = L.amb * (L.softbox ? 0.35 : 0.9);
+    G.hemi.intensity = L.amb * sbx(L, 0.35, 0.9);
+    // the weather (stage 17): each cloud's density, the ground's wetness (its mirror, roughness and clear coat)
+    w.weatherNow = sh.weather ? REAL.world.weatherAt(sh.weather, t) : null;
+    for (const p of w.weatherParts) p.cloud.material.uniforms.uDensity.value = clamp((w.weatherNow[p.kind] || 0) / p.most);
+    if (w.wets) {
+      const k = w.weatherNow ? w.weatherNow.wet : 0;
+      for (const x of w.wets) {
+        x.mat.roughness = lerp(x.dry.roughness, x.wet.roughness, k);
+        x.mat.clearcoat = Math.max(0.001, lerp(x.dry.clearcoat, x.wet.clearcoat, k)); // never 0: that would recompile it
+        if (x.mat.userData.u && x.mat.userData.u.uMirrorAmt) x.mat.userData.u.uMirrorAmt.value = lerp(x.dry.mirror, x.wet.mirror, k);
+      }
+      w.mirrorAmt = Math.max(...w.floors.map(f => (f.material.userData.u && f.material.userData.u.uMirrorAmt ? f.material.userData.u.uMirrorAmt.value : 0)));
+    }
     w.keyDir = sd;
     const c0 = pose(S, w, t),
       aim = c0.aim,
@@ -1573,10 +1802,10 @@
     G.key.intensity = L.keyI;
     G.key.position.copy(aim).addScaledVector(sd, 30);
     G.key.target.position.copy(aim);
-    G.key.shadow.radius = L.softbox ? 9 : lerp(7, 3, clamp(L.sun[1] / 60));
+    G.key.shadow.radius = sbx(L, 9, lerp(7, 3, clamp(L.sun[1] / 60)));
     Object.assign(G.key.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 70 });
     G.key.shadow.camera.updateProjectionMatrix();
-    G.rim.color.set(L.softbox ? '#cfe0ff' : L.hor);
+    G.rim.color.set(+L.softbox >= 1 ? '#cfe0ff' : !L.softbox ? L.hor : REAL.world.mixHex(L.hor, '#cfe0ff', +L.softbox));
     G.rim.intensity = L.rim * 1.6;
     G.rim.position.copy(aim).add(_v().set(-sd.x * 8, 5, -Math.abs(sd.z) * 8 - 6));
     G.rim.target.position.copy(aim);
@@ -1601,11 +1830,42 @@
       G.point.intensity = l.intensity * (l.flicker ? 1 + noise.wob(t, 77, 3) * l.flicker : 1);
       G.point.position.copy(lamp.holder.position).add(_v().fromArray(l.at || [0, 0, 0]).multiplyScalar(lamp.holder.scale.x));
     } else if (w.practical && w.practical.intensity > 0) {
-      // a lamp of the set (styles/_sets.js): a floor lamp, a street light
-      G.point.color.set(w.practical.color);
-      G.point.intensity = w.practical.intensity;
-      G.point.position.fromArray(w.practical.at);
+      // a lamp of the set (styles/_sets.js): a floor lamp, a street light — switched on a word or turned up with the night
+      // (stage 17: its glowing shade or head follows the same level)
+      const lv = lampLevel(w, sh, lit, t),
+        p = w.practical,
+        gate = p.gate && !sh.practical ? clamp((lv - p.gate + 0.1) / 0.15) : 1;
+      if (p.glow) for (const gl of p.glow) gl.mat.emissiveIntensity = lerp(gl.off, gl.on, lv);
+      G.point.color.set(p.color);
+      G.point.intensity = p.intensity * (p.glow ? lv * gate : 1);
+      G.point.position.fromArray(p.at);
+      w.lampNow = p.glow ? +lv.toFixed(4) : null;
     } else G.point.intensity = 0;
+    // a screen lighting the lead's face from below (stage 17): a small cool point light, only in a world that has one (a
+    // light more in the scene is another shader for every material: the others never see it)
+    w.screenNow = null;
+    if (sh.screen) {
+      if (!G.screen) {
+        G.screen = new T3.PointLight('#ffffff', 0, 0, 2);
+        G.scene.add(G.screen);
+      }
+      const sp = sh.screen,
+        lv = REAL.world.screenAt(sp, t, w.seedW + 11),
+        lead = w.subs.find(x => !x.prop) || w.subs[0];
+      let at = null;
+      if (Array.isArray(sp.at)) at = _v().fromArray(sp.at);
+      else if (lead) {
+        const v = { sub: lead, eyes: [], animal: false };
+        lead.holder.traverse(x => x.userData && x.userData.eyeR && v.eyes.push(x));
+        const m = mouthOf(v);
+        at = m.p.addScaledVector(m.f, 0.24 * (m.span / 0.23)).add(_v().set(0, -0.2 * (m.span / 0.23), 0)); // a phone held at the chest, the screen toward the face
+      }
+      G.screen.visible = !!at && lv > 0;
+      if (at) G.screen.position.copy(at);
+      G.screen.color.set(sp.color);
+      G.screen.intensity = 0.32 * sp.intensity * lv;
+      w.screenNow = { level: +lv.toFixed(4), at: at ? [+at.x.toFixed(3), +at.y.toFixed(3), +at.z.toFixed(3)] : null };
+    } else if (G.screen) G.screen.visible = false;
     G.uPointCol.value.copy(G.point.color).multiplyScalar(G.point.intensity);
     G.uAmbSky.value.copy(G.hemi.color).multiplyScalar(G.hemi.intensity * 0.32);
     G.uAmbGnd.value.copy(G.hemi.groundColor).multiplyScalar(G.hemi.intensity * 0.32);
@@ -1656,6 +1916,18 @@
       u.tLight.value = G.lightRT.depthTexture;
       u.uColor.value.copy(partCol[col] || new T3.Color(col));
       u.uOrigin.value.set(aim.x, p.userData.def.box[1] / 2 - 0.3, aim.z + c0.dist * 0.35);
+    }
+    // breath vapour: lit by the sky and the key, thinned by the lens like the particles
+    if (w.vapour.length) {
+      const vc = new T3.Color(L.hor).lerp(new T3.Color('#ffffff'), 0.45).multiplyScalar(0.35 + 0.25 * L.amb).add(new T3.Color(L.key).multiplyScalar(0.08 * L.keyI));
+      for (const v of w.vapour) {
+        const u = v.pts.material.uniforms;
+        u.uColor.value.copy(vc);
+        u.uPx.value = G.h / (2 * Math.tan((c0.fov * PI) / 360));
+        u.uFocus.value = focus;
+        u.uCocK.value = cocPx * 0.5;
+        u.uMaxCoc.value = maxCoc * 2;
+      }
     }
     // fur: as many shells as the subject's size on screen can show — a coat seen from afar needs few, a close-up all
     for (const f of w.furs) {
@@ -1799,7 +2071,7 @@
     fu.uContrast.value = L.contrast || 1;
     fu.uSat.value = L.sat == null ? 1 : L.sat;
     fu.uWB.value.fromArray(L.wb || [1, 1, 1]);
-    const L0 = sh.L0 || L;
+    const L0 = lit.L0 || sh.L0 || L;
     fu.uContrast0.value = L0.contrast || 1;
     fu.uSat0.value = L0.sat == null ? 1 : L0.sat;
     fu.uWB0.value.fromArray(L0.wb || [1, 1, 1]);
@@ -1812,7 +2084,7 @@
     fu.uSeed.value = (stillGrain() ? 0 : Math.round(t * 24) % 997) + S.i * 37; // the grain is the film's texture: held still when QA holds the texture still
     pass(G.mFinal, null);
     mark('lens');
-    G.last = { S, w, sh, t, focus, fov: c0.fov, op: c0.op }; // what Reel.real.probe() reads: nothing drawn depends on it
+    G.last = { S, w, sh, t, focus, fov: c0.fov, op: c0.op, lit }; // what Reel.real.probe() reads: nothing drawn depends on it
   }
 
   /**
@@ -1916,7 +2188,15 @@
               now: REAL.cast.gestureAt(act.gestures || [], L.t).map(g => ({ kind: g.kind, w: +g.w.toFixed(3), lift: +g.lift.toFixed(3), open: +g.open.toFixed(3) })),
             }
           : null;
-      return { i, object: name, box, face, stylized, complexion, translucency, body, cloth, gesture, grounded: !!sub.grounded, idleSeed: sub.idleSeed, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
+      // the world alive (stage 17): the breath this subject shows (its flow, the puffs alive, the mouth in frame px), and an
+      // animal's watching of the speaker (look 1: on the speaker; yaw, pitch: the head's turn toward it; ears)
+      const vp = L.w.vapour && L.w.vapour.find(x => x.sub === sub),
+        vapour = vp && vp.last ? { flow: vp.last.flow, puffs: vp.last.puffs, mouth: toPx(new T3.Vector3().fromArray(vp.last.mouth).project(cam)).map(x => +x.toFixed(1)) } : null;
+      let watch = null;
+      sub.holder.traverse(o => {
+        if (!watch && o.userData && o.userData.watch) watch = JSON.parse(JSON.stringify(o.userData.watch));
+      });
+      return { i, object: name, box, face, stylized, complexion, translucency, body, cloth, gesture, vapour, watch, grounded: !!sub.grounded, idleSeed: sub.idleSeed, person: !stylized && (['man', 'woman', 'elder', 'child', 'face'].includes(name) || (!!sub.spec.model && eyes.length === 2)), eyes };
     });
     const key = (L.w.keyDir || new T3.Vector3(0, 1, 1)).clone().normalize(),
       // the key's angle off the lens axis, seen from the subject (0: on the axis, 90: a side light)
@@ -1959,7 +2239,32 @@
       post: { look: L.sh.lookName, protect: G.mFinal.uniforms.uProtect.value, iso: +G.mFinal.uniforms.uIso.value.toFixed(3), grain: +(G.mFinal.uniforms.uGrain.value * (1 + 0.55 * G.mFinal.uniforms.uIso.value)).toFixed(4), halation: G.mFinal.uniforms.uHalation.value },
       coverage: L.sh.coverage && (L.sh.coverage.eyeline != null || L.sh.coverage.screen || L.sh.coverage.crossed) ? JSON.parse(JSON.stringify(L.sh.coverage)) : null,
       keyWord: L.sh.keyWord,
+      world: worldNow(L),
       subjects,
+    };
+  }
+  /**
+   * The world alive at the probed time (stage 17): the light track's two rigs and how far between (and the key it gives),
+   * each kind of weather's level and the ground's wetness, the set's lamps, the screen, the cold. Pure functions of t
+   * (styles/_world.js), so a probe series reads them at every time without rendering.
+   */
+  function worldNow(P) {
+    const sh = P.sh,
+      w = P.w,
+      t = P.t,
+      lit = lightAt(sh, t),
+      wn = sh.weather ? REAL.world.weatherAt(sh.weather, t) : null,
+      r4 = v => +(+v).toFixed(4);
+    let glass = 0;
+    w.grp.traverse(o => o.userData && o.userData.glass && glass++);
+    return {
+      light: { from: lit.from, to: lit.to, k: r4(lit.k), track: !!sh.lightTrack, key: lit.L.key, keyI: r4(lit.L.keyI), sun: lit.L.sun.map(r4), amb: r4(lit.L.amb) },
+      weather: wn ? Object.fromEntries(Object.entries(wn).map(([k, v]) => [k, r4(v)])) : null,
+      practical: w.practical ? { mode: sh.lamps, level: r4(lampLevel(w, sh, lit, t)), intensity: r4(w.practical.intensity) } : null,
+      screen: sh.screen ? { level: r4(REAL.world.screenAt(sh.screen, t, w.seedW + 11)), color: sh.screen.color, at: w.screenNow && w.screenNow.at } : null,
+      cold: sh.cold,
+      vapour: w.vapour.length,
+      glass,
     };
   }
   /** The last rendered frame, as probeOf describes it. */
@@ -2049,7 +2354,7 @@
 
   R.style({
     id: 'realistic',
-    requires: ['three', 'hair', 'skin', 'models', 'gltf', 'cast', 'sets', 'grammar', 'acoustics'],
+    requires: ['three', 'hair', 'skin', 'models', 'gltf', 'cast', 'sets', 'grammar', 'acoustics', 'world'],
     gpu: true, // a real GPU renders it live; on a CPU the tiers above keep previews quick and `record.py` still renders at full quality
     palette: PAL,
     fonts: { display: 'Playfair Display', body: 'Space Grotesk' },
@@ -2191,7 +2496,8 @@
           }
         }
         has('sets', d.set, 'set');
-        has('lights', d.light, 'light');
+        if (!Array.isArray(d.light)) has('lights', d.light, 'light'); // keys of rigs: REAL.world.validate below
+        problems.push(...REAL.world.validate(d, where, t => R.timeOf(i, t))); // stage 17: light keys, weather, practical, screen, cold
         const ang = d.camera && typeof d.camera === 'object' ? d.camera.angle : null;
         if (ang != null && typeof ang !== 'number' && !(ang in VIEWS)) problems.push(`${where}: camera angle ${JSON.stringify(ang)} — degrees around the subject, or ${Object.keys(VIEWS).join(', ')}`);
         has('looks', d.look, 'look');

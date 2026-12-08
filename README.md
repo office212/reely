@@ -474,6 +474,12 @@ also moves the stylized body (`tests/gestures.scene.js`).
 or a chart as it lands beside them and come back. A title that slams in with a "!" makes everyone flinch for a moment
 (`tests/interaction.scene.js`).
 
+**The world alive.** The world changes while a scene runs: a light track turns a golden street into night as its lamps
+come on (`light: [['@start', 'golden'], ['@down', 'twilight'], ['@end', 'night']]`), rain starts on a word and the pavement
+darkens into a mirror (`weather: [['@start', null], ['@rain', 'rain']]`), a room's lamp strikes on its word (`practical:
+'@lamp'`), a phone's screen lights a face from below (`screen: '@phone'`), a glass of water bends the room behind it, breath
+shows in the cold (`cold: true`), and a dog looks up at the person speaking (`tests/world.scene.js`).
+
 **Cloth.** Clothes are worn, not painted on: a long-sleeved outfit has real sleeves to the wrist, set in at the shoulder
 and fitted to the arm; sleeves gather in soft folds at the elbows and trousers at the knees and over the shoes, deeper
 as a joint bends; a skirt swings a few millimetres as the weight shifts and flares out when its wearer turns
