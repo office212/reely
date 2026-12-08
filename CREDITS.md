@@ -66,3 +66,12 @@ Models imported by `tools/animal_import.py`; each keeps its own licence.
 - `assets/animals/wolf.glb`: Wolf (Animated Animal Pack) by Quaternius (quaternius.com) — <https://quaternius.com/packs/animatedanimals.html>, CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>).
   1962 triangles, clips kept: Idle → idle, Walk → walk, Idle_2 → look by `tools/animal_import.py`.
 <!-- /animal:wolf -->
+
+## The neural voice (not bundled: `reely voices install kokoro` fetches it into `~/.cache/reely/voices`)
+
+- Kokoro-82M v1.0 by hexgrad (<https://huggingface.co/hexgrad/Kokoro-82M>) — Apache License 2.0; the int8 ONNX export
+  and voice table packaged by the sherpa-onnx project (k2-fsa, <https://github.com/k2-fsa/sherpa-onnx>, release
+  `tts-models/kokoro-int8-multi-lang-v1_0`, sha256 `72c34723…0653`, its LICENSE shipped inside). Run through the
+  sherpa-onnx Python package (Apache License 2.0). Narration audio made with it is the user's own output.
+- espeak-ng (<https://github.com/espeak-ng/espeak-ng>, GPL-3.0) is called as an installed program and library (the draft
+  voice and the phoneme aligner's reference); none of it is bundled.

@@ -2630,6 +2630,16 @@
     return sc._w;
   };
   /**
+   * The phonemes spoken in scene i, scene-local: [{ p, t0, t1 }] — espeak-ng's mnemonics, as `reely narrate` aligned them
+   * (tools/align.py). Empty without them (an older manifest, --estimate without espeak): the mouth then reads the letters.
+   */
+  const scenePhones = i => {
+    const sc = NARRATION && NARRATION.scenes[i];
+    if (!sc || !Array.isArray(sc.phones)) return [];
+    if (!sc._p) sc._p = sc.phones.map(x => ({ p: String(x[0]), t0: +(x[1] - STARTS[i]).toFixed(3), t1: +(x[2] - STARTS[i]).toFixed(3) }));
+    return sc._p;
+  };
+  /**
    * The factor scene i's default timings shrink by — S.timeScale. 1 for a full-length scene; shortScale(its length) for
    * a short beat; and less again when the scene paces its own narration tighter than the usual lead (`lead` or
    * `pace: 'tight'` next to `say`, which `reely narrate` writes into the manifest as scenes[i].lead): the cut and the
@@ -3613,8 +3623,8 @@
       throw new Error(`${who}: anchors must be an object of functions { head(arg, ctx) → seconds }`);
     if (def.about != null && typeof def.about !== 'string') throw new Error(`${who}: about must be one line of text`);
     if (def.keys != null) {
-      const bad = typeof def.keys !== 'object' || Object.entries(def.keys).some(([k, v]) => !['scene', 'video', 'meta', 'mix'].includes(k) || !Array.isArray(v) || v.some(x => typeof x !== 'string'));
-      if (bad) throw new Error(`${who}: keys must be { scene: ['…'], video: ['…'], mix: ['…'], meta: ['…'] } — the names of the keys it reads (and so makes legal: a scene, video or mix key nobody registers fails the build)`);
+      const bad = typeof def.keys !== 'object' || Object.entries(def.keys).some(([k, v]) => !['scene', 'video', 'meta', 'mix', 'audio'].includes(k) || !Array.isArray(v) || v.some(x => typeof x !== 'string'));
+      if (bad) throw new Error(`${who}: keys must be { scene: ['…'], video: ['…'], mix: ['…'], meta: ['…'], audio: ['…'] } — the names of the keys it reads (and so makes legal: a scene, video or mix key nobody registers fails the build; \`audio\` marks those of them that change only the sound, so record.py's scene cache leaves them out)`);
     }
     if (state.ready && (def.boot || def.scene)) throw new Error(`${who}: the player has booted — its boot / scene hooks would never run. Register extensions before Reel.boot() (in a module, or above Reel.video in the scene file)`);
     if (busy) throw new Error(`${who} was called from inside a hook — the hook lists cannot change while they run. Register every extension up front: in a module, or above Reel.video in the scene file`);
@@ -3658,7 +3668,7 @@
   // a later round will build (PLANNED_KEYS) says so. A module of a later round makes its keys legal by registering them.
   const KEYS = {
       video: 'scenes titles sfx autoSfx music beats mix captions captionStyle layout narrationAt soundscape',
-      scene: 'bg title say block blocks shot soundscape actor transition pace lead tail texture draw setup decor stage',
+      scene: 'bg title say voice block blocks shot soundscape actor transition pace lead tail texture draw setup decor stage',
       mix: 'music fx voice master duckDb',
     },
     PLANNED_KEYS = {
@@ -3988,6 +3998,10 @@
       /** The words this scene says, scene-local: [{ w, t0, t1 }]. */
       get words() {
         return sceneWords(i);
+      },
+      /** The phonemes this scene says, scene-local: [{ p, t0, t1 }] (empty without them: see scenePhones). */
+      get phones() {
+        return scenePhones(i);
       },
       /** Scene-local seconds for a number or a word anchor ('@gravity', '@gravity+0.3', '@end-1'). Cached. */
       at(spec) {
@@ -5413,6 +5427,7 @@
     qa,
     timeOf,
     sceneWords,
+    scenePhones,
     sceneAt,
     SHORT_SCENE,
     shortScale,

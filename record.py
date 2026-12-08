@@ -195,7 +195,13 @@ FINGERPRINT_JS = """() => {
   // a function an engine module installed (it carries .engine) is engine code, not the scene file's: its source is in the
   // shared scripts and what it reads is in that module's fingerprint(), so it does not tie the scene to the whole file
   const ser = (x, i) => JSON.stringify(x === undefined ? null : x, (k, val) => { if (typeof val === 'function') { if (val.engine) return 'engine:' + val.engine; code[i] = true; return 'fn:' + val.toString(); } return val; });
-  const one = i => [ser(v.scenes[i], i), ser(v.titles[i], i), Reel.SCENE_DURS[i], ser(Reel.sceneWords(i).map(w => [w.w, w.t0, w.t1]), i), ser(Reel.beats[i], i)];
+  // keys an engine module marks as sound only (Reel.extend keys.audio: a scene's `form`, `mic`, `voiceColor`) never change a
+  // pixel: left out of the scene's definition, so a sound edit draws no frame again (a scene without one is serialised as before)
+  const mods0 = Reel.ext && Reel.ext.all ? Reel.ext.all() : [], AUDIO = new Set(mods0.flatMap(d => (d.keys && d.keys.audio) || []));
+  const pic = x => { if (!x || typeof x !== 'object' || Array.isArray(x) || !Object.keys(x).some(k => AUDIO.has(k))) return x;
+    const o = {}; for (const k of Object.keys(x)) if (!AUDIO.has(k)) o[k] = x[k]; return o; };
+  const one = i => [ser(pic(v.scenes[i]), i), ser(v.titles[i], i), Reel.SCENE_DURS[i], ser(Reel.sceneWords(i).map(w => [w.w, w.t0, w.t1]), i), ser(Reel.beats[i], i)]
+    .concat(Reel.scenePhones && Reel.scenePhones(i).length ? [ser(Reel.scenePhones(i).map(x => [x.p, x.t0, x.t1]), i)] : []);  // the phonemes move the lips
   // what an engine module says scene i also depends on (the camera: every camera of the video and the cuts) — appended
   // only when a module says something, so the fingerprints of a video that uses no such module stay as they were
   const more = i => (Reel.ext && Reel.ext.all ? Reel.ext.all().map(d => (typeof d.fingerprint === 'function' && d.fingerprint(i)) || '').join('') : '');
@@ -206,7 +212,7 @@ FINGERPRINT_JS = """() => {
   // a video-level key an engine module reads (its Reel.extend keys.video: `tracks` live on the whole timeline, a video-level
   // `camera`) may change any scene — appended only when set, so the caches of videos without one stay valid
   const mods = Reel.ext && Reel.ext.all ? Reel.ext.all() : [],
-    wide = [...new Set(mods.flatMap(d => (d.keys && d.keys.video) || []))].filter(k => v[k] != null).sort();
+    wide = [...new Set(mods.flatMap(d => (d.keys && d.keys.video) || []))].filter(k => v[k] != null && !AUDIO.has(k)).sort();
   if (wide.length) {
     const all = ser(wide.map(k => [k, v[k]]), n);
     for (let i = 0; i < n; i++) scenes[i] += '|' + all;

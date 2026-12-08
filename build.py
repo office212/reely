@@ -368,8 +368,8 @@ if (v) {
     warnings: (() => { try { return st && typeof st.warnings === 'function' ? st.warnings(v) || [] : []; } catch (e) { return ['style warnings: ' + e.message]; } })(),
     music: v.music || null, beats: Array.isArray(v.beats) ? v.beats.length : null,
     // the realistic shots' subjects as written (build.py embeds the cast files they need): { object, model, base } or { sentence }
-    subjects: (v.scenes || []).flatMap(s => {
-      const sh = s && typeof s === 'object' ? s.shot : null;
+    // (a scene's own shot, and its B-roll inserts' shots: modules/edit.js)
+    subjects: (v.scenes || []).flatMap(s => !s || typeof s !== 'object' ? [] : [s.shot].concat((Array.isArray(s.insert) ? s.insert : [s.insert]).map(x => x && typeof x === 'object' ? x.shot : null))).flatMap(sh => {
       if (!sh) return [];
       if (typeof sh === 'string') return [{ sentence: sh }];
       const sub = typeof sh === 'object' ? sh.subject : null, list = Array.isArray(sub) ? sub : sub != null ? [sub] : [];
@@ -507,6 +507,7 @@ vm.createContext(box);
 for (const f of files) vm.runInContext(fs.readFileSync(f, 'utf8'), box, { filename: f });
 const v = (box.Reel || {})._video || {};
 process.stdout.write(JSON.stringify({ titles: (v.titles || []).map(t => (t && t.text) || t || ''), say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null), pace: (v.scenes || []).map(paceOf),
+  voice: (v.scenes || []).map(s => s && typeof s === 'object' && typeof s.voice === 'string' ? s.voice : null),
   voicescore: v.voicescore && typeof v.voicescore === 'object' ? { groove: typeof v.voicescore.groove === 'string' ? v.voicescore.groove : null } : null }));
 """
 
@@ -1219,7 +1220,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             total = round(sum(durs), 6)
             fmt = {"scenes": n_scenes, "sceneDurations": durs,
                    # a scene's own lead goes along (only where the manifest has one): the player brings a tightly paced scene in sooner
-                   "narration": {"scenes": [{"duration": d, "words": sc.get("words") or [], **({"lead": sc["lead"]} if isinstance(sc.get("lead"), (int, float)) else {})}
+                   "narration": {"scenes": [{"duration": d, "words": sc.get("words") or [], **({"phones": sc["phones"]} if isinstance(sc.get("phones"), list) and sc["phones"] else {}), **({"lead": sc["lead"]} if isinstance(sc.get("lead"), (int, float)) else {})}
                                             for d, sc in zip(durs, narr["scenes"])],
                                  **({"audio": True} if nar_audio else {})}}  # modules/sound.js: a sample cut from the narration needs its audio
     palette = parse_palette(meta.get("palette"), problems)
