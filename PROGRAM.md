@@ -37,6 +37,29 @@ over as many sessions as it takes. **Read this file first in every session and r
 | 11 | QC hardening: golden + selftest render one face frame per character base, hash stability for untouched scenes, automatic failure on black / NaN frames, files over 16 MB, wrong durations | merged (#40) |
 | ★ | Finish line: one showcase video exercising everything, judged 95+, in the README | judged 97 — PR open |
 
+## Part two — the director's program (asked for on 2026-12-08)
+
+The same protocol, the same proof per PR, after the finish line above is merged. The order puts speed and the voice
+first, because every later stage is cheaper with them; the no-code studio comes last, on top of everything.
+
+| # | stage | status |
+|---|---|---|
+| 12 | Speed: the picture and the sound cached apart (a mix-only change re-renders no frame of the proxy or the record); the judge reuses the record's frames when they are newer; the stall after the last frame found and fixed | — |
+| 13 | The voice: a neural TTS engine behind `reely narrate` (offline, licence-clean), breaths and room on the voice, lip-sync from phonemes (forced alignment), stress measured on the real voice | — |
+| 14 | Gestures and emotion: hand and arm gestures timed to the phrases and the stressed words (beats, points, counts, open palms); emotion from the text (`cringe` a grimace, `strange` a raised brow, a soft smile on a warm line) | — |
+| 15 | Interaction: a pair that looks at each other, a listener that nods and reacts, a speaker that glances at the graphic as it lands, a flinch when a title slams | — |
+| 16 | Bodies in the set: walking into and across the frame, sitting on the sofa, leaning on the bench; objects held in the hand (a phone, a cup, a microphone) with a real grip | — |
+| 17 | The world alive: time of day and weather that change inside a scene (sunset, rain that starts), practicals that switch on a word, a phone screen lighting a face, glass and water that refract, breath vapour in the cold, an animal that watches the speaker | — |
+| 18 | Graphics in the world: labels and arrows tracked onto the set (they move with the camera), realistic blocks (a glowing waveform in the air), a move from the shot into a diagram (into the head, the skull cut open), one-word TikTok captions | — |
+| 19 | Music with a form: intro, build, a drop on the peak, the landing; silence as an effect; the proximity effect of a close mic; the voice placed where its speaker stands; the "inside / on the tape" voice demo as a sound recipe | — |
+| 20 | The director's eye: a storyboard pass (cheap frames of every scene before any real render), coverage (two angles of one scene and an automatic edit between them), punch-ins and jump cuts on stressed words, B-roll inserts, hook variants for realistic videos | — |
+| 21 | A harder judge: every scene with a person graded, `reely perfect` writes the mix lanes from the tension curve, a taste measure (cut rhythm, shot-size variety, no repeated rig in a row), a fix as a diff for every failed measure, a predicted-retention curve, equal quality across skin tones (a 20-face fairness set) | — |
+| 22 | Delivery and growth: 16:9 and 1:1 from the same scene file (the 1080×1920-only rule changes with it), the poster on every delivery, analytics imported from a file (views, retention) to reweight the judge, series (a bible: cast, set, opening), a ranked topic library, time-of-day variants, the next episode from a file of viewers' questions | — |
+| 23 | Infrastructure: scenes rendered in parallel across machines (shards merged by the scene cache), a live editor in `reely dev` (a timeline, click a scene, change a light or an angle, see it at once) | — |
+| 24 | A likeness from a photo: appearance parameters (tone, hair, eye colour, face-shape morphs) measured from one photo of the user, behind an explicit consent flag in the scene file; refused for a photo without it, never a named public figure | — |
+| 25 | The studio: a no-code app (`reely studio`) on top of everything — a topic in, the director's concepts, scenes edited as cards (say, shot, block, music) with live preview, judge and render buttons, the delivery file out; accessible (keyboard throughout, screen-reader labels, contrast, captions, reduced motion), installable and documented for people who never write code | — |
+| ★★ | Finish line two: a showcase made entirely in the studio, judged 95+, in the README | — |
+
 ## The gate's baseline (stage 0, `reely frames` on main 9b87c1c)
 
 Character realism 91 / 100 (close-up 90, medium 91; the wide frame is far and does not count). Proof: `docs/quality/stage-00/`.
