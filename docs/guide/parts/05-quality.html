@@ -518,6 +518,14 @@ tail -f record.log</code></pre>
 <h3 id="ch17-gpu">GPU and determinism</h3>
 <p>The GPU is off on purpose. <code>sheet.py</code> and <code>record.py</code> launch Chromium with Canvas 2D rasterised by Skia on the CPU, and WebGL through the browser's built-in SwiftShader. No GPU, driver or system GL is in the loop, so the same browser draws the same pixels on every run (two full records of the proof video matched on all 1,920 frames). Across operating systems, text anti-aliasing can still differ. <code>--gpu</code> records or measures on a real GPU, which is strongly recommended for <code>three3d</code> and <code>space</code>. The pixels may differ slightly between machines, and the GPU path of <code>realistic</code> has not yet been tested on real GPU hardware. Both scripts print which renderer actually drew.</p>
 
+<h3 id="ch17-bench">Render speed per style: <code>reely bench</code></h3>
+<p><code>reely bench</code> (<a href="#ch03-bench">chapter 3</a>) draws <code>tests/bench.scene.js</code> in every style at 1080×1920 and splits each frame into
+draw, capture and encode, with a real record for the total and a projection for a 70 s video; <code>docs/perf/README.md</code> is the published table.
+On the 4-core reference machine a 2D style draws a frame in 7–41 ms, while capturing it (the readback and the POST to the recorder) takes about
+30 ms and libx264 about 37 ms of wall (90 ms of CPU): for most styles the recorder's pipeline, not the style, sets the speed. Every style has a budget
+in <code>styles/budgets.json</code>; <code>reely check</code> prints the style's draw time against it and <code>reely bench --check</code> fails a style over
+its budget or without one.</p>
+
 <h3 id="ch17-player">The player</h3>
 <p>The built <code>index.html</code> is a complete player: no server, no network, no dependencies.</p>
 <table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody>

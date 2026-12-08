@@ -57,6 +57,8 @@ b = bench.budget_for(17.2, 59.0)
 check(b == {"class": "fast", "draw": 30, "wall70": 90}, f"17.2 ms, 59 s → fast, 30 ms, 90 s ({b})")
 b = bench.budget_for(39.5, 120.0)
 check(b == {"class": "2d", "draw": 60, "wall70": 180}, f"39.5 ms → 2d, 60 ms ({b})")
+b = bench.budget_for(6.6, 57.0)
+check(b["draw"] == 15 and b["class"] == "fast", f"a very fast style still gets the 15 ms floor ({b})")
 b = bench.budget_for(20.0, cls="3d")
 check(b["class"] == "3d" and "wall70" not in b, f"a 3D style stays 3d; no wall without a projection ({b})")
 

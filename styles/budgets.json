@@ -10,7 +10,7 @@
    "system": "Linux 6.18.44-fc-v1362",
    "python": "3.13.18"
   },
-  "calibration": 41,
+  "calibration": 40.6,
   "date": "2026-12-08"
  },
  "headroom": 1.5,
@@ -29,32 +29,32 @@
  "styles": {
   "blueprint": {
    "class": "2d",
-   "draw": 55,
-   "wall70": 150
+   "draw": 65,
+   "wall70": 220
   },
   "chalkboard": {
    "class": "2d",
    "draw": 55,
-   "wall70": 130
+   "wall70": 150
   },
   "dotmatrix": {
    "class": "2d",
-   "draw": 50,
-   "wall70": 130
+   "draw": 60,
+   "wall70": 160
   },
   "flat": {
    "class": "fast",
    "draw": 20,
-   "wall70": 100
+   "wall70": 140
   },
   "glossy": {
    "class": "2d",
-   "draw": 40,
-   "wall70": 120
+   "draw": 45,
+   "wall70": 170
   },
   "halftone": {
    "class": "fast",
-   "draw": 40,
+   "draw": 35,
    "wall70": 140
   },
   "neon": {
@@ -63,18 +63,18 @@
    "wall70": 140
   },
   "noir": {
-   "class": "2d",
+   "class": "fast",
    "draw": 40,
-   "wall70": 130
+   "wall70": 140
   },
   "origami": {
    "class": "fast",
-   "draw": 30,
+   "draw": 35,
    "wall70": 120
   },
   "papercut": {
    "class": "fast",
-   "draw": 40,
+   "draw": 35,
    "wall70": 130
   },
   "pixel": {
@@ -90,12 +90,12 @@
   "space": {
    "class": "3d",
    "draw": 85,
-   "wall70": 210
+   "wall70": 200
   },
   "stainedglass": {
    "class": "2d",
-   "draw": 70,
-   "wall70": 160
+   "draw": 65,
+   "wall70": 150
   },
   "thermal": {
    "class": "fast",
@@ -104,7 +104,7 @@
   },
   "three3d": {
    "class": "3d",
-   "draw": 220,
+   "draw": 210,
    "wall70": 370
   },
   "watercolor": {

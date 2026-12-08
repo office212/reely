@@ -55,6 +55,7 @@ FPS = 30  # the frames of the sample, and the projection: a 70 s video at 30 fps
 PROJECT_SECONDS = 70
 HEADROOM = 1.5  # a budget is this × the measured median, rounded up
 DRAW_STEP, WALL_STEP = 5, 10  # ms, s: what budgets round up to
+MIN_DRAW = 15  # ms: no draw budget under this — below it a shared machine's noise is as large as the style
 FAST_DRAW = 25.0  # ms of draw at 1080×1920 on the reference machine: the "fast" class
 EXCLUDED = ("realistic",)  # photoreal: frozen, budgeted by its own program (PROGRAM.md), not here
 THREE_D = ("three3d", "space")  # WebGL styles: drawn by SwiftShader on a CPU, their own budget class
@@ -209,8 +210,8 @@ def round_up(x, step):
 
 
 def budget_for(draw_ms, wall70_s=None, headroom=HEADROOM, cls="2d"):
-    """A style's budget from its measured median draw (and projected 70 s wall): headroom × it, rounded up; a 2D style inside FAST_DRAW is 'fast'."""
-    b = {"class": "fast" if cls == "2d" and draw_ms <= FAST_DRAW else cls, "draw": round_up(draw_ms * headroom, DRAW_STEP)}
+    """A style's budget from its measured median draw (and projected 70 s wall): headroom × it, rounded up, at least MIN_DRAW; a 2D style inside FAST_DRAW is 'fast'."""
+    b = {"class": "fast" if cls == "2d" and draw_ms <= FAST_DRAW else cls, "draw": max(MIN_DRAW, round_up(draw_ms * headroom, DRAW_STEP))}
     if wall70_s is not None:
         b["wall70"] = round_up(wall70_s * headroom, WALL_STEP)
     return b
@@ -542,6 +543,24 @@ def markdown(report, budgets):
         out.append(f"| `{r['style']}` | {b.get('class') or r['class']} | {_f(r['draw']['median'])} ({_f(r['draw']['p95'])}) | "
                    f"{_f(cap.get('median'))} ({_f(cap.get('p95'))}) | {_f(enc.get('wall'))} ({_f(enc.get('cpu'))}) | {_f(r.get('total'))} | "
                    f"{_f(r.get('wall70'), 0)} s | {_f(one_s)} s | {b.get('budget', '—')} ms · {b.get('wall70Budget', '—')} s{'' if b.get('ok', True) else ' ✗'} |")
+    twod = [r for r in report["styles"].values() if r["class"] != "3d" and r.get("capture") and r.get("encode")]
+    if twod:
+        med = lambda xs: statistics.median(xs)  # noqa: E731
+        cap = med([r["capture"]["median"] for r in twod])
+        post = med([r["post"]["median"] for r in twod if r.get("post")] or [0])
+        enc, cpu = med([r["encode"]["wall"] for r in twod]), med([r["encode"]["cpu"] for r in twod])
+        draw = med([r["draw"]["median"] for r in twod])
+        under = sum(1 for r in twod if r["draw"]["median"] < r["capture"]["median"])
+        out += ["", "## What a frame costs, in short", "",
+                f"- Over the {len(twod)} 2D styles the median frame draws in **{draw:.1f} ms**, but its capture takes **{cap:.1f} ms** "
+                f"({post:.1f} ms of it the POST of 8 MB of RGBA to the recorder; the readback itself is a few ms) and its encode "
+                f"**{enc:.1f} ms** of wall on all cores (**{cpu:.1f} ms of CPU**). {under} of {len(twod)} styles draw faster than "
+                "their frame is captured: for most styles the recorder's pipeline, not the style, sets the speed.",
+                "- Inside the draw, Canvas 2D records and rasterises at the next readback, so the CPU profile's self time sits in "
+                "`getImageData` (the rasterisation) and `drawImage` (compositing buffers: the camera's world layer, the cut's two pictures); "
+                "the layer split below flushes around each layer to put the pixels where they are drawn.",
+                "- Measured on a machine shared with other jobs (the load average is above): single runs move by ±30 %, "
+                "the capture and encode columns most. The budgets carry 1.5× headroom (at least 15 ms) for that."]
     out += ["", "## Where the draw time goes", "",
             "Exclusive ms per frame in the style's layers (the wrapped `background`, `texture`, `decorate`, the actor, the blocks, the",
             "tracks) and the rest of the engine (title, captions, cuts, camera), then the top functions of a CPU profile (self time).", ""]
@@ -558,7 +577,7 @@ def markdown(report, budgets):
             out.append("  — self: " + ", ".join(f"`{p['function']}` {p['ms']:.1f}" for p in prof["self"][:4]))
     if problems:
         out += ["", "## Over budget", ""] + [f"- {p}" for p in problems]
-    out += ["", "Re-measure: `flock /tmp/reely-heavy.lock ./reely bench --publish` (≈ 15 min; `--styles a,b` for some). "
+    out += ["", "Re-measure: `flock /tmp/reely-heavy.lock ./reely bench --publish` (≈ 20 min; `--styles a,b` for some). "
             "Budgets: `./reely bench --write-budgets` after a deliberate change. CI: `./reely bench --quick --check`.", ""]
     return "\n".join(out)
 
