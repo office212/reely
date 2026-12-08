@@ -97,6 +97,22 @@ PANELS = {
             ("tests/castbody.scene.js", 10, None, "horse", "draft", (3.4, 0.5, 0.575)),
         ],
     },
+    "world": {
+        "about": "bodies in the set and the world alive (stages 16–18): walk, sit, lean, hold; sunset, rain, a lamp, a screen, the cold; a pin",
+        "cols": 5, "tile": 270,
+        "tiles": [
+            ("tests/bodies.scene.js", 1, None, "walks in", "draft"),
+            ("tests/bodies.scene.js", 2, None, "sits · holds a phone", "draft"),
+            ("tests/bodies.scene.js", 3, None, "leans · a cup", "draft"),
+            ("tests/bodies.scene.js", 4, None, "a microphone", "draft"),
+            ("tests/graphics.scene.js", 1, "@end-0.3", "a pin on the head", "draft"),
+            ("tests/world.scene.js", 1, "@end-0.3", "sunset → night", "draft"),
+            ("tests/world.scene.js", 2, "@end-0.3", "rain starts", "draft"),
+            ("tests/world.scene.js", 3, "@end-0.3", "a lamp on a word", "draft"),
+            ("tests/world.scene.js", 4, "@end-0.3", "a screen's glow", "draft"),
+            ("tests/world.scene.js", 6, None, "cold breath · a dog", "draft"),
+        ],
+    },
     "showcase": {
         "about": "the finish line: videos/voice.scene.js, every stage of PROGRAM.md in one realistic video",
         "cols": 5, "tile": 270,
