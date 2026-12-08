@@ -1276,7 +1276,7 @@
         P[i * 3 + 1] = m.p.y + q.off[1] * k;
         P[i * 3 + 2] = m.p.z + (m.f.z * q.off[0] + side.z * q.off[2]) * k;
         Z[i] = q.size * k;
-        A[i] = clamp(q.a * 0.32 * amt, 0, 0.6);
+        A[i] = clamp(q.a * 0.26 * amt, 0, 0.5);
       }
       G0.attributes.position.needsUpdate = G0.attributes.aSize.needsUpdate = G0.attributes.aAlpha.needsUpdate = true;
       v.last = { flow: +v.flow(t).toFixed(4), puffs: list.length, mouth: [m.p.x, m.p.y, m.p.z] };

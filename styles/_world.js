@@ -294,7 +294,8 @@
         f = flow(born);
       if (!(f > 0.02)) continue;
       const u = age / life,
-        a = f * Math.pow(1 - u, 1.6) * clamp(age / 0.12);
+        e = clamp(age / 0.4),
+        a = f * Math.pow(1 - u, 1.6) * e * e * (3 - 2 * e); // thin at the lips (a breath is clear as it leaves), densest a hand's width out
       if (a < 0.004) continue;
       const hx = hash(seed + j, cyc),
         hy = hash(seed + j + 101, cyc),

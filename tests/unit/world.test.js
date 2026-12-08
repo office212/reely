@@ -93,9 +93,12 @@ test('breath vapour: the puffs follow the exhale and the words, and thin as they
   assert.ok(W.exhaleAt(() => 0.5, 1.2, words) > 0.3 && W.exhaleAt(() => 0.5, 3, words) === 0, 'a speaker breathes out on the words');
   const ps = W.puffs(t => (t > 0 ? 1 : 0), 1.5, 7);
   assert.ok(ps.length > 10, `puffs alive: ${ps.length}`);
-  const young = ps.reduce((a, b) => (a.age < b.age ? a : b)),
-    old = ps.reduce((a, b) => (a.age > b.age ? a : b));
+  const grown = ps.filter(p => p.age >= 0.4),
+    young = grown.reduce((a, b) => (a.age < b.age ? a : b)),
+    old = ps.reduce((a, b) => (a.age > b.age ? a : b)),
+    newest = ps.reduce((a, b) => (a.age < b.age ? a : b));
   assert.ok(old.off[0] > young.off[0] && old.size > young.size && old.a < young.a, 'an older puff has drifted further, grown and thinned');
+  assert.ok(newest.age < 0.4 && newest.a < young.a, 'a breath is clear at the lips and densest a little way out');
   assert.equal(W.puffs(() => 0, 3, 7).length, 0, 'no flow, no vapour');
   assert.equal(JSON.stringify(W.puffs(quiet, 4.2, 7)), JSON.stringify(W.puffs(quiet, 4.2, 7)), 'pure');
   assert.equal(W.coldOf({ cold: true }), 1);

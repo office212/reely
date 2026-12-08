@@ -17,9 +17,9 @@
   'use strict';
   Reel.video({
     scenes: [
-      { bg: 'warm', title: '', say: 'Watch the sun go down over the street, as the lamps come on.',
+      { bg: 'warm', title: '', say: 'Watch the sun go down over the street, as the lamps come on.', transition: { intro: false },
         shot: { subject: { object: 'woman', options: { seed: 7, hair: 'bun', outfit: 'coat' } }, set: 'street', light: [['@start', 'golden'], ['@down', 'twilight'], ['@end', 'night']], camera: { move: 'static', size: 'medium' } } },
-      { bg: 'cool', title: '', say: 'Then the clouds roll in, and the rain begins to fall.',
+      { bg: 'cool', title: '', say: 'Then the rain begins to fall, and soon the whole street is dark and shining wet.',
         shot: { subject: { object: 'man', options: { seed: 21, outfit: 'jacket' } }, set: 'street', light: 'overcast', weather: [['@start', null], ['@rain', 'rain']], camera: { move: 'static', size: 'full' } } },
       { bg: 'night', title: '', say: 'At night the room is dark, until the lamp comes on.',
         shot: { subject: { object: 'woman', options: { seed: 7, hair: 'bun' } }, set: 'room', light: 'night', practical: '@lamp', camera: { move: 'static', size: 'full' } } },

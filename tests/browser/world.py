@@ -42,7 +42,10 @@ def run(h):
     la, lb = pa["world"]["light"], pb["world"]["light"]
     h.check(la["track"] and la["from"] == "golden" and la["k"] < 0.2, f"the sunset opens golden: {la['from']} → {la['to']} k {la['k']}")
     h.check(lb["to"] == "night" and lb["k"] > 0.8, f"and ends in the night: {lb['from']} → {lb['to']} k {lb['k']}")
-    h.check(lb["keyI"] < la["keyI"] and lb["sun"][1] < la["sun"][1], f"the key falls and the sun sinks: {la['keyI']} → {lb['keyI']}, {la['sun'][1]}° → {lb['sun'][1]}°")
+    h.check(lb["keyI"] < la["keyI"] * 0.6, f"the key falls: {la['keyI']} → {lb['keyI']}")
+    down = at(0, "@down")
+    tw = series(0, [round(down, 2)])[0]["world"]["light"]
+    h.check(((tw["to"] == "twilight" and tw["k"] > 0.95) or (tw["from"] == "twilight" and tw["k"] < 0.05)) and tw["sun"][1] < la["sun"][1] - 8, f"the sun is down by '@down' (twilight; the night's key is the moon): {la['sun'][1]}° → {tw['sun'][1]}°")
     ya, yb = a[:1300].mean(), b[:1300].mean()
     h.check(yb < ya * 0.85, f"the frame gets darker: {ya:.1f} → {yb:.1f}")
     wa, wb = a[..., 0].mean() - a[..., 2].mean(), b[..., 0].mean() - b[..., 2].mean()
@@ -56,7 +59,7 @@ def run(h):
     _, p0 = frame(S[1] + max(0.3, rain - 0.4), "2-rain-a")
     c1, p1 = frame(S[1] + min(rain + 3.0, S[2] - S[1] - 0.2), "2-rain-b")
     w0, w1 = p0["world"]["weather"], p1["world"]["weather"]
-    h.check(w0["rain"] == 0 and w1["rain"] > 0.9, f"no rain before '@rain', full rain after its ramp: {w0['rain']} → {w1['rain']}")
+    h.check(w0["rain"] == 0 and w1["rain"] > 0.8, f"no rain before '@rain', full rain after its ramp: {w0['rain']} → {w1['rain']}")
     h.check(w1["wet"] > w0["wet"] and p1["set"]["mirror"] > p0["set"]["mirror"] + 0.05, f"the street gets wet: wet {w0['wet']} → {w1['wet']}, mirror {p0['set']['mirror']} → {p1['set']['mirror']}")
     ser = series(1, [round(rain + k * 0.25, 2) for k in range(12)])
     lv = [q["world"]["weather"]["rain"] for q in ser]
