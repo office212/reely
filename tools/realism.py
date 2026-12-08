@@ -1043,17 +1043,66 @@ def overall(frames):
 
 
 def sample_times(starts, at=0.5, most=8):
-    """One frame `at` of the way into each scene (`starts` ends with the video's end); at most `most` scenes, evenly."""
+    """One frame `at` of the way into each scene (`starts` ends with the video's end); at most `most` scenes, evenly (0: every scene)."""
+    return [t for _, t in scene_times(starts, None, at, most)]
+
+
+def scene_times(starts, scenes=None, at=0.5, most=0):
+    """
+    One frame `at` of the way into each of `scenes` (0-based indices; None: every scene) → [(scene index, global time)];
+    with `most` (> 0) at most that many, picked evenly. 0 is every one of them.
+    """
     n = len(starts) - 1
-    most = max(1, int(most))
-    pick = list(range(n)) if n <= most else [0] if most == 1 else sorted({round(k * (n - 1) / (most - 1)) for k in range(most)})
-    return [round(starts[i] + at * (starts[i + 1] - starts[i]), 4) for i in pick]
+    idx = list(range(n)) if scenes is None else [i for i in scenes if 0 <= i < n]
+    most = int(most or 0)
+    if most > 0 and len(idx) > most:
+        idx = [idx[0]] if most == 1 else [idx[k] for k in sorted({round(k * (len(idx) - 1) / (most - 1)) for k in range(most)})]
+    return [(i, round(starts[i] + at * (starts[i + 1] - starts[i]), 4)) for i in idx]
 
 
-def measure(html, cfg=None, chrome=None, stage3d="full", say=print, most=8):
+# Every scene's shot as the realistic style reads it (styles/realistic.js shotOf: the sentence parsed, the defaults it
+# fills in), without drawing anything: the subjects, the people among them (the Vitruvian, MakeHuman or sculpted cast,
+# the face, a model file — never a stylized body or a prop), the size, light rig, set, look and move; and every scene's
+# own 2D `camera` move. The judge's taste measure and the realism measure's choice of scenes read it.
+SHOTS_JS = """() => {
+  if (!window.player || !player.scenes) return null;
+  const R = window.Reel && Reel.real && Reel.real.parse ? Reel.real : null;
+  const MOOD_LIGHT = { day: 'day', warm: 'golden', cool: 'overcast', night: 'night', soft: 'studio', vivid: 'dramatic' };
+  const PEOPLE = (R && R.grammar && R.grammar.PEOPLE) || ['man', 'woman', 'elder', 'child', 'face'];
+  const cam2d = c => c == null ? null : typeof c === 'string' ? c : Array.isArray(c) ? 'keys' : (c && typeof c.move === 'string' ? c.move : (c && c.keys ? 'keys' : null));
+  return player.scenes.map(s => {
+    const def = s.def || {}, out = { camera: cam2d(def.camera), shot: false };
+    if (!R) return out;
+    const raw = def.shot || null;
+    let d = {};
+    try { d = (typeof raw === 'string' ? R.parse(raw).shot : raw) || {}; } catch (e) { d = {}; }
+    const subs = (d.subject == null ? [] : Array.isArray(d.subject) ? d.subject : [d.subject]).map(x => (typeof x === 'string' ? { object: x } : x || {}));
+    const stylized = x => { try { return !!(R.cast && R.cast.useStylized && R.cast.useStylized(x.object, x.options || {})); } catch (e) { return false; } };
+    const cam = typeof d.camera === 'string' ? { move: d.camera } : d.camera || {};
+    const setDef = (R.sets || {})[d.set || 'studio'] || {}, mood = (def.bg && def.bg.mood) || def.bg || 'day';
+    const size = cam.size == null ? (raw ? 'medium' : 'wide') : cam.size;
+    return Object.assign(out, { shot: !!raw, subjects: subs.map(x => x.object || x.model || null),
+      people: subs.filter(x => !x.prop && (x.model || (PEOPLE.includes(x.object) && !stylized(x)))).map(x => ({ object: x.object || null, model: x.model || null,
+        tone: x.options && x.options.tone != null ? String(x.options.tone) : null })),
+      size: typeof size === 'string' ? size : JSON.stringify(size), light: d.light || setDef.light || MOOD_LIGHT[mood] || 'day',
+      set: d.set || 'studio', look: d.look || 'natural', move: cam.move || (raw ? 'push-in' : 'drift') });
+  });
+}"""
+
+
+def person_scenes(shots):
+    """The 0-based scenes whose shot has a person in it (SHOTS_JS's `people`) → [i]; None when the shots are unknown."""
+    if shots is None:
+        return None
+    return [i for i, s in enumerate(shots) if s and s.get("people")]
+
+
+def measure(html, cfg=None, chrome=None, stage3d="full", say=print, most=0):
     """
     `reely judge`'s realism input: the built video at full size and quality (record.py's page), a frame halfway through
-    each scene graded → { grade, frames } (grade None when no frame shows a person: the measure does not apply).
+    EVERY scene whose shot has a person in it (SHOTS_JS; `most` > 0 caps it, evenly) graded → { grade, frames, scenes }
+    — each frame carries its `scene` (1-based); `scenes` the 1-based scenes with a person. grade None when no frame
+    shows a person: the measure does not apply. A scene without a person is never drawn for it.
     """
     import record
     from playwright.sync_api import sync_playwright
@@ -1063,9 +1112,15 @@ def measure(html, cfg=None, chrome=None, stage3d="full", say=print, most=8):
         try:
             page, errs = record.open_player(br, html, stage3d)
             p = Player(page, errs, html)
-            times = sample_times(list(p.starts), 0.5, most)  # player.sceneStarts ends with the video's end
-            say(f"  character realism: {len(times)} frame(s) at full quality …")
-            rep = grade_player(p, times, cfg)
+            shots = p.eval(SHOTS_JS)
+            picks = scene_times(list(p.starts), person_scenes(shots), 0.5, most)  # player.sceneStarts ends with the video's end
+            if not picks:
+                return {"grade": None, "frames": [], "scenes": []}
+            say(f"  character realism: {len(picks)} scene(s) with a person, a frame of each at full quality …")
+            rep = grade_player(p, [t for _, t in picks], cfg)
+            for (i, _), f in zip(picks, rep["frames"]):
+                f["scene"] = i + 1
+            rep["scenes"] = [i + 1 for i, _ in picks]
             if errs:
                 raise RuntimeError(f"page error while grading realism: {errs[0][:300]}")
             return rep

@@ -28,9 +28,14 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       when the master fits; the sound true-peak limited to −1.5 dBTP before AAC and measured ≤ −1, so qa passes;
                                       the script carried over; --poster: cover art instead) → encode.latest.json
 ./reely judge videos/<name>.scene.js  score the video against judge.bar.json on its proxy (rendered when missing or stale) → judge.latest.json
+                                      (a fix — a line, a diff where it can — for every failed measure; a predicted-retention curve
+                                      → out/<name>/retention.latest.png)
 ./reely frames [against <ref>]        the quality gate's three frames (close-up, medium, wide of tests/quality.scene.js), graded for
                                       character realism; against <ref>: before / after → out/frames/compare.png (--publish DIR: a PR's proof)
 ./reely perfect videos/<name>.scene.js   proxy → judge → safe edits → judge again, until the bar passes (--dry-run, --undo)
+./reely fairness [set.scene.js]       equal quality across skin tones: the twenty faces of tests/fairness.scene.js graded for character
+                                      realism, the spread (max − min) against its bound → out/fairness/fairness.latest.json + sheet.png
+                                      (--only 1,19, --quality full, --max-spread N; exit 1 over the bound)
 ./reely qa videos/<name>.scene.js     check + every frame and the loudness of the recorded mp4 → qa.latest.json
 ./reely direct videos/<name>.scene.js   deliver → narrate → build → check → perfect → render (+ encode) → qa → fingerprint, unattended;
                                       stops where a person is needed (exit code per step; --proxy-only) → direct.latest.json
@@ -739,12 +744,19 @@ half scale, crf 26 veryfast, cache in `.proxy/`) — or judges the full record o
 1 s outside a cut), **cost** (`reely check`'s estimate against `//@deliver`; per world in a living-styles video),
 **loop** (`loopqa`, `//@loop on` only), **loudness** (integrated ± 1 LU, ≥ 4 LU short-term range, no hole; not required),
 **layout** (0 QA errors), **realism** (a realistic video's people only: the character realism grade of
-`tools/realism.py` on a full-size frame per scene ≥ 95; graded — it earns weight × grade / 100; never the stylized cast), **tension** (the designed curve's Pearson r against the measured one, graded: no credit at r ≤ 0,
+`tools/realism.py` on a full-size frame of EVERY scene whose shot has a person in it — `Reel.real.parse` reads each shot
+without drawing, a scene without a person is never drawn for it — ≥ 95, reported per scene (`scenes`: grade, size,
+subject, weakest parts); graded — it earns weight × grade / 100; never the stylized cast), **tension** (the designed curve's Pearson r against the measured one, graded: no credit at r ≤ 0,
 the whole weight from r 0.8, a line between; passes from 0.6; with a curve only — the bar's `arc: 1` holds a video
 without one to the director's arc; not required, weight 15), **sync** (a block
 with `at: '@word'` arrives ≤ 0.35 s after it), **eyetrace** (no cut that makes the gaze jump over 45 % of the diagonal,
 no scene that never settles; not required, weight 5), **rewind** (the video's `rewind` moment is marked: in [at − 0.3, at + 0.8] s the
-picture peaks ≥ 3× the median motion, the sound swings ≥ 8 LU or a freeze / `mix.mute` starts; not required, weight 5).
+picture peaks ≥ 3× the median motion, the sound swings ≥ 8 LU or a freeze / `mix.mute` starts; not required, weight 5),
+**taste** (graded, not required, weight 5, passes at 75 %: the mean of the parts that apply — the cut rhythm: the scene
+lengths' coefficient of variation, nothing at 0.03, all of it from 0.15, halved when the lengths only grow or only shrink;
+the shot sizes: a realistic subject never the same `camera.size` three times in a row; the rigs: a realistic shot's set ·
+light · look, or a 2D scene's named camera move, never three times in a row — each scene past the second of a run costs
+a quarter; its findings name the scene to change and the size, light or move to give it).
 Declared stillness is on purpose: a `time` freeze or a ≥ 1 s stretch where the tension curve is ≤ `calm` (0.15) is no dead
 stretch, a freeze or a `mix.mute` no dead air, a mute of all no loudness hole. One line per measure with its value, threshold and where (scene, time);
 the score is ONE headline number — 100 × Σ weight × credit ÷ Σ weight over the measures that apply (credit 1 for a pass,
@@ -752,10 +764,26 @@ the score is ONE headline number — 100 × Σ weight × credit ÷ Σ weight ove
 (`points` of `of`, the score `without` it, how far it `moved` it); the video clears the bar when every applicable
 required measure passes and the score is ≥ 80 — exit 0 / 1 / 2
 (clears / below / cannot judge). `--proxy f.mp4` judges that file (a full record too), `--no-render` refuses to render.
-`reely perfect` makes four kinds of edit only — `//@texture static` on a boil, `pace: 'tight'` on a scene with dead air
-at its tail, `at:` → `land:` on a late block, `reely narrate` again when the manifest is stale — prints each diff and logs
-it with its measure in `perfect.latest.json`, then lists what a person must fix. `--dry-run` writes nothing; `--undo`
-puts back the files of its last run.
+**A fix for every failure** (`tools/_fixes.py`): each failed measure carries `fix: { text, diff, edits, refused }` in
+`judge.latest.json`, printed under its line — one instruction, and where the scene file can say it the edit as a unified
+diff of the file: `//@texture static`, `pace: 'tight'`, `land:`, `transition: { intro: false }` and the title `at: 0` on
+the hook, `camera: 'push-in'` on a dead 2D scene, `camera: 'continue'` across a jump cut, mix.lanes.music after the tension
+curve, another `camera.size` or `light` on a realistic shot, another camera move on a 2D one (a scene is found by its
+`say`, else by its place in the `scenes` array). Nothing is written: `reely perfect` applies the safe ones.
+**Predicted retention** (`tools/retention.py`, `judge.latest.json`'s `retention`, `out/<name>/retention.latest.png`): the
+share of viewers still watching at each second — a HEURISTIC, not trained on viewer data: per second a hazard of 0.8 %,
+plus the opening's swipe-away (6–16 % over the first 3 s by the hook's strength: half its checks, half its opening
+motion), 2.5 % × the stillness (1 − ramp(motion, 0.15, 1.5)), 3 % × the share of a silence in the voice, 0.4 % a second
+past 6 s without a cut (at most 2 %), all × (1.2 − 0.4 × the designed tension); it prints the share at 3 s, half way and
+the end, the average share watched and the steepest seconds with their cause. Never part of the score: use it to
+compare versions of one video.
+`reely perfect` makes five kinds of edit only — `//@texture static` on a boil, `pace: 'tight'` on a scene with dead air
+at its tail, `at:` → `land:` on a late block, `reely narrate` again when the manifest is stale, and **mix.lanes.music from
+the tension curve** when the tension fit fails (r under 0.6): the music at −6 dB in the curve's calmest stretch and +2 dB
+at its peak, a straight map between, simplified to at most 16 eased keys written per scene (`'3:1.5'`), into the video's
+`mix` (a new one above `scenes`); a video that writes its own music lane is left alone (a mix-only edit: no frame is
+drawn again) — prints each diff and logs it with its measure in `perfect.latest.json`, then lists what a person must fix
+(with each measure's fix). `--dry-run` writes nothing; `--undo` puts back the files of its last run.
 
 ### The quality gate (tools/frames.py, tools/realism.py, PROGRAM.md)
 
@@ -772,6 +800,14 @@ mid) wants smile, brows and squint drifting, not a mask and not a loop; `cloth` 
 joints they cover, the sleeves the outfit asks for and a skirt that swings; `ground` (mid) wants the floor under a standing person's feet darker than beside it: a figure floating over the floor fails it; `operator` (close, mid; the probe's `camera` over the series) wants a moving shot of a person to roll a little and never on a loop: a tripod that pretends to move, a seasick frame and a sine fail it (a locked-off shot is not judged); `gamut` (every size) wants no channel clipped inside the subject while the colour is still a colour (a hue shift; the 2D overlay — title, captions, blocks: the layout QA's boxes — is left out). A new realism part
 goes into `tools/realism.py` (a `p_<name>` returning `part(score, value, text)`, its weight, the sizes it applies to)
 with a case in `tests/unit/realism_test.py`.
+**Equal quality across skin tones** (`tools/fairness.py`, `reely fairness`): `tests/fairness.scene.js` (`// tags: cast`)
+holds twenty headshots of the Vitruvian people over all nine `tone` names, women and men, children and elders, in one
+light (`loop`), one lens, one size; each face is graded (the draft tier by default) and the report gives the spread
+(max − min), the mean per tone and per member, the grade's correlation with the tone (light → deep) and the parts that
+differ most. Measured at stage 21: 87.0 … 99.9, a spread of 12.9 — the women with dark and deep skin grade lowest (89, 87:
+a sheen that flattens the key / fill ratio, `modeling`, and less measurable blood, `flush`). The bound
+(`fairness.MAX_SPREAD`, 14) keeps that gap from growing; it comes down to 8 with the renderer change that closes it —
+never raise it to pass. `tests/browser/fairness.py` grades four faces (the woman and the man, porcelain and deep).
 
 ### Multiplane (modules/multiplane.js)
 

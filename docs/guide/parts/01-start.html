@@ -47,7 +47,7 @@ with a cast of people and animals.</p>
 <p>The split is simple: <strong>the person directs, the tools measure.</strong> The idea is yours, including the visual thesis, the sentences,
 the pictures, the choice of style and the "rewind moment" (chapter 4). The tools build the skeleton (<code>reely concepts</code>, <code>reely new</code>),
 measure everything that can be measured (layout, contrast, encoding cost, loudness, motion, dead air, where the eye jumps at a cut) and fix only
-mechanical, safe things (<code>reely perfect</code> makes four kinds of edit only). <code>reely direct</code> runs the whole chain
+mechanical, safe things (<code>reely perfect</code> makes five kinds of edit only). <code>reely direct</code> runs the whole chain
 on its own and stops wherever a person is needed, with an exit code that names the step. It never changes an idea and never records a video as "delivered"
 (you run <code>reely fingerprint --add</code> yourself).</p>
 
@@ -205,7 +205,7 @@ tap the stage. From outside, the player can be driven like this: <code>window.se
 <code>dev</code>, <code>preview</code>, <code>catalog</code>, <code>real</code>, <code>build</code>. <strong>Passed on</strong>: <code>check</code> hands over to <code>sheet.py</code>,
 <code>render</code> to <code>record.py</code> and <code>qa</code> to <code>qa.py</code>, every option passed unchanged. And <strong>tools from <code>tools/</code></strong>: <code>style</code>
 (the file <code>tools/genome.py</code>), <code>analyze</code>, <code>beats</code>, <code>colorscript</code>, <code>concepts</code>, <code>direct</code>, <code>encode</code>, <code>eyetrace</code>,
-<code>fingerprint</code>, <code>golden</code>, <code>judge</code>, <code>loopqa</code>, <code>perfect</code>, <code>poster</code>, <code>reverse</code>, <code>selftest</code>, <code>showreel</code>,
+<code>fairness</code>, <code>fingerprint</code>, <code>golden</code>, <code>judge</code>, <code>loopqa</code>, <code>perfect</code>, <code>poster</code>, <code>reverse</code>, <code>selftest</code>, <code>showreel</code>,
 <code>tension</code>, <code>variants</code>. Every command has <code>./reely &lt;cmd&gt; --help</code>. When names clash, the built-in command wins over the tool.</p>
 
 <h3 id="ch03-summary">Summary table</h3>
@@ -221,7 +221,8 @@ tap the stage. From outside, the player can be driven like this: <code>window.se
 <tr><td><code>check</code></td><td>QA sheet, layout checks, encoding-cost estimate</td><td><code>sheet.latest.png</code>, <code>layout.latest.json</code></td></tr>
 <tr><td><code>render</code></td><td>Records the mp4 (or a proxy)</td><td><code>&lt;name&gt;.mp4</code> / <code>&lt;name&gt;.proxy.mp4</code>, <code>render.latest.json</code> / <code>proxy.latest.json</code></td></tr>
 <tr><td><code>encode</code></td><td>The delivery file at its size budget</td><td><code>&lt;name&gt;.&lt;target&gt;.mp4</code>, <code>encode.latest.json</code></td></tr>
-<tr><td><code>judge</code></td><td>A score against the bar <code>judge.bar.json</code></td><td><code>judge.latest.json</code></td></tr>
+<tr><td><code>judge</code></td><td>A score against the bar <code>judge.bar.json</code>, a fix for every failed measure, a predicted-retention curve</td><td><code>judge.latest.json</code>, <code>retention.latest.png</code></td></tr>
+<tr><td><code>fairness</code></td><td>The character realism grade of twenty faces across the skin tones, and its spread</td><td><code>out/fairness/fairness.latest.json</code>, <code>sheet.png</code></td></tr>
 <tr><td><code>perfect</code></td><td>Proxy, judge, safe fixes, and again</td><td><code>perfect.latest.json</code>, <code>perfect.undo/</code></td></tr>
 <tr><td><code>qa</code></td><td>Full QA of the recorded file</td><td><code>qa.latest.json</code>, <code>qa.broken.png</code></td></tr>
 <tr><td><code>direct</code></td><td>The whole pipeline, unattended</td><td><code>direct.latest.json</code></td></tr>
