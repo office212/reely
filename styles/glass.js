@@ -71,6 +71,10 @@
       c.fillRect(0, 0, fw, fh);
     }
     c.globalCompositeOperation = 'source-over';
+    // the vignette, in the field too: no composite of its own on the full frame
+    const vc = M.dark ? '#05041a' : '#3a2f7a';
+    c.fillStyle = grad.radial(c, fw / 2, fh / 2, fh * 0.4, fh * 0.75, [rgba(vc, 0), rgba(vc, M.dark ? 0.4 : 0.12)]);
+    c.fillRect(0, 0, fw, fh);
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'low';
@@ -222,22 +226,6 @@
       shapes.roundRect(c, x + 1, y + 1, w - 2, h - 2, r);
       c.stroke();
     });
-  /** A fine static grain so the gradients never band, under a soft vignette: one sprite per ground, one composite a frame. */
-  const grain = dark =>
-    sprite(`gs:grain:${dark ? 1 : 0}`, W / 2, H / 2, (c, w, h) => {
-      const r = R.rng(91),
-        img = c.createImageData(Math.ceil(w), Math.ceil(h)),
-        d = img.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const v = r() < 0.5 ? 0 : 255;
-        d[i] = d[i + 1] = d[i + 2] = v;
-        d[i + 3] = Math.floor(r() * 10);
-      }
-      c.putImageData(img, 0, 0);
-      const vc = dark ? '#05041a' : '#3a2f7a';
-      c.fillStyle = grad.radial(c, w / 2, h / 2, h * 0.4, h * 0.75, [rgba(vc, 0), rgba(vc, dark ? 0.4 : 0.12)]);
-      c.fillRect(0, 0, w, h);
-    });
 
   R.style({
     id: 'glass',
@@ -271,10 +259,8 @@
       ctx.restore();
     },
 
-    /** The grain and the vignette, baked together. */
-    texture(ctx) {
-      ctx.drawImage(grain(cur.dark), 0, 0, W, H);
-    },
+    /** Nothing over the frame: the vignette is in the aurora, and the glass is clean. */
+    texture() {},
 
     /** Glass bubbles drifting up the margins, catching the light. */
     decorate(ctx, S, t) {

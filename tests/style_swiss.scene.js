@@ -27,7 +27,7 @@
         title: { text: 'Every single *day*', at: 0 },
         say: 'It beats about one hundred thousand times every single day.',
         actor: { pose: [[0, 'idle'], ['@hundred', 'point'], ['@day', 'cheer']], x: 230, y: 1390, scale: 0.6, enter: 0 },
-        block: { type: 'counter', to: 100000, unit: 'beats', label: 'in one day', object: 'heart', land: '@thousand' },
+        block: { type: 'counter', to: 100000, unit: 'beats', label: 'in one day', land: '@thousand' },
         camera: 'push-in',
       },
       {

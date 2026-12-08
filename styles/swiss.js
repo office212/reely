@@ -23,10 +23,10 @@
   // prettier-ignore
   const SHEETS = {
     day:   { paper: P.paper, ink: P.ink, block: P.accent, block2: P.ink, accent: P.accent, bar: P.accent },
-    warm:  { paper: '#ffc928', ink: P.ink, block: P.ink, block2: P.accent, accent: '#d42a12', bar: P.ink },
+    warm:  { paper: '#ffc928', ink: P.ink, block: P.ink, block2: P.accent, accent: '#b8210d', bar: P.ink },
     cool:  { paper: '#dfe7ea', ink: P.ink, block: P.colors[1], block2: P.accent, accent: P.colors[1], bar: P.colors[1] },
     night: { paper: '#121212', ink: '#f6f3ec', block: P.accent, block2: '#f6f3ec', accent: '#ff4b2e', bar: P.accent, dark: true },
-    soft:  { paper: '#f4dccf', ink: P.ink, block: P.accent, block2: P.ink, accent: '#d42a12', bar: P.accent },
+    soft:  { paper: '#f4dccf', ink: P.ink, block: P.accent, block2: P.ink, accent: '#b8210d', bar: P.accent },
     vivid: { paper: '#e5351b', ink: '#ffffff', block: P.ink, block2: '#ffc928', accent: '#ffc928', bar: P.ink, dark: true },
   };
   const cur = { M: SHEETS.day, mood: 'day' };
