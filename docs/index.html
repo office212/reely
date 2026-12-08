@@ -3,14 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reely — animated explainer videos from one scene file</title>
-<meta name="description" content="Reely turns one scene file into a finished vertical explainer video: 18 visual styles including lit, lensed 3D shots, 12 palettes, fully synthesised sound, frame-exact rendering, automatic QA.">
+<title>Reely — finished explainer videos from one scene file</title>
+<meta name="description" content="Reely turns one scene file into a finished vertical explainer video: 19 visual styles including lit, lensed 3D shots with a cast of people, a neural voice with phoneme lip-sync, synthesised sound, a no-code studio and a judge that scores the cut.">
 <meta name="theme-color" content="#12131a">
-<meta property="og:title" content="Reely — animated explainer videos from one scene file">
-<meta property="og:description" content="One scene file in, one finished vertical video out. 19 styles, realistic 3D shots, 12 palettes, synthesised sound, frame-exact rendering.">
-<meta property="og:image" content="https://office212.github.io/reely/styles.png">
+<meta property="og:title" content="Reely — finished explainer videos from one scene file">
+<meta property="og:description" content="One scene file in, one finished video out. 19 styles, a realistic cast, a neural voice, a no-code studio and a judge. Beta.">
+<meta property="og:image" content="https://office212.github.io/reely/img/readme-showcase.webp">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd166'/%3E%3Cstop offset='.55' stop-color='%23ff6b8b'/%3E%3Cstop offset='1' stop-color='%236ec8ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='7' y='2' width='18' height='28' rx='5' fill='url(%23g)'/%3E%3Cpath d='M13 11l8 5-8 5z' fill='%2312131a'/%3E%3C/svg%3E">
+<script>document.documentElement.classList.add('js');</script>
 <style>
   :root {
     color-scheme: dark;
@@ -20,8 +21,8 @@
     --surface-2: #232638;
     --line: #2c3046;
     --text: #eceef8;
-    --muted: #a3a9c6;
-    --dim: #747a99;
+    --muted: #b0b6d0;
+    --dim: #8f95b2;
     --gold: #ffd166;
     --pink: #ff6b8b;
     --blue: #6ec8ff;
@@ -29,10 +30,10 @@
     --grad: linear-gradient(90deg, var(--gold), var(--pink) 55%, var(--blue));
     --sans: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-    --wrap: 1120px;
+    --wrap: 1160px;
   }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+  html { scroll-behavior: smooth; scroll-padding-top: 72px; }
   body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 17px; line-height: 1.6; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
   a { color: var(--blue); text-decoration-thickness: 1px; text-underline-offset: 3px; }
   a:hover { color: #a5ddff; }
@@ -43,68 +44,151 @@
   .skip { position: absolute; left: -999px; }
   .skip:focus { left: 16px; top: 12px; z-index: 100; background: var(--gold); color: #12131a; padding: 8px 14px; border-radius: 8px; }
 
-  /* ── nav ─────────────────────────────────────────────── */
-  .nav { position: sticky; top: 0; z-index: 50; background: rgba(18, 19, 26, .82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(255, 255, 255, .06); }
-  .nav .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
-  .brand { font-weight: 800; font-size: 22px; letter-spacing: -.5px; text-decoration: none; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .nav nav { display: flex; gap: 22px; margin-left: auto; align-items: center; }
-  .nav nav a { color: var(--muted); text-decoration: none; font-size: 15px; font-weight: 600; white-space: nowrap; }
-  .nav nav a:hover { color: var(--text); }
-  .nav nav a.gh { color: var(--text); border: 1px solid var(--line); padding: 6px 14px; border-radius: 999px; }
-  .nav nav a.gh:hover { border-color: var(--muted); }
-  @media (max-width: 760px) { .nav nav a:not(.gh) { display: none; } }
+  /* ── atmosphere ─────────────────────────────────────── */
+  body::before { content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+    background: radial-gradient(1200px 700px at 85% -10%, rgba(123, 92, 255, .16), transparent 60%), radial-gradient(900px 600px at -10% 20%, rgba(14, 165, 164, .13), transparent 60%), var(--bg); }
+  body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .05; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 
-  /* ── hero ────────────────────────────────────────────── */
-  .hero { position: relative; padding: 72px 0 56px; }
-  .hero::before { content: ""; position: absolute; inset: -60px 0 0; pointer-events: none;
-    background: radial-gradient(600px 420px at 78% 42%, rgba(255, 107, 139, .16), transparent 70%), radial-gradient(520px 380px at 12% 8%, rgba(110, 200, 255, .12), transparent 70%), radial-gradient(420px 320px at 60% 96%, rgba(255, 209, 102, .09), transparent 70%); }
-  .hero .wrap { position: relative; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 56px; align-items: center; }
-  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--gold); border: 1px solid rgba(255, 209, 102, .3); background: rgba(255, 209, 102, .07); padding: 5px 12px; border-radius: 999px; }
-  .eyebrow i { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
-  h1 { font-size: clamp(38px, 5.2vw, 60px); line-height: 1.02; letter-spacing: -.035em; margin: 22px 0 20px; font-weight: 800; text-wrap: balance; }
-  h1 span { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  /* ── nav ─────────────────────────────────────────────── */
+  .nav { position: sticky; top: 0; z-index: 50; background: rgba(18, 19, 26, .84); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(255, 255, 255, .06); }
+  .nav .wrap { display: flex; align-items: center; gap: 22px; height: 60px; }
+  .brand { font-weight: 800; font-size: 22px; letter-spacing: -.5px; text-decoration: none; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; flex: none; }
+  .brand sup { font-size: 10px; letter-spacing: .08em; margin-left: 4px; -webkit-text-fill-color: var(--gold); vertical-align: 8px; font-weight: 800; }
+  .nav nav { display: flex; gap: 4px; margin-left: auto; align-items: center; overflow-x: auto; scrollbar-width: none; min-width: 0; mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); padding: 0 10px; }
+  .nav nav::-webkit-scrollbar { display: none; }
+  .nav nav a { color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 650; white-space: nowrap; padding: 6px 9px; border-radius: 999px; transition: color .15s, background .15s; }
+  .nav nav a:hover { color: var(--text); background: rgba(255, 255, 255, .05); }
+  .nav nav a.on { color: #16121c; background: var(--gold); }
+  .nav .gh { color: var(--text); border: 1px solid var(--line); padding: 6px 14px; border-radius: 999px; text-decoration: none; font-size: 14px; font-weight: 700; flex: none; }
+  .nav .gh:hover { border-color: var(--muted); color: var(--text); }
+  @media (max-width: 760px) { .nav .wrap { gap: 10px; padding: 0 14px; } .nav nav { padding: 0 8px; } .nav .gh { padding: 5px 11px; } }
+
+  /* ── buttons, type ───────────────────────────────────── */
+  .eyebrow { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--gold); border: 1px solid rgba(255, 209, 102, .35); background: rgba(255, 209, 102, .08); padding: 5px 13px 5px 6px; border-radius: 999px; }
+  .eyebrow b { background: var(--grad); color: #16121c; padding: 2px 9px; border-radius: 999px; letter-spacing: .06em; }
+  .eyebrow i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 rgba(123, 224, 164, .6); animation: ping 2.4s infinite; }
+  @keyframes ping { 70% { box-shadow: 0 0 0 8px rgba(123, 224, 164, 0); } 100% { box-shadow: 0 0 0 0 rgba(123, 224, 164, 0); } }
+  h1 { font-size: clamp(42px, 5.6vw, 70px); line-height: 1.0; letter-spacing: -.045em; margin: 22px 0 20px; font-weight: 800; text-wrap: balance; }
+  h1 span, .grad { background: var(--grad); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sheen 9s ease-in-out infinite alternate; }
+  @keyframes sheen { to { background-position: 100% 0; } }
   .lede { font-size: clamp(18px, 2vw, 21px); color: var(--muted); max-width: 34em; margin: 0 0 30px; }
-  .lede b { color: var(--text); font-weight: 600; }
+  .lede b { color: var(--text); font-weight: 650; }
   .cta { display: flex; flex-wrap: wrap; gap: 12px; }
   .btn { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; font-weight: 700; font-size: 16px; padding: 13px 22px; border-radius: 12px; border: 1px solid transparent; transition: transform .15s, border-color .15s, background .15s; }
   .btn:hover { transform: translateY(-1px); }
-  .btn.primary { background: var(--grad); color: #16121c; }
+  .btn.primary { background: var(--grad); color: #16121c; box-shadow: 0 12px 34px -12px rgba(255, 107, 139, .7), inset 0 1px 0 rgba(255, 255, 255, .35); }
   .btn.primary:hover { color: #16121c; }
-  .btn.ghost { color: var(--text); border-color: var(--line); background: rgba(255, 255, 255, .03); }
+  .btn.ghost { color: var(--text); border-color: var(--line); background: rgba(255, 255, 255, .03); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .btn.ghost:hover { border-color: var(--muted); color: var(--text); }
-  .stats { display: grid; grid-template-columns: repeat(5, auto); gap: 8px 30px; margin: 44px 0 0; padding: 0; justify-content: start; }
-  .stats { align-items: start; } .stats div { display: flex; flex-direction: column; } .stats dd { order: -1; }
-  .stats dt { font-size: 13px; color: var(--dim); font-weight: 600; }
-  .stats dd { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
 
-  .phone { justify-self: center; width: min(330px, 78vw); }
-  .phone .shell { position: relative; aspect-ratio: 9 / 16; border-radius: 34px; padding: 9px; background: linear-gradient(160deg, #3a3e58, #1b1d2a 45%, #2b2e44); box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 255, 255, .06), 0 0 120px -20px rgba(255, 107, 139, .28); }
-  .phone iframe { width: 100%; height: 100%; border: 0; border-radius: 26px; background: #f3ecdd; display: block; }
-  .phone p { text-align: center; font-size: 13.5px; color: var(--dim); margin: 16px 0 0; }
-  .phone p a { color: var(--muted); }
-  @media (max-width: 900px) {
-    .hero { padding-top: 44px; }
-    .hero .wrap { grid-template-columns: 1fr; gap: 44px; }
-    .stats { grid-template-columns: repeat(3, auto); }
-  }
-
-  /* ── sections ────────────────────────────────────────── */
-  section { padding: 76px 0; }
-  section.alt { background: var(--bg-2); border-block: 1px solid rgba(255, 255, 255, .05); }
-  .kicker { font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--pink); margin: 0 0 10px; }
-  h2 { font-size: clamp(30px, 4vw, 44px); line-height: 1.1; letter-spacing: -.028em; margin: 0 0 16px; font-weight: 800; }
-  .sub { color: var(--muted); max-width: 44em; margin: 0 0 36px; font-size: 18px; }
-  .sub code, li code, p code, td code { background: var(--surface-2); padding: 2px 7px; border-radius: 6px; font-size: .86em; color: #dfe3f7; }
-
-  /* pipeline */
-  .pipe { display: grid; grid-template-columns: minmax(0, 1.25fr) auto minmax(0, 1fr); gap: 22px; align-items: center; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+  section { padding: 92px 0; position: relative; }
+  section.alt { background: rgba(23, 25, 35, .72); border-block: 1px solid rgba(255, 255, 255, .05); }
+  section.dark { background: radial-gradient(900px 500px at 50% 0%, rgba(14, 165, 164, .14), transparent 70%), #0b0d14; border-block: 1px solid rgba(255, 255, 255, .06); }
+  .kicker { display: inline-block; font-size: 13px; font-weight: 800; letter-spacing: .11em; text-transform: uppercase; margin: 0 0 12px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h2 { font-size: clamp(32px, 4.6vw, 56px); line-height: 1.05; letter-spacing: -.038em; margin: 0 0 18px; font-weight: 800; text-wrap: balance; }
+  h3 { letter-spacing: -.015em; }
+  .sub { color: var(--muted); max-width: 46em; margin: 0 0 40px; font-size: 18.5px; }
+  .sub b { color: var(--text); }
+  code { background: var(--surface-2); padding: 2px 7px; border-radius: 6px; font-size: .86em; color: #dfe3f7; }
+  pre code { background: none; padding: 0; font-size: inherit; color: inherit; }
+  .note { color: var(--dim); font-size: 14.5px; margin: 24px 0 0; }
+  .card { background: linear-gradient(180deg, rgba(35, 38, 56, .85), rgba(28, 30, 43, .85)); border: 1px solid var(--line); border-radius: 18px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .glow { position: relative; isolation: isolate; transition: transform .25s, border-color .25s; }
+  .glow::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; z-index: -1; opacity: 0; transition: opacity .25s;
+    background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(255, 209, 102, .2), rgba(255, 107, 139, .1) 40%, transparent 70%); }
+  .glow:hover { transform: translateY(-3px); border-color: #4a4f72; }
+  .glow:hover::before { opacity: 1; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+  .two.wide-left { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .two.wide-right { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+  @media (max-width: 900px) { .two, .two.wide-left, .two.wide-right { grid-template-columns: minmax(0, 1fr); gap: 32px; } section { padding: 70px 0; } }
+  .ticks { list-style: none; margin: 0; padding: 0; display: grid; gap: 13px; }
+  .ticks li { display: grid; grid-template-columns: 24px 1fr; gap: 12px; color: var(--muted); font-size: 16px; line-height: 1.5; }
+  .ticks li::before { content: "✓"; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #12131a; background: var(--green); margin-top: 1px; }
+  .ticks b { color: var(--text); }
+  pre { margin: 0; padding: 18px 20px; overflow-x: auto; font-size: 13.5px; line-height: 1.65; color: #d7dbf0; tab-size: 2; }
+  pre .c { color: #8a91b4; } pre .k { color: var(--gold); } pre .s { color: var(--green); } pre .f { color: var(--blue); } pre .p { color: var(--pink); }
   .file { overflow: hidden; }
   .file header { display: flex; align-items: center; gap: 8px; padding: 11px 16px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 13px; color: var(--muted); }
   .file header i { width: 10px; height: 10px; border-radius: 50%; background: #3a3e58; }
+  .file header i:nth-child(1) { background: #ff6b8b; } .file header i:nth-child(2) { background: #ffd166; } .file header i:nth-child(3) { background: #7be0a4; }
   .file header span { margin-left: 6px; }
-  pre { margin: 0; padding: 18px 20px; overflow-x: auto; font-size: 13.5px; line-height: 1.65; color: #d7dbf0; tab-size: 2; }
-  pre .c { color: #6e7596; } pre .k { color: var(--gold); } pre .s { color: var(--green); } pre .f { color: var(--blue); } pre .p { color: var(--pink); }
+
+  /* frames: 9:16 pictures, real files or crops of a gallery strip */
+  .fr { position: relative; margin: 0; aspect-ratio: 9 / 16; border-radius: 16px; overflow: hidden; background: #05060a center / cover no-repeat; box-shadow: 0 24px 60px -30px #000, 0 0 0 1px rgba(255, 255, 255, .08); }
+  .fr img { width: 100%; height: 100%; object-fit: cover; transition: transform 1.2s cubic-bezier(.2, .7, .2, 1); }
+  .fr:hover img { transform: scale(1.04); }
+  .fr figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 38px 12px 11px; font-size: 13.5px; font-weight: 700; color: #fff; line-height: 1.35; background: linear-gradient(transparent, rgba(5, 6, 10, .88) 55%); }
+  .fr figcaption code { display: block; margin-top: 4px; font-size: 11.5px; background: rgba(255, 255, 255, .12); color: #e8ebff; padding: 2px 6px; width: fit-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* crops of the five-panel gallery strips (panels 270×480 at x = 12 + 282·k) */
+  .crop { --r: 0; background-size: 526.667% auto; background-position-x: calc(var(--k) * 24.479% + 1.042%); }
+  .crop.cast { background-image: url("img/readme-cast.webp"); background-position-y: calc(var(--r) * 90.068% + 2.055%); }
+  .crop.show { background-image: url("img/readme-showcase.webp"); background-position-y: 20.69%; }
+
+  /* ── hero ────────────────────────────────────────────── */
+  .hero { position: relative; padding: 78px 0 30px; overflow: hidden; }
+  .hero::before { content: ""; position: absolute; inset: -120px -10% -40px; pointer-events: none; filter: blur(10px); animation: drift 18s ease-in-out infinite alternate;
+    background: radial-gradient(520px 380px at 76% 40%, rgba(255, 107, 139, .26), transparent 70%), radial-gradient(520px 420px at 14% 10%, rgba(110, 200, 255, .2), transparent 70%), radial-gradient(460px 340px at 58% 100%, rgba(255, 209, 102, .14), transparent 70%), radial-gradient(420px 300px at 96% 6%, rgba(123, 224, 164, .14), transparent 70%); }
+  @keyframes drift { from { transform: translate3d(-2%, -1%, 0) scale(1); } to { transform: translate3d(2%, 2%, 0) scale(1.08); } }
+  .aurora { position: absolute; inset: 0 0 auto 0; height: 340px; pointer-events: none; opacity: .5; mask-image: linear-gradient(#000, transparent); -webkit-mask-image: linear-gradient(#000, transparent);
+    background: repeating-linear-gradient(100deg, rgba(123, 224, 164, 0) 0 6%, rgba(123, 224, 164, .16) 9%, rgba(110, 200, 255, .12) 12%, rgba(155, 93, 229, .1) 15%, rgba(123, 224, 164, 0) 20%); background-size: 220% 100%; filter: blur(22px); animation: curtain 24s linear infinite; }
+  @keyframes curtain { to { background-position: -220% 0; } }
+  .hero .wrap { position: relative; display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); gap: 40px; align-items: center; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 40px 0 0; padding: 0; max-width: 640px; }
+  .stats div { display: flex; flex-direction: column; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .08); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .stats dd { order: -1; margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; font-variant-numeric: tabular-nums; }
+  .stats dt { font-size: 12.5px; line-height: 1.3; color: var(--muted); font-weight: 650; }
+  .stats div.hot { background: linear-gradient(160deg, rgba(255, 209, 102, .14), rgba(255, 107, 139, .08)); border-color: rgba(255, 209, 102, .3); }
+  @media (max-width: 520px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  .stagebox { position: relative; height: 640px; }
+  .phone { position: absolute; left: 50%; top: 10px; width: 318px; margin-left: -159px; z-index: 3; }
+  .phone .shell { position: relative; aspect-ratio: 9 / 16; border-radius: 36px; padding: 9px; background: linear-gradient(160deg, #3a3e58, #1b1d2a 45%, #2b2e44); box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 255, 255, .07), 0 0 140px -20px rgba(255, 107, 139, .34); animation: float 7s ease-in-out infinite; }
+  .phone .screen { position: relative; width: 100%; height: 100%; border-radius: 27px; overflow: hidden; background: #f3ecdd url("img/demo-poster.webp") center / cover no-repeat; }
+  .phone iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; opacity: 0; transition: opacity .5s; }
+  .phone.live iframe { opacity: 1; }
+  .phone .poster-cta { position: absolute; inset: auto 14px 18%; z-index: 2; display: flex; justify-content: center; }
+  .phone.live .poster-cta { display: none; }
+  .phone .poster-cta a { text-decoration: none; font-size: 14px; font-weight: 800; color: #16121c; background: var(--grad); padding: 9px 16px; border-radius: 999px; box-shadow: 0 10px 30px -8px rgba(0, 0, 0, .7); }
+  .phone p { text-align: center; font-size: 13.5px; color: var(--dim); margin: 16px 0 0; }
+  .phone p a { color: var(--muted); }
+  @keyframes float { 50% { transform: translateY(-10px); } }
+  .peek { position: absolute; width: 196px; aspect-ratio: 9 / 16; border-radius: 22px; margin: 0; overflow: hidden; box-shadow: 0 30px 70px -26px #000, 0 0 0 1px rgba(255, 255, 255, .1); background-color: #05060a; background-position: center; background-size: cover; background-repeat: no-repeat; }
+  .peek.crop { background-size: 526.667% auto; background-position-x: calc(var(--k) * 24.479% + 1.042%); }
+  .peek.crop.cast { background-position-y: 2.055%; }
+  .peek span { position: absolute; left: 10px; bottom: 10px; font-size: 11.5px; font-weight: 800; letter-spacing: .04em; color: #fff; background: rgba(5, 6, 10, .72); padding: 3px 9px; border-radius: 999px; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+  .peek.a { left: -34px; top: 70px; transform: rotate(-9deg); z-index: 2; animation: float2 9s ease-in-out -2s infinite; }
+  .peek.b { right: -34px; top: 48px; transform: rotate(8deg); z-index: 2; background-image: url("img/real-penguin.webp"); animation: float3 8s ease-in-out -4s infinite; }
+  .peek.c { right: -22px; top: 318px; width: 138px; transform: rotate(-5deg); z-index: 4; background-image: url("img/real-eye.webp"); animation: float4 10s ease-in-out -1s infinite; }
+  @keyframes float2 { 50% { transform: rotate(-9deg) translateY(-12px); } }
+  @keyframes float3 { 50% { transform: rotate(8deg) translateY(-14px); } }
+  @keyframes float4 { 50% { transform: rotate(-5deg) translateY(-9px); } }
+  .score-chip { position: absolute; left: 8px; bottom: 54px; z-index: 5; display: flex; align-items: center; gap: 11px; padding: 10px 15px 10px 10px; border-radius: 16px; background: rgba(18, 19, 26, .88); border: 1px solid rgba(255, 255, 255, .1); box-shadow: 0 20px 50px -20px #000; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); animation: float5 9s ease-in-out -3s infinite; }
+  @keyframes float5 { 50% { transform: translateY(-8px); } }
+  .score-chip b { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; font-size: 18px; color: #16121c; background: conic-gradient(var(--gold), var(--pink), var(--blue), var(--gold)); }
+  .score-chip span { font-size: 12.5px; line-height: 1.3; color: var(--muted); }
+  .score-chip span strong { display: block; color: var(--text); font-size: 14px; }
+  @media (max-width: 1080px) { .peek { width: 160px; } .peek.c { width: 120px; } }
+  @media (max-width: 900px) {
+    .hero { padding-top: 46px; }
+    .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+    .stagebox { height: 600px; max-width: 520px; width: 100%; margin: 0 auto; }
+  }
+  @media (max-width: 520px) {
+    .stagebox { height: 520px; }
+    .phone { width: 252px; margin-left: -126px; }
+    .peek { width: 124px; border-radius: 16px; } .peek.a { left: -14px; top: 60px; } .peek.b { right: -14px; top: 40px; } .peek.c { width: 104px; right: -10px; top: 300px; }
+    .score-chip { left: -6px; bottom: 70px; }
+  }
+  .marquee { position: relative; margin-top: 34px; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+  .marquee div { display: flex; gap: 12px; width: max-content; animation: slide 52s linear infinite; }
+  .marquee span { font-family: var(--mono); font-size: 13.5px; font-weight: 600; color: var(--muted); padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(28, 30, 43, .7); white-space: nowrap; }
+  .marquee span.hot { color: #16121c; background: var(--grad); border-color: transparent; }
+  @keyframes slide { to { transform: translateX(-50%); } }
+
+  /* ── pipeline ───────────────────────────────────────── */
+  .pipe { display: grid; grid-template-columns: minmax(0, 1.25fr) auto minmax(0, 1fr); gap: 22px; align-items: center; }
   .arrow { color: var(--dim); font-size: 30px; line-height: 1; }
   .outs { display: grid; gap: 12px; }
   .out { padding: 16px 18px; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: center; }
@@ -114,155 +198,41 @@
   .out span { color: var(--muted); font-size: 14.5px; line-height: 1.45; }
   @media (max-width: 900px) { .pipe { grid-template-columns: minmax(0, 1fr); } .arrow { transform: rotate(90deg); justify-self: center; } }
 
-  /* explorers */
-  .explorer { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 28px; align-items: start; }
-  .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .chips button { width: 100%; text-align: left; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: border-color .12s, color .12s, background .12s; }
-  .chips button:hover { color: var(--text); border-color: #454a69; }
-  .chips button[aria-pressed="true"] { color: #16121c; background: var(--gold); border-color: var(--gold); }
-  .chips .sw { display: inline-flex; flex: none; border-radius: 5px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }
-  .chips .sw i { width: 7px; height: 16px; display: block; }
-  .chips .gpu { margin-left: auto; font-size: 10px; font-weight: 800; letter-spacing: .06em; opacity: .7; }
-  .stage { padding: 18px; min-width: 0; }
-  .frames { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-  .frames div { aspect-ratio: 9 / 16; border-radius: 12px; background-color: var(--surface-2); background-size: 300% 100%; background-repeat: no-repeat; box-shadow: 0 0 0 1px rgba(255, 255, 255, .06); transition: opacity .18s; }
-  .frames div:nth-child(1) { background-position: 0 0; } .frames div:nth-child(2) { background-position: 50% 0; } .frames div:nth-child(3) { background-position: 100% 0; }
-  .frames.loading div { opacity: .35; }
-  .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin: 18px 4px 2px; }
-  .meta h3 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-family: var(--mono); font-weight: 700; }
-  .meta p { margin: 0; color: var(--muted); flex: 1 1 320px; font-size: 16px; }
-  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 4px 0; padding: 0; list-style: none; }
-  .tags li { font-size: 13px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; }
-  .tags li b { color: var(--text); font-weight: 700; }
-  .cmd { margin: 14px 4px 0; font-family: var(--mono); font-size: 13.5px; color: #d7dbf0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; overflow-x: auto; white-space: nowrap; }
-  .cmd .c { color: #6e7596; }
-  .note { color: var(--dim); font-size: 14.5px; margin: 22px 0 0; }
-  @media (max-width: 900px) { .explorer { grid-template-columns: minmax(0, 1fr); } .chips { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); } .stage { padding: 12px; } .frames { gap: 7px; } }
+  /* ── studio ─────────────────────────────────────────── */
+  .browser { overflow: hidden; border-radius: 16px; box-shadow: 0 50px 100px -40px #000, 0 0 0 1px rgba(255, 255, 255, .08), 0 0 120px -30px rgba(110, 200, 255, .35); background: #14161f; }
+  .browser .bar { display: flex; align-items: center; gap: 7px; padding: 10px 14px; background: #1b1d29; border-bottom: 1px solid var(--line); }
+  .browser .bar i { width: 10px; height: 10px; border-radius: 50%; background: #3a3e58; }
+  .browser .bar i:nth-child(1) { background: #ff6b8b; } .browser .bar i:nth-child(2) { background: #ffd166; } .browser .bar i:nth-child(3) { background: #7be0a4; }
+  .browser .bar span { margin-left: 10px; flex: 1; font-family: var(--mono); font-size: 12.5px; color: var(--muted); background: #12131a; border-radius: 8px; padding: 4px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .browser img { width: 100%; }
+  .flow { list-style: none; margin: 34px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; counter-reset: f; }
+  .flow li { counter-increment: f; position: relative; padding: 16px 14px 14px; border-radius: 14px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); font-size: 14px; color: var(--muted); line-height: 1.45; }
+  .flow li::before { content: counter(f); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; margin-bottom: 9px; font-size: 13px; font-weight: 800; font-family: var(--mono); color: #16121c; background: var(--grad); }
+  .flow li b { display: block; color: var(--text); font-size: 15.5px; margin-bottom: 2px; }
+  .flow li:not(:last-child)::after { content: ""; position: absolute; top: 28px; right: -9px; width: 8px; height: 2px; background: var(--line); }
+  @media (max-width: 900px) { .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } .flow li::after { display: none; } }
+  .chips-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 0; padding: 0; list-style: none; }
+  .chips-row li { font-size: 13.5px; font-weight: 650; color: var(--text); padding: 6px 12px; border-radius: 999px; background: rgba(123, 224, 164, .09); border: 1px solid rgba(123, 224, 164, .28); }
 
-  /* features */
-  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  .feat { padding: 24px; }
-  .feat .n { font-family: var(--mono); font-size: 13px; color: var(--pink); font-weight: 700; }
-  .feat h3 { margin: 8px 0 8px; font-size: 20px; letter-spacing: -.015em; }
-  .feat p { margin: 0; color: var(--muted); font-size: 15.5px; }
-  @media (max-width: 900px) { .grid3 { grid-template-columns: 1fr; } }
+  /* ── showcase ───────────────────────────────────────── */
+  .reel { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+  .reel .fr:nth-child(odd) { transform: translateY(18px); }
+  .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 56px 0 0; }
+  .fact { padding: 18px 20px; }
+  .fact b { display: block; font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
+  .fact span { color: var(--muted); font-size: 14.5px; }
+  @media (max-width: 900px) { .reel { grid-template-columns: repeat(5, 34%); overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 26px; } .reel .fr { scroll-snap-align: center; } .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .reel { grid-template-columns: repeat(5, 62%); } }
 
-  /* director */
-  .arc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: center; }
-  .beats { list-style: none; margin: 0; padding: 22px 24px; display: grid; gap: 9px; counter-reset: b; }
-  .beats li { counter-increment: b; display: grid; grid-template-columns: 22px 148px 1fr; gap: 10px; align-items: center; font-size: 14.5px; color: var(--muted); }
-  .beats li::before { content: counter(b); font-family: var(--mono); font-size: 12.5px; color: var(--dim); text-align: right; }
-  .beats .bar { height: 12px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
-  .beats .bar i { display: block; height: 100%; width: calc(var(--v) * 100%); border-radius: 6px; background: linear-gradient(90deg, #4a5080, #7d86c9); }
-  .beats li.hot { color: var(--text); font-weight: 700; }
-  .beats li.hot .bar i { background: var(--grad); }
-  .arc ul.plain { margin: 0; padding-left: 20px; color: var(--muted); }
-  .arc ul.plain li { margin-bottom: 8px; }
-  .arc ul.plain b { color: var(--text); }
-  @media (max-width: 900px) { .arc { grid-template-columns: minmax(0, 1fr); } .beats { padding: 18px 16px; } .beats li { grid-template-columns: 18px 124px 1fr; font-size: 13.5px; } }
-
-  /* qa sheet */
-  .sheet { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 40px; align-items: center; }
-  .sheet figure { margin: 0; }
-  .sheet .shot { display: block; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); max-height: 520px; position: relative; }
-  .sheet .shot::after { content: "Open the full sheet ↗"; position: absolute; inset: auto 0 0 0; padding: 60px 16px 14px; text-align: center; font-size: 14px; font-weight: 700; color: var(--text); background: linear-gradient(transparent, rgba(18, 19, 26, .95)); }
-  .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-  .checks li { display: grid; grid-template-columns: 26px 1fr; gap: 12px; color: var(--muted); font-size: 16px; }
-  .checks li::before { content: "✓"; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 800; color: #12131a; background: var(--green); }
-  .checks b { color: var(--text); }
-  @media (max-width: 900px) { .sheet { grid-template-columns: minmax(0, 1fr); } }
-
-  /* quick start */
-  .steps { display: grid; gap: 14px; counter-reset: s; }
-  .step { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: stretch; overflow: hidden; }
-  .step .what { padding: 18px 20px; border-right: 1px solid var(--line); }
-  .step .what b { display: block; font-size: 16.5px; }
-  .step .what b::before { counter-increment: s; content: counter(s); display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 9px; border-radius: 50%; background: var(--surface-2); color: var(--gold); font-size: 12.5px; font-family: var(--mono); }
-  .step .what span { color: var(--dim); font-size: 14px; }
-  .step .run { position: relative; display: flex; align-items: center; background: var(--bg); min-width: 0; }
-  .step pre { flex: 1; padding: 16px 64px 16px 20px; }
-  .copy { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font: inherit; font-size: 12.5px; font-weight: 700; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
-  .copy:hover { color: var(--text); border-color: var(--muted); }
-  .copy.ok { color: var(--green); border-color: var(--green); }
-  @media (max-width: 760px) { .step { grid-template-columns: minmax(0, 1fr); } .step .what { border-right: 0; border-bottom: 1px solid var(--line); padding: 14px 16px; } }
-
-  /* status */
-  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .status { padding: 24px 26px; }
-  .status h3 { margin: 0 0 14px; font-size: 18px; display: flex; align-items: center; gap: 10px; }
-  .status h3 i { width: 10px; height: 10px; border-radius: 50%; }
-  .status.ok h3 i { background: var(--green); } .status.todo h3 i { background: var(--gold); }
-  .status ul { margin: 0; padding-left: 20px; color: var(--muted); font-size: 15.5px; }
-  .status li { margin-bottom: 9px; }
-  .status li b { color: var(--text); font-weight: 600; }
-  @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
-
-  footer { border-top: 1px solid rgba(255, 255, 255, .06); padding: 34px 0 48px; color: var(--dim); font-size: 14px; }
-  footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; }
-  footer .brand { font-size: 18px; }
-  footer a { color: var(--muted); }
-  footer span { margin-left: auto; }
-  @media (max-width: 760px) { footer span { margin-left: 0; } }
-
-  /* ── second skin: atmosphere, motion, glass ─────────── */
-  body::before { content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
-    background: radial-gradient(1200px 700px at 85% -10%, rgba(123, 92, 255, .16), transparent 60%), radial-gradient(900px 600px at -10% 20%, rgba(14, 165, 164, .13), transparent 60%), var(--bg); }
-  body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .05; mix-blend-mode: overlay;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-  section.alt { background: rgba(23, 25, 35, .72); }
-  .hero { padding: 84px 0 34px; overflow: hidden; }
-  .hero::before { inset: -120px -10% -40px; filter: blur(10px); animation: drift 18s ease-in-out infinite alternate;
-    background: radial-gradient(520px 380px at 76% 40%, rgba(255, 107, 139, .26), transparent 70%), radial-gradient(520px 420px at 14% 10%, rgba(110, 200, 255, .2), transparent 70%), radial-gradient(460px 340px at 58% 100%, rgba(255, 209, 102, .14), transparent 70%), radial-gradient(420px 300px at 96% 6%, rgba(123, 224, 164, .14), transparent 70%); }
-  @keyframes drift { from { transform: translate3d(-2%, -1%, 0) scale(1); } to { transform: translate3d(2%, 2%, 0) scale(1.08); } }
-  .aurora { position: absolute; inset: 0 0 auto 0; height: 320px; pointer-events: none; opacity: .5; mask-image: linear-gradient(#000, transparent); -webkit-mask-image: linear-gradient(#000, transparent);
-    background: repeating-linear-gradient(100deg, rgba(123, 224, 164, 0) 0 6%, rgba(123, 224, 164, .16) 9%, rgba(110, 200, 255, .12) 12%, rgba(155, 93, 229, .1) 15%, rgba(123, 224, 164, 0) 20%); background-size: 220% 100%; filter: blur(22px); animation: curtain 24s linear infinite; }
-  @keyframes curtain { to { background-position: -220% 0; } }
-  h1 { font-size: clamp(40px, 5.2vw, 64px); letter-spacing: -.04em; }
-  h1 span { background-size: 220% 100%; animation: sheen 9s ease-in-out infinite alternate; }
-  @keyframes sheen { to { background-position: 100% 0; } }
-  .btn.primary { box-shadow: 0 12px 34px -12px rgba(255, 107, 139, .7), inset 0 1px 0 rgba(255, 255, 255, .35); }
-  .btn.ghost { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-  .stats { gap: 10px; margin-top: 40px; grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 620px; }
-  .stats div { padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .07); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-  .stats dd { font-size: 26px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .stats dt { font-size: 12px; line-height: 1.3; }
-  @media (max-width: 900px) { .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  .phone { position: relative; }
-  .phone .shell { animation: float 7s ease-in-out infinite; z-index: 2; }
-  @keyframes float { 50% { transform: translateY(-10px); } }
-  .phone .peek { position: absolute; top: 9%; width: 56%; aspect-ratio: 9 / 16; border-radius: 22px; background-size: cover; background-position: center; box-shadow: 0 30px 70px -28px #000, 0 0 0 1px rgba(255, 255, 255, .08); opacity: .9; z-index: 1; }
-  .phone .peek.l { left: -30%; transform: rotate(-8deg); background-image: url("img/real-chick.webp"); animation: float 9s ease-in-out -2s infinite; }
-  .phone .peek.r { right: -30%; transform: rotate(8deg); background-image: url("img/real-eye.webp"); animation: float 8s ease-in-out -4s infinite; }
-  @media (max-width: 900px) { .phone .peek { width: 46%; top: 16%; } .phone .peek.l { left: -12%; } .phone .peek.r { right: -12%; } }
-  .marquee { position: relative; margin-top: 46px; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
-  .marquee div { display: flex; gap: 12px; width: max-content; animation: slide 46s linear infinite; }
-  .marquee span { font-family: var(--mono); font-size: 13.5px; font-weight: 600; color: var(--muted); padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(28, 30, 43, .7); white-space: nowrap; }
-  .marquee span.hot { color: #16121c; background: var(--grad); border-color: transparent; }
-  @keyframes slide { to { transform: translateX(-50%); } }
-  .kicker { display: inline-block; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  h2 { font-size: clamp(32px, 4.6vw, 54px); letter-spacing: -.035em; text-wrap: balance; }
-  .card { background: linear-gradient(180deg, rgba(35, 38, 56, .85), rgba(28, 30, 43, .85)); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-  /* cards that light up under the pointer */
-  .glow { position: relative; isolation: isolate; transition: transform .25s, border-color .25s; }
-  .glow::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; z-index: -1; opacity: 0; transition: opacity .25s;
-    background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(255, 209, 102, .22), rgba(255, 107, 139, .12) 40%, transparent 70%); }
-  .glow:hover { transform: translateY(-3px); border-color: #4a4f72; }
-  .glow:hover::before { opacity: 1; }
-  .feat .n { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .grid3.bento { grid-template-columns: repeat(6, 1fr); }
-  .grid3.bento .feat { grid-column: span 2; }
-  .grid3.bento .feat.wide { grid-column: span 3; }
-  @media (max-width: 900px) { .grid3.bento { grid-template-columns: 1fr; } .grid3.bento .feat, .grid3.bento .feat.wide { grid-column: auto; } }
-  /* realistic showcase */
-  #realistic { position: relative; background: radial-gradient(900px 500px at 50% 0%, rgba(14, 165, 164, .16), transparent 70%), #0b0d14; border-block: 1px solid rgba(255, 255, 255, .06); }
-  .cine { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 34px; align-items: center; }
+  /* ── realistic picker ───────────────────────────────── */
+  .cine { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 38px; align-items: center; }
   .cine .view { position: relative; aspect-ratio: 9 / 16; border-radius: 26px; overflow: hidden; box-shadow: 0 50px 110px -40px #000, 0 0 0 1px rgba(255, 255, 255, .09), 0 0 140px -30px rgba(14, 165, 164, .5); background: #05060a; }
   .cine .view img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.06); transition: opacity .7s, transform 6s ease-out; }
   .cine .view img.on { opacity: 1; transform: scale(1); }
   .cine .view::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(transparent 62%, rgba(0, 0, 0, .55)); }
   .cine .cap { position: absolute; left: 16px; right: 16px; bottom: 14px; z-index: 2; font-size: 14px; font-weight: 700; color: #fff; text-shadow: 0 1px 8px #000; }
-  .shot { font-family: var(--mono); font-size: 14px; line-height: 1.7; color: #d7dbf0; background: rgba(5, 6, 10, .7); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin: 0 0 16px; white-space: pre-wrap; word-break: break-word; min-height: 5.6em; }
-  .shot .k { color: var(--gold); } .shot .s { color: var(--green); }
+  .shotline { font-family: var(--mono); font-size: 14px; line-height: 1.7; color: #d7dbf0; background: rgba(5, 6, 10, .7); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin: 0 0 16px; white-space: pre-wrap; word-break: break-word; min-height: 5.6em; }
+  .shotline .k { color: var(--gold); } .shotline .s { color: var(--green); }
   .picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; padding: 0; list-style: none; }
   .picks button { font: inherit; font-size: 14px; font-weight: 700; color: var(--muted); background: rgba(28, 30, 43, .8); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
   .picks button:hover { color: var(--text); border-color: #454a69; }
@@ -273,13 +243,237 @@
   .honest { margin: 26px 0 0; padding: 16px 18px; border-radius: 14px; border: 1px dashed #3a4060; color: var(--muted); font-size: 15px; }
   .honest b { color: var(--text); }
   @media (max-width: 900px) { .cine { grid-template-columns: minmax(0, 1fr); } .cine .view { max-width: 320px; margin: 0 auto; width: 100%; } .fx { grid-template-columns: 1fr; } }
-  /* reveal on scroll */
-  .rv { opacity: 0; transform: translateY(22px); transition: opacity .7s cubic-bezier(.2, .7, .2, 1), transform .7s cubic-bezier(.2, .7, .2, 1); }
-  .rv.in { opacity: 1; transform: none; }
-  .frames div { transition: opacity .18s, transform .3s; } .stage:hover .frames div { transform: translateY(-2px); }
-  .chips button[aria-pressed="true"] { background: var(--grad); border-color: transparent; }
-  footer { background: rgba(11, 13, 20, .7); }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { transition: none !important; animation: none !important; } .rv { opacity: 1; transform: none; } }
+
+  /* ── cast ───────────────────────────────────────────── */
+  .cast { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+  .cast .fr { border-radius: 14px; }
+  .bodies { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); gap: 14px; align-items: start; }
+  .bodycard { padding: 26px 28px; display: flex; flex-direction: column; gap: 12px; }
+  .bodycard h3 { margin: 0; } .bodycard p { margin: 0; color: var(--muted); }
+  .bodykeys { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 12px; }
+  .bodykeys li { display: grid; gap: 4px; } .bodykeys code { color: var(--gold, #ffd166); font-size: 14px; } .bodykeys span { color: var(--muted); font-size: 15px; }
+  .bodycard .dimnote { color: var(--dim); font-size: 14px; }
+  @media (max-width: 520px) { #cast .bodies { grid-template-columns: minmax(0, 1fr); } .bodies > .fr { max-width: 260px; margin: 0 auto; } .bodycard { padding: 20px; } }
+  .acts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 30px; }
+  .act { padding: 18px 18px 16px; }
+  .act .ic { font-size: 22px; line-height: 1; }
+  .act h3 { margin: 10px 0 6px; font-size: 17px; }
+  .act p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+  .sublabel { display: flex; align-items: center; gap: 12px; margin: 44px 0 14px; font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .sublabel::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  @media (max-width: 900px) { .cast { grid-template-columns: repeat(3, minmax(0, 1fr)); } .bodies { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); } .acts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .acts { grid-template-columns: minmax(0, 1fr); } }
+
+  /* ── world ──────────────────────────────────────────── */
+  .world { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+  .world .fr { border-radius: 14px; }
+  .sky { position: relative; margin: 0 0 30px; padding: 20px 22px; overflow: hidden; }
+  .sky .track { position: relative; height: 54px; border-radius: 12px; overflow: hidden; background: linear-gradient(90deg, #f6b25c 0%, #e0795a 22%, #8b4f7c 46%, #2f3470 68%, #0f1430 100%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
+  .sky .track::after { content: ""; position: absolute; top: 0; bottom: 0; width: 3px; left: 0; background: #fff; box-shadow: 0 0 14px 3px rgba(255, 255, 255, .7); animation: scrub 9s ease-in-out infinite alternate; }
+  @keyframes scrub { to { left: calc(100% - 3px); } }
+  .sky .marks { display: flex; justify-content: space-between; margin-top: 10px; font-family: var(--mono); font-size: 12.5px; color: var(--muted); gap: 8px; flex-wrap: wrap; }
+  .sky .marks b { color: var(--text); }
+  .sky .lamps { position: absolute; right: 40px; top: 39px; display: flex; gap: 14px; z-index: 2; }
+  .sky .lamps i { width: 9px; height: 9px; border-radius: 50%; background: #ffd98a; box-shadow: 0 0 12px 4px rgba(255, 210, 120, .7); opacity: 0; animation: lamp 9s ease-in-out infinite alternate; }
+  .sky .lamps i:nth-child(2) { animation-delay: .4s; } .sky .lamps i:nth-child(3) { animation-delay: .8s; }
+  @keyframes lamp { 0%, 55% { opacity: 0; } 70%, 100% { opacity: 1; } }
+  @media (max-width: 900px) { .world { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .world { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  /* ── voice ──────────────────────────────────────────── */
+  .voice { padding: 26px 24px 22px; }
+  .wave { display: flex; align-items: center; gap: 3px; height: 96px; }
+  .wave i { flex: 1; min-width: 2px; border-radius: 3px; background: linear-gradient(180deg, var(--gold), var(--pink) 60%, var(--blue)); height: calc(var(--h) * 1%); transform-origin: center; animation: vu 1.6s ease-in-out infinite alternate; animation-delay: calc(var(--d) * -1s); }
+  @keyframes vu { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
+  .words { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 6px; margin: 18px 0 0; }
+  .words div { text-align: center; }
+  .words b { display: block; font-size: 18px; letter-spacing: -.01em; }
+  .words span { display: block; margin-top: 4px; font-family: var(--mono); font-size: 12.5px; color: var(--green); }
+  .visemes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 20px 0 0; padding: 0; list-style: none; }
+  .visemes li { text-align: center; padding: 10px 4px 9px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .07); font-size: 12.5px; color: var(--muted); line-height: 1.3; }
+  .visemes svg { display: block; margin: 0 auto 6px; width: 40px; height: 26px; }
+  .visemes b { display: block; color: var(--text); font-family: var(--mono); font-size: 13px; }
+
+  /* ── director ───────────────────────────────────────── */
+  .beats { list-style: none; margin: 0; padding: 22px 24px; display: grid; gap: 9px; counter-reset: b; }
+  .beats li { counter-increment: b; display: grid; grid-template-columns: 22px 148px 1fr; gap: 10px; align-items: center; font-size: 14.5px; color: var(--muted); }
+  .beats li::before { content: counter(b); font-family: var(--mono); font-size: 12.5px; color: var(--dim); text-align: right; }
+  .beats .bar { height: 12px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+  .beats .bar i { display: block; height: 100%; width: calc(var(--v) * 100%); border-radius: 6px; background: linear-gradient(90deg, #4a5080, #7d86c9); transform-origin: left; transition: transform 1.1s cubic-bezier(.2, .7, .2, 1); }
+  .js .beats:not(.in) .bar i { transform: scaleX(0); }
+  .beats li.hot { color: var(--text); font-weight: 700; }
+  .beats li.hot .bar i { background: var(--grad); }
+  .tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 40px; }
+  .tool { padding: 20px; }
+  code.cmd { display: inline-block; margin-bottom: 10px; color: var(--gold); background: rgba(255, 209, 102, .08); }
+  .tool h3 { margin: 0 0 6px; font-size: 18px; }
+  .tool p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+  .cuts { display: flex; gap: 4px; height: 34px; }
+  .cuts i { border-radius: 6px; flex: var(--w); background: var(--c); opacity: .85; }
+  .cutlab { display: flex; justify-content: space-between; margin-top: 6px; font-family: var(--mono); font-size: 11.5px; color: var(--dim); }
+  @media (max-width: 900px) { .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); } .beats { padding: 18px 16px; } .beats li { grid-template-columns: 18px 124px 1fr; font-size: 13.5px; } }
+  @media (max-width: 520px) { .tools { grid-template-columns: minmax(0, 1fr); } }
+
+  /* ── judge ──────────────────────────────────────────── */
+  .judge { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 44px; align-items: center; }
+  .ring { position: relative; width: 100%; max-width: 300px; aspect-ratio: 1; margin: 0 auto; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 14; }
+  .ring .track { stroke: var(--surface-2); }
+  .ring .val { stroke: url(#rg); stroke-linecap: round; stroke-dasharray: 534 534; stroke-dashoffset: 16; transition: stroke-dashoffset 1.8s cubic-bezier(.2, .7, .2, 1); }
+  .js .ring:not(.in) .val { stroke-dashoffset: 534; }
+  .ring .num { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+  .ring .num b { font-size: 84px; font-weight: 800; letter-spacing: -.05em; line-height: 1; }
+  .ring .num span { color: var(--muted); font-size: 14px; font-weight: 650; }
+  .measures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; }
+  .measures li { display: flex; align-items: center; gap: 9px; padding: 9px 12px; border-radius: 11px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .07); font-size: 14px; color: var(--muted); }
+  .measures li::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px rgba(123, 224, 164, .7); }
+  .measures li b { color: var(--text); font-weight: 700; }
+  .measures li small { font-size: 13px; color: var(--muted); margin-left: auto; text-align: right; }
+  @media (max-width: 520px) { .measures li small { display: none; } }
+  .measures li.new::before { background: var(--gold); box-shadow: 0 0 10px rgba(255, 209, 102, .7); }
+  .ret { padding: 18px 20px 14px; }
+  .ret svg { width: 100%; height: 110px; display: block; }
+  .ret .line { fill: none; stroke: url(#lg); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 900; stroke-dashoffset: 0; transition: stroke-dashoffset 2.2s ease-out; }
+  .js .ret:not(.in) .line { stroke-dashoffset: 900; }
+  .ret p { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); }
+  .ret p b { color: var(--text); }
+  @media (max-width: 900px) { .judge { grid-template-columns: minmax(0, 1fr); } .ring { max-width: 240px; } .measures { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  /* ── delivery ───────────────────────────────────────── */
+  .aspects { display: flex; align-items: flex-end; justify-content: center; gap: 18px; padding: 30px 20px 20px; min-height: 290px; }
+  .aspects figure { margin: 0; text-align: center; }
+  .aspects .box { border-radius: 12px; background-color: #05060a; background-repeat: no-repeat; box-shadow: 0 0 0 2px rgba(255, 255, 255, .14), 0 26px 60px -26px #000; position: relative; overflow: hidden; }
+  .aspects .box::after { content: ""; position: absolute; inset: 0; background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, .14) 50%, transparent 70%); background-size: 260% 100%; animation: shine 5s ease-in-out infinite; }
+  @keyframes shine { from { background-position: 130% 0; } to { background-position: -130% 0; } }
+  .aspects .v { width: 124px; aspect-ratio: 9 / 16; background-image: url("img/style-flat.webp"); background-size: 300% 100%; background-position: 50% 0; }
+  .aspects .h { width: 236px; aspect-ratio: 16 / 9; background-image: url("img/style-flat.webp"); background-size: 100% auto; background-position: 0 50%; }
+  .aspects .s { width: 150px; aspect-ratio: 1; background-image: url("img/style-flat.webp"); background-size: 168.75% auto; background-position: 100% 40%; }
+  .aspects figcaption { margin-top: 10px; font-family: var(--mono); font-size: 13px; color: var(--muted); }
+  .grow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 30px; }
+  .grow .card { padding: 20px; }
+  .grow h3 { margin: 0 0 6px; font-size: 18px; }
+  .grow p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+  .budgets { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; padding: 0; list-style: none; }
+  .budgets li { font-size: 13px; font-weight: 700; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .budgets li b { color: var(--text); }
+  @media (max-width: 900px) { .grow { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 520px) { .aspects { gap: 10px; padding: 20px 6px 14px; min-height: 0; } .aspects .v { width: 74px; } .aspects .h { width: 140px; } .aspects .s { width: 90px; } .aspects figcaption { font-size: 11.5px; } }
+
+  /* ── quality program ────────────────────────────────── */
+  .climb { padding: 26px 24px 18px; }
+  .climb .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 22px; margin-bottom: 26px; }
+  .climb .head b { font-size: 46px; font-weight: 800; letter-spacing: -.04em; line-height: 1; }
+  .climb .head span { color: var(--muted); font-size: 15px; }
+  .bars { position: relative; display: grid; grid-template-columns: repeat(26, minmax(0, 1fr)); align-items: end; gap: 5px; height: 240px; margin-left: 34px; border-bottom: 1px solid var(--line); }
+  .bars::before { content: ""; position: absolute; left: 0; right: 0; bottom: calc((95 - 88) / 12 * 100%); border-top: 1px dashed rgba(255, 209, 102, .5); }
+  .bars .ax { position: absolute; left: -34px; font-family: var(--mono); font-size: 11.5px; color: var(--dim); transform: translateY(50%); }
+  .bars .col { position: relative; height: calc((var(--g) - 88) / 12 * 100%); border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, var(--gold), var(--pink) 70%, #6b3a6e); transform-origin: bottom; transition: transform .9s cubic-bezier(.2, .7, .2, 1); transition-delay: calc(var(--i) * 45ms); }
+  .bars .col.two { background: linear-gradient(180deg, var(--blue), #4f6fd1 70%, #33386e); }
+  .bars .col span { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); font-size: 11.5px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+  .js .bars:not(.in) .col { transform: scaleY(0); }
+  .bars-x { display: grid; grid-template-columns: repeat(26, minmax(0, 1fr)); gap: 5px; margin-left: 34px; margin-top: 6px; font-family: var(--mono); font-size: 11px; color: var(--dim); text-align: center; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; font-size: 13.5px; color: var(--muted); }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
+  .stages { columns: 2 380px; column-gap: 34px; margin: 30px 0 0; padding: 0; list-style: none; }
+  .stages li { break-inside: avoid; display: grid; grid-template-columns: 30px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid rgba(255, 255, 255, .05); font-size: 14.5px; color: var(--muted); line-height: 1.45; }
+  .stages li b { color: var(--text); font-weight: 700; }
+  .stages li span.n { font-family: var(--mono); font-size: 12.5px; font-weight: 800; color: var(--gold); padding-top: 2px; }
+  .stages li.p2 span.n { color: var(--blue); }
+  .stages li.next span.n { color: var(--green); }
+  @media (max-width: 520px) { .climb { padding: 20px 14px 14px; } .bars { gap: 2px; margin-left: 26px; height: 200px; } .bars .ax { left: -26px; font-size: 10px; } .bars-x { gap: 2px; margin-left: 26px; font-size: 8.5px; } .bars .col span { display: none; } .bars .col:nth-child(5n+4) span { display: block; } }
+
+  /* ── styles & palettes explorers ─────────────────────── */
+  .explorer { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 28px; align-items: start; }
+  .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .chips button { width: 100%; text-align: left; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: border-color .12s, color .12s, background .12s; }
+  .chips button:hover { color: var(--text); border-color: #454a69; }
+  .chips button[aria-pressed="true"] { color: #16121c; background: var(--grad); border-color: transparent; }
+  .chips .sw { display: inline-flex; flex: none; border-radius: 5px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }
+  .chips .sw i { width: 7px; height: 16px; display: block; }
+  .chips .gpu { margin-left: auto; font-size: 10px; font-weight: 800; letter-spacing: .06em; opacity: .85; }
+  .stage { padding: 18px; min-width: 0; }
+  .frames { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .frames div { aspect-ratio: 9 / 16; border-radius: 12px; background-color: var(--surface-2); background-size: 300% 100%; background-repeat: no-repeat; box-shadow: 0 0 0 1px rgba(255, 255, 255, .06); transition: opacity .18s, transform .3s; }
+  .frames div:nth-child(1) { background-position: 0 0; } .frames div:nth-child(2) { background-position: 50% 0; } .frames div:nth-child(3) { background-position: 100% 0; }
+  .frames.loading div { opacity: .35; }
+  .stage:hover .frames div { transform: translateY(-2px); }
+  .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin: 18px 4px 2px; }
+  .meta h3 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-family: var(--mono); font-weight: 700; }
+  .meta p { margin: 0; color: var(--muted); flex: 1 1 320px; font-size: 16px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 4px 0; padding: 0; list-style: none; }
+  .tags li { font-size: 13px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; }
+  .tags li b { color: var(--text); font-weight: 700; }
+  .cmdline { margin: 14px 4px 0; font-family: var(--mono); font-size: 13.5px; color: #d7dbf0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; overflow-x: auto; white-space: nowrap; }
+  @media (max-width: 900px) { .explorer { grid-template-columns: minmax(0, 1fr); } .chips { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); } .stage { padding: 12px; } .frames { gap: 7px; } }
+
+  /* ── under the hood ─────────────────────────────────── */
+  .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+  .bento .feat { grid-column: span 2; padding: 24px; }
+  .bento .feat.wide { grid-column: span 3; }
+  .feat .n { font-family: var(--mono); font-size: 13px; font-weight: 700; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .feat h3 { margin: 8px 0 8px; font-size: 20px; }
+  .feat p { margin: 0; color: var(--muted); font-size: 15.5px; }
+  @media (max-width: 900px) { .bento { grid-template-columns: 1fr; } .bento .feat, .bento .feat.wide { grid-column: auto; } }
+
+  /* ── qa sheet ───────────────────────────────────────── */
+  .sheetshot { display: block; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); max-height: 520px; position: relative; }
+  .sheetshot::after { content: "Open the full sheet ↗"; position: absolute; inset: auto 0 0 0; padding: 60px 16px 14px; text-align: center; font-size: 14px; font-weight: 700; color: var(--text); background: linear-gradient(transparent, rgba(18, 19, 26, .95)); }
+
+  /* ── quick start ────────────────────────────────────── */
+  .steps { display: grid; gap: 14px; counter-reset: s; }
+  .step { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: stretch; overflow: hidden; }
+  .step .what { padding: 18px 20px; border-right: 1px solid var(--line); }
+  .step .what b { display: block; font-size: 16.5px; }
+  .step .what b::before { counter-increment: s; content: counter(s); display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 9px; border-radius: 50%; background: var(--surface-2); color: var(--gold); font-size: 12.5px; font-family: var(--mono); }
+  .step .what span { color: var(--dim); font-size: 14px; }
+  .step .run { position: relative; display: flex; align-items: center; background: var(--bg); min-width: 0; }
+  .step pre { flex: 1; padding: 16px 70px 16px 20px; }
+  .copy { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font: inherit; font-size: 12.5px; font-weight: 700; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+  .copy:hover { color: var(--text); border-color: var(--muted); }
+  .copy.ok { color: var(--green); border-color: var(--green); }
+  @media (max-width: 760px) { .step { grid-template-columns: minmax(0, 1fr); } .step .what { border-right: 0; border-bottom: 1px solid var(--line); padding: 14px 16px; } }
+
+  /* ── agent ──────────────────────────────────────────── */
+  .agent { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); overflow: hidden; }
+  .agent .txt { padding: 34px 34px 30px; }
+  .agent .txt h2 { font-size: clamp(28px, 3.4vw, 40px); }
+  .agent .term { background: #07080c; border-left: 1px solid var(--line); padding: 26px; font-family: var(--mono); font-size: 13.5px; line-height: 1.8; color: #cfd4ee; overflow-x: auto; }
+  .agent .term div { white-space: nowrap; }
+  .agent .term .c { color: #8a91b4; } .agent .term .g { color: var(--green); } .agent .term .y { color: var(--gold); }
+  .cursor { display: inline-block; width: 8px; height: 15px; background: var(--green); vertical-align: -2px; animation: blink 1.1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  @media (max-width: 900px) { .agent { grid-template-columns: minmax(0, 1fr); } .agent .term { border-left: 0; border-top: 1px solid var(--line); } .agent .txt { padding: 26px 22px; } }
+
+  /* ── status ─────────────────────────────────────────── */
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .status { padding: 24px 26px; }
+  .status h3 { margin: 0 0 14px; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+  .status h3 i { width: 10px; height: 10px; border-radius: 50%; }
+  .status.ok h3 i { background: var(--green); } .status.todo h3 i { background: var(--gold); }
+  .status ul { margin: 0; padding-left: 20px; color: var(--muted); font-size: 15.5px; }
+  .status li { margin-bottom: 9px; }
+  .status li b { color: var(--text); font-weight: 650; }
+  @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+
+  footer { border-top: 1px solid rgba(255, 255, 255, .06); padding: 34px 0 48px; color: var(--dim); font-size: 14px; background: rgba(11, 13, 20, .7); }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; }
+  footer .brand { font-size: 18px; }
+  footer a { color: var(--muted); }
+  footer span { margin-left: auto; }
+  @media (max-width: 760px) { footer span { margin-left: 0; } }
+
+  /* ── reveal on scroll: only with JS; reduced motion, print and no observer show everything ── */
+  .js .rv { opacity: 0; transform: translateY(26px); transition: opacity .8s cubic-bezier(.2, .7, .2, 1), transform .8s cubic-bezier(.2, .7, .2, 1); transition-delay: var(--dl, 0s); }
+  .js .rv.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+    .js .rv { opacity: 1; transform: none; }
+    .js .bars .col, .js .beats .bar i { transform: none !important; }
+    .js .ring .val { stroke-dashoffset: 16 !important; } .js .ret .line { stroke-dashoffset: 0 !important; }
+  }
+  @media print { .js .rv { opacity: 1; transform: none; } }
 </style>
 </head>
 <body>
@@ -287,16 +481,22 @@
 
 <div class="nav">
   <div class="wrap">
-    <a class="brand" href="#top">Reely</a>
-    <nav aria-label="Sections">
-      <a href="#how">How it works</a>
-      <a href="#realistic">Realistic</a>
+    <a class="brand" href="#top">Reely<sup>BETA</sup></a>
+    <nav aria-label="Sections" id="nav">
+      <a href="#studio">Studio</a>
+      <a href="#showcase">Showcase</a>
+      <a href="#cast">Cast</a>
+      <a href="#world">World</a>
+      <a href="#voice">Voice</a>
+      <a href="#director">Director</a>
+      <a href="#judge">Judge</a>
+      <a href="#delivery">Delivery</a>
+      <a href="#quality">Quality</a>
       <a href="#styles">Styles</a>
-      <a href="#palettes">Palettes</a>
-      <a href="#qa">QA</a>
       <a href="#start">Quick start</a>
-      <a class="gh" href="https://github.com/office212/reely">GitHub</a>
+      <a href="#status">Status</a>
     </nav>
+    <a class="gh" href="https://github.com/office212/reely">GitHub</a>
   </div>
 </div>
 
@@ -304,31 +504,42 @@
   <div class="aurora" aria-hidden="true"></div>
   <div class="wrap">
     <div>
-      <span class="eyebrow"><i></i>Early preview · now with realistic 3D shots</span>
+      <span class="eyebrow"><b>Beta</b><i aria-hidden="true"></i>26 stages merged · a no-code studio</span>
       <h1>One scene file in.<br><span>One finished video out.</span></h1>
-      <p class="lede">Reely is a toolchain for animated explainer videos. Write the scenes as data and get a
-      self-contained player, a QA report and a <b>1080×1920 mp4</b>: seventeen stylised looks or
-      <b>lit, lensed 3D shots</b>, fully synthesised sound, frame-exact rendering.</p>
+      <p class="lede">Reely makes vertical explainer videos from a topic. Write the scenes as data — or click them together in
+      the <b>studio</b> — and get a <b>1080×1920 mp4</b> (16:9 and 1:1 too): nineteen visual styles, or <b>lit 3D shots
+      of people who breathe, speak and gesture</b> in a neural voice, with synthesised sound, frame-exact rendering and a
+      <b>judge that scores the cut</b>.</p>
       <div class="cta">
-        <a class="btn primary" href="demo/">▶ Watch the demo full screen</a>
-        <a class="btn ghost" href="#realistic">See the realistic mode</a>
+        <a class="btn primary" href="demo/index.html">▶ Watch the demo</a>
+        <a class="btn ghost" href="#studio">Meet the studio</a>
         <a class="btn ghost" href="https://github.com/office212/reely">GitHub</a>
       </div>
       <dl class="stats">
-        <div><dt>visual styles</dt><dd>18</dd></div>
+        <div><dt>visual styles</dt><dd>19</dd></div>
         <div><dt>palettes</dt><dd>12</dd></div>
-        <div><dt>3D subjects</dt><dd>15</dd></div>
-        <div><dt>seconds to a test frame</dt><dd>1–7</dd></div>
+        <div><dt>realistic subjects</dt><dd>24</dd></div>
+        <div><dt>people and animals in the cast</dt><dd>7</dd></div>
+        <div class="hot"><dt>judge score of the showcase</dt><dd>97</dd></div>
+        <div class="hot"><dt>character realism grade</dt><dd>97</dd></div>
+        <div><dt>stages of the program</dt><dd>26</dd></div>
         <div><dt>audio files needed</dt><dd>0</dd></div>
       </dl>
     </div>
-    <div class="phone">
-      <div class="peek l" aria-hidden="true"></div>
-      <div class="peek r" aria-hidden="true"></div>
-      <div class="shell">
-        <iframe id="demo" src="demo/" title="Live Reely player: How Does a Seed Know Which Way Is Up?" allow="autoplay; fullscreen" loading="eager"></iframe>
+    <div class="stagebox">
+      <figure class="peek a crop cast" style="--k:0" role="img" aria-label="A realistic woman from the cast"><span>cast</span></figure>
+      <figure class="peek b" role="img" aria-label="An emperor penguin at dawn, rendered by the realistic mode"><span>penguin</span></figure>
+      <figure class="peek c" role="img" aria-label="A human eye in macro, rendered by the realistic mode"><span>eye</span></figure>
+      <div class="phone" id="phone">
+        <div class="shell">
+          <div class="screen" role="img" aria-label="A frame of the demo video: How Does a Seed Know Which Way Is Up?">
+            <iframe id="demo" data-src="demo/index.html" title="Live Reely player: How Does a Seed Know Which Way Is Up?" allow="autoplay; fullscreen" tabindex="-1"></iframe>
+            <div class="poster-cta"><a href="demo/index.html">▶ Play the live demo</a></div>
+          </div>
+        </div>
+        <p id="phoneNote">A frame of the demo · <a href="demo/index.html">open the live player</a></p>
       </div>
-      <p>This is the real player, running live. Tap it for sound · <a href="demo/">open full screen</a></p>
+      <div class="score-chip" aria-hidden="true"><b>97</b><span><strong>reely judge</strong>the showcase, out of 100</span></div>
     </div>
   </div>
   <div class="marquee" aria-hidden="true"><div id="marquee"></div></div>
@@ -341,7 +552,7 @@
     <p class="kicker">How it works</p>
     <h2>A video is a text file</h2>
     <p class="sub rv">Ten or so scenes, each a title, a sentence and what to show. A scene lasts as long as its sentence
-    takes to say, and things appear on the word that names them. One command line does the rest.</p>
+    takes to say, and things appear on the word that names them. One command line — or one app — does the rest.</p>
     <div class="pipe rv">
       <div class="card file">
         <header><i></i><i></i><i></i><span>videos/ice.scene.js</span></header>
@@ -360,44 +571,332 @@
       <div class="arrow" aria-hidden="true">→</div>
       <div class="outs">
         <div class="card out glow"><div class="ico" aria-hidden="true">📦</div><b>index.html <small>reely build</small></b><span>A complete player in one file. No server, no network, fonts embedded.</span></div>
-        <div class="card out glow"><div class="ico" aria-hidden="true">👁️</div><b>preview.png <small>reely preview</small></b><span>One test frame of any scene, in a second or a few.</span></div>
-        <div class="card out glow"><div class="ico" aria-hidden="true">🔬</div><b>sheet.png <small>reely check</small></b><span>Stills, layout and overflow checks, console errors, determinism.</span></div>
-        <div class="card out glow"><div class="ico" aria-hidden="true">🎞️</div><b>video.mp4 <small>reely render</small></b><span>H.264, only changed scenes re-rendered, sound mastered to −16 LUFS.</span></div>
+        <div class="card out glow"><div class="ico" aria-hidden="true">🔬</div><b>sheet.png <small>reely check</small></b><span>Stills, layout and contrast checks, console errors, determinism, encoding cost.</span></div>
+        <div class="card out glow"><div class="ico" aria-hidden="true">⚖️</div><b>judge.latest.json <small>reely judge</small></b><span>One headline score, a fix for every failed measure, a retention curve.</span></div>
+        <div class="card out glow"><div class="ico" aria-hidden="true">🎞️</div><b>x.whatsapp.mp4 <small>render · encode</small></b><span>Only changed scenes re-rendered; the delivery file at its size budget, the poster on it.</span></div>
       </div>
     </div>
   </div>
 </section>
 
+<section id="studio">
+  <div class="wrap">
+    <p class="kicker">New · the studio</p>
+    <h2>No code at all? <span class="grad">Open the studio.</span></h2>
+    <div class="two wide-right">
+      <div class="rv">
+        <p class="sub" style="margin-bottom:22px"><code>./reely studio</code> is a local web app on top of the same pipeline, for people
+        who never write code. Type the question your video answers; the director proposes <b>three ideas</b>; pick one, and
+        every scene becomes a <b>card</b> you edit with forms — while the scene file it writes stays an ordinary one the
+        command line reads unchanged.</p>
+        <ul class="ticks">
+          <li><span><b>Cards, not code.</b> Title, what the narrator says, the background mood, the block and its fields, a realistic shot as a sentence with the catalog's words offered in a list.</span></li>
+          <li><span><b>Every button runs the real tool.</b> Preview a frame, play the video, then Narrate, Check, Judge, Render and Encode — one job at a time, the log streamed into the page.</span></li>
+          <li><span><b>Hand-written files open too,</b> and save back with every comment and key it does not edit untouched.</span></li>
+        </ul>
+        <ul class="chips-row" aria-label="Accessibility of the studio">
+          <li>Keyboard throughout</li><li>Screen-reader labels</li><li>WCAG AA contrast</li><li>Captions on media</li><li>Reduced motion</li><li>Installable app</li><li>Only on this machine</li>
+        </ul>
+      </div>
+      <div class="rv" style="--dl:.1s">
+        <div class="browser">
+          <div class="bar"><i></i><i></i><i></i><span>127.0.0.1:4180 · Reely Studio</span></div>
+          <img src="img/studio.webp" width="1280" height="900" loading="lazy" decoding="async" alt="Reely Studio with a video open: its scenes as cards, each with a title, the narration, the mood and the block">
+        </div>
+      </div>
+    </div>
+    <ol class="flow rv">
+      <li><b>A topic</b>“Why does ice float?”</li>
+      <li><b>Three ideas</b>a thesis, a look, colours, music, a tension shape</li>
+      <li><b>Cards</b>one per scene, saved with Ctrl+S</li>
+      <li><b>Preview and judge</b>a frame per card, the whole video, the score</li>
+      <li><b>The delivery file</b>playable with captions, ready to download</li>
+    </ol>
+  </div>
+</section>
+
+<section class="dark" id="showcase">
+  <div class="wrap">
+    <p class="kicker">The showcase · judged 97 / 100</p>
+    <h2>“Why does your voice sound weird?”</h2>
+    <p class="sub rv">One video that uses all of it at once: four realistic people with their own complexion, hair and idle
+    body speak the narration in <b>four neural voices</b>, in a room, a lab and a street, under window, loop and Rembrandt
+    light — with a camera that is held by someone, a score that listens to the narrator, and blocks over quiet shots.</p>
+    <div class="reel rv">
+      <figure class="fr crop show" style="--k:0" role="img" aria-label="Scene 1: a woman in window light asks 'Is that really me?'"><figcaption>1 · window light</figcaption></figure>
+      <figure class="fr crop show" style="--k:1" role="img" aria-label="Scene 3: a man on the street, title 'Two roads'"><figcaption>3 · the street</figcaption></figure>
+      <figure class="fr crop show" style="--k:2" role="img" aria-label="Scene 5: an elder in the lab, title 'Deeper inside'"><figcaption>5 · the lab</figcaption></figure>
+      <figure class="fr crop show" style="--k:3" role="img" aria-label="Scene 8: a child in the living room, title 'A stranger'"><figcaption>8 · the stranger</figcaption></figure>
+      <figure class="fr crop show" style="--k:4" role="img" aria-label="Scene 11: the woman again, speaking to the camera, title 'The real you'"><figcaption>11 · to camera</figcaption></figure>
+    </div>
+    <div class="facts rv">
+      <div class="card fact"><b class="grad">97</b><span>headline score from <code>reely judge</code></span></div>
+      <div class="card fact"><b>97</b><span>character realism of its people</span></div>
+      <div class="card fact"><b>11</b><span>scenes in 70 seconds</span></div>
+      <div class="card fact"><b>4</b><span>speakers, lips on the aligned phonemes</span></div>
+    </div>
+    <p class="note"><code>videos/voice.scene.js</code> — the finish line of the realism program.</p>
+  </div>
+</section>
+
 <section id="realistic">
   <div class="wrap">
-    <p class="kicker">New · the realistic render mode</p>
+    <p class="kicker">The realistic render mode</p>
     <h2>Write a shot. Get light, a lens and weather.</h2>
     <p class="sub rv">With <code>//@style realistic</code> a scene is a <b>shot</b>: a subject on a set, lit by a rig, seen through a
-    lens. Pick one — every frame below came from the single line shown beside it.</p>
+    lens — 24 subjects, 11 sets, 14 light rigs, 9 camera moves. Pick one: every frame below came from the single line beside it.</p>
     <div class="cine rv">
       <div class="view" id="cineView" role="img" aria-label="A frame rendered by the realistic mode"><span class="cap" id="cineCap"></span></div>
       <div>
         <ul class="picks" id="cinePicks" aria-label="Shots"></ul>
-        <pre class="shot" id="cineShot"></pre>
+        <pre class="shotline" id="cineShot"></pre>
         <ul class="fx">
-          <li><b>Materials</b> that react to light, with fine surface detail</li>
-          <li><b>Soft shadows</b> and light you can see in haze</li>
-          <li><b>Depth of field</b> with a rack focus on a spoken word</li>
+          <li><b>Materials</b> that react to light, skin with pores</li>
+          <li><b>Soft shadows</b>, contact shadows, reflecting floors</li>
+          <li><b>Depth of field</b>, racked onto a spoken word</li>
           <li><b>Motion blur</b> from several shutter samples</li>
-          <li><b>Fur and down</b>, eyes that catch the light</li>
-          <li><b>Snow, blizzard, dust, mist</b>, an aurora</li>
-          <li><b>Nine camera moves</b>: push-in, drift, orbit…</li>
-          <li><b>Film grain</b> and a grade per light rig</li>
+          <li><b>Strand hair</b>, fur and down, living eyes</li>
+          <li><b>Snow, rain, dust, mist</b>, an aurora</li>
+          <li><b>A handheld operator</b>, the 180° rule</li>
+          <li><b>Film post</b>: halation, grain, skin protected</li>
         </ul>
-        <p class="honest"><b>Where it stops.</b> This is a lit 3D render, not photography or character animation: subjects are
-        sculpted in code, fur is layered shells, and without a GPU a frame takes 2–6 seconds.
+        <p class="honest"><b>Where it stops.</b> This is a lit 3D render, not photography: close up, a face is a lit sculpture.
+        A preview frame takes seconds, but without a GPU a full realistic record takes over an hour.
         <a href="https://github.com/office212/reely/blob/main/docs/realistic.md">The guide says exactly what it can and cannot do.</a></p>
       </div>
     </div>
   </div>
 </section>
 
-<section id="styles">
+<section class="alt" id="cast">
+  <div class="wrap">
+    <p class="kicker">The cast · bodies in the set</p>
+    <h2>People who breathe, talk with their hands <span class="grad">and sit down.</span></h2>
+    <p class="sub rv"><code>man</code> <code>woman</code> <code>elder</code> <code>child</code> are the CC0 Vitruvian body — a rigged skeleton,
+    66 blendshapes, scanned skin, strand hair — each with a complexion of their own; <code>dog</code> <code>cat</code> <code>horse</code>
+    complete the cast. MakeHuman, stylized and sculpted bodies are one option away.</p>
+    <div class="cast rv">
+      <figure class="fr crop cast" style="--k:0" role="img" aria-label="Headshot of the realistic woman"><figcaption>woman</figcaption></figure>
+      <figure class="fr crop cast" style="--k:1" role="img" aria-label="Headshot of the realistic man"><figcaption>man</figcaption></figure>
+      <figure class="fr crop cast" style="--k:2" role="img" aria-label="Headshot of the realistic elder"><figcaption>elder</figcaption></figure>
+      <figure class="fr crop cast" style="--k:3" role="img" aria-label="Headshot of the realistic child"><figcaption>child</figcaption></figure>
+      <figure class="fr crop cast" style="--k:4" role="img" aria-label="The dog"><figcaption>dog</figcaption></figure>
+      <figure class="fr crop cast" style="--k:4;--r:1" role="img" aria-label="The horse, standing"><figcaption>horse</figcaption></figure>
+    </div>
+    <p class="sublabel">Bodies in the set</p>
+    <div class="bodies rv">
+      <figure class="fr"><img src="img/bodies-walk.webp" width="540" height="960" loading="lazy" decoding="async" alt="A woman walks into a street scene from the left"><figcaption>walks in, feet that plant<code>walk: { from: 'left' }</code></figcaption></figure>
+      <div class="card bodycard">
+        <h3>Sits, leans, holds things</h3>
+        <p>The body stands where the shot puts it, and plants its feet on the set's floor. Each one is a single key on the person:</p>
+        <ul class="bodykeys">
+          <li><code>walk: { from: 'left', at: '@here' }</code><span>a half step, strides, a closing step that turns to the lens; every footfall a step in the soundscape</span></li>
+          <li><code>pose: 'sit'</code><span>on the room's sofa, the street's bench or the lab's stool: hips on the cushion, back on the backrest</span></li>
+          <li><code>pose: 'lean'</code><span>back against an edge, the free hand on its top</span></li>
+          <li><code>hold: 'phone' | 'cup' | 'mic'</code><span>in the hand, each finger curled until its tip meets the surface</span></li>
+        </ul>
+        <p class="dimnote">Checked on every frame: a planted foot slides at most 1 cm, the fingertips stay about a centimetre off what they hold.</p>
+      </div>
+    </div>
+    <div class="acts">
+      <div class="card act glow rv"><div class="ic" aria-hidden="true">🫁</div><h3>A body that idles</h3><p>An uneven breath, weight passed from leg to leg, hands in a relaxed curl whose fingers stay alive. Never on a loop.</p></div>
+      <div class="card act glow rv" style="--dl:.06s"><div class="ic" aria-hidden="true">🤲</div><h3>Gestures</h3><p>A point on “you”, open palms on a question, a count on a list, small strokes on the stressed words.</p></div>
+      <div class="card act glow rv" style="--dl:.12s"><div class="ic" aria-hidden="true">🙂</div><h3>Emotion from the text</h3><p>“Cringe” is a grimace, “strange” lifts a brow, a warm line smiles. Blinks, breaths and glances come irregularly.</p></div>
+      <div class="card act glow rv" style="--dl:.18s"><div class="ic" aria-hidden="true">👥</div><h3>People react</h3><p>A listener nods after phrases, a speaker glances at the chart as it lands, everyone flinches at a slammed title.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="dark" id="world">
+  <div class="wrap">
+    <p class="kicker">The world alive</p>
+    <h2>The light changes while the scene runs</h2>
+    <p class="sub rv">The sun goes down over the street and its lamps come on; rain starts on a word and the pavement turns to
+    a mirror; a lamp strikes on “lamp”; a phone lights a face from below; a glass bends the room behind it; breath shows in the
+    cold while the dog watches the speaker.</p>
+    <div class="card sky rv">
+      <div class="lamps" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="track" role="img" aria-label="A light track: golden hour at the start, twilight on the word 'down', night at the end"></div>
+      <div class="marks"><span><b>@start</b> golden</span><span><b>@down</b> twilight</span><span><b>@end</b> night</span></div>
+    </div>
+    <div class="world rv">
+      <figure class="fr"><img src="img/world-sunset.webp" width="540" height="960" loading="lazy" decoding="async" alt="A woman on the street at nightfall as the lamps come on"><figcaption>sunset to night<code>light: [[…], …]</code></figcaption></figure>
+      <figure class="fr"><img src="img/world-rain.webp" width="540" height="960" loading="lazy" decoding="async" alt="A man on a wet street in the rain"><figcaption>rain on a word<code>weather</code></figcaption></figure>
+      <figure class="fr"><img src="img/world-lamp.webp" width="540" height="960" loading="lazy" decoding="async" alt="A woman in a dark living room lit by a floor lamp"><figcaption>the lamp comes on<code>practical: '@lamp'</code></figcaption></figure>
+      <figure class="fr"><img src="img/world-phone.webp" width="540" height="960" loading="lazy" decoding="async" alt="A man's face lit from below by his phone's screen"><figcaption>a screen lights a face<code>screen</code></figcaption></figure>
+      <figure class="fr"><img src="img/world-glass.webp" width="540" height="960" loading="lazy" decoding="async" alt="A glass of water bending the living room behind it"><figcaption>glass that refracts<code>'glass'</code></figcaption></figure>
+      <figure class="fr"><img src="img/world-breath.webp" width="540" height="960" loading="lazy" decoding="async" alt="A man and a dog in the snow at dawn"><figcaption>breath in the cold<code>cold: true</code></figcaption></figure>
+    </div>
+    <p class="note">Draft-tier frames of <code>tests/world.scene.js</code> and <code>tests/bodies.scene.js</code>, made with <code>reely preview</code>.</p>
+  </div>
+</section>
+
+<section id="voice">
+  <div class="wrap">
+    <div class="two">
+      <div>
+        <p class="kicker">The voice</p>
+        <h2>A neural narrator, <span class="grad">offline</span>, with lips that follow it</h2>
+        <p class="sub rv" style="margin-bottom:24px"><code>reely narrate --engine kokoro</code> reads the script with Kokoro-82M (Apache-2.0)
+        through sherpa-onnx: <b>28 English speakers</b>, fetched once, no network at build time. Numbers and
+        symbols are spelled out, a breath goes in before a phrase, and the take sits in a small booth.</p>
+        <ul class="ticks rv">
+          <li><span><b>Words and phonemes measured on the voice</b> (MFCC + DTW alignment): word anchors land where the word is really said.</span></li>
+          <li><span><b>Lip-sync from phonemes</b> — closed on m b p, the lip on the teeth for f v, rounded on u w — on the 2D actors and the realistic people.</span></li>
+          <li><span><b>A score that listens:</b> the pad thins under every phrase, a pickup fills each breath, a question resolves to a suspended chord.</span></li>
+          <li><span><b>A voice per scene</b> (<code>voice:</code>), a close mic's warmth on a face, the speaker panned where they stand.</span></li>
+        </ul>
+      </div>
+      <div class="card voice rv" style="--dl:.1s" role="img" aria-label="An illustration: a waveform over the words 'two hundred and six', each with its phonemes, and the mouth shapes the lips take">
+        <div class="wave" id="wave"></div>
+        <div class="words">
+          <div><b>two</b><span>t uː</span></div>
+          <div><b>hundred</b><span>h ʌ n d r ə d</span></div>
+          <div><b>and</b><span>æ n d</span></div>
+          <div><b>six</b><span>s ɪ k s</span></div>
+        </div>
+        <ul class="visemes">
+          <li><svg viewBox="0 0 40 26"><path d="M6 13h28" stroke="#ff6b8b" stroke-width="4" stroke-linecap="round"/></svg><b>m b p</b>closed</li>
+          <li><svg viewBox="0 0 40 26"><path d="M6 11q14-4 28 0" stroke="#ff6b8b" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M8 15h24" stroke="#f3f4fb" stroke-width="3" stroke-linecap="round"/></svg><b>f v</b>lip on teeth</li>
+          <li><svg viewBox="0 0 40 26"><ellipse cx="20" cy="13" rx="7" ry="8" fill="#12131a" stroke="#ff6b8b" stroke-width="3.5"/></svg><b>u w</b>round</li>
+          <li><svg viewBox="0 0 40 26"><ellipse cx="20" cy="13" rx="15" ry="4.5" fill="#12131a" stroke="#ff6b8b" stroke-width="3.5"/></svg><b>ee</b>spread</li>
+          <li><svg viewBox="0 0 40 26"><ellipse cx="20" cy="13" rx="11" ry="9" fill="#12131a" stroke="#ff6b8b" stroke-width="3.5"/></svg><b>a</b>open</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="director">
+  <div class="wrap">
+    <p class="kicker">The director's eye</p>
+    <h2>Directed, not assembled</h2>
+    <p class="sub rv">From a topic, the director plans an arc — what each scene must achieve, how much narration fits, how
+    the energy, sound and music move. Then it edits like a crew: a storyboard before any render, two angles and a cut
+    between them, a punch-in on the stressed word, a B-roll insert while the voice runs on.</p>
+    <div class="two">
+      <ol class="card beats rv" aria-label="Emotional energy of the ten-scene arc">
+        <li style="--v:.74"><span>Hook</span><span class="bar"><i></i></span></li>
+        <li style="--v:.5"><span>Curiosity build</span><span class="bar"><i></i></span></li>
+        <li style="--v:.42"><span>Set-up</span><span class="bar"><i></i></span></li>
+        <li style="--v:.5"><span>Mechanism</span><span class="bar"><i></i></span></li>
+        <li style="--v:.57"><span>Proof</span><span class="bar"><i></i></span></li>
+        <li style="--v:.66"><span>Consequence</span><span class="bar"><i></i></span></li>
+        <li class="hot" style="--v:.96"><span>Surprise turn</span><span class="bar"><i></i></span></li>
+        <li style="--v:.6"><span>Reframe</span><span class="bar"><i></i></span></li>
+        <li class="hot" style="--v:.86"><span>Emotional payoff</span><span class="bar"><i></i></span></li>
+        <li style="--v:.44"><span>Memorable closer</span><span class="bar"><i></i></span></li>
+      </ol>
+      <div class="card file rv" style="--dl:.1s">
+        <header><i></i><i></i><i></i><span>an edit inside one scene</span></header>
+<pre>{ <span class="k">say</span>: <span class="s">'Ice is just solid water, and yet it *floats*.'</span>,
+  <span class="k">punch</span>: <span class="s">'auto'</span> },        <span class="c">// a jump cut ~1.2× closer on the stressed words</span>
+
+{ <span class="k">say</span>: <span class="s">'…'</span>, <span class="k">coverage</span>: [<span class="s">'wide'</span>, <span class="s">'close'</span>] },
+                              <span class="c">// two angles, cut in the pauses</span>
+
+{ <span class="k">say</span>: <span class="s">'…like a snowflake.'</span>,
+  <span class="k">insert</span>: { <span class="k">at</span>: <span class="s">'@snowflake-0.2'</span>, <span class="k">dur</span>: <span class="p">1.4</span>,
+            <span class="k">object</span>: <span class="s">'snowflake'</span> } }   <span class="c">// B-roll; the voice runs on</span></pre>
+        <div style="padding:0 20px 18px" aria-hidden="true">
+          <div class="cuts"><i style="--w:3;--c:#4a5080"></i><i style="--w:1.3;--c:#ff6b8b"></i><i style="--w:2.4;--c:#4a5080"></i><i style="--w:1;--c:#ffd166"></i><i style="--w:2;--c:#6ec8ff"></i><i style="--w:1.6;--c:#ff6b8b"></i></div>
+          <div class="cutlab"><span>wide</span><span>punch</span><span>wide</span><span>insert</span><span>close</span><span>punch</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="tools">
+      <div class="card tool glow rv"><code class="cmd">reely concepts</code><h3>Three ideas</h3><p>Competing concepts scored on novelty against what was delivered, cost against the size budget, and fit.</p></div>
+      <div class="card tool glow rv" style="--dl:.06s"><code class="cmd">reely storyboard</code><h3>The board first</h3><p>Every scene's title, say, shot and edit beside cheap half-size frames — seconds a scene, before any real render.</p></div>
+      <div class="card tool glow rv" style="--dl:.12s"><code class="cmd">reely direct</code><h3>Unattended</h3><p>Narrate → build → check → perfect → render → QA, stopping only where a person is needed.</p></div>
+      <div class="card tool glow rv" style="--dl:.18s"><code class="cmd">reely variants</code><h3>Hooks and variants</h3><p>Style, palette, hook, pace, music or tension — rendered, judged and ranked; the best adopted.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="judge">
+  <div class="wrap">
+    <p class="kicker">A harder judge</p>
+    <h2>One number, and a fix for every miss</h2>
+    <p class="sub rv"><code>reely judge</code> renders a proxy and measures it against the bar: one headline score, every measure
+    on one line with where it failed and a fix — a diff of the scene file wherever the file can say it. <code>reely perfect</code>
+    applies the safe ones and judges again.</p>
+    <div class="judge">
+      <div class="ring rv" role="img" aria-label="The showcase video scored 97 out of 100">
+        <svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd166"/><stop offset=".55" stop-color="#ff6b8b"/><stop offset="1" stop-color="#6ec8ff"/></linearGradient></defs><circle class="track" cx="100" cy="100" r="85"/><circle class="val" cx="100" cy="100" r="85"/></svg>
+        <div class="num"><b>97</b><span>the showcase, out of 100</span></div>
+      </div>
+      <div>
+        <ul class="measures rv" aria-label="What the judge measures">
+          <li><b>hook</b> <small>first 1.5 s</small></li><li><b>motion</b> <small>no dead stretch</small></li><li><b>dead air</b></li>
+          <li><b>cost</b> <small>vs 16 MB</small></li><li><b>loudness</b> <small>arc</small></li><li><b>layout</b> <small>0 errors</small></li>
+          <li><b>sync</b> <small>on the word</small></li><li><b>eyetrace</b> <small>the gaze</small></li><li><b>tension</b> <small>graded</small></li>
+          <li><b>rewind</b> <small>moment</small></li><li class="new"><b>taste</b> <small>cut rhythm</small></li><li class="new"><b>realism</b> <small>every person</small></li>
+        </ul>
+        <div class="card ret rv">
+          <svg viewBox="0 0 600 110" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#ffd166"/><stop offset=".6" stop-color="#ff6b8b"/><stop offset="1" stop-color="#6ec8ff"/></linearGradient></defs>
+            <path d="M0 22H600M0 60H600M0 98H600" stroke="#2c3046" stroke-width="1"/>
+            <path class="line" d="M4 10 C 40 20, 60 34, 100 38 S 170 44, 210 47 S 280 52, 320 52 S 380 62, 420 64 S 500 70, 540 72 S 580 74, 596 75"/></svg>
+          <p><b>A predicted-retention curve</b> beside the score — a heuristic from the hook, the motion, the silences, the shot
+          lengths and the tension, not viewer data (the shape above is an illustration). Import real analytics and the judge reweights its measures.</p>
+        </div>
+      </div>
+    </div>
+    <div class="grow">
+      <div class="card glow rv"><h3>Taste</h3><p>The cut rhythm (lengths neither all equal nor only growing), no shot size three times running, no light rig or camera move three times in a row.</p></div>
+      <div class="card glow rv" style="--dl:.06s"><h3>Every person graded</h3><p>Each scene with a person gets the character-realism grade; the stylized cast never counts.</p></div>
+      <div class="card glow rv" style="--dl:.12s"><h3>Fairness</h3><p><code>reely fairness</code> grades twenty faces across the skin tones and holds their spread under a limit, as a test.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="delivery">
+  <div class="wrap">
+    <div class="two wide-left">
+      <div>
+        <p class="kicker">Delivery and growth</p>
+        <h2>Every frame, every platform, the next episode</h2>
+        <p class="sub rv" style="margin-bottom:0">The same scene file renders at 9:16, 16:9 and 1:1 — written once, its stage, boxes,
+        actor, tracks and camera carried into the new frame zone by zone; the 9:16 render stays byte for byte what it was.
+        <code>reely encode</code> fits the delivery file to its budget and puts the poster on it.</p>
+        <ul class="budgets rv" aria-label="Delivery targets">
+          <li><b>WhatsApp</b> 16 MB</li><li><b>TikTok</b></li><li><b>Reels</b></li><li><b>Shorts</b></li><li><b>−16 LUFS</b> · ≤ −1 dBTP</li>
+        </ul>
+      </div>
+      <div class="card aspects rv" style="--dl:.1s" role="img" aria-label="One video in three frames: 9:16, 16:9 and 1:1">
+        <figure><div class="box v"></div><figcaption>9:16</figcaption></figure>
+        <figure><div class="box h"></div><figcaption>16:9</figcaption></figure>
+        <figure><div class="box s"></div><figcaption>1:1</figcaption></figure>
+      </div>
+    </div>
+    <div class="grow">
+      <div class="card glow rv"><code class="cmd">reely series</code><h3>Series</h3><p>A bible — look, music, a cast, a set and light, an opening — laid under every episode; the next one scaffolded.</p></div>
+      <div class="card glow rv" style="--dl:.06s"><code class="cmd">reely topics</code><h3>What to make next</h3><p>A topic library ranked on novelty, fit, hook and demand; viewers' questions clustered into the next episode.</p></div>
+      <div class="card glow rv" style="--dl:.12s"><code class="cmd">reely analytics import</code><h3>What worked</h3><p>Views and retention from the platform's export reweight the judge; time-of-day variants relight a realistic video.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="quality">
+  <div class="wrap">
+    <p class="kicker">The quality program</p>
+    <h2>Realism 91 → 97, <span class="grad">stage by stage</span></h2>
+    <p class="sub rv">Every stage of <a href="https://github.com/office212/reely/blob/main/PROGRAM.md">PROGRAM.md</a> shipped as one pull
+    request with before / after proof: the same frames of a frozen fixture, graded for character realism by
+    <code>reely frames</code>. Part one raised the grade; part two built the director's tools on top without losing a point.</p>
+    <div class="card climb rv">
+      <div class="head"><b class="grad">91 → 97</b><span>character realism after each stage — the mean of the close-up and medium frames</span></div>
+      <div class="bars" id="bars" role="img" aria-label="Realism grade after each stage: stage 0 91, stage 1 93, stage 2 94, stage 3 95, stage 4 97, and 97 for every stage from 5 to 25">
+        <span class="ax" style="bottom:100%">100</span><span class="ax" style="bottom:58.33%">95</span><span class="ax" style="bottom:16.67%">90</span>
+      </div>
+      <div class="bars-x" id="barsX" aria-hidden="true"></div>
+      <div class="legend"><span><i style="background:var(--pink)"></i>part one · realism, stages 0–11</span><span><i style="background:var(--blue)"></i>part two · the director's program, 12–25</span><span><i style="border-top:2px dashed var(--gold);height:0;border-radius:0;width:16px"></i>95 · the showcase's bar</span></div>
+    </div>
+    <ul class="stages" id="stages"></ul>
+    <p class="note">Proof per stage: <a href="https://github.com/office212/reely/tree/main/docs/quality">docs/quality/stage-NN</a> — before and after frames with every part of the grade.</p>
+  </div>
+</section>
+
+<section class="alt" id="styles">
   <div class="wrap">
     <p class="kicker">Nineteen styles</p>
     <h2>Same scenes, a completely different film</h2>
@@ -410,15 +909,15 @@
         <div class="frames" role="img"></div>
         <div class="meta"><h3></h3><p></p></div>
         <ul class="tags"></ul>
-        <div class="cmd"></div>
+        <div class="cmdline"></div>
       </div>
     </div>
-    <p class="note">Rendered by <code>styles.py</code>, which also checks every style for console errors and for
-    identical pixels on a second pass. <a href="styles.png">See all nineteen on one sheet</a>.</p>
+    <p class="note">Rendered by <code>styles.py</code>, which also checks every style for console errors and identical pixels
+    on a second pass. <a href="styles.png">See all nineteen on one sheet</a> · or invent a new style as data with <code>reely style invent</code>.</p>
   </div>
 </section>
 
-<section class="alt" id="palettes">
+<section id="palettes">
   <div class="wrap">
     <p class="kicker">Twelve palettes</p>
     <h2>A style decides how. A palette decides in which colours.</h2>
@@ -430,57 +929,28 @@
         <div class="frames" role="img"></div>
         <div class="meta"><h3></h3><p></p></div>
         <ul class="tags"></ul>
-        <div class="cmd"></div>
+        <div class="cmdline"></div>
       </div>
     </div>
     <p class="note">Shown on the <code>flat</code> style. <a href="palettes.png">See all twelve on one sheet</a>.</p>
   </div>
 </section>
 
-<section id="why">
+<section class="alt" id="why">
   <div class="wrap">
     <p class="kicker">Under the hood</p>
     <h2>Time is the only input</h2>
     <p class="sub">Every frame is a pure function of time. That one rule is what makes seeking, parallel
-    capture and bit-identical re-renders possible.</p>
-    <div class="grid3 bento">
-      <div class="card feat glow rv wide"><span class="n">01</span><h3>Frame-exact</h3><p>No clock, no animation state, seeded randomness. Render frames in any order, on several browsers at once: the pixels match byte for byte — in the 3D mode too.</p></div>
-      <div class="card feat glow rv wide"><span class="n">02</span><h3>Videos as data</h3><p>Eight blocks (<code>comparison</code> <code>flow</code> <code>graph</code> <code>cutaway</code>…) and a library of objects every style draws its own way. Anchor anything to a spoken word; a word the narration never says fails the build.</p></div>
-      <div class="card feat glow rv"><span class="n">03</span><h3>Sound from nothing</h3><p>Effects, generative music, stingers and narration ducking are all synthesised, then mastered to −16 LUFS and −1 dBTP.</p></div>
-      <div class="card feat glow rv"><span class="n">04</span><h3>One frame in seconds</h3><p><code>reely preview</code> opens the page directly on the frame you ask for: about a second in 2D, about seven for a 3D shot.</p></div>
-      <div class="card feat glow rv"><span class="n">05</span><h3>Only what changed</h3><p>Every scene has a fingerprint. Edit one and the recorder renders that scene and its neighbour, and reuses the rest.</p></div>
-      <div class="card feat glow rv"><span class="n">06</span><h3>Any format</h3><p>From 3 to 40 scenes of 2 to 60 seconds each, or scenes timed by their narration. Twelve palettes fit every style.</p></div>
-      <div class="card feat glow rv"><span class="n">07</span><h3>Layout that is checked</h3><p>Text that overflows, overlaps, lacks contrast or sits under the app's buttons is found on the rendered frames, with the scene and the time.</p></div>
-      <div class="card feat glow rv"><span class="n">08</span><h3>Works offline</h3><p>The built player is a single HTML file with fonts embedded. No CDN, no external requests, no dependencies.</p></div>
-    </div>
-  </div>
-</section>
-
-<section class="alt" id="director">
-  <div class="wrap">
-    <p class="kicker">A built-in director</p>
-    <h2>Directed, not assembled</h2>
-    <p class="sub">Give <code>director.js</code> a topic and a scene count and it returns a narrative arc: what each
-    scene has to achieve, how much narration fits, and how the energy, sound and music should move.</p>
-    <div class="rv arc">
-      <ol class="card beats" aria-label="Emotional energy of the ten-scene arc">
-        <li style="--v:.74"><span>Hook</span><span class="bar"><i></i></span></li>
-        <li style="--v:.5"><span>Curiosity build</span><span class="bar"><i></i></span></li>
-        <li style="--v:.42"><span>Set-up</span><span class="bar"><i></i></span></li>
-        <li style="--v:.5"><span>Mechanism</span><span class="bar"><i></i></span></li>
-        <li style="--v:.57"><span>Proof</span><span class="bar"><i></i></span></li>
-        <li style="--v:.66"><span>Consequence</span><span class="bar"><i></i></span></li>
-        <li class="hot" style="--v:.96"><span>Surprise turn</span><span class="bar"><i></i></span></li>
-        <li style="--v:.6"><span>Reframe</span><span class="bar"><i></i></span></li>
-        <li class="hot" style="--v:.86"><span>Emotional payoff</span><span class="bar"><i></i></span></li>
-        <li style="--v:.44"><span>Memorable closer</span><span class="bar"><i></i></span></li>
-      </ol>
-      <ul class="plain">
-        <li><b>The arc adapts to the length.</b> Short videos keep the roles a story cannot lose (hook, turn, payoff, closer) and shorten the explanation. Long ones add example and detail beats.</li>
-        <li><b>Sound follows the story.</b> The turn shifts the music to tense with a hit; the payoff opens it up to wonder; the closer resolves to calm.</li>
-        <li><b>It writes the brief.</b> Each beat comes with a narration word budget and one line on what the scene must do.</li>
-        <li><b>You stay in charge.</b> Anything it decides can be overridden per scene in the scene file.</li>
-      </ul>
+    capture, shards across machines and bit-identical re-renders possible.</p>
+    <div class="bento">
+      <div class="card feat glow rv wide"><span class="n">01</span><h3>Frame-exact</h3><p>No clock, no animation state, seeded randomness. Render frames in any order, on several browsers or machines: the pixels match byte for byte — in the 3D mode too.</p></div>
+      <div class="card feat glow rv wide" style="--dl:.06s"><span class="n">02</span><h3>Videos as data</h3><p>Nine blocks (<code>comparison</code> <code>flow</code> <code>graph</code> <code>kinetic</code>…) and a library of objects every style draws its own way. Anchor anything to a spoken word; a word the narration never says fails the build.</p></div>
+      <div class="card feat glow rv"><span class="n">03</span><h3>Sound from nothing</h3><p>Music with a form, foley that listens to the picture, room tone per set — synthesised, then mastered to −16 LUFS and −1 dBTP.</p></div>
+      <div class="card feat glow rv" style="--dl:.06s"><span class="n">04</span><h3>One frame in seconds</h3><p><code>reely preview</code> opens the page directly on the frame you ask for: about a second in 2D, seconds for a 3D shot.</p></div>
+      <div class="card feat glow rv" style="--dl:.12s"><span class="n">05</span><h3>Only what changed</h3><p>Every scene has a fingerprint; picture and sound are cached apart. A mix-only change re-renders no frame.</p></div>
+      <div class="card feat glow rv"><span class="n">06</span><h3>Camera, worlds, depth</h3><p>Named camera moves, tracks across cuts, match cuts and morphs, a style change mid-scene, depth planes and a lens, a colour script.</p></div>
+      <div class="card feat glow rv" style="--dl:.06s"><span class="n">07</span><h3>Layout that is checked</h3><p>Text that overflows, overlaps, lacks contrast or sits under the app's buttons is found on the rendered frames, with the scene and the time.</p></div>
+      <div class="card feat glow rv" style="--dl:.12s"><span class="n">08</span><h3>Works offline</h3><p>The built player is a single HTML file with fonts embedded. No CDN, no external requests.</p></div>
     </div>
   </div>
 </section>
@@ -489,17 +959,17 @@
   <div class="wrap">
     <p class="kicker">QA you can look at</p>
     <h2>The video is checked before you watch it</h2>
-    <div class="rv sheet">
-      <figure>
-        <a class="shot" href="sheet.png"><img src="img/sheet.webp" width="1200" height="1457" loading="lazy" alt="QA contact sheet for the proof video: four stills per scene with render timings"></a>
+    <div class="rv two wide-left">
+      <figure style="margin:0">
+        <a class="sheetshot" href="sheet.png"><img src="img/sheet.webp" width="1200" height="1457" loading="lazy" decoding="async" alt="QA contact sheet for the proof video: four stills per scene with render timings"></a>
       </figure>
-      <ul class="checks">
+      <ul class="ticks">
         <li><span><b>Four stills of every scene:</b> mid-transition, while the title animates, early and late.</span></li>
-        <li><span><b>What every frame cost.</b> Green is inside the 16 ms budget for 60 fps live playback.</span></li>
         <li><span><b>Determinism, verified.</b> Frames are rendered again in a different order and the pixel hashes compared.</span></li>
-        <li><span><b>Layout, measured.</b> Overflow, overlaps, contrast and the strips the apps cover, on the rendered frames.</span></li>
+        <li><span><b>Layout, measured.</b> Overflow, overlaps, contrast and the strips the apps cover, through the camera.</span></li>
+        <li><span><b>A frame guard.</b> A black, flat or NaN-marked frame, or a file of the wrong length, fails the record.</span></li>
         <li><span><b>Every frame of the mp4.</b> <code>reely qa</code> finds black, flat, blown-out and jumping frames, and a frozen picture.</span></li>
-        <li><span><b>Loudness on the file.</b> −16 ± 1 LUFS and a true peak with headroom, or the run fails.</span></li>
+        <li><span><b>Loudness on the file.</b> −16 ± 1 LUFS, a true peak with headroom, no clipping — or the run fails.</span></li>
       </ul>
     </div>
   </div>
@@ -509,55 +979,79 @@
   <div class="wrap">
     <p class="kicker">Quick start</p>
     <h2>From clone to mp4</h2>
-    <p class="sub">You need Python 3.9+, a Chromium and <code>ffmpeg</code>. Node is optional and adds deeper
-    build checks. Everything runs through one command, <code>./reely</code>.</p>
+    <p class="sub">You need Python 3.10+, a Chromium and <code>ffmpeg</code>. Node is optional and adds deeper
+    build checks. Everything runs through one command, <code>./reely</code> — or one app, <code>./reely studio</code>.</p>
     <div class="rv steps">
       <div class="card step"><div class="what"><b>Install</b><span>Playwright and Pillow, in a virtual environment</span></div><div class="run"><pre>git clone https://github.com/office212/reely.git &amp;&amp; cd reely
 python3 -m venv .venv &amp;&amp; . .venv/bin/activate
 pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></div></div>
-      <div class="card step"><div class="what"><b>Start a video</b><span>scaffold, then narrate</span></div><div class="run"><pre>./reely new ice --topic "Why does ice float?"
-./reely narrate videos/ice.scene.js</pre></div></div>
+      <div class="card step"><div class="what"><b>No code</b><span>the studio, in your browser</span></div><div class="run"><pre>./reely studio            # → http://127.0.0.1:4180</pre></div></div>
+      <div class="card step"><div class="what"><b>Start a video</b><span>three ideas, then narrate</span></div><div class="run"><pre>./reely concepts "Why does ice float?" --scaffold ice --pick 1
+./reely narrate videos/ice.scene.js     # --engine kokoro: the neural voice</pre></div></div>
       <div class="card step"><div class="what"><b>Look</b><span>live preview, or one frame</span></div><div class="run"><pre>./reely dev videos/ice.scene.js
 ./reely preview videos/ice.scene.js --scene 3</pre></div></div>
-      <div class="card step"><div class="what"><b>Check</b><span>→ out/ice/sheet.latest.png</span></div><div class="run"><pre>./reely check videos/ice.scene.js</pre></div></div>
-      <div class="card step"><div class="what"><b>Record and QA</b><span>→ out/ice/ice.mp4</span></div><div class="run"><pre>./reely render videos/ice.scene.js
-./reely qa videos/ice.scene.js</pre></div></div>
-      <div class="card step"><div class="what"><b>Go realistic</b><span>a 3D shot, one frame first</span></div><div class="run"><pre>./reely real
-./reely preview videos/penguin.scene.js --scene 3 --at @feathers</pre></div></div>
+      <div class="card step"><div class="what"><b>Judge and deliver</b><span>check, perfect, render, QA</span></div><div class="run"><pre>./reely direct videos/ice.scene.js</pre></div></div>
     </div>
-    <p class="note">The <a href="https://github.com/office212/reely#readme">README</a> has the full guide: every command-line
-    option, the scene file reference, and how to write a new style.</p>
+    <p class="note">The <a href="https://github.com/office212/reely#readme">README</a> and the
+    <a href="reely-guide.html">complete guide</a> (<a href="reely-guide.pdf">PDF</a>) have every command, option and scene key.</p>
   </div>
 </section>
 
-<section id="status">
+<section id="agent">
   <div class="wrap">
-    <p class="kicker">Status</p>
+    <div class="card agent rv">
+      <div class="txt">
+        <p class="kicker">Test it with an AI agent</p>
+        <h2>Hand the engine to an agent. See what breaks.</h2>
+        <p class="sub" style="margin-bottom:24px">One prompt describes Reely as it is on <code>main</code> and asks an AI coding agent with a shell
+        to build one complete video in a sandbox branch — then report what worked and what broke. A tester as much as a creator.</p>
+        <a class="btn primary" href="https://github.com/office212/reely/blob/main/docs/agent-test-prompt.md">Open the agent test prompt ↗</a>
+      </div>
+      <div class="term" aria-hidden="true">
+        <div><span class="c"># the agent, in its sandbox</span></div>
+        <div>$ git switch -c sandbox/yawn-1208</div>
+        <div>$ ./reely concepts <span class="y">"Why do we yawn?"</span></div>
+        <div><span class="g">✓</span> three concepts, scored</div>
+        <div>$ ./reely direct videos/yawn.scene.js</div>
+        <div><span class="g">✓</span> narrate · build · check · perfect</div>
+        <div><span class="g">✓</span> render · qa · fingerprint</div>
+        <div>$ ./reely judge videos/yawn.scene.js</div>
+        <div><span class="c"># → the report: what worked, what broke</span></div>
+        <div>$ <span class="cursor"></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="status">
+  <div class="wrap">
+    <p class="kicker">Status · beta</p>
     <h2>Honest about where it is</h2>
-    <p class="sub">Reely is an early version. This is what has been verified, and what has not.</p>
+    <p class="sub">Reely is in beta: both programs in <a href="https://github.com/office212/reely/blob/main/PROGRAM.md">PROGRAM.md</a>
+    are merged, stages 0 to 25, each with its tests and proof. This is what works, and what does not yet.</p>
     <div class="cols rv">
       <div class="card status ok">
         <h3><i></i>Working</h3>
         <ul>
-          <li><b>All nineteen styles</b> build and render with zero console errors, deterministically.</li>
-          <li><b>Videos as data:</b> blocks, narration-timed scenes, word anchors, layout QA.</li>
-          <li><b>The realistic mode:</b> 15 subjects, 10 light rigs, depth of field, volumetric light, motion blur, fur.</li>
-          <li><b>Preview</b> in about 1 s (2D) or 7.5 s (3D); <b>recording</b> re-renders only changed scenes.</li>
-          <li><b>Automatic QA</b> of every frame and the loudness of the recorded file.</li>
-          <li><b>Sound</b> at −16 LUFS on all seven example videos; twelve palettes on every style.</li>
+          <li><b>All nineteen styles</b> build and render with zero console errors, deterministically, with twelve palettes.</li>
+          <li><b>The realistic cast</b> at a character-realism grade of 97: idle bodies, gestures, emotion, reactions, cloth, sets.</li>
+          <li><b>A showcase judged 97 / 100</b>, four people in four neural voices.</li>
+          <li><b>The studio</b>, the director's tools, the harder judge, 16:9 and 1:1, series and topics.</li>
+          <li><b>QA</b> of every frame and the loudness of the file; <code>reely selftest</code> after any change, CI on every pull request.</li>
         </ul>
       </div>
       <div class="card status todo">
         <h3><i></i>Not there yet</h3>
         <ul>
-          <li><b>Realistic is a render look,</b> not photography or character animation: sculpted subjects, shell fur, no acting.</li>
-          <li><b>3D is slow without a GPU:</b> 2–6 s per frame at full quality, and <code>--gpu</code> is still untested on real GPU hardware.</li>
-          <li><b>More styles are planned.</b> Nineteen cover nineteen videos with no repeat; the goal is fifty.</li>
-          <li><b>Live 60 fps at full 1080×1920 is not reached on CPU.</b> The player lowers its resolution to stay smooth; recordings are unaffected.</li>
+          <li><b>A skin-tone gap.</b> In the twenty-face fairness set, women with dark and deep skin grade 87–89 — a gap the renderer still owes.</li>
+          <li><b>Two scene-file editors</b> (the studio's and the one in <code>reely dev</code>) are not yet unified.</li>
+          <li><b>Realistic is slow on a CPU:</b> a full realistic record takes over an hour.</li>
+          <li><b>No external users yet</b> — the agent test prompt above is one way to find what breaks.</li>
+          <li><b>No versioned releases:</b> <code>main</code> is the product.</li>
         </ul>
       </div>
     </div>
-    <p class="note">Details and measurements are in the <a href="https://github.com/office212/reely#status">Status section of the README</a>.</p>
+    <p class="note">Next: a showcase made entirely in the studio, judged 95+ — then the open items above.</p>
   </div>
 </section>
 
@@ -567,15 +1061,17 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
   <div class="wrap">
     <a class="brand" href="#top">Reely</a>
     <a href="https://github.com/office212/reely">office212/reely</a>
-    <a href="demo/">Live demo</a>
+    <a href="demo/index.html">Live demo</a>
+    <a href="reely-guide.html">The guide</a>
     <a href="https://github.com/office212/reely/blob/main/LICENSE">MIT licence</a>
-    <span>Fonts are SIL OFL · Three.js is MIT</span>
+    <span>Fonts are SIL OFL · Three.js is MIT · the cast's licences are in CREDITS.md</span>
   </div>
 </footer>
 
 <script>
 (() => {
   'use strict';
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const STYLES = [
     ['flat', 'Bold flat vector, candy colours, springy motion.', 'Bobo', 'light', 0],
     ['watercolor', 'Wet washes and pencil on cold-pressed paper.', 'Pip', 'light', 0],
@@ -595,7 +1091,7 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
     ['origami', 'Folded paper: creased facets, two-tone folds, floating shadows.', 'Ori', 'light', 0],
     ['noir', 'Black-and-white film with one red accent: blinds, skyline, grain.', 'Sam', 'dark', 0],
     ['thermal', 'A thermal receipt: 1-bit dots burned into paper, solid black lines, a red second colour.', 'Roll', 'light', 0],
-    ['realistic', 'Lit 3D shots through a lens: soft shadows, haze, depth of field, grain.', 'the subject', 'dark', 1],
+    ['realistic', 'Lit 3D shots through a lens, with a cast of people: soft shadows, haze, depth of field, grain.', 'the cast', 'dark', 1],
   ];
   const PALETTES = [
     ['none', "The style's own colours. This is what you get without a palette.", []],
@@ -612,24 +1108,69 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
     ['citrus', 'Orange, lime and lemon with slate.', ['#f3722c', '#90be6d', '#f9c74f', '#577590']],
     ['arctic', 'Ice blues with one warm light.', ['#3a86ff', '#8ecae6', '#ffd6a5', '#324a5f']],
   ];
+  // the quality program: [stage, what it built, part, the realism grade after it (docs/quality/stage-NN/frames.md, PROGRAM.md)]
+  const STAGES = [
+    [0, 'The quality gate: reely frames and the realism grade', 1, 91],
+    [1, 'Portraits: portrait light and lens, shaped catchlights, saccades', 1, 93],
+    [2, 'Complexion: blood, under-eyes, moles, asymmetry per person', 1, 94],
+    [3, 'Hair and skin optics: uneven hair, thin flesh that glows', 1, 95],
+    [4, 'Body idle: breath, weight shifts, living fingers', 1, 97],
+    [5, 'The face: irregular blinks, breaths before phrases, gaze moods', 1, 97],
+    [6, 'Cloth: real sleeves, creases at the joints, a swinging skirt', 1, 97],
+    [7, 'Sets: room, lab, street; contact shadows, reflections', 1, 97],
+    [8, 'Camera language: the operator, coverage, the 180° rule', 1, 97],
+    [9, 'Post: halation, grain by exposure, skin protection', 1, 97],
+    [10, 'Sound of the set: room tone, cloth, footsteps, reverb', 1, 97],
+    [11, 'QC hardening: the frame guard, one face per body', 1, 97],
+    [12, 'Speed: picture and sound cached apart', 2, 97],
+    [13, 'The voice: Kokoro, phoneme alignment, lip-sync', 2, 97],
+    [14, 'Gestures and emotion from the text', 2, 97],
+    [15, 'Interaction: listeners nod, speakers glance, flinches', 2, 97],
+    [16, 'Bodies in the set: walk, sit, lean, hold', 2, 97],
+    [17, 'The world alive: light, weather, lamps, screens, glass, breath', 2, 97],
+    [18, 'Graphics in the world: tracked labels, into the head', 2, 97],
+    [19, 'Music with a form; the voice placed where it stands', 2, 97],
+    [20, "The director's eye: storyboard, coverage, punch-ins, B-roll", 2, 97],
+    [21, 'A harder judge: taste, retention, fairness', 2, 97],
+    [22, 'Delivery and growth: 16:9, 1:1, poster, series, topics', 2, 97],
+    [23, 'Infrastructure: shards across machines, a live editor', 2, 97],
+    [24, 'A likeness from a photo, only with consent', 2, 97],
+    [25, 'The studio: a no-code, accessible app', 2, 97],
+  ];
   const el = (tag, props = {}, kids = []) => {
     const n = Object.assign(document.createElement(tag), props);
     kids.forEach(k => n.append(k));
     return n;
   };
 
+  // ── the live player: the poster stays until the player has really started ──
+  const phone = document.getElementById('phone'), frame = document.getElementById('demo'), note = document.getElementById('phoneNote');
+  const player = () => { try { return (frame.contentWindow && frame.contentWindow.player) || null; } catch (e) { return null; } };
+  if (location.protocol !== 'file:') {   // a file:// page cannot look into its frame: it keeps the poster and the link
+    let tries = 0;
+    frame.addEventListener('load', () => {
+      const poll = () => {
+        if (player()) {
+          phone.classList.add('live');
+          frame.removeAttribute('tabindex');
+          note.replaceChildren('The real player, running live. Tap it for sound · ', el('a', { href: 'demo/index.html', textContent: 'open full screen' }));
+          return;
+        }
+        if (++tries < 40) setTimeout(poll, 150);
+      };
+      poll();
+    });
+    frame.src = frame.dataset.src;
+  }
+
+  // ── explorers ──
   function explorer(root, items, view) {
-    const chips = root.querySelector('.chips'),
-      frames = root.querySelector('.frames'),
-      h3 = root.querySelector('.meta h3'),
-      p = root.querySelector('.meta p'),
-      tags = root.querySelector('.tags'),
-      cmd = root.querySelector('.cmd');
+    const chips = root.querySelector('.chips'), frames = root.querySelector('.frames'), h3 = root.querySelector('.meta h3'),
+      p = root.querySelector('.meta p'), tags = root.querySelector('.tags'), cmd = root.querySelector('.cmdline');
     for (let i = 0; i < 3; i++) frames.append(el('div'));
     let token = 0;
     const buttons = items.map((item, i) => {
-      const v = view(item),
-        b = el('button', { type: 'button' });
+      const v = view(item), b = el('button', { type: 'button' });
       b.setAttribute('aria-pressed', 'false');
       (v.chip || []).forEach(n => b.append(n));
       b.append(v.name);
@@ -640,8 +1181,7 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
       return b;
     });
     function show(i) {
-      const v = view(items[i]),
-        mine = ++token;
+      const v = view(items[i]), mine = ++token;
       buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
       h3.textContent = v.name;
       p.textContent = v.about;
@@ -659,20 +1199,14 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
     }
     show(0);
   }
-
-  const c = t => el('span', { className: 'c', textContent: t });
   explorer(document.querySelector('[data-kind="style"]'), STYLES, ([id, look, mascot, ground, gpu]) => ({
-    name: id,
-    about: look,
-    badge: gpu ? 'GPU' : '',
-    img: `img/style-${id}.webp`,
+    name: id, about: look, badge: gpu ? 'GPU' : '', img: `img/style-${id}.webp`,
     alt: `Three frames of the same video in the ${id} style`,
-    tags: [[id === 'realistic' ? 'character' : 'mascot', mascot], ['ground', ground], ['renderer', gpu ? 'WebGL · Three.js' : 'Canvas 2D']],
+    tags: [[id === 'realistic' ? 'characters' : 'mascot', mascot], ['ground', ground], ['renderer', gpu ? 'WebGL · Three.js' : 'Canvas 2D']],
     cmd: [`./reely build videos/sky.scene.js --style ${id}`],
   }));
   explorer(document.querySelector('[data-kind="palette"]'), PALETTES, ([id, about, colors]) => ({
-    name: id === 'none' ? 'no palette' : id,
-    about,
+    name: id === 'none' ? 'no palette' : id, about,
     chip: colors.length ? [el('span', { className: 'sw' }, colors.map(col => { const i = el('i'); i.style.background = col; return i; }))] : [],
     img: `img/palette-${id}.webp`,
     alt: id === 'none' ? 'Three frames of the flat style in its own colours' : `Three frames of the flat style in the ${id} palette`,
@@ -684,7 +1218,7 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
   const mq = document.getElementById('marquee');
   for (let pass = 0; pass < 2; pass++) STYLES.forEach(([id]) => mq.append(el('span', { textContent: id, className: id === 'realistic' ? 'hot' : '' })));
 
-  // the realistic showcase: a frame and the one shot line that made it
+  // ── the realistic picker: a frame and the one shot line that made it ──
   const SHOTS = [
     ['chick', 'A chick and a fallen star', "subject: ['chick', { object: 'star', at: [0.42, 0.42] }],\nset: 'tundra', light: 'storm', particles: ['blizzard', 'snow'],\ncamera: { move: 'push-in', lens: 85, fstop: 2.8 }"],
     ['penguin', 'Emperor penguin at dawn', "'penguin on snow at dawn, snow falling, slow push-in'"],
@@ -696,7 +1230,7 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
     ['light', 'Light through blinds', "subject: 'sphere', set: 'studio', light: 'dramatic',\nparticles: 'dust', gobo: 'blinds', haze: 1, camera: 'push-in'"],
   ];
   const view = document.getElementById('cineView'), cap = document.getElementById('cineCap'), shotEl = document.getElementById('cineShot'), picks = document.getElementById('cinePicks');
-  const imgs = SHOTS.map(([id, label]) => { const im = el('img', { alt: '', loading: 'lazy', decoding: 'async' }); im.dataset.src = `img/real-${id}.webp`; view.prepend(im); return im; });
+  const imgs = SHOTS.map(([id]) => { const im = el('img', { alt: '', decoding: 'async' }); im.dataset.src = `img/real-${id}.webp`; view.prepend(im); return im; });
   let cur = -1, auto = null;
   const pickBtns = SHOTS.map(([id], i) => {
     const b = el('button', { type: 'button', textContent: id });
@@ -718,23 +1252,65 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
     shotEl.replaceChildren(el('span', { className: 'k', textContent: 'shot' }), ': ', code[0] === "'" ? el('span', { className: 's', textContent: code }) : '{\n  ' + code.replace(/\n/g, '\n  ') + '\n}');
   }
   showShot(0);
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) auto = setInterval(() => showShot((cur + 1) % SHOTS.length), 5200);
+  if (!reduce) auto = setInterval(() => showShot((cur + 1) % SHOTS.length), 5200);
 
-  // cards light up under the pointer
+  // ── the voice's waveform (an illustration) ──
+  const wave = document.getElementById('wave');
+  for (let i = 0; i < 64; i++) {
+    const env = Math.max(0.12, Math.abs(Math.sin(i * 0.21) * Math.sin(i * 0.07 + 0.6)) * (0.55 + 0.45 * Math.abs(Math.sin(i * 1.7))));
+    const b = el('i');
+    b.style.setProperty('--h', String(Math.round(env * 100)));
+    b.style.setProperty('--d', String((i % 9) * 0.17));
+    wave.append(b);
+  }
+
+  // ── the quality program's climb ──
+  const bars = document.getElementById('bars'), barsX = document.getElementById('barsX'), list = document.getElementById('stages');
+  STAGES.forEach(([n, text, part, g], i) => {
+    const c = el('div', { className: 'col' + (part === 2 ? ' two' : '') }, [el('span', { textContent: String(g) })]);
+    c.style.setProperty('--g', String(g));
+    c.style.setProperty('--i', String(i));
+    bars.append(c);
+    barsX.append(el('span', { textContent: String(n) }));
+    const cut = text.indexOf(':');
+    const body = cut < 0 ? [el('b', { textContent: text })] : [el('b', { textContent: text.slice(0, cut) }), text.slice(cut)];
+    list.append(el('li', { className: part === 2 ? 'p2' : '' }, [el('span', { className: 'n', textContent: String(n).padStart(2, '0') }), el('span', {}, body)]));
+  });
+  list.append(el('li', { className: 'next' }, [el('span', { className: 'n', textContent: '★★' }), el('span', {}, [el('b', { textContent: 'Next' }), ': a showcase made entirely in the studio, judged 95+'])]));
+
+  // ── cards light up under the pointer ──
   document.querySelectorAll('.glow').forEach(card => card.addEventListener('pointermove', e => {
     const r = card.getBoundingClientRect();
     card.style.setProperty('--mx', e.clientX - r.left + 'px');
     card.style.setProperty('--my', e.clientY - r.top + 'px');
   }));
 
-  // sections arrive as they scroll in
-  const rv = document.querySelectorAll('.rv');
-  if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
+  // ── things arrive as they scroll in; never hidden for good (no observer, reduced motion or print: all shown) ──
+  const rv = document.querySelectorAll('.rv, .beats, .ring, .ret, .bars');
+  const showAll = () => rv.forEach(n => n.classList.add('in'));
+  if (!('IntersectionObserver' in window) || reduce) showAll();
+  else {
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -6% 0px' });
     rv.forEach(n => io.observe(n));
-  } else rv.forEach(n => n.classList.add('in'));
+    // anything already scrolled past (a jump to an anchor, a restored scroll position) is shown at once
+    addEventListener('scroll', () => rv.forEach(n => { if (!n.classList.contains('in') && n.getBoundingClientRect().bottom < 0) n.classList.add('in'); }), { passive: true });
+    addEventListener('beforeprint', showAll);
+  }
 
-  // copy buttons on the quick-start commands
+  // ── the section being read, lit in the nav ──
+  const links = [...document.querySelectorAll('#nav a')], byId = new Map(links.map(a => [a.hash.slice(1), a]));
+  const navEl = document.getElementById('nav');
+  if ('IntersectionObserver' in window) {
+    const spy = new IntersectionObserver(es => es.forEach(e => {
+      if (!e.isIntersecting) return;
+      const a = byId.get(e.target.id);
+      links.forEach(x => x.classList.toggle('on', x === a));
+      if (a && navEl.scrollWidth > navEl.clientWidth) navEl.scrollTo({ left: a.offsetLeft - navEl.clientWidth / 2 + a.clientWidth / 2, behavior: reduce ? 'auto' : 'smooth' });
+    }), { rootMargin: '-45% 0px -50% 0px' });
+    document.querySelectorAll('main section[id]').forEach(s => spy.observe(s));
+  }
+
+  // ── copy buttons on the quick-start commands ──
   document.querySelectorAll('.step .run').forEach(run => {
     if (!navigator.clipboard) return;
     const b = el('button', { type: 'button', className: 'copy', textContent: 'Copy' });
@@ -749,9 +1325,7 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
     run.append(b);
   });
 
-  // the live player: don't keep rendering when it is scrolled out of view
-  const frame = document.getElementById('demo');
-  const player = () => { try { return frame.contentWindow.player || null; } catch (e) { return null; } };
+  // ── the live player: don't keep rendering when it is scrolled out of view ──
   let pausedByUs = false;
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(([entry]) => {
@@ -759,10 +1333,7 @@ pip install -r requirements.txt &amp;&amp; playwright install chromium</pre></di
       if (!p) return;
       if (!entry.isIntersecting) {
         if (p.playing) { p.pause(); pausedByUs = true; }
-      } else if (pausedByUs) {
-        p.play();
-        pausedByUs = false;
-      }
+      } else if (pausedByUs) { p.play(); pausedByUs = false; }
     }, { threshold: 0.1 }).observe(frame);
   }
 })();
