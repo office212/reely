@@ -802,6 +802,13 @@ scene: { tension: 0.8 }                                                // the sc
 
 <figure><img src="img/readme-tension.webp" alt="The yawn video's tension: the designed curve in yellow rises to the stop and breaks, against the measured motion and loudness"><figcaption><code>reely tension</code>: the designed curve (yellow) against what the picture and the sound do (white; motion in blue, the mix's loudness less the voice in pink); the red bars are where they part.</figcaption></figure>
 
+<h3 id="ambient">Dense and alive by default</h3>
+<p>A scene built from blocks in a 2D style needs no help to look full. A lone <code>figure</code> is 560 px wide — two thirds of the stage — unless you write <code>size</code>; a <code>zoom</code>'s lens is 60&nbsp;% of the stage. The style's own backdrop pieces keep out of the blocks' place: papercut's sun peeks in at a top corner and its clouds cross above the title instead of sitting behind the hero.</p>
+<p><strong>Ambient life</strong> is on by default: a hero picture that enters bobs and breathes by at most 1&nbsp;% once it has settled, and rocks once as it lands; a picture that is there from the scene's first frame holds still. <code>ambient: true</code> adds a few particles in the style's idiom behind the blocks (paper snippets in papercut and origami, motes elsewhere; none when the scene or the video has its own <code>particles</code> layer behind the blocks). It closes over a <code>//@loop on</code> video.</p>
+<pre><code>ambient: true                                                    // next to scenes: the particles too
+ambient: false                                                   // the whole video still — or on one scene
+ambient: { particles: { kind: 'snow', count: 30 }, idle: 0.5, settle: false }</code></pre>
+<p><code>reely check</code> warns when a block scene is still <em>sparse</em> (its figures and labels cover under 22&nbsp;% of the blocks' place) or <em>dead</em> (nothing directed moves for over 2 s), and says what to write.</p>
 <h3 id="fx">Particles, liquid and light</h3>
 
 <p>Three building blocks make a stylized scene dense and alive (<code>modules/fx.js</code>). Each is a pure function of time: a frame is computed on its own, from nothing but its time, so any frame renders alone and the same build gives the same pixels.</p>

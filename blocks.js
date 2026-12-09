@@ -70,7 +70,8 @@
    *   scalers  fn(S, spec) → a factor on a block's size at S.T, about the centre of its box
    */
   const paces = [],
-    scalers = [];
+    scalers = [],
+    life = { fn: null }; // life.fn(S, size, i, T0) → { dy, s, rot } | null: a settled figure's idle motion (modules/ambient.js)
   const paceAt = (S, t0) => {
     let k = 1;
     for (const f of paces) k *= Math.min(1, Math.max(0.25, +f(S, t0) || 1));
@@ -288,9 +289,19 @@
    * The picture of one item: a library object, a big value, a custom draw(ctx, S, box, k), or a plain disc.
    * Returns the box it used.
    */
-  function figure(ctx, S, it, cx, cy, size, k, i, block) {
+  function figure(ctx, S, it, cx, cy, size, k, i, block, T0) {
     const box = { x: cx - size / 2, y: cy - size / 2, w: size, h: size };
     if (k <= 0) return box;
+    // ambient life (modules/ambient.js): a settled picture breathes and bobs a little, and wobbles once after it lands.
+    // The reported box stays the picture's rest box.
+    const lf = life.fn && k >= 1 && !(it.value != null && it.big && !it.object && typeof it.draw !== 'function') ? life.fn(S, size, i, T0) : null;
+    if (lf) {
+      ctx.save();
+      ctx.translate(cx, cy + lf.dy);
+      if (lf.rot) ctx.rotate(lf.rot);
+      ctx.scale(lf.s, lf.s);
+      ctx.translate(-cx, -cy);
+    }
     if (typeof it.draw === 'function') {
       ctx.save();
       it.draw(ctx, S, box, k);
@@ -298,6 +309,7 @@
     } else if (it.object) S.obj(ctx, it.object, cx, cy, size * (it.scale || 1), { k, params: it.params, colors: it.colors, rot: it.rot, flip: it.flip, seed: i });
     else if (it.value != null && it.big) text(ctx, S, it.value, cx, cy, { size: size * 0.5, maxWidth: size * 1.3, maxLines: 1, k, color: color(S, it.color, i), block });
     else S.paint.dot(ctx, cx, cy, size * 0.36 * (k < 1 ? grow(k) : 1), { color: color(S, it.color, i), seed: i });
+    if (lf) ctx.restore();
     fig(S, box.x, box.y, box.w, box.h, block);
     return box;
   }
@@ -324,6 +336,27 @@
    *   def.items     spec → the list of its staggered items, when it is made of items (`lands` is then ONE item's time)
    *   def.entrance  one line for the catalog: what has landed when `land` says so
    */
+  /**
+   * Where a scene's blocks draw: the union of their boxes (frame px), or null for a scene without blocks. A style's
+   * backdrop keeps its hero-sized pieces (a sun disc, clouds) out of it, so they never sit behind the block's figure.
+   * Particles, pins and kinetic type claim no place.
+   */
+  function keepout(S) {
+    if (S._keepout !== undefined) return S._keepout;
+    let x0 = Infinity,
+      y0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity;
+    for (const spec of S.blocks || []) {
+      if (!spec || ['particles', 'pin', 'kinetic'].includes(spec.type)) continue;
+      const b = spec.box ? R.aspect.box(spec.box) : slotBox(S.stage, spec.slot);
+      x0 = Math.min(x0, b.x);
+      y0 = Math.min(y0, b.y);
+      x1 = Math.max(x1, b.x + b.w);
+      y1 = Math.max(y1, b.y + b.h);
+    }
+    return (S._keepout = x1 > x0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null);
+  }
   function define(name, def) {
     types[name] = Object.assign({ name }, def);
     return def;
@@ -448,7 +481,7 @@
       note: 'smaller second line',
       badge: 'short text in a chip at the object\'s upper right ("?", "!", "×40")',
       badgeAt: "when the badge pops (default: 0.8 s after the block; with `enter: 'none'`, on the block's `at`)",
-      size: 'edge of the object in px (default: as large as the stage allows, max 520)',
+      size: 'edge of the object in px (default: as large as the stage allows, at most 560 — two thirds of the stage’s width)',
       params: 'parameters of a parametric object', colors: 'slot overrides, e.g. { a: 2 }', color: 'colour of the plain disc when no object is given',
     },
     example: "{ type: 'figure', object: 'sun', label: 'white light', badge: '?', at: '@sunlight' }",
@@ -462,7 +495,7 @@
         size = Math.min(spec.size || 560, box.w * 0.8, box.h - textH - 20),
         cx = box.x + box.w / 2,
         cy = box.y + (box.h - textH) / 2;
-      figure(ctx, S, spec, cx, cy, size, pop(S, T, 0.7), 0, 'figure');
+      figure(ctx, S, spec, cx, cy, size, pop(S, T, 0.7), 0, 'figure', T + 0.7);
       let y = cy + size / 2 + 58;
       if (spec.label) {
         text(ctx, S, spec.label, cx, y, { size: 74, maxWidth: box.w, maxLines: 1, k: pop(S, T + 0.35), box, block: 'figure', accent: color(S, 'accent') });
@@ -504,7 +537,7 @@
         const cx = box.x + cw / 2 + i * (cw + gap),
           col = { x: box.x + i * (cw + gap), y: box.y, w: cw, h: box.h },
           t0 = times[i];
-        figure(ctx, S, s, cx, top + size / 2, size, pop(S, t0, 0.6), i, 'comparison');
+        figure(ctx, S, s, cx, top + size / 2, size, pop(S, t0, 0.6), i, 'comparison', t0 + 0.6);
         let y = top + size + 54;
         if (s.value != null && !s.big) {
           text(ctx, S, s.value, cx, y + 4, { size: 84, maxWidth: cw, maxLines: 1, k: pop(S, t0 + 0.2), color: S.ink, box: col, block: 'comparison' });
@@ -670,7 +703,7 @@
         numH = Math.min(300, box.h * 0.4),
         textH = (spec.unit ? 96 : 0) + (spec.label ? 130 : 0),
         top = box.y + Math.max(0, (box.h - iconH - numH - textH) / 2);
-      if (spec.object) figure(ctx, S, spec, cx, top + iconH / 2, iconH * 0.92, pop(S, T - 0.3, 0.6), 0, 'counter');
+      if (spec.object) figure(ctx, S, spec, cx, top + iconH / 2, iconH * 0.92, pop(S, T - 0.3, 0.6), 0, 'counter', T + 0.3);
       // Size from the final value so the number does not change size while it counts.
       const fin = R.type.layout(ctx, str(+spec.to), { font: 'display', weight: 700, size: numH * 0.8, maxWidth: box.w, maxLines: 1, minSize: 60 }),
         ny = top + iconH + numH / 2;
@@ -791,11 +824,11 @@
       const Tz = spec.zoomAt != null ? startOf(S, spec.zoomAt) : ev(0.9),
         labelH = spec.label ? 100 : 0,
         src = Math.min(box.w * 0.36, box.h * 0.27),
-        r = Math.min(box.w * 0.4, (box.h - src - labelH - 30) / 2),
+        r = Math.min(box.w * 0.4, spec.lensSize ? spec.lensSize / 2 : Infinity, (box.h - src * 0.75 - labelH - 30) / 2), // the lens tucks under the source's corner: ≈ 60 % of the stage's width
         sx = box.x + box.w * 0.26,
         sy = box.y + src / 2,
         lx = box.x + box.w * 0.56,
-        ly = box.y + src + 24 + r,
+        ly = box.y + src * 0.75 + r,
         tg = spec.target || [0.5, 0.5],
         tx = sx + (tg[0] - 0.5) * src,
         ty = sy + (tg[1] - 0.5) * src,
@@ -1001,6 +1034,8 @@
     PRESENT,
     paces,
     scalers,
+    life,
+    keepout,
     names: () => Object.keys(types),
     catalog: () => Object.values(types).map(t => ({ name: t.name, about: t.about, params: t.params || {}, example: t.example || '', entrance: t.entrance || '' })),
     shared: () => ({ params: Object.assign({}, SHARED), notes: NOTES.slice() }),

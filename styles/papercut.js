@@ -304,19 +304,30 @@
       cur.dark = !!M.dark;
       ctx.fillStyle = M.sky;
       ctx.fillRect(0, 0, W, H);
-      const sx = r.range(640, 860),
-        sy = r.range(600, 760);
+      // A scene built from blocks keeps the middle of the sky for its figure: the disc peeks in at a top corner and the
+      // clouds cross the strip above the title — never behind the block (Reel.blocks.keepout). A scene without blocks
+      // keeps the historic sky.
+      const keep = R.blocks && R.blocks.keepout ? R.blocks.keepout(S) : null,
+        nine = W === 1080 && H === 1920,
+        sx0 = r.range(640, 860),
+        sy0 = r.range(600, 760),
+        left = keep ? (S.seed('sun') & 1) === 1 : false,
+        sx = keep ? (left ? (nine ? 170 : 96) : W - (nine ? 170 : 96)) : sx0,
+        sy = keep ? (nine ? 64 : 20) : sy0;
       ctx.save();
       ctx.translate(sx, sy + Math.sin(T * 0.5) * 6);
       fill(ctx, pts.circle(0, 0, 128, 40), { color: M.sun, key: 'pc:sun:' + M.sun, shadow: 0.22 });
       ctx.restore();
       for (let i = 0; i < 2; i++) {
-        const y = r.range(520, 900),
+        const y0 = r.range(520, 900),
           sp = r.range(6, 14) * (i ? -1 : 1),
-          x0 = r.range(100, 900);
+          x0 = r.range(100, 900),
+          y = keep ? (nine ? 84 + i * 62 : H * (0.035 + i * 0.04)) + ((y0 - 520) / 380) * 26 : y0,
+          sc = keep ? 0.52 + i * 0.16 : 0.8 + i * 0.3,
+          span = W + 420;
         ctx.save();
-        ctx.translate(((((x0 + T * sp) % 1500) + 1500) % 1500) - 200, y);
-        ctx.scale(0.8 + i * 0.3, 0.8 + i * 0.3);
+        ctx.translate(((((x0 + T * sp) % span) + span) % span) - 200, y);
+        ctx.scale(sc, sc);
         fill(ctx, pts.cloud(0, 0, 300, 120, 2 + i), { color: M.cloud, key: `pc:cloud:${i}:${M.cloud}`, shadow: 0.18 });
         ctx.restore();
       }

@@ -86,6 +86,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely storyboard videos/<name>.scene.js   the director's board before any render: every scene's title, say, shot, edit and cheap
                                       frames (one per piece of its edit; a realistic video at the preview tier) → out/<name>/storyboard.latest.png
                                       + .json (--frames N, --max N, --quality; see "The director's eye")
+./reely music list | demo --genre lofi --seconds 20 --out x.wav | sheet [--check]   the genre scores without a browser: the
+                                      genres and instruments, one score as a WAV, every genre measured (see "Music")
 ./reely voices list | install kokoro | say "…" --voice am_michael   the neural voice's speakers and model (fetched once)
 ./reely voices presets | say "…" --preset trailer --out x.wav | sheet   the narration styles; one sentence in one; every
                                       preset reading one sentence → out/voices/<preset>.wav + sheet.json (measured rate, f0,
@@ -105,6 +107,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
 ./reely showreel [--only 03,07] [--list]   the ten reference productions in showreel/: build → check → proxy → judge
                                       (→ loopqa) each, unattended → out/showreel/showreel.latest.json
+./reely sfx list | play <name> --out x.wav | sheet | palettes   the designed effects library (72 sounds, synthesised): one as a WAV
+                                      (--pitch --variation --key D --mood wonder), all as a contact sheet → out/sfx/sheet.wav + .png + .json
 ./reely bench [--styles a,b] [--quick] [--check]   per-style render speed on tests/bench.scene.js at 1080×1920: draw · capture ·
                                       encode · total ms a frame and the projected wall for 70 s → out/bench/bench.latest.json
                                       (--publish: docs/perf/; budgets in styles/budgets.json, normalised by a calibration loop;
@@ -195,6 +199,7 @@ Per scene:
 | `voice` | who speaks this scene's `say` for `reely narrate`, and how: a preset (`'calm'`), a member of the video's `voices`, `{ preset, speaker, speed, pitch, energy, pause, style }` (see "Narration styles") — or just a Kokoro speaker (`af_heart` `am_michael` `bf_emma` … — `reely voices list`) with `--engine kokoro`; the espeak-ng draft takes its accent and sex |
 | `form` · `mic` · `voiceColor` | this scene's section of the score's form (`'drop'` or `{ section, at: '@word' }`) · where the voice is (`'auto'` or `{ proximity, place }`) · `'inside'` / `'tape'` (see "Music with a form, and the voice"). |
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
+| `ambient` | `false`: no ambient life in this scene (the breath of a hero that entered, the rock after its entrance); `true` adds the style's particles; `{ particles, idle, settle }` tunes it (see "Density and ambient life"). |
 | `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
 | `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
 | `setup(S)` | once per scene; its return value is passed to `draw` as the third argument. |
@@ -205,7 +210,7 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' }, form: 'auto' }`), `beats` (override the director's arc),
 `mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
-(layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive")
+(layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive"), `ambient` (see "Density and ambient life"),
 `worlds` (see "Living styles"), `droste` and `time` (see "Droste and time"), `planes` and `lens` (see "Multiplane"),
 `colorscript` (see "Colour script"), `foley` (see "Foley and spatial sound"), `voicescore` (see "Voicescore"), `voices` (a dialogue's people — see "Narration styles"), `mic` and `voiceColor` (see "Music with a form, and the voice"), `rewind` (the
 rewind moment: `'7:@word'` or `{ at, what }`, a global time `reely judge` checks — see "Judging a video").
@@ -759,6 +764,7 @@ its quad.
 | mirrored | text is drawn under a negative `ctx.scale` and reads backwards |
 | small text | (warning) a label under 30 px on screen (its size × the transform's scale) |
 | offscreen | (warning) text or a mark is drawn into a private canvas, so the QA cannot see where it lands (what a sprite bake reports is dropped: mark the sprite where it is blitted) |
+| sparse · dead | (warnings) a block scene whose figures and labels cover under 22 % of the blocks' place · one where nothing directed moves for over 2 s (see "Density and ambient life") |
 | frame | a sampled frame is black, one flat colour or blown out, or (a WebGL style) carries the NaN mark (see "The frame guard") |
 
 Every failure is one line — `✗ layout: scene 4 · t=23.24s (3.2s into the scene) · the flow label “…” overflows
@@ -877,6 +883,42 @@ written: `lock=off`). `pulse: 0.06` (or `{ amount, sub: 'beat' | 'bar' | 'half' 
 a track or a camera makes it breathe with the beat (`Reel.beats.drive`); in `draw`, `S.drive`. Without a grid it fails
 the build: `scene 1 block 1 (figure).pulse: this video needs the beat grid of the music file …`.
 
+**By genre** (`modules/musicgenres.js`, `modules/instruments.js`, opt-in): `//@music genre=lofi key=D tempo=80` — `lofi pop
+corporate cinematic synthwave house trap acoustic funk ambient chiptune orchestral` (`orchestral-lite`). A genre is data: an
+instrument set, groove patterns, a harmonic language, a lead written by rules and a mix preset (catalog: "Genres",
+"Instruments", "Drum kits"). The score is composed as notes (`Reel.genres.compose`) and rendered in pure JS
+(`Reel.instruments.render`: FM electric piano, felt and grand piano, Karplus–Strong guitars, poly synth, supersaw, strings,
+brass, bells, chip voices, 808 / reese / finger basses, a kit per genre with velocity layers, humanised timing and swing,
+chorus, tempo-synced delay, reverb, sidechain pump, vinyl and tape for lofi, glue, a limiter) into ONE stereo buffer on the
+music bus — no samples, the same bytes everywhere, about 4–7 s of CPU for 70 s. A genre brings its mood (optional then) and
+tempo, is an arranged score (`arrange=` is not needed; `music.arrange: { … }` is refused), takes `//@sfx subtle` and, in a
+`//@loop on` video, `fit`. Personalised next to `scenes`:
+
+```js
+music: { genre: 'pop', key: 'Am', tempo: 108, energy: 0.8, feel: 'trap', swing: 0.1,
+         instruments: { lead: 'bell', bass: '808', drums: false },      // a role → an instrument, a kit, or false
+         progression: ['I', 'V', 'vi', 'IV'],                           // or 'Am F C G': played exactly, again in each section
+         melody: 'E4 q, G4 e, A4 e, r q, C5 h',                         // exactly these notes ('auto', or a number: a seed)
+         motif: 'E4 e, G4 e, A4 q',                                     // or a short figure that returns
+         sections: [['@start', 'verse'], ['4:0', 'drop'], ['7:0', 'outro']] },
+```
+
+Sections (`intro verse build drop breakdown outro`) sit on bar lines: the drop on the tension peak (or the form's: `music.form`
+works), fills, a riser and a reversed cymbal into a drop, an impact on it; the rule-written lead puts chord tones on its
+strong notes, answers its call and returns as the hook in the drop (doubled an octave up); the last bar on or before the
+last cut resolves home and rings (a loop's last bar is the dominant: it turns back at the seam); a cut within 35 ms of a
+beat takes a hit (`reely narrate --grid bar`, or `lock=on` without narration). Under the narration the music bus is ducked
+as always AND carved: −5 dB at 2.2 kHz while a phrase is spoken, flat in the breaths. `voicescore: { follow: true }` thins
+the lead, the arpeggio and the chords under each phrase (`harmony: true` is refused: the progression is the song).
+Unknown genre, key, instrument, chord or note: one line with a did-you-mean; a genre key without a genre and `genre` with
+`file=` fail the build. `Reel.audio.describe().genre` (`genre feel sections key mode chords instruments cutHits endBar`).
+`reely music list` · `reely music demo --genre lofi --seconds 20 --out x.wav [--key D --tempo 80 --energy 0.8 --loop]`
+(Node, no browser) · `reely music sheet [--check]` → `out/music/<genre>.wav`, `sheet.latest.json` and `.png`: per genre the
+measured tempo, key, LUFS, peak, spectral balance, onsets on the grid; `--check` fails a genre off −16 ± 0.5 LUFS, over
+−0.9 dBFS, off its balance bounds, off its written tempo or key, or two genres that measure alike. A file without `genre`
+sounds exactly as before. Fixture: `tests/genre.scene.js` (`tests/browser/genres.py`, `tests/unit/musicgenres.test.js`,
+`tests/unit/music_test.py`); proof: `docs/quality/batch2-music/`.
+
 ### Sound (modules/sound.js, modules/synth.js, audio.js)
 
 ```js
@@ -894,7 +936,7 @@ mix: { music: 0.42, fx: 1.5, voice: 1, bed: 1, master: 1, duckDb: 9, duck: { att
 Four buses: `music` `fx` `voice` `bed`. A bed (`{ id, synth, from, to, gain, bus: 'bed', pan, fade, lanes, rate }`) runs
 the whole video by default (on a scene: the whole scene); a cue plays one `synth`, `fx` (+ `pitch`) or `sample` (+ `rate`)
 at `at`; `samples` (video level only) are cuts of the narration's recorded audio or `{ synth }`. Video-level times are
-global (`'3:@word'`), a scene's own `sound.cues` scene-local. `Reel.synth` types: `additive noise sub swell shepard step rustle roomtone`; `Reel.synth.room(buffer, { rt60, damp, wet, slap })` a short reverb.
+global (`'3:@word'`), a scene's own `sound.cues` scene-local. `Reel.synth` types: `additive noise sub swell shepard step rustle roomtone tone fm pluck modal granular sweep`; `Reel.synth.room(buffer, { rt60, damp, wet, slap })` a short reverb (the designer's blocks: "Designed effects").
 A cue or stinger at `'@end'` fails the build (it would never sound). A bed from a file (`file:`) is not built yet.
 A video that uses none of these keys sounds exactly as before. `reely render … --stems` also writes
 `<name>.music.wav .fx.wav .voice.wav .bed.wav` beside the mp4 (each bus at the mix's gain, before the limiter: they sum to
@@ -946,7 +988,7 @@ the render is checked with `reely qa <file.mp4> --lufs -14`.
 loudness more than 6 LU under the level around it, outside a declared mute or freeze: a warning; more than 10 LU an
 error), the voice masked (in 300 Hz – 4 kHz the voice under 6 dB above everything else on more than 30 % of its spoken
 frames: a warning, an error when the median is under), the duck pumping (in a breath of 0.15–1.5 s the music's floor
-rising 4 dB over its level under the phrases either side, over 10 a minute: a warning) and a loop's seam (the 1.5 LU dip: an error with `loop: { seam }`, else a warning);
+rising 4 dB over its level under the phrases either side, over 10 a minute: a warning), an effect over the voice (the fx stem's momentary loudness more than 3 LU above the voice's while a word is spoken: a warning with its time, over 6 LU an error) and a loop's seam (the 1.5 LU dip: an error with `loop: { seam }`, else a warning);
 `--no-mix` skips it.
 
 ### Cuts that move (engine.js push / slide, modules/morph.js match / morph, modules/cuts.js fold / curl / zoom / split …)
@@ -1168,6 +1210,28 @@ again into a scratch buffer and a specular band is added only where it has paint
 anamorphic streak and ghosts. Fixture `tests/fx.scene.js`, unit tests `tests/unit/fx.test.js`. Cost at 1080×1920
 (Chromium software canvas, median of 24 frames): see the README's "Particles, liquid and light".
 
+### Density and ambient life (modules/ambient.js, tools/density.py)
+
+A block scene in a 2D style is dense and alive without being asked. **Size**: a lone `figure` is 560 px (two thirds of
+the stage's width) unless `size` says otherwise, a `liquid` container is as tall as its box allows (as before), a `zoom`'s
+lens tucks under its source's corner (≈ 60 % of the stage). **The backdrop keeps out**: `Reel.blocks.keepout(S)` is the
+union of the scene's block boxes (null without blocks); a style's hero-sized backdrop pieces stay out of it — papercut's
+disc peeks in at a top corner and its clouds cross the strip above the title, isometric's sky cubes stand beside the
+stage (a scene without blocks keeps the historic sky). **Ambient life** (`ambient` next to `scenes` or on a scene;
+`false`: none; `true`: with the particles; `{ particles: false | true | { …a particles spec… }, idle: 0…2, settle: false }`):
+by default a hero picture that ENTERS its scene (a figure's, a comparison's two, a counter's icon; 120 px or more) bobs
+≤ 1 % of its size and breathes ≤ 0.5 % once settled, on periods that close over the video (a loop's seam stays shut),
+and rocks once (≤ 2°, 1.2 s) as it lands — only under classic motion or a signature that overshoots; a picture there from
+the first frame (`enter: 'none'`, `at` ≤ 0) holds still (frame 0 is the picture). Asked for (`ambient: true` or
+`{ particles }`): a few particles in the style's idiom behind the blocks over the whole frame (papercut and origami: paper
+snippets; most styles: motes in the palette and the ink; none where the scene or the video has a back `particles` layer
+of its own) — opt-in, since a field over the frame changes most of its rows for the recorder's delta path. A style sets its own with `ambient: { … } | false` on the style object;
+`Reel.ambient.STYLES` is the table for the rest (pixel, dotmatrix, thermal and the 3D styles: none; noir, swiss,
+blueprint, woodcut: the breath only). Never in a scene without blocks: a hand-drawn video renders as before.
+`reely check` warns (never fails) on a **sparse** scene — its figures and labels, on its fullest sampled frame, cover
+under 22 % of the blocks' place — and a **dead** one — every sampled run under 0.15 levels a frame for over 2 s, the
+texture held still — each with its fix; `layout.latest.json` has them under `density`. Fixture: `tests/ambient.scene.js`
+(`tests/browser/ambient.py`, `tests/unit/ambient.test.js`, `tests/unit/density_test.py`).
 ### The isometric world and accents (styles/isometric.js, modules/accents.js)
 
 **`//@style isometric` is a diorama.** A library object named in a block stands ON the platform: `house` `tree` `mountain`
@@ -1235,6 +1299,45 @@ stay. **Spatial**: on with foley, with `mix: { spatial: true }` or with any `sou
 pan = (x − 540) / 540 × 0.8 at the cause's screen x through the camera (automated for a moving source), depth < 1 quieter
 and duller, the camera's zoom ± 4 dB; an sfx without `pan` takes the pan of the nearest heard event within 0.15 s. The voice
 is never panned. `Reel.audio.describe().foley`, `Reel.foley.last` show what was heard.
+
+### Designed effects (modules/sfx.js, tools/sfx.py)
+
+```js
+//@sfx punchy                                  // punchy | organic | digital | cinematic — or subtle | classic | off as before
+sfx: [{ at: '3:@pour', fx: 'pour', gain: 0.8 }, { at: '5:@won', fx: 'chimeUp', pitch: 2, variation: 3 }],   // a library name is an fx like any other
+```
+
+**The library**: 72 sounds in ten families (catalog: "The effects library"; `reely sfx list`), each synthesised by
+`Reel.sfx.make(name, { pitch, variation, tune })` from `Reel.synth` — no sample file, the same bytes in node and in every
+browser. A sound's length (`Reel.sfx.dur`) and the moment it is about (`sync`: 0 for a hit, a riser's end, a whoosh's
+peak) are known before it is made; every one is stereo, mono-compatible, soft-clipped under −1 dBFS. A tuned one (♪) takes
+its notes from `//@music key=` and the mood's scale, and `pitch` moves it by chord tones and octaves, never between the
+notes; `variation` is a seed (other grains, a detune of a few cents) that `audio.js` deals round-robin (0…4) to a sound
+that repeats. The names work in `sfx`, a track's `sfx` and `sound.cues`.
+**One rule**: the library scores a video only when `//@sfx` is `punchy`, `organic`, `digital` or `cinematic`. No
+`//@sfx`, `subtle`, `classic` and `off` compose exactly what they did before (`tests/unit/sfx.test.js` compares every
+event against an engine without the module). An unknown name fails the build with a did-you-mean.
+**What a designed palette scores** (`Reel.sfx.score`, read from the scene file's data, so the build's probe and the page
+agree): every cut by its transition type (a fold folds paper, a liquid wipe splashes — catalog: "A cut's own sound"), a
+title that enters, a block's landing, its timed items (each a step higher), a badge, a zoom's lens, a counter's count-up
+(ticks that accelerate and rise a fifth, then a landing chime in the key; no entrance thump on a counter or a liquid),
+a liquid's pour, drops and fizz, a particles burst, a fold block, a pin, shine and flare, a kinetic scene's *starred*
+words, and a riser that ends on the director's turn with an impact on it. The style's family picks the material where
+the picture has one (catalog: "The material of a style"). A sound starts `sync` early; one within 60 ms of a half-beat
+line of the score is moved onto it; of two within 0.1 s the more important stays (a counter's ticks aside), and one
+within 0.1 s of a sound the file writes itself is left out; a sound whose moment falls on a spoken word (or within
+0.3 s before one) plays 6 dB lower (a riser when its last 0.8 s run over speech). The style's own cut and title sounds and the director's
+seeded accents are off under a designed palette. Not read: a block's default stagger (only items with their own `at` /
+`land` sound) and the motion signature's tempo.
+**The mix** under a designed palette: the fx bus dips 4 dB around 2 kHz (Q 0.7) while a word is spoken, on top of the
+duck, and runs through a glue compressor (−22 dB, 2.5 : 1). `Reel.audio.describe().sfx` → `{ palette, events: [{ t, hit,
+fx, slot, gain, pitch }] }`. `Reel.synth`'s blocks: `tone` (sine triangle square saw pulse, a pitch contour), `fm`,
+`pluck` (Karplus-Strong, tuned to a cent), `modal` (`material: glass | wood | metal | ceramic` or `modes`), `granular`,
+`sweep` (noise through a moving resonant filter); `contour([[t, v, 'lin' | 'exp' | 'hold' | power], …])`, `plate`,
+`width` (L + R is exactly twice the input), `softclip`, `passby` (doppler), `varispeed`, `reverse`, `fit`, `amp`, `pan`.
+`reely sfx sheet` writes every sound in a row as `out/sfx/sheet.wav`, its spectrogram and the measurements (peak, RMS,
+attack, centroid, the share a phone speaker plays, a tuned sound's note and cents off). Fixtures: `tests/sfx.scene.js`
+(`tests/browser/sfx.py`: the stems bounced, every sound heard where it was placed), `tests/sfx_bad.scene.js`.
 
 ### Voicescore (modules/voicescore.js, tools/groove.py)
 
@@ -1534,7 +1637,7 @@ One hero object in the middle of the stage, with an optional label, note and bad
 | `note` | smaller second line |
 | `badge` | short text in a chip at the object's upper right ("?", "!", "×40") |
 | `badgeAt` | when the badge pops (default: 0.8 s after the block; with `enter: 'none'`, on the block's `at`) |
-| `size` | edge of the object in px (default: as large as the stage allows, max 520) |
+| `size` | edge of the object in px (default: as large as the stage allows, at most 560 — two thirds of the stage’s width) |
 | `params` | parameters of a parametric object |
 | `colors` | slot overrides, e.g. { a: 2 } |
 | `color` | colour of the plain disc when no object is given |
@@ -2038,13 +2141,17 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `worlds` | 50 | living styles — `worlds: [{ from, to, style, palette, via }]` (global times) or a scene's `world: 'pixel'` hand stretches of the video to other styles; a change is a transition between universes: the same scene painted in both worlds through a mask (bloom, pixelate, paper-tear, scan or any transition), at a cut the cut itself; every style lookup answers per frame | scene `world` · video `worlds` | boot, transition, validate, styleFor, styles |
 | `graphics` | 52 | graphics in the world — a `pin` block points a plated label at a 3D anchor of the realistic shot (head, eye, hand, [x, y, z]) projected through its camera on every frame (Reel.real.project), so it moves with the push-in and the operator's hands; `transition: { type: 'into', target: 'head' }` flies the outgoing shot at the target and opens the next scene's diagram out of it through an iris; `captionStyle: 'word'` sets one word at a time; the shot's `graphics: [{ type: 'waveform' }]` (styles/realistic.js) hangs a glowing waveform in the air that moves with the voice | meta `style` `loop` | validate |
 | `accents` | 53 | four small premium building blocks — a `ribbon` block (a glowing path that draws itself between two marks, a light running along it), a `mosaic` block (a picture revealed tile by tile), `mesh: 'auto' \| { colors, speed, opacity }` on a scene or the video (an animated gradient mesh behind the scene, closed under //@loop on) and a scene's `spotlight: '@word' \| { at, on, to, radius, dim }` (the frame dims and a pool of light sweeps onto a mark) | scene `mesh` `spotlight` · video `mesh` | boot, under, over, validate |
+| `ambient` | 53 | ambient life in a block scene of a 2D style — a hero picture that entered breathes and bobs once settled (≤ 1 %, closing over the video) and rocks once after it lands (one there from the first frame holds still); `ambient: true` adds a few particles in the style's own idiom behind the blocks (unless the scene has its own); `ambient: false` on the video or a scene, or `ambient: { particles, idle, settle }` | scene `ambient` · video `ambient` | under, validate |
 | `fx` | 54 | effects that make a stylized scene alive — the `particles` block and a scene's or the video's `particles: { kind, emit, … }` layer (confetti, sparks, bubbles, dust, snow, rain, smoke, steam, stars, petals, leaves, icons; area, fall, rise, point, line, burst on a word, fountain, orbit, attract into a mark: closed-form physics, periodic under //@loop on), the `liquid` block (a container that fills on a word, sloshes, pours, drips, fizzes and grows lava blobs) and light: `shine: '@word'` on any block or a scene's `shine` / `flare` — a specular band that sweeps the shape, a lens flare on a word | scene `particles` `shine` `flare` · video `particles` | under, over, hud, validate |
-| `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, room (a short reverb), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
+| `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, and the sound designer’s blocks tone (five waves, a pitch contour), fm (an operator pair), pluck (Karplus-Strong, tuned), modal (a resonator bank: glass wood metal ceramic), granular (noise grains), sweep (noise through a moving resonant filter); contour (envelopes with curves), room and plate (short reverbs), width (mono-compatible), softclip, passby (doppler), varispeed, reverse, fit, amp, pan, cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
+| `instruments` | 59 | Reel.instruments — the genre score’s instruments, kits and mix as pure, bit-exact DSP: electric piano (FM), felt and grand piano, Karplus–Strong guitars and harp, poly synth, supersaw, strings, brass, bells and mallets, chip voices, basses (sub, 808 with glide, reese, finger), a drum kit per genre, chorus, ping-pong delay, reverb, sidechain pump, tape wow, vinyl, glue compression and a limiter; render(score) → a stereo buffer, periodic for a loop | — | — |
+| `sfx` | 59 | the designed effects library — seventy sounds synthesised with Reel.synth in families (ui, whoosh, impact, riser, tonal, liquid, paper, glass, pixel, misc), each with a known length, a pitch, a variation dealt round-robin, the tonal ones in the score's key; `//@sfx punchy \| organic \| digital \| cinematic` scores a video with them: every cut by its type, titles, block entrances, counters, liquid, particles bursts, kinetic slams — the material by the style's family, never doubling, on the beat grid | meta `sfx` `style` | validate |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
 | `arrange` | 61 | the score arranged — `//@music … arrange=on` (or `music: { arrange: { feel, drums, bass, motif, sections } }`): sections on bar lines (intro verse build drop breakdown outro; the drop on the tension peak), a chord progression per mood, a quiet synthesised groove with fills, a snare roll, a riser and a crash, a bass line and a two-bar motif that returns; a //@loop on video's arrangement turns back into its first bar (V → I at the seam) | meta `music` | validate |
 | `foley` | 62 | automatic foley and spatial sound — `foley: 'auto' \| { density, palette, gain }` listens to the picture (Reel.marks, the camera, the tracks, the cuts, the world changes) and places Reel.synth taps, knocks, ticks, swishes, thumps and air at their exact times on the fx bus, never doubling a sound the video makes; every foley sound (and an sfx, cue or bed with a `source`) is panned where its cause is on screen and placed at its depth; `mix: { spatial: false }` turns that off | video `foley` | validate |
 | `musicform` | 63 | music with a form — `music: { form: 'auto' \| [[time, section], …] }` or a scene's `form: 'drop'`: the generative score plays an intro, a build (the filter opening, the arpeggio doubling, a riser), a drop on the tension peak (an impact after a declared silence: a mute of the music bus, or `hush: 'all'`) and the landing; '@drop' and '@section:build' anchors on the score | scene `form` · meta `music` | validate |
 | `voicescore` | 64 | the score listens to the narrator — `voicescore: { follow: true }`: the generative score thins its pad and drops the arpeggio under every phrase, plays a pickup into each breath, and resolves a sentence that rises (a question) to a suspended chord and one that falls home (the voice's pitch: window.__VOICE__.pitch); `groove: 'beat' \| 'half'` is `reely narrate --groove`: the stressed syllables on the beat grid | video `voicescore` · meta `narration` `music` | validate |
+| `genres` | 65 | music by genre — `//@music genre=lofi key=D tempo=80` (or `music: { genre, key, tempo, feel, energy, swing, instruments: { lead, bass, drums, chords, pad, arp }, progression, melody, motif, sections }`): a genre is an instrument set, grooves, a harmonic language, a melody written by rules and a mix preset, composed as data and rendered by Reel.instruments into the music bus; a written progression or melody is played exactly; the hook returns at the drop, the last bar resolves home (a loop turns back at its seam) | meta `music` | validate |
 | `voice` | 65 | narration styles — `//@voice <preset>` (explainer hype calm story news friendly whisper trailer kid british; `dialog`: a host and a guest), a scene's `voice: 'calm' \| { preset, speaker, speed, pitch, energy, pause, style }`, the video's `voices: { host, guest }` and `say: [{ who, text }]` for two people in one scene; directions to the voice inside a say — `[pause 0.4]` `[slow]…[/slow]` `[fast]` `[soft]` `[loud]`, `…`, `*stars*` — are never spoken, shown or counted. `reely narrate` makes the voice (tools/voicestyle.py); a member's `place` pans it through modules/mic.js | scene `dialog` · video `voices` · meta `voice` `narration` | validate |
 | `mic` | 66 | where the voice is — `mic: 'auto' \| { proximity, place }` (a scene, or the video): a close mic's low shelf when the realistic camera frames a face, the voice panned where its speaker stands (a shot of two or more, or a scene that asks); `voiceColor: 'inside' \| 'tape'`: the voice inside your head or on a recording — the narration processed per scene in pure JS, crossfaded at the cuts, never louder at its peak | scene `mic` `voiceColor` · video `mic` `voiceColor` · meta `narration` | validate |
 | `timewarp` | 95 | time as material — `time: [[clock, world, ease], …]` (freeze, ramp, reverse; { stutter: { at, len, repeats } }) and a scene's `rewind: { at, back, dur }` part the world's time from the clock's: the picture, the music and the effects follow the world (a freeze is a tape-stop, a ramp varispeed), the narration and the captions keep the clock | scene `rewind` · video `time` `rewind` | boot, post, validate, time |
@@ -2490,6 +2597,62 @@ tracks: [
 | `shine.on` | a scene's shine: 'blocks' (every block: the default), a block's number (from 1), or 'title' (the title's letters) |
 | `flare` | a lens flare: a bloom, a starburst of rays, an anamorphic streak, a halo and ghosts along the line through the frame's centre — `'@word'` or { at, on (a scene's: 'figure', a label's words, { block: n }, [x, y]), dur (1.3 s), size (300 px), color, rays (12), streak, ghosts, strength } |
 
+#### Effects palettes (`//@sfx <name>`; the four designed ones score the video from the library below — every other value sounds as it always did)
+
+| //@sfx | what it is |
+|---|---|
+| `(none) · classic` | the style's own cut and title sounds and the director's seeded accents (with `arrange=on` the default is `subtle`) |
+| `subtle` | the soft palette: soft clicks, air, soft pops, a quiet chime, 20 % lower, out of the voice’s band |
+| `off` | no automatic effects (the video’s own `sfx` still play) |
+| `punchy` | tight and forward: snaps, punches and pops — for ads and fast explainers — cut whooshShort · title popSoft · land impactPunch · count chimeUp · slam slamType · turn riserMid → impactSlam |
+| `organic` | wood, paper, water and plucked strings: warm, nothing electronic — for nature, food, craft — cut whooshAiry · title impactKnock · land impactKnock · count notify · slam impactThud · turn swellReverse → impactThud |
+| `digital` | clean synthetic ui: bells, ticks, zaps — for tech, apps, data — cut whooshSnap · title uiSelect · land uiToggleOn · count uiSuccess · slam impactPunch · turn riserTone → impactSub |
+| `cinematic` | long air, sub and tails: few sounds, each with weight — for stories and trailers — cut whooshLong · title impactThud · land impactThud · count chimeLand · slam impactSlam · turn riserLong → impactBoom |
+
+#### The material of a style under a designed palette (the slots it owns; every other slot is the palette’s)
+
+| material | styles | slots |
+|---|---|---|
+| `paper` | papercut origami watercolor halftone blueprint swiss thermal | cut paperSlide · land paperFlip · item uiTick · unfold paperFold · lens paperSlide |
+| `electric` | neon dotmatrix | cut electricZap · title neonFlicker · land uiToggleOn · item uiTick · shine neonHum |
+| `pixel` | pixel retro | cut blipDown · title pixelJump · land blipUp · item uiTick · countLand coin · burst powerUp · slam pixelHit · badge blipUp |
+| `glass` | glass glossy stainedglass | title glassTap · land glassTap · item glassTap · countLand glassClink · shine glassTap |
+| `wood` | chalkboard woodcut isometric | title impactKnock · land impactKnock · item clockTick |
+
+#### A cut’s own sound under a designed palette (by transition type; any other type: the material’s or the palette’s `cut`)
+
+| transition | sound |
+|---|---|
+| `fold` | paperFold |
+| `curl` | paperFlip |
+| `tear · paper-tear` | paperRip |
+| `brush` | paperSlide |
+| `shape · iris` | whooshUp |
+| `liquid` | waterSplash |
+| `zoom` | whooshPass |
+| `flash` | shimmer |
+| `panels` | whooshSnap |
+| `stripes` | whooshShort |
+| `into` | whooshHeavy |
+| `pixels · pixelate` | blipDown |
+| `scan` | electricZap |
+| `bloom · match · morph` | whooshAiry |
+
+#### The effects library (`fx:` names for `sfx`, a track’s `sfx` and `sound.cues`; `reely sfx list | play <name> | sheet`)
+
+| family | what it is | sounds (seconds; ♪ in the score’s key; `reely sfx list` says what each is) |
+|---|---|---|
+| `ui` | interface sounds: small, dry, in front | uiClick 0.06 · uiTick 0.035 · uiToggleOn 0.2 · uiToggleOff 0.2 · uiType 0.07 · uiSelect 0.22 · uiError 0.32 · uiSuccess 0.6 ♪ · uiHover 0.05 |
+| `whoosh` | air that moves: the sound of a cut and of anything that flies | whooshShort 0.3 · whooshLong 0.95 · whooshAiry 0.55 · whooshHeavy 0.7 · whooshUp 0.45 · whooshDown 0.5 · whooshPass 0.8 · whooshSnap 0.17 |
+| `impact` | hits with weight: a landing, a slam, the turn | impactThud 0.36 · impactSub 0.95 · impactSlam 0.5 · impactBoom 2 · impactPunch 0.22 · impactKnock 0.22 |
+| `riser` | tension in and out: noise and tone that climb to a moment, or fall away from it | riserShort 0.5 ♪ · riserMid 1.5 ♪ · riserLong 3 ♪ · riserTone 1 ♪ · downerShort 0.6 ♪ · downerLong 2 ♪ |
+| `tonal` | sparkles, chimes and plucks in the score’s key | sparkleUp 0.95 ♪ · shimmer 1.6 ♪ · chimeUp 0.75 ♪ · chimeLand 1.2 ♪ · bellSoft 1.4 ♪ · pluckNote 0.7 ♪ · harpGliss 0.95 ♪ · notify 0.55 ♪ · notifySoft 0.4 ♪ |
+| `liquid` | pops, bubbles, drips, a splash, fizz, a pour — for the liquid and particles blocks | popSoft 0.1 · bubble 0.16 · bubbles 0.9 · drip 0.3 · waterSplash 0.75 · fizz 1.5 · pour 1.6 |
+| `paper` | paper handled: a fold, a tear, a page, a crumple — for the fold and curl cuts and the paper styles | paperFold 0.38 · paperRip 0.5 · paperFlip 0.28 · paperCrumple 0.8 · paperSlide 0.4 |
+| `glass` | glass and electricity: taps, clinks, a neon tube’s buzz and flicker, a zap | glassTap 0.5 · glassClink 0.85 · neonHum 1 · neonFlicker 0.65 · electricZap 0.3 |
+| `pixel` | 8-bit: square-wave blips, a coin, a jump, a power-up | blipUp 0.12 · blipDown 0.12 · coin 0.45 ♪ · pixelJump 0.22 · pixelHit 0.18 · powerUp 0.7 ♪ |
+| `misc` | a camera shutter, a heartbeat, a clock, reverse swells, a record scratch, a tape stop, a boing, a notification | shutterClick 0.16 · heartThump 0.75 · clockTick 0.07 · clockTock 0.08 · countTick 0.04 · swellReverse 1.2 ♪ · reverseCymbal 1.5 · recordScratch 0.42 · tapeStop 0.8 ♪ · boingSoft 0.5 · slamType 0.3 |
+
 #### Arranged score (`//@music … arrange=on`, or `music: { arrange: { … } }` next to `scenes`)
 
 | section | what it plays |
@@ -2539,6 +2702,99 @@ tracks: [
 | `fill` | true | a pickup of 1–4 notes in every breath of 0.3 s or more, climbing into the next phrase’s chord |
 | `harmony` | true | a sentence ending on a rising pitch resolves to a suspended chord, a falling one to the tonic |
 | `groove` | — | 'beat' · 'half': `reely narrate` lands the stressed syllables within 40 ms of the grid (phrases nudged in their silences, stretched ±6 %) |
+
+#### Genres (`//@music genre=<name>`, or `music: { genre }` next to `scenes`; a genre implies `arrange=on`)
+
+| genre | tempo · scale | instruments (chords · pad · bass · lead · arp · kit) | what it is |
+|---|---|---|---|
+| `lofi` | 80 · major | epiano · — · upright · felt · — · lofi | lo-fi hip hop: jazzy seventh chords on an electric piano, an upright bass, a dusty swung kit, felt-piano phrases, vinyl and tape |
+| `pop` | 112 · major | piano · strings · synthbass · lead · pluck · pop | modern pop: piano chords and a string pad, a plucked synth bass, a clean punchy kit with claps, a singing synth lead, a little pump |
+| `corporate` | 116 · major | mute · strings · finger · mallet · piano · pop | uplifting corporate: a muted-guitar pulse, piano and strings, a finger bass, a mallet hook, a light kit with claps and a shaker |
+| `cinematic` | 92 · minor | piano · strings · sub · brass · — · cinematic | cinematic: a string ensemble and brass over a deep sub, a broken piano figure, taikos and a low boom, a slow theme, a long hall |
+| `synthwave` | 104 · minor | poly · supersaw · synthbass · lead · pluck · synthwave | synthwave: a chorused analog poly, a supersaw in the drop, a driving eighth-note bass, a sixteenth arpeggio, gated snares, a lead with a dotted delay |
+| `house` | 124 · minor | stab · pad · synthbass · vibes · — · house | house: four on the floor with offbeat hats and claps, organ-like chord stabs, an offbeat bass, a pumping pad, a vibraphone hook |
+| `trap` | 140 · minor | felt · pad · 808 · bell · — · trap | trap: an 808 that glides under a half-time clap, ticking hats that roll, a dark felt piano and a bell melody |
+| `acoustic` | 98 · major | guitar · — · upright · whistle · steel · acoustic | acoustic: a strummed nylon guitar, an upright bass, brushes, a shaker and a tambourine, a whistled tune in a small room |
+| `funk` | 104 · dorian | mute · brass · finger · epiano · — · funk | funk: sixteenth-note muted guitar, electric-piano stabs, a syncopated finger bass with octave pops, brass hits, a tight kit with ghost notes |
+| `ambient` | 72 · lydian | pad · strings · sub · vibes · harp · ambient | ambient: slow pads that open over two bars a chord, a harp, far vibraphone notes, a sub, almost no drums, a very long hall |
+| `chiptune` | 140 · major | — · — · chipbass · square · pulse · chiptune | chiptune: pulse-wave arpeggios for chords, a square lead, a triangle bass that bounces in octaves, a noise-channel kit, dry |
+| `orchestral` | 96 · major | harp · strings · upright · bell · — · orchestral | orchestral-lite: strings and brass, a harp, pizzicato bass, glockenspiel, timpani and a field snare in a concert hall |
+
+#### Genre keys (`music: { genre: 'lofi', … }`)
+
+| key | default | what it does |
+|---|---|---|
+| `genre` | — | lofi pop corporate cinematic synthwave house trap acoustic funk ambient chiptune orchestral (also `orchestral-lite`) |
+| `key · tempo · scale` | //@music's, else the genre's | the key (`'D'`, or `'Am'` for a minor key), BPM 40–200, and a scale (major minor dorian lydian mixolydian phrygian harmonic) |
+| `feel` | the genre | another genre's groove — its drum and bass patterns and swing — under this genre's instruments and harmony (`feel: 'trap'`) |
+| `energy` | 0.6 | 0…1: how hard and how dense it plays — the kit's level, the velocities, the pump; under 0.3 the drop keeps the light groove, from 0.8 the verse opens its hats |
+| `swing` | the genre's | 0…0.5 of a sixteenth: how late the off sixteenths fall |
+| `instruments` | the genre's | `{ lead, chords, pad, arp, bass, drums }`: an instrument per part (see "Instruments"), a kit for `drums`, `false` to leave a part out |
+| `progression` | the genre's | one chord a bar, played exactly: roman numerals in the scale (`['I', 'V', 'vi', 'IV']`, `'i VI III VII'`, `bVII`, `ii7`, `Imaj7`) or names (`'Am F C G'`, `G/B`); the last bar still resolves home (a loop's turns back) |
+| `melody` | 'auto' | `'auto'` (written by rules), a whole number (another one), notes as data — `'E4 q, G4 e, r e, A4 h'`: pitch + length w h q e s, dotted `q.`, or beats — played exactly and looped, or `false` (no lead) |
+| `motif` | — | the hook: a whole number (another hook) or notes as data; it returns every four bars and an octave up at the drop |
+| `sections` | 'auto' | `'auto'` (the drop on the tension peak, the outro on the last scene) or rows `[[time, section], …]` on bar lines: intro verse build drop breakdown outro |
+
+#### Sections of a genre score
+
+| section | what it plays |
+|---|---|
+| `intro` | the chords alone, a hint of the hook, a shaker; no kick, no bass |
+| `verse` | the groove at rest: kick, backbeat, bass, the hook stated and answered |
+| `build` | the parts double up and climb: a roll, a riser and a reversed cymbal over the last bar |
+| `drop` | everything: an impact and a crash on its first beat, the full groove, the hook an octave up, doubled |
+| `breakdown` | the drums fall away: pad, chords and the hook far off, then it opens again |
+| `outro` | the groove thins, the hook once more, and the last bar resolves home and rings |
+
+#### Instruments (`music: { instruments: { lead: 'epiano' } }`; all synthesised in modules/instruments.js)
+
+| instrument | parts | what it is |
+|---|---|---|
+| `808` | bass | 808 bass: a sine that drops into its pitch, rings long, saturates and glides between notes |
+| `epiano` | chords lead | electric piano: two-operator FM with a tine, slow beating between two reeds |
+| `felt` | chords lead | felt piano: soft, dark partials with two decay rates and a hammer thud |
+| `piano` | chords lead | grand piano: inharmonic partials, the low ones doubled a hair apart, hammer noise |
+| `guitar` | chords lead arp | nylon guitar: Karplus–Strong strings with a pick position and a body (chords are strummed) |
+| `steel` | chords lead arp | steel-string guitar: a brighter, longer string |
+| `mute` | chords arp | palm-muted guitar: short, dry strings for funk and pop |
+| `harp` | chords arp lead | harp: long, soft plucked strings |
+| `pluck` | arp lead chords | synth pluck: a saw and a pulse through a filter that snaps shut |
+| `poly` | chords pad lead | analog poly synth: two detuned saws and a sub through a low-pass that opens with each note (chorused in the mix) |
+| `stab` | chords | synth stab: a short, bright chord hit (house, funk) |
+| `supersaw` | chords pad lead | supersaw: seven saws spread in pitch and across the stereo field |
+| `strings` | pad chords | string ensemble: four detuned saws with a slow bow and a late vibrato, in stereo |
+| `brass` | pad chords lead | brass section: two saws whose filter blares open on the attack |
+| `pad` | pad | warm pad: detuned pulses, a slow swell, a dark filter |
+| `bell` | lead arp | FM bell: a struck fundamental with a modulated attack and inharmonic overtones |
+| `mallet` | lead arp chords | marimba: a warm bar with a short fourth-partial knock |
+| `vibes` | lead chords arp | vibraphone: long bars with a slow tremolo |
+| `musicbox` | lead arp | music box: a small bright comb, an octave up |
+| `lead` | lead | synth lead: a saw and a pulse, a singing filter, a late vibrato |
+| `whistle` | lead | whistle: a breathy sine with a late vibrato |
+| `square` | lead arp chords | chip pulse (50 % duty), a late vibrato — an 8-bit lead |
+| `pulse` | arp chords lead | chip pulse (25 % duty): thinner, for arpeggios and chords |
+| `sub` | bass | sub bass: a sine with a little second harmonic |
+| `reese` | bass | reese bass: two detuned saws beating under a low filter |
+| `synthbass` | bass | synth bass: a saw and a pulse, the filter plucked shut |
+| `finger` | bass | finger bass: a damped low string with a thump (electric bass) |
+| `upright` | bass | upright bass: a shorter, woodier string with more thump |
+| `chipbass` | bass | chip triangle: the 4-bit stepped triangle of an 8-bit console |
+
+#### Drum kits (`music: { instruments: { drums: 'lofi' } }`)
+
+| kit | what it is |
+|---|---|
+| `lofi` | dusty and soft: a round kick, a dull snare with a finger snap, short dark hats, a shaker |
+| `pop` | clean and punchy: a tight kick, a snare with a clap on top, crisp hats, a tambourine |
+| `house` | four on the floor: a long punchy kick, a clap, tight closed and open offbeat hats, a shaker |
+| `trap` | an 808 kit: a deep long kick, a crisp snare and clap, ticking hats that roll, a rim |
+| `acoustic` | a brushed, roomy kit: a felt kick, a soft snare, a shaker, a tambourine, low toms |
+| `funk` | tight and dry: a short kick, a cracking snare with ghost notes, sixteenth hats, a cowbell, congas |
+| `synthwave` | an eighties machine: a punchy kick, a big gated snare, bright hats, falling electric toms |
+| `cinematic` | drums for a trailer: a taiko, a low boom, a deep snare, metal ticks, big toms, a long cymbal |
+| `ambient` | almost no kit: a soft heartbeat kick, a rim, a shaker, a far cymbal |
+| `chiptune` | a console’s noise channel: a triangle-sweep kick, noise snares and ticks |
+| `orchestral` | orchestral percussion: timpani, a concert bass drum, a field snare, a triangle, a suspended cymbal |
 
 #### Voice presets (`//@voice <preset>`, `reely narrate --preset`, a scene's `voice`; `reely voices presets` prints each one's speaker and numbers, `reely voices sheet` measures them)
 

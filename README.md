@@ -290,6 +290,7 @@ A no-code, accessible, installable app over all of it: a question in, three idea
 - The voice placed in the room: a close mic's proximity, a pan to where the speaker stands, `voiceColor: 'inside' | 'tape'` → [music form](#music-with-a-form-silence-and-the-voice-in-the-room)
 - Voicescore: the score thins under phrases, fills the breaths, answers a question; `narrate --groove` → [voicescore](#type-foley-and-a-score-that-listens)
 - Foley and spatial sound from the picture (`foley: 'auto'`) → [foley](#type-foley-and-a-score-that-listens)
+- A designed effects library: 72 synthesised sounds, four palettes (`//@sfx punchy | organic | digital | cinematic`), `reely sfx` → [designed effects](#type-foley-and-a-score-that-listens)
 - Sound design as data: beds, cues, samples (`Reel.synth`), mix lanes, mutes, stingers, `--stems` → [status](#status)
 - A set's room tone, cloth, footsteps and reverb in realistic shots → [faces to post](#faces-hair-skin-cloth-sets-camera-and-post)
 - Mastered to −16 LUFS / −1 dBTP (`//@loudness`), the delivery file true-peak limited → [recording](#recording)
@@ -524,6 +525,18 @@ What a scene can say about time and about its first frame:
 [`CLAUDE.md`](CLAUDE.md) is the reference: the scene format, the block and object catalogs, word anchors, the
 narration manifest and the layout checks. `videos/sky.scene.js` and `videos/ice.scene.js` are built this way.
 Everything below (the classic scene file, `build.py`, `sheet.py`, `record.py`) keeps working unchanged.
+
+### Dense and alive by default
+
+A scene built from blocks in a 2D style is never a small icon on an empty stage: a lone `figure` fills two thirds of
+the stage's width (write `size` for less), the style's own backdrop pieces keep out of the blocks' place (papercut's
+sun peeks in at a top corner instead of sitting behind the hero), and **ambient life** runs without being asked — a
+hero picture that enters breathes and bobs (≤ 1 %) once settled and rocks once as it lands (one there from the first
+frame holds still). `ambient: true` adds a few particles in the style's idiom behind the blocks; `ambient: false` next
+to `scenes` or on a scene switches it all off; `ambient: { particles: { kind: 'snow', count: 30 }, idle: 0.5, settle:
+false }` tunes it. It closes over a `//@loop on` video and costs well under a
+millisecond a frame. `reely check` warns on a scene that is still sparse (its blocks cover under 22 % of their place)
+or dead (nothing moves for over 2 s), each with the one-line fix. Before / after frames: `docs/quality/batch2-density/`.
 
 ### Particles, liquid and light
 
@@ -1103,6 +1116,18 @@ actor: { act: 'auto', x: 220, y: 1390, scale: 0.6 }                             
 **Acting and lip-sync:** `act: 'auto'` builds the actor's pose track from the say (a greeting waves, a list counts, a
 question thinks, an exclamation wows, "you" and "look" point); `lips` opens the mouth on the phonemes and the voice's level.
 
+**Designed effects** (`modules/sfx.js`): a sound pack of 72 named effects in ten families — interface clicks, whooshes
+(one a doppler pass-by), impacts, risers and downers, chimes and plucks in the score's key, liquid, paper, glass and
+neon, 8-bit, a shutter, a heartbeat, a clock, a reverse cymbal, a record scratch, a tape stop — every one synthesised
+sample by sample (FM, Karplus-Strong strings, modal bars of glass, wood, metal and ceramic, noise grains, resonant
+sweeps, a small plate), bit-exact, with its length known ahead and a `variation` so a repeat never repeats itself.
+`//@sfx punchy` (or `organic`, `digital`, `cinematic`) scores a video with it: each transition type gets its own sound,
+a counter ticks faster and higher and lands on a chime, a liquid pours, drips and fizzes, a particles burst sparkles, a
+*starred* kinetic word slams, a riser ends on the turn. Sounds near a beat line sit on it, nothing doubles within 0.1 s,
+and the effects dip 4 dB around 2 kHz under every spoken word. Without one of those four names a video sounds exactly as
+it did. `reely sfx list | play chimeUp --key D --out x.wav | sheet` hears and measures the library; `reely qa` flags an
+effect more than 3 LU louder than the voice while a word is spoken.
+
 **Foley and spatial sound** (`modules/foley.js`): `foley: 'auto'` listens to the picture — the layout marks, the camera,
 the tracks, the cuts, the world changes — and places synthesised taps, knocks, ticks, swishes and thumps at their exact
 times, each panned where its cause is on screen and placed at its depth (`{ density, palette: 'soft' | 'paper' | 'glass'
@@ -1507,6 +1532,7 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `arp` · `sub` | `on` or `off`: the arpeggio and the sub bass |
 | `lock` | `on` (default) nudges the tempo so every scene is a whole number of bars and every cut lands on a bar line; `off` keeps the tempo exactly as written (`reely narrate --grid` sets it and pads the scenes onto the bar instead) |
 | `arrange` | `on`: the score arranged as a song — sections on bar lines (intro verse build drop breakdown outro), a quiet groove in the mood's feel, a bass line, a returning motif, fills, a riser and a crash; deterministic, opt-in |
+| `genre` · `energy` | `lofi` `pop` `corporate` `cinematic` `synthwave` `house` `trap` `acoustic` `funk` `ambient` `chiptune` `orchestral`: the score in that genre — its own instruments, grooves, harmony and mix, rendered in pure JS (no samples); `energy` 0–1. `mood` is optional then. Personalise it with `music: { genre, key, tempo, feel, energy, instruments, progression, melody, motif, swing, sections }`; `reely music list / demo / sheet` plays and measures the genres without a browser |
 | `fit` | `on` (the default with `arrange=on` in a `//@loop on` video): the tempo bent so the loop is a whole number of bars |
 | `level` · `progression` | accepted and reserved: the score does not read them yet (set the music level with `mix: { music }`) |
 
