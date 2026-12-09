@@ -57,8 +57,8 @@
       const M = MOODS[k];
       M.sa = dark ? mxp(M.bg, M.a, 0.2) : mxp(M.bg, M.a, 0.3);
       M.sb = dark ? mxp(M.bg, M.b, 0.16) : mxp(M.bg, M.b === CREAM ? '#ffffff' : M.b, 0.34);
-      M.sa = R.readable(M.sa, M.bg, dark ? CREAM : INK, 5.5);
-      M.sb = R.readable(M.sb, M.bg, dark ? CREAM : INK, 5.5);
+      M.sa = R.readable(M.sa, M.bg, dark ? CREAM : INK, 9);
+      M.sb = R.readable(M.sb, M.bg, dark ? CREAM : INK, 9);
       INKS.push(M.sa, M.sb);
     }
   const cur = { dark: false, M: MOODS.day },

@@ -279,13 +279,13 @@
           c.beginPath();
           c.rect(0, 0, W, HORIZON);
           c.clip();
-          c.globalAlpha = R.palette ? 0.1 : 0.72; // under a //@palette the sun is an afterglow: the labels at the stage's foot read over it
+          c.globalAlpha = R.palette ? 0.045 : 0.72; // under a //@palette the sun is an afterglow: the labels at the stage's foot read over it
           c.drawImage(sun, W / 2 - 210, HORIZON - 210, 420, 420);
           c.restore();
           c.fillStyle = '#05060f';
           c.fillRect(0, HORIZON, W, H - HORIZON);
           c.globalCompositeOperation = 'lighter';
-          c.fillStyle = grad.radial(c, W / 2, HORIZON, 0, 760, [rgba(M.glow, R.palette ? 0.15 : 0.42), rgba(M.glow, R.palette ? 0.04 : 0.1), rgba(M.glow, 0)]);
+          c.fillStyle = grad.radial(c, W / 2, HORIZON, 0, 760, [rgba(M.glow, R.palette ? 0.09 : 0.42), rgba(M.glow, R.palette ? 0.03 : 0.1), rgba(M.glow, 0)]);
           c.save();
           c.translate(W / 2, HORIZON);
           c.scale(1, 0.34);

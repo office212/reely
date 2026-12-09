@@ -44,7 +44,7 @@
     for (const k in MOODS) {
       const dark = R.lum(p.moods[k][0]) < 0.5,
         [a, b] = p.moods[k];
-      MOODS[k] = dark ? { sky: [b, a, mx(a, p.glow[k], 0.22)], floor: mx(a, p.glow[k], 0.3), dark } : { sky: [mx(a, p.hues[k], 0.3), a, mx(b, p.white, 0.5)], floor: mx(p.hues[k], a, 0.25) };
+      MOODS[k] = dark ? { sky: [b, a, mx(a, p.glow[k], 0.22)].map(c => R.readable(c, '#000000', p.white, 7)), floor: mx(a, p.glow[k], 0.3), dark } : { sky: [mx(a, p.hues[k], 0.3), a, mx(b, p.white, 0.5)], floor: mx(p.hues[k], a, 0.25) };
     }
   }
   const cur = { dark: false, M: MOODS.day };

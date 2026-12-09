@@ -131,7 +131,7 @@
 
   /** The window: jittered panes in the mood's colours under a pointed arch. One plate per mood. */
   const window_ = M =>
-    R.sprite('glass:window:' + M.key + M.top + M.bottom + M.hue, W, H, c => {
+    R.sprite('glass:window:' + M.key + M.top + M.bottom + M.hue + (R.palette ? 'p' : ''), W, H, c => {
       const r = rng(R.hashStr(M.key) + 31),
         cols = 5,
         rows = 9,
@@ -155,11 +155,12 @@
                   ? K.mx(base, P.paper, r.range(0.2, 0.45))
                   : K.mx(base, LEAD, r.range(0, 0.14));
           R.trace(c, q, true);
-          c.fillStyle = grad.linear(c, q[0][0], q[0][1], q[2][0], q[2][1], [K.mx(col, '#ffffff', 0.22), col, K.mx(col, LEAD, 0.16)]);
+          const pane = R.palette && M.dark ? R.readable(col, LEAD, P.paper, 7) : col; // a dark //@palette: deep glass, so the pale lettering reads
+          c.fillStyle = grad.linear(c, q[0][0], q[0][1], q[2][0], q[2][1], [K.mx(pane, '#ffffff', R.palette && M.dark ? 0.06 : 0.22), pane, K.mx(pane, LEAD, 0.16)]);
           c.fill();
           c.stroke();
         }
-      c.fillStyle = grad.radial(c, W / 2, 800, 80, 1100, ['rgba(255,244,205,.26)', 'rgba(255,244,205,0)']); // the sun is behind the middle
+      c.fillStyle = grad.radial(c, W / 2, 800, 80, 1100, [`rgba(255,244,205,${R.palette && M.dark ? 0.08 : 0.26})`, 'rgba(255,244,205,0)']); // the sun is behind the middle
       c.fillRect(0, 0, W, H);
       c.fillStyle = K.mx(LEAD, '#3a3340', 0.5); // stone outside the arch
       for (const s of [0, 1]) {

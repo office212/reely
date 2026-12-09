@@ -269,7 +269,7 @@
         cx = W / 2,
         cy = Math.min(Math.max(H - hh - 40, H - hh * 0.35), H * 0.77),
         th = Math.max(46, hw * 0.12),
-        floor = M.dark ? K.mx(M.hue, P.ink, 0.45) : K.mx(M.hue, '#ffffff', 0.35);
+        floor = M.dark ? (R.palette ? R.readable(K.mx(M.hue, P.ink, 0.45), '#000000', '#ffffff', 7.5) : K.mx(M.hue, P.ink, 0.45)) : K.mx(M.hue, '#ffffff', 0.35);
       // the slab's two sides
       c.fillStyle = K.mx(floor, P.ink, 0.22);
       c.beginPath();

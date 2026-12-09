@@ -63,6 +63,7 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       → out/<name>/colorscript.latest.png + .json (--frames N, --out DIR)
 ./reely style invent --seed N | breed a b | sheet <name> | show | list | check   style genomes: a visual style as data
                                       → styles/genomes/<name>.json, used with //@style genome:<name> (see "Style genomes")
+./reely style contrast [--styles a,b] [--palettes x,y]   every 2D style × every palette × six moods: each title and label ≥ 4.5 : 1 (see "Variety")
 ./reely style distance [--check] [--palettes] | library | differ [--last 3]   how far apart the styles LOOK, measured on
                                       their pixels → out/variety/variety.latest.png + .json; the style library
                                       docs/styles-library.md; the looks farthest from the last delivered videos (see "Variety")
@@ -133,7 +134,7 @@ The complete guide (`docs/reely-guide.html` + `.pdf`) is assembled from `docs/gu
 //@bg #0d1b2a                         required — page colour behind the stage (hex)
 //@ui #ffffff                         required — progress bar / caption highlight (hex)
 //@style flat                         required — one of styles/*.js, or genome:<name> (see "Style genomes")
-//@palette arctic                     optional — a name from palettes.json (or key=value pairs)
+//@palette arctic                     optional — a name from palettes.json (or key=value pairs): every 2D style wears it (see "Variety")
 //@texture static                     optional — static | live | off (default: the style's own; see "Encoding cost")
 //@deliver whatsapp                   optional — whatsapp | tiktok | reels | shorts | youtube | <N>MB: the size budget
 //@aspect 9:16                        optional — 9:16 (default) | 16:9 | 1:1: the frame (see "Aspect ratios")
@@ -677,7 +678,7 @@ centred in the title band and set on at most two lines; the captions span the ca
 | `captions` | x 360–1560, y 875–1035 | x 90–990, y 858–1028 |
 
 A style says which frames it draws (`aspects: ['9:16', '16:9', '1:1']` on the style object): flat, halftone, neon, noir,
-papercut, pixel, thermal, watercolor (the showreel's styles), isometric, swiss, glass and realistic (its camera's field of view follows the frame:
+papercut, pixel, thermal, watercolor (the showreel's styles), isometric, swiss, glass, lineart, riso and realistic (its camera's field of view follows the frame:
 the vertical angle is kept for a tall frame, the horizontal one for a wide frame) do; any other style at another aspect
 fails the build with one line — `//@aspect 16:9: the woodcut style draws 9:16 only so far — styles that draw 16:9: …` — and
 so does a world in such a style. Raw `draw` code reads `S.W`, `S.H` and `S.stage`. The layout QA judges each frame in its
@@ -1212,7 +1213,9 @@ plays exactly as before. Fixture: `tests/musicform.scene.js` (`tests/browser/mus
 
 `//@style genome:zuba` paints the video with a style written as data: `styles/genomes/<name>.json` (`reely-genome/1`:
 palette with explicit colours, fonts, brush, shape, a background per mood, texture, motion signature, decoration,
-transition, title, character body, sound palette), drawn by the generic `styles/_genome.js` through the same style
+transition, title, character body, sound palette, and an optional `flair`: `shade` none | hatch | dots | split inside the
+shapes, `ground` none | rays | arcs | blobs | stripes at `groundAlpha` 0.08–0.35, `title` plain | block | underline — a
+genome without it paints as before; `invent` draws one from a stream of its own, `breed` passes a parent's on), drawn by the generic `styles/_genome.js` through the same style
 interface, so every engine feature works on it. `reely style invent --seed N [--name x]` makes one at random;
 `breed a b [--seed N]` crosses two genomes or hand-written 2D styles (read as approximations: `show flat`);
 `sheet <name>` → `out/genome-<name>.png` (also `styles.py --styles genome:<name>`); `show`, `list`, `check` (exit 1 on a

@@ -23,7 +23,7 @@
     cur = { dark: false, M: null, line: P.ink, page: P.paper, inside: P.paper, spot: P.accent, tint: P.accent };
 
   // its own pages: one bold sheet of colour per mood
-  const OWN = { day: '#ffd95a', warm: '#ff9f8a', cool: '#8fd0ff', soft: '#d9c2ff', vivid: '#ff8fc0' };
+  const OWN = { day: '#ffd23f', warm: '#ff9a84', cool: '#7cc6ff', soft: '#d4b8ff', vivid: '#ff86bb' };
   /** The page of a mood: almost the paper itself (a breath of the mood's colour), or a deep sheet at night. */
   function sheet(M) {
     if (M.dark) return K.mx(M.top, P.ink, 0.55);
@@ -82,7 +82,7 @@
 
   /** The sheet, drawn once per mood: the page, one large ring behind the stage, a horizon, a dotted margin rule. */
   const page = M =>
-    R.sprite('lineart:page3:' + M.key + M.top + M.hue + W, W, H, c => {
+    R.sprite('lineart:page4:' + M.key + M.top + M.hue + W, W, H, c => {
       const bg = sheet(M),
         line = M.dark ? K.mx(P.paper, bg, 0.12) : P.ink,
         spot = spotOf(M),
@@ -107,9 +107,9 @@
       c.arc(cx, cy, rad + 46, 0, TAU);
       c.stroke();
       c.setLineDash([]);
-      c.strokeStyle = rgba(line, M.dark ? 0.13 : 0.1); // contour lines out to the page's corners: the pen never lifts
+      c.strokeStyle = rgba(line, M.dark ? 0.16 : 0.15); // contour lines out to the page's corners: the pen never lifts
       c.lineWidth = 2;
-      for (let q = rad + 104; q < Math.hypot(W, H) * 0.72; q += 58) {
+      for (let q = rad + 104; q < Math.hypot(W, H) * 0.72; q += 46) {
         c.beginPath();
         c.arc(cx, cy, q, 0, TAU);
         c.stroke();
