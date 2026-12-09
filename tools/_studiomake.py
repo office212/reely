@@ -274,6 +274,9 @@ def layout(say, i=0, n=6, topic="", beat="", variant=0, loop=False, avoid=None, 
         cam = cams[(s + i + variant) % len(cams)]
         if name == "kinetic" and cam in ("orbit", "tilt-up", "settle"):
             cam = "push-in"
+        if name == "fold" and cam in ("rise", "push-in"):  # the card stands the stage's full height: a move that carries its
+            safe = [c for c in cams if c not in ("rise", "push-in")]  # foot down runs it into one-word captions (the QA's error)
+            cam = safe[(s + i + variant) % len(safe)]
         if loop and cam in ("settle", "tilt-up", "pull-out"):
             cam = "drift"
         sc["camera"] = cam

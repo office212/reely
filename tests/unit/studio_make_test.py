@@ -166,6 +166,18 @@ try:
     except ValueError:
         pass
 
+    # ── a fold card stands the stage's full height: never a camera move that carries its foot into the captions ──
+    folds = [sc for t in ("Why do tides rise?", "How do bees see?", "Why is ice slippery?") for k in range(6) for v in range(12)
+             for sc in [MK.layout("The earth turns *through* both, so the tide comes twice.", k, 6, t, "", v)] if sc["block"]["type"] == "fold"]
+    check(folds and not [sc["camera"] for sc in folds if sc.get("camera") in ("rise", "push-in")], f"fold cards take no rise or push-in: {sorted({sc.get('camera') for sc in folds})}")
+
+    # ── a studio with its own out folder: the check's, the judge's and perfect's reports land in it ──
+    own = ST.Studio(videos=tmp, out=tmp / "own-out")
+    argv = lambda kind: own.reports_out(kind, "x", ST.job_argv(kind, tmp / "x.scene.js"))  # noqa: E731
+    check(argv("check")[-2:] == ["--out", str(tmp / "own-out" / "x" / "sheet.latest.png")], f"check: the sheet and layout report in the studio's out: {argv('check')[-2:]}")
+    check(argv("judge")[-2:] == ["--out", str(tmp / "own-out" / "x")] and argv("perfect")[-2:] == ["--out", str(tmp / "own-out" / "x")], "judge and perfect: their reports in the studio's out")
+    check("--out" not in ST.Studio(videos=tmp).reports_out("check", "x", ST.job_argv("check", tmp / "x.scene.js")), "the repository's out/: nothing added")
+
     # ── the pipeline, with fake steps ──
     class FakeJobs:
         def cancel(self, jid):
