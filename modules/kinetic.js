@@ -106,7 +106,7 @@
     const lay = (its, s) => {
       const r = breakAt(its, box, s, lh, stack, measure),
         room = box.h - 2 * padAt(s) + 0.5;
-      return r.pages.every(p => p.h <= room) ? r : repage(r, room);
+      return widows(r.pages.every(p => p.h <= room) ? r : repage(r, room), items, room);
     };
     for (;;) {
       const r = lay(items, size),
@@ -135,6 +135,25 @@
       }
       size = Math.max(tall ? floor : min, size * 0.92);
     }
+  }
+  /**
+   * No widow page: a page of one short line (one or two words) that the height turned to — not a sentence end — takes
+   * the last line of the page before, when that page keeps two lines or more and the pair fits: "…begin splitting" /
+   * "the sugar." reads as one beat instead of two words alone on the stage.
+   */
+  function widows(r, items, room) {
+    for (let p = 1; p < r.pages.length; p++) {
+      const a = r.pages[p - 1],
+        b = r.pages[p],
+        last = a.lines[a.lines.length - 1],
+        end = items[last.items[last.items.length - 1]];
+      if (b.lines.length !== 1 || b.lines[0].items.length > 2 || a.lines.length < 3 || STOP.test(end.text) || b.h + last.h > room) continue;
+      a.lines.pop();
+      a.h -= last.h;
+      b.lines.unshift(last);
+      b.h += last.h;
+    }
+    return r;
   }
   /** The same lines, paged by their true heights: a page takes lines while they fit `room`; a sentence end still turns it. */
   function repage(r, room) {
