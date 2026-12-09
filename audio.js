@@ -1933,7 +1933,7 @@
           }
         };
       const got = Reel.sfx.score({
-        palette: S.designed, style: meta.style, video: o.video, starts: S.starts, durs, duration: S.duration, beat: S.track ? 0 : S.beat, beats: o.beats, titles: o.video.titles,
+        palette: S.designed, style: meta.style, video: o.video, words: o.words, starts: S.starts, durs, duration: S.duration, beat: S.track ? 0 : S.beat, beats: o.beats, titles: o.video.titles,
         timeOf, timeScale: Reel.timeScale, cutOf, intro: o.style.transition.intro, present: i => !!Reel.titleOf && (Reel.titleOf(i) || {}).enter === 'none',
         lands: b => {
           const def = Reel.blocks && Reel.blocks.types && Reel.blocks.types[b.type];

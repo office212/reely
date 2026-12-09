@@ -34,7 +34,8 @@
  * electric and 8-bit, glass styles of glass, wood styles of wood); the palette sets the rest and how hard it hits.
  * Nothing doubles: of two sounds within 0.1 s the more important stays, a sound within 0.1 s of one the video writes
  * itself (`sfx`, a `sound` cue) is left out, and foley — which listens to the picture after this — fills only the gaps.
- * A sound within 60 ms of a line of the score's beat grid is moved onto it.
+ * A sound within 60 ms of a line of the score's beat grid is moved onto it. A sound whose moment falls on a spoken word,
+ * or within 0.3 s before one, plays 4.4 dB lower (a riser whose last 0.8 s run over speech 6 dB).
  *
  * THE MIX under a designed palette (audio.js): the fx bus dips 4 dB around 2 kHz (1–4 kHz) while a word is spoken — on
  * top of the duck — and runs through its own glue compressor; every library sound is soft-clipped under −1 dBFS.
@@ -50,6 +51,8 @@
     DESIGNED = ['punchy', 'organic', 'digital', 'cinematic'],
     KNOWN = ['subtle', 'classic', 'off'].concat(DESIGNED),
     DEDUP = 0.1, // seconds: of two sounds this close the more important one stays
+    UNDER = 0.6, // × the gain of a sound that lands on a spoken word or within 0.3 s before one
+    UNDER_RISER = 0.5, // × the gain of a riser whose last 0.8 s run over speech
     SNAP = 0.06, // seconds: a sound this close to a beat-grid line is moved onto it
     VARIATIONS = 5, // the round-robin: a repeated sound comes back as itself after five others
     clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v),
@@ -642,6 +645,16 @@
         }
       }
     }
+    // under the voice: a sound whose moment falls on a spoken word, or within 0.3 s before one, plays UNDER (4.4 dB lower; a
+    // riser whose last 0.8 s run over speech 6 dB) — the word is what the viewer must hear (reely qa: no effect more than 3 LU over the voice)
+    const said = (a, b) => (ctx.words || []).some(w => w.t1 > a && w.t0 < b);
+    for (const e of out) {
+      const k = e.slot === 'riser' ? (said(e.T - 0.8, e.T) ? UNDER_RISER : 1) : said(e.T - 0.1, e.T + 0.3) ? UNDER : 1;
+      if (k < 1) {
+        e.gain *= k;
+        e.under = true;
+      }
+    }
     // never doubling: against what the video writes itself, then among themselves by priority (a counter's ticks may
     // run close together: they only yield to other sounds)
     const mine = (ctx.existing || []).filter(num),
@@ -655,7 +668,7 @@
     return kept.sort((a, b) => a.t - b.t || a.T - b.T).map(e => ({ t: Math.round(e.t * 1e6) / 1e6, fx: e.fx, gain: Math.round(e.gain * 1e4) / 1e4, pitch: Math.round(e.pitch * 1e4) / 1e4, pan: e.pan, slot: e.slot, hit: Math.round(e.T * 1e6) / 1e6 }));
   }
 
-  R.sfx = { make, dur, names, has, list, define, score, slot, designed, pitchKey, LIB, PALETTES, MATERIAL, FAMILY_OF, CUTS, FAMILIES, DESIGNED, KNOWN, VARIATIONS, DEDUP, SNAP };
+  R.sfx = { make, dur, names, has, list, define, score, slot, designed, pitchKey, LIB, PALETTES, MATERIAL, FAMILY_OF, CUTS, FAMILIES, DESIGNED, KNOWN, VARIATIONS, DEDUP, SNAP, UNDER, UNDER_RISER };
 
   // every library sound is an effect like the built-in ones: `fx: 'pour'` in sfx, a track's sfx, a sound cue
   if (R.audio && R.audio.FX && R.audio.library)
