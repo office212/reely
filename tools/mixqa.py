@@ -13,6 +13,8 @@ music, and a loop's seam. Pure numpy (no scipy); `reely qa` (qa.py) and `reely l
     band_jump(x, sr, at, span)             the low / mid / high band levels just before `at` against just after it → dB
     masking(voice, rest, sr)               the voice against everything else in the voice's band (300 Hz – 4 kHz), on
                                            the frames where the voice speaks → { median, p10, low_share, frames }
+    fx_over_voice(voice, fx, sr)           the effects against the voice while a word is spoken (momentary loudness) → the
+                                           stretches where an effect is more than FX_OVER_LU louder than the voice
     pumping(voice, rest, sr)               the music's floor rising in a short breath of the voice over its level under the
                                            phrases either side (a duck that lets go and grabs again) → { events, per_minute, times }
     plot_seam(path, …)                     the loudness across a loop's wrap as a picture (PIL)
@@ -30,6 +32,8 @@ DIP_LU = 6.0  # reely qa: a short-term dip deeper than this outside a declared s
 HOLE_LU = 10.0  # …and deeper than this an error
 MASK_DB = 6.0  # reely qa: in the voice's band the voice should stand this far above the music and the effects…
 MASK_SHARE = 0.3  # …and a mix where more than this share of the spoken frames falls short masks the voice
+FX_OVER_LU = 3.0  # reely qa: an effect louder than the voice by more than this while a word is spoken (a warning)…
+FX_BURY_LU = 6.0  # …and by more than this an error: the word is buried
 PUMP_PER_MIN = 10.0  # reely qa: more swells-and-ducks a minute than this is pumping
 
 
@@ -266,6 +270,29 @@ def masking(voice, rest, sr, band=VOICE_BAND):
     return {"median": round(float(np.median(d)), 2), "p10": round(float(np.percentile(d, 10)), 2), "low_share": round(float(np.mean(d < MASK_DB)), 3), "frames": int(spoken.sum())}
 
 
+def fx_over_voice(voice, fx, sr, over=FX_OVER_LU, window=MOMENTARY, hop=0.05):
+    """
+    The effects stem against the voice stem on the frames where a word is spoken (the voice's momentary loudness within
+    20 LU of its loud frames, above −50 LUFS): the stretches where the effects' momentary loudness is more than `over`
+    LU above the voice's → { events: [{ t0, t1, t, over }], worst (LU: the largest fx − voice on a spoken frame, None
+    without speech), frames }. Both stems as the page bounces them: at the mix's gain, the duck applied.
+    """
+    n = min(len(voice), len(fx))
+    if not n:
+        return {"events": [], "worst": None, "frames": 0}
+    ts, lv = loudness_track(np.asarray(voice)[:n], sr, window, hop)
+    _, lf = loudness_track(np.asarray(fx)[:n], sr, window, hop)
+    spoken = (lv > np.percentile(lv, 95) - 20) & (lv > -50)
+    if not spoken.any():
+        return {"events": [], "worst": None, "frames": 0}
+    d = lf - lv
+    events = []
+    for a, b in _runs(spoken & (d > over)):
+        k = a + int(np.argmax(d[a:b]))
+        events.append({"t0": round(float(ts[a]), 2), "t1": round(float(ts[b - 1] + hop), 2), "t": round(float(ts[k]), 2), "over": round(float(d[k]), 2)})
+    return {"events": events, "worst": round(float(d[spoken].max()), 2), "frames": int(spoken.sum())}
+
+
 def envelope_db(x, sr, win=0.05, hop=0.01):
     """RMS in dBFS every `hop` s over `win` s → (times, dB)."""
     x = _mono2(x).mean(axis=1)
@@ -354,7 +381,7 @@ def plot_seam(path, curve, D, title="", extra=None):
 def page_mix(html, chrome=None):
     """
     Open a built page, bounce its mix and its voice stem → { sr, mix [n, 2], voice [n, 2] | None, declared: [(t0, t1)],
-    regions, loop, duration }. declared: the mutes, a form's silences and the `time` freezes — quiet on purpose.
+    fx [n, 2] | None (the effects stem, with a voice), regions, loop, duration }. declared: the mutes, a form's silences and the `time` freezes — quiet on purpose.
     """
     import record
     from playwright.sync_api import sync_playwright
@@ -370,20 +397,23 @@ def page_mix(html, chrome=None):
               return { narration: !!S.narration, loop: !!S.loop, designed: !!(Reel._video && Reel._video.loop), D: Reel.DURATION,
                        mutes: (S.mutes || []).map(m => [m.t0, m.t1]),
                        holds: Reel.timewarp && Reel.timewarp.holds ? Reel.timewarp.holds() : [] }; }""")
-            voice = None
+            voice = fx = None
             if info["narration"]:
                 _, vd = p.audio_bytes({"stem": "voice", "gainDb": stats.get("gainDb", 0)})
                 _, voice = read_wav(vd)
+                _, fd = p.audio_bytes({"stem": "fx", "gainDb": stats.get("gainDb", 0)})
+                _, fx = read_wav(fd)
         finally:
             p.close()
             br.close()
-    return {"sr": sr, "mix": mix, "voice": voice, "declared": [tuple(x) for x in info["mutes"]] + [tuple(x) for x in info["holds"]], "loop": info["loop"], "designed": info["designed"], "duration": info["D"]}
+    return {"sr": sr, "mix": mix, "voice": voice, "fx": fx, "declared": [tuple(x) for x in info["mutes"]] + [tuple(x) for x in info["holds"]], "loop": info["loop"], "designed": info["designed"], "duration": info["D"]}
 
 
 def analyse(got, dip_lu=DIP_LU):
     """
     page_mix()'s result → (findings [{ level, kind, message, t }], facts): short-term dips outside the declared silences,
-    the duck pumping, the voice masked by the rest, and a loop's seam (its level at the wrap).
+    the duck pumping, the voice masked by the rest, an effect louder than the voice on a spoken word, and a loop's seam
+    (its level at the wrap).
     """
     sr, mix, voice = got["sr"], got["mix"], got["voice"]
     D = got["duration"]
@@ -407,6 +437,12 @@ def analyse(got, dip_lu=DIP_LU):
         if pm["per_minute"] > PUMP_PER_MIN:
             out.append({"level": "warning", "kind": "pumping", "t": pm["times"][0] if pm["times"] else None,
                         "message": f"the music swells and ducks again {pm['events']} times ({pm['per_minute']:.1f} a minute) in the voice's short pauses — the duck pumps: hold it through them (mix: {{ duck: {{ hold: 0.35 }} }})"})
+    if voice is not None and got.get("fx") is not None:
+        fo = fx_over_voice(voice, got["fx"][:n], sr)
+        facts["fx_over_voice"] = fo
+        for e in fo["events"][:6]:
+            out.append({"level": "error" if e["over"] > FX_BURY_LU else "warning", "kind": "fx over voice", "t": e["t"],
+                        "message": f"an effect is {e['over']:.1f} LU louder than the voice while a word is spoken ({e['t0']:.2f}–{e['t1']:.2f} s; more than {FX_OVER_LU:g} LU) — lower that effect's gain or move it off the word"})
     if got["loop"]:
         lv = seam_level(mix, sr)
         facts["seam"] = {k: v for k, v in lv.items() if k != "curve"}

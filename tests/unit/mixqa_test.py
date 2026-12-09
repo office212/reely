@@ -106,6 +106,20 @@ check(pp["per_minute"] > mixqa.PUMP_PER_MIN, f"pumping: a surge in every gap pum
 check(ph["events"] == 0, f"pumping: a held duck does not, got {ph}")
 check(mixqa.pumping(voice, hits, sr)["events"] == 0, f"pumping: drum hits in the breaths are not a pump, got {mixqa.pumping(voice, hits, sr)}")
 
+# an effect louder than the voice while a word is spoken: speech at ≈ −23 LUFS for 2 s, silence, speech again; an effect of
+# 0.4 s at ≈ +10 LU (2.5× the amplitude, and K-weighting favours 1.5 kHz) inside the first phrase is found (once, where it is), the same effect in the silence is not, and one 1 LU over is not
+tt = np.arange(sr * 6) / sr
+speech = 0.07 * np.sin(2 * np.pi * 300 * tt) * (((tt > 0.5) & (tt < 2.5)) | ((tt > 4) & (tt < 5.5)))
+def burst(at, amp):
+    return amp * np.sin(2 * np.pi * 1500 * tt) * ((tt > at) & (tt < at + 0.4))
+fo = mixqa.fx_over_voice(speech, burst(1.2, 0.07 * 2.5), sr)
+check(len(fo["events"]) == 1 and 1.0 < fo["events"][0]["t"] < 1.8 and 6 < fo["events"][0]["over"] < 12, f"fx_over_voice: an effect ≈ 10 LU over a spoken word is found, got {fo}")
+fq = mixqa.fx_over_voice(speech, burst(3.0, 0.07 * 2.5), sr)
+check(fq["events"] == [] and fq["worst"] < 0, f"fx_over_voice: an effect in a pause is nobody's problem, got {fq}")
+fs = mixqa.fx_over_voice(speech, burst(1.2, 0.07 * 1.1), sr)
+check(fs["events"] == [] and 0 < fs["worst"] < mixqa.FX_OVER_LU, f"fx_over_voice: 1 LU over is under the bound, got {fs}")
+check(mixqa.fx_over_voice(np.zeros(sr), burst(0.2, 0.2)[:sr], sr) == {"events": [], "worst": None, "frames": 0}, "fx_over_voice: no speech, nothing to judge")
+
 if FAILS:
     sys.exit(1)
-print("✓ mixqa: loudness, dips, seam_level, spectrum_seam, masking, pumping")
+print("✓ mixqa: loudness, dips, seam_level, spectrum_seam, masking, pumping, fx over voice")

@@ -232,6 +232,18 @@ each bus at its gain in the mix, before the limiter — so they sum to the mix (
 <li><code>reely judge</code> measures loudness (± 1 LU, a short-term range ≥ 4 LU, no holes) — not required to pass.</li>
 </ul>
 
+<h3 id="sound-designed">Designed effects: the library and its palettes (<code>modules/sfx.js</code>)</h3>
+<pre><code>//@sfx punchy                                  // punchy | organic | digital | cinematic
+sfx: [{ at: '3:@pour', fx: 'pour', gain: 0.8 }, { at: '5:@won', fx: 'chimeUp', pitch: 2, variation: 3 }],</code></pre>
+<ul>
+<li><b>The library</b> is 72 named sounds in ten families — <code>ui</code>, <code>whoosh</code>, <code>impact</code>, <code>riser</code>, <code>tonal</code>, <code>liquid</code>, <code>paper</code>, <code>glass</code>, <code>pixel</code>, <code>misc</code> — synthesised from <code>Reel.synth</code> (no sample files, the same bytes everywhere). <code>reely sfx list</code> names them with their lengths; <code>reely sfx play chimeUp --key D --out x.wav</code> writes one; <code>reely sfx sheet</code> writes all of them as one WAV with a spectrogram and measurements.</li>
+<li>Every name is an <code>fx</code> for the <code>sfx</code> list, a track's <code>sfx</code> and <code>sound.cues</code>, with <code>pitch</code>, <code>gain</code>, <code>pan</code> and <code>variation</code> (a seed; a repeated sound is dealt variations 0–4 in turn). A tuned sound (♪ in the catalog) plays in the score's key and scale; <code>pitch</code> moves it by chord tones and octaves.</li>
+<li><b>One rule:</b> the library scores a video by itself only when <code>//@sfx</code> is <code>punchy</code>, <code>organic</code>, <code>digital</code> or <code>cinematic</code>. Without <code>//@sfx</code>, and with <code>subtle</code>, <code>classic</code> or <code>off</code>, a video sounds exactly as before.</li>
+<li>A designed palette places a sound on every cut (by its transition type: a <code>fold</code> folds paper, a <code>liquid</code> wipe splashes, a <code>zoom</code> rushes past), on a title, a block's landing and its timed items, a counter's count-up (accelerating ticks, a landing chime), a liquid's pour, drops and fizz, a particles burst, a kinetic scene's <em>starred</em> words, a shine or flare, and a riser into the director's turn. Paper, neon, pixel, glass and wood styles bring their own material.</li>
+<li>Nothing doubles: of two sounds within 0.1 s the more important stays, and a sound you write yourself wins. A sound within 60 ms of a half-beat line is moved onto it.</li>
+<li>Under a designed palette the effects dip 4 dB around 2 kHz while a word is spoken and pass through a glue compressor. <code>reely qa</code> warns when an effect is more than 3 LU louder than the voice during a word (an error over 6 LU).</li>
+</ul>
+
 <h3 id="sound-foley">Foley and spatial sound (<code>modules/foley.js</code>)</h3>
 <pre><code>foley: 'auto',                                        // density 0.6, the style's palette, gain 1
 foley: { density: 0.8, palette: 'paper', gain: 1.2 },
