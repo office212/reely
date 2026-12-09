@@ -47,7 +47,7 @@ def run(h):
     h.check(mad(frames[0][1], frames[2][1]) > 8, "a day scene and a night scene stand on different platforms")
     ms = p.eval(
         """() => { const st = Array.from(player.sceneStarts), out = []; if (st[st.length - 1] < player.duration - 1e-6) st.push(player.duration);
-          for (let i = 0; i + 1 < st.length; i++) { const ts = []; for (let k = 0; k < 7; k++) { const t = st[i] + (st[i + 1] - st[i]) * (0.35 + 0.08 * k), t0 = performance.now(); window.seek(t); ts.push(performance.now() - t0); }
+          for (let i = 0; i + 1 < st.length; i++) { const ts = []; for (let k = 0; k < 7; k++) { const t = st[i] + (st[i + 1] - st[i]) * (0.35 + 0.08 * k), t0 = performance.now(); window.seek(t); document.getElementById('rl-stage').getContext('2d').getImageData(0, 0, 1, 1); ts.push(performance.now() - t0); }
             ts.sort((a, b) => a - b); out.push(+ts[3].toFixed(1)); } return out; }"""
     )
     print(f"    isometric ms per frame, per scene: {ms}")
