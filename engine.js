@@ -1460,8 +1460,10 @@
       cur.t1 = w.t1;
       cur.stop = /[.!?…:;,—]$/.test(w.w);
     }
-    c.forEach(k => {
+    c.forEach((k, n) => {
       k.text = k.words.map(w => w.w.replace(/\*/g, '')).join(' ');
+      // a chip shows a moment (0.1 s) before its first word — but never while the last word of the chip before it is still being said
+      k.on = n ? Math.min(k.t0, Math.max(k.t0 - 0.1, c[n - 1].t1)) : k.t0 - 0.1;
     });
     chunkCache.set(words, c);
     return c;
@@ -1543,10 +1545,9 @@
     if (!words || !words.length) return;
     if (o.mode === 'word' || o.mode === 'phrase') return drawBigCaption(ctx, words, T, o);
     const chunks = chunkWords(words, o),
-      lead = 0.1,
       tail = o.tail == null ? 0.16 : o.tail;
     let ch = null;
-    for (const c of chunks) if (T >= c.t0 - lead && T < c.t1 + tail) ch = c;
+    for (const c of chunks) if (T >= c.on && T < c.t1 + tail) ch = c;
     if (!ch) return;
     const pm = o.place ? o.place(ch) : null, // inside a transition that moves the pictures: the matrix of the picture these words belong to
       base = o.size || 62;
@@ -1561,7 +1562,7 @@
       minSize: base * 0.7,
     });
     const s = L.size,
-      kin = spring(T - (ch.t0 - lead), { stiffness: 330, damping: 24 }),
+      kin = spring(T - ch.on, { stiffness: 330, damping: 24 }),
       kout = 1 - prog(T, ch.t1 + tail - 0.1, ch.t1 + tail),
       C = captionColors(o);
     const padX = s * 0.6,

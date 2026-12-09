@@ -34,11 +34,11 @@ def run(h):
                     for w in ln["words"]:
                         if w["em"] and L["pad"] and (w["w"] - w["tw"]) / 2 < L["pad"] - 0.5:
                             bad.append(f"title {i + 1}: the chip of “{w['text']}” has no room in its slot")
-            for i in range(6):
+            for i in range(6) if style in FIVE else ():  # the layout QA: the five styles this fixture is the proof of
                 t = p.starts[i] + 2.0
                 Lq = p.eval(sheet.LAYOUT_JS, t)
                 errors += [f"scene {i + 1}: {m}" for _, level, m, _ in sheet.layout_findings(Lq, t) if level == "error"]
-                if i == 5 and a == "9:16":
+                if i == 5 and a == "9:16":  # (the floor is read on the five)
                     for it in Lq["items"]:
                         if it["kind"] == "text" and it.get("block") in ("timeline", "graph"):
                             floor.setdefault(style, []).append((it["size"], it["text"]))

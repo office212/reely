@@ -223,6 +223,9 @@
         lines = o.wrap.maxLines;
       } else L = lay(low);
     }
+    // the floor never costs a label its box: lines held larger are taller, and where they would leave the block's
+    // rectangle the label shrinks on as before
+    if (floor > low && o.box && L.size <= floor + 0.01 && (y - L.height / 2 < o.box.y - 0.5 || y + L.height / 2 > o.box.y + o.box.h + 0.5)) L = lay(low);
     const px = o.plate ? L.size * 0.42 : 0,
       py = o.plate ? L.size * 0.2 : 0,
       left = align === 'center' ? x - L.width / 2 : align === 'right' ? x - L.width : x,
