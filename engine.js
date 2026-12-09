@@ -530,6 +530,19 @@
     const v = toLab(c);
     return v[0] <= L ? hex(c) : hex(fromLab([L, v[1], v[2], 1]));
   };
+  /** WCAG contrast of two colours, 1…21. */
+  function wcag(a, b) {
+    const lin = v => ((v /= 255) <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)),
+      Y = c => ((c = parseColor(c)), 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])),
+      ya = Y(a),
+      yb = Y(b);
+    return (Math.max(ya, yb) + 0.05) / (Math.min(ya, yb) + 0.05);
+  }
+  /** `c` eased toward `to` (steps of 8 %) until `text` stands `least` : 1 on it; a colour that already does is returned as it is. */
+  function readable(c, to, text, least = 4.5) {
+    for (let i = 0; i < 40 && wcag(text, c) < least; i++) c = hex(mix(c, to, 0.08));
+    return c;
+  }
   /**
    * //@palette — one colour scheme for the whole video, independent of the style. build.py resolves the name
    * (palettes.json) or the custom values into { name, paper, ink, accent, colors } and writes it into the page
@@ -557,6 +570,18 @@
       vivid: [mx(c[2], paper, 0.12), mx(c[0], paper, 0.3)],
     };
     for (const k in moods) if (Array.isArray(given[k]) && given[k].length === 2) moods[k] = given[k].map(hex);
+    // every ground reads: a light one is eased toward the paper (a dark one toward black) until the ink (the paper) stands
+    // 5.5 : 1 on it — a palette whose grounds already do is left exactly as it was
+    const whiter = hex(p.white || mix(paper, '#ffffff', 0.6)),
+      lin = v => ((v /= 255) <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)),
+      Y = c => ((c = parseColor(c)), 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])),
+      cr = (a, b) => (Math.max(Y(a), Y(b)) + 0.05) / (Math.min(Y(a), Y(b)) + 0.05);
+    for (const k in moods)
+      moods[k] = moods[k].map(g => {
+        const dark = lum(moods[k][0]) < 0.5;
+        for (let i = 0; i < 24 && cr(dark ? whiter : ink, g) < 5.5; i++) g = mx(g, dark ? '#000000' : paper, 0.08);
+        return g;
+      });
     const glow = {};
     for (const k in hues) glow[k] = lift(hues[k]);
     return {
@@ -1196,6 +1221,8 @@
       o.minSize,
       o.tracking,
       o.balance,
+      o.emPad,
+      o.gap,
       o.dir,
       o.italic,
       fonts.display, // 'display' / 'body' name a role: a living-styles video gives each world its own fonts
@@ -1239,14 +1266,17 @@
     const minSize = o.minSize || size * 0.5;
     for (;;) {
       font = fontOf(o, size);
-      space = measure(ctx, ' ', font) + track * size;
+      space = measure(ctx, ' ', font) + track * size + (o.gap || 0) * size; // o.gap (× the size): more air between words (outlined type)
       lines = [];
       let over = false;
       for (const para of paras) {
-        const wd = para.map(w => measure(ctx, w.text, font) + track * size * w.text.length);
+        // o.emPad (× the size): room on each side of an *emphasised* word — the chip a style paints behind it is part of
+        // the word's slot, so it never touches the word beside it; the word's own width is kept as `tw`
+        const tw = para.map(w => measure(ctx, w.text, font) + track * size * w.text.length),
+          wd = o.emPad ? tw.map((v, j) => (para[j].em ? v + 2 * o.emPad * size : v)) : tw;
         if (wd.some(w => w > maxW)) over = true;
         for (const [a, b] of breakLines(wd, space, maxW, o.balance !== false))
-          lines.push({ words: para.slice(a, b).map((w, j) => ({ text: w.text, em: w.em, w: wd[a + j] })) });
+          lines.push({ words: para.slice(a, b).map((w, j) => (o.emPad && w.em ? { text: w.text, em: w.em, w: wd[a + j], tw: tw[a + j] } : { text: w.text, em: w.em, w: wd[a + j] })) });
       }
       if ((!over && lines.length <= maxLines) || size <= minSize) break;
       size = Math.max(minSize, size * 0.94);
@@ -1390,9 +1420,10 @@
           ctx.clip();
           setBlur(ctx, blur);
         }
-        const color = w.em ? o.accent || o.color || '#111' : o.color || '#111';
-        if (o.paint) o.paint(ctx, { text: w.text, x: -w.w / 2, y: 0, w: w.w, size, em: w.em, i: w.i, k, color }, t);
-        else paintWord(ctx, w.text, -w.w / 2, 0, { color, stroke: o.stroke, halo: o.halo, shadow: o.shadow });
+        const color = w.em ? o.accent || o.color || '#111' : o.color || '#111',
+          tw = w.tw || w.w; // the word's own width: its slot is wider by the emphasis padding (o.emPad)
+        if (o.paint) o.paint(ctx, { text: w.text, x: -tw / 2, y: 0, w: tw, size, em: w.em, i: w.i, k, color }, t);
+        else paintWord(ctx, w.text, -tw / 2, 0, { color, stroke: o.stroke, halo: o.halo, shadow: o.shadow });
         ctx.restore();
       }
     ctx.restore();
@@ -1454,25 +1485,104 @@
       cur.t1 = w.t1;
       cur.stop = /[.!?…:;,—]$/.test(w.w);
     }
-    c.forEach(k => {
+    c.forEach((k, n) => {
       k.text = k.words.map(w => w.w.replace(/\*/g, '')).join(' ');
+      // a chip shows a moment (0.1 s) before its first word — but never while the last word of the chip before it is still being said
+      k.on = n ? Math.min(k.t0, Math.max(k.t0 - 0.1, c[n - 1].t1)) : k.t0 - 0.1;
     });
     chunkCache.set(words, c);
     return c;
   }
+  // ── caption colours: every word on screen reads at 4.5 : 1 against what it sits on ──
+  /** WCAG relative luminance and contrast of two opaque colours. */
+  const relLum = c => {
+    const p = parseColor(c);
+    return 0.2126 * s2l(p[0]) + 0.7152 * s2l(p[1]) + 0.0722 * s2l(p[2]);
+  };
+  const contrastOf = (a, b) => {
+    const x = relLum(a),
+      y = relLum(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  /** A colour with alpha laid over an opaque ground, as the canvas composites it. */
+  const laidOver = (c, ground) => {
+    const p = parseColor(c),
+      g = parseColor(ground),
+      a = p[3] == null ? 1 : p[3];
+    return `rgb(${Math.round(p[0] * a + g[0] * (1 - a))},${Math.round(p[1] * a + g[1] * (1 - a))},${Math.round(p[2] * a + g[2] * (1 - a))})`;
+  };
+  /** `c` moved toward `to` only as far as it takes to reach `min` : 1 against every one of `grounds` (c itself when it does). */
+  function legible(c, grounds, min, to) {
+    const ok = v => grounds.every(g => contrastOf(v, g) >= min);
+    if (ok(c)) return c;
+    let lo = 0,
+      hi = 1;
+    for (let n = 0; n < 12; n++) {
+      const mid = (lo + hi) / 2;
+      if (ok(mix(c, to, mid))) hi = mid;
+      else lo = mid;
+    }
+    return mix(c, to, hi);
+  }
+  const CAP_MIN = 4.5; // the contrast every caption word keeps (WCAG AA for text)
+  const capColorCache = new Map();
+  /**
+   * The colours of a caption chip, made legible once per set of options: the chip is translucent, so a word is judged
+   * against the chip over the brightest and over the darkest picture. → { said, unsaid, active, pill }: a word already
+   * said in the caption colour, one not yet said dimmed toward the chip — as far as 4.5 : 1 allows, never by alpha — and
+   * the word being said in `activeColor` on a pill whose colour is moved off the text just enough to hold 4.5 : 1.
+   */
+  function captionColors(o) {
+    const key = [o.chip, o.color, o.highlight, o.activeColor].join('|');
+    let C = capColorCache.get(key);
+    if (C) return C;
+    const chip = o.chip || 'rgba(22,24,36,.86)',
+      grounds = [laidOver(chip, '#ffffff'), laidOver(chip, '#000000')],
+      light = relLum(o.color || '#ffffff') >= relLum(laidOver(chip, '#808080')),
+      away = light ? '#ffffff' : '#000000',
+      said = legible(o.color || '#ffffff', grounds, CAP_MIN, away),
+      solid = laidOver(chip, light ? '#000000' : '#ffffff');
+    // not yet said: toward the chip's own colour (its hue, not transparency), held a hair above the floor
+    let lo = 0,
+      hi = 0.5;
+    const ok = k => grounds.every(g => contrastOf(mix(said, solid, k), g) >= CAP_MIN + 0.2);
+    if (ok(hi)) lo = hi;
+    else
+      for (let n = 0; n < 12; n++) {
+        const mid = (lo + hi) / 2;
+        if (ok(mid)) lo = mid;
+        else hi = mid;
+      }
+    const active = o.activeColor || '#171923',
+      pill = legible(o.highlight || '#ffd84d', [active], CAP_MIN, relLum(active) > 0.4 ? '#000000' : '#ffffff');
+    C = { said, unsaid: mix(said, solid, lo), active, pill };
+    if (capColorCache.size > 200) capColorCache.clear();
+    capColorCache.set(key, C);
+    return C;
+  }
   /**
    * Kinetic captions: the current phrase sits in a rounded chip and the word
    * being spoken gets a highlight pill, driven by an external word-timestamp
-   * list in global time T.
+   * list in global time T. Every word keeps 4.5 : 1 (captionColors); the chip leaves quickly once its phrase is over
+   * (0.16 s after the last word, gone in 0.1 s), so no empty-looking chip lingers over the picture — unless the next
+   * chip takes over within 0.3 s of that: then it holds until it does, so the chip never blinks out between phrases.
    */
   function drawCaptions(ctx, words, T, o = {}) {
     if (!words || !words.length) return;
-    if (o.mode === 'word') return drawWordCaption(ctx, words, T, o);
+    if (o.mode === 'word' || o.mode === 'phrase') return drawBigCaption(ctx, words, T, o);
     const chunks = chunkWords(words, o),
-      lead = 0.1,
-      tail = o.tail == null ? 0.3 : o.tail;
-    let ch = null;
-    for (const c of chunks) if (T >= c.t0 - lead && T < c.t1 + tail) ch = c;
+      tail = o.tail == null ? 0.16 : o.tail;
+    // a chip whose next one takes over within BLINK s holds until it does: no chip leaves for a few frames and comes back
+    const BLINK = 0.3,
+      off = (c, n) => {
+        const nx = chunks[n + 1];
+        return nx && nx.on - (c.t1 + tail) < BLINK ? Math.max(c.t1 + tail, nx.on) : c.t1 + tail;
+      };
+    let ch = null,
+      end = 0;
+    chunks.forEach((c, n) => {
+      if (T >= c.on && T < off(c, n)) (ch = c), (end = off(c, n));
+    });
     if (!ch) return;
     const pm = o.place ? o.place(ch) : null, // inside a transition that moves the pictures: the matrix of the picture these words belong to
       base = o.size || 62;
@@ -1487,8 +1597,9 @@
       minSize: base * 0.7,
     });
     const s = L.size,
-      kin = spring(T - (ch.t0 - lead), { stiffness: 330, damping: 24 }),
-      kout = 1 - prog(T, ch.t1 + tail - 0.14, ch.t1 + tail);
+      kin = spring(T - ch.on, { stiffness: 330, damping: 24 }),
+      kout = end > ch.t1 + tail ? 1 : 1 - prog(T, ch.t1 + tail - 0.1, ch.t1 + tail), // a held chip is replaced, not faded
+      C = captionColors(o);
     const padX = s * 0.6,
       padY = s * 0.36,
       bw = L.width + padX * 2,
@@ -1501,7 +1612,7 @@
     ctx.globalAlpha *= clamp(kin * 1.5) * kout;
     // o.pop: how hard the chip and the highlight pop (1: as always) — a number, or a function of T (the tension curve's)
     const pop = o.pop == null ? null : Math.max(0, typeof o.pop === 'function' ? +o.pop(T) || 0 : +o.pop || 0),
-      sc = pop == null ? lerp(0.88, 1, kin) : lerp(1 - 0.12 * pop, 1, kin);
+      sc = (pop == null ? lerp(0.88, 1, kin) : lerp(1 - 0.12 * pop, 1, kin)) * lerp(0.94, 1, kout);
     ctx.scale(sc, sc);
     shadow(ctx, 'rgba(0,0,0,.28)', 26, 0, 10);
     shapes.roundRect(ctx, -bw / 2, -bh / 2, bw, bh, o.radius == null ? s * 0.52 : o.radius);
@@ -1520,23 +1631,20 @@
         const active = T >= src.t0 && T < end,
           past = T >= end;
         if (active) {
+          // the pill is opaque from its first frame (it arrives by its scale), so the word on it never passes through
+          // a half-blended moment of low contrast
           const kp = spring(T - src.t0, { stiffness: 560, damping: 26 }),
             hx = s * 0.2;
           ctx.save();
           ctx.translate(w.x + w.w / 2, w.y);
-          if (pop == null) ctx.scale(lerp(0.94, 1, kp), lerp(0.55, 1, kp));
-          else ctx.scale(lerp(1 - 0.06 * pop, 1, kp), lerp(1 - 0.45 * pop, 1, kp));
-          ctx.globalAlpha *= clamp(kp * 1.6);
+          if (pop == null) ctx.scale(lerp(0.94, 1, kp), lerp(0.7, 1, kp));
+          else ctx.scale(lerp(1 - 0.06 * pop, 1, kp), lerp(1 - 0.3 * Math.min(1.5, pop), 1, kp));
           shapes.roundRect(ctx, -w.w / 2 - hx, -s * 0.6, w.w + hx * 2, s * 1.2, s * 0.3);
-          ctx.fillStyle = o.highlight || '#ffd84d';
+          ctx.fillStyle = C.pill;
           ctx.fill();
           ctx.restore();
         }
-        ctx.fillStyle = active
-          ? mix(o.color || '#ffffff', o.activeColor || '#171923', clamp(spring(T - src.t0, { stiffness: 560, damping: 26 }) * 1.5))
-          : past
-            ? o.color || '#ffffff'
-            : rgba(o.color || '#ffffff', 0.5);
+        ctx.fillStyle = active ? C.active : past ? C.said : C.unsaid;
         ctx.fillText(w.text, w.x, w.y + s * 0.03);
       }
     ctx.restore();
@@ -1545,10 +1653,14 @@
     return out;
   }
   /**
-   * One-word captions (captionStyle: 'word', stage 18 — the TikTok look): the word being said, alone, big, centred, with
-   * a heavy outline instead of a chip; a *starred* word of the say in the highlight colour; each word pops in as it is
-   * said (a spring past full size and back) and the last of a phrase lets go a moment after it ends. Options (the
-   * captionStyle object): size (118), upper (false), color, highlight, outline, plate (a chip behind it), x, y.
+   * Big captions without a chip (captionStyle: 'word' — one word at a time, stage 18 — and 'phrase' — two or three
+   * words at a time, the word being said in the highlight and a little larger): heavy type, centred, with a dark outline
+   * that keeps it readable on any picture; each group pops in as its first word is said (a spring past full size and
+   * back) and the last of a phrase lets go a moment after it ends. A *starred* word of the say carries an emphasis mark
+   * (`mark`: a drawn underline — the default —, a 'box' in the highlight behind the word, or 'none') and, one word at a
+   * time, the highlight colour. Options (the captionStyle object, over the style's own `captionStyle.word`): size (118;
+   * 92 for groups), upper, color, highlight, outline, plate (the chip behind it), mark, scale (the said word of a
+   * group, 1.12), pop, font, weight, x, y.
    */
   const wordCache = new WeakMap();
   function wordList(words) {
@@ -1576,46 +1688,107 @@
       // a word shows a moment before it is said (0.06 s), but never before the word before it is half over
       const lead = prev == null ? 0.06 : Math.min(0.06, 0.25 * Math.max(0, w.t0 - prev));
       prev = w.t0;
-      return { text: text || s.replace(/\*/g, ''), em, t0: w.t0, t1: w.t1, on: w.t0 - lead };
+      return { text: text || s.replace(/\*/g, ''), em, t0: w.t0, t1: w.t1, on: w.t0 - lead, stop: /[.!?…:;,—]["'”’)*]*$/.test(String(w.w)) };
     });
     wordCache.set(words, L);
     return L;
   }
-  function drawWordCaption(ctx, words, T, o) {
-    const L = wordList(words),
+  /**
+   * The groups big captions show: one word each ('word'), or two or three ('phrase': at most `maxWords` (3) words and
+   * `maxChars` (16) letters, never across a comma, a sentence end or a pause of 0.4 s — and never a last word left alone
+   * when the group before it can spare one).
+   */
+  const groupCache = new WeakMap();
+  function wordGroups(words, o) {
+    const L = wordList(words);
+    if (o.mode !== 'phrase') return L.map(w => ({ words: [w], on: w.on, t0: w.t0, t1: w.t1, text: w.text }));
+    const maxWords = o.maxWords || 3,
+      maxChars = o.maxChars || 16,
+      key = maxWords + '|' + maxChars;
+    let by = groupCache.get(words);
+    if (!by) groupCache.set(words, (by = {}));
+    if (by[key]) return by[key];
+    const G = [];
+    let cur = null;
+    for (const w of L) {
+      if (!w.text) continue;
+      const gap = cur ? w.t0 - cur.words[cur.words.length - 1].t1 : 0;
+      if (!cur || cur.stop || cur.words.length >= maxWords || cur.chars + w.text.length > maxChars || gap > 0.4) {
+        cur = { words: [], chars: 0, stop: false, joined: !!cur && !cur.stop && gap <= 0.4 };
+        G.push(cur);
+      }
+      cur.words.push(w);
+      cur.chars += w.text.length + 1;
+      cur.stop = w.stop;
+    }
+    // no orphan: a group of one word that ends its phrase takes a word from a group of three before it
+    for (let n = 1; n < G.length; n++) {
+      const g = G[n],
+        b = G[n - 1];
+      if (g.words.length === 1 && g.joined && b.words.length >= 3) g.words.unshift(b.words.pop());
+    }
+    for (const g of G) {
+      g.on = g.words[0].on;
+      g.t0 = g.words[0].t0;
+      g.t1 = g.words[g.words.length - 1].t1;
+      g.text = g.words.map(w => w.text).join(' ');
+    }
+    return (by[key] = G);
+  }
+  const OUTLINE = 'rgb(8,9,14)'; // the outline of big captions: what their colours are made legible against
+  function drawBigCaption(ctx, words, T, o) {
+    const G = wordGroups(words, o),
+      group = o.mode === 'phrase',
       hold = 0.35;
     let lo = 0,
-      hi = L.length - 1,
+      hi = G.length - 1,
       n = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      if (L[mid].on <= T) {
+      if (G[mid].on <= T) {
         n = mid;
         lo = mid + 1;
       } else hi = mid - 1;
     }
     if (n < 0) return;
-    const w = L[n],
-      next = L[n + 1],
-      t0 = w.on,
-      end = next && next.on < w.t1 + hold ? next.on : w.t1 + hold;
-    if (T >= end || !w.text) return;
-    const pm = o.place ? o.place({ words: [w], t0: w.t0, t1: w.t1, text: w.text }) : null,
-      base = o.size || 118,
-      str = o.upper ? w.text.toUpperCase() : w.text,
-      Lt = layoutText(ctx, str, { font: o.font || 'display', weight: o.weight || 900, size: base, maxWidth: o.maxWidth || 840, maxLines: 1, lineHeight: 1.1, minSize: base * 0.5 });
+    const g = G[n],
+      next = G[n + 1],
+      t0 = g.on,
+      end = next && next.on < g.t1 + hold ? next.on : g.t1 + hold;
+    if (T >= end || !g.text) return;
+    const pm = o.place ? o.place({ words: g.words, t0: g.t0, t1: g.t1, text: g.text }) : null,
+      base = o.size || (group ? 92 : 118),
+      mark = o.mark == null ? 'underline' : o.mark,
+      // a boxed word is laid out with its plate (the stars mark it for the layout), and a group's words stand an
+      // outline and the said word's swell apart
+      str = g.words.map(w => (w.em && mark === 'box' && group ? '*' + w.text + '*' : w.text)).join(' '),
+      Lt = layoutText(ctx, o.upper ? str.toUpperCase() : str, {
+        emPad: group && mark === 'box' ? 0.16 : 0,
+        gap: group ? 0.14 + (o.outline == null ? 0.16 : +o.outline || 0) + (Math.max(1, Math.min(1.4, o.scale == null ? 1.12 : +o.scale || 1)) - 1) * 0.5 : 0,
+        font: o.font || 'display',
+        weight: o.weight || 900,
+        size: base,
+        maxWidth: o.maxWidth || 840,
+        maxLines: 1, // a group stays on the caption line: it shrinks before it would climb into the picture
+        lineHeight: 1.12,
+        minSize: base * 0.5,
+      });
     const s = Lt.size,
       pop = o.pop == null ? 1 : Math.max(0, typeof o.pop === 'function' ? +o.pop(T) || 0 : +o.pop || 0),
-      kin = spring(T - t0, { stiffness: 520, damping: 17 }),
+      kin = spring(T - t0, group ? { stiffness: 420, damping: 24 } : { stiffness: 520, damping: 17 }),
       kout = next && next.on <= end + 1e-9 ? 1 : 1 - prog(T, end - 0.1, end),
-      sc = lerp(1 - 0.38 * Math.min(1.5, pop), 1, kin),
-      padX = s * 0.32,
+      sc = lerp(1 - (group ? 0.16 : 0.38) * Math.min(1.5, pop), 1, kin),
+      grow = group ? Math.max(1, Math.min(1.4, o.scale == null ? 1.12 : +o.scale || 1)) : 1,
+      padX = s * 0.32 + (grow - 1) * s,
       padY = s * 0.16,
       bw = Lt.width + padX * 2,
       bh = Lt.height + padY * 2,
       cx = o.x == null ? W / 2 : o.x,
       cy = o.y != null ? o.y : o.bottom != null ? o.bottom - bh / 2 - 10 : 1590,
-      alpha = clamp((T - t0) / 0.05) * kout; // there in full as the word starts, however short it is
+      alpha = clamp((T - t0) / 0.05) * kout, // there in full as the word starts, however short it is
+      plain = legible(o.wordColor || '#ffffff', [o.plate ? laidOver(o.chip || 'rgba(22,24,36,.86)', '#ffffff') : OUTLINE], CAP_MIN, '#ffffff'),
+      hot = legible(o.highlight || '#ffd84d', [o.plate ? laidOver(o.chip || 'rgba(22,24,36,.86)', '#ffffff') : OUTLINE], CAP_MIN, '#ffffff'),
+      ow = s * (o.outline == null ? 0.16 : o.outline);
     ctx.save();
     if (pm) ctx.transform(pm[0], pm[1], pm[2], pm[3], pm[4], pm[5]);
     ctx.translate(cx, cy);
@@ -1623,7 +1796,7 @@
     ctx.scale(sc, sc);
     if (o.plate) {
       shadow(ctx, 'rgba(0,0,0,.28)', 26, 0, 10);
-      shapes.roundRect(ctx, -bw / 2, -bh / 2, bw, bh, s * 0.3);
+      shapes.roundRect(ctx, -bw / 2, -bh / 2, bw, bh, o.radius == null ? s * 0.3 : o.radius);
       ctx.fillStyle = o.chip || 'rgba(22,24,36,.86)';
       ctx.fill();
       noShadow(ctx);
@@ -1634,26 +1807,62 @@
     ctx.direction = 'ltr';
     ctx.lineJoin = 'round';
     ctx.miterLimit = 2;
-    for (const ln of Lt.lines)
-      for (const lw of ln.words) {
-        const x = lw.x,
-          y = lw.y + s * 0.03;
-        if (!o.plate) {
-          shadow(ctx, 'rgba(0,0,0,.45)', s * 0.22, 0, s * 0.06);
-          ctx.lineWidth = s * (o.outline == null ? 0.16 : o.outline);
-          ctx.strokeStyle = 'rgba(8,9,14,.92)';
-          ctx.strokeText(lw.text, x, y);
-          noShadow(ctx);
+    // two passes, so a word's outline never covers the letters of the word beside it
+    for (const pass of o.plate ? [1] : [0, 1])
+      for (const ln of Lt.lines)
+        for (let lw of ln.words) {
+          const w = g.words[lw.i] || g.words[g.words.length - 1],
+            nx = g.words[lw.i + 1],
+            wEnd = nx ? nx.on : Infinity,
+            said = group && T >= w.on && T < wEnd,
+            // the said word of a group swells and settles back as the next one starts
+            k = group ? spring(T - w.on, { stiffness: 560, damping: 22 }) - (nx ? spring(T - nx.on, { stiffness: 420, damping: 30 }) : 0) : 0,
+            z = 1 + (grow - 1) * clamp(k, 0, 1.2),
+            y = s * 0.03,
+            boxed = w.em && mark === 'box',
+            ku = w.em && mark === 'underline' ? ease.outCubic(clamp((T - w.on) / 0.18)) : 0;
+          ctx.save();
+          ctx.translate(lw.x + lw.w / 2, lw.y);
+          if (z !== 1) ctx.scale(z, z);
+          if (lw.tw) lw = { text: lw.text, w: lw.tw }; // a boxed word: its own width inside its padded slot
+          if (pass === 0) {
+            shadow(ctx, 'rgba(0,0,0,.45)', s * 0.22, 0, s * 0.06);
+            ctx.lineWidth = ow;
+            ctx.strokeStyle = 'rgba(8,9,14,.92)';
+            if (boxed) {
+              shapes.roundRect(ctx, -lw.w / 2 - s * 0.16, -s * 0.56, lw.w + s * 0.32, s * 1.12, s * 0.16);
+              ctx.fillStyle = 'rgba(8,9,14,.92)';
+              ctx.fill();
+              ctx.stroke();
+            } else ctx.strokeText(lw.text, -lw.w / 2, y);
+            if (ku > 0) {
+              shapes.roundRect(ctx, -lw.w / 2, s * 0.44, lw.w * ku, s * 0.1, s * 0.05);
+              ctx.stroke();
+            }
+            noShadow(ctx);
+          } else {
+            if (boxed) {
+              shapes.roundRect(ctx, -lw.w / 2 - s * 0.16, -s * 0.56, lw.w + s * 0.32, s * 1.12, s * 0.16);
+              ctx.fillStyle = hot;
+              ctx.fill();
+            }
+            if (ku > 0) {
+              shapes.roundRect(ctx, -lw.w / 2, s * 0.44, lw.w * ku, s * 0.1, s * 0.05);
+              ctx.fillStyle = hot;
+              ctx.fill();
+            }
+            ctx.fillStyle = boxed ? legible(OUTLINE, [hot], CAP_MIN, relLum(hot) > 0.4 ? '#000000' : '#ffffff') : (group ? said : w.em) ? hot : plain;
+            ctx.fillText(lw.text, -lw.w / 2, y);
+          }
+          ctx.restore();
         }
-        ctx.fillStyle = w.em ? o.highlight || '#ffd84d' : o.wordColor || '#ffffff';
-        ctx.fillText(lw.text, x, y);
-      }
     ctx.restore();
-    const out = { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh, text: w.text, alpha, word: true, em: w.em };
+    const out = { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh, text: g.text, alpha, word: true, em: g.words.some(w => w.em) };
+    if (group) out.group = g.words.length;
     if (pm) out.m = pm;
     return out;
   }
-  const type = { layout: layoutText, title: drawTitle, captions: drawCaptions, paintWord, measure, fonts, cues, words: normWords, wordList };
+  const type = { layout: layoutText, title: drawTitle, captions: drawCaptions, paintWord, measure, fonts, cues, words: normWords, wordList, wordGroups, captionColors, contrast: contrastOf, legible, laidOver };
 
   // ══════════════════════════ 7. choreography ═══════════════════════════════
   /**
@@ -3102,7 +3311,7 @@
       // A bare word at video level is fine while exactly one scene says it; otherwise the author says which scene.
       const said = [];
       for (let j = 0; j < SCENES; j++) if (occurrences(j, want).length) said.push(j);
-      if (said.length === 1) return STARTS[said[0]] + anchorTime(said[0], str, raw);
+      if (said.length === 1) return wrapAcross(STARTS[said[0]] + globally(() => anchorTime(said[0], str, raw)));
       if (said.length) throw new Error(`cannot read the time ${quote(raw)} — scenes ${said.map(j => j + 1).join(' and ')} say ${quote(p.phrase)}: at video level name the scene, ${said.map(j => `'${j + 1}:${str}'`).join(' or ')}`);
       const loose = respell(str.slice(1)); // the same diagnosis as inside a scene: a spelling that resolves, and where
       if (loose) {
@@ -3129,8 +3338,26 @@
       hits = occurrences(i, want),
       a = hits[(p.nth || 1) - 1];
     if (a === undefined) throw notSaid(i, p, str, raw, hits);
-    return +((p.edge === 'end' ? ws[a + want.length - 1].t1 : ws[a].t0) + p.off).toFixed(3);
+    const t = +((p.edge === 'end' ? ws[a + want.length - 1].t1 : ws[a].t0) + p.off).toFixed(3);
+    // loop: { narration: 'across' }: a word of the last scene said after the wrap is heard in scene 1's head — the last
+    // scene's own picture is over by then (on the video's timeline the time wraps: timeAt)
+    if (!GLOBAL && across() && i === SCENES - 1 && t > DURS[i] + 1e-6 && ws[a].t0 >= DURS[i] - 1e-6)
+      throw new Error(`${where}the anchor ${quote(raw)} is heard after the wrap — the narration runs across the loop into scene 1 (${(t - DURS[i]).toFixed(2)} s into it), when this scene's picture is over: anchor on an earlier word, or time it on the video's timeline ('${i + 1}:${str}' wraps to scene 1's head)`);
+    return t;
   }
+  /** Seconds the last sentence of a //@loop on video runs past its end (loop: { narration: 'across' }; tools/across.py), else 0. */
+  const across = () => (NARRATION && NARRATION.across > 0 ? +NARRATION.across : 0);
+  /** A time on the video's timeline past the end of a narration that runs across the wrap is that time in the loop's head. */
+  const wrapAcross = T => (across() && T > DURATION + 1e-6 ? Math.round((T - DURATION) * 1e6) / 1e6 : T);
+  let GLOBAL = 0; // > 0 while a scene-local anchor is read for a time on the video's timeline (timeAt)
+  const globally = fn => {
+    GLOBAL++;
+    try {
+      return fn();
+    } finally {
+      GLOBAL--;
+    }
+  };
   /**
    * A time on the VIDEO's timeline, in global seconds — what every video-level key takes (tracks, video camera keys,
    * mix lanes, tension points, sound cues, an sfx without `scene`):
@@ -3165,7 +3392,7 @@
       // seconds past the scene's end would land in a later scene — or were meant as a clock ('4:10' = 250 s)
       if (secs !== null && secs > DURS[n - 1] + 1e-6)
         throw new Error(`cannot read the time ${quote(spec)} — scene ${n} lasts ${+DURS[n - 1].toFixed(2)} s, so ${secs} s into it is past its end: for its last instant write '${n}:@end'; for a time on the video's timeline write seconds (${secs}, or ${n * 60 + secs} for ${n} min ${secs} s)`);
-      return STARTS[n - 1] + timeOf(n - 1, m[2]);
+      return wrapAcross(STARTS[n - 1] + globally(() => timeOf(n - 1, m[2])));
     }
     if (str[0] === '@') return anchorTime(null, str, spec);
     throw cannot();
@@ -3187,7 +3414,7 @@
     if (!(Number.isInteger(e.scene) && e.scene >= 0 && e.scene < SCENES))
       throw new Error(`\`scene: ${quote(e.scene)}\` is outside 0–${SCENES - 1} — in sfx \`scene\` counts from 0 (the global form counts from 1: { at: '${Number.isInteger(e.scene) ? e.scene + 1 : 1}:@word' })`);
     if (typeof spec === 'string' && /^\s*\d+\s*:/.test(spec)) throw new Error(`\`scene: ${e.scene}\` and the global time ${quote(spec)} both name a scene — keep one: { scene: ${e.scene}, at: ${quote(spec.replace(/^\s*\d+\s*:\s*/, '')).replace(/"/g, "'")} } (0-based) or { at: … } alone ('N:…', scenes from 1)`);
-    return STARTS[e.scene] + timeOf(e.scene, spec);
+    return wrapAcross(STARTS[e.scene] + globally(() => timeOf(e.scene, spec)));
   }
   /**
    * The anchors written as string literals in a piece of JavaScript source, where they are an argument of S.at, S.seg,
@@ -5089,13 +5316,21 @@
       ctx.save();
       const cs = video.captionStyle,
         // one word at a time (stage 18): the style's chip colours do not apply — white type, its outline, the highlight
-        wordMode = !!cs && cs.mode === 'word',
+        wordMode = !!cs && (cs.mode === 'word' || cs.mode === 'phrase'),
         box = drawCaptions(
           ctx,
           capWords,
           loops && FR.t >= DURATION ? FR.t - DURATION : FR.t, // a loop's clock is round: the instant after the last frame is 0 s
           wordMode
-            ? Object.assign({ highlight: (style.captionStyle && style.captionStyle.highlight) || meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, cs, cs.color ? { wordColor: cs.color } : null, CARRY.on ? CARRY.opt : null)
+            ? Object.assign(
+                { highlight: (style.captionStyle && style.captionStyle.highlight) || meta.ui },
+                safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null,
+                cs.plate && style.captionStyle ? { chip: style.captionStyle.chip } : null,
+                style.captionStyle && style.captionStyle.word, // the style's own big captions: font, weight, outline, upper, mark, highlight
+                cs,
+                cs.color ? { wordColor: cs.color } : null,
+                CARRY.on ? CARRY.opt : null,
+              )
             : Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, cs, CARRY.on ? CARRY.opt : null),
         );
       ctx.restore();
@@ -5531,6 +5766,13 @@
       // Captions: the scene file's own list, else the words of the narration manifest (video.captions: false turns them off).
       words = normWords(video.captions || (video.captions !== false && NARRATION ? NARRATION.scenes.flatMap(s => s.words || []) : null));
       capWords = words;
+      // loop: { narration: 'across' } (tools/across.py): the last sentence runs on past the wrap — the head of the loop shows its
+      // caption too, a copy of the last scene's words one loop earlier, so the chip at the first frame is the chip at the last
+      if (meta.loop === 'on' && NARRATION && NARRATION.across > 0 && words && SCENES > 1) {
+        const a = STARTS[SCENES - 1],
+          tailWords = words.filter(w => w.t0 >= a - 1e-6).map(w => ({ w: w.w, t0: w.t0 - DURATION, t1: w.t1 - DURATION, wrap: true }));
+        if (tailWords.length) capWords = tailWords.concat(words);
+      }
       safeLayout = video.layout ? video.layout === 'safe' : video.scenes.some(s => s && typeof s === 'object' && (s.blocks || s.say != null));
       Reel.safeLayout = safeLayout;
       mount();
@@ -5663,6 +5905,8 @@
     lum,
     lift,
     sink,
+    contrast: wcag,
+    readable,
     palette: PALETTE,
     makePalette: resolvePalette,
     colorHooks,
@@ -5742,7 +5986,7 @@
         if (!words || !(i >= 0 && i < SCENES)) return;
         const a = STARTS[i],
           b = i + 1 < SCENES ? STARTS[i + 1] : Infinity;
-        capWords = capWords.filter(w => !(w.t0 >= a && w.t0 < b));
+        capWords = capWords.filter(w => !(w.t0 >= a && w.t0 < b) && !(w.wrap && w.t0 + DURATION >= a && w.t0 + DURATION < b));
       },
       /** The world time the picture is drawn at for clock time t (worldTime: t itself without a time hook). */
       worldTime: t => worldTime(clamp(+t || 0, 0, DURATION)),

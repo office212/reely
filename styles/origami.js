@@ -129,6 +129,37 @@
       const r = rng(R.hashStr(M.key) + 21);
       c.fillStyle = R.grad.linear(c, 0, 0, 0, H, [M.top, M.bottom]);
       c.fillRect(0, 0, W, H);
+      // the sheet itself has been folded and opened again: a crease pattern of triangles, each facet a shade off its
+      // neighbour, a thin lit crease between them
+      const q = rng(R.hashStr(M.key) + 55),
+        cell = 216,
+        cols = Math.ceil(W / cell) + 1,
+        rows = Math.ceil(H / (cell * 0.87)) + 1,
+        V = [];
+      for (let j = 0; j <= rows; j++) {
+        V.push([]);
+        for (let i = 0; i <= cols; i++) V[j].push([(i - (j & 1 ? 0.5 : 0)) * cell + q.range(-26, 26), j * cell * 0.87 + q.range(-26, 26)]);
+      }
+      const facet = (a, b, d) => {
+        const y = (a[1] + b[1] + d[1]) / 3,
+          k = q.range(-1, 1);
+        c.fillStyle = K.mx(K.mx(M.top, M.bottom, clamp(y / H)), k < 0 ? (M.dark ? '#000000' : INK) : '#ffffff', Math.abs(k) * (M.dark ? 0.16 : k < 0 ? 0.07 : 0.3));
+        c.beginPath();
+        c.moveTo(a[0], a[1]);
+        c.lineTo(b[0], b[1]);
+        c.lineTo(d[0], d[1]);
+        c.closePath();
+        c.fill();
+        c.stroke();
+      };
+      c.lineWidth = 2;
+      c.strokeStyle = rgba('#ffffff', M.dark ? 0.07 : 0.42);
+      for (let j = 0; j < rows; j++)
+        for (let i = 0; i < cols; i++) {
+          const o = j & 1;
+          facet(V[j][i], V[j][i + 1], V[j + 1][i + (o ? 0 : 1)]);
+          facet(V[j][i + (o ? 1 : 0)], V[j + 1][i], V[j + 1][i + 1]);
+        }
       for (let i = 0; i < 6; i++) {
         const x = (i / 5) * W + r.range(-90, 90),
           w = r.range(330, 560),

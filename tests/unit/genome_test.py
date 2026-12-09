@@ -64,6 +64,22 @@ if committed.is_file():
     want = json.loads(committed.read_text(encoding="utf-8"))
     ok(dump(G.breed(flat, wood, 3, "flatcut")) == dump(want), "styles/genomes/flatcut.json is `reely style breed flat woodcut --seed 3 --name flatcut`")
 
+# ── flair ──────────────────────────────────────────────────────────────────
+g7 = G.invent(7)
+fl = g7.get("flair") or {}
+ok(fl.get("shade") in G.SHADES and fl.get("ground") in G.GROUND_SHAPES[1:] and fl.get("title") in G.TITLE_PLATES[1:] and 0.08 <= fl.get("groundAlpha", 0) <= 0.35,
+   f"invent gives every genome a flair: {fl}")
+bare = {k: v for k, v in g7.items() if k != "flair"}
+ok(G.validate(bare) == [], "a genome without flair is valid (it paints as before)")
+bad = dict(g7, flair=dict(fl, shade="plaid"))
+ok(any("flair.shade" in m for m in G.validate(bad)), "an unknown flair.shade is named")
+bad = dict(g7, flair=dict(fl, groundAlpha=0.9))
+ok(any("flair.groundAlpha" in m for m in G.validate(bad)), "a flair.groundAlpha out of range is named")
+ok("flair" not in c1, "two hand-written parents breed a child without flair")
+ok("flair" in G.breed(g7, flat, 1), "a parent with flair passes it on")
+zuba = json.loads((G.GENOMES / "zuba.json").read_text(encoding="utf-8"))
+ok(G.validate(zuba) == [] and zuba.get("flair", {}).get("shade") == "hatch", "styles/genomes/zuba.json carries its flair")
+
 # ── contrast ───────────────────────────────────────────────────────────────
 ok(G.mix("#000000", "#ffffff", 0) == "#000000" and G.mix("#000000", "#ffffff", 1) == "#ffffff", "mix: the ends are the colours")
 ok(abs(G.contrast("#000000", "#ffffff") - 21) < 1e-6, "contrast: black on white is 21 : 1")

@@ -36,7 +36,10 @@
     const m = K.mood(S, P);
     if (!R.palette) return Object.assign({ key: m.key }, MOODS[m.key] || MOODS.day);
     const c = P.colors;
-    return { key: m.key, base: m.dark ? m.bottom : m.bottom, blobs: [m.hue, c[(c.indexOf(m.hue) + 2) % 6] || c[1], c[4], c[0]], dark: m.dark };
+    // every light is eased toward the ground until the type stands on it (white on a dark ground, where two lights add up)
+    const text = m.dark ? '#ffffff' : P.ink,
+      base = R.readable(m.bottom, m.dark ? '#000000' : P.paper, text, m.dark ? 12 : 7);
+    return { key: m.key, base, blobs: [m.hue, c[(c.indexOf(m.hue) + 2) % 6] || c[1], c[4], c[0]].map(b => R.readable(b, base, text, m.dark ? 10.5 : 5.2)), dark: m.dark };
   }
 
   // ── the aurora ────────────────────────────────────────────────────────────
@@ -227,6 +230,42 @@
       c.stroke();
     });
 
+  /** Sheets of glass leaning in the light behind the card: tilted panes with a bright rim and a sheen across each. */
+  const panes = dark =>
+    sprite(`gs:panes:${dark ? 1 : 0}:${W}:${H}`, W, H, c => {
+      const sheets = [
+        [W * 0.02, H * 0.83, W * 0.66, H * 0.3, -0.2],
+        [W * 0.98, H * 0.06, W * 0.5, H * 0.2, 0.3],
+        [W * 0.92, H * 0.9, W * 0.4, H * 0.17, 0.42],
+      ];
+      for (const [cx, cy, w, h, rot] of sheets) {
+        c.save();
+        c.translate(cx, cy);
+        c.rotate(rot);
+        shapes.roundRect(c, -w / 2, -h / 2, w, h, 44);
+        c.fillStyle = grad.linear(c, -w / 2, -h / 2, w / 2, h / 2, dark ? ['rgba(255,255,255,.13)', 'rgba(255,255,255,.03)'] : ['rgba(255,255,255,.5)', 'rgba(255,255,255,.14)']);
+        c.fill();
+        c.save();
+        c.clip();
+        c.fillStyle = dark ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.3)'; // the sheen: two bands of light across the sheet
+        for (const [u, bw] of [[-0.18, 0.1], [0.02, 0.04]]) {
+          c.beginPath();
+          c.moveTo(w * u, -h / 2);
+          c.lineTo(w * (u + bw), -h / 2);
+          c.lineTo(w * (u + bw) - h * 0.7, h / 2);
+          c.lineTo(w * u - h * 0.7, h / 2);
+          c.closePath();
+          c.fill();
+        }
+        c.restore();
+        c.lineWidth = 3;
+        c.strokeStyle = grad.linear(c, -w / 2, -h / 2, w / 2, h / 2, dark ? ['rgba(255,255,255,.6)', 'rgba(255,255,255,.08)'] : ['rgba(255,255,255,1)', 'rgba(255,255,255,.3)']);
+        shapes.roundRect(c, -w / 2, -h / 2, w, h, 44);
+        c.stroke();
+        c.restore();
+      }
+    });
+
   // the palette the blocks read: on a dark ground the accent is a light pink (the deep one does not read on smoked glass)
   const PAL = Object.assign({}, P);
   Object.defineProperty(PAL, 'accent', { enumerable: true, get: () => (cur.dark && !R.palette ? '#ffa8d8' : P.accent) });
@@ -247,6 +286,7 @@
       const M = (cur.M = moodOf(S));
       cur.dark = !!M.dark;
       aurora(ctx, M, S.T, 7 + R.hashStr(M.key) % 97);
+      if (S.def.panes !== false) ctx.drawImage(panes(M.dark), 0, 0);
       // the frosted card under the stage
       const st = S.stage,
         pad = 46,
@@ -296,6 +336,7 @@
       weight: 800,
       size: 100,
       lineHeight: 1.08,
+      maxLines: 2, // three lines of 100 px reach the apps' top strip: a long title shrinks instead
       effect: 'blur',
       stagger: 0.07,
       dur: 0.7,
@@ -303,24 +344,32 @@
       accent: P.accent,
       y: 335,
       maxWidth: 880,
-      /** Clean type; an emphasised word carries the accent gradient, and on a dark ground every word a soft glow. */
+      /**
+       * Clean type; an emphasised word carries the accent gradient. On a dark ground the words are white (the emphasis a
+       * pale pink-to-lilac gradient) over a soft dark shadow of the ground's own violet, laid twice: the blobs behind a
+       * title can be bright, and the shadow keeps every word readable on them without an outline.
+       */
       paint(ctx, w) {
         if (w.em) {
           const g = ctx.createLinearGradient(w.x, w.y - w.size * 0.4, w.x + w.w, w.y + w.size * 0.4);
-          g.addColorStop(0, cur.dark ? '#ff7cc0' : '#e8318f');
-          g.addColorStop(1, cur.dark ? '#a98bff' : '#6a3dff');
+          const VP = cur.dark && R.palette; // under a //@palette on a dark ground: the palette's accent and its next colour, lifted to read
+          g.addColorStop(0, VP ? R.lift(VP.accent, 0.84) : cur.dark ? '#ffc3e4' : '#e8318f');
+          g.addColorStop(1, VP ? R.lift(VP.colors[(VP.colors.indexOf(VP.accent) + 1) % 6], 0.84) : cur.dark ? '#cdbdff' : '#6a3dff');
           ctx.fillStyle = g;
         } else ctx.fillStyle = cur.dark ? '#ffffff' : P.ink;
         if (cur.dark) {
           ctx.save();
-          ctx.shadowColor = w.em ? 'rgba(255,90,180,.55)' : 'rgba(150,140,255,.45)';
-          ctx.shadowBlur = w.size * 0.3;
+          ctx.shadowColor = 'rgba(18,8,46,.6)';
+          ctx.shadowBlur = w.size * 0.24;
+          ctx.shadowOffsetY = w.size * 0.03;
+          ctx.fillText(w.text, w.x, w.y);
           ctx.fillText(w.text, w.x, w.y);
           ctx.restore();
-        } else ctx.fillText(w.text, w.x, w.y);
+        }
+        ctx.fillText(w.text, w.x, w.y);
       },
     },
-    captionStyle: { chip: 'rgba(22,18,58,.78)', color: '#ffffff', highlight: '#7a5cff', activeColor: '#ffffff', weight: 700 },
+    captionStyle: { chip: 'rgba(22,18,58,.78)', color: '#ffffff', highlight: '#7a5cff', activeColor: '#ffffff', weight: 700, word: { outline: 0.1, weight: 800 } },
 
     transition: { type: 'wipe', duration: 0.9, ease: 'ioCubic', angle: -1.1, feather: 240, bands: ['rgba(255,255,255,.55)', 'rgba(255,255,255,.22)'], bandWidth: 70 },
 

@@ -273,7 +273,7 @@
         }
       },
     },
-    captionStyle: { chip: rgba(INK, 0.94), color: PAPER, highlight: RED, activeColor: '#ffffff', radius: 2, weight: 700, size: 54, maxWidth: 740 },
+    captionStyle: { chip: rgba(INK, 0.94), color: PAPER, highlight: RED, activeColor: '#ffffff', radius: 2, weight: 700, size: 54, maxWidth: 740, word: { upper: true, outline: 0.12 } },
 
     transition: {
       type: 'scan',

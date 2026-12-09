@@ -52,6 +52,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely qa videos/<name>.scene.js     check + every frame and the loudness of the recorded mp4 → qa.latest.json
 ./reely direct videos/<name>.scene.js   deliver → narrate → build → check → perfect → render (+ encode) → qa → fingerprint, unattended;
                                       stops where a person is needed (exit code per step; --proxy-only) → direct.latest.json
+                                      (--loop: a seamless loop — //@loop on, its seam, fit=on — and a loop's seam measured by
+                                      `reely loopqa` after the qa, exit 10 when it fails; see "Loop mode")
 ./reely fingerprint videos/<name>.scene.js   each scene's layout against the delivered ones in videos/.ledger.json (exit 1 on
                                       an equal layout, a warning from 80 % shared cells; --add records a delivered video)
 ./reely reverse out/<name>/<name>.mp4   the scene file + narration manifest back out of a Reely mp4, byte for byte (record.py
@@ -64,6 +66,7 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       → out/<name>/colorscript.latest.png + .json (--frames N, --out DIR)
 ./reely style invent --seed N | breed a b | sheet <name> | show | list | check   style genomes: a visual style as data
                                       → styles/genomes/<name>.json, used with //@style genome:<name> (see "Style genomes")
+./reely style contrast [--styles a,b] [--palettes x,y]   every 2D style × every palette × six moods: each title and label ≥ 4.5 : 1 (see "Variety")
 ./reely style distance [--check] [--palettes] | library | differ [--last 3]   how far apart the styles LOOK, measured on
                                       their pixels → out/variety/variety.latest.png + .json; the style library
                                       docs/styles-library.md; the looks farthest from the last delivered videos (see "Variety")
@@ -151,7 +154,7 @@ The complete guide (`docs/reely-guide.html` + `.pdf`) is assembled from `docs/gu
 //@bg #0d1b2a                         required — page colour behind the stage (hex)
 //@ui #ffffff                         required — progress bar / caption highlight (hex)
 //@style flat                         required — one of styles/*.js, or genome:<name> (see "Style genomes")
-//@palette arctic                     optional — a name from palettes.json (or key=value pairs)
+//@palette arctic                     optional — a name from palettes.json (or key=value pairs): every 2D style wears it (see "Variety")
 //@texture static                     optional — static | live | off (default: the style's own; see "Encoding cost")
 //@deliver whatsapp                   optional — whatsapp | tiktok | reels | shorts | youtube | <N>MB: the size budget
 //@aspect 9:16                        optional — 9:16 (default) | 16:9 | 1:1: the frame (see "Aspect ratios")
@@ -212,7 +215,7 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' } }`), `beats` (override the director's arc),
 `mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle` (`'word'`: one word at a time), `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
 `music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' }, form: 'auto' }`), `beats` (override the director's arc),
-`mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
+`mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle` (`'word'` · `'phrase'`: see "Captions"), `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
 (layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive"), `ambient` (see "Density and ambient life"),
 `worlds` (see "Living styles"), `droste` and `time` (see "Droste and time"), `planes` and `lens` (see "Multiplane"),
@@ -738,7 +741,7 @@ centred in the title band and set on at most two lines; the captions span the ca
 | `captions` | x 360–1560, y 875–1035 | x 90–990, y 858–1028 |
 
 A style says which frames it draws (`aspects: ['9:16', '16:9', '1:1']` on the style object): flat, halftone, neon, noir,
-papercut, pixel, thermal, watercolor (the showreel's styles), isometric, swiss, glass and realistic (its camera's field of view follows the frame:
+papercut, pixel, thermal, watercolor (the showreel's styles), isometric, swiss, glass, lineart, riso and realistic (its camera's field of view follows the frame:
 the vertical angle is kept for a tall frame, the horizontal one for a wide frame) do; any other style at another aspect
 fails the build with one line — `//@aspect 16:9: the woodcut style draws 9:16 only so far — styles that draw 16:9: …` — and
 so does a world in such a style. Raw `draw` code reads `S.W`, `S.H` and `S.stage`. The layout QA judges each frame in its
@@ -814,6 +817,11 @@ sampling costs milliseconds. Under `Reel.texture.force('static' | 'off')` the re
 
 Raw `draw` code joins the QA by using `S.text(ctx, str, x, y, opts)` for labels and
 `S.mark('figure', x, y, w, h)` for anything important it paints.
+
+**Small type.** A label (`Reel.blocks.text`) shrinks to fit its width and lines, but holds a floor while it still fits
+that way: 40 px for a label, 34 px for a note (the body font) — a phone shows the frame at a third of its size. Only a
+label too long for the floor shrinks on, to 62 % of its size (at least 30 px), as before. A title breaks into balanced
+lines (`titleStyle.balance`); an *emphasis* chip is measured with its padding, so it never touches the word beside it.
 
 ### Encoding cost
 
@@ -983,6 +991,27 @@ must be a normal frame step, not as large as another cut, and a level dip or a s
 other loop, a warning). `--fix` makes the safe repairs — `fit=on`, `loop: { seam: 'auto' }`, `//@texture static`, narrating again
 with room at the seam — and measures again. Fixtures: `tests/loop2.scene.js` (narrated, arranged, a morph seam),
 `tests/loop2_bare.scene.js` (no narration, a match seam).
+
+**A loop unattended**: `reely direct x.scene.js --loop` first makes the file a loop the way `--fix` would — `//@loop on`
+under `//@style`, `loop: { seam: 'auto' }`, `fit=on` (not with `arrange=on` or a music file) and scene 1's
+`transition: { intro: false }` out (in a loop it makes the wrap a hard cut) — each a diff, logged; `//@loop off` or
+`//@outro` stops it (exit 4). Every `//@loop on` file then gets a `loopqa` step after the qa: a failed measurement stops
+the run (exit 10) with loopqa's lines, and `direct.latest.json` keeps its numbers under `loopqa`. A video that is not a
+loop runs the steps it always did. `reely new … --loop` and `reely concepts … --scaffold x --loop` scaffold a loop.
+Test: `tests/browser/direct_loop.py` (SLOW).
+**Narration across the wrap** (`tools/across.py`, opt-in): `loop: { narration: 'across' }` lets the last scene's sentence
+run on into scene 1. `reely narrate` lays it out: the picture cuts into scene 1 inside the first word of the last phrase
+(after a comma or a 0.2 s pause; else of its last third of words; `{ across: '@word' }` names the word), on a whole frame
+in whole milliseconds (an eighth of a second); the overhang (≤ 2.5 s) is heard over scene 1's opening — the bounce
+folds the tail past the end onto the head as it does the music's — and scene 1's first word follows ≥ 0.4 s after it
+(silence is opened at the head of the audio when its lead is shorter). The manifest keeps the last scene's words past
+the end on the timeline and says `loop: { across, at, gap, delta, ask }`; the build refuses a manifest the file no longer
+asks for (or asks for differently), `--grid` and `--groove` with it, and a scene-local anchor of the last scene on a word
+heard after the wrap; on the video's timeline (`'4:@word'`, an sfx, a track) that word wraps into the head. The captions
+wrap too: the chip on the last frame is the chip on frame 0, the wrapped words captioned over scene 1. `reely loopqa`
+then wants the speech to cross the wrap in the bounce and scene 1's first word ≥ 0.15 s after it ends. A loop without the
+key narrates, builds and sounds as before. Fixtures: `tests/loopacross.scene.js` (`tests/browser/loopacross.py`),
+`tests/loopacross_anchor_bad.scene.js`, `tests/loopacross_ask_bad.scene.js`; `tests/unit/across_test.py`.
 
 The final mix is normalised to −16 LUFS / −1 dBTP by `record.py`. `//@loudness -14` masters it to another target
 (−24 to −9 LUFS) instead; `reely qa` then checks the file against that target. A file loudness-normalised after
@@ -1214,6 +1243,26 @@ again into a scratch buffer and a specular band is added only where it has paint
 anamorphic streak and ghosts. Fixture `tests/fx.scene.js`, unit tests `tests/unit/fx.test.js`. Cost at 1080×1920
 (Chromium software canvas, median of 24 frames): see the README's "Particles, liquid and light".
 
+### Captions (engine.js drawCaptions / drawBigCaption, modules/graphics.js)
+
+```js
+captionStyle: 'phrase',                                        // next to scenes: 'chip' (the default) · 'word' · 'phrase'
+captionStyle: { mode: 'word', upper: true, mark: 'box' },      // or an object: the keys are in the catalog ("Big captions")
+```
+
+**The chip** (the default): a few words in the style's chip, the word being said on a highlight pill. Every word on screen
+reads at 4.5 : 1 or better (`Reel.type.captionColors`, judged against the translucent chip over a white and over a black
+picture): a word not yet said is dimmed toward the chip's own colour — never by alpha —, the pill is opaque from its first
+frame, and a pill too close to its text is moved off it just far enough. The chip leaves 0.16 s after its phrase and is
+gone 0.1 s later (`tail`) — unless the next chip comes within 0.3 s of that: it holds until it is replaced (no blink). **Big captions** (no chip, a dark outline): `'word'` — one word at a time — and `'phrase'` —
+two or three words (at most `maxWords` 3 and `maxChars` 16, never across a comma, a sentence end or a pause of 0.4 s, no
+word left alone that the group before could share), the word being said in the highlight and `scale` (1.12) larger. A
+*starred* word carries a `mark`: `'underline'` (default: a stroke drawn under it as it is said), `'box'` (a plate in the
+highlight, the word in ink) or `'none'`. A style sets its own big captions in `captionStyle.word` (`{ upper, outline,
+weight, font, mark, highlight }`: swiss, pixel, halftone, noir, thermal and dotmatrix in capitals, swiss and isometric a
+box); the video's keys win. Fixtures: `tests/captions.scene.js`, `tests/captions_phrase.scene.js`
+(`tests/browser/captions.py` measures the colours on the frames of every 2D style; `tests/unit/captions.test.js`).
+
 ### Density and ambient life (modules/ambient.js, tools/density.py)
 
 A block scene in a 2D style is dense and alive without being asked. **Size**: a lone `figure` is 560 px (two thirds of
@@ -1236,6 +1285,7 @@ blueprint, woodcut: the breath only). Never in a scene without blocks: a hand-dr
 under 22 % of the blocks' place — and a **dead** one — every sampled run under 0.15 levels a frame for over 2 s, the
 texture held still — each with its fix; `layout.latest.json` has them under `density`. Fixture: `tests/ambient.scene.js`
 (`tests/browser/ambient.py`, `tests/unit/ambient.test.js`, `tests/unit/density_test.py`).
+
 ### The isometric world and accents (styles/isometric.js, modules/accents.js)
 
 **`//@style isometric` is a diorama.** A library object named in a block stands ON the platform: `house` `tree` `mountain`
@@ -1278,7 +1328,11 @@ timings: a kinetic scene needs `say` and `//@narration`, `--estimate` is enough)
 snaps to a grid line inside it, at most 0.1 s late; needs a beat grid), `from` / `to` (which words), `size` (40–300, the
 largest type), `color`, `accent`, `captions`, and the shared `slot` `box` `title` `pulse`. `at` `land` `enter` `stagger`
 fail the build: the words time it. The fitter shrinks the type from 150 px to 56 px until the words fit; a sentence end
-turns the page. A scene with kinetic type shows no caption chip unless a block says `captions: true` (narration, ducking
+turns the page. A page is never taller than its box: when an emphasised word (1.3×) joins a line after the breaker has
+measured it, the lines are paged again by their true heights (a layout that fitted is left as it was), and the style's
+settled motion keeps its room inside the box (`Reel.kinetic.envelope`: the wave's bob, a slam's jolt); a slam starts from
+at most the size that keeps the word inside the frame. Fixture `tests/kinetic_fit.scene.js` (`tests/browser/kinetic_fit.py`:
+six styles of type × every 2D style's fonts × the three aspects). A scene with kinetic type shows no caption chip unless a block says `captions: true` (narration, ducking
 and anchors are unchanged). `reely narrate` does not speak the stars. **Acting**: `actor: { act: 'auto' }` builds the pose
 track from the say by `Reel.kinetic.ACT` (catalog: "Acting rules"; new poses `count1 count2 count3`); a written `pose` wins.
 **Lip-sync**: `lips` (default true with `act: 'auto'`) opens the mouth by the voice's level and spectral centroid (build.py
@@ -1398,7 +1452,9 @@ plays exactly as before. Fixture: `tests/musicform.scene.js` (`tests/browser/mus
 
 `//@style genome:zuba` paints the video with a style written as data: `styles/genomes/<name>.json` (`reely-genome/1`:
 palette with explicit colours, fonts, brush, shape, a background per mood, texture, motion signature, decoration,
-transition, title, character body, sound palette), drawn by the generic `styles/_genome.js` through the same style
+transition, title, character body, sound palette, and an optional `flair`: `shade` none | hatch | dots | split inside the
+shapes, `ground` none | rays | arcs | blobs | stripes at `groundAlpha` 0.08–0.35, `title` plain | block | underline — a
+genome without it paints as before; `invent` draws one from a stream of its own, `breed` passes a parent's on), drawn by the generic `styles/_genome.js` through the same style
 interface, so every engine feature works on it. `reely style invent --seed N [--name x]` makes one at random;
 `breed a b [--seed N]` crosses two genomes or hand-written 2D styles (read as approximations: `show flat`);
 `sheet <name>` → `out/genome-<name>.png` (also `styles.py --styles genome:<name>`); `show`, `list`, `check` (exit 1 on a
@@ -1419,16 +1475,15 @@ fill, roundness, axis-aligned edges, dark outlines), **layout** (the mass on a 4
 ink, polarity, stroke width, chroma). Each group is divided by its median between the hand-written styles (`NORM`;
 `--calibrate`) and weighted (`WEIGHTS`): 0 is the same pixels, ≈ 1 two ordinary different styles. It prints the closest
 pairs and writes `out/variety/variety.latest.json` (`reely-variety/1`) and `variety.latest.png` (every style's four frames,
-the matrix as a heatmap, the closest pairs side by side). `--check` exits 1 on two styles under `BAR` (0.25) or a probe
+the matrix as a heatmap, the closest pairs side by side). `--check` exits 1 on two styles under `BAR` (0.32) or a probe
 the bar does not catch (`PROBES`: flat with one palette slot repainted — `label%slot=#hex` patches the style's palette in the
 page — origami in candy with its accent changed, origami in candy against its own colours). A signature comes from
 `tests/variety.signatures.json` while its key (the style's file or genome, the fixture, the palette) is unchanged, else it is
 drawn (≈ 6 s) — so a new style file is in the check by itself; `--update` measures everything again and rewrites the cache
 (do it when a style's look changes through the engine, which the key does not see). `--palettes`: the palette axis
 (origami in every palette, colour distance; a pair under 0.3 is a warning) and every style in `//@palette electric` — a
-style whose pixels do not change ignores `//@palette`. Measured: the closest pairs are genome:flatcut · genome:zuba 0.31
-and papercut · glossy 0.33; flat, watercolor, papercut, neon, retro and glossy ignore `//@palette`; ocean · arctic read
-alike. `reely style library` writes `docs/styles-library.md` + `docs/img/styles-library.webp` (each style's look, ground,
+style whose pixels do not change ignores `//@palette`. Measured: the closest pairs are flat · glass 0.41
+and papercut · glossy 0.41; every 2D style honours `//@palette`; ocean · arctic are 0.36 apart, the nearest palettes desert · vintage 0.28 (a warning). `reely style library` writes `docs/styles-library.md` + `docs/img/styles-library.webp` (each style's look, ground,
 colour, swatches, texture, type, motion signature, nearest look, best-for topics). `reely style differ [--last 3]` ranks the
 styles and palettes by their distance to the last delivered videos in `videos/.ledger.json` (cached signatures, nothing
 drawn); `reely concepts` leans its choice of style toward one that looks unlike them (`LOOK`, a tie-breaker, not scored).
@@ -2193,6 +2248,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `glossy` | outCubic | 0.5 · 0.32 | 0.22 · 0.08 · 0.5 | 0.1 | ones | 1 | pop | ioSine 0.08 |
 | `halftone` | outExpo | 0.42 · 0.26 | 0.24 · 0.14 · 0.4 | 0.08 | twos | 0.8 | pop | ioQuart 0.1 |
 | `isometric` | outQuart | 0.5 · 0.3 | 0.1 · 0 · 0.3 | 0.08 | ones | 0.95 | rise | ioCubic 0.07 |
+| `lineart` | ioCubic | 0.7 · 0.4 | 0 · 0 · 0 | 0.1 | ones | 1.15 | fade | ioSine 0.05 |
 | `neon` | outExpo | 0.5 · 0.3 | 0.04 · 0 · 0 | 0.06 | ones | 0.9 | flicker | ioSine 0.09 |
 | `noir` | outQuart | 0.95 · 0.6 | 0 · 0 · 0 | 0.16 | ones | 1.4 | fade | ioQuart 0.045 |
 | `origami` | outQuart | 0.6 · 0.38 | 0.06 · 0.05 · 0 | 0.1 | ones | 1.1 | rise | ioCubic 0.07 |
@@ -2200,6 +2256,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `pixel` | outQuad | 0.42 · 0.25 | 0.12 · 0 · 0 | 0.08 | threes | 0.85 | step | ioQuad 0.08 |
 | `realistic` | outQuint | 0.8 · 0.5 | 0 · 0 · 0 | 0.15 | ones | 1.2 | fade | ioSine 0.06 |
 | `retro` | outCubic | 0.5 · 0.33 | 0.12 · 0.06 · 0 | 0.1 | twos | 1 | pop | ioCubic 0.07 |
+| `riso` | outExpo | 0.45 · 0.28 | 0.06 · 0 · 0 | 0.06 | twos | 0.85 | stamp | ioQuart 0.07 |
 | `space` | outQuint | 0.8 · 0.5 | 0 · 0 · 0 | 0.14 | ones | 1.2 | rise | ioSine 0.07 |
 | `stainedglass` | ioSine | 0.85 · 0.55 | 0 · 0 · 0 | 0.15 | ones | 1.25 | bloom | ioSine 0.05 |
 | `swiss` | outExpo | 0.42 · 0.25 | 0 · 0 · 0 | 0.05 | ones | 0.7 | rise | ioQuart 0.1 |
@@ -2362,6 +2419,7 @@ camera: [['@start', { zoom: 1 }], ['@sun', { zoom: 4, look: 'figure', crop: true
 | `glossy` | in the world | glints sparkling beside the scene · baked at 1×: soft past 2× zoom |
 | `halftone` | on the lens | comic speed lines centred on the frame (sparks in its margins) · on the lens too: the panel border (29 px); only the picture inside it moves |
 | `isometric` | in the world | little blocks bobbing in the margins of the diorama |
+| `lineart` | in the world | pen doodles in the margins: a plus, a ring, a squiggle |
 | `neon` | on the lens | two light trails circling the frame edge |
 | `noir` | on the lens | rain streaks and fog glows over the whole frame: weather on the lens |
 | `origami` | in the world | paper birds crossing the sky |
@@ -2369,6 +2427,7 @@ camera: [['@start', { zoom: 1 }], ['@sun', { zoom: 4, look: 'figure', crop: true
 | `pixel` | in the world | plus-shaped sparkles in the margins · moves in whole 12-px art pixels, its 1× plate scaled nearest-neighbour; never rolls, never smears |
 | `realistic` | on the lens | dark grades behind the title and the captions · the shot is the whole picture: a shake moves all of it (bgParallax 1); its own lens makes the moves |
 | `retro` | in the world | an atom emblem printed in a margin |
+| `riso` | in the world | loose one-ink marks in the margins, printed off register |
 | `space` | on the lens | a dark grade behind the title and a gold rule under it |
 | `stainedglass` | in the world | dust motes drifting in the light · on the lens too: the lead border of the window (16 px); only the picture inside it moves |
 | `swiss` | on the lens | crop marks in the corners, the head rule and the folio (this scene of the video, a row of squares) in the top margin |
@@ -2467,11 +2526,13 @@ tracks: [
 | `glossy` | iris |
 | `halftone` | paper-tear |
 | `isometric` | isotiles |
+| `lineart` | scan |
 | `neon` | scan |
 | `origami` | paper-tear |
 | `papercut` | paper-tear |
 | `pixel` | pixelate |
 | `retro` | scan |
+| `riso` | blinds |
 | `stainedglass` | bloom |
 | `swiss` | columns |
 | `thermal` | scan |
@@ -2519,17 +2580,22 @@ tracks: [
 | `stop` | metres short of the target the camera comes to rest (realistic; default: a head fills the frame) |
 | `duration` | seconds of the cut (default the style’s, at least 0.9 s is good); the outgoing scene runs on past its end while it plays |
 
-#### One-word captions (`captionStyle: 'word'` or `{ mode: 'word', … }` next to `scenes`)
+#### Big captions (`captionStyle: 'word'` — one word at a time — or `'phrase'` — two or three; `{ mode, … }` next to `scenes`; a style's own defaults: its `captionStyle.word`)
 
 | key | what it does |
 |---|---|
-| `size` | the type size in px (default 118; a long word shrinks to fit 840 px) |
+| `mode` | 'word': the word being said, alone · 'phrase': a group of two or three words (never across a comma, a sentence end or a pause), the one being said in the highlight and a little larger · 'chip': the default chip of a few words |
+| `size` | the type size in px (default 118, a group 92; a long word or group shrinks to fit 840 px) |
 | `upper` | true: in capitals |
-| `color` | the word's colour (default white) |
-| `highlight` | a *starred* word's colour (default the style's caption highlight, else //@ui) |
+| `color` | the words' colour (default white) |
+| `highlight` | the colour of a *starred* word (one word at a time) or of the word being said (a group), and of the emphasis mark (default the style's caption highlight, else //@ui; lifted until it reads 4.5 : 1 on the outline) |
+| `mark` | how a *starred* word is marked: 'underline' (default: a stroke drawn under it as it is said) · 'box' (a plate in the highlight behind it, the word in ink) · 'none' |
+| `scale` | a group: how much larger the word being said is set, 1…1.4 (default 1.12; 1: only its colour changes) |
+| `pop` | how hard each word or group pops in, 0…1.5 (default 1; the tension curve drives it) |
 | `outline` | the dark outline, × the size (default 0.16) |
-| `plate` | true: the style's caption chip behind the word instead of the outline |
-| `y` | the word’s centre (default: on the caption line, its bottom at y 1500) |
+| `plate` | true: the style's caption chip behind the words instead of the outline |
+| `maxWords · maxChars` | a group: at most this many words (3) and letters (16) |
+| `y` | the centre of the type (default: on the caption line, its bottom at y 1500) |
 
 #### Gradient mesh (`mesh: 'auto'` or `{ … }` on a scene, or next to `scenes` for every scene; a scene's `mesh: false` turns the video's off there)
 

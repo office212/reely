@@ -15,7 +15,7 @@
  *       shot, the lens racking with it; 2D: the picture zooms about the target), and the next scene opens out of that
  *       point through a growing iris, scaled up from it into place. A moving cut like match / morph (`moves`,
  *       `holdTitle`): the incoming labels travel with their picture, the QA judges them where they are.
- *   captionStyle: 'word'      (or { mode: 'word', size, upper, color, highlight, outline, plate, y })
+ *   captionStyle: 'word'      (or 'phrase'; { mode, size, upper, color, highlight, outline, plate, mark, scale, y })
  *       One word at a time, big and centred, a *starred* word in the highlight, a pop on each (engine.js drawWordCaption).
  *
  * Everything is a pure function of time; nothing changes for a video that uses none of these keys.
@@ -391,8 +391,9 @@
   if (R.transitions) R.transitions.into = into;
 
   // ══════════════════════════ captions ══════════════════════════════════════
-  const CAPTION_MODES = ['word', 'phrase'];
-  const CAPTION_KEYS = ['mode', 'size', 'upper', 'color', 'highlight', 'outline', 'plate', 'chip', 'x', 'y', 'font', 'weight', 'pop', 'maxWidth', 'maxWords', 'maxChars', 'tail', 'radius', 'activeColor', 'wordColor', 'bottom', 'place'];
+  const CAPTION_MODES = ['word', 'phrase', 'chip'];
+  const CAPTION_MARKS = ['underline', 'box', 'none'];
+  const CAPTION_KEYS = ['mode', 'size', 'upper', 'color', 'highlight', 'outline', 'plate', 'chip', 'x', 'y', 'font', 'weight', 'pop', 'maxWidth', 'maxWords', 'maxChars', 'tail', 'radius', 'activeColor', 'wordColor', 'bottom', 'place', 'mark', 'scale'];
   /** `captionStyle: 'word'` is `{ mode: 'word' }`: folded before anything reads the video (the tension curve adds its pop to it). */
   const video = R.video;
   R.video = def => {
@@ -414,12 +415,18 @@
       loop = meta.loop === 'on',
       realistic = meta.style === 'realistic';
     const cs = video && video.captionStyle;
-    if (typeof cs === 'string') out.push(`video captionStyle: ${quote(cs)} — 'word' (one word at a time, the TikTok look) or an object of caption options${near(cs, CAPTION_MODES)}`);
+    if (typeof cs === 'string') out.push(`video captionStyle: ${quote(cs)} — 'word' (one word at a time, the TikTok look), 'phrase' (two or three words at a time) or an object of caption options${near(cs, CAPTION_MODES)}`);
     else if (cs && typeof cs === 'object' && !Array.isArray(cs)) {
-      if (cs.mode != null && !CAPTION_MODES.includes(cs.mode)) out.push(`video captionStyle.mode: ${quote(cs.mode)} — 'word' (one word at a time) or 'phrase' (the chip of a few words: the default)${near(cs.mode, CAPTION_MODES)}`);
-      if (cs.mode === 'word') {
-        for (const k of Object.keys(cs)) if (!CAPTION_KEYS.includes(k)) out.push(`video captionStyle: unknown key '${k}'${near(k, CAPTION_KEYS)} (one-word captions take size, upper, color, highlight, outline, plate, y)`);
+      if (cs.mode != null && !CAPTION_MODES.includes(cs.mode))
+        out.push(`video captionStyle.mode: ${quote(cs.mode)} — 'word' (one word at a time), 'phrase' (two or three words at a time, the said one in the highlight) or 'chip' (a few words in a chip: the default)${near(cs.mode, CAPTION_MODES)}`);
+      if (cs.mode === 'word' || cs.mode === 'phrase') {
+        const what = cs.mode === 'word' ? 'one-word captions' : 'phrase captions';
+        for (const k of Object.keys(cs)) if (!CAPTION_KEYS.includes(k)) out.push(`video captionStyle: unknown key '${k}'${near(k, CAPTION_KEYS)} (${what} take size, upper, color, highlight, outline, plate, mark, scale, pop, y)`);
         if (cs.size != null && !(num(cs.size) && cs.size >= 40 && cs.size <= 220)) out.push(`video captionStyle.size: the word's type size in px, 40–220 — got ${quote(cs.size)}`);
+        if (cs.mark != null && !CAPTION_MARKS.includes(cs.mark)) out.push(`video captionStyle.mark: ${quote(cs.mark)} — how a *starred* word is marked: 'underline' (default), 'box' or 'none'${near(cs.mark, CAPTION_MARKS)}`);
+        if (cs.scale != null && !(num(cs.scale) && cs.scale >= 1 && cs.scale <= 1.4)) out.push(`video captionStyle.scale: how much larger the word being said is set, 1 (not at all) … 1.4 — got ${quote(cs.scale)}`);
+        if (cs.outline != null && !(num(cs.outline) && cs.outline >= 0 && cs.outline <= 0.4)) out.push(`video captionStyle.outline: the outline's width × the type size, 0…0.4 — got ${quote(cs.outline)}`);
+        if (cs.maxWords != null && !(num(cs.maxWords) && cs.maxWords >= 1 && cs.maxWords <= 5)) out.push(`video captionStyle.maxWords: the most words in a group, 1–5 — got ${quote(cs.maxWords)}`);
       }
     }
     scenes.forEach((sc, i) => {
@@ -486,16 +493,21 @@
         ],
       },
       {
-        title: "One-word captions (`captionStyle: 'word'` or `{ mode: 'word', … }` next to `scenes`)",
+        title: "Big captions (`captionStyle: 'word'` — one word at a time — or `'phrase'` — two or three; `{ mode, … }` next to `scenes`; a style's own defaults: its `captionStyle.word`)",
         columns: ['key', 'what it does'],
         rows: [
-          ['size', 'the type size in px (default 118; a long word shrinks to fit 840 px)'],
+          ['mode', "'word': the word being said, alone · 'phrase': a group of two or three words (never across a comma, a sentence end or a pause), the one being said in the highlight and a little larger · 'chip': the default chip of a few words"],
+          ['size', 'the type size in px (default 118, a group 92; a long word or group shrinks to fit 840 px)'],
           ['upper', 'true: in capitals'],
-          ['color', "the word's colour (default white)"],
-          ['highlight', "a *starred* word's colour (default the style's caption highlight, else //@ui)"],
+          ['color', "the words' colour (default white)"],
+          ['highlight', "the colour of a *starred* word (one word at a time) or of the word being said (a group), and of the emphasis mark (default the style's caption highlight, else //@ui; lifted until it reads 4.5 : 1 on the outline)"],
+          ['mark', "how a *starred* word is marked: 'underline' (default: a stroke drawn under it as it is said) · 'box' (a plate in the highlight behind it, the word in ink) · 'none'"],
+          ['scale', 'a group: how much larger the word being said is set, 1…1.4 (default 1.12; 1: only its colour changes)'],
+          ['pop', 'how hard each word or group pops in, 0…1.5 (default 1; the tension curve drives it)'],
           ['outline', 'the dark outline, × the size (default 0.16)'],
-          ['plate', "true: the style's caption chip behind the word instead of the outline"],
-          ['y', 'the word’s centre (default: on the caption line, its bottom at y 1500)'],
+          ['plate', "true: the style's caption chip behind the words instead of the outline"],
+          ['maxWords · maxChars', 'a group: at most this many words (3) and letters (16)'],
+          ['y', 'the centre of the type (default: on the caption line, its bottom at y 1500)'],
         ],
       },
     ],

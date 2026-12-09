@@ -669,6 +669,17 @@ def cmd_narrate(a):
             fail(f"--groove {a.groove}: the music has no beats to land on — `reely beats {a.scene}` shows what it found")
         stretch = G.MAX_STRETCH if (not a.audio or getattr(a, "stretch", False)) else 0.0
         groove = {"lines": glines, "unit": gg["beat"] / (2 if a.groove == "half" else 1), "stretch": stretch, "grid": gg}
+    # loop: { narration: 'across' } — the last sentence runs on across a //@loop on video's wrap (tools/across.py)
+    from tools import across as AC
+    try:
+        across = AC.ask_of(script.get("loopNarration"))
+    except AC.AcrossError as e:
+        fail(str(e))
+    if across is not None:
+        if builder.parse_meta(scene.read_text(encoding="utf-8")).get("loop") != "on":
+            fail("loop: { narration: 'across' } runs the last sentence across a loop's wrap, and this video is not a loop — add //@loop on")
+        if a.grid or a.groove:
+            fail(f"--{'grid' if a.grid else 'groove'} and loop: {{ narration: 'across' }} do not go together: the cut into scene 1 falls inside the last sentence, not on the grid")
     with tempfile.TemporaryDirectory(prefix="reely-narrate-") as tmp:
         work = Path(tmp)
         if a.audio:
@@ -698,9 +709,20 @@ def cmd_narrate(a):
                 out, src, label = narrate_styled(scenes, a, work, paces, snap, groove, parts)
             else:
                 out, src, label = narrate_tts(scenes, a, work, paces, snap, groove, [p[0].get("legacy") for p in parts])
+        wrap = None
+        if across is not None:
+            try:
+                out, wrap = AC.layout(out, across["at"], min_scene=MIN_SCENE)
+            except AC.AcrossError as e:
+                fail(str(e))
+            if src and wrap["delta"] > 0:  # the room for the overhang: silence at the head of the audio (every word moved by it)
+                held = work / "across.wav"
+                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-af", f"adelay={round(wrap['delta'] * 1000)}:all=1",
+                                "-ac", "1", str(held)], check=True)
+                src = held
         audio_name = sha = None
         if src:
-            copy = a.audio and not groove
+            copy = a.audio and not groove and not (wrap and wrap["delta"] > 0)
             ext = src.suffix.lower() if copy else ".mp3"
             audio_name = f"{stem}.narration{ext}"
             dest = scene.parent / audio_name
@@ -736,6 +758,8 @@ def cmd_narrate(a):
         "lead": a.lead,
         "tail": a.tail,
         "duration": round(t, 3),
+        # loop: { narration: 'across' }: the last scene's words past the video's end are heard after the wrap (tools/across.py)
+        **({"loop": {"across": wrap["across"], "at": wrap["at"], "gap": wrap["gap"], "delta": wrap["delta"], "ask": across["at"]}} if wrap else {}),
         # --grid: the cuts sit on this grid; the build plays the score at this tempo (lock off) and refuses a grid that moved
         **({"grid": {"unit": a.grid, "source": grid["source"], "tempo": round(grid["tempo"], 6), **({"lock": "off"} if grid["source"] == "score" else {})}} if grid else {}),
         # --groove: the stressed onsets were moved onto this grid (the same rule: the build plays the tempo as written, and
@@ -779,6 +803,9 @@ def cmd_narrate(a):
         beat = "" if sc["duration"] >= builder.SHORT_BEAT else "   · short beat" + (f" (held {o['held']:g} s to reach the {MIN_SCENE:g} s minimum)" if o["held"] > 0 else "")
         pad = "" if not grid else "   none " if o.get("grid") is None else f"  {o['grid']:+5.2f}"
         say(f"  {i + 1:2d}. {sc['start']:6.2f} s  {sc['duration']:5.2f} s  {pc['lead']:4.2f}  {pc['tail']:4.2f}{pad}  {len(sc['words']):2d} words  {sc['text'][:64]}{delta}{beat}")
+    if wrap:
+        say(f"  across the last sentence runs {wrap['across']:.2f} s past the wrap (the cut inside “{wrap['at']}”) into scene 1, whose first word follows "
+            f"{wrap['gap']:.2f} s later" + (f" — {wrap['delta']:.2f} s of silence opened at the head for it" if wrap["delta"] > 0 else ""))
     if grid and any(o.get("grid") is None for o in out):
         say(f"  ! {sum(o.get('grid') is None for o in out)} cut(s) marked 'none' found no {a.grid} line in the silence between their sentences: the recording "
             "cannot be stretched — leave a longer pause there, or try --grid beat")
@@ -869,8 +896,8 @@ def cmd_new(a):
 //@style {style}
 {"//@palette " + palette if palette else "//"}
 //@fonts default
-//@music mood=playful key=G tempo=110 arp=on sub=on
-//@narration {name}.narration.json
+//@music mood=playful key=G tempo=110 arp=on sub=on{" fit=on" if getattr(a, "loop", False) else ""}
+//@narration {name}.narration.json{chr(10) + "//@loop on" if getattr(a, "loop", False) else ""}
 //
 // Scaffolded by `reely new`. Every scene is { '{' } bg, title, say, block { '}' }:
 //   title  the words on screen (*emphasis* between asterisks)
@@ -881,13 +908,13 @@ def cmd_new(a):
 (function () {{
   'use strict';
   Reel.video({{
-    scenes: [
+{"    loop: { seam: 'auto' },   // the wrap from the last scene into the first (`reely loopqa` measures it)" + chr(10) if getattr(a, "loop", False) else ""}    scenes: [
 {chr(10).join(scenes)}
     ],
   }});
 }})();
 """.replace("{ '{' }", "{").replace("{ '}' }", "}"), encoding="utf-8")
-    say(f"{builder.tint(32, '✓')} {path.relative_to(ROOT)}  ·  style {style}{' · palette ' + palette if palette else ''} · {len(beats)} scenes")
+    say(f"{builder.tint(32, '✓')} {path.relative_to(ROOT)}  ·  style {style}{' · palette ' + palette if palette else ''} · {len(beats)} scenes" + (" · a loop" if getattr(a, "loop", False) else ""))
     say(f"  next: write each scene's title / say / block, then   reely narrate videos/{name}.scene.js")
 
 
@@ -1287,6 +1314,7 @@ def main():
     p.add_argument("--scenes", type=int, default=10)
     p.add_argument("--style")
     p.add_argument("--palette")
+    p.add_argument("--loop", action="store_true", help="a seamless loop: //@loop on, loop: { seam: 'auto' }, the score fit to whole bars")
     p.add_argument("--force", action="store_true")
     p = sub.add_parser("script", help="print the director's brief for a topic")
     p.add_argument("topic")

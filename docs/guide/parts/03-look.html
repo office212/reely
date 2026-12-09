@@ -29,6 +29,8 @@
 <tr><td><code>isometric</code></td><td>an isometric diorama on a 30° grid: library objects (house, tree, mountain, drop, ice, phone, bulb, globe; sun and cloud floating) built as three-tone solids on a seeded platform — meadow, water, city or lab by mood, with props where the blocks leave room; graph bars are columns, a flow is tiles, a timeline a road</td><td>Cubo</td><td>light</td><td>Canvas 2D</td></tr>
 <tr><td><code>swiss</code></td><td>a Swiss kinetic poster: a heavy grotesque flush left on a 12-column grid, giant numerals, colour blocks, rules, masked type</td><td>Otl</td><td>light</td><td>Canvas 2D</td></tr>
 <tr><td><code>glass</code></td><td>a product ad in gradient and glass: aurora backgrounds, frosted cards with a lit rim, glowing glass shapes</td><td>Iri</td><td>light</td><td>Canvas 2D</td></tr>
+<tr><td><code>lineart</code></td><td>monoline illustration: one thin pen line around white cut-outs on a bold sheet of colour, an accent block slid behind every shape, a light serif</td><td>Lin</td><td>light</td><td>Canvas 2D</td></tr>
+<tr><td><code>riso</code></td><td>a two-ink risograph poster: every colour separated onto two drums, line screens, overprints off register, a flood of ink through a coarse screen</td><td>Duo</td><td>light</td><td>Canvas 2D</td></tr>
 <tr><td><code>realistic</code></td><td>lit 3D shots through a lens: soft shadows, light in haze, depth of field, motion blur, fur, grain</td><td>the shot's subject</td><td>dark</td><td>WebGL (Three.js) · GPU style</td></tr>
 </tbody></table>
 
@@ -91,7 +93,7 @@ python styles.py --style flat --palettes all   # one style in every palette → 
 <tr><td><code>aurora</code></td><td>violet and emerald with a lime glow</td><td><code>arctic</code></td><td>ice blues with one warm light</td></tr>
 </tbody></table>
 
-<figure><img src="palettes.png" alt="The flat style in its own colours and in each of the twelve palettes"><figcaption><code>python styles.py --style flat --palettes all</code>: one style, first in its own colours and then in the twelve palettes.</figcaption></figure>
+<figure><img src="palettes.png" alt="The flat style in its own colours and in each of the named palettes"><figcaption><code>python styles.py --style flat --palettes all</code>: one style, first in its own colours and then in the twelve palettes.</figcaption></figure>
 
 <div class="grid">
 <figure><img src="img/palette-none.webp" alt="none"><figcaption><code>none</code> (the style's own colours)</figcaption></figure>
@@ -109,6 +111,7 @@ python styles.py --style flat --palettes all   # one style in every palette → 
 <figure><img src="img/palette-arctic.webp" alt="arctic"><figcaption><code>arctic</code></figcaption></figure>
 </div>
 
+<p>Six more, added with the contrast check: <code>jewel</code> (emerald, sapphire, ruby, amethyst), <code>editorial</code> (warm newsprint: brick, mustard, ink blue), <code>pastel</code> (sorbet pastels on cream), <code>duotone</code> (two inks only), <code>luxe</code> (gold on black, every mood dark) and <code>mintcoral</code> (mint and coral with a deep teal). Every 2D style wears a palette — its objects, its accent and its ground per mood — and keeps its own drawing; <code>reely style contrast</code> draws every style in every palette on six moods and fails on a title or label under 4.5 : 1.</p>
 <p>Set a palette in the scene file or on the command line:</p>
 <pre><code>//@palette ocean                         a named palette
 //@palette ocean accent=#ff0066          …with single values replaced

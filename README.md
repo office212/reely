@@ -150,7 +150,7 @@ A video is data: a title, a sentence and a block per scene, timed by the narrati
 <td width="33%" valign="top">
 
 ### 🎨 2D styles and motion
-Twenty-two styles, twelve palettes, genomes that invent more; motion signatures, worlds that change style mid-scene.<br>
+Twenty-four styles, eighteen palettes, genomes that invent more; motion signatures, worlds that change style mid-scene.<br>
 → [Styles](#twenty-two-styles-one-interface)
 
 </td>
@@ -256,7 +256,7 @@ A no-code, accessible, installable app over all of it: a question in, three idea
 - Kinetic type: `pop` `slam` `type` `wave` `stack` `split` → [kinetic type](#type-foley-and-a-score-that-listens)
 - The colour script: `colorscript: 'auto'` grades the video along its tension → [beyond the camera](#beyond-the-camera-worlds-morphs-droste-depth-and-colour)
 - `//@texture static | live | off` and moving-texture accents, for the bitrate → [blocks](#the-authoring-layer-videos-from-blocks)
-- One-word captions (`captionStyle: 'word'`) → [graphics in the world](#graphics-in-the-world)
+- Captions: the chip (every word ≥ 4.5 : 1), one word at a time (`captionStyle: 'word'`), two or three (`'phrase'`), a mark on *starred* words → [captions](#captions)
 
 </details>
 
@@ -1124,6 +1124,31 @@ Measured table and what still sounds weak: [docs/quality/batch2-voices](docs/qua
 
 ---
 
+## Captions
+
+Captions are burned in, word by word, from the narration manifest. Three looks, chosen next to `scenes`:
+
+```js
+captionStyle: 'phrase',                                     // 'chip' (the default) · 'word' · 'phrase'
+captionStyle: { mode: 'word', upper: true, mark: 'box' },   // or an object
+```
+
+- **The chip** (default): a few words in the style's chip, the word being said on a highlight pill. Every word on screen
+  reads at 4.5 : 1 or better: words not yet said are dimmed toward the chip's own colour, never by transparency; the
+  pill is opaque from its first frame; the chip is gone a quarter of a second after its phrase.
+- **`'word'`**: one big word at a time, with a dark outline instead of a chip.
+- **`'phrase'`**: two or three words at a time (never across a comma, a sentence end or a pause), the word being said in
+  the highlight colour and a little larger (`scale`, 1.12).
+- A *starred* word of the `say` carries an emphasis `mark`: `'underline'` (a stroke drawn under it as it is said — the
+  default), `'box'` (a plate in the highlight colour, the word in ink) or `'none'`.
+- Each style brings its own big captions (`captionStyle.word` on the style: capitals in swiss, pixel, halftone, noir,
+  thermal and dotmatrix; a box in swiss and isometric); `size`, `upper`, `color`, `highlight`, `outline`, `plate`, `pop`
+  and `y` on the video win.
+
+Small labels hold a floor as well: a block's label is never set under 40 px and a note never under 34 px while it still
+fits, and kinetic type never leaves its box (the fitter pages its lines by their true heights and keeps room for the
+wave's bob and a slam's jolt). Proof frames: `docs/quality/batch2-type/`.
+
 ## Type, foley and a score that listens
 
 <img src="docs/img/readme-type.webp" alt="Five frames: kinetic type popping and typing the narration, an actor acting its line, and one scene in two invented style genomes" width="100%">
@@ -1331,6 +1356,8 @@ one scene afterwards? `python record.py videos/cats.scene.js --scenes 3` re-rend
 | `isometric` | an isometric diorama on a 30° grid: library objects built as three-tone solids standing on a seeded platform (meadow, water, city or lab by mood, with props), graph bars as columns, a flow as tiles, a timeline as a road, layers that parallax under a camera | Cubo | light | Canvas 2D |
 | `swiss` | a Swiss kinetic poster: heavy grotesque type set flush left on a 12-column grid, giant scene numerals, colour blocks, rules, titles revealed through masks, flat pictograms | Otl | light | Canvas 2D |
 | `glass` | a product ad in gradient and glass: aurora backgrounds, frosted cards with a light rim, glowing glass shapes, smooth blurred-in type | Iri | light | Canvas 2D |
+| `lineart` | monoline illustration: one thin pen line around white cut-outs on a bold sheet of colour, an accent block slid behind every shape, contour rings, a light serif | Lin | light | Canvas 2D |
+| `riso` | a two-ink risograph poster: every colour separated onto two drums, line screens, overprints off register, a flood of ink through a coarse screen | Duo | light | Canvas 2D |
 | `realistic` | lit 3D shots through a lens: soft shadows, light in haze, depth of field, motion blur, fur, grain | the shot's subject | dark | WebGL (Three.js) · GPU style |
 
 Every style brings its own mascot, and every mascot understands the same seven poses, so
@@ -1354,9 +1381,9 @@ show every block, the actor, the camera and the captions in them.
 A style decides *how* things are drawn; a palette decides *in which colours*. Any style takes any
 palette, and without one nothing changes: every style uses its own colours, pixel for pixel as before.
 
-<a href="https://office212.github.io/reely/palettes.png"><img src="docs/palettes.png" alt="The flat style in its own colours and in each of the twelve named palettes" width="100%"></a>
+<a href="https://office212.github.io/reely/palettes.png"><img src="docs/palettes.png" alt="The flat style in its own colours and in each of the named palettes" width="100%"></a>
 
-<p align="center"><sub><code>python styles.py --style flat --palettes all</code>: one style, its own colours first, then the twelve palettes.</sub></p>
+<p align="center"><sub><code>python styles.py --style flat --palettes all</code>: one style, its own colours first, then the named palettes.</sub></p>
 
 | palette | colours | | palette | colours |
 |---|---|---|---|---|
@@ -1365,7 +1392,10 @@ palette, and without one nothing changes: every style uses its own colours, pixe
 | `forest` | moss, fern and bark with warm amber | | `electric` | hot pink, cyan and acid yellow |
 | `candy` | bubblegum pink, sky blue, lemon, grape | | `berry` | raspberry, plum and peach |
 | `desert` | terracotta, sand and sage | | `citrus` | orange, lime and lemon with slate |
-| `aurora` | violet and emerald with a lime glow | | `arctic` | ice blues with one warm light |
+| `aurora` | violet and emerald with a lime glow | | `arctic` | pale steel blues and lilac with one peach light |
+| `jewel` | emerald, sapphire, ruby and amethyst | | `editorial` | warm newsprint: brick, mustard, ink blue |
+| `pastel` | sorbet pastels on cream | | `duotone` | two inks only: a red and a deep blue |
+| `luxe` | gold on black, every mood dark | | `mintcoral` | mint and coral with a deep teal |
 
 A palette is five things: `paper`, `ink`, `accent` and a list of six `colors` (see `palettes.json`).
 Set it in the scene file or on the command line:
@@ -1382,6 +1412,11 @@ python build.py videos/sky.scene.js --palette none          # ignore the file's 
 ```
 
 To add a palette, add an entry to `palettes.json`; it is available to every style at once.
+
+Every 2D style wears a palette — its objects, its accent and, per mood, its ground — and keeps its own drawing; without
+`//@palette` a style is exactly its own colours. `./reely style contrast` draws every style in every palette on six
+moods (`tests/palettes.scene.js`) and fails on a title or label under 4.5 : 1; the engine eases a palette's mood grounds
+until its ink stands 5.5 : 1 on them, so a new palette starts readable.
 
 ### A different style for every video
 
@@ -1418,7 +1453,7 @@ pixels, about 1 for two ordinary different styles. It prints the closest pairs a
 
 The check reads cached signatures (`tests/variety.signatures.json`) for unchanged style files and draws only a new or
 edited style, so a style added to `styles/` is checked by itself. Flat with one palette slot repainted lands at 0.03 and
-is caught; the closest two real looks today are genome:flatcut · genome:zuba (0.31) and papercut · glossy (0.33). The
+is caught; the closest two real looks today are flat · glass (0.41) and papercut · glossy (0.41), against a bar of 0.32. The
 [style library](docs/styles-library.md) lists every look with its swatches, texture, motion signature and topics, and
 `reely concepts` prefers a style that looks unlike the last videos delivered.
 
@@ -1525,7 +1560,7 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `//@series` | | a series' bible, `series/<name>.json`: its look, music, cast, set and opening laid under the file |
 | `//@narration` | | a narration manifest `<name>.narration.json` written by `reely narrate` (audio + word timings: per-scene durations, captions and word anchors — see CLAUDE.md), or simply an audio file next to the scene file (`.mp3` `.wav` `.m4a` `.ogg` `.webm` `.flac`); it is embedded in the page, level-matched, and drives the ducking |
 | `//@sfx` | | `off` stops the director from scoring sound effects automatically; `subtle` plays them from a soft palette out of the voice's band (the default with `arrange=on`; `classic` keeps the style's own) |
-| `//@loop` | | `on`: a seamless loop — no opening wipe or closing fade, scene 1 cut in from the last scene, the sound's tail folded onto its head; `loop: { seam: 'auto' }` next to `scenes` makes the wrap a designed cut (a morph or a match); `./reely loopqa` measures the seam (`--fix` repairs it) |
+| `//@loop` | | `on`: a seamless loop — no opening wipe or closing fade, scene 1 cut in from the last scene, the sound's tail folded onto its head; `loop: { seam: 'auto' }` next to `scenes` makes the wrap a designed cut (a morph or a match); `./reely loopqa` measures the seam (`--fix` repairs it); `loop: { narration: 'across' }` lets the last sentence run on across the wrap into scene 1 (`reely narrate` lays it out) |
 | `//@motion` | | `classic` (default: the historic motion), `style` (the style's motion signature: its ease, overshoot, cadence and stagger) or a style id to borrow one; a video-level `motion: { … }` overrides fields |
 | `//@autoplay` | | `on` or `off`: start playing on load (default on) |
 | `//@outro` | | length of the fade at the very end, in seconds (default 0.45) |
@@ -1771,7 +1806,7 @@ Stage 21 made it harder and more useful:
 
 | command | what it does | key flags |
 |---|---|---|
-| `new <name>` | scaffold `videos/<name>.scene.js` from the director's arc | `--topic` `--scenes` `--style` `--palette` `--force` |
+| `new <name>` | scaffold `videos/<name>.scene.js` from the director's arc | `--topic` `--scenes` `--style` `--palette` `--loop` `--force` |
 | `script "<topic>"` | print the director's brief (beats, word budgets) | `--scenes` `--json` |
 | `concepts "<topic>"` | three competing concepts, scored for novelty, cost and fit | `--n` `--seed` `--deliver` `--ledger` `--json` `--scaffold NAME` `--pick K` `--force` |
 | `topics [file]` | a ranked topic library (novelty, fit, hook, demand) | `--top` `--series` `--ledger` `--analytics` `--json` `--scaffold NAME` `--pick` `--force` |
@@ -1808,7 +1843,7 @@ Stage 21 made it harder and more useful:
 | `poster <file>` | the best frame → `poster.png` + `thumb.png` | `--at` `--per-scene` `--aspect` `--out` |
 | `variants <file>` | N variants of one file, built; judged and ranked | `--n` `--axes style,palette,hook,pace,music,tension,time` `--seed` `--judge` `--no-original` `--pick K\|best` |
 | `reverse <mp4>` | the scene file back out of a Reely mp4; any other → a scaffold | `--out` `--force` `--show` `--foreign` `--title` |
-| `direct <file>` | the whole pipeline unattended, an exit code per step | `--deliver` `--proxy-only` `--estimate` `--passes` `--bar` `--ledger` `--workers` |
+| `direct <file>` | the whole pipeline unattended, an exit code per step; a loop's seam measured by `loopqa` (exit 10) | `--deliver` `--loop` `--proxy-only` `--estimate` `--passes` `--bar` `--ledger` `--workers` |
 | `analytics import \| show \| weights` | views and retention → `videos/.analytics.json`; the judge reweighted | import: `--into` `--replace`; show: `--bar` `--json` |
 | `selftest [names…]` | the toolchain's own tests | `--quick` `--slow` `--golden` `--only` `--shard K/N` `--tag` `--skip-tag` `--plan` `--timings` |
 | `golden save \| check \| against <ref> \| list` | the regression baseline of every frame and audio bounce | check: `--quick` `--allow` `--diff-dir` `--brief` `--strict-new` `--baseline`; save: `--update` `--lock` `--frames` |
@@ -2075,7 +2110,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `styles/realistic.js` · `styles/_models.js` | the realistic render mode: renderer, light rigs, lens, particles · the sculpting kit and the subjects |
 | `blocks.js` · `objects.js` | the block catalog (comparison, flow, graph…) and the icon library every style draws in its own look |
 | `modules/*.js` | twenty-six engine modules bundled into every video: `series` `motion` `tension` `cuts` `edit` `multiplane` `droste` `camera` `beats` `tracks` `kinetic` `loop` `reactive` `morph` `worlds` `graphics` `fx` `synth` `sound` `arrange` `foley` `musicform` `voicescore` `mic` `timewarp` `colorscript` (`./reely catalog` lists what each reads and hooks) |
-| `palettes.json` | twelve named palettes; every style takes any palette |
+| `palettes.json` | eighteen named palettes; every style takes any palette |
 | `videos/seed.scene.js` | the proof video (watercolor, 10 × 8 s) |
 | `videos/leaves.scene.js` | 9 scenes × 70/9 s = 70 s (papercut) |
 | `videos/salt.scene.js` | 12 scenes × 7.5 s = 90 s (flat), scored by the director |

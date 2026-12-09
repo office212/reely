@@ -10,5 +10,12 @@
   "electric": { "about": "hot pink, cyan and acid yellow",          "paper": "#f4f6ff", "ink": "#0d0b2e", "accent": "#ff2e93", "colors": ["#ff2e93", "#00c2ff", "#f8f32b", "#00e5a0", "#5b2eff", "#ff8a00"] },
   "berry":    { "about": "raspberry, plum and peach",               "paper": "#fbf1f4", "ink": "#2d1b33", "accent": "#c9184a", "colors": ["#c9184a", "#7b4b94", "#ffb5a7", "#4d908e", "#4a1942", "#ff758f"] },
   "citrus":   { "about": "orange, lime and lemon with slate",       "paper": "#fffbe6", "ink": "#2b3a1e", "accent": "#f3722c", "colors": ["#f3722c", "#90be6d", "#f9c74f", "#43aa8b", "#577590", "#f8961e"] },
-  "arctic":   { "about": "ice blues with one warm light",           "paper": "#f3f8fc", "ink": "#1b2a41", "accent": "#3a86ff", "colors": ["#3a86ff", "#8ecae6", "#ffd6a5", "#98c1d9", "#324a5f", "#b8c0ff"] }
+  "arctic":   { "about": "frost: pale ice, steel and lavender, one warm light", "paper": "#f5f7fb", "ink": "#232a3d", "accent": "#5a6ee0", "colors": ["#6f8fb8", "#c9d6e6", "#ffd9ad", "#aab3d6", "#39445e", "#d6cdf2"] },
+  "jewel":    { "about": "deep jewel tones: emerald, amethyst, sapphire, a ruby accent", "paper": "#f7f2ea", "ink": "#1a1033", "accent": "#c2185b", "colors": ["#0f7b6c", "#5e2ca5", "#e0a100", "#1456a0", "#2a0f4a", "#c2185b"] },
+  "editorial": { "about": "a magazine page: vermilion, cobalt and mustard on white, ink-black type", "paper": "#fbfbf8", "ink": "#16161a", "accent": "#d83a2a", "colors": ["#d83a2a", "#1f4fbf", "#f0b429", "#8a8f98", "#1c1c1f", "#9cc3e6"] },
+  "pastel":   { "about": "soft pastels: rose, sky, butter, mint and lilac", "paper": "#fffaf6", "ink": "#3b3560", "accent": "#e85a8f", "colors": ["#ffa3c0", "#a8d8f0", "#ffe6a0", "#b6e6c8", "#b9a9e8", "#ffc9a8"] },
+  "duotone":  { "about": "a high-contrast duotone: signal red and ultramarine on cream", "paper": "#fff7e8", "ink": "#12123a", "accent": "#ff3b30", "colors": ["#ff3b30", "#1f2bd6", "#ff3b30", "#1f2bd6", "#12123a", "#ff8a80"] },
+  "luxe":     { "about": "dark luxury: gold and champagne on black, every mood a dark ground", "paper": "#f6ecd2", "ink": "#0e0d0b", "accent": "#d4af37", "colors": ["#d4af37", "#e8d5a0", "#b8862c", "#8c7a5a", "#2a2620", "#f3e3b5"],
+                "moods": { "day": ["#221d14", "#0e0d0b"], "warm": ["#2a1f10", "#100c07"], "cool": ["#1b1c1c", "#0b0c0c"], "night": ["#0e0d0b", "#000000"], "soft": ["#262019", "#12100c"], "vivid": ["#33260d", "#120d05"] } },
+  "mintcoral": { "about": "fresh mint and coral with a sunny yellow", "paper": "#f4fffa", "ink": "#143a36", "accent": "#f2553f", "colors": ["#ff6b57", "#3ecfa8", "#ffd36b", "#8fe3d0", "#1f6f66", "#ffb3a3"] }
 }

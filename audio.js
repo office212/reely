@@ -2378,6 +2378,10 @@
     } // rejoin sustained notes
     scheduleDuck(g, T, toCtx);
     playNarration(g, S.voiceBuffer, live.c0 + Math.max(0, S.narrationAt - T), T - S.narrationAt);
+    // loop: { narration: 'across' } (tools/across.py): the head of the loop also hears the last sentence's tail (the bounce folds it)
+    const VM = root.__VIDEO_META__,
+      over = S.loop && VM && VM.narration ? +VM.narration.across || 0 : 0;
+    if (over > 0 && T < over) playNarration(g, S.voiceBuffer, live.c0, S.duration + T - S.narrationAt);
     playTrack(g, S.trackBuffer, live.c0, T);
     g.out.gain.cancelScheduledValues(0);
     g.out.gain.setTargetAtTime(live.muted ? 0 : 1, live.c0 - 0.02, 0.012);

@@ -37,6 +37,22 @@
     soft:  { sky: ['#120a2e', '#2a1458', '#472080'], glow: '#ff3df0', grid: '#8a5cff', sun: ['#ffd1f7', '#8a5cff'] },
     vivid: { sky: ['#20062c', '#56105a', '#a01868'], glow: '#ffe53d', grid: '#ff3df0', sun: ['#ffe53d', '#ff3df0'] },
   };
+  if (R.palette) {
+    // //@palette — the video's colours as gas in the tubes: each slot lifted until it glows on the dark, every mood a
+    // night sky built from the palette's ink and that mood's hue; the tubes, the bloom, the grid and the sun stay neon's
+    const p = R.palette,
+      mx = (a, b, k) => R.hex(R.mix(a, b, k)),
+      B = p.colors.map(c => R.lift(c, 0.82)),
+      base = mx(p.ink, '#02030a', 0.74);
+    Object.assign(PAL, { ink: mx(p.paper, '#ffffff', 0.5), paper: base, accent: R.lift(p.accent, 0.72), magenta: R.lift(p.accent, 0.72), cyan: B[1], yellow: B[2], lime: B[3], violet: B[4], orange: B[5] });
+    if (PAL.cyan === PAL.magenta) PAL.cyan = B[0];
+    PAL.list = [B[1], B[0], B[2], B[3], B[5], B[4]];
+    for (const k in MOODS) {
+      const g = R.lift(p.hues[k], 0.72),
+        n = (['day', 'warm', 'cool', 'night', 'soft', 'vivid'].indexOf(k) + 2) % 6;
+      MOODS[k] = { sky: [mx(base, '#000000', 0.3), R.sink(mx(base, g, k === 'night' ? 0.1 : 0.2), 0.3), R.sink(mx(base, g, k === 'night' ? 0.2 : k === 'vivid' ? 0.3 : 0.26), 0.4)], glow: g, grid: k === 'night' ? g : B[n] === g ? PAL.magenta : B[n], sun: [mx(B[2], '#ffffff', 0.3), g === PAL.magenta ? B[4] : PAL.magenta] };
+    }
+  }
   const cur = { M: MOODS.day },
     HORIZON = R.aspect.y(1330); // the floor's horizon: the stage's foot (1330 at 9:16)
 
@@ -263,13 +279,13 @@
           c.beginPath();
           c.rect(0, 0, W, HORIZON);
           c.clip();
-          c.globalAlpha = 0.72;
+          c.globalAlpha = R.palette ? 0.045 : 0.72; // under a //@palette the sun is an afterglow: the labels at the stage's foot read over it
           c.drawImage(sun, W / 2 - 210, HORIZON - 210, 420, 420);
           c.restore();
           c.fillStyle = '#05060f';
           c.fillRect(0, HORIZON, W, H - HORIZON);
           c.globalCompositeOperation = 'lighter';
-          c.fillStyle = grad.radial(c, W / 2, HORIZON, 0, 760, [rgba(M.glow, 0.42), rgba(M.glow, 0.1), rgba(M.glow, 0)]);
+          c.fillStyle = grad.radial(c, W / 2, HORIZON, 0, 760, [rgba(M.glow, R.palette ? 0.05 : 0.42), rgba(M.glow, R.palette ? 0.02 : 0.1), rgba(M.glow, 0)]);
           c.save();
           c.translate(W / 2, HORIZON);
           c.scale(1, 0.34);
@@ -424,7 +440,7 @@
         ctx.fillText(w.text, w.x, w.y); // white-hot centre
       },
     },
-    captionStyle: { chip: 'rgba(8,10,28,.88)', color: PAL.ink, highlight: PAL.magenta, activeColor: '#ffffff' },
+    captionStyle: { chip: 'rgba(8,10,28,.88)', color: PAL.ink, highlight: PAL.magenta, activeColor: '#ffffff', word: { outline: 0.1, highlight: PAL.magenta } },
 
     transition: { type: 'iris', duration: 0.85, ease: 'ioCubic', feather: 30, ring: PAL.cyan, ringWidth: 9, ringGlow: 34 },
 

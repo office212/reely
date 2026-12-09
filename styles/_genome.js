@@ -19,6 +19,7 @@
     SH = G.shape,
     BG = G.background,
     TX = G.texture,
+    FL = G.flair || {}, // optional: shading inside the shapes, a large structure on the ground, the title's plate
     SEED = hashStr(ID);
 
   const P = K.palette({ paper: G.palette.paper, ink: G.palette.ink, accent: G.palette.accent, colors: G.palette.colors });
@@ -84,6 +85,28 @@
           K.patFill(ctx, speck(ctx));
           ctx.restore();
         }
+        if (FL.shade && FL.shade !== 'none') {
+          // the shape's own shading: its lower right in a darker cut of its colour (split), or under a screen of lines or dots
+          const b = K.box(F),
+            deep = K.mx(c, INK, 0.24);
+          ctx.save();
+          R.trace(ctx, F, true, smooth);
+          ctx.clip();
+          if (FL.shade === 'split') {
+            ctx.translate(b.cx, b.cy);
+            ctx.rotate(-0.5);
+            ctx.fillStyle = deep;
+            ctx.fillRect(-b.r * 2, b.r * 0.08, b.r * 4, b.r * 2);
+            ctx.fillStyle = rgba('#ffffff', 0.3); // the cut catches the light
+            ctx.fillRect(-b.r * 2, b.r * 0.08 - 3, b.r * 4, 3);
+          } else {
+            ctx.translate(b.cx + b.w * 0.16, b.cy + b.h * 0.16);
+            ctx.rotate(PI / 4);
+            ctx.fillStyle = FL.shade === 'hatch' ? K.lines(ctx, deep, 13, 5) : K.dots(ctx, deep, 14, 4.4);
+            ctx.fillRect(-b.r * 2, -b.r * 0.2, b.r * 4, b.r * 2.4);
+          }
+          ctx.restore();
+        }
         if (B.outline > 0) {
           R.trace(ctx, F, true, smooth);
           ctx.strokeStyle = INK;
@@ -145,6 +168,45 @@
         a = rec.alpha,
         s = rec.scale;
       K.wash(c, M.top, M.bottom);
+      if (FL.ground && FL.ground !== 'none') {
+        // the ground's large structure, in the mood's hue pulled most of the way to the ground: a label over it still reads
+        const ga = FL.groundAlpha || 0.2,
+          q = rng(SEED + 77 + hashStr(M.key));
+        c.save();
+        c.fillStyle = c.strokeStyle = M.dark ? K.mx(M.top, M.glow, ga * 0.7) : K.mx(M.bottom, M.hue, ga);
+        c.beginPath();
+        if (FL.ground === 'rays') {
+          const ox = W * q.range(0.3, 0.7),
+            oy = H * 0.78;
+          for (let i = 0; i < 14; i++) {
+            const a0 = (i / 14) * TAU;
+            c.moveTo(ox, oy);
+            c.lineTo(ox + Math.cos(a0) * 3000, oy + Math.sin(a0) * 3000);
+            c.lineTo(ox + Math.cos(a0 + TAU / 28) * 3000, oy + Math.sin(a0 + TAU / 28) * 3000);
+            c.closePath();
+          }
+          c.fill();
+        } else if (FL.ground === 'arcs') {
+          const ox = q() < 0.5 ? 0 : W;
+          c.lineWidth = 64;
+          for (let i = 1; i < 12; i++) {
+            c.moveTo(ox + i * 150, 0);
+            c.arc(ox, 0, i * 150, 0, TAU);
+          }
+          c.stroke();
+        } else if (FL.ground === 'blobs') {
+          for (let i = 0; i < 5; i++) {
+            R.blob(c, q.range(0, W), q.range(H * 0.1, H * 0.9), q.range(220, 420), { seed: SEED + i * 13, wobble: 0.3, points: 8 });
+            c.fill();
+          }
+        } else {
+          c.translate(W / 2, H / 2);
+          c.rotate(-0.6);
+          for (let i = -12; i < 12; i += 2) c.rect(-2000, i * 110, 4000, 110);
+          c.fill();
+        }
+        c.restore();
+      }
       c.save();
       c.translate(W / 2, H / 2);
       c.rotate(rec.angle || 0);
@@ -414,10 +476,29 @@
       maxWidth: 900,
       /** Solid letters with a cut-out outline in the opposite tone; emphasis in the accent (lifted on a dark ground). */
       paint(ctx, w) {
+        const acc = cur.dark ? R.lift(P.accent, 0.78) : P.accent;
+        if (FL.title === 'block') {
+          // every word on its own block, set a degree off level: the text's colour, the page's colour for the letters
+          const on = w.em ? acc : textOn(),
+            pad = w.size * 0.13;
+          ctx.save();
+          ctx.translate(w.x + w.w / 2, w.y);
+          ctx.rotate(((w.i % 3) - 1) * 0.022);
+          ctx.fillStyle = on;
+          ctx.fillRect(-w.w / 2 - pad, -w.size * 0.56, w.w + 2 * pad, w.size * 1.08);
+          ctx.fillStyle = R.lum(on) > 0.6 ? INK : P.paper;
+          ctx.fillText(w.text, -w.w / 2, 0);
+          ctx.restore();
+          return;
+        }
         R.type.paintWord(ctx, w.text, w.x, w.y, {
-          color: w.em ? (cur.dark ? R.lift(P.accent, 0.78) : P.accent) : textOn(),
+          color: w.em ? acc : textOn(),
           stroke: { color: cur.dark ? INK : P.paper, width: w.size * G.title.stroke },
         });
+        if (FL.title === 'underline' && w.em) {
+          ctx.fillStyle = acc;
+          ctx.fillRect(w.x, w.y + w.size * 0.4, w.w, w.size * 0.1);
+        }
       },
     },
     captionStyle: { chip: rgba(INK, 0.92), color: P.paper, highlight: R.lift(P.accent, 0.8), activeColor: INK, weight: G.fonts.bodyWeight || 700 },

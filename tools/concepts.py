@@ -72,7 +72,7 @@ EXPLAINER_S, LOOP_S = 80.0, 12.0  # the length a concept is costed at: an explai
 STYLE_KBPS = {
     "blueprint": 5501, "chalkboard": 4691, "dotmatrix": 4386, "flat": 1192, "glossy": 1402, "halftone": 5264, "neon": 4298,
     "noir": 9659, "origami": 2587, "papercut": 2968, "pixel": 1060, "retro": 5340, "stainedglass": 3237, "thermal": 1113, "watercolor": 2264,
-    "woodcut": 3987, "isometric": 1144, "swiss": 549, "glass": 1855,
+    "woodcut": 3987, "isometric": 1144, "swiss": 549, "glass": 1855, "lineart": 1055, "riso": 3646,
 }
 
 # The words that pull a topic toward a mood of the score (audio.js MOODS).
@@ -438,8 +438,17 @@ def check_concept(c, cat):
 
 
 # ── the scaffold ───────────────────────────────────────────────────────────
-def scaffold(topic, c, durations=None):
-    """A scene file that builds, from a concept: its //@ keys, its video-level keys and one placeholder scene per scene."""
+def scaffold(topic, c, durations=None, loop=False):
+    """
+    A scene file that builds, from a concept: its //@ keys, its video-level keys and one placeholder scene per scene.
+    loop (--loop): a seamless loop whatever the concept — //@loop on, the score fit to whole bars, `loop: { seam: 'auto' }`.
+    """
+    if loop:
+        c = dict(c, loop=True, header=dict(c["header"], meta=list(c["header"]["meta"]), video=["loop: { seam: 'auto' },"] + list(c["header"]["video"])))
+        meta = c["header"]["meta"]
+        meta[:] = [m + " fit=on" if m.startswith("//@music") and "fit=" not in m else m for m in meta]
+        if "//@loop on" not in meta:
+            meta.append("//@loop on")
     n = c["scenes"]
     durs = durations or ([4] * n)
     blocks = ["{ type: 'figure', object: 'question', label: '<the question>', at: 0 }", "{ type: 'figure', object: 'star', label: '<what changes>' }",
@@ -448,7 +457,7 @@ def scaffold(topic, c, durations=None):
     for i in range(n):
         mark = "  // the turn: the rewind moment — " + c["rewind"]["moment"] if i + 1 == c["turn"] and not c["loop"] else ""
         title = js(f"<scene {i + 1} title>")
-        first = ", transition: { intro: false }" if i == 0 else ""
+        first = ", transition: { intro: false }" if i == 0 and not loop else ""  # in a loop it would make the wrap a hard cut
         scenes.append(f"      {{ bg: 'day', title: {{ text: {title}, at: 0 }}{first}, block: {blocks[i % len(blocks)]} }},{mark}")
     head = "\n".join(["//@title " + topic[:1].upper() + topic[1:], "//@bg #10131f", "//@ui #ffffff", *c["header"]["meta"], "//@fonts default",
                       "//@durations " + ", ".join(f"{d:g}" for d in durs)])
@@ -514,6 +523,7 @@ def main(argv=None):
     ap.add_argument("--scaffold", metavar="NAME", help="also write videos/NAME.scene.js from the chosen concept")
     ap.add_argument("--pick", type=int, default=1, help="with --scaffold: which concept (its rank, default 1)")
     ap.add_argument("--force", action="store_true", help="with --scaffold: overwrite the file")
+    ap.add_argument("--loop", action="store_true", help="with --scaffold: make it a seamless loop (//@loop on, loop: { seam: 'auto' }, fit=on) whatever the concept")
     a = ap.parse_args(argv)
     import build as builder
     from tools import fingerprint as fpr
@@ -555,7 +565,7 @@ def main(argv=None):
         if path.exists() and not a.force:
             print(f"reely concepts: {path.relative_to(ROOT)} already exists (--force overwrites it)", file=sys.stderr)
             return 2
-        path.write_text(scaffold(" ".join(a.topic.split()), cs[a.pick - 1]), encoding="utf-8")
+        path.write_text(scaffold(" ".join(a.topic.split()), cs[a.pick - 1], loop=a.loop), encoding="utf-8")
         print(f"✓ {path.relative_to(ROOT)} — concept {a.pick} ({cs[a.pick - 1]['angle']}); next: fill every <…>, then `reely narrate` and `reely direct`",
               file=sys.stderr if a.json else sys.stdout)
     return 0
