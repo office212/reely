@@ -552,6 +552,18 @@ What a scene can say about time and about its first frame:
 narration manifest and the layout checks. `videos/sky.scene.js` and `videos/ice.scene.js` are built this way.
 Everything below (the classic scene file, `build.py`, `sheet.py`, `record.py`) keeps working unchanged.
 
+### Dense and alive by default
+
+A scene built from blocks in a 2D style is never a small icon on an empty stage: a lone `figure` fills two thirds of
+the stage's width (write `size` for less), the style's own backdrop pieces keep out of the blocks' place (papercut's
+sun peeks in at a top corner instead of sitting behind the hero), and **ambient life** runs without being asked — a
+hero picture that enters breathes and bobs (≤ 1 %) once settled and rocks once as it lands (one there from the first
+frame holds still). `ambient: true` adds a few particles in the style's idiom behind the blocks; `ambient: false` next
+to `scenes` or on a scene switches it all off; `ambient: { particles: { kind: 'snow', count: 30 }, idle: 0.5, settle:
+false }` tunes it. It closes over a `//@loop on` video and costs well under a
+millisecond a frame. `reely check` warns on a scene that is still sparse (its blocks cover under 22 % of their place)
+or dead (nothing moves for over 2 s), each with the one-line fix. Before / after frames: `docs/quality/batch2-density/`.
+
 ### Particles, liquid and light
 
 Three blocks from `modules/fx.js` make a stylized scene dense and alive, each a pure function of time (any frame renders
@@ -1536,6 +1548,7 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `arp` · `sub` | `on` or `off`: the arpeggio and the sub bass |
 | `lock` | `on` (default) nudges the tempo so every scene is a whole number of bars and every cut lands on a bar line; `off` keeps the tempo exactly as written (`reely narrate --grid` sets it and pads the scenes onto the bar instead) |
 | `arrange` | `on`: the score arranged as a song — sections on bar lines (intro verse build drop breakdown outro), a quiet groove in the mood's feel, a bass line, a returning motif, fills, a riser and a crash; deterministic, opt-in |
+| `genre` · `energy` | `lofi` `pop` `corporate` `cinematic` `synthwave` `house` `trap` `acoustic` `funk` `ambient` `chiptune` `orchestral`: the score in that genre — its own instruments, grooves, harmony and mix, rendered in pure JS (no samples); `energy` 0–1. `mood` is optional then. Personalise it with `music: { genre, key, tempo, feel, energy, instruments, progression, melody, motif, swing, sections }`; `reely music list / demo / sheet` plays and measures the genres without a browser |
 | `fit` | `on` (the default with `arrange=on` in a `//@loop on` video): the tempo bent so the loop is a whole number of bars |
 | `level` · `progression` | accepted and reserved: the score does not read them yet (set the music level with `mix: { music }`) |
 
