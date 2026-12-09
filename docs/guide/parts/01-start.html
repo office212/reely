@@ -793,6 +793,15 @@ normal frame step, and a level dip or a spectrum jump is an error (for any other
 <p><b>The seam as a designed cut</b>: <code>loop: { seam: 'auto' }</code> next to <code>scenes</code> gives the wrap a cut of its own — a
 <code>morph</code> when the last scene and scene 1 show two different library objects, a <code>match</code> when both show a figure, else the
 style's cut; or <code>'match'</code>, <code>'morph'</code>, <code>'cut'</code>, any transition name or spec. Scene 1's own <code>transition</code> wins.</p>
+<p><b>Narration across the wrap</b>: <code>loop: { narration: 'across' }</code> lets the last scene's sentence run on into scene 1.
+<code>reely narrate</code> cuts the picture inside the first word of the sentence's last phrase (or the word <code>{ across: '@word' }</code> names), on a
+whole frame; up to 2.5 s of speech is then heard over scene 1's opening, and scene 1's first word follows at least 0.4 s later (silence is opened at the
+head of the audio when it needs room). The captions and the times on the video's timeline (<code>'4:@word'</code>, an sfx) wrap with it; a block of the
+last scene cannot wait for a word heard after the wrap (the build says so). <code>reely loopqa</code> then checks that the speech crosses the wrap and
+leaves 0.15 s before scene 1's first word.</p>
+<p><b>A loop, unattended</b>: <code>reely direct x.scene.js --loop</code> writes <code>//@loop on</code>, <code>loop: { seam: 'auto' }</code> and
+<code>fit=on</code>, takes scene 1's <code>intro: false</code> out (in a loop it would make the wrap a hard cut), and runs <code>reely loopqa</code> after the
+qa: a seam that fails stops the run with exit 10. <code>reely new … --loop</code> and <code>reely concepts … --scaffold x --loop</code> start a loop.</p>
 
 <table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>scene</code></td><td>(required)</td><td>A scene file with <code>//@loop on</code></td></tr>

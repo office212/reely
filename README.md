@@ -1525,7 +1525,7 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `//@series` | | a series' bible, `series/<name>.json`: its look, music, cast, set and opening laid under the file |
 | `//@narration` | | a narration manifest `<name>.narration.json` written by `reely narrate` (audio + word timings: per-scene durations, captions and word anchors — see CLAUDE.md), or simply an audio file next to the scene file (`.mp3` `.wav` `.m4a` `.ogg` `.webm` `.flac`); it is embedded in the page, level-matched, and drives the ducking |
 | `//@sfx` | | `off` stops the director from scoring sound effects automatically; `subtle` plays them from a soft palette out of the voice's band (the default with `arrange=on`; `classic` keeps the style's own) |
-| `//@loop` | | `on`: a seamless loop — no opening wipe or closing fade, scene 1 cut in from the last scene, the sound's tail folded onto its head; `loop: { seam: 'auto' }` next to `scenes` makes the wrap a designed cut (a morph or a match); `./reely loopqa` measures the seam (`--fix` repairs it) |
+| `//@loop` | | `on`: a seamless loop — no opening wipe or closing fade, scene 1 cut in from the last scene, the sound's tail folded onto its head; `loop: { seam: 'auto' }` next to `scenes` makes the wrap a designed cut (a morph or a match); `./reely loopqa` measures the seam (`--fix` repairs it); `loop: { narration: 'across' }` lets the last sentence run on across the wrap into scene 1 (`reely narrate` lays it out) |
 | `//@motion` | | `classic` (default: the historic motion), `style` (the style's motion signature: its ease, overshoot, cadence and stagger) or a style id to borrow one; a video-level `motion: { … }` overrides fields |
 | `//@autoplay` | | `on` or `off`: start playing on load (default on) |
 | `//@outro` | | length of the fade at the very end, in seconds (default 0.45) |
@@ -1771,7 +1771,7 @@ Stage 21 made it harder and more useful:
 
 | command | what it does | key flags |
 |---|---|---|
-| `new <name>` | scaffold `videos/<name>.scene.js` from the director's arc | `--topic` `--scenes` `--style` `--palette` `--force` |
+| `new <name>` | scaffold `videos/<name>.scene.js` from the director's arc | `--topic` `--scenes` `--style` `--palette` `--loop` `--force` |
 | `script "<topic>"` | print the director's brief (beats, word budgets) | `--scenes` `--json` |
 | `concepts "<topic>"` | three competing concepts, scored for novelty, cost and fit | `--n` `--seed` `--deliver` `--ledger` `--json` `--scaffold NAME` `--pick K` `--force` |
 | `topics [file]` | a ranked topic library (novelty, fit, hook, demand) | `--top` `--series` `--ledger` `--analytics` `--json` `--scaffold NAME` `--pick` `--force` |
@@ -1808,7 +1808,7 @@ Stage 21 made it harder and more useful:
 | `poster <file>` | the best frame → `poster.png` + `thumb.png` | `--at` `--per-scene` `--aspect` `--out` |
 | `variants <file>` | N variants of one file, built; judged and ranked | `--n` `--axes style,palette,hook,pace,music,tension,time` `--seed` `--judge` `--no-original` `--pick K\|best` |
 | `reverse <mp4>` | the scene file back out of a Reely mp4; any other → a scaffold | `--out` `--force` `--show` `--foreign` `--title` |
-| `direct <file>` | the whole pipeline unattended, an exit code per step | `--deliver` `--proxy-only` `--estimate` `--passes` `--bar` `--ledger` `--workers` |
+| `direct <file>` | the whole pipeline unattended, an exit code per step; a loop's seam measured by `loopqa` (exit 10) | `--deliver` `--loop` `--proxy-only` `--estimate` `--passes` `--bar` `--ledger` `--workers` |
 | `analytics import \| show \| weights` | views and retention → `videos/.analytics.json`; the judge reweighted | import: `--into` `--replace`; show: `--bar` `--json` |
 | `selftest [names…]` | the toolchain's own tests | `--quick` `--slow` `--golden` `--only` `--shard K/N` `--tag` `--skip-tag` `--plan` `--timings` |
 | `golden save \| check \| against <ref> \| list` | the regression baseline of every frame and audio bounce | check: `--quick` `--allow` `--diff-dir` `--brief` `--strict-new` `--baseline`; save: `--update` `--lock` `--frames` |
