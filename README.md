@@ -1231,7 +1231,7 @@ one scene afterwards? `python record.py videos/cats.scene.js --scenes 3` re-rend
 | `origami` | folded paper: creased facets, two-tone folds, floating shadows | Ori | light | Canvas 2D |
 | `noir` | black-and-white film with one red accent: blinds, skyline, grain | Sam | dark | Canvas 2D |
 | `thermal` | a thermal receipt: 1-bit dot dither burned into paper, solid black lines, a red second colour, monospace print | Roll | light | Canvas 2D |
-| `isometric` | a clean isometric diorama on a 30° grid: three-tone extruded objects, long soft shadows, a tiled floor per mood, a miniature's tilt-shift | Cubo | light | Canvas 2D |
+| `isometric` | an isometric diorama on a 30° grid: library objects built as three-tone solids standing on a seeded platform (meadow, water, city or lab by mood, with props), graph bars as columns, a flow as tiles, a timeline as a road, layers that parallax under a camera | Cubo | light | Canvas 2D |
 | `swiss` | a Swiss kinetic poster: heavy grotesque type set flush left on a 12-column grid, giant scene numerals, colour blocks, rules, titles revealed through masks, flat pictograms | Otl | light | Canvas 2D |
 | `glass` | a product ad in gradient and glass: aurora backgrounds, frosted cards with a light rim, glowing glass shapes, smooth blurred-in type | Iri | light | Canvas 2D |
 | `realistic` | lit 3D shots through a lens: soft shadows, light in haze, depth of field, motion blur, fur, grain | the shot's subject | dark | WebGL (Three.js) · GPU style |

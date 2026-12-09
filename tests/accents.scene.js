@@ -11,7 +11,7 @@
 // modules/accents.js: a ribbon that draws itself from one figure to the other (and one through waypoints), a mosaic that
 // reveals a picture tile by tile (diagonal, then from the centre, a value at random), an animated gradient mesh behind a
 // scene (and off again in the next), and a spotlight that sweeps onto the figure and moves on to its label.
-// tests/unit/accents.test.js checks the maths; tests/browser/accents.py renders frames of it.
+// tests/unit/accents.test.js checks the maths; tests/browser/isoworld.py renders frames of it.
 (function () {
   'use strict';
   Reel.video({
