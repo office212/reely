@@ -42,7 +42,7 @@ def frame_density(items):
     for it in content:
         on |= _cells(it)
     return {"figures": sum(1 for it in content if it["kind"] == "figure"), "labels": sum(1 for it in content if it["kind"] == "text"),
-            "cover": round(len(on & place) / len(place), 3)}
+            "cover": round(len(on & place) / len(place), 3), "hero": any(it.get("block") == "figure" for it in content)}
 
 
 def scene_density(frames):
@@ -87,7 +87,8 @@ def findings(layouts, cost=None, sparse=SPARSE):
         if d["cover"] < sparse:
             out.append({"level": "warning", "kind": "sparse", "scene": i + 1, **d,
                         "message": f"scene {i + 1} · its blocks cover {d['cover'] * 100:.0f} % of their place ({_n(d['figures'], 'figure')}, {_n(d['labels'], 'label')}) — "
-                                   "let the figure fill the stage (take `size` away: the default is two thirds of its width) or add a note, a badge or a second block"})
+                                   + ("let the figure fill the stage (take `size` away: the default is two thirds of its width) or add a note, a badge or a second block"
+                                      if d.get("hero") else "give its items an `object` or a note, or add a second block beside it (`slot`)")})
     for sc in (cost or {}).get("scenes", []) if isinstance(cost, dict) else []:
         runs = sc.get("runs") or []
         if sc.get("scene") not in judged or not runs:
