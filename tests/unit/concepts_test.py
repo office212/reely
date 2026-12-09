@@ -135,6 +135,17 @@ with tempfile.TemporaryDirectory() as tmp:
             except builder.BuildError as e:
                 check(False, f"the scaffold of {c['angle']} / {c['style']} builds: {e.args[0]}")
     check(len(seen) >= 6, f"scaffolds of every angle were built: {len(seen)}")
+    # --loop: any concept scaffolds as a seamless loop that builds (//@loop on, the seam, the score fit to whole bars)
+    for c in C.concepts("Why does ice float?", 2, 0, LED, None, CAT):
+        txt = C.scaffold("Why does ice float?", c, loop=True)
+        check("//@loop on" in txt and txt.count("//@loop on") == 1 and "fit=on" in txt and "loop: { seam: 'auto' }," in txt, f"--loop scaffold of {c['angle']}: {txt[:400]}")
+        check("fit=on" not in " ".join(c["header"]["meta"]), "--loop leaves the concept itself alone")
+        path = Path(tmp) / f"loop-{c['rank']}.scene.js"
+        path.write_text(txt, encoding="utf-8")
+        try:
+            builder.build(path, out_dir=tmp, quiet=True)
+        except builder.BuildError as e:
+            check(False, f"the --loop scaffold of {c['angle']} builds: {e.args[0]}")
 
 # ── the command ──
 with tempfile.TemporaryDirectory() as tmp:

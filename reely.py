@@ -869,8 +869,8 @@ def cmd_new(a):
 //@style {style}
 {"//@palette " + palette if palette else "//"}
 //@fonts default
-//@music mood=playful key=G tempo=110 arp=on sub=on
-//@narration {name}.narration.json
+//@music mood=playful key=G tempo=110 arp=on sub=on{" fit=on" if getattr(a, "loop", False) else ""}
+//@narration {name}.narration.json{chr(10) + "//@loop on" if getattr(a, "loop", False) else ""}
 //
 // Scaffolded by `reely new`. Every scene is { '{' } bg, title, say, block { '}' }:
 //   title  the words on screen (*emphasis* between asterisks)
@@ -881,13 +881,13 @@ def cmd_new(a):
 (function () {{
   'use strict';
   Reel.video({{
-    scenes: [
+{"    loop: { seam: 'auto' },   // the wrap from the last scene into the first (`reely loopqa` measures it)" + chr(10) if getattr(a, "loop", False) else ""}    scenes: [
 {chr(10).join(scenes)}
     ],
   }});
 }})();
 """.replace("{ '{' }", "{").replace("{ '}' }", "}"), encoding="utf-8")
-    say(f"{builder.tint(32, '✓')} {path.relative_to(ROOT)}  ·  style {style}{' · palette ' + palette if palette else ''} · {len(beats)} scenes")
+    say(f"{builder.tint(32, '✓')} {path.relative_to(ROOT)}  ·  style {style}{' · palette ' + palette if palette else ''} · {len(beats)} scenes" + (" · a loop" if getattr(a, "loop", False) else ""))
     say(f"  next: write each scene's title / say / block, then   reely narrate videos/{name}.scene.js")
 
 
@@ -1287,6 +1287,7 @@ def main():
     p.add_argument("--scenes", type=int, default=10)
     p.add_argument("--style")
     p.add_argument("--palette")
+    p.add_argument("--loop", action="store_true", help="a seamless loop: //@loop on, loop: { seam: 'auto' }, the score fit to whole bars")
     p.add_argument("--force", action="store_true")
     p = sub.add_parser("script", help="print the director's brief for a topic")
     p.add_argument("topic")
