@@ -88,7 +88,7 @@ def run(h):
               seen.pct.push(+document.getElementById('p-bar').value);
               const run = document.querySelector('.p-step.is-running .p-label'); if (run) seen.steps.add(run.textContent);
               if (!/^Making/.test(st) || seen.n > 2400) { clearInterval(t); res({ eta: seen.eta, pct: seen.pct, steps: [...seen.steps], head: st }); } }, 250); })""")
-        h.equal(seen["head"], "Your video is ready", "the pipeline ends ready")
+        h.equal(seen["head"], "Your fast look is ready", "the pipeline ends ready — at the fast proxy, as asked")
         h.check(seen["eta"] and len(seen["steps"]) >= 2 and seen["pct"] == sorted(seen["pct"]) and seen["pct"][-1] == 100, f"while it ran: an ETA, the steps, a percent that only grows: {seen['steps']} {seen['pct'][:3]}…{seen['pct'][-3:]}")
         steps = page.evaluate("[...document.querySelectorAll('#p-steps .p-step')].map(e => e.textContent)")
         h.check(len(steps) == 4 and all("done" in s for s in steps), f"every step says done: {steps}")
@@ -97,6 +97,11 @@ def run(h):
         dims = page.evaluate("(() => { const v = document.querySelector('#p-proxy video'); return [v.videoWidth, v.videoHeight, Math.round(v.duration)]; })()")
         h.check(dims[0] == dims[1] and dims[2] >= 8, f"the square proxy plays in the page: {dims}")
         h.check((out / "ice-float" / "ice-float.proxy.mp4").is_file() and page.is_visible("#p-again") and page.is_hidden("#p-cancel"), "the proxy is on disk; Make it again is offered")
+        # only the proxy exists: the page says so and what to do next — never "Download the video", which is not there
+        page.wait_for_function("/fast look is ready/.test(document.getElementById('status').textContent)", timeout=30_000)
+        said = page.inner_text("#status") + " " + page.inner_text("#p-proxy figcaption") + " " + page.inner_text("#p-state")
+        h.check("Download the video" not in said and "still being made" not in said and "full video is not" in said and "Fast proxy only" in said and page.is_hidden("#p-result"),
+                f"a run that stops at the proxy says what exists and what to do next: {said}")
         page.evaluate("window.scrollTo(0, 0)")
         page.screenshot(path=str(h.out("2-ready.png")))
         r = page.evaluate(base.CONTRAST_JS)
@@ -139,7 +144,7 @@ def run(h):
         h.check("glass" in page.inner_text("#projects") and "4 scenes" in page.inner_text("#projects"), f"the video is in the list: {page.inner_text('#projects')}")
         page.click("#projects .project")
         page.wait_for_selector("#scenes .card", timeout=60_000)
-        h.equal(page.inner_text("#progress-h"), "Your video is ready", "opened again, it still shows the run")
+        h.equal(page.inner_text("#progress-h"), "Your fast look is ready", "opened again, it still shows the run")
 
         # ── a phone ──
         z = h.browser.new_page(viewport={"width": 390, "height": 800})
