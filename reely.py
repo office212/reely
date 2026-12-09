@@ -266,7 +266,8 @@ def narrate_styled(scenes, a, work, paces, snap, groove, parts):
         if neural:
             return d["speaker"] if (d.get("own_speaker") or not a.voice) else a.voice
         own = d["speaker"] if d.get("own_speaker") else None
-        return tts.espeak_for(own) if own else (a.voice or d["espeak"].get("voice") or "en-us")
+        # (espeak-ng ignores a variant after `en-gb`; `en`, its British English, takes it)
+        return re.sub(r"^en-gb\+", "en+", tts.espeak_for(own)) if own else (a.voice or d["espeak"].get("voice") or "en-us")
 
     for i, row in enumerate(rows):
         chunks, lead_pause = [], 0.0

@@ -19,7 +19,7 @@ espeak-ng, the draft: a variant, a rate, a pitch) and of deterministic DSP on ea
                  anywhere (the cut laid in the quietest instant near the word boundary, faded)
     emphasis     a starred word a little louder and longer
     the chain    a high-pass, warmth / mud / presence / air (zero-phase), a de-esser, a compressor, breath noise for a
-                 close voice — `style` names one: natural broadcast warm bright deep close soft
+                 close voice — `style` names one: natural broadcast warm bright deep open close soft
     level        every speaker brought to the same loudness (BS.1770, gated), its `energy` dB above or below
 
 Every operation that moves time returns the map it moved it by (`TimeMap`), and the words and phonemes measured on the
@@ -42,15 +42,16 @@ RANGES = {"speed": (0.6, 1.6), "pitch": (-3.0, 3.0), "energy": (-9.0, 6.0), "pau
 
 # ── the broadcast chains: what a microphone and a desk do to a voice ─────────────────────────────────────────────────
 #    hp Hz · warmth dB at 180 Hz · mud dB at 320 Hz · presence dB at 3.4 kHz · air dB above 9 kHz · deess dB (most) ·
-#    comp: ratio above `thresh` dB under the chunk's own level · breath: voice-shaped noise mixed in (a close, soft voice)
+#    tilt dB an octave about 1 kHz · comp: ratio above `thresh` dB under the chunk's own level · breath: voice-shaped noise mixed in (a close, soft voice)
 CHAINS = {
     "natural": {"about": "the voice as it is: a high-pass and a light de-esser, nothing else", "hp": 70, "deess": 3},
     "broadcast": {"about": "a radio desk: tight lows, forward presence, firm compression", "hp": 90, "warmth": 1.5, "mud": -2, "presence": 3, "air": 1.5, "deess": 5, "comp": 3.0, "thresh": -6},
-    "warm": {"about": "a large-diaphragm microphone, close: full lows, smooth highs, gentle compression", "hp": 70, "warmth": 3, "mud": -1, "presence": 1.5, "air": 0.5, "deess": 5, "comp": 2.0, "thresh": -5},
-    "bright": {"about": "an ad read: thin lows, a lot of presence and air, hard compression", "hp": 110, "warmth": -1, "mud": -2.5, "presence": 4.5, "air": 3.5, "deess": 6, "comp": 4.5, "thresh": -8},
-    "deep": {"about": "a trailer: heavy lows, a dark top, slow heavy compression", "hp": 50, "warmth": 5.5, "mud": 1, "presence": 1, "air": -3, "deess": 4, "comp": 3.5, "thresh": -7},
+    "warm": {"about": "a large-diaphragm microphone, close: full lows, smooth highs, gentle compression", "hp": 70, "warmth": 3, "mud": -0.5, "presence": 1, "tilt": -0.3, "deess": 5, "comp": 2.0, "thresh": -5},
+    "bright": {"about": "an ad read: thin lows, a lot of presence and air, hard compression", "hp": 110, "warmth": -1, "mud": -2.5, "presence": 4.5, "air": 3.5, "tilt": 0.8, "deess": 6, "comp": 4.5, "thresh": -8},
+    "deep": {"about": "a trailer: heavy lows, a dark top, slow heavy compression", "hp": 50, "warmth": 5.5, "mud": 1, "presence": 1, "air": -3, "tilt": -1.3, "deess": 4, "comp": 3.5, "thresh": -7},
+    "open": {"about": "a podcast microphone: a clear, open top, light compression", "hp": 100, "mud": -2.5, "presence": 3.5, "air": 3, "tilt": 0.5, "deess": 5, "comp": 2.0, "thresh": -5},
     "close": {"about": "a whisper at the microphone: proximity lows, airy highs, breath in the voice, a strong de-esser", "hp": 60, "warmth": 4, "mud": -1.5, "presence": -1, "air": 4.5, "deess": 8, "comp": 2.5, "thresh": -6, "breath": 0.5},
-    "soft": {"about": "a quiet room: rounded highs, no edge, almost no compression", "hp": 70, "warmth": 2, "presence": -1.5, "air": -1.5, "deess": 6, "comp": 1.5, "thresh": -4, "breath": 0.12},
+    "soft": {"about": "a quiet room: rounded highs, no edge, almost no compression", "hp": 70, "warmth": 2, "presence": -1.5, "air": -1.5, "tilt": -0.5, "deess": 6, "comp": 1.5, "thresh": -4, "breath": 0.12},
 }
 
 # ── the presets ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -62,8 +63,8 @@ PRESETS = {
     "natural": {"about": "the default speaker, uncoloured — the directions in the say ([pause], *stars*) honoured, nothing else changed",
                 "speaker": "af_heart", "style": "natural", "espeak": {}},
     "explainer": {"about": "warm and clear, an even pace: the teacher who likes the subject",
-                  "speaker": {"af_heart": 0.7, "af_bella": 0.3}, "speed": 1.0, "pause": 1.0, "emph": 1.0, "question": 0.12, "style": "warm",
-                  "espeak": {"voice": "en-us+f3", "rate": 1.0, "pitch": 52}},
+                  "speaker": {"af_heart": 0.7, "af_bella": 0.3}, "speed": 0.96, "pause": 1.15, "emph": 1.0, "question": 0.12, "style": "warm",
+                  "espeak": {"voice": "en-us+f3", "rate": 0.9, "pitch": 52, "gap": 1}},
     "hype": {"about": "a fast, bright ad read: short pauses, hard emphasis, loud",
              "speaker": {"am_puck": 0.6, "am_fenrir": 0.4}, "speed": 1.2, "pitch": 1.0, "energy": 1.5, "pause": 0.55, "emph": 1.6, "style": "bright", "breaths": 0,
              "espeak": {"voice": "en-us+m4", "rate": 1.22, "pitch": 62, "gap": 0}},
@@ -72,13 +73,13 @@ PRESETS = {
              "espeak": {"voice": "en-us+f2", "rate": 0.8, "pitch": 42, "gap": 4}},
     "story": {"about": "a narrator telling it: the pace wanders, a beat before the word that matters",
               "speaker": {"bm_fable": 0.6, "bm_george": 0.4}, "speed": 0.95, "pause": 1.3, "emph": 1.2, "beat": 0.14, "question": 0.2, "vary": 0.07, "style": "warm",
-              "espeak": {"voice": "en-gb+m2", "rate": 0.92, "pitch": 45, "gap": 2}},
+              "espeak": {"voice": "en+m2", "rate": 0.84, "pitch": 30, "gap": 3}},
     "news": {"about": "crisp and authoritative: quick, level, little colour",
              "speaker": {"am_michael": 0.6, "am_eric": 0.4}, "speed": 1.08, "pitch": -0.5, "energy": 0.5, "pause": 0.85, "emph": 0.5, "style": "broadcast", "breaths": 0.02,
-             "espeak": {"voice": "en-us+m1", "rate": 1.1, "pitch": 40, "gap": 0}},
+             "espeak": {"voice": "en-us+m1", "rate": 1.1, "pitch": 50, "gap": 0}},
     "friendly": {"about": "casual and bright, a friend explaining it",
-                 "speaker": {"af_bella": 0.6, "af_nova": 0.4}, "speed": 1.05, "pitch": 0.6, "pause": 0.9, "emph": 1.2, "question": 0.1, "style": "natural",
-                 "espeak": {"voice": "en-us+f4", "rate": 1.06, "pitch": 60}},
+                 "speaker": {"af_bella": 0.6, "af_nova": 0.4}, "speed": 1.05, "pitch": 0.6, "pause": 0.9, "emph": 1.2, "question": 0.1, "style": "open",
+                 "espeak": {"voice": "en-us+f4", "rate": 1.2, "pitch": 72}},
     "whisper": {"about": "soft and close, almost a whisper (ASMR): slow, breathy, right at the microphone",
                 "speaker": "af_nicole", "speed": 0.92, "energy": -4.0, "pause": 1.5, "emph": 0.4, "style": "close", "breaths": 0.07,
                 "espeak": {"voice": "en-us+whisper", "rate": 0.85, "pitch": 50, "gap": 3}},
@@ -90,7 +91,7 @@ PRESETS = {
             "espeak": {"voice": "en-us+f5", "rate": 1.08, "pitch": 85}},
     "british": {"about": "a British reader, measured and clear",
                 "speaker": {"bf_emma": 0.7, "bf_isabella": 0.3}, "speed": 0.98, "pause": 1.1, "emph": 0.9, "style": "broadcast",
-                "espeak": {"voice": "en-gb+f3", "rate": 0.97, "pitch": 50, "gap": 1}},
+                "espeak": {"voice": "en+f2", "rate": 0.96, "pitch": 46, "gap": 1}},
     "asmr": {"alias": "whisper"},
 }
 # `dialog`: not one voice but a cast — the scenes alternate between its members unless a scene (or a part of its say) names one
@@ -427,12 +428,12 @@ def _level(x, sr, win=0.01):
     return np.sqrt(np.mean(x[: m * n].reshape(m, n) ** 2, axis=1)) if m else np.zeros(0)
 
 
-def _quiet_point(x, sr, t, reach=0.04):
-    """The sample of least energy within `reach` seconds of t (5 ms windows)."""
-    a, b = max(0, int((t - reach) * sr)), min(len(x), int((t + reach) * sr))
+def _quiet_point(x, sr, lo, hi):
+    """The sample of least energy between `lo` and `hi` seconds (5 ms windows)."""
+    a, b = max(0, int(lo * sr)), min(len(x), int(hi * sr))
     n = max(1, int(0.005 * sr))
     if b - a <= n:
-        return min(len(x), max(0, int(t * sr)))
+        return min(len(x), max(0, int(hi * sr)))
     e = np.convolve(x[a:b] ** 2, np.ones(n), mode="valid")
     return a + int(np.argmin(e)) + n // 2
 
@@ -474,8 +475,8 @@ def repause(x, sr, edits, fade=0.012):
             if len(head) >= f and head[-f:].any():
                 head[-f:] *= up[::-1]
             pieces += [head, np.zeros(int(round(s * sr)))]
-            xs += [at / sr, at / sr + 1e-6]
-            ys += [at / sr + shift, at / sr + shift + s]
+            xs += [at / sr - 1e-6, at / sr]  # the instant of the cut is after the silence: a word that starts there starts after it
+            ys += [at / sr - 1e-6 + shift, at / sr + shift + s]
             shift += s
             pos = at
             tail_fade = True
@@ -521,6 +522,7 @@ def eq_curve(f, c):
     g += _bell(f, 320.0, c.get("mud", 0.0), 0.7)
     g += _bell(f, 3400.0, c.get("presence", 0.0), 0.9)
     g += _shelf(f, 9000.0, c.get("air", 0.0), 0.7)
+    g += c.get("tilt", 0.0) * np.clip(np.log2(np.maximum(f, 1e-3) / 1000.0), -3, 3)  # dB an octave about 1 kHz
     return g
 
 
@@ -666,12 +668,13 @@ def deliver(x, sr, tokens, spans, d, seed=1, native_pitch=False):
             if i > 0 and tok["em"] and not tokens[i - 1]["em"] and d.get("beat", 0) > 0:
                 t = tmap(spans[i][0])
                 q = in_quiet(t)
-                edits.append((q if q is not None else _quiet_point(x, sr, t - 0.01) / sr, d["beat"] * (0.5 if q is not None else 1.0)))
+                # the cut never falls inside the word: in the silence before it, or the quietest instant of the 30 ms before it
+                edits.append((min(q, t) if q is not None else _quiet_point(x, sr, t - 0.03, t) / sr, d["beat"] * (0.6 if q is not None else 1.0)))
             extra = (tok["pause"] or 0.0) + (DOTS * k if tok["dots"] and i < n - 1 else 0.0)
             if extra > 0 and i < n - 1:  # after the chunk's last word the gap carries it
-                t = 0.5 * (tmap(spans[i][1]) + tmap(spans[i + 1][0]))
-                q = in_quiet(t)
-                edits.append((q if q is not None else _quiet_point(x, sr, t) / sr, extra))
+                e, nx = tmap(spans[i][1]), tmap(spans[i + 1][0])
+                q = in_quiet(0.5 * (e + nx))
+                edits.append((min(q, nx) if q is not None else _quiet_point(x, sr, min(e, nx) - 0.03, max(nx, min(e, nx) - 0.02)) / sr, extra))
     if edits:
         merged = {}
         for t, s in edits:

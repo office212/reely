@@ -25,7 +25,7 @@
 
   // the names tools/voicestyle.py knows (tests/unit/voicestyle_test.py holds the two lists together)
   const PRESETS = ['natural', 'explainer', 'hype', 'calm', 'story', 'news', 'friendly', 'whisper', 'trailer', 'kid', 'british', 'asmr'],
-    CHAINS = ['natural', 'broadcast', 'warm', 'bright', 'deep', 'close', 'soft'],
+    CHAINS = ['natural', 'broadcast', 'warm', 'bright', 'deep', 'open', 'close', 'soft'],
     KEYS = ['preset', 'speaker', 'speed', 'pitch', 'energy', 'pause', 'style', 'place'],
     RANGES = { speed: [0.6, 1.6], pitch: [-3, 3], energy: [-9, 6], pause: [0.3, 3], place: [-1, 1] },
     DIRECTIONS = ['pause', 'slow', 'fast', 'soft', 'loud'],
