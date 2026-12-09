@@ -6,7 +6,10 @@ tools/genome.py — visual styles as data: invent one, breed two, extract one fr
     reely style breed flat woodcut --seed 3 [--name x]  mix two genomes (or hand-written styles, read as approximations) and mutate
     reely style sheet ember                             styles.py's contact sheet of the genome → out/genome-ember.png
     reely style show ember | list | check [name…]       print one, list them, validate them
-    reely style distance ember                          its distance to every style and genome (exit 1 when it is not new)
+    reely style distance ember                          its distance to every style and genome by its genes (exit 1 when it is not new)
+    reely style distance [--check] [--palettes]         how far apart every style LOOKS, measured on pixels (tools/stylediff.py)
+    reely style library                                 docs/styles-library.md: every style's traits, its nearest look
+    reely style differ [--last 3]                       the styles and palettes most unlike the last delivered videos
 
 A video paints with one as  //@style genome:ember . styles/_genome.js renders any genome through the interface every
 style implements (brushes, background per mood, texture, character, decoration, title, captions, transition, sound,
@@ -647,6 +650,9 @@ def describe(g):
 
 
 def main(argv):
+    if argv and argv[0] in ("distance", "library", "differ") and (argv[0] != "distance" or len(argv) == 1 or argv[1].startswith("-")):
+        from tools import stylediff  # the perceptual measures: every style drawn on the same scene
+        return {"distance": stylediff.main, "library": stylediff.library_main, "differ": stylediff.differ_main}[argv[0]](argv[1:])
     ap = argparse.ArgumentParser(prog="reely style", description="visual styles as data: invent, breed, sheet (styles/genomes/*.json)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("invent", help="a random genome within readable bounds → styles/genomes/<name>.json")
@@ -670,8 +676,11 @@ def main(argv):
     sub.add_parser("list", help="the genomes in styles/genomes/")
     p = sub.add_parser("check", help="validate genomes (default: all)")
     p.add_argument("names", nargs="*")
-    p = sub.add_parser("distance", help="how far a genome is from every style and genome; exit 1 when it is not new")
+    p = sub.add_parser("distance", help="NAME: how far a genome's genes are from every style and genome (exit 1 when it is not new); "
+                       "without a name: how far apart every style looks, measured on pixels — --check, --palettes (tools/stylediff.py)")
     p.add_argument("name")
+    sub.add_parser("library", help="docs/styles-library.md + its contact sheet: every style's traits (tools/stylediff.py)")
+    sub.add_parser("differ", help="the styles and palettes most unlike the last delivered videos (--last N)")
     a = ap.parse_args(argv)
     try:
         if a.cmd in ("invent", "breed"):

@@ -67,7 +67,7 @@ a world that changes inside a shot, and a director that cuts, judges and deliver
   - [Music with a form, silence and the voice in the room](#music-with-a-form-silence-and-the-voice-in-the-room) (stage 19)
 - [Make your first video](#make-your-first-video) (from a topic to an mp4, step by step)
 - [Nineteen styles, one interface](#nineteen-styles-one-interface)
-  - [Twelve palettes](#twelve-palettes) · [A different style for every video](#a-different-style-for-every-video) · [Writing a new style](#writing-a-new-style)
+  - [Twelve palettes](#twelve-palettes) · [A different style for every video](#a-different-style-for-every-video) · [Variety](#variety-no-two-styles-look-alike) · [Writing a new style](#writing-a-new-style)
 - [The scene file](#the-scene-file) (meta keys, the scene context, vocabulary, fonts)
 - [The director](#the-director) (the arc; from a topic to a delivered file)
   - [The harder judge](#the-harder-judge) (stage 21) · [Delivery and growth](#delivery-and-growth) (stage 22)
@@ -498,8 +498,9 @@ The guide's chapter 21 walks through it for a first-time user; `./reely selftest
 ## The authoring layer: videos from blocks
 
 A video no longer has to be hand-written canvas code. Each scene is a title, a narration sentence and a **block**
-(`comparison`, `cutaway`, `flow`, `counter`, `timeline`, `zoom`, `graph`, `figure`, `kinetic`, and `pin` — a label
-tracked onto a realistic shot, see [graphics in the world](#graphics-in-the-world)) drawn through the active style,
+(`comparison`, `cutaway`, `flow`, `counter`, `timeline`, `zoom`, `graph`, `figure`, `kinetic`, `pin` — a label
+tracked onto a realistic shot, see [graphics in the world](#graphics-in-the-world) — and the effects `particles` and
+`liquid`, see [particles, liquid and light](#particles-liquid-and-light)) drawn through the active style,
 with **library objects** (sun, tree, phone, globe, drop…) that take on the style's look. Scenes last as long as
 their sentence, events are anchored to spoken words (`at: '@molecules'`), and `reely check` verifies the layout.
 
@@ -522,6 +523,47 @@ What a scene can say about time and about its first frame:
 [`CLAUDE.md`](CLAUDE.md) is the reference: the scene format, the block and object catalogs, word anchors, the
 narration manifest and the layout checks. `videos/sky.scene.js` and `videos/ice.scene.js` are built this way.
 Everything below (the classic scene file, `build.py`, `sheet.py`, `record.py`) keeps working unchanged.
+
+### Particles, liquid and light
+
+Three blocks from `modules/fx.js` make a stylized scene dense and alive, each a pure function of time (any frame renders
+alone; a `//@loop on` video closes):
+
+- **`particles`** — confetti, sparks, bubbles, dust, snow, rain, smoke, steam, stars, petals, leaves or any library
+  object, from an area, a point, a line, a burst on a word (`burst: '@won'`), a fountain, an orbit, or drawn into a
+  mark (`emit: 'attract', target: 'figure'`). As a block, or as a scene's or the video's layer
+  (`particles: { kind: 'snow' }` behind the blocks, `layer: 'front'` over them).
+- **`liquid`** — a glass, beaker, flask, bottle, jar, tank or round flask that fills on a word with a sloshing surface;
+  a pour, drops that splash, fizz, lava-lamp blobs that merge, a readout that counts with the level (`follow` a counter).
+- **`shine` / `flare`** — on any block (`shine: '@new'`) or the title (`shine: { on: 'title', at: '@word' }`): a
+  specular band that sweeps across the shape itself, and a lens flare on a word.
+
+```js
+{ title: 'One *million* views', say: 'We just passed one million views. Thank you!',
+  shine: { on: 'title', at: '@million' },
+  particles: { kind: 'confetti', burst: '@thank', origin: [540, 1240] },
+  block: { type: 'counter', to: 1000000, unit: 'views', shine: '@views', flare: '@thank' } }
+```
+
+Cost at 1080×1920 (Chromium's software canvas on the 4-core build machine, the median of 24 frames, simulate + draw):
+
+| kind (emitter) | 300 particles | 1000 | 3000 |
+|---|---|---|---|
+| confetti (fall · burst) | 1.5 · 1.3 ms | 4.2 · 4.5 ms | 11.7 · 15.7 ms |
+| snow · dust (area) · dust (orbit) | 1.6 · 1.1 · 1.3 ms | 4.0 · 3.9 · 4.4 ms | 10.0 · 11.6 · 10.1 ms |
+| rain | 1.8 ms | 6.9 ms | 28.1 ms |
+| bubbles | 2.7 ms | 7.4 ms | 21.8 ms |
+| sparks (fountain, with the hot-spot glow) | 5.0 ms | 14.8 ms | 41.2 ms |
+| stars (twinkles) | 4.8 ms | 11.1 ms | 34.5 ms |
+| petals · leaves (turned sprites) | 6.8 · 6.4 ms | 21.6 · 20.4 ms | 64.5 · 88.3 ms |
+| icons (fall · attract, with trails) | 18.6 · 8.0 ms | — | — |
+| smoke · steam (large soft puffs) | 223 · 63 ms | — | — |
+
+Simulating is never the cost (≤ 1.3 ms for 5 000 particles); drawing is. Smoke and steam are priced by the area they
+cover, not their number: their defaults (30 and 20 puffs) cost ≈ 23 ms and ≈ 4 ms. The fixture's whole frames (the engine, the style and the
+effects; a median of 8 per scene) take 15–37 ms (its rain + smoke scene the most); the encoder pays more than the canvas: `reely check` estimates 1.4–5.8 Mbit/s a scene.
+
+`tests/fx.scene.js` shows every kind; the parameters and defaults are in the catalog ([`CLAUDE.md`](CLAUDE.md)).
 
 ## Camera, tracks and the beat
 
@@ -1230,6 +1272,28 @@ python styles.py --assign titles.txt --with-palettes
   is only ever given on a topic match.
 - **Never twice.** With more titles than styles it stops with an error rather than repeating one.
 - `--with-palettes` also suggests a palette per video, cycling through `palettes.json`.
+
+### Variety: no two styles look alike
+
+`reely style distance` draws one reference scene (`tests/variety.scene.js`) in every style and genome and measures what
+the eye sees on the pixels — the dominant colours in OKLab, texture (edges, their orientation, grain), shape language
+(stroke or fill, round or square-cut, outlines), where the mass sits and the title's type — as one distance: 0 for the same
+pixels, about 1 for two ordinary different styles. It prints the closest pairs and draws `out/variety/variety.latest.png`
+(every style's frames, the matrix as a heatmap, the closest pairs side by side).
+
+```sh
+./reely style distance            # the matrix and the closest pairs
+./reely style distance --check    # exit 1 when two styles are closer than 0.25 (selftest runs it)
+./reely style distance --palettes # the palette axis, and which styles ignore //@palette
+./reely style library             # docs/styles-library.md: every style's traits and its nearest look
+./reely style differ --last 3     # the styles and palettes farthest from the last delivered videos
+```
+
+The check reads cached signatures (`tests/variety.signatures.json`) for unchanged style files and draws only a new or
+edited style, so a style added to `styles/` is checked by itself. Flat with one palette slot repainted lands at 0.03 and
+is caught; the closest two real looks today are genome:flatcut · genome:zuba (0.31) and papercut · glossy (0.33). The
+[style library](docs/styles-library.md) lists every look with its swatches, texture, motion signature and topics, and
+`reely concepts` prefers a style that looks unlike the last videos delivered.
 
 ### Writing a new style
 
