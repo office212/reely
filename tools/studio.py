@@ -40,6 +40,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from tools import _scenefile as SF  # noqa: E402
+from tools import _studiomake as MK  # noqa: E402
 
 HELP = "the no-code studio: a local web app (http://127.0.0.1:4180) — a topic in, the director's concepts, scenes edited as cards with a preview, narrate / check / judge / render / encode buttons, the delivery file out"
 
@@ -47,12 +48,11 @@ APP = ROOT / "studio"
 PORT = 4180
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 MOODS_BG = ["day", "warm", "cool", "night", "soft", "vivid"]
-TARGETS = ["whatsapp", "tiktok", "reels", "shorts"]
+TARGETS = ["whatsapp", "tiktok", "reels", "shorts", "youtube"]
 ENGINES = ["espeak", "kokoro"]
 KINETIC = ["pop", "slam", "type", "wave", "stack", "split"]
 OUTPUT = re.compile(r"^[\w.-]+\.(mp4|png|jpg|json|wav|webm)$")
 HEADER = "X-Reely-Studio"
-SCAFFOLD_TITLE = "Scene {n} *title*"
 
 
 # ══════════════════════════ the catalog the forms offer ═════════════════════
@@ -75,7 +75,16 @@ def build_catalog():
             b["default"] = unanchored(SF.Parser(b["example"]).value(0).value)
         except (SF.ParseError, IndexError):
             b["default"] = {"type": b["name"]}
+    for s in styles:
+        src = ROOT / "styles" / f"{s['name']}.js"
+        m = re.search(r"aspects:\s*\[([^\]]*)\]", src.read_text(encoding="utf-8")) if src.is_file() else None
+        s["aspects"] = re.findall(r"'([\d:]+)'", m.group(1)) if m else ["9:16"]
+        s["thumb"] = s["name"] in thumb_order()
+        s["budgetMs"] = MK.budget_ms(s["name"])
     return {
+        "lengths": [{"seconds": k, **v} for k, v in MK.LENGTHS.items()], "aspects": MK.ASPECTS, "cameras": MK.CAMERAS,
+        "transitions": [{"name": k, "about": v} for k, v in MK.TRANSITIONS], "sfx": [{"value": k, "about": v} for k, v in MK.SFX],
+        "captions": [{"value": k, "about": v} for k, v in MK.CAPTIONS], "voices": voices(),
         "styles": styles,
         "palettes": [{"name": k, "about": v.get("about", ""), "colors": v.get("colors", []), "paper": v.get("paper"), "ink": v.get("ink")} for k, v in palettes.items() if isinstance(v, dict)],
         "moods": cc["moods"], "keys": sorted(builder.NOTES, key=lambda n: "C D E F G A B".split().index(n[0]) * 3 + (1 if n[1:] == "#" else -1 if n[1:] == "b" else 0)),
@@ -85,6 +94,63 @@ def build_catalog():
         "real": {k: [x["name"] if isinstance(x, dict) else x for x in v] for k, v in real.items() if isinstance(v, list)},
         "realAbout": {k: {x["name"]: x.get("about", "") for x in v if isinstance(x, dict)} for k, v in real.items() if isinstance(v, list)},
     }
+
+
+def thumb_order():
+    """The styles on docs/img/styles-library.webp, in the order of its tiles (docs/styles-library.md's table)."""
+    if not hasattr(thumb_order, "v"):
+        try:
+            md = (ROOT / "docs" / "styles-library.md").read_text(encoding="utf-8")
+            thumb_order.v = re.findall(r"^\| `([^`]+)` \|", md, re.M) if (ROOT / "docs" / "img" / "styles-library.webp").is_file() else []
+        except OSError:
+            thumb_order.v = []
+    return thumb_order.v
+
+
+THUMBS = {}
+
+
+def style_thumb(style):
+    """A style's tile of the library sheet (tools/stylediff.py lays it out: 150 × 267, two a style) as PNG bytes, or None."""
+    order = thumb_order()
+    if style not in order:
+        return None
+    if style not in THUMBS:
+        import io
+        from PIL import Image
+        i = order.index(style)
+        tw, th, cols, pad = 150, 267, 6, 18
+        x0, y0 = pad + (i % cols) * (2 * tw + 4 + pad), 70 + (i // cols) * (th + 64)
+        with Image.open(ROOT / "docs" / "img" / "styles-library.webp") as im:
+            if x0 + tw > im.width or y0 + th > im.height:
+                return None
+            buf = io.BytesIO()
+            im.crop((x0, y0, x0 + tw, y0 + th)).convert("RGB").save(buf, "PNG")
+        THUMBS[style] = buf.getvalue()
+    return THUMBS[style]
+
+
+def cli_json(*args):
+    """`reely <args> --json` when the command exists → its JSON, else None (a selector the page then hides)."""
+    try:
+        r = subprocess.run([sys.executable, str(ROOT / "reely.py"), *args, "--json"], cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        return json.loads(r.stdout) if r.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def voices():
+    """What can speak: the draft voice always, the neural one when its model is installed, presets / genres when the CLI has them."""
+    from tools import tts
+    import shutil
+    try:
+        kokoro = bool(tts.installed("kokoro"))
+    except Exception:  # noqa: BLE001 - a broken cache folder is "not installed"
+        kokoro = False
+    names = {"a": "American", "b": "British"}
+    return {"kokoro": kokoro, "espeak": bool(shutil.which("espeak-ng") or shutil.which("espeak")), "default": tts.DEFAULT_VOICE,
+            "speakers": [{"name": v, "about": f"{names.get(v[0], '')} {'woman' if v[1:2] == 'f' else 'man'}".strip()} for v in tts.VOICES],
+            "presets": cli_json("voices", "presets"), "genres": cli_json("music", "list")}
 
 
 def unanchored(v):
@@ -101,56 +167,6 @@ def slug(text):
     s = re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")
     words = [w for w in s.split("-") if w not in ("why", "does", "do", "how", "what", "the", "a", "an", "is", "are", "of", "your", "you")]
     return ("-".join(words[:4]) or s[:40] or "video")[:48].strip("-") or "video"
-
-
-def scaffold(topic, c, name, beats=None):
-    """A scene file in the data shape from a concept: its //@ keys and video keys, one card per beat of the director's arc."""
-    import reely
-    from tools.concepts import js
-    n = c["scenes"]
-    beats = beats or reely.director(topic, n)
-    topic = " ".join(str(topic).split())
-    question = topic[:1].upper() + topic[1:]
-    if not re.search(r"[.?!]$", question):
-        question += "?" if re.match(r"(why|how|what|when|where|who|which|can|do|does|is|are)\b", topic, re.I) else "."
-    scenes, mid = [], 0
-    for b in beats[:n]:
-        block = reely.SKELETON.get(b["id"])
-        if not block:
-            block = reely.MIDDLE[mid % len(reely.MIDDLE)]
-            mid += 1
-        i = b["i"]
-        say = question if i == 0 else f"Write what the narrator says in scene {i + 1} here."
-        title = js({"text": SCAFFOLD_TITLE.format(n=i + 1), "at": 0}) if i == 0 else js(SCAFFOLD_TITLE.format(n=i + 1))
-        extra = "        transition: { intro: false },\n" if i == 0 and not c["loop"] else ""
-        scenes.append(
-            f"      // {i + 1}. {b['label']} — {b['brief']}\n"
-            f"      //    about {b['words']} words · energy {b['intensity']:.1f}\n"
-            f"      {{\n        bg: '{MOODS_BG[[0, 4, 2, 0, 1, 5, 2, 0, 4, 3][i % 10]]}',\n        title: {title},\n        say: {js(say)},\n{extra}"
-            f"        block: {block},\n      }},")
-    meta = [m for m in c["header"]["meta"]]
-    video = "\n".join("    " + ln for ln in c["header"]["video"])
-    return f"""//@title {question}
-//@bg #10131f
-//@ui #ffffff
-{chr(10).join(meta)}
-//@fonts default
-//@narration {name}.narration.json
-//
-// Made in the studio (`reely studio`) from concept {c['rank']} ({c['angle']}: {c['label']}), score {c['score']}.
-// thesis   {c['thesis']}
-// rewind   {c['rewind']['moment']}
-// Every scene is a card: its title, what the narrator says (say), the background (bg) and what it shows (block).
-(function () {{
-  'use strict';
-  Reel.video({{
-{video}
-    scenes: [
-{chr(10).join(scenes)}
-    ],
-  }});
-}})();
-"""
 
 
 # ══════════════════════════ jobs ════════════════════════════════════════════
@@ -228,7 +244,7 @@ class Job:
         self.status, self.code, self.lines = "queued", None, []
         self.created, self.started, self.ended = time.time(), None, None
         self.proc = None
-        self.after = None  # a function called when it ends well
+        self.after, self.always = None, False  # a function called when it ends well (always: also when it ends with exit 1)
 
     def view(self, since=0):
         return {"id": self.id, "kind": self.kind, "project": self.project, "label": self.label, "status": self.status, "code": self.code,
@@ -246,11 +262,11 @@ class Jobs:
         self.n = 0
         threading.Thread(target=self.worker, daemon=True).start()
 
-    def submit(self, kind, project, argv, label, after=None):
+    def submit(self, kind, project, argv, label, after=None, always=False):
         with self.cv:
             self.n += 1
             j = Job(f"j{self.n}", kind, project, argv, label)
-            j.after = after
+            j.after, j.always = after, always
             self.jobs[j.id] = j
             self.order.append(j.id)
             self.queue.append(j)
@@ -302,7 +318,7 @@ class Jobs:
                 with self.cv:
                     j.lines.append(f"✗ could not start: {e}")
                 code = -1
-            if j.after and code == 0:
+            if j.after and (code == 0 or (getattr(j, 'always', False) and code == 1 and j.status != 'cancelling')):
                 try:
                     j.after(j)
                 except Exception as e:  # noqa: BLE001 - a follow-up that fails is reported in the job's log
@@ -342,6 +358,7 @@ class Studio:
         self._catalog = None
         self.lock = threading.Lock()
         self.narrate_estimate = narrate_estimate or self._narrate_estimate
+        self.pipelines = {}
 
     # ── paths ──
     def path(self, name, must_exist=True):
@@ -373,8 +390,18 @@ class Studio:
                 continue
             scenes = sf.node.value.get("scenes") if sf.node and isinstance(sf.node.value, dict) else None
             out.append({"name": name, "title": sf.meta.get("title", name), "style": sf.meta.get("style", ""),
-                        "scenes": len(scenes) if isinstance(scenes, list) else None, "readOnly": sf.read_only, "modified": p.stat().st_mtime})
+                        "scenes": len(scenes) if isinstance(scenes, list) else None, "readOnly": sf.read_only, "modified": p.stat().st_mtime,
+                        "palette": sf.meta.get("palette", ""), "poster": bool(self.poster(name)), "delivered": any(self.outdir(name).glob(f"{name}.*.mp4")) if self.outdir(name).is_dir() else False})
         return out
+
+    def poster(self, name):
+        """The picture that stands for a video in the project list: its cover, else a card's frame → Path or None."""
+        d = self.outdir(name)
+        for f in (d / "thumb.png", d / "poster.png", d / "studio" / "scene-1.png", d / "preview.png"):
+            if f.is_file():
+                return f
+        frames = sorted((d / "studio").glob("scene-*.png")) if (d / "studio").is_dir() else []
+        return frames[0] if frames else None
 
     def narration(self, name, sf=None):
         """The narration manifest's state: none | estimate | voice, and whether it still matches every say."""
@@ -401,7 +428,7 @@ class Studio:
         if d.is_dir():
             for f in sorted(d.iterdir()):
                 if f.is_file() and OUTPUT.match(f.name) and (f.suffix in (".mp4", ".png", ".webm", ".wav") or f.name in ("judge.latest.json", "qa.latest.json")):
-                    kind = ("delivery" if re.search(r"\.(whatsapp|tiktok|reels|shorts|[\d.]+MB)\.mp4$", f.name) else "proxy" if f.name.endswith(".proxy.mp4")
+                    kind = ("delivery" if re.search(r"\.(whatsapp|tiktok|reels|shorts|youtube|[\d.]+MB)\.mp4$", f.name) else "proxy" if f.name.endswith(".proxy.mp4")
                             else "master" if f.name == f"{name}.mp4" else "poster" if f.name in ("poster.png", "thumb.png") else "sheet" if f.name.startswith("sheet") else "file")
                     files.append({"name": f.name, "kind": kind, "bytes": f.stat().st_size, "modified": f.stat().st_mtime})
         judge = None
@@ -420,6 +447,9 @@ class Studio:
         text = p.read_text(encoding="utf-8")
         sf = SF.SceneFile.parse(text)
         data = sf.data() if sf.node else {"meta": dict(sf.meta), "video": {}, "notes": [], "readOnly": sf.read_only, "sha": sf.sha}
+        if sf.node:
+            data["choices"] = MK.read_choices(sf.meta, sf.node.value if isinstance(sf.node.value, dict) else {})
+        data["pipeline"] = self.pipeline(name).view() if (name in self.pipelines or self.pipeline_file(name).is_file()) else None
         data.update({"name": name, "file": str(p), "source": text if sf.read_only else None, "error": sf.error,
                      "narration": self.narration(name, sf) if sf.node else None, "outputs": self.outputs(name)})
         return data
@@ -441,6 +471,17 @@ class Studio:
                 raise StudioError(400, "the video needs its scenes list")
             if isinstance(video, dict) and not video["scenes"]:
                 raise StudioError(400, "a video needs at least one scene")
+            choices = body.get("choices")
+            if choices is not None:
+                if not isinstance(choices, dict):
+                    raise StudioError(400, "choices is an object")
+                try:
+                    meta, v2 = MK.apply_choices({**sf.meta, **(meta or {})}, video if isinstance(video, dict) else json.loads(json.dumps(sf.data()["video"])), choices,
+                                                {x["name"] for x in self.catalog()["styles"]})
+                except ValueError as e:
+                    raise StudioError(400, str(e))
+                video = v2
+            repaired = MK.repair_anchors(video) if isinstance(video, dict) else []
             meta = {k: (None if v is None else str(v)) for k, v in (meta or {}).items() if re.fullmatch(r"\w+", str(k))}
             for k, v in meta.items():
                 if v is not None and ("\n" in v or "\r" in v):
@@ -463,7 +504,7 @@ class Studio:
         retimed = self.retime(name)
         problems, warnings = self.build(name)
         out = self.load(name)
-        out.update({"saved": changed, "retimed": retimed, "problems": problems, "warnings": warnings})
+        out.update({"saved": changed, "retimed": retimed, "problems": problems, "warnings": warnings, "repaired": repaired})
         return out
 
     def retime(self, name):
@@ -539,8 +580,17 @@ class Studio:
             name, k = f"{base}-{k}", k + 1
         return name
 
-    def create(self, body):
+    def _concepts(self, topic, seed):
         from tools import concepts as C
+        from tools import fingerprint as fpr
+        try:
+            ledger = fpr.load_ledger(str(self.videos / ".ledger.json")) if (self.videos / ".ledger.json").is_file() else None
+        except fpr.LedgerError:
+            ledger = None
+        return C.concepts(topic, 3, seed, ledger, None, self.catalog_concepts())
+
+    def create(self, body):
+        """Write videos/<name>.scene.js from a topic, a concept (pick; default the best) and the choices → the project."""
         got = self.concepts(body)
         name = str(body.get("name") or got["name"]).strip().lower()
         name = re.sub(r"[^a-z0-9_-]+", "-", name).strip("-")
@@ -548,20 +598,201 @@ class Studio:
         if p.exists():
             raise StudioError(409, f"{p.name} already exists — choose another name")
         pick = int(body.get("pick") or 1)
-        from tools import fingerprint as fpr
-        try:
-            ledger = fpr.load_ledger(str(self.videos / ".ledger.json")) if (self.videos / ".ledger.json").is_file() else None
-        except fpr.LedgerError:
-            ledger = None
-        cs = C.concepts(got["topic"], 3, got["seed"], ledger, None, self.catalog_concepts())
+        cs = self._concepts(got["topic"], got["seed"])
         if not 1 <= pick <= len(cs):
             raise StudioError(400, f"pick a concept from 1 to {len(cs)}")
+        choices = body.get("choices") or {}
+        lines = body.get("script") or []
+        if not isinstance(choices, dict) or not isinstance(lines, (list, str)):
+            raise StudioError(400, "choices is an object and script a list of sentences")
+        if isinstance(lines, str):
+            lines = lines.splitlines()
+        lines = [" ".join(str(x).split())[:400] for x in lines if str(x).strip()][:12]
+        known = {x["name"]: x for x in self.catalog()["styles"]}
+        aspect = choices.get("aspect") or "9:16"
+        if not choices.get("style") and aspect not in (known.get(cs[pick - 1]["style"]) or {}).get("aspects", []):  # the director's look cannot draw this frame: the nearest idea's that can
+            choices = dict(choices, style=next((c["style"] for c in cs if aspect in (known.get(c["style"]) or {}).get("aspects", [])), "flat"))
+        style = choices.get("style") or cs[pick - 1]["style"]
+        if style not in known:
+            raise StudioError(400, f"there is no style {style!r}")
+        if choices.get("palette") not in (None, "", "auto") and choices["palette"] not in {x["name"] for x in self.catalog()["palettes"]}:
+            raise StudioError(400, f"there is no palette {choices['palette']!r}")
+        if aspect != "9:16" and aspect not in known[style]["aspects"]:
+            fits = ", ".join(k for k, v in known.items() if aspect in v["aspects"])
+            raise StudioError(400, f"the {style} style draws 9:16 only so far — styles that draw {aspect}: {fits}")
+        try:
+            text, info = MK.scene_file(got["topic"], cs[pick - 1], name, choices, lines)
+        except ValueError as e:
+            raise StudioError(400, str(e))
         self.videos.mkdir(parents=True, exist_ok=True)
-        p.write_text(scaffold(got["topic"], cs[pick - 1], name), encoding="utf-8")
+        p.write_text(text, encoding="utf-8")
         self.retime(name)
         problems, warnings = self.build(name)
         out = self.load(name)
-        out.update({"created": True, "problems": problems, "warnings": warnings})
+        out.update({"created": True, "problems": problems, "warnings": warnings, "made": info})
+        return out
+
+    # ── one pipeline: the whole video in the background ──
+    def pipeline_file(self, name):
+        return self.outdir(name) / "studio" / "pipeline.json"
+
+    def pipeline(self, name):
+        self.path(name)
+        with self.lock:
+            if name not in self.pipelines:
+                self.pipelines[name] = MK.Pipeline(name, lambda step, opts, n=name: self.pipeline_step(n, step, opts), self.jobs, self.pipeline_file(name))
+            return self.pipelines[name]
+
+    def pipeline_opts(self, body):
+        o = body.get("run") or {}
+        if not isinstance(o, dict):
+            raise StudioError(400, "run is an object")
+        nar = o.get("narration") or "auto"
+        if nar not in ("auto", "estimate", "espeak", "kokoro"):
+            raise StudioError(400, f"the narration is auto, estimate, espeak or kokoro — got {nar!r}")
+        v = self.catalog()["voices"]
+        if nar == "auto":
+            nar = "kokoro" if v["kokoro"] else "espeak" if v["espeak"] else "estimate"
+        if nar == "kokoro" and not v["kokoro"]:
+            raise StudioError(400, "the neural voice is not installed on this machine: choose the draft voice, or run `reely voices install kokoro` once")
+        voice = str(o.get("voice") or "")
+        if voice and not re.fullmatch(r"[\w+-]{1,40}", voice):
+            raise StudioError(400, f"a voice is a name such as en-us or af_heart — got {voice!r}")
+        until = o.get("until") or "delivery"
+        if until not in ("proxy", "delivery"):
+            raise StudioError(400, f"the run goes until proxy or delivery — got {until!r}")
+        return {"narration": nar, "voice": voice if nar != "estimate" else "", "until": until, "perfect": o.get("perfect", True) is not False}
+
+    def pipeline_info(self, name):
+        p = self.path(name)
+        sf = SF.SceneFile.parse(p.read_text(encoding="utf-8"))
+        n = self.narration(name, sf) if sf.node else {}
+        secs = float(n.get("duration") or 0)
+        scenes = sf.node.value.get("scenes") if sf.node and isinstance(sf.node.value, dict) else []
+        return {"style": sf.meta.get("style", ""), "seconds": round(secs, 2), "frames": int(round(secs * 24)), "scenes": len(scenes or []), "sha": sf.sha}
+
+    def pipeline_step(self, name, step, opts):
+        """Start one step of a video's pipeline → a job, (ok, lines, note) for a step done here, or None when there is nothing to do."""
+        p = self.path(name)
+        pl = self.pipelines[name]
+        if step == "narrate":
+            n = self.narration(name)
+            kind = "estimate" if opts["narration"] == "estimate" else "voice"
+            said = f"{opts['narration']}:{opts.get('voice') or ''}"
+            if n["fresh"] and n["state"] == kind and (kind == "estimate" or pl.info.get("narrated") == said):
+                return True, [], "the narration matches every card: kept"
+            o = {"estimate": True} if kind == "estimate" else {"engine": opts["narration"], **({"voice": opts["voice"]} if opts.get("voice") else {})}
+            pl.info["narrated"] = said
+            return self.jobs.submit("narrate", name, job_argv("narrate", p, o), "Narrate" + (" (timing only)" if kind == "estimate" else f" ({opts['narration']})"))
+        if step == "build":
+            problems, warnings = self.build(name)
+            pl.info.update(self.pipeline_info(name))
+            return not problems, problems or warnings[:6]
+        kind, o, label = {"check": ("check", {}, "Check"), "proxy": ("render", {"proxy": True}, "Render (proxy)"), "perfect": ("perfect", {}, "Perfect"),
+                          "render": ("render", {}, "Render"), "encode": ("encode", {}, "Encode")}[step]
+        return self.jobs.submit(kind, name, job_argv(kind, p, o), label)
+
+    def make(self, body):
+        """The primary flow: a topic (and choices) in → the scene file → the pipeline started → the project and its pipeline."""
+        opts = self.pipeline_opts(body)
+        d = self.create(body)
+        if d["problems"]:
+            raise StudioError(422, "the video the studio wrote does not build: " + "; ".join(d["problems"][:3]), project=d["name"])
+        pl = self.pipeline(d["name"])
+        pl.start(opts, self.pipeline_info(d["name"]), restart=True)
+        d["pipeline"] = pl.view()
+        return d
+
+    def pipeline_start(self, name, body):
+        """Make (again) an existing video, or resume a run that stopped: { run }, { resume: true }, { skip: ['check'] }."""
+        pl = self.pipeline(name)
+        if pl.state == "running":
+            raise StudioError(409, "this video is being made right now")
+        info = self.pipeline_info(name)
+        resume = bool(body.get("resume")) and pl.state in ("failed", "needs", "cancelled") and pl.info.get("sha") == info["sha"]
+        skip = [x for x in (body.get("skip") or []) if x in ("check", "perfect")] if resume else None
+        opts = self.pipeline_opts(body) if body.get("run") or not pl.opts else pl.opts
+        pl.start(opts, info, restart=not resume, skip=skip)
+        return pl.view()
+
+    def layout(self, body):
+        """Another layout for one card's sentence → the scene's picture keys (block, camera, transition, particles)."""
+        say = str(body.get("say") or "").strip()
+        if not say:
+            raise StudioError(400, "write what the narrator says first: the layout is made for the sentence")
+        try:
+            i, n, variant = int(body.get("index") or 0), int(body.get("count") or 1), int(body.get("variant") or 0)
+        except (TypeError, ValueError):
+            raise StudioError(400, "index, count and variant are numbers")
+        style = str(body.get("style") or "")
+        beat = "hook" if i == 0 else "closer" if i == n - 1 else ""
+        avoid = [str(x) for x in (body.get("avoid") or []) if isinstance(x, str)][:4]
+        sc = MK.layout(MK.with_star(say) if "*" not in say else say, i, n, str(body.get("topic") or ""), beat, variant, bool(body.get("loop")), avoid, style in ("realistic", "three3d", "space"))
+        if i == 0 and not body.get("loop"):
+            sc["transition"] = {"intro": False}
+        return {"scene": sc, "layout": sc.pop("layout")}
+
+    # ── variants: the same video, looking different ──
+    def variants_start(self, name, body):
+        p = self.path(name)
+        try:
+            seed = int(body.get("seed") or 0)
+        except (TypeError, ValueError):
+            raise StudioError(400, "the seed is a number")
+        axes = [a for a in (body.get("axes") or ["style", "palette", "hook"]) if a in ("style", "palette", "hook", "music", "tension", "pace")] or ["style", "palette", "hook"]
+        argv = [sys.executable, "-u", str(ROOT / "reely.py"), "variants", str(p), "--n", "3", "--axes", ",".join(axes), "--seed", str(seed)]
+        thumbs = self.outdir(name) / "studio"
+        thumbs.mkdir(parents=True, exist_ok=True)
+        for f in thumbs.glob("variant-*.png"):
+            f.unlink()
+
+        def after(job):
+            for v in self.variants(name)["variants"]:
+                r = subprocess.run(job_argv("preview", v["file"], {"scene": 1}, thumbs / f"variant-{v['k']}.png"), cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+                job.lines.append(f"  frame of variant {v['k']}: {'ok' if r.returncode == 0 else (r.stdout + r.stderr).strip().splitlines()[-1:]}")
+            subprocess.run(job_argv("preview", p, {"scene": 1}, thumbs / "variant-0.png"), cwd=str(ROOT), capture_output=True, text=True, timeout=600)
+        return self.jobs.submit("variants", name, argv, "Variants", after=after, always=True).view()
+
+    def variants_report(self, name):
+        return ROOT / "out" / name / "variants.latest.json"  # tools/variants.py writes under the repository's out/
+
+    def variants(self, name):
+        self.path(name)
+        d = self.outdir(name)
+        try:
+            rep = json.loads(self.variants_report(name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"variants": [], "seed": None, "original": False}
+        out = []
+        for v in rep.get("variants", []):
+            m = re.fullmatch(r"v(\d+)", str(v.get("id") or ""))
+            f = Path(v.get("file") or "")
+            f = f if f.is_absolute() else ROOT / f
+            if not m or not f.is_file() or v.get("built") is False:
+                continue
+            k = int(m.group(1))
+            out.append({"k": k, "file": str(f), "axes": sorted(v.get("axes") or []), "what": str(v.get("label") or ""), "thumb": (d / "studio" / f"variant-{k}.png").is_file()})
+        return {"variants": out, "seed": rep.get("seed"), "original": (d / "studio" / "variant-0.png").is_file()}
+
+    def variants_adopt(self, name, body):
+        p = self.path(name)
+        ks = {v["k"] for v in self.variants(name)["variants"]}
+        try:
+            k = int(body.get("pick"))
+        except (TypeError, ValueError):
+            raise StudioError(400, "pick a variant by its number")
+        if k not in ks:
+            raise StudioError(400, f"there is no variant {k} (have: {', '.join(map(str, sorted(ks))) or 'none'})")
+        rep = json.loads(self.variants_report(name).read_text(encoding="utf-8"))
+        argv = [sys.executable, str(ROOT / "reely.py"), "variants", str(p), "--n", str(rep.get("n", 3)), "--seed", str(rep.get("seed", 0)), "--pick", str(k)]
+        if rep.get("axes"):
+            argv += ["--axes", ",".join(rep["axes"])]
+        r = subprocess.run(argv, cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
+        if r.returncode != 0:
+            raise StudioError(422, "the variant could not be adopted: " + ((r.stdout + r.stderr).strip().splitlines() or ["?"])[-1])
+        problems, warnings = self.build(name)
+        out = self.load(name)
+        out.update({"adopted": k, "problems": problems, "warnings": warnings})
         return out
 
     # ── jobs ──
@@ -765,6 +996,24 @@ def make_handler(studio, port_ref):
                 if m:
                     studio.path(m.group(1))
                     return self.file(studio.outdir(m.group(1)) / "studio" / f"scene-{int(m.group(2))}.png", "image/png")
+                m = re.fullmatch(r"/api/thumb/style/([\w:.-]+)\.png", path)
+                if m:
+                    png = style_thumb(m.group(1))
+                    return self.send(200, png, "image/png", {"Cache-Control": "max-age=3600"}) if png else self.error(404, "no picture of this style")
+                m = re.fullmatch(r"/api/projects/([\w-]+)/poster\.png", path)
+                if m:
+                    f = studio.poster(m.group(1)) if studio.path(m.group(1)) else None
+                    return self.file(f, "image/png") if f else self.error(404, "no picture yet")
+                m = re.fullmatch(r"/api/projects/([\w-]+)/variant/(\d+)\.png", path)
+                if m:
+                    studio.path(m.group(1))
+                    return self.file(studio.outdir(m.group(1)) / "studio" / f"variant-{int(m.group(2))}.png", "image/png")
+                m = re.fullmatch(r"/api/projects/([\w-]+)/variants", path)
+                if m:
+                    return self.send(200, studio.variants(m.group(1)))
+                m = re.fullmatch(r"/api/pipeline/([\w-]+)", path)
+                if m:
+                    return self.send(200, studio.pipeline(m.group(1)).view())
                 m = re.fullmatch(r"/api/projects/([\w-]+)/captions\.vtt", path)
                 if m:
                     return self.send(200, studio.captions(m.group(1)), "text/vtt; charset=utf-8")
@@ -795,6 +1044,23 @@ def make_handler(studio, port_ref):
                     return self.send(200, studio.concepts(body))
                 if path == "/api/create":
                     return self.send(200, studio.create(body))
+                if path == "/api/make":
+                    return self.send(200, studio.make(body))
+                if path == "/api/layout":
+                    return self.send(200, studio.layout(body))
+                m = re.fullmatch(r"/api/pipeline/([\w-]+)/(start|cancel)", path)
+                if m:
+                    if m.group(2) == "start":
+                        return self.send(200, studio.pipeline_start(m.group(1), body))
+                    pl = studio.pipeline(m.group(1))
+                    pl.cancel()
+                    return self.send(200, pl.view())
+                m = re.fullmatch(r"/api/projects/([\w-]+)/variants", path)
+                if m:
+                    return self.send(200, studio.variants_start(m.group(1), body))
+                m = re.fullmatch(r"/api/projects/([\w-]+)/adopt", path)
+                if m:
+                    return self.send(200, studio.variants_adopt(m.group(1), body))
                 if path == "/api/jobs":
                     return self.send(200, studio.run(body))
                 m = re.fullmatch(r"/api/jobs/(j\d+)/cancel", path)
