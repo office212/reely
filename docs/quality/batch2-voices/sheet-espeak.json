@@ -1,0 +1,619 @@
+{
+ "format": "reely-voices/1",
+ "engine": "espeak",
+ "text": "Ice is just *solid* water. So why does it float? Nobody told you this, but 9% of it… stays above the surface.",
+ "differ": {
+  "rate": 0.08,
+  "f0": 1.0,
+  "tilt": 2.0,
+  "pause_ratio": 0.08,
+  "lufs": 1.5
+ },
+ "presets": {
+  "explainer": {
+   "seconds": 11.27,
+   "f0": 196.0,
+   "f0_range": 14.75,
+   "lufs": -19.43,
+   "pause_ratio": 0.195,
+   "tilt": -10.64,
+   "centroid": 765.0,
+   "peak": -3.27,
+   "words": 22,
+   "rate": 122.1,
+   "articulation": 151.7,
+   "voice": "espeak-ng 155 wpm · explainer (en-us+f3)"
+  },
+  "hype": {
+   "seconds": 7.69,
+   "f0": 103.8,
+   "f0_range": 6.0,
+   "lufs": -17.96,
+   "pause_ratio": 0.16,
+   "tilt": -0.36,
+   "centroid": 1845.0,
+   "peak": -1.92,
+   "words": 22,
+   "rate": 182.6,
+   "articulation": 217.5,
+   "voice": "espeak-ng 155 wpm · hype (en-us+m4)"
+  },
+  "calm": {
+   "seconds": 16.0,
+   "f0": 174.6,
+   "f0_range": 7.0,
+   "lufs": -21.21,
+   "pause_ratio": 0.311,
+   "tilt": -12.44,
+   "centroid": 732.0,
+   "peak": -4.29,
+   "words": 22,
+   "rate": 84.9,
+   "articulation": 123.2,
+   "voice": "espeak-ng 155 wpm · calm (en-us+f2)"
+  },
+  "story": {
+   "seconds": 13.06,
+   "f0": 84.8,
+   "f0_range": 4.0,
+   "lufs": -19.32,
+   "pause_ratio": 0.217,
+   "tilt": -9.0,
+   "centroid": 779.0,
+   "peak": -1.68,
+   "words": 22,
+   "rate": 104.8,
+   "articulation": 133.9,
+   "voice": "espeak-ng 155 wpm · story (en+m2)"
+  },
+  "news": {
+   "seconds": 8.4,
+   "f0": 95.2,
+   "f0_range": 5.5,
+   "lufs": -19.09,
+   "pause_ratio": 0.209,
+   "tilt": -6.98,
+   "centroid": 1042.0,
+   "peak": -1.69,
+   "words": 22,
+   "rate": 166.2,
+   "articulation": 210.2,
+   "voice": "espeak-ng 155 wpm · news (en-us+m1)"
+  },
+  "friendly": {
+   "seconds": 8.45,
+   "f0": 120.0,
+   "f0_range": 4.5,
+   "lufs": -19.52,
+   "pause_ratio": 0.233,
+   "tilt": -9.31,
+   "centroid": 923.0,
+   "peak": -1.57,
+   "words": 22,
+   "rate": 165.2,
+   "articulation": 215.3,
+   "voice": "espeak-ng 155 wpm · friendly (en-us+m5)"
+  },
+  "whisper": {
+   "seconds": 12.83,
+   "f0": 103.8,
+   "f0_range": 25.89,
+   "lufs": -23.41,
+   "pause_ratio": 0.189,
+   "tilt": 9.53,
+   "centroid": 2515.0,
+   "peak": -8.37,
+   "words": 22,
+   "rate": 106.6,
+   "articulation": 131.5,
+   "voice": "espeak-ng 155 wpm · whisper (en-us+whisper)"
+  },
+  "trailer": {
+   "seconds": 17.13,
+   "f0": 92.5,
+   "f0_range": 6.4,
+   "lufs": -18.29,
+   "pause_ratio": 0.41,
+   "tilt": -18.23,
+   "centroid": 406.0,
+   "peak": -1.88,
+   "words": 22,
+   "rate": 79.2,
+   "articulation": 134.3,
+   "voice": "espeak-ng 155 wpm · trailer (en-us+m7)"
+  },
+  "kid": {
+   "seconds": 8.76,
+   "f0": 285.3,
+   "f0_range": 14.0,
+   "lufs": -19.58,
+   "pause_ratio": 0.181,
+   "tilt": -0.14,
+   "centroid": 2351.0,
+   "peak": -3.24,
+   "words": 22,
+   "rate": 158.8,
+   "articulation": 193.8,
+   "voice": "espeak-ng 155 wpm · kid (en-us+f5)"
+  },
+  "british": {
+   "seconds": 10.65,
+   "f0": 185.0,
+   "f0_range": 6.5,
+   "lufs": -19.34,
+   "pause_ratio": 0.187,
+   "tilt": -6.25,
+   "centroid": 1123.0,
+   "peak": -3.63,
+   "words": 22,
+   "rate": 129.4,
+   "articulation": 159.2,
+   "voice": "espeak-ng 155 wpm · british (en+f2)"
+  },
+  "natural": {
+   "seconds": 9.28,
+   "f0": 103.8,
+   "f0_range": 5.5,
+   "lufs": -19.44,
+   "pause_ratio": 0.219,
+   "tilt": -9.91,
+   "centroid": 857.0,
+   "peak": -1.71,
+   "words": 22,
+   "rate": 149.7,
+   "articulation": 191.6,
+   "voice": "espeak-ng 155 wpm · natural (en-us)"
+  }
+ },
+ "pairs": {
+  "explainer · hype": {
+   "rate": 0.331,
+   "f0": 11.005,
+   "tilt": 10.28,
+   "pause_ratio": 0.035,
+   "lufs": 1.47,
+   "clear": 3
+  },
+  "explainer · calm": {
+   "rate": 0.305,
+   "f0": 2.002,
+   "tilt": 1.8,
+   "pause_ratio": 0.116,
+   "lufs": 1.78,
+   "clear": 4
+  },
+  "explainer · story": {
+   "rate": 0.142,
+   "f0": 14.505,
+   "tilt": 1.64,
+   "pause_ratio": 0.022,
+   "lufs": 0.11,
+   "clear": 2
+  },
+  "explainer · news": {
+   "rate": 0.265,
+   "f0": 12.502,
+   "tilt": 3.66,
+   "pause_ratio": 0.014,
+   "lufs": 0.34,
+   "clear": 3
+  },
+  "explainer · friendly": {
+   "rate": 0.261,
+   "f0": 8.494,
+   "tilt": 1.33,
+   "pause_ratio": 0.038,
+   "lufs": 0.09,
+   "clear": 2
+  },
+  "explainer · whisper": {
+   "rate": 0.127,
+   "f0": 11.005,
+   "tilt": 20.17,
+   "pause_ratio": 0.006,
+   "lufs": 3.98,
+   "clear": 4
+  },
+  "explainer · trailer": {
+   "rate": 0.351,
+   "f0": 13.0,
+   "tilt": 7.59,
+   "pause_ratio": 0.215,
+   "lufs": 1.14,
+   "clear": 4
+  },
+  "explainer · kid": {
+   "rate": 0.231,
+   "f0": 6.5,
+   "tilt": 10.5,
+   "pause_ratio": 0.014,
+   "lufs": 0.15,
+   "clear": 3
+  },
+  "explainer · british": {
+   "rate": 0.056,
+   "f0": 1.0,
+   "tilt": 4.39,
+   "pause_ratio": 0.008,
+   "lufs": 0.09,
+   "clear": 2
+  },
+  "explainer · natural": {
+   "rate": 0.184,
+   "f0": 11.005,
+   "tilt": 0.73,
+   "pause_ratio": 0.024,
+   "lufs": 0.01,
+   "clear": 2
+  },
+  "hype · calm": {
+   "rate": 0.535,
+   "f0": 9.003,
+   "tilt": 12.08,
+   "pause_ratio": 0.151,
+   "lufs": 3.25,
+   "clear": 5
+  },
+  "hype · story": {
+   "rate": 0.426,
+   "f0": 3.5,
+   "tilt": 8.64,
+   "pause_ratio": 0.057,
+   "lufs": 1.36,
+   "clear": 3
+  },
+  "hype · news": {
+   "rate": 0.09,
+   "f0": 1.497,
+   "tilt": 6.62,
+   "pause_ratio": 0.049,
+   "lufs": 1.13,
+   "clear": 3
+  },
+  "hype · friendly": {
+   "rate": 0.095,
+   "f0": 2.511,
+   "tilt": 8.95,
+   "pause_ratio": 0.073,
+   "lufs": 1.56,
+   "clear": 4
+  },
+  "hype · whisper": {
+   "rate": 0.416,
+   "f0": 0.0,
+   "tilt": 9.89,
+   "pause_ratio": 0.029,
+   "lufs": 5.45,
+   "clear": 3
+  },
+  "hype · trailer": {
+   "rate": 0.566,
+   "f0": 1.995,
+   "tilt": 17.87,
+   "pause_ratio": 0.25,
+   "lufs": 0.33,
+   "clear": 4
+  },
+  "hype · kid": {
+   "rate": 0.13,
+   "f0": 17.504,
+   "tilt": 0.22,
+   "pause_ratio": 0.021,
+   "lufs": 1.62,
+   "clear": 3
+  },
+  "hype · british": {
+   "rate": 0.291,
+   "f0": 10.005,
+   "tilt": 5.89,
+   "pause_ratio": 0.027,
+   "lufs": 1.38,
+   "clear": 3
+  },
+  "hype · natural": {
+   "rate": 0.18,
+   "f0": 0.0,
+   "tilt": 9.55,
+   "pause_ratio": 0.059,
+   "lufs": 1.48,
+   "clear": 2
+  },
+  "calm · story": {
+   "rate": 0.19,
+   "f0": 12.503,
+   "tilt": 3.44,
+   "pause_ratio": 0.094,
+   "lufs": 1.89,
+   "clear": 5
+  },
+  "calm · news": {
+   "rate": 0.489,
+   "f0": 10.5,
+   "tilt": 5.46,
+   "pause_ratio": 0.102,
+   "lufs": 2.12,
+   "clear": 5
+  },
+  "calm · friendly": {
+   "rate": 0.486,
+   "f0": 6.492,
+   "tilt": 3.13,
+   "pause_ratio": 0.078,
+   "lufs": 1.69,
+   "clear": 4
+  },
+  "calm · whisper": {
+   "rate": 0.204,
+   "f0": 9.003,
+   "tilt": 21.97,
+   "pause_ratio": 0.122,
+   "lufs": 2.2,
+   "clear": 5
+  },
+  "calm · trailer": {
+   "rate": 0.067,
+   "f0": 10.998,
+   "tilt": 5.79,
+   "pause_ratio": 0.099,
+   "lufs": 2.92,
+   "clear": 4
+  },
+  "calm · kid": {
+   "rate": 0.465,
+   "f0": 8.501,
+   "tilt": 12.3,
+   "pause_ratio": 0.13,
+   "lufs": 1.63,
+   "clear": 5
+  },
+  "calm · british": {
+   "rate": 0.344,
+   "f0": 1.002,
+   "tilt": 6.19,
+   "pause_ratio": 0.124,
+   "lufs": 1.87,
+   "clear": 5
+  },
+  "calm · natural": {
+   "rate": 0.433,
+   "f0": 9.003,
+   "tilt": 2.53,
+   "pause_ratio": 0.092,
+   "lufs": 1.77,
+   "clear": 5
+  },
+  "story · news": {
+   "rate": 0.369,
+   "f0": 2.003,
+   "tilt": 2.02,
+   "pause_ratio": 0.008,
+   "lufs": 0.23,
+   "clear": 3
+  },
+  "story · friendly": {
+   "rate": 0.366,
+   "f0": 6.011,
+   "tilt": 0.31,
+   "pause_ratio": 0.016,
+   "lufs": 0.2,
+   "clear": 2
+  },
+  "story · whisper": {
+   "rate": 0.017,
+   "f0": 3.5,
+   "tilt": 18.53,
+   "pause_ratio": 0.028,
+   "lufs": 4.09,
+   "clear": 3
+  },
+  "story · trailer": {
+   "rate": 0.244,
+   "f0": 1.505,
+   "tilt": 9.23,
+   "pause_ratio": 0.193,
+   "lufs": 1.03,
+   "clear": 4
+  },
+  "story · kid": {
+   "rate": 0.34,
+   "f0": 21.004,
+   "tilt": 8.86,
+   "pause_ratio": 0.036,
+   "lufs": 0.26,
+   "clear": 3
+  },
+  "story · british": {
+   "rate": 0.19,
+   "f0": 13.505,
+   "tilt": 2.75,
+   "pause_ratio": 0.03,
+   "lufs": 0.02,
+   "clear": 3
+  },
+  "story · natural": {
+   "rate": 0.3,
+   "f0": 3.5,
+   "tilt": 0.91,
+   "pause_ratio": 0.002,
+   "lufs": 0.12,
+   "clear": 2
+  },
+  "news · friendly": {
+   "rate": 0.006,
+   "f0": 4.008,
+   "tilt": 2.33,
+   "pause_ratio": 0.024,
+   "lufs": 0.43,
+   "clear": 2
+  },
+  "news · whisper": {
+   "rate": 0.359,
+   "f0": 1.497,
+   "tilt": 16.51,
+   "pause_ratio": 0.02,
+   "lufs": 4.32,
+   "clear": 4
+  },
+  "news · trailer": {
+   "rate": 0.523,
+   "f0": 0.498,
+   "tilt": 11.25,
+   "pause_ratio": 0.201,
+   "lufs": 0.8,
+   "clear": 3
+  },
+  "news · kid": {
+   "rate": 0.045,
+   "f0": 19.001,
+   "tilt": 6.84,
+   "pause_ratio": 0.028,
+   "lufs": 0.49,
+   "clear": 2
+  },
+  "news · british": {
+   "rate": 0.221,
+   "f0": 11.502,
+   "tilt": 0.73,
+   "pause_ratio": 0.022,
+   "lufs": 0.25,
+   "clear": 2
+  },
+  "news · natural": {
+   "rate": 0.099,
+   "f0": 1.497,
+   "tilt": 2.93,
+   "pause_ratio": 0.01,
+   "lufs": 0.35,
+   "clear": 3
+  },
+  "friendly · whisper": {
+   "rate": 0.355,
+   "f0": 2.511,
+   "tilt": 18.84,
+   "pause_ratio": 0.044,
+   "lufs": 3.89,
+   "clear": 4
+  },
+  "friendly · trailer": {
+   "rate": 0.521,
+   "f0": 4.506,
+   "tilt": 8.92,
+   "pause_ratio": 0.177,
+   "lufs": 1.23,
+   "clear": 4
+  },
+  "friendly · kid": {
+   "rate": 0.039,
+   "f0": 14.993,
+   "tilt": 9.17,
+   "pause_ratio": 0.052,
+   "lufs": 0.06,
+   "clear": 2
+  },
+  "friendly · british": {
+   "rate": 0.217,
+   "f0": 7.494,
+   "tilt": 3.06,
+   "pause_ratio": 0.046,
+   "lufs": 0.18,
+   "clear": 3
+  },
+  "friendly · natural": {
+   "rate": 0.094,
+   "f0": 2.511,
+   "tilt": 0.6,
+   "pause_ratio": 0.014,
+   "lufs": 0.08,
+   "clear": 2
+  },
+  "whisper · trailer": {
+   "rate": 0.257,
+   "f0": 1.995,
+   "tilt": 27.76,
+   "pause_ratio": 0.221,
+   "lufs": 5.12,
+   "clear": 5
+  },
+  "whisper · kid": {
+   "rate": 0.329,
+   "f0": 17.504,
+   "tilt": 9.67,
+   "pause_ratio": 0.008,
+   "lufs": 3.83,
+   "clear": 4
+  },
+  "whisper · british": {
+   "rate": 0.176,
+   "f0": 10.005,
+   "tilt": 15.78,
+   "pause_ratio": 0.002,
+   "lufs": 4.07,
+   "clear": 4
+  },
+  "whisper · natural": {
+   "rate": 0.288,
+   "f0": 0.0,
+   "tilt": 19.44,
+   "pause_ratio": 0.03,
+   "lufs": 3.97,
+   "clear": 3
+  },
+  "trailer · kid": {
+   "rate": 0.501,
+   "f0": 19.499,
+   "tilt": 18.09,
+   "pause_ratio": 0.229,
+   "lufs": 1.29,
+   "clear": 4
+  },
+  "trailer · british": {
+   "rate": 0.388,
+   "f0": 12.0,
+   "tilt": 11.98,
+   "pause_ratio": 0.223,
+   "lufs": 1.05,
+   "clear": 4
+  },
+  "trailer · natural": {
+   "rate": 0.471,
+   "f0": 1.995,
+   "tilt": 8.32,
+   "pause_ratio": 0.191,
+   "lufs": 1.15,
+   "clear": 4
+  },
+  "kid · british": {
+   "rate": 0.185,
+   "f0": 7.499,
+   "tilt": 6.11,
+   "pause_ratio": 0.006,
+   "lufs": 0.24,
+   "clear": 3
+  },
+  "kid · natural": {
+   "rate": 0.057,
+   "f0": 17.504,
+   "tilt": 9.77,
+   "pause_ratio": 0.038,
+   "lufs": 0.14,
+   "clear": 2
+  },
+  "british · natural": {
+   "rate": 0.136,
+   "f0": 10.005,
+   "tilt": 3.66,
+   "pause_ratio": 0.032,
+   "lufs": 0.1,
+   "clear": 3
+  }
+ },
+ "closest": {
+  "pair": "friendly · natural",
+  "rate": 0.094,
+  "f0": 2.511,
+  "tilt": 0.6,
+  "pause_ratio": 0.014,
+  "lufs": 0.08,
+  "clear": 2
+ }
+}

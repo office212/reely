@@ -1,0 +1,619 @@
+{
+ "format": "reely-voices/1",
+ "engine": "kokoro",
+ "text": "Ice is just *solid* water. So why does it float? Nobody told you this, but 9% of it… stays above the surface.",
+ "differ": {
+  "rate": 0.08,
+  "f0": 1.0,
+  "tilt": 2.0,
+  "pause_ratio": 0.08,
+  "lufs": 1.5
+ },
+ "presets": {
+  "explainer": {
+   "seconds": 8.84,
+   "f0": 196.0,
+   "f0_range": 13.5,
+   "lufs": -19.89,
+   "pause_ratio": 0.181,
+   "tilt": -21.92,
+   "centroid": 484.0,
+   "peak": -4.85,
+   "words": 22,
+   "rate": 157.3,
+   "articulation": 192.1,
+   "voice": "kokoro (Kokoro-82M v1.0, Apache-2.0) · explainer (af_heart·70+af_bella·30) · room booth · breaths"
+  },
+  "hype": {
+   "seconds": 6.1,
+   "f0": 130.8,
+   "f0_range": 12.0,
+   "lufs": -18.35,
+   "pause_ratio": 0.131,
+   "tilt": -12.27,
+   "centroid": 1031.0,
+   "peak": -1.46,
+   "words": 22,
+   "rate": 233.6,
+   "articulation": 268.8,
+   "voice": "kokoro (Kokoro-82M v1.0, Apache-2.0) · hype (am_puck·60+am_fenrir·40) · room booth · breaths"
+  },
+  "calm": {
+   "seconds": 11.75,
+   "f0": 160.1,
+   "f0_range": 4.5,
+   "lufs": -22.15,
+   "pause_ratio": 0.267,
+   "tilt": -17.11,
+   "centroid": 456.0,
+   "peak": -6.62,
+   "words": 22,
+   "rate": 117.0,
+   "articulation": 159.6,
+   "voice": "kokoro (Kokoro-82M v1.0, Apache-2.0) · calm (bf_emma·65+af_nicole·35) · room booth · breaths"
+  },
+  "story": {
+   "seconds": 10.37,
+   "f0": 116.5,
+   "f0_range": 13.5,
+   "lufs": -19.12,
+   "pause_ratio": 0.197,
+   "tilt": -21.57,
+   "centroid": 260.0,
+   "peak": -3.04,
+   "words": 22,
+   "rate": 133.1,
+   "articulation": 165.6,
+   "voice": "kokoro (Kokoro-82M v1.0, Apache-2.0) · story (bm_fable·60+bm_george·40) · room booth · breaths"
+  },
+  "news": {
+   "seconds": 7.66,
+   "f0": 106.9,
+   "f0_range": 8.05,
+   "lufs": -18.88,
+   "pause_ratio": 0.162,
+   "tilt": -14.55,
+   "centroid": 454.0,
+   "peak": -2.93,
+   "words": 22,
+   "rate": 182.8,
+   "articulation": 218.2,
+   "voice": "kokoro (Kokoro-82M v1.0, Apache-2.0) · news (am_michael·60+am_echo·40) · room booth · breaths"
+  },
+  "friendly": {
+   "seconds": 7.63,
+   "f0": 130.8,
+   "f0_range": 15.0,
+   "lufs": -19.23,
+   "pause_ratio": 0.165,
+   "tilt": -21.4,
+   "centroid": 371.0,
+   "peak": -1.44,
+   "words": 22,
+   "rate": 184.1,
+   "articulation": 220.4,
+   "voice": "kokoro (Kokoro-82M v1.0, Apache-2.0) · friendly (am_liam·50+am_puck·50) · room booth · breaths"
+  },
+  "whisper": {
+   "seconds": 11.1,
+   "f0": 138.6,
+   "f0_range": 14.5,
+   "lufs": -21.38,
+   "pause_ratio": 0.203,
+   "tilt": -11.09,
+   "centroid": 554.0,
+   "peak": -6.46,
+   "words": 22,
+   "rate": 124.2,
+   "articulation": 155.8,
+   "voice": "kokoro (Kokoro-82M v1.0, Apache-2.0) · whisper (af_nicole) · room booth · breaths"
+  },
+  "trailer": {
+   "seconds": 11.37,
+   "f0": 95.2,
+   "f0_range": 10.0,
+   "lufs": -18.61,
+   "pause_ratio": 0.282,
+   "tilt": -26.87,
+   "centroid": 291.0,
+   "peak": -2.45,
+   "words": 22,
+   "rate": 120.9,
+   "articulation": 168.4,
+   "voice": "kokoro (Kokoro-82M v1.0, Apache-2.0) · trailer (am_fenrir·50+am_onyx·50) · room booth · breaths"
+  },
+  "kid": {
+   "seconds": 7.3,
+   "f0": 226.4,
+   "f0_range": 17.0,
+   "lufs": -19.83,
+   "pause_ratio": 0.153,
+   "tilt": -10.76,
+   "centroid": 1672.0,
+   "peak": -2.46,
+   "words": 22,
+   "rate": 192.4,
+   "articulation": 227.2,
+   "voice": "kokoro (Kokoro-82M v1.0, Apache-2.0) · kid (af_sarah·60+af_bella·40) · room booth · breaths"
+  },
+  "british": {
+   "seconds": 9.37,
+   "f0": 207.7,
+   "f0_range": 10.0,
+   "lufs": -19.76,
+   "pause_ratio": 0.12,
+   "tilt": -15.09,
+   "centroid": 703.0,
+   "peak": -4.8,
+   "words": 22,
+   "rate": 148.1,
+   "articulation": 168.4,
+   "voice": "kokoro (Kokoro-82M v1.0, Apache-2.0) · british (bf_isabella·60+bf_alice·40) · room booth · breaths"
+  },
+  "natural": {
+   "seconds": 8.05,
+   "f0": 196.0,
+   "f0_range": 12.0,
+   "lufs": -19.78,
+   "pause_ratio": 0.163,
+   "tilt": -19.17,
+   "centroid": 666.0,
+   "peak": -2.8,
+   "words": 22,
+   "rate": 173.9,
+   "articulation": 207.9,
+   "voice": "kokoro (Kokoro-82M v1.0, Apache-2.0) · natural (af_heart) · room booth · breaths"
+  }
+ },
+ "pairs": {
+  "explainer · hype": {
+   "rate": 0.327,
+   "f0": 7.002,
+   "tilt": 9.65,
+   "pause_ratio": 0.05,
+   "lufs": 1.54,
+   "clear": 4
+  },
+  "explainer · calm": {
+   "rate": 0.256,
+   "f0": 3.503,
+   "tilt": 4.81,
+   "pause_ratio": 0.086,
+   "lufs": 2.26,
+   "clear": 5
+  },
+  "explainer · story": {
+   "rate": 0.154,
+   "f0": 9.006,
+   "tilt": 0.35,
+   "pause_ratio": 0.016,
+   "lufs": 0.77,
+   "clear": 2
+  },
+  "explainer · news": {
+   "rate": 0.139,
+   "f0": 10.495,
+   "tilt": 7.37,
+   "pause_ratio": 0.019,
+   "lufs": 1.01,
+   "clear": 3
+  },
+  "explainer · friendly": {
+   "rate": 0.146,
+   "f0": 7.002,
+   "tilt": 0.52,
+   "pause_ratio": 0.016,
+   "lufs": 0.66,
+   "clear": 2
+  },
+  "explainer · whisper": {
+   "rate": 0.21,
+   "f0": 5.999,
+   "tilt": 10.83,
+   "pause_ratio": 0.022,
+   "lufs": 1.49,
+   "clear": 3
+  },
+  "explainer · trailer": {
+   "rate": 0.231,
+   "f0": 12.502,
+   "tilt": 4.95,
+   "pause_ratio": 0.101,
+   "lufs": 1.28,
+   "clear": 4
+  },
+  "explainer · kid": {
+   "rate": 0.182,
+   "f0": 2.496,
+   "tilt": 11.16,
+   "pause_ratio": 0.028,
+   "lufs": 0.06,
+   "clear": 3
+  },
+  "explainer · british": {
+   "rate": 0.058,
+   "f0": 1.004,
+   "tilt": 6.83,
+   "pause_ratio": 0.061,
+   "lufs": 0.13,
+   "clear": 2
+  },
+  "explainer · natural": {
+   "rate": 0.095,
+   "f0": 0.0,
+   "tilt": 2.75,
+   "pause_ratio": 0.018,
+   "lufs": 0.11,
+   "clear": 2
+  },
+  "hype · calm": {
+   "rate": 0.499,
+   "f0": 3.499,
+   "tilt": 4.84,
+   "pause_ratio": 0.136,
+   "lufs": 3.8,
+   "clear": 5
+  },
+  "hype · story": {
+   "rate": 0.43,
+   "f0": 2.004,
+   "tilt": 9.3,
+   "pause_ratio": 0.066,
+   "lufs": 0.77,
+   "clear": 3
+  },
+  "hype · news": {
+   "rate": 0.217,
+   "f0": 3.493,
+   "tilt": 2.28,
+   "pause_ratio": 0.031,
+   "lufs": 0.53,
+   "clear": 3
+  },
+  "hype · friendly": {
+   "rate": 0.212,
+   "f0": 0.0,
+   "tilt": 9.13,
+   "pause_ratio": 0.034,
+   "lufs": 0.88,
+   "clear": 2
+  },
+  "hype · whisper": {
+   "rate": 0.468,
+   "f0": 1.003,
+   "tilt": 1.18,
+   "pause_ratio": 0.072,
+   "lufs": 3.03,
+   "clear": 3
+  },
+  "hype · trailer": {
+   "rate": 0.482,
+   "f0": 5.5,
+   "tilt": 14.6,
+   "pause_ratio": 0.151,
+   "lufs": 0.26,
+   "clear": 4
+  },
+  "hype · kid": {
+   "rate": 0.176,
+   "f0": 9.498,
+   "tilt": 1.51,
+   "pause_ratio": 0.022,
+   "lufs": 1.48,
+   "clear": 2
+  },
+  "hype · british": {
+   "rate": 0.366,
+   "f0": 8.006,
+   "tilt": 2.82,
+   "pause_ratio": 0.011,
+   "lufs": 1.41,
+   "clear": 3
+  },
+  "hype · natural": {
+   "rate": 0.256,
+   "f0": 7.002,
+   "tilt": 6.9,
+   "pause_ratio": 0.032,
+   "lufs": 1.43,
+   "clear": 3
+  },
+  "calm · story": {
+   "rate": 0.121,
+   "f0": 5.504,
+   "tilt": 4.46,
+   "pause_ratio": 0.07,
+   "lufs": 3.03,
+   "clear": 4
+  },
+  "calm · news": {
+   "rate": 0.36,
+   "f0": 6.993,
+   "tilt": 2.56,
+   "pause_ratio": 0.105,
+   "lufs": 3.27,
+   "clear": 5
+  },
+  "calm · friendly": {
+   "rate": 0.364,
+   "f0": 3.499,
+   "tilt": 4.29,
+   "pause_ratio": 0.102,
+   "lufs": 2.92,
+   "clear": 5
+  },
+  "calm · whisper": {
+   "rate": 0.058,
+   "f0": 2.497,
+   "tilt": 6.02,
+   "pause_ratio": 0.064,
+   "lufs": 0.77,
+   "clear": 2
+  },
+  "calm · trailer": {
+   "rate": 0.032,
+   "f0": 8.999,
+   "tilt": 9.76,
+   "pause_ratio": 0.015,
+   "lufs": 3.54,
+   "clear": 3
+  },
+  "calm · kid": {
+   "rate": 0.392,
+   "f0": 5.999,
+   "tilt": 6.35,
+   "pause_ratio": 0.114,
+   "lufs": 2.32,
+   "clear": 5
+  },
+  "calm · british": {
+   "rate": 0.21,
+   "f0": 4.506,
+   "tilt": 2.02,
+   "pause_ratio": 0.147,
+   "lufs": 2.39,
+   "clear": 5
+  },
+  "calm · natural": {
+   "rate": 0.327,
+   "f0": 3.503,
+   "tilt": 2.06,
+   "pause_ratio": 0.104,
+   "lufs": 2.37,
+   "clear": 5
+  },
+  "story · news": {
+   "rate": 0.272,
+   "f0": 1.489,
+   "tilt": 7.02,
+   "pause_ratio": 0.035,
+   "lufs": 0.24,
+   "clear": 3
+  },
+  "story · friendly": {
+   "rate": 0.277,
+   "f0": 2.004,
+   "tilt": 0.17,
+   "pause_ratio": 0.032,
+   "lufs": 0.11,
+   "clear": 2
+  },
+  "story · whisper": {
+   "rate": 0.067,
+   "f0": 3.007,
+   "tilt": 10.48,
+   "pause_ratio": 0.006,
+   "lufs": 2.26,
+   "clear": 3
+  },
+  "story · trailer": {
+   "rate": 0.092,
+   "f0": 3.496,
+   "tilt": 5.3,
+   "pause_ratio": 0.085,
+   "lufs": 0.51,
+   "clear": 4
+  },
+  "story · kid": {
+   "rate": 0.308,
+   "f0": 11.503,
+   "tilt": 10.81,
+   "pause_ratio": 0.044,
+   "lufs": 0.71,
+   "clear": 3
+  },
+  "story · british": {
+   "rate": 0.101,
+   "f0": 10.01,
+   "tilt": 6.48,
+   "pause_ratio": 0.077,
+   "lufs": 0.64,
+   "clear": 3
+  },
+  "story · natural": {
+   "rate": 0.235,
+   "f0": 9.006,
+   "tilt": 2.4,
+   "pause_ratio": 0.034,
+   "lufs": 0.66,
+   "clear": 3
+  },
+  "news · friendly": {
+   "rate": 0.007,
+   "f0": 3.493,
+   "tilt": 6.85,
+   "pause_ratio": 0.003,
+   "lufs": 0.35,
+   "clear": 2
+  },
+  "news · whisper": {
+   "rate": 0.321,
+   "f0": 4.496,
+   "tilt": 3.46,
+   "pause_ratio": 0.041,
+   "lufs": 2.5,
+   "clear": 4
+  },
+  "news · trailer": {
+   "rate": 0.339,
+   "f0": 2.007,
+   "tilt": 12.32,
+   "pause_ratio": 0.12,
+   "lufs": 0.27,
+   "clear": 4
+  },
+  "news · kid": {
+   "rate": 0.05,
+   "f0": 12.991,
+   "tilt": 3.79,
+   "pause_ratio": 0.009,
+   "lufs": 0.95,
+   "clear": 2
+  },
+  "news · british": {
+   "rate": 0.19,
+   "f0": 11.499,
+   "tilt": 0.54,
+   "pause_ratio": 0.042,
+   "lufs": 0.88,
+   "clear": 2
+  },
+  "news · natural": {
+   "rate": 0.049,
+   "f0": 10.495,
+   "tilt": 4.62,
+   "pause_ratio": 0.001,
+   "lufs": 0.9,
+   "clear": 2
+  },
+  "friendly · whisper": {
+   "rate": 0.325,
+   "f0": 1.003,
+   "tilt": 10.31,
+   "pause_ratio": 0.038,
+   "lufs": 2.15,
+   "clear": 4
+  },
+  "friendly · trailer": {
+   "rate": 0.343,
+   "f0": 5.5,
+   "tilt": 5.47,
+   "pause_ratio": 0.117,
+   "lufs": 0.62,
+   "clear": 4
+  },
+  "friendly · kid": {
+   "rate": 0.043,
+   "f0": 9.498,
+   "tilt": 10.64,
+   "pause_ratio": 0.012,
+   "lufs": 0.6,
+   "clear": 2
+  },
+  "friendly · british": {
+   "rate": 0.196,
+   "f0": 8.006,
+   "tilt": 6.31,
+   "pause_ratio": 0.045,
+   "lufs": 0.53,
+   "clear": 3
+  },
+  "friendly · natural": {
+   "rate": 0.055,
+   "f0": 7.002,
+   "tilt": 2.23,
+   "pause_ratio": 0.002,
+   "lufs": 0.55,
+   "clear": 2
+  },
+  "whisper · trailer": {
+   "rate": 0.027,
+   "f0": 6.503,
+   "tilt": 15.78,
+   "pause_ratio": 0.079,
+   "lufs": 2.77,
+   "clear": 3
+  },
+  "whisper · kid": {
+   "rate": 0.354,
+   "f0": 8.495,
+   "tilt": 0.33,
+   "pause_ratio": 0.05,
+   "lufs": 1.55,
+   "clear": 3
+  },
+  "whisper · british": {
+   "rate": 0.161,
+   "f0": 7.003,
+   "tilt": 4.0,
+   "pause_ratio": 0.083,
+   "lufs": 1.62,
+   "clear": 5
+  },
+  "whisper · natural": {
+   "rate": 0.286,
+   "f0": 5.999,
+   "tilt": 8.08,
+   "pause_ratio": 0.04,
+   "lufs": 1.6,
+   "clear": 4
+  },
+  "trailer · kid": {
+   "rate": 0.372,
+   "f0": 14.998,
+   "tilt": 16.11,
+   "pause_ratio": 0.129,
+   "lufs": 1.22,
+   "clear": 4
+  },
+  "trailer · british": {
+   "rate": 0.184,
+   "f0": 13.506,
+   "tilt": 11.78,
+   "pause_ratio": 0.162,
+   "lufs": 1.15,
+   "clear": 4
+  },
+  "trailer · natural": {
+   "rate": 0.305,
+   "f0": 12.502,
+   "tilt": 7.7,
+   "pause_ratio": 0.119,
+   "lufs": 1.17,
+   "clear": 4
+  },
+  "kid · british": {
+   "rate": 0.23,
+   "f0": 1.492,
+   "tilt": 4.33,
+   "pause_ratio": 0.033,
+   "lufs": 0.07,
+   "clear": 3
+  },
+  "kid · natural": {
+   "rate": 0.096,
+   "f0": 2.496,
+   "tilt": 8.41,
+   "pause_ratio": 0.01,
+   "lufs": 0.05,
+   "clear": 3
+  },
+  "british · natural": {
+   "rate": 0.148,
+   "f0": 1.004,
+   "tilt": 4.08,
+   "pause_ratio": 0.043,
+   "lufs": 0.02,
+   "clear": 3
+  }
+ },
+ "closest": {
+  "pair": "story · friendly",
+  "rate": 0.277,
+  "f0": 2.004,
+  "tilt": 0.17,
+  "pause_ratio": 0.032,
+  "lufs": 0.11,
+  "clear": 2
+ }
+}
