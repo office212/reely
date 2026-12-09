@@ -52,6 +52,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely qa videos/<name>.scene.js     check + every frame and the loudness of the recorded mp4 → qa.latest.json
 ./reely direct videos/<name>.scene.js   deliver → narrate → build → check → perfect → render (+ encode) → qa → fingerprint, unattended;
                                       stops where a person is needed (exit code per step; --proxy-only) → direct.latest.json
+                                      (--loop: a seamless loop — //@loop on, its seam, fit=on — and a loop's seam measured by
+                                      `reely loopqa` after the qa, exit 10 when it fails; see "Loop mode")
 ./reely fingerprint videos/<name>.scene.js   each scene's layout against the delivered ones in videos/.ledger.json (exit 1 on
                                       an equal layout, a warning from 80 % shared cells; --add records a delivered video)
 ./reely reverse out/<name>/<name>.mp4   the scene file + narration manifest back out of a Reely mp4, byte for byte (record.py
@@ -988,6 +990,27 @@ must be a normal frame step, not as large as another cut, and a level dip or a s
 other loop, a warning). `--fix` makes the safe repairs — `fit=on`, `loop: { seam: 'auto' }`, `//@texture static`, narrating again
 with room at the seam — and measures again. Fixtures: `tests/loop2.scene.js` (narrated, arranged, a morph seam),
 `tests/loop2_bare.scene.js` (no narration, a match seam).
+
+**A loop unattended**: `reely direct x.scene.js --loop` first makes the file a loop the way `--fix` would — `//@loop on`
+under `//@style`, `loop: { seam: 'auto' }`, `fit=on` (not with `arrange=on` or a music file) and scene 1's
+`transition: { intro: false }` out (in a loop it makes the wrap a hard cut) — each a diff, logged; `//@loop off` or
+`//@outro` stops it (exit 4). Every `//@loop on` file then gets a `loopqa` step after the qa: a failed measurement stops
+the run (exit 10) with loopqa's lines, and `direct.latest.json` keeps its numbers under `loopqa`. A video that is not a
+loop runs the steps it always did. `reely new … --loop` and `reely concepts … --scaffold x --loop` scaffold a loop.
+Test: `tests/browser/direct_loop.py` (SLOW).
+**Narration across the wrap** (`tools/across.py`, opt-in): `loop: { narration: 'across' }` lets the last scene's sentence
+run on into scene 1. `reely narrate` lays it out: the picture cuts into scene 1 inside the first word of the last phrase
+(after a comma or a 0.2 s pause; else of its last third of words; `{ across: '@word' }` names the word), on a whole frame
+in whole milliseconds (an eighth of a second); the overhang (≤ 2.5 s) is heard over scene 1's opening — the bounce
+folds the tail past the end onto the head as it does the music's — and scene 1's first word follows ≥ 0.4 s after it
+(silence is opened at the head of the audio when its lead is shorter). The manifest keeps the last scene's words past
+the end on the timeline and says `loop: { across, at, gap, delta, ask }`; the build refuses a manifest the file no longer
+asks for (or asks for differently), `--grid` and `--groove` with it, and a scene-local anchor of the last scene on a word
+heard after the wrap; on the video's timeline (`'4:@word'`, an sfx, a track) that word wraps into the head. The captions
+wrap too: the chip on the last frame is the chip on frame 0, the wrapped words captioned over scene 1. `reely loopqa`
+then wants the speech to cross the wrap in the bounce and scene 1's first word ≥ 0.15 s after it ends. A loop without the
+key narrates, builds and sounds as before. Fixtures: `tests/loopacross.scene.js` (`tests/browser/loopacross.py`),
+`tests/loopacross_anchor_bad.scene.js`, `tests/loopacross_ask_bad.scene.js`; `tests/unit/across_test.py`.
 
 The final mix is normalised to −16 LUFS / −1 dBTP by `record.py`. `//@loudness -14` masters it to another target
 (−24 to −9 LUFS) instead; `reely qa` then checks the file against that target. A file loudness-normalised after

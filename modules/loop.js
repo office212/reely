@@ -122,7 +122,11 @@
       out.problems.push(`loop: { seam: 'auto' | 'match' | 'morph' | 'cut' | <a transition> } — got ${quote(L)}`);
       return out;
     }
-    for (const k of Object.keys(L)) if (k !== 'seam') out.problems.push(`loop: no key '${k}' (it takes seam)`);
+    for (const k of Object.keys(L)) if (k !== 'seam' && k !== 'narration') out.problems.push(`loop: no key '${k}' (it takes seam, narration)`);
+    const nar = L.narration; // tools/across.py lays the narration out; here only its shape
+    if (nar != null && nar !== false && nar !== 'across' && !(isObj(nar) && Object.keys(nar).every(k => k === 'across') && typeof nar.across === 'string' && /^(auto|@.*\w.*)$/.test(nar.across.trim())))
+      out.problems.push(`loop.narration: 'across' (the last sentence runs on across the wrap into scene 1) or { across: '@word' } (the first word heard after the wrap) — got ${quote(nar)}`);
+    else if (nar && Array.isArray(video.scenes) && video.scenes.length < 2) out.problems.push("loop.narration 'across': a loop of one scene has no cut for the sentence to run across — give it a second scene");
     const want = L.seam == null ? 'auto' : L.seam,
       scenes = Array.isArray(video.scenes) ? video.scenes : [],
       n = scenes.length;

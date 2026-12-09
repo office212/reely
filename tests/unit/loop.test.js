@@ -68,6 +68,19 @@ test("loop.seam: 'match', 'morph', 'cut', a transition by name or spec, and the 
   assert.match(R.loop.seamFor({ loop: { seem: 'auto' }, scenes: [{}, {}] }, has).problems[0], /no key 'seem'/);
 });
 
+test("loop.narration: 'across' or { across: '@word' } (tools/across.py lays it out); anything else is a problem", () => {
+  const R = boot({ loop: 'on' }, three('Three'));
+  const has = n => R.objects.has(n),
+    N = (narration, n = 2) => ({ loop: { seam: 'cut', narration }, scenes: Array.from({ length: n }, () => ({ title: 'x' })) });
+  assert.deepEqual(load.plain(R.loop.seamFor(N('across'), has).problems), []);
+  assert.deepEqual(load.plain(R.loop.seamFor(N({ across: '@starts' }), has).problems), []);
+  assert.deepEqual(load.plain(R.loop.seamFor(N(false), has).problems), []);
+  assert.match(R.loop.seamFor(N('round'), has).problems[0], /loop\.narration: 'across'/);
+  assert.match(R.loop.seamFor(N({ across: 'starts' }), has).problems[0], /\{ across: '@word' \}/);
+  assert.match(R.loop.seamFor(N({ over: '@x' }), has).problems[0], /loop\.narration/);
+  assert.match(R.loop.seamFor(N('across', 1), has).problems[0], /one scene/);
+});
+
 test('the seam is laid under scene 1 when the video registers, and validated by the build', () => {
   const R = boot({ loop: 'on' }, [{ bg: 'day', block: fig('sun') }, { bg: 'cool' }, { bg: 'warm', block: fig('moon') }]);
   // boot() registered a video without `loop`: nothing changes

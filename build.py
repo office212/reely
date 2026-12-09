@@ -388,6 +388,7 @@ if (v) {
     // the style's warnings: findings that do not stop the build (the realistic camera's 180° rule, styles/_grammar.js)
     warnings: (() => { try { return st && typeof st.warnings === 'function' ? st.warnings(v) || [] : []; } catch (e) { return ['style warnings: ' + e.message]; } })(),
     music: v.music || null, beats: Array.isArray(v.beats) ? v.beats.length : null,
+    loopNarration: v.loop && typeof v.loop === 'object' && v.loop.narration != null ? v.loop.narration : null,   // tools/across.py
     // the realistic shots' subjects as written (build.py embeds the cast files they need): { object, model, base } or { sentence }
     // (a scene's own shot, and its B-roll inserts' shots: modules/edit.js)
     subjects: (v.scenes || []).flatMap(s => !s || typeof s !== 'object' ? [] : [s.shot].concat((Array.isArray(s.insert) ? s.insert : [s.insert]).map(x => x && typeof x === 'object' ? x.shot : null))).flatMap(sh => {
@@ -532,7 +533,9 @@ process.stdout.write(JSON.stringify({ titles: (v.titles || []).map(t => (t && t.
   voice: (v.scenes || []).map(s => s && typeof s === 'object' && (typeof s.voice === 'string' || (s.voice && typeof s.voice === 'object' && !Array.isArray(s.voice))) ? s.voice : null),
   dialog: (v.scenes || []).map(s => s && typeof s === 'object' && Array.isArray(s.dialog) ? s.dialog.map(p => ({ who: p && p.who, text: String((p && p.text) || '') })) : null),
   voices: v.voices && typeof v.voices === 'object' && !Array.isArray(v.voices) ? v.voices : null,
-  voicescore: v.voicescore && typeof v.voicescore === 'object' ? { groove: typeof v.voicescore.groove === 'string' ? v.voicescore.groove : null } : null }));
+  voicescore: v.voicescore && typeof v.voicescore === 'object' ? { groove: typeof v.voicescore.groove === 'string' ? v.voicescore.groove : null } : null,
+  // a loop's narration across the wrap (tools/across.py): loop: { narration } as written
+  loopNarration: v.loop && typeof v.loop === 'object' && v.loop.narration != null ? v.loop.narration : null }));
 """
 
 
@@ -630,6 +633,12 @@ def load_manifest(path, problems):
                             f"A new recording needs new word timings — run `reely narrate` again")
     lo, hi = SCENE_SECONDS_RANGE
     t = 0.0
+    # loop: { narration: 'across' } (tools/across.py): the last scene's words run this far past the video's end (heard after the wrap)
+    lp = m.get("loop")
+    over = lp.get("across") if isinstance(lp, dict) else None
+    if lp is not None and not (isinstance(over, (int, float)) and not isinstance(over, bool) and 0 < over <= 4):
+        problems.append(f"//@narration: the manifest's loop {lp!r} must say how many seconds the narration runs across the wrap (0–4) — run `reely narrate` again")
+        over = None
     for key in ("lead", "tail"):  # optional per scene (a short beat sets its own); the manifest-wide ones are the defaults
         for i, sc in enumerate([m] + m["scenes"]):
             x = sc.get(key) if isinstance(sc, dict) else None
@@ -642,8 +651,9 @@ def load_manifest(path, problems):
                             + (" (merge its sentence into a neighbour, or give it more lead / tail)" if isinstance(d, (int, float)) and d < lo else " (split its sentence)"))
             t += d if isinstance(d, (int, float)) and not isinstance(d, bool) and d > 0 else 0  # the scenes after it still sit where the manifest says
             continue
+        past = over if over and i == len(m["scenes"]) - 1 else 0
         for w in sc.get("words") or []:
-            if not (isinstance(w, list) and len(w) == 3 and t - 1e-6 <= w[1] <= w[2] <= t + d + 1e-6):
+            if not (isinstance(w, list) and len(w) == 3 and t - 1e-6 <= w[1] <= w[2] <= t + d + past + 1e-6):
                 problems.append(f"//@narration: scene {i + 1} has a word outside its own time window: {w!r}")
                 break
         t += d
@@ -1309,7 +1319,9 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
                    # a scene's own lead goes along (only where the manifest has one): the player brings a tightly paced scene in sooner
                    "narration": {"scenes": [{"duration": d, "words": sc.get("words") or [], **({"phones": sc["phones"]} if isinstance(sc.get("phones"), list) and sc["phones"] else {}), **({"lead": sc["lead"]} if isinstance(sc.get("lead"), (int, float)) else {})}
                                             for d, sc in zip(durs, narr["scenes"])],
-                                 **({"audio": True} if nar_audio else {})}}  # modules/sound.js: a sample cut from the narration needs its audio
+                                 **({"audio": True} if nar_audio else {}),  # modules/sound.js: a sample cut from the narration needs its audio
+                                 # loop: { narration: 'across' }: seconds of the last sentence heard after the wrap (engine.js, audio.js)
+                                 **({"across": narr["loop"]["across"]} if isinstance(narr.get("loop"), dict) and narr["loop"].get("across") else {})}}
     palette = parse_palette(meta.get("palette"), problems)
     music = parse_kv(meta.get("music", ""))
     if meta.get("music") and not music:
@@ -1457,6 +1469,24 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
                 if tidy(txt) != tidy(sc.get("text")):
                     problems.append(f"scene {i + 1}: the narration text changed since the manifest was written (scene file: {tidy(txt)!r} · manifest: {tidy(sc.get('text'))!r}) "
                                     f"— run `reely narrate {scene_path.name}` to re-record it")
+        # loop: { narration } is an input of `reely narrate` too (tools/across.py): the manifest must be laid out as the file asks
+        if narr:
+            from tools import across as _across
+            try:
+                ask = _across.ask_of(v.get("loopNarration"))
+            except _across.AcrossError as e:
+                ask = None
+                problems.append(str(e))
+            made = narr.get("loop") if isinstance(narr.get("loop"), dict) else None
+            if ask is not None and meta.get("loop") != "on":
+                problems.append("loop: { narration: 'across' } runs the last sentence across a loop's wrap, and this video has no //@loop on — add it")
+            elif ask is not None and (made is None or made.get("ask") != ask["at"]):
+                problems.append(f"loop: {{ narration: {'across' if ask['at'] is None else repr({'across': ask['at']})} }} — the narration manifest was "
+                                + ("not laid out across the wrap" if made is None else f"laid out across the wrap {'before ' + repr(made.get('ask')) if made.get('ask') else 'at its last phrase'}")
+                                + f" — run `reely narrate {scene_path.name}` again")
+            elif ask is None and made is not None and not any("loop.narration" in x for x in problems):
+                problems.append(f"the narration manifest runs the last sentence across the loop's wrap, and the scene file no longer asks for it (loop: {{ narration: 'across' }}) "
+                                f"— run `reely narrate {scene_path.name}` again")
         # A scene's pace (lead / tail / pace) is an input of `reely narrate`, like its text: the manifest must be the one made from it.
         says = v.get("say") or []
         for i, ask in enumerate(v.get("pace") or []):
