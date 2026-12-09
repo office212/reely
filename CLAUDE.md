@@ -104,6 +104,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
 ./reely showreel [--only 03,07] [--list]   the ten reference productions in showreel/: build → check → proxy → judge
                                       (→ loopqa) each, unattended → out/showreel/showreel.latest.json
+./reely sfx list | play <name> --out x.wav | sheet | palettes   the designed effects library (72 sounds, synthesised): one as a WAV
+                                      (--pitch --variation --key D --mood wonder), all as a contact sheet → out/sfx/sheet.wav + .png + .json
 ./reely bench [--styles a,b] [--quick] [--check]   per-style render speed on tests/bench.scene.js at 1080×1920: draw · capture ·
                                       encode · total ms a frame and the projected wall for 70 s → out/bench/bench.latest.json
                                       (--publish: docs/perf/; budgets in styles/budgets.json, normalised by a calibration loop;
@@ -895,7 +897,7 @@ mix: { music: 0.42, fx: 1.5, voice: 1, bed: 1, master: 1, duckDb: 9, duck: { att
 Four buses: `music` `fx` `voice` `bed`. A bed (`{ id, synth, from, to, gain, bus: 'bed', pan, fade, lanes, rate }`) runs
 the whole video by default (on a scene: the whole scene); a cue plays one `synth`, `fx` (+ `pitch`) or `sample` (+ `rate`)
 at `at`; `samples` (video level only) are cuts of the narration's recorded audio or `{ synth }`. Video-level times are
-global (`'3:@word'`), a scene's own `sound.cues` scene-local. `Reel.synth` types: `additive noise sub swell shepard step rustle roomtone`; `Reel.synth.room(buffer, { rt60, damp, wet, slap })` a short reverb.
+global (`'3:@word'`), a scene's own `sound.cues` scene-local. `Reel.synth` types: `additive noise sub swell shepard step rustle roomtone tone fm pluck modal granular sweep`; `Reel.synth.room(buffer, { rt60, damp, wet, slap })` a short reverb (the designer's blocks: "Designed effects").
 A cue or stinger at `'@end'` fails the build (it would never sound). A bed from a file (`file:`) is not built yet.
 A video that uses none of these keys sounds exactly as before. `reely render … --stems` also writes
 `<name>.music.wav .fx.wav .voice.wav .bed.wav` beside the mp4 (each bus at the mix's gain, before the limiter: they sum to
@@ -947,7 +949,7 @@ the render is checked with `reely qa <file.mp4> --lufs -14`.
 loudness more than 6 LU under the level around it, outside a declared mute or freeze: a warning; more than 10 LU an
 error), the voice masked (in 300 Hz – 4 kHz the voice under 6 dB above everything else on more than 30 % of its spoken
 frames: a warning, an error when the median is under), the duck pumping (in a breath of 0.15–1.5 s the music's floor
-rising 4 dB over its level under the phrases either side, over 10 a minute: a warning) and a loop's seam (the 1.5 LU dip: an error with `loop: { seam }`, else a warning);
+rising 4 dB over its level under the phrases either side, over 10 a minute: a warning), an effect over the voice (the fx stem's momentary loudness more than 3 LU above the voice's while a word is spoken: a warning with its time, over 6 LU an error) and a loop's seam (the 1.5 LU dip: an error with `loop: { seam }`, else a warning);
 `--no-mix` skips it.
 
 ### Cuts that move (engine.js push / slide, modules/morph.js match / morph, modules/cuts.js fold / curl / zoom / split …)
@@ -1258,6 +1260,45 @@ stay. **Spatial**: on with foley, with `mix: { spatial: true }` or with any `sou
 pan = (x − 540) / 540 × 0.8 at the cause's screen x through the camera (automated for a moving source), depth < 1 quieter
 and duller, the camera's zoom ± 4 dB; an sfx without `pan` takes the pan of the nearest heard event within 0.15 s. The voice
 is never panned. `Reel.audio.describe().foley`, `Reel.foley.last` show what was heard.
+
+### Designed effects (modules/sfx.js, tools/sfx.py)
+
+```js
+//@sfx punchy                                  // punchy | organic | digital | cinematic — or subtle | classic | off as before
+sfx: [{ at: '3:@pour', fx: 'pour', gain: 0.8 }, { at: '5:@won', fx: 'chimeUp', pitch: 2, variation: 3 }],   // a library name is an fx like any other
+```
+
+**The library**: 72 sounds in ten families (catalog: "The effects library"; `reely sfx list`), each synthesised by
+`Reel.sfx.make(name, { pitch, variation, tune })` from `Reel.synth` — no sample file, the same bytes in node and in every
+browser. A sound's length (`Reel.sfx.dur`) and the moment it is about (`sync`: 0 for a hit, a riser's end, a whoosh's
+peak) are known before it is made; every one is stereo, mono-compatible, soft-clipped under −1 dBFS. A tuned one (♪) takes
+its notes from `//@music key=` and the mood's scale, and `pitch` moves it by chord tones and octaves, never between the
+notes; `variation` is a seed (other grains, a detune of a few cents) that `audio.js` deals round-robin (0…4) to a sound
+that repeats. The names work in `sfx`, a track's `sfx` and `sound.cues`.
+**One rule**: the library scores a video only when `//@sfx` is `punchy`, `organic`, `digital` or `cinematic`. No
+`//@sfx`, `subtle`, `classic` and `off` compose exactly what they did before (`tests/unit/sfx.test.js` compares every
+event against an engine without the module). An unknown name fails the build with a did-you-mean.
+**What a designed palette scores** (`Reel.sfx.score`, read from the scene file's data, so the build's probe and the page
+agree): every cut by its transition type (a fold folds paper, a liquid wipe splashes — catalog: "A cut's own sound"), a
+title that enters, a block's landing, its timed items (each a step higher), a badge, a zoom's lens, a counter's count-up
+(ticks that accelerate and rise a fifth, then a landing chime in the key; no entrance thump on a counter or a liquid),
+a liquid's pour, drops and fizz, a particles burst, a fold block, a pin, shine and flare, a kinetic scene's *starred*
+words, and a riser that ends on the director's turn with an impact on it. The style's family picks the material where
+the picture has one (catalog: "The material of a style"). A sound starts `sync` early; one within 60 ms of a half-beat
+line of the score is moved onto it; of two within 0.1 s the more important stays (a counter's ticks aside), and one
+within 0.1 s of a sound the file writes itself is left out; a sound whose moment falls on a spoken word (or within
+0.3 s before one) plays 6 dB lower (a riser when its last 0.8 s run over speech). The style's own cut and title sounds and the director's
+seeded accents are off under a designed palette. Not read: a block's default stagger (only items with their own `at` /
+`land` sound) and the motion signature's tempo.
+**The mix** under a designed palette: the fx bus dips 4 dB around 2 kHz (Q 0.7) while a word is spoken, on top of the
+duck, and runs through a glue compressor (−22 dB, 2.5 : 1). `Reel.audio.describe().sfx` → `{ palette, events: [{ t, hit,
+fx, slot, gain, pitch }] }`. `Reel.synth`'s blocks: `tone` (sine triangle square saw pulse, a pitch contour), `fm`,
+`pluck` (Karplus-Strong, tuned to a cent), `modal` (`material: glass | wood | metal | ceramic` or `modes`), `granular`,
+`sweep` (noise through a moving resonant filter); `contour([[t, v, 'lin' | 'exp' | 'hold' | power], …])`, `plate`,
+`width` (L + R is exactly twice the input), `softclip`, `passby` (doppler), `varispeed`, `reverse`, `fit`, `amp`, `pan`.
+`reely sfx sheet` writes every sound in a row as `out/sfx/sheet.wav`, its spectrogram and the measurements (peak, RMS,
+attack, centroid, the share a phone speaker plays, a tuned sound's note and cents off). Fixtures: `tests/sfx.scene.js`
+(`tests/browser/sfx.py`: the stems bounced, every sound heard where it was placed), `tests/sfx_bad.scene.js`.
 
 ### Voicescore (modules/voicescore.js, tools/groove.py)
 
@@ -2062,7 +2103,8 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `accents` | 53 | four small premium building blocks — a `ribbon` block (a glowing path that draws itself between two marks, a light running along it), a `mosaic` block (a picture revealed tile by tile), `mesh: 'auto' \| { colors, speed, opacity }` on a scene or the video (an animated gradient mesh behind the scene, closed under //@loop on) and a scene's `spotlight: '@word' \| { at, on, to, radius, dim }` (the frame dims and a pool of light sweeps onto a mark) | scene `mesh` `spotlight` · video `mesh` | boot, under, over, validate |
 | `ambient` | 53 | ambient life in a block scene of a 2D style — a hero picture that entered breathes and bobs once settled (≤ 1 %, closing over the video) and rocks once after it lands (one there from the first frame holds still); `ambient: true` adds a few particles in the style's own idiom behind the blocks (unless the scene has its own); `ambient: false` on the video or a scene, or `ambient: { particles, idle, settle }` | scene `ambient` · video `ambient` | under, validate |
 | `fx` | 54 | effects that make a stylized scene alive — the `particles` block and a scene's or the video's `particles: { kind, emit, … }` layer (confetti, sparks, bubbles, dust, snow, rain, smoke, steam, stars, petals, leaves, icons; area, fall, rise, point, line, burst on a word, fountain, orbit, attract into a mark: closed-form physics, periodic under //@loop on), the `liquid` block (a container that fills on a word, sloshes, pours, drips, fizzes and grows lava blobs) and light: `shine: '@word'` on any block or a scene's `shine` / `flare` — a specular band that sweeps the shape, a lens flare on a word | scene `particles` `shine` `flare` · video `particles` | under, over, hud, validate |
-| `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, room (a short reverb), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
+| `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, and the sound designer’s blocks tone (five waves, a pitch contour), fm (an operator pair), pluck (Karplus-Strong, tuned), modal (a resonator bank: glass wood metal ceramic), granular (noise grains), sweep (noise through a moving resonant filter); contour (envelopes with curves), room and plate (short reverbs), width (mono-compatible), softclip, passby (doppler), varispeed, reverse, fit, amp, pan, cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
+| `sfx` | 59 | the designed effects library — seventy sounds synthesised with Reel.synth in families (ui, whoosh, impact, riser, tonal, liquid, paper, glass, pixel, misc), each with a known length, a pitch, a variation dealt round-robin, the tonal ones in the score's key; `//@sfx punchy \| organic \| digital \| cinematic` scores a video with them: every cut by its type, titles, block entrances, counters, liquid, particles bursts, kinetic slams — the material by the style's family, never doubling, on the beat grid | meta `sfx` `style` | validate |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
 | `arrange` | 61 | the score arranged — `//@music … arrange=on` (or `music: { arrange: { feel, drums, bass, motif, sections } }`): sections on bar lines (intro verse build drop breakdown outro; the drop on the tension peak), a chord progression per mood, a quiet synthesised groove with fills, a snare roll, a riser and a crash, a bass line and a two-bar motif that returns; a //@loop on video's arrangement turns back into its first bar (V → I at the seam) | meta `music` | validate |
 | `foley` | 62 | automatic foley and spatial sound — `foley: 'auto' \| { density, palette, gain }` listens to the picture (Reel.marks, the camera, the tracks, the cuts, the world changes) and places Reel.synth taps, knocks, ticks, swishes, thumps and air at their exact times on the fx bus, never doubling a sound the video makes; every foley sound (and an sfx, cue or bed with a `source`) is panned where its cause is on screen and placed at its depth; `mix: { spatial: false }` turns that off | video `foley` | validate |
@@ -2506,6 +2548,62 @@ tracks: [
 | `shine` | a specular band that sweeps across the block's own shape (drawn again into a buffer, the band laid only where it has paint), a glint at its corner as it leaves: `'@word'` or { at, dur (0.9 s), width (0.16 of the diagonal), angle (24°), color, strength (0.85), glint, every, repeat } |
 | `shine.on` | a scene's shine: 'blocks' (every block: the default), a block's number (from 1), or 'title' (the title's letters) |
 | `flare` | a lens flare: a bloom, a starburst of rays, an anamorphic streak, a halo and ghosts along the line through the frame's centre — `'@word'` or { at, on (a scene's: 'figure', a label's words, { block: n }, [x, y]), dur (1.3 s), size (300 px), color, rays (12), streak, ghosts, strength } |
+
+#### Effects palettes (`//@sfx <name>`; the four designed ones score the video from the library below — every other value sounds as it always did)
+
+| //@sfx | what it is |
+|---|---|
+| `(none) · classic` | the style's own cut and title sounds and the director's seeded accents (with `arrange=on` the default is `subtle`) |
+| `subtle` | the soft palette: soft clicks, air, soft pops, a quiet chime, 20 % lower, out of the voice’s band |
+| `off` | no automatic effects (the video’s own `sfx` still play) |
+| `punchy` | tight and forward: snaps, punches and pops — for ads and fast explainers — cut whooshShort · title popSoft · land impactPunch · count chimeUp · slam slamType · turn riserMid → impactSlam |
+| `organic` | wood, paper, water and plucked strings: warm, nothing electronic — for nature, food, craft — cut whooshAiry · title impactKnock · land impactKnock · count notify · slam impactThud · turn swellReverse → impactThud |
+| `digital` | clean synthetic ui: bells, ticks, zaps — for tech, apps, data — cut whooshSnap · title uiSelect · land uiToggleOn · count uiSuccess · slam impactPunch · turn riserTone → impactSub |
+| `cinematic` | long air, sub and tails: few sounds, each with weight — for stories and trailers — cut whooshLong · title impactThud · land impactThud · count chimeLand · slam impactSlam · turn riserLong → impactBoom |
+
+#### The material of a style under a designed palette (the slots it owns; every other slot is the palette’s)
+
+| material | styles | slots |
+|---|---|---|
+| `paper` | papercut origami watercolor halftone blueprint swiss thermal | cut paperSlide · land paperFlip · item uiTick · unfold paperFold · lens paperSlide |
+| `electric` | neon dotmatrix | cut electricZap · title neonFlicker · land uiToggleOn · item uiTick · shine neonHum |
+| `pixel` | pixel retro | cut blipDown · title pixelJump · land blipUp · item uiTick · countLand coin · burst powerUp · slam pixelHit · badge blipUp |
+| `glass` | glass glossy stainedglass | title glassTap · land glassTap · item glassTap · countLand glassClink · shine glassTap |
+| `wood` | chalkboard woodcut isometric | title impactKnock · land impactKnock · item clockTick |
+
+#### A cut’s own sound under a designed palette (by transition type; any other type: the material’s or the palette’s `cut`)
+
+| transition | sound |
+|---|---|
+| `fold` | paperFold |
+| `curl` | paperFlip |
+| `tear · paper-tear` | paperRip |
+| `brush` | paperSlide |
+| `shape · iris` | whooshUp |
+| `liquid` | waterSplash |
+| `zoom` | whooshPass |
+| `flash` | shimmer |
+| `panels` | whooshSnap |
+| `stripes` | whooshShort |
+| `into` | whooshHeavy |
+| `pixels · pixelate` | blipDown |
+| `scan` | electricZap |
+| `bloom · match · morph` | whooshAiry |
+
+#### The effects library (`fx:` names for `sfx`, a track’s `sfx` and `sound.cues`; `reely sfx list | play <name> | sheet`)
+
+| family | what it is | sounds (seconds; ♪ in the score’s key; `reely sfx list` says what each is) |
+|---|---|---|
+| `ui` | interface sounds: small, dry, in front | uiClick 0.06 · uiTick 0.035 · uiToggleOn 0.2 · uiToggleOff 0.2 · uiType 0.07 · uiSelect 0.22 · uiError 0.32 · uiSuccess 0.6 ♪ · uiHover 0.05 |
+| `whoosh` | air that moves: the sound of a cut and of anything that flies | whooshShort 0.3 · whooshLong 0.95 · whooshAiry 0.55 · whooshHeavy 0.7 · whooshUp 0.45 · whooshDown 0.5 · whooshPass 0.8 · whooshSnap 0.17 |
+| `impact` | hits with weight: a landing, a slam, the turn | impactThud 0.36 · impactSub 0.95 · impactSlam 0.5 · impactBoom 2 · impactPunch 0.22 · impactKnock 0.22 |
+| `riser` | tension in and out: noise and tone that climb to a moment, or fall away from it | riserShort 0.5 ♪ · riserMid 1.5 ♪ · riserLong 3 ♪ · riserTone 1 ♪ · downerShort 0.6 ♪ · downerLong 2 ♪ |
+| `tonal` | sparkles, chimes and plucks in the score’s key | sparkleUp 0.95 ♪ · shimmer 1.6 ♪ · chimeUp 0.75 ♪ · chimeLand 1.2 ♪ · bellSoft 1.4 ♪ · pluckNote 0.7 ♪ · harpGliss 0.95 ♪ · notify 0.55 ♪ · notifySoft 0.4 ♪ |
+| `liquid` | pops, bubbles, drips, a splash, fizz, a pour — for the liquid and particles blocks | popSoft 0.1 · bubble 0.16 · bubbles 0.9 · drip 0.3 · waterSplash 0.75 · fizz 1.5 · pour 1.6 |
+| `paper` | paper handled: a fold, a tear, a page, a crumple — for the fold and curl cuts and the paper styles | paperFold 0.38 · paperRip 0.5 · paperFlip 0.28 · paperCrumple 0.8 · paperSlide 0.4 |
+| `glass` | glass and electricity: taps, clinks, a neon tube’s buzz and flicker, a zap | glassTap 0.5 · glassClink 0.85 · neonHum 1 · neonFlicker 0.65 · electricZap 0.3 |
+| `pixel` | 8-bit: square-wave blips, a coin, a jump, a power-up | blipUp 0.12 · blipDown 0.12 · coin 0.45 ♪ · pixelJump 0.22 · pixelHit 0.18 · powerUp 0.7 ♪ |
+| `misc` | a camera shutter, a heartbeat, a clock, reverse swells, a record scratch, a tape stop, a boing, a notification | shutterClick 0.16 · heartThump 0.75 · clockTick 0.07 · clockTock 0.08 · countTick 0.04 · swellReverse 1.2 ♪ · reverseCymbal 1.5 · recordScratch 0.42 · tapeStop 0.8 ♪ · boingSoft 0.5 · slamType 0.3 |
 
 #### Arranged score (`//@music … arrange=on`, or `music: { arrange: { … } }` next to `scenes`)
 
