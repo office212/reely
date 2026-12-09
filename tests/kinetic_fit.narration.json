@@ -1,0 +1,18 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 39.18,
+  "scenes": [
+    {"text": "Under every street runs a web of pipes, kept full day and night.", "start": 0.0, "duration": 6.53, "words": [["Under", 0.9, 1.34], ["every", 1.34, 1.78], ["street", 1.78, 2.308], ["runs", 2.308, 2.66], ["a", 2.66, 2.835], ["web", 2.835, 3.099], ["of", 3.099, 3.275], ["pipes,", 3.275, 3.715], ["kept", 3.935, 4.287], ["full", 4.287, 4.639], ["day", 4.639, 4.903], ["and", 4.903, 5.167], ["night.", 5.167, 5.607]]},
+    {"text": "Under every street runs a web of pipes, kept full day and night.", "start": 6.53, "duration": 6.53, "words": [["Under", 7.43, 7.87], ["every", 7.87, 8.31], ["street", 8.31, 8.838], ["runs", 8.838, 9.19], ["a", 9.19, 9.365], ["web", 9.365, 9.629], ["of", 9.629, 9.805], ["pipes,", 9.805, 10.245], ["kept", 10.465, 10.817], ["full", 10.817, 11.169], ["day", 11.169, 11.433], ["and", 11.433, 11.697], ["night.", 11.697, 12.137]]},
+    {"text": "Under every street runs a web of pipes, kept full day and night.", "start": 13.06, "duration": 6.53, "words": [["Under", 13.96, 14.4], ["every", 14.4, 14.84], ["street", 14.84, 15.368], ["runs", 15.368, 15.72], ["a", 15.72, 15.895], ["web", 15.895, 16.159], ["of", 16.159, 16.335], ["pipes,", 16.335, 16.775], ["kept", 16.995, 17.347], ["full", 17.347, 17.699], ["day", 17.699, 17.963], ["and", 17.963, 18.227], ["night.", 18.227, 18.667]]},
+    {"text": "Under every street runs a web of pipes, kept full day and night.", "start": 19.59, "duration": 6.53, "words": [["Under", 20.49, 20.93], ["every", 20.93, 21.37], ["street", 21.37, 21.898], ["runs", 21.898, 22.25], ["a", 22.25, 22.425], ["web", 22.425, 22.689], ["of", 22.689, 22.865], ["pipes,", 22.865, 23.305], ["kept", 23.525, 23.877], ["full", 23.877, 24.229], ["day", 24.229, 24.493], ["and", 24.493, 24.757], ["night.", 24.757, 25.197]]},
+    {"text": "Under every street runs a web of pipes, kept full day and night.", "start": 26.12, "duration": 6.53, "words": [["Under", 27.02, 27.46], ["every", 27.46, 27.9], ["street", 27.9, 28.428], ["runs", 28.428, 28.78], ["a", 28.78, 28.955], ["web", 28.955, 29.219], ["of", 29.219, 29.395], ["pipes,", 29.395, 29.835], ["kept", 30.055, 30.407], ["full", 30.407, 30.759], ["day", 30.759, 31.023], ["and", 31.023, 31.287], ["night.", 31.287, 31.727]]},
+    {"text": "Under every street runs a web of pipes, kept full day and night.", "start": 32.65, "duration": 6.53, "words": [["Under", 33.55, 33.99], ["every", 33.99, 34.43], ["street", 34.43, 34.958], ["runs", 34.958, 35.31], ["a", 35.31, 35.485], ["web", 35.485, 35.749], ["of", 35.749, 35.925], ["pipes,", 35.925, 36.365], ["kept", 36.585, 36.937], ["full", 36.937, 37.289], ["day", 37.289, 37.553], ["and", 37.553, 37.817], ["night.", 37.817, 38.257]]}
+  ]
+}
