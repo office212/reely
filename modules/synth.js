@@ -1485,7 +1485,7 @@
     R.extend({
       id: 'synth',
       order: 58,
-      about: 'Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, room (a short reverb), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless',
+      about: 'Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, and the sound designer’s blocks tone (five waves, a pitch contour), fm (an operator pair), pluck (Karplus-Strong, tuned), modal (a resonator bank: glass wood metal ceramic), granular (noise grains), sweep (noise through a moving resonant filter); contour (envelopes with curves), room and plate (short reverbs), width (mono-compatible), softclip, passby (doppler), varispeed, reverse, fit, amp, pan, cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless',
       keys: { scene: [], video: [], meta: [] },
     });
 })(typeof window !== 'undefined' ? window : globalThis);

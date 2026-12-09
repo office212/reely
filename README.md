@@ -290,6 +290,7 @@ A no-code, accessible, installable app over all of it: a question in, three idea
 - The voice placed in the room: a close mic's proximity, a pan to where the speaker stands, `voiceColor: 'inside' | 'tape'` → [music form](#music-with-a-form-silence-and-the-voice-in-the-room)
 - Voicescore: the score thins under phrases, fills the breaths, answers a question; `narrate --groove` → [voicescore](#type-foley-and-a-score-that-listens)
 - Foley and spatial sound from the picture (`foley: 'auto'`) → [foley](#type-foley-and-a-score-that-listens)
+- A designed effects library: 72 synthesised sounds, four palettes (`//@sfx punchy | organic | digital | cinematic`), `reely sfx` → [designed effects](#type-foley-and-a-score-that-listens)
 - Sound design as data: beds, cues, samples (`Reel.synth`), mix lanes, mutes, stingers, `--stems` → [status](#status)
 - A set's room tone, cloth, footsteps and reverb in realistic shots → [faces to post](#faces-hair-skin-cloth-sets-camera-and-post)
 - Mastered to −16 LUFS / −1 dBTP (`//@loudness`), the delivery file true-peak limited → [recording](#recording)
@@ -1056,6 +1057,18 @@ actor: { act: 'auto', x: 220, y: 1390, scale: 0.6 }                             
 
 **Acting and lip-sync:** `act: 'auto'` builds the actor's pose track from the say (a greeting waves, a list counts, a
 question thinks, an exclamation wows, "you" and "look" point); `lips` opens the mouth on the phonemes and the voice's level.
+
+**Designed effects** (`modules/sfx.js`): a sound pack of 72 named effects in ten families — interface clicks, whooshes
+(one a doppler pass-by), impacts, risers and downers, chimes and plucks in the score's key, liquid, paper, glass and
+neon, 8-bit, a shutter, a heartbeat, a clock, a reverse cymbal, a record scratch, a tape stop — every one synthesised
+sample by sample (FM, Karplus-Strong strings, modal bars of glass, wood, metal and ceramic, noise grains, resonant
+sweeps, a small plate), bit-exact, with its length known ahead and a `variation` so a repeat never repeats itself.
+`//@sfx punchy` (or `organic`, `digital`, `cinematic`) scores a video with it: each transition type gets its own sound,
+a counter ticks faster and higher and lands on a chime, a liquid pours, drips and fizzes, a particles burst sparkles, a
+*starred* kinetic word slams, a riser ends on the turn. Sounds near a beat line sit on it, nothing doubles within 0.1 s,
+and the effects dip 4 dB around 2 kHz under every spoken word. Without one of those four names a video sounds exactly as
+it did. `reely sfx list | play chimeUp --key D --out x.wav | sheet` hears and measures the library; `reely qa` flags an
+effect more than 3 LU louder than the voice while a word is spoken.
 
 **Foley and spatial sound** (`modules/foley.js`): `foley: 'auto'` listens to the picture — the layout marks, the camera,
 the tracks, the cuts, the world changes — and places synthesised taps, knocks, ticks, swishes and thumps at their exact

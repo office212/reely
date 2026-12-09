@@ -683,10 +683,10 @@
           title: 'Effects palettes (`//@sfx <name>`; the four designed ones score the video from the library below — every other value sounds as it always did)',
           columns: ['//@sfx', 'what it is'],
           rows: [
-            ['(none) · `classic`', "the style's own cut and title sounds and the director's seeded accents (with `arrange=on` the default is `subtle`)"],
-            ['`subtle`', 'the soft palette: soft clicks, air, soft pops, a quiet chime, 20 % lower, out of the voice’s band'],
-            ['`off`', 'no automatic effects (the video’s own `sfx` still play)'],
-          ].concat(DESIGNED.map(p => ['`' + p + '`', PALETTES[p].about + ' — cut ' + PALETTES[p].cut[0] + ' · title ' + PALETTES[p].title[0] + ' · land ' + PALETTES[p].land[0] + ' · count ' + PALETTES[p].countLand[0] + ' · slam ' + PALETTES[p].slam[0] + ' · turn ' + PALETTES[p].riser[0] + ' → ' + PALETTES[p].turn[0]])),
+            ['(none) · classic', "the style's own cut and title sounds and the director's seeded accents (with `arrange=on` the default is `subtle`)"],
+            ['subtle', 'the soft palette: soft clicks, air, soft pops, a quiet chime, 20 % lower, out of the voice’s band'],
+            ['off', 'no automatic effects (the video’s own `sfx` still play)'],
+          ].concat(DESIGNED.map(p => [p, PALETTES[p].about + ' — cut ' + PALETTES[p].cut[0] + ' · title ' + PALETTES[p].title[0] + ' · land ' + PALETTES[p].land[0] + ' · count ' + PALETTES[p].countLand[0] + ' · slam ' + PALETTES[p].slam[0] + ' · turn ' + PALETTES[p].riser[0] + ' → ' + PALETTES[p].turn[0]])),
         },
         {
           title: 'The material of a style under a designed palette (the slots it owns; every other slot is the palette’s)',
@@ -696,12 +696,12 @@
         {
           title: 'A cut’s own sound under a designed palette (by transition type; any other type: the material’s or the palette’s `cut`)',
           columns: ['transition', 'sound'],
-          rows: Object.keys(CUTS).map(t => ['`' + t + '`', CUTS[t][0]]),
+          rows: [...new Set(Object.keys(CUTS).map(t => CUTS[t][0]))].map(n => [Object.keys(CUTS).filter(t => CUTS[t][0] === n).join(' · '), n]),
         },
         {
           title: 'The effects library (`fx:` names for `sfx`, a track’s `sfx` and `sound.cues`; `reely sfx list | play <name> | sheet`)',
-          columns: ['fx', 'family', 'length', 'what it is'],
-          rows: names().map(n => ['`' + n + '`', LIB[n].family, LIB[n].dur + ' s' + (LIB[n].sync ? ' (hits at ' + LIB[n].sync + ')' : ''), LIB[n].about + (LIB[n].tuned ? ' ♪' : '')]),
+          columns: ['family', 'what it is', 'sounds (seconds; ♪ in the score’s key; `reely sfx list` says what each is)'],
+          rows: Object.keys(FAMILIES).map(f => [f, FAMILIES[f], names().filter(n => LIB[n].family === f).map(n => n + ' ' + LIB[n].dur + (LIB[n].tuned ? ' ♪' : '')).join(' · ')]),
         },
       ],
     });
