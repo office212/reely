@@ -1,0 +1,20 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 41.52,
+  "scenes": [
+    {"text": "A small house stands on the hill, under the sun.", "start": 0.0, "duration": 5.38, "words": [["A", 0.9, 1.076], ["small", 1.076, 1.516], ["house", 1.516, 1.956], ["stands", 1.956, 2.484], ["on", 2.484, 2.66], ["the", 2.66, 2.923], ["hill,", 2.923, 3.275], ["under", 3.495, 3.935], ["the", 3.935, 4.199], ["sun.", 4.199, 4.463]]},
+    {"text": "A drop of water freezes into a cube of ice.", "start": 5.38, "duration": 4.9, "words": [["A", 6.28, 6.456], ["drop", 6.456, 6.808], ["of", 6.808, 6.984], ["water", 6.984, 7.424], ["freezes", 7.424, 8.04], ["into", 8.04, 8.391], ["a", 8.391, 8.567], ["cube", 8.567, 8.919], ["of", 8.919, 9.095], ["ice.", 9.095, 9.359]]},
+    {"text": "At night every phone and every bulb lights up.", "start": 10.28, "duration": 5.08, "words": [["At", 11.18, 11.356], ["night", 11.356, 11.796], ["every", 11.796, 12.236], ["phone", 12.236, 12.676], ["and", 12.676, 12.94], ["every", 12.94, 13.379], ["bulb", 13.379, 13.731], ["lights", 13.731, 14.259], ["up.", 14.259, 14.435]]},
+    {"text": "In the lab we count, and the bars grow tall.", "start": 15.36, "duration": 4.94, "words": [["In", 16.26, 16.436], ["the", 16.436, 16.7], ["lab", 16.7, 16.964], ["we", 16.964, 17.14], ["count,", 17.14, 17.58], ["and", 17.8, 18.064], ["the", 18.064, 18.327], ["bars", 18.327, 18.679], ["grow", 18.679, 19.031], ["tall.", 19.031, 19.383]]},
+    {"text": "First the tree grows, then the cloud comes, then it rains.", "start": 20.3, "duration": 6.22, "words": [["First", 21.2, 21.64], ["the", 21.64, 21.904], ["tree", 21.904, 22.256], ["grows,", 22.256, 22.696], ["then", 22.916, 23.267], ["the", 23.267, 23.531], ["cloud", 23.531, 23.971], ["comes,", 23.971, 24.411], ["then", 24.631, 24.983], ["it", 24.983, 25.159], ["rains.", 25.159, 25.599]]},
+    {"text": "Mountains rise all around the world.", "start": 26.52, "duration": 4.46, "words": [["Mountains", 27.42, 28.212], ["rise", 28.212, 28.564], ["all", 28.564, 28.828], ["around", 28.828, 29.355], ["the", 29.355, 29.619], ["world.", 29.619, 30.059]]},
+    {"text": "Yesterday a cloud, today the rain, tomorrow the sea.", "start": 30.98, "duration": 5.95, "words": [["Yesterday", 31.88, 32.672], ["a", 32.672, 32.848], ["cloud,", 32.848, 33.288], ["today", 33.508, 33.947], ["the", 33.947, 34.211], ["rain,", 34.211, 34.563], ["tomorrow", 34.783, 35.487], ["the", 35.487, 35.751], ["sea.", 35.751, 36.015]]},
+    {"text": "And one big number, with all my heart.", "start": 36.93, "duration": 4.59, "words": [["And", 37.83, 38.094], ["one", 38.094, 38.358], ["big", 38.358, 38.622], ["number,", 38.622, 39.15], ["with", 39.37, 39.721], ["all", 39.721, 39.985], ["my", 39.985, 40.161], ["heart.", 40.161, 40.601]]}
+  ]
+}

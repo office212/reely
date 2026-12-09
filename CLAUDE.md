@@ -16,7 +16,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely new <name> --topic "…"        scaffold videos/<name>.scene.js from the director's arc
 ./reely script "…"                    just the director's brief (beats, word budgets) for a topic
 ./reely narrate videos/<name>.scene.js   narration audio + word timings → videos/<name>.narration.json (--grid bar: cuts on bar lines;
-                                      --groove beat|half: the stressed syllables onto the beat grid)
+                                      --groove beat|half: the stressed syllables onto the beat grid; --preset hype: the
+                                      narration's style, as //@voice says it — see "Narration styles")
 ./reely beats videos/<name>.scene.js  the beat grid of a //@music file= track → videos/<name>.beats.json (--snap: cuts against the grid)
 ./reely dev videos/<name>.scene.js    live preview + editor at http://127.0.0.1:4173 (rebuilds + refreshes on save; a timeline of
                                       the scenes, a panel that writes the selected scene's fields into the file; --no-editor)
@@ -85,6 +86,9 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       frames (one per piece of its edit; a realistic video at the preview tier) → out/<name>/storyboard.latest.png
                                       + .json (--frames N, --max N, --quality; see "The director's eye")
 ./reely voices list | install kokoro | say "…" --voice am_michael   the neural voice's speakers and model (fetched once)
+./reely voices presets | say "…" --preset trailer --out x.wav | sheet   the narration styles; one sentence in one; every
+                                      preset reading one sentence → out/voices/<preset>.wav + sheet.json (measured rate, f0,
+                                      loudness, pause ratio, tilt; how each pair differs) — see "Narration styles"
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely likeness me.jpg --out videos/me.likeness.json --consent "I am the person in this photo or have their permission"
                                       a person's tone, hair, eye colour and face shape from ONE photo of a person who agreed →
@@ -100,6 +104,11 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
 ./reely showreel [--only 03,07] [--list]   the ten reference productions in showreel/: build → check → proxy → judge
                                       (→ loopqa) each, unattended → out/showreel/showreel.latest.json
+./reely bench [--styles a,b] [--quick] [--check]   per-style render speed on tests/bench.scene.js at 1080×1920: draw · capture ·
+                                      encode · total ms a frame and the projected wall for 70 s → out/bench/bench.latest.json
+                                      (--publish: docs/perf/; budgets in styles/budgets.json, normalised by a calibration loop;
+                                      --check exits 1 over a budget or for a style without one — a new style adds its own:
+                                      --styles <id> --write-budgets; `reely check` prints the style's line; run it under the lock)
 ./reely selftest [--quick] [words…]   the toolchain's own tests (unit, fixtures in tests/, browser); run after any change
 ```
 
@@ -141,6 +150,7 @@ The complete guide (`docs/reely-guide.html` + `.pdf`) is assembled from `docs/gu
 //@fonts default                      required — or display=Rubik body=Rubik
 //@music mood=wonder key=D tempo=96 arp=on sub=on      required (see "Music")
 //@narration ice.narration.json       the narration manifest (see below)
+//@voice explainer                    optional — the narration's style: a preset, or `dialog` (see "Narration styles")
 //@beats ice.beats.json               optional — the beat grid of a //@music file= track (see "Music")
 //@motion style                       optional — classic (default) | style | <style id> (see "Motion")
 //@loop on                            optional — a seamless loop (see "Loop mode")
@@ -169,7 +179,7 @@ Per scene:
 |---|---|
 | `bg` | background mood. Styles draw their own world for each. |
 | `title` | the headline (string). Keep it to 3–6 words; it wraps to at most three lines. `''` for none. `{ text, at }` times it: `at: 0` (or `enter: 'none'`) is there on the first frame. |
-| `say` | what the narrator says. Drives the scene's length, the captions and the word anchors. |
+| `say` | what the narrator says. Drives the scene's length, the captions and the word anchors. Directions to the voice in square brackets (`[pause 0.4]`, `[slow] … [/slow]`) are never spoken, shown or counted; `[{ who, text }, …]` is a dialogue's parts (see "Narration styles"). |
 | `block` / `blocks` | one block, or a list (give each a `slot`). See the catalog. |
 | `shot` | `//@style realistic` only: what the camera sees — a sentence or an object. See "Realistic videos". |
 | `actor` | the style's character: `pose` (name or `[[time, pose], …]` — `idle think point wow wave cheer`…), `x`, `y` (feet), `scale`, `from` (`left right bottom pop`), `enter` (a time; `0` or `'none'`: standing there on the first frame), `flip`, `front`, `rot` (a lean in radians, about the feet), `act: 'auto'` (poses from the say), `lips` (the mouth moves with the voice; see "Kinetic type and acting"). With an actor the stage is shorter (see "Layout"). Keep `y` ≈ 1390 and `scale` ≈ 0.6. |
@@ -181,7 +191,7 @@ Per scene:
 | `planes` · `lens` | depth planes around the scene, moving with the camera by their depth (`false`: the video's off here) · the lens over them: focus, depth of field, bokeh, haze (see "Multiplane"). |
 | `kinetic` | the say set as moving type on its word timings: `'slam'` or `{ style, emphasis, beat, … }` — a `kinetic` block after the scene's own (see "Kinetic type and acting"). |
 | `punch` · `coverage` · `insert` | the edit inside the scene: jump cuts closer on its stressed words · two angles and an edit between them on its phrases · a B-roll cutaway while the narration runs on (see "The director's eye") |
-| `voice` | who speaks this scene's `say` for `reely narrate`: a Kokoro speaker (`af_heart` `am_michael` `bf_emma` … — `reely voices list`) with `--engine kokoro`; the espeak-ng draft takes its accent and sex. A video of several people gives each their own voice |
+| `voice` | who speaks this scene's `say` for `reely narrate`, and how: a preset (`'calm'`), a member of the video's `voices`, `{ preset, speaker, speed, pitch, energy, pause, style }` (see "Narration styles") — or just a Kokoro speaker (`af_heart` `am_michael` `bf_emma` … — `reely voices list`) with `--engine kokoro`; the espeak-ng draft takes its accent and sex |
 | `form` · `mic` · `voiceColor` | this scene's section of the score's form (`'drop'` or `{ section, at: '@word' }`) · where the voice is (`'auto'` or `{ proximity, place }`) · `'inside'` / `'tape'` (see "Music with a form, and the voice"). |
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
 | `ambient` | `false`: no ambient life in this scene (the style's particles, the hero's breath, the rock after an entrance); `{ particles, idle, settle }` tunes it (see "Density and ambient life"). |
@@ -197,7 +207,7 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
 (layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive"), `ambient` (see "Density and ambient life"),
 `worlds` (see "Living styles"), `droste` and `time` (see "Droste and time"), `planes` and `lens` (see "Multiplane"),
-`colorscript` (see "Colour script"), `foley` (see "Foley and spatial sound"), `voicescore` (see "Voicescore"), `mic` and `voiceColor` (see "Music with a form, and the voice"), `rewind` (the
+`colorscript` (see "Colour script"), `foley` (see "Foley and spatial sound"), `voicescore` (see "Voicescore"), `voices` (a dialogue's people — see "Narration styles"), `mic` and `voiceColor` (see "Music with a form, and the voice"), `rewind` (the
 rewind moment: `'7:@word'` or `{ at, what }`, a global time `reely judge` checks — see "Judging a video").
 Every key of the video, a scene and `mix` must be one the engine or a module reads: an unknown one fails the build with
 a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`) says
@@ -641,6 +651,47 @@ Options: `--engine espeak|kokoro`, `--groove beat|half` (stressed syllables onto
 `--voice`, `--grid beat|bar` (pad each scene's tail forward so every cut lands on the music's next beat / bar line; the
 score then plays its tempo as written, `lock=off`; a finished recording moves each cut inside the silence between
 sentences). With a finished recording, `lead: 0` on a scene cuts exactly on its first word.
+
+### Narration styles (tools/voicestyle.py, tools/prosody.py, modules/voice.js)
+
+```js
+//@voice hype                                  the whole video in a preset — or `//@voice trailer speed=0.9 pitch=-1`, or `//@voice dialog`
+voices: { host: 'explainer', guest: { preset: 'friendly', speaker: 'am_michael', place: 0.6 } },   // next to scenes: a dialogue's people
+{ say: 'One line. [pause 0.5] And then… [slow] the *answer.* [/slow]', voice: 'trailer' },         // a scene in its own preset
+{ say: [{ who: 'host', text: 'Why is the sky blue?' }, { who: 'guest', text: 'Because of the air.' }] },   // two people, one scene
+{ say: '…', voice: { preset: 'news', speaker: 'bm_george', speed: 1.05, pitch: -1, energy: 2, pause: 1.3, style: 'warm' } },
+```
+
+A narration style is a **preset**: a speaker and a delivery. `explainer` `hype` `calm` `story` `news` `friendly` `whisper`
+(`asmr`) `trailer` `kid` `british` — and `dialog`, a cast (`host`, `guest`; your own with `voices`) whose members take
+turns scene by scene, a scene's `voice: 'guest'` or a say's parts naming theirs. `reely voices presets` prints each one's
+numbers; the catalog has the tables ("Voice presets", "A voice", "Directions to the voice"). `reely narrate --preset X`
+says what `//@voice X` says (and wins over it); `--voice` names the speaker of every delivery that wrote none.
+**What makes a delivery** — the engine: a Kokoro speaker or a blend of speaker embeddings (`{ af_heart: 0.7, af_bella:
+0.3 }`: the weighted mean written into a copy of voices.bin) at its `speed`; the espeak-ng draft maps every preset to a
+variant, a rate and a pitch, so a build without Kokoro still narrates. Then deterministic DSP on each spoken chunk (numpy):
+the pace of `[slow]` / `[fast]` words and a starred word's length (one variable-rate WSOLA pass), `pitch` ± 3 semitones
+with the formants put back (each frame's cepstral envelope; `kid` moves them on purpose), the pauses (the voice's own
+silences × `pause`, more after a question or a sentence, a beat before a starred word in `story` and `trailer`, a `[pause]`
+where it is written — cut in the quietest instant before the word, faded), emphasis (a starred word longer and louder),
+the broadcast chain (`style`: `natural broadcast warm bright deep open close soft` — high-pass, warmth, presence, air,
+tilt, de-esser, compressor, breath for the close ones) and the level (every speaker to −19 LUFS ± its `energy`, BS.1770,
+under −1.5 dBFS). **Timings stay exact**: the words and phonemes are measured on the raw voice (tools/align.py) and
+carried through the map every time-moving step returns (`TimeMap`); re-aligned on the processed voice they sit within
+≈ 5 ms (median) of where the map puts them.
+**Directions** live in the `say` and are never spoken, shown or counted: the manifest's `text` is the say as written,
+its `words` only the words (`prosody.words`), so captions, kinetic type and `'@word'` anchors never see a bracket; a
+wrong one fails narrate and the build (`scene 2: say: [pase]: not a direction to the voice — did you mean 'pause'?`).
+`tts.speakable` reads years, money (`$3.50`), `%`, `°C`, ordinals, ranges (`10–20`), units (`5km`), times, fractions,
+initialisms (`DNA` letter by letter, `NASA` a word) and abbreviations (`Dr.`) for the neural voice.
+**Nothing changes unless asked**: a video with no `//@voice`, no `--preset`, no `voices`, no direction and at most a
+speaker's name in a scene's `voice` is read by the classic path, sample for sample; stars are then for the eye only.
+The manifest records its `preset`; the build refuses it once `//@voice` names another (`reely narrate` again). A member's
+`place` (−1…1) pans that voice through modules/mic.js — a scene, or a part of one, cut between the manifest's words
+(`//@voice dialog` with `mic: 'auto'`: the host left, the guest right, ±0.6). `reely voices sheet` proves the presets
+differ: every pair is at least two of rate 8 %, f0 1 st, tilt 2 dB, pause ratio 8 points, level 1.5 LU apart
+(`voicestyle.DIFFER`; tests/unit/voicestyle_test.py holds the espeak-ng draft to it). Measured table and what still
+sounds weak: docs/quality/batch2-voices/README.md. Fixture: `tests/voices.scene.js`; `tests/unit/voice.test.js`.
 
 ## Layout
 
@@ -1138,6 +1189,32 @@ blueprint, woodcut: the breath only). Never in a scene without blocks: a hand-dr
 under 22 % of the blocks' place — and a **dead** one — every sampled run under 0.15 levels a frame for over 2 s, the
 texture held still — each with its fix; `layout.latest.json` has them under `density`. Fixture: `tests/ambient.scene.js`
 (`tests/browser/ambient.py`, `tests/unit/ambient.test.js`, `tests/unit/density_test.py`).
+### The isometric world and accents (styles/isometric.js, modules/accents.js)
+
+**`//@style isometric` is a diorama.** A library object named in a block stands ON the platform: `house` `tree` `mountain`
+`drop` `ice` `phone` `bulb` `globe` are built as three-tone solids on a plot, `sun` and `cloud` float over a cast shadow;
+any other object large enough (≥ 200 px) stands as a flat cut-out on a plinth with a contact shadow (`S.paint.object`: a
+style's own way to draw a library object — other styles have none and draw as before). The platform is a seeded plate per
+scene: its ground comes from the mood (`day` `warm` → meadow, `cool` → water, `night` `vivid` → city, `soft` → lab;
+one scene in five takes the mood's second ground; `bg: { mood: 'vivid', ground: 'water' }` names it), with terraces and
+props (trees, buildings, lamps, tanks, buoys) only where the scene's blocks leave room (`Reel.marks` at the scene's end);
+water shimmers slowly, a city's windows blink. Blocks are native: a graph's bars are columns, a flow's nodes tiles joined
+by stepping stones, a timeline a road with stops. Under a camera the sky, the platform (depth 1) and the near scenery
+(depth 1.35) move apart; a scene opens with a ripple of light across the tiles. The plate is a sprite: a frame costs what
+the blocks cost. Fixture: `tests/isoworld.scene.js`.
+
+**Accents** (`modules/accents.js`): a `ribbon` block (a band of light drawn along a path: `from` `to` `via` `bend`, a
+`head`, `flow`), a `mosaic` block (an object, a number or a `draw` revealed tile by tile: `order: 'diagonal' | 'center' |
+'rows' | 'columns' | 'random'`), a scene's or the video's `mesh: 'auto' | { colors, speed, opacity, points, seed }` (a
+slow gradient-mesh ground under the scene, its orbits closed over a `//@loop on` video) and a scene's `spotlight: '@word'
+| { at, on, to, toAt, radius, dim, dur, hold, color, soft }` (the frame dims and a soft light sweeps onto a mark, then on
+to a second). All pure functions of t; a video without them renders as before. Fixture: `tests/accents.scene.js`,
+`tests/unit/accents.test.js`.
+
+**Effect defaults** (a look change): `smoke` billows — layered puffs lit from one side, curling, growing and thinning (a
+hard-edged puff in the flat-colour styles: flat, papercut, origami, swiss, isometric, halftone, woodcut, retro, pixel, dotmatrix, thermal); a `liquid` without `color` is water (the palette's blue
+when it has one, else a water blue) in any palette; the `fold` cut's sheet shows the outgoing picture through its back,
+bowed and shaded; the `flash` cut peaks without a flat white frame.
 
 ### Kinetic type and acting (modules/kinetic.js)
 
@@ -1663,6 +1740,54 @@ Entrance (what `land` counts back from): 0.85 s — the ring pops on the point, 
 { type: 'pin', text: 'vocal folds', note: 'they buzz', to: 'head', at: '@folds' }
 ```
 
+#### `ribbon`
+
+A glowing path that draws itself from one mark to another — the figure, a label, a block, a point — bowed or through waypoints, a bright head leading it; once drawn, a light keeps running along it. A connection, a route, a signal.
+
+| parameter | |
+|---|---|
+| `from` | where it starts: [x, y], 'figure', a label's words or { block: n } (default: the left middle of its box) |
+| `to` | where it ends, the same way (default: the right middle of its box) |
+| `via` | [[x, y], …] — waypoints it passes through, instead of `bend` |
+| `bend` | how far it bows, −1…1 of its length to one side (default 0.22) |
+| `color` | its light (palette role or colour; default the accent) |
+| `width` | px of its core (default 10) |
+| `glow` | 0…2: the halo around the core (default 1) |
+| `dur` | seconds it takes to draw (default 1.1) |
+| `head` | false: no bright head at its tip |
+| `flow` | false: no light running along it once it is drawn |
+
+Entrance (what `land` counts back from): `dur` (1.1 s) — the path has reached its end.
+
+```js
+{ type: 'ribbon', from: 'figure', to: [860, 1180], bend: 0.3, at: '@flows' }
+```
+
+#### `mosaic`
+
+A picture revealed tile by tile: a library object, a big value or a draw() of your own, cut into a grid whose tiles flip in one after another — in a diagonal sweep, out from the centre, in rows or columns, or seeded at random — and then lie flat as one picture.
+
+| parameter | |
+|---|---|
+| `object` | a library object (or `value`: a short text set big; or `draw(ctx, S, box, k)`) |
+| `value` | a number or a word set big, instead of an object |
+| `label` | text under the picture |
+| `cols` | tiles across (default 6, 2–14) |
+| `rows` | tiles down (default: square tiles) |
+| `order` | 'diagonal' (default) \| 'center' \| 'rows' \| 'columns' \| 'random' — which tiles come first |
+| `dur` | seconds the reveal takes (default 1.4) |
+| `gap` | px between the tiles while they arrive (default 6; they close up at the end) |
+| `color` | the colour of a tile’s back as it turns (default the accent) |
+| `size` | edge of the picture in px (default: as large as the box allows, max 560) |
+| `params` | parameters of a parametric object |
+| `colors` | slot overrides of the object |
+
+Entrance (what `land` counts back from): `dur` (1.4 s) — the last tile has turned over and the picture is whole.
+
+```js
+{ type: 'mosaic', object: 'globe', label: 'piece by piece', cols: 7, order: 'diagonal', at: '@piece' }
+```
+
 #### `fold`
 
 A card that unfolds from a crease — a gatefold (two doors swinging open), an accordion (a zig-zag of panels dropping open) or a folded corner turning back — each facet foreshortened and lit by its angle, its face (an object, a label, a note) revealed as it opens.
@@ -1733,7 +1858,7 @@ A container — a glass, a beaker, a flask, a bottle, a jar, a tank, a round fla
 | `fillAt` | when the fill starts (default: 0.45 s into the entrance; a word anchor) |
 | `levels` | instead: keyframes [[time or '@word', 0…1, ease], …] — it can rise, fall and rise again |
 | `follow` | the number (from 1) of a counter block in this scene: the level rises as it counts |
-| `color` | the liquid’s colour (palette role or colour; default palette 1) |
+| `color` | the liquid’s colour (palette role or colour; default: water — the palette’s own blue when it has one, else a plain water blue) |
 | `pour` | true, or { origin: [x, y], from, to, width }: a stream poured in from above while the level rises |
 | `drops` | '@word', seconds or a list — or { at, origin: [x, y], size }: drops that fall in and splash |
 | `bubbles` | true or a count: bubbles rising through the liquid |
@@ -1932,6 +2057,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `morph` | 50 | match cuts and morphs — transition: { type: 'match', from, to } glues the outgoing scene's marked box to the incoming scene's and carries both pictures with it; { type: 'morph', from: 'sun', to: 'globe' } turns one library object into the other over that movement (paths resampled and matched, colours in Lab, the style's brushes); Reel.morph.path(a, b, k) for draw() code and tracks | — | validate |
 | `worlds` | 50 | living styles — `worlds: [{ from, to, style, palette, via }]` (global times) or a scene's `world: 'pixel'` hand stretches of the video to other styles; a change is a transition between universes: the same scene painted in both worlds through a mask (bloom, pixelate, paper-tear, scan or any transition), at a cut the cut itself; every style lookup answers per frame | scene `world` · video `worlds` | boot, transition, validate, styleFor, styles |
 | `graphics` | 52 | graphics in the world — a `pin` block points a plated label at a 3D anchor of the realistic shot (head, eye, hand, [x, y, z]) projected through its camera on every frame (Reel.real.project), so it moves with the push-in and the operator's hands; `transition: { type: 'into', target: 'head' }` flies the outgoing shot at the target and opens the next scene's diagram out of it through an iris; `captionStyle: 'word'` sets one word at a time; the shot's `graphics: [{ type: 'waveform' }]` (styles/realistic.js) hangs a glowing waveform in the air that moves with the voice | meta `style` `loop` | validate |
+| `accents` | 53 | four small premium building blocks — a `ribbon` block (a glowing path that draws itself between two marks, a light running along it), a `mosaic` block (a picture revealed tile by tile), `mesh: 'auto' \| { colors, speed, opacity }` on a scene or the video (an animated gradient mesh behind the scene, closed under //@loop on) and a scene's `spotlight: '@word' \| { at, on, to, radius, dim }` (the frame dims and a pool of light sweeps onto a mark) | scene `mesh` `spotlight` · video `mesh` | boot, under, over, validate |
 | `ambient` | 53 | ambient life, on by default in a block scene of a 2D style — a few particles in the style's own idiom behind the blocks (unless the scene has its own), a settled hero picture that breathes and bobs (≤ 1 %, closing over the video) and rocks once after it lands; `ambient: false` on the video or a scene, or `ambient: { particles, idle, settle }` | scene `ambient` · video `ambient` | under, validate |
 | `fx` | 54 | effects that make a stylized scene alive — the `particles` block and a scene's or the video's `particles: { kind, emit, … }` layer (confetti, sparks, bubbles, dust, snow, rain, smoke, steam, stars, petals, leaves, icons; area, fall, rise, point, line, burst on a word, fountain, orbit, attract into a mark: closed-form physics, periodic under //@loop on), the `liquid` block (a container that fills on a word, sloshes, pours, drips, fizzes and grows lava blobs) and light: `shine: '@word'` on any block or a scene's `shine` / `flare` — a specular band that sweeps the shape, a lens flare on a word | scene `particles` `shine` `flare` · video `particles` | under, over, hud, validate |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, room (a short reverb), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
@@ -1940,6 +2066,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `foley` | 62 | automatic foley and spatial sound — `foley: 'auto' \| { density, palette, gain }` listens to the picture (Reel.marks, the camera, the tracks, the cuts, the world changes) and places Reel.synth taps, knocks, ticks, swishes, thumps and air at their exact times on the fx bus, never doubling a sound the video makes; every foley sound (and an sfx, cue or bed with a `source`) is panned where its cause is on screen and placed at its depth; `mix: { spatial: false }` turns that off | video `foley` | validate |
 | `musicform` | 63 | music with a form — `music: { form: 'auto' \| [[time, section], …] }` or a scene's `form: 'drop'`: the generative score plays an intro, a build (the filter opening, the arpeggio doubling, a riser), a drop on the tension peak (an impact after a declared silence: a mute of the music bus, or `hush: 'all'`) and the landing; '@drop' and '@section:build' anchors on the score | scene `form` · meta `music` | validate |
 | `voicescore` | 64 | the score listens to the narrator — `voicescore: { follow: true }`: the generative score thins its pad and drops the arpeggio under every phrase, plays a pickup into each breath, and resolves a sentence that rises (a question) to a suspended chord and one that falls home (the voice's pitch: window.__VOICE__.pitch); `groove: 'beat' \| 'half'` is `reely narrate --groove`: the stressed syllables on the beat grid | video `voicescore` · meta `narration` `music` | validate |
+| `voice` | 65 | narration styles — `//@voice <preset>` (explainer hype calm story news friendly whisper trailer kid british; `dialog`: a host and a guest), a scene's `voice: 'calm' \| { preset, speaker, speed, pitch, energy, pause, style }`, the video's `voices: { host, guest }` and `say: [{ who, text }]` for two people in one scene; directions to the voice inside a say — `[pause 0.4]` `[slow]…[/slow]` `[fast]` `[soft]` `[loud]`, `…`, `*stars*` — are never spoken, shown or counted. `reely narrate` makes the voice (tools/voicestyle.py); a member's `place` pans it through modules/mic.js | scene `dialog` · video `voices` · meta `voice` `narration` | validate |
 | `mic` | 66 | where the voice is — `mic: 'auto' \| { proximity, place }` (a scene, or the video): a close mic's low shelf when the realistic camera frames a face, the voice panned where its speaker stands (a shot of two or more, or a scene that asks); `voiceColor: 'inside' \| 'tape'`: the voice inside your head or on a recording — the narration processed per scene in pure JS, crossfaded at the cuts, never louder at its peak | scene `mic` `voiceColor` · video `mic` `voiceColor` · meta `narration` | validate |
 | `timewarp` | 95 | time as material — `time: [[clock, world, ease], …]` (freeze, ramp, reverse; { stutter: { at, len, repeats } }) and a scene's `rewind: { at, back, dur }` part the world's time from the clock's: the picture, the music and the effects follow the world (a freeze is a tape-stop, a ramp varispeed), the narration and the captions keep the clock | scene `rewind` · video `time` `rewind` | boot, post, validate, time |
 | `colorscript` | 97 | the colour script — `colorscript: 'auto'` (the colour follows the tension curve: calm cool and soft, the peak hot and contrasty, the release warm and light) or keys [[time, { palette, hue, sat, light, temp, grade, accent }, ease], …]: palette slots blended in OKLab and a grade (lift, gamma, gain, contrast, temperature, vignette) on the drawn frame; S.ink re-derived per frame, a label that would drop under 3 : 1 has the grade pulled back over it (reported), the captions keep their chip | video `colorscript` | boot, post, validate |
@@ -2294,6 +2421,29 @@ tracks: [
 | `plate` | true: the style's caption chip behind the word instead of the outline |
 | `y` | the word’s centre (default: on the caption line, its bottom at y 1500) |
 
+#### Gradient mesh (`mesh: 'auto'` or `{ … }` on a scene, or next to `scenes` for every scene; a scene's `mesh: false` turns the video's off there)
+
+| key | default | what it does |
+|---|---|---|
+| `colors` | [0, 3, 'accent', 4] | two to six palette roles or colours: the first is the ground, the others drift over it as soft fields |
+| `speed` | 0.5 | 0…4: how fast the fields drift (1: a cycle in 24 s; 0: still). Under //@loop on a whole number of cycles fits the video |
+| `opacity` | 0.92 | 0…1 over the style's own background (the style's ground, its tiles and scenery, shows through what is left) |
+| `points` | 5 | how many colour fields, 3–9 |
+| `seed` | 0 | another layout of the fields |
+| `from · to` | the whole scene | a scene's mesh only: when it fades in and out (seconds or word anchors) |
+
+#### Spotlight (`spotlight: '@word'` or `{ … }` on a scene; a list for several)
+
+| key | default | what it does |
+|---|---|---|
+| `at` | 0.4 s | when the frame starts to dim and the light sweeps in (seconds or a word anchor) |
+| `on` | 'figure' | what it lands on: 'figure', a label's words, { block: n } or [x, y] |
+| `to · toAt` | — · 1.1 s after it lands | a second mark the light moves on to, and when |
+| `radius` | the mark's size × 0.72, at least 220 | px of the pool of light |
+| `dim` | 0.62 | 0…1: how dark the rest of the frame gets |
+| `dur · hold` | 0.6 · 2.2 | seconds it takes to come and to go · seconds it stays ('end': to the cut) |
+| `color · soft` | 'white' · 0.45 | the tint of the light inside the pool (false: none) · how soft its edge is, 0.05…1 |
+
 #### Particle kinds (`kind:` of a `particles` block, or of a scene's or the video's `particles: { … }` layer)
 
 | kind | what it is | emitter · count · life · size · speed |
@@ -2304,7 +2454,7 @@ tracks: [
 | `dust (`motes`)` | motes that drift slowly and glint in the light | area · 110 (burst 60) · 4–9 s · 2–7 px · 4–22 px/s |
 | `snow` | soft flakes that fall and sway, the near ones larger, faster and softer | fall · 240 (burst 120) · 9 s · 3–15 px · 60–160 px/s |
 | `rain` | thin streaks that fall fast and slanted | fall · 200 (burst 120) · 2 s · 1.6–3.4 px · 1500–2100 px/s |
-| `smoke` | soft grey puffs that rise, swell, curl and thin out | point · 30 (burst 18) · 2.6–4.2 s · 110–190 px · 55–120 px/s |
+| `smoke` | billows that roll up from a point — lit on one side, in shade on the other — curl, swell and thin out | point · 38 (burst 20) · 2.4–4.4 s · 84–140 px · 60–125 px/s |
 | `steam` | white wisps that rise fast from a point and vanish | point · 20 (burst 14) · 1.6–2.8 s · 60–110 px · 90–170 px/s |
 | `stars (`twinkles`)` | four-pointed glints that flare and fade in place | area · 46 (burst 40) · 1.1–2.4 s · 14–40 px · 0–8 px/s |
 | `petals` | petals that drift down, turning over and over in a breeze | fall · 60 (burst 60) · 9 s · 32–58 px · 80–150 px/s |
@@ -2404,6 +2554,46 @@ tracks: [
 | `fill` | true | a pickup of 1–4 notes in every breath of 0.3 s or more, climbing into the next phrase’s chord |
 | `harmony` | true | a sentence ending on a rising pitch resolves to a suspended chord, a falling one to the tonic |
 | `groove` | — | 'beat' · 'half': `reely narrate` lands the stressed syllables within 40 ms of the grid (phrases nudged in their silences, stretched ±6 %) |
+
+#### Voice presets (`//@voice <preset>`, `reely narrate --preset`, a scene's `voice`; `reely voices presets` prints each one's speaker and numbers, `reely voices sheet` measures them)
+
+| preset | how it reads |
+|---|---|
+| `explainer` | warm and clear, an even pace: the teacher who likes the subject |
+| `hype` | a fast, bright ad read: short pauses, hard emphasis, loud |
+| `calm` | slow and soft with long pauses: meditation, luxury |
+| `story` | a narrator telling it: the pace wanders, a beat before the word that matters |
+| `news` | crisp and authoritative: quick, level, little colour |
+| `friendly` | casual and bright, a friend explaining it (a young man) |
+| `whisper (`asmr`)` | soft and close, almost a whisper: slow, breathy, right at the microphone |
+| `trailer` | deep, slow and dramatic: in a world of long pauses |
+| `kid` | bright and young: higher, quicker, a shorter vocal tract |
+| `british` | a British reader, measured and clear |
+| `natural` | the default speaker, uncoloured: only the directions in the say are honoured (what a video with directions and no preset gets) |
+| `dialog` | not one voice but two: `host` (explainer) and `guest` (friendly) take turns scene by scene, or part by part with `say: [{ who, text }]`; `voices: { … }` names others |
+
+#### A voice (`voice: { … }` on a scene, a member of `voices`, or after the preset on the `//@voice` line as `speed=1.1 pitch=-1`)
+
+| key | range | what it does |
+|---|---|---|
+| `preset` | a name above | where the other fields start from (a scene that writes none keeps the video's) |
+| `speaker` | `reely voices list` | who reads: a Kokoro speaker (the espeak-ng draft takes its accent and sex) |
+| `speed` | 0.6 … 1.6 | the engine's own speaking speed |
+| `pitch` | −3 … 3 | semitones, the formants kept (the draft engine: its own pitch) |
+| `energy` | −9 … 6 | dB above or below the level every voice is brought to |
+| `pause` | 0.3 … 3 | × every silence: between sentences, at the commas the voice paused on |
+| `style` | natural broadcast warm bright deep open close soft | the broadcast chain: equaliser, de-esser, compressor (close and soft add breath) |
+| `place` | −1 … 1 | a member of `voices` only: where that voice is panned (modules/mic.js; at most ±0.45, equal power) |
+
+#### Directions to the voice (inside a `say`; never spoken, never shown, never counted by a word anchor)
+
+| write | what the voice does |
+|---|---|
+| ``[pause]` · `[pause 0.6]` · `[0.6s]`` | a silence there (0.4 s unless it says; 0.05–3 s) |
+| ``[slow] … [/slow]` · `[fast] … [/fast]`` | those words × 1.18 / × 0.88 in length, the pitch kept |
+| ``[soft] … [/soft]` · `[loud] … [/loud]`` | −4 dB / +2.5 dB |
+| ``…` after a word` | a long pause: the thought left hanging |
+| ``*word*`` | emphasis: a little longer and louder (and, in story and trailer, a beat of silence before it) — with a preset or any direction; a plain read leaves the stars to the type |
 
 #### The voice (`mic: 'auto'`, `mic: { proximity, place }`, `voiceColor` — on a scene, or next to `scenes` for every scene)
 
