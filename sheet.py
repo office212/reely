@@ -773,7 +773,7 @@ def main():
                 r["live"] = page.evaluate(BENCH_JS, [r["t"], a.bench])["warm"]
         try:  # the style's render budget (styles/budgets.json): this machine's speed, by the bench's calibration loop (its own canvas)
             from tools import bench as _bench
-            calibration = page.evaluate(_bench.CALIBRATE_JS, 5) if not worlds and (W, H) == (1080, 1920) else None
+            calibration = page.evaluate(_bench.CALIBRATE_JS, 7) if not worlds and (W, H) == (1080, 1920) else None
         except Exception:  # noqa: BLE001 - the budget line is a guide; never the reason a check fails
             _bench, calibration = None, None
         renderer = page.evaluate(RENDERER_JS)  # asked last, so the probe cannot touch a measured frame

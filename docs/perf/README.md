@@ -4,7 +4,7 @@ Measured by `reely bench` (tools/bench.py) on `tests/bench.scene.js` — six den
 moves, cuts, an actor, a track, figure / comparison / flow + graph / zoom / timeline / counter blocks) — drawn in every
 style at 1080×1920. This file and `bench.latest.json` beside it are written by `reely bench --publish`.
 
-**Machine**: Intel(R) Xeon(R) Processor @ 2.10GHz · 4 cores for the recorder (4 logical) · 15.7 GB · Linux 6.18.44-fc-v1362 · load [4.59, 5.34, 8.41] before, [24.36, 16.87, 12.53] after · calibration loop 40.6 ms (styles/budgets.json's reference: 40.6 ms) · 2026-12-08
+**Machine**: Intel(R) Xeon(R) Processor @ 2.10GHz · 4 cores for the recorder (4 logical) · 15.7 GB · Linux 6.18.44-fc-v1362 · load [4.59, 5.34, 8.41] before, [24.36, 16.87, 12.53] after · calibration loop 40.6 ms (the median of 5 runs; styles/budgets.json's reference is 39.2 ms, the fastest of 7 — what `reely bench` and `reely check` now measure) · 2026-12-08
 
 ms per frame, median (p95) over the fixed sample. **draw**: the page's render(t) (seek + flush, in the browser) · **capture**: the full readback and the POST to the recorder · **encode**: the record's libx264 (crf 18, medium) alone, wall (CPU) · **total**: a real `record.py` of the whole benchmark with its default browsers, steady state, per frame · **70 s**: the projected wall for a 70 s video at 30 fps, one-time costs included · **budget**: styles/budgets.json (draw ms · 70 s wall), checked by `reely bench --check`.
 

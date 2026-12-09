@@ -62,7 +62,8 @@ THREE_D = ("three3d", "space")  # WebGL styles: drawn by SwiftShader on a CPU, t
 
 # A fixed Canvas 2D + JS workload: what a style's frame is made of (gradients, filled curves with alpha, blurred shadows,
 # text, sprites scaled, a little arithmetic), on a 1080×1920 canvas of its own. Deterministic (an LCG), never on screen.
-# → the median ms of `reps` runs. Its ratio between two runs is how much faster one machine (or moment) draws than another.
+# → the fastest of `reps` runs (the least disturbed by anything else on the machine). Its ratio between two runs is how much
+# faster one machine draws than another.
 CALIBRATE_JS = """reps => {
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
   const x = c.getContext('2d'), sp = document.createElement('canvas'); sp.width = sp.height = 256;
@@ -88,7 +89,7 @@ CALIBRATE_JS = """reps => {
   };
   one(); const ms = [];
   for (let i = 0; i < reps; i++) { const a = performance.now(); one(); ms.push(performance.now() - a); }
-  ms.sort((a, b) => a - b); return ms[ms.length >> 1];
+  return Math.min(...ms);
 }"""
 
 # The frames of the sample, the record's own way (record.CAPTURE_JS): seek(t) draws, then the full readback and the POST
