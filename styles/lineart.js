@@ -3,9 +3,9 @@
  * ─────────────────────────────────────────────────────────────────────────────
  * Everything is drawn with the same pen: a 5 px line of one ink, round caps, no shading and no texture. A shape is
  * its outline on the bare page; behind it, slid down and to the right, lies one flat block of the scene's accent —
- * the only colour in the picture. The page is a calm sheet with a single large ring and a horizon line; small pen
- * doodles (a plus, a ring, a squiggle) sit in the margins. Titles are a light serif with a pen stroke under the
- * emphasised word. Character: Lin, an outline with an accent shadow.
+ * the only colour in the picture. The page is a calm sheet with a single large ring over a disc of pen hatching and a
+ * horizon line; small pen doodles (a plus, a ring, a squiggle) sit in the margins. Titles are a light serif whose letters
+ * cast the same accent block, with a pen stroke under the emphasised word. Character: Lin, an outline with an accent shadow.
  */
 (function (R) {
   'use strict';
@@ -82,7 +82,7 @@
 
   /** The sheet, drawn once per mood: the page, one large ring behind the stage, a horizon, a dotted margin rule. */
   const page = M =>
-    R.sprite('lineart:page4:' + M.key + M.top + M.hue + W, W, H, c => {
+    R.sprite('lineart:page5:' + M.key + M.top + M.hue + W, W, H, c => {
       const bg = sheet(M),
         line = M.dark ? K.mx(P.paper, bg, 0.12) : P.ink,
         spot = spotOf(M),
@@ -97,6 +97,17 @@
       c.beginPath();
       c.arc(cx + 26, cy + 30, rad, 0, TAU);
       c.fill();
+      c.save(); // …shaded the pen's way: diagonal hatching, never a gradient
+      c.clip();
+      c.strokeStyle = K.mx(bg, spot, M.dark ? 0.42 : 0.4);
+      c.lineWidth = 2.5;
+      c.beginPath();
+      for (let d = -rad * 2; d < rad * 2; d += 15) {
+        c.moveTo(cx + 26 + d - rad, cy + 30 + rad);
+        c.lineTo(cx + 26 + d + rad, cy + 30 - rad);
+      }
+      c.stroke();
+      c.restore();
       c.strokeStyle = rgba(line, M.dark ? 0.34 : 0.26);
       c.lineWidth = 3;
       c.beginPath();
@@ -241,6 +252,9 @@
       maxWidth: 900,
       /** A light serif in the pen's ink; the emphasised word in italics' place gets one pen stroke under it, in the accent. */
       paint(ctx, w) {
+        const o = Math.max(3, w.size * 0.045); // the letters cast the accent block too, slid down and to the right
+        ctx.fillStyle = cur.tint;
+        ctx.fillText(w.text, w.x + o, w.y + o * 1.15);
         ctx.fillStyle = cur.line;
         ctx.fillText(w.text, w.x, w.y);
         if (!w.em) return;
