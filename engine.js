@@ -3286,7 +3286,7 @@
       // A bare word at video level is fine while exactly one scene says it; otherwise the author says which scene.
       const said = [];
       for (let j = 0; j < SCENES; j++) if (occurrences(j, want).length) said.push(j);
-      if (said.length === 1) return STARTS[said[0]] + anchorTime(said[0], str, raw);
+      if (said.length === 1) return wrapAcross(STARTS[said[0]] + globally(() => anchorTime(said[0], str, raw)));
       if (said.length) throw new Error(`cannot read the time ${quote(raw)} — scenes ${said.map(j => j + 1).join(' and ')} say ${quote(p.phrase)}: at video level name the scene, ${said.map(j => `'${j + 1}:${str}'`).join(' or ')}`);
       const loose = respell(str.slice(1)); // the same diagnosis as inside a scene: a spelling that resolves, and where
       if (loose) {
@@ -3313,8 +3313,26 @@
       hits = occurrences(i, want),
       a = hits[(p.nth || 1) - 1];
     if (a === undefined) throw notSaid(i, p, str, raw, hits);
-    return +((p.edge === 'end' ? ws[a + want.length - 1].t1 : ws[a].t0) + p.off).toFixed(3);
+    const t = +((p.edge === 'end' ? ws[a + want.length - 1].t1 : ws[a].t0) + p.off).toFixed(3);
+    // loop: { narration: 'across' }: a word of the last scene said after the wrap is heard in scene 1's head — the last
+    // scene's own picture is over by then (on the video's timeline the time wraps: timeAt)
+    if (!GLOBAL && across() && i === SCENES - 1 && t > DURS[i] + 1e-6 && ws[a].t0 >= DURS[i] - 1e-6)
+      throw new Error(`${where}the anchor ${quote(raw)} is heard after the wrap — the narration runs across the loop into scene 1 (${(t - DURS[i]).toFixed(2)} s into it), when this scene's picture is over: anchor on an earlier word, or time it on the video's timeline ('${i + 1}:${str}' wraps to scene 1's head)`);
+    return t;
   }
+  /** Seconds the last sentence of a //@loop on video runs past its end (loop: { narration: 'across' }; tools/across.py), else 0. */
+  const across = () => (NARRATION && NARRATION.across > 0 ? +NARRATION.across : 0);
+  /** A time on the video's timeline past the end of a narration that runs across the wrap is that time in the loop's head. */
+  const wrapAcross = T => (across() && T > DURATION + 1e-6 ? Math.round((T - DURATION) * 1e6) / 1e6 : T);
+  let GLOBAL = 0; // > 0 while a scene-local anchor is read for a time on the video's timeline (timeAt)
+  const globally = fn => {
+    GLOBAL++;
+    try {
+      return fn();
+    } finally {
+      GLOBAL--;
+    }
+  };
   /**
    * A time on the VIDEO's timeline, in global seconds — what every video-level key takes (tracks, video camera keys,
    * mix lanes, tension points, sound cues, an sfx without `scene`):
@@ -3349,7 +3367,7 @@
       // seconds past the scene's end would land in a later scene — or were meant as a clock ('4:10' = 250 s)
       if (secs !== null && secs > DURS[n - 1] + 1e-6)
         throw new Error(`cannot read the time ${quote(spec)} — scene ${n} lasts ${+DURS[n - 1].toFixed(2)} s, so ${secs} s into it is past its end: for its last instant write '${n}:@end'; for a time on the video's timeline write seconds (${secs}, or ${n * 60 + secs} for ${n} min ${secs} s)`);
-      return STARTS[n - 1] + timeOf(n - 1, m[2]);
+      return wrapAcross(STARTS[n - 1] + globally(() => timeOf(n - 1, m[2])));
     }
     if (str[0] === '@') return anchorTime(null, str, spec);
     throw cannot();
@@ -3371,7 +3389,7 @@
     if (!(Number.isInteger(e.scene) && e.scene >= 0 && e.scene < SCENES))
       throw new Error(`\`scene: ${quote(e.scene)}\` is outside 0–${SCENES - 1} — in sfx \`scene\` counts from 0 (the global form counts from 1: { at: '${Number.isInteger(e.scene) ? e.scene + 1 : 1}:@word' })`);
     if (typeof spec === 'string' && /^\s*\d+\s*:/.test(spec)) throw new Error(`\`scene: ${e.scene}\` and the global time ${quote(spec)} both name a scene — keep one: { scene: ${e.scene}, at: ${quote(spec.replace(/^\s*\d+\s*:\s*/, '')).replace(/"/g, "'")} } (0-based) or { at: … } alone ('N:…', scenes from 1)`);
-    return STARTS[e.scene] + timeOf(e.scene, spec);
+    return wrapAcross(STARTS[e.scene] + globally(() => timeOf(e.scene, spec)));
   }
   /**
    * The anchors written as string literals in a piece of JavaScript source, where they are an argument of S.at, S.seg,
@@ -5723,6 +5741,13 @@
       // Captions: the scene file's own list, else the words of the narration manifest (video.captions: false turns them off).
       words = normWords(video.captions || (video.captions !== false && NARRATION ? NARRATION.scenes.flatMap(s => s.words || []) : null));
       capWords = words;
+      // loop: { narration: 'across' } (tools/across.py): the last sentence runs on past the wrap — the head of the loop shows its
+      // caption too, a copy of the last scene's words one loop earlier, so the chip at the first frame is the chip at the last
+      if (meta.loop === 'on' && NARRATION && NARRATION.across > 0 && words && SCENES > 1) {
+        const a = STARTS[SCENES - 1],
+          tailWords = words.filter(w => w.t0 >= a - 1e-6).map(w => ({ w: w.w, t0: w.t0 - DURATION, t1: w.t1 - DURATION, wrap: true }));
+        if (tailWords.length) capWords = tailWords.concat(words);
+      }
       safeLayout = video.layout ? video.layout === 'safe' : video.scenes.some(s => s && typeof s === 'object' && (s.blocks || s.say != null));
       Reel.safeLayout = safeLayout;
       mount();
@@ -5934,7 +5959,7 @@
         if (!words || !(i >= 0 && i < SCENES)) return;
         const a = STARTS[i],
           b = i + 1 < SCENES ? STARTS[i + 1] : Infinity;
-        capWords = capWords.filter(w => !(w.t0 >= a && w.t0 < b));
+        capWords = capWords.filter(w => !(w.t0 >= a && w.t0 < b) && !(w.wrap && w.t0 + DURATION >= a && w.t0 + DURATION < b));
       },
       /** The world time the picture is drawn at for clock time t (worldTime: t itself without a time hook). */
       worldTime: t => worldTime(clamp(+t || 0, 0, DURATION)),

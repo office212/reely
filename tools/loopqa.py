@@ -32,7 +32,9 @@ A loop is judged where it wraps. D is the video's length, f the frame rate (24):
   beat      the video's length in beats of the score's grid: a loop that is not a whole number of beats puts the wrap
             off the beat (an error); not a whole number of bars, a warning (//@music fit=on bends the tempo to fit)
   voice     a narrated loop leaves its last phrase room before the wrap (≥ 0.15 s after the last word) and does not sit
-            in silence across it (≤ 1.2 s without a word: the audit)
+            in silence across it (≤ 1.2 s without a word: the audit). A loop whose narration runs across the wrap
+            (`loop: { narration: 'across' }`, tools/across.py) instead: the speech crosses the wrap in the bounce, and
+            scene 1's first word follows ≥ 0.15 s after the wrapped tail ends
   layers    Reel.loop.audit(): every layer that does not close its cycle (the frame count, the video's camera, the
             tracks, the beat grid, the narration's dead air across the wrap, a moving texture) — warnings, by name.
             When the seam or the step fails, the frame is measured again with the texture held still and the tracks
@@ -175,6 +177,20 @@ def voice_room(regions, D):
     return round(D - max(ends), 3), round(min(starts), 3)
 
 
+def voice_across(regions, D):
+    """
+    loop: { narration: 'across' }: speech regions [{t0, t1}] (global s, a loop's shifted copies allowed) → (over: s the
+    speech that crosses the wrap runs past it — None when no region crosses —, gap: s from its end, heard in the head, to
+    the next speech's start).
+    """
+    cross = [r for r in regions if r["t0"] < D - 1e-6 and r["t1"] > D + 1e-6]
+    if not cross:
+        return None, None
+    end = max(r["t1"] for r in cross) - D
+    nxt = [r["t0"] for r in regions if end - 1e-6 <= r["t0"] < D]
+    return round(end, 3), (round(min(nxt) - end, 3) if nxt else None)
+
+
 def audio_seam(x, sr, duration, window=AUDIO_WINDOW):
     """
     x: float samples [n, channels] of a bounce that starts at 0 → { step, near, ok, level_end, level_start, level_gap }:
@@ -315,7 +331,17 @@ def measure(p, report, pairs=48, no_audio=False, out=None):
                          f"at the wrap: short-term {lvl['st_dip']:+.2f} LU · momentary {lvl['mom_dip']:+.2f} LU against the level around it · spectrum jump {spec['wrap']:.1f} dB (limit {spec['limit']:.1f})")
         # the narration: room for the seam
         regs = p.eval("() => Reel.audio.session.narration ? Reel.audio.session.regions.map(r => ({ t0: r.t0, t1: r.t1 })) : null")
-        if regs:
+        over_m = p.eval("() => { const N = window.__VIDEO_META__ && window.__VIDEO_META__.narration; return N && N.across > 0 ? +N.across : 0; }") if regs else 0
+        if regs and over_m:  # loop: { narration: 'across' } — the sentence runs on across the wrap: it must cross, and leave room in the head
+            over, gap = voice_across(regs, D)
+            ok = over is not None and gap is not None and gap >= VOICE_ROOM
+            report["voice"] = {"across": True, "manifest": over_m, "over": over, "gap": gap, "ok": ok}
+            if over is None:
+                report["errors"].append(f"voice: the narration was laid out across the wrap ({over_m:.2f} s past it), and no speech crosses the wrap in the bounce — narrate again (reely narrate)")
+            elif not ok:
+                report["errors"].append(f"voice: the sentence that runs across the wrap ends {over:.2f} s into the head and scene 1's first word follows "
+                                        + (f"{gap:.2f} s later" if gap is not None else "without a pause") + f" — less than {VOICE_ROOM} s: the two sentences run together (narrate again: reely narrate)")
+        elif regs:
             tail, head = voice_room(regs, D)
             if tail is not None:
                 report["voice"] = {"tail": tail, "head": head, "ok": tail >= VOICE_ROOM}
@@ -394,7 +420,7 @@ def fixes_for(report):
         out.append("seam")
     if "seam opened by the texture" in warns:
         out.append("texture")
-    if (report.get("voice") or {}).get("ok") is False or "the joint has dead air" in warns:
+    if ((report.get("voice") or {}).get("ok") is False and not (report.get("voice") or {}).get("across")) or "the joint has dead air" in warns:
         out.append("narrate")
     return out
 
@@ -508,7 +534,11 @@ def say(r, out):
         print(f"  {tick(sp['ok'])} bands  {sp['wrap']} dB across the wrap (limit {sp['limit']}; the music elsewhere: median {sp['median']}, p90 {sp['p90']})")
     if "voice" in r:
         v = r["voice"]
-        print(f"  {tick(v['ok'])} voice  {v['tail']:.2f} s after the last word, {v['head']:.2f} s before the first")
+        if v.get("across"):
+            print(f"  {tick(v['ok'])} voice  across the wrap: the sentence runs {'—' if v['over'] is None else format(v['over'], '.2f')} s past it, scene 1's first word "
+                  + ("—" if v["gap"] is None else f"{v['gap']:.2f} s") + " after it ends")
+        else:
+            print(f"  {tick(v['ok'])} voice  {v['tail']:.2f} s after the last word, {v['head']:.2f} s before the first")
     if "audio" in r:
         au = r["audio"]
         level = f"level jump {au['level_jump']:+.1f} dB, dip {au['dip']:+.1f} dB" if "level_jump" in au else f"level {au.get('level_end')} → {au.get('level_start')} dBFS"

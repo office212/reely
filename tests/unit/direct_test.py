@@ -68,7 +68,45 @@ check(D.qa_line(errors[0]) == "black: scene 1 · t=1.67s · the frame is black �
 # ── exit codes ──
 check(set(D.EXIT) == set(D.STEPS), "every step has an exit code")
 check(all(c not in (0, 1, D.CANNOT) for c in D.EXIT.values()), "a step's code is neither done, a generic failure nor cannot-run")
-check(len({D.EXIT[s] for s in D.STEPS if s != "deliver"}) == len(D.STEPS) - 1, "every step but deliver (a build problem) has its own code")
+check(len({D.EXIT[s] for s in D.STEPS if s not in ("deliver", "loop")}) == len(D.STEPS) - 2, "every step but deliver and loop (build problems) has its own code")
+check(D.STEPS.index("loopqa") > D.STEPS.index("render") and D.STEPS.index("loop") < D.STEPS.index("narrate"), f"loop before narrate, loopqa after the render: {D.STEPS}")
+
+# ── --loop ──
+LSRC = ("//@title T\n//@bg #000000\n//@ui #ffffff\n//@style flat\n//@fonts default\n//@music mood=calm key=C tempo=100\n"
+        "(function () {\n  Reel.video({\n    scenes: [{ title: 'a' }, { title: 'b' }],\n  });\n})();\n")
+new, done, why = D.loop_edits(LSRC)
+check(why is None and done == ["//@loop on", "loop: { seam: 'auto' }", "//@music … fit=on"], f"--loop writes all three: {done} {why}")
+check(new.split("\n")[4] == "//@loop on" and "//@music mood=calm key=C tempo=100 fit=on" in new and "loop: { seam: 'auto' },\n    scenes:" in new, f"where they go: {new!r}")
+again, done, why = D.loop_edits(new)
+check(again is None and done == [] and why is None, "a loop already: nothing to do")
+arr = LSRC.replace("tempo=100", "tempo=100 arrange=on")
+got, done, _ = D.loop_edits(arr)
+check("//@music … fit=on" not in done and "fit=on" not in got, f"arrange=on fits by itself: {done}")
+fil = LSRC.replace("tempo=100", "file=t.mp3")
+got, done, _ = D.loop_edits(fil)
+check("fit=on" not in got, "a music file is never bent")
+own = LSRC.replace("scenes:", "loop: { seam: 'match' },\n    scenes:")
+got, done, _ = D.loop_edits(own)
+check("seam: 'auto'" not in got and "seam: 'match'" in got, "the video's own seam is kept")
+_, _, why = D.loop_edits(LSRC.replace("//@fonts default", "//@fonts default\n//@loop off"))
+check(why and "//@loop off" in why, f"//@loop off is a conflict: {why}")
+_, _, why = D.loop_edits(LSRC.replace("//@fonts default", "//@fonts default\n//@outro 1"))
+check(why and "//@outro" in why, f"//@outro is a conflict: {why}")
+one = LSRC.replace("scenes: [{ title: 'a' }", "scenes: [{ title: 'a', transition: { intro: false } }")
+got, done, _ = D.loop_edits(one)
+check("intro" not in got and "{ title: 'a' }, { title: 'b' }" in got and any("intro: false" in d for d in done), f"scene 1's intro: false goes (a hard cut at the wrap): {got!r} {done}")
+two = LSRC.replace("scenes: [{ title: 'a' }", "scenes: [{ title: 'a', transition: { intro: false, duration: 1.2 } }")
+got, _, _ = D.loop_edits(two)
+check("transition: { duration: 1.2 }" in got, f"only intro goes when the transition says more: {got!r}")
+typed = LSRC.replace("scenes: [{ title: 'a' }", "scenes: [{ title: 'a', transition: { type: 'cut', intro: false } }")
+got, _, _ = D.loop_edits(typed)
+check("type: 'cut', intro: false" in got, "a transition with a type is the author's seam: kept")
+check(D.loop_intro(LSRC.replace("{ title: 'b' }", "{ title: 'b', transition: { intro: false } }")) is None, "only scene 1's")
+rep = {"ok": True, "duration": 12.0, "step": {"wrap": 0.4, "limit": 1.2, "ok": True}, "beat": {"bars": 6.0, "beats": 24.0}, "level": {"st_dip": -0.3, "mom_dip": 0.1, "ok": True},
+       "spectrum": {"wrap": 2.0, "limit": 6.0, "ok": True}, "voice": {"across": True, "over": 0.8, "gap": 0.4, "ok": True}, "errors": [], "warnings": []}
+line = D.seam_line(rep)
+check("step 0.400 (limit 1.200)" in line and "6 bars" in line and "across the wrap (0.80 s" in line, f"the seam line: {line}")
+check(D.loop_summary(rep)["voice"]["across"] is True and D.loop_summary(rep)["step"]["wrap"] == 0.4, "the summary keeps the numbers")
 
 # ── cli ──
 with tempfile.TemporaryDirectory() as tmp:
