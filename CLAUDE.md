@@ -1190,7 +1190,7 @@ words, and a riser that ends on the director's turn with an impact on it. The st
 the picture has one (catalog: "The material of a style"). A sound starts `sync` early; one within 60 ms of a half-beat
 line of the score is moved onto it; of two within 0.1 s the more important stays (a counter's ticks aside), and one
 within 0.1 s of a sound the file writes itself is left out; a sound whose moment falls on a spoken word (or within
-0.3 s before one) plays 4.4 dB lower, a riser whose last 0.8 s run over speech 6 dB. The style's own cut and title sounds and the director's
+0.3 s before one) plays 6 dB lower (a riser when its last 0.8 s run over speech). The style's own cut and title sounds and the director's
 seeded accents are off under a designed palette. Not read: a block's default stagger (only items with their own `at` /
 `land` sound) and the motion signature's tempo.
 **The mix** under a designed palette: the fx bus dips 4 dB around 2 kHz (Q 0.7) while a word is spoken, on top of the
