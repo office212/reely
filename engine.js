@@ -1196,6 +1196,7 @@
       o.minSize,
       o.tracking,
       o.balance,
+      o.emPad,
       o.dir,
       o.italic,
       fonts.display, // 'display' / 'body' name a role: a living-styles video gives each world its own fonts
@@ -1243,10 +1244,13 @@
       lines = [];
       let over = false;
       for (const para of paras) {
-        const wd = para.map(w => measure(ctx, w.text, font) + track * size * w.text.length);
+        // o.emPad (× the size): room on each side of an *emphasised* word — the chip a style paints behind it is part of
+        // the word's slot, so it never touches the word beside it; the word's own width is kept as `tw`
+        const tw = para.map(w => measure(ctx, w.text, font) + track * size * w.text.length),
+          wd = o.emPad ? tw.map((v, j) => (para[j].em ? v + 2 * o.emPad * size : v)) : tw;
         if (wd.some(w => w > maxW)) over = true;
         for (const [a, b] of breakLines(wd, space, maxW, o.balance !== false))
-          lines.push({ words: para.slice(a, b).map((w, j) => ({ text: w.text, em: w.em, w: wd[a + j] })) });
+          lines.push({ words: para.slice(a, b).map((w, j) => (o.emPad && w.em ? { text: w.text, em: w.em, w: wd[a + j], tw: tw[a + j] } : { text: w.text, em: w.em, w: wd[a + j] })) });
       }
       if ((!over && lines.length <= maxLines) || size <= minSize) break;
       size = Math.max(minSize, size * 0.94);
@@ -1390,9 +1394,10 @@
           ctx.clip();
           setBlur(ctx, blur);
         }
-        const color = w.em ? o.accent || o.color || '#111' : o.color || '#111';
-        if (o.paint) o.paint(ctx, { text: w.text, x: -w.w / 2, y: 0, w: w.w, size, em: w.em, i: w.i, k, color }, t);
-        else paintWord(ctx, w.text, -w.w / 2, 0, { color, stroke: o.stroke, halo: o.halo, shadow: o.shadow });
+        const color = w.em ? o.accent || o.color || '#111' : o.color || '#111',
+          tw = w.tw || w.w; // the word's own width: its slot is wider by the emphasis padding (o.emPad)
+        if (o.paint) o.paint(ctx, { text: w.text, x: -tw / 2, y: 0, w: tw, size, em: w.em, i: w.i, k, color }, t);
+        else paintWord(ctx, w.text, -tw / 2, 0, { color, stroke: o.stroke, halo: o.halo, shadow: o.shadow });
         ctx.restore();
       }
     ctx.restore();

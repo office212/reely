@@ -192,7 +192,7 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' } }`), `beats` (override the director's arc),
 `mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle` (`'word'`: one word at a time), `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
 `music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' }, form: 'auto' }`), `beats` (override the director's arc),
-`mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
+`mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle` (`'word'` · `'phrase'`: see "Captions"), `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
 (layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive")
 `worlds` (see "Living styles"), `droste` and `time` (see "Droste and time"), `planes` and `lens` (see "Multiplane"),
@@ -753,6 +753,11 @@ sampling costs milliseconds. Under `Reel.texture.force('static' | 'off')` the re
 Raw `draw` code joins the QA by using `S.text(ctx, str, x, y, opts)` for labels and
 `S.mark('figure', x, y, w, h)` for anything important it paints.
 
+**Small type.** A label (`Reel.blocks.text`) shrinks to fit its width and lines, but holds a floor while it still fits
+that way: 40 px for a label, 34 px for a note (the body font) — a phone shows the frame at a third of its size. Only a
+label too long for the floor shrinks on, to 62 % of its size (at least 30 px), as before. A title breaks into balanced
+lines (`titleStyle.balance`); an *emphasis* chip is measured with its padding, so it never touches the word beside it.
+
 ### Encoding cost
 
 An encoder pays for pixels that change between frames, and a WhatsApp file has 16 MB. `reely check` estimates the
@@ -1116,6 +1121,26 @@ again into a scratch buffer and a specular band is added only where it has paint
 anamorphic streak and ghosts. Fixture `tests/fx.scene.js`, unit tests `tests/unit/fx.test.js`. Cost at 1080×1920
 (Chromium software canvas, median of 24 frames): see the README's "Particles, liquid and light".
 
+### Captions (engine.js drawCaptions / drawBigCaption, modules/graphics.js)
+
+```js
+captionStyle: 'phrase',                                        // next to scenes: 'chip' (the default) · 'word' · 'phrase'
+captionStyle: { mode: 'word', upper: true, mark: 'box' },      // or an object: the keys are in the catalog ("Big captions")
+```
+
+**The chip** (the default): a few words in the style's chip, the word being said on a highlight pill. Every word on screen
+reads at 4.5 : 1 or better (`Reel.type.captionColors`, judged against the translucent chip over a white and over a black
+picture): a word not yet said is dimmed toward the chip's own colour — never by alpha —, the pill is opaque from its first
+frame, and a pill too close to its text is moved off it just far enough. The chip leaves 0.16 s after its phrase and is
+gone 0.1 s later (`tail`). **Big captions** (no chip, a dark outline): `'word'` — one word at a time — and `'phrase'` —
+two or three words (at most `maxWords` 3 and `maxChars` 16, never across a comma, a sentence end or a pause of 0.4 s, no
+word left alone that the group before could share), the word being said in the highlight and `scale` (1.12) larger. A
+*starred* word carries a `mark`: `'underline'` (default: a stroke drawn under it as it is said), `'box'` (a plate in the
+highlight, the word in ink) or `'none'`. A style sets its own big captions in `captionStyle.word` (`{ upper, outline,
+weight, font, mark, highlight }`: swiss, pixel, halftone, noir, thermal and dotmatrix in capitals, swiss and isometric a
+box); the video's keys win. Fixtures: `tests/captions.scene.js`, `tests/captions_phrase.scene.js`
+(`tests/browser/captions.py` measures the colours on the frames of every 2D style; `tests/unit/captions.test.js`).
+
 ### Kinetic type and acting (modules/kinetic.js)
 
 ```js
@@ -1131,7 +1156,11 @@ timings: a kinetic scene needs `say` and `//@narration`, `--estimate` is enough)
 snaps to a grid line inside it, at most 0.1 s late; needs a beat grid), `from` / `to` (which words), `size` (40–300, the
 largest type), `color`, `accent`, `captions`, and the shared `slot` `box` `title` `pulse`. `at` `land` `enter` `stagger`
 fail the build: the words time it. The fitter shrinks the type from 150 px to 56 px until the words fit; a sentence end
-turns the page. A scene with kinetic type shows no caption chip unless a block says `captions: true` (narration, ducking
+turns the page. A page is never taller than its box: when an emphasised word (1.3×) joins a line after the breaker has
+measured it, the lines are paged again by their true heights (a layout that fitted is left as it was), and the style's
+settled motion keeps its room inside the box (`Reel.kinetic.envelope`: the wave's bob, a slam's jolt); a slam starts from
+at most the size that keeps the word inside the frame. Fixture `tests/kinetic_fit.scene.js` (`tests/browser/kinetic_fit.py`:
+six styles of type × every 2D style's fonts × the three aspects). A scene with kinetic type shows no caption chip unless a block says `captions: true` (narration, ducking
 and anchors are unchanged). `reely narrate` does not speak the stars. **Acting**: `actor: { act: 'auto' }` builds the pose
 track from the say by `Reel.kinetic.ACT` (catalog: "Acting rules"; new poses `count1 count2 count3`); a written `pose` wins.
 **Lip-sync**: `lips` (default true with `act: 'auto'`) opens the mouth by the voice's level and spectral centroid (build.py
