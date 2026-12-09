@@ -101,7 +101,7 @@ test('flat, glossy, papercut, watercolor, retro and neon wear the palette', () =
 test('without //@palette each of the six keeps its own colours', () => {
   const want = { flat: '#ff5d73', glossy: '#ff4f8b', papercut: '#e4572e', watercolor: '#d2502f', retro: '#d9482b', neon: '#ff3df0' },
     ground = { flat: m => m.bg, glossy: m => m.sky[0], papercut: m => m.sky, watercolor: m => m.sky[0], retro: m => m.bg, neon: m => m.sky[0] },
-    day = { flat: '#bfe9ff', glossy: '#6fcbff', papercut: '#cfe8ef', watercolor: '#8fc6ee', retro: '#f2e6cf', neon: '#0a1030' };
+    day = { flat: '#bfe9ff', glossy: '#2f9bff', papercut: '#cfe8ef', watercolor: '#8fc6ee', retro: '#f2e6cf', neon: '#0a1030' };
   for (const sid of Object.keys(want)) {
     const st = withPal(null, [`styles/${sid}.js`]).styles[sid];
     assert.equal(st.palette.accent, want[sid], `${sid}: its accent`);
