@@ -121,6 +121,29 @@ def balance(x, sr):
             "centroid": float((P * f).sum() / tot)}
 
 
+BANDS = [40, 80, 160, 320, 640, 1280, 2560, 5120, 12000]
+
+
+def profile(x, sr):
+    """The long-term spectrum in eight octave bands (dB under the whole), and the short-term level's range (dB, p95 − p10)."""
+    S, f = stft(x.mean(axis=1), sr)
+    P = (S * S).sum(axis=0)
+    tot = P.sum() + 1e-20
+    bands = [round(10 * math.log10(P[(f >= a) & (f < b)].sum() / tot + 1e-9), 2) for a, b in zip(BANDS, BANDS[1:])]
+    n = int(0.4 * sr)
+    lv = np.array([10 * math.log10((x[i:i + n] ** 2).mean() + 1e-12) for i in range(0, len(x) - n, n // 4)])
+    lv = lv[lv > lv.max() - 40]
+    return bands, round(float(np.percentile(lv, 95) - np.percentile(lv, 10)), 2)
+
+
+def third(x, sr, tonic):
+    """Minor against major: the chroma on the tonic's minor third less that on its major third, over their sum (−1…1)."""
+    c = chroma_of(x, sr)
+    c = c - c.min()
+    a, b = c[(tonic + 3) % 12], c[(tonic + 4) % 12]
+    return float((a - b) / (a + b + 1e-20))
+
+
 def onsets(x, sr, hop=256, n=1024):
     """Onset times (s) by spectral flux: positive change of the log spectrum, peaks over a moving median."""
     m = x.mean(axis=1)
@@ -139,33 +162,42 @@ def onsets(x, sr, hop=256, n=1024):
 
 
 def tempo_of(x, sr, lo=55, hi=190):
-    """The tempo by autocorrelation of the onset strength (BPM), and every candidate peak."""
+    """The tempo (BPM): the lag whose multiples the onset strength's autocorrelation agrees on (a comb over four periods)."""
     _, flux = onsets(x, sr)
     hop = 256
     f = flux - flux.mean()
     ac = np.correlate(f, f, "full")[len(f) - 1:]
-    lags = np.arange(len(ac)) * hop / sr
-    ok = (lags > 60 / hi) & (lags < 60 / lo)
-    if not ok.any():
-        return None
-    k = np.argmax(np.where(ok, ac, -np.inf))
-    # parabolic refinement of the peak
-    if 0 < k < len(ac) - 1:
-        d = ac[k - 1] - 2 * ac[k] + ac[k + 1]
-        k = k + (0.5 * (ac[k - 1] - ac[k + 1]) / d if d else 0)
-    return float(60 / (k * hop / sr))
+    ac = ac / (ac[0] + 1e-12)
+    best = (None, -np.inf)
+    for bpm in np.arange(lo, hi, 0.05):
+        lag = 60 / bpm * sr / hop
+        pos = lag * np.arange(1, 5)
+        pos = pos[pos < len(ac) - 1]
+        if not len(pos):
+            continue
+        i0 = pos.astype(int)
+        v = float((ac[i0] * (1 - (pos - i0)) + ac[i0 + 1] * (pos - i0)).mean())
+        if v > best[1]:
+            best = (float(bpm), v)
+    return best[0]
+
+
+def chroma_of(x, sr):
+    """Twelve pitch classes' weight, 100 Hz – 1.6 kHz, each frame log-compressed so one loud note is not the whole key."""
+    m = x.mean(axis=1)
+    S, f = stft(m, sr, 8192, 2048)
+    use = (f > 100) & (f < 1600)
+    pcs = np.round(12 * np.log2(f[use] / 440.0) + 69).astype(int) % 12
+    C = np.zeros((len(S), 12))
+    for pc in range(12):
+        C[:, pc] = (S[:, use][:, pcs == pc] ** 2).sum(axis=1)
+    C = np.log1p(C / (C.max() + 1e-20) * 1000)
+    return C.sum(axis=0)
 
 
 def key_of(x, sr):
     """The key by a chromagram against the Krumhansl–Schmuckler profiles → (name, correlation)."""
-    m = x.mean(axis=1)
-    S, f = stft(m, sr, 8192, 4096)
-    P = (S * S).sum(axis=0)
-    chroma = np.zeros(12)
-    use = (f > 55) & (f < 2000)
-    pcs = np.round(12 * np.log2(f[use] / 440.0) + 69).astype(int) % 12
-    np.add.at(chroma, pcs, P[use])
-    chroma = np.sqrt(chroma)  # compress: a loud bass note is not the whole key
+    chroma = chroma_of(x, sr)
     best = (None, -2.0)
     for pc in range(12):
         for name, prof in (("", KS_MAJOR), ("m", KS_MINOR)):
@@ -175,23 +207,33 @@ def key_of(x, sr):
     return best
 
 
+def in_scale(x, sr, scale):
+    """The share of the chroma's weight on the notes of `scale` (pitch classes), against 7/12 for noise."""
+    c = chroma_of(x, sr)
+    c = c - c.min()
+    return float(c[list(scale)].sum() / (c.sum() + 1e-20))
+
+
+def key_pcs(k):
+    minor = k.endswith("m")
+    root = PC.index(k[:-1] if minor else k)
+    return frozenset((root + s) % 12 for s in ([0, 2, 3, 5, 7, 8, 10] if minor else [0, 2, 4, 5, 7, 9, 11]))
+
+
 def relative(a, b):
     """Do two key names share their notes (C and Am) or are they the same?"""
-    def pcs(k):
-        minor = k.endswith("m")
-        root = PC.index(k[:-1] if minor else k)
-        return frozenset((root + s) % 12 for s in ([0, 2, 3, 5, 7, 8, 10] if minor else [0, 2, 4, 5, 7, 9, 11]))
-    return pcs(a) == pcs(b)
+    return key_pcs(a) == key_pcs(b)
 
 
-def grid_share(found, step, tol=0.03, swing=0.0):
+def grid_share(found, step, tol=0.03, swing=0.0, lag=0.0):
     """The share of measured onsets within `tol` of a sixteenth line (an odd sixteenth may be late by `swing` of a step)."""
     if not found:
         return 0.0
     hit = 0
     for t in found:
         k = round(t / step)
-        hit += min(abs(t - k * step), abs(t - (k * step + swing * step)), abs(t - ((k - 1) * step + swing * step))) <= tol
+        lines = [k * step, k * step + swing * step, (k - 1) * step + swing * step]
+        hit += min(abs(t - q - d) for q in lines for d in (0.0, lag)) <= tol
     return hit / len(found)
 
 
@@ -206,18 +248,24 @@ def measure(path, info=None):
            "clipped": int((np.abs(x) >= 32767 / 32768).sum()), "tempo": tempo_of(x, sr), "key": key, "keyFit": round(kc, 3),
            "low": round(bal["low"], 4), "mid": round(bal["mid"], 4), "high": round(bal["high"], 4), "centroid": round(bal["centroid"], 1),
            "onsets": round(len(found) / (len(x) / sr), 2), "width": round(float(np.sqrt((s * s).mean() / ((m * m).mean() + 1e-20))), 3)}
+    out["bands"], out["range"] = profile(x, sr)
     if out["tempo"]:
         out["tempo"] = round(out["tempo"], 2)
     if info:
         step = 60 / info["tempo"] / 4
-        out["grid"] = round(grid_share(found, step, swing=info.get("swing") or 0.25), 3)
+        out["grid"] = round(grid_share(found, step, swing=info.get("swing") or 0.0, lag=info.get("lag") or 0.0), 3)
+        out["third"] = round(third(x, sr, info.get("tonic") or 0), 3)
         # the tempo as written, when the measurement is it or a simple multiple (half-time and double-time feels)
         if out["tempo"]:
             ratios = [0.5, 2 / 3, 0.75, 1, 4 / 3, 1.5, 2]
             r = min(ratios, key=lambda q: abs(out["tempo"] / (info["tempo"] * q) - 1))
             out["tempoRatio"] = r
             out["tempoOk"] = abs(out["tempo"] / (info["tempo"] * r) - 1) < 0.03
-        out["keyOk"] = key == info["key"] or relative(key, info["key"])
+        # the key: the measured key's notes are the written scale's (a mode shares six of seven with its major or minor),
+        # and the written scale holds most of the chroma
+        scale = frozenset(info.get("scale") or key_pcs(info["key"]))
+        out["inScale"] = round(in_scale(x, sr, scale), 3)
+        out["keyOk"] = len(key_pcs(key) & scale) >= 6 and out["inScale"] >= 0.75
         if info.get("loop"):
             n = min(len(x), int(0.05 * sr))
             step_ = float(np.abs(x[0] - x[-1]).max())
@@ -227,8 +275,10 @@ def measure(path, info=None):
 
 
 def features(m):
-    """The vector two genres are told apart by (each term scaled to about 0…1)."""
-    return np.array([math.log2(m["centroid"] / 500) / 3, m["low"], m["high"] * 3, m["onsets"] / 12, m["width"] * 1.5, math.log2((m.get("authoredTempo") or m["tempo"] or 100) / 60) / 1.5])
+    """The vector two genres are told apart by: the spectrum's shape in octave bands, how busy, how wide, how fast, how
+    dynamic, major or minor (each term scaled to about 0…1)."""
+    b = np.clip(np.array(m["bands"]), -50, 0) / 25
+    return np.concatenate([b, [m["onsets"] / 8, m["width"] * 1.5, math.log2((m.get("authoredTempo") or m["tempo"] or 100) / 60), m["range"] / 12, m.get("third", 0) * 0.5]])
 
 
 def spectrogram_png(rows, path, seconds):

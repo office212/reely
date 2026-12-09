@@ -707,10 +707,13 @@
     const pcs = c => c.ints.map(iv => (c.root + iv) % 12);
     // ── tracks ──
     const T = {};
+    // where a role sits in the mix (dB under the drums), moved by the genre's own gain against the role's usual one
+    const ROLE_DB = { drums: [0, 0.95], bass: [-2, 0.9], lead: [-3, 0.62], chords: [-6.5, 0.65], arp: [-9, 0.45], pad: [-10, 0.5] },
+      roleDb = (role, gain) => ROLE_DB[role][0] + (gain == null ? 0 : 20 * Math.log10(gain / ROLE_DB[role][1]));
     const track = (id, name, extra) => {
       if (!name) return null;
       const m = Object.assign({}, (G.mix && G.mix[id === 'stabs' || id === 'brass' ? 'pad' : id]) || {}, extra);
-      T[id] = { id, kind: 'inst', inst: name, gain: m.gain == null ? 0.6 : m.gain, pan: m.pan || 0, rev: m.rev || 0, dly: m.dly || 0, side: 0, chorus: m.chorus || 0, eq: m.eq || null, width: m.width, notes: [], only: m.in || null, sideAmt: m.side || 0 };
+      T[id] = { id, kind: 'inst', inst: name, gain: 1, db: roleDb(id === 'stabs' || id === 'brass' ? 'pad' : id, m.gain), pan: m.pan || 0, rev: m.rev || 0, dly: m.dly || 0, side: 0, chorus: m.chorus || 0, eq: m.eq || null, width: m.width, notes: [], only: m.in || null, sideAmt: m.side || 0 };
       return T[id];
     };
     const tChords = track('chords', inst.chords),
@@ -720,8 +723,8 @@
       tArp = track('arp', (G.arp || F.arp) && inst.arp),
       kit = inst.drums,
       dm = Object.assign({ gain: 1, rev: 0.08 }, G.mix && G.mix.drums),
-      drums = { id: 'drums', kind: 'drums', kit: kit || 'pop', gain: dm.gain * lerp(0.7, 1.12, e), rev: dm.rev, dly: 0, side: 0, eq: dm.eq || null, hits: [] },
-      fxT = { id: 'fx', kind: 'drums', kit: kit || 'pop', gain: 0.8, rev: 0.3, dly: 0, side: 0, hits: [] },
+      drums = { id: 'drums', kind: 'drums', kit: kit || 'pop', gain: 1, db: roleDb('drums', dm.gain * lerp(0.82, 1.06, e)), rev: dm.rev, dly: 0, side: 0, eq: dm.eq || null, hits: [] },
+      fxT = { id: 'fx', kind: 'drums', kit: kit || 'pop', gain: 1, db: -9, rev: 0.3, dly: 0, side: 0, hits: [] },
       kicks = [],
       melody = [],
       strumI = tChords && I && I.INSTRUMENTS[inst.chords] && I.INSTRUMENTS[inst.chords].strum,
@@ -1075,6 +1078,9 @@
       key,
       keyName: PC[key] + (minorish ? 'm' : ''),
       mode: modeName,
+      scale: MODES[modeName].map(v => (key + v) % 12),
+      swing,
+      lag: F.lag || 0,
       endBar: endBar === Infinity ? null : endBar,
       genre: cfg.genre,
       feel: cfg.feel || cfg.genre,

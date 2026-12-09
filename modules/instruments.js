@@ -1212,6 +1212,18 @@
         if (loop) periodic(tl, tr, true, PRE, (a, b) => chorus(a, b, sr, c, turns, a.length - N));
         else chorus(tl, tr, sr, c, turns, 0);
       }
+      if (T.db != null) {
+        // the track at its place in the mix: its own gated loudness brought to T.db (0 dB is the mix's reference, −20 LUFS),
+        // so an instrument swapped for another keeps the balance
+        const lu = loudness([tl.subarray(tl.length - N), tr.subarray(tr.length - N)], sr);
+        if (isFinite(lu)) {
+          const k = dB(T.db - 20 - lu);
+          for (let i = 0; i < tl.length; i++) {
+            tl[i] *= k;
+            tr[i] *= k;
+          }
+        }
+      }
       const w = T.width == null ? 1 : T.width,
         rv = T.rev || 0,
         dl = T.dly || 0;
