@@ -319,7 +319,8 @@ def scenes_for(topic, lines_, loop=False, flat3d=False, pace=None, anchors=True)
             break
         used.append(sc.pop("layout"))
         title = sc.pop("title", ln["title"])
-        scene = {"bg": bgs[i % len(bgs)]}
+        # the closer is dark: the video's fade to black then never pulls a dark title under 3 : 1 in its last frames
+        scene = {"bg": "night" if i == n - 1 and not loop else bgs[i % len(bgs)]}
         if title != "":
             scene["title"] = {"text": title, "at": 0} if i == 0 and not loop else title
         else:
@@ -332,6 +333,8 @@ def scenes_for(topic, lines_, loop=False, flat3d=False, pace=None, anchors=True)
         if i == 0 and not loop:
             scene["transition"] = {"intro": False}
             sc.pop("transition", None)
+        if i == n - 1 and not loop and (sc.get("particles") or {}).get("layer") == "back":
+            sc.pop("particles")  # the closer is still: nothing drifts over its title while the picture fades out
         scene.update(sc)
         if ln.get("id") == "turn":
             scene["tension"] = 0.9

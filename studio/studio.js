@@ -611,11 +611,16 @@
   // light: the autosave — the file is written and built, the cards stay as they are (the cursor is in one of them)
   async function save(quiet, light) {
     if (!S.name || S.readOnly) return true;
-    if (S.saving) return false;
+    if (S.saving) {  // a save asked for while the autosave runs: it waits for it, then saves what is there now
+      if (light) return false;
+      await S.saveRun;
+      return save(quiet, light);
+    }
     readVideoForm();
     if (!S.meta.title) { if (!light) { $('v-title').focus(); status('The video needs a title.', 'bad'); } return false; }
     if (!light) status('Saving and building…', 'run');
     S.saving = true;
+    let done; S.saveRun = new Promise(r => { done = r; });
     clearTimeout(S.autoTimer);
     $('save').disabled = true;
     const rev = S.rev, choices = changedChoices();
@@ -647,7 +652,7 @@
       status(e.message, 'bad');
       if (e.data && e.data.conflict) showProblems([e.message], []);
       return false;
-    } finally { S.saving = false; $('save').disabled = !!S.readOnly; if (S.dirty) queueAutosave(); }
+    } finally { S.saving = false; done(); $('save').disabled = !!S.readOnly; if (S.dirty) queueAutosave(); }
   }
 
   // ── undo, redo, saving as you go ────────────────────────────────────────

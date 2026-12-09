@@ -694,7 +694,15 @@ class Studio:
             return not problems, problems or warnings[:6]
         kind, o, label = {"check": ("check", {}, "Check"), "proxy": ("render", {"proxy": True}, "Render (proxy)"), "perfect": ("perfect", {}, "Perfect"),
                           "render": ("render", {}, "Render"), "encode": ("encode", {}, "Encode")}[step]
-        return self.jobs.submit(kind, name, job_argv(kind, p, o), label)
+        argv = job_argv(kind, p, o)
+        if self.out != (ROOT / "out").resolve() and step in ("proxy", "render", "encode"):  # a studio with its own out folder: the files land there
+            d = self.outdir(name)
+            if step == "encode":
+                m = re.search(r"^//@deliver[ \t]+(\S+)", Path(p).read_text(encoding="utf-8"), re.M)
+                argv += ["--mp4", str(d / f"{name}.mp4"), "--out", str(d / f"{name}.{m.group(1) if m else 'whatsapp'}.mp4")]
+            else:
+                argv += ["--out", str(d / (f"{name}.proxy.mp4" if step == "proxy" else f"{name}.mp4"))]
+        return self.jobs.submit(kind, name, argv, label)
 
     def make(self, body):
         """The primary flow: a topic (and choices) in → the scene file → the pipeline started → the project and its pipeline."""
