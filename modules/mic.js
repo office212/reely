@@ -80,7 +80,9 @@
 
   /** Does the video use any of these keys? */
   const wants = v =>
-    !!v && (v.mic != null || v.voiceColor != null || (Array.isArray(v.scenes) && v.scenes.some(s => isObj(s) && (s.mic != null || s.voiceColor != null))));
+    !!v && (v.mic != null || v.voiceColor != null || (Array.isArray(v.scenes) && v.scenes.some(s => isObj(s) && (s.mic != null || s.voiceColor != null))) || placed(v));
+  /** A dialogue whose members have a place (modules/voice.js: `voices: { guest: { place: 0.6 } }`): each voice is panned there. */
+  const placed = v => !!(R.voice && isObj(v.voices) && Object.keys(v.voices).some(k => isObj(v.voices[k]) && num(v.voices[k].place) && v.voices[k].place));
 
   /** A realistic scene's shot as an object (a sentence through Reel.real.parse), or null. */
   function shotOf(sc, real) {
@@ -192,6 +194,14 @@
       if (!(proximity > 0) && !pan && !color) return;
       out.scenes.push({ i, t0: starts[i], t1: starts[i + 1] == null ? ctx.D : starts[i + 1], proximity, pan, color, why });
     });
+    // a dialogue (modules/voice.js): each member's voice where that member is placed — a scene, or a part of one; a scene
+    // this plan already processes keeps what it has
+    if (R.voice && R.voice.places)
+      for (const p of R.voice.places(video, { starts, D: ctx.D, narration: ctx.narration, meta: ctx.meta })) {
+        if (out.scenes.some(r => r.i === p.i && !r.who)) continue;
+        const pan = Math.round(clamp(PAN * p.place, -PAN, PAN) * 1e4) / 1e4;
+        if (pan) out.scenes.push({ i: p.i, t0: p.t0, t1: p.t1, proximity: 0, pan, color: null, who: p.who, why: { place: `${p.who}'s place` } });
+      }
     return out;
   }
 
@@ -318,6 +328,8 @@
       D: num(env.DURATION) ? env.DURATION : R.DURATION,
       real: env.real !== undefined ? env.real : R.real || null,
       style: env.style || (root.__VIDEO_META__ || {}).style,
+      narration: env.narration || (root.__VIDEO_META__ || {}).narration,
+      meta: env.meta,
     });
     if (P.problems.length) throw new Error(P.problems[0]);
     return P.scenes.length ? P : null;
@@ -344,7 +356,7 @@
     ],
     validate(video, env) {
       if (!wants(video)) return [];
-      const out = plan(video, { starts: (env && env.STARTS) || [], D: env && env.DURATION, real: null, style: null }).problems;
+      const out = plan(video, { starts: (env && env.STARTS) || [], D: env && env.DURATION, real: null, style: null, narration: env && env.narration, meta: env && env.meta }).problems;
       if (!(env && env.narration && Array.isArray(env.narration.scenes)) && [video, ...(video.scenes || [])].some(s => isObj(s) && ((s.mic != null && s.mic !== false) || (s.voiceColor != null && s.voiceColor !== false))))
         out.push("mic / voiceColor: they process the narration's voice, and this video has no narration manifest — run `reely narrate` and set //@narration <name>.narration.json");
       return out;

@@ -229,6 +229,133 @@ def narrate_tts(scenes, a, work, paces, snap=None, groove=None, voices=None):
     return out, wav, label
 
 
+def narrate_styled(scenes, a, work, paces, snap, groove, parts):
+    """
+    The narration in a STYLE (tools/voicestyle.py): `parts` — per scene [{ text, who, d }], d a delivery (a preset, a
+    scene's `voice`, a member of the cast) — each spoken by its speaker at its speed, timed on the raw voice
+    (tools/align.py), then delivered: pace, pitch, pauses, emphasis and the broadcast chain, every word and phoneme
+    carried through the map each step moved time by. The same layout as narrate_tts (tts_layout) puts it on the timeline.
+    """
+    import numpy as np
+    from tools import align, prosody, tts
+    from tools import voicestyle as VS
+    neural = getattr(a, "engine", "espeak") == "kokoro"
+    custom = bool(a.tts_cmd) and not neural
+    speakable = tts.speakable if neural else (lambda w: w.replace("*", ""))
+    rows = [[{**p, "tokens": prosody.parse(p["text"])} for p in row] for row in parts]
+    ds = [p["d"] for row in rows for p in row]
+    exe = k = None
+    if neural:
+        said_all = [speakable(t["w"]) for row in rows for p in row for t in p["tokens"]["tokens"]]
+        try:
+            k = tts.Kokoro(a.voice or tts.DEFAULT_VOICE, getattr(a, "speed", 1.0) or 1.0, words=said_all,
+                           blends=[d["speaker"] for d in ds if isinstance(d["speaker"], dict)])
+        except (tts.VoiceMissing, ValueError) as e:
+            fail(str(e))
+        for d in ds:
+            if isinstance(d["speaker"], str) and tts.check_voice(d["speaker"]):
+                fail(tts.check_voice(d["speaker"]))
+    elif not custom:
+        exe = shutil.which("espeak-ng") or shutil.which("espeak")
+        if not exe:
+            fail("no voice found. Install espeak-ng for a draft voice, use --engine kokoro, or pass your own with --tts-cmd")
+    timed = align.available()
+    sr_out, spoken, by_voice, sentence = 44100, [], {}, 0
+
+    def who_speaks(d):  # --voice names the speaker of every delivery that did not write its own
+        if neural:
+            return d["speaker"] if (d.get("own_speaker") or not a.voice) else a.voice
+        own = d["speaker"] if d.get("own_speaker") else None
+        return tts.espeak_for(own) if own else (a.voice or d["espeak"].get("voice") or "en-us")
+
+    for i, row in enumerate(rows):
+        chunks, lead_pause = [], 0.0
+        for p in row:
+            d, toks = p["d"], p["tokens"]["tokens"]
+            lead_pause += p["tokens"]["lead"]
+            groups, cur = [], []
+            for tok in toks:  # where the voice breathes: a sentence (a neural voice reads it whole), or every phrase (the draft)
+                cur.append(tok)
+                if tok["end"] or (not (neural or custom) and STOP.search(tok["w"].replace("*", ""))):
+                    groups.append(cur)
+                    cur = []
+            if cur:
+                groups.append(cur)
+            for j, ctoks in enumerate(groups):
+                n = len(chunks)
+                wav = work / f"s{i:02d}_{n:02d}.wav"
+                ws = [t["w"] for t in ctoks]
+                said = [speakable(w) for w in ws]
+                pace = VS.sentence_speed(d, sentence, i)
+                sentence += 1 if ctoks[-1]["end"] else 0
+                speaker = who_speaks(d)
+                if neural:
+                    x, sr = k.say(" ".join(said), speaker, d["speed"] * pace)
+                    write_wav(wav, [(0.0, x)], len(x), sr)
+                else:
+                    es = d["espeak"]
+                    cmd = ([x.replace("{text}", " ".join(said)).replace("{out}", str(wav)) for x in __import__("shlex").split(a.tts_cmd)] if custom else
+                           [exe, "-v", speaker, "-s", str(int(round(a.rate * es.get("rate", 1.0) * pace))), *(["-p", str(es["pitch"])] if "pitch" in es else []),
+                            *(["-g", str(es["gap"])] if es.get("gap") else []), "-w", str(wav), " ".join(said)])
+                    r = subprocess.run(cmd, capture_output=True, text=True)
+                    if r.returncode != 0 or not wav.is_file():
+                        fail(f"the voice command failed on scene {i + 1}: {(r.stderr or r.stdout).strip()[-400:]}")
+                pcm = work / f"s{i:02d}_{n:02d}.pcm.wav"
+                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(wav), "-ac", "1", "-ar", str(sr_out), "-c:a", "pcm_s16le", str(pcm)], check=True)
+                samples = trim(read_wav(pcm)[0], sr_out)
+                dur = len(samples) / sr_out
+                phones = []
+                if timed and any(norm(w) for w in said):
+                    accent = speaker if isinstance(speaker, str) else max(speaker, key=speaker.get)
+                    aw, phones = align.timings(said, samples, sr_out, voice="en-gb" if accent.startswith(("bf_", "bm_", "en-gb")) else "en-us")
+                    spans = [(t0, t1) for _, t0, t1 in aw]
+                else:
+                    spans = [(t0, t1) for _, t0, t1 in spread(ws, 0.0, dur)]
+                y, tmap = VS.deliver(np.asarray(samples), sr_out, ctoks, spans, d, seed=1000 * i + n + 1, native_pitch=not (neural or custom))
+                fit = lambda t, end=len(y) / sr_out: round(float(min(end, max(0.0, tmap(t)))), 3)  # noqa: E731
+                at = ([[w, fit(t0), fit(t1)] for w, (t0, t1) in zip(ws, spans)], [q for q in ([ph, fit(t0), fit(t1)] for ph, t0, t1 in phones) if q[2] > q[1]])
+                last = p is row[-1] and j == len(groups) - 1
+                gap = VS.gap_after(ctoks[-1], 0.34 if ctoks[-1]["end"] else 0.3 if last else 0.2, d, last)
+                if last and ctoks[-1]["pause"]:  # the scene's tail replaces the last gap: a [pause] written there is part of the voice
+                    y = np.concatenate([y, np.zeros(int(round(ctoks[-1]["pause"] * sr_out)))])
+                opts = {"breath": 0.0 if getattr(a, "no_breaths", False) else d["breaths"], "before": lead_pause if not chunks else 0.0, "key": d["key"], "d": d}
+                by_voice.setdefault(d["key"], []).append(y)
+                chunks.append([ws, gap, y, at, opts])
+        spoken.append(chunks)
+    gains = {key: VS.level_gain(xs, sr_out, next(c[4]["d"] for sc in spoken for c in sc if c[4]["key"] == key)) for key, xs in by_voice.items()}
+    for sc in spoken:  # every voice at its level, none over the ceiling
+        for c in sc:
+            c[2] = VS.limit(c[2] * gains[c[4]["key"]])
+    breaths = neural and not getattr(a, "no_breaths", False)
+    out, pieces, before, end = tts_layout(spoken, paces, sr_out, snap, measure=bool(groove), breaths=breaths)
+    if groove:
+        out, pieces, after, end = tts_layout(spoken, paces, sr_out, snap, groove, breaths=breaths)
+        out[0]["groove"] = {"before": G.fraction(before, groove["lines"]), "after": G.fraction(after, groove["lines"]), "onsets": len(after)}
+    for sc, text in zip(out, scenes):
+        sc["text"] = text
+
+    def name(d):
+        sp = who_speaks(d)
+        return tts.blend_key(sp) if isinstance(sp, dict) else sp
+    seen = []
+    for row in rows:
+        for p in row:
+            lab = (f"{p['who']}: " if p["who"] else "") + f"{p['d']['preset']} ({name(p['d'])})"
+            if lab not in seen:
+                seen.append(lab)
+    label = ("kokoro (Kokoro-82M v1.0, Apache-2.0)" if neural else f"custom: {a.tts_cmd}" if custom else f"{Path(exe).name} {a.rate} wpm") + " · " + " · ".join(seen)
+    wav = work / "narration.wav"
+    room = getattr(a, "room", None) or ("booth" if neural else "none")
+    post = None
+    if room != "none":
+        post = lambda x: tts.room(x, sr_out, room)  # noqa: E731
+        label += f" · room {room}"
+    if breaths:
+        label += " · breaths"
+    write_wav(wav, pieces, round(end * sr_out), sr_out, post)
+    return out, wav, label
+
+
 def write_wav(path, pieces, length, sr, post=None):
     """Mono 16-bit WAV of `length` samples with every piece (start in seconds, samples) laid in; `post`: track → track (the room)."""
     import numpy as np
@@ -269,6 +396,8 @@ def tts_layout(spoken, paces, sr, snap=None, groove=None, measure=False, breaths
         for j, chunk in enumerate(chunks):
             ws, gap, samples = chunk[:3]
             at = chunk[3] if len(chunk) > 3 else None
+            own = chunk[4] if len(chunk) > 4 else {}  # a styled chunk (tools/voicestyle.py): a [pause] before it, its breath
+            t += own.get("before", 0.0)
             natural, f = t, 1.0
             ons = chunk_onsets(ws, samples, sr) if groove or measure else []
             if groove:
@@ -279,9 +408,9 @@ def tts_layout(spoken, paces, sr, snap=None, groove=None, measure=False, breaths
                     samples = G.wsola(samples, f, sr)
                 t = start
             dur = len(samples) / sr
-            if breaths and gap_before >= 0.3:  # a breath in before a phrase that follows a pause (tools/tts.py), never over the voice
+            if breaths and gap_before >= 0.3 and own.get("breath", 1) > 0:  # a breath in before a phrase that follows a pause (tools/tts.py), never over the voice
                 from tools import tts
-                b = tts.breath(1000 * i + j + 1, sr)
+                b = tts.breath(1000 * i + j + 1, sr, **({"gain": own["breath"]} if "breath" in own else {}))
                 start = t - 0.05 - len(b) / sr
                 if start >= max(0.0, prev_end + 0.04):
                     pieces.append((start, b))
@@ -304,15 +433,35 @@ def tts_layout(spoken, paces, sr, snap=None, groove=None, measure=False, breaths
     return out, pieces, onsets, t
 
 
-def narrate_estimate(scenes, a, paces, snap=None):
-    """No audio: time the words at a reading pace. The video gets real per-scene durations and word anchors; a voice can replace it later."""
+def narrate_estimate(scenes, a, paces, snap=None, parts=None):
+    """
+    No audio: time the words at a reading pace. The video gets real per-scene durations and word anchors; a voice can replace it later.
+    `parts` (a styled narration, tools/voicestyle.py): each part at its delivery's speed, a [pause] and an ellipsis where they are written.
+    """
+    from tools import prosody
     t, out = 0.0, []
     per_weight = 60.0 / (a.rate * 4.4)  # calibrated against a real voice: an average English word weighs ≈ 4.4 (letters + its share of the pauses)
-    for text, pace in zip(scenes, paces):
+    for n, (text, pace) in enumerate(zip(scenes, paces)):
         t0 = t
-        ws = text.split()
-        speech = sum(word_weights(ws)) * per_weight
-        words = spread(ws, t0 + pace["lead"], t0 + pace["lead"] + speech)
+        if parts and any(p["d"] for p in parts[n]):
+            from tools import voicestyle as VS
+            words, at = [], t0 + pace["lead"]
+            for p in parts[n]:
+                P, d = prosody.parse(p["text"]), p["d"]
+                at += P["lead"]
+                toks = P["tokens"]
+                ws = [x["w"] for x in toks]
+                got = spread(ws, at, at + sum(word_weights(ws)) * per_weight / d["speed"])
+                shift = 0.0
+                for tok, w in zip(toks, got):
+                    words.append([w[0], round(w[1] + shift, 3), round(w[2] + shift, 3)])
+                    shift += (tok["pause"] or 0.0) + (VS.DOTS * d["pause"] if tok["dots"] else 0.0)
+                at = (got[-1][2] if got else at) + shift + (0.34 * d["pause"] if p is not parts[n][-1] else 0.0)
+            speech = at - t0 - pace["lead"]
+        else:
+            ws = prosody.words(text)
+            speech = sum(word_weights(ws)) * per_weight
+            words = spread(ws, t0 + pace["lead"], t0 + pace["lead"] + speech)
         need = round(pace["lead"] + speech + pace["tail"], 2)
         d = max(MIN_SCENE, need)  # a sentence shorter than the shortest scene is held: the rest is tail
         d, grid = snap(t0, d) if snap else (d, 0.0)  # --grid: held on to the music's next line
@@ -413,10 +562,11 @@ def narrate_external(scenes, a, paces, lines=None, timed=None):
     two sentences (a recording cannot be stretched); where none falls in that gap the cut stays, and the table says so.
     `timed`: the words as `--groove` moved them (groove_recording), instead of reading --words.
     """
+    from tools import prosody
     timed = read_timed(a) if timed is None else timed
     out, k, t0 = [], 0, 0.0
     for i, text in enumerate(scenes):
-        ws = [w for w in text.split() if norm(w)]
+        ws = [w for w in prosody.words(text) if norm(w)]
         got = timed[k:k + len(ws)]
         bad = next((n for n, (w, g) in enumerate(zip(ws, got)) if norm(w) != norm(g[0])), None)
         if len(got) < len(ws) or bad is not None:
@@ -441,7 +591,7 @@ def narrate_external(scenes, a, paces, lines=None, timed=None):
         d = round(end - t0, 2) if grid is None or lines is None else round(end - t0, 6)  # a cut on the grid stays exactly on it
         t1 = round(t0 + d, 6)
         fit = lambda x: round(min(max(x, t0), t1), 3)  # noqa: E731 — a cut on a word is rounded to 10 ms: the word stays inside its scene
-        out.append({"text": text, "duration": d, "words": [[w, fit(g[1]), fit(g[2])] for w, g in zip(text.split(), got)], "held": 0.0, "grid": grid})
+        out.append({"text": text, "duration": d, "words": [[w, fit(g[1]), fit(g[2])] for w, g in zip(prosody.words(text), got)], "held": 0.0, "grid": grid})
         t0 = t1
     if k < len(timed):
         fail(f"--words has {len(timed) - k} more words than the script (first extra: {timed[k][0]!r})")
@@ -462,6 +612,15 @@ def cmd_narrate(a):
         fail(f"every scene needs narration text: add  say: '…'  to scene(s) {', '.join(map(str, missing))} of {scene.name}")
     if a.lead < 0 or a.tail < 0:
         fail("--lead and --tail are seconds, 0 or more")
+    # The voice: //@voice <preset> (or --preset), a scene's `voice`, the video's `voices` and the directions in the says
+    # (tools/voicestyle.py, tools/prosody.py). A video that writes none of them is read exactly as it always was.
+    from tools import tts as _tts
+    from tools import voicestyle as VS
+    try:
+        parts, voiced = VS.plan(scenes, script.get("voice"), script.get("dialog"), script.get("voices"), builder.parse_meta(scene.read_text(encoding="utf-8")).get("voice"),
+                                getattr(a, "preset", None), speakers=_tts.VOICES)
+    except VS.VoiceError as e:
+        fail(str(e))
     # Every scene's own pace: `lead` / `tail` in seconds or `pace: 'tight'` next to `say`; --lead / --tail are the defaults.
     paces, wrong = [], []
     for i, ask in enumerate(script.get("pace") or [None] * len(scenes)):
@@ -528,11 +687,16 @@ def cmd_narrate(a):
                 for sc in out:
                     sc["phones"] = align.phones_in_words([w for w in sc["words"] if norm(w[0]) and w[2] > w[1]])
         elif a.estimate:
-            out, src, label = narrate_estimate(scenes, a, paces, snap)
+            out, src, label = narrate_estimate(scenes, a, paces, snap, parts)
+            if voiced["styled"] and voiced["preset"]:
+                label += f" · preset {voiced['preset']}"
         else:
             if not shutil.which("ffmpeg"):
                 fail("ffmpeg is needed to assemble the narration audio")
-            out, src, label = narrate_tts(scenes, a, work, paces, snap, groove, script.get("voice"))
+            if voiced["styled"]:
+                out, src, label = narrate_styled(scenes, a, work, paces, snap, groove, parts)
+            else:
+                out, src, label = narrate_tts(scenes, a, work, paces, snap, groove, [p[0].get("legacy") for p in parts])
         audio_name = sha = None
         if src:
             copy = a.audio and not groove
@@ -564,6 +728,8 @@ def cmd_narrate(a):
         "format": builder.MANIFEST_FORMAT,
         "revision": (old or {}).get("revision", 0) + 1,
         "voice": label,
+        # a styled narration (//@voice, --preset): the preset it was read in — the build refuses it once //@voice names another
+        **({"preset": voiced["preset"]} if voiced["styled"] and voiced["preset"] and not a.audio else {}),
         "audio": audio_name,
         "audioSha256": sha,
         "lead": a.lead,
@@ -1129,6 +1295,7 @@ def main():
     p.add_argument("--tts-cmd", help="your own voice: a command with {text} and {out} that writes a WAV file")
     p.add_argument("--engine", choices=["espeak", "kokoro"], default="espeak", help="the voice: espeak (the draft voice, default) or kokoro (the neural voice, offline: `reely voices install kokoro` once)")
     p.add_argument("--voice", help="espeak-ng: a voice name (default en-us); kokoro: a speaker (default af_heart; `reely voices list`)")
+    p.add_argument("--preset", help="the narration's style: explainer hype calm story news friendly whisper trailer kid british dialog (`reely voices presets`); the scene file's //@voice says the same")
     p.add_argument("--speed", type=float, default=1.0, help="kokoro: speaking speed (default 1.0)")
     p.add_argument("--room", choices=["booth", "room", "none"], help="the voice in a small room (default: booth for kokoro, none for espeak)")
     p.add_argument("--no-breaths", action="store_true", help="kokoro: no breath before a phrase that follows a pause")
