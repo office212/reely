@@ -112,6 +112,9 @@ test('a written progression and a written melody are played exactly', () => {
   assert.ok(d.melody.every(n => n.role === 'written' && [64, 67, 69, 72].includes(n.note)), 'nothing but the written notes');
   assert.ok(lead.length >= d.melody.length);
   const r = G.demo({ genre: 'funk', seconds: 20, progression: ['i7', 'IV7'], seed: 1 });
+  const j = G.demo({ genre: 'lofi', seconds: 20, key: 'D', progression: ['ii9', 'V7', 'Imaj7', 'vi7'] });
+  assert.equal(j.keyName, 'D', 'ii V I is a major progression: the first chord being minor does not make the key minor');
+  assert.equal(G.demo({ genre: 'pop', seconds: 20, progression: ['i', 'VI', 'III', 'VII'] }).keyName, 'Cm', 'a lower-case tonic makes it minor');
   const verse = r.chords.filter(c => c.section === 'verse');
   assert.deepEqual(verse.slice(0, 2).map(c => c.name), ['i7', 'IV7']);
 });

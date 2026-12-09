@@ -369,7 +369,11 @@
     const bad = probe.findIndex(c => c.error);
     if (bad >= 0) return { error: probe[bad].error.replace('cannot read', `[${bad}]: cannot read`) };
     if (probe.some(c => c.roman) && probe.some(c => !c.roman)) return { error: `roman numerals and chord names are mixed (${toks.join(' ')}) — write one or the other` };
-    return { tokens: toks, roman: probe[0].roman, minor: probe[0].minor, first: probe[0].root };
+    // major or minor: a roman progression says it with its tonic chord (I or i) — 'ii V I' is major, and one without a
+    // tonic says nothing (the genre's own mode); chord names say it with their first chord
+    const roman = probe[0].roman,
+      home = probe.find(c => c.root === 0);
+    return { tokens: toks, roman, minor: roman ? (home ? home.minor : null) : probe[0].minor, first: probe[0].root };
   }
 
   // ══════════════════════════ notes as data ═════════════════════════════════
@@ -491,7 +495,7 @@
       if (p.error) bad(`music.progression: ${p.error}`);
       else {
         cfg.progression = p.tokens;
-        if (cfg.minor == null && cfg.scale == null) cfg.minor = p.minor && (p.roman || cfg.key == null || cfg.key === p.first);
+        if (cfg.minor == null && cfg.scale == null && p.minor != null) cfg.minor = p.roman ? p.minor : p.minor && (cfg.key == null || cfg.key === p.first);
         if (!p.roman && cfg.key == null && mm.key == null) cfg.key = p.first; // chord names without a key: the first chord's root is home
       }
     }

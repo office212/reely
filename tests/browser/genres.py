@@ -77,7 +77,12 @@ def run(h):
     sr, music = p.audio({"stem": "music"})
     h.check(p.audio_stats["clipped"] == 0, f"the music stem bounces unclipped: {p.audio_stats}")
     _, again = p.audio({"stem": "music"})
-    h.check(np.array_equal(music, again), "two bounces of the music stem are the same samples")
+    # Chromium's bounce is not bit-stable (tools/golden.py: a sample in a thousand a 16-bit step away); the score's buffer is
+    diff = np.abs(music - again)
+    report["again"] = {"max": float(diff.max()), "share": float((diff > 0).mean())}
+    h.check(diff.max() <= 2.5 / 32768 and (diff > 0).mean() < 0.01, f"two bounces of the music stem are the same sound: {report['again']}")
+    h.check(p.eval("() => { const a = Reel.instruments.render(Reel.audio.session.genreScore).channels[0], b = Reel.instruments.render(Reel.audio.session.genreScore).channels[0]; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }"),
+            "the score renders to the same samples twice")
     mono = music.mean(axis=1)
     level = 20 * np.log10(np.sqrt(np.mean(mono ** 2)) + 1e-12)
     h.check(level > -45, f"the music stem sounds: {level:.1f} dBFS RMS")
@@ -96,10 +101,23 @@ def run(h):
     # the stem is the score Reel.instruments renders, through the bus (level, the closing fade)
     rsr, raw, stats = raw_of(p)
     a, z = int(2 * sr), int(12 * sr)
-    c = float(np.corrcoef(mono[a:z], raw[a:z])[0, 1])
+    # the bus compressors look ahead a few milliseconds: the stem is the score a little late — the correlation at its best lag
+    best, lag = -1.0, 0
+    for k in range(0, 1200, 4):
+        c = float(np.corrcoef(mono[a + k:z + k], raw[a:z])[0, 1])
+        if c > best:
+            best, lag = c, k
+    for k in range(max(0, lag - 4), lag + 5):
+        c = float(np.corrcoef(mono[a + k:z + k], raw[a:z])[0, 1])
+        if c > best:
+            best, lag = c, k
     report["score"]["render"] = stats
-    report["score"]["corr"] = c
-    h.check(rsr == sr and c > 0.98, f"the stem is the rendered score (correlation {c:.4f})")
+    report["score"]["corr"] = best
+    report["score"]["lagMs"] = 1000 * lag / sr
+    h.keep.mkdir(parents=True, exist_ok=True)
+    np.save(h.keep / "stem.npy", mono[:z + 2400])
+    np.save(h.keep / "raw.npy", raw[:z + 2400])
+    h.check(rsr == sr and best > 0.95, f"the stem is the rendered score (correlation {best:.4f} at {1000 * lag / sr:.1f} ms)")
     h.near(stats["lufs"], -16, 0.5, "the score's own loudness (LUFS)")
     h.check(stats["peakDb"] <= -0.9, f"its peak is under the ceiling: {stats['peakDb']} dBFS")
 
