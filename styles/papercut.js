@@ -45,7 +45,7 @@
       const dark = R.lum(p.moods[k][0]) < 0.5,
         sky = p.moods[k][0],
         deep = dark ? mx(p.ink, '#000000', 0.35) : mx(p.hues[k], p.ink, 0.35);
-      MOODS[k] = { sky, layers: [0.24, 0.46, 0.7, 0.94].map(t => mx(sky, deep, dark ? t * 0.8 : t)), sun: dark ? p.glow[k] : mx(p.colors[2], p.white, 0.35), cloud: dark ? mx(sky, p.white, 0.22) : p.white, dark };
+      MOODS[k] = { sky, layers: [0.24, 0.46, 0.7, 0.94].map((t, i) => (i ? mx(sky, deep, dark ? t * 0.8 : t) : R.readable(mx(sky, deep, dark ? t * 0.8 : t), sky, dark ? p.white : p.ink, 5.2))), sun: dark ? p.glow[k] : mx(p.colors[2], p.white, 0.35), cloud: dark ? mx(sky, p.white, 0.22) : p.white, dark };
     }
   }
   const cur = { dark: false, M: MOODS.day };

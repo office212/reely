@@ -207,7 +207,7 @@
     requires: ['kit'],
     palette: P,
     fonts: { display: 'Cinzel Decorative', body: 'Cinzel' },
-    contrast: () => P.paper,
+    contrast: () => (R.palette && cur.M && !cur.M.dark ? P.ink : P.paper), // a //@palette's light glass takes the lead's own dark for its lettering
     blank: ctx => {
       ctx.fillStyle = LEAD;
       ctx.fillRect(0, 0, W, H);

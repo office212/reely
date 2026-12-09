@@ -36,7 +36,10 @@
     const m = K.mood(S, P);
     if (!R.palette) return Object.assign({ key: m.key }, MOODS[m.key] || MOODS.day);
     const c = P.colors;
-    return { key: m.key, base: m.dark ? m.bottom : m.bottom, blobs: [m.hue, c[(c.indexOf(m.hue) + 2) % 6] || c[1], c[4], c[0]], dark: m.dark };
+    // every light is eased toward the ground until the type stands on it (white on a dark ground, where two lights add up)
+    const text = m.dark ? '#ffffff' : P.ink,
+      base = R.readable(m.bottom, m.dark ? '#000000' : P.paper, text, m.dark ? 12 : 7);
+    return { key: m.key, base, blobs: [m.hue, c[(c.indexOf(m.hue) + 2) % 6] || c[1], c[4], c[0]].map(b => R.readable(b, base, text, m.dark ? 9 : 5.2)), dark: m.dark };
   }
 
   // ── the aurora ────────────────────────────────────────────────────────────

@@ -304,7 +304,7 @@
           y = r.range(200, 1300),
           s = r.range(90, 260),
           ph = r() * TAU;
-        ctx.globalAlpha = r.range(0.18, 0.5) * (M.dark ? 0.35 : 1);
+        ctx.globalAlpha = r.range(0.18, 0.5) * (M.dark ? (R.palette ? 0.16 : 0.35) : 1);
         ctx.drawImage(b, x + Math.sin(T * 0.25 + ph) * 40 - s / 2, y + Math.cos(T * 0.2 + ph) * 30 - s / 2, s, s);
       }
       ctx.restore();

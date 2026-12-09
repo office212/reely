@@ -530,6 +530,19 @@
     const v = toLab(c);
     return v[0] <= L ? hex(c) : hex(fromLab([L, v[1], v[2], 1]));
   };
+  /** WCAG contrast of two colours, 1…21. */
+  function wcag(a, b) {
+    const lin = v => ((v /= 255) <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)),
+      Y = c => ((c = parseColor(c)), 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])),
+      ya = Y(a),
+      yb = Y(b);
+    return (Math.max(ya, yb) + 0.05) / (Math.min(ya, yb) + 0.05);
+  }
+  /** `c` eased toward `to` (steps of 8 %) until `text` stands `least` : 1 on it; a colour that already does is returned as it is. */
+  function readable(c, to, text, least = 4.5) {
+    for (let i = 0; i < 40 && wcag(text, c) < least; i++) c = hex(mix(c, to, 0.08));
+    return c;
+  }
   /**
    * //@palette — one colour scheme for the whole video, independent of the style. build.py resolves the name
    * (palettes.json) or the custom values into { name, paper, ink, accent, colors } and writes it into the page
@@ -5675,6 +5688,8 @@
     lum,
     lift,
     sink,
+    contrast: wcag,
+    readable,
     palette: PALETTE,
     makePalette: resolvePalette,
     colorHooks,

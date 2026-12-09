@@ -22,10 +22,13 @@
     OFF = [13, 15], // how far the accent block lies from its outline
     cur = { dark: false, M: null, line: P.ink, page: P.paper, inside: P.paper, spot: P.accent, tint: P.accent };
 
+  // its own pages: one bold sheet of colour per mood
+  const OWN = { day: '#ffd95a', warm: '#ff9f8a', cool: '#8fd0ff', soft: '#d9c2ff', vivid: '#ff8fc0' };
   /** The page of a mood: almost the paper itself (a breath of the mood's colour), or a deep sheet at night. */
   function sheet(M) {
     if (M.dark) return K.mx(M.top, P.ink, 0.55);
-    return K.mx(K.mx(P.paper, M.top, R.palette ? 0.7 : 0.8), M.hue, R.palette ? 0.1 : 0.16);
+    if (!R.palette) return OWN[M.key] || OWN.day;
+    return K.mx(K.mx(P.paper, M.top, 0.7), M.hue, 0.1);
   }
   /** The one colour of a mood: the palette's accent on the three calm moods, the mood's own hue on the others. */
   function spotOf(M) {
@@ -79,7 +82,7 @@
 
   /** The sheet, drawn once per mood: the page, one large ring behind the stage, a horizon, a dotted margin rule. */
   const page = M =>
-    R.sprite('lineart:page2:' + M.key + M.top + M.hue + W, W, H, c => {
+    R.sprite('lineart:page3:' + M.key + M.top + M.hue + W, W, H, c => {
       const bg = sheet(M),
         line = M.dark ? K.mx(P.paper, bg, 0.12) : P.ink,
         spot = spotOf(M),
