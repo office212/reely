@@ -187,6 +187,18 @@
     ctx.stroke();
   }
 
+  /** The construction circles about (cx, cy): dashed, long dash short dash. */
+  function circles(ctx, cx, cy) {
+    ctx.strokeStyle = rgba(LINE, 0.16);
+    ctx.lineWidth = 2;
+    ctx.setLineDash([22, 10, 4, 10]);
+    for (let i = 0; i < 3; i++) {
+      shapes.circle(ctx, cx, cy, 250 + i * 150);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+
   const drawTee = K.mascot({
     paint,
     body: 'box',
@@ -229,18 +241,27 @@
     background(ctx, S) {
       const M = (cur.M = K.mood(S, P));
       cur.ground = M.key === 'night' ? K.mx(P.ink, '#000000', 0.38) : K.mx(P.ink, M.hue, 0.1);
-      sheet(ctx, cur.ground);
       const T = S.T, // construction geometry turning slowly behind the drawing
         r = S.rng('geo'),
         cx = r.range(240, 840),
         cy = r.range(760, 1240);
+      // The sheet and the dashed circles do not move: one plate per ground and centre, painted as they were painted here,
+      // then drawn in one go — not three passes over the frame, twice (the border and the moving picture). Where nothing is
+      // scaled that is the same frame give or take a level here and there; under a camera the plate is resampled (under a
+      // level on average, a few dozen on a hairline's edge). Only the turning lines are drawn live; sheetPlate: false
+      // paints the sheet live as before.
+      if (this.sheetPlate === false) {
+        sheet(ctx, cur.ground);
+        circles(ctx, cx, cy);
+      } else
+        ctx.drawImage(
+          R.sprite(`bp:sheet:${cur.ground}:${cx}:${cy}`, W, H, c => (sheet(c, cur.ground), circles(c, cx, cy))),
+          0,
+          0,
+        );
+      ctx.fillStyle = cur.ground; // the state the sheet painted here used to leave behind (a block may fill with it)
       ctx.strokeStyle = rgba(LINE, 0.16);
       ctx.lineWidth = 2;
-      ctx.setLineDash([22, 10, 4, 10]);
-      for (let i = 0; i < 3; i++) {
-        shapes.circle(ctx, cx, cy, 250 + i * 150);
-        ctx.stroke();
-      }
       ctx.setLineDash([]);
       ctx.beginPath();
       for (let i = 0; i < 6; i++) {
