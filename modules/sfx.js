@@ -250,7 +250,7 @@
     make: P => mixOf(Array.from({ length: 9 }, (_, k) => at(Y().pan(bubbleAt(P.v(380, 1500) * P.p, P.v(0.04, 0.09), P.v(1.6, 2.3)), P.v(-0.6, 0.6)), k === 0 ? 0 : P.v(0.02, 0.75), P.v(0.4, 1)))) });
   define('drip', { family: 'liquid', about: 'a drop into water: a high plip and its smaller echo', dur: 0.3, level: -13, rev: 0.22,
     make: P => mixOf([at(bubbleAt(1350 * P.p * P.j(150), 0.035, 1.8), 0), at(bubbleAt(2100 * P.p * P.j(150), 0.025, 1.5), 0.062 + P.v(0, 0.012), 0.4), at(noiseTick(P, 5000, 0.004), 0, 0.12)]) });
-  define('splash', { family: 'liquid', about: 'a splash: a burst of water, droplets that scatter and a few bubbles', dur: 0.75, level: -10, rev: 0.12, wide: true,
+  define('waterSplash', { family: 'liquid', about: 'a splash: a burst of water, droplets that scatter and a few bubbles', dur: 0.75, level: -10, rev: 0.12, wide: true,
     make: P => mixOf([at(Y().sweep({ dur: 0.35, f: [[0, 3800], [0.35, 700, 'exp']], q: 0.9, channels: 2, seed: P.seed, color: 'white', env: dec(0.004, 0.33), gain: 0.5 }), 0),
       at(Y().granular({ dur: 0.75, density: [[0, 380], [0.3, 140], [0.75, 8]], grain: [0.003, 0.012], band: [1500, 7500], q: 3, channels: 2, seed: P.seed, gain: 0.3 }), 0.01),
       at(bubbleAt(P.v(500, 700), 0.07), 0.09, 0.5), at(bubbleAt(P.v(800, 1100), 0.05), 0.19, 0.4), at(bubbleAt(P.v(600, 900), 0.06), 0.31, 0.3)]) });
@@ -271,7 +271,7 @@
   const rasp = (P, d, density, band, o = {}) => Y().granular(Object.assign({ dur: d, density, grain: [0.0015, 0.007], band, q: 1.6, channels: 2, seed: P.seed, gain: 0.5 }, o));
   define('paperFold', { family: 'paper', about: 'a sheet folded: the crease runs, then is pressed flat', dur: 0.38, sync: 0.05, level: -13, rev: 0.06, wide: true,
     make: P => mixOf([at(rasp(P, 0.38, [[0, 700], [0.14, 220], [0.2, 80], [0.24, 900], [0.38, 30]], [1600 * P.p, 7000]), 0), at(Y().noise({ color: 'brown', dur: 0.06, seed: P.seed, filter: { type: 'lowpass', f: 300 }, env: dec(0.004, 0.05), gain: 0.3 }), 0.23)]) });
-  define('paperTear', { family: 'paper', about: 'paper torn: a dense rasp that climbs and stops', dur: 0.5, sync: 0.05, level: -12, rev: 0.05, wide: true,
+  define('paperRip', { family: 'paper', about: 'paper torn: a dense rasp that climbs and stops', dur: 0.5, sync: 0.05, level: -12, rev: 0.05, wide: true,
     make: P => rasp(P, 0.5, [[0, 300], [0.08, 1500], [0.42, 1900], [0.46, 0.5]], [1800 * P.p, 9500], { grain: [0.001, 0.005], q: 1.2, env: [[0, 0.3], [0.1, 0.8], [0.42, 1], [0.47, 0]] }) });
   define('paperFlip', { family: 'paper', about: 'a page turned: a flutter of air and the page landing', dur: 0.28, sync: 0.1, level: -14, rev: 0.06, wide: true,
     make: P => {
@@ -300,7 +300,7 @@
     const b = Y().fm({ f: 100 * P.p, ratio: 2, index: 3.2, feedback: 0.55, dur: d, env: false, gain: 0.5 });
     return mixOf([at(Y().filter(b, { type: 'lowpass', f: 900 }), 0, 0.6), at(Y().filter(b, { type: 'bandpass', f: 3300 * P.j(100), q: 1.4 }), 0, 1.3)]);
   };
-  define('neonBuzz', { family: 'glass', about: 'a neon tube humming: a second of mains buzz that fades in and out', dur: 1.0, sync: 0.1, level: -17, rev: 0.03,
+  define('neonHum', { family: 'glass', about: 'a neon tube humming: a second of mains buzz that fades in and out', dur: 1.0, sync: 0.1, level: -17, rev: 0.03,
     make: P => Y().amp(buzz(P, 1), [[0, 0], [0.1, 1], [0.8, 0.9], [1, 0]]) });
   define('neonFlicker', { family: 'glass', about: 'a tube striking: three or four stutters of buzz, each with a tink of the glass, then it holds', dur: 0.65, sync: 0.02, level: -14, rev: 0.06,
     make: P => {
@@ -343,7 +343,7 @@
   const mech = (P, f, k) => mixOf([at(noiseTick(P, f, 0.007, 'bandpass', 1.4), 0), at(Y().modal({ f: f * 0.24, material: 'wood', dur: 0.04, hardness: 0.9, decay: 0.3, seed: P.seed + k }), 0.001, 0.7)]);
   define('shutterClick', { family: 'misc', about: 'a camera shutter: the curtain opens and closes — two small mechanical clicks', dur: 0.16, level: -13, rev: 0.05,
     make: P => mixOf([at(mech(P, 2600 * P.p, 0), 0), at(mech(P, 3400 * P.p, 1), 0.058 + P.v(0, 0.01), 0.8), at(Y().noise({ color: 'pink', dur: 0.06, seed: P.seed, filter: { type: 'bandpass', f: 900, q: 0.8 }, env: swl(0.06), gain: 0.1 }), 0.004)]) });
-  define('heartbeat', { family: 'misc', about: 'one heartbeat: lub, and a shorter dub', dur: 0.75, level: -9, rev: 0.02,
+  define('heartThump', { family: 'misc', about: 'one heartbeat: lub, and a shorter dub', dur: 0.75, level: -9, rev: 0.02,
     make: P => {
       const d2 = 0.27 + P.v(0, 0.015);
       return Y().filter(Y().softclip(mixOf([at(body(72 * P.p, 46 * P.p, 0.06, 0.2, 2.8, 0.012), 0), at(sineDrop(128 * P.p, 80 * P.p, 0.06, 0.14, 0.012), 0, 0.6), at(sineDrop(330 * P.p, 215 * P.p, 0.05, 0.09, 0.008), 0, 0.42),
@@ -434,7 +434,7 @@
   const PALETTES = {
     punchy: {
       about: 'tight and forward: snaps, punches and pops — for ads and fast explainers',
-      cut: ['whooshShort', 0.6], title: ['impactPunch', 0.5], land: ['impactPunch', 0.42], item: ['uiClick', 0.6], badge: ['popSoft', 0.6], lens: ['whooshUp', 0.4],
+      cut: ['whooshShort', 0.6], title: ['popSoft', 0.7, 0.8], land: ['impactPunch', 0.42], item: ['uiClick', 0.6], badge: ['uiClick', 0.7, 1.3], lens: ['whooshUp', 0.4],
       tick: ['countTick', 0.7], countLand: ['chimeUp', 0.6], burst: ['sparkleUp', 0.55], pour: ['pour', 0.7], drop: ['drip', 0.6], fizz: ['fizz', 0.6], unfold: ['paperFold', 0.6],
       slam: ['slamType', 0.6], shine: ['glassTap', 0.3, 1.5], flare: ['shimmer', 0.5], pin: ['uiSelect', 0.5], riser: ['riserMid', 0.5], turn: ['impactSlam', 0.6],
     },
@@ -465,14 +465,14 @@
   };
   const MATERIAL = {
     paper: { about: 'paper styles: cuts and entrances sound of paper', cut: ['paperSlide', 0.75], land: ['paperFlip', 0.6], item: ['uiTick', 0.6], unfold: ['paperFold', 0.7], lens: ['paperSlide', 0.5] },
-    electric: { about: 'neon and LED styles: tubes strike and buzz', cut: ['electricZap', 0.4], title: ['neonFlicker', 0.55], land: ['uiToggleOn', 0.5], item: ['uiTick', 0.8], shine: ['neonBuzz', 0.4] },
+    electric: { about: 'neon and LED styles: tubes strike and buzz', cut: ['electricZap', 0.4], title: ['neonFlicker', 0.55], land: ['uiToggleOn', 0.5], item: ['uiTick', 0.8], shine: ['neonHum', 0.4] },
     pixel: { about: 'pixel and retro styles: 8-bit', cut: ['blipDown', 0.5], title: ['pixelJump', 0.45], land: ['blipUp', 0.5], item: ['uiTick', 0.8], countLand: ['coin', 0.55], burst: ['powerUp', 0.5], slam: ['pixelHit', 0.5], badge: ['blipUp', 0.35, 2] },
     glass: { about: 'glass styles: taps and clinks', title: ['glassTap', 0.45, 0.75], land: ['glassTap', 0.5], item: ['glassTap', 0.35, 1.5], countLand: ['glassClink', 0.55], shine: ['glassTap', 0.3, 2] },
     wood: { about: 'board, block and wood styles: knocks and ticks', title: ['impactKnock', 0.45], land: ['impactKnock', 0.45], item: ['clockTick', 0.6] },
   };
   // what each transition type sounds like — the picture's own sound wins over the palette's and the material's
   const CUTS = {
-    fold: ['paperFold', 0.75], curl: ['paperFlip', 0.8], tear: ['paperTear', 0.6], 'paper-tear': ['paperTear', 0.6], brush: ['paperSlide', 0.8], shape: ['whooshUp', 0.5], liquid: ['splash', 0.5],
+    fold: ['paperFold', 0.75], curl: ['paperFlip', 0.8], tear: ['paperRip', 0.6], 'paper-tear': ['paperRip', 0.6], brush: ['paperSlide', 0.8], shape: ['whooshUp', 0.5], liquid: ['waterSplash', 0.5],
     zoom: ['whooshPass', 0.6], flash: ['shimmer', 0.55], panels: ['whooshSnap', 0.6], stripes: ['whooshShort', 0.5], into: ['whooshHeavy', 0.5], iris: ['whooshUp', 0.45],
     pixels: ['blipDown', 0.5], pixelate: ['blipDown', 0.5], scan: ['electricZap', 0.35], bloom: ['whooshAiry', 0.6], match: ['whooshAiry', 0.55], morph: ['whooshAiry', 0.55],
   };
@@ -527,7 +527,7 @@
         type = own.type || cut.type,
         side = i % 2 ? 0.2 : -0.2;
       // the cut into the scene: its own sound, peaking a moment into the transition
-      if (type !== 'cut' && (i > 0 ? true : cut.intro !== false && own.intro !== false && ctx.intro !== false)) put('cut', T0 + 0.12, { type, pan: side });
+      if (type !== 'cut' && (i > 0 ? true : cut.intro !== false && own.intro !== false && ctx.intro !== false)) put('cut', T0 + 0.1, { type, pan: side });
       if (ctx.titles && ctx.titles[i] && !(ctx.present && ctx.present(i))) put('title', T0 + 0.58 * k, { pitch: 1 + (i % 3) * 0.06 });
       if (!isObj(sc)) continue;
       const here = t => t > 0.02 && t < len - 0.05;
@@ -545,7 +545,7 @@
           }
           return;
         }
-        if (!present && here(start)) put(BLOCKS[b.type] || 'land', T0 + start + (b.type === 'fold' ? 0 : 0.08), { pan, pitch: 1 + (n % 3) * 0.08 });
+        if (!present && here(start) && b.type !== 'counter' && b.type !== 'liquid') put(BLOCKS[b.type] || 'land', T0 + start + (b.type === 'fold' ? 0 : 0.08), { pan, pitch: 1 + (n % 3) * 0.08 });
         // items with a time of their own: each lands with a tick, a step higher than the last
         const items = b.type === 'flow' ? b.steps : b.type === 'timeline' ? b.events : b.type === 'cutaway' ? b.layers : b.type === 'graph' ? b.data : b.type === 'comparison' ? [b.left, b.right] : null;
         (items || []).forEach((it, m) => {
@@ -658,7 +658,11 @@
   R.sfx = { make, dur, names, has, list, define, score, slot, designed, pitchKey, LIB, PALETTES, MATERIAL, FAMILY_OF, CUTS, FAMILIES, DESIGNED, KNOWN, VARIATIONS, DEDUP, SNAP };
 
   // every library sound is an effect like the built-in ones: `fx: 'pour'` in sfx, a track's sfx, a sound cue
-  if (R.audio && R.audio.FX && R.audio.library) for (const n of names()) if (!R.audio.FX[n]) R.audio.FX[n] = R.audio.library(n);
+  if (R.audio && R.audio.FX && R.audio.library)
+    for (const n of names()) {
+      if (R.audio.FX[n]) throw new Error(`modules/sfx.js: '${n}' is already an effect of audio.js — a library sound needs a name of its own (an old name keeps its old sound)`);
+      R.audio.FX[n] = R.audio.library(n);
+    }
 
   if (R.extend)
     R.extend({

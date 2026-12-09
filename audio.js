@@ -2364,6 +2364,7 @@
       if (!BUSES.includes(o.stem)) throw new Error(`Reel.audio: no stem '${o.stem}' — the stems are ${BUSES.join(' ')}`);
       g.stem = o.stem;
     }
+    if (o.fxDip === false) g.fxDip = null; // a diagnostic bounce: the designed palette's dip under the voice held open (tests/browser/sfx.py)
     let voice = null,
       regions = S.regions;
     if (S.narration) {
