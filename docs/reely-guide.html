@@ -4648,8 +4648,8 @@ tail -f record.log</code></pre>
 <h3 id="ch17-bench">Render speed per style: <code>reely bench</code></h3>
 <p><code>reely bench</code> (<a href="#ch03-bench">chapter 3</a>) draws <code>tests/bench.scene.js</code> in every style at 1080×1920 and splits each frame into
 draw, capture and encode, with a real record for the total and a projection for a 70 s video; <code>docs/perf/README.md</code> is the published table.
-On the 4-core reference machine a 2D style draws a frame in 7–41 ms, while capturing it (the readback and the POST to the recorder) takes about
-30 ms and libx264 about 37 ms of wall (90 ms of CPU): for most styles the recorder's pipeline, not the style, sets the speed. Every style has a budget
+On the 4-core reference machine a 2D style draws a frame in 6–50 ms, while capturing it (the readback, the rows that changed and their POST to the recorder) takes about
+33 ms and libx264 about 33 ms of wall (90 ms of CPU): for most styles the recorder's pipeline, not the style, sets the speed. Every style has a budget
 in <code>styles/budgets.json</code>; <code>reely check</code> prints the style's draw time against it and <code>reely bench --check</code> fails a style over
 its budget or without one.</p>
 

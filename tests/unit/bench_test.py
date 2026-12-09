@@ -118,3 +118,13 @@ for b in (b"a", b"b", b"c", b"d"):
     keep.write(b)
 check(buf.getvalue() == b"bd", "the sink keeps the sample's frames only")
 print("✓ bench: the sink's lead-ins")
+
+# --write-budgets keeps the file's reference calibration and normalises the run onto it
+import tempfile, os
+rep = {"machine": "m", "calibration": 80.0, "date": "d", "styles": {"zz": {"draw": {"median": 40.0}, "wall70": 200.0, "class": "2d"}}}
+with tempfile.TemporaryDirectory() as td:
+    out = bench.write_budgets(rep, {"reference": {"calibration": 40.0}, "styles": {"keep": {"class": "fast", "draw": 20}}}, os.path.join(td, "b.json"))
+check(out["reference"]["calibration"] == 40.0, "the reference calibration is kept")
+check(out["styles"]["zz"]["draw"] == bench.budget_for(20.0, 100.0, cls="2d")["draw"], f"a run on a machine twice as slow is budgeted at half: {out['styles']['zz']}")
+check("keep" in out["styles"], "unmeasured styles are kept")
+print("✓ bench: write_budgets keeps the reference")

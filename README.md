@@ -1935,31 +1935,33 @@ captions and transitions are 2D and stay sharp in both tiers.
 
 ### Render speed
 
-`reely bench` draws one dense benchmark video (`tests/bench.scene.js`) in every style at 1080×1920 and splits a frame's cost; the full table, where each style's time goes and the machine are in [docs/perf/README.md](docs/perf/README.md). On a 4-core Intel(R) Xeon(R) Processor @ 2.10GHz, ms per frame (median):
+`reely bench` draws one dense benchmark video (`tests/bench.scene.js`) in every style at 1080×1920 and splits a frame's cost; the full table, where each style's time goes and the machine are in [docs/perf/README.md](docs/perf/README.md). On a 4-core Intel(R) Xeon(R) Processor @ 2.30GHz, ms per frame (median):
 
 | style | draw | capture | encode | total (4 browsers) | a 70 s video | budget |
 |---|---|---|---|---|---|---|
-| `pixel` | 6.6 | 28.3 | 24.7 | 22.4 | 57 s | 15 ms · fast |
-| `thermal` | 10.8 | 28.0 | 26.6 | 24.9 | 64 s | 20 ms · fast |
-| `retro` | 10.5 | 29.2 | 35.4 | 27.8 | 72 s | 20 ms · fast |
-| `woodcut` | 13.8 | 28.4 | 36.7 | 28.3 | 74 s | 25 ms · fast |
-| `origami` | 20.2 | 30.0 | 33.3 | 29.5 | 75 s | 35 ms · fast |
-| `papercut` | 22.2 | 30.2 | 35.4 | 32.9 | 84 s | 35 ms · fast |
-| `noir` | 24.1 | 28.5 | 39.5 | 34.1 | 88 s | 40 ms · fast |
-| `watercolor` | 20.1 | 28.6 | 36.5 | 34.2 | 86 s | 35 ms · fast |
-| `neon` | 30.8 | 29.5 | 34.6 | 35.0 | 88 s | 50 ms |
-| `flat` | 11.9 | 31.8 | 27.1 | 35.3 | 87 s | 20 ms · fast |
-| `halftone` | 21.9 | 30.2 | 45.4 | 35.5 | 92 s | 35 ms · fast |
-| `stainedglass` | 40.5 | 30.3 | 40.1 | 37.0 | 95 s | 65 ms |
-| `chalkboard` | 33.6 | 31.1 | 41.9 | 38.0 | 96 s | 55 ms |
-| `dotmatrix` | 36.7 | 48.2 | 47.5 | 41.4 | 102 s | 60 ms |
-| `glossy` | 28.6 | 46.4 | 48.6 | 44.5 | 110 s | 45 ms |
-| `blueprint` | 41.3 | 42.9 | 68.7 | 56.9 | 143 s | 65 ms |
-| `space` | 55.7 | 30.4 | 38.8 | 57.6 | 131 s | 85 ms |
-| `three3d` | 138.8 | 29.1 | 43.2 | 109.6 | 243 s | 210 ms |
+| `pixel` | 10.0 | 19.3 | 26.0 | 17.7 | 43 s | 20 ms · fast |
+| `swiss` | 5.8 | 33.4 | 21.3 | 22.1 | 53 s | 15 ms · fast |
+| `flat` | 15.2 | 29.2 | 21.6 | 24.4 | 58 s | 25 ms · fast |
+| `thermal` | 13.8 | 33.7 | 30.0 | 25.7 | 61 s | 25 ms · fast |
+| `retro` | 12.6 | 33.2 | 34.8 | 27.0 | 64 s | 20 ms · fast |
+| `woodcut` | 17.6 | 29.7 | 33.2 | 27.8 | 67 s | 30 ms · fast |
+| `isometric` | 25.6 | 33.7 | 25.6 | 29.8 | 71 s | 40 ms |
+| `origami` | 21.8 | 30.0 | 29.3 | 31.1 | 74 s | 35 ms · fast |
+| `glossy` | 30.2 | 35.3 | 27.9 | 32.9 | 79 s | 50 ms |
+| `papercut` | 28.6 | 30.8 | 35.5 | 32.9 | 79 s | 45 ms |
+| `chalkboard` | 34.3 | 31.2 | 35.6 | 34.1 | 81 s | 55 ms |
+| `watercolor` | 26.6 | 33.5 | 36.3 | 34.2 | 81 s | 45 ms |
+| `noir` | 29.5 | 35.8 | 39.3 | 34.6 | 82 s | 50 ms |
+| `dotmatrix` | 37.9 | 35.2 | 31.8 | 35.3 | 83 s | 60 ms |
+| `halftone` | 30.6 | 31.6 | 45.5 | 35.5 | 84 s | 50 ms |
+| `neon` | 33.8 | 36.1 | 33.0 | 36.5 | 86 s | 55 ms |
+| `glass` | 20.7 | 35.1 | 35.1 | 38.4 | 88 s | 35 ms · fast |
+| `blueprint` | 41.2 | 36.0 | 40.9 | 39.8 | 94 s | 65 ms |
+| `stainedglass` | 49.5 | 33.8 | 37.7 | 40.8 | 97 s | 80 ms |
+| `space` | 63.2 | 33.2 | 38.9 | 54.3 | 119 s | 100 ms |
+| `three3d` | 151.1 | 35.0 | 44.1 | 111.0 | 240 s | 235 ms |
 
 **draw** is the page's `render(t)`, **capture** the readback and the hand-off to the recorder, **encode** the record's libx264 (crf 18, medium) alone, **total** a real `record.py` run in steady state; a 70 s video at 30 fps includes the one-time costs. Budgets live in `styles/budgets.json` (1.5× the measured median, normalised on another machine by a calibration loop): `reely bench --check` fails a style over its budget or one without a budget, `reely check` prints the style's line, and the selftest runs `reely bench --quick --check`. A new style adds its budget with `reely bench --styles <id> --write-budgets`.
-
 
 ## How it works
 

@@ -606,7 +606,8 @@ def markdown(report, budgets):
         under = sum(1 for r in twod if r["draw"]["median"] < r["capture"]["median"])
         out += ["", "## What a frame costs, in short", "",
                 f"- Over the {len(twod)} 2D styles the median frame draws in **{draw:.1f} ms**, but its capture takes **{cap:.1f} ms** "
-                f"({post:.1f} ms of it the POST of 8 MB of RGBA to the recorder; the readback itself is a few ms) and its encode "
+                f"({post:.1f} ms of it finding the rows that changed and POSTing them to the recorder, one frame a request — the record "
+                "batches four and overlaps the upload with drawing, so this is an upper bound; the readback itself is a few ms) and its encode "
                 f"**{enc:.1f} ms** of wall on all cores (**{cpu:.1f} ms of CPU**). {under} of {len(twod)} styles draw faster than "
                 "their frame is captured: for most styles the recorder's pipeline, not the style, sets the speed.",
                 "- Inside the draw, Canvas 2D records and rasterises at the next readback, so the CPU profile's self time sits in "
@@ -636,16 +637,24 @@ def markdown(report, budgets):
 
 
 def write_budgets(report, old, path=BUDGETS):
-    """styles/budgets.json from a full report: every measured style's budget, the reference calibration, the classes; unmeasured styles kept."""
+    """styles/budgets.json from a full report: every measured style's budget, the classes; unmeasured styles kept. The
+    reference calibration stays the one the file has (every budget is on one scale): this run's times are normalised
+    onto it first. A file without one takes this run's."""
     table = dict(old.get("styles") or {})
+    ref = dict(old.get("reference") or {})
+    if not ref.get("calibration"):
+        ref = {"machine": report["machine"], "calibration": report["calibration"], "date": report["date"]}
+    cal = report["calibration"]
     for st, r in report["styles"].items():
-        table[st] = budget_for(r["draw"]["median"], r.get("wall70"), cls=r["class"])
+        wall = r.get("wall70")
+        table[st] = budget_for(normalise(r["draw"]["median"], cal, ref["calibration"]),
+                               None if wall is None else normalise(wall, cal, ref["calibration"]), cls=r["class"])
     data = {"format": BUDGET_FORMAT,
             "about": "per-style render budgets at 1080×1920, measured on tests/bench.scene.js by `reely bench` (tools/bench.py): "
                      f"draw = ms per frame of render(t), wall70 = s for a {PROJECT_SECONDS} s video at {FPS} fps on the reference machine; "
                      f"{HEADROOM:g}× the measured median, rounded up. Times measured elsewhere are normalised by the calibration loop first. "
                      "A new style adds its own entry (`reely bench --styles <id> --write-budgets`); `reely bench --check` fails without one.",
-            "reference": {"machine": report["machine"], "calibration": report["calibration"], "date": report["date"]},
+            "reference": ref,
             "headroom": HEADROOM,
             "classes": {"fast": {"draw": int(FAST_DRAW), "about": "a 2D style that draws a frame in 25 ms or less: the target for premium stylized videos"},
                         "2d": {"about": "Canvas 2D, drawn by Skia on the CPU"},

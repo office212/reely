@@ -1,36 +1,53 @@
 {
  "format": "reely-bench/1",
- "date": "2026-12-08",
+ "date": "2026-12-09",
  "machine": {
-  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
   "cores": 4.0,
   "logical": 4,
   "memGB": 15.7,
-  "system": "Linux 6.18.44-fc-v1362",
+  "system": "Linux 6.18.44-fc-v1401",
   "python": "3.13.18"
  },
- "calibration": 40.6,
+ "calibration": 38.3,
  "load": {
   "before": [
-   4.59,
-   5.34,
-   8.41
+   5.22,
+   6.22,
+   3.17
   ],
   "after": [
-   24.36,
-   16.87,
-   12.53
+   15.19,
+   12.36,
+   11.02
   ],
   "calibrations": [
+   38,
+   45.9,
+   54.6,
+   60.6,
+   37.2,
+   38.1,
+   56.3,
    39.4,
-   40.6,
-   34.8,
-   50.4,
-   40.6
+   43.1,
+   37.7,
+   39.2,
+   42.9,
+   60.3,
+   37.3,
+   41.1,
+   37.1,
+   35.6,
+   37.3,
+   38.5,
+   36.6,
+   35.6,
+   35
   ]
  },
  "quick": false,
- "seconds": 314.0,
+ "seconds": 1275.3,
  "scene": "tests/bench.scene.js",
  "fps": 30,
  "styles": {
@@ -41,69 +58,77 @@
    "tier": null,
    "frames": 72,
    "oneTime": {
-    "build": 0.17,
-    "browser": 0.48,
-    "boot": 0.39,
+    "build": 0.28,
+    "browser": 0.35,
+    "boot": 0.3,
     "firstFrame": 0.05,
-    "record": 22.5
+    "record": 9.3
    },
    "draw": {
-    "median": 41.3,
-    "p95": 71.9,
+    "median": 41.2,
+    "p95": 82.4,
     "n": 72
    },
    "readback": {
-    "median": 3.2,
-    "p95": 6.2,
+    "median": 3.7,
+    "p95": 5.0,
     "n": 72
    },
    "post": {
-    "median": 39.5,
-    "p95": 52.7,
+    "median": 32.1,
+    "p95": 40.3,
     "n": 72
    },
    "capture": {
-    "median": 42.9,
-    "p95": 57.0,
+    "median": 36.0,
+    "p95": 44.3,
     "n": 72
    },
    "encode": {
-    "wall": 68.7,
-    "cpu": 108.1
+    "wall": 40.9,
+    "cpu": 109.7
    },
    "layers": {
-    "total": 46.56,
-    "background": 32.02,
-    "blocks": 1.78,
-    "decorations": 0.13,
-    "texture": 7.52,
+    "total": 49.4,
+    "background": 32.31,
+    "blocks": 2.04,
+    "decorations": 0.17,
+    "texture": 8.05,
     "actor": 0.64,
-    "engine (title, captions, cuts, camera)": 4.46
+    "engine (title, captions, cuts, camera)": 6.19
    },
    "profile": {
     "self": [
      {
       "function": "getImageData · native",
-      "ms": 35.78
+      "ms": 42.01
      },
      {
       "function": "drawImage · native",
-      "ms": 13.98
+      "ms": 13.78
      },
      {
       "function": "(program) · browser",
-      "ms": 0.2
-     },
-     {
-      "function": "(idle) · browser",
-      "ms": 0.09
+      "ms": 0.22
      },
      {
       "function": "save · native",
-      "ms": 0.07
+      "ms": 0.13
      },
      {
-      "function": "r · engine.js",
+      "function": "render · engine.js",
+      "ms": 0.08
+     },
+     {
+      "function": "(garbage collector) · browser",
+      "ms": 0.06
+     },
+     {
+      "function": "stroke · native",
+      "ms": 0.06
+     },
+     {
+      "function": "(anonymous) · styles/_kit.js",
       "ms": 0.05
      },
      {
@@ -113,40 +138,2885 @@
      {
       "function": "fillText · native",
       "ms": 0.04
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "T.scan · styles/_kit.js",
+      "ms": 10.48
+     },
+     {
+      "function": "reveal · engine.js",
+      "ms": 10.47
+     },
+     {
+      "function": "travel · engine.js",
+      "ms": 3.28
+     },
+     {
+      "function": "push · engine.js",
+      "ms": 3.28
+     },
+     {
+      "function": "blitInside · engine.js",
+      "ms": 1.76
+     },
+     {
+      "function": "outgoing · engine.js",
+      "ms": 1.51
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 1.13
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 1.13
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 1.13
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 1.07
+     }
+    ]
+   },
+   "record": {
+    "total": 39.8,
+    "recordOneTime": 9.3,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 52.6
+   },
+   "total": 39.8,
+   "wall70": 93.9
+  },
+  "chalkboard": {
+   "style": "chalkboard",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.2,
+    "browser": 0.35,
+    "boot": 0.33,
+    "firstFrame": 0.06,
+    "record": 8.6
+   },
+   "draw": {
+    "median": 34.3,
+    "p95": 70.3,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.4,
+    "p95": 5.9,
+    "n": 72
+   },
+   "post": {
+    "median": 27.7,
+    "p95": 33.7,
+    "n": 72
+   },
+   "capture": {
+    "median": 31.2,
+    "p95": 40.3,
+    "n": 72
+   },
+   "encode": {
+    "wall": 35.6,
+    "cpu": 93.7
+   },
+   "layers": {
+    "total": 37.92,
+    "background": 10.46,
+    "blocks": 9.44,
+    "decorations": 1.31,
+    "texture": 7.67,
+    "actor": 1.78,
+    "engine (title, captions, cuts, camera)": 7.26
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 28.73
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 8.29
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.17
+     },
+     {
+      "function": "save · native",
+      "ms": 0.09
+     },
+     {
+      "function": "text · blocks.js",
+      "ms": 0.07
+     },
+     {
+      "function": "(garbage collector) · browser",
+      "ms": 0.06
+     },
+     {
+      "function": "render · engine.js",
+      "ms": 0.06
      },
      {
       "function": "stroke · native",
+      "ms": 0.06
+     },
+     {
+      "function": "fillRect · native",
+      "ms": 0.03
+     },
+     {
+      "function": "setTimeout · native",
+      "ms": 0.03
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "reveal · engine.js",
+      "ms": 6.4
+     },
+     {
+      "function": "wipe · engine.js",
+      "ms": 6.4
+     },
+     {
+      "function": "travel · engine.js",
+      "ms": 1.86
+     },
+     {
+      "function": "push · engine.js",
+      "ms": 1.86
+     },
+     {
+      "function": "outgoing · engine.js",
+      "ms": 1.03
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 0.94
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 0.94
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 0.94
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 0.84
+     },
+     {
+      "function": "blitInside · engine.js",
+      "ms": 0.82
+     }
+    ]
+   },
+   "record": {
+    "total": 34.1,
+    "recordOneTime": 8.6,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 45.8
+   },
+   "total": 34.1,
+   "wall70": 81.2
+  },
+  "dotmatrix": {
+   "style": "dotmatrix",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.18,
+    "browser": 0.35,
+    "boot": 0.26,
+    "firstFrame": 0.04,
+    "record": 7.9
+   },
+   "draw": {
+    "median": 37.9,
+    "p95": 70.1,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.7,
+    "p95": 5.1,
+    "n": 72
+   },
+   "post": {
+    "median": 31.4,
+    "p95": 41.3,
+    "n": 72
+   },
+   "capture": {
+    "median": 35.2,
+    "p95": 45.5,
+    "n": 72
+   },
+   "encode": {
+    "wall": 31.8,
+    "cpu": 89.5
+   },
+   "layers": {
+    "total": 32.55,
+    "background": 13.78,
+    "blocks": 3.12,
+    "decorations": 0.09,
+    "texture": 7.71,
+    "actor": 2.42,
+    "engine (title, captions, cuts, camera)": 5.43
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 27.54
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 8.29
+     },
+     {
+      "function": "arc · native",
+      "ms": 0.45
+     },
+     {
+      "function": "fill · native",
+      "ms": 0.18
+     },
+     {
+      "function": "flush · styles/dotmatrix.js",
+      "ms": 0.14
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.13
+     },
+     {
+      "function": "(garbage collector) · browser",
+      "ms": 0.13
+     },
+     {
+      "function": "(anonymous) · native",
+      "ms": 0.1
+     },
+     {
+      "function": "background · styles/dotmatrix.js",
+      "ms": 0.1
+     },
+     {
+      "function": "save · native",
+      "ms": 0.09
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "reveal · engine.js",
+      "ms": 6.22
+     },
+     {
+      "function": "T.pixels · styles/_kit.js",
+      "ms": 6.22
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 2.07
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 2.06
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 2.05
+     },
+     {
+      "function": "travel · engine.js",
+      "ms": 2.01
+     },
+     {
+      "function": "push · engine.js",
+      "ms": 2.01
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 1.94
+     },
+     {
+      "function": "world · modules/camera.js",
+      "ms": 1.91
+     },
+     {
+      "function": "run · engine.js",
+      "ms": 1.87
+     }
+    ]
+   },
+   "record": {
+    "total": 35.3,
+    "recordOneTime": 7.9,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 46.4
+   },
+   "total": 35.3,
+   "wall70": 82.9
+  },
+  "flat": {
+   "style": "flat",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.16,
+    "browser": 0.35,
+    "boot": 0.31,
+    "firstFrame": 0.04,
+    "record": 5.9
+   },
+   "draw": {
+    "median": 15.2,
+    "p95": 34.3,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.5,
+    "p95": 4.8,
+    "n": 72
+   },
+   "post": {
+    "median": 25.4,
+    "p95": 34.6,
+    "n": 72
+   },
+   "capture": {
+    "median": 29.2,
+    "p95": 37.9,
+    "n": 72
+   },
+   "encode": {
+    "wall": 21.6,
+    "cpu": 54.2
+   },
+   "layers": {
+    "total": 20.59,
+    "background": 3.24,
+    "blocks": 1.17,
+    "decorations": 0.13,
+    "texture": 8.05,
+    "actor": 0.21,
+    "engine (title, captions, cuts, camera)": 7.79
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 11.19
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 5.17
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.17
+     },
+     {
+      "function": "background · styles/flat.js",
+      "ms": 0.06
+     },
+     {
+      "function": "world · modules/camera.js",
       "ms": 0.04
      },
      {
-      "function": "sheet · styles/blueprint.js",
+      "function": "save · native",
+      "ms": 0.04
+     },
+     {
+      "function": "fillText · native",
+      "ms": 0.04
+     },
+     {
+      "function": "text · blocks.js",
+      "ms": 0.04
+     },
+     {
+      "function": "fillRect · native",
+      "ms": 0.03
+     },
+     {
+      "function": "arc · native",
+      "ms": 0.03
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "reveal · engine.js",
+      "ms": 4.64
+     },
+     {
+      "function": "wipe · engine.js",
+      "ms": 4.64
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 0.71
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 0.71
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 0.7
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 0.62
+     },
+     {
+      "function": "world · modules/camera.js",
+      "ms": 0.58
+     },
+     {
+      "function": "run · engine.js",
+      "ms": 0.51
+     },
+     {
+      "function": "travel · engine.js",
+      "ms": 0.49
+     },
+     {
+      "function": "push · engine.js",
+      "ms": 0.49
+     }
+    ]
+   },
+   "record": {
+    "total": 24.4,
+    "recordOneTime": 5.9,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 32.4
+   },
+   "total": 24.4,
+   "wall70": 58.0
+  },
+  "glass": {
+   "style": "glass",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.18,
+    "browser": 0.35,
+    "boot": 0.26,
+    "firstFrame": 0.05,
+    "record": 6.9
+   },
+   "draw": {
+    "median": 20.7,
+    "p95": 50.9,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.8,
+    "p95": 4.8,
+    "n": 72
+   },
+   "post": {
+    "median": 31.3,
+    "p95": 41.0,
+    "n": 72
+   },
+   "capture": {
+    "median": 35.1,
+    "p95": 45.1,
+    "n": 72
+   },
+   "encode": {
+    "wall": 35.1,
+    "cpu": 98.5
+   },
+   "layers": {
+    "total": 28.42,
+    "background": 16.23,
+    "blocks": 2.13,
+    "decorations": 0.31,
+    "texture": 0.02,
+    "actor": 1.09,
+    "engine (title, captions, cuts, camera)": 8.63
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 17.12
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 11.24
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.15
+     },
+     {
+      "function": "save · native",
+      "ms": 0.12
+     },
+     {
+      "function": "text · blocks.js",
+      "ms": 0.09
+     },
+     {
+      "function": "(anonymous) · native",
+      "ms": 0.05
+     },
+     {
+      "function": "(garbage collector) · browser",
+      "ms": 0.05
+     },
+     {
+      "function": "render · engine.js",
+      "ms": 0.04
+     },
+     {
+      "function": "fillRect · native",
+      "ms": 0.03
+     },
+     {
+      "function": "rgba · engine.js",
+      "ms": 0.03
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "reveal · engine.js",
+      "ms": 8.62
+     },
+     {
+      "function": "wipe · engine.js",
+      "ms": 8.62
+     },
+     {
+      "function": "travel · engine.js",
+      "ms": 2.25
+     },
+     {
+      "function": "push · engine.js",
+      "ms": 2.25
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 1.33
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 1.33
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 1.33
+     },
+     {
+      "function": "blitInside · engine.js",
+      "ms": 1.3
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 1.24
+     },
+     {
+      "function": "world · modules/camera.js",
+      "ms": 1.19
+     }
+    ]
+   },
+   "record": {
+    "total": 38.4,
+    "recordOneTime": 6.9,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 48.8
+   },
+   "total": 38.4,
+   "wall70": 88.4
+  },
+  "glossy": {
+   "style": "glossy",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.22,
+    "browser": 0.35,
+    "boot": 0.29,
+    "firstFrame": 0.06,
+    "record": 8.6
+   },
+   "draw": {
+    "median": 30.2,
+    "p95": 60.1,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.7,
+    "p95": 5.2,
+    "n": 72
+   },
+   "post": {
+    "median": 31.4,
+    "p95": 37.9,
+    "n": 72
+   },
+   "capture": {
+    "median": 35.3,
+    "p95": 42.1,
+    "n": 72
+   },
+   "encode": {
+    "wall": 27.9,
+    "cpu": 74.2
+   },
+   "layers": {
+    "total": 40.48,
+    "background": 16.49,
+    "blocks": 2.79,
+    "decorations": 0.17,
+    "texture": 9.96,
+    "actor": 1.05,
+    "engine (title, captions, cuts, camera)": 10.03
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 26.01
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 10.6
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.19
+     },
+     {
+      "function": "save · native",
+      "ms": 0.13
+     },
+     {
+      "function": "paintFrameIn · engine.js",
+      "ms": 0.08
+     },
+     {
+      "function": "text · blocks.js",
+      "ms": 0.06
+     },
+     {
+      "function": "render · engine.js",
+      "ms": 0.06
+     },
+     {
+      "function": "(garbage collector) · browser",
+      "ms": 0.04
+     },
+     {
+      "function": "sprite · engine.js",
+      "ms": 0.04
+     },
+     {
+      "function": "fillRect · native",
+      "ms": 0.03
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "reveal · engine.js",
+      "ms": 8.12
+     },
+     {
+      "function": "iris · engine.js",
+      "ms": 8.12
+     },
+     {
+      "function": "travel · engine.js",
+      "ms": 2.42
+     },
+     {
+      "function": "push · engine.js",
+      "ms": 2.42
+     },
+     {
+      "function": "blitInside · engine.js",
+      "ms": 1.38
+     },
+     {
+      "function": "outgoing · engine.js",
+      "ms": 1.04
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 0.99
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 0.98
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 0.98
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 0.88
+     }
+    ]
+   },
+   "record": {
+    "total": 32.9,
+    "recordOneTime": 8.6,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 44.5
+   },
+   "total": 32.9,
+   "wall70": 78.6
+  },
+  "halftone": {
+   "style": "halftone",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.21,
+    "browser": 0.35,
+    "boot": 0.29,
+    "firstFrame": 0.05,
+    "record": 8.5
+   },
+   "draw": {
+    "median": 30.6,
+    "p95": 60.9,
+    "n": 72
+   },
+   "readback": {
+    "median": 4.0,
+    "p95": 5.0,
+    "n": 72
+   },
+   "post": {
+    "median": 27.5,
+    "p95": 33.6,
+    "n": 72
+   },
+   "capture": {
+    "median": 31.6,
+    "p95": 37.9,
+    "n": 72
+   },
+   "encode": {
+    "wall": 45.5,
+    "cpu": 113.7
+   },
+   "layers": {
+    "total": 37.75,
+    "background": 14.52,
+    "blocks": 3.16,
+    "decorations": 0.44,
+    "texture": 10.86,
+    "actor": 1.45,
+    "engine (title, captions, cuts, camera)": 7.31
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 30.7
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 7.63
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.19
+     },
+     {
+      "function": "text · blocks.js",
+      "ms": 0.11
+     },
+     {
+      "function": "fill · native",
+      "ms": 0.1
+     },
+     {
+      "function": "(anonymous) · native",
+      "ms": 0.08
+     },
+     {
+      "function": "fillText · native",
+      "ms": 0.06
+     },
+     {
+      "function": "save · native",
+      "ms": 0.05
+     },
+     {
+      "function": "fillRect · native",
+      "ms": 0.05
+     },
+     {
+      "function": "(garbage collector) · browser",
+      "ms": 0.05
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "reveal · engine.js",
+      "ms": 5.42
+     },
+     {
+      "function": "T.dots · styles/_kit.js",
+      "ms": 5.42
+     },
+     {
+      "function": "push · engine.js",
+      "ms": 2.2
+     },
+     {
+      "function": "travel · engine.js",
+      "ms": 2.19
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 1.3
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 1.29
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 1.28
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 1.2
+     },
+     {
+      "function": "world · modules/camera.js",
+      "ms": 1.15
+     },
+     {
+      "function": "blitInside · engine.js",
+      "ms": 1.13
+     }
+    ]
+   },
+   "record": {
+    "total": 35.5,
+    "recordOneTime": 8.5,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 47.2
+   },
+   "total": 35.5,
+   "wall70": 84.0
+  },
+  "isometric": {
+   "style": "isometric",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.18,
+    "browser": 0.35,
+    "boot": 0.25,
+    "firstFrame": 0.03,
+    "record": 7.8
+   },
+   "draw": {
+    "median": 25.6,
+    "p95": 43.5,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.8,
+    "p95": 5.2,
+    "n": 72
+   },
+   "post": {
+    "median": 30.1,
+    "p95": 35.1,
+    "n": 72
+   },
+   "capture": {
+    "median": 33.7,
+    "p95": 40.0,
+    "n": 72
+   },
+   "encode": {
+    "wall": 25.6,
+    "cpu": 69.1
+   },
+   "layers": {
+    "total": 24.83,
+    "background": 11.21,
+    "blocks": 1.51,
+    "decorations": 0.18,
+    "texture": 6.54,
+    "actor": 0.52,
+    "engine (title, captions, cuts, camera)": 4.87
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 21.25
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 6.29
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.23
+     },
+     {
+      "function": "render · engine.js",
+      "ms": 0.08
+     },
+     {
+      "function": "text · blocks.js",
+      "ms": 0.07
+     },
+     {
+      "function": "save · native",
+      "ms": 0.07
+     },
+     {
+      "function": "box · styles/isometric.js",
+      "ms": 0.07
+     },
+     {
+      "function": "draw · styles/_kit.js",
+      "ms": 0.06
+     },
+     {
+      "function": "fill · native",
+      "ms": 0.06
+     },
+     {
+      "function": "(anonymous) · native",
+      "ms": 0.05
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "reveal · engine.js",
+      "ms": 4.64
+     },
+     {
+      "function": "R.transitions.isotiles · styles/isometric.js",
+      "ms": 4.64
+     },
+     {
+      "function": "travel · engine.js",
+      "ms": 1.62
+     },
+     {
+      "function": "push · engine.js",
+      "ms": 1.62
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 1.19
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 1.19
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 1.17
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 1.09
+     },
+     {
+      "function": "world · modules/camera.js",
+      "ms": 1.08
+     },
+     {
+      "function": "run · engine.js",
+      "ms": 0.97
+     }
+    ]
+   },
+   "record": {
+    "total": 29.8,
+    "recordOneTime": 7.8,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 40.3
+   },
+   "total": 29.8,
+   "wall70": 71.2
+  },
+  "neon": {
+   "style": "neon",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.15,
+    "browser": 0.35,
+    "boot": 0.27,
+    "firstFrame": 0.05,
+    "record": 8.3
+   },
+   "draw": {
+    "median": 33.8,
+    "p95": 60.9,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.6,
+    "p95": 4.9,
+    "n": 72
+   },
+   "post": {
+    "median": 32.5,
+    "p95": 39.0,
+    "n": 72
+   },
+   "capture": {
+    "median": 36.1,
+    "p95": 43.6,
+    "n": 72
+   },
+   "encode": {
+    "wall": 33.0,
+    "cpu": 90.8
+   },
+   "layers": {
+    "total": 36.35,
+    "background": 11.74,
+    "blocks": 2.23,
+    "decorations": 0.6,
+    "texture": 13.4,
+    "actor": 0.96,
+    "engine (title, captions, cuts, camera)": 7.42
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "drawImage · native",
+      "ms": 27.68
+     },
+     {
+      "function": "getImageData · native",
+      "ms": 11.42
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.18
+     },
+     {
+      "function": "save · native",
+      "ms": 0.12
+     },
+     {
+      "function": "decorate · styles/neon.js",
+      "ms": 0.1
+     },
+     {
+      "function": "drawCaptions · engine.js",
+      "ms": 0.07
+     },
+     {
+      "function": "tube · styles/neon.js",
+      "ms": 0.06
+     },
+     {
+      "function": "text · blocks.js",
+      "ms": 0.06
+     },
+     {
+      "function": "(garbage collector) · browser",
+      "ms": 0.06
+     },
+     {
+      "function": "stroke · native",
+      "ms": 0.06
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "draw · engine.js",
+      "ms": 18.44
+     },
+     {
+      "function": "texture · styles/neon.js",
+      "ms": 18.43
+     },
+     {
+      "function": "reveal · engine.js",
+      "ms": 7.56
+     },
+     {
+      "function": "iris · engine.js",
+      "ms": 7.56
+     },
+     {
+      "function": "travel · engine.js",
+      "ms": 1.77
+     },
+     {
+      "function": "push · engine.js",
+      "ms": 1.77
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 1.11
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 1.11
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 1.1
+     },
+     {
+      "function": "blitInside · engine.js",
+      "ms": 0.98
+     }
+    ]
+   },
+   "record": {
+    "total": 36.5,
+    "recordOneTime": 8.3,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 48.0
+   },
+   "total": 36.5,
+   "wall70": 85.8
+  },
+  "noir": {
+   "style": "noir",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.18,
+    "browser": 0.35,
+    "boot": 0.31,
+    "firstFrame": 0.04,
+    "record": 8.3
+   },
+   "draw": {
+    "median": 29.5,
+    "p95": 68.7,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.5,
+    "p95": 4.8,
+    "n": 72
+   },
+   "post": {
+    "median": 32.2,
+    "p95": 40.1,
+    "n": 72
+   },
+   "capture": {
+    "median": 35.8,
+    "p95": 44.6,
+    "n": 72
+   },
+   "encode": {
+    "wall": 39.3,
+    "cpu": 104.2
+   },
+   "layers": {
+    "total": 38.27,
+    "background": 15.24,
+    "blocks": 2.28,
+    "decorations": 2.44,
+    "texture": 9.2,
+    "actor": 1.02,
+    "engine (title, captions, cuts, camera)": 8.08
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 24.68
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 10.2
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.15
+     },
+     {
+      "function": "save · native",
+      "ms": 0.1
+     },
+     {
+      "function": "render · engine.js",
+      "ms": 0.06
+     },
+     {
+      "function": "(anonymous) · native",
+      "ms": 0.06
+     },
+     {
+      "function": "(garbage collector) · browser",
+      "ms": 0.05
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 0.05
+     },
+     {
+      "function": "restore · native",
+      "ms": 0.04
+     },
+     {
+      "function": "stroke · styles/noir.js",
       "ms": 0.04
      }
     ],
     "inclusive": [
      {
       "function": "reveal · engine.js",
-      "ms": 10.13
+      "ms": 8.0
      },
      {
-      "function": "T.scan · styles/_kit.js",
-      "ms": 10.13
+      "function": "iris · engine.js",
+      "ms": 8.0
      },
      {
       "function": "travel · engine.js",
-      "ms": 3.81
+      "ms": 2.21
      },
      {
       "function": "push · engine.js",
-      "ms": 3.81
+      "ms": 2.21
      },
      {
       "function": "blitInside · engine.js",
-      "ms": 2.16
+      "ms": 1.28
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 0.96
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 0.96
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 0.96
      },
      {
       "function": "outgoing · engine.js",
-      "ms": 1.64
+      "ms": 0.92
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 0.86
+     }
+    ]
+   },
+   "record": {
+    "total": 34.6,
+    "recordOneTime": 8.3,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 46.0
+   },
+   "total": 34.6,
+   "wall70": 81.8
+  },
+  "origami": {
+   "style": "origami",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.18,
+    "browser": 0.35,
+    "boot": 0.26,
+    "firstFrame": 0.04,
+    "record": 7.5
+   },
+   "draw": {
+    "median": 21.8,
+    "p95": 40.5,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.2,
+    "p95": 4.4,
+    "n": 72
+   },
+   "post": {
+    "median": 27.2,
+    "p95": 32.7,
+    "n": 72
+   },
+   "capture": {
+    "median": 30.0,
+    "p95": 36.7,
+    "n": 72
+   },
+   "encode": {
+    "wall": 29.3,
+    "cpu": 75.2
+   },
+   "layers": {
+    "total": 30.48,
+    "background": 12.76,
+    "blocks": 1.18,
+    "decorations": 0.13,
+    "texture": 8.38,
+    "actor": 0.86,
+    "engine (title, captions, cuts, camera)": 7.17
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 20.92
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 8.96
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.2
+     },
+     {
+      "function": "save · native",
+      "ms": 0.17
+     },
+     {
+      "function": "fill · native",
+      "ms": 0.06
+     },
+     {
+      "function": "text · blocks.js",
+      "ms": 0.06
+     },
+     {
+      "function": "(anonymous) · native",
+      "ms": 0.05
+     },
+     {
+      "function": "fillText · native",
+      "ms": 0.05
+     },
+     {
+      "function": "fromLab · engine.js",
+      "ms": 0.05
+     },
+     {
+      "function": "fillRect · native",
+      "ms": 0.04
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "T.blinds · styles/_kit.js",
+      "ms": 6.94
+     },
+     {
+      "function": "reveal · engine.js",
+      "ms": 6.93
+     },
+     {
+      "function": "travel · engine.js",
+      "ms": 2.02
+     },
+     {
+      "function": "push · engine.js",
+      "ms": 2.02
+     },
+     {
+      "function": "blitInside · engine.js",
+      "ms": 1.3
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 1.18
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 1.18
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 1.17
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 1.01
+     },
+     {
+      "function": "world · modules/camera.js",
+      "ms": 0.96
+     }
+    ]
+   },
+   "record": {
+    "total": 31.1,
+    "recordOneTime": 7.5,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 41.4
+   },
+   "total": 31.1,
+   "wall70": 73.6
+  },
+  "papercut": {
+   "style": "papercut",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.16,
+    "browser": 0.35,
+    "boot": 0.38,
+    "firstFrame": 0.03,
+    "record": 8.8
+   },
+   "draw": {
+    "median": 28.6,
+    "p95": 57.1,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.9,
+    "p95": 6.0,
+    "n": 72
+   },
+   "post": {
+    "median": 26.8,
+    "p95": 33.8,
+    "n": 72
+   },
+   "capture": {
+    "median": 30.8,
+    "p95": 37.8,
+    "n": 72
+   },
+   "encode": {
+    "wall": 35.5,
+    "cpu": 94.4
+   },
+   "layers": {
+    "total": 34.94,
+    "background": 20.35,
+    "blocks": 2.54,
+    "decorations": 0.26,
+    "texture": 4.35,
+    "actor": 1.5,
+    "engine (title, captions, cuts, camera)": 5.95
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 16.66
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 7.87
+     },
+     {
+      "function": "restore · native",
+      "ms": 5.72
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.15
+     },
+     {
+      "function": "text · blocks.js",
+      "ms": 0.07
+     },
+     {
+      "function": "paintFrameIn · engine.js",
+      "ms": 0.06
+     },
+     {
+      "function": "save · native",
+      "ms": 0.06
+     },
+     {
+      "function": "(anonymous) · native",
+      "ms": 0.05
+     },
+     {
+      "function": "fillText · native",
+      "ms": 0.05
+     },
+     {
+      "function": "sprite · engine.js",
+      "ms": 0.03
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "draw · engine.js",
+      "ms": 5.69
+     },
+     {
+      "function": "reveal · engine.js",
+      "ms": 5.52
+     },
+     {
+      "function": "tear · engine.js",
+      "ms": 5.52
+     },
+     {
+      "function": "travel · engine.js",
+      "ms": 2.35
+     },
+     {
+      "function": "push · engine.js",
+      "ms": 2.35
+     },
+     {
+      "function": "blitInside · engine.js",
+      "ms": 1.34
+     },
+     {
+      "function": "outgoing · engine.js",
+      "ms": 1.0
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 0.92
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 0.92
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 0.9
+     }
+    ]
+   },
+   "record": {
+    "total": 32.9,
+    "recordOneTime": 8.8,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 44.7
+   },
+   "total": 32.9,
+   "wall70": 78.8
+  },
+  "pixel": {
+   "style": "pixel",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.15,
+    "browser": 0.35,
+    "boot": 0.21,
+    "firstFrame": 0.02,
+    "record": 4.9
+   },
+   "draw": {
+    "median": 10.0,
+    "p95": 24.9,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.5,
+    "p95": 4.6,
+    "n": 72
+   },
+   "post": {
+    "median": 15.5,
+    "p95": 29.8,
+    "n": 72
+   },
+   "capture": {
+    "median": 19.3,
+    "p95": 33.1,
+    "n": 72
+   },
+   "encode": {
+    "wall": 26.0,
+    "cpu": 68.5
+   },
+   "layers": {
+    "total": 10.11,
+    "background": 3.47,
+    "blocks": 0.73,
+    "decorations": 0.04,
+    "texture": 0.86,
+    "actor": 0.21,
+    "engine (title, captions, cuts, camera)": 4.81
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 5.9
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 3.59
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.2
+     },
+     {
+      "function": "save · native",
+      "ms": 0.15
+     },
+     {
+      "function": "fillRect · native",
+      "ms": 0.1
+     },
+     {
+      "function": "stroke · styles/pixel.js",
+      "ms": 0.07
+     },
+     {
+      "function": "(anonymous) · styles/pixel.js",
+      "ms": 0.06
+     },
+     {
+      "function": "text · blocks.js",
+      "ms": 0.06
+     },
+     {
+      "function": "(garbage collector) · browser",
+      "ms": 0.05
+     },
+     {
+      "function": "fillText · native",
+      "ms": 0.03
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "T.pixels · styles/_kit.js",
+      "ms": 3.04
+     },
+     {
+      "function": "reveal · engine.js",
+      "ms": 3.03
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 0.94
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 0.94
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 0.93
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 0.87
+     },
+     {
+      "function": "world · modules/camera.js",
+      "ms": 0.85
+     },
+     {
+      "function": "run · engine.js",
+      "ms": 0.76
+     },
+     {
+      "function": "draw.content · engine.js",
+      "ms": 0.68
+     },
+     {
+      "function": "paintContent · engine.js",
+      "ms": 0.67
+     }
+    ]
+   },
+   "record": {
+    "total": 17.7,
+    "recordOneTime": 4.9,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 24.2
+   },
+   "total": 17.7,
+   "wall70": 42.8
+  },
+  "retro": {
+   "style": "retro",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.18,
+    "browser": 0.35,
+    "boot": 0.24,
+    "firstFrame": 0.02,
+    "record": 6.8
+   },
+   "draw": {
+    "median": 12.6,
+    "p95": 25.6,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.4,
+    "p95": 4.1,
+    "n": 72
+   },
+   "post": {
+    "median": 29.8,
+    "p95": 34.3,
+    "n": 72
+   },
+   "capture": {
+    "median": 33.2,
+    "p95": 38.1,
+    "n": 72
+   },
+   "encode": {
+    "wall": 34.8,
+    "cpu": 89.7
+   },
+   "layers": {
+    "total": 11.72,
+    "background": 3.37,
+    "blocks": 1.21,
+    "decorations": 0.22,
+    "actor": 0.39,
+    "engine (title, captions, cuts, camera)": 6.52
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 11.41
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 3.2
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.15
+     },
+     {
+      "function": "(anonymous) · native",
+      "ms": 0.05
+     },
+     {
+      "function": "render · engine.js",
+      "ms": 0.04
+     },
+     {
+      "function": "fillText · native",
+      "ms": 0.04
+     },
+     {
+      "function": "background · styles/retro.js",
+      "ms": 0.04
+     },
+     {
+      "function": "text · blocks.js",
+      "ms": 0.04
+     },
+     {
+      "function": "draw · blocks.js",
+      "ms": 0.04
+     },
+     {
+      "function": "fill · native",
+      "ms": 0.04
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "reveal · engine.js",
+      "ms": 3.16
+     },
+     {
+      "function": "render · styles/retro.js",
+      "ms": 3.16
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 0.87
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 0.87
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 0.87
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 0.75
+     },
+     {
+      "function": "world · modules/camera.js",
+      "ms": 0.71
+     },
+     {
+      "function": "run · engine.js",
+      "ms": 0.62
+     },
+     {
+      "function": "paintContent · engine.js",
+      "ms": 0.42
+     },
+     {
+      "function": "draw.content · engine.js",
+      "ms": 0.42
+     }
+    ]
+   },
+   "record": {
+    "total": 27.0,
+    "recordOneTime": 6.8,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 36.2
+   },
+   "total": 27.0,
+   "wall70": 64.3
+  },
+  "space": {
+   "style": "space",
+   "class": "3d",
+   "gpu": true,
+   "tier": "draft",
+   "frames": 72,
+   "oneTime": {
+    "build": 0.16,
+    "browser": 0.35,
+    "boot": 1.23,
+    "firstFrame": 0.08,
+    "record": 3.3
+   },
+   "draw": {
+    "median": 63.2,
+    "p95": 130.1,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.5,
+    "p95": 4.0,
+    "n": 72
+   },
+   "post": {
+    "median": 29.8,
+    "p95": 36.7,
+    "n": 72
+   },
+   "capture": {
+    "median": 33.2,
+    "p95": 40.4,
+    "n": 72
+   },
+   "encode": {
+    "wall": 38.9,
+    "cpu": 108.0
+   },
+   "layers": {
+    "total": 72.38,
+    "background": 52.39,
+    "blocks": 1.8,
+    "decorations": 2.0,
+    "texture": 8.02,
+    "actor": 0.8,
+    "engine (title, captions, cuts, camera)": 7.37
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "drawImage · native",
+      "ms": 39.38
+     },
+     {
+      "function": "getImageData · native",
+      "ms": 34.1
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.16
+     },
+     {
+      "function": "save · native",
+      "ms": 0.15
+     },
+     {
+      "function": "draw · blocks.js",
+      "ms": 0.12
+     },
+     {
+      "function": "fieldLines · styles/space.js",
+      "ms": 0.09
+     },
+     {
+      "function": "text · blocks.js",
+      "ms": 0.08
+     },
+     {
+      "function": "render · engine.js",
+      "ms": 0.07
+     },
+     {
+      "function": "rgba · engine.js",
+      "ms": 0.06
+     },
+     {
+      "function": "fillRect · native",
+      "ms": 0.05
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "renderScene · engine.js",
+      "ms": 26.58
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 26.57
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 26.56
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 26.48
+     },
+     {
+      "function": "world · modules/camera.js",
+      "ms": 26.45
+     },
+     {
+      "function": "run · engine.js",
+      "ms": 26.37
+     },
+     {
+      "function": "draw.background · engine.js",
+      "ms": 25.42
+     },
+     {
+      "function": "paintBackground · engine.js",
+      "ms": 25.42
+     },
+     {
+      "function": "background · styles/space.js",
+      "ms": 25.4
+     },
+     {
+      "function": "reveal · engine.js",
+      "ms": 10.61
+     }
+    ]
+   },
+   "record": {
+    "total": 54.3,
+    "recordOneTime": 3.3,
+    "workers": 2,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 62.5
+   },
+   "total": 54.3,
+   "wall70": 119.2
+  },
+  "stainedglass": {
+   "style": "stainedglass",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.15,
+    "browser": 0.35,
+    "boot": 0.24,
+    "firstFrame": 0.03,
+    "record": 10.2
+   },
+   "draw": {
+    "median": 49.5,
+    "p95": 102.2,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.5,
+    "p95": 4.9,
+    "n": 72
+   },
+   "post": {
+    "median": 30.3,
+    "p95": 35.9,
+    "n": 72
+   },
+   "capture": {
+    "median": 33.8,
+    "p95": 40.0,
+    "n": 72
+   },
+   "encode": {
+    "wall": 37.7,
+    "cpu": 105.6
+   },
+   "layers": {
+    "total": 47.5,
+    "background": 31.56,
+    "blocks": 2.51,
+    "decorations": 0.12,
+    "texture": 7.13,
+    "actor": 1.51,
+    "engine (title, captions, cuts, camera)": 4.67
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 36.2
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 12.75
+     },
+     {
+      "function": "save · native",
+      "ms": 0.2
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.14
+     },
+     {
+      "function": "(idle) · browser",
+      "ms": 0.06
+     },
+     {
+      "function": "fillText · native",
+      "ms": 0.04
+     },
+     {
+      "function": "(garbage collector) · browser",
+      "ms": 0.03
+     },
+     {
+      "function": "ellipse · engine.js",
+      "ms": 0.03
+     },
+     {
+      "function": "(anonymous) · native",
+      "ms": 0.03
+     },
+     {
+      "function": "clip · native",
+      "ms": 0.03
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "reveal · engine.js",
+      "ms": 9.03
+     },
+     {
+      "function": "T.diamonds · styles/_kit.js",
+      "ms": 9.03
+     },
+     {
+      "function": "travel · engine.js",
+      "ms": 3.71
+     },
+     {
+      "function": "push · engine.js",
+      "ms": 3.71
+     },
+     {
+      "function": "blitInside · engine.js",
+      "ms": 1.97
+     },
+     {
+      "function": "outgoing · engine.js",
+      "ms": 1.74
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 1.03
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 1.02
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 1.02
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 0.91
+     }
+    ]
+   },
+   "record": {
+    "total": 40.8,
+    "recordOneTime": 10.2,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 54.7
+   },
+   "total": 40.8,
+   "wall70": 96.7
+  },
+  "swiss": {
+   "style": "swiss",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.19,
+    "browser": 0.35,
+    "boot": 0.22,
+    "firstFrame": 0.01,
+    "record": 5.8
+   },
+   "draw": {
+    "median": 5.8,
+    "p95": 16.0,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.6,
+    "p95": 4.8,
+    "n": 72
+   },
+   "post": {
+    "median": 29.7,
+    "p95": 35.9,
+    "n": 72
+   },
+   "capture": {
+    "median": 33.4,
+    "p95": 39.6,
+    "n": 72
+   },
+   "encode": {
+    "wall": 21.3,
+    "cpu": 53.9
+   },
+   "layers": {
+    "total": 6.44,
+    "background": 2.01,
+    "blocks": 0.75,
+    "decorations": 0.09,
+    "texture": 0.01,
+    "actor": 0.11,
+    "engine (title, captions, cuts, camera)": 3.47
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 2.83
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 2.05
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.18
+     },
+     {
+      "function": "save · native",
+      "ms": 0.09
+     },
+     {
+      "function": "background · styles/swiss.js",
+      "ms": 0.06
+     },
+     {
+      "function": "text · blocks.js",
+      "ms": 0.04
+     },
+     {
+      "function": "paintFrameIn · engine.js",
+      "ms": 0.03
+     },
+     {
+      "function": "fillText · native",
+      "ms": 0.03
+     },
+     {
+      "function": "(anonymous) · native",
+      "ms": 0.03
+     },
+     {
+      "function": "fillRect · native",
+      "ms": 0.03
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "reveal · engine.js",
+      "ms": 1.66
+     },
+     {
+      "function": "R.transitions.columns · styles/swiss.js",
+      "ms": 1.66
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 0.55
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 0.55
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 0.53
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 0.5
+     },
+     {
+      "function": "world · modules/camera.js",
+      "ms": 0.47
+     },
+     {
+      "function": "run · engine.js",
+      "ms": 0.43
+     },
+     {
+      "function": "travel · engine.js",
+      "ms": 0.42
+     },
+     {
+      "function": "push · engine.js",
+      "ms": 0.42
+     }
+    ]
+   },
+   "record": {
+    "total": 22.1,
+    "recordOneTime": 5.8,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 29.9
+   },
+   "total": 22.1,
+   "wall70": 53.0
+  },
+  "thermal": {
+   "style": "thermal",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.18,
+    "browser": 0.35,
+    "boot": 0.26,
+    "firstFrame": 0.03,
+    "record": 6.2
+   },
+   "draw": {
+    "median": 13.8,
+    "p95": 34.3,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.8,
+    "p95": 6.1,
+    "n": 72
+   },
+   "post": {
+    "median": 30.1,
+    "p95": 36.3,
+    "n": 72
+   },
+   "capture": {
+    "median": 33.7,
+    "p95": 42.7,
+    "n": 72
+   },
+   "encode": {
+    "wall": 30.0,
+    "cpu": 74.3
+   },
+   "layers": {
+    "total": 20.16,
+    "background": 11.26,
+    "blocks": 1.77,
+    "decorations": 0.28,
+    "actor": 0.8,
+    "engine (title, captions, cuts, camera)": 6.05
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 11.56
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 5.65
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.22
+     },
+     {
+      "function": "save · native",
+      "ms": 0.16
+     },
+     {
+      "function": "(anonymous) · native",
+      "ms": 0.07
+     },
+     {
+      "function": "seek · engine.js",
+      "ms": 0.04
+     },
+     {
+      "function": "fill · native",
+      "ms": 0.03
+     },
+     {
+      "function": "text · blocks.js",
+      "ms": 0.03
+     },
+     {
+      "function": "render · engine.js",
+      "ms": 0.03
+     },
+     {
+      "function": "fillText · native",
+      "ms": 0.03
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "render · styles/thermal.js",
+      "ms": 5.66
+     },
+     {
+      "function": "reveal · engine.js",
+      "ms": 5.65
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 0.87
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 0.87
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 0.87
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 0.74
+     },
+     {
+      "function": "world · modules/camera.js",
+      "ms": 0.73
+     },
+     {
+      "function": "run · engine.js",
+      "ms": 0.65
+     },
+     {
+      "function": "draw.content · engine.js",
+      "ms": 0.52
+     },
+     {
+      "function": "paintContent · engine.js",
+      "ms": 0.5
+     }
+    ]
+   },
+   "record": {
+    "total": 25.7,
+    "recordOneTime": 6.2,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 34.2
+   },
+   "total": 25.7,
+   "wall70": 61.0
+  },
+  "three3d": {
+   "style": "three3d",
+   "class": "3d",
+   "gpu": true,
+   "tier": "draft",
+   "frames": 72,
+   "oneTime": {
+    "build": 0.19,
+    "browser": 0.35,
+    "boot": 1.85,
+    "firstFrame": 0.15,
+    "record": 3.9
+   },
+   "draw": {
+    "median": 151.1,
+    "p95": 295.7,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.7,
+    "p95": 4.5,
+    "n": 72
+   },
+   "post": {
+    "median": 31.5,
+    "p95": 39.2,
+    "n": 72
+   },
+   "capture": {
+    "median": 35.0,
+    "p95": 43.9,
+    "n": 72
+   },
+   "encode": {
+    "wall": 44.1,
+    "cpu": 132.8
+   },
+   "layers": {
+    "total": 178.57,
+    "background": 162.5,
+    "blocks": 3.46,
+    "decorations": 3.71,
+    "texture": 0.01,
+    "engine (title, captions, cuts, camera)": 8.89
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "drawImage · native",
+      "ms": 156.86
+     },
+     {
+      "function": "getImageData · native",
+      "ms": 15.44
+     },
+     {
+      "function": "updateMatrixWorld · vendor/three.min.js",
+      "ms": 0.22
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.19
+     },
+     {
+      "function": "drawElements · native",
+      "ms": 0.09
+     },
+     {
+      "function": "contentMatrix · modules/camera.js",
+      "ms": 0.07
+     },
+     {
+      "function": "o · vendor/three.min.js",
+      "ms": 0.07
+     },
+     {
+      "function": "background · styles/three3d.js",
+      "ms": 0.07
+     },
+     {
+      "function": "(garbage collector) · browser",
+      "ms": 0.06
+     },
+     {
+      "function": "Zh · vendor/three.min.js",
+      "ms": 0.05
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 149.12
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 149.12
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 149.12
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 149.05
+     },
+     {
+      "function": "world · modules/camera.js",
+      "ms": 148.98
+     },
+     {
+      "function": "run · engine.js",
+      "ms": 148.85
+     },
+     {
+      "function": "draw.background · engine.js",
+      "ms": 148.29
+     },
+     {
+      "function": "paintBackground · engine.js",
+      "ms": 148.28
+     },
+     {
+      "function": "background · styles/three3d.js",
+      "ms": 148.25
+     },
+     {
+      "function": "dissolve · engine.js",
+      "ms": 8.39
+     }
+    ]
+   },
+   "record": {
+    "total": 111.0,
+    "recordOneTime": 3.9,
+    "workers": 2,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 124.8
+   },
+   "total": 111.0,
+   "wall70": 239.5
+  },
+  "watercolor": {
+   "style": "watercolor",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.2,
+    "browser": 0.35,
+    "boot": 0.52,
+    "firstFrame": 0.05,
+    "record": 7.8
+   },
+   "draw": {
+    "median": 26.6,
+    "p95": 74.2,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.7,
+    "p95": 4.6,
+    "n": 72
+   },
+   "post": {
+    "median": 30.1,
+    "p95": 35.6,
+    "n": 72
+   },
+   "capture": {
+    "median": 33.5,
+    "p95": 39.9,
+    "n": 72
+   },
+   "encode": {
+    "wall": 36.3,
+    "cpu": 96.1
+   },
+   "layers": {
+    "total": 32.06,
+    "background": 11.15,
+    "blocks": 2.32,
+    "decorations": 1.62,
+    "texture": 4.73,
+    "actor": 0.86,
+    "engine (title, captions, cuts, camera)": 11.37
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 21.0
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 10.0
+     },
+     {
+      "function": "brush · engine.js",
+      "ms": 0.49
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.15
+     },
+     {
+      "function": "putImageData · native",
+      "ms": 0.08
+     },
+     {
+      "function": "ribbon · styles/watercolor.js",
+      "ms": 0.08
+     },
+     {
+      "function": "save · native",
+      "ms": 0.08
+     },
+     {
+      "function": "render · engine.js",
+      "ms": 0.06
+     },
+     {
+      "function": "fill · native",
+      "ms": 0.05
+     },
+     {
+      "function": "stroke · styles/watercolor.js",
+      "ms": 0.05
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "brush · engine.js",
+      "ms": 8.98
+     },
+     {
+      "function": "reveal · engine.js",
+      "ms": 8.4
+     },
+     {
+      "function": "travel · engine.js",
+      "ms": 1.6
+     },
+     {
+      "function": "push · engine.js",
+      "ms": 1.6
+     },
+     {
+      "function": "paintSceneNow · engine.js",
+      "ms": 1.09
+     },
+     {
+      "function": "renderSceneIn · engine.js",
+      "ms": 1.09
+     },
+     {
+      "function": "renderScene · engine.js",
+      "ms": 1.09
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 0.98
+     },
+     {
+      "function": "world · modules/camera.js",
+      "ms": 0.94
+     },
+     {
+      "function": "run · engine.js",
+      "ms": 0.89
+     }
+    ]
+   },
+   "record": {
+    "total": 34.2,
+    "recordOneTime": 7.8,
+    "workers": 4,
+    "frames": 1089,
+    "fps": 30,
+    "wall": 45.1
+   },
+   "total": 34.2,
+   "wall70": 80.7
+  },
+  "woodcut": {
+   "style": "woodcut",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.18,
+    "browser": 0.35,
+    "boot": 0.26,
+    "firstFrame": 0.04,
+    "record": 7.7
+   },
+   "draw": {
+    "median": 17.6,
+    "p95": 40.6,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.3,
+    "p95": 3.9,
+    "n": 72
+   },
+   "post": {
+    "median": 26.7,
+    "p95": 31.6,
+    "n": 72
+   },
+   "capture": {
+    "median": 29.7,
+    "p95": 35.4,
+    "n": 72
+   },
+   "encode": {
+    "wall": 33.2,
+    "cpu": 89.2
+   },
+   "layers": {
+    "total": 19.51,
+    "background": 9.66,
+    "blocks": 1.87,
+    "decorations": 0.06,
+    "texture": 1.22,
+    "actor": 0.78,
+    "engine (title, captions, cuts, camera)": 5.92
+   },
+   "profile": {
+    "self": [
+     {
+      "function": "getImageData · native",
+      "ms": 12.71
+     },
+     {
+      "function": "drawImage · native",
+      "ms": 7.75
+     },
+     {
+      "function": "(program) · browser",
+      "ms": 0.1
+     },
+     {
+      "function": "save · native",
+      "ms": 0.06
+     },
+     {
+      "function": "(anonymous) · native",
+      "ms": 0.05
+     },
+     {
+      "function": "(garbage collector) · browser",
+      "ms": 0.04
+     },
+     {
+      "function": "worldHooks · engine.js",
+      "ms": 0.04
+     },
+     {
+      "function": "fill · native",
+      "ms": 0.04
+     },
+     {
+      "function": "fillText · native",
+      "ms": 0.03
+     },
+     {
+      "function": "paintFrameIn · engine.js",
+      "ms": 0.03
+     }
+    ],
+    "inclusive": [
+     {
+      "function": "wipe · engine.js",
+      "ms": 6.34
+     },
+     {
+      "function": "reveal · engine.js",
+      "ms": 6.33
+     },
+     {
+      "function": "travel · engine.js",
+      "ms": 1.43
+     },
+     {
+      "function": "push · engine.js",
+      "ms": 1.43
+     },
+     {
+      "function": "blitInside · engine.js",
+      "ms": 0.81
      },
      {
       "function": "renderSceneIn · engine.js",
@@ -162,2448 +3032,24 @@
      },
      {
       "function": "worldHooks · engine.js",
-      "ms": 0.69
-     }
-    ]
-   },
-   "record": {
-    "total": 56.9,
-    "recordOneTime": 22.5,
-    "workers": 4,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 84.5
-   },
-   "total": 56.9,
-   "wall70": 143.1
-  },
-  "chalkboard": {
-   "style": "chalkboard",
-   "class": "2d",
-   "gpu": false,
-   "tier": null,
-   "frames": 72,
-   "oneTime": {
-    "build": 0.18,
-    "browser": 0.46,
-    "boot": 0.33,
-    "firstFrame": 0.05,
-    "record": 15.7
-   },
-   "draw": {
-    "median": 33.6,
-    "p95": 59.9,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.2,
-    "p95": 4.1,
-    "n": 72
-   },
-   "post": {
-    "median": 27.7,
-    "p95": 34.7,
-    "n": 72
-   },
-   "capture": {
-    "median": 31.1,
-    "p95": 38.9,
-    "n": 72
-   },
-   "encode": {
-    "wall": 41.9,
-    "cpu": 92.6
-   },
-   "layers": {
-    "total": 35.52,
-    "background": 9.63,
-    "blocks": 9.41,
-    "decorations": 1.16,
-    "texture": 6.96,
-    "actor": 1.81,
-    "engine (title, captions, cuts, camera)": 6.55
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "getImageData · native",
-      "ms": 29.7
-     },
-     {
-      "function": "drawImage · native",
-      "ms": 8.82
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.27
-     },
-     {
-      "function": "save · native",
-      "ms": 0.13
-     },
-     {
-      "function": "(anonymous) · styles/_kit.js",
-      "ms": 0.07
-     },
-     {
-      "function": "(garbage collector) · browser",
-      "ms": 0.06
-     },
-     {
-      "function": "stroke · native",
-      "ms": 0.06
-     },
-     {
-      "function": "doubled · styles/chalkboard.js",
-      "ms": 0.05
-     },
-     {
-      "function": "fillText · native",
-      "ms": 0.05
-     },
-     {
-      "function": "(anonymous) · native",
-      "ms": 0.04
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "reveal · engine.js",
-      "ms": 7.16
-     },
-     {
-      "function": "wipe · engine.js",
-      "ms": 7.16
-     },
-     {
-      "function": "travel · engine.js",
-      "ms": 1.7
-     },
-     {
-      "function": "push · engine.js",
-      "ms": 1.7
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 1.05
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 1.05
-     },
-     {
-      "function": "renderScene · engine.js",
-      "ms": 1.05
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 0.97
-     },
-     {
-      "function": "outgoing · engine.js",
-      "ms": 0.95
+      "ms": 0.68
      },
      {
       "function": "world · modules/camera.js",
-      "ms": 0.91
-     }
-    ]
-   },
-   "record": {
-    "total": 38.0,
-    "recordOneTime": 15.7,
-    "workers": 4,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 57.1
-   },
-   "total": 38.0,
-   "wall70": 96.5
-  },
-  "dotmatrix": {
-   "style": "dotmatrix",
-   "class": "2d",
-   "gpu": false,
-   "tier": null,
-   "frames": 72,
-   "oneTime": {
-    "build": 0.16,
-    "browser": 0.48,
-    "boot": 0.33,
-    "firstFrame": 0.03,
-    "record": 13.8
-   },
-   "draw": {
-    "median": 36.7,
-    "p95": 77.0,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.3,
-    "p95": 8.2,
-    "n": 72
-   },
-   "post": {
-    "median": 44.8,
-    "p95": 60.0,
-    "n": 72
-   },
-   "capture": {
-    "median": 48.2,
-    "p95": 66.1,
-    "n": 72
-   },
-   "encode": {
-    "wall": 47.5,
-    "cpu": 91.0
-   },
-   "layers": {
-    "total": 38.17,
-    "background": 16.71,
-    "blocks": 3.77,
-    "decorations": 0.15,
-    "texture": 9.21,
-    "actor": 3.01,
-    "engine (title, captions, cuts, camera)": 5.33
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "getImageData · native",
-      "ms": 23.98
-     },
-     {
-      "function": "drawImage · native",
-      "ms": 6.99
-     },
-     {
-      "function": "arc · native",
-      "ms": 0.42
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.28
-     },
-     {
-      "function": "fill · native",
-      "ms": 0.21
-     },
-     {
-      "function": "background · styles/dotmatrix.js",
-      "ms": 0.19
-     },
-     {
-      "function": "flush · styles/dotmatrix.js",
-      "ms": 0.14
-     },
-     {
-      "function": "save · native",
-      "ms": 0.09
-     },
-     {
-      "function": "text · blocks.js",
-      "ms": 0.09
-     },
-     {
-      "function": "(garbage collector) · browser",
-      "ms": 0.08
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "reveal · engine.js",
-      "ms": 5.03
-     },
-     {
-      "function": "T.pixels · styles/_kit.js",
-      "ms": 5.03
-     },
-     {
-      "function": "travel · engine.js",
-      "ms": 2.02
-     },
-     {
-      "function": "push · engine.js",
-      "ms": 2.02
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 1.76
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 1.76
-     },
-     {
-      "function": "renderScene · engine.js",
-      "ms": 1.76
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 1.7
-     },
-     {
-      "function": "world · modules/camera.js",
-      "ms": 1.66
-     },
-     {
-      "function": "run · engine.js",
-      "ms": 1.6
-     }
-    ]
-   },
-   "record": {
-    "total": 41.4,
-    "recordOneTime": 13.8,
-    "workers": 4,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 58.9
-   },
-   "total": 41.4,
-   "wall70": 101.7
-  },
-  "flat": {
-   "style": "flat",
-   "class": "2d",
-   "gpu": false,
-   "tier": null,
-   "frames": 72,
-   "oneTime": {
-    "build": 0.18,
-    "browser": 0.48,
-    "boot": 0.23,
-    "firstFrame": 0.03,
-    "record": 12.3
-   },
-   "draw": {
-    "median": 11.9,
-    "p95": 27.2,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.1,
-    "p95": 4.6,
-    "n": 72
-   },
-   "post": {
-    "median": 28.4,
-    "p95": 37.9,
-    "n": 72
-   },
-   "capture": {
-    "median": 31.8,
-    "p95": 41.3,
-    "n": 72
-   },
-   "encode": {
-    "wall": 27.1,
-    "cpu": 55.9
-   },
-   "layers": {
-    "total": 16.39,
-    "background": 2.85,
-    "blocks": 0.87,
-    "decorations": 0.22,
-    "texture": 6.45,
-    "actor": 0.17,
-    "engine (title, captions, cuts, camera)": 5.83
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "getImageData · native",
-      "ms": 9.98
-     },
-     {
-      "function": "drawImage · native",
-      "ms": 4.71
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.29
-     },
-     {
-      "function": "save · native",
-      "ms": 0.09
-     },
-     {
-      "function": "render · engine.js",
-      "ms": 0.08
-     },
-     {
-      "function": "fill · native",
-      "ms": 0.05
-     },
-     {
-      "function": "(idle) · browser",
-      "ms": 0.05
-     },
-     {
-      "function": "arc · native",
-      "ms": 0.05
-     },
-     {
-      "function": "fillText · native",
-      "ms": 0.05
-     },
-     {
-      "function": "background · styles/flat.js",
-      "ms": 0.04
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "reveal · engine.js",
-      "ms": 4.26
-     },
-     {
-      "function": "wipe · engine.js",
-      "ms": 4.26
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 0.61
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 0.61
-     },
-     {
-      "function": "renderScene · engine.js",
-      "ms": 0.61
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 0.49
-     },
-     {
-      "function": "world · modules/camera.js",
-      "ms": 0.47
-     },
-     {
-      "function": "travel · engine.js",
-      "ms": 0.43
-     },
-     {
-      "function": "push · engine.js",
-      "ms": 0.43
-     },
-     {
-      "function": "run · engine.js",
-      "ms": 0.43
-     }
-    ]
-   },
-   "record": {
-    "total": 35.3,
-    "recordOneTime": 12.3,
-    "workers": 4,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 50.8
-   },
-   "total": 35.3,
-   "wall70": 87.3
-  },
-  "glossy": {
-   "style": "glossy",
-   "class": "2d",
-   "gpu": false,
-   "tier": null,
-   "frames": 72,
-   "oneTime": {
-    "build": 0.18,
-    "browser": 0.48,
-    "boot": 0.29,
-    "firstFrame": 0.04,
-    "record": 15.1
-   },
-   "draw": {
-    "median": 28.6,
-    "p95": 61.6,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.3,
-    "p95": 7.8,
-    "n": 72
-   },
-   "post": {
-    "median": 42.0,
-    "p95": 51.3,
-    "n": 72
-   },
-   "capture": {
-    "median": 46.4,
-    "p95": 56.5,
-    "n": 72
-   },
-   "encode": {
-    "wall": 48.6,
-    "cpu": 72.5
-   },
-   "layers": {
-    "total": 30.54,
-    "background": 12.77,
-    "blocks": 2.23,
-    "decorations": 0.23,
-    "texture": 8.08,
-    "actor": 0.69,
-    "engine (title, captions, cuts, camera)": 6.54
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "getImageData · native",
-      "ms": 22.45
-     },
-     {
-      "function": "drawImage · native",
-      "ms": 9.12
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.35
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 0.17
-     },
-     {
-      "function": "fillRect · native",
-      "ms": 0.17
-     },
-     {
-      "function": "save · native",
-      "ms": 0.1
-     },
-     {
-      "function": "(anonymous) · blocks.js",
-      "ms": 0.09
-     },
-     {
-      "function": "sampleSpline · engine.js",
-      "ms": 0.05
-     },
-     {
-      "function": "render · engine.js",
-      "ms": 0.04
-     },
-     {
-      "function": "text · blocks.js",
-      "ms": 0.03
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "reveal · engine.js",
-      "ms": 7.11
-     },
-     {
-      "function": "iris · engine.js",
-      "ms": 7.11
-     },
-     {
-      "function": "travel · engine.js",
-      "ms": 1.93
-     },
-     {
-      "function": "push · engine.js",
-      "ms": 1.93
-     },
-     {
-      "function": "blitInside · engine.js",
-      "ms": 1.16
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 1.08
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 1.08
-     },
-     {
-      "function": "renderScene · engine.js",
-      "ms": 1.08
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 0.79
-     },
-     {
-      "function": "world · modules/camera.js",
-      "ms": 0.78
-     }
-    ]
-   },
-   "record": {
-    "total": 44.5,
-    "recordOneTime": 15.1,
-    "workers": 4,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 63.6
-   },
-   "total": 44.5,
-   "wall70": 109.5
-  },
-  "halftone": {
-   "style": "halftone",
-   "class": "2d",
-   "gpu": false,
-   "tier": null,
-   "frames": 72,
-   "oneTime": {
-    "build": 0.19,
-    "browser": 0.46,
-    "boot": 0.24,
-    "firstFrame": 0.02,
-    "record": 16.3
-   },
-   "draw": {
-    "median": 21.9,
-    "p95": 41.8,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.3,
-    "p95": 5.0,
-    "n": 72
-   },
-   "post": {
-    "median": 26.8,
-    "p95": 33.5,
-    "n": 72
-   },
-   "capture": {
-    "median": 30.2,
-    "p95": 37.9,
-    "n": 72
-   },
-   "encode": {
-    "wall": 45.4,
-    "cpu": 114.0
-   },
-   "layers": {
-    "total": 22.31,
-    "background": 8.88,
-    "blocks": 1.78,
-    "decorations": 0.27,
-    "texture": 6.38,
-    "actor": 0.93,
-    "engine (title, captions, cuts, camera)": 4.07
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "getImageData · native",
-      "ms": 21.26
-     },
-     {
-      "function": "drawImage · native",
-      "ms": 5.78
-     },
-     {
-      "function": "save · native",
-      "ms": 0.19
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.18
-     },
-     {
-      "function": "(garbage collector) · browser",
-      "ms": 0.04
-     },
-     {
-      "function": "fill · native",
-      "ms": 0.04
-     },
-     {
-      "function": "text · blocks.js",
-      "ms": 0.04
-     },
-     {
-      "function": "decorate · styles/halftone.js",
-      "ms": 0.04
-     },
-     {
-      "function": "lineTo · native",
-      "ms": 0.03
-     },
-     {
-      "function": "K.grain · styles/_kit.js",
-      "ms": 0.03
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "reveal · engine.js",
-      "ms": 4.03
-     },
-     {
-      "function": "T.dots · styles/_kit.js",
-      "ms": 4.03
-     },
-     {
-      "function": "travel · engine.js",
-      "ms": 1.71
-     },
-     {
-      "function": "push · engine.js",
-      "ms": 1.71
-     },
-     {
-      "function": "blitInside · engine.js",
-      "ms": 1.02
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 0.85
-     },
-     {
-      "function": "renderScene · engine.js",
-      "ms": 0.85
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 0.84
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 0.74
-     },
-     {
-      "function": "world · modules/camera.js",
-      "ms": 0.71
-     }
-    ]
-   },
-   "record": {
-    "total": 35.5,
-    "recordOneTime": 16.3,
-    "workers": 4,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 55.0
-   },
-   "total": 35.5,
-   "wall70": 91.8
-  },
-  "neon": {
-   "style": "neon",
-   "class": "2d",
-   "gpu": false,
-   "tier": null,
-   "frames": 72,
-   "oneTime": {
-    "build": 0.16,
-    "browser": 0.46,
-    "boot": 0.27,
-    "firstFrame": 0.05,
-    "record": 13.5
-   },
-   "draw": {
-    "median": 30.8,
-    "p95": 56.0,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.2,
-    "p95": 4.0,
-    "n": 72
-   },
-   "post": {
-    "median": 26.2,
-    "p95": 32.2,
-    "n": 72
-   },
-   "capture": {
-    "median": 29.5,
-    "p95": 35.9,
-    "n": 72
-   },
-   "encode": {
-    "wall": 34.6,
-    "cpu": 93.6
-   },
-   "layers": {
-    "total": 32.71,
-    "background": 10.45,
-    "blocks": 2.3,
-    "decorations": 0.51,
-    "texture": 12.41,
-    "actor": 1.03,
-    "engine (title, captions, cuts, camera)": 5.99
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "drawImage · native",
-      "ms": 24.9
-     },
-     {
-      "function": "getImageData · native",
-      "ms": 11.65
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.24
-     },
-     {
-      "function": "decorate · styles/neon.js",
-      "ms": 0.14
-     },
-     {
-      "function": "stroke · native",
-      "ms": 0.09
-     },
-     {
-      "function": "save · native",
-      "ms": 0.09
-     },
-     {
-      "function": "background · styles/neon.js",
-      "ms": 0.07
-     },
-     {
-      "function": "flush · engine.js",
-      "ms": 0.07
-     },
-     {
-      "function": "(garbage collector) · browser",
-      "ms": 0.06
-     },
-     {
-      "function": "heart · engine.js",
-      "ms": 0.05
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "texture · styles/neon.js",
-      "ms": 16.26
-     },
-     {
-      "function": "draw · engine.js",
-      "ms": 16.26
-     },
-     {
-      "function": "reveal · engine.js",
-      "ms": 6.88
-     },
-     {
-      "function": "iris · engine.js",
-      "ms": 6.88
-     },
-     {
-      "function": "travel · engine.js",
-      "ms": 1.73
-     },
-     {
-      "function": "push · engine.js",
-      "ms": 1.73
-     },
-     {
-      "function": "renderScene · engine.js",
-      "ms": 1.03
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 1.02
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 1.02
-     },
-     {
-      "function": "blitInside · engine.js",
-      "ms": 0.96
-     }
-    ]
-   },
-   "record": {
-    "total": 35.0,
-    "recordOneTime": 13.5,
-    "workers": 4,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 51.6
-   },
-   "total": 35.0,
-   "wall70": 87.9
-  },
-  "noir": {
-   "style": "noir",
-   "class": "2d",
-   "gpu": false,
-   "tier": null,
-   "frames": 72,
-   "oneTime": {
-    "build": 0.16,
-    "browser": 0.46,
-    "boot": 0.27,
-    "firstFrame": 0.04,
-    "record": 15.6
-   },
-   "draw": {
-    "median": 24.1,
-    "p95": 46.6,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.1,
-    "p95": 4.1,
-    "n": 72
-   },
-   "post": {
-    "median": 25.5,
-    "p95": 33.4,
-    "n": 72
-   },
-   "capture": {
-    "median": 28.5,
-    "p95": 38.8,
-    "n": 72
-   },
-   "encode": {
-    "wall": 39.5,
-    "cpu": 104.3
-   },
-   "layers": {
-    "total": 30.56,
-    "background": 12.13,
-    "blocks": 1.89,
-    "decorations": 1.96,
-    "texture": 7.74,
-    "actor": 0.65,
-    "engine (title, captions, cuts, camera)": 6.21
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "getImageData · native",
-      "ms": 24.83
-     },
-     {
-      "function": "drawImage · native",
-      "ms": 10.6
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.28
-     },
-     {
-      "function": "save · native",
-      "ms": 0.24
-     },
-     {
-      "function": "(garbage collector) · browser",
-      "ms": 0.06
-     },
-     {
-      "function": "text · blocks.js",
-      "ms": 0.05
-     },
-     {
-      "function": "fill · styles/_kit.js",
-      "ms": 0.04
-     },
-     {
-      "function": "fillRect · native",
-      "ms": 0.03
-     },
-     {
-      "function": "fillText · native",
-      "ms": 0.03
-     },
-     {
-      "function": "fill · native",
-      "ms": 0.03
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "reveal · engine.js",
-      "ms": 8.54
-     },
-     {
-      "function": "iris · engine.js",
-      "ms": 8.54
-     },
-     {
-      "function": "travel · engine.js",
-      "ms": 2.01
-     },
-     {
-      "function": "push · engine.js",
-      "ms": 2.01
-     },
-     {
-      "function": "blitInside · engine.js",
-      "ms": 1.11
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 1.02
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 1.02
-     },
-     {
-      "function": "renderScene · engine.js",
-      "ms": 1.02
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 0.9
-     },
-     {
-      "function": "outgoing · engine.js",
-      "ms": 0.9
-     }
-    ]
-   },
-   "record": {
-    "total": 34.1,
-    "recordOneTime": 15.6,
-    "workers": 4,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 52.8
-   },
-   "total": 34.1,
-   "wall70": 88.1
-  },
-  "origami": {
-   "style": "origami",
-   "class": "2d",
-   "gpu": false,
-   "tier": null,
-   "frames": 72,
-   "oneTime": {
-    "build": 0.21,
-    "browser": 0.46,
-    "boot": 0.23,
-    "firstFrame": 0.03,
-    "record": 12.4
-   },
-   "draw": {
-    "median": 20.2,
-    "p95": 37.4,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.1,
-    "p95": 4.2,
-    "n": 72
-   },
-   "post": {
-    "median": 27.1,
-    "p95": 34.8,
-    "n": 72
-   },
-   "capture": {
-    "median": 30.0,
-    "p95": 37.8,
-    "n": 72
-   },
-   "encode": {
-    "wall": 33.3,
-    "cpu": 79.4
-   },
-   "layers": {
-    "total": 25.57,
-    "background": 10.96,
-    "blocks": 1.16,
-    "decorations": 0.09,
-    "texture": 7.59,
-    "actor": 0.75,
-    "engine (title, captions, cuts, camera)": 5.02
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "getImageData · native",
-      "ms": 17.88
-     },
-     {
-      "function": "drawImage · native",
-      "ms": 6.84
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.14
-     },
-     {
-      "function": "save · native",
-      "ms": 0.07
-     },
-     {
-      "function": "folded · styles/origami.js",
-      "ms": 0.06
-     },
-     {
-      "function": "stroke · styles/origami.js",
-      "ms": 0.06
-     },
-     {
-      "function": "render · engine.js",
-      "ms": 0.05
-     },
-     {
-      "function": "fill · native",
-      "ms": 0.05
-     },
-     {
-      "function": "dot · styles/origami.js",
-      "ms": 0.05
-     },
-     {
-      "function": "paintTitle · engine.js",
-      "ms": 0.04
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "reveal · engine.js",
-      "ms": 5.34
-     },
-     {
-      "function": "T.blinds · styles/_kit.js",
-      "ms": 5.34
-     },
-     {
-      "function": "travel · engine.js",
-      "ms": 1.44
-     },
-     {
-      "function": "push · engine.js",
-      "ms": 1.44
-     },
-     {
-      "function": "blitInside · engine.js",
-      "ms": 0.9
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 0.82
-     },
-     {
-      "function": "renderScene · engine.js",
-      "ms": 0.82
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 0.81
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 0.72
-     },
-     {
-      "function": "world · modules/camera.js",
-      "ms": 0.69
-     }
-    ]
-   },
-   "record": {
-    "total": 29.5,
-    "recordOneTime": 12.4,
-    "workers": 4,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 44.5
-   },
-   "total": 29.5,
-   "wall70": 75.3
-  },
-  "papercut": {
-   "style": "papercut",
-   "class": "2d",
-   "gpu": false,
-   "tier": null,
-   "frames": 72,
-   "oneTime": {
-    "build": 0.18,
-    "browser": 0.46,
-    "boot": 0.34,
-    "firstFrame": 0.03,
-    "record": 13.8
-   },
-   "draw": {
-    "median": 22.2,
-    "p95": 47.5,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.2,
-    "p95": 5.5,
-    "n": 72
-   },
-   "post": {
-    "median": 26.8,
-    "p95": 33.4,
-    "n": 72
-   },
-   "capture": {
-    "median": 30.2,
-    "p95": 37.9,
-    "n": 72
-   },
-   "encode": {
-    "wall": 35.4,
-    "cpu": 92.6
-   },
-   "layers": {
-    "total": 28.93,
-    "background": 18.13,
-    "blocks": 1.94,
-    "decorations": 0.18,
-    "texture": 3.32,
-    "actor": 1.22,
-    "engine (title, captions, cuts, camera)": 4.15
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "getImageData · native",
-      "ms": 15.31
-     },
-     {
-      "function": "drawImage · native",
-      "ms": 7.26
-     },
-     {
-      "function": "restore · native",
-      "ms": 5.7
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.36
-     },
-     {
-      "function": "save · native",
-      "ms": 0.16
-     },
-     {
-      "function": "fillText · native",
-      "ms": 0.09
-     },
-     {
-      "function": "fillRect · native",
-      "ms": 0.04
-     },
-     {
-      "function": "(garbage collector) · browser",
-      "ms": 0.04
-     },
-     {
-      "function": "setTimeout · native",
-      "ms": 0.04
-     },
-     {
-      "function": "bbox · engine.js",
-      "ms": 0.03
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "draw · engine.js",
-      "ms": 5.7
-     },
-     {
-      "function": "tear · engine.js",
-      "ms": 5.44
-     },
-     {
-      "function": "reveal · engine.js",
-      "ms": 5.42
-     },
-     {
-      "function": "travel · engine.js",
-      "ms": 1.91
-     },
-     {
-      "function": "push · engine.js",
-      "ms": 1.91
-     },
-     {
-      "function": "blitInside · engine.js",
-      "ms": 1.13
-     },
-     {
-      "function": "outgoing · engine.js",
-      "ms": 0.77
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 0.75
-     },
-     {
-      "function": "renderScene · engine.js",
-      "ms": 0.75
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 0.74
-     }
-    ]
-   },
-   "record": {
-    "total": 32.9,
-    "recordOneTime": 13.8,
-    "workers": 4,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 49.6
-   },
-   "total": 32.9,
-   "wall70": 83.9
-  },
-  "pixel": {
-   "style": "pixel",
-   "class": "2d",
-   "gpu": false,
-   "tier": null,
-   "frames": 72,
-   "oneTime": {
-    "build": 0.2,
-    "browser": 0.46,
-    "boot": 0.19,
-    "firstFrame": 0.02,
-    "record": 8.7
-   },
-   "draw": {
-    "median": 6.6,
-    "p95": 16.0,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.1,
-    "p95": 4.1,
-    "n": 72
-   },
-   "post": {
-    "median": 25.0,
-    "p95": 30.2,
-    "n": 72
-   },
-   "capture": {
-    "median": 28.3,
-    "p95": 33.2,
-    "n": 72
-   },
-   "encode": {
-    "wall": 24.7,
-    "cpu": 62.3
-   },
-   "layers": {
-    "total": 7.23,
-    "background": 2.06,
-    "blocks": 0.62,
-    "decorations": 0.04,
-    "texture": 0.7,
-    "actor": 0.26,
-    "engine (title, captions, cuts, camera)": 3.54
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "getImageData · native",
-      "ms": 5.21
-     },
-     {
-      "function": "drawImage · native",
-      "ms": 3.31
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.14
-     },
-     {
-      "function": "save · native",
-      "ms": 0.1
-     },
-     {
-      "function": "(anonymous) · styles/pixel.js",
-      "ms": 0.09
-     },
-     {
-      "function": "stroke · styles/pixel.js",
-      "ms": 0.08
-     },
-     {
-      "function": "fillRect · native",
-      "ms": 0.08
-     },
-     {
-      "function": "fillText · native",
-      "ms": 0.07
-     },
-     {
-      "function": "(garbage collector) · browser",
-      "ms": 0.05
-     },
-     {
-      "function": "(anonymous) · native",
-      "ms": 0.04
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "reveal · engine.js",
-      "ms": 2.82
-     },
-     {
-      "function": "T.pixels · styles/_kit.js",
-      "ms": 2.82
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 0.91
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 0.91
-     },
-     {
-      "function": "renderScene · engine.js",
-      "ms": 0.91
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 0.83
-     },
-     {
-      "function": "world · modules/camera.js",
-      "ms": 0.8
-     },
-     {
-      "function": "run · engine.js",
-      "ms": 0.74
-     },
-     {
-      "function": "paintContent · engine.js",
-      "ms": 0.67
-     },
-     {
-      "function": "draw.content · engine.js",
-      "ms": 0.67
-     }
-    ]
-   },
-   "record": {
-    "total": 22.4,
-    "recordOneTime": 8.7,
-    "workers": 4,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 33.1
-   },
-   "total": 22.4,
-   "wall70": 56.6
-  },
-  "retro": {
-   "style": "retro",
-   "class": "2d",
-   "gpu": false,
-   "tier": null,
-   "frames": 72,
-   "oneTime": {
-    "build": 0.18,
-    "browser": 0.46,
-    "boot": 0.21,
-    "firstFrame": 0.01,
-    "record": 13.0
-   },
-   "draw": {
-    "median": 10.5,
-    "p95": 22.3,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.1,
-    "p95": 4.5,
-    "n": 72
-   },
-   "post": {
-    "median": 25.8,
-    "p95": 33.2,
-    "n": 72
-   },
-   "capture": {
-    "median": 29.2,
-    "p95": 37.1,
-    "n": 72
-   },
-   "encode": {
-    "wall": 35.4,
-    "cpu": 87.3
-   },
-   "layers": {
-    "total": 11.61,
-    "background": 3.78,
-    "blocks": 1.41,
-    "decorations": 0.26,
-    "actor": 0.48,
-    "engine (title, captions, cuts, camera)": 5.68
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "getImageData · native",
-      "ms": 8.75
-     },
-     {
-      "function": "drawImage · native",
-      "ms": 2.59
-     },
-     {
-      "function": "save · native",
-      "ms": 0.15
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.13
-     },
-     {
-      "function": "text · blocks.js",
-      "ms": 0.04
-     },
-     {
-      "function": "background · styles/retro.js",
-      "ms": 0.03
-     },
-     {
-      "function": "layoutText · engine.js",
-      "ms": 0.03
-     },
-     {
-      "function": "fillText · native",
-      "ms": 0.03
-     },
-     {
-      "function": "render · blocks.js",
-      "ms": 0.03
-     },
-     {
-      "function": "frameHooks · engine.js",
-      "ms": 0.03
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "reveal · engine.js",
-      "ms": 2.6
-     },
-     {
-      "function": "render · styles/retro.js",
-      "ms": 2.6
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 0.56
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 0.56
-     },
-     {
-      "function": "renderScene · engine.js",
-      "ms": 0.56
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 0.51
-     },
-     {
-      "function": "world · modules/camera.js",
-      "ms": 0.47
-     },
-     {
-      "function": "run · engine.js",
-      "ms": 0.46
-     },
-     {
-      "function": "draw.content · engine.js",
-      "ms": 0.34
-     },
-     {
-      "function": "paintContent · engine.js",
-      "ms": 0.33
+      "ms": 0.63
      }
     ]
    },
    "record": {
     "total": 27.8,
-    "recordOneTime": 13.0,
+    "recordOneTime": 7.7,
     "workers": 4,
     "frames": 1089,
     "fps": 30,
-    "wall": 43.2
+    "wall": 37.9
    },
    "total": 27.8,
-   "wall70": 72.2
-  },
-  "space": {
-   "style": "space",
-   "class": "3d",
-   "gpu": true,
-   "tier": "draft",
-   "frames": 72,
-   "oneTime": {
-    "build": 0.15,
-    "browser": 0.46,
-    "boot": 1.18,
-    "firstFrame": 0.06,
-    "record": 8.5
-   },
-   "draw": {
-    "median": 55.7,
-    "p95": 119.2,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.1,
-    "p95": 4.0,
-    "n": 72
-   },
-   "post": {
-    "median": 27.2,
-    "p95": 31.9,
-    "n": 72
-   },
-   "capture": {
-    "median": 30.4,
-    "p95": 35.2,
-    "n": 72
-   },
-   "encode": {
-    "wall": 38.8,
-    "cpu": 105.6
-   },
-   "layers": {
-    "total": 65.76,
-    "background": 48.24,
-    "blocks": 1.61,
-    "decorations": 1.52,
-    "texture": 7.06,
-    "actor": 0.66,
-    "engine (title, captions, cuts, camera)": 6.66
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "drawImage · native",
-      "ms": 38.63
-     },
-     {
-      "function": "getImageData · native",
-      "ms": 32.66
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.39
-     },
-     {
-      "function": "fill · native",
-      "ms": 0.11
-     },
-     {
-      "function": "fieldLines · styles/space.js",
-      "ms": 0.08
-     },
-     {
-      "function": "rgba · engine.js",
-      "ms": 0.08
-     },
-     {
-      "function": "save · native",
-      "ms": 0.08
-     },
-     {
-      "function": "text · blocks.js",
-      "ms": 0.07
-     },
-     {
-      "function": "background · styles/space.js",
-      "ms": 0.06
-     },
-     {
-      "function": "renderBufferDirect · vendor/three.min.js",
-      "ms": 0.06
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "renderScene · engine.js",
-      "ms": 26.55
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 26.54
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 26.53
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 26.45
-     },
-     {
-      "function": "world · modules/camera.js",
-      "ms": 26.38
-     },
-     {
-      "function": "run · engine.js",
-      "ms": 26.36
-     },
-     {
-      "function": "paintBackground · engine.js",
-      "ms": 25.69
-     },
-     {
-      "function": "draw.background · engine.js",
-      "ms": 25.69
-     },
-     {
-      "function": "background · styles/space.js",
-      "ms": 25.67
-     },
-     {
-      "function": "wipe · engine.js",
-      "ms": 10.45
-     }
-    ]
-   },
-   "record": {
-    "total": 57.6,
-    "recordOneTime": 8.5,
-    "workers": 2,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 71.3
-   },
-   "total": 57.6,
-   "wall70": 131.3
-  },
-  "stainedglass": {
-   "style": "stainedglass",
-   "class": "2d",
-   "gpu": false,
-   "tier": null,
-   "frames": 72,
-   "oneTime": {
-    "build": 0.16,
-    "browser": 0.46,
-    "boot": 0.25,
-    "firstFrame": 0.03,
-    "record": 16.5
-   },
-   "draw": {
-    "median": 40.5,
-    "p95": 83.7,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.3,
-    "p95": 5.6,
-    "n": 72
-   },
-   "post": {
-    "median": 26.9,
-    "p95": 34.6,
-    "n": 72
-   },
-   "capture": {
-    "median": 30.3,
-    "p95": 39.2,
-    "n": 72
-   },
-   "encode": {
-    "wall": 40.1,
-    "cpu": 107.3
-   },
-   "layers": {
-    "total": 46.53,
-    "background": 31.26,
-    "blocks": 2.53,
-    "decorations": 0.13,
-    "texture": 6.95,
-    "actor": 1.56,
-    "engine (title, captions, cuts, camera)": 4.11
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "getImageData · native",
-      "ms": 38.68
-     },
-     {
-      "function": "drawImage · native",
-      "ms": 12.58
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.21
-     },
-     {
-      "function": "save · native",
-      "ms": 0.19
-     },
-     {
-      "function": "text · blocks.js",
-      "ms": 0.07
-     },
-     {
-      "function": "(garbage collector) · browser",
-      "ms": 0.05
-     },
-     {
-      "function": "sprite · engine.js",
-      "ms": 0.05
-     },
-     {
-      "function": "fill · native",
-      "ms": 0.04
-     },
-     {
-      "function": "stroke · styles/stainedglass.js",
-      "ms": 0.04
-     },
-     {
-      "function": "paintFrameIn · engine.js",
-      "ms": 0.03
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "reveal · engine.js",
-      "ms": 8.81
-     },
-     {
-      "function": "T.diamonds · styles/_kit.js",
-      "ms": 8.81
-     },
-     {
-      "function": "travel · engine.js",
-      "ms": 3.75
-     },
-     {
-      "function": "push · engine.js",
-      "ms": 3.75
-     },
-     {
-      "function": "blitInside · engine.js",
-      "ms": 1.99
-     },
-     {
-      "function": "outgoing · engine.js",
-      "ms": 1.75
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 1.01
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 1.01
-     },
-     {
-      "function": "renderScene · engine.js",
-      "ms": 1.01
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 0.9
-     }
-    ]
-   },
-   "record": {
-    "total": 37.0,
-    "recordOneTime": 16.5,
-    "workers": 4,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 56.8
-   },
-   "total": 37.0,
-   "wall70": 95.1
-  },
-  "thermal": {
-   "style": "thermal",
-   "class": "2d",
-   "gpu": false,
-   "tier": null,
-   "frames": 72,
-   "oneTime": {
-    "build": 0.17,
-    "browser": 0.46,
-    "boot": 0.2,
-    "firstFrame": 0.02,
-    "record": 10.4
-   },
-   "draw": {
-    "median": 10.8,
-    "p95": 25.0,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.1,
-    "p95": 4.7,
-    "n": 72
-   },
-   "post": {
-    "median": 24.9,
-    "p95": 30.9,
-    "n": 72
-   },
-   "capture": {
-    "median": 28.0,
-    "p95": 35.4,
-    "n": 72
-   },
-   "encode": {
-    "wall": 26.6,
-    "cpu": 70.9
-   },
-   "layers": {
-    "total": 14.27,
-    "background": 9.06,
-    "blocks": 1.07,
-    "decorations": 0.17,
-    "actor": 0.49,
-    "engine (title, captions, cuts, camera)": 3.48
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "getImageData · native",
-      "ms": 9.48
-     },
-     {
-      "function": "drawImage · native",
-      "ms": 4.32
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.13
-     },
-     {
-      "function": "text · blocks.js",
-      "ms": 0.07
-     },
-     {
-      "function": "fillText · native",
-      "ms": 0.07
-     },
-     {
-      "function": "draw · objects.js",
-      "ms": 0.03
-     },
-     {
-      "function": "decorate · styles/thermal.js",
-      "ms": 0.03
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 0.03
-     },
-     {
-      "function": "drawCaptions · engine.js",
-      "ms": 0.02
-     },
-     {
-      "function": "over · styles/thermal.js",
-      "ms": 0.02
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "reveal · engine.js",
-      "ms": 4.34
-     },
-     {
-      "function": "render · styles/thermal.js",
-      "ms": 4.34
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 0.53
-     },
-     {
-      "function": "renderScene · engine.js",
-      "ms": 0.53
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 0.52
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 0.48
-     },
-     {
-      "function": "world · modules/camera.js",
-      "ms": 0.43
-     },
-     {
-      "function": "run · engine.js",
-      "ms": 0.38
-     },
-     {
-      "function": "paintContent · engine.js",
-      "ms": 0.33
-     },
-     {
-      "function": "draw.content · engine.js",
-      "ms": 0.33
-     }
-    ]
-   },
-   "record": {
-    "total": 24.9,
-    "recordOneTime": 10.4,
-    "workers": 4,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 37.5
-   },
-   "total": 24.9,
-   "wall70": 63.5
-  },
-  "three3d": {
-   "style": "three3d",
-   "class": "3d",
-   "gpu": true,
-   "tier": "draft",
-   "frames": 72,
-   "oneTime": {
-    "build": 0.17,
-    "browser": 0.46,
-    "boot": 2.05,
-    "firstFrame": 0.15,
-    "record": 10.2
-   },
-   "draw": {
-    "median": 138.8,
-    "p95": 278.5,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.1,
-    "p95": 4.1,
-    "n": 72
-   },
-   "post": {
-    "median": 25.8,
-    "p95": 33.8,
-    "n": 72
-   },
-   "capture": {
-    "median": 29.1,
-    "p95": 37.6,
-    "n": 72
-   },
-   "encode": {
-    "wall": 43.2,
-    "cpu": 128.9
-   },
-   "layers": {
-    "total": 174.56,
-    "background": 159.5,
-    "blocks": 3.22,
-    "decorations": 3.31,
-    "texture": 0.01,
-    "engine (title, captions, cuts, camera)": 8.52
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "drawImage · native",
-      "ms": 158.31
-     },
-     {
-      "function": "getImageData · native",
-      "ms": 14.55
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.23
-     },
-     {
-      "function": "updateMatrixWorld · vendor/three.min.js",
-      "ms": 0.16
-     },
-     {
-      "function": "hg · vendor/three.min.js",
-      "ms": 0.13
-     },
-     {
-      "function": "renderBufferDirect · vendor/three.min.js",
-      "ms": 0.1
-     },
-     {
-      "function": "contentMatrix · modules/camera.js",
-      "ms": 0.07
-     },
-     {
-      "function": "save · native",
-      "ms": 0.07
-     },
-     {
-      "function": "fillText · native",
-      "ms": 0.07
-     },
-     {
-      "function": "o · vendor/three.min.js",
-      "ms": 0.06
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "renderScene · engine.js",
-      "ms": 150.85
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 150.84
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 150.84
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 150.74
-     },
-     {
-      "function": "world · modules/camera.js",
-      "ms": 150.71
-     },
-     {
-      "function": "run · engine.js",
-      "ms": 150.56
-     },
-     {
-      "function": "paintBackground · engine.js",
-      "ms": 149.93
-     },
-     {
-      "function": "draw.background · engine.js",
-      "ms": 149.93
-     },
-     {
-      "function": "background · styles/three3d.js",
-      "ms": 149.9
-     },
-     {
-      "function": "dissolve · engine.js",
-      "ms": 8.13
-     }
-    ]
-   },
-   "record": {
-    "total": 109.6,
-    "recordOneTime": 10.2,
-    "workers": 2,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 129.6
-   },
-   "total": 109.6,
-   "wall70": 243.2
-  },
-  "watercolor": {
-   "style": "watercolor",
-   "class": "2d",
-   "gpu": false,
-   "tier": null,
-   "frames": 72,
-   "oneTime": {
-    "build": 0.17,
-    "browser": 0.46,
-    "boot": 0.48,
-    "firstFrame": 0.05,
-    "record": 13.5
-   },
-   "draw": {
-    "median": 20.1,
-    "p95": 58.0,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.1,
-    "p95": 4.5,
-    "n": 72
-   },
-   "post": {
-    "median": 25.5,
-    "p95": 33.8,
-    "n": 72
-   },
-   "capture": {
-    "median": 28.6,
-    "p95": 37.1,
-    "n": 72
-   },
-   "encode": {
-    "wall": 36.5,
-    "cpu": 95.3
-   },
-   "layers": {
-    "total": 28.94,
-    "background": 10.59,
-    "blocks": 2.56,
-    "decorations": 1.61,
-    "texture": 3.23,
-    "actor": 0.86,
-    "engine (title, captions, cuts, camera)": 10.1
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "getImageData · native",
-      "ms": 19.02
-     },
-     {
-      "function": "drawImage · native",
-      "ms": 10.0
-     },
-     {
-      "function": "brush · engine.js",
-      "ms": 0.62
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.29
-     },
-     {
-      "function": "putImageData · native",
-      "ms": 0.1
-     },
-     {
-      "function": "stroke · styles/watercolor.js",
-      "ms": 0.07
-     },
-     {
-      "function": "lineTo · native",
-      "ms": 0.06
-     },
-     {
-      "function": "ribbon · styles/watercolor.js",
-      "ms": 0.06
-     },
-     {
-      "function": "frameHooks · engine.js",
-      "ms": 0.05
-     },
-     {
-      "function": "layoutText · engine.js",
-      "ms": 0.04
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "brush · engine.js",
-      "ms": 9.05
-     },
-     {
-      "function": "reveal · engine.js",
-      "ms": 8.38
-     },
-     {
-      "function": "travel · engine.js",
-      "ms": 1.62
-     },
-     {
-      "function": "push · engine.js",
-      "ms": 1.62
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 0.95
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 0.95
-     },
-     {
-      "function": "renderScene · engine.js",
-      "ms": 0.95
-     },
-     {
-      "function": "blitInside · engine.js",
-      "ms": 0.9
-     },
-     {
-      "function": "world · modules/camera.js",
-      "ms": 0.8
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 0.8
-     }
-    ]
-   },
-   "record": {
-    "total": 34.2,
-    "recordOneTime": 13.5,
-    "workers": 4,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 50.7
-   },
-   "total": 34.2,
-   "wall70": 86.5
-  },
-  "woodcut": {
-   "style": "woodcut",
-   "class": "2d",
-   "gpu": false,
-   "tier": null,
-   "frames": 72,
-   "oneTime": {
-    "build": 0.16,
-    "browser": 0.46,
-    "boot": 0.21,
-    "firstFrame": 0.05,
-    "record": 13.7
-   },
-   "draw": {
-    "median": 13.8,
-    "p95": 36.8,
-    "n": 72
-   },
-   "readback": {
-    "median": 3.1,
-    "p95": 3.8,
-    "n": 72
-   },
-   "post": {
-    "median": 25.3,
-    "p95": 32.0,
-    "n": 72
-   },
-   "capture": {
-    "median": 28.4,
-    "p95": 35.3,
-    "n": 72
-   },
-   "encode": {
-    "wall": 36.7,
-    "cpu": 96.1
-   },
-   "layers": {
-    "total": 20.85,
-    "background": 9.93,
-    "blocks": 2.16,
-    "decorations": 0.06,
-    "texture": 1.43,
-    "actor": 0.89,
-    "engine (title, captions, cuts, camera)": 6.39
-   },
-   "profile": {
-    "self": [
-     {
-      "function": "getImageData · native",
-      "ms": 12.7
-     },
-     {
-      "function": "drawImage · native",
-      "ms": 7.67
-     },
-     {
-      "function": "(program) · browser",
-      "ms": 0.16
-     },
-     {
-      "function": "save · native",
-      "ms": 0.06
-     },
-     {
-      "function": "text · blocks.js",
-      "ms": 0.04
-     },
-     {
-      "function": "(garbage collector) · browser",
-      "ms": 0.03
-     },
-     {
-      "function": "fill · native",
-      "ms": 0.03
-     },
-     {
-      "function": "(idle) · browser",
-      "ms": 0.03
-     },
-     {
-      "function": "stroke · native",
-      "ms": 0.03
-     },
-     {
-      "function": "draw · blocks.js",
-      "ms": 0.03
-     }
-    ],
-    "inclusive": [
-     {
-      "function": "reveal · engine.js",
-      "ms": 6.24
-     },
-     {
-      "function": "wipe · engine.js",
-      "ms": 6.24
-     },
-     {
-      "function": "travel · engine.js",
-      "ms": 1.42
-     },
-     {
-      "function": "push · engine.js",
-      "ms": 1.42
-     },
-     {
-      "function": "blitInside · engine.js",
-      "ms": 0.81
-     },
-     {
-      "function": "paintSceneNow · engine.js",
-      "ms": 0.63
-     },
-     {
-      "function": "renderSceneIn · engine.js",
-      "ms": 0.63
-     },
-     {
-      "function": "renderScene · engine.js",
-      "ms": 0.63
-     },
-     {
-      "function": "outgoing · engine.js",
-      "ms": 0.61
-     },
-     {
-      "function": "worldHooks · engine.js",
-      "ms": 0.57
-     }
-    ]
-   },
-   "record": {
-    "total": 28.3,
-    "recordOneTime": 13.7,
-    "workers": 4,
-    "frames": 1089,
-    "fps": 30,
-    "wall": 44.5
-   },
-   "total": 28.3,
-   "wall70": 74.0
+   "wall70": 66.9
   }
  }
 }
