@@ -1322,7 +1322,7 @@ drawn (≈ 6 s) — so a new style file is in the check by itself; `--update` me
 (do it when a style's look changes through the engine, which the key does not see). `--palettes`: the palette axis
 (origami in every palette, colour distance; a pair under 0.3 is a warning) and every style in `//@palette electric` — a
 style whose pixels do not change ignores `//@palette`. Measured: the closest pairs are flat · glass 0.41
-and papercut · glossy 0.41; every 2D style honours `//@palette`; desert · editorial 0.21 is the nearest palette pair. `reely style library` writes `docs/styles-library.md` + `docs/img/styles-library.webp` (each style's look, ground,
+and papercut · glossy 0.41; every 2D style honours `//@palette`; ocean · arctic are 0.36 apart, the nearest palettes desert · vintage 0.28 (a warning). `reely style library` writes `docs/styles-library.md` + `docs/img/styles-library.webp` (each style's look, ground,
 colour, swatches, texture, type, motion signature, nearest look, best-for topics). `reely style differ [--last 3]` ranks the
 styles and palettes by their distance to the last delivered videos in `videos/.ledger.json` (cached signatures, nothing
 drawn); `reely concepts` leans its choice of style toward one that looks unlike them (`LOOK`, a tie-breaker, not scored).
