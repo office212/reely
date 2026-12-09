@@ -82,7 +82,7 @@
 
   /** The sheet, drawn once per mood: the page, one large ring behind the stage, a horizon, a dotted margin rule. */
   const page = M =>
-    R.sprite('lineart:page4:' + M.key + M.top + M.hue + W, W, H, c => {
+    R.sprite('lineart:page5:' + M.key + M.top + M.hue + W, W, H, c => {
       const bg = sheet(M),
         line = M.dark ? K.mx(P.paper, bg, 0.12) : P.ink,
         spot = spotOf(M),
@@ -97,6 +97,17 @@
       c.beginPath();
       c.arc(cx + 26, cy + 30, rad, 0, TAU);
       c.fill();
+      c.save(); // …shaded the pen's way: diagonal hatching, never a gradient
+      c.clip();
+      c.strokeStyle = K.mx(bg, spot, M.dark ? 0.42 : 0.4);
+      c.lineWidth = 2.5;
+      c.beginPath();
+      for (let d = -rad * 2; d < rad * 2; d += 15) {
+        c.moveTo(cx + 26 + d - rad, cy + 30 + rad);
+        c.lineTo(cx + 26 + d + rad, cy + 30 - rad);
+      }
+      c.stroke();
+      c.restore();
       c.strokeStyle = rgba(line, M.dark ? 0.34 : 0.26);
       c.lineWidth = 3;
       c.beginPath();
@@ -241,6 +252,9 @@
       maxWidth: 900,
       /** A light serif in the pen's ink; the emphasised word in italics' place gets one pen stroke under it, in the accent. */
       paint(ctx, w) {
+        const o = Math.max(3, w.size * 0.045); // the letters cast the accent block too, slid down and to the right
+        ctx.fillStyle = cur.tint;
+        ctx.fillText(w.text, w.x + o, w.y + o * 1.15);
         ctx.fillStyle = cur.line;
         ctx.fillText(w.text, w.x, w.y);
         if (!w.em) return;
