@@ -452,7 +452,31 @@ flowchart LR
 ./reely studio            # → http://127.0.0.1:4180   (--open: open the browser · --port N · --videos DIR · --host)
 ```
 
-A local web app for people who never write code, on top of the same pipeline (stage 25). Type the question the video answers and the
+**A topic goes in, a finished video comes out.** Type the question and press **Make my video**: the director picks the best
+of three concepts, the studio writes `videos/<name>.scene.js` with a different picture on every card (figures that shine,
+particles, a liquid that fills, a card that unfolds, kinetic type, flows, comparisons; a camera move and a cut per scene, no
+two neighbours alike; one-word captions, a tension arc, an arranged score) and runs **one pipeline** in the background —
+the voice (Kokoro when it is installed, else the espeak draft, and the page says which), the build, the layout check, a
+fast proxy you can watch while the rest runs, perfect, the full render, the delivery file. The progress view shows each
+step, a percent and the time left (from `styles/budgets.json` when there is one, else from the frames done so far), with
+**Stop**, **Resume** after a failure and a plain sentence when a step needs a person (and *Continue anyway* where that is
+safe). The delivery file plays in the page and downloads. *Show me three ideas* is the slower road: three concepts with a
+thumbnail of their look, one picked by hand.
+
+**Choices, not code** (under *Choices* on the start page, and on the open video): a gallery of looks with thumbnails, palette
+swatches, the frame (9:16, 16:9, 1:1 — a look that cannot draw the frame is said at once), the length (15 / 30 / 60 / 90 s →
+4 / 6 / 9 / 12 scenes and their word budgets), a seamless loop, the voice (every installed speaker), the music's mood and
+tempo and whether it is arranged, the effects palette, the captions, and your own sentences (one a line: they become the
+scenes, with pictures timed on their words). Each choice is a `//@` line or a key of the video, written by
+`tools/_scenefile.py` — a save still rewrites only the values edited.
+
+**Cards.** Add, remove, reorder; a block picker (now with `particles`, `liquid`, `fold`, `pin`, `kinetic` and their main
+fields), a **cut** picker (every transition type, with a small moving preview) and a **camera** picker per card; *Another
+layout* makes a card's picture again from its sentence; **Undo / Redo** (Ctrl+Z, Ctrl+Shift+Z); edits are saved as you go;
+the start page lists your videos with their posters. **Make it look different** runs `reely variants` (style, palette) and
+shows a frame of each beside the video as it is; *Adopt* makes one the video.
+
+The pieces, one at a time: A local web app for people who never write code, on top of the same pipeline (stage 25). Type the question the video answers and the
 director proposes **three ideas** (`reely concepts`: a thesis, a look, colours, music, a tension shape, the moment to
 replay); pick one and the studio writes `videos/<name>.scene.js`, timed at a reading pace so it plays at once. Every scene
 is a **card**: the title, what the narrator says, the background mood, what it shows (a block and its main fields as forms),
@@ -471,10 +495,12 @@ form, a score that listens to the narrator, foley, the tension arc and the mix l
 | **Each card:** the title on screen, what the narrator says, the background mood | `title` `say` `bg` |
 | **What the card shows:** one of the blocks and its main fields (labels, pictures, steps, data as `label \| value`), and when it appears (seconds or `@word`) | `block` · `block.at` |
 | **A realistic shot**, as a sentence, with the catalog's words offered in a list | `shot` |
+| **A card's motion:** its camera move and the cut into it | `camera` · `transition` |
+| **The video's shape:** frame, loop, arranged score, effects, captions | `//@aspect` `//@loop` `//@music arrange=` `//@sfx` · `foley` · `captionStyle` |
 | **The scenes themselves:** add, move up, move down, remove | `scenes` |
 
 > [!IMPORTANT]
-> **What still needs the file.** The studio has no field for the camera, tracks, the actor, sound design and the mix,
+> **What still needs the file.** The studio has no field for camera keyframes, tracks, the actor, sound design and the mix,
 > tension and the colour script, worlds, planes, droste, time warps, the edit inside a scene (`punch` `coverage`
 > `insert`), a shot written as an object (positions, several subjects, `walk` / `hold` / `light` tracks, `weather`), pins,
 > `music.form`, `mic` and a scene's `voice`. A file that uses them still opens as cards: **Save** keeps every key, comment
@@ -491,7 +517,7 @@ form, a score that listens to the narrator, foley, the tension arc and the mix l
 - **Only on this machine.** It answers 127.0.0.1 / localhost only; writes need the page's own header; jobs are checked
   argument lists, never a shell.
 
-The guide's chapter 21 walks through it for a first-time user; `./reely selftest studio` tests it. The live editor in
+The guide's chapter 21 walks through it for a first-time user; `./reely selftest studio` tests it (`studio_make`: the primary flow to the proxy; `studio_flow`, slow: to the delivery file). The live editor in
 `reely dev` is its sibling for people who do write files ([make your first video](#make-your-first-video)).
 
 ---

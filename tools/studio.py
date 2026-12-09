@@ -13,6 +13,10 @@ with the catalog's words offered as buttons, the music → Save writes the file 
 (`reely preview`) and the whole video in the player → Narrate, Check, Judge, Render, Encode run the command line in the
 background, one job at a time, with their log streamed into the page (Perfect: `reely perfect`, the judge's safe fixes) → the delivery file to download, with captions.
 
+Make my video (tools/_studiomake.py): POST /api/make writes the file from the best concept — varied cards, the choices
+of the start page as //@ lines and video keys — and runs ONE pipeline in the background (narrate → build → check → proxy →
+perfect → render → encode) with a step, a percent and an ETA, stop, resume and a sentence when a step needs a person.
+
 The studio writes ordinary scene files: the command line reads them unchanged, and a file written by hand opens in the
 studio and saves back with only the edited values rewritten (tools/_scenefile.py: comments, formatting, expressions and
 keys the studio does not edit stay as they were). A file with draw() / setup() code, or in the older shape, is shown
@@ -739,7 +743,7 @@ class Studio:
             seed = int(body.get("seed") or 0)
         except (TypeError, ValueError):
             raise StudioError(400, "the seed is a number")
-        axes = [a for a in (body.get("axes") or ["style", "palette", "hook"]) if a in ("style", "palette", "hook", "music", "tension", "pace")] or ["style", "palette", "hook"]
+        axes = [a for a in (body.get("axes") or ["style", "palette"]) if a in ("style", "palette", "music")] or ["style", "palette"]
         argv = [sys.executable, "-u", str(ROOT / "reely.py"), "variants", str(p), "--n", "3", "--axes", ",".join(axes), "--seed", str(seed)]
         thumbs = self.outdir(name) / "studio"
         thumbs.mkdir(parents=True, exist_ok=True)
