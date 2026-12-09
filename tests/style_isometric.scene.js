@@ -50,7 +50,7 @@
         title: 'A city at *night*',
         say: 'A big city uses as much power as a million homes.',
         actor: { pose: [[0, 'idle'], ['@million', 'wow']], x: 830, y: 1390, scale: 0.6, from: 'right' },
-        block: { type: 'counter', to: 1000000, unit: 'homes', label: 'one big city', land: '@million' },
+        block: { type: 'counter', to: 1000000, unit: 'homes', object: 'house', land: '@million' },
         camera: 'settle',
       },
       {
