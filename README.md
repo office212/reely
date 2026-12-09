@@ -4,11 +4,11 @@
 
 <a href="#the-realistic-render-mode"><img src="docs/img/readme-showcase.webp" alt="Five frames of the realistic showcase video: a woman in window light, a man on the street, an elder in the lab, a child in the living room, the woman again speaking to the camera" width="100%"></a>
 
-<a href="#nineteen-styles-one-interface"><img src="docs/img/style-neon.webp" alt="The sky video in the neon style" width="32%"></a>
-<a href="#nineteen-styles-one-interface"><img src="docs/img/style-woodcut.webp" alt="The sky video in the woodcut style" width="32%"></a>
-<a href="#nineteen-styles-one-interface"><img src="docs/img/style-watercolor.webp" alt="The sky video in the watercolor style" width="32%"></a>
+<a href="#twenty-two-styles-one-interface"><img src="docs/img/style-neon.webp" alt="The sky video in the neon style" width="32%"></a>
+<a href="#twenty-two-styles-one-interface"><img src="docs/img/style-woodcut.webp" alt="The sky video in the woodcut style" width="32%"></a>
+<a href="#twenty-two-styles-one-interface"><img src="docs/img/style-watercolor.webp" alt="The sky video in the watercolor style" width="32%"></a>
 
-<sub>One scene file each. Above: <code>videos/voice.scene.js</code>, the realistic showcase. Below: <code>videos/sky.scene.js</code> in three of its nineteen styles — not one line of it changed.</sub>
+<sub>One scene file each. Above: <code>videos/voice.scene.js</code>, the realistic showcase. Below: <code>videos/sky.scene.js</code> in three of its twenty-two styles — not one line of it changed.</sub>
 
 <br>
 
@@ -36,7 +36,7 @@ a world that changes inside a shot, and a director that cuts, judges and deliver
 ![Web Audio](https://img.shields.io/badge/mastered-−16_LUFS-8a5cf6?style=flat-square)
 ![Player](https://img.shields.io/badge/player-zero_dependencies,_offline-2ea44f?style=flat-square)
 
-[Demo](#see-it) · [Features](#everything-reely-can-do) · [Quick start](#quick-start) · [Studio](#the-studio-no-code) · [Blocks](#the-authoring-layer-videos-from-blocks) · [Camera](#camera-tracks-and-the-beat) · [Realistic](#the-realistic-render-mode) · [Styles](#nineteen-styles-one-interface) · [Director](#the-director) · [Commands](#command-reference) · [Quality](#the-quality-program) · [Status](#status)
+[Demo](#see-it) · [Features](#everything-reely-can-do) · [Quick start](#quick-start) · [Studio](#the-studio-no-code) · [Blocks](#the-authoring-layer-videos-from-blocks) · [Camera](#camera-tracks-and-the-beat) · [Realistic](#the-realistic-render-mode) · [Styles](#twenty-two-styles-one-interface) · [Director](#the-director) · [Commands](#command-reference) · [Quality](#the-quality-program) · [Status](#status)
 
 </div>
 
@@ -66,7 +66,7 @@ a world that changes inside a shot, and a director that cuts, judges and deliver
 - [Type, foley and a score that listens](#type-foley-and-a-score-that-listens) (kinetic type, acting, foley, voicescore, style genomes)
   - [Music with a form, silence and the voice in the room](#music-with-a-form-silence-and-the-voice-in-the-room) (stage 19)
 - [Make your first video](#make-your-first-video) (from a topic to an mp4, step by step)
-- [Nineteen styles, one interface](#nineteen-styles-one-interface)
+- [Twenty-two styles, one interface](#twenty-two-styles-one-interface)
   - [Twelve palettes](#twelve-palettes) · [A different style for every video](#a-different-style-for-every-video) · [Variety](#variety-no-two-styles-look-alike) · [Writing a new style](#writing-a-new-style)
 - [The scene file](#the-scene-file) (meta keys, the scene context, vocabulary, fonts)
 - [The director](#the-director) (the arc; from a topic to a delivered file)
@@ -85,7 +85,7 @@ a world that changes inside a shot, and a director that cuts, judges and deliver
 
 > [!NOTE]
 > **Beta: the whole program is built, and it is not 1.0 yet.** Videos written as data (blocks, word-anchored narration)
-> or edited as cards in a no-code studio; a neural narrator; a 2D camera, layers across cuts, a beat grid, nineteen styles
+> or edited as cards in a no-code studio; a neural narrator; a 2D camera, layers across cuts, a beat grid, twenty-two styles
 > (and genomes that invent more); a realistic mode whose people gesture, react, walk, sit, lean and hold things in a world
 > that changes inside a shot; the director's edit inside a scene; a harder judge with a fix for every failure; delivery in
 > 9:16, 16:9 and 1:1; a likeness from a photo, with consent. All 26 stages of [PROGRAM.md](PROGRAM.md) are merged.
@@ -150,8 +150,8 @@ A video is data: a title, a sentence and a block per scene, timed by the narrati
 <td width="33%" valign="top">
 
 ### 🎨 2D styles and motion
-Nineteen styles, twelve palettes, genomes that invent more; motion signatures, worlds that change style mid-scene.<br>
-→ [Styles](#nineteen-styles-one-interface)
+Twenty-two styles, twelve palettes, genomes that invent more; motion signatures, worlds that change style mid-scene.<br>
+→ [Styles](#twenty-two-styles-one-interface)
 
 </td>
 <td width="33%" valign="top">
@@ -244,7 +244,7 @@ A no-code, accessible, installable app over all of it: a question in, three idea
 
 <br>
 
-- Nineteen styles: eighteen stylised (two of them WebGL) plus `realistic` → [styles](#nineteen-styles-one-interface)
+- Twenty-two styles: twenty-one stylised (two of them WebGL) plus `realistic` → [styles](#twenty-two-styles-one-interface)
 - Twelve palettes, any style takes any palette → [palettes](#twelve-palettes)
 - A style per title for a series (`styles.py --assign`) → [a style for every video](#a-different-style-for-every-video)
 - Style genomes: `reely style invent / breed / distance`, contrast-checked → [genomes](#type-foley-and-a-score-that-listens)
@@ -413,7 +413,7 @@ playwright install chromium            # or use any installed Chrome via --chrom
 ./reely render  videos/seed.scene.js --proxy  # → out/seed/seed.proxy.mp4  540×960, fast encode, its own cache: for looking and judging
 ./reely encode  videos/seed.scene.js       # → out/seed/seed.whatsapp.mp4 the delivery file at its size budget, the poster as its cover
 ./reely qa      videos/seed.scene.js       # → out/seed/qa.latest.json    every frame and the loudness of the mp4
-python styles.py                           # → out/styles.png             contact sheet + soundness check, all 19 styles
+python styles.py                           # → out/styles.png             contact sheet + soundness check, all 22 styles
 ```
 
 > [!TIP]
@@ -1170,7 +1170,7 @@ one scene afterwards? `python record.py videos/cats.scene.js --scenes 3` re-rend
 
 ---
 
-## Nineteen styles, one interface
+## Twenty-two styles, one interface
 
 <table>
 <tr>
@@ -1201,6 +1201,11 @@ one scene afterwards? `python record.py videos/cats.scene.js --scenes 3` re-rend
 <td align="center" width="25%"><a href="docs/img/style-noir.webp"><img src="docs/img/style-noir.webp" alt="videos/sky.scene.js in the noir style" width="100%"></a><br><sub><code>noir</code></sub></td>
 <td align="center" width="25%"><a href="docs/img/style-thermal.webp"><img src="docs/img/style-thermal.webp" alt="videos/sky.scene.js in the thermal style" width="100%"></a><br><sub><code>thermal</code></sub></td>
 <td align="center" width="25%"><a href="docs/img/style-realistic.webp"><img src="docs/img/style-realistic.webp" alt="videos/sky.scene.js in the realistic style" width="100%"></a><br><sub><code>realistic</code></sub></td>
+<td align="center" width="25%"><a href="docs/img/style-isometric.webp"><img src="docs/img/style-isometric.webp" alt="videos/sky.scene.js in the isometric style" width="100%"></a><br><sub><code>isometric</code></sub></td>
+</tr>
+<tr>
+<td align="center" width="25%"><a href="docs/img/style-swiss.webp"><img src="docs/img/style-swiss.webp" alt="videos/sky.scene.js in the swiss style" width="100%"></a><br><sub><code>swiss</code></sub></td>
+<td align="center" width="25%"><a href="docs/img/style-glass.webp"><img src="docs/img/style-glass.webp" alt="videos/sky.scene.js in the glass style" width="100%"></a><br><sub><code>glass</code></sub></td>
 </tr>
 </table>
 
@@ -1226,6 +1231,9 @@ one scene afterwards? `python record.py videos/cats.scene.js --scenes 3` re-rend
 | `origami` | folded paper: creased facets, two-tone folds, floating shadows | Ori | light | Canvas 2D |
 | `noir` | black-and-white film with one red accent: blinds, skyline, grain | Sam | dark | Canvas 2D |
 | `thermal` | a thermal receipt: 1-bit dot dither burned into paper, solid black lines, a red second colour, monospace print | Roll | light | Canvas 2D |
+| `isometric` | a clean isometric diorama on a 30° grid: three-tone extruded objects, long soft shadows, a tiled floor per mood, a miniature's tilt-shift | Cubo | light | Canvas 2D |
+| `swiss` | a Swiss kinetic poster: heavy grotesque type set flush left on a 12-column grid, giant scene numerals, colour blocks, rules, titles revealed through masks, flat pictograms | Otl | light | Canvas 2D |
+| `glass` | a product ad in gradient and glass: aurora backgrounds, frosted cards with a light rim, glowing glass shapes, smooth blurred-in type | Iri | light | Canvas 2D |
 | `realistic` | lit 3D shots through a lens: soft shadows, light in haze, depth of field, motion blur, fur, grain | the shot's subject | dark | WebGL (Three.js) · GPU style |
 
 Every style brings its own mascot, and every mascot understands the same seven poses, so
@@ -1235,6 +1243,14 @@ the subject of the shot is the character (see [The realistic render mode](#the-r
 [The 3D tiers](#the-3d-tiers)). `dotmatrix` adds four drawing helpers of its own for scenes written
 for it: `head`, `projector`, `depthMap` and `callout`. The look, mascot name and topic keywords of
 each style live in `styles/styles.json`.
+
+The three newest are built for a premium look at a low bitrate (`reely check`'s estimate on the sky video: isometric
+1.1 Mbit/s, swiss 0.55, glass 1.9; flat is 1.2): `isometric` extrudes every object, label plate and the mascot along
+the 30° grid and lays a long shadow behind it; `swiss` sets its titles flush left in a heavy grotesque, revealed through
+a mask, with the emphasised words on a colour bar, and the scene's number as a giant numeral bleeding off the page;
+`glass` stands the stage on a frosted card over a slowly moving aurora, its titles blurring into focus. Each draws all
+three frames. The fixtures `tests/style_isometric.scene.js`, `tests/style_swiss.scene.js` and `tests/style_glass.scene.js`
+show every block, the actor, the camera and the captions in them.
 
 ### Twelve palettes
 
@@ -1620,7 +1636,7 @@ Stage 21 made it harder and more useful:
 
 | | command | what it does |
 |---|---|---|
-| **Every frame** | `//@aspect 16:9` · `reely render x.scene.js --aspect 1:1` | the same scene file as a 1920×1080 or 1080×1080 video: written once in the 9:16 frame, its stage, boxes, actor, tracks and camera carried into the new frame zone by zone (the actor of a wide frame stands beside the stage), into its own folder (`out/x-16x9/`); the 9:16 render is unchanged byte for byte. `build` `check` `preview` `render` `qa` `judge` `poster` `encode` all take `--aspect`. Styles that draw 16:9 and 1:1: flat, halftone, neon, noir, papercut, pixel, thermal, watercolor and realistic |
+| **Every frame** | `//@aspect 16:9` · `reely render x.scene.js --aspect 1:1` | the same scene file as a 1920×1080 or 1080×1080 video: written once in the 9:16 frame, its stage, boxes, actor, tracks and camera carried into the new frame zone by zone (the actor of a wide frame stands beside the stage), into its own folder (`out/x-16x9/`); the 9:16 render is unchanged byte for byte. `build` `check` `preview` `render` `qa` `judge` `poster` `encode` all take `--aspect`. Styles that draw 16:9 and 1:1: flat, glass, halftone, isometric, neon, noir, papercut, pixel, swiss, thermal, watercolor and realistic |
 | **The file to post** | `reely encode x.scene.js --to whatsapp` | the master at its size budget: `whatsapp` (16 MB), `<N>MB`, `tiktok` `reels` `shorts` (the picture capped at 12 Mbit/s), `youtube` (16:9); two-pass, a remux when it already fits, the sound true-peak limited to −1.5 dBTP before AAC and measured, so `reely qa` passes |
 | **The cover** | `reely poster x.scene.js` | the best frame (title, figure, contrast, no caption chip) → `poster.png` and `thumb.png`; `reely encode` puts it on every delivery as cover art (`--no-poster`: the director's script instead) |
 | **Series** | `reely series new kitchen` · `//@series kitchen` · `reely series episode kitchen --topic "…"` | a bible — look, music, a cast, a set and light, an opening — laid under every episode's scene file; the next episode scaffolded and recorded in the bible |
@@ -1716,7 +1732,7 @@ Most commands that open a browser also take `--chrome PATH` (or `$REELY_CHROME`)
 | file | video | format | style | shows |
 |---|---|---|---|---|
 | `videos/seed.scene.js` | How Does a Seed Know Which Way Is Up? | 10 × 8 s = 80 s | `watercolor` | the proof video and the [live demo](https://office212.github.io/reely/demo/) |
-| `videos/sky.scene.js` | Why is the sky blue? | 10 scenes, narration-timed ≈ 76 s | any | built with blocks only; style-agnostic: the file `styles.py` renders in all 19 styles |
+| `videos/sky.scene.js` | Why is the sky blue? | 10 scenes, narration-timed ≈ 76 s | any | built with blocks only; style-agnostic: the file `styles.py` renders in all 22 styles |
 | `videos/ice.scene.js` | Why Does Ice Float? | 10 scenes, narration-timed ≈ 73 s | `flat` + `arctic` | built with blocks only, narrated, every event anchored to a word |
 | `videos/leaves.scene.js` | Why Do Leaves Change Colour? | 9 × 70/9 s = 70 s | `papercut` | a fractional scene length; timing read from the engine |
 | `videos/salt.scene.js` | Why Is the Ocean Salty? | 12 × 7.5 s = 90 s | `flat` | a long format, sound scored entirely by the director |
@@ -1952,7 +1968,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `engine.js` | deterministic player, utility belt, typography, transitions, timeline, physics |
 | `audio.js` | master clock, scheduler, effect library, generative music, narration bus, loudness |
 | `director.js` | narrative arc for any scene count: intensity, sound density, music moods, pacing |
-| `styles/*.js` | the nineteen style modules (`_kit.js` is the shared kit for the twelve newest; `_genome.js` paints a style written as data) |
+| `styles/*.js` | the twenty-two style modules (`_kit.js` is the shared kit for the twelve newest; `_genome.js` paints a style written as data) |
 | `styles/genomes/*.json` | style genomes (`reely style invent / breed`): palette, fonts, brush, shape, backgrounds, motion and sound as data |
 | `styles/_cast.js` · `_gltf.js` · `_hair.js` · `_skin.js` | the realistic cast: the Vitruvian, MakeHuman, stylized and sculpted bodies, the facial rig, glTF models, strand hair, the skin model |
 | `assets/` | the cast's committed models and maps (`vitruvian/` `makehuman/` `stylized/` `animals/`), each with its licence in `CREDITS.md` |
@@ -2308,14 +2324,14 @@ the realistic people, its before / after proof. It is not called 1.0 yet, for th
 - **Realistic is a render look, not photography.** Close up, a face is a lit sculpture ([docs/realistic.md](docs/realistic.md)
   compares it plainly with a reference clip); the voice showcase's scene 9 scores 0 on the grade's `life` part.
 - **Walking, sitting, leaning and holding** are the Vitruvian body's; gestures are the Vitruvian and stylized bodies'.
-- **16:9 and 1:1** are drawn by nine styles (flat, halftone, neon, noir, papercut, pixel, thermal, watercolor, realistic);
+- **16:9 and 1:1** are drawn by twelve styles (flat, glass, halftone, isometric, neon, noir, papercut, pixel, swiss, thermal, watercolor, realistic);
   the others refuse another aspect with one line.
 - **The penguin example has no voice:** its word timings are estimated (`reely narrate --estimate`).
 - **Most example videos predate** the camera, tracks, the beat grid, sound design and the rest; the fixtures in `tests/`,
   the showreel, `yawn` and `voice` use them. A sound bed from an audio file (`file:`) is not built: beds are synthesised.
 - **Live 60 fps at full 1080×1920 is not reached on a CPU.** The adaptive governor lowers the resolution; recording is
   unaffected.
-- **Nineteen styles** cover nineteen videos with no repeat (sixteen without the GPU styles); `reely style invent` / `breed`
+- **Twenty-two styles** cover twenty-two videos with no repeat (nineteen without the GPU styles); `reely style invent` / `breed`
   writes more as genomes. The goal is fifty hand-made ones.
 
 **Next:** the open items above (★★, the studio showcase, is done: judged 95/100).
@@ -2446,7 +2462,7 @@ and Akhal-Teke horse (Animal Animator, CC BY 4.0): the `cat` stays sculpted and 
 | playback looks soft | the adaptive governor lowered the resolution to hold the frame rate; pause to see the full-resolution frame, or set `Reel.config.adaptive = false` |
 | pixels differ between two machines | expected across operating systems (text anti-aliasing) and with `--gpu`; on one machine with the default CPU path they are identical |
 | *the Kokoro model is not installed* | the neural voice is fetched once: `./reely voices install kokoro` (≈ 132 MB); or narrate with the espeak-ng draft (`--engine espeak`, the default) |
-| `BUILD FAILED` … *//@aspect 16:9: the woodcut style draws 9:16 only so far* | only flat, halftone, neon, noir, papercut, pixel, thermal, watercolor and realistic draw 16:9 and 1:1: render in one of them, or keep 9:16 |
+| `BUILD FAILED` … *//@aspect 16:9: the woodcut style draws 9:16 only so far* | only flat, glass, halftone, isometric, neon, noir, papercut, pixel, swiss, thermal, watercolor and realistic draw 16:9 and 1:1: render in one of them, or keep 9:16 |
 | `BUILD FAILED` … *//@likeness* | the line needs `consent=yes`, a file `reely likeness` wrote and nobody edited since, and a realistic person with `options: { likeness: true }` (not the stylized body) |
 | a person's `walk`, `pose: 'sit'` or `hold` is refused | walking, sitting, leaning and holding are the Vitruvian body's: leave out `base` / `body`, or let the person stand |
 | the studio opens a file read-only | it has `draw()` / `setup()` code or the older `//@scenes` + `titles` shape: edit it by hand (the job buttons still work) |

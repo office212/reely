@@ -72,7 +72,7 @@ EXPLAINER_S, LOOP_S = 80.0, 12.0  # the length a concept is costed at: an explai
 STYLE_KBPS = {
     "blueprint": 5501, "chalkboard": 4691, "dotmatrix": 4386, "flat": 1192, "glossy": 1402, "halftone": 5264, "neon": 4298,
     "noir": 9659, "origami": 2587, "papercut": 2968, "pixel": 1060, "retro": 5340, "stainedglass": 3237, "thermal": 1113, "watercolor": 2264,
-    "woodcut": 3987,
+    "woodcut": 3987, "isometric": 1144, "swiss": 549, "glass": 1855,
 }
 
 # The words that pull a topic toward a mood of the score (audio.js MOODS).
