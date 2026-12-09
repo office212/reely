@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reely Studio</title>
-<meta name="description" content="Make a vertical explainer video without writing code: a topic in, the director's ideas, scenes as cards, a preview, the delivery file out.">
+<meta name="description" content="Make a vertical explainer video without writing code: a topic in, a finished video out — the director's ideas, scenes as cards, one button that narrates, checks, renders and encodes.">
 <meta name="theme-color" content="#14161f">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
@@ -29,17 +29,23 @@
 <main id="main" tabindex="-1">
 
   <section id="start" aria-labelledby="start-h">
-    <h2 id="start-h">Start a new video</h2>
-    <p class="lead">Write the question your video answers. The director suggests three different ways to tell it; pick one and the studio writes the scenes for you to fill in.</p>
-    <form id="topic-form" class="row-form">
-      <div class="field grow">
-        <label for="topic">Your question <span class="req">(required)</span></label>
-        <input id="topic" name="topic" type="text" required maxlength="200" autocomplete="off" placeholder="Why does ice float?" aria-describedby="topic-hint">
-        <p id="topic-hint" class="hint">One question, in plain words. English only.</p>
-      </div>
-      <button type="submit" class="primary" id="get-ideas">Get three ideas</button>
-    </form>
-    <div id="start-status" class="status" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div class="hero">
+      <h2 id="start-h">Make a video</h2>
+      <p class="lead">Write the question your video answers and press <strong>Make my video</strong>. The studio picks an idea, writes the scenes, records the voice, checks and fixes them, renders and hands you the file. No code.</p>
+      <form id="topic-form" class="topic-form">
+        <div class="field grow">
+          <label for="topic">Your question <span class="req">(required)</span></label>
+          <input id="topic" name="topic" type="text" required maxlength="200" autocomplete="off" placeholder="Why does ice float?" aria-describedby="topic-hint">
+          <p id="topic-hint" class="hint">One question, in plain words. English only. Press Enter to see three ideas first.</p>
+        </div>
+        <div class="topic-buttons">
+          <button type="button" class="primary big" id="make">Make my video</button>
+          <button type="submit" id="get-ideas">Show me three ideas</button>
+        </div>
+      </form>
+      <div id="start-status" class="status" role="status" aria-live="polite" aria-atomic="true"></div>
+    </div>
+
     <div id="ideas" hidden>
       <form id="create-form">
         <fieldset>
@@ -53,10 +59,68 @@
             <p id="video-name-hint" class="hint">Small letters, digits and dashes. It becomes videos/<span id="name-echo">name</span>.scene.js</p>
           </div>
           <button type="button" id="more-ideas">Three other ideas</button>
-          <button type="submit" class="primary" id="create">Create the video</button>
+          <button type="submit" id="create">Create the video</button>
+          <button type="button" class="primary" id="make-picked">Make this one</button>
         </div>
+        <p class="hint">Create the video opens its scenes as cards to edit first. Make this one writes, records and renders it in one go.</p>
       </form>
     </div>
+
+    <details id="choices" class="choices" open>
+      <summary>Choices <span class="hint">— every one is optional: untouched, the director decides</span></summary>
+      <fieldset>
+        <legend>Look</legend>
+        <div id="c-style" class="gallery" role="radiogroup" aria-label="Look"></div>
+        <p id="c-style-hint" class="hint" aria-live="polite"></p>
+      </fieldset>
+      <fieldset>
+        <legend>Colours</legend>
+        <div id="c-palette" class="swatch-list" role="radiogroup" aria-label="Colours"></div>
+      </fieldset>
+      <div class="choice-row">
+        <fieldset>
+          <legend>Frame</legend>
+          <div id="c-aspect" class="chips" role="radiogroup" aria-label="Frame"></div>
+          <p id="c-aspect-hint" class="hint" aria-live="polite"></p>
+        </fieldset>
+        <fieldset>
+          <legend>Length</legend>
+          <div id="c-length" class="chips" role="radiogroup" aria-label="Length"></div>
+          <p id="c-length-hint" class="hint" aria-live="polite"></p>
+          <p class="check"><input type="checkbox" id="c-loop"><label for="c-loop">A seamless loop: the end flows into the start</label></p>
+        </fieldset>
+      </div>
+      <div class="choice-row">
+        <fieldset>
+          <legend>Voice</legend>
+          <div class="field"><label for="c-voice">Who speaks</label><select id="c-voice" aria-describedby="c-voice-hint"></select>
+            <p id="c-voice-hint" class="hint"></p></div>
+          <div class="field" id="c-preset-box" hidden><label for="c-preset">Voice preset</label><select id="c-preset"></select></div>
+        </fieldset>
+        <fieldset>
+          <legend>Music and sound</legend>
+          <div class="grid">
+            <div class="field"><label for="c-mood">Music mood</label><select id="c-mood"></select></div>
+            <div class="field"><label for="c-tempo">Tempo</label><select id="c-tempo"><option value="">the director's</option><option value="76">slow (76)</option><option value="96">medium (96)</option><option value="112">lively (112)</option><option value="128">fast (128)</option></select></div>
+            <div class="field" id="c-genre-box" hidden><label for="c-genre">Genre</label><select id="c-genre"></select></div>
+            <div class="field"><label for="c-sfx">Sound effects</label><select id="c-sfx"></select></div>
+            <div class="field"><label for="c-captions">Captions</label><select id="c-captions"></select></div>
+          </div>
+          <p class="check"><input type="checkbox" id="c-arrange" checked><label for="c-arrange">Arranged music: sections, drums, a bass line and a motif</label></p>
+        </fieldset>
+      </div>
+      <fieldset>
+        <legend>Your own words <span class="req">(optional)</span></legend>
+        <div class="field"><label for="c-script">What the narrator says — one sentence per line, one line per scene</label>
+          <textarea id="c-script" rows="5" aria-describedby="c-script-hint" placeholder="Almost every solid sinks in its own liquid.&#10;But water locks into open hexagons as it freezes."></textarea>
+          <p id="c-script-hint" class="hint">The studio does not know the facts of your topic. Without your sentences it writes placeholder lines from the director's brief, and the cards say so: replace them there. Put a word between stars (<code>*floats*</code>) to emphasise it.</p></div>
+      </fieldset>
+    </details>
+
+    <section id="projects-box" aria-labelledby="projects-h">
+      <h3 id="projects-h">Your videos</h3>
+      <ul id="projects" class="projects"></ul>
+    </section>
   </section>
 
   <section id="editor" aria-labelledby="editor-h" hidden>
@@ -65,12 +129,46 @@
     <div id="banner" class="banner" role="alert" hidden></div>
     <pre id="source" class="source" tabindex="0" aria-label="The scene file's text (read-only)" hidden></pre>
 
+    <section id="progress" class="progress" aria-labelledby="progress-h" hidden>
+      <h3 id="progress-h">Making your video</h3>
+      <p id="p-state" class="p-state" role="status" aria-live="polite" aria-atomic="true"></p>
+      <div class="p-bar-row"><label for="p-bar" class="visually-hidden">The whole video</label><progress id="p-bar" max="100" value="0"></progress><span id="p-percent" aria-hidden="true"></span></div>
+      <p id="p-eta" class="hint"></p>
+      <ol id="p-steps" class="p-steps" aria-label="Steps"></ol>
+      <div id="p-message" class="banner" role="alert" hidden></div>
+      <div class="p-buttons">
+        <button type="button" id="p-cancel">Stop</button>
+        <button type="button" id="p-resume" class="primary" hidden>Resume</button>
+        <button type="button" id="p-continue" hidden>Continue anyway</button>
+        <button type="button" id="p-again" hidden>Make it again</button>
+      </div>
+      <div class="p-videos">
+        <figure id="p-proxy" hidden></figure>
+        <figure id="p-result" hidden></figure>
+      </div>
+    </section>
+
+    <div class="toolbar" role="group" aria-label="This video">
+      <button type="button" class="primary" id="make-existing">Make my video</button>
+      <button type="button" id="undo" aria-keyshortcuts="Control+Z" disabled>Undo</button>
+      <button type="button" id="redo" aria-keyshortcuts="Control+Shift+Z" disabled>Redo</button>
+      <button type="button" id="variants-open">Make it look different</button>
+      <span class="check"><input type="checkbox" id="autosave" checked><label for="autosave">Save as I go</label></span>
+    </div>
+    <section id="variants" class="variants" aria-labelledby="variants-h" hidden>
+      <h3 id="variants-h">The same video, looking different</h3>
+      <p class="hint">Three variants of this video — another look, other colours, another opening. Adopt one and it becomes the video (the one you have is kept as a backup).</p>
+      <p id="variants-status" class="status" role="status" aria-live="polite"></p>
+      <ul id="variants-list" class="variant-list"></ul>
+      <div class="p-buttons"><button type="button" id="variants-more">Three other variants</button><button type="button" id="variants-close">Close</button></div>
+    </section>
+
     <form id="video-form" class="video-form" novalidate>
       <fieldset>
         <legend>The whole video</legend>
         <div class="grid">
           <div class="field wide"><label for="v-title">Title <span class="req">(required)</span></label><input id="v-title" type="text" maxlength="120" required></div>
-          <div class="field"><label for="v-style">Look (style)</label><select id="v-style" aria-describedby="v-style-hint"></select><p id="v-style-hint" class="hint"></p></div>
+          <div class="field"><label for="v-style">Look (style)</label><select id="v-style" aria-describedby="v-style-hint"></select><p id="v-style-hint" class="hint"></p><img id="v-style-thumb" class="style-thumb" alt="" hidden></div>
           <div class="field"><label for="v-palette">Colours (palette)</label><select id="v-palette" aria-describedby="v-palette-hint"></select><p id="v-palette-hint" class="hint"></p></div>
           <div class="field"><label for="v-mood">Music mood</label><select id="v-mood"></select></div>
           <div class="field"><label for="v-tempo">Music tempo (beats per minute)</label><input id="v-tempo" type="number" min="40" max="200" step="1" inputmode="numeric"></div>
@@ -78,8 +176,13 @@
           <div class="field"><label for="v-arp">Arpeggio</label><select id="v-arp"><option value="on">on</option><option value="off">off</option></select></div>
           <div class="field"><label for="v-sub">Sub bass</label><select id="v-sub"><option value="on">on</option><option value="off">off</option></select></div>
           <div class="field"><label for="v-deliver">Where it goes</label><select id="v-deliver" aria-describedby="v-deliver-hint">
-            <option value="">Not set (the 16 MB WhatsApp budget)</option><option value="whatsapp">WhatsApp (16 MB)</option><option value="tiktok">TikTok</option><option value="reels">Instagram Reels</option><option value="shorts">YouTube Shorts</option></select>
+            <option value="">Not set (the 16 MB WhatsApp budget)</option><option value="whatsapp">WhatsApp (16 MB)</option><option value="tiktok">TikTok</option><option value="reels">Instagram Reels</option><option value="shorts">YouTube Shorts</option><option value="youtube">YouTube (wide)</option></select>
             <p id="v-deliver-hint" class="hint">The delivery file is encoded for this.</p></div>
+          <div class="field"><label for="v-aspect">Frame</label><select id="v-aspect" aria-describedby="v-aspect-hint"></select><p id="v-aspect-hint" class="hint">Tall for phones, wide for YouTube, square for a feed.</p></div>
+          <div class="field"><label for="v-loop">Seamless loop</label><select id="v-loop"><option value="">off</option><option value="on">on</option></select></div>
+          <div class="field"><label for="v-arrange">Arranged music</label><select id="v-arrange" aria-describedby="v-arrange-hint"><option value="">off</option><option value="on">on</option></select><p id="v-arrange-hint" class="hint">Sections, drums, a bass line and a motif.</p></div>
+          <div class="field"><label for="v-sfx">Sound effects</label><select id="v-sfx"></select></div>
+          <div class="field"><label for="v-captions">Captions</label><select id="v-captions"></select></div>
           <div class="field"><label for="v-form">Music with a form</label><select id="v-form" aria-describedby="v-form-hint"></select><p id="v-form-hint" class="hint">An intro, a build, a drop on the peak and a landing.</p></div>
           <div class="field"><label for="v-follow">Music listens to the narrator</label><select id="v-follow" aria-describedby="v-follow-hint"></select><p id="v-follow-hint" class="hint">Space under every phrase, a fill in every breath.</p></div>
           <div class="field"><label for="v-foley">Sounds from the picture (foley)</label><select id="v-foley" aria-describedby="v-foley-hint"></select><p id="v-foley-hint" class="hint">Taps, swishes and thumps where things move.</p></div>
@@ -115,13 +218,13 @@
       <select id="o-score"><option value="">the bar</option><option value="90">90</option><option value="95">95</option></select><span class="hint">judge, make the safe fixes, judge again</span></div>
     <div class="action">
       <button type="button" id="run-render" data-job="render">Render</button>
-      <input type="checkbox" id="o-proxy"><label for="o-proxy">Fast proxy only</label>
-      <input type="checkbox" id="o-draft"><label for="o-draft">Draft quality (3D looks: a quick rehearsal)</label>
+      <span class="pair"><input type="checkbox" id="o-proxy"><label for="o-proxy">Fast proxy only</label></span>
+      <span class="pair"><input type="checkbox" id="o-draft"><label for="o-draft">Draft quality (3D looks: a quick rehearsal)</label></span>
     </div>
     <div class="action">
       <button type="button" id="run-encode" data-job="encode">Encode</button>
       <label for="o-to">for</label>
-      <select id="o-to"><option value="">its delivery target</option><option value="whatsapp">WhatsApp</option><option value="tiktok">TikTok</option><option value="reels">Reels</option><option value="shorts">Shorts</option></select>
+      <select id="o-to"><option value="">its delivery target</option><option value="whatsapp">WhatsApp</option><option value="tiktok">TikTok</option><option value="reels">Reels</option><option value="shorts">Shorts</option><option value="youtube">YouTube</option></select>
     </div>
   </div>
 
@@ -158,6 +261,7 @@
     <thead><tr><th scope="col">Keys</th><th scope="col">What they do</th></tr></thead>
     <tbody>
       <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd> (<kbd>⌘</kbd>+<kbd>S</kbd> on a Mac)</td><td>Save the video (also in a text field)</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Undo and redo an edit (outside a text field)</td></tr>
       <tr><td><kbd>?</kbd></td><td>Show this list</td></tr>
       <tr><td><kbd>N</kbd></td><td>Start a new video</td></tr>
       <tr><td><kbd>O</kbd></td><td>Open a video</td></tr>
