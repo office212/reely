@@ -2287,17 +2287,22 @@ tracks: [
 | `stop` | metres short of the target the camera comes to rest (realistic; default: a head fills the frame) |
 | `duration` | seconds of the cut (default the style’s, at least 0.9 s is good); the outgoing scene runs on past its end while it plays |
 
-#### One-word captions (`captionStyle: 'word'` or `{ mode: 'word', … }` next to `scenes`)
+#### Big captions (`captionStyle: 'word'` — one word at a time — or `'phrase'` — two or three; `{ mode, … }` next to `scenes`; a style's own defaults: its `captionStyle.word`)
 
 | key | what it does |
 |---|---|
-| `size` | the type size in px (default 118; a long word shrinks to fit 840 px) |
+| `mode` | 'word': the word being said, alone · 'phrase': a group of two or three words (never across a comma, a sentence end or a pause), the one being said in the highlight and a little larger · 'chip': the default chip of a few words |
+| `size` | the type size in px (default 118, a group 92; a long word shrinks to fit 840 px, a group takes two lines first) |
 | `upper` | true: in capitals |
-| `color` | the word's colour (default white) |
-| `highlight` | a *starred* word's colour (default the style's caption highlight, else //@ui) |
+| `color` | the words' colour (default white) |
+| `highlight` | the colour of a *starred* word (one word at a time) or of the word being said (a group), and of the emphasis mark (default the style's caption highlight, else //@ui; lifted until it reads 4.5 : 1 on the outline) |
+| `mark` | how a *starred* word is marked: 'underline' (default: a stroke drawn under it as it is said) · 'box' (a plate in the highlight behind it, the word in ink) · 'none' |
+| `scale` | a group: how much larger the word being said is set, 1…1.4 (default 1.12; 1: only its colour changes) |
+| `pop` | how hard each word or group pops in, 0…1.5 (default 1; the tension curve drives it) |
 | `outline` | the dark outline, × the size (default 0.16) |
-| `plate` | true: the style's caption chip behind the word instead of the outline |
-| `y` | the word’s centre (default: on the caption line, its bottom at y 1500) |
+| `plate` | true: the style's caption chip behind the words instead of the outline |
+| `maxWords · maxChars` | a group: at most this many words (3) and letters (16) |
+| `y` | the centre of the type (default: on the caption line, its bottom at y 1500) |
 
 #### Particle kinds (`kind:` of a `particles` block, or of a scene's or the video's `particles: { … }` layer)
 
