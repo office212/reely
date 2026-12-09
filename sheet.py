@@ -771,6 +771,11 @@ def main():
             for r in rows:
                 page.evaluate(BENCH_JS, [r["t"], 1])  # the caches for this size, kept out of the measurement
                 r["live"] = page.evaluate(BENCH_JS, [r["t"], a.bench])["warm"]
+        try:  # the style's render budget (styles/budgets.json): this machine's speed, by the bench's calibration loop (its own canvas)
+            from tools import bench as _bench
+            calibration = page.evaluate(_bench.CALIBRATE_JS, 7) if not worlds and (W, H) == (1080, 1920) else None
+        except Exception:  # noqa: BLE001 - the budget line is a guide; never the reason a check fails
+            _bench, calibration = None, None
         renderer = page.evaluate(RENDERER_JS)  # asked last, so the probe cannot touch a measured frame
         browser.close()
 
@@ -835,6 +840,10 @@ def main():
         print(f"  ⚠ budget: t={r['t']:.2f}s renders in {r['warm']:.1f} ms (> {BUDGET_MS:.0f} ms)" + (f" · {r['live']:.1f} ms at the live floor" if live else ""))
     if not over and not (info["gpu"] and soft):
         print(f"  ✓ every sampled frame is inside the {BUDGET_MS:.0f} ms budget")
+    if calibration:
+        level, text = _bench.check_line(info["id"], avg, calibration, size=(W, H))
+        if level:
+            print(f"  {'✓' if level == 'ok' else '!'} style budget: {text}")
     for t, wrong in broken:
         print(f"  ✗ frame: scene {scene_of(t)} · t={t:.2f}s · {wrong}")
     if not broken:

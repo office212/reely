@@ -1,0 +1,136 @@
+{
+ "format": "reely-budgets/1",
+ "about": "per-style render budgets at 1080×1920, measured on tests/bench.scene.js by `reely bench` (tools/bench.py): draw = ms per frame of render(t), wall70 = s for a 70 s video at 30 fps on the reference machine; 1.5× the measured median, rounded up. Times measured elsewhere are normalised by the calibration loop first. A new style adds its own entry (`reely bench --styles <id> --write-budgets`); `reely bench --check` fails without one.",
+ "reference": {
+  "machine": {
+   "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+   "cores": 4.0,
+   "logical": 4,
+   "memGB": 15.7,
+   "system": "Linux 6.18.44-fc-v1362",
+   "python": "3.13.18"
+  },
+  "calibration": 39.2,
+  "date": "2026-12-08"
+ },
+ "headroom": 1.5,
+ "classes": {
+  "fast": {
+   "draw": 25,
+   "about": "a 2D style that draws a frame in 25 ms or less: the target for premium stylized videos"
+  },
+  "2d": {
+   "about": "Canvas 2D, drawn by Skia on the CPU"
+  },
+  "3d": {
+   "about": "WebGL on the CPU rasteriser (SwiftShader) here; a real GPU draws it many times faster"
+  }
+ },
+ "styles": {
+  "blueprint": {
+   "class": "2d",
+   "draw": 65,
+   "wall70": 150
+  },
+  "chalkboard": {
+   "class": "2d",
+   "draw": 55,
+   "wall70": 130
+  },
+  "dotmatrix": {
+   "class": "2d",
+   "draw": 60,
+   "wall70": 130
+  },
+  "flat": {
+   "class": "fast",
+   "draw": 25,
+   "wall70": 90
+  },
+  "glass": {
+   "class": "fast",
+   "draw": 35,
+   "wall70": 140
+  },
+  "glossy": {
+   "class": "2d",
+   "draw": 50,
+   "wall70": 130
+  },
+  "halftone": {
+   "class": "2d",
+   "draw": 50,
+   "wall70": 130
+  },
+  "isometric": {
+   "class": "2d",
+   "draw": 40,
+   "wall70": 110
+  },
+  "neon": {
+   "class": "2d",
+   "draw": 55,
+   "wall70": 140
+  },
+  "noir": {
+   "class": "2d",
+   "draw": 50,
+   "wall70": 130
+  },
+  "origami": {
+   "class": "fast",
+   "draw": 35,
+   "wall70": 120
+  },
+  "papercut": {
+   "class": "2d",
+   "draw": 45,
+   "wall70": 130
+  },
+  "pixel": {
+   "class": "fast",
+   "draw": 20,
+   "wall70": 70
+  },
+  "retro": {
+   "class": "fast",
+   "draw": 20,
+   "wall70": 100
+  },
+  "space": {
+   "class": "3d",
+   "draw": 100,
+   "wall70": 190
+  },
+  "stainedglass": {
+   "class": "2d",
+   "draw": 80,
+   "wall70": 150
+  },
+  "swiss": {
+   "class": "fast",
+   "draw": 15,
+   "wall70": 90
+  },
+  "thermal": {
+   "class": "fast",
+   "draw": 25,
+   "wall70": 100
+  },
+  "three3d": {
+   "class": "3d",
+   "draw": 235,
+   "wall70": 370
+  },
+  "watercolor": {
+   "class": "2d",
+   "draw": 45,
+   "wall70": 130
+  },
+  "woodcut": {
+   "class": "fast",
+   "draw": 30,
+   "wall70": 110
+  }
+ }
+}
