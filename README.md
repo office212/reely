@@ -252,6 +252,7 @@ A no-code, accessible, installable app over all of it: a question in, three idea
 - Motion signatures: `//@motion style` (each material moves its own way) → [the scene file](#meta-keys)
 - Living styles: `worlds` / `world:` change style at a cut or inside a scene (bloom, pixelate, scan, paper-tear) → [beyond the camera](#beyond-the-camera-worlds-morphs-droste-depth-and-colour)
 - Cuts that move: `push` `slide` `match` `morph`, and `into` (fly into a target) → [beyond the camera](#beyond-the-camera-worlds-morphs-droste-depth-and-colour)
+- Premium cuts: `fold` `curl` `shape` `liquid` `zoom` `flash` `panels` `stripes`, a `fold` block (gatefold, accordion, corner) and `rack: '@word'` → [beyond the camera](#beyond-the-camera-worlds-morphs-droste-depth-and-colour)
 - Kinetic type: `pop` `slam` `type` `wave` `stack` `split` → [kinetic type](#type-foley-and-a-score-that-listens)
 - The colour script: `colorscript: 'auto'` grades the video along its tension → [beyond the camera](#beyond-the-camera-worlds-morphs-droste-depth-and-colour)
 - `//@texture static | live | off` and moving-texture accents, for the bitrate → [blocks](#the-authoring-layer-videos-from-blocks)
@@ -625,6 +626,19 @@ another track; `cycle` adds a sine in seconds or beats. `under` (after the backg
 the blocks, below the title) are in the world, where `depth` is the parallax; `hud` is screen-fixed. A track draws the
 same thing in both pictures of a transition, so it never jumps at a cut. An `over` or `hud` track that covers a label is
 a layout error that names it: `the over track 'moon' covers the figure label “low tide”`.
+
+**Premium cuts** (`modules/cuts.js`) are for the stylized styles: a paper `fold`, a page `curl`, a `shape` that grows
+from a point (a circle, a diamond, a blob or any library object), a `liquid` wave with a meniscus, a `zoom`-through with
+motion blur, a `flash` of light leaking in from the edges, `panels` that slide apart and venetian `stripes`. Each brings
+its own length, ease and a quiet sound, follows the motion signature under `//@motion style`, and works under a lens, at a
+loop's seam, at every aspect and inside a framed style's border. A `fold` block unfolds a card (gatefold, accordion or a
+folded corner, its facets lit by their angle), and `rack: '@word'` on a scene racks its lens from the near planes onto
+the figure on the word.
+
+```js
+{ say: '…', transition: { type: 'fold', dir: 'left' }, block: { type: 'fold', style: 'gatefold', object: 'bulb', label: 'one idea', land: '@idea' } },
+{ say: '…the next page.', transition: { type: 'curl', from: 'bottom-right' }, rack: '@next', planes: [{ depth: 2.4, object: 'leaf', at: [140, 1250] }] },
+```
 
 **The beat grid** puts picture and sound on one clock. The generative score's grid is exact (its own tempo, a bar line
 every four beats). A `//@music file=` track is measured by `./reely beats videos/x.scene.js` (tempo, beats, downbeats,
@@ -1461,7 +1475,7 @@ Varela Round also ship a Hebrew subset. To add a family, drop its `woff2` files 
 | **Signature sets** | `brushDab` `brushSweep` `waterDrip` · `paperRustle` `paperTear` · `neonBuzz` `neonFlick` · `crackle` · `bloop` `slide` · `squeak` `shine` · `boom` `swell` `glassPing` · `headTick` `printFeed` |
 | **Moods** | `dreamy` `playful` `tense` `wonder` `calm` |
 | **Stingers** | `rise` `hit` `bloom` `resolve` `question` `sparkle` |
-| **Transitions** | `wipe` `iris` `dissolve` `brush` `tear` `cut` (a hard cut, no sound); `push` `slide` (`dir`: left right up down) and `match` `morph` (`from`, `to`) move the pictures |
+| **Transitions** | `wipe` `iris` `dissolve` `brush` `tear` `cut` (a hard cut, no sound); `push` `slide` (`dir`: left right up down) and `match` `morph` (`from`, `to`) move the pictures; the premium cuts `fold` `curl` `shape` `liquid` `zoom` `flash` `panels` `stripes` (modules/cuts.js) bring their own length, ease and sound |
 
 </details>
 
@@ -1895,7 +1909,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `assets/` | the cast's committed models and maps (`vitruvian/` `makehuman/` `stylized/` `animals/`), each with its licence in `CREDITS.md` |
 | `styles/realistic.js` · `styles/_models.js` | the realistic render mode: renderer, light rigs, lens, particles · the sculpting kit and the subjects |
 | `blocks.js` · `objects.js` | the block catalog (comparison, flow, graph…) and the icon library every style draws in its own look |
-| `modules/*.js` | twenty-three engine modules bundled into every video: `series` `motion` `tension` `edit` `multiplane` `droste` `camera` `beats` `tracks` `kinetic` `loop` `reactive` `morph` `worlds` `graphics` `synth` `sound` `foley` `musicform` `voicescore` `mic` `timewarp` `colorscript` (`./reely catalog` lists what each reads and hooks) |
+| `modules/*.js` | twenty-five engine modules bundled into every video: `series` `motion` `tension` `cuts` `edit` `multiplane` `droste` `camera` `beats` `tracks` `kinetic` `loop` `reactive` `morph` `worlds` `graphics` `fx` `synth` `sound` `foley` `musicform` `voicescore` `mic` `timewarp` `colorscript` (`./reely catalog` lists what each reads and hooks) |
 | `palettes.json` | twelve named palettes; every style takes any palette |
 | `videos/seed.scene.js` | the proof video (watercolor, 10 × 8 s) |
 | `videos/leaves.scene.js` | 9 scenes × 70/9 s = 70 s (papercut) |
@@ -1923,7 +1937,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 
 **Everything past the core plugs in the same way.** Every `modules/*.js` is bundled into every video (alphabetically,
 after engine, audio, director, objects and blocks, before the style) and registers itself with `Reel.extend({ id,
-order, about, keys, …hooks })`; a lower `order` wraps the rest (series 5, motion 10, tension 15, edit 17, multiplane 18, droste 19, camera 20, beats 25, tracks 30, kinetic 35, loop 40, reactive 45, morph and worlds 50, graphics 52, synth 58, sound 60, foley 62, musicform 63, voicescore 64, mic 66, timewarp 95, colorscript 97). A scene file may
+order, about, keys, …hooks })`; a lower `order` wraps the rest (series 5, motion 10, tension 15, cuts 16, edit 17, multiplane 18, droste 19, camera 20, beats 25, tracks 30, kinetic 35, loop 40, reactive 45, morph and worlds 50, graphics 52, fx 54, synth 58, sound 60, foley 62, musicform 63, voicescore 64, mic 66, timewarp 95, colorscript 97). A scene file may
 register one of its own above `Reel.video`:
 
 ```js
