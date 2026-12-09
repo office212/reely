@@ -325,8 +325,10 @@ def scenes_for(topic, lines_, loop=False, flat3d=False, pace=None, anchors=True)
         else:
             scene["title"] = ""
         scene["say"] = ln["say"]
-        if pace:
+        if pace and (loop or i < len(lines_) - 1):
             scene["pace"] = pace
+        elif pace:  # the last scene keeps its tail: the closing fade must not run over a title still being read
+            scene["lead"] = 0.15
         if i == 0 and not loop:
             scene["transition"] = {"intro": False}
             sc.pop("transition", None)
