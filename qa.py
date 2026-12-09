@@ -20,6 +20,12 @@ What it checks
            −16; --lufs overrides it; true peak of the mix ≤ −1 dBTP and the
            encoded audio below full scale (AAC overshoots the mix by a few tenths of a dB); no flat top in the decoded
            samples (3+ in a row at full scale: clipping); no long silence
+  mix      (tools/mixqa.py, on the page's own bounce of the mix and its voice stem; --no-mix skips it) no dip of the
+           short-term loudness deeper than 6 LU under the level around it outside a declared silence (a mute, a form's
+           silence before its drop, a freeze); the voice at least 6 dB over the music and the effects in its band
+           (300 Hz – 4 kHz) on three quarters of its spoken frames (masking); the duck not pumping (the music swelling
+           and ducking again in the voice's short pauses more than 10 times a minute: a warning); a loop's level at
+           its wrap (a dip of more than 1.5 LU)
   size     the file's size and bitrate, and the picture's bitrate scene by scene (from the packet sizes). With a
            //@deliver budget (whatsapp = 16 MB, or <N>MB) a file over it gets one line per scene that spends more than
            the budget leaves for the picture; without one the size is set against WhatsApp's 16 MB as a note
@@ -41,6 +47,13 @@ W, H = 1080, 1920
 TARGET_LUFS, LUFS_TOL, MAX_TP = -16.0, 1.0, -1.0  # the default target; a build's //@loudness (or --lufs) replaces it
 EDGE = 0.6  # seconds at both ends of the video where black is expected (intro, fade-out)
 
+
+
+def _plain(o):
+    """json.dumps' default: a numpy scalar (a bool_, a float64) as its Python value."""
+    if hasattr(o, "item"):
+        return o.item()
+    raise TypeError(f"{type(o).__name__} is not JSON serializable")
 
 def tint(code, text):
     return f"\033[{code}m{text}\033[0m" if sys.stdout.isatty() else text
@@ -162,7 +175,7 @@ def scene_starts(meta):
     return [k * dur for k in range(n + 1)]
 
 
-def check_video(mp4, html=None, target=None):
+def check_video(mp4, html=None, target=None, mix_check=True):
     """All findings about the recorded file: [{level, kind, scene, t, message}], plus the measurements."""
     findings, facts = [], {}
     if target is None:
@@ -265,6 +278,15 @@ def check_video(mp4, html=None, target=None):
         for a, b in silences:
             if a > 0.5:
                 add("warning", "audio", f"{b - a:.1f} s of silence ({a:.2f}–{b:.2f} s)", round(a, 3), where(a))
+        # the mix itself (tools/mixqa.py, on the page's own bounce): dips, the duck pumping, the voice masked, a loop's seam
+        if mix_check and html and Path(html).is_file():
+            try:
+                from tools import mixqa
+                found, facts["mix"] = mixqa.analyse(mixqa.page_mix(html))
+                for f in found:
+                    add(f["level"], f["kind"], f["message"], None if f["t"] is None else round(f["t"], 3), where(f["t"]) if f["t"] is not None else None)
+            except Exception as e:  # noqa: BLE001 — the page could not be bounced: say so, the file's checks stand
+                add("warning", "mix", f"the mix could not be analysed on the page ({str(e).splitlines()[0][:160]})")
 
     # ── size and bitrate ───────────────────────────────────────────────────
     cost = bitrate(mp4, info, starts, html, fps)
@@ -307,6 +329,7 @@ def main():
     ap.add_argument("--no-sheet", action="store_true", help="skip the page checks (contact sheet, layout) and look at the recorded file only")
     ap.add_argument("--mp4", help="the recorded file (default: out/<name>/<name>.mp4)")
     ap.add_argument("--aspect", help="(scene file) the frame: 9:16, 16:9 or 1:1 — overrides //@aspect (out/<name>-16x9/)")
+    ap.add_argument("--no-mix", action="store_true", help="skip the mix analysis on the page (dips, the duck pumping, the voice masked, a loop's seam)")
     ap.add_argument("--lufs", type=float, help="the loudness the file must have (default: the build's //@loudness, else -16) — e.g. --lufs -14 for a file normalised for delivery")
     a, rest = ap.parse_known_args()  # anything else goes to sheet.py (and record.py with --render)
     for stream in (sys.stdout, sys.stderr):
@@ -338,7 +361,7 @@ def main():
         print(f"  ! {mp4} does not exist yet — record it (`reely render {src}`), or add --render, to check the frames and the loudness")
         report["video"] = {"ok": None, "missing": str(mp4)}
     else:
-        findings, facts = check_video(mp4, html, a.lufs)
+        findings, facts = check_video(mp4, html, a.lufs, not a.no_mix)
         errors = [f for f in findings if f["level"] == "error"]
         for f in findings:
             at = (f"scene {f['scene']} · " if f["scene"] else "") + (f"t={f['t']:.2f}s · " if f["t"] is not None else "")
@@ -361,7 +384,7 @@ def main():
         report["video"] = {"ok": not errors, "file": str(mp4), **facts, "findings": findings}
         failed |= bool(errors)
     out = (html.parent if html.parent.is_dir() else mp4.parent) / "qa.latest.json"
-    out.write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
+    out.write_text(json.dumps(report, indent=1, ensure_ascii=False, default=_plain), encoding="utf-8")
     print(f"\nqa report  {out}")
     print(tint(31, "QA FAILED") if failed else tint(32, "QA passed") + ("" if report["video"] and report["video"].get("ok") is not None else " (page only — the recorded file was not checked)"))
     sys.exit(1 if failed else 0)

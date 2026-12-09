@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""
+mixqa_test.py — tools/mixqa.py on signals made here: the K-weighted loudness of a 1 kHz sine (−20 LUFS at 0.1 on two
+channels), a dip in the short-term loudness and a declared one, a loop's seam that dips and one that does not, the
+spectrum across a seam, the voice masked by a loud bed and a clear one, and the duck pumping.
+
+Run: python3 tests/unit/mixqa_test.py   (reely selftest runs it). Exit code 0 = pass; one ✗ line per failure.
+"""
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tools import mixqa  # noqa: E402
+
+FAILS = []
+
+
+def check(ok, what):
+    if not ok:
+        FAILS.append(what)
+        print(f"✗ {what}")
+
+
+sr = 16000
+rng = np.random.default_rng(7)
+
+# loudness: BS.1770's reference — a 1 kHz sine at −20 dBFS peak on both channels reads −20 LUFS (± 0.1; the K-weighting is ~0 dB at 1 kHz)
+t = np.arange(sr * 8) / sr
+sine = 0.1 * np.sin(2 * np.pi * 1000 * t)
+st = np.stack([sine, sine], 1)
+ts, lu = mixqa.loudness_track(st, sr, mixqa.SHORT, 0.1)
+mid = float(np.median(lu))
+check(abs(mid - (-20.0)) < 0.15, f"loudness_track: 1 kHz at 0.1 on two channels is −20 LUFS, got {mid:.2f}")
+ts2, lu2 = mixqa.loudness_track(st * 0.5, sr, mixqa.SHORT, 0.1)
+check(abs((float(np.median(lu2)) - mid) - (-6.02)) < 0.1, "loudness_track: half the amplitude is −6 LU")
+check(float(np.median(mixqa.loudness_track(0.1 * np.sin(2 * np.pi * 40 * t), sr, mixqa.SHORT, 0.1)[1])) < mid - 0.5, "k_weight: 40 Hz counts less than 1 kHz")
+
+# dips: a 1.5 s hole 12 dB down in a 20 s noise bed is found; declared, it is not; the edges are never judged
+n = rng.standard_normal(sr * 20) * 0.1
+holed = n.copy()
+holed[sr * 9:int(sr * 10.5)] *= 0.25
+ts, lu = mixqa.loudness_track(holed, sr, mixqa.MOMENTARY, 0.1)
+d = mixqa.dips(ts, lu, drop=6.0)
+check(len(d) == 1 and 8.8 <= d[0]["t"] <= 10.8, f"dips: one hole near 9–10.5 s, got {d}")
+check(not mixqa.dips(ts, lu, declared=[(9.0, 10.5)], drop=6.0), "dips: a declared silence is no dip")
+ts, lu = mixqa.loudness_track(n, sr, mixqa.MOMENTARY, 0.1)
+check(not mixqa.dips(ts, lu, drop=6.0), "dips: a steady bed has none")
+
+# seam_level: a loop of steady noise has no dip at the wrap; one that fades out over its last second and in over its first does
+loop = rng.standard_normal(sr * 16) * 0.1
+s = mixqa.seam_level(loop, sr)
+check(abs(s["st_dip"]) < 0.5 and abs(s["mom_dip"]) < 1.0, f"seam_level: steady noise closes, got st {s['st_dip']} mom {s['mom_dip']}")
+faded = loop.copy()
+faded[:sr] *= np.linspace(0, 1, sr)
+faded[-sr:] *= np.linspace(1, 0, sr)
+s2 = mixqa.seam_level(faded, sr)
+check(s2["st_dip"] < -mixqa.SEAM_DIP_LU and s2["mom_dip"] < s2["st_dip"], f"seam_level: a fade-out + fade-in dips (momentary deeper), got st {s2['st_dip']} mom {s2['mom_dip']}")
+check(len(s2["curve"]["t"]) == len(s2["curve"]["st"]) and min(s2["curve"]["t"]) < 0 < max(s2["curve"]["t"]), "seam_level: the curve runs either side of the wrap")
+
+# spectrum_seam: a bed that is a low hum at the end and a hiss at the start jumps at the wrap
+sp = mixqa.spectrum_seam(loop, sr)
+check(sp["ok"], f"spectrum_seam: steady noise is ok, got {sp}")
+tl = np.arange(sr * 16) / sr
+jump = np.where(tl < 8, rng.standard_normal(len(tl)) * 0.1, 0.3 * np.sin(2 * np.pi * 110 * tl))
+sj = mixqa.spectrum_seam(jump, sr)  # hiss first half, hum second: the wrap joins hum → hiss
+check(not sj["ok"] and sj["wrap"] > sj["limit"], f"spectrum_seam: hum into hiss at the wrap is a jump, got {sj}")
+
+# spectrum_seam on the beat lines: a kick on every beat (the wrap is one of them) is the groove, not a change of colour
+kick = rng.standard_normal(len(tl)) * 0.01
+for b in range(32):  # 120 BPM: a beat every 0.5 s
+    k0 = b * sr // 2
+    kick[k0:k0 + sr // 8] += 0.6 * np.sin(2 * np.pi * 60 * tl[:sr // 8]) * np.exp(-tl[:sr // 8] * 30)
+sk = mixqa.spectrum_seam(kick, sr, at=[b * 0.5 for b in range(1, 32)])
+check(sk["ok"], f"spectrum_seam: a kick on every beat, judged on the beat lines, is ok, got {sk}")
+
+# band_jump: a band near silence on both sides (−80 → −50 dB under a loud mid) is not heard: no jump; a loud one is
+mid = 0.3 * np.sin(2 * np.pi * 1000 * tl)
+hiss = np.where(tl < 8, 1e-4, 3e-3) * rng.standard_normal(len(tl))
+check(mixqa.band_jump(mid + hiss, sr, 8.0, loop=False) < 1.0, f"band_jump: a faint hiss growing under a loud tone is no jump, got {mixqa.band_jump(mid + hiss, sr, 8.0, loop=False):.1f}")
+loudhi = np.where(tl < 8, 0.0, 0.3) * rng.standard_normal(len(tl))
+check(mixqa.band_jump(mid + loudhi, sr, 8.0, loop=False) > 10.0, "band_jump: a loud hiss coming in is")
+
+# masking: a voice (a 600 Hz buzz in syllables) over a quiet bed is clear; over a loud bed in its band it is masked
+syl = (np.sin(2 * np.pi * 1.25 * t) > 0).astype(float)  # phrases of 0.4 s, breaths of 0.4 s
+voice = 0.2 * np.sign(np.sin(2 * np.pi * 600 * t)) * syl
+quiet = rng.standard_normal(len(t)) * 0.005
+loud = rng.standard_normal(len(t)) * 0.3
+mq, ml = mixqa.masking(voice, quiet, sr), mixqa.masking(voice, loud, sr)
+check(mq["median"] > mixqa.MASK_DB and mq["low_share"] < 0.1, f"masking: a quiet bed leaves the voice clear, got {mq}")
+check(ml["median"] < mixqa.MASK_DB and ml["low_share"] > mixqa.MASK_SHARE, f"masking: a loud bed masks it, got {ml}")
+check(mixqa.masking(np.zeros(len(t)), quiet, sr)["frames"] == 0, "masking: no voice, no frames")
+
+# pumping: a bed that surges 10 dB in each gap of the voice and ducks back pumps; a held duck does not
+gaps = 1 - syl
+bed = rng.standard_normal(len(t)) * 0.02
+pumped = bed * (1 + 2.2 * gaps)
+held = bed.copy()
+hits = bed.copy()
+for k in range(0, len(t), sr // 4):  # a drum hit every quarter second, in the breaths too: the groove, not a pump
+    hits[k:k + sr // 20] *= 12
+pp, ph = mixqa.pumping(voice, pumped, sr), mixqa.pumping(voice, held, sr)
+check(pp["per_minute"] > mixqa.PUMP_PER_MIN, f"pumping: a surge in every gap pumps, got {pp['per_minute']}/min")
+check(ph["events"] == 0, f"pumping: a held duck does not, got {ph}")
+check(mixqa.pumping(voice, hits, sr)["events"] == 0, f"pumping: drum hits in the breaths are not a pump, got {mixqa.pumping(voice, hits, sr)}")
+
+if FAILS:
+    sys.exit(1)
+print("✓ mixqa: loudness, dips, seam_level, spectrum_seam, masking, pumping")

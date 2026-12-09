@@ -131,7 +131,10 @@ def keys_of(src, code, strings, obj):
             depth -= 1
         elif depth == 1 and (c.isalpha() or c in "_$") and (k == 0 or not (src[k - 1].isalnum() or src[k - 1] in "_$")):
             m = KEY.match(src, k)
-            prev = src[:k].rstrip()[-1:] if src[:k].rstrip() else ""
+            j = k - 1  # the code before the key, past whitespace and comments
+            while j >= a and (src[j].isspace() or not code[j]):
+                j -= 1
+            prev = src[j] if j >= a else ""
             if m and prev in ("{", ","):
                 v = m.end()
                 while v < b and src[v] in " \t\r\n":

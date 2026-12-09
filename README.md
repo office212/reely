@@ -1427,8 +1427,8 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `//@aspect` | | the frame: `9:16` (default, 1080×1920), `16:9` (1920×1080) or `1:1` (1080×1080); `--aspect` renders any file in another (see "Delivery and growth") |
 | `//@series` | | a series' bible, `series/<name>.json`: its look, music, cast, set and opening laid under the file |
 | `//@narration` | | a narration manifest `<name>.narration.json` written by `reely narrate` (audio + word timings: per-scene durations, captions and word anchors — see CLAUDE.md), or simply an audio file next to the scene file (`.mp3` `.wav` `.m4a` `.ogg` `.webm` `.flac`); it is embedded in the page, level-matched, and drives the ducking |
-| `//@sfx` | | `off` stops the director from scoring sound effects automatically |
-| `//@loop` | | `on`: a seamless loop — no opening wipe or closing fade, scene 1 cut in from the last scene, the sound's tail folded onto its head; `./reely loopqa` measures the seam |
+| `//@sfx` | | `off` stops the director from scoring sound effects automatically; `subtle` plays them from a soft palette out of the voice's band (the default with `arrange=on`; `classic` keeps the style's own) |
+| `//@loop` | | `on`: a seamless loop — no opening wipe or closing fade, scene 1 cut in from the last scene, the sound's tail folded onto its head; `loop: { seam: 'auto' }` next to `scenes` makes the wrap a designed cut (a morph or a match); `./reely loopqa` measures the seam (`--fix` repairs it) |
 | `//@motion` | | `classic` (default: the historic motion), `style` (the style's motion signature: its ease, overshoot, cadence and stagger) or a style id to borrow one; a video-level `motion: { … }` overrides fields |
 | `//@autoplay` | | `on` or `off`: start playing on load (default on) |
 | `//@outro` | | length of the fade at the very end, in seconds (default 0.45) |
@@ -1443,13 +1443,15 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 
 | option | value |
 |---|---|
-| `mood` | `dreamy` `playful` `tense` `wonder` `calm` |
+| `mood` | `dreamy` `playful` `tense` `wonder` `calm` `upbeat` `tech` |
 | `file` | a music file next to the scene file (`file=track.mp3`): mixed in place of the generative score, level-matched, looped if short and ducked under the narration |
 | `key` | a note name: `C` `C#` `Db` `D` … `B` |
 | `scale` | `major` `minor` `dorian` `lydian` `mixolydian` `phrygian` `harmonic` |
 | `tempo` | 40 to 200 bpm |
 | `arp` · `sub` | `on` or `off`: the arpeggio and the sub bass |
 | `lock` | `on` (default) nudges the tempo so every scene is a whole number of bars and every cut lands on a bar line; `off` keeps the tempo exactly as written (`reely narrate --grid` sets it and pads the scenes onto the bar instead) |
+| `arrange` | `on`: the score arranged as a song — sections on bar lines (intro verse build drop breakdown outro), a quiet groove in the mood's feel, a bass line, a returning motif, fills, a riser and a crash; deterministic, opt-in |
+| `fit` | `on` (the default with `arrange=on` in a `//@loop on` video): the tempo bent so the loop is a whole number of bars |
 | `level` · `progression` | accepted and reserved: the score does not read them yet (set the music level with `mix: { music }`) |
 
 With a narration manifest every scene lasts as long as its sentence. Without one the total length is
@@ -1693,15 +1695,15 @@ Stage 21 made it harder and more useful:
 | `check <file>` | QA sheet + layout checks + encoding cost (`sheet.py`) | `--times` `--every` `--cost N` `--no-cost` `--no-layout` `--layout-strict` `--strict` `--no-verify` `--full DIR` `--quality` `--aspect` |
 | `judge <file>` | the headline score against `judge.bar.json`, a fix per failure, retention | `--proxy FILE` `--bar` `--no-render` `--fresh` `--workers` `--json` `--aspect` `--analytics` `--no-analytics` |
 | `perfect <file>` | proxy → judge → safe edits → again, until the bar passes | `--dry-run` `--passes` `--undo` `--bar` `--workers` |
-| `qa <file \| mp4>` | check + every frame and the loudness of the recorded mp4 (`qa.py`) | `--render` `--no-sheet` `--mp4` `--aspect` `--lufs` |
-| `loopqa <file>` | a `//@loop on` video's seam, picture and sound | `--pairs` `--no-audio` `--out` |
+| `qa <file \| mp4>` | check + every frame and the loudness of the recorded mp4 (`qa.py`); the mix: holes, the voice masked, the duck pumping | `--render` `--no-sheet` `--mp4` `--aspect` `--lufs` `--no-mix` |
+| `loopqa <file>` | a `//@loop on` video's seam: picture, colour, beat, level, spectrum and the voice's room | `--pairs` `--no-audio` `--out` `--fix` |
 | `tension <file>` | the judge's tension component, designed against measured | `--step` `--no-audio` `--with-voice` `--no-judge` `--out` |
 | `colorscript <file>` | the colour script as one strip | `--frames` `--out` |
 | `eyetrace <file>` | the predicted gaze across every cut | `--jump` `--fps` `--peaks` `--seconds` `--out` |
 | `fingerprint <file>` | each scene's layout against the delivered ones | `--check` `--add` `--baseline` `--force` `--ledger` `--json` |
 | `fairness [set]` | twenty faces across the skin tones graded, and the spread | `--only` `--quality` `--max-spread` `--json` `--out` |
 | `frames [against <ref>]` | the quality gate's three frames, graded for character realism | `--publish DIR` `--quality` `--list` `--out` |
-| `render <file>` | record the mp4 (`record.py`): only changed scenes | `--proxy` `--scenes` `--resume` `--no-cache` `--shard K/N` `--costs` `--merge SRC…` `--cache-dir` `--stems` `--aspect` `--quality` `--gpu` `--workers` `--no-guard` `--no-script` `--poster` |
+| `render <file>` | record the mp4 (`record.py`): only changed scenes | `--proxy` `--scenes` `--resume` `--no-cache` `--shard K/N` `--costs` `--merge SRC…` `--cache-dir` `--stems` `--aspect` `--quality` `--gpu` `--workers` `--no-guard` `--frame-hashes F` `--no-script` `--poster` |
 | `shard plan <file>` | which scenes each of N machines renders | `--n` `--costs` `--fps` `--json` |
 | `cache export \| import \| ls` | the scene cache as a tar that travels | export: `--out` `--scenes`; all: `--proxy` `--cache-dir` `--name` |
 | `encode <file \| mp4>` | the delivery file at its size budget, the poster as its cover | `--to whatsapp\|<N>MB\|tiktok\|reels\|shorts\|youtube` `--mp4` `--out` `--poster [PNG]` `--no-poster` `--aspect` `--preset` |
@@ -1820,6 +1822,25 @@ a container's CPU quota); scenes are handed out longest first so the browsers fi
 style on a software renderer is the exception: its rasteriser already uses every core from one browser,
 so it gets two.
 
+**How fast** (4 CPUs, a 2D style, `--no-cache`, the whole run: build page, sound bounce, capture, encode, assembly).
+Per frame, drawing the stage costs about 17 ms of CPU and libx264 `medium` about 58 ms; moving the 8 MB frame out of
+Chromium used to cost about 50 ms more (the renderer, the blob registry and the network service each copy it). So the
+page now sends only the **rows that changed** since the frame before (a header of runs, then those rows; the first frame
+of a capture whole, a held frame no rows), **four frames' worth in one POST**, with one POST in flight while it draws
+the next. The recorder writes the runs into its copy of the last frame and hands the encoder the whole frame, so the
+encoder gets the same pixels and writes the same segment bytes as before (checked on the three videos below, and by
+`tests/unit/capture_test.py` and `tests/browser/capture.py`). `--frame-hashes F` writes each frame's sha1 as JSON (with
+`--capture raw`) to compare two records frame by frame.
+
+| video | frames | before | after | frames/s | CPU (core-s) |
+|---|---|---|---|---|---|
+| `videos/seed.scene.js` (watercolor, 80 s) | 1920 | 89–91 s | 66–71 s | 21 → 28 | 319 → 261 |
+| `showreel/05-camera.scene.js` (flat, 50 s, camera moves) | 1200 | 53–56 s | 47 s | 22 → 26 | 190 → 177 |
+| `showreel/04-stop.scene.js` (halftone, 18 s) | 432 | 25 s | 16 s | 17 → 27 | 76 → 57 |
+
+The encoder is now most of the time (x264 `medium` at crf 18 stays: `fast` saved 9 % of its CPU, `veryfast` half, at a
+visible loss). A camera move changes most rows (05-camera: 71 % of rows a frame against seed's 40 %), so it gains least.
+
 `--proxy` records the same video for looking and judging: the engine draws the stage at half scale itself (540×960,
 nothing is drawn full-size and shrunk), encodes fast (crf 26, veryfast) into `out/<name>/<name>.proxy.mp4`, keeps its own
 scene cache in `.proxy/` apart from the full record's `.record/`, and writes `proxy.latest.json`. About 3× faster per
@@ -1925,7 +1946,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `assets/` | the cast's committed models and maps (`vitruvian/` `makehuman/` `stylized/` `animals/`), each with its licence in `CREDITS.md` |
 | `styles/realistic.js` · `styles/_models.js` | the realistic render mode: renderer, light rigs, lens, particles · the sculpting kit and the subjects |
 | `blocks.js` · `objects.js` | the block catalog (comparison, flow, graph…) and the icon library every style draws in its own look |
-| `modules/*.js` | twenty-five engine modules bundled into every video: `series` `motion` `tension` `cuts` `edit` `multiplane` `droste` `camera` `beats` `tracks` `kinetic` `loop` `reactive` `morph` `worlds` `graphics` `fx` `synth` `sound` `foley` `musicform` `voicescore` `mic` `timewarp` `colorscript` (`./reely catalog` lists what each reads and hooks) |
+| `modules/*.js` | twenty-six engine modules bundled into every video: `series` `motion` `tension` `cuts` `edit` `multiplane` `droste` `camera` `beats` `tracks` `kinetic` `loop` `reactive` `morph` `worlds` `graphics` `fx` `synth` `sound` `arrange` `foley` `musicform` `voicescore` `mic` `timewarp` `colorscript` (`./reely catalog` lists what each reads and hooks) |
 | `palettes.json` | twelve named palettes; every style takes any palette |
 | `videos/seed.scene.js` | the proof video (watercolor, 10 × 8 s) |
 | `videos/leaves.scene.js` | 9 scenes × 70/9 s = 70 s (papercut) |
