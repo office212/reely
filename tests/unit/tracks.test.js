@@ -258,7 +258,7 @@ test('the API before boot, and what it says', () => {
   assert.ok(['cut', 'wipe', 'iris', 'dissolve', 'brush', 'tear'].every(k => built[k] === false), `the masks stay masks: ${JSON.stringify(built)}`);
   assert.deepEqual(
     Object.keys(built).filter(k => built[k]).sort(),
-    ['into', 'match', 'morph', 'push', 'slide'],
+    ['curl', 'fold', 'into', 'match', 'morph', 'panels', 'push', 'slide', 'zoom'], // modules/cuts.js: fold, curl, zoom and panels move the pictures
     'MOVES lists what this build has, and exactly the moving cuts move',
   );
   assert.deepEqual(Object.keys(built).sort(), Object.keys(R.transitions).sort());

@@ -367,16 +367,20 @@
       geo(ctx);
       const r = R2(sgn > 0 ? a0 : c, b0, keep, b1 - b0),
         l = Math.max(up * 0.6, lift);
-      ctx.shadowColor = `rgba(0,0,0,${(0.3 + 0.25 * l) * shade * 1.6})`;
-      ctx.shadowBlur = 20 + 70 * l;
-      ctx.shadowOffsetX = (hor ? sgn * 10 : 8) * (0.4 + l) * 2;
-      ctx.shadowOffsetY = (hor ? 14 : sgn * 10) * (0.4 + l) * 2;
-      ctx.fillStyle = '#000';
-      ctx.fillRect(r[0] + 2, r[1] + 2, r[2] - 4, r[3] - 4);
-      if (theta < PI - 0.01) {
-        tracePoly(ctx, poly);
-        ctx.fill();
-      }
+      softShadow(
+        ctx,
+        q => {
+          q.rect(r[0] + 2, r[1] + 2, r[2] - 4, r[3] - 4);
+          if (theta < PI - 0.01) {
+            poly.forEach((pt, n) => (n ? q.lineTo(pt[0], pt[1]) : q.moveTo(pt[0], pt[1])));
+            q.closePath();
+          }
+        },
+        20 + 70 * l,
+        (hor ? sgn * 10 : 8) * (0.4 + l) * 2,
+        (hor ? 14 : sgn * 10) * (0.4 + l) * 2,
+        `rgba(0,0,0,${Math.min(1, (0.3 + 0.25 * l) * shade * 1.6)})`,
+      );
       ctx.restore();
       // the flap's shadow, cast on the uncovered new scene while it stands up, then on the half it lands on
       const sin = Math.sin(theta),
@@ -805,18 +809,37 @@
 
   // ── zoom ──
   /** Draw src (a full frame) scaled by sc about (cx, cy), smeared along the zoom over a log-scale span `smear` (motion blur), onto c. */
+  // a half-resolution scratch canvas for a long smear's first pass: a streak has no detail to keep, and a quarter of
+  // the pixels makes the zoom-through cost about what the other cuts cost (cleared on every use: no frame leaks into the next)
+  let half = null;
+  function halfOf(w, h) {
+    if (typeof document === 'undefined') return null;
+    if (!half || half.canvas.width !== w || half.canvas.height !== h) {
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      half = cv.getContext('2d');
+    }
+    half.setTransform(1, 0, 0, 1, 0, 0);
+    half.globalAlpha = 1;
+    half.clearRect(0, 0, w, h);
+    return half;
+  }
   function zoomBlit(c, src, cx, cy, sc, smear, W, H, tmp) {
     const k = c.canvas.width / W,
       n = smear > 0.012 ? Math.min(7, 2 + Math.ceil(smear / 0.05)) : 1,
-      at = (t, z) => t.setTransform(k * z, 0, 0, k * z, k * (cx - z * cx), k * (cy - z * cy));
+      at = (t, z, kk = k) => t.setTransform(kk * z, 0, 0, kk * z, kk * (cx - z * cx), kk * (cy - z * cy));
     // pass 1: n samples spread over the smear; pass 2 (a long smear): that, four times, a quarter of a gap apart — the
-    // gaps between the copies filled, so the streak is a smear and never a row of ghosts (4n samples for 2n draws)
+    // gaps between the copies filled, so the streak is a smear and never a row of ghosts (4n samples for 2n draws).
+    // A long smear's first pass is drawn at half size: pass 2 blurs it further anyway.
     const two = n > 2 && tmp,
-      d = two ? tmp : c;
+      h2 = two ? halfOf(Math.ceil(c.canvas.width / 2), Math.ceil(c.canvas.height / 2)) : null,
+      d = two ? h2 || tmp : c,
+      kd = h2 ? k / 2 : k;
     for (let j = 0; j < n; j++) {
       const z = sc * Math.exp(-smear * (n > 1 ? j / (n - 1) - 0.5 : 0));
       d.globalAlpha = 1 / (j + 1); // a running mean of the samples
-      at(d, z);
+      at(d, z, kd);
       d.drawImage(src, 0, 0, W, H);
     }
     if (two) {
@@ -824,10 +847,10 @@
       for (let j = 0; j < 4; j++) {
         c.globalAlpha = 1 / (j + 1);
         at(c, Math.exp(-gap * (j / 4 - 0.375)));
-        c.drawImage(tmp.canvas, 0, 0, W, H);
+        c.drawImage(d.canvas, 0, 0, W, H);
       }
-      tmp.globalAlpha = 1;
-      tmp.setTransform(k, 0, 0, k, 0, 0);
+      d.globalAlpha = 1;
+      if (d === tmp) tmp.setTransform(k, 0, 0, k, 0, 0);
     }
     c.globalAlpha = 1;
     c.setTransform(k, 0, 0, k, 0, 0);
@@ -976,14 +999,7 @@
       if (off[j] >= 1) continue;
       if (off[j] > 0) {
         // its shadow on the new scene
-        ctx.save();
-        ctx.shadowColor = `rgba(0,0,0,${0.45 * Math.sin(PI * Math.min(1, off[j] * 1.6 + 0.2))})`;
-        ctx.shadowBlur = 40;
-        ctx.shadowOffsetX = rows ? 0 : 0;
-        ctx.shadowOffsetY = 10;
-        ctx.fillStyle = '#000';
-        ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
-        ctx.restore();
+        softShadow(ctx, q => q.rect(x + 2, y + 2, w - 4, h - 4), 40, 0, 10, `rgba(0,0,0,${0.45 * Math.sin(PI * Math.min(1, off[j] * 1.6 + 0.2))})`);
       }
       ctx.drawImage(A, Math.round(sx * dev), Math.round(sy * dev), Math.round(w * dev), Math.round(h * dev), x, y, w, h);
       if (edge && off[j] > 0) {
@@ -1090,6 +1106,21 @@
       return null;
     }
   };
+  // a cut that moves the pictures draws the outgoing one itself: at its first instant (k = 0) that is exactly the frame
+  // before — no sub-pixel resample of a half, no lifted sheet — so a cut at a loop's seam closes byte for byte
+  const still = draw =>
+    function (ctx, B, env) {
+      if (!(env.k <= 0)) return draw(ctx, B, env);
+      const s = sheet(env);
+      ctx.save();
+      clipTo(ctx, s);
+      ctx.drawImage(env.outgoing(), 0, 0, env.W, env.H);
+      ctx.restore();
+      env.border();
+      env.incoming = 0;
+      revealBy(env, () => {});
+    };
+  for (const name of Object.keys(T)) if (TYPES[name].moves) T[name] = still(T[name]);
   for (const [name, fn] of Object.entries(T)) {
     const d = TYPES[name];
     fn.defaults = () => defaultsOf(name, sigNow());
@@ -1164,6 +1195,48 @@
       ty += Math.min(78, cb.w * 0.11) * 0.95;
     }
     if (spec.note) R.blocks.text(ctx, S, spec.note, x + cb.w / 2, ty, { size: Math.min(46, cb.w * 0.065), font: 'body', weight: 500, maxWidth: cb.w * 0.86, maxLines: 1, color: R.mix(ink, paper, 0.25), block: 'fold', box: { x, y, w: cb.w, h: cb.h } });
+  }
+  /**
+   * A soft shadow of a large shape, drawn at a quarter of the canvas's size and laid over it: a blur of 40–90 px over most
+   * of the frame is the costliest thing a 2D canvas does on a CPU, and a shadow that soft has no detail a quarter of the
+   * pixels would lose. `shape(c)` traces the path in the coordinates of ctx's current transform; only the shadow lands
+   * (the shape itself is thrown off the small canvas). The current clip of ctx still applies.
+   */
+  let quarter = null;
+  function softShadow(ctx, shape, blur, ox, oy, color) {
+    const cw = ctx.canvas.width,
+      ch = ctx.canvas.height,
+      w = Math.max(1, Math.ceil(cw / 4)),
+      h = Math.max(1, Math.ceil(ch / 4));
+    if (typeof document === 'undefined') return;
+    if (!quarter || quarter.canvas.width !== w || quarter.canvas.height !== h) {
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      quarter = cv.getContext('2d');
+    }
+    const q = quarter,
+      m = ctx.getTransform(),
+      D = 4 * Math.max(cw, ch) + 1000;
+    q.setTransform(1, 0, 0, 1, 0, 0);
+    q.globalAlpha = 1;
+    q.shadowColor = 'rgba(0,0,0,0)';
+    q.clearRect(0, 0, w, h);
+    // ctx's transform at a quarter, then everything moved D device px left — the shadow's offset brings it back
+    q.setTransform(m.a / 4, m.b / 4, m.c / 4, m.d / 4, m.e / 4 - D / 4, m.f / 4);
+    q.shadowColor = color;
+    q.shadowBlur = blur / 4;
+    q.shadowOffsetX = (D + ox * Math.hypot(m.a, m.b)) / 4;
+    q.shadowOffsetY = (oy * Math.hypot(m.c, m.d)) / 4;
+    q.beginPath();
+    shape(q);
+    q.fillStyle = '#000';
+    q.fill();
+    q.shadowColor = 'rgba(0,0,0,0)';
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(q.canvas, 0, 0, w, h, 0, 0, w * 4, h * 4);
+    ctx.restore();
   }
   /** Only the soft shadow of a filled shape (the shape itself lands far off the canvas): a contact shadow under paper. */
   function shadowOnly(ctx, path, blur, offY, alpha) {

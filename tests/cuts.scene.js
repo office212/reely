@@ -60,7 +60,7 @@
       },
       { bg: 'night', title: 'A light *leak*', say: 'A warm light burns across the frame.', transition: { type: 'flash' }, block: { type: 'figure', object: 'bulb', label: 'light leak', at: 0 } },
       { bg: 'night', title: 'Venetian *stripes*', say: 'Stripes slide in from both sides, one after another.', transition: { type: 'stripes', count: 7, angle: -12 }, block: { type: 'fold', style: 'corner', object: 'star', label: 'a folded corner', at: '@stripes' } },
-      { bg: 'night', title: 'A living *blob*', say: 'And a blob that wobbles as it grows.', transition: { type: 'shape', shape: 'blob' }, block: { type: 'figure', object: 'heart', label: 'the end', at: 0 } },
+      { bg: 'night', title: 'A living *blob*', say: 'And a blob that wobbles as it grows.', transition: { type: 'shape', shape: 'blob' }, block: { type: 'figure', object: 'heart', label: 'the end', slot: 'top', at: 0 } },
     ],
     worlds: [
       { from: '4:0', to: '7:0', style: 'papercut' },

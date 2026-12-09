@@ -15,7 +15,7 @@ The premium cuts and the fold block (modules/cuts.js) on real pixels — tests/c
              than the step at the other cut
   aspects    16:9 and 1:1: a frame inside a fold, a shape and a panels cut is a picture in that frame
   framed     blueprint (a sheet with a border): mid-fold the border's ring stays a border
-  cost       ms per frame inside each cut against a frame at rest (printed; a cut costs at most 5× a frame at rest)
+  cost       ms per frame inside each cut against a dissolve at the same frame (printed; at most 4× it, or 60 ms more)
 """
 import numpy as np
 
@@ -37,7 +37,8 @@ def run(h):
     types = p.eval("Reel.cuts.core.TYPES")
     sfx = p.eval("Reel.audio.session.events.filter(e => e.type === 'fx').map(e => [e.t, e.fx])")
     mids = {}
-    for i in range(1, len(p.starts)):
+    N = len(p.starts) - 1  # starts ends with the video's end
+    for i in range(1, N):
         tr = cut_of(p, i)
         if tr["type"] not in types:
             continue
@@ -59,7 +60,7 @@ def run(h):
     # ── any frame alone ──
     for i, (t, T) in list(mids.items())[:5]:
         first = p.hash(T)
-        p.hash(p.starts[-1] + 1.0)
+        p.hash(p.starts[N - 1] + 1.0)
         p.hash(T - 0.3)
         h.equal(p.hash(T), first, f"{t}: the frame inside the cut is the same after other frames")
 
@@ -77,34 +78,38 @@ def run(h):
         mid, open_ = p.pixels(s + at + 0.55), p.pixels(s + at + 1.6)
         h.check(mad(mid, open_) > 2, f"fold block ({style}): mid-unfold differs from the open card ({mad(mid, open_):.1f})")
         L = p.layout(s + at + 1.6)
-        h.check(any(it.get("block") == "fold" and it["kind"] == "label" for it in L["items"]), f"fold block ({style}): the open card's label is reported to the QA")
+        h.check(any(it.get("block") == "fold" and it["kind"] == "text" for it in L["items"]), f"fold block ({style}): the open card's label is reported to the QA")
         L = p.layout(s + at + 0.55)
         h.check(any(it.get("block") == "fold" and it["kind"] == "figure" for it in L["items"]), f"fold block ({style}): the folding card is reported as a figure")
 
-    # ── rack: the leaves blur, the figure is sharp ──
+    # ── rack: the near leaves are sharp before the word, blurred after it ──
     s3 = p.starts[2]
     at = p.eval("() => Reel.timeOf(2, '@next')")
-    after = p.luma(s3 + at + 1.0)
 
     def sharp(img, y0, y1, x0, x1):
         g = img[y0:y1, x0:x1]
         return float(np.abs(np.diff(g, axis=1)).mean() + np.abs(np.diff(g, axis=0)).mean())
 
-    leaf, fig = sharp(after, 1120, 1380, 40, 260), sharp(after, 650, 1100, 400, 700)
-    h.check(fig > leaf * 1.5, f"rack: after the word the figure is sharper than the near leaves ({fig:.2f} vs {leaf:.2f})")
+    box = p.eval("t => { const L = player.layout(t); const q = L.items.find(it => it.kind === 'plane'); return q && [q.x, q.y, q.w, q.h]; }", s3 + at + 1.0)
+    h.check(box is not None, "rack: the near plane is reported to the QA")
+    if box:
+        x0, y0 = max(0, int(box[0]) + 20), max(0, int(box[1]) + 20)
+        x1, y1 = int(box[0] + box[2]) - 20, int(box[1] + box[3]) - 20
+        before, after = sharp(p.luma(s3 + min(1.5, at - 0.5)), y0, y1, x0, x1), sharp(p.luma(s3 + at + 1.0), y0, y1, x0, x1)
+        h.check(after < before * 0.75, f"rack: the near leaves blur once the lens racks onto the figure ({before:.2f} → {after:.2f})")
     focus = p.eval("() => Reel._video.scenes[2].lens.focus")
     h.check(focus[0][1] == "near" and focus[-1][1] == "figure", f"rack: the lens racks from near onto the figure ({focus})")
 
-    # ── cost: ms a frame inside each cut against frames at rest ──
-    ms = p.eval(
-        """([pts, rest]) => { const time = t => { window.seek(t); const t0 = performance.now(); for (let n = 0; n < 3; n++) window.seek(t + n * 0.001 + 0.0005); return (performance.now() - t0) / 3; };
-        return { rest: rest.map(time), cuts: pts.map(time) }; }""",
-        [[T for _, T in mids.values()], [p.starts[i] + 2.2 for i in range(len(p.starts))]],
-    )
-    base = float(np.median(ms["rest"]))
-    for (t, _), m in zip(mids.values(), ms["cuts"]):
-        print(f"    cost: {t:<8} {m:6.1f} ms a frame inside the cut (at rest {base:.1f} ms)")
-        h.check(m < max(5 * base, base + 60), f"{t}: a frame inside the cut costs {m:.1f} ms against {base:.1f} ms at rest")
+    # ── cost: ms a frame inside each cut against a plain dissolve at the same frame (both pictures are drawn either way) ──
+    TIME = """t => { window.seek(t - 0.002); const t0 = performance.now(); for (let n = 0; n < 3; n++) window.seek(t + n * 0.001); return (performance.now() - t0) / 3; }"""
+    rest = float(np.median([p.eval(TIME, p.starts[i] + 2.2) for i in range(N)]))
+    for i, (t, T) in mids.items():
+        own = p.eval(TIME, T)
+        keep = p.eval("i => { const d = player.scenes[i].def, k = d.transition; d.transition = Object.assign({}, k, { type: 'dissolve' }); return k; }", i)
+        base = p.eval(TIME, T)
+        p.eval("([i, k]) => { player.scenes[i].def.transition = k; }", [i, keep])
+        print(f"    cost: {t:<8} {own:6.1f} ms a frame inside the cut · a dissolve there {base:5.1f} ms · at rest {rest:.1f} ms")
+        h.check(own < max(4 * base, base + 60), f"{t}: a frame inside the cut costs {own:.1f} ms against a dissolve's {base:.1f} ms")
     p.strip([T for _, T in mids.values()][:6], h.out("cuts_mid.png"))
 
     # ── loop: a fold at the seam ──
