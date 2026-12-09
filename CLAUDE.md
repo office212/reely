@@ -96,11 +96,16 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       a person's tone, hair, eye colour and face shape from ONE photo of a person who agreed →
                                       //@likeness me.likeness.json consent=yes (see "Likeness"; never a public figure)
 ./reely build videos/<name>.scene.js | --all     bundle only (under a second)
-./reely studio [--port 4180] [--open]   the no-code studio at http://127.0.0.1:4180 (tools/studio.py + studio/): a topic → three
-                                      concepts → cards (title, say, bg, block — a pin too, `at` or `land` —, a scene's tension, shot,
-                                      music; the music form, voicescore and foley switches, the tension arc, the mix lanes) → preview, narrate / check / judge / perfect / render (proxy, draft) /
-                                      encode as background jobs → the delivery file; saves rewrite only the values edited
-                                      (tools/_scenefile.py), a draw()/setup() file is read-only; installable (PWA); accessible.
+./reely studio [--port 4180] [--open]   the no-code studio at http://127.0.0.1:4180 (tools/studio.py + studio/): a topic → **Make my video**:
+                                      the best of three concepts → a scene file with varied cards (tools/_studiomake.py) → ONE
+                                      background pipeline (narrate → build → check → proxy → perfect → render → encode; step, percent,
+                                      ETA, stop, resume, a sentence when a step needs a person) → the delivery file, played and
+                                      downloaded in the page; choices (look gallery, palette, aspect, length, loop, voice, music, sfx,
+                                      captions, own sentences) as //@ lines and video keys; cards (title, say, bg, block — particles,
+                                      liquid, fold, pin, kinetic too —, camera, cut, tension, shot; Another layout, undo / redo,
+                                      autosave), variants side by side, a project list with posters; the single jobs stay; saves
+                                      rewrite only the values edited (tools/_scenefile.py), a draw()/setup() file is read-only;
+                                      installable (PWA); accessible. See "The studio".
                                       `python3 tools/studio_showcase.py` remakes the second showcase, videos/rain.scene.js (judged 95), by
                                       driving the studio's own page (topic → concept → cards → Narrate … Encode; --steps)
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
@@ -1562,6 +1567,27 @@ since the panel read it (409). The server stays on 127.0.0.1: editing is off on 
 the page's token. `--no-editor`: the page alone at `/`. Tests: `tests/unit/scenesrc_test.py` (shapes, edits, refusals, the
 choices against `reely real --json`), `tests/unit/devedit_test.py` (the server without a browser),
 `tests/browser/dev_editor.py`.
+### The studio (tools/studio.py, tools/_studiomake.py, studio/)
+
+`POST /api/make { topic, choices, script, run }` is the primary flow: `Studio.create` writes the file from the best concept
+(`pick` names another) and `Pipeline` runs the steps of `MK.STEPS` as jobs, one after another, its state in
+`out/<name>/studio/pipeline.json` (`GET /api/pipeline/<name>`; `…/start { resume, skip }`, `…/cancel`). A step's percent is
+read from its job's lines (record.py's `N/M frames`), the ETA from `styles/budgets.json` (ms a frame per style) when the file
+is there, else from the frames done so far, else from the step weights. `perfect` exiting 1 is "done, with notes"; a failed
+build or check sets the state `needs` with a sentence from `MK.HUMAN` (check may be skipped on resume: *Continue anyway*).
+**The scaffold** (`MK.scene_file`): the length gives the scene count and word budget (`MK.LENGTHS`: 15 s 4 × 9 tight, 30 s
+6 × 9, 60 s 9 × 13, 90 s 12 × 15); `script()` takes the user's sentences or one placeholder line per director beat;
+`layout()` draws a scene from a pool (hero, kinetic, fold, burst, liquid, flow, zoom, compare, orbit, timeline, cutaway) and
+`scenes_for` deals them so no neighbours share a block type, a camera move or a cut. Word anchors are written only for
+sentences the user wrote (a placeholder will be rewritten), and a save repairs an anchor whose word an edit removed
+(`repair_anchors`: the nearest surviving word, else a time) instead of failing the build. `read_choices` / `apply_choices`
+map the controls to `//@aspect` `//@loop` `//@music arrange=` `//@sfx`, `foley` and `captionStyle`. A style's thumbnail is its
+tile cut from `docs/img/styles-library.webp`. The `preset` and `genre` selectors appear only when `reely voices presets
+--json` / `reely music list --json` answer. Variants: `reely variants --axes style,palette` (never `hook`: its prelude is
+code, which the studio opens read-only), a `reely preview` of each, `--pick` to adopt. Tests: `tests/unit/studio_make_test.py`,
+`tests/browser/studio_make.py` (to the proxy), `tests/browser/studio_flow.py` (SLOW: to the delivery file, stop / resume,
+variants).
+
 ### The director's eye (modules/edit.js, tools/storyboard.py)
 
 ```js
