@@ -1,0 +1,18 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 32.75,
+  "scenes": [
+    {"text": "Meet Halo. A tiny ring that learns how you sleep.", "start": 0.0, "duration": 5.47, "words": [["Meet", 0.9, 1.252], ["Halo.", 1.252, 1.604], ["A", 1.824, 2.0], ["tiny", 2.0, 2.352], ["ring", 2.352, 2.704], ["that", 2.704, 3.055], ["learns", 3.055, 3.583], ["how", 3.583, 3.847], ["you", 3.847, 4.111], ["sleep.", 4.111, 4.551]]},
+    {"text": "It listens to eight hours of your night, quietly.", "start": 5.47, "duration": 5.47, "words": [["It", 6.37, 6.546], ["listens", 6.546, 7.162], ["to", 7.162, 7.338], ["eight", 7.338, 7.778], ["hours", 7.778, 8.218], ["of", 8.218, 8.393], ["your", 8.393, 8.745], ["night,", 8.745, 9.185], ["quietly.", 9.405, 10.021]]},
+    {"text": "Restless nights turn into deep, steady sleep.", "start": 10.94, "duration": 5.3, "words": [["Restless", 11.84, 12.544], ["nights", 12.544, 13.072], ["turn", 13.072, 13.424], ["into", 13.424, 13.775], ["deep,", 13.775, 14.127], ["steady", 14.347, 14.875], ["sleep.", 14.875, 15.315]]},
+    {"text": "Most people gain forty minutes of deep sleep in a month.", "start": 16.24, "duration": 5.87, "words": [["Most", 17.14, 17.492], ["people", 17.492, 18.02], ["gain", 18.02, 18.372], ["forty", 18.372, 18.812], ["minutes", 18.812, 19.427], ["of", 19.427, 19.603], ["deep", 19.603, 19.955], ["sleep", 19.955, 20.395], ["in", 20.395, 20.571], ["a", 20.571, 20.747], ["month.", 20.747, 21.187]]},
+    {"text": "Wear it to bed, sleep like always, and wake up to your story.", "start": 22.11, "duration": 6.31, "words": [["Wear", 23.01, 23.362], ["it", 23.362, 23.538], ["to", 23.538, 23.714], ["bed,", 23.714, 23.978], ["sleep", 24.198, 24.638], ["like", 24.638, 24.989], ["always,", 24.989, 25.517], ["and", 25.737, 26.001], ["wake", 26.001, 26.353], ["up", 26.353, 26.529], ["to", 26.529, 26.705], ["your", 26.705, 27.057], ["story.", 27.057, 27.497]]},
+    {"text": "Sleep *better*, starting tonight.", "start": 28.42, "duration": 4.33, "words": [["Sleep", 29.32, 29.76], ["*better*,", 29.76, 30.288], ["starting", 30.508, 31.211], ["tonight.", 31.211, 31.827]]}
+  ]
+}

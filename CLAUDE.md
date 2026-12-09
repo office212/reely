@@ -677,7 +677,7 @@ centred in the title band and set on at most two lines; the captions span the ca
 | `captions` | x 360–1560, y 875–1035 | x 90–990, y 858–1028 |
 
 A style says which frames it draws (`aspects: ['9:16', '16:9', '1:1']` on the style object): flat, halftone, neon, noir,
-papercut, pixel, thermal, watercolor (the showreel's styles) and realistic (its camera's field of view follows the frame:
+papercut, pixel, thermal, watercolor (the showreel's styles), isometric, swiss, glass and realistic (its camera's field of view follows the frame:
 the vertical angle is kept for a tall frame, the horizontal one for a wide frame) do; any other style at another aspect
 fails the build with one line — `//@aspect 16:9: the woodcut style draws 9:16 only so far — styles that draw 16:9: …` — and
 so does a world in such a style. Raw `draw` code reads `S.W`, `S.H` and `S.stage`. The layout QA judges each frame in its
@@ -1928,8 +1928,10 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `chalkboard` | outQuad | 0.6 · 0.4 | 0.05 · 0.05 · 0 | 0.12 | twos | 1.1 | fade | ioSine 0.06 |
 | `dotmatrix` | outQuart | 0.5 · 0.3 | 0 · 0 · 0 | 0.08 | twos | 0.9 | step | ioCubic 0.07 |
 | `flat` | outCubic | 0.45 · 0.3 | 0.16 · 0.06 · 0.42 | 0.08 | ones | 0.9 | pop | ioCubic 0.09 |
+| `glass` | outQuint | 0.75 · 0.45 | 0.04 · 0 · 0.3 | 0.12 | ones | 1.1 | bloom | ioSine 0.06 |
 | `glossy` | outCubic | 0.5 · 0.32 | 0.22 · 0.08 · 0.5 | 0.1 | ones | 1 | pop | ioSine 0.08 |
 | `halftone` | outExpo | 0.42 · 0.26 | 0.24 · 0.14 · 0.4 | 0.08 | twos | 0.8 | pop | ioQuart 0.1 |
+| `isometric` | outQuart | 0.5 · 0.3 | 0.1 · 0 · 0.3 | 0.08 | ones | 0.95 | rise | ioCubic 0.07 |
 | `neon` | outExpo | 0.5 · 0.3 | 0.04 · 0 · 0 | 0.06 | ones | 0.9 | flicker | ioSine 0.09 |
 | `noir` | outQuart | 0.95 · 0.6 | 0 · 0 · 0 | 0.16 | ones | 1.4 | fade | ioQuart 0.045 |
 | `origami` | outQuart | 0.6 · 0.38 | 0.06 · 0.05 · 0 | 0.1 | ones | 1.1 | rise | ioCubic 0.07 |
@@ -1939,6 +1941,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `retro` | outCubic | 0.5 · 0.33 | 0.12 · 0.06 · 0 | 0.1 | twos | 1 | pop | ioCubic 0.07 |
 | `space` | outQuint | 0.8 · 0.5 | 0 · 0 · 0 | 0.14 | ones | 1.2 | rise | ioSine 0.07 |
 | `stainedglass` | ioSine | 0.85 · 0.55 | 0 · 0 · 0 | 0.15 | ones | 1.25 | bloom | ioSine 0.05 |
+| `swiss` | outExpo | 0.42 · 0.25 | 0 · 0 · 0 | 0.05 | ones | 0.7 | rise | ioQuart 0.1 |
 | `thermal` | outExpo | 0.55 · 0.3 | 0 · 0 · 0 | 0.05 | twos | 0.8 | fade | ioQuad 0.04 |
 | `three3d` | outCubic | 0.55 · 0.35 | 0.12 · 0.04 · 0.4 | 0.1 | ones | 1 | pop | ioSine 0.08 |
 | `watercolor` | outSine | 0.95 · 0.6 | 0 · 0 · 0 | 0.18 | ones | 1.3 | bloom | ioSine 0.06 |
@@ -2094,8 +2097,10 @@ camera: [['@start', { zoom: 1 }], ['@sun', { zoom: 4, look: 'figure', crop: true
 | `chalkboard` | in the world | chalk doodles drawn on the board |
 | `dotmatrix` | on the lens | corner brackets and a scale with its reading on the left edge: the display bezel |
 | `flat` | in the world | confetti floating in the margins of the place |
+| `glass` | in the world | glass bubbles drifting up the margins · baked at 1×: soft past 2× zoom |
 | `glossy` | in the world | glints sparkling beside the scene · baked at 1×: soft past 2× zoom |
 | `halftone` | on the lens | comic speed lines centred on the frame (sparks in its margins) · on the lens too: the panel border (29 px); only the picture inside it moves |
+| `isometric` | in the world | little blocks bobbing in the margins of the diorama |
 | `neon` | on the lens | two light trails circling the frame edge |
 | `noir` | on the lens | rain streaks and fog glows over the whole frame: weather on the lens |
 | `origami` | in the world | paper birds crossing the sky |
@@ -2105,6 +2110,7 @@ camera: [['@start', { zoom: 1 }], ['@sun', { zoom: 4, look: 'figure', crop: true
 | `retro` | in the world | an atom emblem printed in a margin |
 | `space` | on the lens | a dark grade behind the title and a gold rule under it |
 | `stainedglass` | in the world | dust motes drifting in the light · on the lens too: the lead border of the window (16 px); only the picture inside it moves |
+| `swiss` | on the lens | crop marks in the corners, the head rule and the folio (this scene of the video, a row of squares) in the top margin |
 | `thermal` | on the lens | the tear bar's teeth along the top and a printed cut line at the foot: the printer's mouth |
 | `three3d` | on the lens | dark grades behind the title and the captions |
 | `watercolor` | in the world | paint splatters on the paper · baked at 1×: soft past 2× zoom |
@@ -2196,14 +2202,17 @@ tracks: [
 | `chalkboard` | brush |
 | `dotmatrix` | scan |
 | `flat` | iris |
+| `glass` | wipe |
 | `glossy` | iris |
 | `halftone` | paper-tear |
+| `isometric` | isotiles |
 | `neon` | scan |
 | `origami` | paper-tear |
 | `papercut` | paper-tear |
 | `pixel` | pixelate |
 | `retro` | scan |
 | `stainedglass` | bloom |
+| `swiss` | columns |
 | `thermal` | scan |
 | `watercolor` | bloom |
 | `woodcut` | paper-tear |

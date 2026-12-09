@@ -62,6 +62,7 @@
       flat: 'soft', noir: 'soft', realistic: 'soft', three3d: 'soft', glossy: 'glass', stainedglass: 'glass', space: 'glass',
       neon: 'digital', dotmatrix: 'digital', pixel: 'digital', retro: 'digital', papercut: 'paper', origami: 'paper',
       watercolor: 'paper', halftone: 'paper', blueprint: 'paper', chalkboard: 'wood', woodcut: 'wood',
+      isometric: 'wood', swiss: 'paper', glass: 'glass',
     },
     // how much of what happens is heard: an event is kept when its priority is at least 1 − density
     PRIORITY = { whip: 1, world: 0.95, cut: 0.95, shake: 0.9, 'track-hit': 0.9, block: 0.85, bar: 0.8, figure: 0.75, arrow: 0.65, 'track-start': 0.7,

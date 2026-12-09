@@ -57,7 +57,8 @@ test('the module registers as the camera, order 20, and is Reel.camera', () => {
     'whip',
     'settle',
   ]);
-  assert.equal(Object.keys(R.camera.STYLES).length, 19, 'every style is classified (decorate: hud or world)');
+  const styleFiles = require('fs').readdirSync(require('path').join(__dirname, '..', '..', 'styles')).filter(f => /^[a-z0-9]+\.js$/.test(f)).map(f => f.slice(0, -3)).sort();
+  assert.deepEqual(Object.keys(R.camera.STYLES).sort(), styleFiles, 'every style is classified (decorate: hud or world)');
 });
 
 test('a scene without a camera has none: the authored framing, and no rig at all', () => {

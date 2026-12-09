@@ -4600,8 +4600,8 @@
     ctx.restore();
     if (qa.on && L && local >= (ti.at == null ? 0.4 : ti.at) && !(ti.out != null && local > ti.out)) {
       const tx = ti.x == null ? W / 2 : ti.x,
-        ty = ti.y == null ? aspect.y(330) : ti.y; // drawTitle lays the lines out around this point, and turns them about it (title.rot)
-      qa.add({ kind: 'title', scene: S.i, text: String(ti.text).replace(/\*/g, ''), x: tx - L.width / 2, y: ty - L.height / 2, w: L.width, h: L.height, size: L.size }, ctx, ti.rot ? { rot: ti.rot, x: tx, y: ty } : null);
+        ty = ti.y == null ? aspect.y(330) : ti.y; // drawTitle lays the lines out around this point (from it, with align: 'left'), and turns them about it (title.rot)
+      qa.add({ kind: 'title', scene: S.i, text: String(ti.text).replace(/\*/g, ''), x: ti.align === 'left' ? tx : ti.align === 'right' ? tx - L.width : tx - L.width / 2, y: ty - L.height / 2, w: L.width, h: L.height, size: L.size }, ctx, ti.rot ? { rot: ti.rot, x: tx, y: ty } : null);
     }
   }
   function buffer(i, clear) {
