@@ -428,17 +428,34 @@
       ctx.save();
       tracePoly(ctx, poly); // the strips are cut to the flap's true (slanted) outline: no staircase on its edges
       ctx.clip();
-      for (const st of strips) {
-        const w = st.a1 - st.a0 + 0.75, // a hair of overlap: no seam between strips
-          sm = Math.max(st.s0, st.s1),
-          cb0 = cmid + (b0 - cmid) * sm,
+      if (front) {
+        for (const st of strips) {
+          const w = st.a1 - st.a0 + 0.75, // a hair of overlap: no seam between strips
+            sm = Math.max(st.s0, st.s1),
+            cb0 = cmid + (b0 - cmid) * sm,
+            cb1 = cmid + (b1 - cmid) * sm,
+            r = R2(st.a0 - 0.35, cb0, w, cb1 - cb0),
+            sa = sgn > 0 ? c + st.u0 : c - st.u1, // the strip of the picture this piece of the flap carries
+            sr = R2(sa, b0, st.u1 - st.u0, b1 - b0);
+          ctx.drawImage(A, sr[0] * dev, sr[1] * dev, sr[2] * dev, sr[3] * dev, r[0], r[1], r[2], r[3]);
+        }
+      } else {
+        // seen from behind the picture shows only faintly through the paper laid over it (3.5 %): one mirrored blit of
+        // the whole flap at its mean foreshortening — every strip flipped in place and the strips in reverse order is the
+        // picture mirrored, and the per-strip perspective is lost under the paper (48 flipped blits cost ~85 ms a frame)
+        let lo = Infinity,
+          hi = -Infinity,
+          sm = 0;
+        for (const st of strips) {
+          lo = Math.min(lo, st.a0);
+          hi = Math.max(hi, st.a1);
+          sm += Math.max(st.s0, st.s1) / strips.length;
+        }
+        const cb0 = cmid + (b0 - cmid) * sm,
           cb1 = cmid + (b1 - cmid) * sm,
-          r = R2(st.a0 - 0.35, cb0, w, cb1 - cb0),
-          sa = sgn > 0 ? c + st.u0 : c - st.u1, // the strip of the picture this piece of the flap carries
-          sr = R2(sa, b0, st.u1 - st.u0, b1 - b0);
-        if (front) ctx.drawImage(A, sr[0] * dev, sr[1] * dev, sr[2] * dev, sr[3] * dev, r[0], r[1], r[2], r[3]);
-        else {
-          // seen from behind: the strip lands mirrored (x falls as u grows) — draw it flipped into place
+          r = R2(lo, cb0, hi - lo, cb1 - cb0),
+          sr = R2(sgn > 0 ? c : c - len, b0, len, b1 - b0);
+        if (hi > lo) {
           ctx.save();
           if (hor) {
             ctx.translate(r[0] + r[2], 0);

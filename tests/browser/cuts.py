@@ -15,7 +15,8 @@ The premium cuts and the fold block (modules/cuts.js) on real pixels — tests/c
              than the step at the other cut
   aspects    16:9 and 1:1: a frame inside a fold, a shape and a panels cut is a picture in that frame
   framed     blueprint (a sheet with a border): mid-fold the border's ring stays a border
-  cost       ms per frame inside each cut against a dissolve at the same frame (printed; at most 4× it, or 60 ms more)
+  cost       ms per frame inside each cut against a dissolve of its length at the same frames (the median of 5 runs at
+             30 / 50 / 70 % of the cut; printed; at most 4× it, or 60 ms more)
 """
 import numpy as np
 
@@ -100,15 +101,19 @@ def run(h):
     focus = p.eval("() => Reel._video.scenes[2].lens.focus")
     h.check(focus[0][1] == "near" and focus[-1][1] == "figure", f"rack: the lens racks from near onto the figure ({focus})")
 
-    # ── cost: ms a frame inside each cut against a plain dissolve at the same frame (both pictures are drawn either way) ──
-    TIME = """t => { window.seek(t - 0.002); const t0 = performance.now(); for (let n = 0; n < 3; n++) window.seek(t + n * 0.001); return (performance.now() - t0) / 3; }"""
-    rest = float(np.median([p.eval(TIME, p.starts[i] + 2.2) for i in range(N)]))
+    # ── cost: ms a frame inside each cut against a plain dissolve of the same length at the same frames (both pictures are
+    # drawn either way) — each the median of five runs at 30, 50 and 70 % of the cut, so one slow run decides nothing ──
+    TIME = """ts => { const one = t => { const r = []; for (let n = 0; n < 5; n++) { window.seek(t - 0.25); const t0 = performance.now(); window.seek(t + n * 0.002); r.push(performance.now() - t0); } r.sort((a, b) => a - b); return r[2]; };
+      const m = ts.map(one).sort((a, b) => a - b); return m[(m.length - 1) >> 1]; }"""
+    rest = float(np.median([p.eval(TIME, [p.starts[i] + 2.2]) for i in range(N)]))
     for i, (t, T) in mids.items():
-        own = p.eval(TIME, T)
-        keep = p.eval("i => { const d = player.scenes[i].def, k = d.transition; d.transition = Object.assign({}, k, { type: 'dissolve' }); return k; }", i)
-        base = p.eval(TIME, T)
+        d = cut_of(p, i)["duration"]
+        pts = [p.starts[i] + d * x for x in (0.3, 0.5, 0.7)]
+        own = p.eval(TIME, pts)
+        keep = p.eval("([i, d]) => { const s = player.scenes[i].def, k = s.transition; s.transition = Object.assign({}, k, { type: 'dissolve', duration: d }); return k; }", [i, d])
+        base = p.eval(TIME, pts)
         p.eval("([i, k]) => { player.scenes[i].def.transition = k; }", [i, keep])
-        print(f"    cost: {t:<8} {own:6.1f} ms a frame inside the cut · a dissolve there {base:5.1f} ms · at rest {rest:.1f} ms")
+        print(f"    cost: {t:<8} {own:6.1f} ms a frame inside the cut · a dissolve of its length {base:5.1f} ms ({own / max(base, 0.1):.1f}×) · at rest {rest:.1f} ms")
         h.check(own < max(4 * base, base + 60), f"{t}: a frame inside the cut costs {own:.1f} ms against a dissolve's {base:.1f} ms")
     p.strip([T for _, T in mids.values()][:6], h.out("cuts_mid.png"))
 
