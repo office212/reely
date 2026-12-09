@@ -1064,6 +1064,34 @@ The output: a line per step, a table at the end, and <code>out/showreel/showreel
 <tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
 </tbody></table>
 
+<h3 id="ch03-bench"><code>reely bench</code>: render speed per style</h3>
+<p>Draws one fixed, dense benchmark video (<code>tests/bench.scene.js</code>: six scenes with titles, captions, camera moves, cuts, an actor, a track and
+six kinds of block) in every style at 1080×1920 and splits each frame's cost: <strong>draw</strong> (the page's <code>render(t)</code>, timed inside the browser),
+<strong>capture</strong> (the full readback and the POST to the recorder), <strong>encode</strong> (the record's own libx264 on the same frames) and <strong>total</strong>
+(a real <code>record.py</code> of the whole benchmark with its default browsers, per frame in steady state), plus the one-time costs (build, browser start,
+the page's boot, the first frame, the record's start and assembly) and the projected wall time for a 70 s video at 30 fps. The sample is fixed — per scene a
+run of consecutive frames in the cut and at 35, 55 and 80 % — with a warm-up left out; it reports the median and the 95th percentile, where the draw time goes
+(the style's background, texture, decorations, actor, blocks and the engine's share) and the top functions of a CPU profile. Run it alone on the machine
+(<code>flock /tmp/reely-heavy.lock ./reely bench</code>); the CPU model, the cores and the load before and after go into the report.</p>
+<p><strong>Budgets.</strong> <code>styles/budgets.json</code> holds a budget per style — ms of draw a frame at 1080×1920 and seconds for a 70 s video — set at 1.5×
+the measured median, and a class: <code>fast</code> (a 2D style that draws in 25 ms or less), <code>2d</code> or <code>3d</code> (<code>three3d</code> and
+<code>space</code>: WebGL on the CPU rasteriser). A calibration loop (a fixed Canvas 2D and JavaScript workload) is timed in the same run, so a slower
+machine's times are normalised to the reference machine's before they are compared. <code>reely check</code> prints the style's line against its budget
+(a guide: it never fails the check); <code>--check</code> exits 1 when a style is over its budget or has none — a new style adds its own with
+<code>reely bench --styles &lt;id&gt; --write-budgets</code>. The selftest runs <code>reely bench --quick --check --tolerance 1.4</code>
+(<code>tests/browser/bench.py</code>) and <code>tests/unit/bench_test.py</code> fails for a style without a budget. The published table is
+<code>docs/perf/README.md</code>.</p>
+<table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>--styles a,b</code></td><td>all but realistic</td><td>Only these styles</td></tr>
+<tr><td><code>--quick</code></td><td>—</td><td>Draw only, two frames a run, no record: the budget check in under a minute (<code>out/bench/bench.quick.json</code>)</td></tr>
+<tr><td><code>--check</code></td><td>—</td><td>Exit 1 when a style is over its budget (after normalising) or has none</td></tr>
+<tr><td><code>--tolerance X</code></td><td><code>1</code></td><td>× the budgets before <code>--check</code> fails (CI machines: 1.4)</td></tr>
+<tr><td><code>--frames N</code></td><td><code>3</code></td><td>Consecutive frames per run of the sample</td></tr>
+<tr><td><code>--no-record</code> · <code>--no-profile</code></td><td>—</td><td>Skip the real record (no total, no projection) · the CPU profile</td></tr>
+<tr><td><code>--publish</code></td><td>—</td><td>Also write <code>docs/perf/bench.latest.json</code> and <code>docs/perf/README.md</code></td></tr>
+<tr><td><code>--write-budgets</code></td><td>—</td><td>Set <code>styles/budgets.json</code> from this run (a full run only)</td></tr>
+</tbody></table>
+
 <!-- ───────────────────────── selftest ───────────────────────── -->
 <h3 id="ch03-selftest"><code>reely selftest</code>: the toolchain's tests</h3>
 <p>Run it after any change. The command runs four kinds of test. <strong>unit</strong>: every <code>tests/unit/*.test.js</code> with <code>node --test</code> (the engine is loaded
