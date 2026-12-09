@@ -102,6 +102,11 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       (→ loopqa) each, unattended → out/showreel/showreel.latest.json
 ./reely sfx list | play <name> --out x.wav | sheet | palettes   the designed effects library (72 sounds, synthesised): one as a WAV
                                       (--pitch --variation --key D --mood wonder), all as a contact sheet → out/sfx/sheet.wav + .png + .json
+./reely bench [--styles a,b] [--quick] [--check]   per-style render speed on tests/bench.scene.js at 1080×1920: draw · capture ·
+                                      encode · total ms a frame and the projected wall for 70 s → out/bench/bench.latest.json
+                                      (--publish: docs/perf/; budgets in styles/budgets.json, normalised by a calibration loop;
+                                      --check exits 1 over a budget or for a style without one — a new style adds its own:
+                                      --styles <id> --write-budgets; `reely check` prints the style's line; run it under the lock)
 ./reely selftest [--quick] [words…]   the toolchain's own tests (unit, fixtures in tests/, browser); run after any change
 ```
 
