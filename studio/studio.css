@@ -278,3 +278,4 @@ a.download { display: inline-block; background: var(--accent); color: var(--on-a
   .cut-demo .new { clip-path: polygon(50% 0, 100% 0, 100% 100%, 50% 100%) !important; opacity: 1 !important; transform: none !important; }
   .cut-demo .old { transform: none !important; }
 }
+[hidden] { display: none !important; }

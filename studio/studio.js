@@ -881,7 +881,7 @@
 
   // ── the start page's choices ────────────────────────────────────────────
   function radioTile(name, value, checked, kids, extra) {
-    const id = `${name}-${String(value).replace(/\W+/g, '_') || 'auto'}`;
+    const id = `${name}-${String(value).replace(/\W+/g, '_') || 'none'}`;
     return el('label', Object.assign({ class: 'tile', for: id }, extra || {}), el('input', { type: 'radio', name, id, value, checked }), kids);
   }
   const picked = name => (document.querySelector(`input[name="${name}"]:checked`) || {}).value || '';
@@ -908,7 +908,7 @@
     }
     if (v.espeak && v.kokoro) voice.append(el('option', { value: 'espeak', text: 'The draft voice (espeak) — fast, robotic' }));
     voice.append(el('option', { value: 'estimate', text: 'No voice: timing only (a silent draft)' }));
-    $('c-voice-hint').textContent = v.kokoro ? 'The neural voice is installed on this machine: it speaks unless you choose otherwise.'
+    $('c-voice-hint').textContent = v.kokoro ? 'The neural voice (Kokoro) is installed on this machine: it speaks unless you choose otherwise.'
       : v.espeak ? 'The neural voice (Kokoro) is NOT installed on this machine, so the robotic draft voice (espeak) will speak. Install it once from a terminal: reely voices install kokoro.'
         : 'No voice engine is installed (espeak-ng): the video gets its timing and captions but no voice.';
     const listOf = x => (Array.isArray(x) ? x : x && typeof x === 'object' ? (x.presets || x.genres || x.items || Object.keys(x)) : []).map(y => (typeof y === 'string' ? y : y && (y.name || y.id))).filter(Boolean);

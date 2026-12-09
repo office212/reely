@@ -243,7 +243,7 @@ def layout(say, i=0, n=6, topic="", beat="", variant=0, loop=False, avoid=None, 
         if sc["particles"]["kind"] == "icons":
             sc["particles"]["object"] = "star"
     elif name == "liquid":
-        sc["block"] = {"type": "liquid", "container": CONTAINERS[(s + variant) % len(CONTAINERS)], "level": 0.72, "fillAt": at(em, -0.6, 0.2), "pour": True, "bubbles": 18, "value": True, "label": label(em)}
+        sc["block"] = {"type": "liquid", "container": CONTAINERS[(s + variant) % len(CONTAINERS)], "level": 0.72, "fillAt": at(em, -0.6, 0.2), "pour": True, "bubbles": 18, "value": True}
         if loop:
             sc["block"].pop("pour")
     elif name == "flow":
@@ -268,7 +268,7 @@ def layout(say, i=0, n=6, topic="", beat="", variant=0, loop=False, avoid=None, 
         sc["block"] = {"type": "cutaway", "layers": ly, "shape": "rings" if s % 2 else "bands"}
     sc["block"] = {k: v for k, v in sc["block"].items() if v is not None}
     if "particles" not in sc and name not in ("liquid", "kinetic") and (i + s) % 2 == 0:  # life in the air on every other scene
-        sc["particles"] = {"kind": AMBIENT[(s + i + variant) % len(AMBIENT)], "layer": "back", "count": 40}
+        sc["particles"] = {"kind": AMBIENT[(s + i + variant) % len(AMBIENT)], "layer": "back", "count": 40, "area": "stage"}
     if not flat3d:
         cams = ["push-in", "drift", "orbit", "pull-out", "rise", "settle", "descend", "tilt-up"]
         cam = cams[(s + i + variant) % len(cams)]
