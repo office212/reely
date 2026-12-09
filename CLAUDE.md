@@ -104,6 +104,11 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely catalog [--write | --check]   the block / object catalog below, generated from the code
 ./reely showreel [--only 03,07] [--list]   the ten reference productions in showreel/: build → check → proxy → judge
                                       (→ loopqa) each, unattended → out/showreel/showreel.latest.json
+./reely bench [--styles a,b] [--quick] [--check]   per-style render speed on tests/bench.scene.js at 1080×1920: draw · capture ·
+                                      encode · total ms a frame and the projected wall for 70 s → out/bench/bench.latest.json
+                                      (--publish: docs/perf/; budgets in styles/budgets.json, normalised by a calibration loop;
+                                      --check exits 1 over a budget or for a style without one — a new style adds its own:
+                                      --styles <id> --write-budgets; `reely check` prints the style's line; run it under the lock)
 ./reely selftest [--quick] [words…]   the toolchain's own tests (unit, fixtures in tests/, browser); run after any change
 ```
 
