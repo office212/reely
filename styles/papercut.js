@@ -373,14 +373,14 @@
       weight: 800,
       size: 92,
       lineHeight: 1.22, // two strips of paper on neighbouring lines keep a gap between them
-      emPad: 0.2, // the strip behind an emphasised word (0.14 of the size each side) and air beyond it: it never touches the next word
+      emPad: 0.17, // the strip behind an emphasised word (0.14 of the size each side) and air beyond it: it never touches the next word
       effect: 'slide',
       stagger: 0.09,
       dur: 0.6,
       color: PAL.ink,
       accent: PAL.accent,
       y: 330,
-      maxWidth: 880,
+      maxWidth: 900,
       /** Cut-out lettering; emphasised words sit on their own strip of paper. */
       paint(ctx, w) {
         if (w.em) {

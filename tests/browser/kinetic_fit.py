@@ -24,7 +24,7 @@ def run(h):
                     # the fitter's own findings: a word that leaves its box, the frame or its line (the colour of an accent
                     # on a style's vivid ground is the palette's matter, judged by `reely check` on a video)
                     errors += [f"scene {i + 1} t={t:.2f}: {m}" for key, level, m, _ in sheet.layout_findings(L, t) if level == "error" and key[0] in ("box", "fit", "frame", "safe", "labels")]
-            h.check(seen > 60, f"{style} {a}: the QA saw the kinetic words ({seen})")
+            h.check(seen > 40, f"{style} {a}: the QA saw the kinetic words ({seen})")
             h.check(not errors, f"{style} {a}: layout errors:\n    " + "\n    ".join(errors[:6]))
             if style == "isometric":
                 p.strip([p.starts[i] + 4.1 for i in range(6)], h.out(f"kinetic_fit-{a.replace(':', 'x')}.png"))

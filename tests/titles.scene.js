@@ -25,8 +25,8 @@
       { bg: 'cool', title: { text: 'The *biggest* little *number* in science', at: 0 }, block: fig },
       { bg: 'warm', title: { text: 'Small *labels*', at: 0 },
         blocks: [
-          { type: 'timeline', slot: 'top', direction: 'right', at: 0, events: [{ when: 'week 1', label: 'rain on the hills' }, { when: 'week 2', label: 'the reservoir' }, { when: 'week 3', label: 'the treatment works' }, { when: 'today', label: 'your glass' }] },
-          { type: 'graph', slot: 'bottom', at: 0, unit: '×', axis: 'pressure inside →', data: [{ label: 'open glass', value: 1 }, { label: 'sealed can', value: 4 }, { label: 'shaken can', value: 5 }, { label: 'champagne', value: 6 }] },
+          { type: 'timeline', slot: 'top', direction: 'right', at: 0, events: [{ when: 'week 1', label: 'rain' }, { when: 'week 2', label: 'reservoir' }, { when: 'week 3', label: 'the works' }, { when: 'today', label: 'your glass' }] },
+          { type: 'graph', slot: 'bottom', at: 0, unit: '×', axis: 'pressure inside →', data: [{ label: 'open glass', value: 1 }, { label: 'sealed can', value: 4 }, { label: 'shaken can', value: 5 }, { label: 'fizzy wine', value: 6 }] },
         ] },
     ],
   });

@@ -1729,14 +1729,14 @@
       str = g.words.map(w => (w.em && mark === 'box' && group ? '*' + w.text + '*' : w.text)).join(' '),
       Lt = layoutText(ctx, o.upper ? str.toUpperCase() : str, {
         emPad: group && mark === 'box' ? 0.16 : 0,
-        gap: group ? 0.2 : 0,
+        gap: group ? 0.14 + (o.outline == null ? 0.16 : +o.outline || 0) + (Math.max(1, Math.min(1.4, o.scale == null ? 1.12 : +o.scale || 1)) - 1) * 0.5 : 0,
         font: o.font || 'display',
         weight: o.weight || 900,
         size: base,
         maxWidth: o.maxWidth || 840,
-        maxLines: group ? 2 : 1,
+        maxLines: 1, // a group stays on the caption line: it shrinks before it would climb into the picture
         lineHeight: 1.12,
-        minSize: base * (group ? 0.62 : 0.5),
+        minSize: base * 0.5,
       });
     const s = Lt.size,
       pop = o.pop == null ? 1 : Math.max(0, typeof o.pop === 'function' ? +o.pop(T) || 0 : +o.pop || 0),

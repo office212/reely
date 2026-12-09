@@ -2292,7 +2292,7 @@ tracks: [
 | key | what it does |
 |---|---|
 | `mode` | 'word': the word being said, alone · 'phrase': a group of two or three words (never across a comma, a sentence end or a pause), the one being said in the highlight and a little larger · 'chip': the default chip of a few words |
-| `size` | the type size in px (default 118, a group 92; a long word shrinks to fit 840 px, a group takes two lines first) |
+| `size` | the type size in px (default 118, a group 92; a long word or group shrinks to fit 840 px) |
 | `upper` | true: in capitals |
 | `color` | the words' colour (default white) |
 | `highlight` | the colour of a *starred* word (one word at a time) or of the word being said (a group), and of the emphasis mark (default the style's caption highlight, else //@ui; lifted until it reads 4.5 : 1 on the outline) |
