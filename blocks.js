@@ -277,12 +277,12 @@
   function arrow(ctx, S, x0, y0, x1, y1, k, o = {}) {
     if (k <= 0) return;
     const w = o.width || 10;
-    S.paint.stroke(ctx, [[x0, y0], [x1, y1]], { color: o.color || S.ink, width: w, progress: clamp(k * 1.3), seed: o.seed });
+    S.paint.stroke(ctx, [[x0, y0], [x1, y1]], { color: o.color || S.ink, width: w, progress: clamp(k * 1.3), seed: o.seed, as: o.as });
     const a = Math.atan2(y1 - y0, x1 - x0),
       h = (o.head || 26) * clamp((k - 0.7) / 0.3);
     if (h > 0)
       for (const s of [-1, 1])
-        S.paint.stroke(ctx, [[x1, y1], [x1 - Math.cos(a + s * 0.55) * h, y1 - Math.sin(a + s * 0.55) * h]], { color: o.color || S.ink, width: w, seed: (o.seed || 0) + 9 + s });
+        S.paint.stroke(ctx, [[x1, y1], [x1 - Math.cos(a + s * 0.55) * h, y1 - Math.sin(a + s * 0.55) * h]], { color: o.color || S.ink, width: w, seed: (o.seed || 0) + 9 + s, as: o.as && 'head' });
   }
   /**
    * The picture of one item: a library object, a big value, a custom draw(ctx, S, box, k), or a plain disc.
@@ -619,12 +619,12 @@
         if (i > 0) {
           const ka = pop(S, times[i] - 0.35, 0.4),
             g = node / 2 + 14;
-          if (across) arrow(ctx, S, cx - cell + g, cy, cx - g, cy, ka, { seed: i });
-          else arrow(ctx, S, cx, cy - cell + g, cx, cy - g, ka, { seed: i });
+          if (across) arrow(ctx, S, cx - cell + g, cy, cx - g, cy, ka, { seed: i, as: 'path' });
+          else arrow(ctx, S, cx, cy - cell + g, cx, cy - g, ka, { seed: i, as: 'path' });
         }
         if (s.object || typeof s.draw === 'function') figure(ctx, S, s, cx, cy, node, k, i, 'flow');
         else {
-          S.paint.dot(ctx, cx, cy, (node / 2) * (k < 1 ? grow(k) : 1), { color: color(S, s.color, i), seed: i });
+          S.paint.dot(ctx, cx, cy, (node / 2) * (k < 1 ? grow(k) : 1), { color: color(S, s.color, i), seed: i, as: 'node' });
           fig(S, cx - node / 2, cy - node / 2, node, node, 'flow');
         }
         if (spec.numbered !== false) {
@@ -720,14 +720,14 @@
         reach = Math.max(reach, lerp(from, Math.min(1, to), k));
       });
       if (T === PRESENT) reach = 1; // the block was always there: so was its line, and later events land on it
-      S.paint.stroke(ctx, [a, b], { color: S.ink, width: 8, progress: reach, seed: 3 });
+      S.paint.stroke(ctx, [a, b], { color: S.ink, width: 8, progress: reach, seed: 3, as: 'road' });
       fig(S, across ? box.x : lineX - 30, across ? lineY - 30 : box.y, across ? box.w : 60, across ? 60 : box.h, 'timeline');
       ev.forEach((e, i) => {
         const [x, y] = P(i),
           k = pop(S, times[i], 0.45),
           r = 28;
         if (e.object) S.obj(ctx, e.object, x, y, across ? Math.min(190, cell * 0.78) : Math.min(150, cell * 0.7), { k, params: e.params, colors: e.colors, seed: i });
-        else S.paint.dot(ctx, x, y, r * (k < 1 ? grow(k) : 1), { color: color(S, e.color == null ? 'accent' : e.color, i), seed: i });
+        else S.paint.dot(ctx, x, y, r * (k < 1 ? grow(k) : 1), { color: color(S, e.color == null ? 'accent' : e.color, i), seed: i, as: 'stop' });
         const off = e.object ? (across ? Math.min(190, cell * 0.78) : Math.min(150, cell * 0.7)) / 2 + 18 : 54;
         if (across) {
           const col = { x: x - cell / 2, y: box.y, w: cell, h: box.h };
@@ -906,7 +906,7 @@
             x = X(i),
             y = Y(vals[i]),
             h = Math.max(6, base - y);
-          S.paint.fill(ctx, pts.roundRect(x - bw / 2, base - h, bw, h, Math.min(14, h / 2)), { color: colOf(d, i), grow: k, cx: x, cy: base, seed: i });
+          S.paint.fill(ctx, pts.roundRect(x - bw / 2, base - h, bw, h, Math.min(14, h / 2)), { color: colOf(d, i), grow: k, cx: x, cy: base, seed: i, as: 'bar', bar: [x, base, bw, h] });
           text(ctx, S, lab(vals[i]), x, base - h - 46, { size: spec.highlight === i ? 62 : 50, maxWidth: cell * 1.2, maxLines: 1, k: pop(S, times[i] + 0.35), box, block: 'graph' });
           if (d.label != null) text(ctx, S, d.label, x, base + 48, { size: 46, font: 'body', maxWidth: cell - 8, maxLines: 1, k: pop(S, times[i] + 0.1), box, block: 'graph' });
         });

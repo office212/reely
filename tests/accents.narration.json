@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 22.8,
+  "scenes": [
+    {"text": "A signal leaves the phone and flows to the globe.", "start": 0.0, "duration": 5.34, "words": [["A", 0.9, 1.076], ["signal", 1.076, 1.604], ["leaves", 1.604, 2.132], ["the", 2.132, 2.396], ["phone", 2.396, 2.835], ["and", 2.835, 3.099], ["flows", 3.099, 3.539], ["to", 3.539, 3.715], ["the", 3.715, 3.979], ["globe.", 3.979, 4.419]]},
+    {"text": "The picture arrives piece by piece, until it is whole.", "start": 5.34, "duration": 5.82, "words": [["The", 6.24, 6.504], ["picture", 6.504, 7.12], ["arrives", 7.12, 7.736], ["piece", 7.736, 8.175], ["by", 8.175, 8.351], ["piece,", 8.351, 8.791], ["until", 9.011, 9.451], ["it", 9.451, 9.627], ["is", 9.627, 9.803], ["whole.", 9.803, 10.243]]},
+    {"text": "Behind it all the colours drift, slowly, like weather.", "start": 11.16, "duration": 6.04, "words": [["Behind", 12.06, 12.588], ["it", 12.588, 12.764], ["all", 12.764, 13.028], ["the", 13.028, 13.292], ["colours", 13.292, 13.908], ["drift,", 13.908, 14.347], ["slowly,", 14.567, 15.095], ["like", 15.315, 15.667], ["weather.", 15.667, 16.283]]},
+    {"text": "Now look here, at the star, and then read its name.", "start": 17.2, "duration": 5.6, "words": [["Now", 18.1, 18.364], ["look", 18.364, 18.716], ["here,", 18.716, 19.068], ["at", 19.288, 19.464], ["the", 19.464, 19.728], ["star,", 19.728, 20.079], ["and", 20.299, 20.563], ["then", 20.563, 20.915], ["read", 20.915, 21.267], ["its", 21.267, 21.531], ["name.", 21.531, 21.883]]}
+  ]
+}

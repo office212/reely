@@ -1121,6 +1121,33 @@ again into a scratch buffer and a specular band is added only where it has paint
 anamorphic streak and ghosts. Fixture `tests/fx.scene.js`, unit tests `tests/unit/fx.test.js`. Cost at 1080×1920
 (Chromium software canvas, median of 24 frames): see the README's "Particles, liquid and light".
 
+### The isometric world and accents (styles/isometric.js, modules/accents.js)
+
+**`//@style isometric` is a diorama.** A library object named in a block stands ON the platform: `house` `tree` `mountain`
+`drop` `ice` `phone` `bulb` `globe` are built as three-tone solids on a plot, `sun` and `cloud` float over a cast shadow;
+any other object large enough (≥ 200 px) stands as a flat cut-out on a plinth with a contact shadow (`S.paint.object`: a
+style's own way to draw a library object — other styles have none and draw as before). The platform is a seeded plate per
+scene: its ground comes from the mood (`day` `warm` → meadow, `cool` → water, `night` `vivid` → city, `soft` → lab;
+one scene in five takes the mood's second ground; `bg: { mood: 'vivid', ground: 'water' }` names it), with terraces and
+props (trees, buildings, lamps, tanks, buoys) only where the scene's blocks leave room (`Reel.marks` at the scene's end);
+water shimmers slowly, a city's windows blink. Blocks are native: a graph's bars are columns, a flow's nodes tiles joined
+by stepping stones, a timeline a road with stops. Under a camera the sky, the platform (depth 1) and the near scenery
+(depth 1.35) move apart; a scene opens with a ripple of light across the tiles. The plate is a sprite: a frame costs what
+the blocks cost. Fixture: `tests/isoworld.scene.js`.
+
+**Accents** (`modules/accents.js`): a `ribbon` block (a band of light drawn along a path: `from` `to` `via` `bend`, a
+`head`, `flow`), a `mosaic` block (an object, a number or a `draw` revealed tile by tile: `order: 'diagonal' | 'center' |
+'rows' | 'columns' | 'random'`), a scene's or the video's `mesh: 'auto' | { colors, speed, opacity, points, seed }` (a
+slow gradient-mesh ground under the scene, its orbits closed over a `//@loop on` video) and a scene's `spotlight: '@word'
+| { at, on, to, toAt, radius, dim, dur, hold, color, soft }` (the frame dims and a soft light sweeps onto a mark, then on
+to a second). All pure functions of t; a video without them renders as before. Fixture: `tests/accents.scene.js`,
+`tests/unit/accents.test.js`.
+
+**Effect defaults** (a look change): `smoke` billows — layered puffs lit from one side, curling, growing and thinning (a
+hard-edged puff in the flat-colour styles: flat, papercut, origami, swiss, isometric, halftone, woodcut, retro, pixel, dotmatrix, thermal); a `liquid` without `color` is water (the palette's blue
+when it has one, else a water blue) in any palette; the `fold` cut's sheet shows the outgoing picture through its back,
+bowed and shaded; the `flash` cut peaks without a flat white frame.
+
 ### Kinetic type and acting (modules/kinetic.js)
 
 ```js
@@ -1645,6 +1672,54 @@ Entrance (what `land` counts back from): 0.85 s — the ring pops on the point, 
 { type: 'pin', text: 'vocal folds', note: 'they buzz', to: 'head', at: '@folds' }
 ```
 
+#### `ribbon`
+
+A glowing path that draws itself from one mark to another — the figure, a label, a block, a point — bowed or through waypoints, a bright head leading it; once drawn, a light keeps running along it. A connection, a route, a signal.
+
+| parameter | |
+|---|---|
+| `from` | where it starts: [x, y], 'figure', a label's words or { block: n } (default: the left middle of its box) |
+| `to` | where it ends, the same way (default: the right middle of its box) |
+| `via` | [[x, y], …] — waypoints it passes through, instead of `bend` |
+| `bend` | how far it bows, −1…1 of its length to one side (default 0.22) |
+| `color` | its light (palette role or colour; default the accent) |
+| `width` | px of its core (default 10) |
+| `glow` | 0…2: the halo around the core (default 1) |
+| `dur` | seconds it takes to draw (default 1.1) |
+| `head` | false: no bright head at its tip |
+| `flow` | false: no light running along it once it is drawn |
+
+Entrance (what `land` counts back from): `dur` (1.1 s) — the path has reached its end.
+
+```js
+{ type: 'ribbon', from: 'figure', to: [860, 1180], bend: 0.3, at: '@flows' }
+```
+
+#### `mosaic`
+
+A picture revealed tile by tile: a library object, a big value or a draw() of your own, cut into a grid whose tiles flip in one after another — in a diagonal sweep, out from the centre, in rows or columns, or seeded at random — and then lie flat as one picture.
+
+| parameter | |
+|---|---|
+| `object` | a library object (or `value`: a short text set big; or `draw(ctx, S, box, k)`) |
+| `value` | a number or a word set big, instead of an object |
+| `label` | text under the picture |
+| `cols` | tiles across (default 6, 2–14) |
+| `rows` | tiles down (default: square tiles) |
+| `order` | 'diagonal' (default) \| 'center' \| 'rows' \| 'columns' \| 'random' — which tiles come first |
+| `dur` | seconds the reveal takes (default 1.4) |
+| `gap` | px between the tiles while they arrive (default 6; they close up at the end) |
+| `color` | the colour of a tile’s back as it turns (default the accent) |
+| `size` | edge of the picture in px (default: as large as the box allows, max 560) |
+| `params` | parameters of a parametric object |
+| `colors` | slot overrides of the object |
+
+Entrance (what `land` counts back from): `dur` (1.4 s) — the last tile has turned over and the picture is whole.
+
+```js
+{ type: 'mosaic', object: 'globe', label: 'piece by piece', cols: 7, order: 'diagonal', at: '@piece' }
+```
+
 #### `fold`
 
 A card that unfolds from a crease — a gatefold (two doors swinging open), an accordion (a zig-zag of panels dropping open) or a folded corner turning back — each facet foreshortened and lit by its angle, its face (an object, a label, a note) revealed as it opens.
@@ -1715,7 +1790,7 @@ A container — a glass, a beaker, a flask, a bottle, a jar, a tank, a round fla
 | `fillAt` | when the fill starts (default: 0.45 s into the entrance; a word anchor) |
 | `levels` | instead: keyframes [[time or '@word', 0…1, ease], …] — it can rise, fall and rise again |
 | `follow` | the number (from 1) of a counter block in this scene: the level rises as it counts |
-| `color` | the liquid’s colour (palette role or colour; default palette 1) |
+| `color` | the liquid’s colour (palette role or colour; default: water — the palette’s own blue when it has one, else a plain water blue) |
 | `pour` | true, or { origin: [x, y], from, to, width }: a stream poured in from above while the level rises |
 | `drops` | '@word', seconds or a list — or { at, origin: [x, y], size }: drops that fall in and splash |
 | `bubbles` | true or a count: bubbles rising through the liquid |
@@ -1914,6 +1989,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `morph` | 50 | match cuts and morphs — transition: { type: 'match', from, to } glues the outgoing scene's marked box to the incoming scene's and carries both pictures with it; { type: 'morph', from: 'sun', to: 'globe' } turns one library object into the other over that movement (paths resampled and matched, colours in Lab, the style's brushes); Reel.morph.path(a, b, k) for draw() code and tracks | — | validate |
 | `worlds` | 50 | living styles — `worlds: [{ from, to, style, palette, via }]` (global times) or a scene's `world: 'pixel'` hand stretches of the video to other styles; a change is a transition between universes: the same scene painted in both worlds through a mask (bloom, pixelate, paper-tear, scan or any transition), at a cut the cut itself; every style lookup answers per frame | scene `world` · video `worlds` | boot, transition, validate, styleFor, styles |
 | `graphics` | 52 | graphics in the world — a `pin` block points a plated label at a 3D anchor of the realistic shot (head, eye, hand, [x, y, z]) projected through its camera on every frame (Reel.real.project), so it moves with the push-in and the operator's hands; `transition: { type: 'into', target: 'head' }` flies the outgoing shot at the target and opens the next scene's diagram out of it through an iris; `captionStyle: 'word'` sets one word at a time; the shot's `graphics: [{ type: 'waveform' }]` (styles/realistic.js) hangs a glowing waveform in the air that moves with the voice | meta `style` `loop` | validate |
+| `accents` | 53 | four small premium building blocks — a `ribbon` block (a glowing path that draws itself between two marks, a light running along it), a `mosaic` block (a picture revealed tile by tile), `mesh: 'auto' \| { colors, speed, opacity }` on a scene or the video (an animated gradient mesh behind the scene, closed under //@loop on) and a scene's `spotlight: '@word' \| { at, on, to, radius, dim }` (the frame dims and a pool of light sweeps onto a mark) | scene `mesh` `spotlight` · video `mesh` | boot, under, over, validate |
 | `fx` | 54 | effects that make a stylized scene alive — the `particles` block and a scene's or the video's `particles: { kind, emit, … }` layer (confetti, sparks, bubbles, dust, snow, rain, smoke, steam, stars, petals, leaves, icons; area, fall, rise, point, line, burst on a word, fountain, orbit, attract into a mark: closed-form physics, periodic under //@loop on), the `liquid` block (a container that fills on a word, sloshes, pours, drips, fizzes and grows lava blobs) and light: `shine: '@word'` on any block or a scene's `shine` / `flare` — a specular band that sweeps the shape, a lens flare on a word | scene `particles` `shine` `flare` · video `particles` | under, over, hud, validate |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, room (a short reverb), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
@@ -2275,6 +2351,29 @@ tracks: [
 | `plate` | true: the style's caption chip behind the word instead of the outline |
 | `y` | the word’s centre (default: on the caption line, its bottom at y 1500) |
 
+#### Gradient mesh (`mesh: 'auto'` or `{ … }` on a scene, or next to `scenes` for every scene; a scene's `mesh: false` turns the video's off there)
+
+| key | default | what it does |
+|---|---|---|
+| `colors` | [0, 3, 'accent', 4] | two to six palette roles or colours: the first is the ground, the others drift over it as soft fields |
+| `speed` | 0.5 | 0…4: how fast the fields drift (1: a cycle in 24 s; 0: still). Under //@loop on a whole number of cycles fits the video |
+| `opacity` | 0.92 | 0…1 over the style's own background (the style's ground, its tiles and scenery, shows through what is left) |
+| `points` | 5 | how many colour fields, 3–9 |
+| `seed` | 0 | another layout of the fields |
+| `from · to` | the whole scene | a scene's mesh only: when it fades in and out (seconds or word anchors) |
+
+#### Spotlight (`spotlight: '@word'` or `{ … }` on a scene; a list for several)
+
+| key | default | what it does |
+|---|---|---|
+| `at` | 0.4 s | when the frame starts to dim and the light sweeps in (seconds or a word anchor) |
+| `on` | 'figure' | what it lands on: 'figure', a label's words, { block: n } or [x, y] |
+| `to · toAt` | — · 1.1 s after it lands | a second mark the light moves on to, and when |
+| `radius` | the mark's size × 0.72, at least 220 | px of the pool of light |
+| `dim` | 0.62 | 0…1: how dark the rest of the frame gets |
+| `dur · hold` | 0.6 · 2.2 | seconds it takes to come and to go · seconds it stays ('end': to the cut) |
+| `color · soft` | 'white' · 0.45 | the tint of the light inside the pool (false: none) · how soft its edge is, 0.05…1 |
+
 #### Particle kinds (`kind:` of a `particles` block, or of a scene's or the video's `particles: { … }` layer)
 
 | kind | what it is | emitter · count · life · size · speed |
@@ -2285,7 +2384,7 @@ tracks: [
 | `dust (`motes`)` | motes that drift slowly and glint in the light | area · 110 (burst 60) · 4–9 s · 2–7 px · 4–22 px/s |
 | `snow` | soft flakes that fall and sway, the near ones larger, faster and softer | fall · 240 (burst 120) · 9 s · 3–15 px · 60–160 px/s |
 | `rain` | thin streaks that fall fast and slanted | fall · 200 (burst 120) · 2 s · 1.6–3.4 px · 1500–2100 px/s |
-| `smoke` | soft grey puffs that rise, swell, curl and thin out | point · 30 (burst 18) · 2.6–4.2 s · 110–190 px · 55–120 px/s |
+| `smoke` | billows that roll up from a point — lit on one side, in shade on the other — curl, swell and thin out | point · 38 (burst 20) · 2.4–4.4 s · 84–140 px · 60–125 px/s |
 | `steam` | white wisps that rise fast from a point and vanish | point · 20 (burst 14) · 1.6–2.8 s · 60–110 px · 90–170 px/s |
 | `stars (`twinkles`)` | four-pointed glints that flare and fade in place | area · 46 (burst 40) · 1.1–2.4 s · 14–40 px · 0–8 px/s |
 | `petals` | petals that drift down, turning over and over in a breeze | fall · 60 (burst 60) · 9 s · 32–58 px · 80–150 px/s |
