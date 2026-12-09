@@ -1584,7 +1584,12 @@
         apply(ctx, B);
         ctx.__zoom = Math.hypot(B[0], B[1]);
         if (sc.snap) ctx.imageSmoothingEnabled = false;
-        draw.background();
+        ctx.__camBg = B; // a style that paints layers at their own depths (isometric: the ground moves with the content) reads the matrix it is painted under
+        try {
+          draw.background();
+        } finally {
+          delete ctx.__camBg;
+        }
         ctx.restore();
         const M = contentMatrix(sc, st),
           T = sc.T,
