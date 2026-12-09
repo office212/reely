@@ -41,12 +41,12 @@ KEYS = ("preset", "speaker", "speed", "pitch", "energy", "pause", "style", "plac
 RANGES = {"speed": (0.6, 1.6), "pitch": (-3.0, 3.0), "energy": (-9.0, 6.0), "pause": (0.3, 3.0), "place": (-1.0, 1.0)}
 
 # ── the broadcast chains: what a microphone and a desk do to a voice ─────────────────────────────────────────────────
-#    hp Hz · warmth dB at 180 Hz · mud dB at 320 Hz · presence dB at 3.4 kHz · air dB above 9 kHz · deess dB (most) ·
+#    hp Hz · warmth dB under 240 Hz · mud dB at 320 Hz · presence dB at 3.4 kHz · air dB above 9 kHz · deess dB (most) ·
 #    tilt dB an octave about 1 kHz · comp: ratio above `thresh` dB under the chunk's own level · breath: voice-shaped noise mixed in (a close, soft voice)
 CHAINS = {
     "natural": {"about": "the voice as it is: a high-pass and a light de-esser, nothing else", "hp": 70, "deess": 3},
     "broadcast": {"about": "a radio desk: tight lows, forward presence, firm compression", "hp": 90, "warmth": 1.5, "mud": -2, "presence": 3, "air": 1.5, "deess": 5, "comp": 3.0, "thresh": -6},
-    "warm": {"about": "a large-diaphragm microphone, close: full lows, smooth highs, gentle compression", "hp": 70, "warmth": 3, "mud": -0.5, "presence": 1, "tilt": -0.3, "deess": 5, "comp": 2.0, "thresh": -5},
+    "warm": {"about": "a large-diaphragm microphone, close: full lows, smooth highs, gentle compression", "hp": 70, "warmth": 4, "mud": -0.5, "presence": 1, "tilt": -0.7, "deess": 5, "comp": 2.0, "thresh": -5},
     "bright": {"about": "an ad read: thin lows, a lot of presence and air, hard compression", "hp": 110, "warmth": -1, "mud": -2.5, "presence": 4.5, "air": 3.5, "tilt": 0.8, "deess": 6, "comp": 4.5, "thresh": -8},
     "deep": {"about": "a trailer: heavy lows, a dark top, slow heavy compression", "hp": 50, "warmth": 5.5, "mud": 1, "presence": 1, "air": -3, "tilt": -1.3, "deess": 4, "comp": 3.5, "thresh": -7},
     "open": {"about": "a podcast microphone: a clear, open top, light compression", "hp": 100, "mud": -2.5, "presence": 3.5, "air": 3, "tilt": 0.5, "deess": 5, "comp": 2.0, "thresh": -5},
@@ -63,7 +63,7 @@ PRESETS = {
     "natural": {"about": "the default speaker, uncoloured — the directions in the say ([pause], *stars*) honoured, nothing else changed",
                 "speaker": "af_heart", "style": "natural", "espeak": {}},
     "explainer": {"about": "warm and clear, an even pace: the teacher who likes the subject",
-                  "speaker": {"af_heart": 0.7, "af_bella": 0.3}, "speed": 0.96, "pause": 1.15, "emph": 1.0, "question": 0.12, "style": "warm",
+                  "speaker": {"af_heart": 0.7, "af_bella": 0.3}, "speed": 0.93, "pause": 1.2, "emph": 1.0, "question": 0.12, "style": "warm",
                   "espeak": {"voice": "en-us+f3", "rate": 0.9, "pitch": 52, "gap": 1}},
     "hype": {"about": "a fast, bright ad read: short pauses, hard emphasis, loud",
              "speaker": {"am_puck": 0.6, "am_fenrir": 0.4}, "speed": 1.2, "pitch": 1.0, "energy": 1.5, "pause": 0.55, "emph": 1.6, "style": "bright", "breaths": 0,
@@ -75,11 +75,11 @@ PRESETS = {
               "speaker": {"bm_fable": 0.6, "bm_george": 0.4}, "speed": 0.95, "pause": 1.3, "emph": 1.2, "beat": 0.14, "question": 0.2, "vary": 0.07, "style": "warm",
               "espeak": {"voice": "en+m2", "rate": 0.84, "pitch": 30, "gap": 3}},
     "news": {"about": "crisp and authoritative: quick, level, little colour",
-             "speaker": {"am_michael": 0.6, "am_eric": 0.4}, "speed": 1.08, "pitch": -0.5, "energy": 0.5, "pause": 0.85, "emph": 0.5, "style": "broadcast", "breaths": 0.02,
+             "speaker": {"am_michael": 0.6, "am_echo": 0.4}, "speed": 1.08, "pitch": -1.0, "energy": 0.5, "pause": 0.85, "emph": 0.5, "style": "broadcast", "breaths": 0.02,
              "espeak": {"voice": "en-us+m1", "rate": 1.1, "pitch": 50, "gap": 0}},
-    "friendly": {"about": "casual and bright, a friend explaining it",
-                 "speaker": {"af_bella": 0.6, "af_nova": 0.4}, "speed": 1.05, "pitch": 0.6, "pause": 0.9, "emph": 1.2, "question": 0.1, "style": "open",
-                 "espeak": {"voice": "en-us+f4", "rate": 1.2, "pitch": 72}},
+    "friendly": {"about": "casual and bright, a friend explaining it (a young man)",
+                 "speaker": {"am_liam": 0.5, "am_puck": 0.5}, "speed": 1.04, "pitch": 1.0, "pause": 0.9, "emph": 1.2, "question": 0.1, "style": "open",
+                 "espeak": {"voice": "en-us+m5", "rate": 1.12, "pitch": 66}},
     "whisper": {"about": "soft and close, almost a whisper (ASMR): slow, breathy, right at the microphone",
                 "speaker": "af_nicole", "speed": 0.92, "energy": -4.0, "pause": 1.5, "emph": 0.4, "style": "close", "breaths": 0.07,
                 "espeak": {"voice": "en-us+whisper", "rate": 0.85, "pitch": 50, "gap": 3}},
@@ -87,16 +87,16 @@ PRESETS = {
                 "speaker": {"am_onyx": 0.5, "am_fenrir": 0.5}, "speed": 0.86, "pitch": -2.2, "energy": 1.0, "pause": 1.7, "emph": 1.5, "beat": 0.22, "sentence": 0.3, "style": "deep", "breaths": 0.05,
                 "espeak": {"voice": "en-us+m7", "rate": 0.78, "pitch": 18, "gap": 5}},
     "kid": {"about": "bright and young: higher, quicker, a shorter vocal tract",
-            "speaker": {"af_sky": 0.5, "af_nova": 0.5}, "speed": 1.06, "pitch": 2.6, "formant": 1.4, "pause": 0.9, "emph": 1.4, "style": "bright", "breaths": 0.03,
+            "speaker": {"af_sarah": 0.6, "af_bella": 0.4}, "speed": 1.1, "pitch": 3.0, "formant": 1.4, "pause": 0.9, "emph": 1.4, "style": "bright", "breaths": 0.03,
             "espeak": {"voice": "en-us+f5", "rate": 1.08, "pitch": 85}},
     "british": {"about": "a British reader, measured and clear",
-                "speaker": {"bf_emma": 0.7, "bf_isabella": 0.3}, "speed": 0.98, "pause": 1.1, "emph": 0.9, "style": "broadcast",
+                "speaker": {"bf_isabella": 0.6, "bf_alice": 0.4}, "speed": 0.98, "pause": 1.1, "emph": 0.9, "style": "broadcast",
                 "espeak": {"voice": "en+f2", "rate": 0.96, "pitch": 46, "gap": 1}},
     "asmr": {"alias": "whisper"},
 }
 # `dialog`: not one voice but a cast — the scenes alternate between its members unless a scene (or a part of its say) names one
 DIALOG = {"about": "two people: a host and a guest alternating by scene, or by `say: [{ who, text }]` inside one",
-          "cast": {"host": {"preset": "explainer", "place": -0.45}, "guest": {"preset": "friendly", "speaker": "am_michael", "pitch": 0, "place": 0.45}}}
+          "cast": {"host": {"preset": "explainer"}, "guest": {"preset": "friendly"}}}
 DEFAULTS = {"speed": 1.0, "pitch": 0.0, "formant": 0.0, "energy": 0.0, "pause": 1.0, "emph": 1.0, "beat": 0.0, "question": 0.0, "sentence": 0.0,
             "vary": 0.0, "breaths": 0.035, "style": "natural"}
 EMPH = {"length": 0.10, "gain": 2.2}  # a starred word at emph 1: 10 % longer, 2.2 dB louder
@@ -518,7 +518,7 @@ def eq_curve(f, c):
     hp = c.get("hp", 0)
     if hp:
         g += -24.0 * np.clip(np.log2(hp / np.maximum(f, 1e-3)), 0, 4)  # 24 dB an octave under the corner
-    g += _shelf(f, 180.0, -c.get("warmth", 0.0)) + c.get("warmth", 0.0)  # a low shelf
+    g += _shelf(f, 240.0, -c.get("warmth", 0.0)) + c.get("warmth", 0.0)  # a low shelf
     g += _bell(f, 320.0, c.get("mud", 0.0), 0.7)
     g += _bell(f, 3400.0, c.get("presence", 0.0), 0.9)
     g += _shelf(f, 9000.0, c.get("air", 0.0), 0.7)

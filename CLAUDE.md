@@ -2437,13 +2437,13 @@ tracks: [
 | `calm` | slow and soft with long pauses: meditation, luxury |
 | `story` | a narrator telling it: the pace wanders, a beat before the word that matters |
 | `news` | crisp and authoritative: quick, level, little colour |
-| `friendly` | casual and bright, a friend explaining it |
+| `friendly` | casual and bright, a friend explaining it (a young man) |
 | `whisper (`asmr`)` | soft and close, almost a whisper: slow, breathy, right at the microphone |
 | `trailer` | deep, slow and dramatic: in a world of long pauses |
 | `kid` | bright and young: higher, quicker, a shorter vocal tract |
 | `british` | a British reader, measured and clear |
 | `natural` | the default speaker, uncoloured: only the directions in the say are honoured (what a video with directions and no preset gets) |
-| `dialog` | not one voice but two: `host` (explainer) and `guest` (friendly, a man) take turns scene by scene, or part by part with `say: [{ who, text }]`; `voices: { … }` names others |
+| `dialog` | not one voice but two: `host` (explainer) and `guest` (friendly) take turns scene by scene, or part by part with `say: [{ who, text }]`; `voices: { … }` names others |
 
 #### A voice (`voice: { … }` on a scene, a member of `voices`, or after the preset on the `//@voice` line as `speed=1.1 pitch=-1`)
 

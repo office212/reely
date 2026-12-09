@@ -115,7 +115,7 @@ parts, info = VS.plan(says, [None, {"speed": 0.8}, "calm", None], meta="hype", c
 check([p[0]["d"]["preset"] for p in parts] == ["news", "news", "calm", "news"] and parts[1][0]["d"]["speed"] == 0.8, "--preset wins over //@voice; a scene moves a number or takes its own preset")
 parts, info = VS.plan(says, [None, None, None, "host"], [None, None, [{"who": "guest", "text": "Three"}, {"who": "host", "text": "four."}], None], meta="dialog")
 check([[p["who"] for p in row] for row in parts] == [["host"], ["guest"], ["guest", "host"], ["host"]], f"a dialogue takes turns, a say's parts name theirs: {[[p['who'] for p in row] for row in parts]}")
-check(parts[1][0]["d"]["speaker"] == "am_michael" and parts[0][0]["d"]["preset"] == "explainer", "the host and the guest of //@voice dialog")
+check(parts[1][0]["d"]["preset"] == "friendly" and parts[0][0]["d"]["preset"] == "explainer", "the host and the guest of //@voice dialog")
 parts, info = VS.plan(["A [pause] b."])
 check(info["styled"] and parts[0][0]["d"]["preset"] == "natural", "a direction alone asks for the natural delivery")
 for kw, want in [(dict(dialogs=[[{"who": "x", "text": "a"}], None, None, None]), "needs the people"), (dict(meta="dialog", dialogs=[[{"who": "gest", "text": "a"}], None, None, None]), "did you mean 'guest'"),
