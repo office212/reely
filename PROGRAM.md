@@ -45,13 +45,13 @@ stylized characters. No realistic faces.
 
 | task | branch | what | status |
 |---|---|---|---|
-| P1 speed: measure and budget | s28 | `reely bench`: per-frame draw / capture / encode time per style at 1080×1920, published (`docs/perf/`); a budget per style; the build / check / CI fail a style over its budget | in progress |
-| P2 speed: the recorder | s29 | the record pipeline's throughput on a CPU (capture path, workers, encoder, the static layers cached) so a 70 s 2D video records in minutes; measured before / after | in progress |
-| P3 new styles | s30 | three premium styles that do not exist yet — `isometric`, a kinetic-typography poster style, a modern gradient / glass ad style — every aspect, inside their budget | in progress |
-| P4 variety | s31 | a style-distance measure over rendered frames (colour, texture, shape, layout) and a test that fails when two styles look alike; the style library sheet | in progress |
-| P5 particles, liquid, light | s32 | building blocks: particle systems (confetti, sparks, bubbles, dust, snow, smoke as a block, a track and a scene layer), liquid (fill, pour, wave, drops), light sweeps | in progress |
-| P6 transitions and folds | s33 | new cuts (paper fold, page curl, shape and liquid wipes, zoom-through, a light-leak flash) and paper folds as a block (fold / unfold reveals) | in progress |
-| P7 loops and audio | s34 | the loop as a first-class option (the last scene flows into the first: a carried mark, matched motion, the music on a bar seam, no level dip); music with structure, subtle effects, a clean mix checked by QA | in progress |
+| P1 speed: measure and budget | s28 | `reely bench`: per-frame draw / capture / encode time per style at 1080×1920, published (`docs/perf/`); a budget per style; the build / check / CI fail a style over its budget | resumed after the usage limit |
+| P2 speed: the recorder | s29 | the record pipeline's throughput on a CPU (capture path, workers, encoder, the static layers cached) so a 70 s 2D video records in minutes; measured before / after | resumed after the usage limit |
+| P3 new styles | s30 | three premium styles that do not exist yet — `isometric`, a kinetic-typography poster style, a modern gradient / glass ad style — every aspect, inside their budget | resumed after the usage limit |
+| P4 variety | s31 | a style-distance measure over rendered frames (colour, texture, shape, layout) and a test that fails when two styles look alike; the style library sheet | ✓ #62 |
+| P5 particles, liquid, light | s32 | building blocks: particle systems (confetti, sparks, bubbles, dust, snow, smoke as a block, a track and a scene layer), liquid (fill, pour, wave, drops), light sweeps | resumed after the usage limit |
+| P6 transitions and folds | s33 | new cuts (paper fold, page curl, shape and liquid wipes, zoom-through, a light-leak flash) and paper folds as a block (fold / unfold reveals) | resumed after the usage limit |
+| P7 loops and audio | s34 | the loop as a first-class option (the last scene flows into the first: a carried mark, matched motion, the music on a bar seam, no level dip); music with structure, subtle effects, a clean mix checked by QA | PR #63: CI red (the stricter loopqa fails droste, multiplane, cross_wave5) — being fixed |
 
 Batch 2 (after batch 1's test videos): density and life by default (ambient layers, camera moves, word-by-word captions,
 typography), the studio over the new styles / blocks / loops, and what the batch-1 frames showed to be weak.
@@ -241,6 +241,13 @@ Each stage that adds a capability adds the realism part that measures it (tools/
 
 ## Next step
 
-Part three, batch 1: seven agents on s28–s34 (the table at the top). Merge their PRs one at a time on a green full
-selftest; then render two test videos (different topics, different styles), look at full-size frames, fix what is weak,
-and start batch 2.
+**Where things stand (2026-12-09 01:05 UTC).** Batch 1: P4 (variety) merged as #62. P7 (loops + audio) is PR #63, its CI red
+on the stricter loop QA against three existing loops (droste, multiplane, cross_wave5); its agent is fixing the seams or
+recalibrating on evidence. P1, P2, P3, P5 and P6 stopped at a usage limit at 2026-12-08 ~20:00 UTC with work committed
+locally on s28, s29, s30, s32 and s33 (not pushed); all six were resumed at 01:05 UTC.
+
+**Next:** merge #63 on a green CI, then each of P1, P2, P3, P5 and P6 as it finishes: review its full-size frames, push,
+open the PR, merge main in, wait for the six CI shards plus a local `selftest --quick`, merge — one at a time. Then render
+two test videos (different topics, different styles), look at full-size frames, fix what is weak, and start batch 2
+(density and life by default; the studio; typography; flat / glossy / papercut / origami / genome:zuba / flatcut made
+distinct; every style honours `//@palette`; the README's palette sentence).

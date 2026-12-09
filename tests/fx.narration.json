@@ -1,0 +1,22 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 52.87,
+  "scenes": [
+    {"text": "We just passed one million views. Thank you!", "start": 0.0, "duration": 5.12, "words": [["We", 0.9, 1.076], ["just", 1.076, 1.428], ["passed", 1.428, 1.956], ["one", 1.956, 2.22], ["million", 2.22, 2.835], ["views.", 2.835, 3.275], ["Thank", 3.495, 3.935], ["you!", 3.935, 4.199]]},
+    {"text": "Strike the bolt and the sparks fly everywhere.", "start": 5.12, "duration": 5.16, "words": [["Strike", 6.02, 6.548], ["the", 6.548, 6.812], ["bolt", 6.812, 7.164], ["and", 7.164, 7.428], ["the", 7.428, 7.692], ["sparks", 7.692, 8.219], ["fly", 8.219, 8.483], ["everywhere.", 8.483, 9.363]]},
+    {"text": "Snow drifts down through the cold night air.", "start": 10.28, "duration": 4.99, "words": [["Snow", 11.18, 11.532], ["drifts", 11.532, 12.06], ["down", 12.06, 12.412], ["through", 12.412, 13.028], ["the", 13.028, 13.291], ["cold", 13.291, 13.643], ["night", 13.643, 14.083], ["air.", 14.083, 14.347]]},
+    {"text": "Rain falls on the city while smoke rises from the fire.", "start": 15.27, "duration": 5.69, "words": [["Rain", 16.17, 16.522], ["falls", 16.522, 16.962], ["on", 16.962, 17.138], ["the", 17.138, 17.402], ["city", 17.402, 17.754], ["while", 17.754, 18.193], ["smoke", 18.193, 18.633], ["rises", 18.633, 19.073], ["from", 19.073, 19.425], ["the", 19.425, 19.689], ["fire.", 19.689, 20.041]]},
+    {"text": "Pour in two hundred and fifty millilitres and watch it fizz.", "start": 20.96, "duration": 6.13, "words": [["Pour", 21.86, 22.212], ["in", 22.212, 22.388], ["two", 22.388, 22.652], ["hundred", 22.652, 23.268], ["and", 23.268, 23.532], ["fifty", 23.532, 23.971], ["millilitres", 23.971, 24.939], ["and", 24.939, 25.203], ["watch", 25.203, 25.643], ["it", 25.643, 25.819], ["fizz.", 25.819, 26.171]]},
+    {"text": "Hot wax rises in the lamp, and drops fall into the glass.", "start": 27.09, "duration": 5.91, "words": [["Hot", 27.99, 28.254], ["wax", 28.254, 28.518], ["rises", 28.518, 28.958], ["in", 28.958, 29.134], ["the", 29.134, 29.398], ["lamp,", 29.398, 29.75], ["and", 29.969, 30.233], ["drops", 30.233, 30.673], ["fall", 30.673, 31.025], ["into", 31.025, 31.377], ["the", 31.377, 31.641], ["glass.", 31.641, 32.081]]},
+    {"text": "In spring the petals and the leaves blow away in the wind.", "start": 33.0, "duration": 5.87, "words": [["In", 33.9, 34.076], ["spring", 34.076, 34.604], ["the", 34.604, 34.868], ["petals", 34.868, 35.396], ["and", 35.396, 35.66], ["the", 35.66, 35.923], ["leaves", 35.923, 36.451], ["blow", 36.451, 36.803], ["away", 36.803, 37.155], ["in", 37.155, 37.331], ["the", 37.331, 37.595], ["wind.", 37.595, 37.947]]},
+    {"text": "Every little star flows into the heart.", "start": 38.87, "duration": 4.64, "words": [["Every", 39.77, 40.21], ["little", 40.21, 40.738], ["star", 40.738, 41.09], ["flows", 41.09, 41.53], ["into", 41.53, 41.881], ["the", 41.881, 42.145], ["heart.", 42.145, 42.585]]},
+    {"text": "Bubbles orbit the globe, round and round.", "start": 43.51, "duration": 4.94, "words": [["Bubbles", 44.41, 45.026], ["orbit", 45.026, 45.466], ["the", 45.466, 45.73], ["globe,", 45.73, 46.17], ["round", 46.389, 46.829], ["and", 46.829, 47.093], ["round.", 47.093, 47.533]]},
+    {"text": "Two drops meet, and merge into one.", "start": 48.45, "duration": 4.42, "words": [["Two", 49.35, 49.614], ["drops", 49.614, 50.054], ["meet,", 50.054, 50.406], ["and", 50.626, 50.89], ["merge", 50.89, 51.329], ["into", 51.329, 51.681], ["one.", 51.681, 51.945]]}
+  ]
+}
