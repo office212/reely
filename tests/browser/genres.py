@@ -80,7 +80,10 @@ def run(h):
     # Chromium's bounce is not bit-stable (tools/golden.py: a sample in a thousand a 16-bit step away); the score's buffer is
     diff = np.abs(music - again)
     report["again"] = {"max": float(diff.max()), "share": float((diff > 0).mean())}
-    h.check(diff.max() <= 2.5 / 32768 and (diff > 0).mean() < 0.01, f"two bounces of the music stem are the same sound: {report['again']}")
+    # … and a stem is scaled by the mix's gain after the render, so a step there is that many 16-bit steps here
+    steps = 10 ** (max(0.0, p.audio_stats["gainDb"]) / 20) + 1.5
+    report["again"]["gainDb"] = p.audio_stats["gainDb"]
+    h.check(diff.max() <= steps / 32768 and (diff > 0).mean() < 0.005, f"two bounces of the music stem are the same sound (at most {steps:.1f} steps on under 0.5 % of the samples): {report['again']}")
     h.check(p.eval("() => { const a = Reel.instruments.render(Reel.audio.session.genreScore).channels[0], b = Reel.instruments.render(Reel.audio.session.genreScore).channels[0]; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }"),
             "the score renders to the same samples twice")
     mono = music.mean(axis=1)
@@ -114,9 +117,6 @@ def run(h):
     report["score"]["render"] = stats
     report["score"]["corr"] = best
     report["score"]["lagMs"] = 1000 * lag / sr
-    h.keep.mkdir(parents=True, exist_ok=True)
-    np.save(h.keep / "stem.npy", mono[:z + 2400])
-    np.save(h.keep / "raw.npy", raw[:z + 2400])
     h.check(rsr == sr and best > 0.95, f"the stem is the rendered score (correlation {best:.4f} at {1000 * lag / sr:.1f} ms)")
     h.near(stats["lufs"], -16, 0.5, "the score's own loudness (LUFS)")
     h.check(stats["peakDb"] <= -0.9, f"its peak is under the ceiling: {stats['peakDb']} dBFS")
