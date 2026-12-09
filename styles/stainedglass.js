@@ -129,6 +129,7 @@
     { fill: () => P.colors[1], line: () => P.paper, grow: R.ease.outCubic },
   );
 
+  const SWEEP = 524; // px of the daylight band that carry light: its gradient runs over 520, and a little margin
   /** The window: jittered panes in the mood's colours under a pointed arch. One plate per mood. */
   const window_ = M =>
     R.sprite('glass:window:' + M.key + M.top + M.bottom + M.hue, W, H, c => {
@@ -221,8 +222,9 @@
       ctx.globalCompositeOperation = 'lighter';
       ctx.transform(1, 0, -0.5, 1, 0, 0);
       ctx.fillStyle = grad.linear(ctx, x, 0, x + 520, 0, ['rgba(255,240,200,0)', 'rgba(255,240,200,.13)', 'rgba(255,240,200,0)']);
-      ctx.fillRect(x + 300, 0, 900, H);
-      ctx.fillRect(x, 0, 1500, H);
+      // the band is clear outside [x, x + 520] (and adds nothing there, 'lighter'): only that much of each rect is painted
+      ctx.fillRect(x + 300, 0, SWEEP - 300, H);
+      ctx.fillRect(x, 0, SWEEP, H);
       ctx.restore();
     },
 

@@ -29,8 +29,8 @@
  "styles": {
   "blueprint": {
    "class": "2d",
-   "draw": 65,
-   "wall70": 150
+   "draw": 45,
+   "wall70": 140
   },
   "chalkboard": {
    "class": "2d",
@@ -104,8 +104,8 @@
   },
   "stainedglass": {
    "class": "2d",
-   "draw": 80,
-   "wall70": 150
+   "draw": 45,
+   "wall70": 140
   },
   "swiss": {
    "class": "fast",
