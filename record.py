@@ -46,6 +46,7 @@ import json
 import multiprocessing as mp
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -120,16 +121,60 @@ GUARD_JS = "gpu => { const c = document.getElementById('rl-stage'); return (" + 
 # One scene's frames: seek, read the stage canvas, hand the pixels to the recorder. The page drives the loop itself, so
 # there is no round trip to Python per frame. A Blob body is the fast upload path in Chromium. Every frame is measured by
 # the guard on its way out; the measurements come back for frame_problems().
-CAPTURE_JS = """async ([first, count, fps, url, w, h, gpu]) => {
+# Speed (measured on 4 CPUs, README "Recording"): moving 8 MB of pixels out of Chromium costs more CPU than drawing a 2D
+# frame (the renderer, the blob registry and the network service each copy it), so the page sends less and less often:
+#  · only the rows that changed since the frame before (`delta`): every frame goes as a header — Int32 [rows, runs, then
+#    each run's first row and end] — and the bytes of those rows; the first frame of a capture is whole (one run of all
+#    rows), a frame equal to the one before is a header of no runs. The recorder keeps the previous frame, writes the runs into it and hands the encoder the whole frame, so the
+#    encoder gets exactly the canvas's pixels (tests/browser/capture.py proves it byte for byte);
+#  · `batch` frames in one POST, with one POST in flight while the page draws the next batch (the upload and the encoder
+#    overlap the drawing; one request at a time keeps the order).
+CAPTURE_BATCH = 4  # whole frames' bytes per POST (and 4× as many frames at most)
+CAPTURE_DELTA = True  # send the changed rows only
+CAPTURE_MERGE = 6  # unchanged rows between two changed runs that are sent anyway, to keep the runs few
+CAPTURE_JS = """async ([first, count, fps, url, w, h, gpu, batch, delta]) => {
   const c = document.getElementById('rl-stage'), ctx = c.getContext('2d'), guard = """ + GUARD_FN + """, seen = [];
   if (c.width !== w || c.height !== h) throw new Error(`stage canvas is ${c.width}×${c.height}, expected ${w}×${h}`);
+  batch = Math.max(1, batch || 1);
+  const MERGE = """ + str(CAPTURE_MERGE) + """, row = w * 4;
+  let parts = [], frames = 0, bytes = 0, from = 0, flight = null, failed = null, prev = null;
+  const send = async () => {                              // the frames so far → one POST, sent while the next ones are drawn
+    const blob = new Blob(parts), at = from, n = frames;
+    parts = []; frames = bytes = 0; from += n;
+    if (flight) await flight;                             // one request in flight: the frames arrive in order
+    if (failed) throw failed;
+    flight = fetch(url + '/' + at + '?n=' + n, { method: 'POST', body: blob })
+      .then(async r => { if (!r.ok) failed = new Error('the recorder refused frame ' + (first + at) + ': ' + (await r.text())); })
+      .catch(e => { failed = failed || e; });
+  };
+  const runsOf = (a, b) => {                              // the rows where two frames differ, as [first, end) runs
+    const runs = [];
+    let open = -1, last = -1;
+    for (let y = 0; y < h; y++) {
+      let x = y * w, end = x + w;
+      while (x < end && a[x] === b[x]) x++;
+      if (x === end) continue;
+      if (open >= 0 && y - last - 1 <= MERGE) last = y;
+      else { if (open >= 0) runs.push(open, last + 1); open = last = y; }
+    }
+    if (open >= 0) runs.push(open, last + 1);
+    return runs;
+  };
   for (let k = 0; k < count; k++) {
     window.seek((first + k) / fps);                       // frame-exact: time is the only input
-    const px = ctx.getImageData(0, 0, c.width, c.height).data;
+    const px = ctx.getImageData(0, 0, c.width, c.height).data, now = new Uint32Array(px.buffer, px.byteOffset, w * h);
     seen.push(guard(px, c.width, c.height, gpu));
-    const r = await fetch(url + '/' + k, { method: 'POST', body: new Blob([px]) });
-    if (!r.ok) throw new Error('the recorder refused frame ' + (first + k) + ': ' + (await r.text()));
+    const runs = delta && prev ? runsOf(prev, now) : [0, h];
+    parts.push(new Int32Array([h, runs.length / 2, ...runs]));
+    if (runs.length === 2 && runs[0] === 0 && runs[1] === h) parts.push(px);
+    else for (let i = 0; i < runs.length; i += 2) parts.push(px.subarray(runs[i] * row, runs[i + 1] * row));
+    for (let i = 0; i < runs.length; i += 2) bytes += (runs[i + 1] - runs[i]) * row;
+    prev = now; frames++;
+    if (bytes >= batch * row * h || frames >= 4 * batch) await send();   // a body of `batch` whole frames' bytes at most
   }
+  if (frames) await send();
+  if (flight) await flight;
+  if (failed) throw failed;
   return seen;
 }"""
 
@@ -413,11 +458,13 @@ def encode_files(frames_dir, ext, seg, fps, crf, preset):
 
 
 class FrameSink:
-    """A loopback endpoint the page POSTs raw RGBA frames to. Each body goes straight into the encoder's stdin, in order."""
+    """A loopback endpoint the page POSTs raw RGBA frames to (CAPTURE_JS: whole, or the rows changed since the frame before,
+    a batch to a body). Each frame, made whole, goes into the encoder's stdin, in order."""
 
     def __init__(self, on_frame, size=(W, H)):
-        sink, frame_bytes = self, size[0] * size[1] * 4
-        self.pipe, self.next, self.error, self.on_frame = None, 0, None, on_frame
+        sink, row = self, size[0] * 4
+        self.pipe, self.next, self.error, self.on_frame, self.hashes, self.bytes = None, 0, None, on_frame, None, 0  # bytes: what the page sent
+        self.frame = bytearray(row * size[1])  # the frame as the encoder last got it: a delta frame is written into it
 
         class Handler(http.server.BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"  # keep-alive: one connection carries the whole scene
@@ -436,28 +483,69 @@ class FrameSink:
 
             def do_POST(self):
                 left = int(self.headers.get("Content-Length") or 0)
-                tail = self.path.rsplit("/", 1)[-1]
+                path, _, query = self.path.partition("?")
+                tail = path.rsplit("/", 1)[-1]
                 if not tail.isdigit():  # the reachability check before the first scene
                     self.rfile.read(left)
                     return self.reply(200, "ok")
+                n = int(query[2:]) if query.startswith("n=") and query[2:].isdigit() else 1  # frames in this body (CAPTURE_JS batches them)
                 problem = sink.error
-                if not problem and (int(tail) != sink.next or left != frame_bytes):
-                    problem = sink.error = f"expected frame {sink.next} with {frame_bytes} bytes, got frame {tail} with {left}"
-                while left > 0:
-                    chunk = self.rfile.read(min(left, 1 << 20))
-                    if not chunk:
+                if not problem and (int(tail) != sink.next or n < 1):
+                    problem = sink.error = f"expected frame {sink.next}, got frame {tail} ×{n}"
+                frame = memoryview(sink.frame)
+
+                def read(view):  # exactly len(view) bytes of the body into view → False when the body ends first
+                    nonlocal left
+                    got = 0
+                    while got < len(view):
+                        r = self.rfile.readinto(view[got:])
+                        if not r:
+                            return False
+                        got += r
+                    left -= got
+                    return True
+
+                for _ in range(n if not problem else 0):  # each frame: its header, then the bytes of the rows it changes
+                    head = bytearray(8)
+                    if left < 8 or not read(memoryview(head)):
                         problem = sink.error = "the browser closed the connection in the middle of a frame"
                         break
+                    rows, nruns = struct.unpack("<ii", head)
+                    spans = bytearray(8 * nruns) if 0 <= nruns <= rows else None  # 0 runs: the frame before, again (a held picture)
+                    if rows != size[1] or spans is None or left < len(spans) or (spans and not read(memoryview(spans))):
+                        problem = sink.error = f"frame {sink.next}: a header the recorder cannot read ({rows} rows, {nruns} runs)"
+                        break
+                    runs = struct.unpack(f"<{2 * nruns}i", spans)
+                    whole = nruns == 1 and runs == (0, rows)
+                    if not whole and (sink.next == 0 or any(not (0 <= a < b <= rows) for a, b in zip(runs[::2], runs[1::2]))
+                                      or any(runs[i] < runs[i - 1] for i in range(2, len(runs), 2))):
+                        problem = sink.error = f"frame {sink.next}: changed rows {list(runs)[:6]} without a whole frame before them" if sink.next == 0 else f"frame {sink.next}: rows out of the frame or out of order {list(runs)[:6]}"
+                        break
+                    ok = True
+                    sink.bytes += 8 + len(spans) + sum(b - a for a, b in zip(runs[::2], runs[1::2])) * row
+                    for a, b in zip(runs[::2], runs[1::2]):
+                        ok = ok and left >= (b - a) * row and read(frame[a * row:b * row])
+                    if not ok:
+                        problem = sink.error = "the browser closed the connection in the middle of a frame"
+                        break
+                    try:
+                        if sink.hashes is not None:
+                            sink.hashes.append(hashlib.sha1(frame).hexdigest())
+                        sink.pipe.write(frame)
+                    except (OSError, ValueError) as e:
+                        problem = sink.error = f"the encoder stopped taking frames ({e})"
+                        break
+                    sink.next += 1
+                    sink.on_frame(sink.next)
+                if not problem and left:
+                    problem = sink.error = f"more bytes than the {n} frame(s) the body announced"
+                while left > 0:  # what is left of a body the recorder could not take
+                    chunk = self.rfile.read(min(left, 1 << 20))
+                    if not chunk:
+                        break
                     left -= len(chunk)
-                    if not problem:
-                        try:
-                            sink.pipe.write(chunk)
-                        except (OSError, ValueError) as e:
-                            problem = sink.error = f"the encoder stopped taking frames ({e})"
                 if problem:
                     return self.reply(500, problem)
-                sink.next += 1
-                sink.on_frame(sink.next)
                 self.reply(204)
 
             def log_message(self, *_):
@@ -468,20 +556,21 @@ class FrameSink:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}/frame"
 
-    def begin(self, pipe):
-        self.pipe, self.next, self.error = pipe, 0, None
+    def begin(self, pipe, hashes=False):
+        """A new scene: frames from 0 into `pipe`. hashes=True keeps the sha1 of every frame handed over (tests, --frame-hashes)."""
+        self.pipe, self.next, self.error, self.hashes, self.bytes = pipe, 0, None, [] if hashes else None, 0
 
 
-def capture_raw(page, sink, first, count, seg, fps, crf, preset, size=(W, H), gpu=False):
+def capture_raw(page, sink, first, count, seg, fps, crf, preset, size=(W, H), gpu=False, hashes=False):
     """One scene, lossless and file-less: canvas pixels -> loopback -> ffmpeg stdin -> H.264 segment. → the guard's measurements."""
     tmp, log = seg.with_name(seg.stem + ".tmp.mp4"), seg.with_suffix(".log")
     with open(log, "wb") as err:
         enc = subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{size[0]}x{size[1]}", "-framerate", str(fps), "-i", "-",
                                 *x264_args(fps, crf, preset), str(tmp)], stdin=subprocess.PIPE, stderr=err)
-        sink.begin(enc.stdin)
+        sink.begin(enc.stdin, hashes)
         problem, seen = None, []
         try:
-            seen = page.evaluate(CAPTURE_JS, [first, count, fps, sink.url, size[0], size[1], gpu])
+            seen = page.evaluate(CAPTURE_JS, [first, count, fps, sink.url, size[0], size[1], gpu, CAPTURE_BATCH, CAPTURE_DELTA])
         except Exception as e:  # noqa: BLE001 - a page error or a refused frame; reported below with ffmpeg's own words
             problem = str(e).splitlines()[0]
         finally:
@@ -520,7 +609,7 @@ def capture_files(page, work, s, first, count, seg, ext, fps, crf, preset, keep,
 def worker(job):
     """One process = one browser. Takes scenes off the shared list until it is empty (and optionally bounces the audio first)."""
     from playwright.sync_api import sync_playwright
-    html, work, jobs, fps, mode, crf, preset, chrome, audio, keep, gpu, stage3d, lead, q, size = job
+    html, work, jobs, fps, mode, crf, preset, chrome, audio, keep, gpu, stage3d, lead, q, size, hashes = job
     work = Path(work)
     try:
         with sync_playwright() as p:
@@ -566,7 +655,9 @@ def worker(job):
                 current[0] = s
                 seg = work / f"seg_{s:02d}.mp4"
                 if sink:
-                    seen = capture_raw(page, sink, first, count, seg, fps, crf, preset, size, guard3d)
+                    seen = capture_raw(page, sink, first, count, seg, fps, crf, preset, size, guard3d, hashes)
+                    if hashes:
+                        q.put(("hashes", s, sink.hashes))
                 else:
                     seen = capture_files(page, work, s, first, count, seg, "jpg" if mode == "jpeg" else "png", fps, crf, preset, keep,
                                          lambda n, s=s: q.put(("tick", s, n)) if n % TICK_EVERY == 0 else None, size, guard3d)
@@ -651,9 +742,15 @@ def attach_poster(mp4, png):
 
 
 def probe(path):
-    r = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_entries", "stream=codec_type,codec_name,profile,pix_fmt,width,height,r_frame_rate,nb_read_frames,sample_rate,channels,duration:format=duration,size",
+    """The finished file's streams. Its frames are counted as the video stream's packets (H.264 in mp4: one frame a packet,
+    every one of them written by the encoder): -count_frames would decode the whole video, seconds at the end of every record."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-count_packets", "-show_entries", "stream=codec_type,codec_name,profile,pix_fmt,width,height,r_frame_rate,nb_read_packets,sample_rate,channels,duration:format=duration,size",
                         "-of", "json", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    return json.loads(r.stdout or "{}")
+    info = json.loads(r.stdout or "{}")
+    for st in info.get("streams", []):  # the name callers read: the packets ARE the frames here
+        if st.get("codec_type") == "video" and "nb_read_packets" in st:
+            st["nb_read_frames"] = st["nb_read_packets"]
+    return info
 
 
 def parse_scenes(s, n_scenes):
@@ -705,6 +802,7 @@ def main():
                          f"(crf {PROXY_CRF}, {PROXY_PRESET}) → out/<name>/<name>.proxy.mp4, with its own scene cache (.proxy/) apart from the full record's")
     ap.add_argument("--keep-frames", action="store_true", help="keep every frame as an image file (implies --capture png unless jpeg is chosen)")
     ap.add_argument("--no-audio", action="store_true")
+    ap.add_argument("--frame-hashes", metavar="JSON", help="(--capture raw) write the sha1 of every frame handed to the encoder, per scene, to JSON: proof that two records drew the same pixels")
     ap.add_argument("--no-guard", action="store_true",
                     help="do not fail the record on a black, flat or NaN-marked frame (the frame guard still measures every frame)")
     ap.add_argument("--no-script", action="store_true",
@@ -881,6 +979,7 @@ def main():
     soft3d = meta.get("style") in GPU_STYLES and not a.gpu
     n_workers = max(1, min(a.workers or (soft3d_workers(budget) if soft3d else int(budget)), len(todo) or 1))
     took = {}  # scene -> seconds
+    frame_hashes = {}  # scene (from 1) -> the sha1 of every frame it handed the encoder (--frame-hashes)
     broken = {}  # scene -> frame_problems(): the frame guard's findings
     how = {"raw": "canvas pixels", "png": "PNG screenshots", "jpeg": "JPEG screenshots"}[mode]
     print(f"recording {name}: {shape} = {total / a.fps:.2f} s · {len(todo)} scene(s) to render · {frames_todo} frames @ {a.fps} fps · "
@@ -904,7 +1003,7 @@ def main():
             jobs.put((s, bounds[s], bounds[s + 1] - bounds[s]))
         for _ in range(n_workers):
             jobs.put(None)
-        procs = [ctx.Process(target=worker, args=((str(html), str(work), jobs, a.fps, mode, a.crf, a.preset, a.chrome, i == 0 and want_audio and ("stems" if a.stems else True), a.keep_frames, a.gpu, a.stage3d, i == 0, q, size),))
+        procs = [ctx.Process(target=worker, args=((str(html), str(work), jobs, a.fps, mode, a.crf, a.preset, a.chrome, i == 0 and want_audio and ("stems" if a.stems else True), a.keep_frames, a.gpu, a.stage3d, i == 0, q, size, bool(a.frame_hashes)),))
                  for i in range(n_workers)]
         for p in procs:
             p.start()
@@ -951,6 +1050,8 @@ def main():
                     st = msg[1]
                     level = "silent" if st["silent"] else f"peak {st['peakDb']:.1f} dBFS"
                     print(f"  ♪ stem    {st['stem']:5s}  {level}" + (f" · {st['clipped']} samples clipped" if st["clipped"] else "") + f" · {st['seconds']}s")
+                elif msg[0] == "hashes":
+                    frame_hashes[msg[1] + 1] = msg[2]
                 elif msg[0] == "renderer":
                     renderer = msg[1]
                 elif msg[0] == "guard":
@@ -992,6 +1093,11 @@ def main():
             fail((str(e) or "interrupted") + f"\n  finished scenes are kept in {work} — run again with --resume to continue")
         for p in procs:
             p.join()
+    if a.frame_hashes:
+        Path(a.frame_hashes).write_text(json.dumps({"format": "reely-frame-hashes/1", "fps": a.fps, "size": list(size),
+                                                    "scenes": {str(k): frame_hashes[k] for k in sorted(frame_hashes)}}, indent=0), encoding="utf-8")
+        if mode != "raw":
+            print("  ! --frame-hashes reads the frames on their way to the encoder: --capture raw only")
 
     # ── join + mux ─────────────────────────────────────────────────────────
     segs = [seg_of(s) for s in range(n_scenes)]
@@ -1042,7 +1148,7 @@ def main():
     info = probe(out)
     v = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), {})
     au = next((s for s in info.get("streams", []) if s.get("codec_type") == "audio"), None)
-    got = int(v.get("nb_read_frames", 0))
+    got = int(v.get("nb_read_packets", 0))
     dur = float(info.get("format", {}).get("duration", 0))
     mb = int(info.get("format", {}).get("size", 0)) / 1e6
     print(f"\n{tint(32, '✓')} {out}")

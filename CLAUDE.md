@@ -24,6 +24,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely check videos/<name>.scene.js  QA sheet + layout checks + encoding-cost estimate → out/<name>/sheet.latest.png, layout.latest.json
 ./reely render videos/<name>.scene.js record out/<name>/<name>.mp4 (unchanged scenes are reused; --no-cache; --stems: each bus as a WAV;
                                       a black, flat or NaN-marked frame or a file of the wrong length fails it — --no-guard;
+                                      the page sends the encoder only the rows that changed, batched: seed's 80 s in ≈ 68 s on
+                                      4 CPUs, 28 fps; --frame-hashes F: each frame's sha1 as JSON;
                                       --proxy: 540×960, fast encode → out/<name>/<name>.proxy.mp4, its own cache;
                                       --aspect 16:9 | 1:1: the same file in another frame → out/<name>-16x9/; build, check, preview,
                                       qa, judge, poster and encode take it too)
