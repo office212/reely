@@ -267,6 +267,8 @@
     const k = o.k == null ? 1 : clamp(o.k),
       box = { x: x - size / 2, y: y - size / 2, w: size, h: size };
     if (k <= 0) return box;
+    // a style may build an object itself (isometric: a little model standing on the tiles): S.paint.object returns true when it has
+    if (S.paint.object && S.paint.object(ctx, S, name, x, y, size, o, k, role => colourOf(S, def, role, o.colors))) return box;
     const key = [name, x, y, size, o.rot || 0, o.flip ? 1 : 0, def.make ? JSON.stringify(o.params || {}) : ''].join('|');
     let P = placed.get(key);
     if (!P) {

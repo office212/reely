@@ -254,7 +254,7 @@
   }
   /** The light leak at raw progress p: { leak (its strength), white (the blow-out), mix (how much of the new scene shows) }. */
   function flashEnvelope(p, peak) {
-    return { leak: Math.pow(Math.sin(PI * clamp(p)), 0.7), white: peak * Math.exp(-Math.pow((p - 0.5) / 0.13, 2)), mix: smooth(0.42, 0.58, p) };
+    return { leak: Math.pow(Math.sin(PI * clamp(p)), 0.7), white: peak * Math.exp(-Math.pow((p - 0.5) / 0.1, 2)), mix: smooth(0.42, 0.58, p) };
   }
   /** The panels cut at raw progress p: each panel's offset 0…1 (of the distance it travels), staggered. */
   function panelOffsets(p, n, ease) {
@@ -486,10 +486,20 @@
           base = R.mix(paper, '#000000', clamp((1 - lit) * 0.38)),
           e = strips[strips.length - 1],
           g = hor ? ctx.createLinearGradient(c, 0, e.x1, 0) : ctx.createLinearGradient(0, c, 0, e.x1);
-        g.addColorStop(0, R.rgba(R.mix(base, '#000000', 0.16 * Math.sin(theta) + 0.06), 0.97));
-        g.addColorStop(0.18, R.rgba(base, 0.965));
-        g.addColorStop(1, R.rgba(R.mix(base, '#ffffff', 0.3), 0.965));
+        // the print shows through the sheet (a quarter of it, mirrored): the folded packet still carries its picture
+        g.addColorStop(0, R.rgba(R.mix(base, '#000000', 0.2 * Math.sin(theta) + 0.08), 0.84));
+        g.addColorStop(0.14, R.rgba(base, 0.76));
+        g.addColorStop(1, R.rgba(R.mix(base, '#ffffff', 0.3), 0.7));
         ctx.fillStyle = g;
+        ctx.fill();
+        // the sheet is not flat: a soft band of light where it bows, a shade along its free edge
+        const g2 = hor ? ctx.createLinearGradient(c, 0, e.x1, 0) : ctx.createLinearGradient(0, c, 0, e.x1);
+        g2.addColorStop(0, 'rgba(255,255,255,0)');
+        g2.addColorStop(0.45, `rgba(255,255,255,${0.16 * lit})`);
+        g2.addColorStop(0.7, 'rgba(255,255,255,0)');
+        g2.addColorStop(0.93, 'rgba(0,0,0,0)');
+        g2.addColorStop(1, 'rgba(0,0,0,0.14)');
+        ctx.fillStyle = g2;
         ctx.fill();
       }
       // the paper's thickness: a hairline of light along the folded edge
@@ -937,7 +947,7 @@
     // the blow-out: the picture added to itself (its highlights clip first), then the leak, then the white
     if (F.white > 0.02) {
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = F.white * 0.35;
+      ctx.globalAlpha = F.white * 0.22;
       ctx.drawImage(ctx.canvas, 0, 0, W, H);
     }
     ctx.globalCompositeOperation = 'screen';
@@ -955,8 +965,8 @@
         g = ctx.createRadialGradient(x, y, 0, x, y, r),
         col = j === 1 ? c2 : c1;
       if (j === 0) (hx = x), (hy = y);
-      g.addColorStop(0, R.rgba(col, 0.8 * F.leak));
-      g.addColorStop(0.4, R.rgba(col, 0.32 * F.leak));
+      g.addColorStop(0, R.rgba(col, 0.68 * F.leak));
+      g.addColorStop(0.4, R.rgba(col, 0.3 * F.leak));
       g.addColorStop(1, R.rgba(col, 0));
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
@@ -964,9 +974,11 @@
     if (F.white > 0.01) {
       // the blow-out blooms from the brightest leak: never one flat colour over the frame (the frame guard)
       const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, Math.hypot(W, H));
-      const wc = R.mix(c2, '#ffffff', 0.7);
+      // warm, and never the whole frame at full white: the leak keeps its colour and the picture its shapes
+      const wc = R.mix(c2, '#ffffff', 0.5);
       g.addColorStop(0, R.rgba(wc, F.white));
-      g.addColorStop(1, R.rgba(wc, F.white * 0.35));
+      g.addColorStop(0.5, R.rgba(wc, F.white * 0.45));
+      g.addColorStop(1, R.rgba(wc, F.white * 0.2));
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
     }
@@ -1061,7 +1073,7 @@
       bw = D / n,
       sp = stripeSpans(env.p, n, env.opts.ease === 'linear' ? 'ioCubic' : env.opts.ease),
       band = o.color === false ? null : colorOf(env, o.color, 'accent'),
-      band2 = band ? R.mix(band, '#ffffff', 0.35) : null;
+      band2 = band ? R.hex(R.mix(band, '#ffffff', 0.22)) : null; // a colour string: a bare [r, g, b] is no fillStyle (the band came out white)
     // in the stripes' own frame: rotated about the frame's centre, x along a stripe, y across
     const frame = c => {
         c.translate(W / 2, H / 2);

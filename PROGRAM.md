@@ -45,16 +45,37 @@ stylized characters. No realistic faces.
 
 | task | branch | what | status |
 |---|---|---|---|
-| P1 speed: measure and budget | s28 | `reely bench`: per-frame draw / capture / encode time per style at 1080×1920, published (`docs/perf/`); a budget per style; the build / check / CI fail a style over its budget | merges last: re-measures every style (the new three too) on the faster recorder |
+| P1 speed: measure and budget | s28 | `reely bench`: per-frame draw / capture / encode time per style at 1080×1920, published (`docs/perf/`); a budget per style; the build / check / CI fail a style over its budget | PR #70: CI finishing (19 of 21 styles record 70 s in under 100 s; three3d 240 s, space 119 s) |
 | P2 speed: the recorder | s29 | the record pipeline's throughput on a CPU (capture path, workers, encoder, the static layers cached) so a 70 s 2D video records in minutes; measured before / after | ✓ #67 |
-| P3 new styles | s30 | three premium styles that do not exist yet — `isometric`, a kinetic-typography poster style, a modern gradient / glass ad style — every aspect, inside their budget | PR #68: CI running |
+| P3 new styles | s30 | three premium styles that do not exist yet — `isometric`, a kinetic-typography poster style, a modern gradient / glass ad style — every aspect, inside their budget | ✓ #68 |
 | P4 variety | s31 | a style-distance measure over rendered frames (colour, texture, shape, layout) and a test that fails when two styles look alike; the style library sheet | ✓ #62 |
 | P5 particles, liquid, light | s32 | building blocks: particle systems (confetti, sparks, bubbles, dust, snow, smoke as a block, a track and a scene layer), liquid (fill, pour, wave, drops), light sweeps | ✓ #66 |
 | P6 transitions and folds | s33 | new cuts (paper fold, page curl, shape and liquid wipes, zoom-through, a light-leak flash) and paper folds as a block (fold / unfold reveals) | ✓ #65 |
 | P7 loops and audio | s34 | the loop as a first-class option (the last scene flows into the first: a carried mark, matched motion, the music on a bar seam, no level dip); music with structure, subtle effects, a clean mix checked by QA | ✓ #63 |
 
-Batch 2 (after batch 1's test videos): density and life by default (ambient layers, camera moves, word-by-word captions,
-typography), the studio over the new styles / blocks / loops, and what the batch-1 frames showed to be weak.
+### Batch 1's test videos (2026-12-09)
+
+`videos/fizz.scene.js` (papercut + citrus, 60 s, recorded in 97 s) and `videos/tap.scene.js` (isometric + ocean, a loop,
+48 s, recorded in 45 s; loopqa passes). Full-size frames showed: sparse scenes with a small hero and an empty lower frame;
+papercut's sun and clouds behind the hero; isometric objects flat, floating over the same platform every scene; the
+isometric title's double shadow reads as blur; small labels; dim unspoken caption words; the kinetic fitter overflowing
+its box; a dull grey fold card; smoke a smear; lookalike styles; six styles ignoring `//@palette`.
+
+### Batch 2 (launched 2026-12-09; the user's emphases: visuals, sound effects, kinds of narration, custom music — all much higher)
+
+| task | branch | what | status |
+|---|---|---|---|
+| B1 density and life | s35 | figures fill the stage, decoration never on the hero, an ambient-life layer per style, a sparse-scene warning | agent running |
+| B2 typography and captions | s36 | the kinetic fitter, caption contrast and a phrase mode, a label size floor, the isometric title, title line breaks | agent running |
+| B3 variety | s37 | every style honours `//@palette`, ocean / arctic apart, six new palettes, lookalikes made distinct, two new styles | agent running |
+| B4 isometric world + fx polish | s38 | objects standing on a platform that varies per scene; smoke, liquid colour, the fold sheet, neon stripes, glass at night; new blocks | agent running |
+| B5 sound effects | s39 | synth primitives, a library of 60+ designed sounds in families, defaults per cut / block / style, `//@sfx` palettes, `reely sfx` | agent running |
+| B6 narration kinds | s40 | `//@voice` presets (explainer hype calm story news whisper trailer … dialog), prosody marks, a broadcast chain, `reely voices presets / sheet` | agent running |
+| B7 custom music | s41 | genres, real instruments, user progressions and melodies as data, structure, `reely music list / demo / sheet` | agent running |
+| B8 studio | s42 | a topic in → a finished video out in one pipeline; style / palette / aspect / length / loop / voice / music controls; scene cards | agent running |
+
+Batch 3 (queued): speed II (three3d's WebGL copy, blueprint and stainedglass backgrounds, space), `cross_wave4_director_reverse`
+(76 on main), `reely direct --loop`, narration across a loop's wrap, and whatever batch 2's test videos show.
 
 ---
 
@@ -241,14 +262,11 @@ Each stage that adds a capability adds the realism part that measures it (tools/
 
 ## Next step
 
-**Where things stand (2026-12-09 02:30 UTC).** Batch 1: merged P4 variety (#62), P7 loops + audio (#63), P6 cuts and
-folds (#65), P5 particles, liquid and light (#66), P2 the recorder (#67). P3 (isometric, swiss, glass) is PR #68, main merged
-in, CI running. P1 (bench + budgets) merges last: it merges main once #68 is in and re-measures every style on the faster
-recorder, calibration kept at 39.2 ms.
+**Where things stand (2026-12-09, after batch 1).** Batch 1 is merged except P1 (PR #70, CI finishing: merge on green).
+The two test videos are rendered and looked at (above). Batch 2's eight agents are running on s35–s42 (worktrees
+`/home/user/reely35` … `reely42`; shared rules in the session scratchpad's `b2-common.md`).
 
-**Next:** merge #68 on green; P1 pushes, PR, CI, merge. Then render two test videos (different topics, different styles —
-one using the new cuts, particles and liquid), look at full-size frames, fix what is weak, and start batch 2: density and
-life by default; the studio; typography; flat / glossy / papercut / origami / genome:zuba / flatcut made distinct; every
-style honours `//@palette` and the README's palette sentence; smoke that reads as smoke, not a grey smear; glass airier on
-dark moods; the neon stripes cut's white band; unspoken caption words at ≥ 4.5 : 1; three3d's 139 ms WebGL copy;
-blueprint and stainedglass backgrounds (32 ms); `cross_wave4_director_reverse` (76 on main, under the bar of 80).
+**Next:** merge #70. As each batch-2 agent reports: look at its proof frames (or sound measurements) at full size, open
+its PR, merge main into it, CI + quick selftest, merge — one at a time. Then two new test videos (different topics and
+styles, using the new voices, music genres and sound palettes), fix what is weak, launch batch 3. An agent cut off by a
+usage limit leaves a WIP commit and a note on its branch: start a fresh agent on the same worktree from that note.
