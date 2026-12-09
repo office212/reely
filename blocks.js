@@ -591,7 +591,7 @@
         const tx = left ? lx : lx,
           col = { x: left ? box.x : lx, y: box.y, w: lw, h: box.h };
         text(ctx, S, l.label, tx, rowY - (l.note ? 26 : 0), { size: 54, align: left ? 'right' : 'left', maxWidth: lw, maxLines: l.note ? 1 : 2, k: pop(S, times[i] + 0.3), box: col, block: 'cutaway' });
-        if (l.note) text(ctx, S, l.note, tx, rowY + 34, { size: 42, font: 'body', align: left ? 'right' : 'left', maxWidth: lw, maxLines: 1, k: pop(S, times[i] + 0.45), box: col, block: 'cutaway' });
+        if (l.note) text(ctx, S, l.note, tx, rowY + 36, { size: 46, font: 'body', align: left ? 'right' : 'left', maxWidth: lw, maxLines: 1, k: pop(S, times[i] + 0.45), box: col, block: 'cutaway' });
       });
     },
   });
@@ -743,7 +743,7 @@
           if (e.label != null) text(ctx, S, e.label, x, y + off + 56, { size: 44, font: 'body', maxWidth: cell - 16, maxLines: 3, k: pop(S, times[i] + 0.25), box: col, block: 'timeline' });
         } else {
           if (e.when != null) text(ctx, S, e.when, x - off, y, { size: 56, align: 'right', maxWidth: x - off - box.x, maxLines: 2, k: pop(S, times[i] + 0.1), box, block: 'timeline' });
-          if (e.label != null) text(ctx, S, e.label, x + off, y, { size: 50, font: 'body', align: 'left', maxWidth: box.x + box.w - x - off, maxLines: 2, k: pop(S, times[i] + 0.25), box, block: 'timeline' });
+          if (e.label != null) text(ctx, S, e.label, x + off, y, { size: 54, font: 'body', align: 'left', maxWidth: box.x + box.w - x - off, maxLines: 2, k: pop(S, times[i] + 0.25), box, block: 'timeline' });
         }
       });
     },
@@ -905,7 +905,7 @@
           S.paint.dot(ctx, P[i][0], P[i][1], (hi ? 24 : 16) * (k < 1 ? grow(k) : 1), { color: hi ? color(S, 'accent') : color(S, d.color == null ? (spec.color == null ? 0 : spec.color) : d.color), seed: i });
           if (hi || which === 'all' || (which === 'ends' && (i === 0 || i === n - 1)))
             text(ctx, S, lab(vals[i]), P[i][0], P[i][1] - 62, { size: hi ? 58 : 46, maxWidth: cell * 1.6, maxLines: 1, k: pop(S, times[i] + 0.15), plate: hi, box, block: 'graph' });
-          if (d.label != null) text(ctx, S, d.label, P[i][0], base + 48, { size: 46, font: 'body', maxWidth: cell - 8, maxLines: 1, wrap: { size: 38, maxLines: 2 }, k: pop(S, times[i] + 0.1), box, block: 'graph' });
+          if (d.label != null) text(ctx, S, d.label, P[i][0], base + 48, { size: 52, font: 'body', maxWidth: cell - 8, maxLines: 1, wrap: { size: 38, maxLines: 2 }, k: pop(S, times[i] + 0.1), box, block: 'graph' });
         });
       } else {
         const bw = Math.min(150, cell * 0.64);
@@ -916,7 +916,7 @@
             h = Math.max(6, base - y);
           S.paint.fill(ctx, pts.roundRect(x - bw / 2, base - h, bw, h, Math.min(14, h / 2)), { color: colOf(d, i), grow: k, cx: x, cy: base, seed: i });
           text(ctx, S, lab(vals[i]), x, base - h - 46, { size: spec.highlight === i ? 62 : 50, maxWidth: cell * 1.2, maxLines: 1, k: pop(S, times[i] + 0.35), box, block: 'graph' });
-          if (d.label != null) text(ctx, S, d.label, x, base + 48, { size: 46, font: 'body', maxWidth: cell - 8, maxLines: 1, wrap: { size: 38, maxLines: 2 }, k: pop(S, times[i] + 0.1), box, block: 'graph' });
+          if (d.label != null) text(ctx, S, d.label, x, base + 48, { size: 52, font: 'body', maxWidth: cell - 8, maxLines: 1, wrap: { size: 38, maxLines: 2 }, k: pop(S, times[i] + 0.1), box, block: 'graph' });
         });
       }
       if (spec.axis) text(ctx, S, spec.axis, box.x + box.w / 2, base + labelH + 30, { size: 42, font: 'body', maxWidth: box.w, maxLines: 1, k: pop(S, T + 0.2), box, block: 'graph', alpha: 0.8 });
