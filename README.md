@@ -150,7 +150,7 @@ A video is data: a title, a sentence and a block per scene, timed by the narrati
 <td width="33%" valign="top">
 
 ### 🎨 2D styles and motion
-Twenty-two styles, twelve palettes, genomes that invent more; motion signatures, worlds that change style mid-scene.<br>
+Twenty-four styles, eighteen palettes, genomes that invent more; motion signatures, worlds that change style mid-scene.<br>
 → [Styles](#twenty-two-styles-one-interface)
 
 </td>
@@ -1356,6 +1356,8 @@ one scene afterwards? `python record.py videos/cats.scene.js --scenes 3` re-rend
 | `isometric` | an isometric diorama on a 30° grid: library objects built as three-tone solids standing on a seeded platform (meadow, water, city or lab by mood, with props), graph bars as columns, a flow as tiles, a timeline as a road, layers that parallax under a camera | Cubo | light | Canvas 2D |
 | `swiss` | a Swiss kinetic poster: heavy grotesque type set flush left on a 12-column grid, giant scene numerals, colour blocks, rules, titles revealed through masks, flat pictograms | Otl | light | Canvas 2D |
 | `glass` | a product ad in gradient and glass: aurora backgrounds, frosted cards with a light rim, glowing glass shapes, smooth blurred-in type | Iri | light | Canvas 2D |
+| `lineart` | monoline illustration: one thin pen line around white cut-outs on a bold sheet of colour, an accent block slid behind every shape, contour rings, a light serif | Lin | light | Canvas 2D |
+| `riso` | a two-ink risograph poster: every colour separated onto two drums, line screens, overprints off register, a flood of ink through a coarse screen | Duo | light | Canvas 2D |
 | `realistic` | lit 3D shots through a lens: soft shadows, light in haze, depth of field, motion blur, fur, grain | the shot's subject | dark | WebGL (Three.js) · GPU style |
 
 Every style brings its own mascot, and every mascot understands the same seven poses, so
@@ -1379,9 +1381,9 @@ show every block, the actor, the camera and the captions in them.
 A style decides *how* things are drawn; a palette decides *in which colours*. Any style takes any
 palette, and without one nothing changes: every style uses its own colours, pixel for pixel as before.
 
-<a href="https://office212.github.io/reely/palettes.png"><img src="docs/palettes.png" alt="The flat style in its own colours and in each of the twelve named palettes" width="100%"></a>
+<a href="https://office212.github.io/reely/palettes.png"><img src="docs/palettes.png" alt="The flat style in its own colours and in each of the named palettes" width="100%"></a>
 
-<p align="center"><sub><code>python styles.py --style flat --palettes all</code>: one style, its own colours first, then the twelve palettes.</sub></p>
+<p align="center"><sub><code>python styles.py --style flat --palettes all</code>: one style, its own colours first, then the named palettes.</sub></p>
 
 | palette | colours | | palette | colours |
 |---|---|---|---|---|
@@ -1390,7 +1392,10 @@ palette, and without one nothing changes: every style uses its own colours, pixe
 | `forest` | moss, fern and bark with warm amber | | `electric` | hot pink, cyan and acid yellow |
 | `candy` | bubblegum pink, sky blue, lemon, grape | | `berry` | raspberry, plum and peach |
 | `desert` | terracotta, sand and sage | | `citrus` | orange, lime and lemon with slate |
-| `aurora` | violet and emerald with a lime glow | | `arctic` | ice blues with one warm light |
+| `aurora` | violet and emerald with a lime glow | | `arctic` | pale steel blues and lilac with one peach light |
+| `jewel` | emerald, sapphire, ruby and amethyst | | `editorial` | warm newsprint: brick, mustard, ink blue |
+| `pastel` | sorbet pastels on cream | | `duotone` | two inks only: a red and a deep blue |
+| `luxe` | gold on black, every mood dark | | `mintcoral` | mint and coral with a deep teal |
 
 A palette is five things: `paper`, `ink`, `accent` and a list of six `colors` (see `palettes.json`).
 Set it in the scene file or on the command line:
@@ -1407,6 +1412,11 @@ python build.py videos/sky.scene.js --palette none          # ignore the file's 
 ```
 
 To add a palette, add an entry to `palettes.json`; it is available to every style at once.
+
+Every 2D style wears a palette — its objects, its accent and, per mood, its ground — and keeps its own drawing; without
+`//@palette` a style is exactly its own colours. `./reely style contrast` draws every style in every palette on six
+moods (`tests/palettes.scene.js`) and fails on a title or label under 4.5 : 1; the engine eases a palette's mood grounds
+until its ink stands 5.5 : 1 on them, so a new palette starts readable.
 
 ### A different style for every video
 
@@ -1443,7 +1453,7 @@ pixels, about 1 for two ordinary different styles. It prints the closest pairs a
 
 The check reads cached signatures (`tests/variety.signatures.json`) for unchanged style files and draws only a new or
 edited style, so a style added to `styles/` is checked by itself. Flat with one palette slot repainted lands at 0.03 and
-is caught; the closest two real looks today are genome:flatcut · genome:zuba (0.31) and papercut · glossy (0.33). The
+is caught; the closest two real looks today are flat · glass (0.41) and papercut · glossy (0.41), against a bar of 0.32. The
 [style library](docs/styles-library.md) lists every look with its swatches, texture, motion signature and topics, and
 `reely concepts` prefers a style that looks unlike the last videos delivered.
 
@@ -2100,7 +2110,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `styles/realistic.js` · `styles/_models.js` | the realistic render mode: renderer, light rigs, lens, particles · the sculpting kit and the subjects |
 | `blocks.js` · `objects.js` | the block catalog (comparison, flow, graph…) and the icon library every style draws in its own look |
 | `modules/*.js` | twenty-six engine modules bundled into every video: `series` `motion` `tension` `cuts` `edit` `multiplane` `droste` `camera` `beats` `tracks` `kinetic` `loop` `reactive` `morph` `worlds` `graphics` `fx` `synth` `sound` `arrange` `foley` `musicform` `voicescore` `mic` `timewarp` `colorscript` (`./reely catalog` lists what each reads and hooks) |
-| `palettes.json` | twelve named palettes; every style takes any palette |
+| `palettes.json` | eighteen named palettes; every style takes any palette |
 | `videos/seed.scene.js` | the proof video (watercolor, 10 × 8 s) |
 | `videos/leaves.scene.js` | 9 scenes × 70/9 s = 70 s (papercut) |
 | `videos/salt.scene.js` | 12 scenes × 7.5 s = 90 s (flat), scored by the director |

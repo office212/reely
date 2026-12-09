@@ -67,6 +67,11 @@
    "draw": 40,
    "wall70": 110
   },
+  "lineart": {
+   "class": "fast",
+   "draw": 25,
+   "wall70": 100
+  },
   "neon": {
    "class": "2d",
    "draw": 55,
@@ -95,6 +100,11 @@
   "retro": {
    "class": "fast",
    "draw": 20,
+   "wall70": 100
+  },
+  "riso": {
+   "class": "fast",
+   "draw": 30,
    "wall70": 100
   },
   "space": {

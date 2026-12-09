@@ -83,12 +83,12 @@
 
   /** The wall and the city, one plate per mood: a soft pool of lamp light and a skyline with a few lit windows. */
   const set = M =>
-    R.sprite('noir:set:' + M.key + P.paper + P.ink, W, H, c => {
+    R.sprite('noir:set:' + M.key + P.paper + P.ink + (R.palette ? 'p' : ''), W, H, c => {
       const r = rng(R.hashStr(M.key) + 11),
-        lift = { day: 0.3, warm: 0.26, cool: 0.2, night: 0.08, soft: 0.34, vivid: 0.4 }[M.key];
+        lift = { day: 0.3, warm: 0.26, cool: 0.2, night: 0.08, soft: 0.34, vivid: 0.4 }[M.key] * (R.palette ? 0.45 : 1); // a //@palette's paper is lighter than noir's own: the wall stays in the dark, so white type reads
       c.fillStyle = R.grad.linear(c, 0, 0, 0, H, [K.mx(BLACK, WHITE, lift * 0.55), K.mx(BLACK, WHITE, lift), K.mx(BLACK, WHITE, lift * 0.35)]);
       c.fillRect(0, 0, W, H);
-      c.fillStyle = R.grad.radial(c, W * 0.42, 820, 60, 900, [rgba(WHITE, 0.2 + lift * 0.3), rgba(WHITE, 0)]);
+      c.fillStyle = R.grad.radial(c, W * 0.42, 820, 60, 900, [rgba(WHITE, R.palette ? 0.1 + lift * 0.3 : 0.2 + lift * 0.3), rgba(WHITE, 0)]);
       c.fillRect(0, 0, W, H);
       let x = -20; // skyline
       c.fillStyle = BLACK;

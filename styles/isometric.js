@@ -825,7 +825,7 @@
     const two = GROUNDS[M.key] || GROUNDS.day;
     return two[R.hashStr('iso:ground:' + S.i) % 5 === 4 ? 1 : 0];
   }
-  const floorOf = M => (M.dark ? K.mx(M.hue, P.ink, 0.45) : K.mx(M.hue, '#ffffff', 0.35));
+  const floorOf = M => (M.dark ? (R.palette ? R.readable(K.mx(M.hue, P.ink, 0.45), '#000000', '#ffffff', 7.5) : K.mx(M.hue, P.ink, 0.45)) : K.mx(M.hue, '#ffffff', 0.35)); // a dark //@palette: a floor white lettering reads on
   function tones(M) {
     const floor = floorOf(M),
       d = M.dark;
