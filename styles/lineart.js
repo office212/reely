@@ -20,12 +20,12 @@
   });
   const PEN = 5,
     OFF = [13, 15], // how far the accent block lies from its outline
-    cur = { dark: false, M: null, line: P.ink, page: P.paper, spot: P.accent, tint: P.accent };
+    cur = { dark: false, M: null, line: P.ink, page: P.paper, inside: P.paper, spot: P.accent, tint: P.accent };
 
   /** The page of a mood: almost the paper itself (a breath of the mood's colour), or a deep sheet at night. */
   function sheet(M) {
     if (M.dark) return K.mx(M.top, P.ink, 0.55);
-    return K.mx(P.paper, M.top, R.palette ? 0.5 : 0.34);
+    return K.mx(K.mx(P.paper, M.top, R.palette ? 0.7 : 0.8), M.hue, R.palette ? 0.1 : 0.16);
   }
   /** The one colour of a mood: the palette's accent on the three calm moods, the mood's own hue on the others. */
   function spotOf(M) {
@@ -45,7 +45,7 @@
       ctx.restore();
     }
     path();
-    ctx.fillStyle = isAccent(c) && !o.char ? K.mx(cur.page, cur.spot, 0.3) : cur.page;
+    ctx.fillStyle = isAccent(c) && !o.char ? K.mx(cur.inside, cur.spot, 0.3) : cur.inside;
     ctx.fill();
     path();
     ctx.strokeStyle = cur.line;
@@ -164,6 +164,7 @@
       const M = (cur.M = K.mood(S, P));
       cur.dark = M.dark;
       cur.page = sheet(M);
+      cur.inside = M.dark ? cur.page : K.mx(P.paper, '#ffffff', 0.5); // a shape is a cut of white paper on the tinted page
       cur.line = M.dark ? K.mx(P.paper, '#ffffff', 0.4) : P.ink;
       cur.spot = spotOf(M);
       cur.tint = K.mx(cur.page, cur.spot, M.dark ? 0.55 : 0.6);

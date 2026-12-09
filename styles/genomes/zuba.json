@@ -91,9 +91,9 @@
   },
   "sound": "paper",
   "flair": {
-    "shade": "split",
+    "shade": "hatch",
     "ground": "rays",
-    "groundAlpha": 0.174,
+    "groundAlpha": 0.32,
     "title": "block"
   }
 }

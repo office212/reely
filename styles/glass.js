@@ -227,6 +227,42 @@
       c.stroke();
     });
 
+  /** Sheets of glass leaning in the light behind the card: tilted panes with a bright rim and a sheen across each. */
+  const panes = dark =>
+    sprite(`gs:panes:${dark ? 1 : 0}:${W}:${H}`, W, H, c => {
+      const sheets = [
+        [W * 0.02, H * 0.83, W * 0.66, H * 0.3, -0.2],
+        [W * 0.98, H * 0.06, W * 0.5, H * 0.2, 0.3],
+        [W * 0.92, H * 0.9, W * 0.4, H * 0.17, 0.42],
+      ];
+      for (const [cx, cy, w, h, rot] of sheets) {
+        c.save();
+        c.translate(cx, cy);
+        c.rotate(rot);
+        shapes.roundRect(c, -w / 2, -h / 2, w, h, 44);
+        c.fillStyle = grad.linear(c, -w / 2, -h / 2, w / 2, h / 2, dark ? ['rgba(255,255,255,.13)', 'rgba(255,255,255,.03)'] : ['rgba(255,255,255,.5)', 'rgba(255,255,255,.14)']);
+        c.fill();
+        c.save();
+        c.clip();
+        c.fillStyle = dark ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.3)'; // the sheen: two bands of light across the sheet
+        for (const [u, bw] of [[-0.18, 0.1], [0.02, 0.04]]) {
+          c.beginPath();
+          c.moveTo(w * u, -h / 2);
+          c.lineTo(w * (u + bw), -h / 2);
+          c.lineTo(w * (u + bw) - h * 0.7, h / 2);
+          c.lineTo(w * u - h * 0.7, h / 2);
+          c.closePath();
+          c.fill();
+        }
+        c.restore();
+        c.lineWidth = 3;
+        c.strokeStyle = grad.linear(c, -w / 2, -h / 2, w / 2, h / 2, dark ? ['rgba(255,255,255,.6)', 'rgba(255,255,255,.08)'] : ['rgba(255,255,255,1)', 'rgba(255,255,255,.3)']);
+        shapes.roundRect(c, -w / 2, -h / 2, w, h, 44);
+        c.stroke();
+        c.restore();
+      }
+    });
+
   // the palette the blocks read: on a dark ground the accent is a light pink (the deep one does not read on smoked glass)
   const PAL = Object.assign({}, P);
   Object.defineProperty(PAL, 'accent', { enumerable: true, get: () => (cur.dark && !R.palette ? '#ffa8d8' : P.accent) });
@@ -247,6 +283,7 @@
       const M = (cur.M = moodOf(S));
       cur.dark = !!M.dark;
       aurora(ctx, M, S.T, 7 + R.hashStr(M.key) % 97);
+      if (S.def.panes !== false) ctx.drawImage(panes(M.dark), 0, 0);
       // the frosted card under the stage
       const st = S.stage,
         pad = 46,

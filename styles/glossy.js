@@ -27,11 +27,11 @@
   PAL.list = [PAL.blue, PAL.pink, PAL.yellow, PAL.lime, PAL.purple, PAL.orange];
   // prettier-ignore
   const MOODS = {
-    day:   { sky: ['#6fcbff', '#c9efff', '#f2fbff'], floor: '#4fb7f5' },
-    warm:  { sky: ['#ff9d6b', '#ffd0a1', '#fff3dd'], floor: '#ff8a5c' },
-    cool:  { sky: ['#5fe0c9', '#bdf5e9', '#effffb'], floor: '#35cdb4' },
+    day:   { sky: ['#2f9bff', '#86d2ff', '#d4f1ff'], floor: '#2f8fea' },
+    warm:  { sky: ['#ff7a45', '#ffb980', '#ffe7c0'], floor: '#f56a3a' },
+    cool:  { sky: ['#1fcbae', '#8eeed9', '#d6fbf2'], floor: '#14b196' },
     night: { sky: ['#15173f', '#2b2670', '#4a37a0'], floor: '#2a2470', dark: true },
-    soft:  { sky: ['#ffb1d3', '#ecd9ff', '#f8f1ff'], floor: '#f48fc0' },
+    soft:  { sky: ['#ff86bd', '#dcbcff', '#f1e4ff'], floor: '#ee6fae' },
     vivid: { sky: ['#ff62b6', '#ff9d6b', '#ffd86e'], floor: '#ff4f8b' },
   };
   if (R.palette) {
@@ -250,7 +250,7 @@
         sprite(`gl:plate:${M.sky.join()}`, W, H, (c, w, h) => {
           c.fillStyle = grad.linear(c, 0, 0, 0, h, M.sky);
           c.fillRect(0, 0, w, h);
-          c.fillStyle = 'rgba(255,255,255,.07)'; // rays from the key light
+          c.fillStyle = 'rgba(255,255,255,.12)'; // rays from the key light
           for (let i = 0; i < 5; i++) {
             c.beginPath();
             c.moveTo(-40, -40);
@@ -286,11 +286,11 @@
         H,
       );
       ctx.save();
-      // three big moulded balls on the floor's edge, half out of frame: the plastic the whole world is made of
-      for (let i = 0; i < 3; i++) {
-        const rad = [250, 190, 150][i] * (W / 1080),
-          x = [-70, W + 60, W - 150][i] + Math.sin(T * 0.22 + i * 2.1) * 10,
-          y = H * [0.865, 0.9, 0.972][i] + Math.cos(T * 0.27 + i) * 8;
+      // moulded balls on the floor — three big ones at its edge, half out of frame, two small ones far back: the plastic the whole world is made of
+      for (let i = 0; i < 5; i++) {
+        const rad = [250, 190, 150, 64, 46][i] * (W / 1080),
+          x = [-70, W + 60, W - 150, W * 0.3, W * 0.71][i] + Math.sin(T * 0.22 + i * 2.1) * 10,
+          y = H * [0.865, 0.9, 0.972, 0.835, 0.822][i] + Math.cos(T * 0.27 + i) * (i < 3 ? 8 : 3);
         ctx.save();
         ctx.translate(x, y);
         ctx.scale(rad / 250, rad / 250);
