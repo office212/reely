@@ -339,6 +339,8 @@
       weight: 900,
       size: 118,
       lineHeight: 0.95,
+      maxLines: 2, // three lines of 118 px leave the title band: a long title shrinks instead
+      emPad: 0.1, // the bar behind an emphasised word is part of its slot: a word's space away from its neighbours
       align: 'left',
       x: 90,
       effect: 'slide',
@@ -361,7 +363,7 @@
         if (w.em) {
           const barc = M.bar;
           ctx.fillStyle = barc;
-          ctx.fillRect(w.x - w.size * 0.1, -w.size * 0.5, w.w + w.size * 0.2, w.size * 0.98);
+          ctx.fillRect(w.x - w.size * 0.1, -w.size * 0.47, w.w + w.size * 0.2, w.size * 0.91); // lower than a line (0.95): two bars on neighbouring lines never meet
           ctx.fillStyle = R.lum(barc) > 0.55 ? P.ink : '#ffffff';
         } else ctx.fillStyle = M.ink;
         ctx.fillText(w.text, w.x, w.y);

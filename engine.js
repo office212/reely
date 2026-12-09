@@ -1197,6 +1197,7 @@
       o.tracking,
       o.balance,
       o.emPad,
+      o.gap,
       o.dir,
       o.italic,
       fonts.display, // 'display' / 'body' name a role: a living-styles video gives each world its own fonts
@@ -1240,7 +1241,7 @@
     const minSize = o.minSize || size * 0.5;
     for (;;) {
       font = fontOf(o, size);
-      space = measure(ctx, ' ', font) + track * size;
+      space = measure(ctx, ' ', font) + track * size + (o.gap || 0) * size; // o.gap (× the size): more air between words (outlined type)
       lines = [];
       let over = false;
       for (const para of paras) {
@@ -1721,8 +1722,13 @@
     if (T >= end || !g.text) return;
     const pm = o.place ? o.place({ words: g.words, t0: g.t0, t1: g.t1, text: g.text }) : null,
       base = o.size || (group ? 92 : 118),
-      str = o.upper ? g.text.toUpperCase() : g.text,
-      Lt = layoutText(ctx, str.replace(/\*/g, ''), {
+      mark = o.mark == null ? 'underline' : o.mark,
+      // a boxed word is laid out with its plate (the stars mark it for the layout), and a group's words stand an
+      // outline and the said word's swell apart
+      str = g.words.map(w => (w.em && mark === 'box' && group ? '*' + w.text + '*' : w.text)).join(' '),
+      Lt = layoutText(ctx, o.upper ? str.toUpperCase() : str, {
+        emPad: group && mark === 'box' ? 0.16 : 0,
+        gap: group ? 0.2 : 0,
         font: o.font || 'display',
         weight: o.weight || 900,
         size: base,
@@ -1744,7 +1750,6 @@
       cx = o.x == null ? W / 2 : o.x,
       cy = o.y != null ? o.y : o.bottom != null ? o.bottom - bh / 2 - 10 : 1590,
       alpha = clamp((T - t0) / 0.05) * kout, // there in full as the word starts, however short it is
-      mark = o.mark == null ? 'underline' : o.mark,
       plain = legible(o.wordColor || '#ffffff', [o.plate ? laidOver(o.chip || 'rgba(22,24,36,.86)', '#ffffff') : OUTLINE], CAP_MIN, '#ffffff'),
       hot = legible(o.highlight || '#ffd84d', [o.plate ? laidOver(o.chip || 'rgba(22,24,36,.86)', '#ffffff') : OUTLINE], CAP_MIN, '#ffffff'),
       ow = s * (o.outline == null ? 0.16 : o.outline);
@@ -1769,7 +1774,7 @@
     // two passes, so a word's outline never covers the letters of the word beside it
     for (const pass of o.plate ? [1] : [0, 1])
       for (const ln of Lt.lines)
-        for (const lw of ln.words) {
+        for (let lw of ln.words) {
           const w = g.words[lw.i] || g.words[g.words.length - 1],
             nx = g.words[lw.i + 1],
             wEnd = nx ? nx.on : Infinity,
@@ -1783,6 +1788,7 @@
           ctx.save();
           ctx.translate(lw.x + lw.w / 2, lw.y);
           if (z !== 1) ctx.scale(z, z);
+          if (lw.tw) lw = { text: lw.text, w: lw.tw }; // a boxed word: its own width inside its padded slot
           if (pass === 0) {
             shadow(ctx, 'rgba(0,0,0,.45)', s * 0.22, 0, s * 0.06);
             ctx.lineWidth = ow;

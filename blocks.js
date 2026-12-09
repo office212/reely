@@ -212,8 +212,17 @@
     const lay = minSize => R.type.layout(ctx, str, { font: o.font || 'display', weight: o.weight || 700, size, maxWidth, maxLines, minSize, lineHeight: o.lineHeight || 1.14, align }),
       low = o.minSize || Math.max(30, size * 0.62),
       floor = o.minSize ? low : Math.max(low, Math.min(size, o.font === 'body' ? FLOOR.note : FLOOR.label));
-    let L = lay(floor);
-    if (floor > low && (L.width > maxWidth + 1 || L.lines.length > maxLines)) L = lay(low);
+    let L = lay(floor),
+      lines = maxLines;
+    if (floor > low && (L.width > maxWidth + 1 || L.lines.length > maxLines)) {
+      // o.wrap { size, maxLines }: before it shrinks under the floor, a label of several words may take another line
+      // at a size that leaves the lines their room (a chart's label under its bar)
+      const W2 = o.wrap && /\s/.test(str.trim()) ? R.type.layout(ctx, str, { font: o.font || 'display', weight: o.weight || 700, size: Math.min(size, o.wrap.size), maxWidth, maxLines: o.wrap.maxLines, minSize: floor, lineHeight: o.wrap.lineHeight || 1.08, align }) : null;
+      if (W2 && W2.width <= maxWidth + 1 && W2.lines.length <= o.wrap.maxLines) {
+        L = W2;
+        lines = o.wrap.maxLines;
+      } else L = lay(low);
+    }
     const px = o.plate ? L.size * 0.42 : 0,
       py = o.plate ? L.size * 0.2 : 0,
       left = align === 'center' ? x - L.width / 2 : align === 'right' ? x - L.width : x,
@@ -232,7 +241,7 @@
       color: R.hex(col),
       plate: !!o.plate,
       settled: k >= 1 && o.alpha == null,
-      overflow: L.width > maxWidth + 1 || L.lines.length > maxLines,
+      overflow: L.width > maxWidth + 1 || L.lines.length > lines,
       box: o.box || null,
       block: o.block || null,
     }, ctx); // with the context: the QA stores where the label lands under the transform that is active right now
@@ -896,7 +905,7 @@
           S.paint.dot(ctx, P[i][0], P[i][1], (hi ? 24 : 16) * (k < 1 ? grow(k) : 1), { color: hi ? color(S, 'accent') : color(S, d.color == null ? (spec.color == null ? 0 : spec.color) : d.color), seed: i });
           if (hi || which === 'all' || (which === 'ends' && (i === 0 || i === n - 1)))
             text(ctx, S, lab(vals[i]), P[i][0], P[i][1] - 62, { size: hi ? 58 : 46, maxWidth: cell * 1.6, maxLines: 1, k: pop(S, times[i] + 0.15), plate: hi, box, block: 'graph' });
-          if (d.label != null) text(ctx, S, d.label, P[i][0], base + 48, { size: 46, font: 'body', maxWidth: cell - 8, maxLines: 1, k: pop(S, times[i] + 0.1), box, block: 'graph' });
+          if (d.label != null) text(ctx, S, d.label, P[i][0], base + 48, { size: 46, font: 'body', maxWidth: cell - 8, maxLines: 1, wrap: { size: 38, maxLines: 2 }, k: pop(S, times[i] + 0.1), box, block: 'graph' });
         });
       } else {
         const bw = Math.min(150, cell * 0.64);
@@ -907,7 +916,7 @@
             h = Math.max(6, base - y);
           S.paint.fill(ctx, pts.roundRect(x - bw / 2, base - h, bw, h, Math.min(14, h / 2)), { color: colOf(d, i), grow: k, cx: x, cy: base, seed: i });
           text(ctx, S, lab(vals[i]), x, base - h - 46, { size: spec.highlight === i ? 62 : 50, maxWidth: cell * 1.2, maxLines: 1, k: pop(S, times[i] + 0.35), box, block: 'graph' });
-          if (d.label != null) text(ctx, S, d.label, x, base + 48, { size: 46, font: 'body', maxWidth: cell - 8, maxLines: 1, k: pop(S, times[i] + 0.1), box, block: 'graph' });
+          if (d.label != null) text(ctx, S, d.label, x, base + 48, { size: 46, font: 'body', maxWidth: cell - 8, maxLines: 1, wrap: { size: 38, maxLines: 2 }, k: pop(S, times[i] + 0.1), box, block: 'graph' });
         });
       }
       if (spec.axis) text(ctx, S, spec.axis, box.x + box.w / 2, base + labelH + 30, { size: 42, font: 'body', maxWidth: box.w, maxLines: 1, k: pop(S, T + 0.2), box, block: 'graph', alpha: 0.8 });
