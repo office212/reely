@@ -42,15 +42,15 @@
     // night sky built from the palette's ink and that mood's hue; the tubes, the bloom, the grid and the sun stay neon's
     const p = R.palette,
       mx = (a, b, k) => R.hex(R.mix(a, b, k)),
-      B = p.colors.map(c => R.lift(c, 0.76)),
-      base = mx(p.ink, '#02030a', 0.62);
+      B = p.colors.map(c => R.lift(c, 0.82)),
+      base = mx(p.ink, '#02030a', 0.74);
     Object.assign(PAL, { ink: mx(p.paper, '#ffffff', 0.5), paper: base, accent: R.lift(p.accent, 0.72), magenta: R.lift(p.accent, 0.72), cyan: B[1], yellow: B[2], lime: B[3], violet: B[4], orange: B[5] });
     if (PAL.cyan === PAL.magenta) PAL.cyan = B[0];
     PAL.list = [B[1], B[0], B[2], B[3], B[5], B[4]];
     for (const k in MOODS) {
       const g = R.lift(p.hues[k], 0.72),
         n = (['day', 'warm', 'cool', 'night', 'soft', 'vivid'].indexOf(k) + 2) % 6;
-      MOODS[k] = { sky: [mx(base, '#000000', 0.3), R.sink(mx(base, g, k === 'night' ? 0.1 : 0.2), 0.3), R.sink(mx(base, g, k === 'night' ? 0.2 : k === 'vivid' ? 0.5 : 0.38), 0.4)], glow: g, grid: k === 'night' ? g : B[n] === g ? PAL.magenta : B[n], sun: [mx(B[2], '#ffffff', 0.3), g === PAL.magenta ? B[4] : PAL.magenta] };
+      MOODS[k] = { sky: [mx(base, '#000000', 0.3), R.sink(mx(base, g, k === 'night' ? 0.1 : 0.2), 0.3), R.sink(mx(base, g, k === 'night' ? 0.2 : k === 'vivid' ? 0.3 : 0.26), 0.4)], glow: g, grid: k === 'night' ? g : B[n] === g ? PAL.magenta : B[n], sun: [mx(B[2], '#ffffff', 0.3), g === PAL.magenta ? B[4] : PAL.magenta] };
     }
   }
   const cur = { M: MOODS.day },
@@ -285,7 +285,7 @@
           c.fillStyle = '#05060f';
           c.fillRect(0, HORIZON, W, H - HORIZON);
           c.globalCompositeOperation = 'lighter';
-          c.fillStyle = grad.radial(c, W / 2, HORIZON, 0, 760, [rgba(M.glow, R.palette ? 0.09 : 0.42), rgba(M.glow, R.palette ? 0.03 : 0.1), rgba(M.glow, 0)]);
+          c.fillStyle = grad.radial(c, W / 2, HORIZON, 0, 760, [rgba(M.glow, R.palette ? 0.05 : 0.42), rgba(M.glow, R.palette ? 0.02 : 0.1), rgba(M.glow, 0)]);
           c.save();
           c.translate(W / 2, HORIZON);
           c.scale(1, 0.34);
