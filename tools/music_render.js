@@ -62,7 +62,7 @@ try {
         genre: d.genre, feel: d.feel, key: d.keyName, mode: d.mode, tempo: d.tempo, bars: d.bars, duration: d.duration, energy: d.energy, loop: !!o.loop,
         instruments: d.instruments, sections: d.sections, chords: d.chords.map(c => c.name), melody: d.melody.length, kicks: d.score.kicks,
         onsets: [...new Set([].concat(...d.score.tracks.map(t => (t.notes || t.hits).filter(n => !['riser', 'revcym', 'downer'].includes(n.voice)).map(n => +n.t.toFixed(4)))))].sort((a, b2) => a - b2),
-        swing: d.swing, lag: d.lag, scale: d.scale, tonic: d.key, stats: b.stats, composeMs: t1 - t0, renderMs: t2 - t1,
+        vinyl: !!d.score.texture, swing: d.swing, lag: d.lag, scale: d.scale, tonic: d.key, stats: b.stats, composeMs: t1 - t0, renderMs: t2 - t1,
       }),
     );
   } else throw new Error('music_render.js: list | render <json>');

@@ -1078,7 +1078,7 @@
       key,
       keyName: PC[key] + (minorish ? 'm' : ''),
       mode: modeName,
-      scale: MODES[modeName].map(v => (key + v) % 12),
+      scale: [...new Set(MODES[modeName].map(v => (key + v) % 12).concat(...chordsAt.map(pcs)))].sort((x, y) => x - y),
       swing,
       lag: F.lag || 0,
       endBar: endBar === Infinity ? null : endBar,
