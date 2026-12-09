@@ -52,8 +52,8 @@ ROOT = Path(__file__).resolve().parent
 CORE = ["engine.js", "audio.js", "director.js", "objects.js", "blocks.js"]
 MODULES = ROOT / "modules"  # engine modules: each registers itself with Reel.extend({...}); every one goes into every build, after CORE
 REQUIRED = ["title", "bg", "ui", "style", "fonts", "music"]
-OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "durations", "palette", "loudness", "texture", "deliver", "beats", "motion", "analysis", "aspect", "series", "likeness"]
-PAGE_KEYS = ("seed", "loop", "autoplay", "outro", "sfx", "loudness", "texture", "deliver", "beats", "motion", "analysis", "series")  # optional meta keys the page (and Reel.validate) sees as written
+OPTIONAL = ["seed", "narration", "loop", "autoplay", "outro", "sfx", "scenes", "sceneduration", "durations", "palette", "loudness", "texture", "deliver", "beats", "motion", "analysis", "aspect", "series", "likeness", "voice"]
+PAGE_KEYS = ("seed", "loop", "autoplay", "outro", "sfx", "loudness", "texture", "deliver", "beats", "motion", "analysis", "series", "voice")  # optional meta keys the page (and Reel.validate) sees as written
 # //@motion classic | style | <style id> is read and checked by modules/motion.js (Reel.validate)
 # //@analysis <name>.audio.json: the soundtrack's per-frame analysis (`reely analyze`, tools/analyze.py), read by modules/reactive.js
 # //@likeness <name>.likeness.json consent=yes: a person's appearance measured from a photo of them (`reely likeness`, tools/likeness.py)
@@ -529,7 +529,9 @@ vm.createContext(box);
 for (const f of files) vm.runInContext(typeof f === 'string' ? fs.readFileSync(f, 'utf8') : f.code, box, { filename: typeof f === 'string' ? f : f.name });
 const v = (box.Reel || {})._video || {};
 process.stdout.write(JSON.stringify({ titles: (v.titles || []).map(t => (t && t.text) || t || ''), say: (v.scenes || []).map(s => s && typeof s === 'object' && s.say != null ? String(s.say) : null), pace: (v.scenes || []).map(paceOf),
-  voice: (v.scenes || []).map(s => s && typeof s === 'object' && typeof s.voice === 'string' ? s.voice : null),
+  voice: (v.scenes || []).map(s => s && typeof s === 'object' && (typeof s.voice === 'string' || (s.voice && typeof s.voice === 'object' && !Array.isArray(s.voice))) ? s.voice : null),
+  dialog: (v.scenes || []).map(s => s && typeof s === 'object' && Array.isArray(s.dialog) ? s.dialog.map(p => ({ who: p && p.who, text: String((p && p.text) || '') })) : null),
+  voices: v.voices && typeof v.voices === 'object' && !Array.isArray(v.voices) ? v.voices : null,
   voicescore: v.voicescore && typeof v.voicescore === 'object' ? { groove: typeof v.voicescore.groove === 'string' ? v.voicescore.groove : null } : null }));
 """
 
@@ -1296,6 +1298,11 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
             if meta.get("scenes") and not meta.get("durations") and n_scenes != len(narr["scenes"]):
                 problems.append(f"//@scenes says {n_scenes} but the narration manifest has {len(narr['scenes'])} scenes — run `reely narrate` again")
             n_scenes = len(narr["scenes"])
+            # //@voice <preset>: the manifest was read in a preset (`reely narrate` records it); a voice changed since is narrated again
+            want = (meta.get("voice") or "").split()[:1]
+            if want and narr.get("audio") and narr.get("preset") != want[0]:
+                problems.append(f"//@voice {want[0]}: {Path(meta['narration']).name} was narrated " + (f"in the {narr['preset']} voice" if narr.get("preset") else "without a preset")
+                                + f" — run `reely narrate {scene_label(scene_path)}" + (" --engine kokoro" if "kokoro" in str(narr.get("voice", "")) else "") + "` again")
             durs = [float(sc.get("duration") or 0) for sc in narr["scenes"]]
             total = round(sum(durs), 6)
             fmt = {"scenes": n_scenes, "sceneDurations": durs,

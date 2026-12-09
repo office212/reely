@@ -290,6 +290,7 @@ A no-code, accessible, installable app over all of it: a question in, three idea
 - The voice placed in the room: a close mic's proximity, a pan to where the speaker stands, `voiceColor: 'inside' | 'tape'` → [music form](#music-with-a-form-silence-and-the-voice-in-the-room)
 - Voicescore: the score thins under phrases, fills the breaths, answers a question; `narrate --groove` → [voicescore](#type-foley-and-a-score-that-listens)
 - Foley and spatial sound from the picture (`foley: 'auto'`) → [foley](#type-foley-and-a-score-that-listens)
+- A designed effects library: 72 synthesised sounds, four palettes (`//@sfx punchy | organic | digital | cinematic`), `reely sfx` → [designed effects](#type-foley-and-a-score-that-listens)
 - Sound design as data: beds, cues, samples (`Reel.synth`), mix lanes, mutes, stingers, `--stems` → [status](#status)
 - A set's room tone, cloth, footsteps and reverb in realistic shots → [faces to post](#faces-hair-skin-cloth-sets-camera-and-post)
 - Mastered to −16 LUFS / −1 dBTP (`//@loudness`), the delivery file true-peak limited → [recording](#recording)
@@ -1063,6 +1064,52 @@ voice is loud — on the 2D actors and on the realistic people (`lips: true`). A
 phonemes too. The manifest (`reely-narration/1`) is the contract: the build refuses a `say` that differs from it, an
 audio file whose hash moved, or a scene count that changed — the fix is always `reely narrate` again.
 
+### Narration styles
+
+Not every video is one neutral read. `//@voice <preset>` (or `reely narrate … --preset <preset>`) reads the whole video
+in a style; a scene can take its own, and two people can share a video — or a scene:
+
+| preset | how it reads |
+|---|---|
+| `explainer` | warm and clear, an even pace |
+| `hype` | a fast, bright ad read: short pauses, hard emphasis |
+| `calm` | slow and soft, long pauses — meditation, luxury |
+| `story` | a narrator: the pace wanders, a beat before the word that matters |
+| `news` | crisp, quick, level |
+| `friendly` | casual and bright |
+| `whisper` (`asmr`) | soft, close and breathy |
+| `trailer` | deep, slow, dramatic |
+| `kid` | bright and young |
+| `british` | a British reader |
+| `dialog` | a host and a guest taking turns (your own cast: `voices: { … }`) |
+
+```js
+//@voice dialog
+voices: { host: 'explainer', guest: { preset: 'friendly', speaker: 'am_michael', place: 0.6 } },
+scenes: [
+  { say: 'Why does ice float?' },                                   // the host
+  { say: 'It is lighter than water. [pause 0.4] Nine percent… *lighter.*' },   // the guest; directions are never spoken or shown
+  { say: [{ who: 'host', text: 'Really?' }, { who: 'guest', text: '[slow] Really. [/slow]' }] },
+  { say: 'In a world of ice…', voice: 'trailer' },
+  { say: 'And closer.', voice: { preset: 'whisper', speed: 0.9, pitch: -1, pause: 1.5 } },
+]
+```
+
+A preset is a speaker (a Kokoro speaker or a blend of two) and a delivery made with deterministic DSP: pace, pitch with
+the formants kept, pause design, emphasis on `*starred*` words, a broadcast chain (EQ, de-esser, compressor) and a level.
+Word and phoneme timings are carried through every step, so captions, anchors and lips land as before. The espeak-ng
+draft has a mapping for every preset, so nothing needs the neural model. Without `//@voice`, `--preset`, `voices` or a
+direction a video is narrated exactly as it always was.
+
+```bash
+./reely voices presets                               # each preset's speaker and numbers
+./reely voices say "In a world of ice." --preset trailer --out x.wav
+./reely voices sheet                                 # every preset, one sentence → WAVs + sheet.json (rate, f0, LUFS, pauses, tilt)
+./reely narrate videos/x.scene.js --engine kokoro --preset hype
+```
+
+Measured table and what still sounds weak: [docs/quality/batch2-voices](docs/quality/batch2-voices/README.md).
+
 ---
 
 ## Type, foley and a score that listens
@@ -1082,6 +1129,18 @@ actor: { act: 'auto', x: 220, y: 1390, scale: 0.6 }                             
 
 **Acting and lip-sync:** `act: 'auto'` builds the actor's pose track from the say (a greeting waves, a list counts, a
 question thinks, an exclamation wows, "you" and "look" point); `lips` opens the mouth on the phonemes and the voice's level.
+
+**Designed effects** (`modules/sfx.js`): a sound pack of 72 named effects in ten families — interface clicks, whooshes
+(one a doppler pass-by), impacts, risers and downers, chimes and plucks in the score's key, liquid, paper, glass and
+neon, 8-bit, a shutter, a heartbeat, a clock, a reverse cymbal, a record scratch, a tape stop — every one synthesised
+sample by sample (FM, Karplus-Strong strings, modal bars of glass, wood, metal and ceramic, noise grains, resonant
+sweeps, a small plate), bit-exact, with its length known ahead and a `variation` so a repeat never repeats itself.
+`//@sfx punchy` (or `organic`, `digital`, `cinematic`) scores a video with it: each transition type gets its own sound,
+a counter ticks faster and higher and lands on a chime, a liquid pours, drips and fizzes, a particles burst sparkles, a
+*starred* kinetic word slams, a riser ends on the turn. Sounds near a beat line sit on it, nothing doubles within 0.1 s,
+and the effects dip 4 dB around 2 kHz under every spoken word. Without one of those four names a video sounds exactly as
+it did. `reely sfx list | play chimeUp --key D --out x.wav | sheet` hears and measures the library; `reely qa` flags an
+effect more than 3 LU louder than the voice while a word is spoken.
 
 **Foley and spatial sound** (`modules/foley.js`): `foley: 'auto'` listens to the picture — the layout marks, the camera,
 the tracks, the cuts, the world changes — and places synthesised taps, knocks, ticks, swishes and thumps at their exact
@@ -1257,7 +1316,7 @@ one scene afterwards? `python record.py videos/cats.scene.js --scenes 3` re-rend
 | `origami` | folded paper: creased facets, two-tone folds, floating shadows | Ori | light | Canvas 2D |
 | `noir` | black-and-white film with one red accent: blinds, skyline, grain | Sam | dark | Canvas 2D |
 | `thermal` | a thermal receipt: 1-bit dot dither burned into paper, solid black lines, a red second colour, monospace print | Roll | light | Canvas 2D |
-| `isometric` | a clean isometric diorama on a 30° grid: three-tone extruded objects, long soft shadows, a tiled floor per mood, a miniature's tilt-shift | Cubo | light | Canvas 2D |
+| `isometric` | an isometric diorama on a 30° grid: library objects built as three-tone solids standing on a seeded platform (meadow, water, city or lab by mood, with props), graph bars as columns, a flow as tiles, a timeline as a road, layers that parallax under a camera | Cubo | light | Canvas 2D |
 | `swiss` | a Swiss kinetic poster: heavy grotesque type set flush left on a 12-column grid, giant scene numerals, colour blocks, rules, titles revealed through masks, flat pictograms | Otl | light | Canvas 2D |
 | `glass` | a product ad in gradient and glass: aurora backgrounds, frosted cards with a light rim, glowing glass shapes, smooth blurred-in type | Iri | light | Canvas 2D |
 | `realistic` | lit 3D shots through a lens: soft shadows, light in haze, depth of field, motion blur, fur, grain | the shot's subject | dark | WebGL (Three.js) · GPU style |
