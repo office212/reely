@@ -42,7 +42,7 @@
     for (const k in MOODS) {
       const dark = R.lum(p.moods[k][0]) < 0.5,
         bg = p.moods[k][0];
-      MOODS[k] = { bg, blob: dark ? [mx(bg, p.glow[k], 0.16), mx(bg, '#000000', 0.22)] : [mx(bg, p.hues[k], 0.22), mx(bg, p.white, 0.55)], ground: dark ? p.glow[k] : p.hues[k], dark };
+      MOODS[k] = { bg, blob: dark ? [mx(bg, p.glow[k], 0.16), mx(bg, '#000000', 0.22)] : [mx(bg, p.hues[k], 0.22), mx(bg, p.white, 0.55)], ground: dark ? p.glow[k] : mx(p.hues[k], p.white, 0.4), dark }; // a light mood's hill is a pale tint of its hue: dark labels stand on it
     }
   }
   const cur = { dark: false, M: MOODS.day },
