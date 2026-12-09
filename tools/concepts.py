@@ -25,7 +25,8 @@ Where the choices come from
 
 The score (0…100) = 40 % novelty + 25 % cost + 35 % fit, each 0…1, with its reasons:
   novelty   per choice 1 / (1 + uses), a use weighing 0.7^k for the k-th newest delivered video (style 45 %, palette
-            20 %, arc 20 %, mood 15 %)
+            20 %, arc 20 %, mood 15 %); among styles, one that LOOKS unlike the last three delivered videos (the
+            perceptual distance of `reely style differ`, tools/stylediff.py) is preferred — a tie-breaker, not scored
   cost      the style's typical picture bitrate (STYLE_KBPS: measured) × the length, plus the audio, against //@deliver
             (--deliver; whatsapp 16 MB, <N>MB; tiktok reels shorts: the 12 Mbit/s cap): 1 inside the budget,
             0 over it: `reely judge` requires the projection to fit (its cost measure is required), so a style over the
@@ -52,6 +53,17 @@ FORMAT = "reely-concepts/1"
 WEIGHTS = {"novelty": 0.40, "cost": 0.25, "fit": 0.35}
 NOVELTY = {"style": 0.45, "palette": 0.20, "tension": 0.20, "mood": 0.15}
 RECENCY = 0.7  # a use by the k-th newest delivered video weighs RECENCY^k
+LOOK = 0.06  # the choice of style leans toward one that LOOKS unlike the last delivered videos (tools/stylediff.py's
+#              cached signatures: 0…1, the distance to the nearest of the last three); a tie-breaker, not part of the score
+
+
+def look_of(style, ledger):
+    """0…1 or None: how unlike the last three delivered videos the style looks (`reely style differ`)."""
+    try:
+        from tools import stylediff
+        return stylediff.look_novelty(style, ledger or {}, 3)
+    except Exception:  # noqa: BLE001 - no signatures, no numpy: the choice stays as it was
+        return None
 EXPLAINER_S, LOOP_S = 80.0, 12.0  # the length a concept is costed at: an explainer, a loop
 
 # The picture's typical bitrate per 2D style at its default texture, kbit/s: `python3 tools/_cost.py table
@@ -333,7 +345,8 @@ def concepts(topic, n=3, seed=0, ledger=None, deliver=None, cat=None):
             nov, _ = novelty(ledger, {"style": style, "worlds": worlds, "palette": None, "tension": arc, "mood": mood})
             cst, _ = cost([style] + worlds, seconds, deliver)
             ft, _ = fit(tw, cat["hints"][style], mood, angle)
-            return WEIGHTS["novelty"] * nov + WEIGHTS["cost"] * cst + WEIGHTS["fit"] * ft + 0.02 * r()  # the seed breaks near-ties
+            look = look_of(style, ledger) if ledger and ledger.get("videos") else None
+            return WEIGHTS["novelty"] * nov + WEIGHTS["cost"] * cst + WEIGHTS["fit"] * ft + LOOK * (look or 0.0) + 0.02 * r()  # the seed breaks near-ties
         free = [s for s in cat["styles"] if s not in used["style"]] or cat["styles"]
         style = max(free, key=lambda s: (rate(s), s))
         world = None
@@ -353,6 +366,9 @@ def concepts(topic, n=3, seed=0, ledger=None, deliver=None, cat=None):
         slots = {"Topic": "“" + topic[:1].upper() + topic[1:] + "”", "turn": turn, "setup": max(1, turn - 4), "before": f"{max(1, turn - 1)}:0",
                  "world": world or ""}
         nov, nov_why = novelty(ledger, {"style": style, "worlds": [world] if world else [], "palette": palette, "tension": arc, "mood": mood})
+        look = look_of(style, ledger) if ledger and ledger.get("videos") else None
+        if look is not None:
+            nov_why = nov_why + [f"look: {look:.2f} unlike the last three delivered videos' styles (0 = the same look, 1 = far; reely style differ)"]
         cst, cst_why = cost([style] + ([world] if world else []), seconds, deliver)
         ft, ft_why = fit(tw, cat["hints"][style], mood, angle)
         score = round(100 * (WEIGHTS["novelty"] * nov + WEIGHTS["cost"] * cst + WEIGHTS["fit"] * ft))
