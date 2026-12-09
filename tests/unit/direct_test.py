@@ -92,6 +92,16 @@ _, _, why = D.loop_edits(LSRC.replace("//@fonts default", "//@fonts default\n//@
 check(why and "//@loop off" in why, f"//@loop off is a conflict: {why}")
 _, _, why = D.loop_edits(LSRC.replace("//@fonts default", "//@fonts default\n//@outro 1"))
 check(why and "//@outro" in why, f"//@outro is a conflict: {why}")
+one = LSRC.replace("scenes: [{ title: 'a' }", "scenes: [{ title: 'a', transition: { intro: false } }")
+got, done, _ = D.loop_edits(one)
+check("intro" not in got and "{ title: 'a' }, { title: 'b' }" in got and any("intro: false" in d for d in done), f"scene 1's intro: false goes (a hard cut at the wrap): {got!r} {done}")
+two = LSRC.replace("scenes: [{ title: 'a' }", "scenes: [{ title: 'a', transition: { intro: false, duration: 1.2 } }")
+got, _, _ = D.loop_edits(two)
+check("transition: { duration: 1.2 }" in got, f"only intro goes when the transition says more: {got!r}")
+typed = LSRC.replace("scenes: [{ title: 'a' }", "scenes: [{ title: 'a', transition: { type: 'cut', intro: false } }")
+got, _, _ = D.loop_edits(typed)
+check("type: 'cut', intro: false" in got, "a transition with a type is the author's seam: kept")
+check(D.loop_intro(LSRC.replace("{ title: 'b' }", "{ title: 'b', transition: { intro: false } }")) is None, "only scene 1's")
 rep = {"ok": True, "duration": 12.0, "step": {"wrap": 0.4, "limit": 1.2, "ok": True}, "beat": {"bars": 6.0, "beats": 24.0}, "level": {"st_dip": -0.3, "mom_dip": 0.1, "ok": True},
        "spectrum": {"wrap": 2.0, "limit": 6.0, "ok": True}, "voice": {"across": True, "over": 0.8, "gap": 0.4, "ok": True}, "errors": [], "warnings": []}
 line = D.seam_line(rep)

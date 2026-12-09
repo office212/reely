@@ -140,6 +140,7 @@ with tempfile.TemporaryDirectory() as tmp:
         txt = C.scaffold("Why does ice float?", c, loop=True)
         check("//@loop on" in txt and txt.count("//@loop on") == 1 and "fit=on" in txt and "loop: { seam: 'auto' }," in txt, f"--loop scaffold of {c['angle']}: {txt[:400]}")
         check("fit=on" not in " ".join(c["header"]["meta"]), "--loop leaves the concept itself alone")
+        check("intro: false" not in txt, "--loop: no intro: false on scene 1 (it would make the wrap a hard cut)")
         path = Path(tmp) / f"loop-{c['rank']}.scene.js"
         path.write_text(txt, encoding="utf-8")
         try:

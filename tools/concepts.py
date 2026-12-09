@@ -457,7 +457,7 @@ def scaffold(topic, c, durations=None, loop=False):
     for i in range(n):
         mark = "  // the turn: the rewind moment — " + c["rewind"]["moment"] if i + 1 == c["turn"] and not c["loop"] else ""
         title = js(f"<scene {i + 1} title>")
-        first = ", transition: { intro: false }" if i == 0 else ""
+        first = ", transition: { intro: false }" if i == 0 and not loop else ""  # in a loop it would make the wrap a hard cut
         scenes.append(f"      {{ bg: 'day', title: {{ text: {title}, at: 0 }}{first}, block: {blocks[i % len(blocks)]} }},{mark}")
     head = "\n".join(["//@title " + topic[:1].upper() + topic[1:], "//@bg #10131f", "//@ui #ffffff", *c["header"]["meta"], "//@fonts default",
                       "//@durations " + ", ".join(f"{d:g}" for d in durs)])
