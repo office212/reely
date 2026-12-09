@@ -32,6 +32,19 @@
     soft:  { bg: '#ffe3ec', blob: ['#ffc7d9', '#fff3f7'], ground: '#ff8fab' },
     vivid: { bg: '#ffd166', blob: ['#ff9f6b', '#ffe8a3'], ground: '#ff5d73' },
   };
+  if (R.palette) {
+    // //@palette — the video's colours: the six slots, the accent and a ground per mood (its hue as the hill, the blobs a
+    // step either side of the ground); the hard shadows, the dot grid and the confetti stay flat's own
+    const p = R.palette,
+      mx = (a, b, k) => R.hex(R.mix(a, b, k));
+    Object.assign(PAL, { ink: p.ink, paper: p.paper, white: p.white, accent: p.accent, coral: p.colors[0], sky: p.colors[1], sun: p.colors[2], mint: p.colors[3], violet: p.colors[4], orange: p.colors[5], pink: mx(p.colors[5], p.white, 0.35) });
+    PAL.list = p.list.slice();
+    for (const k in MOODS) {
+      const dark = R.lum(p.moods[k][0]) < 0.5,
+        bg = p.moods[k][0];
+      MOODS[k] = { bg, blob: dark ? [mx(bg, p.glow[k], 0.16), mx(bg, '#000000', 0.22)] : [mx(bg, p.hues[k], 0.22), mx(bg, p.white, 0.55)], ground: dark ? p.glow[k] : mx(p.hues[k], p.white, 0.4), dark }; // a light mood's hill is a pale tint of its hue: dark labels stand on it
+    }
+  }
   const cur = { dark: false, M: MOODS.day },
     SHADOW = 'rgba(31,35,64,.17)';
 

@@ -185,7 +185,7 @@
 
     background(ctx, S) {
       const M = K.mood(S, P);
-      cur.board = M.key === 'night' ? K.mx(P.ink, '#000000', 0.55) : K.mx(P.ink, M.hue, 0.07);
+      cur.board = M.key === 'night' ? K.mx(P.ink, '#000000', 0.55) : R.palette ? K.mx(K.mx(P.ink, '#000000', 0.22), M.hue, 0.05) : K.mx(P.ink, M.hue, 0.07); // a //@palette's ink is a board a shade deeper: its chalk reads
       cur.boil = Math.floor(S.T * 6);
       board(ctx, cur.board);
     },

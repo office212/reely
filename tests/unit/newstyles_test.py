@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 from tools import concepts as C  # noqa: E402
 
 FAILS = []
-NEW = {"isometric": "Cubo", "swiss": "Otl", "glass": "Iri"}
+NEW = {"isometric": "Cubo", "swiss": "Otl", "glass": "Iri", "lineart": "Lin", "riso": "Duo"}
 
 
 def check(ok, msg):

@@ -89,5 +89,11 @@
     "body": "bean",
     "color": 5
   },
-  "sound": "paper"
+  "sound": "paper",
+  "flair": {
+    "shade": "hatch",
+    "ground": "rays",
+    "groundAlpha": 0.32,
+    "title": "block"
+  }
 }

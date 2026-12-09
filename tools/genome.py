@@ -8,6 +8,7 @@ tools/genome.py — visual styles as data: invent one, breed two, extract one fr
     reely style show ember | list | check [name…]       print one, list them, validate them
     reely style distance ember                          its distance to every style and genome by its genes (exit 1 when it is not new)
     reely style distance [--check] [--palettes]         how far apart every style LOOKS, measured on pixels (tools/stylediff.py)
+    reely style contrast [--styles a,b] [--palettes x,y] every style × palette × mood keeps titles and labels at 4.5 : 1 (tools/palettecheck.py)
     reely style library                                 docs/styles-library.md: every style's traits, its nearest look
     reely style differ [--last 3]                       the styles and palettes most unlike the last delivered videos
 
@@ -20,6 +21,8 @@ The genome (format reely-genome/1):
     fonts       { display, body, weight } — families from fonts/fonts.json, the weight one the display face ships
     brush       { width 6–24, jitter 0–6, grain 0–0.5, edge clean|rough|torn|pixel, shadow 0–0.35, outline 0–9 }
     shape       { round 0–1, wobble 0–1 }
+    flair       optional { shade none|hatch|dots|split, ground none|rays|arcs|blobs|stripes, groundAlpha 0.08–0.35,
+                title plain|block|underline }: shading inside every shape, a large structure on the ground, the title's plate
     background  { kind gradient|bands|paper|grid|dots|noise, scale 40–160, alpha 0.02–0.1, angle −0.6–0.6, count 3–14,
                   ground bool, drift 0–30, moods: { <mood>: { kind, … } } }
     texture     { kind none|paper|grain|halftone|scanline, amount 0–0.3, mode static|live }
@@ -57,6 +60,10 @@ MOODS = ("day", "warm", "cool", "night", "soft", "vivid")
 EASES = ("outQuad", "outCubic", "outQuart", "outQuint", "outExpo", "outSine", "ioSine", "ioCubic", "ioQuart")
 CAM_EASES = ("ioSine", "ioCubic", "ioQuart", "ioQuad")
 ENTRANCES = ("pop", "rise", "fade", "bloom", "stamp", "step", "flicker")
+# the optional `flair` section: what gives a genome a face of its own (absent: none of it, the genome paints as before)
+SHADES = ("none", "hatch", "dots", "split")
+GROUND_SHAPES = ("none", "rays", "arcs", "blobs", "stripes")
+TITLE_PLATES = ("plain", "block", "underline")
 TEXT_MIN, ACCENT_MIN = 4.5, 3.0  # the contrast bounds (the layout QA fails text under 3 : 1; a genome keeps a margin)
 
 # (lo, hi) of every number; the key path is section.field
@@ -309,6 +316,20 @@ def validate(g):
         out.append("character.color: a palette slot 0–5")
     if g.get("sound") not in SOUNDS:
         out.append(f"sound: one of {', '.join(SOUNDS)} (got {g.get('sound')!r})")
+    fl = g.get("flair")
+    if fl is not None:
+        if not isinstance(fl, dict):
+            out.append("flair: an object { shade, ground, groundAlpha, title }")
+        else:
+            for k, allowed in (("shade", SHADES), ("ground", GROUND_SHAPES), ("title", TITLE_PLATES)):
+                if fl.get(k, allowed[0]) not in allowed:
+                    out.append(f"flair.{k}: one of {', '.join(allowed)} (got {fl.get(k)!r})")
+            ga = fl.get("groundAlpha", 0.2)
+            if not isinstance(ga, (int, float)) or isinstance(ga, bool) or not 0.08 <= ga <= 0.35:
+                out.append(f"flair.groundAlpha: a number 0.08–0.35 (got {ga!r})")
+            extra = sorted(set(fl) - {"shade", "ground", "groundAlpha", "title"})
+            if extra:
+                out.append(f"flair: unknown key {extra[0]!r} (shade, ground, groundAlpha, title)")
     return out
 
 
@@ -386,6 +407,10 @@ def invent(seed, name=None):
         "character": {"body": r.choice(BODIES), "color": r.randint(0, 5)},
         "sound": r.choice(SOUNDS),
     }
+    # the flair genes come from a stream of their own, so everything above is the genome the seed always gave
+    f = random.Random(f"flair:{seed}")
+    g["flair"] = {"shade": "none" if edge == "pixel" else f.choice(SHADES[1:]), "ground": f.choice(GROUND_SHAPES[1:]),
+                  "groundAlpha": round(f.uniform(0.16, 0.32), 3), "title": f.choice(TITLE_PLATES[1:])}
     if edge == "pixel":
         g["motion"]["twos"] = 3
         g["transition"]["type"] = "pixels"
@@ -539,6 +564,9 @@ def breed(a, b, seed=0, name=None):
                 out[k] = pick(vx, vy)
         child[sec] = out
     child["sound"] = pick(a["sound"], b["sound"])
+    if a.get("flair") or b.get("flair"):  # a hand-written parent has none; two parents without it breed a child without it
+        fa, fb = a.get("flair") or b["flair"], b.get("flair") or a["flair"]
+        child["flair"] = {k: pick(fa.get(k, d), fb.get(k, d)) for k, d in (("shade", "none"), ("ground", "none"), ("groundAlpha", 0.2), ("title", "plain"))}
     for path, allowed in (("brush.edge", EDGES), ("background.kind", BACKGROUNDS), ("texture.kind", TEXTURES), ("decoration.kind", DECORATIONS),
                           ("title.effect", TITLE_EFFECTS), ("character.body", BODIES)):
         if r.random() < 0.1:  # mutation: a gene neither parent had
@@ -650,6 +678,9 @@ def describe(g):
 
 
 def main(argv):
+    if argv and argv[0] == "contrast":
+        from tools import palettecheck
+        return palettecheck.main(argv[1:])
     if argv and argv[0] in ("distance", "library", "differ") and (argv[0] != "distance" or len(argv) == 1 or argv[1].startswith("-")):
         from tools import stylediff  # the perceptual measures: every style drawn on the same scene
         return {"distance": stylediff.main, "library": stylediff.library_main, "differ": stylediff.differ_main}[argv[0]](argv[1:])

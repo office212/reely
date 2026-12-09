@@ -66,6 +66,7 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       → out/<name>/colorscript.latest.png + .json (--frames N, --out DIR)
 ./reely style invent --seed N | breed a b | sheet <name> | show | list | check   style genomes: a visual style as data
                                       → styles/genomes/<name>.json, used with //@style genome:<name> (see "Style genomes")
+./reely style contrast [--styles a,b] [--palettes x,y]   every 2D style × every palette × six moods: each title and label ≥ 4.5 : 1 (see "Variety")
 ./reely style distance [--check] [--palettes] | library | differ [--last 3]   how far apart the styles LOOK, measured on
                                       their pixels → out/variety/variety.latest.png + .json; the style library
                                       docs/styles-library.md; the looks farthest from the last delivered videos (see "Variety")
@@ -153,7 +154,7 @@ The complete guide (`docs/reely-guide.html` + `.pdf`) is assembled from `docs/gu
 //@bg #0d1b2a                         required — page colour behind the stage (hex)
 //@ui #ffffff                         required — progress bar / caption highlight (hex)
 //@style flat                         required — one of styles/*.js, or genome:<name> (see "Style genomes")
-//@palette arctic                     optional — a name from palettes.json (or key=value pairs)
+//@palette arctic                     optional — a name from palettes.json (or key=value pairs): every 2D style wears it (see "Variety")
 //@texture static                     optional — static | live | off (default: the style's own; see "Encoding cost")
 //@deliver whatsapp                   optional — whatsapp | tiktok | reels | shorts | youtube | <N>MB: the size budget
 //@aspect 9:16                        optional — 9:16 (default) | 16:9 | 1:1: the frame (see "Aspect ratios")
@@ -740,7 +741,7 @@ centred in the title band and set on at most two lines; the captions span the ca
 | `captions` | x 360–1560, y 875–1035 | x 90–990, y 858–1028 |
 
 A style says which frames it draws (`aspects: ['9:16', '16:9', '1:1']` on the style object): flat, halftone, neon, noir,
-papercut, pixel, thermal, watercolor (the showreel's styles), isometric, swiss, glass and realistic (its camera's field of view follows the frame:
+papercut, pixel, thermal, watercolor (the showreel's styles), isometric, swiss, glass, lineart, riso and realistic (its camera's field of view follows the frame:
 the vertical angle is kept for a tall frame, the horizontal one for a wide frame) do; any other style at another aspect
 fails the build with one line — `//@aspect 16:9: the woodcut style draws 9:16 only so far — styles that draw 16:9: …` — and
 so does a world in such a style. Raw `draw` code reads `S.W`, `S.H` and `S.stage`. The layout QA judges each frame in its
@@ -1451,7 +1452,9 @@ plays exactly as before. Fixture: `tests/musicform.scene.js` (`tests/browser/mus
 
 `//@style genome:zuba` paints the video with a style written as data: `styles/genomes/<name>.json` (`reely-genome/1`:
 palette with explicit colours, fonts, brush, shape, a background per mood, texture, motion signature, decoration,
-transition, title, character body, sound palette), drawn by the generic `styles/_genome.js` through the same style
+transition, title, character body, sound palette, and an optional `flair`: `shade` none | hatch | dots | split inside the
+shapes, `ground` none | rays | arcs | blobs | stripes at `groundAlpha` 0.08–0.35, `title` plain | block | underline — a
+genome without it paints as before; `invent` draws one from a stream of its own, `breed` passes a parent's on), drawn by the generic `styles/_genome.js` through the same style
 interface, so every engine feature works on it. `reely style invent --seed N [--name x]` makes one at random;
 `breed a b [--seed N]` crosses two genomes or hand-written 2D styles (read as approximations: `show flat`);
 `sheet <name>` → `out/genome-<name>.png` (also `styles.py --styles genome:<name>`); `show`, `list`, `check` (exit 1 on a
@@ -1472,16 +1475,15 @@ fill, roundness, axis-aligned edges, dark outlines), **layout** (the mass on a 4
 ink, polarity, stroke width, chroma). Each group is divided by its median between the hand-written styles (`NORM`;
 `--calibrate`) and weighted (`WEIGHTS`): 0 is the same pixels, ≈ 1 two ordinary different styles. It prints the closest
 pairs and writes `out/variety/variety.latest.json` (`reely-variety/1`) and `variety.latest.png` (every style's four frames,
-the matrix as a heatmap, the closest pairs side by side). `--check` exits 1 on two styles under `BAR` (0.25) or a probe
+the matrix as a heatmap, the closest pairs side by side). `--check` exits 1 on two styles under `BAR` (0.32) or a probe
 the bar does not catch (`PROBES`: flat with one palette slot repainted — `label%slot=#hex` patches the style's palette in the
 page — origami in candy with its accent changed, origami in candy against its own colours). A signature comes from
 `tests/variety.signatures.json` while its key (the style's file or genome, the fixture, the palette) is unchanged, else it is
 drawn (≈ 6 s) — so a new style file is in the check by itself; `--update` measures everything again and rewrites the cache
 (do it when a style's look changes through the engine, which the key does not see). `--palettes`: the palette axis
 (origami in every palette, colour distance; a pair under 0.3 is a warning) and every style in `//@palette electric` — a
-style whose pixels do not change ignores `//@palette`. Measured: the closest pairs are genome:flatcut · genome:zuba 0.31
-and papercut · glossy 0.33; flat, watercolor, papercut, neon, retro and glossy ignore `//@palette`; ocean · arctic read
-alike. `reely style library` writes `docs/styles-library.md` + `docs/img/styles-library.webp` (each style's look, ground,
+style whose pixels do not change ignores `//@palette`. Measured: the closest pairs are flat · glass 0.41
+and papercut · glossy 0.41; every 2D style honours `//@palette`; ocean · arctic are 0.36 apart, the nearest palettes desert · vintage 0.28 (a warning). `reely style library` writes `docs/styles-library.md` + `docs/img/styles-library.webp` (each style's look, ground,
 colour, swatches, texture, type, motion signature, nearest look, best-for topics). `reely style differ [--last 3]` ranks the
 styles and palettes by their distance to the last delivered videos in `videos/.ledger.json` (cached signatures, nothing
 drawn); `reely concepts` leans its choice of style toward one that looks unlike them (`LOOK`, a tie-breaker, not scored).
@@ -2246,6 +2248,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `glossy` | outCubic | 0.5 · 0.32 | 0.22 · 0.08 · 0.5 | 0.1 | ones | 1 | pop | ioSine 0.08 |
 | `halftone` | outExpo | 0.42 · 0.26 | 0.24 · 0.14 · 0.4 | 0.08 | twos | 0.8 | pop | ioQuart 0.1 |
 | `isometric` | outQuart | 0.5 · 0.3 | 0.1 · 0 · 0.3 | 0.08 | ones | 0.95 | rise | ioCubic 0.07 |
+| `lineart` | ioCubic | 0.7 · 0.4 | 0 · 0 · 0 | 0.1 | ones | 1.15 | fade | ioSine 0.05 |
 | `neon` | outExpo | 0.5 · 0.3 | 0.04 · 0 · 0 | 0.06 | ones | 0.9 | flicker | ioSine 0.09 |
 | `noir` | outQuart | 0.95 · 0.6 | 0 · 0 · 0 | 0.16 | ones | 1.4 | fade | ioQuart 0.045 |
 | `origami` | outQuart | 0.6 · 0.38 | 0.06 · 0.05 · 0 | 0.1 | ones | 1.1 | rise | ioCubic 0.07 |
@@ -2253,6 +2256,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `pixel` | outQuad | 0.42 · 0.25 | 0.12 · 0 · 0 | 0.08 | threes | 0.85 | step | ioQuad 0.08 |
 | `realistic` | outQuint | 0.8 · 0.5 | 0 · 0 · 0 | 0.15 | ones | 1.2 | fade | ioSine 0.06 |
 | `retro` | outCubic | 0.5 · 0.33 | 0.12 · 0.06 · 0 | 0.1 | twos | 1 | pop | ioCubic 0.07 |
+| `riso` | outExpo | 0.45 · 0.28 | 0.06 · 0 · 0 | 0.06 | twos | 0.85 | stamp | ioQuart 0.07 |
 | `space` | outQuint | 0.8 · 0.5 | 0 · 0 · 0 | 0.14 | ones | 1.2 | rise | ioSine 0.07 |
 | `stainedglass` | ioSine | 0.85 · 0.55 | 0 · 0 · 0 | 0.15 | ones | 1.25 | bloom | ioSine 0.05 |
 | `swiss` | outExpo | 0.42 · 0.25 | 0 · 0 · 0 | 0.05 | ones | 0.7 | rise | ioQuart 0.1 |
@@ -2415,6 +2419,7 @@ camera: [['@start', { zoom: 1 }], ['@sun', { zoom: 4, look: 'figure', crop: true
 | `glossy` | in the world | glints sparkling beside the scene · baked at 1×: soft past 2× zoom |
 | `halftone` | on the lens | comic speed lines centred on the frame (sparks in its margins) · on the lens too: the panel border (29 px); only the picture inside it moves |
 | `isometric` | in the world | little blocks bobbing in the margins of the diorama |
+| `lineart` | in the world | pen doodles in the margins: a plus, a ring, a squiggle |
 | `neon` | on the lens | two light trails circling the frame edge |
 | `noir` | on the lens | rain streaks and fog glows over the whole frame: weather on the lens |
 | `origami` | in the world | paper birds crossing the sky |
@@ -2422,6 +2427,7 @@ camera: [['@start', { zoom: 1 }], ['@sun', { zoom: 4, look: 'figure', crop: true
 | `pixel` | in the world | plus-shaped sparkles in the margins · moves in whole 12-px art pixels, its 1× plate scaled nearest-neighbour; never rolls, never smears |
 | `realistic` | on the lens | dark grades behind the title and the captions · the shot is the whole picture: a shake moves all of it (bgParallax 1); its own lens makes the moves |
 | `retro` | in the world | an atom emblem printed in a margin |
+| `riso` | in the world | loose one-ink marks in the margins, printed off register |
 | `space` | on the lens | a dark grade behind the title and a gold rule under it |
 | `stainedglass` | in the world | dust motes drifting in the light · on the lens too: the lead border of the window (16 px); only the picture inside it moves |
 | `swiss` | on the lens | crop marks in the corners, the head rule and the folio (this scene of the video, a row of squares) in the top margin |
@@ -2520,11 +2526,13 @@ tracks: [
 | `glossy` | iris |
 | `halftone` | paper-tear |
 | `isometric` | isotiles |
+| `lineart` | scan |
 | `neon` | scan |
 | `origami` | paper-tear |
 | `papercut` | paper-tear |
 | `pixel` | pixelate |
 | `retro` | scan |
+| `riso` | blinds |
 | `stainedglass` | bloom |
 | `swiss` | columns |
 | `thermal` | scan |

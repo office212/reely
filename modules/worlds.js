@@ -242,6 +242,8 @@
     isometric: 'isotiles',
     swiss: 'columns',
     glass: 'wipe',
+    lineart: 'scan',
+    riso: 'blinds',
   };
   const MOVING = new Set(['push', 'slide', 'match', 'morph']); // they move the pictures: only a cut has two pictures to move
 
