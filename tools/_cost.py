@@ -350,6 +350,8 @@ def estimate(page, starts, meta=None, fps=FPS, groups=GROUPS, attribute=True):
         else:
             sc["texture"].update(stillKbps=round(got["kbps"], 1), kbps=0.0, share=0.0, stillMad=round(got["mad"], 3), motionShare=0.0)
         sc["high"] = [{"from": a, "to": b, "mad": round(m, 2)} for a, b, m in spans]
+        still_runs = still["runMads"] if attribute and moving and got["pairs"] else got["runMads"]  # directed motion per sampled run (tools/density.py)
+        sc["runs"] = [{"from": round(a, 3), "to": round(b, 3), "mad": round(m, 3)} for (a, b), m in zip(slices, still_runs)]
         scenes.append(sc)
     return summarise(scenes, meta, {"mode": tex.get("mode"), "from": tex.get("from"), "split": tex.get("split"), "timed": tex.get("timed")}, groups)
 

@@ -33,7 +33,7 @@
         camera: { move: 'static', shake: [['@crack', 0.7, 0.5]] },
         flare: { at: '@crack', on: 'figure', size: 280 },
         blocks: [
-          { type: 'figure', object: 'bolt', size: 320, at: 0, label: 'pressure drops' },
+          { type: 'figure', object: 'bolt', at: 0, label: 'pressure drops' },
           { type: 'particles', kind: 'sparks', burst: '@crack', origin: [540, 880], count: 180 },
         ] },
       { bg: 'night', title: 'Bubbles need a *seed*', transition: { type: 'liquid', dir: 'up' },
@@ -43,7 +43,7 @@
         say: 'A mint is covered in millions of tiny pits. Drop one in, and the whole bottle erupts!',
         camera: { move: 'settle', from: '@"drop"-0.2' },
         blocks: [
-          { type: 'figure', object: 'drop', size: 300, at: 0, label: 'millions of pits' },
+          { type: 'figure', object: 'drop', at: 0, label: 'millions of pits' },
           { type: 'particles', kind: 'bubbles', emit: 'fountain', origin: [540, 1080], count: 260, at: '@erupts-0.2' },
           { type: 'particles', kind: 'confetti', burst: '@erupts', origin: [540, 900], count: 160 },
         ] },

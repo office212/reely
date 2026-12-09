@@ -1135,7 +1135,7 @@
       pts = Array.isArray(spec.shape) ? spec.shape : C.pts(),
       aspect = Array.isArray(spec.shape) ? 0.8 : C.aspect,
       room = box.h - labels,
-      h = Math.min(spec.size || 900, room * 0.9, (box.w * 0.82) / aspect),
+      h = Math.min(spec.size || 900, room * 0.96, (box.w * 0.82) / aspect),
       w = h * aspect,
       x = box.x + (box.w - w) / 2,
       top = box.y + Math.max(0, (room - h) / 2) + h * 0.03,
@@ -2099,5 +2099,10 @@
   def.surface = surface;
   def.metaballs = metaballs;
   def.hash = hash;
+  /** One particle spec painted as a scene's back layer (modules/ambient.js): the field closes over the scene under //@loop on. */
+  def.paintAmbient = (ctx, S, spec) => paintField(ctx, S, fieldFor(S, spec, { box: areaOf(S, spec), t0: -Infinity, period: loops() ? S.dur : 0 }), S.t);
+  def.layersOf = layersOf;
+  def.checkParticles = checkParticles;
+  def.defaultLayer = defaultLayer;
   R.fx = def;
 })(typeof window !== 'undefined' ? window : globalThis);

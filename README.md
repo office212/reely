@@ -525,6 +525,17 @@ What a scene can say about time and about its first frame:
 narration manifest and the layout checks. `videos/sky.scene.js` and `videos/ice.scene.js` are built this way.
 Everything below (the classic scene file, `build.py`, `sheet.py`, `record.py`) keeps working unchanged.
 
+### Dense and alive by default
+
+A scene built from blocks in a 2D style is never a small icon on an empty stage: a lone `figure` fills two thirds of
+the stage's width (write `size` for less), the style's own backdrop pieces keep out of the blocks' place (papercut's
+sun peeks in at a top corner instead of sitting behind the hero), and **ambient life** runs without being asked — a few
+particles in the style's idiom behind the blocks, a hero picture that breathes and bobs (≤ 1 %) and rocks once after
+it lands. `ambient: false` next to `scenes` or on a scene switches it off; `ambient: { particles: { kind: 'snow',
+count: 30 }, idle: 0.5, settle: false }` tunes it. It closes over a `//@loop on` video and costs well under a
+millisecond a frame. `reely check` warns on a scene that is still sparse (its blocks cover under 22 % of their place)
+or dead (nothing moves for over 2 s), each with the one-line fix. Before / after frames: `docs/quality/batch2-density/`.
+
 ### Particles, liquid and light
 
 Three blocks from `modules/fx.js` make a stylized scene dense and alive, each a pure function of time (any frame renders

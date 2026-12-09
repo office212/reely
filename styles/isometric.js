@@ -439,7 +439,9 @@
       ctx.drawImage(plate(M), 0, 0, W, H);
       // cubes floating in the sky, far away and faint
       const r = S.rng('iso:sky'),
-        T = S.T;
+        T = S.T,
+        keep = R.blocks && R.blocks.keepout ? R.blocks.keepout(S) : null,
+        clampX = (x, s) => Math.max(s * 0.7, Math.min(W - s * 0.7, x));
       ctx.save();
       ctx.globalAlpha = M.dark ? 0.28 : 0.4;
       for (let i = 0; i < 6; i++) {
@@ -447,7 +449,9 @@
           y = r.range(H * 0.08, H * 0.5),
           s = r.range(22, 54),
           ph = r() * TAU;
-        box(ctx, x, y + Math.sin(T * 0.6 + ph) * 12, s, s, K.mx(M.hue, M.dark ? P.ink : '#ffffff', 0.35));
+        // never behind the block's figure: a cube that would float in the blocks' place stands beside it instead
+        const kx = keep && x > keep.x - s && x < keep.x + keep.w + s && y > keep.y - s && y < keep.y + keep.h + s ? clampX(x < keep.x + keep.w / 2 ? keep.x - s - 14 : keep.x + keep.w + s + 14, s) : x;
+        box(ctx, kx, y + Math.sin(T * 0.6 + ph) * 12, s, s, K.mx(M.hue, M.dark ? P.ink : '#ffffff', 0.35));
       }
       ctx.restore();
     },

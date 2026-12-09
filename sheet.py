@@ -704,6 +704,7 @@ def main():
     live = not a.no_live and a.bench > 0
 
     log, rows, thumbs, findings, broken = [], [], [], {}, []
+    dense = {}  # scene → the layout items of each sampled frame outside a cut (tools/density.py)
     check_layout = not a.no_layout
     th = round(a.thumb * H / W)
     t0 = time.time()
@@ -743,6 +744,8 @@ def main():
                 L = page.evaluate(LAYOUT_JS.replace("const L = player.layout(t)", "const L = player.layout(t)" if not soft3d else "const L = Object.assign(player.lastLayout(), {})"), t)
                 if worlds:
                     rows[-1]["world"] = L.get("world") or info["id"]
+                if L.get("cut") is None or L.get("cut") >= 1:
+                    dense.setdefault(L["scene"], []).append(L["items"])
                 for key, level, msg, box in world_named(layout_findings(L, t, title_at(L), camera_at(t)), L, worlds, info):
                     f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
                     f["frames"] += 1
@@ -753,6 +756,8 @@ def main():
         if check_layout:  # more looks per scene that need no thumbnail: its first frame, everything on screen, the last moment
             for t in layout_looks(starts, lengths, soft3d, times):
                 L = page.evaluate(LAYOUT_JS, t)
+                if L.get("cut") is None or L.get("cut") >= 1:
+                    dense.setdefault(L["scene"], []).append(L["items"])
                 for key, level, msg, box in world_named(layout_findings(L, t, title_at(L), camera_at(t)), L, worlds, info):
                     f = findings.setdefault((L["scene"], key), {"scene": L["scene"] + 1, "t": t, "local": L["local"], "level": level, "message": msg, "frames": 0, "box": box})
                     f["frames"] += 1
@@ -863,9 +868,16 @@ def main():
             print("  ✓ layout: text fits, nothing collides, contrast is fine, and the app-covered strips are clear")
         elif not layout_errors:
             print(f"  ! layout: {len(found)} warning(s), no error — warnings do not fail the check" + " (in a hand-drawn video without the safe layout every finding is one)")
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from tools import density as _density
+        thin = _density.findings(dense, cost)  # sparse and dead scenes: warnings with a fix, never an error
+        for f in thin:
+            print(f"  ! {f['kind']}: {f['message']}")
+        if dense and not thin:
+            print("  ✓ density: no block scene is sparse or dead")
         report = out.parent / "layout.latest.json"
         report.write_text(json.dumps({"video": str(html), "errors": len([f for f in found if f["level"] == "error"]), "findings": found,
-                                      "brokenFrames": [{"t": t, "scene": scene_of(t), "message": m} for t, m in broken], "cost": cost}, indent=1, ensure_ascii=False), encoding="utf-8")
+                                      "brokenFrames": [{"t": t, "scene": scene_of(t), "message": m} for t, m in broken], "cost": cost, "density": thin}, indent=1, ensure_ascii=False), encoding="utf-8")
         print(f"layout report  {report}  ({len([f for f in found if f['level'] == 'error'])} errors, {len([f for f in found if f['level'] != 'error'])} warnings)")
     sys.exit(1 if errors or mismatches or (a.strict and over) or layout_errors or broken else 0)
 
