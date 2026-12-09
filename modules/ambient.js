@@ -15,8 +15,11 @@
  * particles spec … }, idle: 0…2, settle: false }` tunes a part. A style sets its own idiom with `ambient: { particles,
  * idle, settle }` on the style object (false: none); the table below covers the styles that do not.
  *
- * A picture there from its scene's first frame (`enter: 'none'`, `at` ≤ 0) holds still — frame 0 is the scene's
- * picture, and a punch-in or a camera move over it is judged on still content. The particles are opt-in: a field over the
+ * A picture there from its scene's first frame (`enter: 'none'`, `at` ≤ 0) holds still through the scene's opening —
+ * frame 0 is the scene's picture, and the first moments are judged on still content — then wakes: from 2.5 s into the
+ * scene its breath and bob ease in over 1 s (WAKE), so a hero that never entered is not dead either. It never rocks,
+ * and in a scene that cuts inside itself (`punch`, `coverage`: a jump cut is judged on still content) it stays still.
+ * The particles are opt-in: a field over the
  * frame changes most of its rows (the recorder sends only the changed ones) and moves behind the captions.
  *
  * Never on: a scene without blocks (a hand-drawn draw() video renders exactly as before), a 3D or GPU style (realistic,
@@ -54,6 +57,8 @@
   };
   const IDLE = { bob: 0.02, breath: 0.01, period: 3.6 }; // × 0.5: the bob is ± 1 % of the size, the breath ± 0.5 % of scale
   const SETTLE = { amp: 0.035, len: 1.2, hz: 1.7, damp: 3.4 };
+  /** A picture there from its scene's first frame: still until `from` s into the scene, its idle eased in over `len` s. */
+  const WAKE = { from: 2.5, len: 1 };
   const KEYS = ['particles', 'idle', 'settle'];
 
   const videoOf = () => R._video || {};
@@ -106,9 +111,19 @@
   /** A settled figure's idle motion at S.T: { dy px, s scale, rot rad } — pure; `i` offsets the phase, T0 is when it landed. */
   function life(S, size, i, T0) {
     const A = of(S);
-    // a picture there from its scene's first frame (enter: 'none', at <= 0) holds still: frame 0 is the scene's picture
-    if (!A || !(size >= 120) || !(T0 > -Infinity)) return null;
-    const k = +A.idle || 0,
+    if (!A || !(size >= 120) || T0 == null || T0 !== T0) return null;
+    // a picture there from its scene's first frame (enter: 'none', at <= 0) holds still through the opening — frame 0 is
+    // the scene's picture — and wakes WAKE.from s in: the idle eases in, it never rocks
+    let wake = 1;
+    if (T0 === -Infinity) {
+      // …unless the scene cuts inside itself (`punch`, `coverage`): a jump cut is judged on still content, and the
+      // edit is that scene's motion
+      if (S.def && (S.def.punch != null || S.def.coverage != null)) return null;
+      const u = Math.min(1, ((S.t || 0) - WAKE.from) / WAKE.len);
+      if (!(u > 0)) return null;
+      wake = u * u * (3 - 2 * u);
+    }
+    const k = (+A.idle || 0) * wake,
       ph = (i || 0) * 2.4 + (S.i || 0) * 1.3;
     let dy = 0,
       s = 1,
@@ -129,7 +144,7 @@
     id: 'ambient',
     order: 53,
     about:
-      "ambient life in a block scene of a 2D style — a hero picture that entered breathes and bobs once settled (≤ 1 %, closing over the video) and rocks once after it lands (one there from the first frame holds still); `ambient: true` adds a few particles in the style's own idiom behind the blocks (unless the scene has its own); `ambient: false` on the video or a scene, or `ambient: { particles, idle, settle }`",
+      "ambient life in a block scene of a 2D style — a hero picture that entered breathes and bobs once settled (≤ 1 %, closing over the video) and rocks once after it lands (one there from the first frame holds still for 2.5 s, then its breath eases in); `ambient: true` adds a few particles in the style's own idiom behind the blocks (unless the scene has its own); `ambient: false` on the video or a scene, or `ambient: { particles, idle, settle }`",
     keys: { scene: ['ambient'], video: ['ambient'] },
     under(ctx, S) {
       const A = of(S);
@@ -159,5 +174,6 @@
   def.MOTES = MOTES;
   def.IDLE = IDLE;
   def.SETTLE = SETTLE;
+  def.WAKE = WAKE;
   R.ambient = def;
 })(typeof window !== 'undefined' ? window : globalThis);

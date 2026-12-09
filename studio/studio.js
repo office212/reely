@@ -1008,10 +1008,11 @@
     if (!v || v.state === 'idle') { box.hidden = true; return; }
     box.hidden = false;
     const running = v.state === 'running';
-    $('progress-h').textContent = { running: 'Making your video', ok: 'Your video is ready', failed: 'Making your video stopped', needs: 'Your video needs you', cancelled: 'Making your video was stopped' }[v.state] || 'Your video';
+    const look = proxyOnly(v);
+    $('progress-h').textContent = { running: 'Making your video', ok: look ? 'Your fast look is ready' : 'Your video is ready', failed: 'Making your video stopped', needs: 'Your video needs you', cancelled: 'Making your video was stopped' }[v.state] || 'Your video';
     $('progress-h').tabIndex = -1;
     const cur = v.steps.find(s => s.status === 'running');
-    const stateText = running ? `${cur ? cur.label : 'Starting'}${cur && cur.percent ? ` — ${cur.percent} %` : ''}` : v.state === 'ok' ? 'Every step is done.' : '';
+    const stateText = running ? `${cur ? cur.label : 'Starting'}${cur && cur.percent ? ` — ${cur.percent} %` : ''}` : v.state === 'ok' ? (look ? 'Every step is done: the fast proxy is made, the full video is not.' : 'Every step is done.') : '';
     if ($('p-state').dataset.step !== (cur ? cur.id : v.state)) { $('p-state').dataset.step = cur ? cur.id : v.state; $('p-state').textContent = running ? `${cur ? cur.label : 'Starting'}…` : stateText; }
     $('p-bar').value = v.percent; $('p-bar').textContent = `${Math.round(v.percent)} %`;
     $('p-percent').textContent = `${Math.round(v.percent)} %`;
@@ -1035,6 +1036,9 @@
     if (running) S.pipeTimer = setTimeout(pollPipeline, 1000);
     else if (before && before.state === 'running') pipeEnded(v);
   }
+  /** A run that stopped, as asked, at the fast proxy: only the small proxy exists, no full video and no delivery file. */
+  function proxyOnly(v) { return !!v && v.state === 'ok' && !!v.opts && v.opts.until === 'proxy'; }
+  const PROXY_NEXT = 'To make the full video and the file to post, untick “Fast proxy only” and choose Make my video.';
   function pipeVideos(v) {
     const files = (S.data.outputs && S.data.outputs.files) || [];
     const url = f => `/files/${encodeURIComponent(S.name)}/${encodeURIComponent(f.name)}`;
@@ -1045,7 +1049,7 @@
     const pb = $('p-proxy'), rb = $('p-result');
     const showR = v.state === 'ok' && del && done('encode');
     const showP = !showR && proxy && done('proxy');
-    if (showP && pb.dataset.stamp !== String(proxy.modified)) { pb.dataset.stamp = String(proxy.modified); pb.replaceChildren(vid(proxy, 'A fast look: the small proxy of your video'), el('figcaption', { text: 'A fast look (small and quick). The full video is still being made.' })); }
+    if (showP && pb.dataset.stamp !== `${proxy.modified}:${proxyOnly(v)}`) { pb.dataset.stamp = `${proxy.modified}:${proxyOnly(v)}`; pb.replaceChildren(vid(proxy, 'A fast look: the small proxy of your video'), el('figcaption', { text: proxyOnly(v) ? `A fast look (small and quick): only this proxy is made. ${PROXY_NEXT}` : 'A fast look (small and quick). The full video is still being made.' })); }
     pb.hidden = !showP;
     if (showR && rb.dataset.stamp !== String(del.modified)) { rb.dataset.stamp = String(del.modified); rb.replaceChildren(vid(del, `Your video: ${del.name}`),
       el('figcaption', {}, `${del.name}, ${(del.bytes / 1e6).toFixed(1)} MB. `, el('a', { class: 'download', href: `${url(del)}?download=1`, download: del.name, text: 'Download the video' }))); }
@@ -1075,7 +1079,8 @@
     pipeVideos(S.pipe || v);
     refreshJobs();
     const failed = v.steps.find(s => ['failed', 'needs'].includes(s.status));
-    if (v.state === 'ok') { status('Your video is ready: it plays above, and Download the video saves it.', 'ok'); say('Your video is ready.'); }
+    if (proxyOnly(v)) { status(`The fast look is ready: the small proxy plays above. The full video is not made yet. ${PROXY_NEXT}`, 'ok'); say('The fast look is ready.'); }
+    else if (v.state === 'ok') { status('Your video is ready: it plays above, and Download the video saves it.', 'ok'); say('Your video is ready.'); }
     else if (v.state === 'cancelled') status('Stopped. Resume goes on from where it stopped.', 'bad');
     else status(`${failed ? failed.label : 'A step'} ${v.state === 'needs' ? 'needs you' : 'stopped'}: the message above says what to do.`, 'bad');
     if (failed) showProblems(failed.lines.map(l => l.replace(/^[✗!]\s*/, '')), []);

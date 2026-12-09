@@ -695,14 +695,31 @@ class Studio:
         kind, o, label = {"check": ("check", {}, "Check"), "proxy": ("render", {"proxy": True}, "Render (proxy)"), "perfect": ("perfect", {}, "Perfect"),
                           "render": ("render", {}, "Render"), "encode": ("encode", {}, "Encode")}[step]
         argv = job_argv(kind, p, o)
-        if self.out != (ROOT / "out").resolve() and step in ("proxy", "render", "encode"):  # a studio with its own out folder: the files land there
+        if self.own_out() and step in ("proxy", "render", "encode"):  # a studio with its own out folder: the files land there
             d = self.outdir(name)
             if step == "encode":
                 m = re.search(r"^//@deliver[ \t]+(\S+)", Path(p).read_text(encoding="utf-8"), re.M)
                 argv += ["--mp4", str(d / f"{name}.mp4"), "--out", str(d / f"{name}.{m.group(1) if m else 'whatsapp'}.mp4")]
             else:
                 argv += ["--out", str(d / (f"{name}.proxy.mp4" if step == "proxy" else f"{name}.mp4"))]
-        return self.jobs.submit(kind, name, argv, label)
+        return self.jobs.submit(kind, name, self.reports_out(kind, name, argv), label)
+
+    def own_out(self):
+        """True when this studio keeps its files in an out folder of its own (not the repository's out/)."""
+        return self.out != (ROOT / "out").resolve()
+
+    def reports_out(self, kind, name, argv):
+        """A studio with its own out folder: the check's sheet and layout report, the judge's and perfect's reports land in
+        it too, beside the files the studio lists (its judge score, its sheet) → argv."""
+        if not self.own_out():
+            return argv
+        d = self.outdir(name)
+        d.mkdir(parents=True, exist_ok=True)
+        if kind == "check":
+            return argv + ["--out", str(d / "sheet.latest.png")]
+        if kind in ("judge", "perfect"):
+            return argv + ["--out", str(d)]
+        return argv
 
     def make(self, body):
         """The primary flow: a topic (and choices) in → the scene file → the pipeline started → the project and its pipeline."""
@@ -826,7 +843,7 @@ class Studio:
         label = {"narrate": "Narrate" + (" (draft timing)" if opts.get("estimate") else ""), "preview": f"Frame of scene {opts.get('scene')}",
                  "build": "Build", "check": "Check", "judge": "Judge", "perfect": "Perfect" + (f" (aim {opts['score']:g})" if isinstance(opts.get("score"), (int, float)) else ""), "qa": "QA", "render": "Render" + (" (proxy)" if opts.get("proxy") else "") + (" (draft)" if opts.get("quality") == "draft" else ""),
                  "encode": "Encode" + (f" for {opts['to']}" if opts.get("to") else "")}[kind]
-        return self.jobs.submit(kind, name, argv, label).view()
+        return self.jobs.submit(kind, name, self.reports_out(kind, name, argv), label).view()
 
     def captions(self, name):
         """WebVTT captions of the narration (the manifest's words in short cues) for the delivery file's <track>."""
