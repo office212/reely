@@ -105,7 +105,7 @@
     dust: { about: 'motes that drift slowly and glint in the light', emit: 'area', count: 110, burst: 60, life: [4, 9], size: [2, 7], speed: [4, 22], angle: 0, spread: 180, gravity: 0, drag: 0, turb: 34, fade: 0.35, blend: 'add' },
     snow: { about: 'soft flakes that fall and sway, the near ones larger, faster and softer', emit: 'fall', count: 240, burst: 120, life: 9, size: [3, 15], speed: [60, 160], angle: 90, spread: 6, gravity: 0, drag: 0, wind: [-14, 0], turb: 16, sway: 26, swayHz: 0.28, fade: 0.05, blend: 'normal' },
     rain: { about: 'thin streaks that fall fast and slanted', emit: 'fall', count: 200, burst: 120, life: 2, size: [1.6, 3.4], speed: [1500, 2100], angle: 100, spread: 2, gravity: 0, drag: 0, fade: 0.02, blend: 'normal' },
-    smoke: { about: 'soft grey puffs that rise, swell, curl and thin out', emit: 'point', count: 30, burst: 18, life: [2.6, 4.2], size: [110, 190], speed: [55, 120], angle: -90, spread: 16, gravity: 0, drag: 0.35, wind: [26, -10], turb: 46, grow: 2.8, fade: 0.6, blend: 'normal' },
+    smoke: { about: 'billows that roll up from a point — lit on one side, in shade on the other — curl, swell and thin out', emit: 'point', count: 38, burst: 20, life: [2.4, 4.4], size: [84, 140], speed: [60, 125], angle: -90, spread: 16, gravity: 0, drag: 0.35, wind: [26, -10], turb: 58, grow: 2.7, fade: 0.55, blend: 'normal' },
     steam: { about: 'white wisps that rise fast from a point and vanish', emit: 'point', count: 20, burst: 14, life: [1.6, 2.8], size: [60, 110], speed: [90, 170], angle: -90, spread: 12, gravity: 0, drag: 0.5, wind: [12, -20], turb: 30, grow: 2.4, fade: 0.7, blend: 'normal' },
     stars: { about: 'four-pointed glints that flare and fade in place', emit: 'area', count: 46, burst: 40, life: [1.1, 2.4], size: [14, 40], speed: [0, 8], angle: 0, spread: 180, gravity: 0, drag: 0, fade: 0.5, blend: 'add' },
     petals: { about: 'petals that drift down, turning over and over in a breeze', emit: 'fall', count: 60, burst: 60, life: 9, size: [32, 58], speed: [80, 150], angle: 90, spread: 10, gravity: 0, drag: 0, wind: [36, 0], turb: 30, sway: 70, swayHz: 0.33, spin: 2.6, fade: 0.05, blend: 'normal' },
@@ -492,6 +492,43 @@
       c.fill();
     };
   }
+  /**
+   * The colour of a liquid nobody coloured: water. The palette's own blue when it has one (its hue kept), else a plain
+   * water blue — always at a drink's lightness and saturation, so it reads as water on any ground, in any palette.
+   */
+  const WATER = new Map();
+  function waterOf(S) {
+    const pal = S.pal || {},
+      list = pal.list || pal.colors || [],
+      key = list.join(',');
+    let w = WATER.get(key);
+    if (w) return w;
+    let hue = 204,
+      best = 0;
+    for (const c of list) {
+      const [r, g, b] = R.parseColor(c).map(x => x / 255),
+        mx = Math.max(r, g, b),
+        mn = Math.min(r, g, b),
+        d = mx - mn;
+      if (d < 0.2 * mx || mx < 0.3) continue;
+      const h = (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
+      if (h >= 186 && h <= 226 && d / mx > best) {
+        best = d / mx;
+        hue = h;
+      }
+    }
+    // hsl(hue, 78 %, 57 %)
+    const s = 0.78,
+      l = 0.57,
+      c2 = (1 - Math.abs(2 * l - 1)) * s,
+      x = c2 * (1 - Math.abs(((hue / 60) % 2) - 1)),
+      m0 = l - c2 / 2,
+      rgb = hue < 240 ? (hue < 180 ? [0, c2, x] : [0, x, c2]) : [x, 0, c2];
+    w = R.hex(rgb.map(v => Math.round((v + m0) * 255)));
+    if (WATER.size > 40) WATER.clear();
+    WATER.set(key, w);
+    return w;
+  }
   function puff(color) {
     return (c, px) => {
       const r = px / 2;
@@ -508,6 +545,43 @@
         c.fillStyle = g;
         c.fillRect(0, 0, px, px);
       }
+    };
+  }
+  /**
+   * A billow of smoke: a cauliflower of lobes with a body, a side toward the light (upper left) and a side in shade
+   * — three layouts (`v`), so a column never repeats one shape. `hard`: a cut-out edge for the styles that draw one
+   * (flat, paper, print), else a soft one.
+   */
+  const HARD_SMOKE = { flat: 1, papercut: 1, origami: 1, swiss: 1, isometric: 1, halftone: 1, woodcut: 1, retro: 1, pixel: 1, dotmatrix: 1, thermal: 1 };
+  function billow(color, v, hard) {
+    return (c, px) => {
+      const r = px / 2,
+        rnd = R.rng(977 + v * 131),
+        lobes = [[0, 0.04, 0.6]];
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * TAU + rnd() * 0.7,
+          d = 0.3 + rnd() * 0.16;
+        lobes.push([Math.cos(a) * d, Math.sin(a) * d * 0.92, 0.3 + rnd() * 0.16]);
+      }
+      const body = (col, alpha, dx, dy, k) => {
+        for (const [x, y, s] of lobes) {
+          const X = r + (x + dx) * r,
+            Y = r + (y + dy) * r,
+            rad = r * s * k,
+            g = c.createRadialGradient(X, Y, 0, X, Y, rad);
+          g.addColorStop(0, R.rgba(col, alpha));
+          g.addColorStop(hard ? 0.9 : 0.55, R.rgba(col, alpha * (hard ? 1 : 0.8)));
+          g.addColorStop(1, R.rgba(col, 0));
+          c.fillStyle = g;
+          c.fillRect(0, 0, px, px);
+        }
+      };
+      body(color, hard ? 0.95 : 0.6, 0, 0, 1);
+      // light and shade lie on the smoke only: every lobe gets a lit crown and a shaded underside
+      c.globalCompositeOperation = 'source-atop';
+      body(R.hex(R.mix(color, '#20222c', 0.5)), hard ? 0.5 : 0.34, 0.1, 0.13, 0.86);
+      body(R.hex(R.mix(color, '#ffffff', 0.7)), hard ? 0.62 : 0.4, -0.09, -0.12, 0.62);
+      c.globalCompositeOperation = 'source-over';
     };
   }
   function sparkle(color) {
@@ -604,7 +678,7 @@
         // light streaks on a dark sky, slate ones on a light sky
         return [R.lum && R.lum(S.ink) < 45 ? '#4d6582' : '#d8e8ff'];
       case 'smoke':
-        return ['#9aa0ac', '#b9bec8'];
+        return ['#7f8693', '#9aa0ac', '#b4bac5'];
       case 'steam':
         return ['#ffffff'];
       case 'stars':
@@ -743,11 +817,30 @@
           s = spr(`icon:${name}:${R.internals && R.internals.activeStyle && R.internals.activeStyle() ? R.internals.activeStyle().id || '' : ''}:${ci}`, px, (c, p) => {
             S.obj(c, name, p / 2, p / 2, p * 0.84, { k: 1, colors: F.iconColors ? { a: ci } : undefined });
           });
-        } else if (kind === 'smoke' || kind === 'steam') s = spr(kind + ':' + col, px, puff(col));
+        } else if (kind === 'steam') s = spr(kind + ':' + col, px, puff(col));
         else s = spr(kind + ':' + col, px, petal(col, kind === 'leaves'));
         sprites.set(key, s);
         return s;
       };
+    if (kind === 'smoke') {
+      // billows keep their light: they roll a little as they rise, never turn over; the young ones are the dense ones
+      const st = R.internals && R.internals.activeStyle && R.internals.activeStyle(),
+        hard = st && HARD_SMOKE[st.id] ? 1 : 0;
+      for (let n = 0; n < P.n; n++) {
+        const v = P.j[n] % 3,
+          col = F.colors[P.c[n]],
+          img = spr(`billow:${col}:${v}:${hard}`, px, billow(col, v, hard)),
+          d = P.s[n],
+          rot = Math.sin(P.r[n]) * 0.3 + (P.k[n] - 0.5) * 0.9 * (P.j[n] & 1 ? 1 : -1),
+          c = Math.cos(rot),
+          s = Math.sin(rot);
+        ctx.setTransform(m.a * c + m.c * s, m.b * c + m.d * s, -m.a * s + m.c * c, -m.b * s + m.d * c, m.a * P.x[n] + m.c * P.y[n] + m.e, m.b * P.x[n] + m.d * P.y[n] + m.f);
+        ctx.globalAlpha = P.a[n] * (1 - 0.5 * P.k[n]);
+        ctx.drawImage(img, -d / 2, -d / 2, d, d);
+      }
+      ctx.setTransform(m);
+      return;
+    }
     for (let n = 0; n < P.n; n++) {
       const img = get(n),
         d = P.s[n] * (kind === 'smoke' || kind === 'steam' ? 1 : 1.05),
@@ -1308,7 +1401,7 @@
     geo.ev = ev;
     if (kIn <= 0) return;
     const lv = levelAt(S, spec, t, T, ev),
-      liq = R.hex(B.color(S, spec.color != null ? spec.color : 1)),
+      liq = spec.color != null ? R.hex(B.color(S, spec.color)) : waterOf(S),
       ink = S.ink,
       events = surfaceEvents(S, spec, T, ev, geo),
       ySurf = u => geo.levelY(lv) + surface(geo, events, u, t, period),
@@ -1717,7 +1810,7 @@
       fillAt: 'when the fill starts (default: 0.45 s into the entrance; a word anchor)',
       levels: "instead: keyframes [[time or '@word', 0…1, ease], …] — it can rise, fall and rise again",
       follow: 'the number (from 1) of a counter block in this scene: the level rises as it counts',
-      color: 'the liquid’s colour (palette role or colour; default palette 1)',
+      color: 'the liquid’s colour (palette role or colour; default: water — the palette’s own blue when it has one, else a plain water blue)',
       pour: 'true, or { origin: [x, y], from, to, width }: a stream poured in from above while the level rises',
       drops: "'@word', seconds or a list — or { at, origin: [x, y], size }: drops that fall in and splash",
       bubbles: 'true or a count: bubbles rising through the liquid',
@@ -2096,6 +2189,7 @@
   def.draw = draw;
   def.colorsOf = colorsOf;
   def.arrivals = arrivals;
+  def.targetOf = targetOf;
   def.surface = surface;
   def.metaballs = metaballs;
   def.hash = hash;
