@@ -783,6 +783,27 @@ scene: { tension: 0.8 }                                                // the sc
 
 <figure><img src="img/readme-tension.webp" alt="The yawn video's tension: the designed curve in yellow rises to the stop and breaks, against the measured motion and loudness"><figcaption><code>reely tension</code>: the designed curve (yellow) against what the picture and the sound do (white; motion in blue, the mix's loudness less the voice in pink); the red bars are where they part.</figcaption></figure>
 
+<h3 id="fx">Particles, liquid and light</h3>
+
+<p>Three building blocks make a stylized scene dense and alive (<code>modules/fx.js</code>). Each is a pure function of time: a frame is computed on its own, from nothing but its time, so any frame renders alone and the same build gives the same pixels.</p>
+
+<pre><code>block: { type: 'particles', kind: 'confetti', burst: '@won', origin: [540, 1240] }
+particles: [{ kind: 'snow' }, { kind: 'leaves', layer: 'front', from: '@leaves' }]       // on a scene, or next to scenes
+block: { type: 'liquid', container: 'beaker', level: 0.72, fillAt: '@pour', pour: true, bubbles: 22, value: { to: 250, suffix: ' ml' } }
+block: { type: 'figure', object: 'bulb', shine: '@new', flare: '@idea' }                // shine and flare on any block
+shine: { on: 'title', at: '@million' }                                                 // a scene's: the title's letters</code></pre>
+
+<h4>Particles</h4>
+<p>Kinds: <code>confetti sparks bubbles dust</code> (<code>motes</code>) <code>snow rain smoke steam stars</code> (<code>twinkles</code>) <code>petals leaves icons</code> (any library object: <code>object: 'heart'</code>). Emitters: <code>area</code>, <code>fall</code> (from above, through the area), <code>rise</code>, <code>point</code> (<code>origin: [x, y]</code>), <code>line</code>, <code>burst</code> (<code>burst: '@word'</code>: <code>count</code> particles at once), <code>fountain</code>, <code>orbit</code> (<code>center</code>, <code>radius</code>, <code>tilt</code>) and <code>attract</code> (drawn into <code>target</code>: <code>'figure'</code>, a label's words, <code>{ block: n }</code> or a point, with trails and a glow where they land). <code>count</code> is how many are alive at once; <code>life size speed angle spread gravity drag wind turbulence sway spin</code> tune the motion; <code>colors</code> takes palette roles. A <code>particles</code> block draws in its box among the blocks; a scene's or the video's <code>particles</code> is a layer: <code>back</code> (behind the blocks), <code>front</code> or <code>hud</code>, with <code>from</code> / <code>to</code>.</p>
+<p>How it stays pure: particle <em>j</em> is a hash of (seed, <em>j</em>) — its spawn time, place, velocity, size and colour. Its position at age <em>a</em> is closed form: ballistic under gravity with linear drag toward the wind (the velocity relaxes to wind + gravity / drag), plus a seeded turbulence and a sway. A frame looks only at the indices spawned within the last life. Under <code>//@loop on</code> the rate is rounded so a whole number spawns in a period (the scene's; the video's for a video-level layer) and particle <em>j</em> takes the properties of <em>j</em> mod <em>N</em>: the frame at the end is the frame at the start.</p>
+
+<h4>Liquid</h4>
+<p>A container — <code>glass beaker flask bottle jar tank round</code>, <code>none</code>, or your own outline <code>shape: [[u, v], …]</code> — fills from <code>from</code> to <code>level</code> over <code>fill</code> seconds at <code>fillAt</code> (or <code>levels</code> keyframes, or <code>follow: n</code>: the scene's counter block). The surface sloshes: damped standing waves start where the level starts and stops moving and where a drop lands. <code>pour: true</code> pours a stream from above while it rises; <code>drops: ['@drip', 3.2]</code> fall in and splash; <code>bubbles</code> fizz; <code>blobs</code> are metaballs traced into crisp contours (a lava lamp, or <code>mode: 'merge'</code>: droplets that flow together at <code>at</code>); <code>value</code> puts a readout beside the level that counts with it.</p>
+
+<h4>Shine and flare</h4>
+<p><code>shine: '@word'</code> on any block sweeps a specular band across the block's own shape — the block is drawn again into a scratch buffer and the band is added only where it has paint — and a glint leaves from its corner. A scene's <code>shine: { on: 'title' }</code> sweeps the title's letters (<code>on: 'blocks'</code> or a block's number). <code>flare: '@word'</code> is a lens flare: a bloom, a starburst, an anamorphic streak, a halo and ghosts along the line through the frame's centre (a scene's flare takes <code>on</code>: a mark or a point).</p>
+<p>The full lists — kinds with their defaults, emitters, containers, the shine and flare keys — are in the catalog (<code>./reely catalog</code>). Fixture: <code>tests/fx.scene.js</code>.</p>
+
 <h3 id="reactive">Visuals that react to sound</h3>
 
 <p>The picture can answer the sound: a camera that shakes on the bass, a block that jumps on every hit, a world that freezes when the music drops out. The sound is never measured in the browser (a frame would then depend on the machine): <code>reely analyze</code> bounces the mix and every stem once, offline, and every reader is a pure lookup in the file (<code>modules/reactive.js</code>).</p>

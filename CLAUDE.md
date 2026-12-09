@@ -1055,6 +1055,32 @@ react: { camera: { shake: 'bass', amount: 0.4 },   // 0…2, a seeded shake on t
 next to `scenes` or on a scene (a part it names replaces the video's whole part: `block: { scale: 'onset', amount: 0 }` turns
 it off there). A reader without the analysis fails the build with the command.
 
+### Particles, liquid and light (modules/fx.js)
+
+```js
+block: { type: 'particles', kind: 'confetti', burst: '@won', origin: [540, 1240] }       // or emit: 'fountain' | 'attract' …
+particles: [{ kind: 'snow' }, { kind: 'leaves', layer: 'front', from: '@leaves' }]         // a scene's layers (or the video's)
+block: { type: 'liquid', container: 'beaker', level: 0.72, fillAt: '@pour', pour: true, bubbles: 22, value: { to: 250, suffix: ' ml' } }
+block: { type: 'figure', object: 'bulb', shine: '@new', flare: '@idea' }                  // on any block
+shine: { on: 'title', at: '@million' },  flare: { at: '@merge', on: 'figure' }             // scene keys
+```
+
+**Particles**: twelve kinds (catalog: "Particle kinds") from nine emitters ("Emitters"). Each particle is a hash of
+(seed, index): a frame computes only the particles alive now, each in closed form (ballistic under gravity with linear
+drag toward a wind, a seeded turbulence and sway) — no state, any frame alone, the same pixels every time. A continuous
+field has `count` alive at once (prewarmed: full on its first frame); a `burst` throws `count` at once on a word. Under
+`//@loop on` the rate is rounded to a whole number per period (the scene's; the video's for a video-level layer) and the
+properties repeat with it, so the field closes. A block draws in its box among the blocks and reports a `particles` mark;
+a scene's `particles` (scene-local times) or a video's (global times, `from` / `to`) is a layer: `back` (behind the
+blocks), `front`, `hud`. A track can carry one (`block: { type: 'particles', … }`). Drawing is batched (confetti, sparks,
+rain: a handful of paths) or sprites (`Reel.sprite`). **Liquid**: a container fills to `level` over `fill` s (or
+`levels` keyframes, or `follow: n` a counter block) with a surface of damped standing waves excited where the level
+starts and stops and where drops land; `pour`, `drops`, `bubbles`, `blobs` (metaballs traced into crisp contours: a lava
+lamp, `mode: 'merge'`), a `value` readout that counts beside the level. **Shine**: the block (or the title) is drawn
+again into a scratch buffer and a specular band is added only where it has paint; **flare**: a bloom, rays, an
+anamorphic streak and ghosts. Fixture `tests/fx.scene.js`, unit tests `tests/unit/fx.test.js`. Cost at 1080×1920
+(Chromium software canvas, median of 24 frames): see the README's "Particles, liquid and light".
+
 ### Kinetic type and acting (modules/kinetic.js)
 
 ```js
@@ -1602,6 +1628,71 @@ Entrance (what `land` counts back from): `dur` (1.1 s) — the card is fully ope
 { type: 'fold', style: 'gatefold', object: 'bulb', label: 'one idea', note: 'unfolded', at: '@idea' }
 ```
 
+#### `particles`
+
+A particle system in the block’s box: confetti, sparks, bubbles, dust, snow, rain, smoke, steam, stars, petals, leaves or any library object (icons), from an emitter — an area, a point, a line, a burst on a word, a fountain, an orbit, or drawn into a target. Closed-form physics: every frame stands alone, and a //@loop on video closes.
+
+| parameter | |
+|---|---|
+| `kind` | `confetti` `sparks` `bubbles` `dust` (`motes`) `snow` `rain` `smoke` `steam` `stars` (`twinkles`) `petals` `leaves` `icons` (default `dust`; see "Particle kinds") |
+| `emit` | `area` `fall` `rise` `point` `line` `burst` `fountain` `orbit` `attract` (default: the kind’s; `burst` when `burst` is given — see "Emitters") |
+| `burst` | when it goes off: `'@word'`, seconds, or a list — `count` particles at once |
+| `count` | particles alive at once (a continuous emitter), or per burst |
+| `life` | seconds a particle lives, or [min, max] |
+| `size` | px, or [min, max] (the near ones are the large ones) |
+| `speed` | px/s at birth, or [min, max] |
+| `angle · spread` | degrees of the birth direction (0 right, 90 down, −90 up) and either side of it |
+| `gravity · drag · wind` | px/s² down · 1/s (velocity relaxes toward `wind` + gravity / drag) · [x, y] px/s |
+| `turbulence · sway · spin` | px of seeded wander · px of side-to-side sway · rad/s of turning |
+| `origin` | [x, y] — a point emitter’s, a burst’s, a fountain’s source (default: the box’s middle; a point’s: its foot) |
+| `line` | [[x0, y0], [x1, y1]] — a line emitter |
+| `area` | { x, y, w, h }, 'stage' or 'frame' (default: the block's box) |
+| `target` | emit: 'attract' — where they fly: 'figure', a label's words, { block: n } or [x, y] (default 'figure') |
+| `center · radius · tilt` | emit: 'orbit' — the ring’s middle, its radius px and how flat it is (0…1, default 0.32) |
+| `until` | when a continuous emitter stops (the last ones live out their life) |
+| `colors · color` | palette roles or colours (default: the kind’s — the palette for confetti, white-hot to the accent for sparks …) |
+| `object · objects` | kind: 'icons' — the library object(s) it emits |
+| `opacity · blend · glow` | 0…1 · 'add' or 'normal' (default: the kind's) · attract: a light where they land (default on) |
+| `prewarm · seed · max` | true: full from the first frame (default for fall, rise, area and orbit) · varies the field · a cap on the particles drawn (6000) |
+
+Entrance (what `land` counts back from): none of its own: a continuous emitter is full from the block's start (prewarmed, faded in over 0.6 s) or starts emitting there; a burst goes off at `burst`.
+
+```js
+{ type: 'particles', kind: 'confetti', burst: '@won', origin: [540, 1100] }
+```
+
+#### `liquid`
+
+A container — a glass, a beaker, a flask, a bottle, a jar, a tank, a round flask or an outline of your own — that fills to a level on a word with a sloshing surface; a stream poured into it, drops that fall and splash, bubbles that rise, blobs that merge (a lava lamp); the level can follow a counter, with a readout that counts beside it.
+
+| parameter | |
+|---|---|
+| `container` | `glass` `beaker` `flask` `bottle` `jar` `tank` `round` `none` (default `beaker`; see "Containers") |
+| `shape` | instead: the interior’s outline [[u, v], …] in a 0…1 box (u across, v down), open at the top |
+| `level` | how full it ends, 0…1 (default 0.7) |
+| `from` | how full it starts, 0…1 (default 0) |
+| `fill` | seconds the level takes to rise (default 1.8) |
+| `fillAt` | when the fill starts (default: 0.45 s into the entrance; a word anchor) |
+| `levels` | instead: keyframes [[time or '@word', 0…1, ease], …] — it can rise, fall and rise again |
+| `follow` | the number (from 1) of a counter block in this scene: the level rises as it counts |
+| `color` | the liquid’s colour (palette role or colour; default palette 1) |
+| `pour` | true, or { origin: [x, y], from, to, width }: a stream poured in from above while the level rises |
+| `drops` | '@word', seconds or a list — or { at, origin: [x, y], size }: drops that fall in and splash |
+| `bubbles` | true or a count: bubbles rising through the liquid |
+| `blobs` | a count, or { count, color, mode: 'lava' \| 'merge', at }: metaball blobs — a lava lamp, or droplets that flow together |
+| `slosh` | 0…3: how much the surface moves (default 1) |
+| `value` | true (the level in %) or { from, to, decimals, prefix, suffix, color }: a readout beside the level that counts with it |
+| `label` | text under the container |
+| `note` | a smaller second line under the label |
+| `ticks` | graduation marks (default on a beaker, flask and tank) |
+| `size` | the container’s height in px (default: as tall as the box allows) |
+
+Entrance (what `land` counts back from): 0.6 s for the container; the level then rises over `fill` (1.8 s) from 0.45 s into the entrance — `land` counts back from the full level.
+
+```js
+{ type: 'liquid', container: 'beaker', level: 0.75, fillAt: '@pour', pour: true, value: { to: 250, suffix: ' ml' }, label: 'water' }
+```
+
 ### Object catalog
 
 Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).
@@ -1783,6 +1874,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `morph` | 50 | match cuts and morphs — transition: { type: 'match', from, to } glues the outgoing scene's marked box to the incoming scene's and carries both pictures with it; { type: 'morph', from: 'sun', to: 'globe' } turns one library object into the other over that movement (paths resampled and matched, colours in Lab, the style's brushes); Reel.morph.path(a, b, k) for draw() code and tracks | — | validate |
 | `worlds` | 50 | living styles — `worlds: [{ from, to, style, palette, via }]` (global times) or a scene's `world: 'pixel'` hand stretches of the video to other styles; a change is a transition between universes: the same scene painted in both worlds through a mask (bloom, pixelate, paper-tear, scan or any transition), at a cut the cut itself; every style lookup answers per frame | scene `world` · video `worlds` | boot, transition, validate, styleFor, styles |
 | `graphics` | 52 | graphics in the world — a `pin` block points a plated label at a 3D anchor of the realistic shot (head, eye, hand, [x, y, z]) projected through its camera on every frame (Reel.real.project), so it moves with the push-in and the operator's hands; `transition: { type: 'into', target: 'head' }` flies the outgoing shot at the target and opens the next scene's diagram out of it through an iris; `captionStyle: 'word'` sets one word at a time; the shot's `graphics: [{ type: 'waveform' }]` (styles/realistic.js) hangs a glowing waveform in the air that moves with the voice | meta `style` `loop` | validate |
+| `fx` | 54 | effects that make a stylized scene alive — the `particles` block and a scene's or the video's `particles: { kind, emit, … }` layer (confetti, sparks, bubbles, dust, snow, rain, smoke, steam, stars, petals, leaves, icons; area, fall, rise, point, line, burst on a word, fountain, orbit, attract into a mark: closed-form physics, periodic under //@loop on), the `liquid` block (a container that fills on a word, sloshes, pours, drips, fizzes and grows lava blobs) and light: `shine: '@word'` on any block or a scene's `shine` / `flare` — a specular band that sweeps the shape, a lens flare on a word | scene `particles` `shine` `flare` · video `particles` | under, over, hud, validate |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, room (a short reverb), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
 | `foley` | 62 | automatic foley and spatial sound — `foley: 'auto' \| { density, palette, gain }` listens to the picture (Reel.marks, the camera, the tracks, the cuts, the world changes) and places Reel.synth taps, knocks, ticks, swishes, thumps and air at their exact times on the fx bus, never doubling a sound the video makes; every foley sound (and an sfx, cue or bed with a `source`) is panned where its cause is on screen and placed at its depth; `mix: { spatial: false }` turns that off | video `foley` | validate |
@@ -2132,6 +2224,67 @@ tracks: [
 | `outline` | the dark outline, × the size (default 0.16) |
 | `plate` | true: the style's caption chip behind the word instead of the outline |
 | `y` | the word’s centre (default: on the caption line, its bottom at y 1500) |
+
+#### Particle kinds (`kind:` of a `particles` block, or of a scene's or the video's `particles: { … }` layer)
+
+| kind | what it is | emitter · count · life · size · speed |
+|---|---|---|
+| `confetti` | paper squares and strips in the palette that tumble (they flash as they turn), flutter and sway | fall · 140 (burst 170) · 4.5 s · 16–30 px · 140–230 px/s |
+| `sparks` | hot streaks that shoot, arc under gravity and cool from white through the accent | fountain · 180 (burst 160) · 0.5–1.2 s · 1.8–4.4 px · 700–1550 px/s |
+| `bubbles` | glassy bubbles with a rim and a highlight that rise and wobble | rise · 36 (burst 40) · 6 s · 10–44 px · 90–210 px/s |
+| `dust (`motes`)` | motes that drift slowly and glint in the light | area · 110 (burst 60) · 4–9 s · 2–7 px · 4–22 px/s |
+| `snow` | soft flakes that fall and sway, the near ones larger, faster and softer | fall · 240 (burst 120) · 9 s · 3–15 px · 60–160 px/s |
+| `rain` | thin streaks that fall fast and slanted | fall · 200 (burst 120) · 2 s · 1.6–3.4 px · 1500–2100 px/s |
+| `smoke` | soft grey puffs that rise, swell, curl and thin out | point · 30 (burst 18) · 2.6–4.2 s · 110–190 px · 55–120 px/s |
+| `steam` | white wisps that rise fast from a point and vanish | point · 20 (burst 14) · 1.6–2.8 s · 60–110 px · 90–170 px/s |
+| `stars (`twinkles`)` | four-pointed glints that flare and fade in place | area · 46 (burst 40) · 1.1–2.4 s · 14–40 px · 0–8 px/s |
+| `petals` | petals that drift down, turning over and over in a breeze | fall · 60 (burst 60) · 9 s · 32–58 px · 80–150 px/s |
+| `leaves` | leaves with a midrib that tumble down in a breeze | fall · 34 (burst 40) · 9 s · 44–78 px · 90–170 px/s |
+| `icons` | any library object (`object`, or `objects: [...]`) emitted as particles — hearts, stars, coins of the style | fall · 18 (burst 26) · 7 s · 48–90 px · 110–190 px/s |
+
+#### Emitters (`emit:`)
+
+| emit | where the particles come from |
+|---|---|
+| `area` | anywhere in the area, moving at `speed` toward `angle` ± `spread` |
+| `fall` | from above the area's top edge, falling through it (wider upwind, so a wind never empties a side) |
+| `rise` | from below the area's bottom edge, rising through it |
+| `point` | from `origin` [x, y] (default: the middle of the area’s foot), toward `angle` ± `spread` |
+| `line` | from anywhere along `line: [[x0, y0], [x1, y1]]` |
+| `burst` | all at once at each `burst` time ('@word', a list): out of `origin` in every direction (`spread` 180), slowed by drag |
+| `fountain` | a jet up out of `origin` (angle −90, spread 32) that falls back under gravity |
+| `orbit` | around `center` (default the area’s middle) at `radius` px (a ring ± 15 %), `tilt` 0…1 flattening it into an ellipse; the far half dimmer |
+| `attract` | drawn into `target` — a mark ('figure', a label's words, { block: n }) or [x, y] — from the area around it, on a curving path, arriving as they end (`glow`: a light where they land) |
+
+#### Particle layers (`particles: { kind, …, layer }` on a scene — scene-local times — or next to `scenes` — global times; a list for several)
+
+| key | what it does |
+|---|---|
+| `layer` | 'back' (behind the actor and the blocks; the default for the kinds that fill the air) · 'front' (over them; the default for bursts, confetti, sparks and icons) · 'hud' (over the title) |
+| `from · to` | when the field starts (it fades in, full: prewarmed) and when it stops emitting |
+| `area` | default: the whole frame for `area` `fall` `rise` fields, the stage for the rest; { x, y, w, h }, 'stage' or 'frame' |
+| `…` | every key of the `particles` block (kind, emit, count, …) |
+
+#### Containers (`container:` of a `liquid` block)
+
+| container | what it is |
+|---|---|
+| `glass` | a tumbler: a little wider at the mouth, a thick base |
+| `beaker` | a lab beaker: straight sides, a spout, graduation marks |
+| `flask` | an Erlenmeyer flask: a narrow neck over a cone |
+| `bottle` | a bottle: a neck, round shoulders, a straight body |
+| `jar` | a jar: a wide rounded box |
+| `tank` | a tank: a wide box with square corners |
+| `round` | a round-bottomed flask: a neck over a sphere |
+| `none` | no container: blobs and drops float in the box |
+
+#### Shine and flare (`shine: '@word'` or `flare: '@word'` on any block; a scene's `shine: { on: 'title' | 'blocks' | n, at }`, `flare: { at, on }`)
+
+| key | what it does |
+|---|---|
+| `shine` | a specular band that sweeps across the block's own shape (drawn again into a buffer, the band laid only where it has paint), a glint at its corner as it leaves: `'@word'` or { at, dur (0.9 s), width (0.16 of the diagonal), angle (24°), color, strength (0.85), glint, every, repeat } |
+| `shine.on` | a scene's shine: 'blocks' (every block: the default), a block's number (from 1), or 'title' (the title's letters) |
+| `flare` | a lens flare: a bloom, a starburst of rays, an anamorphic streak, a halo and ghosts along the line through the frame's centre — `'@word'` or { at, on (a scene's: 'figure', a label's words, { block: n }, [x, y]), dur (1.3 s), size (300 px), color, rays (12), streak, ghosts, strength } |
 
 #### Music form (`music: { form: 'auto' }` — from the tension curve or the director's arc — or `[[time, section], …]`, or a scene's `form: 'drop'`)
 
