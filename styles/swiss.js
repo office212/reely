@@ -368,7 +368,7 @@
         ctx.restore();
       },
     },
-    captionStyle: { chip: P.ink, color: '#ffffff', highlight: P.accent, activeColor: '#ffffff', radius: 0, font: 'display', weight: 900 },
+    captionStyle: { chip: P.ink, color: '#ffffff', highlight: P.accent, activeColor: '#ffffff', radius: 0, font: 'display', weight: 900, word: { upper: true, outline: 0.1, mark: 'box' } },
 
     transition: { type: 'columns', duration: 0.8, ease: 'linear', columns: 6 },
 

@@ -511,21 +511,22 @@
       accent: PAL.accent,
       y: 330,
       maxWidth: 900,
-      /** Extruded lettering: a stack of shaded layers up and to the right, the face on top. */
+      /**
+       * Extruded lettering: ONE clean extrusion — the letters as blocks seen from the upper left, their solid sides
+       * running down and to the right along the grid's axis in 1 px steps (a crisp edge at any size), the face on top.
+       * No second shadow under it: two offsets of the same word read as a misregistered print.
+       */
       paint(ctx, w) {
         const face = w.em ? accentOn(cur.M) : cur.dark ? '#ffffff' : P.ink,
-          side = w.em ? K.mx(accentOn(cur.M), P.ink, 0.4) : cur.dark ? K.mx(cur.M ? cur.M.hue : P.colors[1], P.ink, 0.25) : K.mx(cur.M ? cur.M.hue : P.colors[1], P.ink, 0.35),
-          n = 7,
-          step = w.size * 0.016;
-        ctx.fillStyle = rgba(P.ink, cur.dark ? 0.35 : 0.14); // the long shadow under the type
-        ctx.fillText(w.text, w.x + w.size * 0.1, w.y + w.size * 0.07);
+          side = w.em ? K.mx(accentOn(cur.M), P.ink, 0.45) : cur.dark ? K.mx(cur.M ? cur.M.hue : P.colors[1], P.ink, 0.3) : K.mx(cur.M ? cur.M.hue : P.colors[1], P.ink, 0.2),
+          depth = Math.max(4, Math.round(w.size * 0.075));
         ctx.fillStyle = side;
-        for (let i = n; i >= 1; i--) ctx.fillText(w.text, w.x + ISO.x * step * i, w.y - ISO.y * step * i);
+        for (let i = depth; i >= 1; i--) ctx.fillText(w.text, w.x + ISO.x * i, w.y + ISO.y * i);
         ctx.fillStyle = face;
         ctx.fillText(w.text, w.x, w.y);
       },
     },
-    captionStyle: { chip: rgba(P.ink, 0.92), color: '#ffffff', highlight: P.colors[2], activeColor: P.ink, radius: 16 },
+    captionStyle: { chip: rgba(P.ink, 0.92), color: '#ffffff', highlight: P.colors[2], activeColor: P.ink, radius: 16, word: { mark: 'box' } },
 
     transition: { type: 'isotiles', duration: 0.85, ease: 'ioCubic', gap: 150 },
 

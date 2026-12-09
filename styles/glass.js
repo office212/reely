@@ -320,7 +320,7 @@
         } else ctx.fillText(w.text, w.x, w.y);
       },
     },
-    captionStyle: { chip: 'rgba(22,18,58,.78)', color: '#ffffff', highlight: '#7a5cff', activeColor: '#ffffff', weight: 700 },
+    captionStyle: { chip: 'rgba(22,18,58,.78)', color: '#ffffff', highlight: '#7a5cff', activeColor: '#ffffff', weight: 700, word: { outline: 0.1, weight: 800 } },
 
     transition: { type: 'wipe', duration: 0.9, ease: 'ioCubic', angle: -1.1, feather: 240, bands: ['rgba(255,255,255,.55)', 'rgba(255,255,255,.22)'], bandWidth: 70 },
 

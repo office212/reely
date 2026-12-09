@@ -1,0 +1,15 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 18.69,
+  "scenes": [
+    {"text": "A bubble is lighter than the water around it, so the water pushes it up.", "start": 0.0, "duration": 7.05, "words": [["A", 0.9, 1.076], ["bubble", 1.076, 1.604], ["is", 1.604, 1.78], ["lighter", 1.78, 2.396], ["than", 2.396, 2.748], ["the", 2.748, 3.011], ["water", 3.011, 3.451], ["around", 3.451, 3.979], ["it,", 3.979, 4.155], ["so", 4.375, 4.551], ["the", 4.551, 4.815], ["water", 4.815, 5.255], ["pushes", 5.255, 5.783], ["it", 5.783, 5.959], ["up.", 5.959, 6.135]]},
+    {"text": "Small bubbles climb slowly. Big ones race to the top!", "start": 7.05, "duration": 5.73, "words": [["Small", 7.95, 8.39], ["bubbles", 8.39, 9.006], ["climb", 9.006, 9.446], ["slowly.", 9.446, 9.973], ["Big", 10.193, 10.457], ["ones", 10.457, 10.809], ["race", 10.809, 11.161], ["to", 11.161, 11.337], ["the", 11.337, 11.601], ["top!", 11.601, 11.865]]},
+    {"text": "At the surface the thin skin breaks, and the gas is *free*.", "start": 12.78, "duration": 5.91, "words": [["At", 13.68, 13.856], ["the", 13.856, 14.12], ["surface", 14.12, 14.736], ["the", 14.736, 15.0], ["thin", 15.0, 15.352], ["skin", 15.352, 15.703], ["breaks,", 15.703, 16.231], ["and", 16.451, 16.715], ["the", 16.715, 16.979], ["gas", 16.979, 17.243], ["is", 17.243, 17.419], ["*free*.", 17.419, 17.771]]}
+  ]
+}

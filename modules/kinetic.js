@@ -93,15 +93,28 @@
     const n = items.length,
       lh = o.lh || LH,
       min = o.min || 56,
-      stack = o.mode === 'stack';
+      stack = o.mode === 'stack',
+      floor = Math.min(min, 24);
     let size = Math.min(o.size || 150, box.h / (stack ? 2.6 : 3.4));
     size = Math.max(min, size);
+    // the room the style's motion needs above and below a page at this size (o.pad: px, or a function of the size) —
+    // less the air a line already carries around its words (the line height's share over a word's own 1.14)
+    const padAt = s => Math.max(0, (typeof o.pad === 'function' ? +o.pad(s) || 0 : +o.pad || 0) - (s * (lh - 1.14)) / 2);
+    // the breaker's first pass measures a page before an emphasised word has joined its last line, so a page can come
+    // out taller than the box: when one does (or leaves no room for the motion), the lines are paged again by their
+    // true heights; a layout that fitted is left exactly as it was
+    const lay = (its, s) => {
+      const r = breakAt(its, box, s, lh, stack, measure),
+        room = box.h - 2 * padAt(s) + 0.5;
+      return r.pages.every(p => p.h <= room) ? r : repage(r, room);
+    };
     for (;;) {
-      const r = breakAt(items, box, size, lh, stack, measure),
+      const r = lay(items, size),
         tooWide = items.some(it => measure(it.text, size * (it.scale || 1)) > box.w),
         lines = r.pages.reduce((a, p) => a + p.lines.length, 0),
-        thin = !stack && n >= 4 && n / lines < 1.6; // one word a line everywhere: smaller type reads better
-      if ((!tooWide && !thin) || size <= min) {
+        thin = !stack && n >= 4 && n / lines < 1.6, // one word a line everywhere: smaller type reads better
+        tall = r.pages.some(p => p.h > box.h - 2 * padAt(size) + 0.5); // a single line taller than the box
+      if ((!tooWide && !thin && !tall) || size <= (tall ? floor : min)) {
         r.size = size;
         if (tooWide) {
           // a word wider than the box even at the smallest size: that word alone is set smaller, so it still fits
@@ -110,15 +123,35 @@
               w = measure(it.text, size * sc);
             return w > box.w ? (sc * box.w * 0.98) / w : sc;
           });
-          const again = breakAt(items.map((it, k) => Object.assign({}, it, { scale: r.scale[k] })), box, size, lh, stack, measure);
+          const again = lay(
+            items.map((it, k) => Object.assign({}, it, { scale: r.scale[k] })),
+            size,
+          );
           again.size = size;
           again.scale = r.scale;
           return again;
         }
         return r;
       }
-      size = Math.max(min, size * 0.92);
+      size = Math.max(tall ? floor : min, size * 0.92);
     }
+  }
+  /** The same lines, paged by their true heights: a page takes lines while they fit `room`; a sentence end still turns it. */
+  function repage(r, room) {
+    const pages = [];
+    for (const pg of r.pages) {
+      let page = { lines: [], h: 0 };
+      for (const ln of pg.lines) {
+        if (page.lines.length && page.h + ln.h > room) {
+          pages.push(page);
+          page = { lines: [], h: 0 };
+        }
+        page.lines.push(ln);
+        page.h += ln.h;
+      }
+      if (page.lines.length) pages.push(page);
+    }
+    return { space: r.space, pages };
   }
   function breakAt(items, box, size, lh, stack, measure) {
     const space = measure(' ', size),
@@ -265,7 +298,7 @@
     const style = spec.style || 'pop',
       weight = 800,
       measure = (str, size) => R.type.measure(ctx, str, `${weight} ${(+size).toFixed(2)}px ${fonts.display}`),
-      F = fit(items, box, { size: spec.size, lh: LH, mode: style === 'stack' ? 'stack' : 'flow' }, measure),
+      F = fit(items, box, { size: spec.size, lh: LH, mode: style === 'stack' ? 'stack' : 'flow', pad: envelope(style, items) }, measure),
       at = place(items, box, F, measure);
     let grid = null;
     if (spec.beat) {
@@ -280,6 +313,17 @@
     L = { key, items, F, at, lands, pageAt, weight, measure };
     fits.set(spec, L);
     return L;
+  }
+  /**
+   * The room a style's settled motion needs above and below a page, as a function of the type size: the wave's bob
+   * (3.5 % of an emphasised word's size either way), the jolt of a slam's emphasised word (JOLT px × its scale, decaying).
+   * The fitter keeps it free inside the box, so no word leaves the box while it lives.
+   */
+  const JOLT = 9;
+  function envelope(style, items) {
+    if (style === 'wave') return s => s * 0.035 * items.reduce((m, it) => Math.max(m, it.scale || 1), 1);
+    if (style === 'slam') return items.some(it => it.em) ? JOLT * EM * 1.05 : 0;
+    return 0;
   }
   const DUR = { pop: 0.34, slam: 0.22, type: 0, wave: 0.5, stack: 0.32, split: 0.42 };
 
@@ -305,7 +349,7 @@
       L.items.forEach((it, n) => {
         if (L.at[n].page !== p || !it.em) return;
         const d = t - (L.lands[n] + DUR.slam);
-        if (d >= 0 && d < 0.3) jolt += Math.sin(d * 70) * Math.exp(-d * 16) * it.scale * 9;
+        if (d >= 0 && d < 0.3) jolt += Math.sin(d * 70) * Math.exp(-d * 16) * it.scale * JOLT;
       });
     ctx.save();
     if (jolt) ctx.translate(0, jolt);
@@ -369,7 +413,9 @@
           a = clamp(k * 3);
         } else if (style === 'slam') {
           const c = ease.outExpo ? ease.outExpo(k) : 1 - Math.pow(1 - k, 4),
-            s = lerp(it.em ? 2.6 : 2, 1, c);
+            // from twice its size (an emphasised word from 2.6×) — but never from outside the frame
+            far = Math.min(P.x / (P.w / 2), (S.W - P.x) / (P.w / 2), P.y / (P.size * 0.57), (S.H - P.y) / (P.size * 0.57)),
+            s = lerp(Math.max(1, Math.min(it.em ? 2.6 : 2, far)), 1, c);
           ctx.scale(s, s);
           a = clamp(k * 4);
         } else if (style === 'wave') {
@@ -842,6 +888,7 @@
     ACT,
     LH,
     EM,
+    envelope,
     STRESS,
     marked,
     fit,

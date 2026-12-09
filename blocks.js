@@ -198,6 +198,7 @@
    *   o.maxLines 2 · o.minSize · o.k 0…1 · o.plate true: a dark chip behind the text (always readable) · o.box: the
    *   rectangle the text must stay inside (QA) · *emphasis* words take o.accent
    */
+  const FLOOR = { label: 40, note: 34 }; // px: the smallest a label / a note is set while it fits
   function text(ctx, S, str, x, y, o = {}) {
     str = String(str == null ? '' : str);
     const k = o.k == null ? 1 : clamp(o.k),
@@ -205,16 +206,14 @@
       maxWidth = o.maxWidth || 800,
       maxLines = o.maxLines || 2,
       align = o.align || 'center';
-    const L = R.type.layout(ctx, str, {
-      font: o.font || 'display',
-      weight: o.weight || 700,
-      size,
-      maxWidth,
-      maxLines,
-      minSize: o.minSize || Math.max(30, size * 0.62),
-      lineHeight: o.lineHeight || 1.14,
-      align,
-    });
+    // The floor of small type: a label is never set under 40 px and a note (the body font) never under 34 px while it
+    // still fits that way — a phone shows the frame at a third of its size. A label too long for the floor shrinks on,
+    // down to the old floor (62 % of its size, at least 30 px), as it always did.
+    const lay = minSize => R.type.layout(ctx, str, { font: o.font || 'display', weight: o.weight || 700, size, maxWidth, maxLines, minSize, lineHeight: o.lineHeight || 1.14, align }),
+      low = o.minSize || Math.max(30, size * 0.62),
+      floor = o.minSize ? low : Math.max(low, Math.min(size, o.font === 'body' ? FLOOR.note : FLOOR.label));
+    let L = lay(floor);
+    if (floor > low && (L.width > maxWidth + 1 || L.lines.length > maxLines)) L = lay(low);
     const px = o.plate ? L.size * 0.42 : 0,
       py = o.plate ? L.size * 0.2 : 0,
       left = align === 'center' ? x - L.width / 2 : align === 'right' ? x - L.width : x,
