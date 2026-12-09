@@ -1,0 +1,22 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 52.33,
+  "scenes": [
+    {"text": "Every cut can be a little piece of design.", "start": 0.0, "duration": 4.81, "words": [["Every", 0.9, 1.34], ["cut", 1.34, 1.604], ["can", 1.604, 1.868], ["be", 1.868, 2.044], ["a", 2.044, 2.22], ["little", 2.22, 2.748], ["piece", 2.748, 3.187], ["of", 3.187, 3.363], ["design.", 3.363, 3.891]]},
+    {"text": "The old picture folds away like a sheet of paper.", "start": 4.81, "duration": 5.34, "words": [["The", 5.71, 5.974], ["old", 5.974, 6.238], ["picture", 6.238, 6.854], ["folds", 6.854, 7.294], ["away", 7.294, 7.645], ["like", 7.645, 7.997], ["a", 7.997, 8.173], ["sheet", 8.173, 8.613], ["of", 8.613, 8.789], ["paper.", 8.789, 9.229]]},
+    {"text": "Then a corner peels back to show the next page.", "start": 10.15, "duration": 5.16, "words": [["Then", 11.05, 11.402], ["a", 11.402, 11.578], ["corner", 11.578, 12.106], ["peels", 12.106, 12.546], ["back", 12.546, 12.898], ["to", 12.898, 13.073], ["show", 13.073, 13.425], ["the", 13.425, 13.689], ["next", 13.689, 14.041], ["page.", 14.041, 14.393]]},
+    {"text": "A shape grows out of one point, and the focus turns sharp.", "start": 15.31, "duration": 6.09, "words": [["A", 16.21, 16.386], ["shape", 16.386, 16.826], ["grows", 16.826, 17.266], ["out", 17.266, 17.53], ["of", 17.53, 17.706], ["one", 17.706, 17.97], ["point,", 17.97, 18.409], ["and", 18.629, 18.893], ["the", 18.893, 19.157], ["focus", 19.157, 19.597], ["turns", 19.597, 20.037], ["sharp.", 20.037, 20.477]]},
+    {"text": "Now a wave of colour rises through the frame.", "start": 21.4, "duration": 5.08, "words": [["Now", 22.3, 22.564], ["a", 22.564, 22.74], ["wave", 22.74, 23.092], ["of", 23.092, 23.268], ["colour", 23.268, 23.796], ["rises", 23.796, 24.235], ["through", 24.235, 24.851], ["the", 24.851, 25.115], ["frame.", 25.115, 25.555]]},
+    {"text": "Here the picture splits into panels that slide away.", "start": 26.48, "duration": 5.6, "words": [["Here", 27.38, 27.732], ["the", 27.732, 27.996], ["picture", 27.996, 28.612], ["splits", 28.612, 29.14], ["into", 29.14, 29.491], ["panels", 29.491, 30.019], ["that", 30.019, 30.371], ["slide", 30.371, 30.811], ["away.", 30.811, 31.163]]},
+    {"text": "The camera rushes into the picture and out of the next.", "start": 32.08, "duration": 5.69, "words": [["The", 32.98, 33.244], ["camera", 33.244, 33.772], ["rushes", 33.772, 34.3], ["into", 34.3, 34.652], ["the", 34.652, 34.915], ["picture", 34.915, 35.531], ["and", 35.531, 35.795], ["out", 35.795, 36.059], ["of", 36.059, 36.235], ["the", 36.235, 36.499], ["next.", 36.499, 36.851]]},
+    {"text": "A warm light burns across the frame.", "start": 37.77, "duration": 4.46, "words": [["A", 38.67, 38.846], ["warm", 38.846, 39.198], ["light", 39.198, 39.638], ["burns", 39.638, 40.078], ["across", 40.078, 40.605], ["the", 40.605, 40.869], ["frame.", 40.869, 41.309]]},
+    {"text": "Stripes slide in from both sides, one after another.", "start": 42.23, "duration": 5.73, "words": [["Stripes", 43.13, 43.746], ["slide", 43.746, 44.186], ["in", 44.186, 44.362], ["from", 44.362, 44.714], ["both", 44.714, 45.065], ["sides,", 45.065, 45.505], ["one", 45.725, 45.989], ["after", 45.989, 46.429], ["another.", 46.429, 47.045]]},
+    {"text": "And a blob that wobbles as it grows.", "start": 47.96, "duration": 4.37, "words": [["And", 48.86, 49.124], ["a", 49.124, 49.3], ["blob", 49.3, 49.652], ["that", 49.652, 50.004], ["wobbles", 50.004, 50.62], ["as", 50.62, 50.795], ["it", 50.795, 50.971], ["grows.", 50.971, 51.411]]}
+  ]
+}

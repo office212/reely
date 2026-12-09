@@ -1174,7 +1174,7 @@ def main():
         sub.add_parser(name, help=text, add_help=False)
     if tools:
         ap.epilog += "\ntools/ (each has its own --help):\n\n" + "".join(f"    {'reely ' + name + ' …':<49}{text}\n" for name, text in tools.items())
-    sub.add_parser("style", help="style genomes: invent --seed N · breed a b · sheet <name> · show · list · check (tools/genome.py)", add_help=False)
+    sub.add_parser("style", help="style genomes: invent --seed N · breed a b · sheet <name> · show · list · check (tools/genome.py) · distance [--check] · library · differ (tools/stylediff.py)", add_help=False)
     if len(sys.argv) > 1 and sys.argv[1] == "style":
         run_plugin("genome", sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] in tools:

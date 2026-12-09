@@ -92,26 +92,78 @@ CALIBRATE_JS = """reps => {
   return Math.min(...ms);
 }"""
 
-# The frames of the sample, the record's own way (record.CAPTURE_JS): seek(t) draws, then the full readback and the POST
-# to the recorder — each timed. A record draws its frames in order, so each run of the sample is entered from the frame
-# before it (untimed): a style's per-scene caches are warm, as they are in a record. → [[draw, readback, post] ms, …]; with url null nothing is read back or posted (--quick).
-SPLIT_JS = """async ([times, url, fps]) => {
-  const c = document.getElementById('rl-stage'), ctx = c.getContext('2d'), out = [];
+# The frames of the sample, the record's own way (record.CAPTURE_JS): seek(t) draws, then the full readback, the rows that
+# changed since the frame before (record.CAPTURE_DELTA) and the POST of them to the recorder — each timed. A record draws its
+# frames in order, so each run of the sample is entered from the frame before it: that frame is drawn and sent whole,
+# untimed (the bench's sink leaves it out of the frames it keeps), and a style's per-scene caches are warm, as in a record.
+# One frame a POST: the record's batching overlaps the upload with drawing, so the post time here is an upper bound.
+# → [[draw, readback, post] ms, …] (post includes finding the changed rows); with url null nothing is read back or posted (--quick).
+SPLIT_JS = """async ([times, url, fps, delta, merge]) => {
+  const c = document.getElementById('rl-stage'), ctx = c.getContext('2d'), out = [], w = c.width, h = c.height, row = w * 4;
+  let n = 0, prev = null;
+  const runsOf = (a, b) => {                              // record.CAPTURE_JS's own: the rows where two frames differ
+    const runs = [];
+    let open = -1, last = -1;
+    for (let y = 0; y < h; y++) {
+      let x = y * w, end = x + w;
+      while (x < end && a[x] === b[x]) x++;
+      if (x === end) continue;
+      if (open >= 0 && y - last - 1 <= merge) last = y;
+      else { if (open >= 0) runs.push(open, last + 1); open = last = y; }
+    }
+    if (open >= 0) runs.push(open, last + 1);
+    return runs;
+  };
+  const post = async (px, now) => {
+    const runs = delta && prev ? runsOf(prev, now) : [0, h], parts = [new Int32Array([h, runs.length / 2, ...runs])];
+    if (runs.length === 2 && runs[0] === 0 && runs[1] === h) parts.push(px);
+    else for (let i = 0; i < runs.length; i += 2) parts.push(px.subarray(runs[i] * row, runs[i + 1] * row));
+    const r = await fetch(url + '/' + n + '?n=1', { method: 'POST', body: new Blob(parts) });
+    if (!r.ok) throw new Error('the bench sink refused frame ' + n + ': ' + (await r.text()));
+    n++; prev = now;
+  };
+  const read = () => { const px = ctx.getImageData(0, 0, w, h).data; return [px, new Uint32Array(px.buffer, px.byteOffset, w * h)]; };
   for (let k = 0; k < times.length; k++) {
-    // a run's first frame follows its own previous frame, drawn untimed, as in a record (frames in order, never a jump)
-    if (k === 0 || times[k] - times[k - 1] > 1.5 / fps) { window.seek(Math.max(0, times[k] - 1 / fps)); player.flush(); }
+    if (k === 0 || times[k] - times[k - 1] > 1.5 / fps) {  // a run's first frame follows its own previous frame, untimed
+      window.seek(Math.max(0, times[k] - 1 / fps)); player.flush();
+      if (url) { prev = null; const [px, now] = read(); await post(px, now); }
+    }
     const a = performance.now();
     window.seek(times[k]); player.flush();
     const b = performance.now();
     if (!url) { out.push([b - a, 0, 0]); continue; }
-    const px = ctx.getImageData(0, 0, c.width, c.height).data;
+    const [px, now] = read();
     const d = performance.now();
-    const r = await fetch(url + '/' + k, { method: 'POST', body: new Blob([px]) });
-    if (!r.ok) throw new Error('the bench sink refused frame ' + k + ': ' + (await r.text()));
+    await post(px, now);
     out.push([b - a, d - b, performance.now() - d]);
   }
   return out;
 }"""
+
+
+def preroll_flags(times, fps):
+    """Which frames the bench's sink receives are the untimed lead-ins SPLIT_JS sends before each run (True) — the sink
+    leaves those out of the frames it keeps for the encode measurement."""
+    flags = []
+    for k, t in enumerate(times):
+        if k == 0 or t - times[k - 1] > 1.5 / fps:
+            flags.append(True)
+        flags.append(False)
+    return flags
+
+
+class _Keep:
+    """A file-like pipe for record.FrameSink that writes only the frames flagged False (the sample, not its lead-ins)."""
+
+    def __init__(self, fh, flags):
+        self.fh, self.flags, self.i = fh, flags, 0
+
+    def write(self, data):
+        keep = self.i < len(self.flags) and not self.flags[self.i]
+        self.i += 1
+        if keep:
+            self.fh.write(data)
+
 
 # Where a frame's draw time goes: the style's layers and the engine's, timed by wrapping them (exclusive time — a wrapped
 # call inside another counts for itself only). Canvas 2D records draw calls and rasterises them at the next readback, so
@@ -459,19 +511,19 @@ def measure(styles, quick=False, run=None, profile=True, record_it=True, out_roo
             t0 = time.time()
             page.evaluate("t => { window.seek(t); player.flush(); }", times[0])
             first_ms = (time.time() - t0) * 1000  # the style's first frame: sprites baked, caches filled
-            page.evaluate(SPLIT_JS, [warm, None, FPS])
+            page.evaluate(SPLIT_JS, [warm, None, FPS, False, 0])
             row = {"style": st, "class": style_class(st), "gpu": gpu, "tier": info.get("tier"), "frames": len(times),
                    "oneTime": {"build": round(build_s, 2), "browser": round(launch_s, 2), "boot": round(boot_s, 2), "firstFrame": round(first_ms / 1000, 2)}}
             if quick:
-                split = page.evaluate(SPLIT_JS, [times, None, FPS])
+                split = page.evaluate(SPLIT_JS, [times, None, FPS, False, 0])
                 row["draw"] = stats([s[0] for s in split])
             else:
                 with tempfile.TemporaryDirectory(dir=str(out_root)) as tmp:
                     raw = Path(tmp) / "frames.rgba"
                     with open(raw, "wb") as fh:
                         sink = record.FrameSink(lambda n: None, size)
-                        sink.begin(fh)
-                        split = page.evaluate(SPLIT_JS, [times, sink.url, FPS])
+                        sink.begin(_Keep(fh, preroll_flags(times, FPS)))
+                        split = page.evaluate(SPLIT_JS, [times, sink.url, FPS, bool(getattr(record, "CAPTURE_DELTA", False)), getattr(record, "CAPTURE_MERGE", 6)])
                         sink.server.shutdown()
                         if sink.error:
                             raise RuntimeError(sink.error)

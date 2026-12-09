@@ -1,0 +1,16 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 21.01,
+  "scenes": [
+    {"text": "Every autumn a tree lets go of its leaves.", "start": 0.0, "duration": 4.81, "words": [["Every", 0.9, 1.34], ["autumn", 1.34, 1.868], ["a", 1.868, 2.044], ["tree", 2.044, 2.396], ["lets", 2.396, 2.748], ["go", 2.748, 2.923], ["of", 2.923, 3.099], ["its", 3.099, 3.363], ["leaves.", 3.363, 3.891]]},
+    {"text": "The days get shorter, and the light runs out.", "start": 4.81, "duration": 5.12, "words": [["The", 5.71, 5.974], ["days", 5.974, 6.326], ["get", 6.326, 6.59], ["shorter,", 6.59, 7.206], ["and", 7.426, 7.689], ["the", 7.689, 7.953], ["light", 7.953, 8.393], ["runs", 8.393, 8.745], ["out.", 8.745, 9.009]]},
+    {"text": "A leaf costs more than it makes, so the tree seals it off.", "start": 9.93, "duration": 6.0, "words": [["A", 10.83, 11.006], ["leaf", 11.006, 11.358], ["costs", 11.358, 11.798], ["more", 11.798, 12.15], ["than", 12.15, 12.502], ["it", 12.502, 12.678], ["makes,", 12.678, 13.117], ["so", 13.337, 13.513], ["the", 13.513, 13.777], ["tree", 13.777, 14.129], ["seals", 14.129, 14.569], ["it", 14.569, 14.745], ["off.", 14.745, 15.009]]},
+    {"text": "A thin layer of cells lets the leaf drop away.", "start": 15.93, "duration": 5.08, "words": [["A", 16.83, 17.006], ["thin", 17.006, 17.358], ["layer", 17.358, 17.798], ["of", 17.798, 17.974], ["cells", 17.974, 18.414], ["lets", 18.414, 18.765], ["the", 18.765, 19.029], ["leaf", 19.029, 19.381], ["drop", 19.381, 19.733], ["away.", 19.733, 20.085]]}
+  ]
+}

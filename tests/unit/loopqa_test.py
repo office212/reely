@@ -78,6 +78,54 @@ try:
 except ValueError as e:
     check("shorter than the video" in str(e), f"audio_seam: says the bounce is short, got {e}")
 
+# judge_step: a nearly still video gets the floor; a designed seam (strict) is not let off by another cut's jump
+ok, lim, _ = loopqa.judge_step(0.2, 0.04, [], False)
+check(ok and lim == loopqa.STEP_FLOOR, f"judge_step: a nearly still video's limit is the floor, got {lim}")
+ok, lim, _ = loopqa.judge_step(3.0, 1.0, [5.0], False)
+check(ok and lim == 5.0, "judge_step: an undesigned seam may jump like another cut")
+ok, lim, _ = loopqa.judge_step(3.0, 1.0, [5.0], False, strict=True)
+check(not ok and abs(lim - 1.5) < 1e-9, f"judge_step: strict, the wrap is a normal frame step, got {ok} {lim}")
+
+# ycc / colour_step / judge_colour
+grey = np.full((2, 2, 4), 128, np.uint8)
+y = loopqa.ycc(grey)
+check(abs(y[0] - 128) < 1e-6 and abs(y[1] - 128) < 1e-6 and abs(y[2] - 128) < 1e-6, f"ycc: grey is (128, 128, 128), got {y}")
+red = grey.copy()
+red[..., 0] = 255
+dl, dc = loopqa.colour_step(loopqa.ycc(grey), loopqa.ycc(red))
+check(dl > 30 and dc > 50, f"colour_step: grey → red moves luma and chroma, got {dl:.1f} {dc:.1f}")
+steps = [(0.2, 0.1)] * 20
+ok, lims, _ = loopqa.judge_colour((0.5, 0.3), steps)
+check(ok and lims[0] == loopqa.COLOUR_FLOOR, f"judge_colour: a small change passes under the floor, got {lims}")
+check(not loopqa.judge_colour((dl, dc), steps)[0], "judge_colour: a jump to red at the wrap fails")
+check(loopqa.judge_colour((dl, dc), steps, [(60, 90)])[0], "judge_colour: unless another cut jumps as far…")
+check(not loopqa.judge_colour((dl, dc), steps, [(60, 90)], strict=True)[0], "judge_colour: …and the seam is not a designed one")
+
+# beat_check: 8 s at 120 BPM is 16 beats, 4 bars; 8.2 s is off the grid
+b = loopqa.beat_check(8.0, 0.5, 2.0)
+check(b["beat_ok"] and b["bar_ok"] and b["bars"] == 4, f"beat_check: 8 s at 120 is 4 bars, got {b}")
+b = loopqa.beat_check(9.0, 0.5, 2.0)
+check(b["beat_ok"] and not b["bar_ok"], f"beat_check: 9 s is whole beats, not whole bars, got {b}")
+b = loopqa.beat_check(8.2, 0.5, 2.0)
+check(not b["beat_ok"] and abs(b["off"] - 0.2) < 1e-6, f"beat_check: 8.2 s is 0.2 s off the beat, got {b}")
+
+# voice_room: the room after the last word and before the first
+check(loopqa.voice_room([{"t0": 0.4, "t1": 2.0}, {"t0": 3.0, "t1": 9.5}], 10.0) == (0.5, 0.4), "voice_room: 0.5 s at the tail, 0.4 s at the head")
+check(loopqa.voice_room([], 10.0) == (None, None), "voice_room: no words, nothing to judge")
+
+# fix_fit / fix_seam / fixes_for
+src = "//@title X\n//@music mood=calm key=C tempo=90\n//@loop on\n(function () {\n  Reel.video({\n    scenes: [{}],\n  });\n})();\n"
+out, why = loopqa.fix_fit(src)
+check(out and "//@music mood=calm key=C tempo=90 fit=on" in out, f"fix_fit: adds fit=on, got {why}")
+check(loopqa.fix_fit(out)[0] is None, "fix_fit: twice is a no-op")
+check(loopqa.fix_fit(src.replace("tempo=90", "file=a.mp3"))[0] is None, "fix_fit: a music file cannot be fitted")
+out, why = loopqa.fix_seam(src)
+check(out and "    loop: { seam: 'auto' },\n    scenes: [{}]" in out, f"fix_seam: loop: {{ seam: 'auto' }} beside scenes, got {why} {out!r}")
+check(loopqa.fix_seam(out)[0] is None, "fix_seam: a video with a seam is left alone")
+r = {"beat": {"beat_ok": True, "bar_ok": False}, "step": {"ok": False}, "designed": False, "warnings": ["the joint has dead air"], "errors": []}
+check(loopqa.fixes_for(r) == ["fit", "seam", "narrate"], f"fixes_for: fit, seam, narrate, got {loopqa.fixes_for(r)}")
+check(loopqa.fixes_for({"beat": {"beat_ok": True, "bar_ok": True}, "errors": [], "warnings": []}) == [], "fixes_for: a clean report needs nothing")
+
 if FAILS:
     sys.exit(1)
-print("✓ loopqa: mad, pair_frames, median_step, judge_step, audio_seam")
+print("✓ loopqa: mad, pair_frames, median_step, judge_step, audio_seam, colour, beat_check, voice_room, --fix")

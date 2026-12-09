@@ -24,6 +24,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely check videos/<name>.scene.js  QA sheet + layout checks + encoding-cost estimate → out/<name>/sheet.latest.png, layout.latest.json
 ./reely render videos/<name>.scene.js record out/<name>/<name>.mp4 (unchanged scenes are reused; --no-cache; --stems: each bus as a WAV;
                                       a black, flat or NaN-marked frame or a file of the wrong length fails it — --no-guard;
+                                      the page sends the encoder only the rows that changed, batched: seed's 80 s in ≈ 68 s on
+                                      4 CPUs, 28 fps; --frame-hashes F: each frame's sha1 as JSON;
                                       --proxy: 540×960, fast encode → out/<name>/<name>.proxy.mp4, its own cache;
                                       --aspect 16:9 | 1:1: the same file in another frame → out/<name>-16x9/; build, check, preview,
                                       qa, judge, poster and encode take it too)
@@ -53,7 +55,7 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       an equal layout, a warning from 80 % shared cells; --add records a delivered video)
 ./reely reverse out/<name>/<name>.mp4   the scene file + narration manifest back out of a Reely mp4, byte for byte (record.py
                                       embeds them; --no-script leaves them out); any other mp4 → a measured scaffold
-./reely loopqa videos/<name>.scene.js  a //@loop on video's seam: picture (frame D vs 0, the wrap's step) and sound → loopqa.latest.json
+./reely loopqa videos/<name>.scene.js  a //@loop on video's seam: picture (frame D vs 0, the wrap's step, colour), beat and sound (level, spectrum, the voice's room) → loopqa.latest.json (--fix)
 ./reely analyze videos/<name>.scene.js   the soundtrack per frame (mix + stems: level, bass/mid/high, onset, waveform) → videos/<name>.audio.json (//@analysis)
 ./reely tension videos/<name>.scene.js   the judge's tension component: the designed curve against the measured one (motion +
                                       loudness), its points and how far it moved the headline score → out/<name>/tension.latest.png
@@ -61,6 +63,9 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       → out/<name>/colorscript.latest.png + .json (--frames N, --out DIR)
 ./reely style invent --seed N | breed a b | sheet <name> | show | list | check   style genomes: a visual style as data
                                       → styles/genomes/<name>.json, used with //@style genome:<name> (see "Style genomes")
+./reely style distance [--check] [--palettes] | library | differ [--last 3]   how far apart the styles LOOK, measured on
+                                      their pixels → out/variety/variety.latest.png + .json; the style library
+                                      docs/styles-library.md; the looks farthest from the last delivered videos (see "Variety")
 ./reely eyetrace videos/<name>.scene.js   the predicted gaze across every cut: cuts that make the eye jump, scenes that never
                                       settle → out/<name>/eyetrace.latest.png + .json (--jump 0.45, --fps 8; see "Eyetrace")
 ./reely variants videos/<name>.scene.js   N variants of one scene file (style, palette, hook, pace, music, tension; a realistic
@@ -205,6 +210,10 @@ The older shape — a `titles: []` array beside `scenes`, `//@scenes N` + `//@sc
 `draw` — still works unchanged (seed, salt, faceid, leaves are written that way).
 
 ## Realistic videos
+
+> **Frozen (2026-12-08).** The program no longer spends work on photoreal people (PROGRAM.md, part three): the
+> realistic style and its cast stay built and tested, but nothing new goes into them or depends on them. New work is
+> for the stylized styles.
 
 `//@style realistic` renders each scene as a lit 3D **shot** (PBR materials, soft shadows, light shafts in haze,
 depth of field, motion blur, grain, slow camera moves). Everything else in this file still applies: `title`, `say`,
@@ -792,7 +801,17 @@ New object: `Reel.objects.define(name, { about, natural, parts })` in `objects.j
 
 ## Music
 
-`//@music mood=wonder key=D tempo=96 arp=on sub=on` — generative score (`mood`: dreamy playful tense wonder calm).
+`//@music mood=wonder key=D tempo=96 arp=on sub=on` — generative score (`mood`: dreamy playful tense wonder calm upbeat tech).
+
+**Arranged** (`modules/arrange.js`, opt-in): `//@music mood=playful key=A tempo=112 arrange=on` (or `music: { arrange: {
+feel, drums: 0…2, bass, motif: true | seed, sections: 'auto' | [[time, section], …] } }`) plays the score as a song —
+sections on bar lines (`intro verse build drop breakdown outro`; the drop on the tension peak), a chord progression per
+mood, a quiet synthesised groove in the mood's feel (catalog: "Arranged score", "Feels"), a bass line, a two-bar motif
+that returns, fills into each section, a snare roll and a riser over a build, a crash on a drop, a filtered breakdown;
+the music bus is dipped 3.5 dB at 2.4 kHz under the voice. Deterministic (seeded); a file without `arrange` sounds
+exactly as before; `arrange=on` with `file=` fails the build. `//@sfx subtle` (the default with `arrange=on`; `//@sfx
+classic` keeps the style's own) plays the automatic effects from a soft palette (soft clicks, air, soft pops, a quiet
+chime) 20 % lower, the fx bus rolled off above 9 kHz and dipped at 2.5 kHz, so no effect masks a word.
 
 `//@music mood=wonder file=track.mp3` — use a music file instead (mp3 wav m4a ogg webm flac, next to the scene
 file). It is embedded in the build, level-matched (≈ −20 LUFS), looped if shorter than the video, and ducked
@@ -856,11 +875,34 @@ seam (`Reel.audio.seam()`: no click, no level jump over 6 dB, no dip) is ok — 
 run). A one-scene loop must close by itself: a style decoration that enters with the scene (origami's birds, pixel's
 sparkles) fails the seam and is not named — `decor: false` on the scene, or a second scene.
 
+**The seam as a cut** (opt-in, so every loop renders as before): `loop: { seam: 'auto' }` next to `scenes` lays the
+wrap's cut under scene 1 — `'auto'`: a `morph` when the last scene and scene 1 show two different library objects, a
+`match` when both show a figure (scene 1's there on its first frame), else the style's cut; `'match'` `'morph'` `'cut'`,
+a transition name or a spec as written (scene 1's own `transition` always wins; its `intro: false` is kept). With
+`arrange=on` (or `fit=on`) the generative score bends its tempo so the loop is a whole number of bars (25.2 s at 112 →
+114.29 BPM, 12 bars), and the arrangement's last bar is the dominant, turning back into the opening chord at the seam.
+**`reely loopqa`** also measures, at the wrap: the mean colour (luma and chroma against 3 × the median change, at least
+2 levels), the beat (an error off a beat line, a warning off a bar line), the short-term loudness (a dip of more than
+1.5 LU under the level around the seam; `out/<name>/loopqa.seam-audio.png` plots it), the low / mid / high bands heard
+(within 20 dB of the loudest; no jump beyond the p90 + 3 dB of the beat lines and the loop) and a narrated loop's room
+(≥ 0.15 s of silence after the last word and before the first). A video that writes `loop` is held strict: its wrap
+must be a normal frame step, not as large as another cut, and a level dip or a spectrum jump is an error (for any
+other loop, a warning). `--fix` makes the safe repairs — `fit=on`, `loop: { seam: 'auto' }`, `//@texture static`, narrating again
+with room at the seam — and measures again. Fixtures: `tests/loop2.scene.js` (narrated, arranged, a morph seam),
+`tests/loop2_bare.scene.js` (no narration, a match seam).
+
 The final mix is normalised to −16 LUFS / −1 dBTP by `record.py`. `//@loudness -14` masters it to another target
 (−24 to −9 LUFS) instead; `reely qa` then checks the file against that target. A file loudness-normalised after
 the render is checked with `reely qa <file.mp4> --lufs -14`.
 
-### Cuts that move (engine.js push / slide, modules/morph.js match / morph)
+**The mix** (`tools/mixqa.py`): `reely qa` also bounces the mix and the voice stem and flags a hole (the short-term
+loudness more than 6 LU under the level around it, outside a declared mute or freeze: a warning; more than 10 LU an
+error), the voice masked (in 300 Hz – 4 kHz the voice under 6 dB above everything else on more than 30 % of its spoken
+frames: a warning, an error when the median is under), the duck pumping (in a breath of 0.15–1.5 s the music's floor
+rising 4 dB over its level under the phrases either side, over 10 a minute: a warning) and a loop's seam (the 1.5 LU dip: an error with `loop: { seam }`, else a warning);
+`--no-mix` skips it.
+
+### Cuts that move (engine.js push / slide, modules/morph.js match / morph, modules/cuts.js fold / curl / zoom / split …)
 
 ```js
 transition: { type: 'push', dir: 'left', duration: 0.8 }          // the new picture pushes the old one off toward dir (left right up down)
@@ -977,8 +1019,8 @@ drawn again) — and **mix.lanes.master from the curve** on a loudness wall in a
 
 ### The quality gate (tools/frames.py, tools/realism.py, PROGRAM.md)
 
-`PROGRAM.md` is the long program that raises the realistic cast's quality stage by stage: read it first in every session
-and resume from its "next step". Every stage's PR shows `reely frames against main --publish docs/quality/stage-NN`
+`PROGRAM.md` is the program: read it first in every session and resume from its "next step" (part three: premium
+stylized videos rendered fast; parts one and two, which raised the realistic cast, are done and frozen). Every stage's PR shows `reely frames against main --publish docs/quality/stage-NN`
 (the frozen fixture `tests/quality.scene.js` — never edit it: improve the engine's defaults) and must keep the golden
 targets it does not aim at unchanged. `Reel.real.probe()` describes the last realistic frame (lens, focus, key light,
 every eye: `x y r dist front pupil local dir catch`, each subject's `box`, `face` rig weights, `person` / `stylized`);
@@ -1052,6 +1094,32 @@ react: { camera: { shake: 'bass', amount: 0.4 },   // 0…2, a seeded shake on t
 
 next to `scenes` or on a scene (a part it names replaces the video's whole part: `block: { scale: 'onset', amount: 0 }` turns
 it off there). A reader without the analysis fails the build with the command.
+
+### Particles, liquid and light (modules/fx.js)
+
+```js
+block: { type: 'particles', kind: 'confetti', burst: '@won', origin: [540, 1240] }       // or emit: 'fountain' | 'attract' …
+particles: [{ kind: 'snow' }, { kind: 'leaves', layer: 'front', from: '@leaves' }]         // a scene's layers (or the video's)
+block: { type: 'liquid', container: 'beaker', level: 0.72, fillAt: '@pour', pour: true, bubbles: 22, value: { to: 250, suffix: ' ml' } }
+block: { type: 'figure', object: 'bulb', shine: '@new', flare: '@idea' }                  // on any block
+shine: { on: 'title', at: '@million' },  flare: { at: '@merge', on: 'figure' }             // scene keys
+```
+
+**Particles**: twelve kinds (catalog: "Particle kinds") from nine emitters ("Emitters"). Each particle is a hash of
+(seed, index): a frame computes only the particles alive now, each in closed form (ballistic under gravity with linear
+drag toward a wind, a seeded turbulence and sway) — no state, any frame alone, the same pixels every time. A continuous
+field has `count` alive at once (prewarmed: full on its first frame); a `burst` throws `count` at once on a word. Under
+`//@loop on` the rate is rounded to a whole number per period (the scene's; the video's for a video-level layer) and the
+properties repeat with it, so the field closes. A block draws in its box among the blocks and reports a `particles` mark;
+a scene's `particles` (scene-local times) or a video's (global times, `from` / `to`) is a layer: `back` (behind the
+blocks), `front`, `hud`. A track can carry one (`block: { type: 'particles', … }`). Drawing is batched (confetti, sparks,
+rain: a handful of paths) or sprites (`Reel.sprite`). **Liquid**: a container fills to `level` over `fill` s (or
+`levels` keyframes, or `follow: n` a counter block) with a surface of damped standing waves excited where the level
+starts and stops and where drops land; `pour`, `drops`, `bubbles`, `blobs` (metaballs traced into crisp contours: a lava
+lamp, `mode: 'merge'`), a `value` readout that counts beside the level. **Shine**: the block (or the title) is drawn
+again into a scratch buffer and a specular band is added only where it has paint; **flare**: a bloom, rays, an
+anamorphic streak and ghosts. Fixture `tests/fx.scene.js`, unit tests `tests/unit/fx.test.js`. Cost at 1080×1920
+(Chromium software canvas, median of 24 frames): see the README's "Particles, liquid and light".
 
 ### Kinetic type and acting (modules/kinetic.js)
 
@@ -1157,6 +1225,33 @@ bad one). Every write and every build checks the contrast bounds: on each of the
 4.5 : 1 against both ends of the background, the accent 3 : 1 on every light mood (invent and breed repair a palette
 deterministically). A missing or invalid genome fails the build with one line (`//@style genome:x: no
 styles/genomes/x.json (have: …)`). Hand-written styles are untouched. Fixtures: `tests/genome*.scene.js`.
+
+### Variety (tools/stylediff.py)
+
+`reely style distance` draws the same reference scene, `tests/variety.scene.js` (four scenes: a title, a figure, a chart,
+a comparison, a flow, the actor, the captions — all there from each scene's first frame), in every 2D style and genome at
+the proxy's 540 × 960, one contact frame per scene, and measures a perceptual signature on the pixels: **colour** (eight
+dominant OKLab colours by k-means, compared by a debiased optimal-transport cost; lightness and chroma spread, dark / light
+/ saturated shares, a chroma-weighted hue histogram), **texture** (soft and hard edge density, the gradient-orientation
+histogram, the high-frequency share, the grain of flat areas), **shape** (stroke — what a 5 × 5 median removes — against
+fill, roundness, axis-aligned edges, dark outlines), **layout** (the mass on a 4 × 6 grid) and **type** (the title band's
+ink, polarity, stroke width, chroma). Each group is divided by its median between the hand-written styles (`NORM`;
+`--calibrate`) and weighted (`WEIGHTS`): 0 is the same pixels, ≈ 1 two ordinary different styles. It prints the closest
+pairs and writes `out/variety/variety.latest.json` (`reely-variety/1`) and `variety.latest.png` (every style's four frames,
+the matrix as a heatmap, the closest pairs side by side). `--check` exits 1 on two styles under `BAR` (0.25) or a probe
+the bar does not catch (`PROBES`: flat with one palette slot repainted — `label%slot=#hex` patches the style's palette in the
+page — origami in candy with its accent changed, origami in candy against its own colours). A signature comes from
+`tests/variety.signatures.json` while its key (the style's file or genome, the fixture, the palette) is unchanged, else it is
+drawn (≈ 6 s) — so a new style file is in the check by itself; `--update` measures everything again and rewrites the cache
+(do it when a style's look changes through the engine, which the key does not see). `--palettes`: the palette axis
+(origami in every palette, colour distance; a pair under 0.3 is a warning) and every style in `//@palette electric` — a
+style whose pixels do not change ignores `//@palette`. Measured: the closest pairs are genome:flatcut · genome:zuba 0.31
+and papercut · glossy 0.33; flat, watercolor, papercut, neon, retro and glossy ignore `//@palette`; ocean · arctic read
+alike. `reely style library` writes `docs/styles-library.md` + `docs/img/styles-library.webp` (each style's look, ground,
+colour, swatches, texture, type, motion signature, nearest look, best-for topics). `reely style differ [--last 3]` ranks the
+styles and palettes by their distance to the last delivered videos in `videos/.ledger.json` (cached signatures, nothing
+drawn); `reely concepts` leans its choice of style toward one that looks unlike them (`LOOK`, a tie-breaker, not scored).
+Tests: `tests/unit/stylediff_test.py` (the maths on synthetic pictures), `tests/browser/variety.py` (the check in selftest).
 
 ### Eyetrace (tools/eyetrace.py)
 
@@ -1550,6 +1645,94 @@ Entrance (what `land` counts back from): 0.85 s — the ring pops on the point, 
 { type: 'pin', text: 'vocal folds', note: 'they buzz', to: 'head', at: '@folds' }
 ```
 
+#### `fold`
+
+A card that unfolds from a crease — a gatefold (two doors swinging open), an accordion (a zig-zag of panels dropping open) or a folded corner turning back — each facet foreshortened and lit by its angle, its face (an object, a label, a note) revealed as it opens.
+
+| parameter | |
+|---|---|
+| `style` | 'gatefold' (default) \| 'accordion' \| 'corner' — how the card is folded |
+| `label` | the card’s headline (one line) |
+| `note` | a smaller line under it |
+| `object` | a library object on the card’s face |
+| `panels` | accordion: 2–5 panels (default 3) |
+| `color` | the accent: the band behind the object and the back of the folded paper (default the accent) |
+| `paper` | the card's paper (default: white on a light scene, a dark sheet on a dark one) |
+| `dur` | seconds the unfolding takes (default 1.1) |
+| `params` | parameters of a parametric object |
+| `colors` | slot overrides of the object |
+
+Entrance (what `land` counts back from): `dur` (1.1 s) — the card is fully open and its face settled.
+
+```js
+{ type: 'fold', style: 'gatefold', object: 'bulb', label: 'one idea', note: 'unfolded', at: '@idea' }
+```
+
+#### `particles`
+
+A particle system in the block’s box: confetti, sparks, bubbles, dust, snow, rain, smoke, steam, stars, petals, leaves or any library object (icons), from an emitter — an area, a point, a line, a burst on a word, a fountain, an orbit, or drawn into a target. Closed-form physics: every frame stands alone, and a //@loop on video closes.
+
+| parameter | |
+|---|---|
+| `kind` | `confetti` `sparks` `bubbles` `dust` (`motes`) `snow` `rain` `smoke` `steam` `stars` (`twinkles`) `petals` `leaves` `icons` (default `dust`; see "Particle kinds") |
+| `emit` | `area` `fall` `rise` `point` `line` `burst` `fountain` `orbit` `attract` (default: the kind’s; `burst` when `burst` is given — see "Emitters") |
+| `burst` | when it goes off: `'@word'`, seconds, or a list — `count` particles at once |
+| `count` | particles alive at once (a continuous emitter), or per burst |
+| `life` | seconds a particle lives, or [min, max] |
+| `size` | px, or [min, max] (the near ones are the large ones) |
+| `speed` | px/s at birth, or [min, max] |
+| `angle · spread` | degrees of the birth direction (0 right, 90 down, −90 up) and either side of it |
+| `gravity · drag · wind` | px/s² down · 1/s (velocity relaxes toward `wind` + gravity / drag) · [x, y] px/s |
+| `turbulence · sway · spin` | px of seeded wander · px of side-to-side sway · rad/s of turning |
+| `origin` | [x, y] — a point emitter’s, a burst’s, a fountain’s source (default: the box’s middle; a point’s: its foot) |
+| `line` | [[x0, y0], [x1, y1]] — a line emitter |
+| `area` | { x, y, w, h }, 'stage' or 'frame' (default: the block's box) |
+| `target` | emit: 'attract' — where they fly: 'figure', a label's words, { block: n } or [x, y] (default 'figure') |
+| `center · radius · tilt` | emit: 'orbit' — the ring’s middle, its radius px and how flat it is (0…1, default 0.32) |
+| `until` | when a continuous emitter stops (the last ones live out their life) |
+| `colors · color` | palette roles or colours (default: the kind’s — the palette for confetti, white-hot to the accent for sparks …) |
+| `object · objects` | kind: 'icons' — the library object(s) it emits |
+| `opacity · blend · glow` | 0…1 · 'add' or 'normal' (default: the kind's) · attract: a light where they land (default on) |
+| `prewarm · seed · max` | true: full from the first frame (default for fall, rise, area and orbit) · varies the field · a cap on the particles drawn (6000) |
+
+Entrance (what `land` counts back from): none of its own: a continuous emitter is full from the block's start (prewarmed, faded in over 0.6 s) or starts emitting there; a burst goes off at `burst`.
+
+```js
+{ type: 'particles', kind: 'confetti', burst: '@won', origin: [540, 1100] }
+```
+
+#### `liquid`
+
+A container — a glass, a beaker, a flask, a bottle, a jar, a tank, a round flask or an outline of your own — that fills to a level on a word with a sloshing surface; a stream poured into it, drops that fall and splash, bubbles that rise, blobs that merge (a lava lamp); the level can follow a counter, with a readout that counts beside it.
+
+| parameter | |
+|---|---|
+| `container` | `glass` `beaker` `flask` `bottle` `jar` `tank` `round` `none` (default `beaker`; see "Containers") |
+| `shape` | instead: the interior’s outline [[u, v], …] in a 0…1 box (u across, v down), open at the top |
+| `level` | how full it ends, 0…1 (default 0.7) |
+| `from` | how full it starts, 0…1 (default 0) |
+| `fill` | seconds the level takes to rise (default 1.8) |
+| `fillAt` | when the fill starts (default: 0.45 s into the entrance; a word anchor) |
+| `levels` | instead: keyframes [[time or '@word', 0…1, ease], …] — it can rise, fall and rise again |
+| `follow` | the number (from 1) of a counter block in this scene: the level rises as it counts |
+| `color` | the liquid’s colour (palette role or colour; default palette 1) |
+| `pour` | true, or { origin: [x, y], from, to, width }: a stream poured in from above while the level rises |
+| `drops` | '@word', seconds or a list — or { at, origin: [x, y], size }: drops that fall in and splash |
+| `bubbles` | true or a count: bubbles rising through the liquid |
+| `blobs` | a count, or { count, color, mode: 'lava' \| 'merge', at }: metaball blobs — a lava lamp, or droplets that flow together |
+| `slosh` | 0…3: how much the surface moves (default 1) |
+| `value` | true (the level in %) or { from, to, decimals, prefix, suffix, color }: a readout beside the level that counts with it |
+| `label` | text under the container |
+| `note` | a smaller second line under the label |
+| `ticks` | graduation marks (default on a beaker, flask and tank) |
+| `size` | the container’s height in px (default: as tall as the box allows) |
+
+Entrance (what `land` counts back from): 0.6 s for the container; the level then rises over `fill` (1.8 s) from 0.45 s into the entrance — `land` counts back from the full level.
+
+```js
+{ type: 'liquid', container: 'beaker', level: 0.75, fillAt: '@pour', pour: true, value: { to: 250, suffix: ' ml' }, label: 'water' }
+```
+
 ### Object catalog
 
 Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).
@@ -1718,6 +1901,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `series` | 5 | series — //@series <name> lays series/<name>.json (a bible: cast, set, light, look, music, an opening) under the scene file: a scene's `series: 'opening'` is the bible's template, a shot's subject named after a cast member is that member, a shot without a set or a light takes the bible's | scene `series` | validate |
 | `motion` | 10 | motion signatures — //@motion classic \| style \| <style id> and a video-level `motion` give blocks' entrances, the actor, tracks' enter / exit and the camera the style's ease, overshoot, anticipation, settle, twos and stagger; S.move(at, opts), Reel.motion.anticipate / overshoot / follow / arc / hold; the `pulse:` key's checks | video `motion` · meta `motion` | boot, scene, validate |
 | `tension` | 15 | the tension curve — `tension: 'rise-break-release'` (a named arc), points [[time, value, ease], …] or a scene's `tension: 0.8`; Reel.tension.at(T), S.tension; it drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture's accent and the cuts' length | scene `tension` · video `tension` | boot, scene, transition, validate |
+| `cuts` | 16 | premium cuts and paper folds — transition types fold (a paper fold), curl (a page curl), shape (circle, diamond, blob or a library object grows from a point), liquid (a fluid wipe with a meniscus), zoom (zoom-through with motion blur), flash (a light leak), panels (the picture splits into panels that slide apart), stripes (venetian stripes), each with its own length, ease and sound; a `fold` block (a card that unfolds: gatefold, accordion, corner); a scene's `rack: '@word'` racks the lens's focus onto the figure on the word | scene `rack` | boot, validate |
 | `edit` | 17 | the director's eye — `coverage: ['front', '3/4']` (two angles of a scene and an edit between them on the phrases), `punch: 'auto' \| ['@word']` (jump cuts ~1.2× closer on the stressed words), `insert: { at: '@word', dur, block \| object \| shot }` (a B-roll cutaway while the narration runs on); Reel.edit.plan(i) / at(i, t) / cuts() | scene `punch` `coverage` `insert` | boot, world, validate |
 | `multiplane` | 18 | real depth — `planes: [{ depth: 0…3, object \| objects \| draw \| block \| track, at, size, blur }]` on a scene or the video move with the camera by their depth (travel × depth, zoom^depth), sorted far to near; `lens: { focus, aperture, bokeh, haze, vignette, grain }` blurs each plane by \|depth − focus\| × aperture (a rack focus as a track or a camera key's focus), opens its highlights into bokeh and tints far planes; text stays sharp | scene `planes` `lens` · video `planes` `lens` | boot, world, validate |
 | `droste` | 19 | the video that contains itself — `droste: { frame: 'figure' \| { block: n } \| [x, y, w, h], depth, zoom: 'loop' \| n, rot, lag, sound: 'shepard' }` on a scene or the video draws the world at T into its own frame, recursively, outermost first from one buffer; zoom 'loop' flies one level in over the video (magnified s^(−t/D) about the frame's fixed point), so a //@loop on video's last frame runs into its first, and the Shepard bed rises with it | scene `droste` · video `droste` | boot, world, validate |
@@ -1725,13 +1909,15 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `beats` | 25 | the music's beat grid — Reel.beats.at(T), S.pulse, Reel.beats.drive; '@beat' '@bar' '@half' '@onset' '@drop' '@section' anchors | meta `music` `beats` `loop` | boot, scene, anchors `@beat` `@bar` `@half` `@onset` `@drop` `@section`, validate |
 | `tracks` | 30 | tracks: layers on the video's timeline (an object, a label, a draw() or a block) that live across scene cuts — keyframes, paths, follow-through, cycles; under / over the scene's world or on the hud | video `tracks` · meta `loop` | boot, transition, under, over, post, validate |
 | `kinetic` | 35 | kinetic type and acting — a `kinetic` block (or scene key) sets the say's words as moving type on their narration timings (pop slam type wave stack split; *emphasis*, stress measured in the voice, beat snapping; the captions step aside); `actor: { act: 'auto' }` acts the say by rules (think wow point wave count) and `lips` moves the mouth with the voice | scene `kinetic` · meta `narration` | boot, scene, validate |
-| `loop` | 40 | loop mode, the picture side: S.cycle(n) / Reel.loop.phase(T, n) and Reel.loop.noise(T, { seed, speed }) close over the video; Reel.loop.audit() names every layer that does not close its cycle (`reely loopqa` measures the seam) | meta `loop` `outro` | boot, scene, validate |
+| `loop` | 40 | loop mode, the picture side: S.cycle(n) / Reel.loop.phase(T, n) and Reel.loop.noise(T, { seed, speed }) close over the video; Reel.loop.audit() names every layer that does not close its cycle (`reely loopqa` measures the seam) | video `loop` · meta `loop` `outro` | boot, scene, validate |
 | `reactive` | 45 | audio-reactive visuals — S.audio.level / band / onset / wave / silent read `reely analyze`'s per-frame analysis of the mix and the stems (//@analysis x.audio.json), a pure lookup at the frame's time; `react: { camera: { shake: 'bass' }, block: { scale: 'onset' }, world: { freeze: 'silence' } }` | scene `react` · video `react` · meta `analysis` | boot, scene, validate |
 | `morph` | 50 | match cuts and morphs — transition: { type: 'match', from, to } glues the outgoing scene's marked box to the incoming scene's and carries both pictures with it; { type: 'morph', from: 'sun', to: 'globe' } turns one library object into the other over that movement (paths resampled and matched, colours in Lab, the style's brushes); Reel.morph.path(a, b, k) for draw() code and tracks | — | validate |
 | `worlds` | 50 | living styles — `worlds: [{ from, to, style, palette, via }]` (global times) or a scene's `world: 'pixel'` hand stretches of the video to other styles; a change is a transition between universes: the same scene painted in both worlds through a mask (bloom, pixelate, paper-tear, scan or any transition), at a cut the cut itself; every style lookup answers per frame | scene `world` · video `worlds` | boot, transition, validate, styleFor, styles |
 | `graphics` | 52 | graphics in the world — a `pin` block points a plated label at a 3D anchor of the realistic shot (head, eye, hand, [x, y, z]) projected through its camera on every frame (Reel.real.project), so it moves with the push-in and the operator's hands; `transition: { type: 'into', target: 'head' }` flies the outgoing shot at the target and opens the next scene's diagram out of it through an iris; `captionStyle: 'word'` sets one word at a time; the shot's `graphics: [{ type: 'waveform' }]` (styles/realistic.js) hangs a glowing waveform in the air that moves with the voice | meta `style` `loop` | validate |
+| `fx` | 54 | effects that make a stylized scene alive — the `particles` block and a scene's or the video's `particles: { kind, emit, … }` layer (confetti, sparks, bubbles, dust, snow, rain, smoke, steam, stars, petals, leaves, icons; area, fall, rise, point, line, burst on a word, fountain, orbit, attract into a mark: closed-form physics, periodic under //@loop on), the `liquid` block (a container that fills on a word, sloshes, pours, drips, fizzes and grows lava blobs) and light: `shine: '@word'` on any block or a scene's `shine` / `flare` — a specular band that sweeps the shape, a lens flare on a word | scene `particles` `shine` `flare` · video `particles` | under, over, hud, validate |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, room (a short reverb), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
+| `arrange` | 61 | the score arranged — `//@music … arrange=on` (or `music: { arrange: { feel, drums, bass, motif, sections } }`): sections on bar lines (intro verse build drop breakdown outro; the drop on the tension peak), a chord progression per mood, a quiet synthesised groove with fills, a snare roll, a riser and a crash, a bass line and a two-bar motif that returns; a //@loop on video's arrangement turns back into its first bar (V → I at the seam) | meta `music` | validate |
 | `foley` | 62 | automatic foley and spatial sound — `foley: 'auto' \| { density, palette, gain }` listens to the picture (Reel.marks, the camera, the tracks, the cuts, the world changes) and places Reel.synth taps, knocks, ticks, swishes, thumps and air at their exact times on the fx bus, never doubling a sound the video makes; every foley sound (and an sfx, cue or bed with a `source`) is panned where its cause is on screen and placed at its depth; `mix: { spatial: false }` turns that off | video `foley` | validate |
 | `musicform` | 63 | music with a form — `music: { form: 'auto' \| [[time, section], …] }` or a scene's `form: 'drop'`: the generative score plays an intro, a build (the filter opening, the arpeggio doubling, a riser), a drop on the tension peak (an impact after a declared silence: a mute of the music bus, or `hush: 'all'`) and the landing; '@drop' and '@section:build' anchors on the score | scene `form` · meta `music` | validate |
 | `voicescore` | 64 | the score listens to the narrator — `voicescore: { follow: true }`: the generative score thins its pad and drops the arpeggio under every phrase, plays a pickup into each breath, and resolves a sentence that rises (a question) to a suspended chord and one that falls home (the voice's pitch: window.__VOICE__.pitch); `groove: 'beat' \| 'half'` is `reely narrate --groove`: the stressed syllables on the beat grid | video `voicescore` · meta `narration` `music` | validate |
@@ -1786,6 +1972,37 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `crescendo` | one straight climb from calm to the peak at the end | 0 → 0.2 · 1 → 1 |
 | `decay` | starts at the peak and lets go | 0 → 1 · 1 → 0.2 |
 | `steady` | level at 0.5: everything as authored, a fixed reference | 0 → 0.5 · 1 → 0.5 |
+
+#### Transitions (`transition: { type, duration, ease, … }` on the scene the cut leads into; modules/cuts.js adds the premium ones)
+
+| type | length · ease | keys | what it does |
+|---|---|---|---|
+| `cut` | 0 | — | a hard cut: the new scene is simply there (no sound) |
+| `dissolve` | 0.9 · ioCubic | scale, band | an organic noise dissolve (the default when a style names none) |
+| `wipe` | the style’s | angle, feather, bands, bandWidth | an angled soft wipe, bands of colour ahead of it |
+| `iris` | the style’s | x, y, feather, ring, ringWidth, ringGlow | a circle opens from a point, a glowing ring on its edge |
+| `brush` | the style’s | strokes, wet, wetAlpha | broad brush strokes paint the new scene on |
+| `tear` | the style’s | tilt, jag, rim, paper, shadow | the top sheet is torn away |
+| `push · slide` | 0.9 · ioCubic | dir, shadow | the pictures move (engine.js): see "Cuts that move" |
+| `match · morph · into` | 0.9 · ioCubic | from, to · target, stop | the cut hides in a movement (modules/morph.js, modules/graphics.js) |
+| `dots · pixels · blinds · clock · scan · split · diamonds` | the style’s | gap · cell · slats, vertical · — · line, lineWidth · vertical · gap | the kit’s masks (styles/_kit.js), for a style built on the kit or a genome: dots, pixels, slats, a clock hand, a scan line, two doors from the middle, diamonds |
+| `fold` | 1.15 · ioSine (a signature’s under //@motion style) | dir, crease, paper, shadow | the outgoing picture folds in half along a crease like paper (a lit front, the back of the sheet, a shadow), then the folded half-sheet lifts and leaves |
+| `curl` | 1.05 · ioCubic (a signature’s under //@motion style) | from, paper, shadow | a page curl: a corner of the outgoing picture peels back over the page and off it, the new scene under it |
+| `shape` | 0.95 · ioCubic (a signature’s under //@motion style) | shape, at, color, spin | the new scene grows through a shape from a point (circle, diamond, blob, or a library object), a band of colour just ahead of it |
+| `liquid` | 1.2 · ioSine (a signature’s under //@motion style) | dir, color, color2, waves | a fluid wipe: two waves of colour with a lit meniscus and droplets rise through the frame, the new scene in the last |
+| `zoom` | 0.8 · linear | at, amount, blur | zoom-through: the camera rushes into the outgoing picture and the incoming one pulls out of the same point, with motion blur and a breath of light |
+| `flash` | 0.8 · linear | color, color2, peak | a light leak: warm light flares in from the edges of the frame and blooms, the new scene under its brightest moment |
+| `panels` | 0.95 · linear (a signature’s under //@motion style) | count, dir, color | the outgoing picture splits into panels that slide apart, alternate ones each way, the new scene settling in behind them |
+| `stripes` | 0.95 · linear (a signature’s under //@motion style) | count, angle, color | venetian stripes: the new scene slides in stripe by stripe from alternating sides, a stripe of colour leading each |
+
+```js
+transition: { type: 'fold', dir: 'left' }                     // the old picture folds in half like paper and leaves
+transition: { type: 'curl', from: 'bottom-right' }             // a page curl
+transition: { type: 'shape', shape: 'star', at: [540, 900] }   // the new scene grows through a star
+transition: { type: 'liquid', dir: 'up', color: 2 }             // a fluid wipe in palette colour 2
+transition: { type: 'zoom', amount: 3 }                          // zoom-through
+transition: { type: 'flash' }  ·  { type: 'panels', count: 3 }  ·  { type: 'stripes', count: 7, angle: -12 }
+```
 
 #### The edit inside a scene (`punch`, `coverage`, `insert` on a scene; times are scene-local seconds or word anchors)
 
@@ -2048,6 +2265,88 @@ tracks: [
 | `outline` | the dark outline, × the size (default 0.16) |
 | `plate` | true: the style's caption chip behind the word instead of the outline |
 | `y` | the word’s centre (default: on the caption line, its bottom at y 1500) |
+
+#### Particle kinds (`kind:` of a `particles` block, or of a scene's or the video's `particles: { … }` layer)
+
+| kind | what it is | emitter · count · life · size · speed |
+|---|---|---|
+| `confetti` | paper squares and strips in the palette that tumble (they flash as they turn), flutter and sway | fall · 140 (burst 170) · 4.5 s · 16–30 px · 140–230 px/s |
+| `sparks` | hot streaks that shoot, arc under gravity and cool from white through the accent | fountain · 180 (burst 160) · 0.5–1.2 s · 1.8–4.4 px · 700–1550 px/s |
+| `bubbles` | glassy bubbles with a rim and a highlight that rise and wobble | rise · 36 (burst 40) · 6 s · 10–44 px · 90–210 px/s |
+| `dust (`motes`)` | motes that drift slowly and glint in the light | area · 110 (burst 60) · 4–9 s · 2–7 px · 4–22 px/s |
+| `snow` | soft flakes that fall and sway, the near ones larger, faster and softer | fall · 240 (burst 120) · 9 s · 3–15 px · 60–160 px/s |
+| `rain` | thin streaks that fall fast and slanted | fall · 200 (burst 120) · 2 s · 1.6–3.4 px · 1500–2100 px/s |
+| `smoke` | soft grey puffs that rise, swell, curl and thin out | point · 30 (burst 18) · 2.6–4.2 s · 110–190 px · 55–120 px/s |
+| `steam` | white wisps that rise fast from a point and vanish | point · 20 (burst 14) · 1.6–2.8 s · 60–110 px · 90–170 px/s |
+| `stars (`twinkles`)` | four-pointed glints that flare and fade in place | area · 46 (burst 40) · 1.1–2.4 s · 14–40 px · 0–8 px/s |
+| `petals` | petals that drift down, turning over and over in a breeze | fall · 60 (burst 60) · 9 s · 32–58 px · 80–150 px/s |
+| `leaves` | leaves with a midrib that tumble down in a breeze | fall · 34 (burst 40) · 9 s · 44–78 px · 90–170 px/s |
+| `icons` | any library object (`object`, or `objects: [...]`) emitted as particles — hearts, stars, coins of the style | fall · 18 (burst 26) · 7 s · 48–90 px · 110–190 px/s |
+
+#### Emitters (`emit:`)
+
+| emit | where the particles come from |
+|---|---|
+| `area` | anywhere in the area, moving at `speed` toward `angle` ± `spread` |
+| `fall` | from above the area's top edge, falling through it (wider upwind, so a wind never empties a side) |
+| `rise` | from below the area's bottom edge, rising through it |
+| `point` | from `origin` [x, y] (default: the middle of the area’s foot), toward `angle` ± `spread` |
+| `line` | from anywhere along `line: [[x0, y0], [x1, y1]]` |
+| `burst` | all at once at each `burst` time ('@word', a list): out of `origin` in every direction (`spread` 180), slowed by drag |
+| `fountain` | a jet up out of `origin` (angle −90, spread 32) that falls back under gravity |
+| `orbit` | around `center` (default the area’s middle) at `radius` px (a ring ± 15 %), `tilt` 0…1 flattening it into an ellipse; the far half dimmer |
+| `attract` | drawn into `target` — a mark ('figure', a label's words, { block: n }) or [x, y] — from the area around it, on a curving path, arriving as they end (`glow`: a light where they land) |
+
+#### Particle layers (`particles: { kind, …, layer }` on a scene — scene-local times — or next to `scenes` — global times; a list for several)
+
+| key | what it does |
+|---|---|
+| `layer` | 'back' (behind the actor and the blocks; the default for the kinds that fill the air) · 'front' (over them; the default for bursts, confetti, sparks and icons) · 'hud' (over the title) |
+| `from · to` | when the field starts (it fades in, full: prewarmed) and when it stops emitting |
+| `area` | default: the whole frame for `area` `fall` `rise` fields, the stage for the rest; { x, y, w, h }, 'stage' or 'frame' |
+| `…` | every key of the `particles` block (kind, emit, count, …) |
+
+#### Containers (`container:` of a `liquid` block)
+
+| container | what it is |
+|---|---|
+| `glass` | a tumbler: a little wider at the mouth, a thick base |
+| `beaker` | a lab beaker: straight sides, a spout, graduation marks |
+| `flask` | an Erlenmeyer flask: a narrow neck over a cone |
+| `bottle` | a bottle: a neck, round shoulders, a straight body |
+| `jar` | a jar: a wide rounded box |
+| `tank` | a tank: a wide box with square corners |
+| `round` | a round-bottomed flask: a neck over a sphere |
+| `none` | no container: blobs and drops float in the box |
+
+#### Shine and flare (`shine: '@word'` or `flare: '@word'` on any block; a scene's `shine: { on: 'title' | 'blocks' | n, at }`, `flare: { at, on }`)
+
+| key | what it does |
+|---|---|
+| `shine` | a specular band that sweeps across the block's own shape (drawn again into a buffer, the band laid only where it has paint), a glint at its corner as it leaves: `'@word'` or { at, dur (0.9 s), width (0.16 of the diagonal), angle (24°), color, strength (0.85), glint, every, repeat } |
+| `shine.on` | a scene's shine: 'blocks' (every block: the default), a block's number (from 1), or 'title' (the title's letters) |
+| `flare` | a lens flare: a bloom, a starburst of rays, an anamorphic streak, a halo and ghosts along the line through the frame's centre — `'@word'` or { at, on (a scene's: 'figure', a label's words, { block: n }, [x, y]), dur (1.3 s), size (300 px), color, rays (12), streak, ghosts, strength } |
+
+#### Arranged score (`//@music … arrange=on`, or `music: { arrange: { … } }` next to `scenes`)
+
+| section | what it plays |
+|---|---|
+| `intro` | the pad and a hint of the motif, a shaker; no kick, no bass |
+| `verse` | the groove at rest: kick, backbeat, bass, the motif stated and answered |
+| `build` | the filter opens, the hats double, a snare roll and a riser over its last bar |
+| `drop` | everything: a crash on its first beat, the full groove, the motif an octave up, doubled |
+| `breakdown` | the drums fall away and the pad is filtered down, then opens again; the motif far off |
+| `outro` | the groove thins: a kick on one, the motif once more, the pad settles |
+
+#### Feels (`music: { arrange: { feel } }`; default from the mood: dreamy calm → float, playful upbeat → bounce, wonder → glow, tense → pulse, tech → drive)
+
+| feel | what it plays |
+|---|---|
+| `float` | half time and soft: a low kick on one, a rim on three, a shaker in eighths |
+| `bounce` | pop on the beat: a bouncing kick, claps on two and four, eighth hats, a pushed bass |
+| `glow` | a soft backbeat: kick on one and the and of three, a rim on two and four, a shaker |
+| `pulse` | half time and dark: a heavy kick, a snare on three, sixteenth hats, toms in the fills |
+| `drive` | four on the floor: offbeat open hats, claps on two and four, an offbeat bass |
 
 #### Music form (`music: { form: 'auto' }` — from the tension curve or the director's arc — or `[[time, section], …]`, or a scene's `form: 'drop'`)
 

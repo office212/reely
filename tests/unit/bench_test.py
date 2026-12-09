@@ -108,3 +108,13 @@ check(bench.check_line("genome:zuba", 17.0, 40.0, budgets)[0] is None, "a genome
 if FAILED:
     sys.exit(1)
 print("✓ bench: sample, stats, normalise, budgets, judge, every style budgeted, the check line")
+
+# the bench's sink: the lead-in frame before each run of the sample is sent, and left out of the frames kept for the encoder
+flags = bench.preroll_flags([1.0, 1.0 + 1 / 30, 2.0, 2.0 + 1 / 30, 2.0 + 2 / 30], 30)
+check(flags == [True, False, False, True, False, False, False], f"a lead-in before each run of the sample: {flags}")
+import io
+buf = io.BytesIO(); keep = bench._Keep(buf, [True, False, True, False])
+for b in (b"a", b"b", b"c", b"d"):
+    keep.write(b)
+check(buf.getvalue() == b"bd", "the sink keeps the sample's frames only")
+print("✓ bench: the sink's lead-ins")
