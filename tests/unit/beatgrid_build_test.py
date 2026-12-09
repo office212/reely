@@ -171,6 +171,14 @@ def test_off_grid(tmp):
     check(not probs and len(warn) == 1 and "the cut into scene 3 and the loop's wrap" in warn[0] and "a loop's cuts belong on the bar" in warn[0],
           f"a loop off the bar grid: one line naming the cut and the wrap: {probs or warn or said}")
 
+    # a narration across the wrap (tools/across.py) cannot be padded by `reely narrate --grid`: the line names the tails instead
+    grid = {"loop": True, "offGrid": [{"scene": 3, "off": 0.4}]}
+    plain = builder.grid_warnings(grid, Path("videos/x.scene.js"), True)
+    across = builder.grid_warnings(grid, Path("videos/x.scene.js"), True, across=True)
+    check(len(plain) == 1 and "--grid bar` pads" in plain[0], f"a narrated loop off the grid is told to pad onto it: {plain}")
+    check(len(across) == 1 and "--snap bar` prints the `tail`" in across[0] and "pads each" not in across[0],
+          f"…one narrated across its wrap is told the tails instead: {across}")
+
 
 def test_narrate_grid(tmp):
     says = ["Every cut of this video waits for the next bar line of the music.", "The music keeps its tempo as written.", "So the last cut lands on the bar too."]

@@ -903,7 +903,7 @@ instrument set, groove patterns, a harmonic language, a lead written by rules an
 brass, bells, chip voices, 808 / reese / finger basses, a kit per genre with velocity layers, humanised timing and swing,
 chorus, tempo-synced delay, reverb, sidechain pump, vinyl and tape for lofi, glue, a limiter) into ONE stereo buffer on the
 music bus — no samples, the same bytes everywhere, about 4–7 s of CPU for 70 s. A genre brings its mood (optional then) and
-tempo, is an arranged score (`arrange=` is not needed; `music.arrange: { … }` is refused), takes `//@sfx subtle` and, in a
+tempo (played as written in a video whose scenes have lengths of their own — `lock=on` is then off unless written), is an arranged score (`arrange=` is not needed; `music.arrange: { … }` is refused), takes `//@sfx subtle` and, in a
 `//@loop on` video, `fit`. Personalised next to `scenes`:
 
 ```js

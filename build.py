@@ -892,12 +892,13 @@ def beat_drivers(src):
     return sorted({("S." if m.group(1) else "Reel.beats.") + (m.group(1) or m.group(2)) for m in BEAT_DRIVERS.finditer(COMMENTS.sub(" ", src or ""))})
 
 
-def grid_warnings(grid, scene_path, narrated, padded=None, src=""):
+def grid_warnings(grid, scene_path, narrated, padded=None, src="", across=False):
     """
     The build's lines about the beat grid (printed with '!', never fatal): cuts off the bar grid in a video that moves to the
     beat (a beat anchor, motion its code drives by the pulse: S.pulse, S.drive, Reel.beats.at …, or a track whose cycle counts
     beats) or loops; words that are
-    also heads.
+    also heads. `across`: the narration runs across a loop's wrap (tools/across.py), which `--grid` refuses — the fix
+    named is then the tails `reely beats --snap bar` prints.
     """
     if not grid:
         return []
@@ -916,7 +917,8 @@ def grid_warnings(grid, scene_path, narrated, padded=None, src=""):
         by = ", ".join("no bar line near" if o["off"] is None else f"{o['off']:+.2f} s" for o in off)
         why = f"this video times motion to the beat ({', '.join(uses)})" if uses else "a loop's cuts belong on the bar"
         fix = (f"`reely narrate {scene_label(scene_path)} --grid bar` pads each scene's tail onto the next bar line"
-               + (" (--grid beat put them on beats)" if padded == "beat" else "") if narrated
+               + (" (--grid beat put them on beats)" if padded == "beat" else "") if narrated and not across
+               else f"`reely beats {scene_label(scene_path)} --snap bar` prints the `tail` of each scene that lands its cut on one (`--grid` cannot pad a narration that runs across the wrap)" if across
                else f"`reely beats {scene_label(scene_path)} --snap bar` proposes the scene lengths that land on it")
         out.append(f"{' and '.join(what)} {'are' if len(off) > 1 else 'is'} off the bar grid ({by}; a frame is {FRAME:.3f} s) — {why}: {fix}")
     return out
@@ -1721,7 +1723,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         for line in ((probe or {}).get("video") or {}).get("warnings") or []:
             print(f"  ! {line}")
         for line in grid_warnings((probe or {}).get("beatgrid"), scene_path, bool(narr), (narr or {}).get("grid", {}).get("unit") if isinstance((narr or {}).get("grid"), dict) else None,
-                                 scan_src):
+                                 scan_src, across=bool(isinstance((narr or {}).get("loop"), dict) and (narr or {})["loop"].get("across"))):
             print(f"  ! {line}")
         if style_id == "realistic":
             print("  ! realistic renders lit 3D shots. Without a GPU the player and the QA sheet use the draft tier; `reely render` records at full quality\n"

@@ -1848,7 +1848,8 @@
 
   /**
    * The composer's tempo rule: //@music tempo= (or the video's music.tempo), else the mood's; with lock=on (the default)
-   * rounded so a whole number of bars (1–6) fills a //@sceneDuration — every cut lands on a bar line. `o.lock` overrides
+   * rounded so a whole number of bars (1–6) fills a //@sceneDuration — every cut lands on a bar line; a genre in a video
+   * whose scenes have lengths of their own keeps its tempo (lock off unless //@music lock=on). `o.lock` overrides
    * //@music lock (what `reely narrate --grid` asks for). → { tempo, authored, lock, mood }
    */
   function tempoRule(o = {}) {
@@ -1858,8 +1859,11 @@
       GN = genreOf(mm, vm), // modules/musicgenres.js: a genre brings its own mood (the effects' palette) and tempo
       mood = vm.mood || mm.mood || (GN ? GN.mood : Object.assign({ mood: 'dreamy' }, o.style && o.style.sfxPalette).mood),
       authored = +(vm.tempo || mm.tempo || (GN ? GN.tempo : MOODS[mood] && MOODS[mood].tempo)),
-      lock = o.lock != null ? !!o.lock : (mm.lock || 'on') !== 'off',
-      sd = o.sceneDuration;
+      sd = o.sceneDuration,
+      // scenes of their own lengths (narration-timed, //@durations): no fixed scene length a bar could divide — a genre's
+      // tempo is part of what it is (lofi 80, trap 140), so it plays as written unless //@music lock=on asks
+      variable = o.variable != null ? !!o.variable : Array.isArray(Reel.SCENE_DURS) && Reel.SCENE_DURS.some(d => Math.abs(d - sd) > 1e-6),
+      lock = o.lock != null ? !!o.lock : mm.lock ? mm.lock !== 'off' : !(GN && variable);
     let tempo = authored;
     if (lock && isFinite(tempo)) tempo = (clamp(Math.round((sd * tempo) / 240), 1, 6) * 240) / sd;
     // a //@loop on video's score fits its length (//@music fit=on; the default with arrange=on): the tempo bends to the
@@ -1908,7 +1912,8 @@
       pal = Object.assign({ tone: 0, mood: 'dreamy' }, o.style.sfxPalette);
     pal.reverb = Object.assign({ size: 1.6, wet: 0.2 }, pal.reverb);
     const sd = o.sceneDuration,
-      rule = tempoRule({ meta, video: o.video, style: o.style, sceneDuration: sd, duration: o.duration }),
+      starts = o.sceneStarts,
+      rule = tempoRule({ meta, video: o.video, style: o.style, sceneDuration: sd, duration: o.duration, variable: Array.isArray(starts) && starts.length > 1 ? starts.some((t, k) => k && Math.abs(t - starts[k - 1] - sd) > 1e-6) : undefined }),
       base = rule.mood,
       lock = rule.lock,
       tempo = rule.tempo;

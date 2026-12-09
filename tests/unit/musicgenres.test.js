@@ -181,6 +181,17 @@ test('in a video: one buffer on the music bus, the genre’s tempo and mood, hit
   assert.ok(Math.abs((l.S.duration * l.S.tempo) / 240 - Math.round((l.S.duration * l.S.tempo) / 240)) < 1e-9, 'a loop bends the tempo to whole bars');
   assert.equal(l.S.genreScore.loop, true);
   assert.throws(() => session({ music: { genre: 'polka' } }), /no genre 'polka'/);
+  // scenes of their own lengths (narration, //@durations): no scene length a bar could divide, so a genre plays its own
+  // tempo — synthwave 104, not the 114 a lock to these 6.3 s would make of it; //@music lock=on still asks for the lock
+  const durs = [7.1, 6.4, 8.3, 5.9];
+  assert.equal(session({ sceneDurations: durs, music: { genre: 'synthwave' } }).S.tempo, 104);
+  assert.equal(session({ sceneDurations: durs, music: { genre: 'lofi' } }).S.tempo, 80);
+  assert.equal(session({ sceneDurations: durs, music: { genre: 'synthwave', lock: 'on' } }).S.tempo, (3 * 240) / 6.3);
+  // a loop still bends the genre's own tempo to whole bars: 27.7 s at 104 → 12 bars → 103.97 BPM
+  const lv = session({ loop: 'on', sceneDurations: durs, music: { genre: 'synthwave' } });
+  assert.ok(Math.abs(lv.S.tempo - (12 * 240) / 27.7) < 1e-9, `the loop's tempo ${lv.S.tempo}`);
+  // the mood scores keep the lock as they always had it (a whole number of bars in a scene length)
+  assert.equal(session({ sceneDurations: durs, music: { mood: 'tech', tempo: '104' } }).S.tempo, (3 * 240) / 6.3);
 });
 
 test('voicescore: the lead, the arpeggio and the chords step back under a phrase; hits land on the cuts that are on a beat', () => {
