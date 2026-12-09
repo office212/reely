@@ -198,6 +198,7 @@ Per scene:
 | `voice` | who speaks this scene's `say` for `reely narrate`, and how: a preset (`'calm'`), a member of the video's `voices`, `{ preset, speaker, speed, pitch, energy, pause, style }` (see "Narration styles") — or just a Kokoro speaker (`af_heart` `am_michael` `bf_emma` … — `reely voices list`) with `--engine kokoro`; the espeak-ng draft takes its accent and sex |
 | `form` · `mic` · `voiceColor` | this scene's section of the score's form (`'drop'` or `{ section, at: '@word' }`) · where the voice is (`'auto'` or `{ proximity, place }`) · `'inside'` / `'tape'` (see "Music with a form, and the voice"). |
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
+| `ambient` | `false`: no ambient life in this scene (the breath of a hero that entered, the rock after its entrance); `true` adds the style's particles; `{ particles, idle, settle }` tunes it (see "Density and ambient life"). |
 | `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
 | `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
 | `setup(S)` | once per scene; its return value is passed to `draw` as the third argument. |
@@ -208,7 +209,7 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `music` (`{ scenes: { 6: { mood: 'tense' } }, stingers: { 0: 'rise' }, form: 'auto' }`), `beats` (override the director's arc),
 `mix` (see "Sound"), `sound` (beds, cues, samples — see "Sound"), `motion` (see "Motion"), `captionStyle`, `captions: false` (hide captions), `layout: 'safe' | 'legacy'`,
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
-(layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive")
+(layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive"), `ambient` (see "Density and ambient life"),
 `worlds` (see "Living styles"), `droste` and `time` (see "Droste and time"), `planes` and `lens` (see "Multiplane"),
 `colorscript` (see "Colour script"), `foley` (see "Foley and spatial sound"), `voicescore` (see "Voicescore"), `voices` (a dialogue's people — see "Narration styles"), `mic` and `voiceColor` (see "Music with a form, and the voice"), `rewind` (the
 rewind moment: `'7:@word'` or `{ at, what }`, a global time `reely judge` checks — see "Judging a video").
@@ -762,6 +763,7 @@ its quad.
 | mirrored | text is drawn under a negative `ctx.scale` and reads backwards |
 | small text | (warning) a label under 30 px on screen (its size × the transform's scale) |
 | offscreen | (warning) text or a mark is drawn into a private canvas, so the QA cannot see where it lands (what a sprite bake reports is dropped: mark the sprite where it is blitted) |
+| sparse · dead | (warnings) a block scene whose figures and labels cover under 22 % of the blocks' place · one where nothing directed moves for over 2 s (see "Density and ambient life") |
 | frame | a sampled frame is black, one flat colour or blown out, or (a WebGL style) carries the NaN mark (see "The frame guard") |
 
 Every failure is one line — `✗ layout: scene 4 · t=23.24s (3.2s into the scene) · the flow label “…” overflows
@@ -1207,6 +1209,28 @@ again into a scratch buffer and a specular band is added only where it has paint
 anamorphic streak and ghosts. Fixture `tests/fx.scene.js`, unit tests `tests/unit/fx.test.js`. Cost at 1080×1920
 (Chromium software canvas, median of 24 frames): see the README's "Particles, liquid and light".
 
+### Density and ambient life (modules/ambient.js, tools/density.py)
+
+A block scene in a 2D style is dense and alive without being asked. **Size**: a lone `figure` is 560 px (two thirds of
+the stage's width) unless `size` says otherwise, a `liquid` container is as tall as its box allows (as before), a `zoom`'s
+lens tucks under its source's corner (≈ 60 % of the stage). **The backdrop keeps out**: `Reel.blocks.keepout(S)` is the
+union of the scene's block boxes (null without blocks); a style's hero-sized backdrop pieces stay out of it — papercut's
+disc peeks in at a top corner and its clouds cross the strip above the title, isometric's sky cubes stand beside the
+stage (a scene without blocks keeps the historic sky). **Ambient life** (`ambient` next to `scenes` or on a scene;
+`false`: none; `true`: with the particles; `{ particles: false | true | { …a particles spec… }, idle: 0…2, settle: false }`):
+by default a hero picture that ENTERS its scene (a figure's, a comparison's two, a counter's icon; 120 px or more) bobs
+≤ 1 % of its size and breathes ≤ 0.5 % once settled, on periods that close over the video (a loop's seam stays shut),
+and rocks once (≤ 2°, 1.2 s) as it lands — only under classic motion or a signature that overshoots; a picture there from
+the first frame (`enter: 'none'`, `at` ≤ 0) holds still (frame 0 is the picture). Asked for (`ambient: true` or
+`{ particles }`): a few particles in the style's idiom behind the blocks over the whole frame (papercut and origami: paper
+snippets; most styles: motes in the palette and the ink; none where the scene or the video has a back `particles` layer
+of its own) — opt-in, since a field over the frame changes most of its rows for the recorder's delta path. A style sets its own with `ambient: { … } | false` on the style object;
+`Reel.ambient.STYLES` is the table for the rest (pixel, dotmatrix, thermal and the 3D styles: none; noir, swiss,
+blueprint, woodcut: the breath only). Never in a scene without blocks: a hand-drawn video renders as before.
+`reely check` warns (never fails) on a **sparse** scene — its figures and labels, on its fullest sampled frame, cover
+under 22 % of the blocks' place — and a **dead** one — every sampled run under 0.15 levels a frame for over 2 s, the
+texture held still — each with its fix; `layout.latest.json` has them under `density`. Fixture: `tests/ambient.scene.js`
+(`tests/browser/ambient.py`, `tests/unit/ambient.test.js`, `tests/unit/density_test.py`).
 ### The isometric world and accents (styles/isometric.js, modules/accents.js)
 
 **`//@style isometric` is a diorama.** A library object named in a block stands ON the platform: `house` `tree` `mountain`
@@ -1611,7 +1635,7 @@ One hero object in the middle of the stage, with an optional label, note and bad
 | `note` | smaller second line |
 | `badge` | short text in a chip at the object's upper right ("?", "!", "×40") |
 | `badgeAt` | when the badge pops (default: 0.8 s after the block; with `enter: 'none'`, on the block's `at`) |
-| `size` | edge of the object in px (default: as large as the stage allows, max 520) |
+| `size` | edge of the object in px (default: as large as the stage allows, at most 560 — two thirds of the stage’s width) |
 | `params` | parameters of a parametric object |
 | `colors` | slot overrides, e.g. { a: 2 } |
 | `color` | colour of the plain disc when no object is given |
@@ -2115,6 +2139,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `worlds` | 50 | living styles — `worlds: [{ from, to, style, palette, via }]` (global times) or a scene's `world: 'pixel'` hand stretches of the video to other styles; a change is a transition between universes: the same scene painted in both worlds through a mask (bloom, pixelate, paper-tear, scan or any transition), at a cut the cut itself; every style lookup answers per frame | scene `world` · video `worlds` | boot, transition, validate, styleFor, styles |
 | `graphics` | 52 | graphics in the world — a `pin` block points a plated label at a 3D anchor of the realistic shot (head, eye, hand, [x, y, z]) projected through its camera on every frame (Reel.real.project), so it moves with the push-in and the operator's hands; `transition: { type: 'into', target: 'head' }` flies the outgoing shot at the target and opens the next scene's diagram out of it through an iris; `captionStyle: 'word'` sets one word at a time; the shot's `graphics: [{ type: 'waveform' }]` (styles/realistic.js) hangs a glowing waveform in the air that moves with the voice | meta `style` `loop` | validate |
 | `accents` | 53 | four small premium building blocks — a `ribbon` block (a glowing path that draws itself between two marks, a light running along it), a `mosaic` block (a picture revealed tile by tile), `mesh: 'auto' \| { colors, speed, opacity }` on a scene or the video (an animated gradient mesh behind the scene, closed under //@loop on) and a scene's `spotlight: '@word' \| { at, on, to, radius, dim }` (the frame dims and a pool of light sweeps onto a mark) | scene `mesh` `spotlight` · video `mesh` | boot, under, over, validate |
+| `ambient` | 53 | ambient life in a block scene of a 2D style — a hero picture that entered breathes and bobs once settled (≤ 1 %, closing over the video) and rocks once after it lands (one there from the first frame holds still); `ambient: true` adds a few particles in the style's own idiom behind the blocks (unless the scene has its own); `ambient: false` on the video or a scene, or `ambient: { particles, idle, settle }` | scene `ambient` · video `ambient` | under, validate |
 | `fx` | 54 | effects that make a stylized scene alive — the `particles` block and a scene's or the video's `particles: { kind, emit, … }` layer (confetti, sparks, bubbles, dust, snow, rain, smoke, steam, stars, petals, leaves, icons; area, fall, rise, point, line, burst on a word, fountain, orbit, attract into a mark: closed-form physics, periodic under //@loop on), the `liquid` block (a container that fills on a word, sloshes, pours, drips, fizzes and grows lava blobs) and light: `shine: '@word'` on any block or a scene's `shine` / `flare` — a specular band that sweeps the shape, a lens flare on a word | scene `particles` `shine` `flare` · video `particles` | under, over, hud, validate |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, and the sound designer’s blocks tone (five waves, a pitch contour), fm (an operator pair), pluck (Karplus-Strong, tuned), modal (a resonator bank: glass wood metal ceramic), granular (noise grains), sweep (noise through a moving resonant filter); contour (envelopes with curves), room and plate (short reverbs), width (mono-compatible), softclip, passby (doppler), varispeed, reverse, fit, amp, pan, cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
 | `instruments` | 59 | Reel.instruments — the genre score’s instruments, kits and mix as pure, bit-exact DSP: electric piano (FM), felt and grand piano, Karplus–Strong guitars and harp, poly synth, supersaw, strings, brass, bells and mallets, chip voices, basses (sub, 808 with glide, reese, finger), a drum kit per genre, chorus, ping-pong delay, reverb, sidechain pump, tape wow, vinyl, glue compression and a limiter; render(score) → a stereo buffer, periodic for a loop | — | — |
