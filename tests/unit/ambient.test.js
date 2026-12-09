@@ -41,6 +41,30 @@ test('a picture rocks once after it lands, and not when it was always there', ()
   assert.equal(A.life(S, 560, 0, -Infinity), null, 'a picture there from the first frame holds still (frame 0 is the picture)');
 });
 
+test('a picture there from the first frame wakes: still through the opening, then its breath eases in', () => {
+  const W = A.WAKE;
+  for (let t = 0; t <= W.from; t += 0.05) assert.equal(A.life(scene({ t, T: 6 + t }), 560, 0, -Infinity), null, `still at ${t.toFixed(2)} s`);
+  // the eased amplitude: below the full one while waking, the full one after; never a rock
+  let peak = 0;
+  for (let t = W.from + W.len; t <= 6; t += 0.05) {
+    const m = A.life(scene({ t, T: 6 + t }), 560, 0, -Infinity),
+      f = A.life(scene({ t, T: 6 + t }), 560, 0, -100);
+    assert.ok(m && f, `awake at ${t.toFixed(2)} s`);
+    assert.ok(Math.abs(m.dy - f.dy) < 1e-9 && Math.abs(m.s - f.s) < 1e-12 && m.rot === 0, `fully awake at ${t.toFixed(2)} s`);
+    peak = Math.max(peak, Math.abs(m.dy));
+  }
+  assert.ok(peak > 560 * A.IDLE.bob * 0.5 * 0.5, `it really breathes (${peak.toFixed(2)} px)`);
+  for (let t = W.from + 0.05; t < W.from + W.len; t += 0.05) {
+    const m = A.life(scene({ t, T: 6 + t }), 560, 0, -Infinity),
+      f = A.life(scene({ t, T: 6 + t }), 560, 0, -100);
+    if (m) assert.ok(Math.abs(m.dy) <= Math.abs(f.dy) + 1e-9 && m.rot === 0, `eased in at ${t.toFixed(2)} s`);
+  }
+  assert.equal(A.life(scene({ t: 4.5, def: { ambient: false } }), 560, 0, -Infinity), null, 'ambient: false keeps it still');
+  assert.equal(A.life(scene({ t: 4.5, def: { punch: 'auto' } }), 560, 0, -Infinity), null, 'a scene with punch-ins keeps it still');
+  assert.equal(A.life(scene({ t: 4.5, def: { coverage: ['wide', 'close'] } }), 560, 0, -Infinity), null, 'a scene with coverage keeps it still');
+  assert.ok(A.life(scene({ t: 4.5, def: { punch: 'auto' } }), 560, 0, -100), 'a hero that entered still breathes there');
+});
+
 test('small pictures (a flow node) hold still', () => {
   assert.equal(A.life(scene(), 90, 0, -100), null);
 });
