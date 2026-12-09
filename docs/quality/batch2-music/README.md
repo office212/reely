@@ -61,3 +61,6 @@ tests/loop2, tests/musicform and tests/smoke — see the line at the end of this
 - `music.form`'s riser and impact are the genre's own (the classic form voices are not added), and `voicescore.harmony` is
   refused with a genre; fills in the breaths are not played by a genre score (space only).
 - The rendered buffer costs memory: 70 s of stereo float is 27 MB in the page, and the first bounce or play waits ≈ 6 s for it.
+
+`reely golden against origin/main ice sky tests/loop2 tests/musicform tests/smoke`: 147 samples (142 frames, 5 audio
+bounces compared window by window) identical, 0 differences. `reely loopqa` passes on tests/loop2 and tests/loop2_bare.
