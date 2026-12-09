@@ -801,8 +801,9 @@ scene: { tension: 0.8 }                                                // the sc
 
 <h3 id="ambient">Dense and alive by default</h3>
 <p>A scene built from blocks in a 2D style needs no help to look full. A lone <code>figure</code> is 560 px wide — two thirds of the stage — unless you write <code>size</code>; a <code>zoom</code>'s lens is 60&nbsp;% of the stage. The style's own backdrop pieces keep out of the blocks' place: papercut's sun peeks in at a top corner and its clouds cross above the title instead of sitting behind the hero.</p>
-<p><strong>Ambient life</strong> is on by default: a few particles in the style's idiom behind the blocks (paper snippets in papercut and origami, motes elsewhere; none when the scene or the video has its own <code>particles</code> layer behind the blocks), a hero picture that bobs and breathes by at most 1&nbsp;% and rocks once after it lands. It closes over a <code>//@loop on</code> video.</p>
-<pre><code>ambient: false                                                   // next to scenes: the whole video — or on one scene
+<p><strong>Ambient life</strong> is on by default: a hero picture that enters bobs and breathes by at most 1&nbsp;% once it has settled, and rocks once as it lands; a picture that is there from the scene's first frame holds still. <code>ambient: true</code> adds a few particles in the style's idiom behind the blocks (paper snippets in papercut and origami, motes elsewhere; none when the scene or the video has its own <code>particles</code> layer behind the blocks). It closes over a <code>//@loop on</code> video.</p>
+<pre><code>ambient: true                                                    // next to scenes: the particles too
+ambient: false                                                   // the whole video still — or on one scene
 ambient: { particles: { kind: 'snow', count: 30 }, idle: 0.5, settle: false }</code></pre>
 <p><code>reely check</code> warns when a block scene is still <em>sparse</em> (its figures and labels cover under 22&nbsp;% of the blocks' place) or <em>dead</em> (nothing directed moves for over 2 s), and says what to write.</p>
 <h3 id="fx">Particles, liquid and light</h3>

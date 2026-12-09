@@ -529,10 +529,11 @@ Everything below (the classic scene file, `build.py`, `sheet.py`, `record.py`) k
 
 A scene built from blocks in a 2D style is never a small icon on an empty stage: a lone `figure` fills two thirds of
 the stage's width (write `size` for less), the style's own backdrop pieces keep out of the blocks' place (papercut's
-sun peeks in at a top corner instead of sitting behind the hero), and **ambient life** runs without being asked — a few
-particles in the style's idiom behind the blocks, a hero picture that breathes and bobs (≤ 1 %) and rocks once after
-it lands. `ambient: false` next to `scenes` or on a scene switches it off; `ambient: { particles: { kind: 'snow',
-count: 30 }, idle: 0.5, settle: false }` tunes it. It closes over a `//@loop on` video and costs well under a
+sun peeks in at a top corner instead of sitting behind the hero), and **ambient life** runs without being asked — a
+hero picture that enters breathes and bobs (≤ 1 %) once settled and rocks once as it lands (one there from the first
+frame holds still). `ambient: true` adds a few particles in the style's idiom behind the blocks; `ambient: false` next
+to `scenes` or on a scene switches it all off; `ambient: { particles: { kind: 'snow', count: 30 }, idle: 0.5, settle:
+false }` tunes it. It closes over a `//@loop on` video and costs well under a
 millisecond a frame. `reely check` warns on a scene that is still sparse (its blocks cover under 22 % of their place)
 or dead (nothing moves for over 2 s), each with the one-line fix. Before / after frames: `docs/quality/batch2-density/`.
 

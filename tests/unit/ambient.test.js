@@ -13,7 +13,7 @@ const scene = (o = {}) => Object.assign({ i: 1, T: 7.3, t: 1.3, dur: 6, def: {},
 test('the idle motion is at most 1 % of the size and 0.5 % of scale, at every time', () => {
 
   for (let T = 0; T <= 18; T += 0.05) {
-    const m = A.life(scene({ T, t: T % 6 }), 560, 0, -Infinity);
+    const m = A.life(scene({ T, t: T % 6 }), 560, 0, -100);
     if (!m) continue;
     assert.ok(Math.abs(m.dy) <= 560 * A.IDLE.bob * 0.5 + 1e-9, `dy ${m.dy} at ${T}`);
     assert.ok(Math.abs(m.s - 1) <= A.IDLE.breath * 0.5 + 1e-9, `scale ${m.s} at ${T}`);
@@ -24,9 +24,9 @@ test('the idle motion is at most 1 % of the size and 0.5 % of scale, at every ti
 test('it is a pure function of time and closes over the video', () => {
   const D = R.DURATION;
   assert.ok(D > 0);
-  const a = A.life(scene({ T: 3.21 }), 400, 1, -Infinity),
-    b = A.life(scene({ T: 3.21 }), 400, 1, -Infinity),
-    c = A.life(scene({ T: 3.21 + D }), 400, 1, -Infinity);
+  const a = A.life(scene({ T: 3.21 }), 400, 1, -100),
+    b = A.life(scene({ T: 3.21 }), 400, 1, -100),
+    c = A.life(scene({ T: 3.21 + D }), 400, 1, -100);
   assert.deepEqual(a, b);
   assert.ok(Math.abs(a.dy - c.dy) < 1e-6 && Math.abs(a.s - c.s) < 1e-9);
 });
@@ -38,11 +38,11 @@ test('a picture rocks once after it lands, and not when it was always there', ()
   assert.ok(m && Math.abs(m.rot) > 0.001 && Math.abs(m.rot) <= A.SETTLE.amp);
   assert.equal(A.life(scene({ t: 1.0 + A.SETTLE.len + 0.01 }), 560, 0, 1.0).rot, 0);
   assert.equal(A.life(scene({ t: 0.9 }), 560, 0, 1.0).rot, 0);
-  assert.equal(A.life(S, 560, 0, -Infinity).rot, 0);
+  assert.equal(A.life(S, 560, 0, -Infinity), null, 'a picture there from the first frame holds still (frame 0 is the picture)');
 });
 
 test('small pictures (a flow node) hold still', () => {
-  assert.equal(A.life(scene(), 90, 0, -Infinity), null);
+  assert.equal(A.life(scene(), 90, 0, -100), null);
 });
 
 test('the switch: the video, a scene, a scene over the video', () => {
@@ -50,14 +50,21 @@ test('the switch: the video, a scene, a scene over the video', () => {
   try {
     R._video = {};
     assert.ok(A.of(scene()));
+    assert.equal(A.of(scene()).particles, false, 'the particles are opt-in: a video that does not ask has none');
+    assert.ok(A.of(scene({ def: { ambient: true } })).particles, 'ambient: true asks for them');
+    assert.ok(A.of(scene({ def: { ambient: { particles: { kind: 'snow', count: 20 } } } })).particles.kind === 'snow');
     assert.equal(A.of(scene({ def: { ambient: false } })), null);
     assert.equal(A.of(scene({ blocks: [] })), null, 'a scene without blocks has none');
     assert.equal(A.of(scene({ style: { id: 'realistic' } })), null);
     assert.equal(A.of(scene({ style: { id: 'pixel' } })), null);
     assert.equal(A.of(scene({ style: { id: 'flat', ambient: false } })), null, "a style's own ambient wins");
     assert.equal(A.of(scene({ def: { ambient: { idle: 0 } } })).idle, 0);
-    assert.equal(A.of(scene({ def: { particles: { kind: 'snow' } } })).particles, false, "the scene's own air replaces the ambient one");
-    assert.ok(A.of(scene({ def: { particles: { kind: 'confetti', burst: 1 } } })).particles, 'a front burst is not the air');
+    assert.equal(A.of(scene({ def: { ambient: true, particles: { kind: 'snow' } } })).particles, false, "the scene's own air replaces the ambient one");
+    assert.ok(A.of(scene({ def: { ambient: true, particles: { kind: 'confetti', burst: 1 } } })).particles, 'a front burst is not the air');
+    R._video = { ambient: true };
+    assert.ok(A.of(scene()).particles, "the video's ambient: true reaches every scene");
+    assert.equal(A.of(scene({ def: { ambient: { idle: 0 } } })).particles.kind, 'dust', "a scene that tunes the idle keeps the video's particles");
+    assert.equal(A.of(scene({ def: { ambient: { particles: false } } })).particles, false);
     R._video = { ambient: false };
     assert.equal(A.of(scene()), null);
     assert.ok(A.of(scene({ def: { ambient: true } })));

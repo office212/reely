@@ -12,6 +12,7 @@
   'use strict';
   Reel.video({
     tension: 'rise-break-release',
+    ambient: true,
     music: { form: 'auto' },
     foley: 'auto',
     captionStyle: 'word',

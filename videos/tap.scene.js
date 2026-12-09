@@ -13,6 +13,7 @@
   'use strict';
   Reel.video({
     tension: 'pulse',
+    ambient: true,
     foley: 'auto',
     scenes: [
       { bg: 'cool', title: { text: 'Turn the *tap*', at: 0 },

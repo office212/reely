@@ -1,11 +1,11 @@
-/* modules/ambient.js — ambient life: a block scene is never still, by default */
+/* modules/ambient.js — ambient life: a block scene is never still */
 /**
- * A scene built from blocks in a 2D style gets, without being asked:
+ * A scene built from blocks in a 2D style gets:
  *
- *   particles   a few particles in the style's own idiom, behind the blocks, over the whole frame (so the foot of the frame
+ *   particles   (asked for: `ambient: true` or `ambient: { particles }`) a few particles in the style's own idiom, behind the blocks, over the whole frame (so the foot of the frame
  *               is not empty bands): near ones larger and faster than far ones — a slow parallax. Not when the scene or
  *               the video writes a `particles` layer of its own behind the blocks: that one is the air then.
- *   idle        a settled hero picture (a figure's object, a comparison's two, a counter's icon) breathes and bobs — at
+ *   idle        (by default) a hero picture that ENTERED its scene, once settled, (a figure's object, a comparison's two, a counter's icon) breathes and bobs — at
  *               most 1 % of its size, on a slow period that closes over the video (Reel.loop.phase), so a //@loop on
  *               seam stays shut
  *   settle      secondary motion after an entrance: the picture rocks once as it lands (≤ 2°, gone in 1.2 s). Only where
@@ -14,6 +14,10 @@
  * The switch: `ambient: false` next to `scenes` (the whole video) or on a scene; `ambient: { particles: false | { … a
  * particles spec … }, idle: 0…2, settle: false }` tunes a part. A style sets its own idiom with `ambient: { particles,
  * idle, settle }` on the style object (false: none); the table below covers the styles that do not.
+ *
+ * A picture there from its scene's first frame (`enter: 'none'`, `at` ≤ 0) holds still — frame 0 is the scene's
+ * picture, and a punch-in or a camera move over it is judged on still content. The particles are opt-in: a field over the
+ * frame changes most of its rows (the recorder sends only the changed ones) and moves behind the captions.
  *
  * Never on: a scene without blocks (a hand-drawn draw() video renders exactly as before), a 3D or GPU style (realistic,
  * three3d, space). Cheap: one particle field of a few dozen and one transform per figure — well under a millisecond.
@@ -74,9 +78,12 @@
     if (s != null ? s !== false : v !== false) {
       const base = idiom(S);
       if (base) {
+        // the particles are asked for (`ambient: true`, or `{ particles }`) — the idle and the settle are not
+        const ask = x => x === true || (plain(x) && x.particles != null && x.particles !== false);
         out = Object.assign({}, base, plain(v) ? v : null, plain(s) ? s : null);
         if (out.idle === true) out.idle = 1;
-        if (out.particles === true) out.particles = base.particles || MOTES;
+        if (!(s != null ? ask(s) || (plain(s) && s.particles === undefined && ask(v)) : ask(v))) out.particles = false;
+        else if (out.particles === true || out.particles == null) out.particles = base.particles || MOTES;
         // the scene's (or the video's) own air replaces the ambient one
         const own = R.fx ? R.fx.layersOf(S.def && S.def.particles).concat(R.fx.layersOf(videoOf().particles)) : [];
         if (own.some(p => plain(p) && R.fx.defaultLayer(p) === 'back')) out.particles = false;
@@ -99,7 +106,8 @@
   /** A settled figure's idle motion at S.T: { dy px, s scale, rot rad } — pure; `i` offsets the phase, T0 is when it landed. */
   function life(S, size, i, T0) {
     const A = of(S);
-    if (!A || !(size >= 120)) return null;
+    // a picture there from its scene's first frame (enter: 'none', at <= 0) holds still: frame 0 is the scene's picture
+    if (!A || !(size >= 120) || !(T0 > -Infinity)) return null;
     const k = +A.idle || 0,
       ph = (i || 0) * 2.4 + (S.i || 0) * 1.3;
     let dy = 0,
@@ -121,7 +129,7 @@
     id: 'ambient',
     order: 53,
     about:
-      "ambient life, on by default in a block scene of a 2D style — a few particles in the style's own idiom behind the blocks (unless the scene has its own), a settled hero picture that breathes and bobs (≤ 1 %, closing over the video) and rocks once after it lands; `ambient: false` on the video or a scene, or `ambient: { particles, idle, settle }`",
+      "ambient life in a block scene of a 2D style — a hero picture that entered breathes and bobs once settled (≤ 1 %, closing over the video) and rocks once after it lands (one there from the first frame holds still); `ambient: true` adds a few particles in the style's own idiom behind the blocks (unless the scene has its own); `ambient: false` on the video or a scene, or `ambient: { particles, idle, settle }`",
     keys: { scene: ['ambient'], video: ['ambient'] },
     under(ctx, S) {
       const A = of(S);

@@ -8,13 +8,14 @@
 //@durations 4, 4, 4
 //
 // expect: ok
-// modules/ambient.js: scene 1 has the defaults (the figure at the default size, the style's ambient particles, the idle
-// breath, a rock after it lands; the paper sun and clouds out of the blocks' place), scene 2 switches ambient off,
+// modules/ambient.js (`ambient: true`: the particles asked for): scene 1 has the defaults (the figure at the default size,
+// the style's ambient particles, the idle breath and a rock once it has landed — it enters at 0.8 s; the paper sun and clouds out of the blocks' place), scene 2 switches ambient off,
 // scene 3 brings its own air (snow), which replaces the ambient particles. tests/unit/ambient.test.js checks the maths;
 // tests/browser/ambient.py renders frames of it.
 (function () {
   'use strict';
   Reel.video({
+    ambient: true,
     scenes: [
       { bg: 'day', title: { text: 'Alive by *default*', at: 0 }, transition: { intro: false },
         block: { type: 'figure', object: 'bulb', label: 'it breathes', at: 0.8 } },
