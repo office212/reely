@@ -2193,5 +2193,10 @@
   def.surface = surface;
   def.metaballs = metaballs;
   def.hash = hash;
+  /** One particle spec painted as a scene's back layer (modules/ambient.js): the field closes over the scene under //@loop on. */
+  def.paintAmbient = (ctx, S, spec) => paintField(ctx, S, fieldFor(S, spec, { box: areaOf(S, spec), t0: -Infinity, period: loops() ? S.dur : 0 }), S.t);
+  def.layersOf = layersOf;
+  def.checkParticles = checkParticles;
+  def.defaultLayer = defaultLayer;
   R.fx = def;
 })(typeof window !== 'undefined' ? window : globalThis);
