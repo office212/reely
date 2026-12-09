@@ -1547,6 +1547,7 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `arp` · `sub` | `on` or `off`: the arpeggio and the sub bass |
 | `lock` | `on` (default) nudges the tempo so every scene is a whole number of bars and every cut lands on a bar line; `off` keeps the tempo exactly as written (`reely narrate --grid` sets it and pads the scenes onto the bar instead) |
 | `arrange` | `on`: the score arranged as a song — sections on bar lines (intro verse build drop breakdown outro), a quiet groove in the mood's feel, a bass line, a returning motif, fills, a riser and a crash; deterministic, opt-in |
+| `genre` · `energy` | `lofi` `pop` `corporate` `cinematic` `synthwave` `house` `trap` `acoustic` `funk` `ambient` `chiptune` `orchestral`: the score in that genre — its own instruments, grooves, harmony and mix, rendered in pure JS (no samples); `energy` 0–1. `mood` is optional then. Personalise it with `music: { genre, key, tempo, feel, energy, instruments, progression, melody, motif, swing, sections }`; `reely music list / demo / sheet` plays and measures the genres without a browser |
 | `fit` | `on` (the default with `arrange=on` in a `//@loop on` video): the tempo bent so the loop is a whole number of bars |
 | `level` · `progression` | accepted and reserved: the score does not read them yet (set the music level with `mix: { music }`) |
 
