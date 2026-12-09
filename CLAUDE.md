@@ -1009,7 +1009,7 @@ the end on the timeline and says `loop: { across, at, gap, delta, ask }`; the bu
 asks for (or asks for differently), `--grid` and `--groove` with it, and a scene-local anchor of the last scene on a word
 heard after the wrap; on the video's timeline (`'4:@word'`, an sfx, a track) that word wraps into the head. The captions
 wrap too: the chip on the last frame is the chip on frame 0, the wrapped words captioned over scene 1. `reely loopqa`
-then wants the speech to cross the wrap in the bounce and scene 1's first word ≥ 0.15 s after it ends. A loop without the
+then wants the speech to cross the wrap in the bounce and scene 1's first word ≥ 0.15 s after it ends. Across the wrap the sound is one take: `Reel.audio.seam()` reports a word's own rise there (`levelJumpDb`) but never faults it (the click and the dip still do). A loop without the
 key narrates, builds and sounds as before. Fixtures: `tests/loopacross.scene.js` (`tests/browser/loopacross.py`),
 `tests/loopacross_anchor_bad.scene.js`, `tests/loopacross_ask_bad.scene.js`; `tests/unit/across_test.py`.
 

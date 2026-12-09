@@ -255,6 +255,14 @@ test('Reel.audio.seam(): a continuous wrap is ok; a click, a fade and a gap are 
   assert.ok(!faded.ok && faded.why.some(w => /level jumps/.test(w)), JSON.stringify(faded.why)); // the old ending: 1.1 s to silence
   const gap = R.audio.seam(make(i => (i > n - 0.08 * sr || i < 0.08 * sr ? 0 : 0.5 * Math.sin((2 * Math.PI * 220 * i) / sr))), sr);
   assert.ok(!gap.ok && gap.why.some(w => /dips/.test(w)), JSON.stringify(gap.why));
+  // a word that starts just before the wrap and runs on across it (loop: { narration: 'across' }): its rise is one take,
+  // continuous — a level jump without o.speech, no fault with it (still reported), while a click still is one
+  const env = i => (i < 0.02 * sr ? 0.05 + 0.45 * (i / (0.02 * sr)) : i < n - 0.15 * sr ? 0.5 : 0.05),
+    word = make(i => env(i) * Math.sin((2 * Math.PI * 220 * i) / sr));
+  assert.ok(!R.audio.seam(word, sr).ok && R.audio.seam(word, sr).why.some(w => /level jumps/.test(w)), 'a jump without speech');
+  const spoken = R.audio.seam(word, sr, { speech: true });
+  assert.ok(spoken.ok && spoken.speech && spoken.levelJumpDb > 6, JSON.stringify(spoken));
+  assert.ok(!R.audio.seam(make(i => 0.5 * Math.sin((2 * Math.PI * 221.3 * i) / sr)), sr, { speech: true }).ok, 'a click is a click, speech or not');
   assert.equal(R.audio.seam(), null, 'no bounce yet: nothing measured');
   assert.deepEqual(plain(R.audio.seam({ sr, channels: make(() => 0) })), { step: 0, localMaxStep: 0, medianStep: 0, ratio: 0, levelJumpDb: 0, dipDb: 0, ok: true, why: [] }, 'silence closes');
 });

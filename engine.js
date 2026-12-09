@@ -4879,7 +4879,9 @@
     mo: null,
     opt: {
       place: ch => {
-        const s = sceneAt(ch.t0),
+        // a chunk of the last sentence heard after a loop's wrap (loop: { narration: 'across' }: its words carry wrap) is
+        // the last scene's: it rides that picture, as it did on the frame before the wrap
+        const s = ch.words[0] && ch.words[0].wrap ? SCENES - 1 : sceneAt(ch.t0),
           m = s === CARRY.i ? CARRY.mi : s === CARRY.o ? CARRY.mo : null;
         return m && (m[0] !== 1 || m[1] || m[2] || m[3] !== 1 || m[4] || m[5]) ? m : null; // a picture that holds still keeps its words still
       },
