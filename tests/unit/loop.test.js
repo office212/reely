@@ -31,3 +31,53 @@ test("in a loop scene 1's fingerprint carries the last scene: an edit there re-r
   assert.equal(boot({}, three('Three')).loop.fingerprint(0), '', 'outside a loop nothing is added: the caches stay valid');
   assert.equal(boot({ loop: 'on' }, [{ bg: 'day', title: 'Alone' }]).loop.fingerprint(0), '', 'a one-scene loop has no cut into it');
 });
+
+// ── the seam (`loop: { seam }`): what the wrap from the last scene into the first is ──────────────────────────────
+const fig = (object, extra) => ({ type: 'figure', object, label: object, ...(extra || {}) });
+test("loop.seam 'auto': a morph between two library objects, a match between figures, else the style's own cut", () => {
+  const R = boot({ loop: 'on' }, three('Three'));
+  const has = n => R.objects.has(n),
+    S = (a, b) => ({ loop: { seam: 'auto' }, scenes: [{ block: a }, { title: 'mid' }, { block: b }] });
+  let got = R.loop.seamFor(S(fig('sun'), fig('moon')), has);
+  assert.equal(got.spec.type, 'morph');
+  assert.equal(got.spec.from, 'moon', "from the last scene's object…");
+  assert.equal(got.spec.to, 'sun', "…to scene 1's");
+  got = R.loop.seamFor(S(fig('sun'), fig('sun')), has);
+  assert.equal(got.spec.type, 'match', 'the same object: a match carries it');
+  got = R.loop.seamFor(S({ type: 'counter', to: 5 }, fig('sun')), has);
+  assert.equal(got.spec.type, 'match', 'figures without a shared object: a match');
+  got = R.loop.seamFor(S(fig('sun', { at: 1.2 }), fig('moon')), has);
+  assert.equal(got.spec, null, "scene 1's figure enters late: nothing to land on — the style's cut");
+  got = R.loop.seamFor({ loop: { seam: 'auto' }, scenes: [{ title: 'a' }, { title: 'b' }] }, has);
+  assert.equal(got.spec, null);
+  got = R.loop.seamFor({ loop: { seam: 'auto' }, scenes: [{ block: fig('sun'), transition: { type: 'iris' } }, { block: fig('moon') }] }, has);
+  assert.equal(got.spec, null, "scene 1's own transition wins");
+});
+
+test("loop.seam: 'match', 'morph', 'cut', a transition by name or spec, and the problems", () => {
+  const R = boot({ loop: 'on' }, three('Three'));
+  const has = n => R.objects.has(n),
+    V = (seam, a = fig('sun'), b = fig('moon')) => ({ loop: { seam }, scenes: [{ block: a, transition: { intro: false } }, { block: b }] });
+  assert.equal(R.loop.seamFor(V('cut'), has).spec.type, 'cut');
+  assert.equal(R.loop.seamFor(V('match'), has).spec.type, 'match');
+  assert.equal(R.loop.seamFor(V('match'), has).spec.intro, false, 'what scene 1 writes of its cut is kept');
+  assert.deepEqual(load.plain(R.loop.seamFor(V({ type: 'push', dir: 'left' }), has).spec), { intro: false, type: 'push', dir: 'left' });
+  assert.equal(R.loop.seamFor(V('iris'), has).spec.type, 'iris');
+  assert.match(R.loop.seamFor(V('morph', { type: 'counter', to: 3 }), has).problems[0], /library object/);
+  assert.match(R.loop.seamFor(V('match', Object.assign(fig('sun'), { at: 2 })), has).problems[0], /first frame/);
+  assert.match(R.loop.seamFor({ loop: { seem: 'auto' }, scenes: [{}, {}] }, has).problems[0], /no key 'seem'/);
+});
+
+test('the seam is laid under scene 1 when the video registers, and validated by the build', () => {
+  const R = boot({ loop: 'on' }, [{ bg: 'day', block: fig('sun') }, { bg: 'cool' }, { bg: 'warm', block: fig('moon') }]);
+  // boot() registered a video without `loop`: nothing changes
+  assert.equal(R._video.scenes[0].transition, undefined);
+  const L = load({ meta: { title: 'L', style: 'flat', scenes: 3, sceneDuration: 2, loop: 'on' }, files: STYLE });
+  L.video({ loop: { seam: 'auto' }, scenes: [{ bg: 'day', block: fig('sun') }, { bg: 'cool' }, { bg: 'warm', block: fig('moon') }] });
+  assert.equal(L._video.scenes[0].transition.type, 'morph');
+  assert.equal(L.validate(L._video).length, 0);
+  assert.equal(L.loop.seam().spec.type, 'morph');
+  const N = load({ meta: { title: 'L', style: 'flat', scenes: 2, sceneDuration: 2 }, files: STYLE });
+  N.video({ loop: { seam: 'auto' }, scenes: [{ bg: 'day' }, { bg: 'cool' }] });
+  assert.match(N.validate(N._video).join('\n'), /no \/\/@loop on/);
+});

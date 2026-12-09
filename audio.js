@@ -48,6 +48,9 @@
     tense:   { scale: 'phrygian', tempo: 90,  prog: [1, 2, 1, 7], chord: 'sus',   pad: 1.1,  cutoff: 950,  lfo: 1.4, attack: 0.6,  wave: 'dark',   sub: 0.3,  pulse: 2, reverb: 0.35, arp: { rate: 2, pattern: 'pulse',  gain: 0.52, oct: 0, prob: 1 } },
     wonder:  { scale: 'lydian',   tempo: 90,  prog: [1, 2, 6, 5], chord: 'maj7',  pad: 1.25, cutoff: 2400, lfo: 1.0, attack: 0.9,  wave: 'soft',   sub: 0.18, pulse: 0, reverb: 0.45, arp: { rate: 2, pattern: 'up',     gain: 0.78, oct: 1, prob: 0.85 } },
     calm:    { scale: 'major',    tempo: 60,  prog: [1, 4, 1, 5], chord: 'sus2',  pad: 1.2,  cutoff: 1500, lfo: 0.6, attack: 1.8,  wave: 'soft',   sub: 0.15, pulse: 0, reverb: 0.5,  arp: { rate: 1, pattern: 'up',     gain: 0.5,  oct: 1, prob: 0.5 } },
+    // for ads and product videos (best with arrange=on): a bright pop and a clean, driving tech bed
+    upbeat:  { scale: 'major',    tempo: 112, prog: [1, 5, 6, 4], chord: 'add9',  pad: 0.95, cutoff: 2800, lfo: 0.5, attack: 0.2,  wave: 'bright', sub: 0.16, pulse: 1, reverb: 0.22, arp: { rate: 2, pattern: 'up',     gain: 0.6,  oct: 1, prob: 0.9 } },
+    tech:    { scale: 'dorian',   tempo: 118, prog: [1, 6, 3, 7], chord: 'triad', pad: 0.9,  cutoff: 2200, lfo: 0.7, attack: 0.15, wave: 'bright', sub: 0.18, pulse: 2, reverb: 0.2,  arp: { rate: 2, pattern: 'pulse',  gain: 0.55, oct: 1, prob: 1 } },
   };
 
   // ══════════════════════════ synthesis helpers ═════════════════════════════
@@ -194,8 +197,12 @@
     g.norm = G(S.normGain || 1);
     g.master = G(mix.master);
     g.out = G(offline ? 1 : 0);
-    g.link(g.fx, g.filter('highshelf', 3500, 0.7, pal.tone || 0), g.duck);
-    g.music.connect(g.duck);
+    if (S.subtle)
+      // //@sfx subtle: the effects soften and step out of the voice's band (a dip at 2.5 kHz, the air above 9 kHz rolled off)
+      g.link(g.fx, g.filter('highshelf', 3500, 0.7, Math.min(0, pal.tone || 0) - 2), g.filter('peaking', 2500, 0.8, -4), g.filter('lowpass', 9000, 0.6), g.duck);
+    else g.link(g.fx, g.filter('highshelf', 3500, 0.7, pal.tone || 0), g.duck);
+    if (S.arrange) g.link(g.music, g.filter('peaking', 2400, 0.7, -3.5), g.filter('highpass', 32, 0.7), g.duck); // an arranged score leaves the voice its pocket
+    else g.music.connect(g.duck);
     g.revIn = G(1);
     g.send = { music: g.revIn, fx: g.revIn }; // where a voice's reverb send joins: the reverb itself, unless its bus is automated
     const conv = ctx.createConvolver();
@@ -955,6 +962,174 @@
     const N = ev.notes.length;
     ev.notes.forEach((m, i) => bell(g, t + i * 0.02, m + 12, ev.gain * 0.32, 2.4, N > 1 ? lerp(-0.5, 0.5, i / (N - 1)) : 0, 0.7, 0.6, 0.25));
   }
+  /**
+   * modules/arrange.js: the kit — synthesised, quiet and short, on the music bus (ducked under the voice like the rest of
+   * the score). ev.part: kick clap snare rim hat ohat perc (a shaker) tom crash; ev.tone scales a kick's or a tom's pitch.
+   */
+  function drumVoice(g, ev, t, r) {
+    const G = ev.gain,
+      tone = ev.tone || 1,
+      out = g.pan(ev.pan || 0);
+    g.link(out, g.music);
+    const amp = (dur, a0, curveTo) => {
+      const a = g.gain(0);
+      env(a.gain, t, [
+        [0, 0],
+        [a0 || 0.0015, G],
+        [dur, curveTo == null ? 0.0001 : curveTo, 1],
+      ]);
+      return a;
+    };
+    const noise = (kind, dur, type, f, q, gain, send) => {
+      const n = g.noise(kind, t, t + dur + 0.02, r),
+        fl = g.filter(type, f, q),
+        a = amp(dur);
+      if (gain != null && gain !== 1) g.link(n, fl, g.gain(gain), a, out);
+      else g.link(n, fl, a, out);
+      if (send) g.link(a, g.gain(send), g.send.music);
+      return fl;
+    };
+    switch (ev.part) {
+      case 'kick': {
+        const d = 0.36,
+          s = g.osc('sine', 150 * tone, t, t + d + 0.05),
+          a = amp(d, 0.002);
+        env(s.frequency, t, [
+          [0, 150 * tone],
+          [0.012, 105 * tone, 1],
+          [0.11, 47 * tone, 1],
+        ]);
+        g.link(s, a, out);
+        const c = g.osc('triangle', 1400, t, t + 0.02),
+          ca = g.gain(0);
+        env(ca.gain, t, [
+          [0, G * 0.18],
+          [0.012, 0.0001, 1],
+        ]);
+        g.link(c, ca, out); // the beater's click: the kick heard on a phone
+        break;
+      }
+      case 'clap':
+        for (let k = 0; k < 3; k++) {
+          const tt = t + k * 0.011,
+            n = g.noise('white', tt, tt + 0.2, r),
+            bp = g.filter('bandpass', 1250, 1.1),
+            a = g.gain(0);
+          env(a.gain, tt, [
+            [0, G * (k === 2 ? 1 : 0.6)],
+            [k === 2 ? 0.16 : 0.012, 0.0001, 1],
+          ]);
+          g.link(n, bp, a, out);
+          if (k === 2) g.link(a, g.gain(0.35), g.send.music);
+        }
+        break;
+      case 'snare': {
+        noise('white', 0.17, 'highpass', 1500, 0.7, 1, 0.2);
+        const s = g.osc('triangle', 190, t, t + 0.1),
+          a = amp(0.08);
+        g.link(s, g.gain(0.7), a, out);
+        break;
+      }
+      case 'rim': {
+        const s = g.osc('triangle', 1700, t, t + 0.06),
+          a = amp(0.045);
+        g.link(s, a, out);
+        noise('white', 0.03, 'bandpass', 3200, 2, 0.6, 0.15);
+        break;
+      }
+      case 'hat':
+        noise('white', 0.035, 'highpass', 7500, 0.7);
+        break;
+      case 'ohat':
+        noise('white', 0.22, 'highpass', 6800, 0.7, 1, 0.1);
+        break;
+      case 'perc': {
+        // a shaker: a soft swell of band-passed noise
+        const n = g.noise('white', t, t + 0.1, r),
+          bp = g.filter('bandpass', 5800, 1.4),
+          a = g.gain(0);
+        env(a.gain, t, [
+          [0, 0],
+          [0.012, G],
+          [0.07, 0.0001, 1],
+        ]);
+        g.link(n, bp, a, out);
+        break;
+      }
+      case 'tom': {
+        const d = 0.3,
+          f = 165 * tone,
+          s = g.osc('sine', f, t, t + d + 0.05),
+          a = amp(d, 0.002);
+        env(s.frequency, t, [
+          [0, f * 1.3],
+          [0.15, f, 1],
+        ]);
+        g.link(s, a, out);
+        g.link(a, g.gain(0.2), g.send.music);
+        break;
+      }
+      case 'crash': {
+        const d = 1.9,
+          n = g.noise('white', t, t + d + 0.05, r),
+          hp = g.filter('highpass', 4200, 0.7),
+          bp = g.filter('peaking', 8200, 1, 5),
+          a = g.gain(0);
+        env(a.gain, t, [
+          [0, G],
+          [0.08, G * 0.55, 1],
+          [d, 0.0001, 1],
+        ]);
+        g.link(n, hp, bp, a, out);
+        g.link(a, g.gain(0.35), g.send.music);
+        break;
+      }
+    }
+  }
+  /** modules/arrange.js: the bass — a sawtooth and a sine an octave down through a low-pass that closes after each note. */
+  function bassVoice(g, ev, t, skip) {
+    const hold = Math.max(0.03, ev.dur - (skip || 0)),
+      end = t + hold + 0.1,
+      f = mtof(ev.note),
+      a = g.gain(0),
+      lp = g.filter('lowpass', ev.cutoff, 1.1),
+      a0 = Math.max(0, t);
+    g.link(g.osc('sawtooth', f, t, end), g.gain(0.45), lp);
+    g.link(g.osc('sine', f, t, end), g.gain(0.9), lp);
+    env(lp.frequency, a0, [
+      [0, ev.cutoff * 2.2],
+      [0.18, ev.cutoff, 1],
+    ]);
+    a.gain.setValueAtTime(0, a0);
+    a.gain.linearRampToValueAtTime(ev.gain, a0 + 0.006);
+    a.gain.setTargetAtTime(ev.gain * 0.7, a0 + 0.02, 0.12);
+    a.gain.setTargetAtTime(0, a0 + hold, 0.025);
+    g.link(lp, a, g.music);
+  }
+  /** modules/arrange.js: the motif's voice — a soft triangle lead with a sine an octave up, a short delay and the room. */
+  function leadVoice(g, ev, t) {
+    const f = mtof(ev.note),
+      d = ev.dur,
+      end = t + d + 0.6,
+      a = g.gain(0),
+      lp = g.filter('lowpass', 1400 + 3000 * ev.bright, 0.6),
+      p = g.pan(ev.pan || 0);
+    g.link(g.osc('triangle', f, t, end), lp);
+    const o2 = g.osc('triangle', f, t, end);
+    o2.detune.value = 7;
+    g.link(o2, g.gain(0.5), lp);
+    g.link(g.osc('sine', f * 2, t, end), g.gain(0.18 * ev.bright), lp);
+    env(a.gain, t, [
+      [0, 0],
+      [0.014, ev.gain],
+      [0.2, ev.gain * 0.6, 1],
+      [Math.max(0.21, d), ev.gain * 0.45, 1],
+      [d + 0.45, 0.0001, 1],
+    ]);
+    g.link(lp, a, p, g.music);
+    if (ev.rev) g.link(p, g.gain(ev.rev), g.send.music);
+    if (ev.delay) g.link(p, g.gain(ev.delay), g.delayIn);
+  }
   /** Bell / pluck used by arpeggios and stingers. */
   function bell(g, t, m, gain, dur, pan, bright, rev, delay) {
     const f = mtof(m),
@@ -972,6 +1147,72 @@
     if (rev) g.link(p, g.gain(rev), g.send.music);
     if (delay) g.link(p, g.gain(delay), g.delayIn);
   }
+  // //@sfx subtle (the default with arrange=on): the automatic effects from a soft palette that never masks the voice —
+  // short, low or airy sounds, none of them loud in the 1–4 kHz the voice lives in (and the fx bus dips there too).
+  Object.assign(FX, {
+    /** a soft tick: a short sine blip with a breath of noise above it */
+    softClick(g, t, o, r) {
+      const p = o.pitch || 1,
+        out = strip(g, o, 0.05);
+      ping(g, t, 1250 * p, 0.32, 0.03, out, 'sine');
+      tick(g, t, out, 0.08, r, 7000, 0.004);
+    },
+    /** air moving past: low-passed noise swelling and fading, panned across */
+    airSwish(g, t, o, r) {
+      const p = o.pitch || 1,
+        d = 0.5 / Math.sqrt(p),
+        out = strip(g, o, 0.1),
+        n = g.noise('pink', t, t + d + 0.1, r),
+        lp = g.filter('lowpass', 600, 0.6),
+        hp = g.filter('highpass', 180, 0.7),
+        a = g.gain(0),
+        dir = r.sign(),
+        c = o.pan || 0;
+      env(lp.frequency, t, [
+        [0, 500 * p],
+        [d * 0.55, 1900 * p, 1],
+        [d, 600 * p, 1],
+      ]);
+      env(a.gain, t, [
+        [0, 0],
+        [d * 0.5, 0.55],
+        [d, 0],
+      ]);
+      env(out.pan, t, [
+        [0, clamp(c - 0.5 * dir, -1, 1)],
+        [d, clamp(c + 0.5 * dir, -1, 1)],
+      ]);
+      g.link(n, hp, lp, a, out);
+    },
+    /** a round, low pop: a sine falling an octave, no click */
+    softPop(g, t, o) {
+      const p = o.pitch || 1,
+        out = strip(g, o, 0.08),
+        s = g.osc('sine', 420 * p, t, t + 0.18),
+        a = g.gain(0);
+      env(s.frequency, t, [
+        [0, 420 * p],
+        [0.07, 210 * p, 1],
+      ]);
+      env(a.gain, t, [
+        [0, 0],
+        [0.006, 0.6],
+        [0.12, 0.0001, 1],
+      ]);
+      g.link(s, a, out);
+    },
+    /** a high, quiet chime: two partials above the voice's band */
+    chimeSoft(g, t, o) {
+      const p = o.pitch || 1,
+        out = strip(g, o, 0.4);
+      ping(g, t, 1760 * p * 2, 0.22, 0.9, out);
+      ping(g, t + 0.004, 1760 * p * 3.01, 0.1, 0.6, out);
+    },
+  });
+  /** The soft palette's cut, title and accent sounds, and the signature the director scores accents from. */
+  const SUBTLE_PALETTE = { signature: ['softPop', 'softClick', 'chimeSoft'], transition: { fx: 'airSwish', gain: 0.5 }, title: { fx: 'softClick', gain: 0.45 }, accent: { fx: 'softPop', gain: 0.45 } };
+  /** An automatic effect from a style's palette → its soft counterpart. */
+  const SUBTLE_FX = { whoosh: 'airSwish', slide: 'airSwish', brushSweep: 'airSwish', pop: 'softPop', bloop: 'softPop', plop: 'softPop', boing: 'softPop', squeak: 'softClick', click: 'softClick', headTick: 'softClick', shutter: 'softClick', chime: 'chimeSoft', sparkle: 'chimeSoft', shine: 'chimeSoft', glassPing: 'chimeSoft', zap: 'softClick' };
   // Short musical accents at scene starts. ev.notes = current chord (low → high).
   const STINGERS = {
     rise(g, t, ev) {
@@ -1018,6 +1259,7 @@
   const S = { ready: false, events: [], mix: {}, palette: { reverb: {} }, uses: {}, auto: {}, recipes: {}, data: new Map() }; // the composed session
   /** Write the music as data: pads, sub, arpeggio notes and stingers for the whole video. */
   function compose() {
+    if (S.arrange) return composeArranged();
     const ev = [],
       beat = S.beat,
       bar = beat * 4,
@@ -1128,6 +1370,52 @@
     return S.voicescore ? listen(ev, chordAt, beat, bar) : ev;
   }
   /**
+   * modules/arrange.js: the arranged score — sections, a progression, a groove, a bass line, a motif (Reel.arrange.compose,
+   * pure data) on this session's bars. The form's voices join it when the video has one (the riser and the impact of
+   * modules/musicform.js); a stinger rings in the bar's chord as always.
+   */
+  function composeArranged() {
+    const beat = S.beat,
+      bar = beat * 4,
+      bars = Math.max(1, Math.round(S.duration / bar)),
+      TZ = tensionCurve(),
+      level = TZ || (t => S.intensity[S.sceneAt(t)]);
+    let rows = null;
+    if (Array.isArray(S.arrange.sections) && Reel.timeAt)
+      rows = S.arrange.sections.map((row, k) => {
+        const t = typeof row[0] === 'number' ? row[0] : Reel.timeAt(row[0]);
+        if (!(t >= -1e-6 && t < S.duration)) throw new Error(`music.arrange.sections[${k}][0]: ${JSON.stringify(row[0])} is outside the video (0–${S.duration.toFixed(3)} s)`);
+        return [Math.round(t / bar + 1e-9), row[1]];
+      });
+    const A = Reel.arrange.compose({
+      bars,
+      beat,
+      key: S.key,
+      seed: S.seed,
+      loop: S.loop,
+      mood: S.mood,
+      cfg: S.arrange,
+      music: b => S.sceneMusic[S.sceneAt(b * bar)],
+      SCALES,
+      CHORDS,
+      degree,
+      peak: bars >= 4 ? Reel.arrange.peakBar(bars, bar, level) : null,
+      form: S.form ? S.form.sections : null,
+      rows,
+    });
+    const ev = A.events.filter(e => e.t < S.duration);
+    for (const k in S.stingers) {
+      const i = +k,
+        t = S.starts[i] + 0.03,
+        c = A.chords.filter(x => x.t <= t + 1e-3).pop() || A.chords[0];
+      if (STINGERS[S.stingers[k]] && i < S.scenes) ev.push({ type: 'sting', name: S.stingers[k], t, notes: c.notes, gain: 0.8 });
+    }
+    if (S.form) ev.push(...formVoices(S.form, A.chords, bar));
+    S.chords = A.chords;
+    S.arrangement = { feel: A.feel, sections: A.sections, bars, tempo: S.tempo, motif: A.motif };
+    return ev;
+  }
+  /**
    * modules/musicform.js: the form's own voices — a riser over the build's last bar into each drop (up to its declared
    * silence) and an impact on the drop's first beat, in the drop's chord. Music-bus events, data like the rest of the score.
    */
@@ -1188,7 +1476,7 @@
     if (g.stem && busOf(ev) !== g.stem) return; // a stem: only the events of its bus play
     if (g.part && (busOf(ev) === 'voice') !== (g.part === 'clock')) return; // a warped bounce: the voice bus on the clock, the rest in world time
     const r = rng(seedOf(S.seed, ev.type, ev.id)),
-      held = ev.type === 'pad' || ev.type === 'sub' || (ev.type === 'buffer' && ev.bed);
+      held = ev.type === 'pad' || ev.type === 'sub' || ev.type === 'bass' || (ev.type === 'buffer' && ev.bed);
     if (skip > 0 && !held) return; // one-shots that already started are not replayed
     if (g.offline) g.cur = { end: when, exits: [] }; // the bounce notes where the voice plugs in and when its last source stops
     if (ev.type === 'pad') padVoice(g, ev, when, skip);
@@ -1199,6 +1487,9 @@
     else if (ev.type === 'buffer') bufferVoice(g, ev, when, skip);
     else if (ev.type === 'riser') riserVoice(g, ev, when, r);
     else if (ev.type === 'impact') impactVoice(g, ev, when, r);
+    else if (ev.type === 'drum') drumVoice(g, ev, when, r);
+    else if (ev.type === 'bass') bassVoice(g, ev, when, skip);
+    else if (ev.type === 'lead') leadVoice(g, ev, when);
     if (g.cur) {
       g.voices.push(g.cur);
       g.cur = null;
@@ -1437,8 +1728,19 @@
       sd = o.sceneDuration;
     let tempo = authored;
     if (lock && isFinite(tempo)) tempo = (clamp(Math.round((sd * tempo) / 240), 1, 6) * 240) / sd;
-    return { tempo, authored, lock, mood };
+    // a //@loop on video's score fits its length (//@music fit=on; the default with arrange=on): the tempo bends to the
+    // nearest whole number of bars, so the seam is a bar line — the music, S.pulse and '@beat' land on the beat at the wrap
+    const D = +o.duration,
+      fits = meta.loop === 'on' && !mm.file && (mm.fit === 'on' || (mm.fit !== 'off' && arrangeOn(mm, vm)));
+    if (fits && isFinite(tempo) && D > 0) {
+      const bars = Math.max(1, Math.round((D * tempo) / 240)),
+        fit = (bars * 240) / D;
+      if (Math.abs(fit - tempo) > 1e-9) tempo = fit;
+    }
+    return { tempo, authored, lock, mood, fit: !!fits };
   }
+  /** Is the score arranged (modules/arrange.js)? //@music arrange=on, or the video's music.arrange. */
+  const arrangeOn = (mm, vm) => (mm.arrange === 'on' || (vm && vm.arrange != null && vm.arrange !== false && vm.arrange !== 'off')) && mm.arrange !== 'off';
   /**
    * The generative score's grid, from the composer itself: { tempo, beat, bar, meter, offset, lock, authored, mood, bars,
    * track }. After init it is the session's own (what is playing); before it — or with `o` ({ meta, video, style, lock,
@@ -1453,7 +1755,7 @@
       const meta = (o && o.meta) || root.__PAGE_META__ || root.__VIDEO_META__ || {},
         video = (o && o.video) || Reel._video || {},
         style = o && o.style !== undefined ? o.style : (Reel.styles || {})[meta.style];
-      t = tempoRule({ meta, video, style, lock: o ? o.lock : null, sceneDuration: (o && o.sceneDuration) || Reel.SCENE_DUR });
+      t = tempoRule({ meta, video, style, lock: o ? o.lock : null, sceneDuration: (o && o.sceneDuration) || Reel.SCENE_DUR, duration: (o && o.duration) || Reel.DURATION });
     }
     const beat = 60 / t.tempo,
       bar = beat * 4,
@@ -1470,7 +1772,7 @@
       pal = Object.assign({ tone: 0, mood: 'dreamy' }, o.style.sfxPalette);
     pal.reverb = Object.assign({ size: 1.6, wet: 0.2 }, pal.reverb);
     const sd = o.sceneDuration,
-      rule = tempoRule({ meta, video: o.video, style: o.style, sceneDuration: sd }),
+      rule = tempoRule({ meta, video: o.video, style: o.style, sceneDuration: sd, duration: o.duration }),
       base = rule.mood,
       lock = rule.lock,
       tempo = rule.tempo;
@@ -1528,6 +1830,15 @@
     S.form = !S.track && Reel.musicform ? Reel.musicform.forScore(o.video, { bar: S.beat * 4, DURATION: S.duration, STARTS: S.starts, intensity: S.intensity, tension: tensionCurve() }) : null;
     // modules/mic.js: the voice per scene (proximity, place, colour); null when nothing is processed
     S.mic = Reel.mic ? Reel.mic.forVoice(o.video, { STARTS: S.starts, DURATION: S.duration, style: meta.style }) : null;
+    // modules/arrange.js: the score as an arrangement (sections, a groove, a bass line, a motif); null: the classic score
+    const AR = !S.track && Reel.arrange && Reel.ext && Reel.ext('arrange') ? Reel.arrange.read(meta, o.video) : { cfg: null, problems: [] };
+    if (AR.problems.length) throw new Error(AR.problems[0]);
+    S.arrange = AR.cfg;
+    S.arrangement = null;
+    // //@sfx subtle (the default with arrange=on; //@sfx classic keeps the style's own): the automatic effects are the
+    // soft palette, and the fx bus steps out of the voice's band
+    S.subtle = meta.sfx === 'subtle' || (!!S.arrange && meta.sfx !== 'classic' && meta.sfx !== 'off');
+    if (S.subtle) Object.assign(pal, SUBTLE_PALETTE);
     const ev = S.track ? [] : compose();
     const auto = meta.sfx !== 'off' && o.video.autoSfx !== false;
     // modules/foley.js: `foley` scores the effects off the picture (once the player can be read: hear()), and spatial sound
@@ -1569,7 +1880,7 @@
       // whoosh) stay — the same call with no accents asked of any beat
       const plan = S.foley && S.foley.cfg ? o.beats.map(b => Object.assign({}, b, { sfxDensity: 0, id: b.id === 'turn' ? 'turn:foley' : b.id })) : o.beats;
       if (!o.video.sfx && Reel.director && Reel.director.suggestSfx)
-        for (const e of Reel.director.suggestSfx(plan, pal, { seed: o.seed, beat: S.beat })) ev.push(Object.assign({ type: 'fx' }, e));
+        for (const e of Reel.director.suggestSfx(plan, pal, { seed: o.seed, beat: S.beat })) ev.push(Object.assign({ type: 'fx' }, e, S.subtle && SUBTLE_FX[e.fx] ? { fx: SUBTLE_FX[e.fx], gain: (e.gain == null ? 1 : e.gain) * 0.8 } : null));
     }
     S.events = ev.filter(e => e.t >= 0 && e.t < S.duration && (e.type !== 'fx' || FX[e.fx])).sort((a, b) => a.t - b.t);
     S.events.forEach((e, i) => {
@@ -2443,6 +2754,8 @@
       soundscape: S.soundscape || null,
       form: S.form ? { source: S.form.source, sections: S.form.sections, silences: S.form.silences, drops: S.form.drops } : null,
       mic: S.mic ? S.mic.scenes : null,
+      arrangement: S.arrangement ? { feel: S.arrangement.feel, bars: S.arrangement.bars, tempo: S.arrangement.tempo, sections: S.arrangement.sections } : null,
+      subtle: !!S.subtle,
     }),
     session: S,
     FX,
