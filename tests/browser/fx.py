@@ -33,9 +33,11 @@ def run(h):
     tp = at(4, "@pour")
     def wet(t):
         px = p.pixels(t)[540:1330, 120:960, :3].astype(int)
-        r, g, b = px[..., 0], px[..., 1], px[..., 2]
-        return int(((g > r + 30) & (b > r + 30) & (g > 100)).sum())  # cyan: neither the navy night nor the violet ground
+        hi, lo = px.max(axis=2), px.min(axis=2)
+        return int(((hi > 150) & (hi - lo > 100)).sum())  # a bright, saturated colour: the liquid, whatever the palette makes it
     w0, w1 = wet(tp - 0.2), wet(tp + 3.0)
+    if w1 <= max(3 * w0, w0 + 20000):
+        p.strip([tp - 0.2, tp + 3.0], h.keep / 'beaker.png')
     h.check(w1 > max(3 * w0, w0 + 20000), f"the beaker fills after '@pour': {w0} → {w1} liquid pixels")
 
     # ── the title shine sweeps and leaves the title as it was ──
