@@ -581,6 +581,49 @@ transition: { type: 'morph', from: 'sun', to: 'globe', duration: 1.2 }   // the 
 </div>
 <p>For <code>draw()</code> code and tracks: <code>Reel.morph.path(a, b, k, { closed, n })</code>, <code>Reel.morph.shapes(from, to, k, o)</code>, <code>Reel.morph.draw(ctx, S, from, to, k, x, y, size, o)</code>, <code>Reel.morph.lab(a, b, k)</code>.</p>
 
+<h3 id="premium-cuts">Premium cuts, paper folds and a rack focus</h3>
+
+<p><code>modules/cuts.js</code> adds eight cuts for the stylized styles. Each is a pure function of the cut's progress, brings its own
+length, ease and a quiet sound of its own (paper, a whoosh, a splash, a shine) beside the style's, and works under a lens, at the seam
+of a <code>//@loop on</code> video, at 16:9 and 1:1 and inside a framed style's border.</p>
+<pre><code>transition: { type: 'fold', dir: 'left' }                     // the old picture folds in half like paper, then the half-sheet leaves
+transition: { type: 'curl', from: 'bottom-right' }             // a page curl from a corner
+transition: { type: 'shape', shape: 'star', at: [540, 900] }   // the new scene grows through a star (circle diamond blob, any object)
+transition: { type: 'liquid', dir: 'up', color: 2 }             // two waves of colour with a meniscus and droplets
+transition: { type: 'zoom', amount: 3 }                          // zoom-through: into the old picture, out of the new one
+transition: { type: 'flash' }                                    // a light leak from the frame's edges
+transition: { type: 'panels', count: 3, dir: 'left' }           // the picture splits into panels that slide apart
+transition: { type: 'stripes', count: 7, angle: -12 }           // venetian stripes from alternating sides</code></pre>
+
+<table><thead><tr><th>Type</th><th>Length · ease</th><th>Keys</th><th>Moves the pictures</th></tr></thead><tbody>
+<tr><td><code>fold</code></td><td>1.15 s · ioSine</td><td><code>dir crease shadow paper</code></td><td>yes</td></tr>
+<tr><td><code>curl</code></td><td>1.05 s · ioCubic</td><td><code>from shadow paper</code></td><td>yes</td></tr>
+<tr><td><code>shape</code></td><td>0.95 s · ioCubic</td><td><code>shape at color spin</code></td><td>no (a mask)</td></tr>
+<tr><td><code>liquid</code></td><td>1.2 s · ioSine</td><td><code>dir color color2 waves</code></td><td>no (a mask)</td></tr>
+<tr><td><code>zoom</code></td><td>0.8 s · its own envelope</td><td><code>at amount blur</code></td><td>yes: carries the incoming labels and holds the title</td></tr>
+<tr><td><code>flash</code></td><td>0.8 s · its own envelope</td><td><code>color color2 peak</code></td><td>no (a mask)</td></tr>
+<tr><td><code>panels</code></td><td>0.95 s · staggered</td><td><code>count dir color</code></td><td>yes</td></tr>
+<tr><td><code>stripes</code></td><td>0.95 s · staggered</td><td><code>count angle color</code></td><td>no (a mask)</td></tr>
+</tbody></table>
+
+<p><strong>Timing.</strong> Under <code>//@motion style</code> a cut takes the signature's camera ease and its length moves with the
+signature's tempo (noir's folds are slow, pixel's quick); the zoom and the flash keep their own envelope. What the scene writes
+(<code>duration</code>, <code>ease</code>) always wins. Over tracks, the reveal for the layout QA and the captions behave as for every cut
+that moves. The kit's own <code>split</code> (two doors from the middle) keeps its name: the panels cut is <code>panels</code>.</p>
+
+<p><strong>The fold block.</strong> A card that unfolds: <code>{ type: 'fold', style: 'gatefold' | 'accordion' | 'corner', object, label,
+note, panels, paper, dur, at }</code>. Each facet is foreshortened and lit by its angle, the card casts a contact shadow, and the
+paper is white on a light scene and a dark sheet on a dark one (<code>paper</code> to choose). Its entrance is <code>dur</code> (1.1 s):
+<code>land: '@word'</code> opens it on the word.</p>
+
+<p><strong>Rack focus in one line.</strong> <code>rack: '@word'</code> on a scene with <code>planes</code> racks its lens from the near planes onto
+the figure over 0.6 s centred on the word (<code>{ at, from, to, dur, aperture }</code>); a scene's own <code>lens</code> keeps its other keys.
+In papercut and origami the planes cast shadows instead of blurring, so a rack moves the shadows.</p>
+
+<div class="warn">Refused, each with one line: an unknown key of a cut (with the keys it takes), a <code>dir</code> or corner it does not know,
+a shape that is neither built in nor a library object, a number out of its range, a <code>rack</code> beside a lens that racks itself or
+beside <code>lens: false</code>.</div>
+
 <h3 id="edit-in-scene">The edit inside a scene: punch-ins, coverage, inserts</h3>
 
 <p>A scene need not be one shot. Three scene keys (<code>modules/edit.js</code>) cut inside it, timed by the narration's own words: a re-record moves the
@@ -755,6 +798,27 @@ scene: { tension: 0.8 }                                                // the sc
 <p>The designed curve against the measured one: <strong>motion</strong> (the mean luma difference of adjacent frames) and <strong>loudness</strong> (the short-term level of the mix less the voice stem, that is the score, the effects and the beds, because nothing on the curve drives the narrator), each normalised between the 10th and the 95th percentile and smoothed over a second; the measured tension is their mean. Where the two curves are more than 0.35 apart for a second or more, the tool says so, with the scene, the time and what the scene needs. Exit 0 measured · 2 cannot run. Other options: <code>--out</code>, <code>--chrome</code>. By default the tool shows the judge's own curves and prints the tension component of the headline score (its points, the score without it, how far it moved it); <code>--no-judge</code> measures here alone. In <code>reely judge</code> the fit is graded: no credit at r ≤ 0, its whole weight (15) from r 0.8 (passes from 0.6; not required).</p>
 
 <figure><img src="img/readme-tension.webp" alt="The yawn video's tension: the designed curve in yellow rises to the stop and breaks, against the measured motion and loudness"><figcaption><code>reely tension</code>: the designed curve (yellow) against what the picture and the sound do (white; motion in blue, the mix's loudness less the voice in pink); the red bars are where they part.</figcaption></figure>
+
+<h3 id="fx">Particles, liquid and light</h3>
+
+<p>Three building blocks make a stylized scene dense and alive (<code>modules/fx.js</code>). Each is a pure function of time: a frame is computed on its own, from nothing but its time, so any frame renders alone and the same build gives the same pixels.</p>
+
+<pre><code>block: { type: 'particles', kind: 'confetti', burst: '@won', origin: [540, 1240] }
+particles: [{ kind: 'snow' }, { kind: 'leaves', layer: 'front', from: '@leaves' }]       // on a scene, or next to scenes
+block: { type: 'liquid', container: 'beaker', level: 0.72, fillAt: '@pour', pour: true, bubbles: 22, value: { to: 250, suffix: ' ml' } }
+block: { type: 'figure', object: 'bulb', shine: '@new', flare: '@idea' }                // shine and flare on any block
+shine: { on: 'title', at: '@million' }                                                 // a scene's: the title's letters</code></pre>
+
+<h4>Particles</h4>
+<p>Kinds: <code>confetti sparks bubbles dust</code> (<code>motes</code>) <code>snow rain smoke steam stars</code> (<code>twinkles</code>) <code>petals leaves icons</code> (any library object: <code>object: 'heart'</code>). Emitters: <code>area</code>, <code>fall</code> (from above, through the area), <code>rise</code>, <code>point</code> (<code>origin: [x, y]</code>), <code>line</code>, <code>burst</code> (<code>burst: '@word'</code>: <code>count</code> particles at once), <code>fountain</code>, <code>orbit</code> (<code>center</code>, <code>radius</code>, <code>tilt</code>) and <code>attract</code> (drawn into <code>target</code>: <code>'figure'</code>, a label's words, <code>{ block: n }</code> or a point, with trails and a glow where they land). <code>count</code> is how many are alive at once; <code>life size speed angle spread gravity drag wind turbulence sway spin</code> tune the motion; <code>colors</code> takes palette roles. A <code>particles</code> block draws in its box among the blocks; a scene's or the video's <code>particles</code> is a layer: <code>back</code> (behind the blocks), <code>front</code> or <code>hud</code>, with <code>from</code> / <code>to</code>.</p>
+<p>How it stays pure: particle <em>j</em> is a hash of (seed, <em>j</em>) — its spawn time, place, velocity, size and colour. Its position at age <em>a</em> is closed form: ballistic under gravity with linear drag toward the wind (the velocity relaxes to wind + gravity / drag), plus a seeded turbulence and a sway. A frame looks only at the indices spawned within the last life. Under <code>//@loop on</code> the rate is rounded so a whole number spawns in a period (the scene's; the video's for a video-level layer) and particle <em>j</em> takes the properties of <em>j</em> mod <em>N</em>: the frame at the end is the frame at the start.</p>
+
+<h4>Liquid</h4>
+<p>A container — <code>glass beaker flask bottle jar tank round</code>, <code>none</code>, or your own outline <code>shape: [[u, v], …]</code> — fills from <code>from</code> to <code>level</code> over <code>fill</code> seconds at <code>fillAt</code> (or <code>levels</code> keyframes, or <code>follow: n</code>: the scene's counter block). The surface sloshes: damped standing waves start where the level starts and stops moving and where a drop lands. <code>pour: true</code> pours a stream from above while it rises; <code>drops: ['@drip', 3.2]</code> fall in and splash; <code>bubbles</code> fizz; <code>blobs</code> are metaballs traced into crisp contours (a lava lamp, or <code>mode: 'merge'</code>: droplets that flow together at <code>at</code>); <code>value</code> puts a readout beside the level that counts with it.</p>
+
+<h4>Shine and flare</h4>
+<p><code>shine: '@word'</code> on any block sweeps a specular band across the block's own shape — the block is drawn again into a scratch buffer and the band is added only where it has paint — and a glint leaves from its corner. A scene's <code>shine: { on: 'title' }</code> sweeps the title's letters (<code>on: 'blocks'</code> or a block's number). <code>flare: '@word'</code> is a lens flare: a bloom, a starburst, an anamorphic streak, a halo and ghosts along the line through the frame's centre (a scene's flare takes <code>on</code>: a mark or a point).</p>
+<p>The full lists — kinds with their defaults, emitters, containers, the shine and flare keys — are in the catalog (<code>./reely catalog</code>). Fixture: <code>tests/fx.scene.js</code>.</p>
 
 <h3 id="reactive">Visuals that react to sound</h3>
 

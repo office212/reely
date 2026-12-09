@@ -4655,10 +4655,12 @@
   }
   function transitionFor(i) {
     const own = scenes[i].def.transition || {},
+      fn = own.type && transitions[own.type],
       o = Object.assign(
         { type: 'dissolve', duration: 0.9, ease: 'ioCubic', intro: true },
         styleAt(i, 0).transition, // the style of the world the cut leads into (the video's own: //@style)
         (beats[i] && beats[i].transition) || {},
+        fn && fn.defaults ? (typeof fn.defaults === 'function' ? fn.defaults(i) : fn.defaults) : null, // a type's own length and ease (modules/cuts.js), under what the scene writes
         own,
       ),
       k = Math.min(scenes[i].timeScale, i > 0 ? shortScale(DURS[i - 1]) : 1); // around a short beat the cut is short too: the shorter neighbour decides

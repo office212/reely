@@ -252,6 +252,7 @@ A no-code, accessible, installable app over all of it: a question in, three idea
 - Motion signatures: `//@motion style` (each material moves its own way) → [the scene file](#meta-keys)
 - Living styles: `worlds` / `world:` change style at a cut or inside a scene (bloom, pixelate, scan, paper-tear) → [beyond the camera](#beyond-the-camera-worlds-morphs-droste-depth-and-colour)
 - Cuts that move: `push` `slide` `match` `morph`, and `into` (fly into a target) → [beyond the camera](#beyond-the-camera-worlds-morphs-droste-depth-and-colour)
+- Premium cuts: `fold` `curl` `shape` `liquid` `zoom` `flash` `panels` `stripes`, a `fold` block (gatefold, accordion, corner) and `rack: '@word'` → [beyond the camera](#beyond-the-camera-worlds-morphs-droste-depth-and-colour)
 - Kinetic type: `pop` `slam` `type` `wave` `stack` `split` → [kinetic type](#type-foley-and-a-score-that-listens)
 - The colour script: `colorscript: 'auto'` grades the video along its tension → [beyond the camera](#beyond-the-camera-worlds-morphs-droste-depth-and-colour)
 - `//@texture static | live | off` and moving-texture accents, for the bitrate → [blocks](#the-authoring-layer-videos-from-blocks)
@@ -498,8 +499,9 @@ The guide's chapter 21 walks through it for a first-time user; `./reely selftest
 ## The authoring layer: videos from blocks
 
 A video no longer has to be hand-written canvas code. Each scene is a title, a narration sentence and a **block**
-(`comparison`, `cutaway`, `flow`, `counter`, `timeline`, `zoom`, `graph`, `figure`, `kinetic`, and `pin` — a label
-tracked onto a realistic shot, see [graphics in the world](#graphics-in-the-world)) drawn through the active style,
+(`comparison`, `cutaway`, `flow`, `counter`, `timeline`, `zoom`, `graph`, `figure`, `kinetic`, `pin` — a label
+tracked onto a realistic shot, see [graphics in the world](#graphics-in-the-world) — and the effects `particles` and
+`liquid`, see [particles, liquid and light](#particles-liquid-and-light)) drawn through the active style,
 with **library objects** (sun, tree, phone, globe, drop…) that take on the style's look. Scenes last as long as
 their sentence, events are anchored to spoken words (`at: '@molecules'`), and `reely check` verifies the layout.
 
@@ -522,6 +524,47 @@ What a scene can say about time and about its first frame:
 [`CLAUDE.md`](CLAUDE.md) is the reference: the scene format, the block and object catalogs, word anchors, the
 narration manifest and the layout checks. `videos/sky.scene.js` and `videos/ice.scene.js` are built this way.
 Everything below (the classic scene file, `build.py`, `sheet.py`, `record.py`) keeps working unchanged.
+
+### Particles, liquid and light
+
+Three blocks from `modules/fx.js` make a stylized scene dense and alive, each a pure function of time (any frame renders
+alone; a `//@loop on` video closes):
+
+- **`particles`** — confetti, sparks, bubbles, dust, snow, rain, smoke, steam, stars, petals, leaves or any library
+  object, from an area, a point, a line, a burst on a word (`burst: '@won'`), a fountain, an orbit, or drawn into a
+  mark (`emit: 'attract', target: 'figure'`). As a block, or as a scene's or the video's layer
+  (`particles: { kind: 'snow' }` behind the blocks, `layer: 'front'` over them).
+- **`liquid`** — a glass, beaker, flask, bottle, jar, tank or round flask that fills on a word with a sloshing surface;
+  a pour, drops that splash, fizz, lava-lamp blobs that merge, a readout that counts with the level (`follow` a counter).
+- **`shine` / `flare`** — on any block (`shine: '@new'`) or the title (`shine: { on: 'title', at: '@word' }`): a
+  specular band that sweeps across the shape itself, and a lens flare on a word.
+
+```js
+{ title: 'One *million* views', say: 'We just passed one million views. Thank you!',
+  shine: { on: 'title', at: '@million' },
+  particles: { kind: 'confetti', burst: '@thank', origin: [540, 1240] },
+  block: { type: 'counter', to: 1000000, unit: 'views', shine: '@views', flare: '@thank' } }
+```
+
+Cost at 1080×1920 (Chromium's software canvas on the 4-core build machine, the median of 24 frames, simulate + draw):
+
+| kind (emitter) | 300 particles | 1000 | 3000 |
+|---|---|---|---|
+| confetti (fall · burst) | 1.5 · 1.3 ms | 4.2 · 4.5 ms | 11.7 · 15.7 ms |
+| snow · dust (area) · dust (orbit) | 1.6 · 1.1 · 1.3 ms | 4.0 · 3.9 · 4.4 ms | 10.0 · 11.6 · 10.1 ms |
+| rain | 1.8 ms | 6.9 ms | 28.1 ms |
+| bubbles | 2.7 ms | 7.4 ms | 21.8 ms |
+| sparks (fountain, with the hot-spot glow) | 5.0 ms | 14.8 ms | 41.2 ms |
+| stars (twinkles) | 4.8 ms | 11.1 ms | 34.5 ms |
+| petals · leaves (turned sprites) | 6.8 · 6.4 ms | 21.6 · 20.4 ms | 64.5 · 88.3 ms |
+| icons (fall · attract, with trails) | 18.6 · 8.0 ms | — | — |
+| smoke · steam (large soft puffs) | 223 · 63 ms | — | — |
+
+Simulating is never the cost (≤ 1.3 ms for 5 000 particles); drawing is. Smoke and steam are priced by the area they
+cover, not their number: their defaults (30 and 20 puffs) cost ≈ 23 ms and ≈ 4 ms. The fixture's whole frames (the engine, the style and the
+effects; a median of 8 per scene) take 15–37 ms (its rain + smoke scene the most); the encoder pays more than the canvas: `reely check` estimates 1.4–5.8 Mbit/s a scene.
+
+`tests/fx.scene.js` shows every kind; the parameters and defaults are in the catalog ([`CLAUDE.md`](CLAUDE.md)).
 
 ## Camera, tracks and the beat
 
@@ -583,6 +626,19 @@ another track; `cycle` adds a sine in seconds or beats. `under` (after the backg
 the blocks, below the title) are in the world, where `depth` is the parallax; `hud` is screen-fixed. A track draws the
 same thing in both pictures of a transition, so it never jumps at a cut. An `over` or `hud` track that covers a label is
 a layout error that names it: `the over track 'moon' covers the figure label “low tide”`.
+
+**Premium cuts** (`modules/cuts.js`) are for the stylized styles: a paper `fold`, a page `curl`, a `shape` that grows
+from a point (a circle, a diamond, a blob or any library object), a `liquid` wave with a meniscus, a `zoom`-through with
+motion blur, a `flash` of light leaking in from the edges, `panels` that slide apart and venetian `stripes`. Each brings
+its own length, ease and a quiet sound, follows the motion signature under `//@motion style`, and works under a lens, at a
+loop's seam, at every aspect and inside a framed style's border. A `fold` block unfolds a card (gatefold, accordion or a
+folded corner, its facets lit by their angle), and `rack: '@word'` on a scene racks its lens from the near planes onto
+the figure on the word.
+
+```js
+{ say: '…', transition: { type: 'fold', dir: 'left' }, block: { type: 'fold', style: 'gatefold', object: 'bulb', label: 'one idea', land: '@idea' } },
+{ say: '…the next page.', transition: { type: 'curl', from: 'bottom-right' }, rack: '@next', planes: [{ depth: 2.4, object: 'leaf', at: [140, 1250] }] },
+```
 
 **The beat grid** puts picture and sound on one clock. The generative score's grid is exact (its own tempo, a bar line
 every four beats). A `//@music file=` track is measured by `./reely beats videos/x.scene.js` (tempo, beats, downbeats,
@@ -1435,7 +1491,7 @@ Varela Round also ship a Hebrew subset. To add a family, drop its `woff2` files 
 | **Signature sets** | `brushDab` `brushSweep` `waterDrip` · `paperRustle` `paperTear` · `neonBuzz` `neonFlick` · `crackle` · `bloop` `slide` · `squeak` `shine` · `boom` `swell` `glassPing` · `headTick` `printFeed` |
 | **Moods** | `dreamy` `playful` `tense` `wonder` `calm` |
 | **Stingers** | `rise` `hit` `bloom` `resolve` `question` `sparkle` |
-| **Transitions** | `wipe` `iris` `dissolve` `brush` `tear` `cut` (a hard cut, no sound); `push` `slide` (`dir`: left right up down) and `match` `morph` (`from`, `to`) move the pictures |
+| **Transitions** | `wipe` `iris` `dissolve` `brush` `tear` `cut` (a hard cut, no sound); `push` `slide` (`dir`: left right up down) and `match` `morph` (`from`, `to`) move the pictures; the premium cuts `fold` `curl` `shape` `liquid` `zoom` `flash` `panels` `stripes` (modules/cuts.js) bring their own length, ease and sound |
 
 </details>
 
@@ -1869,7 +1925,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 | `assets/` | the cast's committed models and maps (`vitruvian/` `makehuman/` `stylized/` `animals/`), each with its licence in `CREDITS.md` |
 | `styles/realistic.js` · `styles/_models.js` | the realistic render mode: renderer, light rigs, lens, particles · the sculpting kit and the subjects |
 | `blocks.js` · `objects.js` | the block catalog (comparison, flow, graph…) and the icon library every style draws in its own look |
-| `modules/*.js` | twenty-three engine modules bundled into every video: `series` `motion` `tension` `edit` `multiplane` `droste` `camera` `beats` `tracks` `kinetic` `loop` `reactive` `morph` `worlds` `graphics` `synth` `sound` `foley` `musicform` `voicescore` `mic` `timewarp` `colorscript` (`./reely catalog` lists what each reads and hooks) |
+| `modules/*.js` | twenty-five engine modules bundled into every video: `series` `motion` `tension` `cuts` `edit` `multiplane` `droste` `camera` `beats` `tracks` `kinetic` `loop` `reactive` `morph` `worlds` `graphics` `fx` `synth` `sound` `foley` `musicform` `voicescore` `mic` `timewarp` `colorscript` (`./reely catalog` lists what each reads and hooks) |
 | `palettes.json` | twelve named palettes; every style takes any palette |
 | `videos/seed.scene.js` | the proof video (watercolor, 10 × 8 s) |
 | `videos/leaves.scene.js` | 9 scenes × 70/9 s = 70 s (papercut) |
@@ -1897,7 +1953,7 @@ captions and transitions are 2D and stay sharp in both tiers.
 
 **Everything past the core plugs in the same way.** Every `modules/*.js` is bundled into every video (alphabetically,
 after engine, audio, director, objects and blocks, before the style) and registers itself with `Reel.extend({ id,
-order, about, keys, …hooks })`; a lower `order` wraps the rest (series 5, motion 10, tension 15, edit 17, multiplane 18, droste 19, camera 20, beats 25, tracks 30, kinetic 35, loop 40, reactive 45, morph and worlds 50, graphics 52, synth 58, sound 60, foley 62, musicform 63, voicescore 64, mic 66, timewarp 95, colorscript 97). A scene file may
+order, about, keys, …hooks })`; a lower `order` wraps the rest (series 5, motion 10, tension 15, cuts 16, edit 17, multiplane 18, droste 19, camera 20, beats 25, tracks 30, kinetic 35, loop 40, reactive 45, morph and worlds 50, graphics 52, fx 54, synth 58, sound 60, foley 62, musicform 63, voicescore 64, mic 66, timewarp 95, colorscript 97). A scene file may
 register one of its own above `Reel.video`:
 
 ```js
