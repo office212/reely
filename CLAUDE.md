@@ -1121,7 +1121,7 @@ anamorphic streak and ghosts. Fixture `tests/fx.scene.js`, unit tests `tests/uni
 ### Density and ambient life (modules/ambient.js, tools/density.py)
 
 A block scene in a 2D style is dense and alive without being asked. **Size**: a lone `figure` is 560 px (two thirds of
-the stage's width) unless `size` says otherwise, a `liquid` container takes 96 % of the room over its label, a `zoom`'s
+the stage's width) unless `size` says otherwise, a `liquid` container is as tall as its box allows (as before), a `zoom`'s
 lens tucks under its source's corner (≈ 60 % of the stage). **The backdrop keeps out**: `Reel.blocks.keepout(S)` is the
 union of the scene's block boxes (null without blocks); a style's hero-sized backdrop pieces stay out of it — papercut's
 disc peeks in at a top corner and its clouds cross the strip above the title, isometric's sky cubes stand beside the
