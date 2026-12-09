@@ -34,6 +34,20 @@
     soft:  { sky: '#f5e1e4', layers: ['#eac3cc', '#d9a3b4', '#bf829c', '#9c6585'], sun: '#fff6e6', cloud: '#fff8f4' },
     vivid: { sky: '#ffd27a', layers: ['#ff9f5a', '#f0704a', '#c84b6b', '#7d3a6e'], sun: '#fff3c4', cloud: '#ffe9b8' },
   };
+  if (R.palette) {
+    // //@palette — the video's colours as the paper stock: the six slots, the accent, and per mood a sky of the palette's
+    // ground with four hill sheets stepping from it down into its hue; the torn rims, the fibre and the shadows stay papercut's
+    const p = R.palette,
+      mx = (a, b, k) => R.hex(R.mix(a, b, k));
+    Object.assign(PAL, { ink: p.ink, paper: p.paper, white: p.white, accent: p.accent, orange: p.colors[0], blue: p.colors[1], gold: p.colors[2], leaf: p.colors[3], rose: p.colors[4], teal: p.colors[5], navy: p.ink });
+    PAL.list = p.list.slice();
+    for (const k in MOODS) {
+      const dark = R.lum(p.moods[k][0]) < 0.5,
+        sky = p.moods[k][0],
+        deep = dark ? mx(p.ink, '#000000', 0.35) : mx(p.hues[k], p.ink, 0.35);
+      MOODS[k] = { sky, layers: [0.24, 0.46, 0.7, 0.94].map(t => mx(sky, deep, dark ? t * 0.8 : t)), sun: dark ? p.glow[k] : mx(p.colors[2], p.white, 0.35), cloud: dark ? mx(sky, p.white, 0.22) : p.white, dark };
+    }
+  }
   const cur = { dark: false, M: MOODS.day };
 
   // ── paper ────────────────────────────────────────────────────────────────

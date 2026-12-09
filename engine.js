@@ -557,6 +557,18 @@
       vivid: [mx(c[2], paper, 0.12), mx(c[0], paper, 0.3)],
     };
     for (const k in moods) if (Array.isArray(given[k]) && given[k].length === 2) moods[k] = given[k].map(hex);
+    // every ground reads: a light one is eased toward the paper (a dark one toward black) until the ink (the paper) stands
+    // 5.5 : 1 on it — a palette whose grounds already do is left exactly as it was
+    const whiter = hex(p.white || mix(paper, '#ffffff', 0.6)),
+      lin = v => ((v /= 255) <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)),
+      Y = c => ((c = parseColor(c)), 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])),
+      cr = (a, b) => (Math.max(Y(a), Y(b)) + 0.05) / (Math.min(Y(a), Y(b)) + 0.05);
+    for (const k in moods)
+      moods[k] = moods[k].map(g => {
+        const dark = lum(moods[k][0]) < 0.5;
+        for (let i = 0; i < 24 && cr(dark ? whiter : ink, g) < 5.5; i++) g = mx(g, dark ? '#000000' : paper, 0.08);
+        return g;
+      });
     const glow = {};
     for (const k in hues) glow[k] = lift(hues[k]);
     return {

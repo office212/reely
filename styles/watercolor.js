@@ -76,6 +76,23 @@
     soft: { sky: ['#f4dde5', '#ecdff0', '#e2ecf4'], blots: ['#eab6c7', '#cbb7e3', '#b6d5ea'] },
     vivid: { sky: ['#ffd47e', '#ff9f7b', '#e7709a'], blots: ['#ffb24a', '#ee6d6d', '#c85c9f'] },
   };
+  if (R.palette) {
+    // //@palette — the video's colours as the paint box: its six slots as the pans (thinned a little, as pigment is in
+    // water), washes of the palette's ground per mood with three blots around its hue; the paper, the granulation, the
+    // blooms and the pencil stay watercolor's own
+    const p = R.palette,
+      mx = (a, b, k) => R.hex(R.mix(a, b, k)),
+      c = p.colors;
+    Object.assign(PAL, { paper: mx(p.paper, '#fbf7ee', 0.5), white: mx(p.white, '#fdf9ee', 0.5), ink: p.ink, accent: p.accent, sepia: mx(p.ink, c[0], 0.3), graphite: mx(p.ink, '#8a8a90', 0.45), payne: mx(p.ink, c[4], 0.3), umber: mx(p.ink, c[5], 0.4),
+      cerulean: c[1], coral: c[0], sap: c[3], ochre: c[2], violet: c[4], teal: mx(c[3], c[1], 0.5), rose: c[5], indigo: mx(c[4], p.ink, 0.25), olive: mx(c[3], c[2], 0.5), lemon: mx(c[2], p.white, 0.3), sienna: mx(c[0], p.ink, 0.25) });
+    PAL.list = [c[1], c[0], c[3], c[2], c[4], PAL.teal, c[5]];
+    for (const k in MOODS) {
+      const dark = R.lum(p.moods[k][0]) < 0.5,
+        [a, b] = p.moods[k],
+        h = p.hues[k];
+      MOODS[k] = dark ? { sky: [b, a, mx(a, p.glow[k], 0.18)], blots: [mx(b, '#000000', 0.15), mx(a, p.glow[k], 0.22), mx(a, R.lift(c[5]), 0.18)], dark } : { sky: [a, mx(a, b, 0.6), mx(b, PAL.paper, 0.4)], blots: [mx(a, h, 0.3), mx(a, c[(c.indexOf(h) + 1) % 6], 0.2), mx(b, c[2], 0.22)] };
+    }
+  }
   const cur = { dark: false, mood: MOODS.day }; // set by background() for the scene being drawn
 
   // ── paper ────────────────────────────────────────────────────────────────

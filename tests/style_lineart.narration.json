@@ -1,0 +1,18 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 28.73,
+  "scenes": [
+    {"text": "One small habit can change a whole year.", "start": 0.0, "duration": 4.72, "words": [["One", 0.9, 1.164], ["small", 1.164, 1.604], ["habit", 1.604, 2.044], ["can", 2.044, 2.308], ["change", 2.308, 2.835], ["a", 2.835, 3.011], ["whole", 3.011, 3.451], ["year.", 3.451, 3.803]]},
+    {"text": "Begin with just two minutes a day.", "start": 4.72, "duration": 4.28, "words": [["Begin", 5.62, 6.06], ["with", 6.06, 6.412], ["just", 6.412, 6.764], ["two", 6.764, 7.028], ["minutes", 7.028, 7.643], ["a", 7.643, 7.819], ["day.", 7.819, 8.083]]},
+    {"text": "A big plan fades by Friday, but a small step stays.", "start": 9.0, "duration": 5.65, "words": [["A", 9.9, 10.076], ["big", 10.076, 10.34], ["plan", 10.34, 10.692], ["fades", 10.692, 11.132], ["by", 11.132, 11.308], ["Friday,", 11.308, 11.835], ["but", 12.055, 12.319], ["a", 12.319, 12.495], ["small", 12.495, 12.935], ["step", 12.935, 13.287], ["stays.", 13.287, 13.727]]},
+    {"text": "Week after week, the minutes add up.", "start": 14.65, "duration": 4.5, "words": [["Week", 15.55, 15.902], ["after", 15.902, 16.342], ["week,", 16.342, 16.694], ["the", 16.914, 17.178], ["minutes", 17.178, 17.793], ["add", 17.793, 18.057], ["up.", 18.057, 18.233]]},
+    {"text": "Pick a cue, do the two minutes, then mark the day.", "start": 19.15, "duration": 5.6, "words": [["Pick", 20.05, 20.402], ["a", 20.402, 20.578], ["cue,", 20.578, 20.842], ["do", 21.062, 21.238], ["the", 21.238, 21.502], ["two", 21.502, 21.766], ["minutes,", 21.766, 22.381], ["then", 22.601, 22.953], ["mark", 22.953, 23.305], ["the", 23.305, 23.569], ["day.", 23.569, 23.833]]},
+    {"text": "Start *tonight*. Two minutes.", "start": 24.75, "duration": 3.98, "words": [["Start", 25.65, 26.09], ["*tonight*.", 26.09, 26.706], ["Two", 26.926, 27.19], ["minutes.", 27.19, 27.805]]}
+  ]
+}

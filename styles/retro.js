@@ -16,18 +16,24 @@
   'use strict';
   const { W, H, PI, TAU, clamp, ease, rng, noise, sprite, rgba, pts, shapes, trace, spline, bbox } = R;
 
-  const INK = '#2d2a26',
-    CREAM = '#fbf4e4';
+  // //@palette — the video's colours as the print shop's spot inks: five of its slots (each a touch duller, as ink soaks
+  // into uncoated stock), its ink as the key plate and its paper, yellowed a little, as the sheet; a ground per mood. The
+  // plates, the screens, the misregistration and the twos stay retro's own.
+  const VP = R.palette,
+    mxp = (a, b, k) => R.hex(R.mix(a, b, k)),
+    spot = c => mxp(c, '#8a7f6a', 0.12);
+  const INK = VP ? VP.ink : '#2d2a26',
+    CREAM = VP ? mxp(VP.white, '#fbf4e4', 0.4) : '#fbf4e4';
   const PAL = {
     ink: INK,
-    paper: '#f2e6cf',
+    paper: VP ? mxp(VP.paper, '#f2e6cf', 0.35) : '#f2e6cf',
     white: CREAM,
-    accent: '#d9482b',
-    orange: '#d9482b',
-    teal: '#2a8f8a',
-    mustard: '#e0a526',
-    navy: '#27405a',
-    olive: '#7a8b3c',
+    accent: VP ? spot(VP.accent) : '#d9482b',
+    orange: VP ? spot(VP.accent) : '#d9482b',
+    teal: VP ? spot(VP.colors[VP.colors[0] === VP.accent ? 1 : 0]) : '#2a8f8a',
+    mustard: VP ? spot(VP.colors[2]) : '#e0a526',
+    navy: VP ? spot(VP.colors[4]) : '#27405a',
+    olive: VP ? spot(VP.colors[3]) : '#7a8b3c',
   };
   PAL.list = [PAL.orange, PAL.teal, PAL.mustard, PAL.navy, PAL.olive, PAL.orange];
   const INKS = [PAL.orange, PAL.teal, PAL.mustard, PAL.navy, PAL.olive, INK, CREAM];
@@ -40,6 +46,19 @@
     soft:  { bg: '#f3e1d2', a: PAL.olive, b: PAL.orange },
     vivid: { bg: '#e0a526', a: PAL.orange, b: CREAM },
   };
+  if (VP)
+    for (const k in MOODS) {
+      const dark = R.lum(VP.moods[k][0]) < 0.5;
+      MOODS[k].bg = dark ? VP.moods[k][0] : mxp(VP.moods[k][0], '#f2e6cf', 0.25);
+      MOODS[k].dark = dark;
+      if (dark) MOODS[k].a = R.lift(MOODS[k].a, 0.7);
+      // the two background plates are printed as tints of the ground (a screen of the ink, not the solid): a label over
+      // them still reads
+      const M = MOODS[k];
+      M.sa = dark ? mxp(M.bg, M.a, 0.2) : mxp(M.bg, M.a, 0.3);
+      M.sb = dark ? mxp(M.bg, M.b, 0.16) : mxp(M.bg, M.b === CREAM ? '#ffffff' : M.b, 0.34);
+      INKS.push(M.sa, M.sb);
+    }
   const cur = { dark: false, M: MOODS.day },
     MIS = [5, -4],
     q = t => Math.floor(t * 12) / 12;
@@ -310,13 +329,15 @@
       ctx.fill();
       const sx = r.range(660, 860),
         sy = r.range(620, 780);
-      fill(ctx, pts.circle(sx, sy, 190, 48), { color: M.b, line: 0, seed: 1 });
+      fill(ctx, pts.circle(sx, sy, 190, 48), { color: M.sb || M.b, line: 0, seed: 1 });
       ctx.save();
-      ctx.globalCompositeOperation = blend;
-      ctx.fillStyle = M.a;
+      ctx.globalCompositeOperation = M.sa ? 'source-over' : blend;
+      ctx.fillStyle = M.sa || M.a;
       ctx.globalAlpha = 0.85;
       R.blob(ctx, r.range(120, 300), r.range(880, 1100), 210, { seed: S.seed('boom'), wobble: 0.5, points: 5, sx: 1.5, sy: 0.7, rot: -0.5 });
       ctx.fill();
+      ctx.globalCompositeOperation = blend;
+      ctx.fillStyle = M.a;
       ctx.fillRect(0, 1500 + MIS[1], W, H - 1500); // ground plate
       ctx.restore();
       ctx.strokeStyle = M.dark ? CREAM : INK;

@@ -34,6 +34,19 @@
     soft:  { sky: ['#ffb1d3', '#ecd9ff', '#f8f1ff'], floor: '#f48fc0' },
     vivid: { sky: ['#ff62b6', '#ff9d6b', '#ffd86e'], floor: '#ff4f8b' },
   };
+  if (R.palette) {
+    // //@palette — the video's colours moulded in the same plastic: the six slots, the accent, and per mood a studio sweep
+    // of the palette's ground with a floor in its hue; the lighting, the highlights and the bokeh stay glossy's own
+    const p = R.palette,
+      mx = (a, b, k) => R.hex(R.mix(a, b, k));
+    Object.assign(PAL, { ink: p.ink, paper: p.paper, white: p.white, accent: p.accent, blue: p.colors[0], pink: p.colors[1], yellow: p.colors[2], lime: p.colors[3], purple: p.colors[4], orange: p.colors[5], aqua: p.colors[1] });
+    PAL.list = p.list.slice();
+    for (const k in MOODS) {
+      const dark = R.lum(p.moods[k][0]) < 0.5,
+        [a, b] = p.moods[k];
+      MOODS[k] = dark ? { sky: [b, a, mx(a, p.glow[k], 0.22)], floor: mx(a, p.glow[k], 0.3), dark } : { sky: [mx(a, p.hues[k], 0.3), a, mx(b, p.white, 0.5)], floor: mx(p.hues[k], a, 0.25) };
+    }
+  }
   const cur = { dark: false, M: MOODS.day };
 
   /** A lit, glossy version of polygon P as a cached sprite. */
@@ -207,6 +220,7 @@
     R.face(ctx, g, { x: 0, y: -186, size: 1.25, ink: '#3a1030', white: '#fff', tongue: '#ff9ec4', mouthY: 44, eyes: false });
     ctx.restore();
   }
+  const BALL = pts.circle(0, 0, 250, 64);
   const bokeh = () =>
     sprite('gl:bokeh', 200, 200, c => {
       c.fillStyle = grad.radial(c, 100, 100, 0, 100, [
@@ -245,14 +259,26 @@
             c.closePath();
             c.fill();
           }
-          c.fillStyle = grad.linear(c, 0, h * 0.74, 0, h, [M.floor, shade(M.floor, -0.3)]);
+          // the studio: a pool of light on the cyclorama behind the stage, the walls falling off into the colour's depth
+          const deep = shade(M.sky[0], M.dark ? -0.5 : -0.42),
+            fy = h * 0.795;
+          c.fillStyle = grad.radial(c, w / 2, h * 0.46, h * 0.3, h * 0.74, [rgba(deep, 0), rgba(deep, M.dark ? 0.7 : 0.5)]);
+          c.fillRect(0, 0, w, h);
+          c.fillStyle = grad.radial(c, w / 2, h * 0.46, 0, h * 0.4, [`rgba(255,255,255,${M.dark ? 0.16 : 0.5})`, 'rgba(255,255,255,0)']);
+          c.fillRect(0, 0, w, h);
+          // the floor: a polished slab that runs to a hard horizon, darker toward the lens, with the light pool mirrored in it
+          c.fillStyle = grad.linear(c, 0, fy, 0, h, [shade(M.floor, -0.12), shade(M.floor, -0.58)]);
+          c.fillRect(0, fy, w, h - fy);
+          c.save();
           c.beginPath();
-          c.ellipse(w / 2, h * 1.08, w * 0.98, h * 0.34, 0, 0, TAU);
-          c.fill();
-          c.fillStyle = grad.linear(c, 0, h * 0.74, 0, h * 0.86, ['rgba(255,255,255,.5)', 'rgba(255,255,255,0)']);
-          c.beginPath();
-          c.ellipse(w / 2, h * 1.08, w * 0.98, h * 0.34, 0, 0, TAU);
-          c.fill();
+          c.rect(0, fy, w, h - fy);
+          c.clip();
+          c.fillStyle = grad.radial(c, w / 2, fy, 0, w * 0.62, [`rgba(255,255,255,${M.dark ? 0.3 : 0.62})`, 'rgba(255,255,255,0)']);
+          c.transform(1, 0, 0, 0.42, 0, fy * 0.58);
+          c.fillRect(0, fy - w, w, 2 * w);
+          c.restore();
+          c.fillStyle = grad.linear(c, 0, 0, w, 0, ['rgba(255,255,255,0)', 'rgba(255,255,255,.85)', 'rgba(255,255,255,0)']);
+          c.fillRect(0, fy - 2, w, 4); // the horizon catches the key light
         }),
         0,
         0,
@@ -260,6 +286,17 @@
         H,
       );
       ctx.save();
+      // three big moulded balls on the floor's edge, half out of frame: the plastic the whole world is made of
+      for (let i = 0; i < 3; i++) {
+        const rad = [250, 190, 150][i] * (W / 1080),
+          x = [-70, W + 60, W - 150][i] + Math.sin(T * 0.22 + i * 2.1) * 10,
+          y = H * [0.865, 0.9, 0.972][i] + Math.cos(T * 0.27 + i) * 8;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(rad / 250, rad / 250);
+        fill(ctx, BALL, { color: PAL.list[(S.i + i * 2) % 6], key: 'gl:bigball:' + PAL.list[(S.i + i * 2) % 6] });
+        ctx.restore();
+      }
       ctx.globalCompositeOperation = M.dark ? 'lighter' : 'soft-light';
       const b = bokeh();
       for (let i = 0; i < 9; i++) {
