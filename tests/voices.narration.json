@@ -1,10 +1,10 @@
 {
   "format": "reely-narration/1",
-  "revision": 2,
+  "revision": 3,
   "voice": "espeak-ng 155 wpm · host: explainer (en-us+f3) · guest: friendly (en-us+m3) · trailer (en-us+m7) · whisper (en-us+whisper)",
   "preset": "dialog",
   "audio": "voices.narration.mp3",
-  "audioSha256": "a39337d56a8ffa2513ea60d87b53b370da419daec6df275032e9d4bb09bc172f",
+  "audioSha256": "b5db1d58bb9c5db6524f7a4edcd87dff147102f5afc029cdfe9614346e0894d6",
   "lead": 0.9,
   "tail": 0.7,
   "duration": 27.59,

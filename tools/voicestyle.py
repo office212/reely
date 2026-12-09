@@ -72,7 +72,7 @@ PRESETS = {
              "speaker": {"af_nicole": 0.35, "bf_emma": 0.65}, "speed": 0.86, "pitch": -0.5, "energy": -2.0, "pause": 1.8, "emph": 0.5, "sentence": 0.35, "style": "soft", "breaths": 0.05,
              "espeak": {"voice": "en-us+f2", "rate": 0.8, "pitch": 42, "gap": 4}},
     "story": {"about": "a narrator telling it: the pace wanders, a beat before the word that matters",
-              "speaker": {"bm_fable": 0.6, "bm_george": 0.4}, "speed": 0.95, "pause": 1.3, "emph": 1.2, "beat": 0.14, "question": 0.2, "vary": 0.07, "style": "warm",
+              "speaker": {"bm_fable": 0.6, "bm_george": 0.4}, "speed": 0.95, "pitch": -2.0, "pause": 1.3, "emph": 1.2, "beat": 0.14, "question": 0.2, "vary": 0.07, "style": "warm",
               "espeak": {"voice": "en+m2", "rate": 0.84, "pitch": 30, "gap": 3}},
     "news": {"about": "crisp and authoritative: quick, level, little colour",
              "speaker": {"am_michael": 0.6, "am_echo": 0.4}, "speed": 1.2, "pitch": -1.0, "energy": 0.5, "pause": 0.85, "emph": 0.5, "style": "broadcast", "breaths": 0.02,
