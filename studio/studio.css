@@ -279,3 +279,5 @@ a.download { display: inline-block; background: var(--accent); color: var(--on-a
   .cut-demo .old { transform: none !important; }
 }
 [hidden] { display: none !important; }
+
+.pair { display: inline-flex; align-items: center; gap: 0.4em; }
