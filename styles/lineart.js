@@ -3,9 +3,9 @@
  * ─────────────────────────────────────────────────────────────────────────────
  * Everything is drawn with the same pen: a 5 px line of one ink, round caps, no shading and no texture. A shape is
  * its outline on the bare page; behind it, slid down and to the right, lies one flat block of the scene's accent —
- * the only colour in the picture. The page is a calm sheet with a single large ring and a horizon line; small pen
- * doodles (a plus, a ring, a squiggle) sit in the margins. Titles are a light serif with a pen stroke under the
- * emphasised word. Character: Lin, an outline with an accent shadow.
+ * the only colour in the picture. The page is a calm sheet with a single large ring over a disc of pen hatching and a
+ * horizon line; small pen doodles (a plus, a ring, a squiggle) sit in the margins. Titles are a light serif whose letters
+ * cast the same accent block, with a pen stroke under the emphasised word. Character: Lin, an outline with an accent shadow.
  */
 (function (R) {
   'use strict';
