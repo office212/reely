@@ -276,7 +276,7 @@
         ctx.fillText(w.text, w.x, w.y);
       },
     },
-    captionStyle: { chip: rgba(INK, 0.96), color: '#ffffff', highlight: P.colors[2], activeColor: INK, weight: 700 },
+    captionStyle: { chip: rgba(INK, 0.96), color: '#ffffff', highlight: P.colors[2], activeColor: INK, weight: 700, word: { upper: true, outline: 0.2 } },
 
     transition: { type: 'pixels', duration: 0.8, ease: 'linear', cell: 60 },
 

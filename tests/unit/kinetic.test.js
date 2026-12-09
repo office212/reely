@@ -238,3 +238,42 @@ test('the scene key folds into a block; bad specs are one line each', () => {
   const out = R2.validate(v).join('\n');
   assert.match(out, /scene 1: kinetic type sets the words the scene says, and it has no `say`/);
 });
+
+test('fit: an emphasised word that joins a line late never makes a page taller than the box; the motion has its room', () => {
+  const say = 'Under every street runs a web of pipes, kept full day and night.'.split(' ');
+  for (const mode of ['flow', 'stack'])
+    for (const em of say.map((_, n) => n))
+      for (const box of [
+        { x: 120, y: 540, w: 840, h: 790 },
+        { x: 120, y: 540, w: 840, h: 560 },
+        { x: 360, y: 270, w: 1200, h: 590 },
+        { x: 120, y: 262, w: 840, h: 556 },
+        { x: 120, y: 540, w: 400, h: 300 },
+      ])
+        for (const k of [0.45, 0.55, 0.68])
+          for (const style of ['wave', 'slam', 'pop']) {
+            const items = say.map((text, n) => ({ text, scale: n === em ? K.EM : 1, em: n === em })),
+              meas = (str, size) => str.length * size * k,
+              pad = K.envelope(style, items),
+              F = K.fit(items, box, { mode, pad }, meas),
+              at = K.place(items, box, F, meas),
+              env = typeof pad === 'function' ? pad(F.size) : pad;
+            assert.deepEqual(
+              load.plain(F.pages.flatMap(p => p.lines.flatMap(l => l.items))),
+              items.map((_, n) => n),
+            );
+            for (const pg of F.pages) assert.ok(pg.h <= box.h + 0.5, `${mode} ${style} em ${em}: a page ${pg.h} px tall in ${box.h}`);
+            // a word's own box is 1.14 × its size about its centre; the envelope moves it up and down
+            for (const p of at) {
+              assert.ok(p.y - p.size * 0.57 - env >= box.y - 0.5, `${mode} ${style} em ${em} k ${k}: ${p.y - p.size * 0.57 - env} above ${box.y}`);
+              assert.ok(p.y + p.size * 0.57 + env <= box.y + box.h + 0.5, `${mode} ${style} em ${em}: below the box`);
+            }
+          }
+});
+
+test('fit: a layout that fitted is left as the breaker made it', () => {
+  const items = 'Ice is lighter than water. So it floats on top of the sea, every time.'.split(' ').map(text => ({ text, scale: 1 })),
+    box = { x: 120, y: 540, w: 840, h: 790 };
+  assert.deepEqual(load.plain(K.fit(items, box, {}, mono)), load.plain(K.fit(items, box, { pad: 0 }, mono)));
+  assert.equal(K.envelope('pop', items), 0);
+});

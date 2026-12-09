@@ -239,7 +239,7 @@
         });
       },
     },
-    captionStyle: { chip: rgba(INK, 0.95), color: P.paper, highlight: P.colors[2], activeColor: INK, weight: 700 },
+    captionStyle: { chip: rgba(INK, 0.95), color: P.paper, highlight: P.colors[2], activeColor: INK, weight: 700, word: { upper: true, outline: 0.2 } },
 
     transition: { type: 'dots', duration: 0.8, ease: 'ioCubic', gap: 72 },
 
