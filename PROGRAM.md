@@ -1,7 +1,65 @@
-# PROGRAM.md — the realism program
+# PROGRAM.md — the program
 
-The long program that brings Reely's realistic cast to the highest video quality it can produce, stage by stage,
-over as many sessions as it takes. **Read this file first in every session and resume from "Next step" without waiting.**
+Reely's long program, over as many sessions as it takes. **Read this file first in every session and resume from
+"Next step" (at the end) without waiting.** Parts one and two (below the line) raised the realistic cast; they are done.
+**Part three is the program now.**
+
+## Part three — premium stylized videos, rendered fast (the direction since 2026-12-08)
+
+**Decision.** No more work on photoreal people. The realistic code (`styles/realistic.js`, `_cast.js`, `_skin.js`,
+`_hair.js`, `_models.js`, `_sets.js`, `_world.js`, `_grammar.js`, `_acoustics.js`, the cast assets) is **frozen**: kept,
+still built and tested, but no stage spends anything on it, and nothing new depends on it. The engine is built for
+stylized videos that render fast and look premium — explainers, ads, short social videos: flat vector, glossy, origami,
+papercut, watercolor, neon, blueprint, isometric, kinetic typography, icons, charts, objects, particles, liquids, simple
+stylized characters. No realistic faces.
+
+**Goals, in order.**
+
+1. **Speed.** A 70 s 1080×1920 video renders in minutes on a plain CPU machine with no GPU. Per-frame time is measured per
+   style and published; every style has a budget; the build fails when a style exceeds it.
+2. **Visual quality.** Every scene dense and alive: many objects, constant motion, strong palettes, real camera moves,
+   clean typography, word-by-word captions. New styles and new building blocks (transitions, particle systems, liquid,
+   paper folds, depth of field, light sweeps). Judged by rendered frames at full size, never by a score alone.
+3. **Variety.** Each new video can look completely different from the one before: a style library, and a test that no two
+   styles look alike.
+4. **Perfect loops.** A first-class option where the last scene flows into the first, picture and sound matching at the seam.
+5. **Audio.** Music with real structure, subtle effects, a clean mix, no dips at a loop's seam.
+6. **The studio.** A topic in, a finished video out, with no code.
+
+**Protocol (part three).**
+
+- Work is split into independent tasks; each goes to its own agent on its own branch (`sNN`), six to eight at once.
+  Agents never edit PROGRAM.md: the orchestrator keeps it, the single source of truth.
+- PRs merge one at a time. Before each merge the **full** selftest passes — CI's six sharded `reely selftest` jobs on
+  the PR's head (the whole suite but `--slow`) plus `./reely selftest --quick` locally on the branch merged with main.
+  After a merge the next PR merges main in before its own run.
+- **After every batch:** two real test videos on different topics in different styles are rendered at full quality,
+  their frames looked at at full size (1080×1920), and what looks weak is fixed before the next batch starts.
+- Guardrails: a 9:16 render of an existing video stays byte for byte unless a task changes a look on purpose and says
+  so; the 16 MB / 80 s / −16 LUFS checks keep passing; heavy jobs run under `flock /tmp/reely-heavy.lock` (a shared
+  4-core machine); everything runs on Python 3.10.
+- **At a usage limit:** commit everything, write the exact resume point under "Next step", and resume from it the moment
+  the limit resets (the hourly check-in does this) without waiting to be asked.
+
+### Batch 1
+
+| task | branch | what | status |
+|---|---|---|---|
+| P1 speed: measure and budget | s28 | `reely bench`: per-frame draw / capture / encode time per style at 1080×1920, published (`docs/perf/`); a budget per style; the build / check / CI fail a style over its budget | resumed after the usage limit |
+| P2 speed: the recorder | s29 | the record pipeline's throughput on a CPU (capture path, workers, encoder, the static layers cached) so a 70 s 2D video records in minutes; measured before / after | resumed after the usage limit |
+| P3 new styles | s30 | three premium styles that do not exist yet — `isometric`, a kinetic-typography poster style, a modern gradient / glass ad style — every aspect, inside their budget | resumed after the usage limit |
+| P4 variety | s31 | a style-distance measure over rendered frames (colour, texture, shape, layout) and a test that fails when two styles look alike; the style library sheet | ✓ #62 |
+| P5 particles, liquid, light | s32 | building blocks: particle systems (confetti, sparks, bubbles, dust, snow, smoke as a block, a track and a scene layer), liquid (fill, pour, wave, drops), light sweeps | resumed after the usage limit |
+| P6 transitions and folds | s33 | new cuts (paper fold, page curl, shape and liquid wipes, zoom-through, a light-leak flash) and paper folds as a block (fold / unfold reveals) | resumed after the usage limit |
+| P7 loops and audio | s34 | the loop as a first-class option (the last scene flows into the first: a carried mark, matched motion, the music on a bar seam, no level dip); music with structure, subtle effects, a clean mix checked by QA | PR #63: CI red (the stricter loopqa fails droste, multiplane, cross_wave5) — being fixed |
+
+Batch 2 (after batch 1's test videos): density and life by default (ambient layers, camera moves, word-by-word captions,
+typography), the studio over the new styles / blocks / loops, and what the batch-1 frames showed to be weak.
+
+---
+
+# Parts one and two — the realism program (done; frozen)
+
 
 ## Protocol (never broken)
 
@@ -58,7 +116,7 @@ first, because every later stage is cheaper with them; the no-code studio comes 
 | 23 | Infrastructure: scenes rendered in parallel across machines (shards merged by the scene cache), a live editor in `reely dev` (a timeline, click a scene, change a light or an angle, see it at once) | ✓ #49 |
 | 24 | A likeness from a photo: appearance parameters (tone, hair, eye colour, face-shape morphs) measured from one photo of the user, behind an explicit consent flag in the scene file; refused for a photo without it, never a named public figure | ✓ #50 |
 | 25 | The studio: a no-code app (`reely studio`) on top of everything — a topic in, the director's concepts, scenes edited as cards (say, shot, block, music) with live preview, judge and render buttons, the delivery file out; accessible (keyboard throughout, screen-reader labels, contrast, captions, reduced motion), installable and documented for people who never write code | ✓ #52 |
-| ★★ | Finish line two: a showcase made entirely in the studio, judged 95+, in the README | ✓ 95 (PR pending) |
+| ★★ | Finish line two: a showcase made entirely in the studio, judged 95+, in the README | ✓ #60 |
 
 ## The gate's baseline (stage 0, `reely frames` on main 9b87c1c)
 
@@ -167,7 +225,7 @@ Each stage that adds a capability adds the realism part that measures it (tools/
   gets 40 minutes in CI (the fairness set runs on a shard of its own). Frames 97 → 97 through every stage.
   Open: two scene-file editors (`tools/_scenefile.py` for the studio, `tools/_scenesrc.py` for `reely dev`) to unify;
   the voice showcase's scene 9 scores 0 on `life`.
-- ★★ — PR pending (branch s26, on s25): finish line two. `videos/rain.scene.js`, *Why Does Rain Smell So Good?* (10
+- ★★ — PR #60 (branch s26): finish line two. `videos/rain.scene.js`, *Why Does Rain Smell So Good?* (10
   scenes, 79 s, the Kokoro voice), made entirely in `reely studio` by its own page (`tools/studio_showcase.py`: topic →
   concept 1 → the video's form → ten cards → Narrate → Check → Perfect until 95 → Render → Encode); judged 95/100 (realism
   96, loudness 5.0 LU, tension r = 0.52 the one partial measure). What the studio gained on the way: the shot sentence
@@ -177,8 +235,19 @@ Each stage that adds a capability adds the realism part that measures it (tools/
   `reely perfect` makes a sixth edit: mix.lanes.master from the curve on a loudness wall (the voice holds a music lane
   still). Open: the tension fit (0.52) — the wide block shots measure calmer than any curve that keeps the story.
 
+- ★★ merged as #60. Parts one and two are complete; their open items (the fairness gap, scene 9 `life`, the studio
+  showcase's tension fit) are frozen with the realistic code. Still open and not frozen: one scene-file editor for the
+  studio and `reely dev` (`tools/_scenefile.py` / `tools/_scenesrc.py`).
+
 ## Next step
 
-The open items above: one scene-file editor for the studio and `reely dev`, the voice showcase's scene 9 `life`, the
-fairness gap (dark and deep-skinned women), and a tension fit above 0.6 for the studio showcase (a full-quality record of it
-on a machine with a GPU).
+**Where things stand (2026-12-09 01:05 UTC).** Batch 1: P4 (variety) merged as #62. P7 (loops + audio) is PR #63, its CI red
+on the stricter loop QA against three existing loops (droste, multiplane, cross_wave5); its agent is fixing the seams or
+recalibrating on evidence. P1, P2, P3, P5 and P6 stopped at a usage limit at 2026-12-08 ~20:00 UTC with work committed
+locally on s28, s29, s30, s32 and s33 (not pushed); all six were resumed at 01:05 UTC.
+
+**Next:** merge #63 on a green CI, then each of P1, P2, P3, P5 and P6 as it finishes: review its full-size frames, push,
+open the PR, merge main in, wait for the six CI shards plus a local `selftest --quick`, merge — one at a time. Then render
+two test videos (different topics, different styles), look at full-size frames, fix what is weak, and start batch 2
+(density and life by default; the studio; typography; flat / glossy / papercut / origami / genome:zuba / flatcut made
+distinct; every style honours `//@palette`; the README's palette sentence).
