@@ -7,6 +7,7 @@
   const S = {
     cat: null, name: null, data: null, video: null, meta: null, dirty: false, readOnly: null,
     job: null, source: null, seed: 0, topic: '', concepts: [], frameStamp: {},
+    choices: {}, hist: [], hi: -1, saveGen: 0, rev: 0, saving: false, layoutVariant: {}, pipe: null, pipeTimer: null, variantSeed: 0,
   };
   const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -75,7 +76,17 @@
     pin: [{ k: 'text', label: 'Label' }, { k: 'note', label: 'Second line' },
       { k: 'to', type: 'choice', choices: ['', 'head', 'face', 'eye', 'eyes', 'hand', 'left hand', 'chest', 'hips', 'feet', 'subject', 'waveform', 'head 2'], label: 'Points at (in the shot)' }],
   };
-  const BLOCK_NAMES = { figure: 'One picture', comparison: 'Two things side by side', cutaway: 'A cross-section in layers', flow: 'Steps with arrows', counter: 'A big number that counts',
+  Object.assign(BLOCK_FIELDS, {
+    particles: [{ k: 'kind', type: 'choice', choices: ['', 'confetti', 'sparks', 'bubbles', 'dust', 'snow', 'rain', 'smoke', 'steam', 'stars', 'petals', 'leaves', 'icons'], label: 'What flies' },
+      { k: 'emit', type: 'choice', choices: ['', 'area', 'fall', 'rise', 'point', 'line', 'burst', 'fountain', 'orbit', 'attract'], label: 'Where it comes from' },
+      { k: 'burst', label: 'Bursts at (seconds or @word)' }, { k: 'count', type: 'number', label: 'How many' }, { k: 'object', type: 'object', label: 'Picture (for icons)' }],
+    liquid: [{ k: 'container', type: 'choice', choices: ['', 'glass', 'beaker', 'flask', 'bottle', 'jar', 'tank', 'round', 'none'], label: 'Container' },
+      { k: 'level', type: 'number', label: 'How full it ends (0 to 1)' }, { k: 'fillAt', label: 'Starts to fill at (seconds or @word)' }, { k: 'label', label: 'Label under it' },
+      { k: 'note', label: 'Second line' }, { k: 'bubbles', type: 'number', label: 'Bubbles (a count)' }],
+    fold: [{ k: 'style', type: 'choice', choices: ['', 'gatefold', 'accordion', 'corner'], label: 'How it is folded' }, { k: 'object', type: 'object', label: 'Picture on the card' },
+      { k: 'label', label: 'Headline' }, { k: 'note', label: 'Second line' }],
+  });
+  const BLOCK_NAMES = { particles: 'Particles: confetti, sparks, snow…', liquid: 'A container that fills', fold: 'A card that unfolds', figure: 'One picture', comparison: 'Two things side by side', cutaway: 'A cross-section in layers', flow: 'Steps with arrows', counter: 'A big number that counts',
     timeline: 'Events on a line', zoom: 'Zoom into a detail', graph: 'A chart', kinetic: 'The narration as moving words', pin: 'A label pinned to the shot' };
   // what happens in a shot: a person's action and the world changing (the sentence parser's phrases; @word is a word of the say)
   const SHOT_ACTIONS = ['talking to camera', 'with her hair in a bun', 'with short hair', 'walks in from the left', 'walks in from the right', 'sitting on the sofa', 'leaning on the bench', 'holding a phone',
@@ -111,16 +122,20 @@
       const id = `concept-${c.rank}`;
       const pal = pals[c.palette];
       const sw = pal ? el('span', { class: 'swatches', 'aria-hidden': 'true' }, pal.colors.slice(0, 6).map(col => el('span', { style: `background:${col}` }))) : null;
+      const st = (S.cat ? S.cat.styles : []).find(x => x.name === c.style);
       box.append(el('label', { class: 'concept', for: id },
+        st && st.thumb ? el('img', { class: 'concept-thumb', src: `/api/thumb/style/${encodeURIComponent(c.style)}.png`, alt: '', width: 150, height: 267, loading: 'lazy' }) : null,
         el('span', { class: 'pick' }, el('input', { type: 'radio', name: 'concept', id, value: c.rank, checked: i === 0, required: true, 'aria-describedby': `${id}-d` }),
           `Idea ${c.rank}: ${c.label} (score ${c.score} of 100)`),
         el('dl', { id: `${id}-d` },
           el('dt', { text: 'Thesis' }), el('dd', { text: c.thesis }),
-          el('dt', { text: 'Look' }), el('dd', {}, `${c.style} — ${c.look || ''}`, c.worlds && c.worlds.length ? `; from scene ${c.worlds[0].from.split(':')[0]} it turns ${c.worlds[0].style}` : ''),
-          el('dt', { text: 'Colours' }), el('dd', {}, `${c.palette} — ${c.paletteAbout || ''}`, sw),
+          el('dt', { text: 'Look' }), el('dd', {}, picked('c-style') ? `${picked('c-style')} (your choice)` : `${c.style} — ${c.look || ''}`),
+          el('dt', { text: 'Colours' }), el('dd', {}, picked('c-palette') === 'auto' ? `${c.palette} — ${c.paletteAbout || ''}` : picked('c-palette') ? `${picked('c-palette')} (your choice)` : 'the look\'s own (your choice)', picked('c-palette') === 'auto' ? sw : null),
           el('dt', { text: 'Music' }), el('dd', { text: `${c.music.mood}, ${c.music.tempo} beats a minute, key of ${c.music.key}` }),
           el('dt', { text: 'Shape' }), el('dd', { text: `${c.tension} — ${c.tensionAbout || ''}` }),
-          el('dt', { text: 'Length' }), el('dd', { text: c.loop ? `a seamless loop of about ${c.seconds} s, ${c.scenes} scenes` : `about ${c.seconds} s, ${c.scenes} scenes` }),
+          el('dt', { text: 'Length' }), el('dd', { text: (() => { const l = S.cat.lengths.find(x => String(x.seconds) === picked('c-length')), n = scriptLines().length;
+            const len = n ? `your ${n} sentences` : l ? `about ${l.seconds} s, ${l.scenes} scenes (your choice)` : `about ${c.seconds} s, ${c.scenes} scenes`;
+            return c.loop || $('c-loop').checked ? `a seamless loop: ${len}` : len; })() }),
           el('dt', { text: 'The moment' }), el('dd', { text: c.rewind.moment }))));
     });
     $('video-name').value = r.name;
@@ -137,11 +152,11 @@
     status('Writing the scenes…', 'run');
     $('create').disabled = true;
     try {
-      const d = await api('/api/create', { topic: S.topic, seed: S.seed, pick, name });
+      const d = await api('/api/create', { topic: S.topic, seed: S.seed, pick, name, choices: startChoices(true), script: scriptLines() });
       await refreshList();
       showProject(d);
       showProblems(d.problems, d.warnings);
-      status(`Created videos/${d.name}.scene.js. Fill in each scene's title and what the narrator says, then Save.`, 'ok');
+      status(`Created videos/${d.name}.scene.js. ${d.made && d.made.placeholder ? 'The narrator\'s lines are placeholders: write what each scene says' : 'Read each scene'}, then press Make my video.`, 'ok');
       const f = document.querySelector('#scenes textarea, #scenes input');
       if (f) f.focus();
     } catch (e) { status(e.message, 'bad'); } finally { $('create').disabled = false; }
@@ -155,6 +170,7 @@
     sel.replaceChildren(el('option', { value: '', text: 'Choose a video…' }),
       ...r.projects.map(p => el('option', { value: p.name, text: `${p.title} (${p.name}${p.readOnly ? ', read-only' : ''})` })));
     sel.value = keep || '';
+    renderProjects(r.projects);
   }
   async function openVideo(name) {
     if (!name) return;
@@ -167,8 +183,11 @@
     } catch (e) { status(e.message, 'bad'); }
   }
 
-  function showProject(d) {
+  function showProject(d, keepHistory) {
     S.name = d.name; S.data = d; S.video = clone(d.video || {}); S.meta = clone(d.meta || {}); S.readOnly = d.readOnly || null;
+    S.choices = clone(d.choices || {});
+    if (!keepHistory) { S.hist = []; S.hi = -1; S.layoutVariant = {}; }
+    S.saveGen++;
     setDirty(false);
     $('start').hidden = true;
     $('editor').hidden = false;
@@ -191,6 +210,10 @@
     $('save').disabled = !!S.readOnly;
     $('add-scene').disabled = !!S.readOnly;
     $('player-box').hidden = true; $('player-box').replaceChildren();
+    for (const id of ['make-existing', 'variants-open', 'autosave']) $(id).disabled = !!S.readOnly;
+    if (!keepHistory) { $('variants').hidden = true; pushHistory(true); }
+    historyButtons();
+    showPipeline(d.pipeline || null);
   }
   function showNarration() {
     const n = S.data.narration;
@@ -228,8 +251,15 @@
     options($('v-deliver'), [['', 'Not set (the 16 MB WhatsApp budget)'], ['whatsapp', 'WhatsApp (16 MB)'], ['tiktok', 'TikTok'], ['reels', 'Instagram Reels'], ['shorts', 'YouTube Shorts']], m.deliver || '');
     $('music-file').hidden = !mu.file;
     $('music-file').textContent = mu.file ? `The music is the file ${mu.file}: mood still picks the sound effects; tempo and key do not apply.` : '';
+    const ch = S.choices || {};
+    options($('v-aspect'), c.aspects.map(a => [a, { '9:16': '9:16 — tall (phones)', '16:9': '16:9 — wide (YouTube)', '1:1': '1:1 — square (a feed)' }[a] || a]), ch.aspect || '9:16');
+    $('v-loop').value = ch.loop ? 'on' : '';
+    $('v-arrange').value = ch.arrange ? 'on' : '';
+    options($('v-sfx'), c.sfx.map(x => [x.value, x.about]), ch.sfx || '');
+    options($('v-captions'), c.captions.map(x => [x.value, x.about]), ch.captions || '');
     styleHint(); paletteHint();
     for (const e of document.querySelectorAll('#video-form input, #video-form select')) e.disabled = !!S.readOnly;
+    $('v-arrange').disabled = !!S.readOnly || !!mu.file;
     fillSwitches();
     fillCurve();
   }
@@ -277,7 +307,10 @@
   }
   function styleHint() {
     const s = S.cat.styles.find(x => x.name === $('v-style').value);
-    $('v-style-hint').textContent = s ? s.look : '';
+    $('v-style-hint').textContent = s ? s.look + (s.aspects.length > 1 ? '' : ' Draws the tall 9:16 frame only.') : '';
+    const img = $('v-style-thumb');
+    img.hidden = !(s && s.thumb);
+    if (s && s.thumb) img.src = `/api/thumb/style/${encodeURIComponent(s.name)}.png`;
   }
   function paletteHint() {
     const p = S.cat.palettes.find(x => x.name === $('v-palette').value);
@@ -296,6 +329,7 @@
     mu.arp = $('v-arp').value; mu.sub = $('v-sub').value;
     m.music = kvText(mu);
     m.deliver = $('v-deliver').value || null;
+    S.choices = Object.assign({}, S.choices, { aspect: $('v-aspect').value || '9:16', loop: $('v-loop').value === 'on', arrange: $('v-arrange').value === 'on', sfx: $('v-sfx').value, captions: $('v-captions').value });
     readSwitches();
     readCurve();
   }
@@ -319,7 +353,7 @@
   function codeField(id, label, v) {
     return field(id, label, el('input', { id, type: 'text', value: codeText(v), disabled: true }), 'Written as code in the file: the studio keeps it as it is.');
   }
-  function changed() { setDirty(true); }
+  function changed() { S.rev++; setDirty(true); queueHistory(); queueAutosave(); }
 
   function sceneCard(sc, i, n) {
     const ro = !!S.readOnly || !sc || typeof sc !== 'object' || isCode(sc);
@@ -328,6 +362,7 @@
     const head = el('h4', { id: `scene-${i + 1}-h`, tabindex: '-1' }, `Scene ${i + 1}`, titleOf() ? `: ${titleOf().replace(/\*/g, '')}` : '');
     const tools = el('div', { class: 'card-tools', role: 'group', 'aria-label': `Scene ${i + 1} tools` },
       el('button', { type: 'button', class: 'small', id: `${p}-frame`, text: 'Preview a frame', on: { click: () => previewFrame(i) } }),
+      el('button', { type: 'button', class: 'small', id: `${p}-relayout`, text: 'Another layout', disabled: ro, 'aria-label': `Another layout for scene ${i + 1}`, on: { click: () => relayout(i) } }),
       el('button', { type: 'button', class: 'small', text: 'Move up', disabled: ro || i === 0, 'aria-label': `Move scene ${i + 1} up`, on: { click: () => moveScene(i, -1) } }),
       el('button', { type: 'button', class: 'small', text: 'Move down', disabled: ro || i === n - 1, 'aria-label': `Move scene ${i + 1} down`, on: { click: () => moveScene(i, 1) } }),
       el('button', { type: 'button', class: 'small danger', text: 'Remove', disabled: ro || n <= 1, 'aria-label': `Remove scene ${i + 1}`, on: { click: () => removeScene(i) } }));
@@ -380,6 +415,8 @@
     if (sc.shot !== undefined || (S.meta.style || '') === 'realistic') fields.append(shotEditor(sc, p, ro));
     // the block
     fields.append(blockEditor(sc, p, ro, i));
+    // how the camera moves and the cut into the scene
+    fields.append(motionEditor(sc, p, ro, i));
 
     // the frame
     const fig = el('figure', { class: 'frame', id: `${p}-figure` });
@@ -566,27 +603,91 @@
   }
 
   // ── saving ──────────────────────────────────────────────────────────────
-  async function save(quiet) {
+  function changedChoices() {
+    const was = S.data.choices || {}, out = {};
+    for (const k of ['aspect', 'loop', 'arrange', 'sfx', 'captions']) if (S.choices[k] !== undefined && S.choices[k] !== was[k]) out[k] = S.choices[k];
+    return Object.keys(out).length ? out : undefined;
+  }
+  // light: the autosave — the file is written and built, the cards stay as they are (the cursor is in one of them)
+  async function save(quiet, light) {
     if (!S.name || S.readOnly) return true;
+    if (S.saving) {  // a save asked for while the autosave runs: it waits for it, then saves what is there now
+      if (light) return false;
+      await S.saveRun;
+      return save(quiet, light);
+    }
     readVideoForm();
-    if (!S.meta.title) { $('v-title').focus(); status('The video needs a title.', 'bad'); return false; }
-    status('Saving and building…', 'run');
+    if (!S.meta.title) { if (!light) { $('v-title').focus(); status('The video needs a title.', 'bad'); } return false; }
+    if (!light) status('Saving and building…', 'run');
+    S.saving = true;
+    let done; S.saveRun = new Promise(r => { done = r; });
+    clearTimeout(S.autoTimer);
     $('save').disabled = true;
+    const rev = S.rev, choices = changedChoices();
     try {
-      const d = await api(`/api/projects/${encodeURIComponent(S.name)}`, { sha: S.data.sha, meta: S.meta, video: S.video });
-      const focusId = document.activeElement && document.activeElement.id;
-      showProject(d);
-      if (focusId && $(focusId)) $(focusId).focus();
+      const d = await api(`/api/projects/${encodeURIComponent(S.name)}`, { sha: S.data.sha, meta: S.meta, video: S.video, choices });
+      if ((light && !(d.repaired || []).length) || rev !== S.rev) {
+        S.data = d; S.saveGen++;
+        (S.video.scenes || []).forEach((sc, k) => { if (sc && typeof sc === 'object' && !isCode(sc)) sc.$orig = k; });
+        if (rev === S.rev) {
+          for (const k of Object.keys(S.video)) if (k !== 'scenes' && !(k in d.video)) delete S.video[k];
+          for (const k of Object.keys(d.video)) if (k !== 'scenes') S.video[k] = d.video[k];
+          S.meta = clone(d.meta); S.choices = clone(d.choices || {});
+          setDirty(false);
+          $('dirty').textContent = d.problems.length ? '' : 'Saved as you go.';
+        }
+        showNarration(); showFiles(d.outputs);
+      } else {
+        const focusId = document.activeElement && document.activeElement.id;
+        showProject(d, true);
+        if (focusId && $(focusId)) $(focusId).focus();
+      }
       showProblems(d.problems, d.warnings);
       if (d.problems.length) status(`Saved, but the video does not build: ${d.problems.length} problem${d.problems.length > 1 ? 's' : ''} (see Problems).`, 'bad');
+      else if ((d.repaired || []).length) status(`Saved. A card's sentence changed, so its picture is now timed on the new words (${d.repaired.slice(0, 2).join('; ')}${d.repaired.length > 2 ? '…' : ''}).`, 'ok');
       else if (!quiet) status(d.saved ? `Saved${d.retimed ? ' and timed again' : ''}. The video builds.` : 'Nothing to save: the file is unchanged. The video builds.', 'ok');
-      await refreshList();
+      if (!light) await refreshList();
       return !d.problems.length;
     } catch (e) {
       status(e.message, 'bad');
       if (e.data && e.data.conflict) showProblems([e.message], []);
       return false;
-    } finally { $('save').disabled = !!S.readOnly; }
+    } finally { S.saving = false; done(); $('save').disabled = !!S.readOnly; if (S.dirty) queueAutosave(); }
+  }
+
+  // ── undo, redo, saving as you go ────────────────────────────────────────
+  function snapshot() { readVideoForm(); return JSON.stringify({ meta: S.meta, video: S.video, choices: S.choices }); }
+  function pushHistory(first) {
+    clearTimeout(S.histTimer); S.histTimer = null;
+    if (!S.name || S.readOnly || !S.video) return;
+    const snap = snapshot();
+    if (S.hi >= 0 && S.hist[S.hi].snap === snap) return;
+    S.hist = S.hist.slice(0, S.hi + 1);
+    S.hist.push({ snap, gen: S.saveGen });
+    if (S.hist.length > 80) S.hist.shift();
+    S.hi = S.hist.length - 1;
+    if (!first) historyButtons();
+  }
+  function queueHistory() { clearTimeout(S.histTimer); S.histTimer = setTimeout(() => pushHistory(), 500); }
+  function historyButtons() { $('undo').disabled = !!S.readOnly || S.hi <= 0; $('redo').disabled = !!S.readOnly || S.hi >= S.hist.length - 1; }
+  function travel(d) {
+    if (S.readOnly || !S.name) return;
+    if (S.histTimer) pushHistory();
+    const j = S.hi + d;
+    if (j < 0 || j >= S.hist.length) { say(d < 0 ? 'Nothing to undo.' : 'Nothing to redo.'); return; }
+    S.hi = j;
+    const h = S.hist[j], o = JSON.parse(h.snap);
+    S.meta = o.meta; S.video = o.video; S.choices = o.choices;
+    if (h.gen !== S.saveGen) for (const sc of S.video.scenes || []) if (sc && typeof sc === 'object') delete sc.$orig;   // the file moved on since: scenes are matched by place
+    fillVideoForm(); renderScenes();
+    S.rev++; setDirty(true); queueAutosave(); historyButtons();
+    say(d < 0 ? 'Undone.' : 'Redone.');
+    $(d < 0 ? 'undo' : 'redo').focus();
+  }
+  function queueAutosave() {
+    clearTimeout(S.autoTimer);
+    if (!$('autosave').checked || S.readOnly) return;
+    S.autoTimer = setTimeout(() => { if (S.dirty && !S.saving && S.name) save(true, true); }, 4000);
   }
 
   function showProblems(probs, warns) {
@@ -727,6 +828,310 @@
     if (!ul.children.length) ul.append(el('li', { text: 'No file yet: Render, then Encode.' }));
   }
 
+  // ── the camera and the cut of a card ────────────────────────────────────
+  function motionEditor(sc, p, ro, i) {
+    const box = el('fieldset', { class: 'subfields' }, el('legend', { text: 'Camera and cut' }));
+    const grid = el('div', { class: 'grid' });
+    const cam = sc.camera;
+    if (cam !== undefined && typeof cam !== 'string') grid.append(el('div', { class: 'field' }, el('p', { class: 'coded', text: 'The camera is written as keyframes in the file: the studio keeps it as it is.' })));
+    else {
+      const sel = el('select', { id: `${p}-camera`, disabled: ro, on: { change: e => { if (e.target.value) sc.camera = e.target.value; else delete sc.camera; changed(); } } });
+      options(sel, [['', 'still (no move)'], ...S.cat.cameras.map(c => [c, c])], cam || '');
+      grid.append(field(`${p}-camera`, 'Camera move', sel));
+    }
+    const tr = sc.transition;
+    if (tr !== undefined && (typeof tr !== 'object' || tr === null || isCode(tr) || Array.isArray(tr))) grid.append(el('div', { class: 'field' }, el('p', { class: 'coded', text: 'The cut is written as code in the file: the studio keeps it as it is.' })));
+    else {
+      const demo = el('span', { class: 'cut-demo', 'aria-hidden': 'true' }, el('span', { class: 'old' }), el('span', { class: 'new' }));
+      const show = t => { demo.className = `cut-demo cut-${t || 'style'}`; };
+      const sel = el('select', { id: `${p}-cut`, disabled: ro, 'aria-describedby': `${p}-cut-hint`, on: { change: e => {
+        const v = e.target.value, cur = sc.transition && typeof sc.transition === 'object' ? sc.transition : {};
+        const next = {};
+        if (cur.intro !== undefined) next.intro = cur.intro;
+        if (v) { next.type = v; if (cur.type === v) Object.assign(next, cur); }
+        if (Object.keys(next).length) sc.transition = next; else delete sc.transition;
+        show(v); changed();
+      } } });
+      options(sel, [['', 'the look\'s own cut'], ...S.cat.transitions.map(t => [t.name, `${t.name} — ${t.about}`])], (tr && tr.type) || '');
+      show(tr && tr.type);
+      const f = field(`${p}-cut`, i === 0 ? 'Cut into this scene (the opening)' : 'Cut into this scene', sel, tr && tr.intro === false ? 'The video opens on the finished picture (no opening wipe).' : 'How the scene before turns into this one.');
+      f.append(demo);
+      grid.append(f);
+    }
+    box.append(grid);
+    return box;
+  }
+  async function relayout(i) {
+    const sc = S.video.scenes[i];
+    if (!sc || typeof sc !== 'object' || isCode(sc)) return;
+    if (sc.blocks !== undefined) { status(`Scene ${i + 1} shows several blocks written in the file: the studio keeps them as they are.`, 'bad'); return; }
+    if (typeof sc.say !== 'string' || !sc.say.trim()) { status('Write what the narrator says first: the layout is made for the sentence.', 'bad'); const f = $(`s${i + 1}-say`); if (f) f.focus(); return; }
+    const key = sc.say;
+    S.layoutVariant[key] = (S.layoutVariant[key] || 0) + 1;
+    try {
+      const r = await api('/api/layout', { say: sc.say, index: i, count: S.video.scenes.length, variant: S.layoutVariant[key], loop: !!S.choices.loop, style: S.meta.style, topic: S.meta.title,
+        avoid: [sc.block && sc.block.type].filter(Boolean) });
+      for (const k of ['block', 'camera', 'transition', 'particles', 'kinetic', 'shine', 'flare']) delete sc[k];
+      const keepTitle = sc.title;
+      Object.assign(sc, r.scene);
+      if (keepTitle !== undefined) sc.title = keepTitle;
+      changed();
+      renderScenes();
+      const b = $(`s${i + 1}-relayout`);
+      if (b) b.focus();
+      const what = BLOCK_NAMES[sc.block && sc.block.type] || 'another picture';
+      status(`Scene ${i + 1} now shows: ${what.toLowerCase()}. Press Another layout again for the next one, or Undo.`, 'ok');
+    } catch (e) { status(e.message, 'bad'); }
+  }
+
+  // ── the start page's choices ────────────────────────────────────────────
+  function radioTile(name, value, checked, kids, extra) {
+    const id = `${name}-${String(value).replace(/\W+/g, '_') || 'none'}`;
+    return el('label', Object.assign({ class: 'tile', for: id }, extra || {}), el('input', { type: 'radio', name, id, value, checked }), kids);
+  }
+  const picked = name => (document.querySelector(`input[name="${name}"]:checked`) || {}).value || '';
+  function fillChoices() {
+    const c = S.cat;
+    const styles = c.styles.filter(s => !s.gpu && !s.name.startsWith('genome:'));
+    $('c-style').replaceChildren(radioTile('c-style', '', true, [el('span', { class: 'thumb auto', 'aria-hidden': 'true', text: '?' }), el('span', { class: 'tile-name', text: 'The director\'s pick' })]),
+      ...styles.map(s => radioTile('c-style', s.name, false, [
+        s.thumb ? el('img', { class: 'thumb', src: `/api/thumb/style/${encodeURIComponent(s.name)}.png`, alt: '', width: 150, height: 267, loading: 'lazy' }) : el('span', { class: 'thumb auto', 'aria-hidden': 'true', text: s.name.slice(0, 2) }),
+        el('span', { class: 'tile-name', text: s.name })], { title: s.look })));
+    $('c-palette').replaceChildren(radioTile('c-palette', 'auto', true, [el('span', { class: 'tile-name', text: 'The director\'s pick' })]),
+      radioTile('c-palette', '', false, [el('span', { class: 'tile-name', text: 'The look\'s own' })]),
+      ...c.palettes.map(pl => radioTile('c-palette', pl.name, false, [el('span', { class: 'swatches', 'aria-hidden': 'true' }, pl.colors.slice(0, 6).map(col => el('span', { style: `background:${col}` }))), el('span', { class: 'tile-name', text: pl.name })], { title: pl.about })));
+    const shapes = { '9:16': 'tall — phones', '16:9': 'wide — YouTube', '1:1': 'square — a feed' };
+    $('c-aspect').replaceChildren(...c.aspects.map((a, k) => radioTile('c-aspect', a, k === 0, [el('span', { class: `shape shape-${a.replace(':', 'x')}`, 'aria-hidden': 'true' }), el('span', { class: 'tile-name', text: `${a} ${shapes[a] || ''}` })])));
+    $('c-length').replaceChildren(radioTile('c-length', '', false, [el('span', { class: 'tile-name', text: 'The director\'s' })]),
+      ...c.lengths.map(l => radioTile('c-length', String(l.seconds), l.seconds === 30, [el('span', { class: 'tile-name', text: `${l.seconds} s` })])));
+    const v = c.voices, voice = $('c-voice');
+    voice.replaceChildren(el('option', { value: 'auto', text: v.kokoro ? 'The neural voice (Kokoro) — installed' : v.espeak ? 'The draft voice (espeak)' : 'No voice on this machine: timing only' }));
+    if (v.kokoro) {
+      const og = el('optgroup', { label: 'Neural speakers (Kokoro)' });
+      for (const sp of v.speakers) og.append(el('option', { value: `kokoro:${sp.name}`, text: `${sp.name} — ${sp.about}` }));
+      voice.append(og);
+    }
+    if (v.espeak && v.kokoro) voice.append(el('option', { value: 'espeak', text: 'The draft voice (espeak) — fast, robotic' }));
+    voice.append(el('option', { value: 'estimate', text: 'No voice: timing only (a silent draft)' }));
+    $('c-voice-hint').textContent = v.kokoro ? 'The neural voice (Kokoro) is installed on this machine: it speaks unless you choose otherwise.'
+      : v.espeak ? 'The neural voice (Kokoro) is NOT installed on this machine, so the robotic draft voice (espeak) will speak. Install it once from a terminal: reely voices install kokoro.'
+        : 'No voice engine is installed (espeak-ng): the video gets its timing and captions but no voice.';
+    const keysOf = x => (Array.isArray(x) ? x : x && typeof x === 'object' ? Object.keys(x) : []);
+    const listOf = x => (Array.isArray(x) ? x : x && typeof x === 'object' ? keysOf(x.presets || x.genres || x.items || x) : []).map(y => (typeof y === 'string' ? y : y && (y.name || y.id))).filter(Boolean);
+    if (v.presets) { $('c-preset-box').hidden = false; options($('c-preset'), [['', 'none'], ...listOf(v.presets).map(x => [x, x])], ''); }
+    if (v.genres) { $('c-genre-box').hidden = false; options($('c-genre'), [['', 'the mood\'s own'], ...listOf(v.genres).map(x => [x, x])], ''); }
+    options($('c-mood'), [['', 'the director\'s'], ...c.moods.map(x => [x, x])], '');
+    options($('c-sfx'), c.sfx.map(x => [x.value, x.about]), 'subtle');
+    options($('c-captions'), c.captions.map(x => [x.value, x.about]), 'word');
+    $('c-style').addEventListener('change', choiceHints);
+    $('c-aspect').addEventListener('change', choiceHints);
+    $('c-length').addEventListener('change', choiceHints);
+    $('c-script').addEventListener('input', choiceHints);
+    choiceHints();
+  }
+  function scriptLines() { return $('c-script').value.split('\n').map(x => x.trim()).filter(Boolean); }
+  function choiceHints() {
+    const st = S.cat.styles.find(x => x.name === picked('c-style'));
+    $('c-style-hint').textContent = st ? `${st.name}: ${st.look}.` : 'The director picks the look that fits the topic and differs most from your last videos.';
+    const a = picked('c-aspect') || '9:16';
+    $('c-aspect-hint').textContent = st && !st.aspects.includes(a) ? `The ${st.name} look draws the tall 9:16 frame only: choose another look for ${a}.` : a === '9:16' ? '' : 'A wide or square video uses a look that draws that frame.';
+    const l = S.cat.lengths.find(x => String(x.seconds) === picked('c-length')), n = scriptLines().length;
+    $('c-length-hint').textContent = n ? `Your ${n} sentence${n === 1 ? '' : 's'}: ${Math.min(12, Math.max(2, n))} scenes, as long as they take to say.` : l ? `${l.scenes} scenes of about ${l.words} words each.` : 'The idea decides: usually 70 to 90 seconds.';
+  }
+  function startChoices(forCards) {
+    const ch = { aspect: picked('c-aspect') || '9:16', loop: $('c-loop').checked, arrange: $('c-arrange').checked, sfx: $('c-sfx').value, captions: $('c-captions').value, palette: picked('c-palette') };
+    if (picked('c-style')) ch.style = picked('c-style');
+    if (picked('c-length')) ch.length = +picked('c-length');
+    if ($('c-mood').value) ch.mood = $('c-mood').value;
+    if ($('c-tempo').value) ch.tempo = $('c-tempo').value;
+    if (!$('c-preset-box').hidden && $('c-preset').value) ch.preset = $('c-preset').value;
+    if (forCards && !ch.loop) delete ch.loop;   // an idea's card says whether it loops: unchecked, the idea decides
+    return ch;
+  }
+  function runOptions() {
+    const v = $('c-voice').value || 'auto';
+    const o = { until: 'delivery', perfect: true };
+    if (v.startsWith('kokoro:')) { o.narration = 'kokoro'; o.voice = v.slice(7); } else o.narration = v;
+    return o;
+  }
+  async function makeVideo(pick) {
+    const topic = $('topic').value.trim();
+    if (!topic) { $('topic').focus(); status('Write your question first.', 'bad'); return; }
+    const st = S.cat.styles.find(x => x.name === picked('c-style')), a = picked('c-aspect') || '9:16';
+    if (st && !st.aspects.includes(a)) { status(`The ${st.name} look draws the tall 9:16 frame only: choose another look, or the tall frame.`, 'bad'); document.querySelector('input[name="c-aspect"]:checked').focus(); return; }
+    status('Writing your video…', 'run');
+    for (const id of ['make', 'make-picked', 'get-ideas', 'create']) $(id).disabled = true;
+    try {
+      const body = { topic, seed: pick ? S.seed : 0, pick: pick || 1, choices: startChoices(false), script: scriptLines(), run: runOptions() };
+      if (pick && $('video-name').value.trim()) body.name = $('video-name').value.trim();
+      const d = await api('/api/make', body);
+      await refreshList();
+      showProject(d);
+      showProblems(d.problems, d.warnings);
+      status(`Making “${d.meta.title}”. You can watch the steps, or edit the cards meanwhile.`, 'run');
+      $('progress-h').focus();
+    } catch (e) { status(e.message, 'bad'); } finally { for (const id of ['make', 'make-picked', 'get-ideas', 'create']) $(id).disabled = false; }
+  }
+  async function makeExisting() {
+    if (!S.name || S.readOnly) return;
+    if (S.dirty && !(await save(true))) { status('Fix the problems first: the video is made from the saved file.', 'bad'); return; }
+    const eng = $('o-engine').value;
+    try {
+      const v = await api(`/api/pipeline/${encodeURIComponent(S.name)}/start`, { run: { narration: eng === 'kokoro' && !S.cat.voices.kokoro ? 'auto' : eng, until: $('o-proxy').checked ? 'proxy' : 'delivery', perfect: true } });
+      showPipeline(v);
+      $('progress-h').focus();
+    } catch (e) { status(e.message, 'bad'); }
+  }
+
+  // ── the project list ────────────────────────────────────────────────────
+  function renderProjects(list) {
+    const ul = $('projects');
+    ul.replaceChildren();
+    for (const p of list.slice().sort((a, b) => b.modified - a.modified)) {
+      const pic = p.poster ? el('img', { src: `/api/projects/${encodeURIComponent(p.name)}/poster.png?v=${Math.round(p.modified)}`, alt: '', loading: 'lazy' })
+        : el('span', { class: 'no-poster', 'aria-hidden': 'true', text: (p.title || p.name).slice(0, 1).toUpperCase() });
+      ul.append(el('li', {}, el('button', { type: 'button', class: 'project', 'aria-label': `Open ${p.title}${p.readOnly ? ' (read-only)' : ''}`, on: { click: () => openVideo(p.name) } },
+        pic, el('span', { class: 'project-title', text: p.title }),
+        el('span', { class: 'project-meta', text: [p.style, p.scenes ? `${p.scenes} scenes` : '', p.delivered ? 'delivered' : '', p.readOnly ? 'read-only' : ''].filter(Boolean).join(' · ') }))));
+    }
+    if (!ul.children.length) ul.append(el('li', { class: 'empty-list', text: 'No video yet. The first one you make appears here, with its cover.' }));
+  }
+
+  // ── the pipeline: one run from the words to the delivery file ───────────
+  const STEP_WORD = { pending: 'waiting', running: 'working', ok: 'done', soft: 'done, with notes', skipped: 'skipped', failed: 'stopped', needs: 'needs you', cancelled: 'stopped by you' };
+  function minutes(sec) { return sec < 50 ? `about ${Math.max(5, Math.round(sec / 5) * 5)} seconds` : sec < 90 ? 'about a minute' : `about ${Math.round(sec / 60)} minutes`; }
+  function showPipeline(v) {
+    clearTimeout(S.pipeTimer);
+    const box = $('progress');
+    const before = S.pipe;
+    S.pipe = v;
+    if (!v || v.state === 'idle') { box.hidden = true; return; }
+    box.hidden = false;
+    const running = v.state === 'running';
+    $('progress-h').textContent = { running: 'Making your video', ok: 'Your video is ready', failed: 'Making your video stopped', needs: 'Your video needs you', cancelled: 'Making your video was stopped' }[v.state] || 'Your video';
+    $('progress-h').tabIndex = -1;
+    const cur = v.steps.find(s => s.status === 'running');
+    const stateText = running ? `${cur ? cur.label : 'Starting'}${cur && cur.percent ? ` — ${cur.percent} %` : ''}` : v.state === 'ok' ? 'Every step is done.' : '';
+    if ($('p-state').dataset.step !== (cur ? cur.id : v.state)) { $('p-state').dataset.step = cur ? cur.id : v.state; $('p-state').textContent = running ? `${cur ? cur.label : 'Starting'}…` : stateText; }
+    $('p-bar').value = v.percent; $('p-bar').textContent = `${Math.round(v.percent)} %`;
+    $('p-percent').textContent = `${Math.round(v.percent)} %`;
+    $('p-eta').textContent = running && v.eta != null ? `${minutes(v.eta)} left (from ${v.etaFrom}).${v.opts.narration === 'espeak' && !S.cat.voices.kokoro ? ' The draft voice (espeak) speaks: the neural voice is not installed.' : v.opts.narration === 'estimate' ? ' No voice: timing only.' : ''}` : '';
+    const ol = $('p-steps');
+    ol.replaceChildren(...v.steps.map(s => el('li', { class: `p-step is-${s.status}` },
+      el('span', { class: 'p-mark', 'aria-hidden': 'true', text: { ok: '✓', soft: '✓', running: '●', failed: '✗', needs: '!', skipped: '–', cancelled: '–' }[s.status] || '○' }),
+      el('span', { class: 'p-label', text: s.label }),
+      el('span', { class: 'p-word', text: ` — ${STEP_WORD[s.status] || s.status}${s.status === 'running' && s.percent ? `, ${s.percent} %` : ''}${['ok', 'soft'].includes(s.status) && s.seconds >= 1 ? ` in ${Math.round(s.seconds)} s` : ''}` }),
+      s.note ? el('span', { class: 'p-note', text: ` (${s.note})` }) : null,
+      ['failed', 'needs', 'soft'].includes(s.status) && s.lines.length ? el('ul', { class: 'p-lines' }, s.lines.slice(-8).map(l => el('li', { text: l.replace(/^[✗!]\s*/, '') }))) : null)));
+    const msg = $('p-message');
+    msg.hidden = !v.message;
+    if (v.message && msg.dataset.text !== v.message) { msg.dataset.text = v.message; msg.className = v.state === 'cancelled' ? 'banner info' : 'banner'; msg.replaceChildren(el('strong', { text: v.state === 'needs' ? 'This needs you. ' : v.state === 'cancelled' ? 'Stopped. ' : 'Stopped. ' }), v.message.replace(/^Stopped\.\s*/, '')); }
+    if (!v.message) msg.dataset.text = '';
+    $('p-cancel').hidden = !running;
+    $('p-resume').hidden = !['failed', 'needs', 'cancelled'].includes(v.state);
+    $('p-continue').hidden = !(v.state === 'needs' && v.steps.some(s => s.id === 'check' && s.status === 'needs'));
+    $('p-again').hidden = v.state !== 'ok';
+    pipeVideos(v);
+    if (running) S.pipeTimer = setTimeout(pollPipeline, 1000);
+    else if (before && before.state === 'running') pipeEnded(v);
+  }
+  function pipeVideos(v) {
+    const files = (S.data.outputs && S.data.outputs.files) || [];
+    const url = f => `/files/${encodeURIComponent(S.name)}/${encodeURIComponent(f.name)}`;
+    const vid = (f, label) => { const e = el('video', { controls: true, preload: 'metadata', src: `${url(f)}?v=${Math.round(f.modified)}`, 'aria-label': label, playsinline: true });
+      e.append(el('track', { kind: 'captions', srclang: 'en', label: 'English', src: `/api/projects/${encodeURIComponent(S.name)}/captions.vtt`, default: true })); return e; };
+    const done = id => v.steps.some(s => s.id === id && ['ok', 'soft'].includes(s.status));
+    const proxy = files.find(f => f.kind === 'proxy'), del = files.filter(f => f.kind === 'delivery').sort((a, b) => b.modified - a.modified)[0];
+    const pb = $('p-proxy'), rb = $('p-result');
+    const showR = v.state === 'ok' && del && done('encode');
+    const showP = !showR && proxy && done('proxy');
+    if (showP && pb.dataset.stamp !== String(proxy.modified)) { pb.dataset.stamp = String(proxy.modified); pb.replaceChildren(vid(proxy, 'A fast look: the small proxy of your video'), el('figcaption', { text: 'A fast look (small and quick). The full video is still being made.' })); }
+    pb.hidden = !showP;
+    if (showR && rb.dataset.stamp !== String(del.modified)) { rb.dataset.stamp = String(del.modified); rb.replaceChildren(vid(del, `Your video: ${del.name}`),
+      el('figcaption', {}, `${del.name}, ${(del.bytes / 1e6).toFixed(1)} MB. `, el('a', { class: 'download', href: `${url(del)}?download=1`, download: del.name, text: 'Download the video' }))); }
+    rb.hidden = !showR;
+  }
+  async function pollPipeline() {
+    if (!S.name) return;
+    try {
+      const name = S.name;
+      const v = await api(`/api/pipeline/${encodeURIComponent(name)}`);
+      if (name !== S.name) return;
+      const was = S.pipe ? S.pipe.steps.filter(s => ['ok', 'soft'].includes(s.status)).length : 0;
+      if (v.steps.filter(s => ['ok', 'soft'].includes(s.status)).length !== was) await refreshOutputs();
+      showPipeline(v);
+    } catch (e) { S.pipeTimer = setTimeout(pollPipeline, 3000); }
+  }
+  async function refreshOutputs() {
+    try {
+      const d = await api(`/api/projects/${encodeURIComponent(S.name)}`);
+      S.data.outputs = d.outputs; S.data.narration = d.narration;
+      if (!S.dirty && d.sha !== S.data.sha) { const p = S.pipe; showProject(d, true); S.pipe = p; }
+      else { showFiles(d.outputs); showNarration(); }
+    } catch (e) { /* the next poll tries again */ }
+  }
+  async function pipeEnded(v) {
+    await refreshOutputs();
+    pipeVideos(S.pipe || v);
+    refreshJobs();
+    const failed = v.steps.find(s => ['failed', 'needs'].includes(s.status));
+    if (v.state === 'ok') { status('Your video is ready: it plays above, and Download the video saves it.', 'ok'); say('Your video is ready.'); }
+    else if (v.state === 'cancelled') status('Stopped. Resume goes on from where it stopped.', 'bad');
+    else status(`${failed ? failed.label : 'A step'} ${v.state === 'needs' ? 'needs you' : 'stopped'}: the message above says what to do.`, 'bad');
+    if (failed) showProblems(failed.lines.map(l => l.replace(/^[✗!]\s*/, '')), []);
+  }
+  async function pipeAction(what, body) {
+    if (!S.name) return;
+    if (what === 'start' && S.dirty && !(await save(true))) return;
+    try { showPipeline(await api(`/api/pipeline/${encodeURIComponent(S.name)}/${what}`, body || {})); } catch (e) { status(e.message, 'bad'); }
+  }
+
+  // ── variants ────────────────────────────────────────────────────────────
+  async function openVariants() {
+    if (!S.name || S.readOnly) return;
+    $('variants').hidden = false;
+    $('variants-h').tabIndex = -1; $('variants-h').focus();
+    const r = await api(`/api/projects/${encodeURIComponent(S.name)}/variants`).catch(() => ({ variants: [] }));
+    if (r.variants.length) { S.variantSeed = r.seed || 0; showVariants(r); $('variants-status').textContent = 'These are the last variants made. Three other variants makes new ones.'; } else makeVariants(0);
+  }
+  async function makeVariants(seed) {
+    if (S.dirty && !(await save(true))) return;
+    S.variantSeed = seed;
+    $('variants-list').replaceChildren();
+    $('variants-status').replaceChildren(el('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Making three variants and a frame of each… this takes a minute.');
+    $('variants-more').disabled = true;
+    try {
+      const j = await api(`/api/projects/${encodeURIComponent(S.name)}/variants`, { seed });
+      let v = j;
+      while (['queued', 'running', 'cancelling'].includes(v.status)) v = await api(`/api/jobs/${j.id}?wait=10&since=${v.next || 0}`);
+      const r = await api(`/api/projects/${encodeURIComponent(S.name)}/variants`);
+      showVariants(r);
+      $('variants-status').textContent = r.variants.length ? `${r.variants.length} variant${r.variants.length === 1 ? '' : 's'} beside the video as it is. Adopt one, or make three others.` : 'No variant could be made for this video (the Jobs log says why).';
+      refreshJobs();
+    } catch (e) { $('variants-status').textContent = e.message; } finally { $('variants-more').disabled = false; }
+  }
+  function showVariants(r) {
+    const ul = $('variants-list');
+    const stamp = Date.now();
+    const pic = (k, alt) => el('img', { src: `/api/projects/${encodeURIComponent(S.name)}/variant/${k}.png?v=${stamp}`, alt, width: 180, height: 320, loading: 'lazy' });
+    ul.replaceChildren(el('li', {}, el('figure', {}, r.original ? pic(0, 'The first frame of the video as it is') : el('div', { class: 'empty', text: 'as it is' }), el('figcaption', {}, el('strong', { text: 'As it is' }), el('span', { class: 'hint', text: `${S.meta.style}${S.meta.palette ? ', ' + S.meta.palette : ''}` })))),
+      ...r.variants.map(v => el('li', {}, el('figure', {}, v.thumb ? pic(v.k, `The first frame of variant ${v.k}: ${v.what}`) : el('div', { class: 'empty', text: 'no frame' }),
+        el('figcaption', {}, el('strong', { text: `Variant ${v.k}` }), el('span', { class: 'hint', text: v.what }),
+          el('button', { type: 'button', class: 'small primary', text: 'Adopt', 'aria-label': `Adopt variant ${v.k}: ${v.what}`, on: { click: () => adoptVariant(v.k) } }))))));
+  }
+  async function adoptVariant(k) {
+    if (!confirm(`Make variant ${k} the video? The video as it is now is kept as a backup.`)) return;
+    $('variants-status').textContent = 'Adopting…';
+    try {
+      const d = await api(`/api/projects/${encodeURIComponent(S.name)}/adopt`, { pick: k });
+      showProject(d);
+      showProblems(d.problems, d.warnings);
+      await refreshList();
+      status(`Variant ${k} is now the video. Press Make my video to render it.`, 'ok');
+      $('make-existing').focus();
+    } catch (e) { $('variants-status').textContent = e.message; status(e.message, 'bad'); }
+  }
+
   // ── the keyboard ────────────────────────────────────────────────────────
   function typing(t) { return t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); }
   function sceneIndexOfFocus() {
@@ -735,6 +1140,7 @@
   }
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 's' || e.key === 'S')) { e.preventDefault(); save(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'z' || e.key === 'Z') && !typing(e.target) && S.name) { e.preventDefault(); travel(e.shiftKey ? 1 : -1); return; }
     if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || $('help').open) return;
     const k = e.key;
     if (k === '?') { e.preventDefault(); $('help').showModal(); }
@@ -757,7 +1163,8 @@
   });
   function newVideo() {
     if (S.dirty && !confirm('You have unsaved changes. Start a new video and lose them?')) return;
-    S.name = null; setDirty(false);
+    S.name = null; setDirty(false); clearTimeout(S.autoTimer); clearTimeout(S.pipeTimer);
+    refreshList().catch(() => {});
     $('editor').hidden = true; $('side').hidden = true; $('start').hidden = false;
     $('open-video').value = '';
     document.title = 'Reely Studio';
@@ -774,6 +1181,19 @@
   // ── wiring ──────────────────────────────────────────────────────────────
   async function boot() {
     $('topic-form').addEventListener('submit', e => { e.preventDefault(); getIdeas(0); });
+    $('make').addEventListener('click', () => makeVideo(null));
+    $('make-picked').addEventListener('click', () => makeVideo(+(document.querySelector('input[name="concept"]:checked') || {}).value || 1));
+    $('make-existing').addEventListener('click', () => makeExisting());
+    $('undo').addEventListener('click', () => travel(-1));
+    $('redo').addEventListener('click', () => travel(1));
+    $('autosave').addEventListener('change', () => { if ($('autosave').checked && S.dirty) queueAutosave(); else clearTimeout(S.autoTimer); });
+    $('p-cancel').addEventListener('click', () => pipeAction('cancel'));
+    $('p-resume').addEventListener('click', () => pipeAction('start', { resume: true }));
+    $('p-continue').addEventListener('click', () => pipeAction('start', { resume: true, skip: ['check', 'perfect'] }));
+    $('p-again').addEventListener('click', () => makeExisting());
+    $('variants-open').addEventListener('click', () => openVariants());
+    $('variants-more').addEventListener('click', () => makeVariants(S.variantSeed + 1));
+    $('variants-close').addEventListener('click', () => { $('variants').hidden = true; $('variants-open').focus(); });
     $('more-ideas').addEventListener('click', () => getIdeas(S.seed + 1));
     $('create-form').addEventListener('submit', createVideo);
     $('video-name').addEventListener('input', e => { $('name-echo').textContent = e.target.value || 'name'; });
@@ -785,13 +1205,14 @@
     $('play').addEventListener('click', play);
     for (const b of document.querySelectorAll('#side [data-job]')) b.addEventListener('click', () => runJob(b.dataset.job));
     for (const id of ['v-title', 'v-tempo']) $(id).addEventListener('input', () => { changed(); if (id === 'v-title') $('editor-h').textContent = $('v-title').value || S.name; });
-    for (const id of ['v-style', 'v-palette', 'v-mood', 'v-key', 'v-arp', 'v-sub', 'v-deliver', 'v-form', 'v-follow', 'v-foley', 'v-tension', 'v-lanes']) $(id).addEventListener('change', () => {
+    for (const id of ['v-style', 'v-palette', 'v-mood', 'v-key', 'v-arp', 'v-sub', 'v-deliver', 'v-form', 'v-follow', 'v-foley', 'v-tension', 'v-lanes', 'v-aspect', 'v-loop', 'v-arrange', 'v-sfx', 'v-captions']) $(id).addEventListener('change', () => {
       changed();
       if (id === 'v-style') { styleHint(); readVideoForm(); renderScenes(); $('v-style').focus(); }
       if (id === 'v-palette') paletteHint();
     });
     try {
       S.cat = await api('/api/catalog');
+      fillChoices();
       await refreshList();
       refreshJobs();
       const want = new URLSearchParams(location.search).get('open');

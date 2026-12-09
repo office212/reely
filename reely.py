@@ -897,7 +897,7 @@ def cmd_script(a):
 
 
 # ══════════════════════════ dev ═════════════════════════════════════════════
-RELOAD_JS = """<script>(function(){var v=null,box=null;function show(msg){if(!box){box=document.createElement('pre');box.style.cssText='position:fixed;left:0;right:0;bottom:0;margin:0;padding:18px 22px;background:#2a1215;color:#ffb4a8;font:14px/1.5 ui-monospace,monospace;white-space:pre-wrap;z-index:999;max-height:60%;overflow:auto';document.body.appendChild(box);}box.textContent=msg;box.style.display=msg?'block':'none';}
+RELOAD_JS = """<script>(function(){var v=__VERSION__,box=null;function show(msg){if(!box){box=document.createElement('pre');box.style.cssText='position:fixed;left:0;right:0;bottom:0;margin:0;padding:18px 22px;background:#2a1215;color:#ffb4a8;font:14px/1.5 ui-monospace,monospace;white-space:pre-wrap;z-index:999;max-height:60%;overflow:auto';document.body.appendChild(box);}box.textContent=msg;box.style.display=msg?'block':'none';}
 try{var t=+sessionStorage.getItem('reely:t');if(t>0)addEventListener('reel:ready',function(){player.jump(Math.min(t,player.duration-0.05));});}catch(e){}
 setInterval(function(){fetch('/__reely').then(function(r){return r.json()}).then(function(s){show(s.error||'');if(v===null)v=s.version;else if(s.version!==v&&!s.error){try{sessionStorage.setItem('reely:t',String(window.player?player.time:0));}catch(e){}location.reload();}}).catch(function(){});},250);})();</script>"""
 
@@ -965,9 +965,13 @@ def cmd_dev(a):
             elif path.startswith("/__reely") and path != "/__reely/stage":
                 body, kind = json.dumps({"version": state["version"], "error": state["error"]}).encode(), "application/json"
             elif page:
-                body, kind = Path(state["html"]).read_text(encoding="utf-8").replace("</body>", RELOAD_JS + "</body>").encode(), "text/html; charset=utf-8"
+                # the page carries the version it was served at (read before the file: a rebuild in between costs one
+                # more reload, never a stale page that takes a newer version for its own)
+                reload_js = RELOAD_JS.replace("__VERSION__", str(state["version"]))
+                body, kind = Path(state["html"]).read_text(encoding="utf-8").replace("</body>", reload_js + "</body>").encode(), "text/html; charset=utf-8"
             else:
-                body, kind = f"<body style='background:#1b1b22;color:#ff8a80;font:16px monospace;white-space:pre-wrap;padding:32px'>{state['error']}{RELOAD_JS}</body>".encode(), "text/html; charset=utf-8"
+                reload_js = RELOAD_JS.replace("__VERSION__", str(state["version"]))
+                body, kind = f"<body style='background:#1b1b22;color:#ff8a80;font:16px monospace;white-space:pre-wrap;padding:32px'>{state['error']}{reload_js}</body>".encode(), "text/html; charset=utf-8"
             self.send(200, body, kind)
 
         def log_message(self, *_):
