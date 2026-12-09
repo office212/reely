@@ -104,7 +104,7 @@
   },
   "stainedglass": {
    "class": "2d",
-   "draw": 45,
+   "draw": 50,
    "wall70": 140
   },
   "swiss": {
