@@ -2063,6 +2063,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `glossy` | outCubic | 0.5 · 0.32 | 0.22 · 0.08 · 0.5 | 0.1 | ones | 1 | pop | ioSine 0.08 |
 | `halftone` | outExpo | 0.42 · 0.26 | 0.24 · 0.14 · 0.4 | 0.08 | twos | 0.8 | pop | ioQuart 0.1 |
 | `isometric` | outQuart | 0.5 · 0.3 | 0.1 · 0 · 0.3 | 0.08 | ones | 0.95 | rise | ioCubic 0.07 |
+| `lineart` | ioCubic | 0.7 · 0.4 | 0 · 0 · 0 | 0.1 | ones | 1.15 | fade | ioSine 0.05 |
 | `neon` | outExpo | 0.5 · 0.3 | 0.04 · 0 · 0 | 0.06 | ones | 0.9 | flicker | ioSine 0.09 |
 | `noir` | outQuart | 0.95 · 0.6 | 0 · 0 · 0 | 0.16 | ones | 1.4 | fade | ioQuart 0.045 |
 | `origami` | outQuart | 0.6 · 0.38 | 0.06 · 0.05 · 0 | 0.1 | ones | 1.1 | rise | ioCubic 0.07 |
@@ -2070,6 +2071,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `pixel` | outQuad | 0.42 · 0.25 | 0.12 · 0 · 0 | 0.08 | threes | 0.85 | step | ioQuad 0.08 |
 | `realistic` | outQuint | 0.8 · 0.5 | 0 · 0 · 0 | 0.15 | ones | 1.2 | fade | ioSine 0.06 |
 | `retro` | outCubic | 0.5 · 0.33 | 0.12 · 0.06 · 0 | 0.1 | twos | 1 | pop | ioCubic 0.07 |
+| `riso` | outExpo | 0.45 · 0.28 | 0.06 · 0 · 0 | 0.06 | twos | 0.85 | stamp | ioQuart 0.07 |
 | `space` | outQuint | 0.8 · 0.5 | 0 · 0 · 0 | 0.14 | ones | 1.2 | rise | ioSine 0.07 |
 | `stainedglass` | ioSine | 0.85 · 0.55 | 0 · 0 · 0 | 0.15 | ones | 1.25 | bloom | ioSine 0.05 |
 | `swiss` | outExpo | 0.42 · 0.25 | 0 · 0 · 0 | 0.05 | ones | 0.7 | rise | ioQuart 0.1 |
@@ -2232,6 +2234,7 @@ camera: [['@start', { zoom: 1 }], ['@sun', { zoom: 4, look: 'figure', crop: true
 | `glossy` | in the world | glints sparkling beside the scene · baked at 1×: soft past 2× zoom |
 | `halftone` | on the lens | comic speed lines centred on the frame (sparks in its margins) · on the lens too: the panel border (29 px); only the picture inside it moves |
 | `isometric` | in the world | little blocks bobbing in the margins of the diorama |
+| `lineart` | in the world | pen doodles in the margins: a plus, a ring, a squiggle |
 | `neon` | on the lens | two light trails circling the frame edge |
 | `noir` | on the lens | rain streaks and fog glows over the whole frame: weather on the lens |
 | `origami` | in the world | paper birds crossing the sky |
@@ -2239,6 +2242,7 @@ camera: [['@start', { zoom: 1 }], ['@sun', { zoom: 4, look: 'figure', crop: true
 | `pixel` | in the world | plus-shaped sparkles in the margins · moves in whole 12-px art pixels, its 1× plate scaled nearest-neighbour; never rolls, never smears |
 | `realistic` | on the lens | dark grades behind the title and the captions · the shot is the whole picture: a shake moves all of it (bgParallax 1); its own lens makes the moves |
 | `retro` | in the world | an atom emblem printed in a margin |
+| `riso` | in the world | loose one-ink marks in the margins, printed off register |
 | `space` | on the lens | a dark grade behind the title and a gold rule under it |
 | `stainedglass` | in the world | dust motes drifting in the light · on the lens too: the lead border of the window (16 px); only the picture inside it moves |
 | `swiss` | on the lens | crop marks in the corners, the head rule and the folio (this scene of the video, a row of squares) in the top margin |
@@ -2337,11 +2341,13 @@ tracks: [
 | `glossy` | iris |
 | `halftone` | paper-tear |
 | `isometric` | isotiles |
+| `lineart` | scan |
 | `neon` | scan |
 | `origami` | paper-tear |
 | `papercut` | paper-tear |
 | `pixel` | pixelate |
 | `retro` | scan |
+| `riso` | blinds |
 | `stainedglass` | bloom |
 | `swiss` | columns |
 | `thermal` | scan |
