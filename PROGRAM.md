@@ -45,7 +45,7 @@ stylized characters. No realistic faces.
 
 | task | branch | what | status |
 |---|---|---|---|
-| P1 speed: measure and budget | s28 | `reely bench`: per-frame draw / capture / encode time per style at 1080×1920, published (`docs/perf/`); a budget per style; the build / check / CI fail a style over its budget | PR #70: CI finishing (19 of 21 styles record 70 s in under 100 s; three3d 240 s, space 119 s) |
+| P1 speed: measure and budget | s28 | `reely bench`: per-frame draw / capture / encode time per style at 1080×1920, published (`docs/perf/`); a budget per style; the build / check / CI fail a style over its budget | ✓ #70 (19 of 21 styles record 70 s in under 100 s; three3d 240 s, space 119 s) |
 | P2 speed: the recorder | s29 | the record pipeline's throughput on a CPU (capture path, workers, encoder, the static layers cached) so a 70 s 2D video records in minutes; measured before / after | ✓ #67 |
 | P3 new styles | s30 | three premium styles that do not exist yet — `isometric`, a kinetic-typography poster style, a modern gradient / glass ad style — every aspect, inside their budget | ✓ #68 |
 | P4 variety | s31 | a style-distance measure over rendered frames (colour, texture, shape, layout) and a test that fails when two styles look alike; the style library sheet | ✓ #62 |
@@ -61,21 +61,33 @@ papercut's sun and clouds behind the hero; isometric objects flat, floating over
 isometric title's double shadow reads as blur; small labels; dim unspoken caption words; the kinetic fitter overflowing
 its box; a dull grey fold card; smoke a smear; lookalike styles; six styles ignoring `//@palette`.
 
-### Batch 2 (launched 2026-12-09; the user's emphases: visuals, sound effects, kinds of narration, custom music — all much higher)
+### Batch 2 (2026-12-09, done; the user's emphases: visuals, sound effects, kinds of narration, custom music — all much higher)
+
+From the evening of 2026-12-09 the program runs in economy mode at the user's request: at most two agents at a time.
+
+| task | branch | what it delivered | PR |
+|---|---|---|---|
+| B1 density and life | s35 | figures fill the stage, decoration kept off the hero, an ambient layer: entering heroes breathe and settle, `ambient: true` adds particles (opt-in: a field over the frame made the delta encoder send 81 % whole frames), a sparse-scene warning | ✓ #76 |
+| B2 typography and captions | s36 | the kinetic fitter's pages, caption colours ≥ 4.5 : 1 and a phrase mode, a label size floor that yields to its box, the isometric title, title line breaks, the caption chip held through a short pause | ✓ #77 |
+| B3 variety | s37 | every 2D style honours `//@palette`, six new palettes, the closest two styles 0.38 apart (was 0.31), `BAR` 0.25 → 0.32, every title and label ≥ 4.5 : 1 in every style × palette × mood, `tests/browser/palettes_all.py` (SLOW) | ✓ #80 |
+| B4 isometric world + fx polish | s38 | objects on a platform that varies per scene; smoke, liquid colour, the fold sheet, neon stripes, glass at night | ✓ #72 |
+| B5 sound effects | s39 | `Reel.synth` blocks (tone, fm, pluck, modal, granular, sweep, plate, passby …), a library of 70 designed sounds in families, `//@sfx punchy` / `organic` / `digital` / `cinematic` | ✓ #75 |
+| B6 narration kinds | s40 | `//@voice` presets (explainer, hype, calm, story, news, whisper, trailer, kid, british … dialog), prosody marks, a broadcast chain, `reely voices presets / sheet`; every two presets differ clearly (#78 set british apart from explainer) | ✓ #73, #78 |
+| B7 custom music | s41 | genres played on real instruments (`Reel.instruments`), the score carved under the voice only while it speaks, `reely music list / demo / sheet` | ✓ #74 |
+| B8 studio | s42 | a topic in → a finished video out; voice preset, style, palette, aspect, length and loop controls; scene cards; the dev preview's reload race fixed | ✓ #79 |
+
+Weak after batch 2: lineart 0.58 from genome:thermal (target 0.6); desert · vintage 0.28 apart (existing palettes, left as
+they are); glossy in pastel reads pale; lip-sync and kinetic type do not wrap a loop.
+
+### Batch 3 (launched 2026-12-09, economy mode)
 
 | task | branch | what | status |
 |---|---|---|---|
-| B1 density and life | s35 | figures fill the stage, decoration never on the hero, an ambient-life layer per style, a sparse-scene warning | agent running |
-| B2 typography and captions | s36 | the kinetic fitter, caption contrast and a phrase mode, a label size floor, the isometric title, title line breaks | agent running |
-| B3 variety | s37 | every style honours `//@palette`, ocean / arctic apart, six new palettes, lookalikes made distinct, two new styles | agent running |
-| B4 isometric world + fx polish | s38 | objects standing on a platform that varies per scene; smoke, liquid colour, the fold sheet, neon stripes, glass at night; new blocks | agent running |
-| B5 sound effects | s39 | synth primitives, a library of 60+ designed sounds in families, defaults per cut / block / style, `//@sfx` palettes, `reely sfx` | agent running |
-| B6 narration kinds | s40 | `//@voice` presets (explainer hype calm story news whisper trailer … dialog), prosody marks, a broadcast chain, `reely voices presets / sheet` | agent running |
-| B7 custom music | s41 | genres, real instruments, user progressions and melodies as data, structure, `reely music list / demo / sheet` | agent running |
-| B8 studio | s42 | a topic in → a finished video out in one pipeline; style / palette / aspect / length / loop / voice / music controls; scene cards | agent running |
-
-Batch 3 (queued): speed II (three3d's WebGL copy, blueprint and stainedglass backgrounds, space), `cross_wave4_director_reverse`
-(76 on main), `reely direct --loop`, narration across a loop's wrap, and whatever batch 2's test videos show.
+| C1 speed II | s44 | three3d's WebGL readback, blueprint and stainedglass backgrounds cached, space profiled; budgets tightened to what is measured | agent running |
+| C2 loops II | s45 | `reely direct --loop` (a loop step, a loopqa step: exit 10 on a failed seam); narration across the wrap (`loop: { narration: 'across' }`) | ✓ #81 |
+| C3 polish | s46 | `cross_wave4_director_reverse` 76 → 92; a hero there from frame 0 wakes at 2.5 s; the studio's proxy-only message; `studio_flow` run (a fold card under `rise` fixed) | PR #82 |
+| C4 variety leftovers | s47 | lineart apart from thermal, glossy under light palettes, the first run of `palettes_all.py` | agent running |
+| test videos | — | two videos on different topics and styles with the new voices, genres and sfx palettes, their frames judged at full size | after C1–C4 |
 
 ---
 
@@ -262,11 +274,11 @@ Each stage that adds a capability adds the realism part that measures it (tools/
 
 ## Next step
 
-**Where things stand (2026-12-09, after batch 1).** Batch 1 is merged except P1 (PR #70, CI finishing: merge on green).
-The two test videos are rendered and looked at (above). Batch 2's eight agents are running on s35–s42 (worktrees
-`/home/user/reely35` … `reely42`; shared rules in the session scratchpad's `b2-common.md`).
+**Where things stand (2026-12-09, night).** Batches 1 and 2 are merged. Batch 3 runs in economy mode (two agents at a time;
+worktrees `/home/user/reely44` … `reely47`; shared rules in the session scratchpad's `b3-common.md`): C2 merged, C3 in CI,
+C1 and C4 running.
 
-**Next:** merge #70. As each batch-2 agent reports: look at its proof frames (or sound measurements) at full size, open
-its PR, merge main into it, CI + quick selftest, merge — one at a time. Then two new test videos (different topics and
-styles, using the new voices, music genres and sound palettes), fix what is weak, launch batch 3. An agent cut off by a
-usage limit leaves a WIP commit and a note on its branch: start a fresh agent on the same worktree from that note.
+**Next:** land C3; as C1 and C4 report, look at their proof, open the PR, merge main in, CI, merge — one at a time. Then the
+two test videos (new voices, genres, sfx palettes; frames judged at full size), fix what is weak, plan batch 4 with the
+user. An agent cut off by a usage limit leaves a WIP commit and a note on its branch: start a fresh agent on the same
+worktree from that note.
