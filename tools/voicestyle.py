@@ -91,7 +91,7 @@ PRESETS = {
             "espeak": {"voice": "en-us+f5", "rate": 1.08, "pitch": 85}},
     "british": {"about": "a British reader, measured and clear",
                 "speaker": {"bf_isabella": 0.6, "bf_alice": 0.4}, "speed": 0.98, "pause": 1.1, "emph": 0.9, "style": "broadcast",
-                "espeak": {"voice": "en+f2", "rate": 0.96, "pitch": 46, "gap": 1}},
+                "espeak": {"voice": "en+f2", "rate": 1.02, "pitch": 40, "gap": 1}},
     "asmr": {"alias": "whisper"},
 }
 # `dialog`: not one voice but a cast — the scenes alternate between its members unless a scene (or a part of its say) names one
