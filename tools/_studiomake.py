@@ -508,6 +508,11 @@ def apply_choices(meta, video, ch, styles=None):
             video.pop("captionStyle", None)
     if "deliver" in ch:
         meta["deliver"] = ch["deliver"] or None
+    if "preset" in ch:  # the narration's style (`reely voices presets`): //@voice <preset>
+        v = str(ch["preset"] or "")
+        if v and not re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", v):
+            raise ValueError(f"a narration style is a name such as calm or hype — got {v!r}")
+        meta["voice"] = v or None
     return meta, video
 
 

@@ -158,6 +158,13 @@ try:
     meta, video = MK.apply_choices(sf2.meta, sf2.data()["video"], {"aspect": "9:16", "loop": False, "arrange": False, "sfx": "", "captions": ""})
     back = sf2.save({k: meta.get(k) for k in set(meta) | set(sf2.meta)}, video)
     check(SF.SceneFile.parse(back).node.value == sf.node.value and "//@aspect" not in back and "//@loop" not in back, "switched back, the keys are gone")
+    meta, _ = MK.apply_choices({}, {}, {"preset": "calm"})
+    check(meta.get("voice") == "calm" and MK.apply_choices(meta, {}, {"preset": ""})[0].get("voice") is None, f"a narration style is //@voice: {meta}")
+    try:
+        MK.apply_choices({}, {}, {"preset": "calm; rm"})
+        check(False, "a narration style that is not a name is refused")
+    except ValueError:
+        pass
 
     # ── the pipeline, with fake steps ──
     class FakeJobs:

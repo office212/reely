@@ -916,7 +916,8 @@
     $('c-voice-hint').textContent = v.kokoro ? 'The neural voice (Kokoro) is installed on this machine: it speaks unless you choose otherwise.'
       : v.espeak ? 'The neural voice (Kokoro) is NOT installed on this machine, so the robotic draft voice (espeak) will speak. Install it once from a terminal: reely voices install kokoro.'
         : 'No voice engine is installed (espeak-ng): the video gets its timing and captions but no voice.';
-    const listOf = x => (Array.isArray(x) ? x : x && typeof x === 'object' ? (x.presets || x.genres || x.items || Object.keys(x)) : []).map(y => (typeof y === 'string' ? y : y && (y.name || y.id))).filter(Boolean);
+    const keysOf = x => (Array.isArray(x) ? x : x && typeof x === 'object' ? Object.keys(x) : []);
+    const listOf = x => (Array.isArray(x) ? x : x && typeof x === 'object' ? keysOf(x.presets || x.genres || x.items || x) : []).map(y => (typeof y === 'string' ? y : y && (y.name || y.id))).filter(Boolean);
     if (v.presets) { $('c-preset-box').hidden = false; options($('c-preset'), [['', 'none'], ...listOf(v.presets).map(x => [x, x])], ''); }
     if (v.genres) { $('c-genre-box').hidden = false; options($('c-genre'), [['', 'the mood\'s own'], ...listOf(v.genres).map(x => [x, x])], ''); }
     options($('c-mood'), [['', 'the director\'s'], ...c.moods.map(x => [x, x])], '');
@@ -943,6 +944,7 @@
     if (picked('c-length')) ch.length = +picked('c-length');
     if ($('c-mood').value) ch.mood = $('c-mood').value;
     if ($('c-tempo').value) ch.tempo = $('c-tempo').value;
+    if (!$('c-preset-box').hidden && $('c-preset').value) ch.preset = $('c-preset').value;
     if (forCards && !ch.loop) delete ch.loop;   // an idea's card says whether it loops: unchecked, the idea decides
     return ch;
   }
