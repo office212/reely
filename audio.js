@@ -201,7 +201,11 @@
       // //@sfx subtle: the effects soften and step out of the voice's band (a dip at 2.5 kHz, the air above 9 kHz rolled off)
       g.link(g.fx, g.filter('highshelf', 3500, 0.7, Math.min(0, pal.tone || 0) - 2), g.filter('peaking', 2500, 0.8, -4), g.filter('lowpass', 9000, 0.6), g.duck);
     else g.link(g.fx, g.filter('highshelf', 3500, 0.7, pal.tone || 0), g.duck);
-    if (S.arrange) g.link(g.music, g.filter('peaking', 2400, 0.7, -3.5), g.filter('highpass', 32, 0.7), g.duck); // an arranged score leaves the voice its pocket
+    if (S.genre) {
+      // a genre score is carved, not only turned down: a dip at the voice's presence that opens only while the voice speaks
+      g.carve = g.filter('peaking', 2200, 0.8, 0);
+      g.link(g.music, g.carve, g.duck);
+    } else if (S.arrange) g.link(g.music, g.filter('peaking', 2400, 0.7, -3.5), g.filter('highpass', 32, 0.7), g.duck); // an arranged score leaves the voice its pocket
     else g.music.connect(g.duck);
     g.revIn = G(1);
     g.send = { music: g.revIn, fx: g.revIn }; // where a voice's reverb send joins: the reverb itself, unless its bus is automated
@@ -1259,6 +1263,7 @@
   const S = { ready: false, events: [], mix: {}, palette: { reverb: {} }, uses: {}, auto: {}, recipes: {}, data: new Map() }; // the composed session
   /** Write the music as data: pads, sub, arpeggio notes and stingers for the whole video. */
   function compose() {
+    if (S.genre) return composeGenre();
     if (S.arrange) return composeArranged();
     const ev = [],
       beat = S.beat,
@@ -1368,6 +1373,61 @@
     if (FM) ev.push(...formVoices(FM, chordAt, bar));
     S.chords = chordAt; // the chord of every bar: mix.stingers ring in it
     return S.voicescore ? listen(ev, chordAt, beat, bar) : ev;
+  }
+  /**
+   * modules/musicgenres.js: the score in a genre — composed as data on this session's bars (sections on the tension peak
+   * or the form, the ending on the last cut, hits on the cuts that fall on a beat, room under the narrator's phrases with
+   * voicescore) and rendered by Reel.instruments into ONE stereo buffer, a buffer event on the music bus (made the first
+   * time a graph needs it). A stinger rings in the bar's chord as always.
+   */
+  function composeGenre() {
+    const beat = S.beat,
+      bar = beat * 4,
+      bars = Math.max(1, Math.round(S.duration / bar)),
+      TZ = tensionCurve(),
+      level = TZ || (t => S.intensity[S.sceneAt(t)]);
+    let rows = null;
+    if (Array.isArray(S.genre.sections) && Reel.timeAt)
+      rows = S.genre.sections.map((row, k) => {
+        const t = typeof row[0] === 'number' ? row[0] : Reel.timeAt(row[0]);
+        if (!(t >= -1e-6 && t < S.duration)) throw new Error(`music.sections[${k}][0]: ${JSON.stringify(row[0])} is outside the video (0–${S.duration.toFixed(3)} s)`);
+        return [Math.round(t / bar + 1e-9), row[1]];
+      });
+    let plan = null;
+    if (S.voicescore && Reel.voicescore) {
+      const VS = Reel.voicescore,
+        words = VS.words();
+      plan = VS.plan({ words: words.length ? words : S.words, voice: root.__VOICE__ || null, narrationAt: S.narrationAt, beat, duration: S.duration });
+      S.voiceplan = plan;
+    }
+    const A = Reel.genres.compose({
+      cfg: S.genre,
+      bars,
+      beat,
+      duration: S.duration,
+      key: S.genre.key == null ? S.key : S.genre.key,
+      seed: S.seed,
+      loop: S.loop,
+      peak: bars >= 4 ? Reel.arrange.peakBar(bars, bar, level) : null,
+      form: S.form ? S.form.sections : null,
+      rows,
+      cuts: S.starts.slice(1, S.scenes),
+      inside: plan ? t => plan.inside(t, 0.05) : null,
+      space: S.voicescore && S.voicescore.space,
+      level: GENRE_LUFS,
+      sr: 48000,
+    });
+    const ev = [{ type: 'buffer', key: 'genre:score', t: 0, end: S.duration, gain: 1, bus: 'music', pan: 0, rate: 1, loop: false, bed: true, score: true }];
+    for (const k in S.stingers) {
+      const i = +k,
+        t = S.starts[i] + 0.03,
+        c = A.chords.filter(x => x.t <= t + 1e-3).pop() || A.chords[0];
+      if (STINGERS[S.stingers[k]] && i < S.scenes) ev.push({ type: 'sting', name: S.stingers[k], t, notes: c.notes, gain: 0.8 });
+    }
+    S.chords = A.chords;
+    S.genreScore = A.score;
+    S.arrangement = { genre: A.genre, feel: A.feel, sections: A.sections, bars, tempo: S.tempo, key: A.keyName, mode: A.mode, energy: A.energy, instruments: A.instruments, chords: A.chords.map(c => c.name), melody: A.melody.length, cutHits: A.cutHits, endBar: A.endBar };
+    return ev;
   }
   /**
    * modules/arrange.js: the arranged score — sections, a progression, a groove, a bass line, a motif (Reel.arrange.compose,
@@ -1510,6 +1570,11 @@
     const rc = S.recipes[key];
     if (!rc) throw new Error(`audio: no buffer '${key}' — a buffer event names a key that sound.js (or Reel.audio.buffers) made`);
     if (rc.kind === 'data') return rc.data;
+    if (rc.kind === 'genre') {
+      // the genre score: every instrument and the mix in pure JS (Reel.instruments), the same samples everywhere
+      if (!S.data.has(key)) S.data.set(key, Reel.instruments.render(rc.score));
+      return S.data.get(key);
+    }
     if (rc.kind === 'synth') {
       if (!S.data.has(key)) {
         let b = Reel.synth.make(rc.spec);
@@ -1617,6 +1682,8 @@
    * (8–10 dB) just before each speech region and recover after it. Scheduled
    * from timeline time T0 so it is identical live, after a seek, and offline.
    */
+  const CARVE_DB = -5, // the genre score's dip at the voice's presence, under a phrase
+    GENRE_LUFS = -16; // the genre score's own loudness (the music bus's level, mix.music, then places it under the voice)
   function scheduleDuck(g, T0, toCtx, regions) {
     regions = regions || S.regions;
     const P = S.duckP || DUCK,
@@ -1632,6 +1699,17 @@
       if (r.t1 + tail <= T0) continue;
       if (r.t0 - lead > T0) p.setTargetAtTime(depth, toCtx(r.t0 - lead), P.attack);
       p.setTargetAtTime(1, toCtx(r.t1 + tail), P.release);
+    }
+    if (g.carve) {
+      // the genre score's carve follows the same regions: CARVE_DB at 2.2 kHz under a phrase, flat in the breaths
+      const c = g.carve.gain;
+      c.cancelScheduledValues(0);
+      c.setValueAtTime(inside ? CARVE_DB : 0, now);
+      for (const r of regions) {
+        if (r.t1 + tail <= T0) continue;
+        if (r.t0 - lead > T0) c.setTargetAtTime(CARVE_DB, toCtx(r.t0 - lead), P.attack);
+        c.setTargetAtTime(0, toCtx(r.t1 + tail), P.release);
+      }
     }
     // the mix's automation, on the bus levels themselves (and on an automated bus's reverb send): lanes and mutes
     for (const b of BUSES)
@@ -1722,8 +1800,9 @@
     const meta = o.meta || {},
       mm = meta.music || {},
       vm = (o.video && o.video.music) || {},
-      mood = vm.mood || mm.mood || Object.assign({ mood: 'dreamy' }, o.style && o.style.sfxPalette).mood,
-      authored = +(vm.tempo || mm.tempo || (MOODS[mood] && MOODS[mood].tempo)),
+      GN = genreOf(mm, vm), // modules/musicgenres.js: a genre brings its own mood (the effects' palette) and tempo
+      mood = vm.mood || mm.mood || (GN ? GN.mood : Object.assign({ mood: 'dreamy' }, o.style && o.style.sfxPalette).mood),
+      authored = +(vm.tempo || mm.tempo || (GN ? GN.tempo : MOODS[mood] && MOODS[mood].tempo)),
       lock = o.lock != null ? !!o.lock : (mm.lock || 'on') !== 'off',
       sd = o.sceneDuration;
     let tempo = authored;
@@ -1731,7 +1810,7 @@
     // a //@loop on video's score fits its length (//@music fit=on; the default with arrange=on): the tempo bends to the
     // nearest whole number of bars, so the seam is a bar line — the music, S.pulse and '@beat' land on the beat at the wrap
     const D = +o.duration,
-      fits = meta.loop === 'on' && !mm.file && (mm.fit === 'on' || (mm.fit !== 'off' && arrangeOn(mm, vm)));
+      fits = meta.loop === 'on' && !mm.file && (mm.fit === 'on' || (mm.fit !== 'off' && (arrangeOn(mm, vm) || !!GN)));
     if (fits && isFinite(tempo) && D > 0) {
       const bars = Math.max(1, Math.round((D * tempo) / 240)),
         fit = (bars * 240) / D;
@@ -1739,6 +1818,8 @@
     }
     return { tempo, authored, lock, mood, fit: !!fits };
   }
+  /** The genre a score is written in (modules/musicgenres.js), its data — or null: every other score. */
+  const genreOf = (mm, vm) => (Reel.genres && Reel.genres.of ? Reel.genres.of(mm, vm) : null);
   /** Is the score arranged (modules/arrange.js)? //@music arrange=on, or the video's music.arrange. */
   const arrangeOn = (mm, vm) => (mm.arrange === 'on' || (vm && vm.arrange != null && vm.arrange !== false && vm.arrange !== 'off')) && mm.arrange !== 'off';
   /**
@@ -1831,13 +1912,18 @@
     // modules/mic.js: the voice per scene (proximity, place, colour); null when nothing is processed
     S.mic = Reel.mic ? Reel.mic.forVoice(o.video, { STARTS: S.starts, DURATION: S.duration, style: meta.style }) : null;
     // modules/arrange.js: the score as an arrangement (sections, a groove, a bass line, a motif); null: the classic score
-    const AR = !S.track && Reel.arrange && Reel.ext && Reel.ext('arrange') ? Reel.arrange.read(meta, o.video) : { cfg: null, problems: [] };
+    // modules/musicgenres.js: the score in a genre (its own instruments, rendered into one buffer on the music bus)
+    const GN = !S.track && Reel.genres && Reel.ext && Reel.ext('genres') ? Reel.genres.read(meta, o.video) : { cfg: null, problems: [] };
+    if (GN.problems.length) throw new Error(GN.problems[0]);
+    S.genre = GN.cfg;
+    S.genreScore = null;
+    const AR = !S.genre && !S.track && Reel.arrange && Reel.ext && Reel.ext('arrange') ? Reel.arrange.read(meta, o.video) : { cfg: null, problems: [] };
     if (AR.problems.length) throw new Error(AR.problems[0]);
     S.arrange = AR.cfg;
     S.arrangement = null;
     // //@sfx subtle (the default with arrange=on; //@sfx classic keeps the style's own): the automatic effects are the
     // soft palette, and the fx bus steps out of the voice's band
-    S.subtle = meta.sfx === 'subtle' || (!!S.arrange && meta.sfx !== 'classic' && meta.sfx !== 'off');
+    S.subtle = meta.sfx === 'subtle' || (!!(S.arrange || S.genre) && meta.sfx !== 'classic' && meta.sfx !== 'off');
     if (S.subtle) Object.assign(pal, SUBTLE_PALETTE);
     const ev = S.track ? [] : compose();
     const auto = meta.sfx !== 'off' && o.video.autoSfx !== false;
@@ -1907,6 +1993,7 @@
       more.push(...scape.events);
       Object.assign(S.recipes, scape.recipes);
     }
+    if (S.genreScore) S.recipes['genre:score'] = { kind: 'genre', score: S.genreScore };
     const kept = more.filter(e => e.t >= 0 && e.t < S.duration && (e.type !== 'fx' || FX[e.fx]));
     kept.forEach((e, k) => {
       e.id = 'x' + k;
@@ -1914,7 +2001,7 @@
     if (kept.length) S.events = S.events.concat(kept).sort((a, b) => a.t - b.t);
     for (const b in S.lanes) S.auto[b] = true;
     for (const m of S.mutes) S.auto[m.bus] = true;
-    S.uses = { bed: S.mix.bed != null || !!S.auto.bed || kept.some(e => e.bus === 'bed'), buffers: kept.some(e => e.type === 'buffer') };
+    S.uses = { bed: S.mix.bed != null || !!S.auto.bed || kept.some(e => e.bus === 'bed'), buffers: !!S.genreScore || kept.some(e => e.type === 'buffer') };
     S.data = new Map(); // synth buffers, made the first time a graph needs them
     S.regions = loopRegions(speechRegions(S.words));
   }
@@ -2755,6 +2842,7 @@
       form: S.form ? { source: S.form.source, sections: S.form.sections, silences: S.form.silences, drops: S.form.drops } : null,
       mic: S.mic ? S.mic.scenes : null,
       arrangement: S.arrangement ? { feel: S.arrangement.feel, bars: S.arrangement.bars, tempo: S.arrangement.tempo, sections: S.arrangement.sections } : null,
+      genre: S.genre && S.arrangement ? S.arrangement : null,
       subtle: !!S.subtle,
     }),
     session: S,

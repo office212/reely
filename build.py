@@ -80,7 +80,7 @@ SCENES_RANGE, SCENE_SECONDS_RANGE = (3, 40), (1.5, 60)
 SHORT_BEAT = 2.5  # a scene shorter than this is a "short beat": it builds, with a warning — a decision, not an accident
 LEAD, TAIL = 0.9, 0.7  # narration: seconds of picture before the first / after the last word of a scene (`reely narrate --lead / --tail`)
 PACES = {"beat": None, "tight": (0.15, 0.1)}  # scene key `pace`: None = the narration's own lead and tail; else (lead, tail) in seconds
-MUSIC_KEYS = {"mood", "key", "scale", "tempo", "arp", "sub", "level", "lock", "progression", "file", "arrange", "fit"}
+MUSIC_KEYS = {"mood", "key", "scale", "tempo", "arp", "sub", "level", "lock", "progression", "file", "arrange", "fit", "genre", "energy"}
 MANIFEST_FORMAT = "reely-narration/1"
 AUDIO_FORMAT = "reely-audio/1"  # //@analysis <name>.audio.json: written by `reely analyze` (tools/analyze.py), read by modules/reactive.js
 AUDIO_STREAMS = ("mix", "music", "fx", "voice", "bed")
@@ -1320,6 +1320,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
                 problems.append(f"//@music file: unsupported audio type {track.suffix} (use {', '.join(MIME)})")
         if k == "tempo" and not (v.replace('.', '', 1).isdigit() and 40 <= float(v) <= 200):
             problems.append(f"//@music tempo={v!r} must be 40–200")
+        if k == "energy" and not (v.replace('.', '', 1).isdigit() and 0 <= float(v) <= 1):
+            problems.append(f"//@music energy={v!r} must be 0–1")
         if k in ("arp", "sub", "lock", "arrange", "fit") and v not in ("on", "off"):
             problems.append(f"//@music {k}={v!r} must be on or off")
     if meta.get("loudness"):
@@ -1492,7 +1494,7 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
         for mood in [music.get("mood"), m.get("mood")] + [s.get("mood") for s in (m.get("scenes") or {}).values() if isinstance(s, dict)]:
             if mood and mood not in moods:
                 problems.append(f"music mood {mood!r} unknown (have: {', '.join(sorted(moods))})")
-        if music.get("scale") and music["scale"] not in probe["audio"]["scales"]:
+        if music.get("scale") and music["scale"] not in probe["audio"]["scales"] and not music.get("genre"):  # a genre checks its own scales
             problems.append(f"music scale {music['scale']!r} unknown (have: {', '.join(probe['audio']['scales'])})")
         for s in (m.get("stingers") or {}).values():
             if s not in probe["audio"]["stingers"]:

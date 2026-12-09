@@ -973,9 +973,10 @@
               dur = Math.max(step * 0.5, H.lengths[j] * step * (LD.legato || 0.9)),
               v = +((H.strong[j] ? 0.9 : 0.74) * lvl * vel * lerp(0.92, 1, r())).toFixed(3),
               role = hint ? 'hint' : sec.name === 'drop' ? 'hook' : phrase === 0 ? 'call' : phrase === 2 ? 'vary' : 'answer';
-            tLead.notes.push({ t: r6(tt), dur: r6(dur), note: m + up, vel: clamp(v, 0.05, 1) });
-            if (up) tLead.notes.push({ t: r6(tt), dur: r6(dur), note: m, vel: clamp(v * 0.55, 0.05, 1), pan: -0.2 });
-            melody.push({ t: r6(tt), dur: r6(dur), note: m + up, strong: H.strong[j], role, bar: b, j, phrase });
+            // the hook in the drop is doubled an octave up, softer (never shrill: not above C7)
+            tLead.notes.push({ t: r6(tt), dur: r6(dur), note: m, vel: clamp(v, 0.05, 1) });
+            if (up && m + up <= 96) tLead.notes.push({ t: r6(tt), dur: r6(dur), note: m + up, vel: clamp(v * 0.5, 0.05, 1), pan: -0.2 });
+            melody.push({ t: r6(tt), dur: r6(dur), note: m, strong: H.strong[j], role, bar: b, j, phrase });
           });
         }
       }
@@ -1108,7 +1109,12 @@
     return Object.assign(compose({ cfg: rd.cfg, bars, beat, duration, key: rd.cfg.key == null ? 0 : rd.cfg.key, seed: o.seed == null ? 1 : o.seed, loop: !!o.loop, peak: null, cuts: [] }), { tempo, bars, duration });
   }
 
-  const api = { read, compose, demo, hook, chordOf, progressionOf, notesOf, hits, GENRES, SECTIONS, MODES, RHY, SECTION_NAMES, ROLES, ALIAS, names };
+  /** The genre a score is written in — its data (mood, tempo, …) — from //@music genre= or the video's music.genre; else null. */
+  const of = (mm, vm) => {
+    const g = (vm && vm.genre) || (mm && mm.genre);
+    return typeof g === 'string' ? GENRES[ALIAS[g.toLowerCase()] || g.toLowerCase()] || null : null;
+  };
+  const api = { of, read, compose, demo, hook, chordOf, progressionOf, notesOf, hits, GENRES, SECTIONS, MODES, RHY, SECTION_NAMES, ROLES, ALIAS, names };
   const def = R.extend({
     id: 'genres',
     order: 65,
