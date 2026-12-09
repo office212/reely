@@ -84,6 +84,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely storyboard videos/<name>.scene.js   the director's board before any render: every scene's title, say, shot, edit and cheap
                                       frames (one per piece of its edit; a realistic video at the preview tier) → out/<name>/storyboard.latest.png
                                       + .json (--frames N, --max N, --quality; see "The director's eye")
+./reely music list | demo --genre lofi --seconds 20 --out x.wav | sheet [--check]   the genre scores without a browser: the
+                                      genres and instruments, one score as a WAV, every genre measured (see "Music")
 ./reely voices list | install kokoro | say "…" --voice am_michael   the neural voice's speakers and model (fetched once)
 ./reely real                          the realistic render mode's catalog (subjects, sets, lights, camera moves)
 ./reely likeness me.jpg --out videos/me.likeness.json --consent "I am the person in this photo or have their permission"
@@ -824,6 +826,42 @@ video times motion to the beat and a cut is more than a frame off a bar line, th
 written: `lock=off`). `pulse: 0.06` (or `{ amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }`) on a block,
 a track or a camera makes it breathe with the beat (`Reel.beats.drive`); in `draw`, `S.drive`. Without a grid it fails
 the build: `scene 1 block 1 (figure).pulse: this video needs the beat grid of the music file …`.
+
+**By genre** (`modules/musicgenres.js`, `modules/instruments.js`, opt-in): `//@music genre=lofi key=D tempo=80` — `lofi pop
+corporate cinematic synthwave house trap acoustic funk ambient chiptune orchestral` (`orchestral-lite`). A genre is data: an
+instrument set, groove patterns, a harmonic language, a lead written by rules and a mix preset (catalog: "Genres",
+"Instruments", "Drum kits"). The score is composed as notes (`Reel.genres.compose`) and rendered in pure JS
+(`Reel.instruments.render`: FM electric piano, felt and grand piano, Karplus–Strong guitars, poly synth, supersaw, strings,
+brass, bells, chip voices, 808 / reese / finger basses, a kit per genre with velocity layers, humanised timing and swing,
+chorus, tempo-synced delay, reverb, sidechain pump, vinyl and tape for lofi, glue, a limiter) into ONE stereo buffer on the
+music bus — no samples, the same bytes everywhere, about 4–7 s of CPU for 70 s. A genre brings its mood (optional then) and
+tempo, is an arranged score (`arrange=` is not needed; `music.arrange: { … }` is refused), takes `//@sfx subtle` and, in a
+`//@loop on` video, `fit`. Personalised next to `scenes`:
+
+```js
+music: { genre: 'pop', key: 'Am', tempo: 108, energy: 0.8, feel: 'trap', swing: 0.1,
+         instruments: { lead: 'bell', bass: '808', drums: false },      // a role → an instrument, a kit, or false
+         progression: ['I', 'V', 'vi', 'IV'],                           // or 'Am F C G': played exactly, again in each section
+         melody: 'E4 q, G4 e, A4 e, r q, C5 h',                         // exactly these notes ('auto', or a number: a seed)
+         motif: 'E4 e, G4 e, A4 q',                                     // or a short figure that returns
+         sections: [['@start', 'verse'], ['4:0', 'drop'], ['7:0', 'outro']] },
+```
+
+Sections (`intro verse build drop breakdown outro`) sit on bar lines: the drop on the tension peak (or the form's: `music.form`
+works), fills, a riser and a reversed cymbal into a drop, an impact on it; the rule-written lead puts chord tones on its
+strong notes, answers its call and returns as the hook in the drop (doubled an octave up); the last bar on or before the
+last cut resolves home and rings (a loop's last bar is the dominant: it turns back at the seam); a cut within 35 ms of a
+beat takes a hit (`reely narrate --grid bar`, or `lock=on` without narration). Under the narration the music bus is ducked
+as always AND carved: −5 dB at 2.2 kHz while a phrase is spoken, flat in the breaths. `voicescore: { follow: true }` thins
+the lead, the arpeggio and the chords under each phrase (`harmony: true` is refused: the progression is the song).
+Unknown genre, key, instrument, chord or note: one line with a did-you-mean; a genre key without a genre and `genre` with
+`file=` fail the build. `Reel.audio.describe().genre` (`genre feel sections key mode chords instruments cutHits endBar`).
+`reely music list` · `reely music demo --genre lofi --seconds 20 --out x.wav [--key D --tempo 80 --energy 0.8 --loop]`
+(Node, no browser) · `reely music sheet [--check]` → `out/music/<genre>.wav`, `sheet.latest.json` and `.png`: per genre the
+measured tempo, key, LUFS, peak, spectral balance, onsets on the grid; `--check` fails a genre off −16 ± 0.5 LUFS, over
+−0.9 dBFS, off its balance bounds, off its written tempo or key, or two genres that measure alike. A file without `genre`
+sounds exactly as before. Fixture: `tests/genre.scene.js` (`tests/browser/genres.py`, `tests/unit/musicgenres.test.js`,
+`tests/unit/music_test.py`); proof: `docs/quality/batch2-music/`.
 
 ### Sound (modules/sound.js, modules/synth.js, audio.js)
 
@@ -1911,11 +1949,13 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `graphics` | 52 | graphics in the world — a `pin` block points a plated label at a 3D anchor of the realistic shot (head, eye, hand, [x, y, z]) projected through its camera on every frame (Reel.real.project), so it moves with the push-in and the operator's hands; `transition: { type: 'into', target: 'head' }` flies the outgoing shot at the target and opens the next scene's diagram out of it through an iris; `captionStyle: 'word'` sets one word at a time; the shot's `graphics: [{ type: 'waveform' }]` (styles/realistic.js) hangs a glowing waveform in the air that moves with the voice | meta `style` `loop` | validate |
 | `fx` | 54 | effects that make a stylized scene alive — the `particles` block and a scene's or the video's `particles: { kind, emit, … }` layer (confetti, sparks, bubbles, dust, snow, rain, smoke, steam, stars, petals, leaves, icons; area, fall, rise, point, line, burst on a word, fountain, orbit, attract into a mark: closed-form physics, periodic under //@loop on), the `liquid` block (a container that fills on a word, sloshes, pours, drips, fizzes and grows lava blobs) and light: `shine: '@word'` on any block or a scene's `shine` / `flare` — a specular band that sweeps the shape, a lens flare on a word | scene `particles` `shine` `flare` · video `particles` | under, over, hud, validate |
 | `synth` | 58 | Reel.synth — pure, bit-exact DSP on { sr, channels: [Float32Array] }: additive, noise, sub, swell, shepard (closes at its loop point), step, rustle, roomtone, room (a short reverb), cut (at zero crossings), loop, mix, gain, fade, filter (biquad), normalize, seamless | — | — |
+| `instruments` | 59 | Reel.instruments — the genre score’s instruments, kits and mix as pure, bit-exact DSP: electric piano (FM), felt and grand piano, Karplus–Strong guitars and harp, poly synth, supersaw, strings, brass, bells and mallets, chip voices, basses (sub, 808 with glide, reese, finger), a drum kit per genre, chorus, ping-pong delay, reverb, sidechain pump, tape wow, vinyl, glue compression and a limiter; render(score) → a stereo buffer, periodic for a loop | — | — |
 | `sound` | 60 | sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video's timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads | scene `sound` · video `sound` · meta `loop` | validate |
 | `arrange` | 61 | the score arranged — `//@music … arrange=on` (or `music: { arrange: { feel, drums, bass, motif, sections } }`): sections on bar lines (intro verse build drop breakdown outro; the drop on the tension peak), a chord progression per mood, a quiet synthesised groove with fills, a snare roll, a riser and a crash, a bass line and a two-bar motif that returns; a //@loop on video's arrangement turns back into its first bar (V → I at the seam) | meta `music` | validate |
 | `foley` | 62 | automatic foley and spatial sound — `foley: 'auto' \| { density, palette, gain }` listens to the picture (Reel.marks, the camera, the tracks, the cuts, the world changes) and places Reel.synth taps, knocks, ticks, swishes, thumps and air at their exact times on the fx bus, never doubling a sound the video makes; every foley sound (and an sfx, cue or bed with a `source`) is panned where its cause is on screen and placed at its depth; `mix: { spatial: false }` turns that off | video `foley` | validate |
 | `musicform` | 63 | music with a form — `music: { form: 'auto' \| [[time, section], …] }` or a scene's `form: 'drop'`: the generative score plays an intro, a build (the filter opening, the arpeggio doubling, a riser), a drop on the tension peak (an impact after a declared silence: a mute of the music bus, or `hush: 'all'`) and the landing; '@drop' and '@section:build' anchors on the score | scene `form` · meta `music` | validate |
 | `voicescore` | 64 | the score listens to the narrator — `voicescore: { follow: true }`: the generative score thins its pad and drops the arpeggio under every phrase, plays a pickup into each breath, and resolves a sentence that rises (a question) to a suspended chord and one that falls home (the voice's pitch: window.__VOICE__.pitch); `groove: 'beat' \| 'half'` is `reely narrate --groove`: the stressed syllables on the beat grid | video `voicescore` · meta `narration` `music` | validate |
+| `genres` | 65 | music by genre — `//@music genre=lofi key=D tempo=80` (or `music: { genre, key, tempo, feel, energy, swing, instruments: { lead, bass, drums, chords, pad, arp }, progression, melody, motif, sections }`): a genre is an instrument set, grooves, a harmonic language, a melody written by rules and a mix preset, composed as data and rendered by Reel.instruments into the music bus; a written progression or melody is played exactly; the hook returns at the drop, the last bar resolves home (a loop turns back at its seam) | meta `music` | validate |
 | `mic` | 66 | where the voice is — `mic: 'auto' \| { proximity, place }` (a scene, or the video): a close mic's low shelf when the realistic camera frames a face, the voice panned where its speaker stands (a shot of two or more, or a scene that asks); `voiceColor: 'inside' \| 'tape'`: the voice inside your head or on a recording — the narration processed per scene in pure JS, crossfaded at the cuts, never louder at its peak | scene `mic` `voiceColor` · video `mic` `voiceColor` · meta `narration` | validate |
 | `timewarp` | 95 | time as material — `time: [[clock, world, ease], …]` (freeze, ramp, reverse; { stutter: { at, len, repeats } }) and a scene's `rewind: { at, back, dur }` part the world's time from the clock's: the picture, the music and the effects follow the world (a freeze is a tape-stop, a ramp varispeed), the narration and the captions keep the clock | scene `rewind` · video `time` `rewind` | boot, post, validate, time |
 | `colorscript` | 97 | the colour script — `colorscript: 'auto'` (the colour follows the tension curve: calm cool and soft, the peak hot and contrasty, the release warm and light) or keys [[time, { palette, hue, sat, light, temp, grade, accent }, ease], …]: palette slots blended in OKLab and a grade (lift, gamma, gain, contrast, temperature, vignette) on the drawn frame; S.ink re-derived per frame, a label that would drop under 3 : 1 has the grade pulled back over it (reported), the captions keep their chip | video `colorscript` | boot, post, validate |
@@ -2380,6 +2420,99 @@ tracks: [
 | `fill` | true | a pickup of 1–4 notes in every breath of 0.3 s or more, climbing into the next phrase’s chord |
 | `harmony` | true | a sentence ending on a rising pitch resolves to a suspended chord, a falling one to the tonic |
 | `groove` | — | 'beat' · 'half': `reely narrate` lands the stressed syllables within 40 ms of the grid (phrases nudged in their silences, stretched ±6 %) |
+
+#### Genres (`//@music genre=<name>`, or `music: { genre }` next to `scenes`; a genre implies `arrange=on`)
+
+| genre | tempo · scale | instruments (chords · pad · bass · lead · arp · kit) | what it is |
+|---|---|---|---|
+| `lofi` | 80 · major | epiano · — · upright · felt · — · lofi | lo-fi hip hop: jazzy seventh chords on an electric piano, an upright bass, a dusty swung kit, felt-piano phrases, vinyl and tape |
+| `pop` | 112 · major | piano · strings · synthbass · lead · pluck · pop | modern pop: piano chords and a string pad, a plucked synth bass, a clean punchy kit with claps, a singing synth lead, a little pump |
+| `corporate` | 116 · major | mute · strings · finger · mallet · piano · pop | uplifting corporate: a muted-guitar pulse, piano and strings, a finger bass, a mallet hook, a light kit with claps and a shaker |
+| `cinematic` | 92 · minor | piano · strings · sub · brass · — · cinematic | cinematic: a string ensemble and brass over a deep sub, a broken piano figure, taikos and a low boom, a slow theme, a long hall |
+| `synthwave` | 104 · minor | poly · supersaw · synthbass · lead · pluck · synthwave | synthwave: a chorused analog poly, a supersaw in the drop, a driving eighth-note bass, a sixteenth arpeggio, gated snares, a lead with a dotted delay |
+| `house` | 124 · minor | stab · pad · synthbass · vibes · — · house | house: four on the floor with offbeat hats and claps, organ-like chord stabs, an offbeat bass, a pumping pad, a vibraphone hook |
+| `trap` | 140 · minor | felt · pad · 808 · bell · — · trap | trap: an 808 that glides under a half-time clap, ticking hats that roll, a dark felt piano and a bell melody |
+| `acoustic` | 98 · major | guitar · — · upright · whistle · steel · acoustic | acoustic: a strummed nylon guitar, an upright bass, brushes, a shaker and a tambourine, a whistled tune in a small room |
+| `funk` | 104 · dorian | mute · brass · finger · epiano · — · funk | funk: sixteenth-note muted guitar, electric-piano stabs, a syncopated finger bass with octave pops, brass hits, a tight kit with ghost notes |
+| `ambient` | 72 · lydian | pad · strings · sub · vibes · harp · ambient | ambient: slow pads that open over two bars a chord, a harp, far vibraphone notes, a sub, almost no drums, a very long hall |
+| `chiptune` | 140 · major | — · — · chipbass · square · pulse · chiptune | chiptune: pulse-wave arpeggios for chords, a square lead, a triangle bass that bounces in octaves, a noise-channel kit, dry |
+| `orchestral` | 96 · major | harp · strings · upright · bell · — · orchestral | orchestral-lite: strings and brass, a harp, pizzicato bass, glockenspiel, timpani and a field snare in a concert hall |
+
+#### Genre keys (`music: { genre: 'lofi', … }`)
+
+| key | default | what it does |
+|---|---|---|
+| `genre` | — | lofi pop corporate cinematic synthwave house trap acoustic funk ambient chiptune orchestral (also `orchestral-lite`) |
+| `key · tempo · scale` | //@music's, else the genre's | the key (`'D'`, or `'Am'` for a minor key), BPM 40–200, and a scale (major minor dorian lydian mixolydian phrygian harmonic) |
+| `feel` | the genre | another genre's groove — its drum and bass patterns and swing — under this genre's instruments and harmony (`feel: 'trap'`) |
+| `energy` | 0.6 | 0…1: how hard and how dense it plays — the kit's level, the velocities, the pump; under 0.3 the drop keeps the light groove, from 0.8 the verse opens its hats |
+| `swing` | the genre's | 0…0.5 of a sixteenth: how late the off sixteenths fall |
+| `instruments` | the genre's | `{ lead, chords, pad, arp, bass, drums }`: an instrument per part (see "Instruments"), a kit for `drums`, `false` to leave a part out |
+| `progression` | the genre's | one chord a bar, played exactly: roman numerals in the scale (`['I', 'V', 'vi', 'IV']`, `'i VI III VII'`, `bVII`, `ii7`, `Imaj7`) or names (`'Am F C G'`, `G/B`); the last bar still resolves home (a loop's turns back) |
+| `melody` | 'auto' | `'auto'` (written by rules), a whole number (another one), notes as data — `'E4 q, G4 e, r e, A4 h'`: pitch + length w h q e s, dotted `q.`, or beats — played exactly and looped, or `false` (no lead) |
+| `motif` | — | the hook: a whole number (another hook) or notes as data; it returns every four bars and an octave up at the drop |
+| `sections` | 'auto' | `'auto'` (the drop on the tension peak, the outro on the last scene) or rows `[[time, section], …]` on bar lines: intro verse build drop breakdown outro |
+
+#### Sections of a genre score
+
+| section | what it plays |
+|---|---|
+| `intro` | the chords alone, a hint of the hook, a shaker; no kick, no bass |
+| `verse` | the groove at rest: kick, backbeat, bass, the hook stated and answered |
+| `build` | the parts double up and climb: a roll, a riser and a reversed cymbal over the last bar |
+| `drop` | everything: an impact and a crash on its first beat, the full groove, the hook an octave up, doubled |
+| `breakdown` | the drums fall away: pad, chords and the hook far off, then it opens again |
+| `outro` | the groove thins, the hook once more, and the last bar resolves home and rings |
+
+#### Instruments (`music: { instruments: { lead: 'epiano' } }`; all synthesised in modules/instruments.js)
+
+| instrument | parts | what it is |
+|---|---|---|
+| `808` | bass | 808 bass: a sine that drops into its pitch, rings long, saturates and glides between notes |
+| `epiano` | chords lead | electric piano: two-operator FM with a tine, slow beating between two reeds |
+| `felt` | chords lead | felt piano: soft, dark partials with two decay rates and a hammer thud |
+| `piano` | chords lead | grand piano: inharmonic partials, the low ones doubled a hair apart, hammer noise |
+| `guitar` | chords lead arp | nylon guitar: Karplus–Strong strings with a pick position and a body (chords are strummed) |
+| `steel` | chords lead arp | steel-string guitar: a brighter, longer string |
+| `mute` | chords arp | palm-muted guitar: short, dry strings for funk and pop |
+| `harp` | chords arp lead | harp: long, soft plucked strings |
+| `pluck` | arp lead chords | synth pluck: a saw and a pulse through a filter that snaps shut |
+| `poly` | chords pad lead | analog poly synth: two detuned saws and a sub through a low-pass that opens with each note (chorused in the mix) |
+| `stab` | chords | synth stab: a short, bright chord hit (house, funk) |
+| `supersaw` | chords pad lead | supersaw: seven saws spread in pitch and across the stereo field |
+| `strings` | pad chords | string ensemble: four detuned saws with a slow bow and a late vibrato, in stereo |
+| `brass` | pad chords lead | brass section: two saws whose filter blares open on the attack |
+| `pad` | pad | warm pad: detuned pulses, a slow swell, a dark filter |
+| `bell` | lead arp | FM bell: a struck fundamental with a modulated attack and inharmonic overtones |
+| `mallet` | lead arp chords | marimba: a warm bar with a short fourth-partial knock |
+| `vibes` | lead chords arp | vibraphone: long bars with a slow tremolo |
+| `musicbox` | lead arp | music box: a small bright comb, an octave up |
+| `lead` | lead | synth lead: a saw and a pulse, a singing filter, a late vibrato |
+| `whistle` | lead | whistle: a breathy sine with a late vibrato |
+| `square` | lead arp chords | chip pulse (50 % duty), a late vibrato — an 8-bit lead |
+| `pulse` | arp chords lead | chip pulse (25 % duty): thinner, for arpeggios and chords |
+| `sub` | bass | sub bass: a sine with a little second harmonic |
+| `reese` | bass | reese bass: two detuned saws beating under a low filter |
+| `synthbass` | bass | synth bass: a saw and a pulse, the filter plucked shut |
+| `finger` | bass | finger bass: a damped low string with a thump (electric bass) |
+| `upright` | bass | upright bass: a shorter, woodier string with more thump |
+| `chipbass` | bass | chip triangle: the 4-bit stepped triangle of an 8-bit console |
+
+#### Drum kits (`music: { instruments: { drums: 'lofi' } }`)
+
+| kit | what it is |
+|---|---|
+| `lofi` | dusty and soft: a round kick, a dull snare with a finger snap, short dark hats, a shaker |
+| `pop` | clean and punchy: a tight kick, a snare with a clap on top, crisp hats, a tambourine |
+| `house` | four on the floor: a long punchy kick, a clap, tight closed and open offbeat hats, a shaker |
+| `trap` | an 808 kit: a deep long kick, a crisp snare and clap, ticking hats that roll, a rim |
+| `acoustic` | a brushed, roomy kit: a felt kick, a soft snare, a shaker, a tambourine, low toms |
+| `funk` | tight and dry: a short kick, a cracking snare with ghost notes, sixteenth hats, a cowbell, congas |
+| `synthwave` | an eighties machine: a punchy kick, a big gated snare, bright hats, falling electric toms |
+| `cinematic` | drums for a trailer: a taiko, a low boom, a deep snare, metal ticks, big toms, a long cymbal |
+| `ambient` | almost no kit: a soft heartbeat kick, a rim, a shaker, a far cymbal |
+| `chiptune` | a console’s noise channel: a triangle-sweep kick, noise snares and ticks |
+| `orchestral` | orchestral percussion: timpani, a concert bass drum, a field snare, a triangle, a suspended cymbal |
 
 #### The voice (`mic: 'auto'`, `mic: { proximity, place }`, `voiceColor` — on a scene, or next to `scenes` for every scene)
 
