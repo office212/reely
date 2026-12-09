@@ -35,7 +35,9 @@ def check(ok, what):
 
 def frame(k):
     """Frame k of the made-up video: a grey ground, rows 5–7 change every frame, rows 30–31 every third frame, the whole
-    frame on frame 6 (a cut). The same function as FRAME_JS below."""
+    frame on frame 6 (a cut), and frame 10 is frame 9 again (a held picture: no row changes). The same function as
+    FRAME_JS below."""
+    k = 9 if k == 10 else k
     px = bytearray(W * H * 4)
     for y in range(H):
         for x in range(W):
@@ -52,6 +54,7 @@ def frame(k):
 
 
 FRAME_JS = """function frame(k) {
+  if (k === 10) k = 9;
   const px = new Uint8ClampedArray(W * H * 4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 4; let v = 40 + y;
@@ -102,9 +105,10 @@ def main():
             check(sink.bytes == full, f"{tag}: whole frames send every byte ({sink.bytes} of {full})")
         else:
             # frame 3 (the first) and 6 (the cut) whole; rows 5–7 on every other frame; rows 30–31 too where this frame or the
-            # one before is a multiple of 3 (4, 7, 9, 10, 12, 13) — 22 rows from the first run, more than CAPTURE_MERGE: two runs
-            rows = 40 + 5 + 3 + 40 + 5 + 3 + 5 + 5 + 3 + 5 + 5
-            heads = 8 * COUNT + 8 * (1 + 2 + 1 + 1 + 2 + 1 + 2 + 2 + 1 + 2 + 2)
+            # one before is a multiple of 3 (4, 7, 9, 11, 12, 13) — 22 rows from the first run, more than CAPTURE_MERGE: two runs;
+            # frame 10 holds frame 9: a header of no runs
+            rows = 40 + 5 + 3 + 40 + 5 + 3 + 5 + 5 + 0 + 5 + 5
+            heads = 8 * COUNT + 8 * (1 + 2 + 1 + 1 + 2 + 1 + 2 + 2 + 0 + 2 + 2)
             check(sink.bytes == heads + rows * W * 4, f"{tag}: only the changed rows travel ({sink.bytes} bytes, want {heads + rows * W * 4})")
 
     def post(body, n=1):
@@ -117,6 +121,7 @@ def main():
     row = W * 4
     whole = struct.pack("<4i", H, 1, 0, H) + frame(0)
     for what, body, n in (("a delta with no whole frame before it", struct.pack("<4i", H, 1, 3, 5) + bytes(2 * row), 1),
+                          ("a held frame with no whole frame before it", struct.pack("<2i", H, 0), 1),
                           ("rows out of the frame", whole + struct.pack("<4i", H, 1, 0, H + 2) + bytes((H + 2) * row), 2),
                           ("a frame of another height", struct.pack("<4i", H - 1, 1, 0, H - 1) + bytes((H - 1) * row), 1),
                           ("runs that are not in order", whole + struct.pack("<6i", H, 2, 9, 12, 3, 5) + bytes(5 * row), 2),

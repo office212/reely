@@ -125,7 +125,7 @@ GUARD_JS = "gpu => { const c = document.getElementById('rl-stage'); return (" + 
 # frame (the renderer, the blob registry and the network service each copy it), so the page sends less and less often:
 #  · only the rows that changed since the frame before (`delta`): every frame goes as a header — Int32 [rows, runs, then
 #    each run's first row and end] — and the bytes of those rows; the first frame of a capture is whole (one run of all
-#    rows). The recorder keeps the previous frame, writes the runs into it and hands the encoder the whole frame, so the
+#    rows), a frame equal to the one before is a header of no runs. The recorder keeps the previous frame, writes the runs into it and hands the encoder the whole frame, so the
 #    encoder gets exactly the canvas's pixels (tests/browser/capture.py proves it byte for byte);
 #  · `batch` frames in one POST, with one POST in flight while the page draws the next batch (the upload and the encoder
 #    overlap the drawing; one request at a time keeps the order).
@@ -511,8 +511,8 @@ class FrameSink:
                         problem = sink.error = "the browser closed the connection in the middle of a frame"
                         break
                     rows, nruns = struct.unpack("<ii", head)
-                    spans = bytearray(8 * nruns) if 0 < nruns <= rows else None
-                    if rows != size[1] or spans is None or left < len(spans) or not read(memoryview(spans)):
+                    spans = bytearray(8 * nruns) if 0 <= nruns <= rows else None  # 0 runs: the frame before, again (a held picture)
+                    if rows != size[1] or spans is None or left < len(spans) or (spans and not read(memoryview(spans))):
                         problem = sink.error = f"frame {sink.next}: a header the recorder cannot read ({rows} rows, {nruns} runs)"
                         break
                     runs = struct.unpack(f"<{2 * nruns}i", spans)
