@@ -63,11 +63,11 @@ WEIGHTS = {"colour": 0.32, "texture": 0.2, "shape": 0.2, "layout": 0.1, "type": 
 # The typical size of each group's raw distance between two different hand-written styles (the median over every pair
 # of the 2D styles, `--calibrate` prints it again): dividing by it puts every group on the same footing.
 NORM = {"colour": 0.6534, "texture": 0.2245, "shape": 0.333, "layout": 0.1694, "type": 0.4175}
-BAR = 0.25  # two styles closer than this are one look. Calibrated on the 22 styles and genomes of the repository: the
-#             closest two are genome:flatcut · genome:zuba 0.31 (one painter, two genomes) and papercut · glossy 0.33; flat
-#             with one slot repainted is 0.03, origami in candy with its accent changed 0.04 from origami in candy, and
-#             origami in the whole candy palette 0.23 from origami in its own — the same style in other colours is one look
-PALETTE_STYLE = "origami"  # the palette axis is drawn in it (it honours //@palette; flat does not)
+BAR = 0.32  # two styles closer than this are one look. Calibrated on the 27 styles and genomes of the repository: the
+#             closest two are flat · glass 0.41 and papercut · glossy 0.41 (genome:flatcut · genome:zuba 0.43); flat with
+#             one slot repainted is 0.03, origami in candy with its accent changed 0.05 from origami in candy, and origami
+#             in the whole candy palette 0.24 from origami in its own — the same style in other colours is one look
+PALETTE_STYLE = "origami"  # the palette axis is drawn in it (it honours //@palette)
 BLIND_PALETTE = "electric"  # --palettes draws every style in this palette too: a style that does not change ignores //@palette
 PALETTE_BAR = 0.3  # two palettes whose colour distance (in NORM units) is under this read alike: a warning, never a failure
 PROBES = ("flat%coral=#3a86ff,accent=#3a86ff", "origami@candy accent=#3a86ff", "origami@candy")  # near-duplicates the bar must

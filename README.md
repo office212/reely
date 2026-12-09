@@ -1377,7 +1377,7 @@ pixels, about 1 for two ordinary different styles. It prints the closest pairs a
 
 The check reads cached signatures (`tests/variety.signatures.json`) for unchanged style files and draws only a new or
 edited style, so a style added to `styles/` is checked by itself. Flat with one palette slot repainted lands at 0.03 and
-is caught; the closest two real looks today are genome:flatcut · genome:zuba (0.31) and papercut · glossy (0.33). The
+is caught; the closest two real looks today are flat · glass (0.41) and papercut · glossy (0.41), against a bar of 0.32. The
 [style library](docs/styles-library.md) lists every look with its swatches, texture, motion signature and topics, and
 `reely concepts` prefers a style that looks unlike the last videos delivered.
 

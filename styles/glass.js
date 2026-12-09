@@ -39,7 +39,7 @@
     // every light is eased toward the ground until the type stands on it (white on a dark ground, where two lights add up)
     const text = m.dark ? '#ffffff' : P.ink,
       base = R.readable(m.bottom, m.dark ? '#000000' : P.paper, text, m.dark ? 12 : 7);
-    return { key: m.key, base, blobs: [m.hue, c[(c.indexOf(m.hue) + 2) % 6] || c[1], c[4], c[0]].map(b => R.readable(b, base, text, m.dark ? 9 : 5.2)), dark: m.dark };
+    return { key: m.key, base, blobs: [m.hue, c[(c.indexOf(m.hue) + 2) % 6] || c[1], c[4], c[0]].map(b => R.readable(b, base, text, m.dark ? 10.5 : 5.2)), dark: m.dark };
   }
 
   // ── the aurora ────────────────────────────────────────────────────────────
@@ -347,8 +347,9 @@
       paint(ctx, w) {
         if (w.em) {
           const g = ctx.createLinearGradient(w.x, w.y - w.size * 0.4, w.x + w.w, w.y + w.size * 0.4);
-          g.addColorStop(0, cur.dark ? '#ff7cc0' : '#e8318f');
-          g.addColorStop(1, cur.dark ? '#a98bff' : '#6a3dff');
+          const VP = cur.dark && R.palette; // under a //@palette on a dark ground: the palette's accent and its next colour, lifted to read
+          g.addColorStop(0, VP ? R.lift(VP.accent, 0.84) : cur.dark ? '#ff7cc0' : '#e8318f');
+          g.addColorStop(1, VP ? R.lift(VP.colors[(VP.colors.indexOf(VP.accent) + 1) % 6], 0.84) : cur.dark ? '#a98bff' : '#6a3dff');
           ctx.fillStyle = g;
         } else ctx.fillStyle = cur.dark ? '#ffffff' : P.ink;
         if (cur.dark) {

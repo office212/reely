@@ -59,6 +59,12 @@
       M.sb = dark ? mxp(M.bg, M.b, 0.16) : mxp(M.bg, M.b === CREAM ? '#ffffff' : M.b, 0.34);
       M.sa = R.readable(M.sa, M.bg, dark ? CREAM : INK, 9);
       M.sb = R.readable(M.sb, M.bg, dark ? CREAM : INK, 9);
+      if (!dark) {
+        // on a light ground the disc is printed in multiply: judge the colour it prints, the plate times the ground
+        const g = R.parseColor(M.bg),
+          printed = c => R.hex(R.parseColor(c).slice(0, 3).map((v, i) => Math.round((v * g[i]) / 255)));
+        for (let i = 0; i < 40 && R.contrast(INK, printed(M.sb)) < 9; i++) M.sb = mxp(M.sb, '#ffffff', 0.08);
+      }
       INKS.push(M.sa, M.sb);
     }
   const cur = { dark: false, M: MOODS.day },

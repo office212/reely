@@ -1314,16 +1314,15 @@ fill, roundness, axis-aligned edges, dark outlines), **layout** (the mass on a 4
 ink, polarity, stroke width, chroma). Each group is divided by its median between the hand-written styles (`NORM`;
 `--calibrate`) and weighted (`WEIGHTS`): 0 is the same pixels, ≈ 1 two ordinary different styles. It prints the closest
 pairs and writes `out/variety/variety.latest.json` (`reely-variety/1`) and `variety.latest.png` (every style's four frames,
-the matrix as a heatmap, the closest pairs side by side). `--check` exits 1 on two styles under `BAR` (0.25) or a probe
+the matrix as a heatmap, the closest pairs side by side). `--check` exits 1 on two styles under `BAR` (0.32) or a probe
 the bar does not catch (`PROBES`: flat with one palette slot repainted — `label%slot=#hex` patches the style's palette in the
 page — origami in candy with its accent changed, origami in candy against its own colours). A signature comes from
 `tests/variety.signatures.json` while its key (the style's file or genome, the fixture, the palette) is unchanged, else it is
 drawn (≈ 6 s) — so a new style file is in the check by itself; `--update` measures everything again and rewrites the cache
 (do it when a style's look changes through the engine, which the key does not see). `--palettes`: the palette axis
 (origami in every palette, colour distance; a pair under 0.3 is a warning) and every style in `//@palette electric` — a
-style whose pixels do not change ignores `//@palette`. Measured: the closest pairs are genome:flatcut · genome:zuba 0.31
-and papercut · glossy 0.33; flat, watercolor, papercut, neon, retro and glossy ignore `//@palette`; ocean · arctic read
-alike. `reely style library` writes `docs/styles-library.md` + `docs/img/styles-library.webp` (each style's look, ground,
+style whose pixels do not change ignores `//@palette`. Measured: the closest pairs are flat · glass 0.41
+and papercut · glossy 0.41; every 2D style honours `//@palette`; desert · editorial 0.21 is the nearest palette pair. `reely style library` writes `docs/styles-library.md` + `docs/img/styles-library.webp` (each style's look, ground,
 colour, swatches, texture, type, motion signature, nearest look, best-for topics). `reely style differ [--last 3]` ranks the
 styles and palettes by their distance to the last delivered videos in `videos/.ledger.json` (cached signatures, nothing
 drawn); `reely concepts` leans its choice of style toward one that looks unlike them (`LOOK`, a tie-breaker, not scored).

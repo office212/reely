@@ -10,7 +10,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 SLOW = True
-OWN_FLOOR = {}
+OWN_FLOOR = {"neon": 1.37, "retro": 2.76, "chalkboard": 4.29, "stainedglass": 1.69, "noir": 3.1, "swiss": 4.32, "glass": 2.65}  # measured on main's looks
 
 
 def run(h):
