@@ -678,12 +678,18 @@ inside a scene, a picture frozen for 2 seconds), each scene's size and bitrate a
 and any file 4× over or more fails), and the loudness: the target ±1 LUFS (−16, or <code>//@loudness</code>, or <code>--lufs</code>), the mix's true peak
 ≤ −1 dBTP, and encoded audio below full scale. Findings name the scene and the time. <code>out/&lt;name&gt;/qa.broken.png</code> shows the broken
 frames, and <code>qa.latest.json</code> holds everything as data. Exit code 1 on any error. Success ends with <code>QA passed</code>.</p>
+<p><b>The mix</b> (<code>tools/mixqa.py</code>): the page's mix and voice stem are bounced and measured — a <b>hole</b> (the short-term loudness more than
+6 LU under the level around it, outside a declared mute, freeze or a form's silence: a warning, more than 10 LU an error), the voice <b>masked</b> (in
+300 Hz – 4 kHz the voice less than 6 dB over the music and the effects on more than 30 % of its spoken frames: a warning, an error when the median is
+under 6 dB), the duck <b>pumping</b> (in a breath of 0.15–1.5 s the music's floor rising 4 dB over its level under the phrases either side, more than
+10 times a minute: a warning) and a loop's <b>seam</b> (a dip of more than 1.5 LU at the wrap: an error for a designed seam, else a warning). <code>qa.latest.json</code> has the numbers under <code>mix</code>.</p>
 
 <table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>input</code></td><td>(required)</td><td>A <code>*.scene.js</code> file, a built <code>index.html</code>, or a recorded mp4</td></tr>
 <tr><td><code>--render</code></td><td>—</td><td>(scene file) Records first if the mp4 is missing or older than the scene file</td></tr>
 <tr><td><code>--no-sheet</code></td><td>—</td><td>Skips the page checks and checks only the recorded file</td></tr>
 <tr><td><code>--mp4 FILE</code></td><td><code>out/&lt;name&gt;/&lt;name&gt;.mp4</code></td><td>The recorded file</td></tr>
+<tr><td><code>--no-mix</code></td><td>—</td><td>Skips the mix measurements</td></tr>
 <tr><td><code>--lufs N</code></td><td>the build's <code>//@loudness</code>, else <code>-16</code></td><td>The loudness the file must reach (for example <code>--lufs -14</code> for a file normalised for delivery)</td></tr>
 </tbody></table>
 
@@ -776,12 +782,23 @@ at the wrap is no larger than the largest jump in the 50 ms around it (otherwise
 engine folds the bounce, the verdict is <code>Reel.audio.seam()</code>'s. <strong>layers</strong>: <code>Reel.loop.audit()</code> lists every layer that does not
 close its cycle. When the seam fails, the tool measures again without the texture and without the tracks and names the layer to blame. The output:
 <code>loopqa.latest.json</code> and <code>loopqa.seam.png</code>. Exit codes: 0 passes, 1 a measurement failed, 2 cannot run (not a loop, build errors).</p>
+<p>Also at the wrap: <strong>colour</strong> — the mean luma and chroma may change no more than 3 × their median change (at least two levels: under 1 %, no flicker the eye sees);
+<strong>beat</strong> — the loop must be whole beats (an error) and should be whole bars (a warning); <strong>level</strong> — the short-term
+loudness may not dip more than 1.5 LU under the level around the seam (plotted in <code>loopqa.seam-audio.png</code>); <strong>spectrum</strong> —
+the low, mid and high bands (those within 20 dB of the loudest) may not jump more than the 90th percentile + 3 dB of the same jump on the beat lines and across the loop; <strong>voice</strong> — a narrated loop leaves at least
+0.15 s of silence after its last word and before its first. A video that writes <code>loop: { seam }</code> is held strict: its wrap must be a
+normal frame step, and a level dip or a spectrum jump is an error (for any other loop, a warning). <code>--fix</code> applies the safe repairs (<code>fit=on</code> on <code>//@music</code>, <code>loop: { seam: 'auto' }</code>,
+<code>//@texture static</code>, narrating again with room at the seam) and measures again.</p>
+<p><b>The seam as a designed cut</b>: <code>loop: { seam: 'auto' }</code> next to <code>scenes</code> gives the wrap a cut of its own — a
+<code>morph</code> when the last scene and scene 1 show two different library objects, a <code>match</code> when both show a figure, else the
+style's cut; or <code>'match'</code>, <code>'morph'</code>, <code>'cut'</code>, any transition name or spec. Scene 1's own <code>transition</code> wins.</p>
 
 <table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>scene</code></td><td>(required)</td><td>A scene file with <code>//@loop on</code></td></tr>
 <tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>Where the reports are written</td></tr>
 <tr><td><code>--pairs N</code></td><td><code>48</code></td><td>Pairs of adjacent frames sampled to work out the median step</td></tr>
 <tr><td><code>--no-audio</code></td><td>—</td><td>Picture only, no bounce</td></tr>
+<tr><td><code>--fix</code></td><td>—</td><td>Apply the safe repairs to the scene file and measure again</td></tr>
 <tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
 </tbody></table>
 

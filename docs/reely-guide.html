@@ -80,7 +80,7 @@ footer { text-align: center; color: var(--soft); font-size: 13px; margin-top: 60
 <li><a href="#ch-10">10. Styles, palettes and motion</a><ul><li><a href="#styles-list">Nineteen styles, one interface</a></li><li><a href="#palettes">Twelve palettes</a></li><li><a href="#style-choice">A different style for every video</a></li><li><a href="#gpu-tiers">GPU styles and the 3D quality tiers</a></li><li><a href="#motion">Motion signatures</a></li><li><a href="#genomes">Style genomes: a style as data</a></li><li><a href="#variety">Variety: how far apart the styles look</a></li><li><a href="#worlds">Living styles: worlds</a></li></ul></li>
 <li><a href="#ch-11">11. Camera, tracks and the beat</a><ul><li><a href="#camera">The 2D camera</a></li><li><a href="#tracks">Tracks</a></li><li><a href="#beats">The beat grid</a></li></ul></li>
 <li><a href="#ch-12">12. Effects: cuts, worlds, droste, depth, colour, tension</a><ul><li><a href="#cuts-that-move">Cuts that move</a></li><li><a href="#premium-cuts">Premium cuts, paper folds and a rack focus</a></li><li><a href="#edit-in-scene">The edit inside a scene: punch-ins, coverage, inserts</a></li><li><a href="#droste">Droste: the video that contains itself</a></li><li><a href="#time">Time warps</a></li><li><a href="#multiplane">Depth: planes and the lens</a></li><li><a href="#colorscript">The colour script</a></li><li><a href="#tension">Tension</a></li><li><a href="#fx">Particles, liquid and light</a></li><li><a href="#reactive">Visuals that react to sound</a></li><li><a href="#loop">Loop mode</a></li></ul></li>
-<li><a href="#ch-13">13. Sound and music</a><ul><li><a href="#sound-music-meta">The generative score: //@music</a></li><li><a href="#sound-music-file">A music file: file=</a></li><li><a href="#sound-sfx">Automatic sound effects and the sfx list</a></li><li><a href="#sound-stingers">Stingers</a></li><li><a href="#sound-design">Sound design: sound — beds, cues, samples</a></li><li><a href="#sound-mix">The mix: mix</a></li><li><a href="#sound-buses">The buses and --stems</a></li><li><a href="#sound-loudness">Loudness mastering</a></li><li><a href="#sound-foley">Foley and spatial sound (modules/foley.js)</a></li><li><a href="#sound-voicescore">Voicescore — the score listens to the narrator (modules/voicescore.js)</a></li><li><a href="#sound-form">Music with a form (modules/musicform.js)</a></li><li><a href="#sound-mic">The voice where it is: mic and voiceColor (modules/mic.js)</a></li></ul></li>
+<li><a href="#ch-13">13. Sound and music</a><ul><li><a href="#sound-music-meta">The generative score: //@music</a></li><li><a href="#sound-music-file">A music file: file=</a></li><li><a href="#sound-sfx">Automatic sound effects and the sfx list</a></li><li><a href="#sound-stingers">Stingers</a></li><li><a href="#sound-design">Sound design: sound — beds, cues, samples</a></li><li><a href="#sound-mix">The mix: mix</a></li><li><a href="#sound-buses">The buses and --stems</a></li><li><a href="#sound-loudness">Loudness mastering</a></li><li><a href="#sound-foley">Foley and spatial sound (modules/foley.js)</a></li><li><a href="#sound-voicescore">Voicescore — the score listens to the narrator (modules/voicescore.js)</a></li><li><a href="#sound-form">Music with a form (modules/musicform.js)</a></li><li><a href="#sound-arrange">An arranged score (modules/arrange.js)</a></li><li><a href="#sound-mic">The voice where it is: mic and voiceColor (modules/mic.js)</a></li></ul></li>
 <li><a href="#ch-14">14. Kinetic type, acting and lip-sync</a><ul><li><a href="#kinetic-type">Kinetic type</a></li><li><a href="#actor">The character (actor)</a></li><li><a href="#act-auto">Automatic acting: act: &#x27;auto&#x27;</a></li><li><a href="#lipsync">Lip-sync (lips)</a></li></ul></li>
 <li><a href="#ch-15">15. Realistic mode and the cast</a><ul><li><a href="#real-shot">A shot as a sentence and as an object</a></li><li><a href="#real-portrait">Portraits: the light, the lens, the eyes</a></li><li><a href="#real-catalog">The full catalog</a></li><li><a href="#real-tiers">Quality tiers and speed</a></li><li><a href="#real-cast">The cast: people and animals</a></li><li><a href="#real-likeness">A likeness from a photo — with consent (reely likeness)</a></li><li><a href="#real-assets">Remaking the assets (offline)</a></li><li><a href="#real-new-subject">A new subject</a></li><li><a href="#real-licences">Licences (CREDITS.md)</a></li></ul></li>
 <li><a href="#ch-16">16. Quality control, judging and directing</a><ul><li><a href="#ch16-overview">At a glance: who checks what</a></li><li><a href="#ch16-check">reely check: the contact sheet and the layout checks</a></li><li><a href="#ch16-qa">reely qa: the recorded file</a></li><li><a href="#ch16-judge">reely judge: the score against the bar</a></li><li><a href="#ch16-frames">The quality gate: reely frames and the character realism grade</a></li><li><a href="#ch16-perfect">reely perfect: the five safe fixes</a></li><li><a href="#ch16-direct">reely direct: the whole pipeline, unattended</a></li><li><a href="#ch16-concepts">reely concepts: three competing concepts</a></li><li><a href="#ch16-fingerprint">reely fingerprint and the delivery ledger</a></li><li><a href="#ch16-eyetrace">reely eyetrace: where the eye goes</a></li><li><a href="#ch16-variants">reely variants: variants of one file</a></li><li><a href="#ch16-poster">reely poster: the cover image</a></li><li><a href="#ch16-encode">reely encode: the delivery file</a></li><li><a href="#ch16-reverse">reely reverse: from an mp4 back to a scene file</a></li><li><a href="#ch16-loopqa">reely loopqa: the seam of a loop</a></li></ul></li>
@@ -770,12 +770,18 @@ inside a scene, a picture frozen for 2 seconds), each scene's size and bitrate a
 and any file 4× over or more fails), and the loudness: the target ±1 LUFS (−16, or <code>//@loudness</code>, or <code>--lufs</code>), the mix's true peak
 ≤ −1 dBTP, and encoded audio below full scale. Findings name the scene and the time. <code>out/&lt;name&gt;/qa.broken.png</code> shows the broken
 frames, and <code>qa.latest.json</code> holds everything as data. Exit code 1 on any error. Success ends with <code>QA passed</code>.</p>
+<p><b>The mix</b> (<code>tools/mixqa.py</code>): the page's mix and voice stem are bounced and measured — a <b>hole</b> (the short-term loudness more than
+6 LU under the level around it, outside a declared mute, freeze or a form's silence: a warning, more than 10 LU an error), the voice <b>masked</b> (in
+300 Hz – 4 kHz the voice less than 6 dB over the music and the effects on more than 30 % of its spoken frames: a warning, an error when the median is
+under 6 dB), the duck <b>pumping</b> (in a breath of 0.15–1.5 s the music's floor rising 4 dB over its level under the phrases either side, more than
+10 times a minute: a warning) and a loop's <b>seam</b> (a dip of more than 1.5 LU at the wrap: an error for a designed seam, else a warning). <code>qa.latest.json</code> has the numbers under <code>mix</code>.</p>
 
 <table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>input</code></td><td>(required)</td><td>A <code>*.scene.js</code> file, a built <code>index.html</code>, or a recorded mp4</td></tr>
 <tr><td><code>--render</code></td><td>—</td><td>(scene file) Records first if the mp4 is missing or older than the scene file</td></tr>
 <tr><td><code>--no-sheet</code></td><td>—</td><td>Skips the page checks and checks only the recorded file</td></tr>
 <tr><td><code>--mp4 FILE</code></td><td><code>out/&lt;name&gt;/&lt;name&gt;.mp4</code></td><td>The recorded file</td></tr>
+<tr><td><code>--no-mix</code></td><td>—</td><td>Skips the mix measurements</td></tr>
 <tr><td><code>--lufs N</code></td><td>the build's <code>//@loudness</code>, else <code>-16</code></td><td>The loudness the file must reach (for example <code>--lufs -14</code> for a file normalised for delivery)</td></tr>
 </tbody></table>
 
@@ -868,12 +874,23 @@ at the wrap is no larger than the largest jump in the 50 ms around it (otherwise
 engine folds the bounce, the verdict is <code>Reel.audio.seam()</code>'s. <strong>layers</strong>: <code>Reel.loop.audit()</code> lists every layer that does not
 close its cycle. When the seam fails, the tool measures again without the texture and without the tracks and names the layer to blame. The output:
 <code>loopqa.latest.json</code> and <code>loopqa.seam.png</code>. Exit codes: 0 passes, 1 a measurement failed, 2 cannot run (not a loop, build errors).</p>
+<p>Also at the wrap: <strong>colour</strong> — the mean luma and chroma may change no more than 3 × their median change (at least two levels: under 1 %, no flicker the eye sees);
+<strong>beat</strong> — the loop must be whole beats (an error) and should be whole bars (a warning); <strong>level</strong> — the short-term
+loudness may not dip more than 1.5 LU under the level around the seam (plotted in <code>loopqa.seam-audio.png</code>); <strong>spectrum</strong> —
+the low, mid and high bands (those within 20 dB of the loudest) may not jump more than the 90th percentile + 3 dB of the same jump on the beat lines and across the loop; <strong>voice</strong> — a narrated loop leaves at least
+0.15 s of silence after its last word and before its first. A video that writes <code>loop: { seam }</code> is held strict: its wrap must be a
+normal frame step, and a level dip or a spectrum jump is an error (for any other loop, a warning). <code>--fix</code> applies the safe repairs (<code>fit=on</code> on <code>//@music</code>, <code>loop: { seam: 'auto' }</code>,
+<code>//@texture static</code>, narrating again with room at the seam) and measures again.</p>
+<p><b>The seam as a designed cut</b>: <code>loop: { seam: 'auto' }</code> next to <code>scenes</code> gives the wrap a cut of its own — a
+<code>morph</code> when the last scene and scene 1 show two different library objects, a <code>match</code> when both show a figure, else the
+style's cut; or <code>'match'</code>, <code>'morph'</code>, <code>'cut'</code>, any transition name or spec. Scene 1's own <code>transition</code> wins.</p>
 
 <table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>scene</code></td><td>(required)</td><td>A scene file with <code>//@loop on</code></td></tr>
 <tr><td><code>--out DIR</code></td><td><code>out/&lt;name&gt;/</code></td><td>Where the reports are written</td></tr>
 <tr><td><code>--pairs N</code></td><td><code>48</code></td><td>Pairs of adjacent frames sampled to work out the median step</td></tr>
 <tr><td><code>--no-audio</code></td><td>—</td><td>Picture only, no bounce</td></tr>
+<tr><td><code>--fix</code></td><td>—</td><td>Apply the safe repairs to the scene file and measure again</td></tr>
 <tr><td><code>--chrome</code></td><td>—</td><td>The browser</td></tr>
 </tbody></table>
 
@@ -3023,7 +3040,7 @@ comes from seeded generators too, so the same build gives the same sound, sample
 <pre><code>//@music mood=wonder key=D tempo=96 arp=on sub=on</code></pre>
 
 <table><thead><tr><th>key</th><th>values</th><th>what it does</th></tr></thead><tbody>
-<tr><td><code>mood</code></td><td><code>dreamy</code> <code>playful</code> <code>tense</code> <code>wonder</code> <code>calm</code></td><td>The mood: scale, default tempo, chord progression, pad colour, arpeggio, sub and reverb (table below). Required even with a music file — there it sets the character of the automatic sound effects. An unknown value fails: <code>//@music mood=x: no such mood</code>.</td></tr>
+<tr><td><code>mood</code></td><td><code>dreamy</code> <code>playful</code> <code>tense</code> <code>wonder</code> <code>calm</code> <code>upbeat</code> <code>tech</code></td><td>The mood: scale, default tempo, chord progression, pad colour, arpeggio, sub and reverb (table below). Required even with a music file — there it sets the character of the automatic sound effects. An unknown value fails: <code>//@music mood=x: no such mood</code>.</td></tr>
 <tr><td><code>key</code></td><td>a note name: <code>C</code> <code>C#</code> <code>Db</code> <code>D</code> <code>D#</code> <code>Eb</code> <code>E</code> <code>F</code> <code>F#</code> <code>Gb</code> <code>G</code> <code>G#</code> <code>Ab</code> <code>A</code> <code>A#</code> <code>Bb</code> <code>B</code></td><td>The tonic (default <code>C</code>). A name that is not a note fails the build.</td></tr>
 <tr><td><code>scale</code></td><td><code>major</code> <code>minor</code> <code>dorian</code> <code>lydian</code> <code>mixolydian</code> <code>phrygian</code> <code>harmonic</code></td><td>Replaces the mood's scale (only in scenes that play the base mood).</td></tr>
 <tr><td><code>tempo</code></td><td>40–200 bpm</td><td>The written tempo; without it, the mood's tempo.</td></tr>
@@ -3031,6 +3048,8 @@ comes from seeded generators too, so the same build gives the same sound, sample
 <tr><td><code>sub</code></td><td><code>on</code> | <code>off</code></td><td>The sub-bass (default <code>on</code>).</td></tr>
 <tr><td><code>lock</code></td><td><code>on</code> (default) | <code>off</code></td><td><code>on</code> rounds the tempo so that a whole number of bars (1–6) fills <code>//@sceneDuration</code>, and every cut falls on a bar line. <code>off</code> plays the tempo exactly as written (<code>reely narrate --grid</code> and <code>--groove</code> require it and pad the scenes instead).</td></tr>
 <tr><td><code>file</code></td><td>a file name beside the scene file</td><td>A music file instead of the generative score (see below).</td></tr>
+<tr><td><code>arrange</code></td><td><code>on</code> | <code>off</code> (default)</td><td>The score arranged as a song: sections, a groove, a bass line, a motif (see "An arranged score" below). Not with <code>file=</code>.</td></tr>
+<tr><td><code>fit</code></td><td><code>on</code> | <code>off</code></td><td>In a <code>//@loop on</code> video: the tempo bent so the loop is a whole number of bars (the default with <code>arrange=on</code>).</td></tr>
 <tr><td><code>level</code> · <code>progression</code></td><td>—</td><td>Accepted by <code>build.py</code>'s checker (the README describes them as overrides of the music's level and the chord progression), but the current <code>audio.js</code> does not read them. For the music's level use <code>mix.music</code>.</td></tr>
 </tbody></table>
 <div class="warn">Any other key in <code>//@music</code> fails the build (<code>unknown option</code>), and so do a <code>tempo</code> outside 40–200 and an <code>arp</code> / <code>sub</code> / <code>lock</code> that is not <code>on</code> or <code>off</code>.</div>
@@ -3042,6 +3061,8 @@ comes from seeded generators too, so the same build gives the same sound, sample
 <tr><td><code>tense</code></td><td>phrygian</td><td>90</td><td>1 2 1 7</td><td>sus</td><td>pulse, 2 per beat</td><td>a closed filter, a dark pad, a pulsing sub</td></tr>
 <tr><td><code>wonder</code></td><td>lydian</td><td>90</td><td>1 2 6 5</td><td>maj7</td><td>up, 2 per beat</td><td>a soft pad, a prominent arpeggio</td></tr>
 <tr><td><code>calm</code></td><td>major</td><td>60</td><td>1 4 1 5</td><td>sus2</td><td>up, 1 per beat, sparse</td><td>a very slow attack, deep reverb</td></tr>
+<tr><td><code>upbeat</code></td><td>major</td><td>112</td><td>1 5 6 4</td><td>add9</td><td>up, 2 per beat</td><td>a bright, open pad, light reverb</td></tr>
+<tr><td><code>tech</code></td><td>dorian</td><td>118</td><td>1 6 3 7</td><td>triad</td><td>pulse, 2 per beat</td><td>a bright pad, a sub pulsing twice a beat</td></tr>
 </tbody></table>
 <p>The score has a pad (a chord per bar, its filter moved by an LFO), a sub-bass, an arpeggio (bells with a delay synced to the tempo) and stingers.
 The pad's level and filter follow each scene's intensity (the director's arc, or the tension curve — see the chapter on tension).</p>
@@ -3335,6 +3356,38 @@ on the director's most intense scene), a <b>build</b> of 2–4 bars on the climb
 <code>Reel.audio.describe().form</code> lists <code>source sections silences drops</code>.</p>
 <div class="warn">A form is the generative score's: with <code>//@music file=</code> the build fails. So do an unknown section or key (with the spelling
 that works), two sections on one bar, rows out of time order, and a tension curve timed on <code>'@drop'</code> under <code>form: 'auto'</code> (the curve would be timed on itself).</div>
+
+<h3 id="sound-arrange">An arranged score (<code>modules/arrange.js</code>)</h3>
+<pre><code>//@music mood=playful key=A tempo=112 arrange=on
+music: { arrange: { feel: 'bounce', drums: 1, bass: true, motif: 7, sections: 'auto' } },   // next to scenes (all optional)</code></pre>
+<p>Opt-in: a file without <code>arrange</code> sounds exactly as before. The generative score is played as a song, every part on the bar
+grid and seeded (the same file, the same notes): <b>sections</b> (<code>'auto'</code>: the drop on the tension curve's peak, a verse
+before it, a breakdown and a second drop when there is room, an outro; or rows <code>[[time, section], …]</code>), a <b>chord progression</b>
+per mood (the verse's and a second one for the drop and the breakdown), a <b>groove</b> in the mood's feel, mixed low, a <b>bass line</b> on
+the chord roots, and a two-bar <b>motif</b> stated in the verse and answered, doubled an octave below in the drop. Transitions: a fill on the
+last beat before each section, a snare roll and a riser over a build's last bar, a crash on a drop, the breakdown's filter closing and
+opening. The music bus is dipped 3.5 dB at 2.4 kHz, so the words sit in a pocket.</p>
+<table><thead><tr><th>section</th><th>what it plays</th></tr></thead><tbody>
+<tr><td><code>intro</code></td><td>the pad and a hint of the motif, a shaker; no kick, no bass</td></tr>
+<tr><td><code>verse</code></td><td>the groove at rest: kick, backbeat, bass, the motif stated and answered</td></tr>
+<tr><td><code>build</code></td><td>the filter opens, the hats double, a snare roll and a riser over its last bar</td></tr>
+<tr><td><code>drop</code></td><td>everything: a crash on its first beat, the full groove, the motif doubled</td></tr>
+<tr><td><code>breakdown</code></td><td>the drums fall away, the pad filtered down and opening again; the motif far off</td></tr>
+<tr><td><code>outro</code></td><td>the groove thins: a kick on one, the motif once more, the pad settles</td></tr>
+</tbody></table>
+<table><thead><tr><th>feel</th><th>mood</th><th>what it plays</th></tr></thead><tbody>
+<tr><td><code>float</code></td><td>dreamy, calm</td><td>half time and soft: a low kick on one, a rim on three, a shaker</td></tr>
+<tr><td><code>bounce</code></td><td>playful, upbeat</td><td>a bouncing kick, claps on two and four, eighth hats, a pushed bass</td></tr>
+<tr><td><code>glow</code></td><td>wonder</td><td>a soft backbeat: a rim on two and four, a shaker</td></tr>
+<tr><td><code>pulse</code></td><td>tense</td><td>half time and dark: a heavy kick, a snare on three, sixteenth hats, toms in the fills</td></tr>
+<tr><td><code>drive</code></td><td>tech</td><td>four on the floor: offbeat open hats, claps on two and four, an offbeat bass</td></tr>
+</tbody></table>
+<p><b>In a loop</b> (<code>//@loop on</code>) the arrangement starts on its verse (no intro), its last bar is the dominant so the harmony turns back
+into the opening chord at the seam, and the tempo is bent so the loop is a whole number of bars (<code>fit</code>: 25.2 s at 112 bpm → 114.29, 12 bars).
+<b>Subtle effects</b>: with <code>arrange=on</code> (or <code>//@sfx subtle</code>; <code>//@sfx classic</code> keeps the style's) the automatic effects
+come from a soft palette — soft clicks, air, soft pops, a quiet chime — 20 % lower, on an fx bus rolled off above 9 kHz and dipped at 2.5 kHz.
+<code>Reel.audio.describe().arrangement</code> lists <code>feel sections bars tempo motif</code>.</p>
+<div class="warn"><code>arrange=on</code> with <code>file=</code> fails the build, and so do an unknown section, feel or arrange key (with the spelling that works).</div>
 
 <h3 id="sound-mic">The voice where it is: <code>mic</code> and <code>voiceColor</code> (<code>modules/mic.js</code>)</h3>
 <pre><code>mic: 'auto',                                               // next to scenes: proximity and place where the shot calls for them

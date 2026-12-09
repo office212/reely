@@ -146,6 +146,9 @@ def main():
     authored = SRC.replace("  Reel.video({\n", "  Reel.video({\n    mix: { lanes: { music: [['1:0', -3]] } },\n")
     new, why = P.fix_lanes(authored, rows)
     check(new is None and "its own mix.lanes.music" in why, f"lanes: an authored music lane is the author's ({why})")
+    commented = SRC.replace("  Reel.video({\n", "  Reel.video({\n    tension: 'pulse',\n    // the score swells once a cycle\n    mix: { lanes: { music: [['1:0', -3]] } },\n")
+    new, why = P.fix_lanes(commented, rows)
+    check(new is None and "its own mix.lanes.music" in why, f"lanes: a mix after a comment line is still the video's mix, never a second one ({why})")
     rep = {"measures": [{"id": "tension", "pass": False, "findings": [{"kind": "lanes", "r": 0.3, "fix": {"type": "lanes", "bus": "music", "keys": rows}}]}]}
     got = P.plan(rep)
     new, why = P.apply_fix(SRC, got[0]["fix"], SAYS, [{}, {}, {}]) if got else (None, "no plan")
