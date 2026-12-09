@@ -356,7 +356,7 @@
     make: P => mixOf([at(Y().modal({ f: 2450 * P.p * P.j(25), material: 'wood', dur: 0.06, hardness: 1, decay: 0.45, seed: P.seed }), 0), at(noiseTick(P, 6000, 0.004), 0, 0.3)]) });
   define('clockTock', { family: 'misc', about: '… and its tock, a fourth lower', dur: 0.08, level: -16, rev: 0.06,
     make: P => mixOf([at(Y().modal({ f: 1840 * P.p * P.j(25), material: 'wood', dur: 0.07, hardness: 1, decay: 0.5, seed: P.seed }), 0), at(noiseTick(P, 4500, 0.004), 0, 0.3)]) });
-  define('countTick', { family: 'misc', about: 'a counter’s digit turning over: a tiny ceramic tick (the wiring raises its pitch as the count runs)', dur: 0.04, level: -20, rev: 0.03,
+  define('countTick', { family: 'misc', about: 'a counter’s digit turning over: a tiny ceramic tick (the wiring raises its pitch as the count runs)', dur: 0.04, level: -17, rev: 0.03,
     make: P => Y().modal({ f: 2900 * P.p, material: 'ceramic', dur: 0.04, hardness: 1, decay: 0.12, seed: P.seed }) });
   define('swellReverse', { family: 'misc', about: 'a chord played backwards: it grows out of nothing into the moment (in the score’s key)', dur: 1.2, sync: 1.18, level: -12, tuned: true, rev: 0.2, wide: true,
     make: P => Y().fade(Y().reverse(Y().fit(Y().plate(mixOf([0, 1, 2].map(k => at(bell(P.tri(k, 0), 1, { index: 2.4 }), 0, 1 - k * 0.2))), { decay: 1.1, wet: 0.4 }), 1.2, 0.3)), { out: 0.012 }) });
@@ -646,10 +646,10 @@
       }
     }
     // under the voice: a sound whose moment falls on a spoken word, or within 0.3 s before one, plays UNDER (6 dB lower; a
-    // riser when its last 0.8 s run over speech) — the word is what the viewer must hear (reely qa: no effect more than 3 LU over the voice)
+    // riser when its last 0.8 s run over speech); a counter's ticks are small and stay — the word is what the viewer must hear (reely qa: no effect more than 3 LU over the voice)
     const said = (a, b) => (ctx.words || []).some(w => w.t1 > a && w.t0 < b);
     for (const e of out) {
-      const k = e.slot === 'riser' ? (said(e.T - 0.8, e.T) ? UNDER_RISER : 1) : said(e.T - 0.1, e.T + 0.3) ? UNDER : 1;
+      const k = e.slot === 'tick' ? 1 : e.slot === 'riser' ? (said(e.T - 0.8, e.T) ? UNDER_RISER : 1) : said(e.T - 0.1, e.T + 0.3) ? UNDER : 1;
       if (k < 1) {
         e.gain *= k;
         e.under = true;
