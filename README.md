@@ -256,7 +256,7 @@ A no-code, accessible, installable app over all of it: a question in, three idea
 - Kinetic type: `pop` `slam` `type` `wave` `stack` `split` → [kinetic type](#type-foley-and-a-score-that-listens)
 - The colour script: `colorscript: 'auto'` grades the video along its tension → [beyond the camera](#beyond-the-camera-worlds-morphs-droste-depth-and-colour)
 - `//@texture static | live | off` and moving-texture accents, for the bitrate → [blocks](#the-authoring-layer-videos-from-blocks)
-- One-word captions (`captionStyle: 'word'`) → [graphics in the world](#graphics-in-the-world)
+- Captions: the chip (every word ≥ 4.5 : 1), one word at a time (`captionStyle: 'word'`), two or three (`'phrase'`), a mark on *starred* words → [captions](#captions)
 
 </details>
 
@@ -1123,6 +1123,31 @@ direction a video is narrated exactly as it always was.
 Measured table and what still sounds weak: [docs/quality/batch2-voices](docs/quality/batch2-voices/README.md).
 
 ---
+
+## Captions
+
+Captions are burned in, word by word, from the narration manifest. Three looks, chosen next to `scenes`:
+
+```js
+captionStyle: 'phrase',                                     // 'chip' (the default) · 'word' · 'phrase'
+captionStyle: { mode: 'word', upper: true, mark: 'box' },   // or an object
+```
+
+- **The chip** (default): a few words in the style's chip, the word being said on a highlight pill. Every word on screen
+  reads at 4.5 : 1 or better: words not yet said are dimmed toward the chip's own colour, never by transparency; the
+  pill is opaque from its first frame; the chip is gone a quarter of a second after its phrase.
+- **`'word'`**: one big word at a time, with a dark outline instead of a chip.
+- **`'phrase'`**: two or three words at a time (never across a comma, a sentence end or a pause), the word being said in
+  the highlight colour and a little larger (`scale`, 1.12).
+- A *starred* word of the `say` carries an emphasis `mark`: `'underline'` (a stroke drawn under it as it is said — the
+  default), `'box'` (a plate in the highlight colour, the word in ink) or `'none'`.
+- Each style brings its own big captions (`captionStyle.word` on the style: capitals in swiss, pixel, halftone, noir,
+  thermal and dotmatrix; a box in swiss and isometric); `size`, `upper`, `color`, `highlight`, `outline`, `plate`, `pop`
+  and `y` on the video win.
+
+Small labels hold a floor as well: a block's label is never set under 40 px and a note never under 34 px while it still
+fits, and kinetic type never leaves its box (the fitter pages its lines by their true heights and keeps room for the
+wave's bob and a slam's jolt). Proof frames: `docs/quality/batch2-type/`.
 
 ## Type, foley and a score that listens
 

@@ -336,6 +336,7 @@
       weight: 800,
       size: 100,
       lineHeight: 1.08,
+      maxLines: 2, // three lines of 100 px reach the apps' top strip: a long title shrinks instead
       effect: 'blur',
       stagger: 0.07,
       dur: 0.7,
@@ -343,25 +344,32 @@
       accent: P.accent,
       y: 335,
       maxWidth: 880,
-      /** Clean type; an emphasised word carries the accent gradient, and on a dark ground every word a soft glow. */
+      /**
+       * Clean type; an emphasised word carries the accent gradient. On a dark ground the words are white (the emphasis a
+       * pale pink-to-lilac gradient) over a soft dark shadow of the ground's own violet, laid twice: the blobs behind a
+       * title can be bright, and the shadow keeps every word readable on them without an outline.
+       */
       paint(ctx, w) {
         if (w.em) {
           const g = ctx.createLinearGradient(w.x, w.y - w.size * 0.4, w.x + w.w, w.y + w.size * 0.4);
           const VP = cur.dark && R.palette; // under a //@palette on a dark ground: the palette's accent and its next colour, lifted to read
-          g.addColorStop(0, VP ? R.lift(VP.accent, 0.84) : cur.dark ? '#ff7cc0' : '#e8318f');
-          g.addColorStop(1, VP ? R.lift(VP.colors[(VP.colors.indexOf(VP.accent) + 1) % 6], 0.84) : cur.dark ? '#a98bff' : '#6a3dff');
+          g.addColorStop(0, VP ? R.lift(VP.accent, 0.84) : cur.dark ? '#ffc3e4' : '#e8318f');
+          g.addColorStop(1, VP ? R.lift(VP.colors[(VP.colors.indexOf(VP.accent) + 1) % 6], 0.84) : cur.dark ? '#cdbdff' : '#6a3dff');
           ctx.fillStyle = g;
         } else ctx.fillStyle = cur.dark ? '#ffffff' : P.ink;
         if (cur.dark) {
           ctx.save();
-          ctx.shadowColor = w.em ? 'rgba(255,90,180,.55)' : 'rgba(150,140,255,.45)';
-          ctx.shadowBlur = w.size * 0.3;
+          ctx.shadowColor = 'rgba(18,8,46,.6)';
+          ctx.shadowBlur = w.size * 0.24;
+          ctx.shadowOffsetY = w.size * 0.03;
+          ctx.fillText(w.text, w.x, w.y);
           ctx.fillText(w.text, w.x, w.y);
           ctx.restore();
-        } else ctx.fillText(w.text, w.x, w.y);
+        }
+        ctx.fillText(w.text, w.x, w.y);
       },
     },
-    captionStyle: { chip: 'rgba(22,18,58,.78)', color: '#ffffff', highlight: '#7a5cff', activeColor: '#ffffff', weight: 700 },
+    captionStyle: { chip: 'rgba(22,18,58,.78)', color: '#ffffff', highlight: '#7a5cff', activeColor: '#ffffff', weight: 700, word: { outline: 0.1, weight: 800 } },
 
     transition: { type: 'wipe', duration: 0.9, ease: 'ioCubic', angle: -1.1, feather: 240, bands: ['rgba(255,255,255,.55)', 'rgba(255,255,255,.22)'], bandWidth: 70 },
 

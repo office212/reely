@@ -232,7 +232,7 @@
         });
       },
     },
-    captionStyle: { chip: rgba(BLACK, 0.92), color: WHITE, highlight: P.accent, activeColor: '#ffffff', weight: 400 },
+    captionStyle: { chip: rgba(BLACK, 0.92), color: WHITE, highlight: P.accent, activeColor: '#ffffff', weight: 400, word: { upper: true, outline: 0.12 } },
 
     transition: { type: 'iris', duration: 1.0, ease: 'ioCubic', feather: 70 },
 

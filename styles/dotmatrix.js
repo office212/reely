@@ -460,7 +460,7 @@
         ctx.fillText(w.text, w.x, w.y);
       },
     },
-    captionStyle: { chip: rgba(BG, 0.9), color: LIGHT, highlight: B[0], activeColor: BG, weight: 700 },
+    captionStyle: { chip: rgba(BG, 0.9), color: LIGHT, highlight: B[0], activeColor: BG, weight: 700, word: { upper: true, outline: 0.1 } },
 
     transition: { type: 'pixels', duration: 0.9, ease: 'linear', cell: 30 },
 

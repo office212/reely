@@ -440,7 +440,7 @@
         ctx.fillText(w.text, w.x, w.y); // white-hot centre
       },
     },
-    captionStyle: { chip: 'rgba(8,10,28,.88)', color: PAL.ink, highlight: PAL.magenta, activeColor: '#ffffff' },
+    captionStyle: { chip: 'rgba(8,10,28,.88)', color: PAL.ink, highlight: PAL.magenta, activeColor: '#ffffff', word: { outline: 0.1, highlight: PAL.magenta } },
 
     transition: { type: 'iris', duration: 0.85, ease: 'ioCubic', feather: 30, ring: PAL.cyan, ringWidth: 9, ringGlow: 34 },
 
