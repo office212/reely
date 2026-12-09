@@ -13,6 +13,7 @@ Two touches make the voice sound recorded rather than generated, both pure and s
 """
 import hashlib
 import os
+import re
 import shutil
 import tarfile
 import tempfile
@@ -151,33 +152,168 @@ def ordinal(words):
     return words[: len(words) - len(last)] + o
 
 
+LETTERS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ay bee see dee ee eff gee aitch eye jay kay el em en oh pee cue ar ess tee you vee double-you ex why zee".split()))
+# initialisms are spelled letter by letter; an all-caps word that is not one (WHY, NASA, LASER) is read as a word
+INITIALISMS = set("""AI API ATM BBC CD CEO CIA CNN CPU CSS DIY DJ DNA DVD EU FAQ FBI GDP GPS GPU HD HIV HR HTML HTTP IBM ID IQ IT KO LCD LED
+    MIT MRI NBA NFL NFT NHS NYC PC PDF PR RNA SMS SOS TV UFO UK UN URL US USA USB UV VIP VR""".split())
+ABBREV = {"dr.": "Doctor", "mr.": "Mister", "mrs.": "Missus", "ms.": "Miz", "prof.": "Professor", "vs.": "versus", "vs": "versus", "etc.": "et cetera",
+          "e.g.": "for example", "i.e.": "that is", "approx.": "approximately", "no.": "number", "st.": "Saint", "jr.": "Junior", "sr.": "Senior", "ok": "okay"}
+# units glued to a number (5km) or standing alone where the letters can be nothing else: (singular, plural)
+UNITS = {"km": ("kilometre", "kilometres"), "cm": ("centimetre", "centimetres"), "mm": ("millimetre", "millimetres"), "kg": ("kilogram", "kilograms"),
+         "mg": ("milligram", "milligrams"), "ml": ("millilitre", "millilitres"), "mph": ("mile per hour", "miles per hour"),
+         "km/h": ("kilometre per hour", "kilometres per hour"), "m/s": ("metre per second", "metres per second"), "kWh": ("kilowatt hour", "kilowatt hours"),
+         "kW": ("kilowatt", "kilowatts"), "GB": ("gigabyte", "gigabytes"), "MB": ("megabyte", "megabytes"), "TB": ("terabyte", "terabytes"),
+         "Hz": ("hertz", "hertz"), "kHz": ("kilohertz", "kilohertz"), "MHz": ("megahertz", "megahertz"), "GHz": ("gigahertz", "gigahertz"),
+         "ms": ("millisecond", "milliseconds"), "fps": ("frame per second", "frames per second"), "dB": ("decibel", "decibels"),
+         "m": ("metre", "metres"), "g": ("gram", "grams"), "l": ("litre", "litres"),
+         "ft": ("foot", "feet"), "lb": ("pound", "pounds"), "oz": ("ounce", "ounces"), "px": ("pixel", "pixels")}
+GLUED_ONLY = {"m", "g", "l", "ms", "ft", "lb", "oz"}  # alone these are words or letters, not units
+SCALE = {"k": "thousand", "K": "thousand", "M": "million", "B": "billion", "bn": "billion", "T": "trillion"}
+MONEY = {"$": ("dollar", "dollars", "cent", "cents"), "€": ("euro", "euros", "cent", "cents"), "£": ("pound", "pounds", "penny", "pence")}
+NUM = r"\d+(?:,\d{3})*(?:\.\d+)?"
+
+
+def spell(letters):
+    """An initialism letter by letter: 'DNA' → 'dee en ay'."""
+    return " ".join(LETTERS[c] for c in letters.upper() if c in LETTERS)
+
+
+def _cardinal(raw):
+    """A written number in words: '3.5' → 'three point five', '1,200' → 'one thousand two hundred'."""
+    raw = raw.replace(",", "")
+    if "." in raw:
+        whole, frac = raw.split(".", 1)
+        return say_number(int(whole or 0)) + " point " + " ".join(ONES[int(d)] for d in frac)
+    return say_number(int(raw))
+
+
+def _plain(raw):
+    """A bare number as it is read: a year in pairs (1969), else the cardinal."""
+    if re.fullmatch(r"\d{4}", raw) and 1100 <= int(raw) <= 2099:
+        return say_year(int(raw))
+    return _cardinal(raw)
+
+
 def speakable(token):
     """
-    One token of the script as the neural voice should read it — numbers, years, ordinals, decimals and symbols spelled
-    out (the voice skips what its lexicon lacks): '206' → 'two hundred and six', '1969,' → 'nineteen sixty-nine,',
-    '3.5%' → 'three point five percent', '21st' → 'twenty-first', '40°C' → 'forty degrees Celsius'. Stars are dropped.
+    One token of the script as the neural voice should read it — the voice skips what its lexicon lacks, so everything
+    that is not a word is spelled out:
+      numbers    '206' → 'two hundred and six' · '3.5' → 'three point five' · '−5' → 'minus five' · '1.5M' → 'one point five million'
+      years      '1969,' → 'nineteen sixty-nine,' · '2005' → 'two thousand and five' · '1960s' → 'nineteen sixties' · "'90s" → 'nineties'
+      ordinals   '21st' → 'twenty-first' · fractions '3/4' → 'three quarters' · times '3:30' → 'three thirty'
+      money      '$5' → 'five dollars' · '$3.50' → 'three dollars fifty' · '$2.5M' → 'two point five million dollars' · '€1' · '£20'
+      percent, degrees, symbols   '3.5%' → 'three point five percent' · '40°C' → 'forty degrees Celsius' · '40×' · '#1' → 'number one'
+      ranges     '10–20' → 'ten to twenty' · '1990–2000' → 'nineteen ninety to two thousand' · '5–10%' → 'five to ten percent'
+      units      '5km' → 'five kilometres' · '1kg' → 'one kilogram' · '60km/h' · a lone 'km' 'kg' 'GB' 'kHz'
+      acronyms   'DNA' → 'dee en ay' · 'USA.' · 'H2O' → 'aitch two oh' · '3D' → 'three dee' · NASA, LASER and WHY stay words
+      abbreviations   'Dr.' → 'Doctor' · 'vs.' → 'versus' · 'e.g.' → 'for example' · 'etc.' → 'et cetera'
+    Stars are dropped; the punctuation around the token is kept.
     """
-    import re
     t = token.replace("*", "")
+    m = re.fullmatch(r"([\"'“‘(]*)(.*?)([\"'”’).,!?;:…]*)", t, re.S)
+    lead, core, trail = m.groups()
+    if core.endswith(("'", "’")) is False and lead.endswith(("'", "‘", "’")) and re.fullmatch(r"\d0s", core):  # '90s
+        lead = lead[:-1]
+        core = "19" + core
+        y = say_year(int(core[:4])).split(" ", 1)[1]
+        return lead + (y[:-1] + "ies" if y.endswith("y") else y + "s") + trail
+    low = (core + trail).lower()
+    for ab, full in ABBREV.items():  # the full stop belongs to the abbreviation: 'Dr.' — but 'etc.,' keeps its comma
+        if ab.endswith(".") and low.startswith(ab) and re.fullmatch(r"[\"'”’),!?;:…]*", (core + trail)[len(ab):]):
+            return lead + full + (core + trail)[len(ab):]
+        if not ab.endswith(".") and core.lower() == ab and (core.isupper() or ab == "vs"):
+            return lead + full + trail
+    core = _core(core)
+    return re.sub(r"\s+", " ", lead + core + trail).strip()
+
+
+def _unit(n_raw, unit):
+    one = n_raw.replace(",", "") in ("1", "1.0")
+    return UNITS[unit][0 if one else 1]
+
+
+def _core(t):
+    """speakable()'s middle: the token without the punctuation around it."""
+    if not t:
+        return t
+    if t in UNITS and t not in GLUED_ONLY:
+        return UNITS[t][1]
+    if re.fullmatch(r"(?:[A-Z]\.){2,}|(?:[A-Z]\.)+[A-Z]", t):  # U.S.
+        return spell(t)
+    if re.fullmatch(r"[A-Z]{2,6}s?", t):  # an initialism — or a word in capitals
+        base = t[:-1] if t.endswith("s") else t
+        if base in INITIALISMS or not re.search(r"[AEIOUY]", base):
+            return spell(base) + ("s" if t.endswith("s") else "")
+        return t
+    if re.fullmatch(r"(?:[A-Z]+\d+)+[A-Z]*|\d+[A-Z]{1,2}", t) and not re.fullmatch(NUM + r"[MBT]", t):  # H2O, CO2, MP3, 3D, 5G
+        return " ".join(spell(p) if p.isalpha() else say_number(int(p)) for p in re.findall(r"[A-Z]+|\d+", t))
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", t)  # a time of day
+    if m and int(m.group(1)) <= 24 and int(m.group(2)) < 60:
+        h, mi = int(m.group(1)), int(m.group(2))
+        return say_number(h) + (" o'clock" if mi == 0 else " oh " + ONES[mi] if mi < 10 else " " + say_number(mi))
+    m = re.fullmatch(r"(\d{1,3})/(\d{1,3})", t)  # a fraction
+    if m:
+        n, d = int(m.group(1)), int(m.group(2))
+        if (n, d) == (24, 7):
+            return "twenty-four seven"
+        if d == 2:
+            return say_number(n) + (" half" if n == 1 else " halves")
+        if d == 4:
+            return say_number(n) + (" quarter" if n == 1 else " quarters")
+        if d > 2:
+            return say_number(n) + " " + ordinal(say_number(d)) + ("" if n == 1 else "s")
+    m = re.fullmatch(r"#(\d+)", t)
+    if m:
+        return "number " + say_number(int(m.group(1)))
+    m = re.fullmatch(r"[x×](" + NUM + r")|(" + NUM + r")x", t)  # ×2, 10x
+    if m:
+        return _cardinal(m.group(1) or m.group(2)) + " times"
+    cur = "".join(re.escape(c) for c in MONEY)
+    m = re.fullmatch(r"([" + cur + r"])(" + NUM + r")(bn|[kKMBT])?", t)  # money
+    if m:
+        one, many, cent, cents = MONEY[m.group(1)]
+        raw, scale = m.group(2).replace(",", ""), m.group(3)
+        if scale:
+            return _cardinal(raw) + " " + SCALE[scale] + " " + many
+        if re.fullmatch(r"\d+\.\d{2}", raw):
+            whole, frac = raw.split(".")
+            w, f = int(whole), int(frac)
+            if not w:
+                return say_number(f) + " " + (cent if f == 1 else cents)
+            return say_number(w) + " " + (one if w == 1 else many) + ("" if not f else " " + say_number(f))
+        return _cardinal(raw) + " " + (one if raw == "1" else many)
+    m = re.fullmatch(r"([−-]?)(" + NUM + r")[–—-](" + NUM + r")(.*)", t)  # a range, with what follows the second number
+    if m and "." not in m.group(4)[:1]:
+        rest = _core("0" + m.group(4))[len("zero"):] if m.group(4) else ""
+        if rest is not None and not re.search(r"\d", rest):
+            a, b = m.group(2), m.group(3)
+            if True:
+                return ("minus " if m.group(1) else "") + _plain(a) + " to " + _plain(b) + rest
     for a, b in SYMBOLS:
         t = t.replace(a, b)
-    t = re.sub(r"\$(\d+(?:,\d{3})*(?:\.\d+)?)", lambda m: m.group(1) + " dollars", t)
+    t = re.sub(r"(?<![\w.])[−](?=\d)|^-(?=\d)", "minus ", t)
 
     def num(m):
         raw, suf = m.group(1).replace(",", ""), m.group(2) or ""
+        if suf in SCALE and suf != "K":
+            return _cardinal(raw) + " " + SCALE[suf]
+        if suf in UNITS:
+            return _cardinal(raw) + " " + _unit(raw, suf)
         if "." in raw:
-            whole, frac = raw.split(".", 1)
-            return say_number(int(whole or 0)) + " point " + " ".join(ONES[int(d)] for d in frac)
+            return _cardinal(raw)
         n = int(raw)
         if suf.lower() in ("st", "nd", "rd", "th"):
             return ordinal(say_number(n))
         if suf.lower() == "s" and 1100 <= n <= 2099 and n % 10 == 0:  # the 1960s
             y = say_year(n)
             return y[:-1] + "ies" if y.endswith("y") else y + "s"
+        if suf.lower() == "s" and 20 <= n <= 90 and n % 10 == 0:  # in her 30s
+            return TENS[n // 10][:-1] + "ies"
         if 1100 <= n <= 2099 and "," not in m.group(1) and len(raw) == 4:
             return say_year(n)
         return say_number(n)
-    t = re.sub(r"(?<![\w.])(\d+(?:,\d{3})*(?:\.\d+)?)(st|nd|rd|th|s)?(?![\w])", num, t)
+    units = "|".join(sorted((re.escape(u) for u in list(UNITS) + list(SCALE)), key=len, reverse=True))
+    t = re.sub(r"(?<![\w.])(\d+(?:,\d{3})*(?:\.\d+)?)(st|nd|rd|th|" + units + r"|s)?(?![\w])", num, t)
     return re.sub(r"\s+", " ", t).strip()
 
 
@@ -200,13 +336,19 @@ def lexicon_entry(word, tokens):
     return " ".join(syms) if syms else None
 
 
+def blend_key(b):
+    """A blend of speakers { name: weight } as one name: 'af_heart·70+af_bella·30'."""
+    total = float(sum(b.values())) or 1.0
+    return "+".join(f"{v}·{round(100 * w / total)}" for v, w in sorted(b.items(), key=lambda e: (-e[1], e[0])))
+
+
 class Kokoro:
     """
     The Kokoro voice: say(text) → (float32 samples, 24000). `words`: every word it will read (after speakable()) — one
     its lexicon lacks is phonemised by espeak-ng into a lexicon of this voice's own (the voice would skip it otherwise).
     """
 
-    def __init__(self, voice=DEFAULT_VOICE, speed=1.0, threads=None, words=()):
+    def __init__(self, voice=DEFAULT_VOICE, speed=1.0, threads=None, words=(), blends=()):
         if check_voice(voice):
             raise ValueError(check_voice(voice))
         if not installed():
@@ -239,16 +381,40 @@ class Kokoro:
                 with open(d + "/lexicon-us-en.txt", encoding="utf-8") as f, open(lexicon, "w", encoding="utf-8") as out:
                     out.write("".join(f"{w} {e}\n" for w, e in self.added.items()))
                     shutil.copyfileobj(f, out)
-        k = sherpa_onnx.OfflineTtsKokoroModelConfig(model=d + "/model.int8.onnx", voices=d + "/voices.bin", tokens=d + "/tokens.txt",
+        voices, self.blends = d + "/voices.bin", {}
+        if blends:  # a blend of speakers is a speaker of its own: its embedding the weighted mean of theirs, written over
+            # the rows of speakers this voice never uses (the file holds more languages than English) in a copy of voices.bin
+            table = np.fromfile(voices, dtype="<f4")
+            rows = table.reshape(-1, 510 * 256) if table.size % (510 * 256) == 0 else None
+            free = [] if rows is None else list(range(len(VOICES), len(rows)))
+            for b in blends:
+                key = blend_key(b)
+                if key in self.blends:
+                    continue
+                bad = [v for v in b if check_voice(v)]
+                if bad or not b or sum(b.values()) <= 0:
+                    raise ValueError(check_voice(bad[0]) if bad else "a blend needs speakers and weights: { af_heart: 0.7, af_bella: 0.3 }")
+                if not free:
+                    raise ValueError("this voice file has no room for a blend of speakers — name one speaker instead")
+                sid, total = free.pop(0), float(sum(b.values()))
+                rows[sid] = sum(rows[VOICES.index(v)] * (w / total) for v, w in sorted(b.items()))
+                self.blends[key] = sid
+            if self.blends:
+                if not hasattr(self, "_tmp"):
+                    self._tmp = tempfile.TemporaryDirectory(prefix="reely-lexicon-")
+                voices = os.path.join(self._tmp.name, "voices.bin")
+                rows.astype("<f4").tofile(voices)
+        k = sherpa_onnx.OfflineTtsKokoroModelConfig(model=d + "/model.int8.onnx", voices=voices, tokens=d + "/tokens.txt",
                                                      data_dir=d + "/espeak-ng-data", lexicon=lexicon, dict_dir=d + "/dict")
         cfg = sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(kokoro=k, num_threads=threads or min(4, os.cpu_count() or 2)))
         self.tts = sherpa_onnx.OfflineTts(cfg)
         self.voice, self.sid, self.speed = voice, VOICES.index(voice), float(speed)
         self.label = f"kokoro {voice}" + (f" ×{self.speed:g}" if self.speed != 1 else "") + " (Kokoro-82M v1.0, Apache-2.0)"
 
-    def say(self, text, voice=None):
-        """`voice`: another of VOICES for this call (one model, every speaker)."""
-        a = self.tts.generate(text, sid=self.sid if voice is None else VOICES.index(voice), speed=self.speed)
+    def say(self, text, voice=None, speed=None):
+        """`voice`: another of VOICES for this call (one model, every speaker), or a blend given to __init__; `speed`: × this voice's."""
+        sid = self.sid if voice is None else self.blends[blend_key(voice)] if isinstance(voice, dict) else VOICES.index(voice)
+        a = self.tts.generate(text, sid=sid, speed=self.speed * (speed or 1.0))
         return np.asarray(a.samples, dtype=np.float32), a.sample_rate
 
 
