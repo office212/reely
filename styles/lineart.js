@@ -79,7 +79,7 @@
 
   /** The sheet, drawn once per mood: the page, one large ring behind the stage, a horizon, a dotted margin rule. */
   const page = M =>
-    R.sprite('lineart:page:' + M.key + M.top + M.hue + W, W, H, c => {
+    R.sprite('lineart:page2:' + M.key + M.top + M.hue + W, W, H, c => {
       const bg = sheet(M),
         line = M.dark ? K.mx(P.paper, bg, 0.12) : P.ink,
         spot = spotOf(M),
@@ -104,6 +104,13 @@
       c.arc(cx, cy, rad + 46, 0, TAU);
       c.stroke();
       c.setLineDash([]);
+      c.strokeStyle = rgba(line, M.dark ? 0.13 : 0.1); // contour lines out to the page's corners: the pen never lifts
+      c.lineWidth = 2;
+      for (let q = rad + 104; q < Math.hypot(W, H) * 0.72; q += 58) {
+        c.beginPath();
+        c.arc(cx, cy, q, 0, TAU);
+        c.stroke();
+      }
       const hy = st.y + st.h + (H - st.y - st.h) * 0.34; // the line everything stands on
       c.strokeStyle = rgba(line, 0.5);
       c.lineWidth = 4;
