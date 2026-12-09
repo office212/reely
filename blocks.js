@@ -225,7 +225,20 @@
     }
     // the floor never costs a label its box: lines held larger are taller, and where they would leave the block's
     // rectangle the label shrinks on as before
-    if (floor > low && o.box && L.size <= floor + 0.01 && (y - L.height / 2 < o.box.y - 0.5 || y + L.height / 2 > o.box.y + o.box.h + 0.5)) L = lay(low);
+    const leaves = M => o.box && (y - M.height / 2 < o.box.y - 0.5 || y + M.height / 2 > o.box.y + o.box.h + 0.5);
+    if (floor > low && L.size <= floor + 0.01 && leaves(L)) L = lay(low);
+    // a label that wrapped onto more lines than its box is tall (a timeline's row in a short 1:1 stage) takes fewer
+    // lines instead, at the floor while that fits and under it only when it must
+    if (leaves(L) && L.lines.length > 1)
+      for (let m = L.lines.length - 1, done = false; m >= 1 && !done; m--)
+        for (const min of floor > low ? [floor, low] : [low]) {
+          const C = R.type.layout(ctx, str, { font: o.font || 'display', weight: o.weight || 700, size, maxWidth, maxLines: m, minSize: min, lineHeight: o.lineHeight || 1.14, align });
+          if (C.width <= maxWidth + 1 && C.lines.length <= m && !leaves(C)) {
+            L = C;
+            done = true;
+            break;
+          }
+        }
     const px = o.plate ? L.size * 0.42 : 0,
       py = o.plate ? L.size * 0.2 : 0,
       left = align === 'center' ? x - L.width / 2 : align === 'right' ? x - L.width : x,
