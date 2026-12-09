@@ -180,6 +180,23 @@ test('in a video: one buffer on the music bus, the genre’s tempo and mood, hit
   assert.throws(() => session({ music: { genre: 'polka' } }), /no genre 'polka'/);
 });
 
+test('voicescore: the lead, the arpeggio and the chords step back under a phrase; hits land on the cuts that are on a beat', () => {
+  const cfg = G.read({ music: { genre: 'pop' } }, {}).cfg,
+    beat = 60 / 112,
+    ctx = extra => Object.assign({ cfg, bars: 16, beat, duration: 16 * 4 * beat, key: 0, seed: 1, loop: false, peak: 8, cuts: [] }, extra),
+    plain = G.compose(ctx()),
+    inside = t => t >= 8 && t < 20,
+    led = G.compose(ctx({ inside, space: 0.7 })),
+    vel = (d, id, f) => d.score.tracks.find(t => t.id === id).notes.filter(n => f(n.t)).reduce((s, n) => s + n.vel, 0);
+  assert.ok(vel(led, 'lead', inside) < 0.7 * vel(plain, 'lead', inside), 'the lead is softer under the phrase');
+  assert.ok(vel(led, 'chords', inside) < 0.95 * vel(plain, 'chords', inside), 'the chords too');
+  assert.ok(led.score.tracks.find(t => t.id === 'arp').notes.filter(n => inside(n.t)).length < plain.score.tracks.find(t => t.id === 'arp').notes.filter(n => inside(n.t)).length, 'the arpeggio thins');
+  assert.equal(vel(led, 'lead', t => !inside(t)), vel(plain, 'lead', t => !inside(t)), 'outside the phrase nothing changes');
+  // cuts: on a beat (bar 4), 20 ms late (still a hit), and off the grid (no hit)
+  const cut = G.compose(ctx({ cuts: [16 * beat, 32 * beat + 0.02, 41.3 * beat] }));
+  assert.equal(cut.cutHits.length, 2, JSON.stringify(cut.cutHits));
+});
+
 test('the instruments: in tune, finite, the same samples every time', () => {
   const sr = 48000;
   const cents = (x, f) => {

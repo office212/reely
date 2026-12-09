@@ -184,7 +184,7 @@
       shk:  { light: '', full: '', build: '', brk: '' }, fill: 'hat', impact: true,
       bass: { light: 'R---------R-----', full: 'R-----R---O--.R-', build: 'R---------------', brk: 'R---------------' },
       lead: { rhy: 'trap', range: [67, 86], legato: 0.7 },
-      mix: { chords: { gain: 0.55, rev: 0.4 }, pad: { gain: 0.35, rev: 0.4, in: ['drop', 'breakdown', 'build'] }, bass: { gain: 1.05 }, lead: { gain: 0.6, rev: 0.4, dly: 0.35 }, drums: { gain: 1, rev: 0.06 },
+      mix: { chords: { gain: 0.55, rev: 0.4 }, pad: { gain: 0.35, rev: 0.4, in: ['drop', 'breakdown', 'build'] }, bass: { gain: 0.88 }, lead: { gain: 0.6, rev: 0.4, dly: 0.35 }, drums: { gain: 1, rev: 0.06 },
              reverb: { decay: 2, wet: 0.85, damp: 0.4 }, delay: { div: 0.75, fb: 0.3, wet: 0.5 }, pump: 0.25, master: { low: 2.5, high: 1, drive: 1.5 } },
     },
     acoustic: {
