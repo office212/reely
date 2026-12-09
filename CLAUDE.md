@@ -1187,7 +1187,7 @@ captionStyle: { mode: 'word', upper: true, mark: 'box' },      // or an object: 
 reads at 4.5 : 1 or better (`Reel.type.captionColors`, judged against the translucent chip over a white and over a black
 picture): a word not yet said is dimmed toward the chip's own colour — never by alpha —, the pill is opaque from its first
 frame, and a pill too close to its text is moved off it just far enough. The chip leaves 0.16 s after its phrase and is
-gone 0.1 s later (`tail`). **Big captions** (no chip, a dark outline): `'word'` — one word at a time — and `'phrase'` —
+gone 0.1 s later (`tail`) — unless the next chip comes within 0.3 s of that: it holds until it is replaced (no blink). **Big captions** (no chip, a dark outline): `'word'` — one word at a time — and `'phrase'` —
 two or three words (at most `maxWords` 3 and `maxChars` 16, never across a comma, a sentence end or a pause of 0.4 s, no
 word left alone that the group before could share), the word being said in the highlight and `scale` (1.12) larger. A
 *starred* word carries a `mark`: `'underline'` (default: a stroke drawn under it as it is said), `'box'` (a plate in the

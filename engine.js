@@ -1539,15 +1539,25 @@
    * Kinetic captions: the current phrase sits in a rounded chip and the word
    * being spoken gets a highlight pill, driven by an external word-timestamp
    * list in global time T. Every word keeps 4.5 : 1 (captionColors); the chip leaves quickly once its phrase is over
-   * (0.16 s after the last word, gone in 0.1 s), so no empty-looking chip lingers over the picture.
+   * (0.16 s after the last word, gone in 0.1 s), so no empty-looking chip lingers over the picture — unless the next
+   * chip takes over within 0.3 s of that: then it holds until it does, so the chip never blinks out between phrases.
    */
   function drawCaptions(ctx, words, T, o = {}) {
     if (!words || !words.length) return;
     if (o.mode === 'word' || o.mode === 'phrase') return drawBigCaption(ctx, words, T, o);
     const chunks = chunkWords(words, o),
       tail = o.tail == null ? 0.16 : o.tail;
-    let ch = null;
-    for (const c of chunks) if (T >= c.on && T < c.t1 + tail) ch = c;
+    // a chip whose next one takes over within BLINK s holds until it does: no chip leaves for a few frames and comes back
+    const BLINK = 0.3,
+      off = (c, n) => {
+        const nx = chunks[n + 1];
+        return nx && nx.on - (c.t1 + tail) < BLINK ? Math.max(c.t1 + tail, nx.on) : c.t1 + tail;
+      };
+    let ch = null,
+      end = 0;
+    chunks.forEach((c, n) => {
+      if (T >= c.on && T < off(c, n)) (ch = c), (end = off(c, n));
+    });
     if (!ch) return;
     const pm = o.place ? o.place(ch) : null, // inside a transition that moves the pictures: the matrix of the picture these words belong to
       base = o.size || 62;
@@ -1563,7 +1573,7 @@
     });
     const s = L.size,
       kin = spring(T - ch.on, { stiffness: 330, damping: 24 }),
-      kout = 1 - prog(T, ch.t1 + tail - 0.1, ch.t1 + tail),
+      kout = end > ch.t1 + tail ? 1 : 1 - prog(T, ch.t1 + tail - 0.1, ch.t1 + tail), // a held chip is replaced, not faded
       C = captionColors(o);
     const padX = s * 0.6,
       padY = s * 0.36,

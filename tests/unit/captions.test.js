@@ -90,3 +90,19 @@ test('captionStyle: the modes and the keys of big captions, each bad one a line'
   assert.match(probs({ captionStyle: { mode: 'phrase', sacle: 1.1 }, scenes: [{}] })[0], /unknown key 'sacle' — did you mean "scale"\? \(phrase captions take/);
   assert.match(probs({ captionStyle: 'phrases', scenes: [{}] })[0], /'phrase' \(two or three words at a time\).*did you mean "phrase"/);
 });
+
+test('the chip never blinks out between phrases: it holds until the next takes over within 0.3 s, and leaves after a pause', () => {
+  const R = load({ files: ['styles/_kit.js', 'styles/flat.js'] }),
+    fn = () => {},
+    ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'measureText' ? s => ({ width: String(s).length * 30, actualBoundingBoxAscent: 40, actualBoundingBoxDescent: 10 }) : fn), set: (o, k, v) => ((o[k] = v), true) }),
+    W = (w, t0, t1) => ({ w, t0, t1 }),
+    words = [W('Watch', 0.4, 0.75), W('the', 0.75, 0.961), W('ball', 0.961, 1.241), W('stop,', 1.241, 1.521), W('then', 1.896, 2.24), W('go', 2.24, 2.411), W('on.', 2.411, 2.583), W('Later', 4, 4.4)],
+    at = T => R.type.captions(ctx, words, T, { highlight: '#ffd84d' });
+  for (const T of [1.6, 1.68, 1.75, 1.79]) {
+    const c = at(T);
+    assert.ok(c && c.text === 'Watch the ball stop,' && c.alpha === 1, `at ${T} s the first chip holds, whole: ${c && c.text} ${c && c.alpha}`);
+  }
+  assert.equal(at(1.8).text, 'then go on.', 'the next chip takes over 0.1 s before its first word');
+  assert.ok(at(2.583 + 0.12).alpha < 1, 'after the sentence, with a pause to follow, the chip fades');
+  assert.equal(at(2.583 + 0.2), undefined, '…and is gone');
+});
