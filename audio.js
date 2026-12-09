@@ -200,7 +200,18 @@
     if (S.subtle)
       // //@sfx subtle: the effects soften and step out of the voice's band (a dip at 2.5 kHz, the air above 9 kHz rolled off)
       g.link(g.fx, g.filter('highshelf', 3500, 0.7, Math.min(0, pal.tone || 0) - 2), g.filter('peaking', 2500, 0.8, -4), g.filter('lowpass', 9000, 0.6), g.duck);
-    else g.link(g.fx, g.filter('highshelf', 3500, 0.7, pal.tone || 0), g.duck);
+    else if (S.designed) {
+      // a designed palette (modules/sfx.js): the effects step out of the voice's band while a word is spoken (a dip around
+      // 2 kHz that scheduleDuck opens and closes with the duck) and are glued by a compressor of their own
+      g.fxDip = g.filter('peaking', 2000, 0.7, 0);
+      const fc = ctx.createDynamicsCompressor();
+      fc.threshold.value = -22;
+      fc.knee.value = 10;
+      fc.ratio.value = 2.5;
+      fc.attack.value = 0.008;
+      fc.release.value = 0.14;
+      g.link(g.fx, g.filter('highshelf', 3500, 0.7, pal.tone || 0), g.fxDip, fc, g.duck);
+    } else g.link(g.fx, g.filter('highshelf', 3500, 0.7, pal.tone || 0), g.duck);
     if (S.arrange) g.link(g.music, g.filter('peaking', 2400, 0.7, -3.5), g.filter('highpass', 32, 0.7), g.duck); // an arranged score leaves the voice its pocket
     else g.music.connect(g.duck);
     g.revIn = G(1);
@@ -1547,6 +1558,38 @@
     return v;
   }
   /** Play one buffer event: source → gain (fades, lane) → pan → its bus. `skip`: seconds of it already past (a seek). */
+  /**
+   * A sound of the designed library (modules/sfx.js) as an effect: FX[name] for every name of Reel.sfx. The buffer is made
+   * by Reel.sfx.make — pure JS, the same bytes everywhere — at the event's pitch and variation, a tuned sound in the
+   * score's key and the scale of the scene it plays in; it runs through the same strip as every effect (gain, pan, the
+   * bus reverb send).
+   */
+  function libVoice(g, when, ev, name) {
+    const L = Reel.sfx,
+      def = L.LIB[name],
+      M = def.tuned && S.ready && S.sceneMusic && S.sceneMusic.length ? S.sceneMusic[S.sceneAt(clamp(isFinite(ev.t) ? ev.t : 0, 0, S.duration))] : null,
+      scale = (M && M.scale) || 'major',
+      tune = def.tuned ? { key: S.key || 0, scale: SCALES[scale] || SCALES.major } : null,
+      variation = ev.variation || 0,
+      key = 'sfx:' + [name, L.pitchKey(ev.pitch), variation, tune ? tune.key + '/' + scale : ''].join('|');
+    let ab = g.abuf.get(key);
+    if (!ab) {
+      const data = L.make(name, { pitch: ev.pitch, variation, tune });
+      ab = g.ctx.createBuffer(data.channels.length, data.channels[0].length, data.sr);
+      data.channels.forEach((c, k) => ab.copyToChannel(c, k));
+      g.abuf.set(key, ab);
+    }
+    const src = g.ctx.createBufferSource(),
+      stop = when + ab.duration + 0.01;
+    src.buffer = ab;
+    g.link(src, strip(g, ev, def.rev));
+    src.start(Math.max(0, when));
+    src.stop(Math.max(0.01, stop));
+    if (g.cur && stop > g.cur.end) g.cur.end = stop;
+    g.track(src);
+  }
+  /** The effect function of a library sound (modules/sfx.js registers one per name into FX). */
+  const library = name => (g, t, o) => libVoice(g, t, o || {}, name);
   function bufferVoice(g, ev, when, skip) {
     const data = bufferData(g, ev.key);
     if (!data) return;
@@ -1617,6 +1660,7 @@
    * (8–10 dB) just before each speech region and recover after it. Scheduled
    * from timeline time T0 so it is identical live, after a seek, and offline.
    */
+  const FX_DIP = 4; // dB: how far a designed palette's fx bus dips around 2 kHz under a spoken word
   function scheduleDuck(g, T0, toCtx, regions) {
     regions = regions || S.regions;
     const P = S.duckP || DUCK,
@@ -1632,6 +1676,17 @@
       if (r.t1 + tail <= T0) continue;
       if (r.t0 - lead > T0) p.setTargetAtTime(depth, toCtx(r.t0 - lead), P.attack);
       p.setTargetAtTime(1, toCtx(r.t1 + tail), P.release);
+    }
+    if (g.fxDip) {
+      // a designed palette's effects leave the voice its band: FX_DIP dB down around 2 kHz while a word is spoken
+      const q = g.fxDip.gain;
+      q.cancelScheduledValues(0);
+      q.setValueAtTime(inside ? -FX_DIP : 0, now);
+      for (const r of regions) {
+        if (r.t1 + tail <= T0) continue;
+        if (r.t0 - lead > T0) q.setTargetAtTime(-FX_DIP, toCtx(r.t0 - lead), P.attack);
+        q.setTargetAtTime(0, toCtx(r.t1 + tail), P.release);
+      }
     }
     // the mix's automation, on the bus levels themselves (and on an automated bus's reverb send): lanes and mutes
     for (const b of BUSES)
@@ -1838,6 +1893,9 @@
     // //@sfx subtle (the default with arrange=on; //@sfx classic keeps the style's own): the automatic effects are the
     // soft palette, and the fx bus steps out of the voice's band
     S.subtle = meta.sfx === 'subtle' || (!!S.arrange && meta.sfx !== 'classic' && meta.sfx !== 'off');
+    // //@sfx punchy | organic | digital | cinematic (modules/sfx.js): the designed library scores the video; null otherwise
+    S.scored = null;
+    S.designed = Reel.sfx && Reel.ext && Reel.ext('sfx') ? Reel.sfx.designed(meta) : null;
     if (S.subtle) Object.assign(pal, SUBTLE_PALETTE);
     const ev = S.track ? [] : compose();
     const auto = meta.sfx !== 'off' && o.video.autoSfx !== false;
@@ -1851,13 +1909,45 @@
     if (S.spatial && !S.foley) S.foley = { cfg: null, done: false }; // spatial alone: the picture is still read, for the pans
     for (const e of o.video.sfx || []) {
       const x = { type: 'fx', fx: e.fx, t: e.scene != null ? S.starts[e.scene] + e.t : e.t, pitch: e.pitch, gain: e.gain, pan: e.pan };
+      if (e.variation != null) x.variation = e.variation; // a library sound's variation (modules/sfx.js), when the file pins it
       if (S.spatial) {
         x.src = 'sfx'; // spatial: the video's own sfx take the pan of what the picture does there (foley.js compose)
         if (e.source != null) x.source = e.source;
       }
       ev.push(x);
     }
-    if (auto) {
+    if (auto && S.designed) {
+      // a designed palette: the library's sounds on what the scene file says happens — every cut by its type, titles,
+      // block entrances, counters, liquid, bursts, slams, the turn (Reel.sfx.score) — instead of the style's cut and title
+      // sounds and the director's seeded accents. Read off the scene file, like the director's own list: the build's node
+      // probe composes the same events.
+      const In = Reel.internals,
+        cutOf = i => (In && In.transitionFor && In.scene && In.scene(i) ? In.transitionFor(i) : null) || { type: o.style.transition && o.style.transition.type },
+        durs = S.starts.slice(0, S.scenes).map((t, i) => (S.starts[i + 1] != null && i + 1 < S.scenes ? S.starts[i + 1] : S.duration) - t),
+        cues = Reel.sound && Reel.ext && Reel.ext('sound') ? Reel.sound.plan(o.video, { voice: !!S.narration, loop: S.loop, DURATION: S.duration, meta }) : null,
+        timeOf = (i, spec) => {
+          try {
+            return Reel.timeOf(i, spec);
+          } catch (e) {
+            return NaN; // an anchor the scene does not say: the build's anchor audit reports it
+          }
+        };
+      const got = Reel.sfx.score({
+        palette: S.designed, style: meta.style, video: o.video, starts: S.starts, durs, duration: S.duration, beat: S.track ? 0 : S.beat, beats: o.beats, titles: o.video.titles,
+        timeOf, timeScale: Reel.timeScale, cutOf, intro: o.style.transition.intro, present: i => !!Reel.titleOf && (Reel.titleOf(i) || {}).enter === 'none',
+        lands: b => {
+          const def = Reel.blocks && Reel.blocks.types && Reel.blocks.types[b.type];
+          try {
+            return def && def.lands ? def.lands(b, false, 1) : 0.6;
+          } catch (e) {
+            return 0.6;
+          }
+        },
+        existing: ev.filter(e => e.type === 'fx').map(e => e.t).concat(cues && !cues.problems.length ? cues.events.filter(e => !e.bed).map(e => e.t) : []),
+      });
+      S.scored = got; // what the palette placed (Reel.audio.describe().sfx; the tests read it)
+      for (const e of got) ev.push({ type: 'fx', fx: e.fx, t: e.t, pitch: e.pitch, gain: e.gain, pan: e.pan });
+    } else if (auto) {
       // No sound for a picture that is not there: the opening wipe a scene switched off (`transition: { intro: false }` on
       // scene 1) and a title that is simply present on its scene's first frame (engine.js titleOf says which) are silent.
       // The cut as the frame draws it (Reel.internals.transitionFor: after the extensions' transition hooks, which may turn
@@ -1915,6 +2005,15 @@
     for (const b in S.lanes) S.auto[b] = true;
     for (const m of S.mutes) S.auto[m.bus] = true;
     S.uses = { bed: S.mix.bed != null || !!S.auto.bed || kept.some(e => e.bus === 'bed'), buffers: kept.some(e => e.type === 'buffer') };
+    if (Reel.sfx) {
+      // a library sound repeated never repeats itself: the variations are dealt round-robin along the timeline
+      const n = {};
+      for (const e of S.events)
+        if (e.type === 'fx' && Reel.sfx.has(e.fx) && e.variation == null) {
+          e.variation = (n[e.fx] || 0) % Reel.sfx.VARIATIONS;
+          n[e.fx] = (n[e.fx] || 0) + 1;
+        }
+    }
     S.data = new Map(); // synth buffers, made the first time a graph needs them
     S.regions = loopRegions(speechRegions(S.words));
   }
@@ -2756,9 +2855,11 @@
       mic: S.mic ? S.mic.scenes : null,
       arrangement: S.arrangement ? { feel: S.arrangement.feel, bars: S.arrangement.bars, tempo: S.arrangement.tempo, sections: S.arrangement.sections } : null,
       subtle: !!S.subtle,
+      sfx: S.designed ? { palette: S.designed, events: S.scored || [] } : null,
     }),
     session: S,
     FX,
+    library,
     MOODS,
     SCALES,
     STINGERS,
