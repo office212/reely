@@ -1,0 +1,154 @@
+{
+ "format": "reely-bench/1",
+ "date": "2026-12-09",
+ "machine": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "cores": 4.0,
+  "logical": 4,
+  "memGB": 15.7,
+  "system": "Linux 6.18.44-fc-v1422",
+  "python": "3.13.18"
+ },
+ "calibration": 34.7,
+ "load": {
+  "before": [
+   1.67,
+   1.92,
+   2.95
+  ],
+  "after": [
+   1.56,
+   1.87,
+   2.91
+  ],
+  "calibrations": [
+   33.7,
+   34.7,
+   41.6
+  ]
+ },
+ "quick": false,
+ "seconds": 26.5,
+ "scene": "tests/bench.scene.js",
+ "fps": 30,
+ "styles": {
+  "blueprint": {
+   "style": "blueprint",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.17,
+    "browser": 0.33,
+    "boot": 0.28,
+    "firstFrame": 0.07
+   },
+   "draw": {
+    "median": 35.0,
+    "p95": 70.7,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.0,
+    "p95": 4.0,
+    "n": 72
+   },
+   "post": {
+    "median": 27.9,
+    "p95": 34.4,
+    "n": 72
+   },
+   "capture": {
+    "median": 31.0,
+    "p95": 37.6,
+    "n": 72
+   },
+   "encode": {
+    "wall": 39.8,
+    "cpu": 111.4
+   },
+   "layers": {
+    "total": 42.22,
+    "background": 28.32,
+    "blocks": 1.79,
+    "decorations": 0.14,
+    "texture": 6.95,
+    "actor": 0.53,
+    "engine (title, captions, cuts, camera)": 4.49
+   }
+  },
+  "stainedglass": {
+   "style": "stainedglass",
+   "class": "2d",
+   "gpu": false,
+   "tier": null,
+   "frames": 72,
+   "oneTime": {
+    "build": 0.21,
+    "browser": 0.33,
+    "boot": 0.29,
+    "firstFrame": 0.03
+   },
+   "draw": {
+    "median": 41.8,
+    "p95": 81.4,
+    "n": 72
+   },
+   "readback": {
+    "median": 3.1,
+    "p95": 4.1,
+    "n": 72
+   },
+   "post": {
+    "median": 30.0,
+    "p95": 34.2,
+    "n": 72
+   },
+   "capture": {
+    "median": 33.2,
+    "p95": 38.3,
+    "n": 72
+   },
+   "encode": {
+    "wall": 33.0,
+    "cpu": 92.1
+   },
+   "layers": {
+    "total": 49.08,
+    "background": 32.9,
+    "blocks": 2.57,
+    "decorations": 0.12,
+    "texture": 7.15,
+    "actor": 1.51,
+    "engine (title, captions, cuts, camera)": 4.83
+   }
+  }
+ },
+ "check": {
+  "tolerance": 1.0,
+  "rows": [
+   {
+    "style": "blueprint",
+    "class": "2d",
+    "draw": 35.0,
+    "normalised": 39.5,
+    "budget": 65,
+    "wall70": null,
+    "wall70Budget": 150,
+    "ok": true
+   },
+   {
+    "style": "stainedglass",
+    "class": "2d",
+    "draw": 41.8,
+    "normalised": 47.2,
+    "budget": 80,
+    "wall70": null,
+    "wall70Budget": 150,
+    "ok": true
+   }
+  ],
+  "problems": []
+ }
+}

@@ -1213,6 +1213,24 @@
     ctx.rect(m, m, W - 2 * m, H - 2 * m);
     ctx.clip();
   }
+  const TEST = { wholeSheet: false }; // Reel.camera.core.test: tests/browser/sheet_speed.py paints the whole sheet to compare
+  const BAND = 4; // px the framed sheet's own paint reaches inside its border, under the moving picture
+  /**
+   * Paint a framed sheet's border m px deep (and BAND px more) with paint(), not the whole frame: the moving picture
+   * covers the rest, opaque. One even-odd clip (rect clips meeting inside a pixel would paint it twice). Skia rounds a
+   * stroke's antialiased edge under a path clip a level apart now and then, so a line crossing the border may move by
+   * a level or two — never more.
+   */
+  function border(ctx, m, paint) {
+    const n = m + BAND;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    ctx.rect(n, n, W - 2 * n, H - 2 * n);
+    ctx.clip('evenodd');
+    paint();
+    ctx.restore();
+  }
   const ML = [1, 0, 0, 1, 0, 0]; // Reel.camera.layer's scratch (it runs per frame, per layer)
 
   // motion blur: where the world point now at the frame's centre was one shutter ago (frame px) → SM
@@ -1448,6 +1466,7 @@
     },
     /** The parts of the camera that are pure maths — for tests and for modules that build on them. */
     core: {
+      test: TEST,
       parse,
       compile,
       pose,
@@ -1578,8 +1597,11 @@
         ctx.save();
         if (sc.frame) {
           // a sheet with a border of its own (a print's margin, a panel's rule): the sheet as authored, then the moving
-          // picture clipped to the inside of the border
-          draw.background();
+          // picture clipped to the inside of the border. The sheet as authored only shows in the border, so it is painted
+          // there alone (and BAND px further in, where the moving picture paints over it, opaque), not over the whole frame
+          // only to be covered again.
+          if (TEST.wholeSheet) draw.background();
+          else border(ctx, sc.frame, draw.background);
           inside(ctx, sc.frame);
         }
         const B = bgMatrix(sc, st);
