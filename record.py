@@ -746,7 +746,11 @@ def probe(path):
     every one of them written by the encoder): -count_frames would decode the whole video, seconds at the end of every record."""
     r = subprocess.run(["ffprobe", "-v", "error", "-count_packets", "-show_entries", "stream=codec_type,codec_name,profile,pix_fmt,width,height,r_frame_rate,nb_read_packets,sample_rate,channels,duration:format=duration,size",
                         "-of", "json", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    return json.loads(r.stdout or "{}")
+    info = json.loads(r.stdout or "{}")
+    for st in info.get("streams", []):  # the name callers read: the packets ARE the frames here
+        if st.get("codec_type") == "video" and "nb_read_packets" in st:
+            st["nb_read_frames"] = st["nb_read_packets"]
+    return info
 
 
 def parse_scenes(s, n_scenes):

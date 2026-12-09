@@ -1607,7 +1607,7 @@ Stage 21 made it harder and more useful:
 | `fingerprint <file>` | each scene's layout against the delivered ones | `--check` `--add` `--baseline` `--force` `--ledger` `--json` |
 | `fairness [set]` | twenty faces across the skin tones graded, and the spread | `--only` `--quality` `--max-spread` `--json` `--out` |
 | `frames [against <ref>]` | the quality gate's three frames, graded for character realism | `--publish DIR` `--quality` `--list` `--out` |
-| `render <file>` | record the mp4 (`record.py`): only changed scenes | `--proxy` `--scenes` `--resume` `--no-cache` `--shard K/N` `--costs` `--merge SRC…` `--cache-dir` `--stems` `--aspect` `--quality` `--gpu` `--workers` `--no-guard` `--no-script` `--poster` |
+| `render <file>` | record the mp4 (`record.py`): only changed scenes | `--proxy` `--scenes` `--resume` `--no-cache` `--shard K/N` `--costs` `--merge SRC…` `--cache-dir` `--stems` `--aspect` `--quality` `--gpu` `--workers` `--no-guard` `--frame-hashes F` `--no-script` `--poster` |
 | `shard plan <file>` | which scenes each of N machines renders | `--n` `--costs` `--fps` `--json` |
 | `cache export \| import \| ls` | the scene cache as a tar that travels | export: `--out` `--scenes`; all: `--proxy` `--cache-dir` `--name` |
 | `encode <file \| mp4>` | the delivery file at its size budget, the poster as its cover | `--to whatsapp\|<N>MB\|tiktok\|reels\|shorts\|youtube` `--mp4` `--out` `--poster [PNG]` `--no-poster` `--aspect` `--preset` |
@@ -1725,6 +1725,25 @@ await Reel.audio.bounce()               // { lufs, truePeakDb, … } — WAV via
 a container's CPU quota); scenes are handed out longest first so the browsers finish together. A WebGL
 style on a software renderer is the exception: its rasteriser already uses every core from one browser,
 so it gets two.
+
+**How fast** (4 CPUs, a 2D style, `--no-cache`, the whole run: build page, sound bounce, capture, encode, assembly).
+Per frame, drawing the stage costs about 17 ms of CPU and libx264 `medium` about 58 ms; moving the 8 MB frame out of
+Chromium used to cost about 50 ms more (the renderer, the blob registry and the network service each copy it). So the
+page now sends only the **rows that changed** since the frame before (a header of runs, then those rows; the first frame
+of a capture whole, a held frame no rows), **four frames' worth in one POST**, with one POST in flight while it draws
+the next. The recorder writes the runs into its copy of the last frame and hands the encoder the whole frame, so the
+encoder gets the same pixels and writes the same segment bytes as before (checked on the three videos below, and by
+`tests/unit/capture_test.py` and `tests/browser/capture.py`). `--frame-hashes F` writes each frame's sha1 as JSON (with
+`--capture raw`) to compare two records frame by frame.
+
+| video | frames | before | after | frames/s | CPU (core-s) |
+|---|---|---|---|---|---|
+| `videos/seed.scene.js` (watercolor, 80 s) | 1920 | 89–91 s | 66–71 s | 21 → 28 | 319 → 261 |
+| `showreel/05-camera.scene.js` (flat, 50 s, camera moves) | 1200 | 53–56 s | 47 s | 22 → 26 | 190 → 177 |
+| `showreel/04-stop.scene.js` (halftone, 18 s) | 432 | 25 s | 16 s | 17 → 27 | 76 → 57 |
+
+The encoder is now most of the time (x264 `medium` at crf 18 stays: `fast` saved 9 % of its CPU, `veryfast` half, at a
+visible loss). A camera move changes most rows (05-camera: 71 % of rows a frame against seed's 40 %), so it gains least.
 
 `--proxy` records the same video for looking and judging: the engine draws the stage at half scale itself (540×960,
 nothing is drawn full-size and shrunk), encodes fast (crf 26, veryfast) into `out/<name>/<name>.proxy.mp4`, keeps its own
