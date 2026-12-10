@@ -193,7 +193,8 @@
       if (!line) return;
       if (stack) {
         // the line fills the width: its own size, between the base and twice it
-        const k = clamp(box.w / Math.max(1, line.w), 1, 2) * 0.98;
+        // (never so tall that two lines no longer fit the box: the page always carries the line before)
+        const k = Math.max(1, Math.min(clamp(box.w / Math.max(1, line.w), 1, 2), box.h / (2.3 * size * line.top * lh))) * 0.98;
         line.size = size * k;
         line.w *= k;
         line.h = line.size * line.top * lh;
@@ -499,13 +500,14 @@
       ctx.fillStyle = acc;
       const grow = clamp(k * 1.6);
       if (it.em) {
-        const padX = size * 0.16,
+        // the bar spans the letters' height and leaves the line's air above and below it free
+        const padX = size * 0.14,
           bw = (w + 2 * padX) * grow;
         ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(x - w / 2 - padX, y - size * 0.6, bw, size * 1.2, size * 0.12);
-        else ctx.rect(x - w / 2 - padX, y - size * 0.6, bw, size * 1.2);
+        if (ctx.roundRect) ctx.roundRect(x - w / 2 - padX, y - size * 0.5, bw, size * 1.02, size * 0.1);
+        else ctx.rect(x - w / 2 - padX, y - size * 0.5, bw, size * 1.02);
         ctx.fill();
-      } else ctx.fillRect(x - w / 2, y + size * 0.565, w * grow, Math.max(3, size * 0.055));
+      } else ctx.fillRect(x - w / 2, y + size * 0.5, w * grow, Math.max(3, size * 0.05));
       ctx.restore();
     };
     const lo = Math.max(0, Math.min(P.states[c].a, c > 0 ? P.states[c - 1].a : 0));

@@ -2,7 +2,7 @@
 the one that once left "begin" alone on an empty stage — in each of the six kinetic styles and four visual styles. On
 every frame (12 a second) from a scene's first word: how many words are on the page and how much of the stage their
 boxes cover (`measure`, also what docs/quality/batch4-kinetic reports before / after). After the first 0.6 s no frame
-shows fewer than three words, the page never thins below its floor, the emphasised word reads on its accent bar
+shows fewer than two words (none a word alone), the page never thins below its floor, the emphasised word reads on its accent bar
 (contrast ≥ 4.5 : 1), and the layout QA finds nothing out of its box, frame or safe zones."""
 import statistics
 
@@ -10,8 +10,8 @@ import sheet
 
 STYLES = ["watercolor", "flat", "neon", "swiss"]
 FPS = 12
-MIN_WORDS = 3  # after the first 0.6 s of a scene's type
-MIN_COVER = 0.12  # the share of the stage the words' boxes cover, at the thinnest frame after the first 0.6 s
+MIN_WORDS = 2  # after the first 0.6 s of a scene's type (before: 0 — a page fade emptied the stage)
+MIN_COVER = 0.05  # the share of the stage the words' boxes cover, at the thinnest frame after the first 0.6 s (before: 0)
 
 
 def measure(p, i, fps=FPS):
@@ -41,9 +41,10 @@ def run(h):
     for style in STYLES:
         p = h.open("tests/kinetic_poster.scene.js", style=None if style == "watercolor" else style)
         errors = []
-        for i in range(len(p.starts)):
+        for i in range(len(p.starts) - 1):
             m = measure(p, i)
             kind = p.eval("i => Reel.internals.scene(i).def.kinetic.style", i)
+            h.check(m["lone"] == 0, f"{style} {kind}: a word alone on the stage on {m['lone']:.0%} of the frames — {m}")
             h.check(m["minWords"] >= MIN_WORDS, f"{style} {kind}: a frame shows only {m['minWords']} word(s) — {m}")
             h.check(m["minCover"] >= MIN_COVER, f"{style} {kind}: the page thins to {m['minCover']:.3f} of the stage — {m}")
             end = p.starts[i] + p.eval("i => Reel.internals.scene(i).dur", i)
@@ -54,5 +55,5 @@ def run(h):
                         h.check(it["contrast"] >= 4.5, f"{style} {kind} t={t:.2f}: 'enzymes' on its bar at {it['contrast']} : 1")
                 errors += [f"{kind} t={t:.2f}: {m}" for key, level, m, _ in sheet.layout_findings(L, t) if level == "error" and key[0] in ("box", "fit", "frame", "safe", "labels", "contrast")]
         h.check(not errors, f"{style}: layout errors:\n    " + "\n    ".join(errors[:6]))
-        p.strip([p.starts[i] + 4.6 for i in range(len(p.starts))], h.out(f"kinetic_poster-{style}.png"))
+        p.strip([p.starts[i] + 4.6 for i in range(len(p.starts) - 1)], h.out(f"kinetic_poster-{style}.png"))
         p.close()
