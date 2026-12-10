@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1256 632" width="1256" height="632" role="img" aria-label="Every palette in palettes.json as a row of swatches">
+<g transform="translate(0 0)"><rect width="408" height="92" rx="16" fill="#fff3e4" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#2a1a3a">sunset</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#2a1a3a" opacity=".7">coral, peach and gold over plum</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#f25c54"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#f7996e"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#ffc857"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#8e7dbe"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#432371"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#f4a5ae"/>
+<circle cx="362" cy="46" r="26" fill="#f25c54"/><circle cx="362" cy="46" r="26" fill="none" stroke="#2a1a3a" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(424 0)"><rect width="408" height="92" rx="16" fill="#eef8fb" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#0b2545">ocean</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#0b2545" opacity=".7">deep and shallow blues, a coral accent</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#0077b6"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#48cae4"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#ffd166"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#2a9d8f"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#023e8a"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#90e0ef"/>
+<circle cx="362" cy="46" r="26" fill="#ff7f51"/><circle cx="362" cy="46" r="26" fill="none" stroke="#0b2545" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(848 0)"><rect width="408" height="92" rx="16" fill="#f4f1e4" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#1f2d1f">forest</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#1f2d1f" opacity=".7">moss, fern and bark with warm amber</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#3a7d44"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#8fb339"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#e9c46a"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#5b8e7d"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#254d32"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#bc6c25"/>
+<circle cx="362" cy="46" r="26" fill="#d95d39"/><circle cx="362" cy="46" r="26" fill="none" stroke="#1f2d1f" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(0 108)"><rect width="408" height="92" rx="16" fill="#fff5fa" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#3d2a54">candy</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#3d2a54" opacity=".7">bubblegum pink, sky blue, lemon, grape</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#ff4d8d"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#5bc0eb"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#fde74c"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#9bc53d"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#9b5de5"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#ff99c8"/>
+<circle cx="362" cy="46" r="26" fill="#ff4d8d"/><circle cx="362" cy="46" r="26" fill="none" stroke="#3d2a54" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(424 108)"><rect width="408" height="92" rx="16" fill="#fbf0dc" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#3b2a20">desert</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#3b2a20" opacity=".7">terracotta, sand and sage</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#c8553d"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#e09f3e"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#f2cc8f"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#81b29a"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#6d4c3d"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#d4a373"/>
+<circle cx="362" cy="46" r="26" fill="#c8553d"/><circle cx="362" cy="46" r="26" fill="none" stroke="#3b2a20" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(848 108)"><rect width="408" height="92" rx="16" fill="#f1f7f6" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#14213d">aurora</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#14213d" opacity=".7">violet and emerald with a lime glow</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#7b2cbf"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#06d6a0"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#c8f560"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#118ab2"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#3c096c"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#ef7bd0"/>
+<circle cx="362" cy="46" r="26" fill="#7b2cbf"/><circle cx="362" cy="46" r="26" fill="none" stroke="#14213d" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(0 216)"><rect width="408" height="92" rx="16" fill="#f5f5f2" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#18181a">mono</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#18181a" opacity=".7">greys with a single red</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#3d3d42"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#8d8d94"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#e63946"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#5f6068"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#232327"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#bdbdc2"/>
+<circle cx="362" cy="46" r="26" fill="#e63946"/><circle cx="362" cy="46" r="26" fill="none" stroke="#18181a" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(424 216)"><rect width="408" height="92" rx="16" fill="#f3e9d2" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#2f2a26">vintage</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#2f2a26" opacity=".7">faded poster inks: rust, petrol, mustard</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#c1440e"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#3d7d86"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#e3a72f"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#6a8d73"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#354f60"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#b56576"/>
+<circle cx="362" cy="46" r="26" fill="#c1440e"/><circle cx="362" cy="46" r="26" fill="none" stroke="#2f2a26" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(848 216)"><rect width="408" height="92" rx="16" fill="#f4f6ff" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#0d0b2e">electric</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#0d0b2e" opacity=".7">hot pink, cyan and acid yellow</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#ff2e93"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#00c2ff"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#f8f32b"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#00e5a0"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#5b2eff"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#ff8a00"/>
+<circle cx="362" cy="46" r="26" fill="#ff2e93"/><circle cx="362" cy="46" r="26" fill="none" stroke="#0d0b2e" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(0 324)"><rect width="408" height="92" rx="16" fill="#fbf1f4" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#2d1b33">berry</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#2d1b33" opacity=".7">raspberry, plum and peach</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#c9184a"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#7b4b94"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#ffb5a7"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#4d908e"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#4a1942"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#ff758f"/>
+<circle cx="362" cy="46" r="26" fill="#c9184a"/><circle cx="362" cy="46" r="26" fill="none" stroke="#2d1b33" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(424 324)"><rect width="408" height="92" rx="16" fill="#fffbe6" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#2b3a1e">citrus</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#2b3a1e" opacity=".7">orange, lime and lemon with slate</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#f3722c"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#90be6d"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#f9c74f"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#43aa8b"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#577590"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#f8961e"/>
+<circle cx="362" cy="46" r="26" fill="#f3722c"/><circle cx="362" cy="46" r="26" fill="none" stroke="#2b3a1e" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(848 324)"><rect width="408" height="92" rx="16" fill="#f5f7fb" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#232a3d">arctic</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#232a3d" opacity=".7">frost: pale ice, steel and lavender, one war</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#6f8fb8"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#c9d6e6"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#ffd9ad"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#aab3d6"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#39445e"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#d6cdf2"/>
+<circle cx="362" cy="46" r="26" fill="#5a6ee0"/><circle cx="362" cy="46" r="26" fill="none" stroke="#232a3d" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(0 432)"><rect width="408" height="92" rx="16" fill="#f7f2ea" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#1a1033">jewel</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#1a1033" opacity=".7">deep jewel tones: emerald, amethyst, sapphir</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#0f7b6c"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#5e2ca5"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#e0a100"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#1456a0"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#2a0f4a"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#c2185b"/>
+<circle cx="362" cy="46" r="26" fill="#c2185b"/><circle cx="362" cy="46" r="26" fill="none" stroke="#1a1033" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(424 432)"><rect width="408" height="92" rx="16" fill="#fbfbf8" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#16161a">editorial</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#16161a" opacity=".7">a magazine page: vermilion, cobalt and musta</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#d83a2a"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#1f4fbf"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#f0b429"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#8a8f98"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#1c1c1f"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#9cc3e6"/>
+<circle cx="362" cy="46" r="26" fill="#d83a2a"/><circle cx="362" cy="46" r="26" fill="none" stroke="#16161a" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(848 432)"><rect width="408" height="92" rx="16" fill="#fffaf6" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#3b3560">pastel</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#3b3560" opacity=".7">soft pastels: rose, sky, butter, mint and li</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#ffa3c0"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#a8d8f0"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#ffe6a0"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#b6e6c8"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#b9a9e8"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#ffc9a8"/>
+<circle cx="362" cy="46" r="26" fill="#e85a8f"/><circle cx="362" cy="46" r="26" fill="none" stroke="#3b3560" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(0 540)"><rect width="408" height="92" rx="16" fill="#fff7e8" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#12123a">duotone</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#12123a" opacity=".7">a high-contrast duotone: signal red and ultr</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#ff3b30"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#1f2bd6"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#ff3b30"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#1f2bd6"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#12123a"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#ff8a80"/>
+<circle cx="362" cy="46" r="26" fill="#ff3b30"/><circle cx="362" cy="46" r="26" fill="none" stroke="#12123a" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(424 540)"><rect width="408" height="92" rx="16" fill="#0e0d0b" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#f6ecd2">luxe</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#f6ecd2" opacity=".7">dark luxury: gold and champagne on black, ev</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#d4af37"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#e8d5a0"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#b8862c"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#8c7a5a"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#2a2620"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#f3e3b5"/>
+<circle cx="362" cy="46" r="26" fill="#d4af37"/><circle cx="362" cy="46" r="26" fill="none" stroke="#f6ecd2" stroke-opacity=".12" stroke-width="2"/></g>
+<g transform="translate(848 540)"><rect width="408" height="92" rx="16" fill="#f4fffa" stroke="#000" stroke-opacity=".08"/>
+<text x="20" y="36" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-weight="800" font-size="21" fill="#143a36">mintcoral</text>
+<text x="20" y="60" font-family="Inter,ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#143a36" opacity=".7">fresh mint and coral with a sunny yellow</text>
+<rect x="20" y="70" width="30" height="10" rx="5" fill="#ff6b57"/>
+<rect x="54" y="70" width="30" height="10" rx="5" fill="#3ecfa8"/>
+<rect x="88" y="70" width="30" height="10" rx="5" fill="#ffd36b"/>
+<rect x="122" y="70" width="30" height="10" rx="5" fill="#8fe3d0"/>
+<rect x="156" y="70" width="30" height="10" rx="5" fill="#1f6f66"/>
+<rect x="190" y="70" width="30" height="10" rx="5" fill="#ffb3a3"/>
+<circle cx="362" cy="46" r="26" fill="#f2553f"/><circle cx="362" cy="46" r="26" fill="none" stroke="#143a36" stroke-opacity=".12" stroke-width="2"/></g>
+</svg>
