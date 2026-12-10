@@ -295,3 +295,58 @@ test('fit: a layout that fitted is left as the breaker made it', () => {
   assert.deepEqual(load.plain(K.fit(items, box, {}, mono)), load.plain(K.fit(items, box, { pad: 0 }, mono)));
   assert.equal(K.envelope('pop', items), 0);
 });
+
+test('poster: short lines fill the width, small words are smaller, the page carries the lines already said', () => {
+  const say = 'Back at the hive, she passes the nectar mouth to mouth, and enzymes begin splitting the sugar. Honey is born.',
+    items = say.split(' ').map(text => {
+      const em = text === 'enzymes',
+        small = K.SMALLS.has(text.toLowerCase().replace(/[^a-z]/g, ''));
+      return { text, em, small, scale: em ? K.EM : small ? K.SMALL : 1 };
+    }),
+    box = { x: 120, y: 540, w: 840, h: 790 },
+    F = K.fit(items, box, { fill: K.FILL }, mono),
+    at = K.place(items, box, F, mono),
+    lands = items.map((_, n) => 1 + n * 0.3),
+    P = K.poster(items, F, box, lands, 0);
+  const lines = F.pages.flatMap(pg => pg.lines);
+  for (const ln of lines) {
+    assert.ok(ln.w <= box.w + 0.5, `a line ${ln.w} px wide in ${box.w}`);
+    // a line set no larger than FILL × (one without the emphasised word no larger than it), a line of small words alone
+    // at its size, and a line that could grow spans at least 90 % of the width
+    const cap = ln.items.every(n => items[n].scale === K.SMALL) ? 1 : ln.items.some(n => items[n].em) ? K.FILL : K.EM;
+    assert.ok(ln.size <= F.size * cap + 1e-6, `line size ${ln.size}`);
+    if (ln.size < F.size * cap - 1e-6) assert.ok(ln.w >= box.w * 0.9, `a line ${ln.w} px could have filled ${box.w}`);
+    const end = items[ln.items[ln.items.length - 1]];
+    assert.ok(!(ln.items.length > 1 && end.small && /\w$/.test(end.text)), `a line ends on a small word: ${ln.items.map(n => items[n].text).join(' ')}`);
+  }
+  assert.ok(lines.some(ln => ln.size > F.size * 1.15), 'a short line is set larger than the base');
+  const the = items.findIndex(i => i.text === 'the'),
+    hive = items.findIndex(i => i.text === 'hive,');
+  if (at[the].line === at[hive].line && at[the].page === at[hive].page) assert.ok(at[the].size < at[hive].size * 0.8, 'a function word is smaller');
+  // the window: every state fits the box, ends on its line, and keeps the line before it whenever the two fit
+  P.states.forEach((st, c) => {
+    let H = 0;
+    for (let j = st.a; j <= c; j++) H += P.lines[j].h * st.r[j];
+    assert.ok(H <= box.h + 0.5, `state ${c} is ${H} px tall`);
+    assert.ok(st.y[st.a] - (P.lines[st.a].h * st.r[st.a]) / 2 >= box.y - 0.5, `state ${c} starts inside the box`);
+    if (c > 0 && P.lines[c - 1].h * st.r[c - 1] + P.lines[c].h <= box.h) assert.ok(st.a < c, `state ${c} carries the line before it`);
+    for (let j = st.a; j < c; j++)
+      if (P.lines[j].sent < P.lines[c].sent) assert.ok(P.lines[j].size * st.r[j] <= P.lines[c].size * K.RECEDE + 1e-6, `line ${j} of state ${c} recedes`);
+      else assert.equal(st.r[j], 1, `line ${j} of state ${c}`);
+  });
+  const second = P.lines.findIndex(l => l.sent === 1);
+  assert.ok(second > 0 && P.states[second].a < second, 'the new sentence keeps the last one above it');
+  assert.ok(P.states[second].r[second - 1] <= K.RECEDE, 'set smaller: the sentence said');
+  // the turn: the old state at the line's first word, the new one TURN seconds later; a line that leaves fades out
+  for (let c = 1; c < P.lines.length; c++) {
+    const t0 = P.starts[c];
+    for (let j = 0; j < c; j++) {
+      const a = K.lineAt(P, j, c, t0),
+        b = K.lineAt(P, j, c, t0 + K.TURN + 0.01),
+        old = P.states[c - 1];
+      if (j >= old.a) assert.ok(a && Math.abs(a.y - old.y[j]) < 1e-6 && a.alpha === 1, `line ${j} starts where it was`);
+      if (j >= P.states[c].a) assert.ok(b && Math.abs(b.y - P.states[c].y[j]) < 1e-6 && !b.moving, `line ${j} settles`);
+      else assert.equal(b, null, `line ${j} has left by the end of the turn`);
+    }
+  }
+});

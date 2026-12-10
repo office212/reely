@@ -144,8 +144,10 @@ and checks this file's catalog — on a PR in parallel jobs (unit + build, six s
 it only when `tools/ci_scope.py` finds a cast file changed (`_cast.js` `_skin.js` `_models.js` `realistic.js`, assets, …).
 A new heavy cast test gets the tag; `reely selftest --plan --shard 6/6` shows where every check runs. Do not change the look of the existing styles or palettes. English only; the frame is 1080×1920 (9:16) unless the
 file says `//@aspect 16:9` or `1:1` — the 9:16 render of every file stays byte for byte what it was (see "Aspect ratios").
-The README's pictures (`docs/img/readme-*.webp`) are drawn from the repository by `python3 tools/gallery.py` (`--only <panel>`,
-`--list`): after a change that shows, draw its panel again and commit it with the change.
+The README's pictures (`docs/img/readme-*.webp`, and its front: the hero `hero-{dark,light}.svg`, `palettes.svg`, the
+animated `reel` `demo` `card-*` cut from proxy records and the `styles-wall`) are drawn from the repository by
+`python3 tools/gallery.py` (`--only <panel>`, `--list`): after a change that shows, draw its panel again and commit it with
+the change (`tests/unit/readme_links_test.py`: every picture and anchor resolves, the vectors are current, an animation < 2.5 MB).
 The complete guide (`docs/reely-guide.html` + `.pdf`) is assembled from `docs/guide/parts/*.html` by
 `python3 tools/guide.py`: a change a user would look up there gets its part edited and the guide built again.
 
@@ -1331,8 +1333,15 @@ timings: a kinetic scene needs `say` and `//@narration`, `--estimate` is enough)
 (default true: with recorded audio the loudest words are set heavier), `beat: true | 'beat' | 'half' | 'bar'` (a word
 snaps to a grid line inside it, at most 0.1 s late; needs a beat grid), `from` / `to` (which words), `size` (40–300, the
 largest type), `color`, `accent`, `captions`, and the shared `slot` `box` `title` `pulse`. `at` `land` `enter` `stagger`
-fail the build: the words time it. The fitter shrinks the type from 150 px to 56 px until the words fit; a sentence end
-turns the page. A page is never taller than its box: when an emphasised word (1.3×) joins a line after the breaker has
+fail the build: the words time it. The fitter shrinks the type from 150 px to 56 px until the words fit. **A poster**:
+every line is set to fill the stage's width (a short line up to 1.7× the base: `Reel.kinetic.FILL`), the small function
+words (`the of and to is` …: `SMALLS`) at 0.72×, an emphasised word on a bar of the accent (the word in the ink, white or
+near-black, whichever reads best on it), a stressed one over an accent rule; the lines already said stay on the page
+while the next lands — a full page slides up to make room for the next line (0.34 s, the oldest leaving at the box's top)
+instead of emptying the stage, and a sentence said stays above the one being said, 0.62× smaller (`Reel.kinetic.poster`,
+`lineAt`). An explicit `size` sets every line at that size (no fill). Fixture `tests/kinetic_poster.scene.js`
+(`tests/browser/kinetic_poster.py`: words on the page and their share of the stage on every frame, six kinetic styles ×
+four styles). A page is never taller than its box: when an emphasised word (1.3×) joins a line after the breaker has
 measured it, the lines are paged again by their true heights (a layout that fitted is left as it was), and the style's
 settled motion keeps its room inside the box (`Reel.kinetic.envelope`: the wave's bob, a slam's jolt); a slam starts from
 at most the size that keeps the word inside the frame. Fixture `tests/kinetic_fit.scene.js` (`tests/browser/kinetic_fit.py`:
@@ -1879,7 +1888,7 @@ Entrance (what `land` counts back from): 0.85 s per bar — it has grown and its
 
 #### `kinetic`
 
-The scene's narration as moving type: every word lands in the stage as it is said, sized and broken into lines that fit, emphasised words bigger and in the accent. The captions step aside (the type is the caption).
+The scene's narration as moving type, composed like a poster: every word lands in the stage as it is said, each line set to fill the width, small words smaller, emphasised words bigger on a bar of the accent; the lines said stay on the page while the next lands (a full page slides up). The captions step aside (the type is the caption).
 
 | parameter | |
 |---|---|
@@ -1889,9 +1898,9 @@ The scene's narration as moving type: every word lands in the stage as it is sai
 | `beat` | true \| 'beat' \| 'half' \| 'bar' — each word lands on the nearest line of the music's grid (within the word) |
 | `from` | only the words said from this time or anchor on |
 | `to` | …and before this one |
-| `size` | the largest type size in px (default: as large as the stage allows, at most 150) |
+| `size` | the type size in px for every line (default: as large as the stage allows, at most 150, a short line set up to 1.7× to fill the width) |
 | `color` | colour of the words (default: the readable ink) |
-| `accent` | colour of the emphasised words (default: the accent) |
+| `accent` | colour of the bar under an emphasised word and the rule under a stressed one (default: the accent) |
 | `captions` | true keeps the caption chip under the type (default: no captions in this scene) |
 
 Entrance (what `land` counts back from): none of its own — it is there from the first frame, and each word lands as it is said (its first sound, less 0.05 s; or the nearest grid line with `beat`); `at`, `land` and `enter` are refused.
