@@ -35,7 +35,7 @@
         camera: 'settle',
         blocks: [
           { type: 'counter', to: 1000, unit: 'flowers', label: 'on one trip', object: 'sun', land: '@thousand+0.4' },
-          { type: 'particles', kind: 'petals', burst: '@trip', origin: [540, 1250], count: 50, at: 0 },
+          { type: 'particles', kind: 'petals', burst: '@trip', origin: [540, 640], count: 50, at: 0 },
         ] },
       { tension: 0.95, bg: 'warm', title: 'Passed from *mouth* to mouth', transition: { type: 'slide', dir: 'up' },
         say: 'Back at the hive, she passes the nectar mouth to mouth, and *enzymes* begin splitting the sugar.',

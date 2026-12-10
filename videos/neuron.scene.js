@@ -46,7 +46,7 @@
         ] },
       { tension: 0.45, bg: 'night', title: 'Wrapped in *myelin*', transition: { type: 'curl', from: 'bottom-right' },
         say: 'Fatty sleeves called myelin wrap the axon, so the spark leaps from gap to gap instead of crawling the whole way.',
-        block: { type: 'cutaway', shape: 'rings', layers: [{ label: 'myelin sleeve', note: 'fat that insulates' }, { label: 'axon', note: 'the wire', at: '@axon' }, { label: 'the signal', at: '@spark' }] } },
+        block: { type: 'cutaway', layers: [{ label: 'myelin sleeve', note: 'fat that insulates' }, { label: 'axon', note: 'the wire', at: '@axon' }, { label: 'the signal', at: '@spark' }] } },
       { tension: 0.5, bg: 'night', title: 'Across the *gap*', transition: { type: 'slide', dir: 'up' },
         say: 'At the end it cannot jump the gap, so it spills chemical messengers that drift across and knock on the next cell.',
         camera: { move: 'orbit', dir: 'left' },
