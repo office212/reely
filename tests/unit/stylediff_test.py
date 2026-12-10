@@ -142,6 +142,7 @@ ok(D.parse_label("flat") == ("flat", None) and D.parse_label("genome:zuba") == (
 ok(D.parse_label("flat@ocean accent=#ff0066") == ("flat", "ocean accent=#ff0066"), "a style in a palette")
 ok(D.parse_label("flat%coral=#3a86ff") == ("flat", None) and D.patch_of("flat%coral=#3a86ff,accent=#111111") == {"coral": "#3a86ff", "accent": "#111111"}, "a patched style")
 ok(D.probe_base("flat%coral=#3a86ff") == "flat" and D.probe_base("origami@candy accent=#3a86ff") == "origami@candy" and D.probe_base("origami@ocean") == "origami", "probe bases")
+ok(D._style_exists("flat") and D._style_exists("genome:zuba") and not D._style_exists("genome:nosuch") and not D._style_exists("nosuch"), "a partial --update keeps the genomes' signatures")
 
 # ── differ from the last videos ────────────────────────────────────────────
 ledger = {"videos": [{"style": "c"}, {"style": "a", "palette": None}]}

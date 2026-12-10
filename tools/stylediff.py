@@ -331,6 +331,14 @@ def probe_base(label):
     return style
 
 
+def _style_exists(style):
+    """Whether a cached label's style is still in the repository: a style file, or a genome's JSON (a partial --update
+    keeps every other style's signature, the genomes' included)."""
+    if style.startswith("genome:"):
+        return (ROOT / "styles" / "genomes" / f"{style.split(':', 1)[1]}.json").is_file()
+    return (ROOT / "styles" / f"{style}.js").is_file()
+
+
 def parse_label(label):
     """'flat' · 'genome:zuba' · 'flat@ocean' · 'flat@ocean accent=#ff0066' → (style, palette or None). A '%' part (a
     patched style, see patch_of) is not a palette."""
@@ -785,7 +793,7 @@ def main(argv=None):
     if a.update:
         old = load_cache()
         old.update({lab: {"key": cache_key(lab), "signature": sigs[lab]} for lab in every})
-        save_cache({k: v for k, v in old.items() if k in every or (ROOT / "styles" / f"{parse_label(k)[0]}.js").is_file()})
+        save_cache({k: v for k, v in old.items() if k in every or _style_exists(parse_label(k)[0])})
         print(f"✓ {CACHE.relative_to(ROOT)}  ({len(every)} signatures)")
     style_sigs = {k: sigs[k] for k in dict.fromkeys(labels + [x for p in probes for x in (probe_base(p), p)])}
     if a.calibrate:

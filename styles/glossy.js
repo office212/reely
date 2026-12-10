@@ -91,11 +91,51 @@
     });
     return { img, x: bx - m, y: by - m, w: bw + 2 * m, h: bh + 2 * m };
   }
+  // Under //@palette a light palette's slots can be paler than the studio sweep behind them (pastel on a pale sky): such a
+  // colour is moulded a few shades deeper, toward its own dark tone, until it stands SEP : 1 off the sweep's lighter half.
+  // Glossy in its own colours never takes this path, and a colour that already stands off the ground is kept as it is.
+  const SEP = 1.75,
+    deep = new Map();
+  function body(color) {
+    if (!R.palette || cur.dark || !cur.M || !cur.M.sky) return color;
+    const ground = R.contrast(cur.M.sky[1], '#000') > R.contrast(cur.M.sky[2], '#000') ? cur.M.sky[1] : cur.M.sky[2],
+      key = color + '|' + ground;
+    if (!deep.has(key)) {
+      let [h, s, l] = hsl(color),
+        c = R.hex(color);
+      for (let i = 0; i < 30 && R.contrast(c, ground) < SEP; i++) {
+        l = Math.max(0.2, l - 0.025); // deeper and a little richer: a pastel moulded in a darker plastic, never a grey
+        s = Math.min(Math.max(s, 0.62), s + 0.012);
+        c = fromHsl(h, s, l);
+      }
+      deep.set(key, c);
+    }
+    return deep.get(key);
+  }
+  function hsl(color) {
+    const [r, g, b] = R.parseColor(color).map(v => v / 255),
+      hi = Math.max(r, g, b),
+      lo = Math.min(r, g, b),
+      l = (hi + lo) / 2,
+      d = hi - lo;
+    if (!d) return [0, 0, l];
+    const h = hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h * 60, d / (1 - Math.abs(2 * l - 1)), l];
+  }
+  function fromHsl(h, s, l) {
+    const a = s * Math.min(l, 1 - l),
+      f = n => {
+        const k = (n + h / 30) % 12;
+        return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+      };
+    return R.hex([f(0), f(8), f(4)]);
+  }
   /** paint.fill — glossy form; grow 0..1 inflates it with an elastic pop. */
   function fill(ctx, P, o = {}) {
     const g = o.grow == null ? 1 : clamp(o.grow);
     if (g <= 0 || P.length < 3) return;
-    const s = gloss(P, o.color || PAL.blue, o),
+    const col = o.key ? o.color || PAL.blue : body(o.color || PAL.blue), // a ball (keyed) rolls on the floor, not the sweep
+      s = gloss(P, col, o),
       k = g < 1 ? ease.outElastic(g) : 1,
       cx = s.x + s.w / 2,
       cy = s.y + s.h / 2;
