@@ -16,8 +16,11 @@
  *   color, accent   the colour of the words and of the emphasised ones (palette roles or literals)
  *   captions   true keeps the caption chip. By default a scene with kinetic type shows no captions: the type IS the
  *              caption (Reel.internals.captionsOff)
- * The words are broken into lines and pages that fit the stage (fit(), in the style's display font: the first page
- * holds as many words as fit; a sentence end always turns the page), set in the style's fonts, timed by the motion
+ * The words are broken into lines that fit the stage (fit(), in the style's display font; a sentence end always ends a
+ * line) and composed as a poster: each line set to fill the width (a short one up to FILL ×), the small function words
+ * SMALL ×, an emphasised word on a bar of the accent and a stressed one over an accent rule; the lines already said stay
+ * on the page while the next lands, a full page sliding up to make room, a sentence said carried RECEDE × smaller above
+ * the one being said (poster(), lineAt()) — so the stage never empties at a page turn. Set in the style's fonts, timed by the motion
  * signature (Reel.blocks.pop) and drawn through Reel.blocks.text, so the layout QA judges every word. While a word is
  * still flying in, the QA judges the place it lands on (its box is reported there, invisibly) and the flight is drawn
  * with the QA muted, as a whip of the camera is.
@@ -56,7 +59,15 @@
   };
   const LH = 1.26; // line height: a word's box is 1.14 × its size (Reel.blocks.text), the rest is the air the wave bobs in
   const EM = 1.3, // an emphasised word's size
-    STRESS = 1.1; // a stressed one's
+    STRESS = 1.1, // a stressed one's
+    SMALL = 0.72, // a small function word's ("the", "of", "and"): the poster's hierarchy
+    FILL = 1.7, // a short line is set up to this much larger, so it fills the stage's width
+    RECEDE = 0.62, // the lines of a sentence already said, carried above the one being said
+    TURN = 0.34; // seconds a new line takes to make its room (the lines above it slide up, the oldest leave)
+  /** The small words of English a poster sets smaller: articles, prepositions, conjunctions, the copula. */
+  const SMALLS = new Set(
+    'a an the of to in on at by for from with into onto as and or but nor so than that is are was were be been its it'.split(' '),
+  );
   const quote = v => (typeof v === 'string' ? `'${v}'` : JSON.stringify(v));
 
   // ── words ──────────────────────────────────────────────────────────────
@@ -104,7 +115,7 @@
     // out taller than the box: when one does (or leaves no room for the motion), the lines are paged again by their
     // true heights; a layout that fitted is left exactly as it was
     const lay = (its, s) => {
-      const r = breakAt(its, box, s, lh, stack, measure),
+      const r = breakAt(its, box, s, lh, stack, measure, stack ? 1 : +o.fill || 1),
         room = box.h - 2 * padAt(s) + 0.5;
       return widows(r.pages.every(p => p.h <= room) ? r : repage(r, room), items, room);
     };
@@ -172,7 +183,7 @@
     }
     return { space: r.space, pages };
   }
-  function breakAt(items, box, size, lh, stack, measure) {
+  function breakAt(items, box, size, lh, stack, measure, fill) {
     const space = measure(' ', size),
       pages = [];
     let page = { lines: [], h: 0 },
@@ -185,6 +196,12 @@
         line.size = size * k;
         line.w *= k;
         line.h = line.size * line.top * lh;
+      } else if (fill > 1) {
+        // a poster's line: a short one is set larger until it spans the width (at most `fill` ×), a full one as it is
+        const k = Math.max(1, Math.min(fill, (box.w * 0.98) / Math.max(1, line.w)));
+        line.size = size * k;
+        line.w *= k;
+        line.h *= k;
       }
       page.lines.push(line);
       page.h += line.h;
@@ -312,12 +329,13 @@
       if (!(w.t0 >= from && w.t0 < to) || !w.text) return;
       const em = w.em || emAt.has(+w.t0.toFixed(3)),
         st = !em && stressed[n];
-      items.push({ text: w.text, em, stress: st, scale: em ? EM : st ? STRESS : 1, t0: w.t0, t1: w.t1 });
+      const small = !em && !st && SMALLS.has(bare(w.text));
+      items.push({ text: w.text, em, stress: st, small, scale: em ? EM : st ? STRESS : small ? SMALL : 1, t0: w.t0, t1: w.t1 });
     });
     const style = spec.style || 'pop',
       weight = 800,
       measure = (str, size) => R.type.measure(ctx, str, `${weight} ${(+size).toFixed(2)}px ${fonts.display}`),
-      F = fit(items, box, { size: spec.size, lh: LH, mode: style === 'stack' ? 'stack' : 'flow', pad: envelope(style, items) }, measure),
+      F = fit(items, box, { size: spec.size, lh: LH, mode: style === 'stack' ? 'stack' : 'flow', fill: spec.size ? 1 : FILL, pad: envelope(style, items) }, measure),
       at = place(items, box, F, measure);
     let grid = null;
     if (spec.beat) {
@@ -329,7 +347,8 @@
     }
     const lands = landTimes(items, grid),
       pageAt = F.pages.map(pg => lands[pg.lines[0].items[0]]); // a page shows from its first word
-    L = { key, items, F, at, lands, pageAt, weight, measure };
+    const P = poster(items, F, box, lands, envelope(style, items));
+    L = { key, items, F, at, lands, pageAt, weight, measure, P };
     fits.set(spec, L);
     return L;
   }
@@ -346,123 +365,240 @@
   }
   const DUR = { pop: 0.34, slam: 0.22, type: 0, wave: 0.5, stack: 0.32, split: 0.42 };
 
+  /**
+   * The poster: the fitted lines as one column that grows down the stage and scrolls — a pure function of the layout.
+   * Every line (its words placed by place(), its own size) belongs to a sentence; while line c is the one being said,
+   * the page shows lines a…c: as many of the lines before c as fit the box above it, those of an earlier sentence set
+   * RECEDE × smaller (the sentence said, carried as a kicker above the one being said). The column is centred in the box,
+   * so it grows from the middle and a full page slides up as the next line makes its room — the stage never empties at
+   * a page turn. → { lines: [{ items, sent, h, first }], states: [{ a, c, y: [centre per line 0…c], r: [scale] }] }.
+   */
+  function poster(items, F, box, lands, pad) {
+    const lines = [];
+    let sent = 0;
+    for (const pg of F.pages)
+      for (const ln of pg.lines) {
+        lines.push({ items: ln.items, sent, h: ln.h, first: ln.items[0] });
+        if (STOP.test(items[ln.items[ln.items.length - 1]].text)) sent++;
+      }
+    const padPx = typeof pad === 'function' ? +pad(F.size) || 0 : +pad || 0,
+      room = box.h - 2 * Math.max(0, padPx - (F.size * (LH - 1.14)) / 2) + 0.5;
+    const states = lines.map((ln, c) => {
+      const r = lines.slice(0, c + 1).map(l => (l.sent < ln.sent ? RECEDE : 1));
+      let a = c,
+        H = lines[c].h;
+      while (a > 0 && H + lines[a - 1].h * r[a - 1] <= room) H += lines[--a].h * r[a];
+      const y = new Array(c + 1);
+      let top = box.y + (box.h - H) / 2;
+      for (let j = a; j <= c; j++) {
+        y[j] = top + (lines[j].h * r[j]) / 2;
+        top += lines[j].h * r[j];
+      }
+      for (let j = a - 1; j >= 0; j--) y[j] = y[j + 1] - (lines[j + 1].h * r[j + 1]) / 2 - (lines[j].h * r[j]) / 2; // above the box
+      return { a, c, y, r };
+    });
+    const lineOf = new Array(items.length);
+    lines.forEach((ln, j) => ln.items.forEach(n => (lineOf[n] = j)));
+    return { lines, states, lineOf, starts: lines.map(ln => lands[ln.first]) };
+  }
+  /**
+   * Where line j is at scene time t: { y (its centre), r (its scale), alpha, moving } — between the state before the
+   * current line began and the state after it, over TURN seconds; null when it is not on the page.
+   */
+  function lineAt(P, j, c, t) {
+    const S1 = P.states[c],
+      e = c > 0 ? clamp((t - P.starts[c]) / TURN) : 1;
+    const inNew = j >= S1.a && j <= c;
+    if (e >= 1 || j === c) return inNew ? { y: S1.y[j], r: S1.r[j], alpha: 1, moving: false } : null;
+    const S0 = P.states[c - 1],
+      inOld = j >= S0.a && j <= c - 1;
+    if (!inNew && !inOld) return null;
+    const k = ease.ioCubic ? ease.ioCubic(e) : e;
+    return {
+      y: lerp(S0.y[j], S1.y[j], k),
+      r: lerp(S0.r[j], S1.r[j], k),
+      alpha: inNew && inOld ? 1 : inNew ? k : 1 - k,
+      moving: true,
+      settle: inNew ? { y: S1.y[j], r: S1.r[j] } : null,
+      leaving: !inNew,
+    };
+  }
+  /** The colour a word reads in on its accent bar: the ink, white or near-black — whichever contrasts most with the bar. */
+  function onAccent(ink, bar) {
+    const c = R.type.contrast;
+    return [ink, '#ffffff', '#16130e'].reduce((best, x) => (c(x, bar) > c(best, bar) ? x : best));
+  }
+
   /** Draw a kinetic block (blocks.js 'kinetic' → here). */
   function draw(ctx, S, spec, box) {
     const L = layoutOf(ctx, S, spec, box),
       style = spec.style || 'pop',
       t = S.t,
       col = spec.color != null ? R.blocks.color(S, spec.color) : S.ink,
-      acc = R.blocks.color(S, spec.accent != null ? spec.accent : 'accent');
+      acc = R.blocks.color(S, spec.accent != null ? spec.accent : 'accent'),
+      P = L.P;
     if (!L.items.length) return;
-    // the page on screen: the last one whose first word has landed (the first page waits for its first word)
-    let p = -1;
-    for (let k = 0; k < L.pageAt.length; k++) if (t >= L.pageAt[k] - 0.001) p = k;
-    if (p < 0) return;
-    const next = L.pageAt[p + 1],
-      out = next == null ? 1 : 1 - clamp((t - (next - 0.18)) / 0.16); // the page fades as the next one is due
-    if (out <= 0) return;
-    const g = R.motion ? R.motion.sigIn(S) : null;
+    // the line being said: the line of the last word that has landed (nothing before the first word)
+    let last = -1;
+    for (let n = 0; n < L.items.length; n++) if (t >= L.lands[n]) last = n;
+    if (last < 0) return;
+    const c = P.lineOf[last],
+      cx = box.x + box.w / 2,
+      g = R.motion ? R.motion.sigIn(S) : null,
+      inkOnBar = onAccent(col, acc);
     // slam: an emphasised word that lands jolts the page — a short decaying shake, the same on every render
     let jolt = 0;
     if (style === 'slam')
       L.items.forEach((it, n) => {
-        if (L.at[n].page !== p || !it.em) return;
+        if (!it.em || n > last || P.lineOf[n] < P.states[c].a) return;
         const d = t - (L.lands[n] + DUR.slam);
         if (d >= 0 && d < 0.3) jolt += Math.sin(d * 70) * Math.exp(-d * 16) * it.scale * JOLT;
       });
     ctx.save();
     if (jolt) ctx.translate(0, jolt);
-    L.items.forEach((it, n) => {
-      const P = L.at[n];
-      if (P.page !== p || t < L.lands[n]) return;
-      const dur = style === 'type' ? Math.max(0.12, Math.min(0.6, it.t1 - it.t0)) : DUR[style],
-        k = R.blocks.pop(S, L.lands[n], dur), // on the signature's clock (its tempo, its twos)
-        o = {
-          size: P.size,
-          minSize: P.size,
-          maxWidth: P.w * 1.04 + 4,
-          maxLines: 1,
-          weight: it.em || it.stress ? 900 : L.weight,
-          lineHeight: 1.14,
-          color: it.em ? acc : col,
-          box,
-          block: 'kinetic',
-        };
-      if (out < 1) o.alpha = out;
-      const settled = k >= 1 && out >= 1;
-      // the wave keeps running through a settled line: a slow bob, phased along the line
-      const bob = style === 'wave' ? Math.sin(t * 2.6 - P.x * 0.008 - P.line * 0.9) * P.size * 0.035 : 0;
-      if (settled && style !== 'type') {
-        R.blocks.text(ctx, S, it.text, P.x, P.y + bob, o);
-        return;
-      }
-      if (style === 'type') {
-        const typed = k >= 1 ? it.text.length : Math.max(1, Math.ceil(it.text.length * k)),
-          str = it.text.slice(0, typed),
-          left = P.x - P.w / 2;
-        if (typed >= it.text.length && settled) {
-          R.blocks.text(ctx, S, it.text, P.x, P.y, o);
-        } else {
-          if (out >= 1) R.blocks.text(ctx, S, it.text, P.x, P.y, Object.assign({}, o, { alpha: 0 })); // where it lands, for the QA
-          muted(() => R.blocks.text(ctx, S, str, left, P.y, Object.assign({}, o, { align: 'left', maxWidth: P.w * 1.04 + 4 })));
-        }
-        // the cursor: after the last letter while the word is typed, blinking after the last word of the page until the next
-        const last = n + 1 >= L.items.length || L.at[n + 1].page !== p || t < L.lands[n + 1];
-        if (last && (k < 1 || Math.floor(t * 2.4) % 2 === 0)) {
-          const cw = Math.max(6, P.size * 0.09),
-            x = left + L.measure(str, P.size) + P.size * 0.08;
-          ctx.save();
-          ctx.globalAlpha *= out;
-          ctx.fillStyle = acc;
-          ctx.fillRect(x, P.y - P.size * 0.5, cw, P.size);
-          ctx.restore();
-        }
-        return;
-      }
-      if (out >= 1) R.blocks.text(ctx, S, it.text, P.x, P.y + bob, Object.assign({}, o, { alpha: 0 })); // the place it lands, for the QA
-      muted(() => {
-        ctx.save();
-        ctx.translate(P.x, P.y + bob);
-        let a = 1;
-        if (style === 'pop' || style === 'stack') {
-          const c = g ? R.motion.shape(k, g) : ease.outBack(k),
-            s = lerp(style === 'stack' ? 0.2 : 0.4, 1, c);
-          if (style === 'stack') ctx.scale(s, lerp(0.7, 1, c));
-          else ctx.scale(s, s);
-          a = clamp(k * 3);
-        } else if (style === 'slam') {
-          const c = ease.outExpo ? ease.outExpo(k) : 1 - Math.pow(1 - k, 4),
-            // from twice its size (an emphasised word from 2.6×) — but never from outside the frame
-            far = Math.min(P.x / (P.w / 2), (S.W - P.x) / (P.w / 2), P.y / (P.size * 0.57), (S.H - P.y) / (P.size * 0.57)),
-            s = lerp(Math.max(1, Math.min(it.em ? 2.6 : 2, far)), 1, c);
-          ctx.scale(s, s);
-          a = clamp(k * 4);
-        } else if (style === 'wave') {
-          const c = ease.outCubic(k);
-          ctx.translate(0, (1 - c) * P.size * 0.9);
-          a = clamp(k * 1.8);
-        } else if (style === 'split') {
-          const c = g ? R.motion.shape(k, g) : ease.outCubic(k),
-            dx = (1 - c) * Math.max(160, P.w * 1.2),
-            hh = P.size * 0.62,
-            ww = P.w / 2 + P.size;
-          ctx.globalAlpha *= clamp(k * 2.5) * out;
-          for (const half of [-1, 1]) {
+    // the accent behind a word, drawn in the word's own frame (x, y its centre; w × size its box; k how far it is in):
+    // a bar of the accent under an emphasised word (the word then in the colour that reads on it), a rule under a
+    // stressed one
+    const accent = (it, x, y, w, size, k) => {
+      if (!(it.em || it.stress) || k <= 0) return;
+      ctx.save();
+      ctx.fillStyle = acc;
+      const grow = clamp(k * 1.6);
+      if (it.em) {
+        const padX = size * 0.16,
+          bw = (w + 2 * padX) * grow;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x - w / 2 - padX, y - size * 0.6, bw, size * 1.2, size * 0.12);
+        else ctx.rect(x - w / 2 - padX, y - size * 0.6, bw, size * 1.2);
+        ctx.fill();
+      } else ctx.fillRect(x - w / 2, y + size * 0.565, w * grow, Math.max(3, size * 0.055));
+      ctx.restore();
+    };
+    const lo = Math.max(0, Math.min(P.states[c].a, c > 0 ? P.states[c - 1].a : 0));
+    for (let j = lo; j <= c; j++) {
+      const at = lineAt(P, j, c, t);
+      if (!at || at.alpha <= 0) continue;
+      for (const n of P.lines[j].items) {
+        if (n > last) continue;
+        const it = L.items[n],
+          Q = L.at[n],
+          // the word as this line is now: scaled about the box's middle by the line's recession
+          x = cx + (Q.x - cx) * at.r,
+          size = Q.size * at.r,
+          w = Q.w * at.r,
+          dur = style === 'type' ? Math.max(0.12, Math.min(0.6, it.t1 - it.t0)) : DUR[style],
+          k = R.blocks.pop(S, L.lands[n], dur), // on the signature's clock (its tempo, its twos)
+          o = {
+            size,
+            minSize: size,
+            maxWidth: w * 1.04 + 4,
+            maxLines: 1,
+            weight: it.em || it.stress ? 900 : L.weight,
+            lineHeight: 1.14,
+            color: it.em ? inkOnBar : col,
+            box,
+            block: 'kinetic',
+          };
+        // the wave keeps running through a settled line: a slow bob, phased along the line
+        const bob = style === 'wave' ? Math.sin(t * 2.6 - Q.x * 0.008 - j * 0.9) * size * 0.035 : 0,
+          y = at.y + bob;
+        if (at.moving) {
+          // a line making room: drawn as it travels with the QA muted (a leaving one clipped to the box), its place
+          // reported where it settles
+          if (at.settle && k >= 1) {
+            const sx = cx + (Q.x - cx) * at.settle.r,
+              ss = Q.size * at.settle.r;
+            R.blocks.text(ctx, S, it.text, sx, at.settle.y + bob, Object.assign({}, o, { size: ss, minSize: ss, maxWidth: Q.w * at.settle.r * 1.04 + 4, alpha: 0 }));
+          }
+          muted(() => {
             ctx.save();
-            ctx.beginPath();
-            ctx.rect(-ww, half < 0 ? -hh : 0, ww * 2, hh);
-            ctx.clip();
-            R.blocks.text(ctx, S, it.text, half < 0 ? -dx : dx, 0, Object.assign({}, o, { alpha: null }));
+            if (at.leaving) {
+              ctx.beginPath();
+              ctx.rect(box.x - 40, box.y, box.w + 80, box.h + 40);
+              ctx.clip();
+            }
+            ctx.globalAlpha *= at.alpha;
+            accent(it, x, y, w, size, 1);
+            R.blocks.text(ctx, S, it.text, x, y, o);
+            ctx.restore();
+          });
+          continue;
+        }
+        const settled = k >= 1;
+        if (settled && style !== 'type') {
+          accent(it, x, y, w, size, 1);
+          R.blocks.text(ctx, S, it.text, x, y, o);
+          continue;
+        }
+        if (style === 'type') {
+          const typed = k >= 1 ? it.text.length : Math.max(1, Math.ceil(it.text.length * k)),
+            str = it.text.slice(0, typed),
+            left = x - w / 2;
+          accent(it, x, y, w, size, typed / it.text.length);
+          if (typed >= it.text.length && settled) {
+            R.blocks.text(ctx, S, it.text, x, y, o);
+          } else {
+            R.blocks.text(ctx, S, it.text, x, y, Object.assign({}, o, { alpha: 0 })); // where it lands, for the QA
+            muted(() => R.blocks.text(ctx, S, str, left, y, Object.assign({}, o, { align: 'left', maxWidth: w * 1.04 + 4 })));
+          }
+          // the cursor: after the last letter while the word is typed, blinking after the last word said until the next
+          if (n === last && (k < 1 || Math.floor(t * 2.4) % 2 === 0)) {
+            const cw = Math.max(6, size * 0.09),
+              xc = left + L.measure(str, size) + size * 0.08;
+            ctx.save();
+            ctx.fillStyle = it.em ? inkOnBar : acc;
+            ctx.fillRect(xc, y - size * 0.5, cw, size);
             ctx.restore();
           }
-          ctx.restore();
-          return;
+          continue;
         }
-        ctx.globalAlpha *= a;
-        R.blocks.text(ctx, S, it.text, 0, 0, o);
-        ctx.restore();
-      });
-    });
+        R.blocks.text(ctx, S, it.text, x, y, Object.assign({}, o, { alpha: 0 })); // the place it lands, for the QA
+        muted(() => {
+          ctx.save();
+          ctx.translate(x, y);
+          let a = 1;
+          if (style === 'pop' || style === 'stack') {
+            const cc = g ? R.motion.shape(k, g) : ease.outBack(k),
+              s = lerp(style === 'stack' ? 0.2 : 0.4, 1, cc);
+            if (style === 'stack') ctx.scale(s, lerp(0.7, 1, cc));
+            else ctx.scale(s, s);
+            a = clamp(k * 3);
+          } else if (style === 'slam') {
+            const cc = ease.outExpo ? ease.outExpo(k) : 1 - Math.pow(1 - k, 4),
+              // from twice its size (an emphasised word from 2.6×) — but never from outside the frame
+              far = Math.min(x / (w / 2), (S.W - x) / (w / 2), y / (size * 0.57), (S.H - y) / (size * 0.57)),
+              s = lerp(Math.max(1, Math.min(it.em ? 2.6 : 2, far)), 1, cc);
+            ctx.scale(s, s);
+            a = clamp(k * 4);
+          } else if (style === 'wave') {
+            const cc = ease.outCubic(k);
+            ctx.translate(0, (1 - cc) * size * 0.9);
+            a = clamp(k * 1.8);
+          } else if (style === 'split') {
+            const cc = g ? R.motion.shape(k, g) : ease.outCubic(k),
+              dx = (1 - cc) * Math.max(160, w * 1.2),
+              hh = size * 0.62,
+              ww = w / 2 + size;
+            ctx.globalAlpha *= clamp(k * 2.5);
+            accent(it, 0, 0, w, size, cc);
+            for (const half of [-1, 1]) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(-ww, half < 0 ? -hh : 0, ww * 2, hh);
+              ctx.clip();
+              R.blocks.text(ctx, S, it.text, half < 0 ? -dx : dx, 0, Object.assign({}, o, { alpha: null }));
+              ctx.restore();
+            }
+            ctx.restore();
+            return;
+          }
+          ctx.globalAlpha *= a;
+          accent(it, 0, 0, w, size, k);
+          R.blocks.text(ctx, S, it.text, 0, 0, o);
+          ctx.restore();
+        });
+      }
+    }
     ctx.restore();
   }
 
@@ -925,5 +1061,12 @@
     draw,
     check,
     layoutOf,
+    poster,
+    lineAt,
+    SMALL,
+    SMALLS,
+    FILL,
+    RECEDE,
+    TURN,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

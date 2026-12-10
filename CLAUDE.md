@@ -1329,8 +1329,15 @@ timings: a kinetic scene needs `say` and `//@narration`, `--estimate` is enough)
 (default true: with recorded audio the loudest words are set heavier), `beat: true | 'beat' | 'half' | 'bar'` (a word
 snaps to a grid line inside it, at most 0.1 s late; needs a beat grid), `from` / `to` (which words), `size` (40–300, the
 largest type), `color`, `accent`, `captions`, and the shared `slot` `box` `title` `pulse`. `at` `land` `enter` `stagger`
-fail the build: the words time it. The fitter shrinks the type from 150 px to 56 px until the words fit; a sentence end
-turns the page. A page is never taller than its box: when an emphasised word (1.3×) joins a line after the breaker has
+fail the build: the words time it. The fitter shrinks the type from 150 px to 56 px until the words fit. **A poster**:
+every line is set to fill the stage's width (a short line up to 1.7× the base: `Reel.kinetic.FILL`), the small function
+words (`the of and to is` …: `SMALLS`) at 0.72×, an emphasised word on a bar of the accent (the word in the ink, white or
+near-black, whichever reads best on it), a stressed one over an accent rule; the lines already said stay on the page
+while the next lands — a full page slides up to make room for the next line (0.34 s, the oldest leaving at the box's top)
+instead of emptying the stage, and a sentence said stays above the one being said, 0.62× smaller (`Reel.kinetic.poster`,
+`lineAt`). An explicit `size` sets every line at that size (no fill). Fixture `tests/kinetic_poster.scene.js`
+(`tests/browser/kinetic_poster.py`: words on the page and their share of the stage on every frame, six kinetic styles ×
+four styles). A page is never taller than its box: when an emphasised word (1.3×) joins a line after the breaker has
 measured it, the lines are paged again by their true heights (a layout that fitted is left as it was), and the style's
 settled motion keeps its room inside the box (`Reel.kinetic.envelope`: the wave's bob, a slam's jolt); a slam starts from
 at most the size that keeps the word inside the frame. Fixture `tests/kinetic_fit.scene.js` (`tests/browser/kinetic_fit.py`:
