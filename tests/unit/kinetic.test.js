@@ -330,11 +330,13 @@ test('poster: short lines fill the width, small words are smaller, the page carr
     assert.ok(H <= box.h + 0.5, `state ${c} is ${H} px tall`);
     assert.ok(st.y[st.a] - (P.lines[st.a].h * st.r[st.a]) / 2 >= box.y - 0.5, `state ${c} starts inside the box`);
     if (c > 0 && P.lines[c - 1].h * st.r[c - 1] + P.lines[c].h <= box.h) assert.ok(st.a < c, `state ${c} carries the line before it`);
-    for (let j = st.a; j < c; j++) assert.equal(st.r[j], P.lines[j].sent < P.lines[c].sent ? K.RECEDE : 1, `line ${j} of state ${c}`);
+    for (let j = st.a; j < c; j++)
+      if (P.lines[j].sent < P.lines[c].sent) assert.ok(P.lines[j].size * st.r[j] <= P.lines[c].size * K.RECEDE + 1e-6, `line ${j} of state ${c} recedes`);
+      else assert.equal(st.r[j], 1, `line ${j} of state ${c}`);
   });
   const second = P.lines.findIndex(l => l.sent === 1);
   assert.ok(second > 0 && P.states[second].a < second, 'the new sentence keeps the last one above it');
-  assert.equal(P.states[second].r[second - 1], K.RECEDE, 'set smaller: the sentence said');
+  assert.ok(P.states[second].r[second - 1] <= K.RECEDE, 'set smaller: the sentence said');
   // the turn: the old state at the line's first word, the new one TURN seconds later; a line that leaves fades out
   for (let c = 1; c < P.lines.length; c++) {
     const t0 = P.starts[c];

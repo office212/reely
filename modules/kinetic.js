@@ -413,13 +413,14 @@
     let sent = 0;
     for (const pg of F.pages)
       for (const ln of pg.lines) {
-        lines.push({ items: ln.items, sent, h: ln.h, first: ln.items[0] });
+        lines.push({ items: ln.items, sent, h: ln.h, size: ln.size || F.size, first: ln.items[0] });
         if (STOP.test(items[ln.items[ln.items.length - 1]].text)) sent++;
       }
     const padPx = typeof pad === 'function' ? +pad(F.size) || 0 : +pad || 0,
       room = box.h - 2 * Math.max(0, padPx - (F.size * (LH - 1.14)) / 2) + 0.5;
     const states = lines.map((ln, c) => {
-      const r = lines.slice(0, c + 1).map(l => (l.sent < ln.sent ? RECEDE : 1));
+      // a sentence said is set RECEDE × the size of the line being said, at most (a filled short line recedes further)
+      const r = lines.slice(0, c + 1).map(l => (l.sent < ln.sent ? RECEDE * Math.min(1, ln.size / l.size) : 1));
       let a = c,
         H = lines[c].h;
       while (a > 0 && H + lines[a - 1].h * r[a - 1] <= room) H += lines[--a].h * r[a];

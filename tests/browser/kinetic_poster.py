@@ -9,6 +9,7 @@ import statistics
 import sheet
 
 STYLES = ["watercolor", "flat", "neon", "swiss"]
+KINDS = ["slam", "pop", "type", "wave", "stack", "split"]  # the fixture's scenes, in order
 FPS = 12
 MIN_WORDS = 2  # after the first 0.6 s of a scene's type (before: 0 — a page fade emptied the stage)
 MIN_COVER = 0.05  # the share of the stage the words' boxes cover, at the thinnest frame after the first 0.6 s (before: 0)
@@ -41,9 +42,9 @@ def run(h):
     for style in STYLES:
         p = h.open("tests/kinetic_poster.scene.js", style=None if style == "watercolor" else style)
         errors = []
-        for i in range(len(p.starts) - 1):
+        for i in range(len(KINDS)):
             m = measure(p, i)
-            kind = p.eval("i => Reel.internals.scene(i).def.kinetic.style", i)
+            kind = KINDS[i]
             h.check(m["lone"] == 0, f"{style} {kind}: a word alone on the stage on {m['lone']:.0%} of the frames — {m}")
             h.check(m["minWords"] >= MIN_WORDS, f"{style} {kind}: a frame shows only {m['minWords']} word(s) — {m}")
             h.check(m["minCover"] >= MIN_COVER, f"{style} {kind}: the page thins to {m['minCover']:.3f} of the stage — {m}")
@@ -55,5 +56,5 @@ def run(h):
                         h.check(it["contrast"] >= 4.5, f"{style} {kind} t={t:.2f}: 'enzymes' on its bar at {it['contrast']} : 1")
                 errors += [f"{kind} t={t:.2f}: {m}" for key, level, m, _ in sheet.layout_findings(L, t) if level == "error" and key[0] in ("box", "fit", "frame", "safe", "labels", "contrast")]
         h.check(not errors, f"{style}: layout errors:\n    " + "\n    ".join(errors[:6]))
-        p.strip([p.starts[i] + 4.6 for i in range(len(p.starts) - 1)], h.out(f"kinetic_poster-{style}.png"))
+        p.strip([p.starts[i] + 4.6 for i in range(len(KINDS))], h.out(f"kinetic_poster-{style}.png"))
         p.close()
