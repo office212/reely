@@ -2010,7 +2010,7 @@ Reel.video({
 <pre><code>{ type: 'graph', data: [{ label: 'red', value: 1 }, { label: 'green', value: 3 }, { label: 'blue', value: 4.9, at: '@blue' }], unit: '×', highlight: 2 }</code></pre>
 
 <h3 id="block-kinetic"><code>kinetic</code></h3>
-<p>The scene's narration as moving type: every word lands in the stage as it is said, sized and broken into lines that fit, emphasised words bigger and in the accent colour. The captions step aside (the type is the caption). It needs <code>say</code> and <code>//@narration</code> (<code>--estimate</code> is enough).</p>
+<p>The scene's narration as moving type, composed like a poster: every word lands in the stage as it is said, each line set to fill the stage's width (a short line up to 1.7× larger), the small words (<em>the, of, and</em> …) smaller, an emphasised word bigger on a bar of the accent colour. The captions step aside (the type is the caption). It needs <code>say</code> and <code>//@narration</code> (<code>--estimate</code> is enough).</p>
 <table><thead><tr><th>parameter</th><th>meaning</th></tr></thead><tbody>
 <tr><td><code>style</code></td><td><code>'pop'</code> (default) | <code>'slam'</code> | <code>'type'</code> | <code>'wave'</code> | <code>'stack'</code> | <code>'split'</code>: how a word arrives</td></tr>
 <tr><td><code>emphasis</code></td><td><code>['@word', …]</code>: words set bigger and in the accent (or star them in the say: <code>*float*</code>; the stars are not spoken)</td></tr>
@@ -2018,12 +2018,12 @@ Reel.video({
 <tr><td><code>beat</code></td><td><code>true</code> | <code>'beat'</code> | <code>'half'</code> | <code>'bar'</code>: each word lands on the nearest line of the music's grid (within the word, at most 0.1 s late)</td></tr>
 <tr><td><code>from</code></td><td>only the words said from this time or anchor on</td></tr>
 <tr><td><code>to</code></td><td>…and before this one</td></tr>
-<tr><td><code>size</code></td><td>the largest type size in px (40–300; default: as large as the stage allows, at most 150; the fitter shrinks it down to 56)</td></tr>
+<tr><td><code>size</code></td><td>the type size in px for every line (40–300; default: as large as the stage allows, at most 150 — the fitter shrinks it down to 56 — and a short line set up to 1.7× to fill the width)</td></tr>
 <tr><td><code>color</code></td><td>the colour of the words (default: the readable ink)</td></tr>
-<tr><td><code>accent</code></td><td>the colour of the emphasised words (default: the accent)</td></tr>
+<tr><td><code>accent</code></td><td>the colour of the bar under an emphasised word and the rule under a stressed one (default: the accent)</td></tr>
 <tr><td><code>captions</code></td><td><code>true</code> keeps the caption chip under the type (default: no captions in this scene)</td></tr>
 </tbody></table>
-<p><strong>Entrance</strong>: none of its own. The block is there from the first frame, and each word lands as it is said (its first sound, less 0.05 s; or the nearest grid line with <code>beat</code>). <code>at</code>, <code>land</code>, <code>enter</code> and <code>stagger</code> are refused. A sentence end turns the page. There is also a shorthand on the scene: <code>kinetic: 'slam'</code>.</p>
+<p><strong>Entrance</strong>: none of its own. The block is there from the first frame, and each word lands as it is said (its first sound, less 0.05 s; or the nearest grid line with <code>beat</code>). <code>at</code>, <code>land</code>, <code>enter</code> and <code>stagger</code> are refused. The lines already said stay on the page while the next one lands: a full page slides up to make room (the oldest line leaves at the top), and a sentence said stays above the one being said, set smaller — the stage never empties at a page turn. There is also a shorthand on the scene: <code>kinetic: 'slam'</code>.</p>
 <pre><code>{ type: 'kinetic', style: 'slam', emphasis: ['@float'] }</code></pre>
 <table><thead><tr><th>style</th><th>how a word arrives</th></tr></thead><tbody>
 <tr><td><code>pop</code></td><td>each word pops up in place as it is said (the motion signature's pop)</td></tr>

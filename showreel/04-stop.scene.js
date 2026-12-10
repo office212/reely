@@ -124,7 +124,9 @@
         actor: { pose: [[0, 'wow'], ['@go+0.25', 'cheer']], x: 250, y: 1390, scale: 0.6, enter: '@go+0.2', from: 'left' },
         draw(ctx, S) { water(ctx, S, S.at('@go+0.25')); } },
       { bg: 'vivid', title: { text: 'Time *waits*', at: 0 }, transition: { type: 'cut' }, lead: 0.1, tail: 1.25,
-        say: 'Time only moves when you let it.', kinetic: { style: 'wave', emphasis: ['@let'], accent: '#8e0e3c' } },
+        // the type is set a column right of the stage's middle: the video's camera holds the world 100 px to the left here,
+        // and a poster's lines fill their box's width
+        say: 'Time only moves when you let it.', block: { type: 'kinetic', style: 'wave', emphasis: ['@let'], accent: '#8e0e3c', box: { x: 220, y: 540, w: 740, h: 790 } } },
     ],
   });
 })();
