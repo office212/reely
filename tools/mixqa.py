@@ -270,10 +270,11 @@ def masking(voice, rest, sr, band=VOICE_BAND):
     return {"median": round(float(np.median(d)), 2), "p10": round(float(np.percentile(d, 10)), 2), "low_share": round(float(np.mean(d < MASK_DB)), 3), "frames": int(spoken.sum())}
 
 
-def fx_over_voice(voice, fx, sr, over=FX_OVER_LU, window=MOMENTARY, hop=0.05):
+def fx_over_voice(voice, fx, sr, over=FX_OVER_LU, window=MOMENTARY, hop=0.05, words=None, pad=0.1):
     """
     The effects stem against the voice stem on the frames where a word is spoken (the voice's momentary loudness within
-    20 LU of its loud frames, above −50 LUFS): the stretches where the effects' momentary loudness is more than `over`
+    20 LU of its loud frames, above −50 LUFS; with `words` — [(t0, t1)] of the narration manifest — only frames whose
+    centre lies inside a word, ± `pad` s: a breath before a phrase is voice, not a word an effect can bury): the stretches where the effects' momentary loudness is more than `over`
     LU above the voice's → { events: [{ t0, t1, t, over }], worst (LU: the largest fx − voice on a spoken frame, None
     without speech), frames }. Both stems as the page bounces them: at the mix's gain, the duck applied.
     """
@@ -283,6 +284,11 @@ def fx_over_voice(voice, fx, sr, over=FX_OVER_LU, window=MOMENTARY, hop=0.05):
     ts, lv = loudness_track(np.asarray(voice)[:n], sr, window, hop)
     _, lf = loudness_track(np.asarray(fx)[:n], sr, window, hop)
     spoken = (lv > np.percentile(lv, 95) - 20) & (lv > -50)
+    if words:
+        inside = np.zeros(len(ts), dtype=bool)
+        for a, b in words:
+            inside |= (ts >= a - pad) & (ts <= b + pad)
+        spoken &= inside
     if not spoken.any():
         return {"events": [], "worst": None, "frames": 0}
     d = lf - lv
@@ -396,6 +402,7 @@ def page_mix(html, chrome=None):
             info = p.eval("""() => { const S = Reel.audio.session;
               return { narration: !!S.narration, loop: !!S.loop, designed: !!(Reel._video && Reel._video.loop), D: Reel.DURATION,
                        mutes: (S.mutes || []).map(m => [m.t0, m.t1]),
+                       words: ((window.__VIDEO_META__ || {}).narration || { scenes: [] }).scenes.flatMap(s => (s.words || []).map(w => [+w[1], +w[2]])),
                        holds: Reel.timewarp && Reel.timewarp.holds ? Reel.timewarp.holds() : [] }; }""")
             voice = fx = None
             if info["narration"]:
@@ -406,7 +413,7 @@ def page_mix(html, chrome=None):
         finally:
             p.close()
             br.close()
-    return {"sr": sr, "mix": mix, "voice": voice, "fx": fx, "declared": [tuple(x) for x in info["mutes"]] + [tuple(x) for x in info["holds"]], "loop": info["loop"], "designed": info["designed"], "duration": info["D"]}
+    return {"sr": sr, "mix": mix, "voice": voice, "fx": fx, "declared": [tuple(x) for x in info["mutes"]] + [tuple(x) for x in info["holds"]], "loop": info["loop"], "designed": info["designed"], "duration": info["D"], "words": [tuple(w) for w in info.get("words") or []]}
 
 
 def analyse(got, dip_lu=DIP_LU):
@@ -438,7 +445,7 @@ def analyse(got, dip_lu=DIP_LU):
             out.append({"level": "warning", "kind": "pumping", "t": pm["times"][0] if pm["times"] else None,
                         "message": f"the music swells and ducks again {pm['events']} times ({pm['per_minute']:.1f} a minute) in the voice's short pauses — the duck pumps: hold it through them (mix: {{ duck: {{ hold: 0.35 }} }})"})
     if voice is not None and got.get("fx") is not None:
-        fo = fx_over_voice(voice, got["fx"][:n], sr)
+        fo = fx_over_voice(voice, got["fx"][:n], sr, words=got.get("words") or None)
         facts["fx_over_voice"] = fo
         for e in fo["events"][:6]:
             out.append({"level": "error" if e["over"] > FX_BURY_LU else "warning", "kind": "fx over voice", "t": e["t"],

@@ -35,7 +35,8 @@
  * Nothing doubles: of two sounds within 0.1 s the more important stays, a sound within 0.1 s of one the video writes
  * itself (`sfx`, a `sound` cue) is left out, and foley — which listens to the picture after this — fills only the gaps.
  * A sound within 60 ms of a line of the score's beat grid is moved onto it. A sound whose moment falls on a spoken word,
- * or within 0.45 s before one, plays 6 dB lower (a riser when its last 0.8 s run over speech).
+ * or within 0.45 s before one (a long one: while 60 % of its length, up to 1.2 s, rings), plays 6 dB lower, and a loud
+ * one (a thud, a boom: over −14 dB) lower again by its excess (a riser when its last 0.8 s run over speech).
  *
  * THE MIX under a designed palette (audio.js): the fx bus dips 4 dB around 2 kHz (1–4 kHz) while a word is spoken — on
  * top of the duck — and runs through its own glue compressor; every library sound is soft-clipped under −1 dBFS.
@@ -54,6 +55,8 @@
     UNDER = 0.5, // × the gain of a sound that lands on a spoken word or within 0.45 s before one
     UNDER_RISER = 0.5, // × the gain of a riser whose last 0.8 s run over speech
     BEFORE = 0.45, // s before a word that still counts as on it: reely qa hears the voice in 0.4 s windows, so a knock 0.35 s ahead of a word sat over its onset
+    LOUD = -14, // dB: a library sound louder than this (a thud, a boom) is set down further under a word, by its excess
+    RING = 0.6, // the share of a sound's length (at most 1.2 s) whose tail still counts as on a word: a boom 0.9 s ahead rings over it
     SNAP = 0.06, // seconds: a sound this close to a beat-grid line is moved onto it
     VARIATIONS = 5, // the round-robin: a repeated sound comes back as itself after five others
     clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v),
@@ -648,9 +651,11 @@
     }
     // under the voice: a sound whose moment falls on a spoken word, or within BEFORE (0.45 s) before one, plays UNDER (6 dB lower; a
     // riser when its last 0.8 s run over speech); a counter's ticks are small and stay — the word is what the viewer must hear (reely qa: no effect more than 3 LU over the voice)
+    // A loud sound (a thud, a boom: louder than LOUD) plays further under by its excess, and a long one counts as on a word
+    // its tail rings into (reach) — a cinematic title thud 0.3 s ahead of a word sat 6 LU over it, a boom 0.9 s ahead 16 LU.
     const said = (a, b) => (ctx.words || []).some(w => w.t1 > a && w.t0 < b);
     for (const e of out) {
-      const k = e.slot === 'tick' ? 1 : e.slot === 'riser' ? (said(e.T - 0.8, e.T) ? UNDER_RISER : 1) : said(e.T - 0.1, e.T + BEFORE) ? UNDER : 1;
+      const k = e.slot === 'tick' ? 1 : e.slot === 'riser' ? (said(e.T - 0.8, e.T) ? UNDER_RISER : 1) : said(e.T - 0.1, e.T + reach(e.fx)) ? under(e.fx) : 1;
       if (k < 1) {
         e.gain *= k;
         e.under = true;
@@ -669,7 +674,16 @@
     return kept.sort((a, b) => a.t - b.t || a.T - b.T).map(e => ({ t: Math.round(e.t * 1e6) / 1e6, fx: e.fx, gain: Math.round(e.gain * 1e4) / 1e4, pitch: Math.round(e.pitch * 1e4) / 1e4, pan: e.pan, slot: e.slot, hit: Math.round(e.T * 1e6) / 1e6 }));
   }
 
-  R.sfx = { make, dur, names, has, list, define, score, slot, designed, pitchKey, LIB, PALETTES, MATERIAL, FAMILY_OF, CUTS, FAMILIES, DESIGNED, KNOWN, VARIATIONS, DEDUP, SNAP, UNDER, UNDER_RISER, BEFORE };
+  /** How far after its moment a sound still counts as on a word (s): BEFORE, or the ringing share of a long sound's length. */
+  function reach(name) {
+    return Math.max(BEFORE, Math.min(1.2, (LIB[name] ? LIB[name].dur : 0) * RING));
+  }
+  /** × the gain of a sound on a word: UNDER (6 dB), and a loud one by its level's excess over LOUD as well. */
+  function under(name) {
+    return UNDER * Math.min(1, Math.pow(10, (LOUD - (LIB[name] ? LIB[name].level : LOUD)) / 20));
+  }
+
+  R.sfx = { make, dur, names, has, list, define, score, slot, designed, pitchKey, reach, under, LIB, PALETTES, MATERIAL, FAMILY_OF, CUTS, FAMILIES, DESIGNED, KNOWN, VARIATIONS, DEDUP, SNAP, UNDER, UNDER_RISER, BEFORE, LOUD, RING };
 
   // every library sound is an effect like the built-in ones: `fx: 'pour'` in sfx, a track's sfx, a sound cue
   if (R.audio && R.audio.FX && R.audio.library)

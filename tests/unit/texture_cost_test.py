@@ -72,6 +72,8 @@ near(C.budget_kbps(1.0, 600.0), 0.0, 0, "a budget smaller than the audio leaves 
 near(C.squeeze(40.0, 16.0), 2.5, 1e-12, "squeeze: 40 MB against 16 MB")
 check(C.budget_name(C.budget_of({"deliver": "whatsapp"})) == "//@deliver whatsapp (16 MB)" and C.budget_name(C.budget_of({"deliver": "25MB"})) == "//@deliver 25MB"
       and "16 MB" in C.budget_name(C.budget_of(None)), "budget_name: how each budget is called in a line")
+check("WhatsApp" not in C.budget_name(C.budget_of({"deliver": "shorts"})) and "no size limit" in C.budget_name(C.budget_of({"deliver": "shorts"})),
+      f"budget_name: a platform target is not called a WhatsApp budget: {C.budget_name(C.budget_of({'deliver': 'shorts'}))}")
 
 # ── bands and long stretches of heavy motion ──
 check([C.band(m) for m in (0.0, 1.99, 2.0, 6.0, 6.01)] == ["cheap", "cheap", "fine", "fine", "high"], "band: under 2 cheap, 2–6 fine, above 6 high")
@@ -183,6 +185,8 @@ big = [(t, s * 10, k) for t, s, k in pk]  # 23.9 MB
 size10 = sum(s for _, s, _ in big) + 150_000
 note = C.file_report(big, size10, [0.0, 3.0, 6.0], None)
 check(note["findings"] == [] and C.file_line(note)[0] == "·" and "no //@deliver budget is set" in C.file_line(note)[1], f"over the reference without //@deliver: a note, no finding: {C.file_line(note)}")
+plat = C.file_report(big, size10, [0.0, 3.0, 6.0], {"deliver": "shorts"})
+check("WhatsApp" not in C.file_line(plat)[1] and "picture cap of //@deliver shorts" in C.file_line(plat)[1], f"a platform target: the size line names its picture cap, not a WhatsApp budget: {C.file_line(plat)}")
 warn = C.file_report(big, size10, [0.0, 3.0, 6.0], {"deliver": "whatsapp"})
 check([(f["kind"], f["level"], f["scene"]) for f in warn["findings"]] == [("bitrate", "warning", 1), ("size", "warning", None)], f"a master 1.5× its budget: the scene that blows it, then the file — warnings: {warn['findings']}")
 check("57,600 kbit/s — 2.7× the" in warn["findings"][0]["message"] and "//@deliver whatsapp (16 MB) leaves for the picture" in warn["findings"][0]["message"], f"the scene line: {warn['findings'][0]['message']}")

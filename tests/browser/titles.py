@@ -1,7 +1,7 @@
 """Title typography and small labels on real pages. tests/titles.scene.js in every 2D style's fonts: a title of four
 words or more never leaves one word alone on a line, the lines are balanced (the widest is not twice the narrowest), an
 *emphasis* chip's slot holds the chip with air on both sides (styles that paint one: `titleStyle.emPad`), the layout
-QA finds nothing in any scene — at 9:16 and, for five styles, at 16:9 and 1:1 — and the small labels of the last scene
+QA finds nothing in any scene, no title starts above the safe zone (y 200) in any style — at 9:16 and, for five styles, at 16:9 and 1:1 — and the small labels of the last scene
 (a timeline across, a bar chart) hold the floor: 40 px for a label, 34 px for a note. The isometric title is one
 extrusion: no third copy of the word offset below it. Full-size frames of flat, papercut, isometric, swiss and glass
 are saved for the eye."""
@@ -42,6 +42,11 @@ def run(h):
                     for it in Lq["items"]:
                         if it["kind"] == "text" and it.get("block") in ("timeline", "graph"):
                             floor.setdefault(style, []).append((it["size"], it["text"]))
+            if a == "9:16":  # a title placed by the style (no y of its own) never starts above the safe zone: a long one moves down
+                for i in range(5):
+                    tops = [it["y"] for it in p.eval(sheet.LAYOUT_JS, p.starts[i] + 2.0)["items"] if it["kind"] == "title"]
+                    if tops and min(tops) < 199.5:
+                        bad.append(f"title {i + 1}: its top at y {min(tops):.0f}, above the safe zone (200)")
             h.check(not bad, f"{style} {a}: " + "; ".join(bad[:4]))
             h.check(not errors, f"{style} {a}: layout errors:\n    " + "\n    ".join(errors[:6]))
             if style in FIVE and a == "9:16":

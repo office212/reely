@@ -79,15 +79,35 @@ From the evening of 2026-12-09 the program runs in economy mode at the user's re
 Weak after batch 2: lineart 0.58 from genome:thermal (target 0.6); desert · vintage 0.28 apart (existing palettes, left as
 they are); glossy in pastel reads pale; lip-sync and kinetic type do not wrap a loop.
 
-### Batch 3 (launched 2026-12-09, economy mode)
+### Batch 3 (2026-12-09, done, economy mode)
 
-| task | branch | what | status |
+| task | branch | what it delivered | PR |
 |---|---|---|---|
-| C1 speed II | s44 | three3d's WebGL readback, blueprint and stainedglass backgrounds cached, space profiled; budgets tightened to what is measured | agent running |
+| C1 speed II | s44 | three3d's WebGL readback, blueprint and stainedglass backgrounds cached, space profiled; budgets tightened to what is measured | ✓ #84 |
 | C2 loops II | s45 | `reely direct --loop` (a loop step, a loopqa step: exit 10 on a failed seam); narration across the wrap (`loop: { narration: 'across' }`) | ✓ #81 |
-| C3 polish | s46 | `cross_wave4_director_reverse` 76 → 92; a hero there from frame 0 wakes at 2.5 s; the studio's proxy-only message; `studio_flow` run (a fold card under `rise` fixed) | PR #82 |
-| C4 variety leftovers | s47 | lineart apart from thermal, glossy under light palettes, the first run of `palettes_all.py` | agent running |
-| test videos | — | two videos on different topics and styles with the new voices, genres and sfx palettes, their frames judged at full size | after C1–C4 |
+| C3 polish | s46 | `cross_wave4_director_reverse` 76 → 92; a hero there from frame 0 wakes at 2.5 s; the studio's proxy-only message; `studio_flow` run (a fold card under `rise` fixed) | ✓ #82 |
+| C4 variety leftovers | s47 | lineart apart from thermal, glossy under light palettes, the first run of `palettes_all.py` | ✓ #85 |
+| test videos + fixes | s49 | `videos/honey.scene.js` (watercolor, 87/100, tension r 0.35), `videos/neuron.scene.js` (neon, 89/100, r 0.39); fixes from their frames | ✓ #86 |
+| PROGRAM | s48 | batch 3 recorded, batch 4 planned | ✓ #83 |
+
+### Batch 4 (2026-12-10, done; the user's target is YouTube)
+
+| task | branch | what it delivered | PR |
+|---|---|---|---|
+| README redesign | s50 | an animated hero, a reel of real renders, a style wall, feature cards; `readme_links_test` keeps every link and picture alive | ✓ #87 |
+| D1 frame fill | s51 | `reely framefill` and the judge's `fill` (span, cover, centre per scene); the neon horizon, fuller blocks (a counter shares its stack with its icon). neuron s02 fill 0.86 → 0.94, honey's flow 0.67 → 0.72, the mean over the showreel 0.76 → 0.78 | ✓ #89 |
+| D2 tension | s52 | the curve drives the peak's camera (a punch and a sway), the particles, the mix (music −5…+2.5 dB, fx −8…+3 dB), the duck, the stingers and the genre score. Tension r: honey 0.35 → 0.60, neuron 0.39 → 0.58, showreel 02-hit 0.45 → 0.65, 10-director 0.44 → 0.62 | ✓ #91 |
+| D3 kinetic poster | s53 | kinetic type set as a poster: lines sized to the stage, no lone word on a page (frames with one word alone 26 % → 0 %), `stack` overflow 59–82 % → 0 | ✓ #88 |
+| D4 YouTube delivery | s54 | scaffolds target `shorts`; `reely encode --to shorts | youtube` (crf 18 under a 24 Mbit/s cap, AAC 384 kbit/s, the cover art); minor keys; the cost model calibrated on records: projected / recorded neuron 1.73 → 0.99, scenes within ±30 % 49 % → 89 % | ✓ #90 |
+| test videos + fixes | s55 | `videos/volcano.scene.js` (origami + sunset, story voice, cinematic score, 82.75 s: judge 87, tension r 0.66, fill 0.94, rendered in 69 s, `volcano.shorts.mp4` 58 MB) and `videos/hiccup.scene.js` (halftone + candy, a loop on the beat, funk, 71.5 s: 84, r 0.56, fill 0.92, 64 s, 84 MB); fixed: long titles above the safe zone, the peak's sway moved the background (13.7 → 5.0 Mbit/s), loud effects over words, a loop's seam at half scale in framed styles, the cost wording and judge for shorts, grid narration into dead air; honey 87 → 92, neuron 89 → 93 (`docs/quality/batch4-videos/`) | this branch |
+
+Weak after batch 4: both test videos are a loudness wall (short-term range 2.5–2.8 LU, 4 wanted); hiccup's tension r
+0.56 — the judge proposes a music lane that `reely perfect` will not write beside a master lane; tension amplifies push-ins
+and the peak's punch into the button column (a per-scene amount or box was needed in volcano and neuron); a beat-grid
+loop is not a whole number of frames and keeps 1.7 s without a word at the wrap, and the music sits ~10 dB under the voice
+in pauses (the wrap dips without a master lane); the caption chip fades through an empty plate between phrases; even
+scene lengths cost taste; the cost model under-projects halftone (65 vs 82 MB); origami's globe in sunset is a purple
+ball; `reely check` calls a slow lava-lamp scene dead while the judge's motion passes.
 
 ---
 
@@ -274,11 +294,12 @@ Each stage that adds a capability adds the realism part that measures it (tools/
 
 ## Next step
 
-**Where things stand (2026-12-09, night).** Batches 1 and 2 are merged. Batch 3 runs in economy mode (two agents at a time;
-worktrees `/home/user/reely44` … `reely47`; shared rules in the session scratchpad's `b3-common.md`): C2 merged, C3 in CI,
-C1 and C4 running.
+**Where things stand (2026-12-10).** Batches 1–4 are merged (batch 4: #87–#91); its test videos and fixes are on s55
+(`docs/quality/batch4-videos/`). The user's target is YouTube (Shorts first: `//@deliver shorts`, `reely encode --to
+shorts`), and the user approved up to four agents in parallel.
 
-**Next:** land C3; as C1 and C4 report, look at their proof, open the PR, merge main in, CI, merge — one at a time. Then the
-two test videos (new voices, genres, sfx palettes; frames judged at full size), fix what is weak, plan batch 4 with the
-user. An agent cut off by a usage limit leaves a WIP commit and a note on its branch: start a fresh agent on the same
-worktree from that note.
+**Next:** land s55 (PR, CI, merge). Then plan batch 5 with the user — candidates from "Weak after batch 4": a loudness
+range that breathes (the mix follows the tension curve without a written lane; `reely perfect` beside a master lane),
+text kept out of the margins under the tension punch, whole-frame loops on the beat grid, captions without an empty
+plate, a cut rhythm the director varies by itself, and YouTube's long form (16:9, chapters). An agent cut off by a usage
+limit leaves a WIP commit and a note on its branch: start a fresh agent on the same worktree from that note.

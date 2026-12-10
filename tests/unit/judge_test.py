@@ -148,7 +148,18 @@ def main():
             "budget": {"budgetMB": 16, "declared": False, "target": "shorts", "capKbps": 12000.0}}
     m = J.m_cost(plat, starts, cfg["cost"])
     check(m["pass"] is True and m["threshold"] == 12000.0 and "12,000 kbit/s cap of //@deliver shorts" in m["text"], f"cost: shorts holds the picture to its cap — {m['text']}")
-    plat.update(videoKbps=14000.0)
+    # an expensive stretch of motion in a scene under the cap is listed, not a failure; over the cap, or a boil, it fails
+    stretch = {"level": "warning", "kind": "motion", "scene": 2, "message": "the picture changes by 9.9 levels a frame for about 1.8 s …"}
+    plat.update(findings=[stretch], scenes=[{"scene": 1, "kbps": 3000.0}, {"scene": 2, "kbps": 7800.0}])
+    m = J.m_cost(plat, starts, cfg["cost"])
+    check(m["pass"] is True and "1 under the cap" in m["text"] and m["where"], f"cost: a motion stretch under the cap passes, listed — {m['text']}")
+    plat["scenes"][1]["kbps"] = 13000.0
+    check(J.m_cost(plat, starts, cfg["cost"])["pass"] is False, "cost: …a scene over the cap fails")
+    plat.update(findings=[dict(stretch, kind="texture", message="texture boils: 6× the bitrate …")], scenes=[{"scene": 2, "kbps": 7800.0}])
+    check(J.m_cost(plat, starts, cfg["cost"])["pass"] is False, "cost: …a boil fails under the cap too")
+    plat.update(findings=[stretch], scenes=[{"scene": 2, "kbps": 7800.0}], budget=dict(plat["budget"], capKbps=None))
+    check(J.m_cost(plat, starts, cfg["cost"])["pass"] is False, "cost: …and without a cap the stretch still fails")
+    plat.update(findings=[], scenes=[], budget=dict(plat["budget"], capKbps=12000.0), videoKbps=14000.0)
     check(J.m_cost(plat, starts, cfg["cost"])["pass"] is False, "cost: …and fails over it")
     cost["worlds"] = [{"world": "flat", "seconds": 3.0, "kbps": 780.0, "sizeMB": 0.3, "scenes": [1]}, {"world": "pixel", "seconds": 5.0, "kbps": 2400.0, "sizeMB": 1.5, "scenes": [2, 3]}]
     m = J.m_cost(cost, starts, cfg["cost"])

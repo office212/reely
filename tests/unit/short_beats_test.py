@@ -188,6 +188,20 @@ def main():
             got, _ = problems(short, out)
             check(any("//@narration: scene 1 has lead -1" in g for g in got), f"a negative per-scene lead in the manifest: {got}")
 
+        # ── --grid's snap: onto the next line; a loop's last scene onto the next bar line (the wrap is a bar seam) ──
+        beats, bars = [0.5 * k for k in range(40)], [2.0 * k for k in range(10)]
+        sn = reely.grid_snap(beats, bars)
+        equal(sn(0.0, 6.2), (6.5, 0.3), "a scene is held to the next beat")
+        equal(sn(6.5, 6.2, last=True), (7.5, 1.3), "a loop's last scene is held to the next bar line")
+        equal(reely.grid_snap(beats)(6.5, 6.2, last=True), (6.5, 0.3), "without a wrap grid the last scene is held to the next beat too")
+
+        # ── a gridded narration that leaves dead air (reely narrate --grid warns; reely judge would fail it) ──
+        g = [{"start": 0.0, "duration": 6.92, "words": [["a", 0.9, 5.3]]}, {"start": 6.92, "duration": 9.23, "words": [["b", 7.82, 13.2]]},
+             {"start": 16.15, "duration": 5.0, "words": [["c", 17.05, 19.4]]}]
+        equal(reely.grid_dead_air(g, (1.0, 1.5)), [(1, 1.62), (2, 2.95), (3, 1.75)], "the scenes a grid pad leaves silent after their last word")
+        equal(reely.grid_dead_air(g, (3.0, 1.8)), [], "under the bar's limits: none (the last scene against endHold)")
+        equal(reely.dead_air_limit(), (1.0, 1.5), "the judge's dead-air limits from judge.bar.json")
+
         # ── a finished recording cut on its words ──
         equal(reely.cut_between(2.0, 4.0, 0.9), 3.1, "default: the next scene's lead before its first word")
         equal(reely.cut_between(2.0, 2.5, 0.9), 2.1, "default, short gap: a breath after the last word")

@@ -553,8 +553,13 @@
       mt = outBase ? mi : mo;
     ctx.save();
     if (m) {
+      // the clip on whole device pixels, outward: at a scale where the border's inner edge falls inside a pixel (the
+      // proxy's 0.5: 14.5 px) that pixel keeps the picture under the border's soft edge, as an uncut frame has it — so a
+      // loop's seam (frame D against frame 0) is the same picture at any scale (at 1× m is whole: nothing moves)
+      const sx = Math.abs(ctx.getTransform().a) || 1,
+        mm = Math.floor(m * sx + 1e-6) / sx;
       ctx.beginPath();
-      ctx.rect(m, m, W - 2 * m, H - 2 * m);
+      ctx.rect(mm, mm, W - 2 * mm, H - 2 * mm);
       ctx.clip();
     }
     ctx.fillStyle = env.bg;

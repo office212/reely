@@ -145,14 +145,17 @@ def chunks_of(text, by_phrase):
     return out
 
 
-def grid_snap(lines):
+def grid_snap(lines, wrap=None):
     """
     `reely narrate --grid`: a scene that starts at t0 and needs d seconds is held until the next line of the music's grid (a beat
     or a bar line, global seconds) — (d on the grid, the seconds of tail it added). Past the last line nothing is added.
+    `wrap` (a //@loop on video: its bar lines): the last scene (`last=True`) is held until the next of those instead, so the
+    loop is a whole number of bars — the score then plays the tempo the grid was measured at (a loop whose length is not
+    whole bars bends its tempo to fit, and the grid would no longer be the music's).
     """
-    def snap(t0, d):
+    def snap(t0, d, last=False):
         end = t0 + d
-        nxt = next((x for x in lines if x >= end - 1e-4), None)
+        nxt = next((x for x in (wrap if last and wrap else lines) if x >= end - 1e-4), None)
         if nxt is None:
             return d, 0.0
         held = round(nxt - t0, 6)
@@ -428,7 +431,7 @@ def tts_layout(spoken, paces, sr, snap=None, groove=None, measure=False, breaths
         t = t - gap + paces[i]["tail"]  # the last gap is the tail
         need = round(t - t0 + 0.004, 2)
         d = max(MIN_SCENE, need)  # a sentence shorter than the shortest scene is held: the rest is tail
-        d, grid = snap(t0, d) if snap else (d, 0.0)  # --grid: held on to the music's next line
+        d, grid = snap(t0, d, last=i == len(spoken) - 1) if snap else (d, 0.0)  # --grid: held on to the music's next line
         t = round(t0 + d, 6)
         out.append({"text": None, "duration": d, "words": words, "held": round(d - need - grid, 2), "grid": grid, **({"phones": phones} if phones else {})})
     return out, pieces, onsets, t
@@ -465,7 +468,7 @@ def narrate_estimate(scenes, a, paces, snap=None, parts=None):
             words = spread(ws, t0 + pace["lead"], t0 + pace["lead"] + speech)
         need = round(pace["lead"] + speech + pace["tail"], 2)
         d = max(MIN_SCENE, need)  # a sentence shorter than the shortest scene is held: the rest is tail
-        d, grid = snap(t0, d) if snap else (d, 0.0)  # --grid: held on to the music's next line
+        d, grid = snap(t0, d, last=n == len(scenes) - 1) if snap else (d, 0.0)  # --grid: held on to the music's next line
         t = round(t0 + d, 6)
         out.append({"text": text, "duration": d, "words": words, "held": round(d - need - grid, 2), "grid": grid})
     return out, None, f"estimate {a.rate} wpm (no audio)"
@@ -650,7 +653,9 @@ def cmd_narrate(a):
         lines = grid["downbeats" if a.grid == "bar" else "beats"]
         if not lines:
             fail(f"--grid {a.grid}: the music has no {'bar lines' if a.grid == 'bar' else 'beats'} to land on — try --grid beat, or `reely beats {a.scene}` to see what it found")
-        snap = grid_snap(lines)
+        # a loop's wrap is a cut too, and the one the score's fit hears: the last scene ends on a bar line
+        looping = builder.parse_meta(scene.read_text(encoding="utf-8")).get("loop") == "on"
+        snap = grid_snap(lines, grid["downbeats"] if looping and a.grid != "bar" else None)
     # --groove (or the scene file's voicescore: { groove }): the stressed syllables onto the music's beats / half-beats
     vs = script.get("voicescore") or {}
     a.groove = getattr(a, "groove", None) or vs.get("groove")
@@ -806,6 +811,13 @@ def cmd_narrate(a):
     if wrap:
         say(f"  across the last sentence runs {wrap['across']:.2f} s past the wrap (the cut inside “{wrap['at']}”) into scene 1, whose first word follows "
             f"{wrap['gap']:.2f} s later" + (f" — {wrap['delta']:.2f} s of silence opened at the head for it" if wrap["delta"] > 0 else ""))
+    if grid:
+        quiet = grid_dead_air(manifest["scenes"], dead_air_limit())
+        if quiet:
+            say(f"  ! the {a.grid} grid leaves more than {dead_air_limit()[0]:g} s of silence after the last word of scene(s) "
+                + ", ".join(f"{i} ({s:.1f} s)" for i, s in quiet) + " — `reely judge` fails that as dead air: "
+                + ("`--grid beat` pads at most a beat, " if a.grid == "bar" else "")
+                + f"a shorter tail (`--tail 0.3`, or `pace: 'tight'` on the scene) leaves room for the pad")
     if grid and any(o.get("grid") is None for o in out):
         say(f"  ! {sum(o.get('grid') is None for o in out)} cut(s) marked 'none' found no {a.grid} line in the silence between their sentences: the recording "
             "cannot be stretched — leave a longer pause there, or try --grid beat")
@@ -814,6 +826,29 @@ def cmd_narrate(a):
         say(f"\n  ! add this line to the meta block of {scene.name}:   //@narration {manifest_path.name}")
     if old:
         say("  this replaces the previous timings — commit the manifest and the audio together so the change is visible")
+
+
+def dead_air_limit():
+    """The seconds of silence in the voice `reely judge` allows outside a cut, and after the last scene's last word
+    (judge.bar.json's deadAir: seconds, endHold)."""
+    try:
+        m = json.loads((ROOT / "judge.bar.json").read_text(encoding="utf-8"))["measures"]["deadAir"]
+        return float(m["seconds"]), float(m.get("endHold", m["seconds"]))
+    except (OSError, KeyError, ValueError, TypeError):
+        return 1.0, 1.5
+
+
+def grid_dead_air(scenes, limits):
+    """A gridded manifest's scenes whose silence after the last word (the tail plus the grid's pad) is over what
+    `reely judge` allows — `limits`: (seconds, endHold for the last scene) — that is, dead air. → [(scene number, seconds)]."""
+    out = []
+    for i, sc in enumerate(scenes):
+        ws = sc.get("words") or []
+        if ws:
+            quiet = sc["start"] + sc["duration"] - ws[-1][2]
+            if quiet > limits[1 if i == len(scenes) - 1 else 0] + 1e-9:
+                out.append((i + 1, round(quiet, 2)))
+    return out
 
 
 # ══════════════════════════ new + script ════════════════════════════════════

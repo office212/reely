@@ -398,9 +398,15 @@ test('//@sfx punchy scores the fixture: every cut by its type, the counter, the 
   assert.equal(by.title.length, 5, 'five titles enter (scene 5 has none)');
   // under the voice: scene 6's title pops 0.27 s before its first word; so does every title here (each pops in the lead, under 0.45 s before its first word)
   assert.equal(E.sfx.BEFORE, 0.45, 'a sound up to 0.45 s ahead of a word is on it (reely qa hears the voice in 0.4 s windows)');
-  const said = t => N.scenes.some(sc => sc.words.some(w => w[2] > t - 0.1 && w[1] < t + E.sfx.BEFORE));
-  assert.ok(said(by.title[4].hit) && Math.abs(by.title[4].gain / (E.sfx.slot('punchy', 'flat', 'title').gain * E.sfx.UNDER) - 1) < 0.02, 'a sound on a spoken word plays 6 dB under');
-  for (const e of D.sfx.events) if (e.slot !== 'riser' && e.slot !== 'tick') assert.ok(Math.abs(e.gain / (E.sfx.slot('punchy', 'flat', e.slot, e.slot === 'cut' ? { paperFold: 'fold', waterSplash: 'liquid', whooshSnap: 'panels', paperFlip: 'curl' }[e.fx] : null).gain * (said(e.hit) ? E.sfx.UNDER : 1)) - 1) < 0.02 || e.slot === 'item', `${e.slot} at ${e.hit}: its gain is the slot's, less under a word`);
+  const said = (t, fx) => N.scenes.some(sc => sc.words.some(w => w[2] > t - 0.1 && w[1] < t + (fx ? E.sfx.reach(fx) : E.sfx.BEFORE)));
+  assert.ok(said(by.title[4].hit) && Math.abs(by.title[4].gain / (E.sfx.slot('punchy', 'flat', 'title').gain * E.sfx.under(by.title[4].fx)) - 1) < 0.02, 'a sound on a spoken word plays 6 dB under (a loud one lower)');
+  for (const e of D.sfx.events) if (e.slot !== 'riser' && e.slot !== 'tick') assert.ok(Math.abs(e.gain / (E.sfx.slot('punchy', 'flat', e.slot, e.slot === 'cut' ? { paperFold: 'fold', waterSplash: 'liquid', whooshSnap: 'panels', paperFlip: 'curl' }[e.fx] : null).gain * (said(e.hit, e.fx) ? E.sfx.under(e.fx) : 1)) - 1) < 0.02 || e.slot === 'item', `${e.slot} at ${e.hit}: its gain is the slot's, less under a word`);
+  // a loud sound is set down by its level's excess; a long one counts as on a word its tail rings into
+  assert.equal(E.sfx.under('impactThud'), E.sfx.UNDER * Math.pow(10, (E.sfx.LOUD - E.sfx.LIB.impactThud.level) / 20));
+  assert.ok(E.sfx.under('impactThud') < E.sfx.UNDER / 1.9 && E.sfx.under('impactBoom') < E.sfx.under('impactThud'), 'a thud and a boom go further under than a tick');
+  const quiet = E.sfx.names().find(n => E.sfx.LIB[n].level <= E.sfx.LOUD);
+  assert.equal(E.sfx.under(quiet), E.sfx.UNDER, `a quiet sound (${quiet}) plays 6 dB under, as before`);
+  assert.ok(E.sfx.reach('impactBoom') >= 1.1 && E.sfx.reach('impactThud') === E.sfx.BEFORE, 'a boom rings over a word a second away; a short thud reaches as far as before');
   // round-robin
   const ticks = fx.filter(e => e.fx === 'countTick').map(e => e.variation);
   assert.deepEqual(load.plain(ticks.slice(0, 6)), [0, 1, 2, 3, 4, 0]);

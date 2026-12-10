@@ -378,6 +378,7 @@ def m_cost(cost, starts, cfg):
     # a platform target (//@deliver tiktok | reels | shorts) has no size limit a short video reaches: what it holds the
     # picture to is its bitrate cap (the 16 MB reference is only a note there, in `reely check` as here)
     cap = b.get("capKbps")
+    kbps = {x.get("scene"): x.get("kbps") for x in cost.get("scenes") or []}
     fits = (cost.get("videoKbps") or 0) <= cap if cap else (cost.get("squeeze") or 0) <= 1
     where, findings = [], []
     for f in warn:
@@ -388,10 +389,14 @@ def m_cost(cost, starts, cfg):
         if f.get("kind") == "texture" and "texture boils" in f.get("message", ""):
             g["fix"] = {"type": "texture", "scene": sc}
         findings.append(g)
-    ok = fits and not warn
+    # under a platform's bitrate cap an expensive stretch of motion (the 16 MB budget's warning: above 6 levels a frame)
+    # costs nothing the delivery cannot carry while its scene stays under the cap: it is listed, never a failure. A boil
+    # (texture moving for no directed motion) and a scene over the cap still fail.
+    blocking = [f for f in warn if not (f.get("kind") == "motion" and (kbps.get(f.get("scene")) or 0) <= cap)] if cap else warn
+    ok = fits and not blocking
     name = f"//@deliver {b['target']}" if b.get("declared") else "the 16 MB reference"
     text = (f"the picture averages {cost.get('videoKbps', 0):,.0f} kbit/s against the {cap:,.0f} kbit/s cap of //@deliver {b.get('target')} (projected {cost.get('sizeMB', 0):.1f} MB)" if cap
-            else f"projected {cost.get('sizeMB', 0):.1f} MB against {b.get('budgetMB', 16):g} MB ({name})") + (f" · {len(warn)} warning(s)" if warn else "")
+            else f"projected {cost.get('sizeMB', 0):.1f} MB against {b.get('budgetMB', 16):g} MB ({name})") + (f" · {len(warn)} warning(s)" if warn else "") + (f" ({len(warn) - len(blocking)} under the cap)" if len(warn) > len(blocking) else "")
     worlds = cost.get("worlds") or []  # living styles (modules/worlds.js): what each world costs, so the dear one is named
     if worlds:
         dear = max(worlds, key=lambda w: w.get("kbps") or 0)
