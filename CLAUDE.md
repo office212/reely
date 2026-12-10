@@ -827,11 +827,16 @@ lines (`titleStyle.balance`); an *emphasis* chip is measured with its padding, s
 
 ### Encoding cost
 
-An encoder pays for pixels that change between frames, and a WhatsApp file has 16 MB. `reely check` estimates the
+An encoder pays for pixels that change between frames. `reely check` estimates the
 cost before anything is recorded: per scene the mean difference of adjacent frames (under 2 cheap, 2–6 motion that
 earns its bits, above 6 for a second on end a warning), the predicted kbit/s and the texture's share of it, and the
-projected size against `//@deliver` (`whatsapp` 16 MB, `<N>MB`; `tiktok` `reels` `shorts` cap the picture at 12
-Mbit/s; without the key, 16 MB as a reference). A texture that moves while nothing directed does is a warning:
+projected size against `//@deliver` (`shorts` `youtube` `tiktok` `reels` cap the picture at 12 Mbit/s; `whatsapp` 16 MB,
+`<N>MB`; without the key, 16 MB as a reference — the scaffolds write `//@deliver shorts` instead of moving that default,
+because the judge's cost measure is required and a new default would change every older video's verdict). The predicted
+kbit/s is the frame model corrected against whole records (`_cost.RECORDS_FIT`: ÷ A · (MAD with the texture held still
++ 0.5)^B, and a residual for neon and watercolor — a moved shape is cheap for a motion vector, a boil is not): fitted on
+eleven records in nine styles (`tests/unit/cost_calibration.json`; `python3 tools/_cost.py records …` fits it again), it
+put the neon test video at 0.99× its recording (1.73× before) and 89 % of scenes within ± 30 % (49 % before). A texture that moves while nothing directed does is a warning:
 `texture boils: 6× the bitrate for no directed motion (…) — use //@texture static`. `//@texture static | live | off`
 sets the video's texture (without it the style decides: `retro` static, every other style live); a scene's `texture`
 key wins, and `texture: { accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` spends moving texture for one beat
