@@ -40,7 +40,8 @@ test('a video without a genre composes exactly the events it did before the genr
     classic: [[{ music: { mood: 'wonder', key: 'D', tempo: '96' } }, {}, 10, 8], 294, 'be8cf3ea35ac260fd2ec8ba460c2cb91f73773ba'],
     arranged: [[{ music: { mood: 'playful', key: 'A', tempo: '112', arrange: 'on' } }, {}, 12, 7], 1193, '25822874059f5eb0b21ba8c3ec16358b901726bb'],
     loop: [[{ loop: 'on', music: { mood: 'tech', key: 'E', tempo: '120', arrange: 'on' } }, {}, 4, 6.3], 449, 'bcbdf4da92dc28a4cc9c05a68d179ba11056adea'],
-    form: [[{ music: { mood: 'tense', key: 'C', tempo: '100' } }, { music: { form: 'auto' }, tension: 'rise-break-release' }, 10, 8], 218, '7c3050ff12c1ed5bf48ab0cdfbc71615d71075cc'],
+    // a tension curve rings the director's stingers as loud as the curve stands at their cuts (modules/tension.js, batch 4)
+    form: [[{ music: { mood: 'tense', key: 'C', tempo: '100' } }, { music: { form: 'auto' }, tension: 'rise-break-release' }, 10, 8], 218, '60d75cbc9a9bbbe3755b035be4c65e046db61b82'],
   };
   for (const k in was) {
     const s = session(...was[k][0]);
@@ -286,4 +287,21 @@ test('a rendered score: −16 LUFS, under −1 dBFS, no NaN; a loop’s buffer c
     return Math.sqrt(s / (z - a));
   };
   assert.ok(rms(n - 4800, n) > 0.2 * rms(0, n), 'the loop does not fade out before its seam');
+});
+
+test('a tension curve: the notes play as hard as the curve stands, a calm cut goes unmarked, a hot one crashes', () => {
+  const cfg = G.read({ music: { genre: 'pop' } }, {}).cfg,
+    beat = 60 / 112,
+    bar = 4 * beat,
+    ctx = extra => Object.assign({ cfg, bars: 16, beat, duration: 16 * bar, key: 0, seed: 1, loop: false, peak: 8, cuts: [4 * bar, 12 * bar] }, extra),
+    plain = G.compose(ctx()),
+    flat = G.compose(ctx({ tension: () => 0.5 })),
+    ramp = t => (t < 8 * bar ? 0.1 : 1),
+    shaped = G.compose(ctx({ tension: ramp })),
+    vel = (d, f) => d.score.tracks.filter(t => t.notes).reduce((s, t) => s + t.notes.filter(n => f(n.t)).reduce((a, n) => a + n.vel, 0), 0);
+  assert.equal(sha(flat.score), sha(plain.score), 'a level curve at 0.5 plays the score as written');
+  assert.ok(vel(shaped, t => t < 8 * bar) < 0.85 * vel(plain, t => t < 8 * bar), 'softer in the calm');
+  assert.ok(vel(shaped, t => t >= 8 * bar) >= vel(plain, t => t >= 8 * bar), 'no softer at the peak');
+  assert.deepEqual(plain.cutHits.map(h => h.t), [4 * bar, 12 * bar].map(t => +t.toFixed(6)));
+  assert.deepEqual(shaped.cutHits.map(h => h.t), [+(12 * bar).toFixed(6)], 'the calm cut is not marked');
 });

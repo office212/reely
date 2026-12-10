@@ -109,3 +109,46 @@ test('the score follows the curve: the arpeggio is denser and louder at the peak
   assert.deepStrictEqual(none, again);
   assert.notDeepStrictEqual(plan('steady'), plan([[0, 0], [20, 1]]));
 });
+
+test('the peak drives: neutral at 0.5 and under, more toward 1', () => {
+  const R = load({ meta: META });
+  const d = R.tension.drivers;
+  for (let z = 0; z <= 0.5; z += 0.05) assert.strictEqual(d.lift(z), 0);
+  near(d.lift(0.95), 1, 1e-12);
+  assert.strictEqual(d.lift(1), 1);
+  assert.strictEqual(d.density(0.5), 1);
+  assert.strictEqual(d.density(1), 1);
+  assert.ok(d.density(0) < 0.5 && d.density(0.25) < 1);
+  assert.strictEqual(d.laneDb('music', 0.5), 0);
+  assert.strictEqual(d.laneDb('fx', 0.5), 0);
+  assert.ok(d.laneDb('music', 0) < 0 && d.laneDb('music', 1) > 0 && d.laneDb('fx', 0) < d.laneDb('music', 0));
+  for (let z = 0; z <= 1; z += 0.05) assert.ok(d.laneDb('music', z) >= -5 && d.laneDb('fx', z) <= 3);
+});
+
+test('the peak: the world sways (and closes over a loop); nothing without a curve or in the calm', () => {
+  const R = load({ meta: META });
+  vid(R, {});
+  assert.strictEqual(R.tension.lanes(), null);
+  assert.strictEqual(R.tension.densityAt(3), 1);
+  assert.deepStrictEqual(load.plain(R.tension.peak(3, 1)), { zoom: 1, dx: 0, dy: 0 });
+  vid(R, { tension: [[0, 0], [6, 1, 'linear'], [12, 0, 'linear']] });
+  assert.deepStrictEqual(load.plain(R.tension.peak(2, 0)), { zoom: 1, dx: 0, dy: 0 }); // z 0.33
+  const p = R.tension.peak(6, 1);
+  assert.ok(Math.abs(p.dx) + Math.abs(p.dy) > 0 && Math.abs(p.dx) <= R.tension.DRIVE.sway * R.W + 1e-9, JSON.stringify(load.plain(p)));
+  assert.ok(R.tension.densityAt(1) < 1 && R.tension.densityAt(6) === 1);
+  const L = R.tension.lanes();
+  assert.strictEqual(L.music[0][0], 0);
+  assert.ok(Math.abs(L.music[L.music.length - 1][0] - 12) < 1e-9);
+  assert.ok(L.music[24][1] > 0 && L.music[0][1] < 0 && L.fx[0][1] < L.music[0][1]); // 6 s: the peak
+  // a droste scene keeps still
+  const v = vid(R, { tension: [[0, 1], [12, 1]] });
+  v.scenes[2].droste = { frame: 'figure' };
+  assert.deepStrictEqual(load.plain(R.tension.peak(7, 2)), { zoom: 1, dx: 0, dy: 0 });
+  assert.notDeepStrictEqual(load.plain(R.tension.peak(7, 1)), { zoom: 1, dx: 0, dy: 0 });
+  // a loop: the sway is whole cycles over the video
+  const Rl = load({ meta: Object.assign({ loop: 'on' }, META) });
+  vid(Rl, { tension: [[0, 1], [12, 1]] });
+  const a = Rl.tension.peak(0, 0),
+    b = Rl.tension.peak(12, 3);
+  assert.ok(Math.abs(a.dx - b.dx) < 1e-6 && Math.abs(a.dy - b.dy) < 1e-6, `${a.dx},${a.dy} ≠ ${b.dx},${b.dy}`);
+});

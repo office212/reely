@@ -22,6 +22,19 @@
  *   texture      a moving texture's accent × (0.3 + 1.4 · tension); a still texture (//@texture static) starts to move
  *                above 0.75 (a scene's own `texture` key is final, as always)
  *   cuts         a transition takes × (1.35 − 0.7 · tension) of its length (a scene's own duration is final)
+ *   the peak     above 0.5 every 2D scene (whatever camera it writes; not a droste scene) punches in on each beat of the
+ *                music (zoom × 1 + 0.06 · lift · pulse; not where the scene writes its own camera pulse) and sways in the
+ *                hand (± 1.2 % of the width · lift, three slow seeded sines; whole cycles under //@loop on) —
+ *                lift = (tension − 0.5) / 0.45, 0…1; Reel.tension.peak(T, i)
+ *   particles    below 0.5 a continuous field (a particles layer or block, the ambient layer) keeps 0.3 + 1.4 · tension
+ *                of its particles — each by its own seeded rank, fading over the last 8 % (Reel.tension.densityAt)
+ *   the mix      the music bus rides 10 dB per unit of tension (−5…+2.5 dB) and the effects 16 dB (−8…+3) around 0.5:
+ *                bus lanes (Reel.tension.lanes) where the video's mix writes none of its own (a written lane wins)
+ *   the score    a genre score (modules/musicgenres.js) plays every note and hit × (0.62 + 0.76 · tension) and marks a
+ *                cut as hard as the curve stands there (none under 0.25, the kick from 0.5); the director's stingers ring
+ *                × (0.4 + 1.2 · tension), the turn's hit moved onto the scene where the curve peaks
+ *   the duck     (audio.js) in a breath where the curve is under 0.5 the music stays ducked (fully at 0.25), so a calm
+ *                pause does not swell; at the peak the duck under the voice is up to 35 % shallower
  * Each is a function of the curve at the frame's time, so it is the same in every render.
  * `reely tension x.scene.js` draws the designed curve against the measured one (motion, loudness) and says where they part.
  */
@@ -142,25 +155,107 @@
     pace = z => Math.min(1, 1.3 - 0.6 * z),
     popOf = z => 0.4 + 1.2 * z,
     cutOf = z => 1.35 - 0.7 * z;
+  // above 0.5 the picture gets energy of its own, whatever camera the scene writes (0 at 0.5 and under, 1 from 0.95):
+  // a punch-in on every beat of the music and a hand-held sway — the climax breathes with the score
+  const lift = z => clamp((z - 0.5) / 0.45),
+    DRIVE = { punch: 0.06, sway: 0.012, hz: [0.12, 0.52], decay: null, sub: 'beat' }, // the zoom on a beat at full lift · the sway × the frame width · its band
+    // below 0.5 the field thins: a continuous particle field (the fx layers, the ambient) keeps this share of its particles
+    density = z => clamp(0.3 + 1.4 * z),
+    // the music and the effects ride the curve: a bus lane in dB (0 at 0.5) when the video writes none of its own
+    LANE = { music: [10, -5, 2.5], fx: [16, -8, 3] },
+    laneDb = (bus, z) => {
+      const [k, lo, hi] = LANE[bus];
+      return Math.max(lo, Math.min(hi, k * (z - 0.5)));
+    };
   const named = c => typeof c === 'string' || (c && typeof c === 'object' && !Array.isArray(c) && typeof c.move === 'string');
+  const plainObj = c => c && typeof c === 'object' && !Array.isArray(c);
+  /** The sway's waves (3 sines a side, seeded); under //@loop on whole cycles over the video, so the frame closes. */
+  let SWAYW = null;
+  function swayWaves() {
+    const loop = metaOf().loop === 'on',
+      D = R.DURATION;
+    if (SWAYW && SWAYW.D === D && SWAYW.loop === loop && SWAYW.hz === DRIVE.hz) return SWAYW;
+    const r = R.rng('tension:sway'),
+      side = () => {
+        const w = [];
+        for (let k = 0; k < 3; k++) {
+          let f = DRIVE.hz[0] + (DRIVE.hz[1] - DRIVE.hz[0]) * ((k + r()) / 3);
+          if (loop && D > 0) f = Math.max(1, Math.round(f * D)) / D;
+          w.push([[1, 0.55, 0.3][k], 2 * Math.PI * f, r() * 2 * Math.PI]);
+        }
+        return w;
+      };
+    return (SWAYW = { D, loop, hz: DRIVE.hz, x: side(), y: side() });
+  }
+  const waveAt = (w, T) => (w[0][0] * Math.sin(w[0][1] * T + w[0][2]) + w[1][0] * Math.sin(w[1][1] * T + w[1][2]) + w[2][0] * Math.sin(w[2][1] * T + w[2][2])) / 1.85;
+  /** Does scene i take the peak's energy? Not a 3D shot (its own lens moves), not a droste scene (the camera is refused there). */
+  function energised(v, sc) {
+    const style = metaOf().style;
+    if (style === 'realistic' || style === 'three3d' || style === 'space') return false;
+    if (sc && sc.droste != null ? sc.droste !== false : v.droste != null && v.droste !== false) return false;
+    return true;
+  }
+  /**
+   * The peak's own energy in scene i at global T → { zoom (a factor), dx, dy (px the world moves) }: { 1, 0, 0 } at 0.5
+   * and under, in a 3D style, on a droste scene; the beat's punch-in only where the scene has no pulse of its own and the
+   * video a beat grid. Pure.
+   */
+  const REST = { zoom: 1, dx: 0, dy: 0 };
+  function peak(T, i) {
+    const L = lift(at(T)),
+      v = videoOf(),
+      sc = Array.isArray(v.scenes) ? v.scenes[i] : null;
+    if (!(L > 0) || !active() || !energised(v, sc)) return REST;
+    const c = sc && typeof sc === 'object' && sc.camera != null ? sc.camera : v.camera,
+      own = (plainObj(c) && c.pulse != null) || (plainObj(sc && sc.camera) && sc.camera.pulse != null),
+      w = swayWaves(),
+      a = DRIVE.sway * L * R.W;
+    return {
+      zoom: !own && R.beats && R.beats.has && R.beats.has() ? 1 + DRIVE.punch * L * R.beats.pulse(T, { attack: 0.05, decay: DRIVE.decay || undefined, sub: DRIVE.sub }) : 1,
+      dx: a * waveAt(w.x, T),
+      dy: a * 0.8 * waveAt(w.y, T),
+    };
+  }
   function cameraMod(state, T, S) {
     const v = videoOf(),
       sc = Array.isArray(v.scenes) ? v.scenes[S.i] : null,
-      c = sc && typeof sc === 'object' && sc.camera != null ? sc.camera : v.camera;
-    if (!named(c)) return state;
-    const e = camEnergy(at(T)),
+      c = sc && typeof sc === 'object' && sc.camera != null ? sc.camera : v.camera,
       CX = R.W / 2,
       CY = R.H / 2;
-    state.x = CX + (state.x - CX) * e;
-    state.y = CY + (state.y - CY) * e;
-    state.zoom = 1 + (state.zoom - 1) * e;
-    state.rot *= e;
+    if (named(c)) {
+      const e = camEnergy(at(T));
+      state.x = CX + (state.x - CX) * e;
+      state.y = CY + (state.y - CY) * e;
+      state.zoom = 1 + (state.zoom - 1) * e;
+      state.rot *= e;
+    }
+    const pk = peak(T, S.i);
+    if (pk !== REST) {
+      state.zoom *= pk.zoom;
+      state.x += pk.dx;
+      state.y += pk.dy;
+    }
     return state;
   }
+  /** The bus lanes the curve writes: { music, fx } rows [t, dB, ease] every 0.25 s over the video (pure). */
+  function lanes(D = R.DURATION) {
+    if (!active() || !(D > 0)) return null;
+    const out = { music: [], fx: [] },
+      n = Math.max(2, Math.ceil(D / 0.25));
+    for (let k = 0; k <= n; k++) {
+      const t = (D * k) / n,
+        z = at(t);
+      out.music.push([t, +laneDb('music', z).toFixed(3), 'linear']);
+      out.fx.push([t, +laneDb('fx', z).toFixed(3), 'linear']);
+    }
+    return out;
+  }
+  /** The share of a continuous particle field kept at global T (1 without a curve, and from 0.5 up). */
+  const densityAt = T => (active() ? density(at(T)) : 1);
   let undrive = null;
   const entrancePace = (S, t0) => pace(at(R.SCENE_STARTS[S.i] + t0));
 
-  const api = { at, active, points: () => (points() || []).map(p => Object.assign({}, p)), compile, valueOf, ARCS, drivers: { camEnergy, pace, popOf, cutOf } };
+  const api = { at, active, points: () => (points() || []).map(p => Object.assign({}, p)), compile, valueOf, ARCS, drivers: { camEnergy, pace, popOf, cutOf, lift, density, laneDb }, lanes, densityAt, peak, DRIVE };
   const def = R.extend({
     id: 'tension',
     order: 15,
@@ -169,6 +264,7 @@
     keys: { video: ['tension'], scene: ['tension'] },
     boot(env) {
       CACHE = { video: null, D: NaN, pts: null };
+      SWAYW = null;
       if (undrive) undrive();
       undrive = null;
       // a re-boot (another video on the same page) starts clean: no modifier, no pace left over from the last one

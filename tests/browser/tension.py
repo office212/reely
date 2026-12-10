@@ -43,9 +43,10 @@ def run(h):
     z = lambda pl, T: pl.eval("T => Reel.camera.at(T).zoom", T)  # noqa: E731
     x = lambda pl, T: pl.eval("T => Reel.camera.at(T).x", T)  # noqa: E731
     h.check(z(p, 2.9) - 1 < (z(s, 2.9) - 1) * 0.9, f"the calm push-in is not gentler: zoom {z(p, 2.9):.4f} against {z(s, 2.9):.4f}")
-    h.check(abs(x(p, 6.4) - 540) > abs(x(s, 6.4) - 540) * 1.2, f"the drift into the peak is not wider: x {x(p, 6.4):.1f} against {x(s, 6.4):.1f}")
     tz = p.eval("() => [Reel.tension.at(2.9), Reel.tension.at(6.4)]")
-    h.near((x(p, 6.4) - 540) / (x(s, 6.4) - 540), 0.4 + 1.2 * tz[1], 0.02, "the drift's energy factor at 6.4 s")
+    sway = p.eval("T => Reel.tension.peak(T, 2).dx", 6.4)  # above 0.5 the peak sways too (Reel.tension.peak)
+    h.check(abs(x(p, 6.4) - 540 - sway) > abs(x(s, 6.4) - 540) * 1.2, f"the drift into the peak is not wider: x {x(p, 6.4) - sway:.1f} against {x(s, 6.4):.1f}")
+    h.near((x(p, 6.4) - 540 - sway) / (x(s, 6.4) - 540), 0.4 + 1.2 * tz[1], 0.02, "the drift's energy factor at 6.4 s")
     h.near((z(p, 2.9) - 1) / (z(s, 2.9) - 1), 0.4 + 1.2 * tz[0], 0.02, "the push-in's energy factor at 2.9 s")
     # ── cuts ──
     cut = lambda pl, i: pl.eval("i => Reel.internals.transitionFor(i).duration", i)  # noqa: E731

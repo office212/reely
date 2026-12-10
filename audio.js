@@ -1387,7 +1387,7 @@
       const i = +k,
         t = S.starts[i] + 0.03,
         c = chordAt.filter(x => x.t <= t + 1e-3).pop() || chordAt[0];
-      if (STINGERS[S.stingers[k]] && i < S.scenes) ev.push({ type: 'sting', name: S.stingers[k], t, notes: c.notes, gain: 0.8 });
+      if (STINGERS[S.stingers[k]] && i < S.scenes) ev.push({ type: 'sting', name: S.stingers[k], t, notes: c.notes, gain: 0.8 * (S.stingGain[i] == null ? 1 : S.stingGain[i]) });
     }
     if (FM) ev.push(...formVoices(FM, chordAt, bar));
     S.chords = chordAt; // the chord of every bar: mix.stingers ring in it
@@ -1431,6 +1431,7 @@
       form: S.form ? S.form.sections : null,
       rows,
       cuts: S.starts.slice(1, S.scenes),
+      tension: TZ,
       inside: plan ? t => plan.inside(t, 0.05) : null,
       space: S.voicescore && S.voicescore.space,
       level: GENRE_LUFS,
@@ -1441,7 +1442,7 @@
       const i = +k,
         t = S.starts[i] + 0.03,
         c = A.chords.filter(x => x.t <= t + 1e-3).pop() || A.chords[0];
-      if (STINGERS[S.stingers[k]] && i < S.scenes) ev.push({ type: 'sting', name: S.stingers[k], t, notes: c.notes, gain: 0.8 });
+      if (STINGERS[S.stingers[k]] && i < S.scenes) ev.push({ type: 'sting', name: S.stingers[k], t, notes: c.notes, gain: 0.8 * (S.stingGain[i] == null ? 1 : S.stingGain[i]) });
     }
     S.chords = A.chords;
     S.genreScore = A.score;
@@ -1487,7 +1488,7 @@
       const i = +k,
         t = S.starts[i] + 0.03,
         c = A.chords.filter(x => x.t <= t + 1e-3).pop() || A.chords[0];
-      if (STINGERS[S.stingers[k]] && i < S.scenes) ev.push({ type: 'sting', name: S.stingers[k], t, notes: c.notes, gain: 0.8 });
+      if (STINGERS[S.stingers[k]] && i < S.scenes) ev.push({ type: 'sting', name: S.stingers[k], t, notes: c.notes, gain: 0.8 * (S.stingGain[i] == null ? 1 : S.stingGain[i]) });
     }
     if (S.form) ev.push(...formVoices(S.form, A.chords, bar));
     S.chords = A.chords;
@@ -1746,12 +1747,36 @@
       now = Math.max(0, toCtx(T0));
     p.cancelScheduledValues(0);
     const inside = regions.some(r => T0 >= r.t0 - lead && T0 < r.t1 + tail);
-    p.setValueAtTime(inside ? depth : 1, now);
-    for (const r of regions) {
-      if (r.t1 + tail <= T0) continue;
-      if (r.t0 - lead > T0) p.setTargetAtTime(depth, toCtx(r.t0 - lead), P.attack);
-      p.setTargetAtTime(1, toCtx(r.t1 + tail), P.release);
+    // a tension curve (modules/tension.js): in a breath where the curve is calm the duck holds part of its depth (all of it
+    // at 0.25 and under; as authored from 0.5), so the music only swells between the phrases where the curve asks for it
+    const TZ = tensionCurve(),
+      open = k => {
+        if (!TZ || k < 0) return 1;
+        const r = regions[k],
+          nx = regions[k + 1],
+          z = TZ(nx ? (r.t1 + nx.t0) / 2 : r.t1 + 1),
+          h = Math.max(0, Math.min(1, (0.5 - z) / 0.25));
+        return h > 0 ? Math.pow(depth, h) : 1;
+      };
+    // … and where it climbs past 0.5 the music presses on under the voice: the duck is up to a third shallower at the peak
+    const under = k => {
+      if (!TZ || k < 0) return depth;
+      const r = regions[k],
+        L = Reel.tension.drivers.lift(TZ((r.t0 + r.t1) / 2));
+      return L > 0 ? dB(-S.mix.duckDb * (1 - 0.35 * L)) : depth;
+    };
+    let before = -1,
+      now_ = -1;
+    for (let k = 0; k < regions.length; k++) {
+      if (regions[k].t1 + tail <= T0) before = k;
+      if (T0 >= regions[k].t0 - lead && T0 < regions[k].t1 + tail) now_ = k;
     }
+    p.setValueAtTime(inside ? under(now_) : open(before), now);
+    regions.forEach((r, k) => {
+      if (r.t1 + tail <= T0) return;
+      if (r.t0 - lead > T0) p.setTargetAtTime(under(k), toCtx(r.t0 - lead), P.attack);
+      p.setTargetAtTime(open(k), toCtx(r.t1 + tail), P.release);
+    });
     if (g.carve) {
       // the genre score's carve follows the same regions: CARVE_DB at 2.2 kHz under a phrase, flat in the breaths
       const c = g.carve.gain;
@@ -1976,7 +2001,30 @@
       M.arp = Object.assign({}, (MOODS[mood] || MOODS[base]).arp);
       return M;
     });
-    S.stingers = Object.assign({}, ...o.beats.map((b, i) => (b.stinger ? { [i]: b.stinger } : {})), vm.stingers);
+    const own = o.beats.map(b => b.stinger || null);
+    S.stingGain = {};
+    const TZs = tensionCurve();
+    if (TZs && own.some(x => x)) {
+      // a tension curve places the director's stingers on it: the turn's hit moves onto the cut into the scene where the
+      // curve peaks, and every one of them rings as loud as the curve stands at its cut (written music.stingers are kept)
+      let peak = 0,
+        top = -1;
+      for (let i = 0; i < own.length; i++) {
+        const a = S.starts[i],
+          b = S.starts[i + 1] == null ? S.duration : S.starts[i + 1];
+        for (let k = 0; k <= 8; k++) {
+          const z = TZs(a + ((b - a) * k) / 8);
+          if (z > top + 1e-9) (top = z), (peak = i);
+        }
+      }
+      const hit = own.indexOf('hit');
+      if (hit >= 0 && hit !== peak && !own[peak]) (own[peak] = 'hit'), (own[hit] = null);
+      own.forEach((x, i) => {
+        if (x) S.stingGain[i] = +Math.min(1.2, 0.4 + 1.2 * TZs(S.starts[i] + 0.03)).toFixed(3);
+      });
+    }
+    S.stingers = Object.assign({}, ...own.map((x, i) => (x ? { [i]: x } : {})), vm.stingers);
+    if (vm.stingers) for (const k in vm.stingers) delete S.stingGain[k];
     // modules/musicform.js: the score's form (intro, build, drop, landing) on its own bars; null without one
     S.form = !S.track && Reel.musicform ? Reel.musicform.forScore(o.video, { bar: S.beat * 4, DURATION: S.duration, STARTS: S.starts, intensity: S.intensity, tension: tensionCurve() }) : null;
     // modules/mic.js: the voice per scene (proximity, place, colour); null when nothing is processed
@@ -2081,6 +2129,10 @@
     // take ids of their own ('x0', 'x1', …), so adding a cue never reshuffles the seeded voices of the score around it.
     const mx = resolveMix(o.video.mix || {}, { timeAt: Reel.timeAt, DURATION: S.duration });
     if (mx.problems.length) throw new Error(mx.problems[0]);
+    // a tension curve (modules/tension.js) rides the music and the effects: a bus lane from the curve where the mix writes none
+    const TL = tensionCurve() && Reel.tension.lanes ? Reel.tension.lanes(S.duration) : null;
+    if (TL) for (const b of ['music', 'fx']) if (!mx.lanes[b]) mx.lanes[b] = TL[b];
+    S.tensionLanes = TL ? Object.keys(TL).filter(b => mx.lanes[b] === TL[b]) : [];
     Object.assign(S, { lanes: mx.lanes, mutes: S.form && S.form.silences.length ? mx.mutes.concat(S.form.silences) : mx.mutes, duckP: mx.duck, auto: {}, recipes: {}, uses: {} }); // a form's silences before its drops are mutes
     const more = mx.stingers.map(st => ({ type: 'sting', name: st.name, t: st.t, notes: chordAt(st.t), gain: 0.8 }));
     const snd = Reel.sound && Reel.ext && Reel.ext('sound') ? Reel.sound.plan(o.video, { voice: !!S.narration, loop: S.loop, DURATION: S.duration, meta }) : null;
@@ -2858,8 +2910,11 @@
         fresh = false;
       }
       peak = peakDb(chs);
+      // the limiter lands its peak on the ceiling itself, where the render's last-bit noise decides whether it is over: so
+      // the trim is continuous — a peak within 0.01 dB under the ceiling is brought to 0.01 under it as one over it is, and
+      // the same build bounces to the same file whichever side of the line the noise falls (0.01 dB was a jump of 30 LSB)
       const over = peak - ceiling;
-      if (over > 0) {
+      if (over > -0.01) {
         const k = dB(-over - 0.01);
         for (const x of chs) for (let i = 0; i < x.length; i++) x[i] *= k;
         fresh = false;
@@ -2967,6 +3022,7 @@
       arrangement: S.arrangement ? { feel: S.arrangement.feel, bars: S.arrangement.bars, tempo: S.arrangement.tempo, sections: S.arrangement.sections } : null,
       genre: S.genre && S.arrangement ? S.arrangement : null,
       subtle: !!S.subtle,
+      tensionLanes: S.tensionLanes || [],
       sfx: S.designed ? { palette: S.designed, events: S.scored || [] } : null,
     }),
     session: S,
