@@ -1750,12 +1750,23 @@
           h = Math.max(0, Math.min(1, (0.5 - z) / 0.3));
         return h > 0 ? Math.pow(depth, h) : 1;
       };
-    let before = -1;
-    for (let k = 0; k < regions.length; k++) if (regions[k].t1 + tail <= T0) before = k;
-    p.setValueAtTime(inside ? depth : open(before), now);
+    // … and where it climbs past 0.5 the music presses on under the voice: the duck is up to a third shallower at the peak
+    const under = k => {
+      if (!TZ || k < 0) return depth;
+      const r = regions[k],
+        L = Reel.tension.drivers.lift(TZ((r.t0 + r.t1) / 2));
+      return L > 0 ? dB(-S.mix.duckDb * (1 - 0.35 * L)) : depth;
+    };
+    let before = -1,
+      now_ = -1;
+    for (let k = 0; k < regions.length; k++) {
+      if (regions[k].t1 + tail <= T0) before = k;
+      if (T0 >= regions[k].t0 - lead && T0 < regions[k].t1 + tail) now_ = k;
+    }
+    p.setValueAtTime(inside ? under(now_) : open(before), now);
     regions.forEach((r, k) => {
       if (r.t1 + tail <= T0) return;
-      if (r.t0 - lead > T0) p.setTargetAtTime(depth, toCtx(r.t0 - lead), P.attack);
+      if (r.t0 - lead > T0) p.setTargetAtTime(under(k), toCtx(r.t0 - lead), P.attack);
       p.setTargetAtTime(open(k), toCtx(r.t1 + tail), P.release);
     });
     if (g.carve) {
