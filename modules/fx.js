@@ -304,6 +304,14 @@
         if (age < 0) continue;
         if (F.t0 > -Infinity && !F.prewarm && s < 0) continue;
         if (F.until < Infinity && s + (F.t0 === -Infinity ? 0 : F.t0) > F.until) continue;
+        if (THIN < 1) {
+          // a calm stretch of the tension curve thins the field: a particle stays while its own seeded rank is under the
+          // share kept, fading over the last 8 % (the same particles every frame: none pops in or out at a step)
+          const fade = (THIN - hash(F.seed, key, 13)) / 0.08;
+          if (fade <= 0) continue;
+          one(F, key, age, fade < 1 ? env * fade : env, P);
+          continue;
+        }
         one(F, key, age, env, P);
       }
     }
@@ -918,8 +926,15 @@
     return F;
   }
   /** Paint a field and (for an attract field with `glow`) the light where its particles land. */
+  let THIN = 1; // the share of a continuous field kept now (modules/tension.js: under 1 only in a calm stretch of a curve)
   function paintField(ctx, S, F, t) {
-    const P = simulate(F, t, poolOf(F.max));
+    THIN = R.tension && R.tension.densityAt ? R.tension.densityAt(S.T) : 1;
+    let P;
+    try {
+      P = simulate(F, t, poolOf(F.max));
+    } finally {
+      THIN = 1;
+    }
     if (F.emit === 'attract' && P.n) trails(ctx, F, P);
     draw(ctx, S, F, P);
     if (F.kind === 'sparks' && (F.emit === 'fountain' || F.emit === 'point') && P.n) {

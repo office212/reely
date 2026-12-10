@@ -628,6 +628,7 @@
       Dur = ctx.duration == null ? bars * bar : ctx.duration,
       loop = !!ctx.loop,
       e = cfg.energy,
+      TZ = typeof ctx.tension === 'function' ? ctx.tension : null,
       key = cfg.key != null ? cfg.key : ctx.key || 0,
       modeName = cfg.scale || (cfg.minor === true ? (MODES[G.mode][2] === 3 ? G.mode : 'minor') : cfg.minor === false && cfg.progression ? (MODES[G.mode][2] === 4 ? G.mode : 'major') : G.mode),
       mode = MODES[modeName],
@@ -1026,14 +1027,28 @@
           cutHits.push({ t: r6(tb), voice: 'crash', had: true });
           continue;
         }
-        const quiet = sec.name === 'intro' || sec.name === 'breakdown' || sec.name === 'outro';
-        drum(onBar ? 'crash' : 'ohat', tb, (onBar ? 0.5 : 0.6) * (quiet ? 0.7 : 1), 0.1, { cut: true });
-        if (onBar && !quiet && !kicks.some(k => Math.abs(k - tb) < 0.03)) {
+        const quiet = sec.name === 'intro' || sec.name === 'breakdown' || sec.name === 'outro',
+          // a tension curve marks a cut as hard as the curve stands there: a calm cut goes by unmarked, a hot one crashes
+          zk = TZ ? TZ(tb) : null,
+          hk = zk == null ? 1 : clamp((zk - 0.25) / 0.25, 0, 1);
+        if (hk <= 0) continue;
+        drum(onBar ? 'crash' : 'ohat', tb, (onBar ? 0.5 : 0.6) * (quiet ? 0.7 : 1) * hk, 0.1, { cut: true });
+        if (onBar && !quiet && (zk == null || zk >= 0.5) && !kicks.some(k => Math.abs(k - tb) < 0.03)) {
           drum('kick', tb, 0.85, 0);
           kicks.push(r6(tb));
         }
         cutHits.push({ t: r6(tb), voice: onBar ? 'crash' : 'ohat' });
       }
+    // ── a tension curve (ctx.tension: t → 0…1): every note and hit plays as hard as the curve stands at it (× 1 at 0.5) ──
+    if (TZ) {
+      const vk = t => 0.62 + 0.76 * clamp(TZ(t), 0, 1),
+        scale = n => {
+          const k = vk(n.t);
+          if (Math.abs(k - 1) > 1e-9) n.vel = +clamp(n.vel * k, 0.05, 1).toFixed(3);
+        };
+      for (const id of ['chords', 'pad', 'bass', 'arp', 'lead']) if (T[id]) T[id].notes.forEach(scale);
+      drums.hits.forEach(h => h.cut || scale(h));
+    }
     // ── the narrator (voicescore: { follow }): the lead steps back under a phrase, the arpeggio thins ──
     if (typeof ctx.inside === 'function') {
       const sp = ctx.space == null ? 0.7 : ctx.space;
