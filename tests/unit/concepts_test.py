@@ -135,6 +135,12 @@ with tempfile.TemporaryDirectory() as tmp:
             except builder.BuildError as e:
                 check(False, f"the scaffold of {c['angle']} / {c['style']} builds: {e.args[0]}")
     check(len(seen) >= 6, f"scaffolds of every angle were built: {len(seen)}")
+    # YouTube by default: the scaffold says //@deliver shorts (build.DEFAULT_DELIVER) and the cost is scored against it; --deliver wins
+    c0 = C.concepts("Why does ice float?", 1, 0, LED, None, CAT)[0]
+    check(c0["deliver"] == "shorts" and "//@deliver shorts" in C.scaffold("Why does ice float?", c0) and "12 Mbit/s cap of shorts" in c0["reasons"]["cost"][0],
+          f"the default target is YouTube Shorts, written and scored: {c0['deliver']} {c0['reasons']['cost']}")
+    cw = C.concepts("Why does ice float?", 1, 0, LED, "whatsapp", CAT)[0]
+    check("//@deliver whatsapp" in C.scaffold("Why does ice float?", cw) and "//@deliver shorts" not in C.scaffold("Why does ice float?", cw), "--deliver whatsapp is written instead")
     # --loop: any concept scaffolds as a seamless loop that builds (//@loop on, the seam, the score fit to whole bars)
     for c in C.concepts("Why does ice float?", 2, 0, LED, None, CAT):
         txt = C.scaffold("Why does ice float?", c, loop=True)

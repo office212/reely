@@ -49,6 +49,10 @@ try:
     check(p == vids / "demo-01.scene.js" and n == 1 and p.is_file(), f"the first episode: {p}")
     check("//@series demo" in text and "//@narration demo-01.narration.json" in text and "{ series: 'opening'" in text and text.count("say:") == 5,
           "the scaffold: //@series, //@narration, the opening, the rest of the scenes")
+    check("//@deliver youtube" in text, "a 16:9 bible without a target: the episode is written for YouTube (16:9 → youtube)")
+    check("//@deliver" not in S.scaffold_episode(dict(S.load("demo", tmp), meta={"style": "flat", "deliver": "tiktok"}), "Toast", 3, "demo-03"),
+          "a bible that names its target: the episode leaves it to the bible")
+    check("//@deliver shorts" in S.scaffold_episode(dict(S.load("demo", tmp), meta={"style": "flat"}), "Toast", 3, "demo-03"), "a vertical bible: shorts")
     check(S.load("demo", tmp)["episodes"] == [{"n": 1, "topic": "Why does toast burn?", "file": str(p)}], f"recorded in the bible: {S.load('demo', tmp)['episodes']}")
     p2, n2, _, t2 = S.episode("demo", "Why does toast burn?", root=tmp, videos=vids, write_file=False, asked=["why toast?", "burnt toast pls"])
     check(n2 == 2 and p2.name == "demo-02.scene.js" and not p2.exists() and "//   · burnt toast pls" in t2, "the next is 2; a dry run writes nothing; the questions in the header")

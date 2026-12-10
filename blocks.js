@@ -669,9 +669,18 @@
         across = spec.direction === 'right';
       const node = across ? Math.max(Math.min(260, (box.w / n) * 0.78, box.h - 190), Math.min(72, (box.w / n) * 0.78)) : Math.min(190, (box.h / n) * 0.7), // a short box keeps a node its number can be read on
         cell = across ? box.w / n : box.h / n;
+      // a column of steps is centred in its box: the nodes and the widest label together (short labels no longer leave
+      // the right half of the stage empty)
+      let dx = 0;
+      if (!across) {
+        const room = box.w - node - 44 - 6,
+          wide = Math.max(...st.map(s => Math.min(room, R.type.layout(ctx, String(s.label), { font: 'display', weight: 700, size: 60, maxWidth: room, maxLines: 2, minSize: 40, lineHeight: 1.14, align: 'left' }).width)));
+        dx = Math.max(0, (box.w - (node + 44 + 6 + wide)) / 2);
+        dx = dx < 60 ? 0 : Math.round(dx / 4) * 4; // a column that already spans the box stays where it always stood; whole 4-px steps keep the glyphs on the pixel grid at any proxy scale
+      }
       st.forEach((s, i) => {
         const k = pop(S, times[i], 0.5),
-          cx = across ? box.x + cell * (i + 0.5) : box.x + node / 2 + 6,
+          cx = across ? box.x + cell * (i + 0.5) : box.x + dx + node / 2 + 6,
           cy = across ? box.y + Math.max(node / 2 + 10, (box.h - 150) / 2) : box.y + cell * (i + 0.5);
         if (i > 0) {
           const ka = pop(S, times[i] - 0.35, 0.4),
@@ -690,7 +699,7 @@
         }
         if (across) text(ctx, S, s.label, cx, cy + node / 2 + 74, { size: 48, maxWidth: cell - 24, maxLines: 3, k: pop(S, times[i] + 0.25), box: { x: cx - cell / 2, y: box.y, w: cell, h: box.h }, block: 'flow', accent: color(S, 'accent') });
         else {
-          const tx = box.x + node + 44;
+          const tx = box.x + dx + node + 44;
           text(ctx, S, s.label, tx, cy, { size: 60, align: 'left', maxWidth: box.x + box.w - tx, maxLines: 2, k: pop(S, times[i] + 0.25), box, block: 'flow', accent: color(S, 'accent') });
         }
       });
@@ -723,9 +732,11 @@
         k = pop(S, ev(0), spec.dur || 1.6 * inner(S)),
         v = lerp(+spec.from || 0, +spec.to, ease.outCubic(k)),
         cx = box.x + box.w / 2,
-        iconH = spec.object ? Math.min(240, box.h * 0.3) : 0,
-        numH = Math.min(300, box.h * 0.4),
         textH = (spec.unit ? 96 : 0) + (spec.label ? 130 : 0),
+        // with an icon the stack is shared: the icon is a hero too (38 % of the box, up to 300 px), the number a little
+        // smaller (34 %, up to 260 px) — before, a 300 px number over a 240 px icon read as a number with a tiny picture
+        numH = spec.object ? Math.min(260, box.h * 0.34) : Math.min(300, box.h * 0.4),
+        iconH = spec.object ? Math.min(300, box.h * 0.38) : 0,
         top = box.y + Math.max(0, (box.h - iconH - numH - textH) / 2);
       if (spec.object) figure(ctx, S, spec, cx, top + iconH / 2, iconH * 0.92, pop(S, T - 0.3, 0.6), 0, 'counter', T + 0.3);
       // Size from the final value so the number does not change size while it counts.
@@ -847,12 +858,12 @@
     draw(ctx, S, spec, box, T, ev = d => T + d) {
       const Tz = spec.zoomAt != null ? startOf(S, spec.zoomAt) : ev(0.9),
         labelH = spec.label ? 100 : 0,
-        src = Math.min(box.w * 0.36, box.h * 0.27),
-        r = Math.min(box.w * 0.4, spec.lensSize ? spec.lensSize / 2 : Infinity, (box.h - src * 0.75 - labelH - 30) / 2), // the lens tucks under the source's corner: ≈ 60 % of the stage's width
-        sx = box.x + box.w * 0.26,
+        src = Math.min(box.w * 0.42, box.h * 0.36),
+        r = Math.min(box.w * 0.4, spec.lensSize ? spec.lensSize / 2 : Infinity, (box.h - src * 0.55 - labelH - 30) / 2), // the lens tucks under the source's corner: ≈ 60 % of the stage's width
+        sx = box.x + box.w * 0.27,
         sy = box.y + src / 2,
-        lx = box.x + box.w * 0.56,
-        ly = box.y + src * 0.75 + r,
+        lx = box.x + box.w * 0.57,
+        ly = box.y + src * 0.55 + r,
         tg = spec.target || [0.5, 0.5],
         tx = sx + (tg[0] - 0.5) * src,
         ty = sy + (tg[1] - 0.5) * src,
@@ -986,7 +997,7 @@
   // The narration's words as moving type. The layout, the timing and the drawing live in modules/kinetic.js (R.kinetic),
   // which also turns the scene key `kinetic: 'slam'` into this block and takes the captions away where it is.
   define('kinetic', {
-    about: "The scene's narration as moving type: every word lands in the stage as it is said, sized and broken into lines that fit, emphasised words bigger and in the accent. The captions step aside (the type is the caption).",
+    about: "The scene's narration as moving type, composed like a poster: every word lands in the stage as it is said, each line set to fill the width, small words smaller, emphasised words bigger on a bar of the accent; the lines said stay on the page while the next lands (a full page slides up). The captions step aside (the type is the caption).",
     params: {
       style: "'pop' (default) | 'slam' | 'type' | 'wave' | 'stack' | 'split' — how a word arrives (see the module catalog)",
       emphasis: "['@word', …] — words set bigger and in the accent (or star them in the say: `*float*`; the stars are not spoken)",
@@ -994,9 +1005,9 @@
       beat: "true | 'beat' | 'half' | 'bar' — each word lands on the nearest line of the music's grid (within the word)",
       from: 'only the words said from this time or anchor on',
       to: '…and before this one',
-      size: 'the largest type size in px (default: as large as the stage allows, at most 150)',
+      size: 'the type size in px for every line (default: as large as the stage allows, at most 150, a short line set up to 1.7× to fill the width)',
       color: 'colour of the words (default: the readable ink)',
-      accent: 'colour of the emphasised words (default: the accent)',
+      accent: 'colour of the bar under an emphasised word and the rule under a stressed one (default: the accent)',
       captions: 'true keeps the caption chip under the type (default: no captions in this scene)',
     },
     example: "{ type: 'kinetic', style: 'slam', emphasis: ['@float'] }",

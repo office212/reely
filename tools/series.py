@@ -236,7 +236,11 @@ def scaffold_episode(b, topic, n, stem, concept=None, asked=None):
     if "closing" in tpl:
         scenes.append("      { series: 'closing' },")
     video = [f"tension: {js(concept['tension'])},"] if concept and not (b.get("video") or {}).get("tension") else []
-    head = [f"//@title {topic[:1].upper() + topic[1:]}", f"//@series {b['name']}", f"//@narration {stem}.narration.json", "//",
+    import build as builder
+    bm = b.get("meta") or {}
+    # YouTube (build.DEFAULT_DELIVER) unless the bible names a target: a //@deliver in the file would win over the bible's
+    dl = [] if bm.get("deliver") else [f"//@deliver {builder.deliver_for(bm.get('aspect'))}"]
+    head = [f"//@title {topic[:1].upper() + topic[1:]}", f"//@series {b['name']}", *dl, f"//@narration {stem}.narration.json", "//",
             f"// Episode {n} of “{b.get('title') or b['name']}” — scaffolded by `reely series episode`. The series' bible (series/{b['name']}.json)",
             "// gives the look, the music, the cast and the opening: write what this episode says. Then `reely narrate`, `reely direct`."]
     if concept:

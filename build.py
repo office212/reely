@@ -75,6 +75,17 @@ TEXTURE_MODES = ("static", "live", "off")  # //@texture: the style's texture hel
 # file size against it and `reely qa` measures the recorded file against it; the delivery encoder itself is a later tool.
 DELIVER = {"whatsapp": 16.0, "tiktok": None, "reels": None, "shorts": None, "youtube": None}  # youtube: the 16:9 home (//@aspect 16:9)
 DELIVER_MB = (1.0, 4000.0)
+# What a NEW scene file is scaffolded for (`reely new`, `reely concepts --scaffold`, `reely topics --scaffold`, `reely series
+# episode`, the studio): YouTube — `shorts` for a vertical or square frame, `youtube` for 16:9 (long-form). A file WITHOUT
+# //@deliver is still measured against the 16 MB reference (`reely check`, `reely judge`'s cost measure, `reely qa`): the
+# judge's cost measure is required, so changing that default would move every existing video's verdict; the scaffolds say
+# their target out loud instead.
+DEFAULT_DELIVER = "shorts"
+
+
+def deliver_for(aspect=None):
+    """The //@deliver a new scene file is written with: 'youtube' for a 16:9 frame, else 'shorts' (YouTube Shorts)."""
+    return "youtube" if str(aspect or "").strip() == "16:9" else DEFAULT_DELIVER
 SPELLING = {"sceneduration": "sceneDuration"}  # keys are matched case-insensitively; this is how they are written
 SCENES_RANGE, SCENE_SECONDS_RANGE = (3, 40), (1.5, 60)
 SHORT_BEAT = 2.5  # a scene shorter than this is a "short beat": it builds, with a warning — a decision, not an accident
@@ -90,6 +101,25 @@ BEATS_DECLARED = {"tempo": (20.0, 400.0), "offset": (0.0, 60.0), "meter": (1, 12
 FRAME = 1 / 24  # a cut more than one frame off the bar grid is heard as off the beat
 STYLE_HELPERS = {"kit", "models", "hair", "skin", "cast", "gltf", "sets", "grammar", "acoustics", "world"}  # `requires` entries that are shared modules in styles/_<name>.js, not vendored libraries
 NOTES = {"C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"}
+
+
+def music_key(v):
+    """//@music key=… → (note, minor) or None: 'D' → ('D', False), 'Am' / 'F#m' / 'Ebm' → (…, True) — a minor key plays the
+    mood's scale in its natural-minor form (audio.js); anything else → None."""
+    m = re.fullmatch(r"([A-G][#b]?)(m?)", str(v or "").strip())
+    return (m.group(1), bool(m.group(2))) if m and m.group(1) in NOTES else None
+
+
+def key_hint(v):
+    """' — did you mean 'Am'?' for the spellings people write for a minor key (A minor, a, Amin, A-), else ''."""
+    m = re.fullmatch(r"\s*([A-Ga-g])\s*([#b♯♭]?)\s*[-_ ]?\s*(m|min|minor|-|maj|major|M)?\s*", str(v or ""))
+    if not m:
+        return ""
+    note = m.group(1).upper() + {"♯": "#", "♭": "b"}.get(m.group(2), m.group(2))
+    if note not in NOTES:
+        return ""
+    minor = m.group(3) in ("m", "min", "minor", "-") or (m.group(3) is None and m.group(1).islower())
+    return f" — did you mean {note + ('m' if minor else '')!r}?"
 HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 MIME = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".webm": "audio/webm", ".flac": "audio/flac"}
 
@@ -1331,8 +1361,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
     for k, v in music.items():
         if k not in MUSIC_KEYS:
             problems.append(f"//@music: unknown option {k!r} (known: {', '.join(sorted(MUSIC_KEYS))})")
-        if k == "key" and v not in NOTES:
-            problems.append(f"//@music key={v!r} is not a note name")
+        if k == "key" and not music_key(v):
+            problems.append(f"//@music key={v!r} is not a key — a note name (C, F#, Bb) or a minor key (Am, F#m, Ebm)" + key_hint(v))
         if k == "file":
             track = (scene_path.parent / v).resolve()
             if not track.is_file():

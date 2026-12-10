@@ -34,11 +34,12 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       machines' caches, nothing rendered · --cache-dir DIR; see "Shards and the live editor")
 ./reely shard plan videos/<name>.scene.js --n N   which scenes each of N machines renders (balanced by cost; --costs a render.latest.json)
 ./reely cache export|import|ls videos/<name>.scene.js   the scene cache (segments + the bounced soundtrack) as a tar that travels
-./reely encode videos/<name>.scene.js   the delivery file: the recorded master → out/<name>/<name>.whatsapp.mp4 at its size budget
-                                      (//@deliver, else whatsapp: 16 MB; --to 25MB | tiktok | reels | shorts; two-pass, a remux
-                                      when the master fits; the sound true-peak limited to −1.5 dBTP before AAC and measured ≤ −1, so qa passes;
+./reely encode videos/<name>.scene.js   the delivery file: the recorded master → out/<name>/<name>.<target>.mp4 (//@deliver, else
+                                      whatsapp: 16 MB; --to shorts | youtube: the YouTube upload — the master's picture as it is
+                                      (re-encoded crf 18 only past 24 Mbit/s), AAC-LC 384 kbit/s 48 kHz from the lossless bounce,
+                                      +faststart; --to 25MB | tiktok | reels: two-pass to the budget, a remux when the master fits; the sound true-peak limited to −1.5 dBTP before AAC and measured ≤ −1, so qa passes;
                                       the poster as its cover art on every delivery — poster.png, made when missing or older than
-                                      the master; --no-poster: the director's script instead; --to youtube) → encode.latest.json
+                                      the master; --no-poster: the director's script instead) → encode.latest.json
 ./reely judge videos/<name>.scene.js  score the video against judge.bar.json on its proxy (rendered when missing or stale) → judge.latest.json
                                       (the bar's weights moved by videos/.analytics.json when there is one — --no-analytics)
                                       (a fix — a line, a diff where it can — for every failed measure; a predicted-retention curve
@@ -70,6 +71,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely style distance [--check] [--palettes] | library | differ [--last 3]   how far apart the styles LOOK, measured on
                                       their pixels → out/variety/variety.latest.png + .json; the style library
                                       docs/styles-library.md; the looks farthest from the last delivered videos (see "Variety")
+./reely framefill videos/<name>.scene.js   how much of the band between the title and the captions each scene's picture uses, and
+                                      where its weight sits → out/<name>/fill.latest.json (--per-scene, --showreel; see "Frame fill")
 ./reely eyetrace videos/<name>.scene.js   the predicted gaze across every cut: cuts that make the eye jump, scenes that never
                                       settle → out/<name>/eyetrace.latest.png + .json (--jump 0.45, --fps 8; see "Eyetrace")
 ./reely variants videos/<name>.scene.js   N variants of one scene file (style, palette, hook, pace, music, tension; a realistic
@@ -142,8 +145,10 @@ and checks this file's catalog — on a PR in parallel jobs (unit + build, six s
 it only when `tools/ci_scope.py` finds a cast file changed (`_cast.js` `_skin.js` `_models.js` `realistic.js`, assets, …).
 A new heavy cast test gets the tag; `reely selftest --plan --shard 6/6` shows where every check runs. Do not change the look of the existing styles or palettes. English only; the frame is 1080×1920 (9:16) unless the
 file says `//@aspect 16:9` or `1:1` — the 9:16 render of every file stays byte for byte what it was (see "Aspect ratios").
-The README's pictures (`docs/img/readme-*.webp`) are drawn from the repository by `python3 tools/gallery.py` (`--only <panel>`,
-`--list`): after a change that shows, draw its panel again and commit it with the change.
+The README's pictures (`docs/img/readme-*.webp`, and its front: the hero `hero-{dark,light}.svg`, `palettes.svg`, the
+animated `reel` `demo` `card-*` cut from proxy records and the `styles-wall`) are drawn from the repository by
+`python3 tools/gallery.py` (`--only <panel>`, `--list`): after a change that shows, draw its panel again and commit it with
+the change (`tests/unit/readme_links_test.py`: every picture and anchor resolves, the vectors are current, an animation < 2.5 MB).
 The complete guide (`docs/reely-guide.html` + `.pdf`) is assembled from `docs/guide/parts/*.html` by
 `python3 tools/guide.py`: a change a user would look up there gets its part edited and the guide built again.
 
@@ -156,11 +161,12 @@ The complete guide (`docs/reely-guide.html` + `.pdf`) is assembled from `docs/gu
 //@style flat                         required — one of styles/*.js, or genome:<name> (see "Style genomes")
 //@palette arctic                     optional — a name from palettes.json (or key=value pairs): every 2D style wears it (see "Variety")
 //@texture static                     optional — static | live | off (default: the style's own; see "Encoding cost")
-//@deliver whatsapp                   optional — whatsapp | tiktok | reels | shorts | youtube | <N>MB: the size budget
+//@deliver shorts                     optional — shorts (YouTube Shorts: what every scaffold writes; youtube at 16:9) | youtube |
+                                      tiktok | reels | whatsapp | <N>MB: where it goes, the budget `reely check` holds it to
 //@aspect 9:16                        optional — 9:16 (default) | 16:9 | 1:1: the frame (see "Aspect ratios")
 //@series kitchen                     optional — series/kitchen.json lays its look, cast and opening under the file (see "Series")
 //@fonts default                      required — or display=Rubik body=Rubik
-//@music mood=wonder key=D tempo=96 arp=on sub=on      required (see "Music")
+//@music mood=wonder key=D tempo=96 arp=on sub=on      required (see "Music"; key=Am: a minor key)
 //@narration ice.narration.json       the narration manifest (see below)
 //@voice explainer                    optional — the narration's style: a preset, or `dialog` (see "Narration styles")
 //@beats ice.beats.json               optional — the beat grid of a //@music file= track (see "Music")
@@ -825,11 +831,16 @@ lines (`titleStyle.balance`); an *emphasis* chip is measured with its padding, s
 
 ### Encoding cost
 
-An encoder pays for pixels that change between frames, and a WhatsApp file has 16 MB. `reely check` estimates the
+An encoder pays for pixels that change between frames. `reely check` estimates the
 cost before anything is recorded: per scene the mean difference of adjacent frames (under 2 cheap, 2–6 motion that
 earns its bits, above 6 for a second on end a warning), the predicted kbit/s and the texture's share of it, and the
-projected size against `//@deliver` (`whatsapp` 16 MB, `<N>MB`; `tiktok` `reels` `shorts` cap the picture at 12
-Mbit/s; without the key, 16 MB as a reference). A texture that moves while nothing directed does is a warning:
+projected size against `//@deliver` (`shorts` `youtube` `tiktok` `reels` cap the picture at 12 Mbit/s; `whatsapp` 16 MB,
+`<N>MB`; without the key, 16 MB as a reference — the scaffolds write `//@deliver shorts` instead of moving that default,
+because the judge's cost measure is required and a new default would change every older video's verdict). The predicted
+kbit/s is the frame model corrected against whole records (`_cost.RECORDS_FIT`: ÷ A · (MAD with the texture held still
++ 0.5)^B, and a residual for neon and watercolor — a moved shape is cheap for a motion vector, a boil is not): fitted on
+eleven records in nine styles (`tests/unit/cost_calibration.json`; `python3 tools/_cost.py records …` fits it again), it
+put the neon test video at 0.99× its recording (1.73× before) and 89 % of scenes within ± 30 % (49 % before). A texture that moves while nothing directed does is a warning:
 `texture boils: 6× the bitrate for no directed motion (…) — use //@texture static`. `//@texture static | live | off`
 sets the video's texture (without it the style decides: `retro` static, every other style live); a scene's `texture`
 key wins, and `texture: { accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` spends moving texture for one beat
@@ -867,6 +878,10 @@ New object: `Reel.objects.define(name, { about, natural, parts })` in `objects.j
 ## Music
 
 `//@music mood=wonder key=D tempo=96 arp=on sub=on` — generative score (`mood`: dreamy playful tense wonder calm upbeat tech).
+`key=Am` (`F#m`, `Ebm`) is a minor key: the score is on its root and a major-family mood (major, lydian, mixolydian:
+playful calm upbeat wonder dreamy) plays as the natural minor there — its progression's degrees then name the minor key's
+chords (i iv v VI); tense and tech are minor already, and `scale=` wins. A spelling the build cannot read fails with the
+key it meant (`key=A-minor … did you mean 'Am'?`). Fixtures `tests/minorkey.scene.js`, `tests/unit/minorkey.test.js`.
 
 **Arranged** (`modules/arrange.js`, opt-in): `//@music mood=playful key=A tempo=112 arrange=on` (or `music: { arrange: {
 feel, drums: 0…2, bass, motif: true | seed, sections: 'auto' | [[time, section], …] } }`) plays the score as a song —
@@ -1105,7 +1120,7 @@ without one to the director's arc; not required, weight 15), **sync** (a block
 with `at: '@word'` arrives ≤ 0.35 s after it), **eyetrace** (no cut that makes the gaze jump over 45 % of the diagonal,
 no scene that never settles; not required, weight 5), **rewind** (the video's `rewind` moment is marked: in [at − 0.3, at + 0.8] s the
 picture peaks ≥ 3× the median motion, the sound swings ≥ 8 LU or a freeze / `mix.mute` starts; not required, weight 5),
-**taste** (graded, not required, weight 5, passes at 75 %: the mean of the parts that apply — the cut rhythm: the scene
+**fill** (`tools/framefill.py`: how much of the band between the title and the captions the scenes' pictures use, graded, not required, weight 5 — see "Frame fill"), **taste** (graded, not required, weight 5, passes at 75 %: the mean of the parts that apply — the cut rhythm: the scene
 lengths' coefficient of variation, nothing at 0.03, all of it from 0.15, halved when the lengths only grow or only shrink;
 the shot sizes: a realistic subject never the same `camera.size` three times in a row; the rigs: a realistic shot's set ·
 light · look, or a 2D scene's named camera move, never three times in a row — each scene past the second of a run costs
@@ -1333,8 +1348,15 @@ timings: a kinetic scene needs `say` and `//@narration`, `--estimate` is enough)
 (default true: with recorded audio the loudest words are set heavier), `beat: true | 'beat' | 'half' | 'bar'` (a word
 snaps to a grid line inside it, at most 0.1 s late; needs a beat grid), `from` / `to` (which words), `size` (40–300, the
 largest type), `color`, `accent`, `captions`, and the shared `slot` `box` `title` `pulse`. `at` `land` `enter` `stagger`
-fail the build: the words time it. The fitter shrinks the type from 150 px to 56 px until the words fit; a sentence end
-turns the page. A page is never taller than its box: when an emphasised word (1.3×) joins a line after the breaker has
+fail the build: the words time it. The fitter shrinks the type from 150 px to 56 px until the words fit. **A poster**:
+every line is set to fill the stage's width (a short line up to 1.7× the base: `Reel.kinetic.FILL`), the small function
+words (`the of and to is` …: `SMALLS`) at 0.72×, an emphasised word on a bar of the accent (the word in the ink, white or
+near-black, whichever reads best on it), a stressed one over an accent rule; the lines already said stay on the page
+while the next lands — a full page slides up to make room for the next line (0.34 s, the oldest leaving at the box's top)
+instead of emptying the stage, and a sentence said stays above the one being said, 0.62× smaller (`Reel.kinetic.poster`,
+`lineAt`). An explicit `size` sets every line at that size (no fill). Fixture `tests/kinetic_poster.scene.js`
+(`tests/browser/kinetic_poster.py`: words on the page and their share of the stage on every frame, six kinetic styles ×
+four styles). A page is never taller than its box: when an emphasised word (1.3×) joins a line after the breaker has
 measured it, the lines are paged again by their true heights (a layout that fitted is left as it was), and the style's
 settled motion keeps its room inside the box (`Reel.kinetic.envelope`: the wave's bob, a slam's jolt); a slam starts from
 at most the size that keeps the word inside the frame. Fixture `tests/kinetic_fit.scene.js` (`tests/browser/kinetic_fit.py`:
@@ -1512,6 +1534,20 @@ samples; each scene's last frame always. Writes `out/<name>/eyetrace.latest.png`
 gaze path, a red arrow on a flagged cut, a heat tile, the peak strip) and `eyetrace.latest.json` (`reely-eyetrace/1`);
 exit 0 / 1 / 2 (clean / findings / cannot run). `reely judge` runs it as `eyetrace` (`tools/eyetrace.measure(player, fps,
 jump)`). Fixtures: `tests/eyetrace_jump.scene.js`, `tests/eyetrace_fixed.scene.js`.
+
+### Frame fill (tools/framefill.py)
+
+`reely framefill x.scene.js [more …] [--showreel] [--per-scene] [--frames DIR]` measures how a video uses its frame: every
+scene at 55 % and 85 % of its length, its fuller frame, in the band between the title zone's foot and the caption chip's
+top (y 500 … 1410 at 9:16, across the safe zone). `span` — the share of the band's height its content (figures, labels,
+the actor; never the title, captions, hud tracks or particles) lies on; `cover` — the share of its area; `centre` /
+`hcentre` — the content's centre of mass (0.5 is the middle); `ink` / `low` — the share of the band's 24-px cells (of its
+lower half) whose rendered pixels carry picture, so a style's world that ends half way down counts. `fill` grades them
+(0.3 span, 0.2 cover, 0.15 each balance, 0.2 low) → `out/<name>/fill.latest.json`. `reely judge` grades the video's fill
+as the `fill` measure (not required, weight 5: no credit at 0.5, all of it from 0.9, passes at 0.8; a realistic video is
+left out); its fix names each weak scene's weakest part. Measured over the showreel and the batch-3 videos before and
+after the composition pass: `docs/quality/batch4-fill/`. Fixture: `tests/fill.scene.js` (`tests/browser/framefill.py`),
+`tests/unit/framefill_test.py`.
 
 ### Variants and poster (tools/variants.py, tools/poster.py)
 
@@ -1867,7 +1903,7 @@ Entrance (what `land` counts back from): 0.85 s per bar — it has grown and its
 
 #### `kinetic`
 
-The scene's narration as moving type: every word lands in the stage as it is said, sized and broken into lines that fit, emphasised words bigger and in the accent. The captions step aside (the type is the caption).
+The scene's narration as moving type, composed like a poster: every word lands in the stage as it is said, each line set to fill the width, small words smaller, emphasised words bigger on a bar of the accent; the lines said stay on the page while the next lands (a full page slides up). The captions step aside (the type is the caption).
 
 | parameter | |
 |---|---|
@@ -1877,9 +1913,9 @@ The scene's narration as moving type: every word lands in the stage as it is sai
 | `beat` | true \| 'beat' \| 'half' \| 'bar' — each word lands on the nearest line of the music's grid (within the word) |
 | `from` | only the words said from this time or anchor on |
 | `to` | …and before this one |
-| `size` | the largest type size in px (default: as large as the stage allows, at most 150) |
+| `size` | the type size in px for every line (default: as large as the stage allows, at most 150, a short line set up to 1.7× to fill the width) |
 | `color` | colour of the words (default: the readable ink) |
-| `accent` | colour of the emphasised words (default: the accent) |
+| `accent` | colour of the bar under an emphasised word and the rule under a stressed one (default: the accent) |
 | `captions` | true keeps the caption chip under the type (default: no captions in this scene) |
 
 Entrance (what `land` counts back from): none of its own — it is there from the first frame, and each word lands as it is said (its first sound, less 0.05 s; or the nearest grid line with `beat`); `at`, `land` and `enter` are refused.

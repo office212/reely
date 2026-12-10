@@ -299,7 +299,7 @@ of the mood and of the angle. Exit codes: 0, or 2 when it cannot run (an unknown
 <tr><td><code>topic</code></td><td>(required)</td><td>The question the video answers</td></tr>
 <tr><td><code>--n N</code></td><td><code>3</code></td><td>How many concepts (at most 6)</td></tr>
 <tr><td><code>--seed SEED</code></td><td><code>0</code></td><td>Another draw of angles for the same topic</td></tr>
-<tr><td><code>--deliver T</code></td><td>a 16 MB reference budget</td><td>The delivery target the cost is measured against: <code>whatsapp</code>, <code>tiktok</code>, <code>reels</code>, <code>shorts</code> or <code>&lt;N&gt;MB</code></td></tr>
+<tr><td><code>--deliver T</code></td><td><code>shorts</code> (YouTube Shorts)</td><td>The delivery target the cost is measured against, written into the scaffold as <code>//@deliver</code>: <code>shorts</code>, <code>youtube</code>, <code>tiktok</code>, <code>reels</code>, <code>whatsapp</code> or <code>&lt;N&gt;MB</code></td></tr>
 <tr><td><code>--ledger FILE</code></td><td><code>videos/.ledger.json</code></td><td>The ledger of delivered layouts</td></tr>
 <tr><td><code>--json</code></td><td>—</td><td>The concepts as JSON</td></tr>
 <tr><td><code>--scaffold NAME</code></td><td>—</td><td>Also writes <code>videos/NAME.scene.js</code> from the chosen concept</td></tr>
@@ -574,7 +574,15 @@ bundle into this machine's cache without the strict check (the next record check
 <pre><code>./reely encode videos/ice.scene.js              # //@deliver's target (default whatsapp: 16 MB) from out/ice/ice.mp4
 ./reely encode videos/ice.scene.js --to 25MB    # another budget
 ./reely encode out/ice/ice.mp4 --to whatsapp    # any recorded file
-./reely encode videos/ice.scene.js --to tiktok  # a platform target: crf 20, the picture capped at 12 Mbit/s</code></pre>
+./reely encode videos/ice.scene.js --to tiktok  # a platform target: crf 20, the picture capped at 12 Mbit/s
+./reely encode videos/ice.scene.js --to shorts  # YouTube (shorts | youtube): the upload file</code></pre>
+
+<p><strong>YouTube</strong> (<code>--to shorts</code>, or <code>youtube</code> for a 16:9 video; what every new scene file says in <code>//@deliver</code>):
+YouTube encodes whatever it is given again, so the upload is the best file it can start from. The master's picture goes in as it is, bit for bit (crf 18
+is already near-transparent for these pictures, and another generation would only lose detail); only a master past 24 Mbit/s (a boiling texture) is
+encoded again, at crf 18, preset slow, capped there, with a closed GOP of half a second. The sound is AAC-LC at 384 kbit/s, 48 kHz stereo (YouTube's
+recommendation), encoded from the record's lossless bounce (<code>out/&lt;name&gt;/.record/audio.wav</code>, when its sha256 is the one the record wrote) and
+true-peak limited like every delivery; the index is at the head of the file (+faststart), so YouTube starts processing before the upload has finished.</p>
 
 <p>This is how the file is fitted to the budget (MB = 10⁶ bytes; 16 MB also stays under WhatsApp's 16 MiB):</p>
 <ol>
@@ -594,7 +602,7 @@ Exit codes: 0 success, 1 does not fit, 2 cannot run. The result is deterministic
 
 <table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>input</code></td><td>(required)</td><td>A <code>*.scene.js</code> file (its <code>out/&lt;name&gt;/&lt;name&gt;.mp4</code>) or a recorded mp4</td></tr>
-<tr><td><code>--to</code></td><td>the file's <code>//@deliver</code>, else <code>whatsapp</code></td><td><code>whatsapp</code> (16 MB) · <code>&lt;N&gt;MB</code> · <code>tiktok</code> · <code>reels</code> · <code>shorts</code> · <code>youtube</code></td></tr>
+<tr><td><code>--to</code></td><td>the file's <code>//@deliver</code>, else <code>whatsapp</code></td><td><code>shorts</code> · <code>youtube</code> (the YouTube upload) · <code>whatsapp</code> (16 MB) · <code>&lt;N&gt;MB</code> · <code>tiktok</code> · <code>reels</code></td></tr>
 <tr><td><code>--aspect</code></td><td>the file's <code>//@aspect</code></td><td>The master of the same file in another frame (<code>out/&lt;name&gt;-16x9/</code>)</td></tr>
 <tr><td><code>--mp4</code></td><td><code>out/&lt;name&gt;/&lt;name&gt;.mp4</code></td><td>The master to encode</td></tr>
 <tr><td><code>--out</code></td><td><code>out/&lt;name&gt;/&lt;name&gt;.&lt;target&gt;.mp4</code></td><td>The output file</td></tr>

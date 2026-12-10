@@ -111,5 +111,65 @@ with tempfile.TemporaryDirectory() as d:
     code, rep = E.run(str(master), "16MB", out=str(d / "cool.16MB.mp4"), say=lambda s: None)
     check(code == 0 and rep["mode"] == "remux (the master fits)" and rep["sound"].get("copied"), f"a master under the limit keeps its sound: {rep.get('sound')}")
 
+
+def atoms(mp4):
+    """The top-level boxes of an mp4, in order (faststart: moov before mdat)."""
+    out, data = [], Path(mp4).read_bytes()
+    i = 0
+    while i + 8 <= len(data):
+        n = int.from_bytes(data[i:i + 4], "big")
+        out.append(data[i + 4:i + 8].decode("latin-1"))
+        if n == 1:
+            n = int.from_bytes(data[i + 8:i + 16], "big")
+        if n < 8:
+            break
+        i += n
+    return out
+
+
+# YouTube (shorts | youtube): the upload file. A master under UPLOAD_MAX_KBPS keeps its picture bit for bit; the sound is
+# AAC-LC 384 kbit/s, 48 kHz stereo — from the record's lossless bounce when it is the master's own — and the index is at the head.
+with tempfile.TemporaryDirectory() as d:
+    d = Path(d)
+    rec = d / ".record"
+    rec.mkdir()
+    wav = rec / "audio.wav"
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", MIX, "-af", "volume=-4.2dB,aresample=192000,alimiter=limit=0.891:level=0:attack=1:release=60,aresample=48000",
+                    "-t", "7.8", "-c:a", "pcm_s16le", str(wav)], check=True)
+    import hashlib
+    (rec / "manifest.json").write_text(json.dumps({"audio": {"sha256": hashlib.sha256(wav.read_bytes()).hexdigest()}}), encoding="utf-8")
+    master = d / "up.mp4"
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=24:d=8", "-i", str(wav),
+                    "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-pix_fmt", "yuv420p", "-af", "apad",
+                    "-c:a", "aac", "-b:a", "192k", "-shortest", str(master)], check=True)
+    f0 = E.facts(E.ffprobe(master))
+    check(E.lossless_sound(master, d) == wav, "the bounce beside the master (its sha256 in the manifest) is found")
+    for to in ("shorts", "youtube"):
+        code, rep = E.run(str(master), to, out=str(d / f"up.{to}.mp4"), say=lambda s: None)
+        out = d / f"up.{to}.mp4"
+        info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-of", "json", "-show_streams", "-show_format", str(out)], capture_output=True, text=True).stdout)
+        v = [x for x in info["streams"] if x["codec_type"] == "video" and not x.get("disposition", {}).get("attached_pic")][0]
+        a = [x for x in info["streams"] if x["codec_type"] == "audio"][0]
+        same = subprocess.run(["ffmpeg", "-v", "error", "-i", str(master), "-map", "0:v:0", "-c", "copy", "-f", "md5", "-"], capture_output=True, text=True).stdout == \
+            subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-map", "0:v:0", "-c", "copy", "-f", "md5", "-"], capture_output=True, text=True).stdout
+        check(code == 0 and rep["mode"].startswith("YouTube upload: the master's picture") and same, f"--to {to}: the master's picture, bit for bit: {rep['mode']}")
+        check((a["codec_name"], a.get("profile"), int(a["sample_rate"]), a["channels"]) == ("aac", "LC", 48000, 2) and rep["sound"]["kbps"] == E.UPLOAD_AUDIO
+              and int(a.get("bit_rate", 0)) > 200000,  # asked 384 kbit/s; ffmpeg's AAC spends less on a few sines, always more than the master's 192
+              f"--to {to}: AAC-LC 48 kHz stereo at 384 kbit/s: {a.get('profile')} {a['sample_rate']} {a.get('bit_rate')}")
+        check("lossless" in rep["sound"].get("from", "") and rep["sound"]["truePeak"] <= E.TP_LIMIT, f"--to {to}: the sound from the lossless bounce, limited: {rep['sound']}")
+        check(abs(float(a.get("duration", 0)) - float(f0["video"]["duration"])) < 0.05, f"--to {to}: the sound as long as the picture: {a.get('duration')} {f0['video']['duration']}")
+        top = atoms(out)
+        check("moov" in top and "mdat" in top and top.index("moov") < top.index("mdat"), f"--to {to}: faststart (moov before mdat): {top}")
+    (rec / "manifest.json").write_text(json.dumps({"audio": {"sha256": "0" * 64}}), encoding="utf-8")
+    code, rep = E.run(str(master), "shorts", out=str(d / "up2.mp4"), say=lambda s: None)
+    check(code == 0 and rep["sound"].get("from") == "the master's AAC", f"a bounce that is not the master's own is not used: {rep['sound']}")
+    noisy = d / "noisy.mp4"  # past UPLOAD_MAX_KBPS: encoded again, capped, a closed GOP of half a second
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=24:d=3,noise=alls=60:allf=t",
+                    "-c:v", "libx264", "-crf", "8", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(noisy)], check=True)
+    kv = E.video_kbps(E.facts(E.ffprobe(noisy)))
+    code, rep = E.run(str(noisy), "shorts", out=str(d / "noisy.shorts.mp4"), say=lambda s: None)
+    got = E.video_kbps(E.facts(E.ffprobe(d / "noisy.shorts.mp4")))
+    check(kv > E.UPLOAD_MAX_KBPS and code == 0 and rep["mode"].startswith("YouTube upload: crf") and got < kv, f"a master past {E.UPLOAD_MAX_KBPS} kbit/s ({kv:.0f}) is encoded again ({got:.0f}): {rep['mode']}")
+
 print(f"{'✓' if not bad else '✗'} encode: {bad} failures")
 sys.exit(1 if bad else 0)
