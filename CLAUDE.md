@@ -34,11 +34,12 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       machines' caches, nothing rendered · --cache-dir DIR; see "Shards and the live editor")
 ./reely shard plan videos/<name>.scene.js --n N   which scenes each of N machines renders (balanced by cost; --costs a render.latest.json)
 ./reely cache export|import|ls videos/<name>.scene.js   the scene cache (segments + the bounced soundtrack) as a tar that travels
-./reely encode videos/<name>.scene.js   the delivery file: the recorded master → out/<name>/<name>.whatsapp.mp4 at its size budget
-                                      (//@deliver, else whatsapp: 16 MB; --to 25MB | tiktok | reels | shorts; two-pass, a remux
-                                      when the master fits; the sound true-peak limited to −1.5 dBTP before AAC and measured ≤ −1, so qa passes;
+./reely encode videos/<name>.scene.js   the delivery file: the recorded master → out/<name>/<name>.<target>.mp4 (//@deliver, else
+                                      whatsapp: 16 MB; --to shorts | youtube: the YouTube upload — the master's picture as it is
+                                      (re-encoded crf 18 only past 24 Mbit/s), AAC-LC 384 kbit/s 48 kHz from the lossless bounce,
+                                      +faststart; --to 25MB | tiktok | reels: two-pass to the budget, a remux when the master fits; the sound true-peak limited to −1.5 dBTP before AAC and measured ≤ −1, so qa passes;
                                       the poster as its cover art on every delivery — poster.png, made when missing or older than
-                                      the master; --no-poster: the director's script instead; --to youtube) → encode.latest.json
+                                      the master; --no-poster: the director's script instead) → encode.latest.json
 ./reely judge videos/<name>.scene.js  score the video against judge.bar.json on its proxy (rendered when missing or stale) → judge.latest.json
                                       (the bar's weights moved by videos/.analytics.json when there is one — --no-analytics)
                                       (a fix — a line, a diff where it can — for every failed measure; a predicted-retention curve
@@ -160,11 +161,12 @@ The complete guide (`docs/reely-guide.html` + `.pdf`) is assembled from `docs/gu
 //@style flat                         required — one of styles/*.js, or genome:<name> (see "Style genomes")
 //@palette arctic                     optional — a name from palettes.json (or key=value pairs): every 2D style wears it (see "Variety")
 //@texture static                     optional — static | live | off (default: the style's own; see "Encoding cost")
-//@deliver whatsapp                   optional — whatsapp | tiktok | reels | shorts | youtube | <N>MB: the size budget
+//@deliver shorts                     optional — shorts (YouTube Shorts: what every scaffold writes; youtube at 16:9) | youtube |
+                                      tiktok | reels | whatsapp | <N>MB: where it goes, the budget `reely check` holds it to
 //@aspect 9:16                        optional — 9:16 (default) | 16:9 | 1:1: the frame (see "Aspect ratios")
 //@series kitchen                     optional — series/kitchen.json lays its look, cast and opening under the file (see "Series")
 //@fonts default                      required — or display=Rubik body=Rubik
-//@music mood=wonder key=D tempo=96 arp=on sub=on      required (see "Music")
+//@music mood=wonder key=D tempo=96 arp=on sub=on      required (see "Music"; key=Am: a minor key)
 //@narration ice.narration.json       the narration manifest (see below)
 //@voice explainer                    optional — the narration's style: a preset, or `dialog` (see "Narration styles")
 //@beats ice.beats.json               optional — the beat grid of a //@music file= track (see "Music")
@@ -829,11 +831,16 @@ lines (`titleStyle.balance`); an *emphasis* chip is measured with its padding, s
 
 ### Encoding cost
 
-An encoder pays for pixels that change between frames, and a WhatsApp file has 16 MB. `reely check` estimates the
+An encoder pays for pixels that change between frames. `reely check` estimates the
 cost before anything is recorded: per scene the mean difference of adjacent frames (under 2 cheap, 2–6 motion that
 earns its bits, above 6 for a second on end a warning), the predicted kbit/s and the texture's share of it, and the
-projected size against `//@deliver` (`whatsapp` 16 MB, `<N>MB`; `tiktok` `reels` `shorts` cap the picture at 12
-Mbit/s; without the key, 16 MB as a reference). A texture that moves while nothing directed does is a warning:
+projected size against `//@deliver` (`shorts` `youtube` `tiktok` `reels` cap the picture at 12 Mbit/s; `whatsapp` 16 MB,
+`<N>MB`; without the key, 16 MB as a reference — the scaffolds write `//@deliver shorts` instead of moving that default,
+because the judge's cost measure is required and a new default would change every older video's verdict). The predicted
+kbit/s is the frame model corrected against whole records (`_cost.RECORDS_FIT`: ÷ A · (MAD with the texture held still
++ 0.5)^B, and a residual for neon and watercolor — a moved shape is cheap for a motion vector, a boil is not): fitted on
+eleven records in nine styles (`tests/unit/cost_calibration.json`; `python3 tools/_cost.py records …` fits it again), it
+put the neon test video at 0.99× its recording (1.73× before) and 89 % of scenes within ± 30 % (49 % before). A texture that moves while nothing directed does is a warning:
 `texture boils: 6× the bitrate for no directed motion (…) — use //@texture static`. `//@texture static | live | off`
 sets the video's texture (without it the style decides: `retro` static, every other style live); a scene's `texture`
 key wins, and `texture: { accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` spends moving texture for one beat
@@ -871,6 +878,10 @@ New object: `Reel.objects.define(name, { about, natural, parts })` in `objects.j
 ## Music
 
 `//@music mood=wonder key=D tempo=96 arp=on sub=on` — generative score (`mood`: dreamy playful tense wonder calm upbeat tech).
+`key=Am` (`F#m`, `Ebm`) is a minor key: the score is on its root and a major-family mood (major, lydian, mixolydian:
+playful calm upbeat wonder dreamy) plays as the natural minor there — its progression's degrees then name the minor key's
+chords (i iv v VI); tense and tech are minor already, and `scale=` wins. A spelling the build cannot read fails with the
+key it meant (`key=A-minor … did you mean 'Am'?`). Fixtures `tests/minorkey.scene.js`, `tests/unit/minorkey.test.js`.
 
 **Arranged** (`modules/arrange.js`, opt-in): `//@music mood=playful key=A tempo=112 arrange=on` (or `music: { arrange: {
 feel, drums: 0…2, bass, motif: true | seed, sections: 'auto' | [[time, section], …] } }`) plays the score as a song —

@@ -114,6 +114,11 @@ try:
             check(len(kinds) >= 5 and len(cams) >= 5 and len(cuts) >= 5 and sum(1 for s in scenes if s.get("particles")) >= 3,
                   f"{st}: a 90 s video is varied: {len(kinds)} block types, {len(cams)} camera moves, {len(cuts)} cuts")
     check(n_built == len(styles), f"every 2D style builds what the studio writes: {n_built} of {len(styles)}")
+    # YouTube by default: Shorts in a vertical or square frame, youtube at 16:9; a target chosen on the page wins
+    for ch, want in (({}, "//@deliver shorts"), ({"aspect": "1:1"}, "//@deliver shorts"), ({"aspect": "16:9"}, "//@deliver youtube"),
+                     ({"aspect": "16:9", "deliver": "whatsapp"}, "//@deliver whatsapp")):
+        got = MK.scene_file(TOPIC, cs[0], "x", ch)[0]
+        check(want in got and got.count("//@deliver") == 1, f"the studio writes {want} for {ch}")
     for bad in ({"length": 45}, {"aspect": "4:3"}, {"sfx": "loud"}, {"captions": "karaoke"}, {"tempo": "fast"}):
         try:
             MK.scene_file(TOPIC, cs[0], "x", bad)

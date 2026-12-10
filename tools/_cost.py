@@ -43,6 +43,7 @@ everything else in a scene, `reely check` says so, in bits: "texture boils: 9× 
 
     python3 tools/_cost.py calibrate clip.mp4=out/clip/index.html … --out cal.json    per-frame measurements + packets
     python3 tools/_cost.py fit cal.json …                                             → the constants of MODEL
+    python3 tools/_cost.py records tests/unit/cost_calibration.json                  → RECORDS_FIT: MODEL against whole records
     python3 tools/_cost.py table videos/sky.scene.js [--at 6.3]                       every 2D style on one second of a
                                                                                       video, texture live against static
 
@@ -106,6 +107,52 @@ ANCHORS = {
     "paper": {"jpeg": 1_526_160, "bits": 8_970_720},  # a key frame inside a scene of the retro clip (still paper)
     "flat": {"jpeg": 239_562, "bits": 826_376},  # the same frame of the flat clip
 }
+
+
+# ── the correction measured on records ─────────────────────────────────────
+# MODEL is fitted frame by frame on the 2026-12-03 clips; held against whole records a week later it over-predicted: the
+# neon test video (videos/neuron.scene.js) at 1.73× its real bitrate. So `reely check`'s scene estimates were set against
+# the segments record.py wrote for eleven videos in nine styles (2026-12-10, the calibration data and its test:
+# tests/unit/cost_calibration.json, tests/unit/cost_calibration_test.py) — the over-prediction grows with the motion:
+# a moved shape is a large JPEG difference picture but a cheap motion vector, which the model cannot see, while a texture
+# that boils is noise no vector predicts. So the estimate is divided by A · (mad + OFF)^B, where mad is the scene's mean
+# MAD with the texture held still (the directed motion; the MAD itself when the texture does not move), held to the
+# data's range (no extrapolation),
+# fitted by least squares on the log ratio, and by a style's own residual where two or more records of it agree (neon:
+# glows on black, which x264 predicts better than any JPEG measure says). Before → after, per video, predicted ÷ recorded:
+# see RECORDS_FIT["about"]. `python3 tools/_cost.py records tests/unit/cost_calibration.json` fits it again.
+RECORDS_FIT = {"A": 1.0097, "B": 0.338, "OFF": 0.5, "MAD": (0.25, 4.617), "STYLE": {"neon": 1.235, "watercolor": 0.857}, "about": "eleven records, predicted ÷ recorded per video before → after: neuron (neon) 1.73 → 0.99, 02-hit (neon) 1.69 → 1.07, 07-pulse (papercut) 1.50 → 0.96, 01-lighthouse (noir) 1.47 → 1.29, 05-camera (flat) 1.35 → 1.10, 10-director (pixel) 1.33 → 1.14, 04-stop (halftone) 1.21 → 1.02, retro's weave boiling 1.21 → 0.88, seed (watercolor) 1.09 → 1.13, 09-invented (thermal) 0.95 → 0.82, honey (watercolor) 0.90 → 0.90; per scene within ± 30 % 49 % → 89 %, within ± 50 % 74 % → 96 %"}
+
+
+def records_factor(mad, style=None, fit=None):
+    """What a scene estimate is divided by to match records: A · (clamped mad + OFF)^B × the style's residual. `mad`: the
+    scene's mean MAD with the texture held still (its stillMad)."""
+    f = fit or RECORDS_FIT
+    lo, hi = f["MAD"]
+    return f["A"] * (min(max(float(mad), lo), hi) + f["OFF"]) ** f["B"] * f["STYLE"].get(str(style or ""), 1.0)
+
+
+def fit_records(rows, styles_min=2, mad_range=None, off=0.5):
+    """
+    The records correction from calibration rows [{video, style, scene, seconds, raw (the model's kbit/s), stillMad (the
+    scene's MAD with the texture held still), real (the recorded segment's kbit/s)}] → a fit dict like RECORDS_FIT (without
+    "about"). Least squares on log(raw / real) = log A + B · log(stillMad + OFF); then, per style recorded in at least
+    `styles_min` videos, the geometric mean of what is left.
+    """
+    import numpy as np
+    lo, hi = mad_range or (min(r["stillMad"] for r in rows), max(r["stillMad"] for r in rows))
+    lo = max(lo, 0.25)
+    X = np.array([[1.0, math.log(min(max(r["stillMad"], lo), hi) + off)] for r in rows])
+    y = np.array([math.log(r["raw"] / r["real"]) for r in rows])
+    c = np.linalg.lstsq(X, y, rcond=None)[0]
+    fit = {"A": round(float(math.exp(c[0])), 4), "B": round(float(c[1]), 4), "OFF": off, "MAD": (round(lo, 3), round(hi, 3)), "STYLE": {}}
+    by = {}
+    for r in rows:
+        by.setdefault(r["style"], []).append(r)
+    for st, rs in sorted(by.items()):
+        if len({r["video"] for r in rs}) >= styles_min:
+            fit["STYLE"][st] = round(float(math.exp(np.mean([math.log(r["raw"] / records_factor(r["stillMad"], None, fit) / r["real"]) for r in rs]))), 3)
+    return fit
 
 
 def frame_bits(diff_bytes, jpeg_bytes, model=MODEL):
@@ -343,12 +390,17 @@ def estimate(page, starts, meta=None, fps=FPS, groups=GROUPS, attribute=True):
         moving = (tex.get("timed") and mode in ("live", "accent")) or (tex.get("driven") and mode != "off")
         if attribute and moving and got["pairs"]:  # the same frames with the texture held still: what is left is directed motion
             still = scene_estimate(measure(page, runs, "static"), seconds, slices, fps)
+            fix = records_factor(still["mad"], (meta or {}).get("style"))  # MODEL against records (RECORDS_FIT): the directed motion's MAD
+            got["kbps"] /= fix
+            still["kbps"] /= fix  # one factor for both: the texture's share of the bits stays what the model measured
             sc["texture"].update(stillKbps=round(still["kbps"], 1), kbps=round(max(0.0, got["kbps"] - still["kbps"]), 1),
                                  share=round(max(0.0, 1 - still["kbps"] / got["kbps"]), 3) if got["kbps"] > 0 else 0.0, stillMad=round(still["mad"], 3),
                                  motionShare=round(max(0.0, 1 - still["mad"] / got["mad"]), 3) if got["mad"] > 0 else 0.0)
             spans = [s for s in spans if high_spans(still["runMads"], slices)]  # a boil is the texture finding's to report, not this one's
         else:
+            got["kbps"] /= records_factor(got["mad"], (meta or {}).get("style"))  # MODEL against records (RECORDS_FIT)
             sc["texture"].update(stillKbps=round(got["kbps"], 1), kbps=0.0, share=0.0, stillMad=round(got["mad"], 3), motionShare=0.0)
+        sc["kbps"] = round(got["kbps"], 1)  # corrected against records in either branch above
         sc["high"] = [{"from": a, "to": b, "mad": round(m, 2)} for a, b, m in spans]
         still_runs = still["runMads"] if attribute and moving and got["pairs"] else got["runMads"]  # directed motion per sampled run (tools/density.py)
         sc["runs"] = [{"from": round(a, 3), "to": round(b, 3), "mad": round(m, 3)} for (a, b), m in zip(slices, still_runs)]
@@ -657,6 +709,8 @@ def main(argv=None):
     c.add_argument("--out", required=True, help="where the per-frame data goes (JSON)")
     f = sub.add_parser("fit", help="fit the model's constants to calibration data and print them against every scene")
     f.add_argument("data", nargs="+", help="JSON files written by `calibrate`")
+    r = sub.add_parser("records", help="fit RECORDS_FIT (the correction against whole records) to calibration rows and print it")
+    r.add_argument("data", help="a reely-cost-calibration/1 JSON (tests/unit/cost_calibration.json)")
     t = sub.add_parser("table", help="every 2D style on one moment of a video: motion, texture share, estimated bitrate")
     t.add_argument("scene", help="a *.scene.js file")
     t.add_argument("--at", type=float, help="the moment, in seconds (default: 70 %% into the first scene)")
@@ -670,6 +724,10 @@ def main(argv=None):
             print(f"  {Path(mp4).name}: {len(data[-1]['frames'])} frames, {len(data[-1]['packets'])} packets", flush=True)
         Path(a.out).write_text(json.dumps(data), encoding="utf-8")
         print(f"wrote {a.out}")
+        return 0
+    if a.cmd == "records":
+        rows = json.loads(Path(a.data).read_text(encoding="utf-8"))["rows"]
+        print(json.dumps(fit_records(rows)))
         return 0
     if a.cmd == "fit":
         fit([clip for p in a.data for clip in json.loads(Path(p).read_text(encoding="utf-8"))])

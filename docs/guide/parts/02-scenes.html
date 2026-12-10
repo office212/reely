@@ -19,7 +19,7 @@
 //@style flat                         required: styles/flat.js (or genome:&lt;name&gt;)
 //@palette arctic                     optional: a palette from palettes.json
 //@texture static                     optional: static | live | off
-//@deliver whatsapp                   optional: the size budget
+//@deliver shorts                     optional: where it goes (YouTube Shorts; every scaffold writes it)
 //@fonts default                      required: the style's own fonts
 //@music mood=wonder key=D tempo=96 arp=on sub=on     required: the generative score
 //@narration ice.narration.json       the narration manifest (reely narrate)
@@ -81,7 +81,7 @@
 <tr><td><code>//@music</code></td><td>yes</td><td><code>key=value</code> pairs; see the next table.</td></tr>
 <tr><td><code>//@palette</code></td><td></td><td>A named palette from <code>palettes.json</code> (<code>sunset ocean forest candy desert aurora mono vintage electric berry citrus arctic</code>), a name with overrides (<code>ocean accent=#ff0066</code>), or a whole palette: <code>paper=… ink=… accent=… colors=c1,c2,…</code> (3–6 colours in <code>colors</code>). You can add mood backgrounds, two colours each (top and bottom): <code>day=#cfe8ef,#f4fbff</code> (also <code>warm cool night soft vivid</code>). <code>paper</code> must be lighter than <code>ink</code>.</td></tr>
 <tr><td><code>//@texture</code></td><td></td><td><code>static</code> (the texture is frozen), <code>live</code> (it moves) or <code>off</code> (not drawn). Default: the style's own, <code>retro</code> static, every other style live. See "Encoding cost".</td></tr>
-<tr><td><code>//@deliver</code></td><td></td><td><code>whatsapp</code> (16 MB), <code>tiktok</code>, <code>reels</code>, <code>shorts</code> (the picture capped at 12 Mbit/s, no size cap) or <code>&lt;N&gt;MB</code> (1–4000 MB, e.g. <code>25MB</code>): the size budget that <code>reely check</code> projects and <code>reely qa</code> measures.</td></tr>
+<tr><td><code>//@deliver</code></td><td></td><td><code>shorts</code> (YouTube Shorts: what <code>reely new</code>, the scaffolds and the studio write; <code>youtube</code> for 16:9), <code>tiktok</code>, <code>reels</code> (the picture capped at 12 Mbit/s, no size cap), <code>whatsapp</code> (16 MB) or <code>&lt;N&gt;MB</code> (1–4000 MB, e.g. <code>25MB</code>): the size budget that <code>reely check</code> projects and <code>reely qa</code> measures.</td></tr>
 <tr><td><code>//@narration</code></td><td></td><td>A narration manifest <code>&lt;name&gt;.narration.json</code> written by <code>reely narrate</code> (the scene lengths, the captions and the word anchors), or simply an audio file beside the scene file (<code>.mp3 .wav .m4a .ogg .webm .flac</code>). The audio is embedded in the page, level-matched, and drives the music's ducking.</td></tr>
 <tr><td><code>//@beats</code></td><td></td><td>The beat grid of a <code>//@music file=</code> track: <code>&lt;name&gt;.beats.json</code> written by <code>reely beats</code> (the build refuses it if the track has changed), or a declared grid <code>tempo=128 offset=0.05 meter=4</code> (tempo 20–400, offset 0–60, meter 1–12). The generative score does not need one.</td></tr>
 <tr><td><code>//@motion</code></td><td></td><td><code>classic</code> (the default: the historic motion, pixel for pixel), <code>style</code> (the style's motion signature) or a style id to borrow its signature. Checked by <code>modules/motion.js</code>.</td></tr>
@@ -101,7 +101,7 @@
 <table><thead><tr><th>option</th><th>value</th></tr></thead><tbody>
 <tr><td><code>mood</code></td><td><code>dreamy</code> <code>playful</code> <code>tense</code> <code>wonder</code> <code>calm</code>. Always required, even with a file (it picks the style of the automatic sound effects).</td></tr>
 <tr><td><code>file</code></td><td>A music file beside the scene file (<code>file=track.mp3</code>; mp3 wav m4a ogg webm flac): it replaces the generative score, is level-matched to about −20 LUFS, looped if it is short, and ducked under the narration.</td></tr>
-<tr><td><code>key</code></td><td>A note name: <code>C C# Db D D# Eb E F F# Gb G G# Ab A A# Bb B</code>.</td></tr>
+<tr><td><code>key</code></td><td>A note name: <code>C C# Db D D# Eb E F F# Gb G G# Ab A A# Bb B</code>, or a minor key: <code>Am</code>, <code>F#m</code>, <code>Ebm</code>. In a minor key the mood's major-family scale (playful, calm, upbeat, wonder, dreamy) plays as the natural minor on that root, so the progression's degrees name the minor key's chords (i, iv, v, VI); tense and tech are minor already, and <code>scale=</code> wins. A spelling the build cannot read fails with the key it meant: <code>key=A-minor … did you mean 'Am'?</code></td></tr>
 <tr><td><code>scale</code></td><td><code>major minor dorian lydian mixolydian phrygian harmonic</code>.</td></tr>
 <tr><td><code>tempo</code></td><td>40–200 bpm.</td></tr>
 <tr><td><code>arp</code> · <code>sub</code></td><td><code>on</code>/<code>off</code>: the arpeggio and the sub-bass.</td></tr>
@@ -377,7 +377,7 @@ Reel.video({
 <p>Every finding names the scene and the time. The broken frames are shown side by side in <code>out/&lt;name&gt;/qa.broken.png</code>, the whole report is in <code>qa.latest.json</code>, and the exit code is 1 on any error. Options: <code>--render</code> (record first if the mp4 is missing or older than the scene file), <code>--no-sheet</code> (the recorded file only), <code>--mp4 PATH</code>, <code>--lufs N</code> (for example <code>reely qa file.mp4 --lufs -14</code> for a file normalised after the render).</p>
 
 <h3 id="encoding-cost">Encoding cost</h3>
-<p>An encoder pays for pixels that change between frames, and a WhatsApp file has 16 MB. <code>reely check</code> estimates the cost before anything is recorded: per scene, the mean difference of adjacent frames, the predicted kbit/s and the texture's share of it, and the projected size against <code>//@deliver</code>.</p>
+<p>An encoder pays for pixels that change between frames. <code>reely check</code> estimates the cost before anything is recorded: per scene, the mean difference of adjacent frames, the predicted kbit/s and the texture's share of it, and the projected size against <code>//@deliver</code>. The predicted kbit/s is a frame model corrected against whole records: a moved shape costs an encoder a cheap motion vector, which the model cannot see, so the estimate is divided by a factor that grows with the scene's directed motion (its mean difference with the texture held still), and by a measured residual for neon and watercolor. Fitted on eleven records in nine styles, it puts the neon test video at 0.99× its recording (1.73× before) and 89 % of scenes within ± 30 %.</p>
 <table><thead><tr><th>mean difference of adjacent frames</th><th>meaning</th></tr></thead><tbody>
 <tr><td>under 2</td><td>cheap</td></tr>
 <tr><td>2–6</td><td>motion that earns its bits</td></tr>
@@ -385,9 +385,9 @@ Reel.video({
 </tbody></table>
 <table><thead><tr><th><code>//@deliver</code></th><th>budget</th></tr></thead><tbody>
 <tr><td><code>whatsapp</code></td><td>16 MB (the default of <code>reely encode</code>)</td></tr>
-<tr><td><code>tiktok</code> · <code>reels</code> · <code>shorts</code></td><td>no size cap; the picture is capped at 12 Mbit/s</td></tr>
+<tr><td><code>shorts</code> · <code>youtube</code> · <code>tiktok</code> · <code>reels</code></td><td>no size cap; the picture is capped at 12 Mbit/s (<code>shorts</code> is what every new scene file is scaffolded with)</td></tr>
 <tr><td><code>&lt;N&gt;MB</code></td><td>a budget of your own, 1–4000 MB</td></tr>
-<tr><td>(without the key)</td><td>16 MB as a reference</td></tr>
+<tr><td>(without the key)</td><td>16 MB as a reference — kept for the files written before the scaffolds said <code>shorts</code>: the judge's cost measure is required, and a new default would move every old video's verdict</td></tr>
 </tbody></table>
 <p>A texture that moves while nothing directed does is a warning: <code>texture boils: 6× the bitrate for no directed motion (…) — use //@texture static</code>. <code>//@texture static | live | off</code> sets the video's texture (without the key the style decides: <code>retro</code> static, every other style live); a scene's <code>texture</code> key wins, and <code>texture: { accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }</code> spends moving texture on one beat (<code>accent</code> 0…1, default 1). <code>--cost N</code> sets the runs of frames measured per scene (default 7), <code>--no-cost</code> skips it. The numbers are in <code>layout.latest.json</code> under <code>cost</code>. Cost findings never fail <code>reely check</code>; it is <code>reely qa</code> that fails a delivery file over its budget, or any file 4× over it.</p>
 </section>
