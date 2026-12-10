@@ -67,10 +67,10 @@ HELP = "score a video against the bar (judge.bar.json): hook, motion, dead air, 
 FPS = 24
 BAR = ROOT / "judge.bar.json"
 BAR_FORMAT = "reely-bar/1"
-MEASURES = ("hook", "motion", "deadAir", "cost", "loop", "loudness", "layout", "tension", "sync", "eyetrace", "rewind", "taste", "realism")
+MEASURES = ("hook", "motion", "deadAir", "cost", "loop", "loudness", "layout", "tension", "sync", "eyetrace", "rewind", "taste", "fill", "realism")
 LABEL = {"hook": "hook", "motion": "motion", "deadAir": "dead air", "cost": "cost", "loop": "loop seam", "loudness": "loudness",
          "layout": "layout", "tension": "tension", "sync": "sync", "eyetrace": "eyetrace", "rewind": "rewind",
-         "taste": "taste", "realism": "realism"}
+         "taste": "taste", "fill": "frame fill", "realism": "realism"}
 SAMPLE_STEP = 3  # where the texture moves, the page measures every third frame pair (odd: both phases of anything on twos)
 EDGE = 0.6  # seconds at both ends where the loudness may be anything (the fade-in of the bounce, the closing fade)
 BLACK, FLAT_SPREAD, FLAT_RANGE, BLOWN = 6, 3, 12, 245  # qa.py's frame thresholds (on 0…255 luma)
@@ -139,6 +139,7 @@ DEFAULTS = {
     "eyetrace": {"required": False, "weight": 5, "jump": 0.45, "fps": 6, "flags": 0},
     "rewind": {"required": False, "weight": 5, "before": 0.3, "after": 0.8, "picture": 3.0, "sound": 8.0},
     "taste": {"required": False, "weight": 5, "pass": 0.75, "cvLow": 0.03, "cv": 0.15, "run": 3, "cost": 0.25, "monotone": 0.5},
+    "fill": {"required": False, "weight": 5, "pass": 0.8, "zero": 0.5, "full": 0.9},
     "realism": {"required": True, "weight": 10, "grade": 95, "frames": 0, "closeEye": 18, "midEye": 4},
 }
 
@@ -596,6 +597,32 @@ def m_eyetrace(rep, cfg):
     return result("eyetrace", cfg, n, cfg["flags"], ok, text, where, advice, fs)
 
 
+def m_fill(rep, cfg, starts):
+    """tools/framefill.py on the judge's page: how much of the band between the title and the captions each scene's
+    picture uses, and where its weight sits. Graded: no credit at a video fill of `zero`, all of it from `full`."""
+    if rep is None:
+        return skipped("fill", cfg, "n/a — the frame fill was not measured")
+    if rep.get("skip"):
+        return skipped("fill", cfg, rep["skip"])
+    v = (rep.get("video") or {}).get("fill")
+    if v is None:
+        return skipped("fill", cfg, "n/a — no scene marks what it draws (no block, no label, no actor)")
+    span = max(1e-9, cfg["full"] - cfg["zero"])
+    credit = min(1.0, max(0.0, (v - cfg["zero"]) / span))
+    ok = v >= cfg["pass"] - 1e-9
+    from tools import framefill
+    weak = []
+    for i, sc in enumerate(rep.get("scenes") or []):
+        if sc and sc["fill"] < cfg["pass"]:
+            why = framefill.weakest(sc)
+            weak.append({"scene": i + 1, "t": sc["t"], "local": round(sc["t"] - starts[i], 3), "what": f"fill {sc['fill']:.2f} — {why}", "fill": sc["fill"]})
+    text = (f"the picture fills {v * 100:.0f} % of the frame between the title and the captions (span {rep['video']['span']:.2f}, "
+            f"cover {rep['video']['cover']:.2f}, centre {rep['video']['centre']:.2f})" + (f"; {len(weak)} scene(s) under {cfg['pass']:.2f}" if weak else ""))
+    advice = None if ok else "`reely framefill` names each weak scene's part: a larger block (no slot, or `size`), the block centred, the style's world down to the captions"
+    m = result("fill", cfg, round(v, 3), cfg["pass"], ok, text, weak, advice, weak, credit=credit)
+    return m
+
+
 def m_realism(rep, cfg, starts=None):
     """
     The character realism grade (tools/realism.py) of a realistic video's people — a frame of every scene with a person
@@ -984,6 +1011,13 @@ def collect(p, bar, n_frames, file_diffs=None, loop=False, out=None, say=print):
         facts["eyetrace"] = eyetrace.measure(p, et["fps"] or eyetrace.FPS, et["jump"])
     elif et and not et.get("off"):
         facts["eyetrace"] = {"skip": "n/a — the gaze model is calibrated on the 9:16 frame (//@aspect)"}
+    fl = bar["measures"].get("fill") or {}
+    if fl and not fl.get("off"):  # the frame fill (tools/framefill.py): a 2D video's composition; the realistic shot is its own picture
+        if (p.eval("() => (window.__VIDEO_META__ || {}).style || ''") or "") == "realistic":
+            facts["fill"] = {"skip": "n/a — a realistic shot fills the frame by itself"}
+        else:
+            from tools import framefill
+            facts["fill"] = framefill.measure(p)
     if p.errors:
         raise JudgeError(f"page error while measuring: {p.errors[0][:300]}")
     return facts, diffs, looprep
@@ -1101,6 +1135,7 @@ def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
         m_eyetrace(facts.get("eyetrace"), cfg["eyetrace"]),
         m_rewind(facts.get("moment"), val, has, curve, facts.get("holds"), facts.get("mutes"), starts, FPS, cfg["rewind"]),
         m_taste(starts, facts.get("shots"), meta.get("style"), cfg["taste"]),
+        m_fill(facts.get("fill"), cfg["fill"], starts),
         m_realism(facts.get("realism"), cfg["realism"], starts),
     ]
     wall_lanes(next(m for m in measures if m["id"] == "loudness"), times, designed if source == "curve" else None, starts)

@@ -1423,7 +1423,7 @@ Code command) runs the whole path; `/new-video "topic"` the hand-built one:
 | **Board** | `reely storyboard` | the board before any render: every scene's words, shot, edit and cheap frames |
 | **Direct** | `reely direct videos/x.scene.js --proxy-only` | narrate → build → check → perfect → render the proxy → qa → fingerprint, unattended; it stops at the first step that needs you, with an exit code per step and exactly what to fix |
 | **Judge** | `reely judge` · `reely perfect` | ONE headline score against `judge.bar.json`, one line per measure with where and a fix; `perfect` applies the five safe edits and lists the rest — see [The harder judge](#the-harder-judge) |
-| **Look** | `reely eyetrace` · `reely tension` · `reely colorscript` | where the eye goes across every cut, the tension component of the score (designed against measured, and how far it moved the headline), the colour script as one strip |
+| **Look** | `reely eyetrace` · `reely framefill` · `reely tension` · `reely colorscript` | where the eye goes across every cut, how much of the frame between the title and the captions each scene's picture uses (the judge's graded `fill`), the tension component of the score (designed against measured, and how far it moved the headline), the colour script as one strip |
 | **Choose** | `reely variants --judge` · `reely poster` | N variants (style, palette, hook, pace, music, tension, a realistic video's time of day) rendered, judged and ranked (`--pick best` adopts one); the best frame as cover art |
 | **Deliver** | `reely direct` · `reely encode` · `reely fingerprint --add` | the full record and its QA; the delivery file at its size budget with the poster as its cover art; the layout recorded so the next video does not repeat it |
 

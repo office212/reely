@@ -257,6 +257,37 @@
     }
     return out;
   }
+  /**
+   * A short polyline with real corners (a hexagon, a tick, a cross: a few points joined by straight lines) → the same
+   * line with points every `step` px along its sides, so the spline the brush follows keeps the sides straight and only
+   * softens the corners (through six points alone a hexagon came out a lumpy round loop). Anything else as it is.
+   */
+  function cornered(P, closed, step) {
+    if (P.length < 3 || P.length > 16) return P;
+    const n = P.length,
+      turn = i => {
+        const a = P[(i - 1 + n) % n],
+          b = P[i],
+          c = P[(i + 1) % n],
+          u = Math.atan2(b[1] - a[1], b[0] - a[0]),
+          v = Math.atan2(c[1] - b[1], c[0] - b[0]);
+        let d = Math.abs(v - u);
+        if (d > Math.PI) d = 2 * Math.PI - d;
+        return d;
+      };
+    let sharp = false;
+    for (let i = closed ? 0 : 1; i < (closed ? n : n - 1); i++) if (turn(i) > 0.6) sharp = true;
+    if (!sharp) return P;
+    const out = [];
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const a = P[i],
+        b = P[(i + 1) % n],
+        m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step));
+      for (let j = 0; j < m; j++) out.push([lerp(a[0], b[0], j / m), lerp(a[1], b[1], j / m)]);
+    }
+    if (!closed) out.push(P[n - 1]);
+    return out;
+  }
   /** Low-frequency hand wobble of an outline. */
   function wobblePoly(P, amp, seed) {
     const n = P.length,
@@ -472,7 +503,7 @@
     const width = o.width || 14,
       color = o.color || PAL.ink,
       seed = o.seed | 0,
-      dense = spline.sample(P, !!o.closed, 7),
+      dense = spline.sample(cornered(P, !!o.closed, Math.max(6, width * 0.9)), !!o.closed, 7),
       part = k < 1 ? spline.trim(dense, 0, k) : dense,
       n = part.length,
       L = dense.length;
