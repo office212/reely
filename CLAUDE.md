@@ -70,6 +70,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
 ./reely style distance [--check] [--palettes] | library | differ [--last 3]   how far apart the styles LOOK, measured on
                                       their pixels → out/variety/variety.latest.png + .json; the style library
                                       docs/styles-library.md; the looks farthest from the last delivered videos (see "Variety")
+./reely framefill videos/<name>.scene.js   how much of the band between the title and the captions each scene's picture uses, and
+                                      where its weight sits → out/<name>/fill.latest.json (--per-scene, --showreel; see "Frame fill")
 ./reely eyetrace videos/<name>.scene.js   the predicted gaze across every cut: cuts that make the eye jump, scenes that never
                                       settle → out/<name>/eyetrace.latest.png + .json (--jump 0.45, --fps 8; see "Eyetrace")
 ./reely variants videos/<name>.scene.js   N variants of one scene file (style, palette, hook, pace, music, tension; a realistic
@@ -1105,7 +1107,7 @@ without one to the director's arc; not required, weight 15), **sync** (a block
 with `at: '@word'` arrives ≤ 0.35 s after it), **eyetrace** (no cut that makes the gaze jump over 45 % of the diagonal,
 no scene that never settles; not required, weight 5), **rewind** (the video's `rewind` moment is marked: in [at − 0.3, at + 0.8] s the
 picture peaks ≥ 3× the median motion, the sound swings ≥ 8 LU or a freeze / `mix.mute` starts; not required, weight 5),
-**taste** (graded, not required, weight 5, passes at 75 %: the mean of the parts that apply — the cut rhythm: the scene
+**fill** (`tools/framefill.py`: how much of the band between the title and the captions the scenes' pictures use, graded, not required, weight 5 — see "Frame fill"), **taste** (graded, not required, weight 5, passes at 75 %: the mean of the parts that apply — the cut rhythm: the scene
 lengths' coefficient of variation, nothing at 0.03, all of it from 0.15, halved when the lengths only grow or only shrink;
 the shot sizes: a realistic subject never the same `camera.size` three times in a row; the rigs: a realistic shot's set ·
 light · look, or a 2D scene's named camera move, never three times in a row — each scene past the second of a run costs
@@ -1508,6 +1510,20 @@ samples; each scene's last frame always. Writes `out/<name>/eyetrace.latest.png`
 gaze path, a red arrow on a flagged cut, a heat tile, the peak strip) and `eyetrace.latest.json` (`reely-eyetrace/1`);
 exit 0 / 1 / 2 (clean / findings / cannot run). `reely judge` runs it as `eyetrace` (`tools/eyetrace.measure(player, fps,
 jump)`). Fixtures: `tests/eyetrace_jump.scene.js`, `tests/eyetrace_fixed.scene.js`.
+
+### Frame fill (tools/framefill.py)
+
+`reely framefill x.scene.js [more …] [--showreel] [--per-scene] [--frames DIR]` measures how a video uses its frame: every
+scene at 55 % and 85 % of its length, its fuller frame, in the band between the title zone's foot and the caption chip's
+top (y 500 … 1410 at 9:16, across the safe zone). `span` — the share of the band's height its content (figures, labels,
+the actor; never the title, captions, hud tracks or particles) lies on; `cover` — the share of its area; `centre` /
+`hcentre` — the content's centre of mass (0.5 is the middle); `ink` / `low` — the share of the band's 24-px cells (of its
+lower half) whose rendered pixels carry picture, so a style's world that ends half way down counts. `fill` grades them
+(0.3 span, 0.2 cover, 0.15 each balance, 0.2 low) → `out/<name>/fill.latest.json`. `reely judge` grades the video's fill
+as the `fill` measure (not required, weight 5: no credit at 0.5, all of it from 0.9, passes at 0.8; a realistic video is
+left out); its fix names each weak scene's weakest part. Measured over the showreel and the batch-3 videos before and
+after the composition pass: `docs/quality/batch4-fill/`. Fixture: `tests/fill.scene.js` (`tests/browser/framefill.py`),
+`tests/unit/framefill_test.py`.
 
 ### Variants and poster (tools/variants.py, tools/poster.py)
 

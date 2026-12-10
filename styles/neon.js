@@ -47,14 +47,30 @@
     Object.assign(PAL, { ink: mx(p.paper, '#ffffff', 0.5), paper: base, accent: R.lift(p.accent, 0.72), magenta: R.lift(p.accent, 0.72), cyan: B[1], yellow: B[2], lime: B[3], violet: B[4], orange: B[5] });
     if (PAL.cyan === PAL.magenta) PAL.cyan = B[0];
     PAL.list = [B[1], B[0], B[2], B[3], B[5], B[4]];
+    /** Is a colour a yellow (hue 40°…100°, saturated)? */
+    const yellowish = c => {
+      const [r, gg, b] = [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)],
+        mxc = Math.max(r, gg, b),
+        mnc = Math.min(r, gg, b);
+      if (mxc - mnc < 60) return false;
+      let h = mxc === r ? ((gg - b) / (mxc - mnc)) * 60 : mxc === gg ? (2 + (b - r) / (mxc - mnc)) * 60 : (4 + (r - gg) / (mxc - mnc)) * 60;
+      if (h < 0) h += 360;
+      return h >= 40 && h <= 100;
+    };
     for (const k in MOODS) {
       const g = R.lift(p.hues[k], 0.72),
         n = (['day', 'warm', 'cool', 'night', 'soft', 'vivid'].indexOf(k) + 2) % 6;
-      MOODS[k] = { sky: [mx(base, '#000000', 0.3), R.sink(mx(base, g, k === 'night' ? 0.1 : 0.2), 0.3), R.sink(mx(base, g, k === 'night' ? 0.2 : k === 'vivid' ? 0.3 : 0.26), 0.4)], glow: g, grid: k === 'night' ? g : B[n] === g ? PAL.magenta : B[n], sun: [mx(B[2], '#ffffff', 0.3), g === PAL.magenta ? B[4] : PAL.magenta] };
+      // a yellow sunk into a night sky is olive mud: the sky takes it warmed toward the accent (a synthwave dusk) instead
+      const sk = yellowish(g) ? mx(g, PAL.accent, 0.6) : g;
+      MOODS[k] = { sky: [mx(base, '#000000', 0.3), R.sink(mx(base, sk, k === 'night' ? 0.1 : 0.2), 0.3), R.sink(mx(base, sk, k === 'night' ? 0.2 : k === 'vivid' ? 0.3 : 0.26), 0.4)], glow: g, grid: k === 'night' ? g : B[n] === g ? PAL.magenta : B[n], sun: [mx(B[2], '#ffffff', 0.3), g === PAL.magenta ? B[4] : PAL.magenta] };
     }
   }
   const cur = { M: MOODS.day },
-    HORIZON = R.aspect.y(1330); // the floor's horizon: the stage's foot (1330 at 9:16)
+    // the floor's horizon. At 9:16 it lies under the caption chip (y 1525, where the apps' bottom strip starts): the
+    // night sky is the picture from the title down to the captions and the grid floor runs under them. (Before, at the
+    // stage's foot — y 1330 — the floor took the lower third and every scene sat in the top 55 % of the frame.)
+    // The wide and square frames keep the stage's foot.
+    HORIZON = R.aspect.id === '9:16' ? 1525 : R.aspect.y(1330);
 
   // ── glow primitives ──────────────────────────────────────────────────────
   /** Stroke the current path as a neon tube. path(ctx) must (re)build the path. */
@@ -244,6 +260,8 @@
     fonts: { display: 'Orbitron', body: 'Space Grotesk' },
     moods: MOODS,
     contrast: () => PAL.ink,
+    /** The colours behind the stage — the sky's three stops — for words that must read on them (modules/kinetic.js). */
+    grounds: () => cur.M.sky.slice(),
 
     /** Night sky, a slotted sun on the horizon and a perspective grid rolling toward the camera. */
     background(ctx, S) {
@@ -280,15 +298,21 @@
           c.rect(0, 0, W, HORIZON);
           c.clip();
           c.globalAlpha = R.palette ? 0.045 : 0.72; // under a //@palette the sun is an afterglow: the labels at the stage's foot read over it
-          c.drawImage(sun, W / 2 - 210, HORIZON - 210, 420, 420);
+          // at 9:16 the horizon lies under the captions: a larger sun (720 px) rises over them into the stage's foot, where
+          // the 420 px one stood before
+          const sz = HORIZON > 1400 ? 720 : 420;
+          c.drawImage(sun, W / 2 - sz / 2, HORIZON - sz / 2, sz, sz);
           c.restore();
           c.fillStyle = '#05060f';
           c.fillRect(0, HORIZON, W, H - HORIZON);
           c.globalCompositeOperation = 'lighter';
-          c.fillStyle = grad.radial(c, W / 2, HORIZON, 0, 760, [rgba(M.glow, R.palette ? 0.05 : 0.42), rgba(M.glow, R.palette ? 0.02 : 0.1), rgba(M.glow, 0)]);
+          // the horizon's glow: at 9:16 it rises behind the captions into the stage's lower half, so the sky is lit
+          // down there rather than an empty band above a floor
+          const low = HORIZON > 1400;
+          c.fillStyle = grad.radial(c, W / 2, HORIZON, 0, 760, [rgba(M.glow, R.palette ? (low ? 0.18 : 0.05) : 0.42), rgba(M.glow, R.palette ? (low ? 0.07 : 0.02) : 0.1), rgba(M.glow, 0)]);
           c.save();
           c.translate(W / 2, HORIZON);
-          c.scale(1, 0.34);
+          c.scale(1, low ? 0.6 : 0.34);
           c.translate(-W / 2, -HORIZON);
           c.fillRect(-300, HORIZON - 800, W + 600, 1600);
           c.restore();

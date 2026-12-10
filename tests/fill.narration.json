@@ -1,0 +1,17 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 27.14,
+  "scenes": [
+    {"text": "Every thought you have is a tiny spark that fires and races on.", "start": 0.0, "duration": 6.31, "words": [["Every", 0.9, 1.34], ["thought", 1.34, 1.956], ["you", 1.956, 2.22], ["have", 2.22, 2.572], ["is", 2.572, 2.748], ["a", 2.748, 2.923], ["tiny", 2.923, 3.275], ["spark", 3.275, 3.715], ["that", 3.715, 4.067], ["fires", 4.067, 4.507], ["and", 4.507, 4.771], ["races", 4.771, 5.211], ["on.", 5.211, 5.387]]},
+    {"text": "It sips, it fills, it flies home with the load.", "start": 6.31, "duration": 5.34, "words": [["It", 7.21, 7.386], ["sips,", 7.386, 7.738], ["it", 7.958, 8.134], ["fills,", 8.134, 8.574], ["it", 8.794, 8.97], ["flies", 8.97, 9.409], ["home", 9.409, 9.761], ["with", 9.761, 10.113], ["the", 10.113, 10.377], ["load.", 10.377, 10.729]]},
+    {"text": "Look inside one drop and you find tiny molecules.", "start": 11.65, "duration": 5.34, "words": [["Look", 12.55, 12.902], ["inside", 12.902, 13.43], ["one", 13.43, 13.694], ["drop", 13.694, 14.046], ["and", 14.046, 14.31], ["you", 14.31, 14.573], ["find", 14.573, 14.925], ["tiny", 14.925, 15.277], ["molecules.", 15.277, 16.069]]},
+    {"text": "One bee visits a thousand flowers on one trip.", "start": 16.99, "duration": 5.16, "words": [["One", 17.89, 18.154], ["bee", 18.154, 18.418], ["visits", 18.418, 18.946], ["a", 18.946, 19.122], ["thousand", 19.122, 19.825], ["flowers", 19.825, 20.441], ["on", 20.441, 20.617], ["one", 20.617, 20.881], ["trip.", 20.881, 21.233]]},
+    {"text": "Each wax cell has six sides and no gaps at all.", "start": 22.15, "duration": 4.99, "words": [["Each", 23.05, 23.402], ["wax", 23.402, 23.666], ["cell", 23.666, 24.018], ["has", 24.018, 24.282], ["six", 24.282, 24.546], ["sides", 24.546, 24.985], ["and", 24.985, 25.249], ["no", 25.249, 25.425], ["gaps", 25.425, 25.777], ["at", 25.777, 25.953], ["all.", 25.953, 26.217]]}
+  ]
+}

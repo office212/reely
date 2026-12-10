@@ -351,8 +351,16 @@
     const L = layoutOf(ctx, S, spec, box),
       style = spec.style || 'pop',
       t = S.t,
-      col = spec.color != null ? R.blocks.color(S, spec.color) : S.ink,
+      gr = S.style && typeof S.style.grounds === 'function' ? S.style.grounds(S) : null;
+    let col = spec.color != null ? R.blocks.color(S, spec.color) : S.ink,
       acc = R.blocks.color(S, spec.accent != null ? spec.accent : 'accent');
+    if (gr && gr.length && R.type.legible) {
+      // a style that names the colours behind its stage (neon's sky) has the words made legible on them: the type 4.5 : 1,
+      // the accent 3 : 1 (large type) — a colour that already reads is kept as it is
+      const away = R.type.contrast(gr[0], '#000000') > R.type.contrast(gr[0], '#ffffff') ? '#000000' : '#ffffff';
+      col = R.type.legible(col, gr, 4.5, away);
+      acc = R.type.legible(acc, gr, 3.2, away);
+    }
     if (!L.items.length) return;
     // the page on screen: the last one whose first word has landed (the first page waits for its first word)
     let p = -1;
