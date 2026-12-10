@@ -191,32 +191,38 @@
       line = null;
     const close = () => {
       if (!line) return;
-      if (stack) {
-        // the line fills the width: its own size, between the base and twice it
-        // (never so tall that two lines no longer fit the box: the page always carries the line before)
-        const k = Math.max(1, Math.min(clamp(box.w / Math.max(1, line.w), 1, 2), box.h / (2.3 * size * line.top * lh))) * 0.98;
-        line.size = size * k;
-        line.w *= k;
-        line.h = line.size * line.top * lh;
-      } else if (fill > 1) {
-        const prev = page.lines[page.lines.length - 1],
-          smallOnly = line.items.every(n => items[n].small);
-        // a line of small words alone ("and", "of the") joins the line before it when it fits there: a poster never
-        // sets a lone function word large
-        if (smallOnly && prev && prev.w0 + space * Math.max(prev.top, line.top) + line.w <= box.w) {
+      const poster = stack || fill > 1,
+        prev = page.lines[page.lines.length - 1],
+        smallOf = ln => ln.items.every(n => items[n].small);
+      // a line of small words alone ("and", "of the") joins the line before it when it fits there: a poster never
+      // sets a lone function word large
+      if (poster && prev && smallOf(line)) {
+        const pw = prev.w0 != null ? prev.w0 : prev.w,
+          add = space * Math.max(prev.top, line.top) + line.w;
+        if (pw + add <= box.w) {
           page.h -= prev.h;
           prev.items.push(...line.items);
-          prev.w0 += space * Math.max(prev.top, line.top) + line.w;
+          prev.w0 = pw + add;
           prev.top = Math.max(prev.top, line.top);
           line = prev;
           page.lines.pop();
         }
+      }
+      const w0 = line.w0 != null ? line.w0 : line.w,
+        small = smallOf(line);
+      line.w0 = w0;
+      let k = 1;
+      if (stack && !small)
+        // the line fills the width: its own size, between the base and twice it
+        // (never so tall that two lines no longer fit the box: the page always carries the line before)
+        k = Math.max(1, Math.min(clamp(box.w / Math.max(1, w0), 1, 2), box.h / (2.3 * size * line.top * lh))) * 0.98;
+      else if (fill > 1 && !small) {
         // a poster's line: a short one is set larger until it spans the width (at most `fill` ×), a full one as it is;
         // a line of small words alone keeps its size
-        const w0 = line.w0 != null ? line.w0 : line.w,
-          cap = line.items.some(n => items[n].em) ? fill : emTop, // never larger than an emphasised word: it leads the page
-          k = line.items.every(n => items[n].small) ? 1 : Math.max(1, Math.min(cap, (box.w * 0.98) / Math.max(1, w0)));
-        line.w0 = w0;
+        const cap = line.items.some(n => items[n].em) ? fill : emTop; // never larger than an emphasised word: it leads the page
+        k = Math.max(1, Math.min(cap, (box.w * 0.98) / Math.max(1, w0)));
+      }
+      if (poster) {
         line.size = size * k;
         line.w = w0 * k;
         line.h = size * line.top * lh * k;
@@ -237,7 +243,9 @@
         w = measure(it.text, s);
       const lineW = line ? line.w + space * Math.max(line.top, it.scale || 1) + w : w;
       let carry = null;
-      if (line && (lineW > (stack ? box.w * 0.62 : box.w) || (stack && line.items.length >= 3))) {
+      // (a stack line of small words alone takes the next word as long as the box is wide enough: "the nectar")
+      const smallSoFar = stack && line && line.items.every(k => items[k].small) && lineW <= box.w;
+      if (line && !smallSoFar && (lineW > (stack ? box.w * 0.62 : box.w) || (stack && line.items.length >= 3))) {
         // a poster never ends a line on a small word ("…splitting the" / "sugar."): it goes down with the next word
         const lastN = line.items[line.items.length - 1];
         if (fill > 1 && line.items.length >= 2 && items[lastN].small && !CLAUSE.test(items[lastN].text)) {
@@ -435,7 +443,7 @@
     });
     const lineOf = new Array(items.length);
     lines.forEach((ln, j) => ln.items.forEach(n => (lineOf[n] = j)));
-    return { lines, states, lineOf, starts: lines.map(ln => lands[ln.first]) };
+    return { lines, states, lineOf, starts: lines.map(ln => lands[ln.first]), bottom: box.y + box.h };
   }
   /**
    * Where line j is at scene time t: { y (its centre), r (its scale), alpha, moving } — between the state before the
@@ -445,9 +453,16 @@
     const S1 = P.states[c],
       e = c > 0 ? clamp((t - P.starts[c]) / TURN) : 1;
     const inNew = j >= S1.a && j <= c;
-    if (e >= 1 || j === c) return inNew ? { y: S1.y[j], r: S1.r[j], alpha: 1, moving: false } : null;
-    const S0 = P.states[c - 1],
-      inOld = j >= S0.a && j <= c - 1;
+    if (e >= 1) return inNew ? { y: S1.y[j], r: S1.r[j], alpha: 1, moving: false } : null;
+    const S0 = P.states[c - 1];
+    if (j === c) {
+      // the new line rises from just under the line before it (where the old page would have put it) with the page
+      // (never under the box: there it rises in place)
+      const below = Math.min(S0.y[c - 1] + (P.lines[c - 1].h * S0.r[c - 1]) / 2 + P.lines[c].h / 2, P.bottom - P.lines[c].h / 2),
+        k = ease.ioCubic ? ease.ioCubic(e) : e;
+      return { y: lerp(below, S1.y[c], k), r: 1, alpha: 1, moving: false };
+    }
+    const inOld = j >= S0.a && j <= c - 1;
     if (!inNew && !inOld) return null;
     const k = ease.ioCubic ? ease.ioCubic(e) : e;
     return {
@@ -542,7 +557,7 @@
         if (at.moving) {
           // a line making room: drawn as it travels with the QA muted (a leaving one clipped to the box), its place
           // reported where it settles
-          if (at.settle && k >= 1) {
+          if (at.settle) {
             const sx = cx + (Q.x - cx) * at.settle.r,
               ss = Q.size * at.settle.r;
             R.blocks.text(ctx, S, it.text, sx, at.settle.y + bob, Object.assign({}, o, { size: ss, minSize: ss, maxWidth: Q.w * at.settle.r * 1.04 + 4, alpha: 0 }));
