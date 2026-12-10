@@ -260,8 +260,8 @@
     fonts: { display: 'Orbitron', body: 'Space Grotesk' },
     moods: MOODS,
     contrast: () => PAL.ink,
-    /** The colours behind the stage — the sky's three stops — for words that must read on them (modules/kinetic.js). */
-    grounds: () => cur.M.sky.slice(),
+    /** The colours behind the stage — the sky and the horizon's glow — for words that must read on them (modules/kinetic.js). */
+    grounds: () => cur.M.sky.concat([R.hex(R.mix(cur.M.sky[2], cur.M.glow, R.palette ? 0.3 : 0.5))]), // the sky's stops and its glow
 
     /** Night sky, a slotted sun on the horizon and a perspective grid rolling toward the camera. */
     background(ctx, S) {

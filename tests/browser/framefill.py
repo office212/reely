@@ -16,8 +16,10 @@ def run(h):
     if not all(sc):
         return
     h.check(rep["video"]["fill"] >= 0.85, f"the video fills its frame: {rep['video']}")
-    flow = sc[1]
-    h.check(abs(flow["hcentre"] - 0.5) <= 0.08, f"the flow's steps are centred across the stage: hcentre {flow['hcentre']}")
+    # the flow's column (its nodes and its widest label) is centred across the stage, not hugging the left
+    items = [it for it in p.layout(p.starts[1] + 3.0)["items"] if it.get("block") == "flow" and it["kind"] in ("figure", "text")]
+    x0, x1 = min(it["x"] for it in items), max(it["x"] + it["w"] for it in items)
+    h.check(abs((x0 + x1) / 2 - 540) <= 40, f"the flow's steps are centred across the stage: {round(x0)} … {round(x1)}")
     for i in range(len(sc)):
         h.check(sc[i]["low"] >= 0.3, f"scene {i + 1}: the picture carries the band's lower half (neon's sky to the captions): low {sc[i]['low']}")
     # neon's floor: the horizon under the caption chip — the sky is above y 1500, the grid floor below 1530

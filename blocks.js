@@ -676,6 +676,7 @@
         const room = box.w - node - 44 - 6,
           wide = Math.max(...st.map(s => Math.min(room, R.type.layout(ctx, String(s.label), { font: 'display', weight: 700, size: 60, maxWidth: room, maxLines: 2, minSize: 40, lineHeight: 1.14, align: 'left' }).width)));
         dx = Math.max(0, (box.w - (node + 44 + 6 + wide)) / 2);
+        dx = dx < 60 ? 0 : Math.round(dx / 4) * 4; // a column that already spans the box stays where it always stood; whole 4-px steps keep the glyphs on the pixel grid at any proxy scale
       }
       st.forEach((s, i) => {
         const k = pop(S, times[i], 0.5),
@@ -732,9 +733,10 @@
         v = lerp(+spec.from || 0, +spec.to, ease.outCubic(k)),
         cx = box.x + box.w / 2,
         textH = (spec.unit ? 96 : 0) + (spec.label ? 130 : 0),
-        numH = Math.min(300, box.h * 0.4),
-        icon0 = Math.min(240, box.h * 0.3),
-        iconH = spec.object ? Math.min(Math.max(icon0, box.h - numH - textH), 340, box.h * 0.42) : 0, // the icon is a hero too: it takes the room the number and the words leave
+        // with an icon the stack is shared: the icon is a hero too (38 % of the box, up to 300 px), the number a little
+        // smaller (34 %, up to 260 px) — before, a 300 px number over a 240 px icon read as a number with a tiny picture
+        numH = spec.object ? Math.min(260, box.h * 0.34) : Math.min(300, box.h * 0.4),
+        iconH = spec.object ? Math.min(300, box.h * 0.38) : 0,
         top = box.y + Math.max(0, (box.h - iconH - numH - textH) / 2);
       if (spec.object) figure(ctx, S, spec, cx, top + iconH / 2, iconH * 0.92, pop(S, T - 0.3, 0.6), 0, 'counter', T + 0.3);
       // Size from the final value so the number does not change size while it counts.
