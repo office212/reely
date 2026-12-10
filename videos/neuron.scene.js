@@ -37,7 +37,7 @@
       { tension: 1.0, bg: 'night', title: 'Then it *fires*', transition: { type: 'zoom', amount: 3 },
         say: 'And then it *fires!* Gates snap open, sodium floods in, and the charge flips from negative to positive in under a millisecond.',
         camera: { move: 'static', shake: [['@fires', 0.7, 0.5]] },
-        kinetic: { style: 'slam', emphasis: ['@fires', '@positive'] } },
+        kinetic: { style: 'slam', emphasis: ['@fires', '@positive'], box: { x: 150, y: 540, w: 780, h: 790 } } },
       { tension: 0.8, bg: 'cool', title: 'Down the *wire*', transition: { type: 'panels', count: 3, dir: 'left' },
         say: 'That spike races down the axon, a living wire, at up to four hundred kilometres an hour, faster than a race car.',
         blocks: [
