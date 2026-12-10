@@ -459,6 +459,9 @@ def apply_choices(meta, video, ch, styles=None):
         if ch["aspect"] not in ASPECTS:
             raise ValueError(f"the frame is one of {', '.join(ASPECTS)} — got {ch['aspect']!r}")
         meta["aspect"] = None if ch["aspect"] == "9:16" else ch["aspect"]
+        if "deliver" not in ch and meta.get("deliver") in ("shorts", "youtube"):  # the YouTube default follows the frame
+            import build as builder
+            meta["deliver"] = builder.deliver_for(ch["aspect"])
     if "loop" in ch:
         meta["loop"] = "on" if ch["loop"] else None
         if ch["loop"]:

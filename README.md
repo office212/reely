@@ -355,7 +355,7 @@ A no-code, accessible, installable app over all of it: a question in, three idea
 <br>
 
 - `//@aspect 16:9 | 1:1` or `--aspect`: one file in three frames → [delivery](#delivery-and-growth)
-- `reely encode`: the delivery file at its budget (WhatsApp 16 MB, `<N>MB`, TikTok, Reels, Shorts, YouTube) → [delivery](#delivery-and-growth)
+- `reely encode`: the delivery file — the YouTube upload (`shorts`, `youtube`: the master's picture, AAC 384 kbit/s 48 kHz), or a file at its budget (WhatsApp 16 MB, `<N>MB`, TikTok, Reels) → [delivery](#delivery-and-growth)
 - `reely poster`: the best frame as cover art, on every delivery → [delivery](#delivery-and-growth)
 - `reely series`: a bible (cast, set, light, look, music, an opening) under every episode → [delivery](#delivery-and-growth)
 - `reely topics`: a ranked topic library; `reely episode next`: viewers' questions into the next episode → [delivery](#delivery-and-growth)
@@ -1566,7 +1566,7 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 | `//@outro` | | length of the fade at the very end, in seconds (default 0.45) |
 | `//@loudness` | | the loudness the mix is mastered to, −24 to −9 LUFS (default −16); `reely qa` checks against it |
 | `//@texture` | | `static`, `live` or `off`: the style's texture held still, moving, or not drawn (default: the style's own — `retro` static, the others live) |
-| `//@deliver` | | `whatsapp` (16 MB), `tiktok`, `reels`, `shorts` (picture capped at 12 Mbit/s) or `<N>MB`: the size budget `reely check` and `reely qa` hold the video against |
+| `//@deliver` | | `shorts` (YouTube Shorts — what `reely new`, `concepts --scaffold`, `topics --scaffold`, `series episode` and the studio write; `youtube` for 16:9), `tiktok`, `reels` (the picture capped at 12 Mbit/s), `whatsapp` (16 MB) or `<N>MB`: what `reely check` and `reely qa` hold the video against (a file without it: the 16 MB reference, as before) |
 | `//@analysis` | | `<name>.audio.json`, written by `reely analyze`: the soundtrack's level, bands, onsets and waveform per frame, read by `react` and `S.audio.*`; the build refuses it when the sound or the timing changed |
 | `//@likeness` | | `<name>.likeness.json consent=yes`, written by `reely likeness` from one photo of a person who agreed: the tone, hair, eyes and face shape a person with `options: { likeness: true }` wears (realistic only); refused without `consent=yes`, with a name, or when the file was not written by the tool or was changed since |
 | `//@beats` | | the beat grid of a `//@music file=` track: `<name>.beats.json`, written by `reely beats` (the build refuses it when the track changed), or a grid you declare, `tempo=128 offset=0.05 meter=4`. The generative score needs none |
@@ -1577,7 +1577,7 @@ every one; an unknown key or a bad value stops the build. Keys are matched case-
 |---|---|
 | `mood` | `dreamy` `playful` `tense` `wonder` `calm` `upbeat` `tech` |
 | `file` | a music file next to the scene file (`file=track.mp3`): mixed in place of the generative score, level-matched, looped if short and ducked under the narration |
-| `key` | a note name: `C` `C#` `Db` `D` … `B` |
+| `key` | a note name: `C` `C#` `Db` `D` … `B`, or a minor key: `Am` `F#m` `Ebm` — the mood's major-family scale (playful calm upbeat wonder dreamy) plays as the natural minor on that root; `scale=` wins |
 | `scale` | `major` `minor` `dorian` `lydian` `mixolydian` `phrygian` `harmonic` |
 | `tempo` | 40 to 200 bpm |
 | `arp` · `sub` | `on` or `off`: the arpeggio and the sub bass |
@@ -1770,7 +1770,7 @@ Stage 21 made it harder and more useful:
 | | command | what it does |
 |---|---|---|
 | **Every frame** | `//@aspect 16:9` · `reely render x.scene.js --aspect 1:1` | the same scene file as a 1920×1080 or 1080×1080 video: written once in the 9:16 frame, its stage, boxes, actor, tracks and camera carried into the new frame zone by zone (the actor of a wide frame stands beside the stage), into its own folder (`out/x-16x9/`); the 9:16 render is unchanged byte for byte. `build` `check` `preview` `render` `qa` `judge` `poster` `encode` all take `--aspect`. Styles that draw 16:9 and 1:1: flat, glass, halftone, isometric, neon, noir, papercut, pixel, swiss, thermal, watercolor and realistic |
-| **The file to post** | `reely encode x.scene.js --to whatsapp` | the master at its size budget: `whatsapp` (16 MB), `<N>MB`, `tiktok` `reels` `shorts` (the picture capped at 12 Mbit/s), `youtube` (16:9); two-pass, a remux when it already fits, the sound true-peak limited to −1.5 dBTP before AAC and measured, so `reely qa` passes |
+| **The file to post** | `reely encode x.scene.js --to shorts` | `shorts` / `youtube` (16:9): the YouTube upload — the master's picture bit for bit (re-encoded at crf 18, capped at 24 Mbit/s, only past that), the sound as AAC-LC 384 kbit/s 48 kHz from the record's lossless bounce, the index at the head (+faststart); `whatsapp` (16 MB), `<N>MB`: two-pass to the budget, a remux when it already fits; `tiktok` `reels`: crf 20, capped at 12 Mbit/s; the sound always true-peak limited to −1.5 dBTP before AAC and measured, so `reely qa` passes |
 | **The cover** | `reely poster x.scene.js` | the best frame (title, figure, contrast, no caption chip) → `poster.png` and `thumb.png`; `reely encode` puts it on every delivery as cover art (`--no-poster`: the director's script instead) |
 | **Series** | `reely series new kitchen` · `//@series kitchen` · `reely series episode kitchen --topic "…"` | a bible — look, music, a cast, a set and light, an opening — laid under every episode's scene file; the next episode scaffolded and recorded in the bible |
 | **What to make** | `reely topics` · `reely episode next kitchen --questions comments.txt` | a topic library ranked on novelty against what was delivered, fit, hook and demand; viewers' questions clustered (no network) and the most asked one not yet answered scaffolded as the next episode |
@@ -1839,7 +1839,7 @@ Stage 21 made it harder and more useful:
 | `render <file>` | record the mp4 (`record.py`): only changed scenes | `--proxy` `--scenes` `--resume` `--no-cache` `--shard K/N` `--costs` `--merge SRC…` `--cache-dir` `--stems` `--aspect` `--quality` `--gpu` `--workers` `--no-guard` `--frame-hashes F` `--no-script` `--poster` |
 | `shard plan <file>` | which scenes each of N machines renders | `--n` `--costs` `--fps` `--json` |
 | `cache export \| import \| ls` | the scene cache as a tar that travels | export: `--out` `--scenes`; all: `--proxy` `--cache-dir` `--name` |
-| `encode <file \| mp4>` | the delivery file at its size budget, the poster as its cover | `--to whatsapp\|<N>MB\|tiktok\|reels\|shorts\|youtube` `--mp4` `--out` `--poster [PNG]` `--no-poster` `--aspect` `--preset` |
+| `encode <file \| mp4>` | the delivery file (the YouTube upload, or a file at its size budget), the poster as its cover | `--to shorts\|youtube\|whatsapp\|<N>MB\|tiktok\|reels` `--mp4` `--out` `--poster [PNG]` `--no-poster` `--aspect` `--preset` |
 | `poster <file>` | the best frame → `poster.png` + `thumb.png` | `--at` `--per-scene` `--aspect` `--out` |
 | `variants <file>` | N variants of one file, built; judged and ranked | `--n` `--axes style,palette,hook,pace,music,tension,time` `--seed` `--judge` `--no-original` `--pick K\|best` |
 | `reverse <mp4>` | the scene file back out of a Reely mp4; any other → a scaffold | `--out` `--force` `--show` `--foreign` `--title` |

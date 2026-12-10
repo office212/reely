@@ -36,6 +36,14 @@
   };
   // Chord shapes as stacked scale steps above the root degree.
   const CHORDS = { triad: [0, 2, 4], maj7: [0, 2, 4, 6], add9: [0, 2, 4, 8], sus2: [0, 1, 4], sus: [0, 3, 4], power: [0, 4, 7] };
+  // A key: 'D' or a minor key 'Am' / 'F#m' (//@music key=…) → { pc, minor }. In a minor key a mood's major-family scale
+  // plays as the natural minor on the same root (its progression's degrees then name the minor key's chords: i, iv, v, VI);
+  // a mood that is minor already (dorian, phrygian, minor, harmonic) and a written scale= keep their own.
+  const keyOf = k => {
+    const m = /^([A-G][#b]?)(m?)$/.exec(String(k == null ? 'C' : k).trim());
+    return m && NOTE[m[1]] != null ? { pc: NOTE[m[1]], minor: !!m[2] } : { pc: 0, minor: false };
+  };
+  const MINOR_OF = { major: 'minor', lydian: 'minor', mixolydian: 'minor' };
   const degree = (scale, n) => scale[((n % 7) + 7) % 7] + 12 * Math.floor(n / 7);
   /**
    * Mood presets. prog = scale degrees, one chord per bar. Each mood sets the
@@ -1931,7 +1939,8 @@
       scenes: o.beats.length || Math.round(o.duration / sd),
       tempo,
       beat: 60 / tempo,
-      key: NOTE[vm.key || mm.key || 'C'] || 0,
+      key: keyOf(vm.key || mm.key || 'C').pc,
+      minor: keyOf(vm.key || mm.key || 'C').minor, // a minor key (//@music key=Am)
       palette: pal,
       words: o.words || [],
       narration: root.__NARRATION__ || null,
@@ -1961,6 +1970,7 @@
         mood = ov.mood || (b.music && b.music.mood) || base,
         M = Object.assign({}, MOODS[mood] || MOODS[base], ov);
       if (mood === base && (vm.scale || mm.scale)) M.scale = vm.scale || mm.scale;
+      else if (S.minor && !ov.scale && MINOR_OF[M.scale]) M.scale = MINOR_OF[M.scale];
       M.arpOn = (ov.arp || mm.arp || 'on') !== 'off';
       M.subOn = (ov.sub || mm.sub || 'on') !== 'off';
       M.arp = Object.assign({}, (MOODS[mood] || MOODS[base]).arp);

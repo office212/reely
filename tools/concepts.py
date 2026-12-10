@@ -28,7 +28,8 @@ The score (0…100) = 40 % novelty + 25 % cost + 35 % fit, each 0…1, with its 
             20 %, arc 20 %, mood 15 %); among styles, one that LOOKS unlike the last three delivered videos (the
             perceptual distance of `reely style differ`, tools/stylediff.py) is preferred — a tie-breaker, not scored
   cost      the style's typical picture bitrate (STYLE_KBPS: measured) × the length, plus the audio, against //@deliver
-            (--deliver; whatsapp 16 MB, <N>MB; tiktok reels shorts: the 12 Mbit/s cap): 1 inside the budget,
+            (--deliver, default shorts — YouTube Shorts, also written into the scaffold as //@deliver; whatsapp 16 MB,
+            <N>MB; tiktok reels shorts youtube: the 12 Mbit/s cap): 1 inside the budget,
             0 over it: `reely judge` requires the projection to fit (its cost measure is required), so a style over the
             budget would stop `reely direct` at perfect; the reason names the styles that fit at that length
   fit       the topic's words against the style's topics (styles/styles.json), the mood's words and the angle's words
@@ -324,7 +325,10 @@ def js(v):
 
 
 def concepts(topic, n=3, seed=0, ledger=None, deliver=None, cat=None):
-    """The concepts for a topic → [concept], best score first. Deterministic for (topic, n, seed, ledger, deliver)."""
+    """The concepts for a topic → [concept], best score first. Deterministic for (topic, n, seed, ledger, deliver).
+    `deliver`: the target the cost is scored against and the scaffold is written for (default: YouTube Shorts, build.DEFAULT_DELIVER)."""
+    import build as builder
+    deliver = deliver or builder.DEFAULT_DELIVER
     cat = cat or catalog()
     topic = " ".join(str(topic).split())
     tw = words_of(topic)
@@ -384,6 +388,7 @@ def concepts(topic, n=3, seed=0, ledger=None, deliver=None, cat=None):
             "tension": arc, "tensionAbout": cat["arcs"].get(arc),
             "loop": loop, "seconds": seconds, "scenes": scenes, "turn": turn,
             "rewind": {"moment": fill(A["rewind"], slots), "at": fill(A["rewindAt"], slots), "feature": fill(A["feature"], slots)},
+            "deliver": builder.parse_deliver(deliver)["target"],
             "score": score, "parts": {"novelty": nov, "cost": cst, "fit": ft},
             "reasons": {"novelty": nov_why, "cost": cst_why, "fit": ft_why},
         }
@@ -401,7 +406,7 @@ def concepts(topic, n=3, seed=0, ledger=None, deliver=None, cat=None):
 def header(c):
     """The lines a scene file starts from for this concept: its //@ keys and the video-level keys beside `scenes`."""
     m = c["music"]
-    meta = [f"//@style {c['style']}", f"//@palette {c['palette']}", f"//@music mood={m['mood']} key={m['key']} tempo={m['tempo']} arp={m['arp']} sub={m['sub']}"]
+    meta = [f"//@style {c['style']}", f"//@palette {c['palette']}"] + ([f"//@deliver {c['deliver']}"] if c.get("deliver") else []) + [f"//@music mood={m['mood']} key={m['key']} tempo={m['tempo']} arp={m['arp']} sub={m['sub']}"]
     if c["loop"]:
         meta.append("//@loop on")
     video = [f"tension: {js(c['tension'])},"]
@@ -517,7 +522,7 @@ def main(argv=None):
     ap.add_argument("topic", help="the question the video answers")
     ap.add_argument("--n", type=int, default=3, help="how many concepts (default 3, at most 6)")
     ap.add_argument("--seed", type=int, default=0, help="another draw of angles for the same topic (default 0)")
-    ap.add_argument("--deliver", help="the delivery target the cost is scored against: whatsapp, tiktok, reels, shorts or <N>MB (default: the 16 MB reference)")
+    ap.add_argument("--deliver", help="the delivery target the cost is scored against and the scaffold's //@deliver: shorts (default: YouTube Shorts), youtube, tiktok, reels, whatsapp or <N>MB")
     ap.add_argument("--ledger", help="the delivered-layout ledger (default videos/.ledger.json)")
     ap.add_argument("--json", action="store_true", help="the concepts as JSON")
     ap.add_argument("--scaffold", metavar="NAME", help="also write videos/NAME.scene.js from the chosen concept")
@@ -534,6 +539,7 @@ def main(argv=None):
     if not a.topic.strip():
         print("reely concepts: the topic is empty — give the question the video answers", file=sys.stderr)
         return 2
+    a.deliver = a.deliver or builder.DEFAULT_DELIVER
     if a.deliver:
         try:
             builder.parse_deliver(a.deliver)

@@ -6,6 +6,8 @@ encode.py — the delivery encode: a recorded master → out/<name>/<name>.<targ
     reely encode videos/ice.scene.js --to 25MB       # another budget
     reely encode out/ice/ice.mp4 --to whatsapp       # any recorded file
     reely encode videos/ice.scene.js --to tiktok     # a platform target: crf 20, the picture capped at 12 Mbit/s
+    reely encode videos/ice.scene.js --to shorts     # YouTube (shorts | youtube): the upload file — the master's picture,
+                                                     # AAC 384 kbit/s 48 kHz from the lossless bounce, +faststart
 
 How it fits (MB = 10⁶ bytes, as everywhere in Reely; 16 MB also stays under WhatsApp's 16 MiB):
   1. a master that already fits (and is H.264 / AAC) is remuxed, not re-encoded — no generation loss;
@@ -51,6 +53,17 @@ TP_CEILING = -1.5        # dBTP: the limiter's ceiling before AAC (the codec's o
 TP_LIMIT = -1.0          # dBTP: what the encoded sound must stay under (`reely qa`'s limit)
 TP_TRIES = 4
 PLATFORM_AUDIO = 192
+# YouTube (//@deliver shorts | youtube) re-encodes whatever it is given, so the upload is the best file it can start from:
+# the master's picture as it is (a remux — crf 18 is already near-transparent for these pictures, and another generation
+# would only lose detail), re-encoded only when its bitrate is past UPLOAD_MAX_KBPS (a boiling texture: crf 18, slow, capped
+# there, a closed GOP of half a second as YouTube recommends); the sound as AAC-LC 384 kbit/s stereo at 48 kHz (YouTube's
+# recommendation), encoded from the record's lossless bounce (out/<name>/.record/audio.wav) when it is the master's own,
+# else from the master's AAC; +faststart (the index at the head: YouTube starts processing before the upload ends).
+UPLOAD = ("shorts", "youtube")
+UPLOAD_MAX_KBPS = 24000  # 3× YouTube's recommended 8 Mbit/s for 1080p SDR: headroom for its own encode, and no 100 MB uploads of grain
+UPLOAD_CRF = 18
+UPLOAD_AUDIO = 384
+UPLOAD_RATE = 48000
 
 
 class Cannot(Exception):
@@ -138,17 +151,20 @@ def limiter(ceiling, rate):
             f"aresample={rate}")
 
 
-def limit_audio(src, f, kbps, work, say=print):
+def limit_audio(src, f, kbps, work, say=print, wav=None, rate=None):
     """The master's sound, true-peak limited to TP_CEILING and encoded as AAC at kbps → (m4a path, report). The result is
     measured; over TP_LIMIT (a codec overshoot bigger than the margin: low bitrates overshoot most) the ceiling comes down
     and it is encoded again (at most TP_TRIES). Every encode then copies this sound, so what qa measures is what was measured here."""
     a = f["audio"]
-    rate = int(a.get("sample_rate") or 48000)
+    rate = int(rate or a.get("sample_rate") or 48000)
     m4a = Path(work) / "sound.m4a"
     ceiling, tries = TP_CEILING, []
+    # `wav`: the lossless bounce the master's AAC was made from — padded and cut to the picture's length, as record.py muxed it
+    take = (["-i", str(wav), "-map", "0:a:0"] if wav else ["-i", str(src), "-map", f"0:{a['index']}"])
+    pad = (",apad", ["-t", f"{float(f['video'].get('duration') or f['seconds']):.6f}"]) if wav else ("", [])
     for _ in range(TP_TRIES):
-        ffmpeg(["-i", str(src), "-map", f"0:{a['index']}", "-af", limiter(ceiling, rate), "-c:a", "aac", "-b:a", f"{kbps}k",
-                "-ar", str(rate), str(m4a)], "limiting the sound")
+        ffmpeg([*take, "-af", limiter(ceiling, rate) + pad[0], *pad[1], "-c:a", "aac", "-b:a", f"{kbps}k",
+                "-ar", str(rate), *(["-ac", "2"] if wav else []), str(m4a)], "limiting the sound")
         lufs, tp = true_peak(m4a)
         tries.append({"ceiling": round(ceiling, 2), "truePeak": tp})
         if tp <= TP_LIMIT:
@@ -203,6 +219,43 @@ def encode_platform(src, out, f, preset, poster=None, audio=None):
     cap = ["-crf", str(PLATFORM_CRF), "-maxrate:v:0", f"{MAX_KBPS}k", "-bufsize:v:0", f"{MAX_KBPS}k", "-preset", preset]
     cover = bool(poster) or f["cover"] is not None
     ffmpeg([*inputs(src, poster, audio), *stream_maps(f, poster, audio), *x264(f, cap), *tail_opts(cover), str(out)], "encoding")
+
+
+def encode_upload(src, out, f, poster=None, audio=None):
+    """The picture again for YouTube (a master past UPLOAD_MAX_KBPS): crf 18, slow, capped, a closed GOP of half a second."""
+    gop = max(1, round(f["fps"] / 2))
+    rate = ["-crf", str(UPLOAD_CRF), "-maxrate:v:0", f"{UPLOAD_MAX_KBPS}k", "-bufsize:v:0", f"{UPLOAD_MAX_KBPS * 2}k", "-preset", "slow",
+            "-g", str(gop), "-bf", "2", "-flags:v:0", "+cgop"]
+    cover = bool(poster) or f["cover"] is not None
+    ffmpeg([*inputs(src, poster, audio), *stream_maps(f, poster, audio), *x264(f, rate), *tail_opts(cover), str(out)], "encoding for YouTube")
+
+
+def video_kbps(f):
+    """The picture's average bitrate in kbit/s (the stream's own, else the file's less the sound)."""
+    v = f["video"].get("bit_rate")
+    if v:
+        return float(v) / 1000.0
+    a = float((f["audio"] or {}).get("bit_rate") or 0)
+    return max(0.0, f["size"] * 8 / f["seconds"] - a) / 1000.0
+
+
+def lossless_sound(master, out_dir):
+    """The record's bounced soundtrack (out/<name>/.record/audio.wav) when it is the one the master was muxed from — the
+    scene cache's manifest names its sha256, and the master is no older than the manifest — else None."""
+    import hashlib
+    rec = Path(out_dir) / ".record"
+    wav, man = rec / "audio.wav", rec / "manifest.json"
+    if not (wav.is_file() and man.is_file()) or Path(master).stat().st_mtime < man.stat().st_mtime:
+        return None
+    try:
+        want = (json.loads(man.read_text(encoding="utf-8")).get("audio") or {}).get("sha256")
+    except (OSError, ValueError):
+        return None
+    h = hashlib.sha256()
+    with open(wav, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return wav if want and h.hexdigest() == want else None
 
 
 def remux(src, out, f, poster=None, audio=None):
@@ -285,7 +338,21 @@ def run(inp, to=None, mp4=None, out=None, preset="medium", poster="auto", say=pr
     tmp = dest.with_name(dest.stem + ".part.mp4")
     with tempfile.TemporaryDirectory(prefix="reely-encode-") as work:
         fits = f["size"] <= (tgt["budgetMB"] or 0) * 1e6 * MARGIN and f["video"].get("codec_name") == "h264" and (f["audio"] is None or f["audio"].get("codec_name") == "aac")
-        if tgt["budgetMB"] is None:
+        if tgt["target"] in UPLOAD:
+            sound, wav = None, None
+            if f["audio"] is not None:
+                wav = lossless_sound(master, out_dir)
+                sound, rep["sound"] = limit_audio(master, f, UPLOAD_AUDIO, work, say, wav=wav, rate=UPLOAD_RATE)
+                rep["sound"]["from"] = "the lossless bounce (.record/audio.wav)" if wav else "the master's AAC"
+            kv = video_kbps(f)
+            if f["video"].get("codec_name") == "h264" and f["video"].get("pix_fmt") == "yuv420p" and kv <= UPLOAD_MAX_KBPS:
+                remux(master, tmp, f, poster, sound)
+                rep["mode"] = f"YouTube upload: the master's picture as it is ({kv:,.0f} kbit/s), AAC {UPLOAD_AUDIO} kbit/s {UPLOAD_RATE // 1000} kHz"
+            else:
+                encode_upload(master, tmp, f, poster, sound)
+                rep["mode"] = (f"YouTube upload: crf {UPLOAD_CRF} slow, capped at {UPLOAD_MAX_KBPS / 1000:g} Mbit/s (the master's {kv:,.0f} kbit/s), "
+                               f"AAC {UPLOAD_AUDIO} kbit/s {UPLOAD_RATE // 1000} kHz")
+        elif tgt["budgetMB"] is None:
             sound = None
             if f["audio"] is not None:
                 sound, rep["sound"] = limit_audio(master, f, PLATFORM_AUDIO, work, say)
@@ -348,7 +415,7 @@ def run(inp, to=None, mp4=None, out=None, preset="medium", poster="auto", say=pr
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="reely encode", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("input", help="a *.scene.js (its out/<name>/<name>.mp4) or a recorded .mp4")
-    ap.add_argument("--to", help="whatsapp (16 MB) · <N>MB · tiktok · reels · shorts (default: the scene file's //@deliver, else whatsapp)")
+    ap.add_argument("--to", help="shorts · youtube (YouTube: the upload file) · whatsapp (16 MB) · <N>MB · tiktok · reels (default: the scene file's //@deliver, else whatsapp)")
     ap.add_argument("--mp4", help="the master to encode (default out/<name>/<name>.mp4)")
     ap.add_argument("--out", help="the output file (default out/<name>/<name>.<target>.mp4)")
     ap.add_argument("--poster", nargs="?", const="make", default="auto", metavar="PNG",

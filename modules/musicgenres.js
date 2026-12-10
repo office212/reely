@@ -457,7 +457,7 @@
         cfg.key = NOTE[m[1]];
         if (m[2]) cfg.minor = true;
       } else bad(`music.key: a note name (C, F#, Bb) or a minor key (Am, Ebm) — got ${quote(vm.key)}`);
-    }
+    } else if (mm.key != null && /^[A-G][#b]?m$/.test(String(mm.key))) cfg.minor = true; // //@music key=Am: the root is the score's key, the mode minor
     const sc = vm.scale != null ? vm.scale : mm.scale;
     if (sc != null) {
       if (MODES[sc]) cfg.scale = sc;

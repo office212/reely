@@ -873,6 +873,10 @@ def cmd_new(a):
     palette = a.palette or palettes[sum(map(ord, name)) % len(palettes)]
     if style == "realistic" and not a.palette:
         palette = ""  # the world keeps its physical colours; a palette would only tint the overlays
+    try:  # YouTube Shorts unless asked otherwise (build.DEFAULT_DELIVER)
+        deliver = builder.parse_deliver(a.deliver or builder.deliver_for())["target"]
+    except ValueError as e:
+        fail(str(e).replace("//@deliver must be", "--deliver must be"))
     moods = ["day", "soft", "cool", "day", "warm", "vivid", "cool", "day", "soft", "night"]
     scenes, mid = [], 0
     for b in beats:
@@ -895,6 +899,7 @@ def cmd_new(a):
 //@ui #ffffff
 //@style {style}
 {"//@palette " + palette if palette else "//"}
+//@deliver {deliver}
 //@fonts default
 //@music mood=playful key=G tempo=110 arp=on sub=on{" fit=on" if getattr(a, "loop", False) else ""}
 //@narration {name}.narration.json{chr(10) + "//@loop on" if getattr(a, "loop", False) else ""}
@@ -1315,6 +1320,7 @@ def main():
     p.add_argument("--style")
     p.add_argument("--palette")
     p.add_argument("--loop", action="store_true", help="a seamless loop: //@loop on, loop: { seam: 'auto' }, the score fit to whole bars")
+    p.add_argument("--deliver", help="the //@deliver it is written with: shorts (default: YouTube Shorts), youtube, tiktok, reels, whatsapp or <N>MB")
     p.add_argument("--force", action="store_true")
     p = sub.add_parser("script", help="print the director's brief for a topic")
     p.add_argument("topic")
