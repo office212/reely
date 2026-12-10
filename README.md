@@ -1156,7 +1156,11 @@ wave's bob and a slam's jolt). Proof frames: `docs/quality/batch2-type/`.
 <p align="center"><sub>Kinetic type (<code>pop</code>, <code>type</code>), an actor with <code>act: 'auto'</code>, and the same scene painted by two style genomes — styles written as data by <code>reely style invent</code>.</sub></p>
 
 **Kinetic type** (`modules/kinetic.js`) sets a scene's `say` as moving type on its word timings — each word lands 0.05 s
-before it is spoken, *starred* words larger and in the accent, the words the voice stresses heavier:
+before it is spoken, *starred* words larger on a bar of the accent, the words the voice stresses heavier over an accent
+rule. The page is composed like a poster: every line set to fill the stage's width (a short one up to 1.7× larger), the
+small words (*the, of, and*) smaller, no line ending on one; the lines already said stay while the next lands, and a full
+page slides up to make room instead of emptying the stage, the sentence before kept above, smaller. Proof frames and the
+measure (words on the page, their share of the stage, every frame): `docs/quality/batch4-kinetic/`.
 
 ```js
 { say: 'Ice is just *solid water*. So why does it float?', kinetic: 'slam' }          // pop slam type wave stack split
