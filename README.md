@@ -8,7 +8,7 @@
 
 <br>
 
-<a href="#see-it"><img src="docs/img/reel.webp" alt="Six Reely videos playing side by side, each a different look: papercut soda bubbles, a neon heartbeat counter, an isometric glass of tap water, pixel art counting in squares, a watercolor seed growing roots, a dot-matrix face scan" width="100%"></a>
+<a href="#see-it"><img src="docs/img/reel.webp" alt="Six Reely videos playing side by side, each a different look: papercut soda bubbles, a neon signal racing down a nerve, an isometric glass of tap water, pixel art counting in squares, a watercolor bee visiting a thousand flowers, a dot-matrix face scan" width="100%"></a>
 
 <sub>Real renders, not mock-ups: six videos from <code>videos/</code> and <code>showreel/</code>, six looks, every frame a pure function of time.</sub>
 

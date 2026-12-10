@@ -443,10 +443,10 @@ ANIMS = {
         "cols": 6, "tile": (198, 352), "gap": 14, "dur": 4.0,
         "clips": [
             ("videos/fizz.scene.js", 27.5, "papercut"),
-            ("showreel/02-hit.scene.js", 5.5, "neon"),
+            ("videos/neuron.scene.js", 36.5, "neon"),
             ("videos/tap.scene.js", 0.4, "isometric"),
             ("showreel/08-twoworlds.scene.js", 4.0, "pixel"),
-            ("videos/seed.scene.js", 18.0, "watercolor"),
+            ("videos/honey.scene.js", 23.5, "watercolor"),
             ("videos/faceid.scene.js", 10.0, "dotmatrix"),
         ],
     },
