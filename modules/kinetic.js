@@ -123,7 +123,7 @@
       const r = lay(items, size),
         tooWide = items.some(it => measure(it.text, size * (it.scale || 1)) > box.w),
         lines = r.pages.reduce((a, p) => a + p.lines.length, 0),
-        thin = !stack && n >= 4 && n / lines < (+o.fill > 1 ? 2.4 : 1.6), // one word a line everywhere: smaller type reads better (a poster wants fuller lines: its short ones grow back)
+        thin = !stack && n >= 4 && n / lines < (+o.fill > 1 && n >= 8 ? 2.4 : 1.6), // one word a line everywhere: smaller type reads better (a long poster wants fuller lines: its short ones grow back)
         tall = r.pages.some(p => p.h > box.h - 2 * padAt(size) + 0.5); // a single line taller than the box
       if ((!tooWide && !thin && !tall) || size <= (tall ? floor : min)) {
         r.size = size;
@@ -277,6 +277,24 @@
       }
     }
     turn();
+    // the emphasised word leads the page: a filled line without it is set back until its largest word is at most 1 / 1.2
+    // of the largest emphasised word (lines only shrink: every page still fits)
+    if (fill > 1 && !stack) {
+      const all = pages.flatMap(pg => pg.lines),
+        lead = Math.max(0, ...all.flatMap(ln => ln.items.filter(n => items[n].em).map(n => ln.size * (items[n].scale || 1))));
+      if (lead > 0)
+        for (const pg of pages)
+          for (const ln of pg.lines) {
+            if (ln.items.some(n => items[n].em) || ln.size <= size) continue;
+            const top = ln.size * ln.top,
+              k = Math.max(size / ln.size, Math.min(1, lead / 1.2 / top));
+            if (k >= 1) continue;
+            pg.h -= ln.h * (1 - k);
+            ln.size *= k;
+            ln.w *= k;
+            ln.h *= k;
+          }
+    }
     return { space, pages };
   }
 
