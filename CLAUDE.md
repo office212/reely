@@ -142,8 +142,10 @@ and checks this file's catalog — on a PR in parallel jobs (unit + build, six s
 it only when `tools/ci_scope.py` finds a cast file changed (`_cast.js` `_skin.js` `_models.js` `realistic.js`, assets, …).
 A new heavy cast test gets the tag; `reely selftest --plan --shard 6/6` shows where every check runs. Do not change the look of the existing styles or palettes. English only; the frame is 1080×1920 (9:16) unless the
 file says `//@aspect 16:9` or `1:1` — the 9:16 render of every file stays byte for byte what it was (see "Aspect ratios").
-The README's pictures (`docs/img/readme-*.webp`) are drawn from the repository by `python3 tools/gallery.py` (`--only <panel>`,
-`--list`): after a change that shows, draw its panel again and commit it with the change.
+The README's pictures (`docs/img/readme-*.webp`, and its front: the hero `hero-{dark,light}.svg`, `palettes.svg`, the
+animated `reel` `demo` `card-*` cut from proxy records and the `styles-wall`) are drawn from the repository by
+`python3 tools/gallery.py` (`--only <panel>`, `--list`): after a change that shows, draw its panel again and commit it with
+the change (`tests/unit/readme_links_test.py`: every picture and anchor resolves, the vectors are current, an animation < 2.5 MB).
 The complete guide (`docs/reely-guide.html` + `.pdf`) is assembled from `docs/guide/parts/*.html` by
 `python3 tools/guide.py`: a change a user would look up there gets its part edited and the guide built again.
 
