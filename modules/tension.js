@@ -231,9 +231,11 @@
     }
     const pk = peak(T, S.i);
     if (pk !== REST) {
-      state.zoom *= pk.zoom;
-      state.x += pk.dx;
-      state.y += pk.dy;
+      // in the hand on the content (modules/camera.js hx, hy, hz): the ground holds still, so a patterned background
+      // (halftone's screen, paper) is not a whole new frame for the encoder on every frame of the climax
+      state.hz = (state.hz || 1) * pk.zoom;
+      state.hx = (state.hx || 0) + pk.dx;
+      state.hy = (state.hy || 0) + pk.dy;
     }
     return state;
   }

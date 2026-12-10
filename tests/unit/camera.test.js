@@ -696,3 +696,24 @@ test("moves: whether a scene's camera moves the world at all (the sheet's border
     [true, true, true],
   );
 });
+
+test("the hand on the content (hx, hy, hz): the content's matrix moves with it, the ground's and the far layers' do not", () => {
+  const R = session([{ camera: 'static' }, {}, {}]);
+  const st = Object.assign(R.camera.core.identity(), { hx: 12, hy: -8, hz: 1.05 }),
+    rest = R.camera.core.identity(),
+    m = R.camera.core.matrix(st, 1, [0, 0, 0, 0, 0, 0]),
+    moved = Object.assign(R.camera.core.identity(), { x: 552, y: 952, zoom: 1.05 }),
+    ref = R.camera.core.matrix(moved, 1, [0, 0, 0, 0, 0, 0]);
+  // at depth 1 the hand is the same as moving the camera itself by it
+  m.forEach((v, k) => close(v, ref[k], 1e-9, `content matrix [${k}]`));
+  // a far layer and the background (painted about its own centre) hold still
+  const far = R.camera.core.matrix(st, 0.35, [0, 0, 0, 0, 0, 0]),
+    far0 = R.camera.core.matrix(rest, 0.35, [0, 0, 0, 0, 0, 0]),
+    bg = R.camera.core.matrix(st, 0.35, [0, 0, 0, 0, 0, 0], 1, [540, 960]),
+    bg0 = R.camera.core.matrix(rest, 0.35, [0, 0, 0, 0, 0, 0], 1, [540, 960]);
+  assert.deepEqual(far, far0);
+  assert.deepEqual(bg, bg0);
+  // a state without them (an older modifier) reads as no hand
+  const bare = { x: 540, y: 960, zoom: 1, rot: 0, sx: 0, sy: 0, sr: 0, shake: 0 };
+  assert.deepEqual(R.camera.core.matrix(bare, 1, [0, 0, 0, 0, 0, 0]), R.camera.core.matrix(rest, 1, [0, 0, 0, 0, 0, 0]));
+});

@@ -27,7 +27,7 @@
  * A fast move (a whip, a shake) smears like film: `blur` is the shutter (0.5 of a 1/24 s frame; false: none); a slow
  * move stays sharp. A snapping style (pixel) never smears.
  *
- * The camera is a pure function of time. Reel.camera.at(T, i?) → { x, y, zoom, rot, sx, sy, sr, shake } (global T; scene i,
+ * The camera is a pure function of time. Reel.camera.at(T, i?) → { x, y, zoom, rot, sx, sy, sr, shake, hx, hy, hz } (global T; scene i,
  * default the scene that owns T — mid-transition each scene renders with ITS camera); S.cam inside draw(). Modules add
  * energy with Reel.camera.modify(id, (state, T, S) => state); tracks and other layers place themselves at a depth with
  * Reel.camera.matrix(S, depth) / Reel.camera.layer(ctx, S, depth) (1 = content, bgParallax = background, 0 = screen).
@@ -182,6 +182,10 @@
   const wave = (wv, t) => wv[0] * Math.sin(wv[1] * t + wv[2]) + wv[3] * Math.sin(wv[4] * t + wv[5]) + wv[6] * Math.sin(wv[7] * t + wv[8]);
 
   /** A fresh state: the authored framing. */
+  // hx, hy, hz: the hand on the content alone (a world offset and a zoom factor at depth 1 and nearer) — the background and
+  // the far layers hold still under it, so a sway or a punch-in does not move every pixel of a patterned ground (a
+  // halftone screen, paper grain) and the encoder does not pay for a whole new frame (modules/tension.js's peak)
+  // (set by a modifier only; a state without them has no hand)
   const identity = () => ({ x: CX, y: CY, zoom: 1, rot: 0, sx: 0, sy: 0, sr: 0, shake: 0 });
   const copy = (o, s) => {
     o.x = s.x;
@@ -192,6 +196,11 @@
     o.sy = s.sy;
     o.sr = s.sr;
     o.shake = s.shake;
+    if (s.hx !== undefined || o.hx !== undefined) {
+      o.hx = s.hx || 0;
+      o.hy = s.hy || 0;
+      o.hz = s.hz || 1;
+    }
     if (s.jump !== undefined) o.jump = s.jump; // which piece of a cut-up shot (modules/edit.js): the smear stops at a cut
     return o;
   };
@@ -201,12 +210,13 @@
    * and move every layer alike (they are the camera's own); travel and zoom scale with depth (parallax).
    */
   function matrix(st, depth, out, k, centre) {
-    const z = Math.pow(st.zoom, depth) * (k || 1),
+    const hand = depth >= 1 && !centre, // the content's own hand (hx, hy, hz): the content and what is nearer, never the ground
+      z = Math.pow(st.zoom * (hand && st.hz ? st.hz : 1), depth) * (k || 1),
       th = (st.rot + st.sr) * DEG,
       co = Math.cos(th) * z,
       si = Math.sin(th) * z,
-      X = centre ? centre[0] : CX + depth * (st.x - CX),
-      Y = centre ? centre[1] : CY + depth * (st.y - CY);
+      X = centre ? centre[0] : CX + depth * (st.x + (hand ? st.hx || 0 : 0) - CX),
+      Y = centre ? centre[1] : CY + depth * (st.y + (hand ? st.hy || 0 : 0) - CY);
     out[0] = co;
     out[1] = si;
     out[2] = -si;
@@ -1003,6 +1013,10 @@
     pose(sc.rig, env.loop && sc.rig.level === 'video' && T >= R.DURATION - 1e-9 ? T - R.DURATION : T, out);
     if (sc.pulse != null) out.zoom = clamp(out.zoom * R.motion.pulseScale(sc.pulse, T), ZMIN, ZMAX);
     out.sx = out.sy = out.sr = out.shake = 0;
+    if (out.hx !== undefined) {
+      out.hx = out.hy = 0;
+      out.hz = 1;
+    }
     if (sc.shakes.length) shakeAt(sc.shakes, T, out);
     if (MODS.size) {
       out.jump = 0; // a modifier that cuts (modules/edit.js) numbers its pieces: the shutter never smears across a cut
@@ -1424,7 +1438,7 @@
         ]),
       },
     ],
-    /** Reel.camera.at(T, i?) → { x, y, zoom, rot, sx, sy, sr, shake }: scene i's camera at global T (default: the scene that owns T). */
+    /** Reel.camera.at(T, i?) → { x, y, zoom, rot, sx, sy, sr, shake, hx, hy, hz (the hand on the content alone) }: scene i's camera at global T (default: the scene that owns T). */
     at(T, i) {
       if (!host.ready()) throw new Error('Reel.camera.at: the player is not ready — ask while a frame is drawn, or after boot');
       return stateAt(T, i);

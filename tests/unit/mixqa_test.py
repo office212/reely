@@ -118,6 +118,12 @@ fq = mixqa.fx_over_voice(speech, burst(3.0, 0.07 * 2.5), sr)
 check(fq["events"] == [] and fq["worst"] < 0, f"fx_over_voice: an effect in a pause is nobody's problem, got {fq}")
 fs = mixqa.fx_over_voice(speech, burst(1.2, 0.07 * 1.1), sr)
 check(fs["events"] == [] and 0 < fs["worst"] < mixqa.FX_OVER_LU, f"fx_over_voice: 1 LU over is under the bound, got {fs}")
+# with the manifest's words: the first phrase opens on a breath (0.5–1.0 s, no word in it) and the words start at 1.0 s — an effect
+# over the breath is not over a word; the same effect over a word still is
+fb = mixqa.fx_over_voice(speech, burst(0.3, 0.07 * 2.5), sr, words=[(1.0, 2.5), (4.0, 5.5)])
+check(fb["events"] == [], f"fx_over_voice: an effect over a breath before the words is not over a word, got {fb}")
+fw = mixqa.fx_over_voice(speech, burst(1.4, 0.07 * 2.5), sr, words=[(1.0, 2.5), (4.0, 5.5)])
+check(len(fw["events"]) == 1, f"fx_over_voice: with the words, an effect over a word is still found, got {fw}")
 check(mixqa.fx_over_voice(np.zeros(sr), burst(0.2, 0.2)[:sr], sr) == {"events": [], "worst": None, "frames": 0}, "fx_over_voice: no speech, nothing to judge")
 
 if FAILS:

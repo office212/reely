@@ -257,6 +257,8 @@ def budget_name(b):
     """'//@deliver whatsapp (16 MB)' or 'the 16 MB a WhatsApp video may have' — how the budget is called in a line."""
     if b["declared"]:
         return f"//@deliver {b['target']}" + ("" if b["target"].upper().endswith("MB") else f" ({b['budgetMB']:g} MB)")
+    if b.get("target"):  # a platform (tiktok reels shorts youtube): no size limit, only the reference to compare with
+        return f"the {b['budgetMB']:g} MB reference (//@deliver {b['target']} sets no size limit)"
     return f"the {b['budgetMB']:g} MB a WhatsApp video may have"
 
 
@@ -441,7 +443,7 @@ def summarise(scenes, meta=None, texture=None, groups=GROUPS):
         findings.append({"level": "warning", "kind": "budget", "scene": None,
                          "message": f"the picture averages {total['videoKbps']:,.0f} kbit/s — //@deliver {b['target']} caps it at {b['capKbps']:,.0f}, so the platform's own encode will take "
                                     f"{1 - b['capKbps'] / total['videoKbps']:.0%} of the bits away"})
-    if q > 1:
+    if q > 1 and not b["capKbps"]:  # a platform target has no size limit: its cap (above) is what the picture is held to
         over = sorted((s for s in scenes if s["kbps"] > allowed), key=lambda s: -s["kbps"] * s["seconds"])
         worst = ", ".join(f"scene {s['scene']} ({s['kbps'] * s['seconds'] / 8000.0:.1f} MB)" for s in over[:3])
         msg = (f"projected {total['sizeMB']:.1f} MB at the master's quality — {q:.1f}× {budget_name(b)}. A delivery encode would have to drop "
@@ -558,6 +560,9 @@ def file_line(rep):
     if rep["scenes"]:
         top = max(rep["scenes"], key=lambda s: s["kbps"])
         head += f" · per scene {min(s['kbps'] for s in rep['scenes']):,.0f}–{top['kbps']:,.0f} kbit/s (scene {top['scene']} the most)"
+    if b.get("capKbps"):  # a platform: no size limit, the picture's cap is the bound
+        ok = rep["videoKbps"] <= b["capKbps"]
+        return ("✓" if ok else "·"), f"{head} — {'under' if ok else 'over'} the {b['capKbps']:,.0f} kbit/s picture cap of //@deliver {b['target']} (no size limit)"
     if rep["squeeze"] <= 1:
         return "✓", f"{head} — fits {budget_name(b)}"
     if b["declared"]:

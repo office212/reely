@@ -4599,6 +4599,7 @@
     // enter: 'none', is simply there — complete, no entrance. In a //@loop on video that is what a title is unless it
     // names its own time: frame 0 is the picture every pass returns to.
     if (typeof o.at === 'string') o.at = S.at(o.at);
+    if (!o.rot && ![S.def.title, t].some(x => x && x.y != null)) o.fitTop = true;
     const own = [S.def.title || t, t].some(x => x.at != null || x.times != null || x.enter != null);
     if (o.at <= 0 || o.enter === 'none' || (meta.loop === 'on' && !own)) {
       o.at = 0;
@@ -4836,6 +4837,15 @@
   }
   /** The title and its layout-QA report. */
   function paintTitle(ctx, S, local, ti) {
+    if (ti.fitTop) {
+      // a title whose lines (at the style's size, around the style's y) would reach into the top strip the apps cover is
+      // moved down until its top is at the title band's: a two-line title in a large display face (halftone's 132 px
+      // around y 330 starts at y 193). A title that fits is left where it was; a `y` the scene file writes is kept.
+      const L0 = layoutText(ctx, ti.text, ti),
+        y0 = ti.y == null ? aspect.y(330) : ti.y,
+        top = y0 - L0.height / 2;
+      if (top < ZONES.safe.y) ti = Object.assign({}, ti, { y: y0 + (ZONES.title.y - top) });
+    }
     ctx.save();
     const L = drawTitle(ctx, ti.text, local, ti);
     ctx.restore();

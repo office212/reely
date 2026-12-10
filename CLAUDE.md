@@ -196,7 +196,7 @@ Per scene:
 | key | |
 |---|---|
 | `bg` | background mood. Styles draw their own world for each. |
-| `title` | the headline (string). Keep it to 3–6 words; it wraps to at most three lines. `''` for none. `{ text, at }` times it: `at: 0` (or `enter: 'none'`) is there on the first frame. |
+| `title` | the headline (string). Keep it to 3–6 words; it wraps to at most three lines (a long title the style places itself moves down until its top is in the safe zone). `''` for none. `{ text, at }` times it: `at: 0` (or `enter: 'none'`) is there on the first frame. |
 | `say` | what the narrator says. Drives the scene's length, the captions and the word anchors. Directions to the voice in square brackets (`[pause 0.4]`, `[slow] … [/slow]`) are never spoken, shown or counted; `[{ who, text }, …]` is a dialogue's parts (see "Narration styles"). |
 | `block` / `blocks` | one block, or a list (give each a `slot`). See the catalog. |
 | `shot` | `//@style realistic` only: what the camera sees — a sentence or an object. See "Realistic videos". |
@@ -834,7 +834,7 @@ lines (`titleStyle.balance`); an *emphasis* chip is measured with its padding, s
 An encoder pays for pixels that change between frames. `reely check` estimates the
 cost before anything is recorded: per scene the mean difference of adjacent frames (under 2 cheap, 2–6 motion that
 earns its bits, above 6 for a second on end a warning), the predicted kbit/s and the texture's share of it, and the
-projected size against `//@deliver` (`shorts` `youtube` `tiktok` `reels` cap the picture at 12 Mbit/s; `whatsapp` 16 MB,
+projected size against `//@deliver` (`shorts` `youtube` `tiktok` `reels` cap the picture at 12 Mbit/s and set no size limit, so their size is never projected against one; `whatsapp` 16 MB,
 `<N>MB`; without the key, 16 MB as a reference — the scaffolds write `//@deliver shorts` instead of moving that default,
 because the judge's cost measure is required and a new default would change every older video's verdict). The predicted
 kbit/s is the frame model corrected against whole records (`_cost.RECORDS_FIT`: ÷ A · (MAD with the texture held still
@@ -865,7 +865,7 @@ Inside `draw(ctx, S)`; everything must be a pure function of `S.t`.
 | character | `S.char(ctx, pose, x, y, scale)` |
 | sound · tension | `S.audio.level(bus)` · `.band('bass' \| 'mid' \| 'high', bus)` · `.onset(bus)` · `.db(bus)` · `.silent(threshold, bus)` · `.wave(n, bus, span)` (needs `//@analysis`) · `S.tension` 0…1 (0.5 without a curve) · `Reel.tension.at(T)` · `Reel.morph.path(a, b, k, { closed, n })` |
 | beat | `S.pulse` (1 on the beat, decaying) · `S.beatPhase` · `S.barPhase` · `S.grid` · `S.drive(value, 0.06)` → value × (1 + 0.06 · pulse) (or `{ amount, mode: 'add', sub: 'beat' \| 'bar' \| 'half' \| 'onset', decay }`) · `Reel.beats.at(T)` → `{ index, beat, bar, beatInBar, phase, barPhase, pulse, onset }` (`S.beat` is the director's beat) |
-| camera | `S.cam` · `Reel.camera.at(T)` → `{ x, y, zoom, rot, sx, sy, sr, shake }` · `Reel.tracks.state(id, T)` → where a track is |
+| camera | `S.cam` · `Reel.camera.at(T)` → `{ x, y, zoom, rot, sx, sy, sr, shake }` (and `hx, hy, hz` when a modifier moves the content alone — the tension peak's punch and sway: the background holds) · `Reel.tracks.state(id, T)` → where a track is |
 
 New block: `Reel.blocks.define(name, { about, params, example, check(spec, fail), draw(ctx, S, spec, box, T, ev),
 lands, items, entrance })` in `blocks.js` — time everything from `T` (−Infinity when the block is present) and `ev(d)`
@@ -906,7 +906,9 @@ declares a grid instead. Without one, a beat anchor or a pulse reader in a file-
 video times motion to the beat and a cut is more than a frame off a bar line, the build warns:
 `reely beats … --snap [bar|beat]` prints each cut against the grid and the lengths that land on it, and
 `reely narrate … --grid bar` (or `beat`) pads each scene's tail onto the next line (the score then plays its tempo as
-written: `lock=off`). `pulse: 0.06` (or `{ amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }`) on a block,
+written: `lock=off`; in a `//@loop on` video the last scene's tail goes to a bar line, so the loop stays whole bars; a
+pad that leaves more silence after a scene's last word than `reely judge` allows as dead air is a `!` line — use `beat`
+and a short `--tail`). `pulse: 0.06` (or `{ amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }`) on a block,
 a track or a camera makes it breathe with the beat (`Reel.beats.drive`); in `draw`, `S.drive`. Without a grid it fails
 the build: `scene 1 block 1 (figure).pulse: this video needs the beat grid of the music file …`.
 
@@ -1036,7 +1038,7 @@ the render is checked with `reely qa <file.mp4> --lufs -14`.
 loudness more than 6 LU under the level around it, outside a declared mute or freeze: a warning; more than 10 LU an
 error), the voice masked (in 300 Hz – 4 kHz the voice under 6 dB above everything else on more than 30 % of its spoken
 frames: a warning, an error when the median is under), the duck pumping (in a breath of 0.15–1.5 s the music's floor
-rising 4 dB over its level under the phrases either side, over 10 a minute: a warning), an effect over the voice (the fx stem's momentary loudness more than 3 LU above the voice's while a word is spoken: a warning with its time, over 6 LU an error) and a loop's seam (the 1.5 LU dip: an error with `loop: { seam }`, else a warning);
+rising 4 dB over its level under the phrases either side, over 10 a minute: a warning), an effect over the voice (the fx stem's momentary loudness more than 3 LU above the voice's while a word is spoken — inside a word of the narration manifest, ± 0.1 s, so a breath before a phrase is not a word: a warning with its time, over 6 LU an error) and a loop's seam (the 1.5 LU dip: an error with `loop: { seam }`, else a warning);
 `--no-mix` skips it.
 
 ### Cuts that move (engine.js push / slide, modules/morph.js match / morph, modules/cuts.js fold / curl / zoom / split …)
@@ -1412,7 +1414,7 @@ words, and a riser that ends on the director's turn with an impact on it. The st
 the picture has one (catalog: "The material of a style"). A sound starts `sync` early; one within 60 ms of a half-beat
 line of the score is moved onto it; of two within 0.1 s the more important stays (a counter's ticks aside), and one
 within 0.1 s of a sound the file writes itself is left out; a sound whose moment falls on a spoken word (or within
-0.45 s before one: reely qa hears the voice in 0.4 s windows) plays 6 dB lower (a riser when its last 0.8 s run over speech). The style's own cut and title sounds and the director's
+0.45 s before one: reely qa hears the voice in 0.4 s windows; a long sound while 60 % of its length, up to 1.2 s, rings) plays 6 dB lower, a loud one (a thud, a boom: over −14 dB) lower again by its excess (a riser when its last 0.8 s run over speech). The style's own cut and title sounds and the director's
 seeded accents are off under a designed palette. Not read: a block's default stagger (only items with their own `at` /
 `land` sound) and the motion signature's tempo.
 **The mix** under a designed palette: the fx bus dips 4 dB around 2 kHz (Q 0.7) while a word is spoken, on top of the
