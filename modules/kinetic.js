@@ -287,7 +287,7 @@
           for (const ln of pg.lines) {
             if (ln.items.some(n => items[n].em) || ln.size <= size) continue;
             const top = ln.size * ln.top,
-              k = Math.max(size / ln.size, Math.min(1, lead / 1.2 / top));
+              k = Math.max(size / ln.size, Math.min(1, lead / 1.3 / top));
             if (k >= 1) continue;
             pg.h -= ln.h * (1 - k);
             ln.size *= k;
