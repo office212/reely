@@ -77,6 +77,23 @@ test('phrase captions: groups of two or three, never across a comma or a sentenc
   assert.deepEqual(load.plain(em.map(w => w.text)), ['top!']);
 });
 
+test('the chip leaves no word alone that the chip before it could share', () => {
+  const T = load().type,
+    chips = say => load.plain(T.chunks(words(say), {})).map(c => c.text);
+  // greedy, the limits broke "honey hardly ever spoils." after "ever": the last word takes the one before it
+  assert.deepEqual(chips('Sealed like that, honey hardly ever spoils. Jars found in ancient tombs were still good to eat.'),
+    ['Sealed like that,', 'honey hardly', 'ever spoils.', 'Jars found in ancient', 'tombs were still good', 'to eat.']);
+  // a word alone after a comma, a sentence end or a pause stays alone: it is a phrase of its own
+  assert.deepEqual(chips('Wait. Then it goes.'), ['Wait.', 'Then it goes.']);
+  // a chip of two keeps both: nothing is left to share
+  assert.deepEqual(chips('Extraordinarily complicated vocabulary.'), ['Extraordinarily', 'complicated', 'vocabulary.']);
+  for (const say of ['One two three four five.', 'A bubble is lighter than the water around it, so the water pushes it up.']) {
+    const cs = T.chunks(words(say), {});
+    assert.equal(cs.map(c => c.words.length).reduce((a, b) => a + b, 0), say.split(' ').length, say);
+    cs.forEach((c, n) => n && assert.ok(c.on >= cs[n - 1].t1 - 1e-9 || c.on >= c.t0 - 0.1 - 1e-9, `${say}: chip ${n} shows before the one before has ended`));
+  }
+});
+
 test('captionStyle: the modes and the keys of big captions, each bad one a line', () => {
   const R = load(),
     probs = v => load.plain(R.validate(v, { meta: {} })).filter(l => /captionStyle/.test(l));

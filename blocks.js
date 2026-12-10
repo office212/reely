@@ -890,7 +890,8 @@
         }
         S.paint.stroke(ctx, pts.circle(lx, ly, r, 56).concat([pts.circle(lx, ly, r, 56)[0]]), { color: S.ink, width: 9, progress: ez, seed: 4 });
       }
-      if (spec.label) text(ctx, S, spec.label, lx, ly + r + 60, { size: 64, maxWidth: box.w, maxLines: 1, k: pop(S, Tz + 0.6), box, block: 'zoom', accent: color(S, 'accent') });
+      // the label is centred under the lens, which sits right of the stage's middle: it fits the room either side of it
+      if (spec.label) text(ctx, S, spec.label, lx, ly + r + 60, { size: 64, maxWidth: 2 * Math.min(lx - box.x, box.x + box.w - lx), maxLines: 1, k: pop(S, Tz + 0.6), box, block: 'zoom', accent: color(S, 'accent') });
     },
   });
 
@@ -936,7 +937,12 @@
         cell = pw / n,
         Y = v => base - ((v - vmin) / (vmax - vmin || 1)) * ph,
         X = i => px + cell * (i + 0.5),
-        lab = v => fmt(v, dec) + (spec.unit || '');
+        lab = v => fmt(v, dec) + (spec.unit || ''),
+        // a value label centred over the first or last bar / point may be wider than its cell: it slides back into the box
+        inside = (str, x, y, o) => {
+          const b = text(ctx, S, str, x, y, Object.assign({}, o, { k: 0 }));
+          return x + Math.max(0, box.x - b.x) - Math.max(0, b.x + b.w - (box.x + box.w));
+        };
       S.paint.stroke(ctx, [[px - 6, base], [px + pw + 6, base]], { color: S.ink, width: 7, progress: pop(S, T - 0.25, 0.5), seed: 1 });
       fig(S, px, py, pw, ph, 'graph');
       const colOf = (d, i) => (spec.highlight === i ? color(S, 'accent') : color(S, d.color, spec.highlight != null ? 3 : i));
@@ -953,18 +959,22 @@
             hi = spec.highlight === i;
           S.paint.dot(ctx, P[i][0], P[i][1], (hi ? 24 : 16) * (k < 1 ? grow(k) : 1), { color: hi ? color(S, 'accent') : color(S, d.color == null ? (spec.color == null ? 0 : spec.color) : d.color), seed: i });
           if (hi || which === 'all' || (which === 'ends' && (i === 0 || i === n - 1)))
-            text(ctx, S, lab(vals[i]), P[i][0], P[i][1] - 62, { size: hi ? 58 : 46, maxWidth: cell * 1.6, maxLines: 1, k: pop(S, times[i] + 0.15), plate: hi, box, block: 'graph' });
+          {
+            const o = { size: hi ? 58 : 46, maxWidth: Math.min(cell * 1.6, box.w), maxLines: 1, plate: hi, box, block: 'graph' };
+            text(ctx, S, lab(vals[i]), inside(lab(vals[i]), P[i][0], P[i][1] - 62, o), P[i][1] - 62, Object.assign(o, { k: pop(S, times[i] + 0.15) }));
+          }
           if (d.label != null) text(ctx, S, d.label, P[i][0], base + 48, { size: 52, font: 'body', maxWidth: cell - 8, maxLines: 1, wrap: { size: 38, maxLines: 2 }, k: pop(S, times[i] + 0.1), box, block: 'graph' });
         });
       } else {
-        const bw = Math.min(150, cell * 0.64);
+        const bw = Math.min(150 + 40 * Math.max(0, 4 - n), cell * 0.64); // two or three bars are wider: a pair of 150 px posts left the stage empty
         D.forEach((d, i) => {
           const k = pop(S, times[i], 0.6),
             x = X(i),
             y = Y(vals[i]),
             h = Math.max(6, base - y);
           S.paint.fill(ctx, pts.roundRect(x - bw / 2, base - h, bw, h, Math.min(14, h / 2)), { color: colOf(d, i), grow: k, cx: x, cy: base, seed: i, as: 'bar', bar: [x, base, bw, h] });
-          text(ctx, S, lab(vals[i]), x, base - h - 46, { size: spec.highlight === i ? 62 : 50, maxWidth: cell * 1.2, maxLines: 1, k: pop(S, times[i] + 0.35), box, block: 'graph' });
+          const o = { size: spec.highlight === i ? 62 : 50, maxWidth: Math.min(cell * 1.2, box.w), maxLines: 1, box, block: 'graph' };
+          text(ctx, S, lab(vals[i]), inside(lab(vals[i]), x, base - h - 46, o), base - h - 46, Object.assign(o, { k: pop(S, times[i] + 0.35) }));
           if (d.label != null) text(ctx, S, d.label, x, base + 48, { size: 52, font: 'body', maxWidth: cell - 8, maxLines: 1, wrap: { size: 38, maxLines: 2 }, k: pop(S, times[i] + 0.1), box, block: 'graph' });
         });
       }

@@ -36,6 +36,15 @@ def run(h):
         return cap[0]["text"] if cap else None
     a, b = caption(D - 1 / 24), caption(0.0)
     h.check(a and a == b, f"the same caption either side of the wrap: {a!r} → {b!r}")
+
+    # …in the same place: the wrapped chip rides the last scene's picture through a seam cut that moves it (a match)
+    def chip(at):
+        items = p.layout(at)
+        items = items if isinstance(items, list) else items.get("items", [])
+        return next((it for it in items if it.get("kind") == "caption"), None)
+    ca, cb = chip(D - 1 / 24), chip(0.0)
+    h.check(ca and cb and abs(ca["y"] - cb["y"]) < 6 and abs(ca["x"] - cb["x"]) < 6,
+            f"the chip stays where it was across the wrap: {ca and (round(ca['x']), round(ca['y']))} → {cb and (round(cb['x']), round(cb['y']))}")
     w = last[-1]
     mid = (w[1] + w[2]) / 2 - D
     got = caption(mid)

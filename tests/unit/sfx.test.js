@@ -396,9 +396,10 @@ test('//@sfx punchy scores the fixture: every cut by its type, the counter, the 
   assert.equal(by.item.length, 3, 'the flow’s three timed steps');
   assert.ok(by.item[1].pitch > by.item[0].pitch && by.item[2].pitch > by.item[1].pitch, 'each a step higher');
   assert.equal(by.title.length, 5, 'five titles enter (scene 5 has none)');
-  // under the voice: scene 6's title pops 0.27 s before its first word, scene 1's in the lead before any word
-  const said = t => N.scenes.some(sc => sc.words.some(w => w[2] > t - 0.1 && w[1] < t + 0.3));
-  assert.ok(Math.abs(by.title[4].gain / by.title[0].gain - E.sfx.UNDER) < 1e-3 && said(by.title[4].hit) && !said(by.title[0].hit), 'a sound on a spoken word plays 6 dB under');
+  // under the voice: scene 6's title pops 0.27 s before its first word; so does every title here (each pops in the lead, under 0.45 s before its first word)
+  assert.equal(E.sfx.BEFORE, 0.45, 'a sound up to 0.45 s ahead of a word is on it (reely qa hears the voice in 0.4 s windows)');
+  const said = t => N.scenes.some(sc => sc.words.some(w => w[2] > t - 0.1 && w[1] < t + E.sfx.BEFORE));
+  assert.ok(said(by.title[4].hit) && Math.abs(by.title[4].gain / (E.sfx.slot('punchy', 'flat', 'title').gain * E.sfx.UNDER) - 1) < 0.02, 'a sound on a spoken word plays 6 dB under');
   for (const e of D.sfx.events) if (e.slot !== 'riser' && e.slot !== 'tick') assert.ok(Math.abs(e.gain / (E.sfx.slot('punchy', 'flat', e.slot, e.slot === 'cut' ? { paperFold: 'fold', waterSplash: 'liquid', whooshSnap: 'panels', paperFlip: 'curl' }[e.fx] : null).gain * (said(e.hit) ? E.sfx.UNDER : 1)) - 1) < 0.02 || e.slot === 'item', `${e.slot} at ${e.hit}: its gain is the slot's, less under a word`);
   // round-robin
   const ticks = fx.filter(e => e.fx === 'countTick').map(e => e.variation);
