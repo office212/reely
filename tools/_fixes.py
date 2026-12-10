@@ -207,8 +207,13 @@ def taste(m, ctx):
     return " · ".join(dict.fromkeys(texts)), edits
 
 
+def fill(m, ctx):
+    weak = [f"scene {w['scene']}: {w['what']}" for w in (m.get("where") or [])[:3]]
+    return ("; ".join(weak) or "`reely framefill` shows each scene's parts") + " — `reely framefill --per-scene` measures it again", []
+
+
 SUGGEST = {"hook": hook, "motion": motion, "deadAir": dead_air, "cost": cost, "loop": loop, "loudness": loudness, "layout": layout,
-           "tension": tension, "sync": sync, "eyetrace": eyetrace, "rewind": rewind, "realism": realism, "taste": taste}
+           "tension": tension, "sync": sync, "eyetrace": eyetrace, "rewind": rewind, "realism": realism, "taste": taste, "fill": fill}
 
 
 def suggest(m, ctx):
