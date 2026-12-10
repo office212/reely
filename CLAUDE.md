@@ -1094,7 +1094,7 @@ half scale, crf 26 veryfast, cache in `.proxy/`) — or judges the full record o
 (`render.latest.json`, measured at the proxy's size) — and measures against `judge.bar.json` (`--bar` names another): **hook**
 (first 1.5 s: frame 0 a picture, mean diff ≥ 0.5, no 6 frames under 0.15, a title on screen, the first word by 1.5 s),
 **motion** (no 2 s run of 1 s windows under 0.15, measured with the texture held still), **dead air** (no voice gap over
-1 s outside a cut), **cost** (`reely check`'s estimate against `//@deliver`; per world in a living-styles video),
+1 s outside a cut), **cost** (`reely check`'s estimate against `//@deliver` — a platform target, `tiktok` `reels` `shorts`, against its 12 Mbit/s cap; per world in a living-styles video),
 **loop** (`loopqa`, `//@loop on` only), **loudness** (integrated ± 1 LU, ≥ 4 LU short-term range, no hole; not required),
 **layout** (0 QA errors), **realism** (a realistic video's people only: the character realism grade of
 `tools/realism.py` on a full-size frame of EVERY scene whose shot has a person in it — `Reel.real.parse` reads each shot
