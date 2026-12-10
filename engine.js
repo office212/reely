@@ -1485,6 +1485,20 @@
       cur.t1 = w.t1;
       cur.stop = /[.!?…:;,—]$/.test(w.w);
     }
+    // no orphan: a phrase the limits broke with one word left over ("honey hardly ever | spoils.") gives that word the
+    // word before it ("honey hardly | ever spoils.") when the chip before keeps two or more and the pair fits
+    for (let n = 1; n < c.length; n++) {
+      const a = c[n - 1],
+        b = c[n],
+        w = a.words[a.words.length - 1];
+      if (b.words.length !== 1 || a.stop || a.words.length < 3 || b.words[0].t0 - a.t1 > 0.5 || b.chars + w.w.length + 1 > maxChars) continue;
+      a.words.pop();
+      a.chars -= w.w.length + 1;
+      a.t1 = a.words[a.words.length - 1].t1;
+      b.words.unshift(w);
+      b.chars += w.w.length + 1;
+      b.t0 = w.t0;
+    }
     c.forEach((k, n) => {
       k.text = k.words.map(w => w.w.replace(/\*/g, '')).join(' ');
       // a chip shows a moment (0.1 s) before its first word — but never while the last word of the chip before it is still being said
@@ -1862,7 +1876,7 @@
     if (pm) out.m = pm;
     return out;
   }
-  const type = { layout: layoutText, title: drawTitle, captions: drawCaptions, paintWord, measure, fonts, cues, words: normWords, wordList, wordGroups, captionColors, contrast: contrastOf, legible, laidOver };
+  const type = { layout: layoutText, title: drawTitle, captions: drawCaptions, chunks: chunkWords, paintWord, measure, fonts, cues, words: normWords, wordList, wordGroups, captionColors, contrast: contrastOf, legible, laidOver };
 
   // ══════════════════════════ 7. choreography ═══════════════════════════════
   /**
@@ -4865,7 +4879,9 @@
     mo: null,
     opt: {
       place: ch => {
-        const s = sceneAt(ch.t0),
+        // a chunk of the last sentence heard after a loop's wrap (loop: { narration: 'across' }: its words carry wrap) is
+        // the last scene's: it rides that picture, as it did on the frame before the wrap
+        const s = ch.words[0] && ch.words[0].wrap ? SCENES - 1 : sceneAt(ch.t0),
           m = s === CARRY.i ? CARRY.mi : s === CARRY.o ? CARRY.mo : null;
         return m && (m[0] !== 1 || m[1] || m[2] || m[3] !== 1 || m[4] || m[5]) ? m : null; // a picture that holds still keeps its words still
       },

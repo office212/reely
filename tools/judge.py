@@ -374,7 +374,10 @@ def m_cost(cost, starts, cfg):
         return skipped("cost", cfg, "n/a — no encoding-cost estimate (a 3D style drawn on the CPU is not sampled)")
     warn = [f for f in cost.get("findings") or [] if f.get("level") == "warning"]
     b = cost.get("budget") or {}
-    fits = (cost.get("squeeze") or 0) <= 1
+    # a platform target (//@deliver tiktok | reels | shorts) has no size limit a short video reaches: what it holds the
+    # picture to is its bitrate cap (the 16 MB reference is only a note there, in `reely check` as here)
+    cap = b.get("capKbps")
+    fits = (cost.get("videoKbps") or 0) <= cap if cap else (cost.get("squeeze") or 0) <= 1
     where, findings = [], []
     for f in warn:
         sc = f.get("scene")
@@ -386,14 +389,16 @@ def m_cost(cost, starts, cfg):
         findings.append(g)
     ok = fits and not warn
     name = f"//@deliver {b['target']}" if b.get("declared") else "the 16 MB reference"
-    text = f"projected {cost.get('sizeMB', 0):.1f} MB against {b.get('budgetMB', 16):g} MB ({name})" + (f" · {len(warn)} warning(s)" if warn else "")
+    text = (f"the picture averages {cost.get('videoKbps', 0):,.0f} kbit/s against the {cap:,.0f} kbit/s cap of //@deliver {b.get('target')} (projected {cost.get('sizeMB', 0):.1f} MB)" if cap
+            else f"projected {cost.get('sizeMB', 0):.1f} MB against {b.get('budgetMB', 16):g} MB ({name})") + (f" · {len(warn)} warning(s)" if warn else "")
     worlds = cost.get("worlds") or []  # living styles (modules/worlds.js): what each world costs, so the dear one is named
     if worlds:
         dear = max(worlds, key=lambda w: w.get("kbps") or 0)
         text += " · per world: " + ", ".join(f"{w['world']} {w.get('sizeMB', 0):.1f} MB" for w in worlds) + f" (dearest: {dear['world']}, ~{dear.get('kbps', 0):,.0f} kbit/s)"
     advice = None if ok else ("in this order: //@texture static (a boil), fewer moving pixels (hold the camera, calm the background, shorten the transitions), "
                               "then the encoder — see `reely check`'s cost lines" + (" (and its per-world lines: the dearest world first)" if worlds else ""))
-    out = result("cost", cfg, round(cost.get("sizeMB", 0.0), 2), b.get("budgetMB"), ok, text, where, advice, findings, unit="MB")
+    out = (result("cost", cfg, round(cost.get("videoKbps", 0.0), 1), cap, ok, text, where, advice, findings, unit="kbit/s") if cap
+           else result("cost", cfg, round(cost.get("sizeMB", 0.0), 2), b.get("budgetMB"), ok, text, where, advice, findings, unit="MB"))
     if worlds:
         out["worlds"] = worlds
     return out

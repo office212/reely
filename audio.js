@@ -1848,7 +1848,8 @@
 
   /**
    * The composer's tempo rule: //@music tempo= (or the video's music.tempo), else the mood's; with lock=on (the default)
-   * rounded so a whole number of bars (1–6) fills a //@sceneDuration — every cut lands on a bar line. `o.lock` overrides
+   * rounded so a whole number of bars (1–6) fills a //@sceneDuration — every cut lands on a bar line; a genre in a video
+   * whose scenes have lengths of their own keeps its tempo (lock off unless //@music lock=on). `o.lock` overrides
    * //@music lock (what `reely narrate --grid` asks for). → { tempo, authored, lock, mood }
    */
   function tempoRule(o = {}) {
@@ -1858,8 +1859,11 @@
       GN = genreOf(mm, vm), // modules/musicgenres.js: a genre brings its own mood (the effects' palette) and tempo
       mood = vm.mood || mm.mood || (GN ? GN.mood : Object.assign({ mood: 'dreamy' }, o.style && o.style.sfxPalette).mood),
       authored = +(vm.tempo || mm.tempo || (GN ? GN.tempo : MOODS[mood] && MOODS[mood].tempo)),
-      lock = o.lock != null ? !!o.lock : (mm.lock || 'on') !== 'off',
-      sd = o.sceneDuration;
+      sd = o.sceneDuration,
+      // scenes of their own lengths (narration-timed, //@durations): no fixed scene length a bar could divide — a genre's
+      // tempo is part of what it is (lofi 80, trap 140), so it plays as written unless //@music lock=on asks
+      variable = o.variable != null ? !!o.variable : Array.isArray(Reel.SCENE_DURS) && Reel.SCENE_DURS.some(d => Math.abs(d - sd) > 1e-6),
+      lock = o.lock != null ? !!o.lock : mm.lock ? mm.lock !== 'off' : !(GN && variable);
     let tempo = authored;
     if (lock && isFinite(tempo)) tempo = (clamp(Math.round((sd * tempo) / 240), 1, 6) * 240) / sd;
     // a //@loop on video's score fits its length (//@music fit=on; the default with arrange=on): the tempo bends to the
@@ -1908,7 +1912,8 @@
       pal = Object.assign({ tone: 0, mood: 'dreamy' }, o.style.sfxPalette);
     pal.reverb = Object.assign({ size: 1.6, wet: 0.2 }, pal.reverb);
     const sd = o.sceneDuration,
-      rule = tempoRule({ meta, video: o.video, style: o.style, sceneDuration: sd, duration: o.duration }),
+      starts = o.sceneStarts,
+      rule = tempoRule({ meta, video: o.video, style: o.style, sceneDuration: sd, duration: o.duration, variable: Array.isArray(starts) && starts.length > 1 ? starts.some((t, k) => k && Math.abs(t - starts[k - 1] - sd) > 1e-6) : undefined }),
       base = rule.mood,
       lock = rule.lock,
       tempo = rule.tempo;
@@ -2585,8 +2590,11 @@
    *   dipDb         the RMS of the 200 ms around the wrap against the 2 s around it: a fade or a gap at the seam is negative
    *   ok            step ≤ localMaxStep (+ one 16-bit step), |levelJumpDb| ≤ 6 and dipDb ≥ −6; `why` says what failed
    * `input`: { sr, channels } or an array of channels (+ sr). Without it: the last bounce's seam (null before a bounce).
+   * `o.speech`: the narration runs on across the wrap (loop: { narration: 'across' }) — the sound there is one continuous
+   * take, and a word's own rise in the last 100 ms is no seam: the level jump is reported, never a fault (the step and
+   * the dip still are; loopqa's short-term level judges the loudness across it)
    */
-  function seam(input, rate) {
+  function seam(input, rate, o = {}) {
     if (input == null) return S.seam || null;
     const chs = Array.isArray(input) ? input : input.channels,
       sr = Array.isArray(input) ? rate : input.sampleRate || input.sr,
@@ -2624,10 +2632,10 @@
       dipDb = wide < quiet ? 0 : toDb(around) - toDb(wide),
       why = [];
     if (step > localMaxStep + 1.5 / 32768) why.push(`the wrap jumps ${step.toFixed(5)}, more than any step within 50 ms of it (${localMaxStep.toFixed(5)}): a click`);
-    if (Math.abs(levelJumpDb) > 6) why.push(`the level jumps ${levelJumpDb.toFixed(1)} dB across the wrap (the last 100 ms against the first)`);
+    if (Math.abs(levelJumpDb) > 6 && !o.speech) why.push(`the level jumps ${levelJumpDb.toFixed(1)} dB across the wrap (the last 100 ms against the first)`);
     if (dipDb < -6) why.push(`the sound dips ${dipDb.toFixed(1)} dB at the wrap (a fade or a gap: 200 ms around it against the 2 s around it)`);
     const r4 = v => +v.toFixed(6);
-    return { step: r4(step), localMaxStep: r4(localMaxStep), medianStep: r4(medianStep), ratio: +(medianStep > 0 ? step / medianStep : 0).toFixed(2), levelJumpDb: +levelJumpDb.toFixed(2), dipDb: +dipDb.toFixed(2), ok: !why.length, why };
+    return Object.assign({ step: r4(step), localMaxStep: r4(localMaxStep), medianStep: r4(medianStep), ratio: +(medianStep > 0 ? step / medianStep : 0).toFixed(2), levelJumpDb: +levelJumpDb.toFixed(2), dipDb: +dipDb.toFixed(2), ok: !why.length, why }, o.speech ? { speech: true } : {});
   }
   function biquad(x, b0, b1, b2, a1, a2) {
     const y = new Float32Array(x.length);
@@ -2854,7 +2862,8 @@
     stats.limitedDb = +stats.limitedDb.toFixed(2);
     S.mixGainDb = stats.gainDb; // the stems are bounced at the mix's gain
     if (S.loop) {
-      S.seam = seam(chs, sr);
+      const VM = root.__VIDEO_META__;
+      S.seam = seam(chs, sr, { speech: !!(VM && VM.narration && +VM.narration.across > 0) });
       stats.loop = { tail: loopTail(), seam: S.seam };
     }
     S.wav = wav16(chs, sr, S.seed);

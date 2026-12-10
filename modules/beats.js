@@ -62,7 +62,7 @@
    * The generative score's tempo, read from the composer itself (Reel.audio.grid: after Reel.audio.init the tempo it is
    * playing, before it the same rule on the page's //@ keys): { tempo, authored, lock, mood }. lock=on rounds the tempo so a
    * whole number of bars (1–6) fills a //@sceneDuration (8 s when the scenes have lengths of their own — a multiple of
-   * 30 BPM). `o` overrides what the rule reads: meta, video, style, sceneDuration, and lock (false: what `reely narrate
+   * 30 BPM; a genre then keeps its own tempo). `o` overrides what the rule reads: meta, video, style, sceneDuration, and lock (false: what `reely narrate
    * --grid` asks for). Without audio.js in the bundle there is no score: tempo NaN.
    */
   function scoreTempo(o = {}) {

@@ -903,7 +903,7 @@ instrument set, groove patterns, a harmonic language, a lead written by rules an
 brass, bells, chip voices, 808 / reese / finger basses, a kit per genre with velocity layers, humanised timing and swing,
 chorus, tempo-synced delay, reverb, sidechain pump, vinyl and tape for lofi, glue, a limiter) into ONE stereo buffer on the
 music bus — no samples, the same bytes everywhere, about 4–7 s of CPU for 70 s. A genre brings its mood (optional then) and
-tempo, is an arranged score (`arrange=` is not needed; `music.arrange: { … }` is refused), takes `//@sfx subtle` and, in a
+tempo (played as written in a video whose scenes have lengths of their own — `lock=on` is then off unless written), is an arranged score (`arrange=` is not needed; `music.arrange: { … }` is refused), takes `//@sfx subtle` and, in a
 `//@loop on` video, `fit`. Personalised next to `scenes`:
 
 ```js
@@ -1009,7 +1009,7 @@ the end on the timeline and says `loop: { across, at, gap, delta, ask }`; the bu
 asks for (or asks for differently), `--grid` and `--groove` with it, and a scene-local anchor of the last scene on a word
 heard after the wrap; on the video's timeline (`'4:@word'`, an sfx, a track) that word wraps into the head. The captions
 wrap too: the chip on the last frame is the chip on frame 0, the wrapped words captioned over scene 1. `reely loopqa`
-then wants the speech to cross the wrap in the bounce and scene 1's first word ≥ 0.15 s after it ends. A loop without the
+then wants the speech to cross the wrap in the bounce and scene 1's first word ≥ 0.15 s after it ends. Across the wrap the sound is one take: `Reel.audio.seam()` reports a word's own rise there (`levelJumpDb`) but never faults it (the click and the dip still do). A loop without the
 key narrates, builds and sounds as before. Fixtures: `tests/loopacross.scene.js` (`tests/browser/loopacross.py`),
 `tests/loopacross_anchor_bad.scene.js`, `tests/loopacross_ask_bad.scene.js`; `tests/unit/across_test.py`.
 
@@ -1094,7 +1094,7 @@ half scale, crf 26 veryfast, cache in `.proxy/`) — or judges the full record o
 (`render.latest.json`, measured at the proxy's size) — and measures against `judge.bar.json` (`--bar` names another): **hook**
 (first 1.5 s: frame 0 a picture, mean diff ≥ 0.5, no 6 frames under 0.15, a title on screen, the first word by 1.5 s),
 **motion** (no 2 s run of 1 s windows under 0.15, measured with the texture held still), **dead air** (no voice gap over
-1 s outside a cut), **cost** (`reely check`'s estimate against `//@deliver`; per world in a living-styles video),
+1 s outside a cut), **cost** (`reely check`'s estimate against `//@deliver` — a platform target, `tiktok` `reels` `shorts`, against its 12 Mbit/s cap; per world in a living-styles video),
 **loop** (`loopqa`, `//@loop on` only), **loudness** (integrated ± 1 LU, ≥ 4 LU short-term range, no hole; not required),
 **layout** (0 QA errors), **realism** (a realistic video's people only: the character realism grade of
 `tools/realism.py` on a full-size frame of EVERY scene whose shot has a person in it — `Reel.real.parse` reads each shot
@@ -1386,7 +1386,7 @@ words, and a riser that ends on the director's turn with an impact on it. The st
 the picture has one (catalog: "The material of a style"). A sound starts `sync` early; one within 60 ms of a half-beat
 line of the score is moved onto it; of two within 0.1 s the more important stays (a counter's ticks aside), and one
 within 0.1 s of a sound the file writes itself is left out; a sound whose moment falls on a spoken word (or within
-0.3 s before one) plays 6 dB lower (a riser when its last 0.8 s run over speech). The style's own cut and title sounds and the director's
+0.45 s before one: reely qa hears the voice in 0.4 s windows) plays 6 dB lower (a riser when its last 0.8 s run over speech). The style's own cut and title sounds and the director's
 seeded accents are off under a designed palette. Not read: a block's default stagger (only items with their own `at` /
 `land` sound) and the motion signature's tempo.
 **The mix** under a designed palette: the fx bus dips 4 dB around 2 kHz (Q 0.7) while a word is spoken, on top of the

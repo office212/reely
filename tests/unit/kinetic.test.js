@@ -40,6 +40,24 @@ test('fit: every word on exactly one line, in order, inside the box; a sentence 
   for (const p of at) assert.ok(p.x - p.w / 2 >= box.x - 0.5 && p.x + p.w / 2 <= box.x + box.w + 0.5, 'placed inside the box');
 });
 
+test('fit: no widow page — two words the height turned to take the line before them', () => {
+  const items = 'Back at the hive, she passes the nectar mouth to mouth, and enzymes begin splitting the sugar.'.split(' ').map(text => ({ text, scale: text === 'enzymes' ? 1.3 : 1 })),
+    box = { x: 120, y: 540, w: 840, h: 600 },
+    F = K.fit(items, box, {}, mono),
+    text = pg => load.plain(pg.lines.map(l => l.items.map(i => items[i].text).join(' ')));
+  assert.deepEqual(text(F.pages[F.pages.length - 1]), ['splitting', 'the sugar.']);
+  F.pages.forEach((pg, p) => {
+    const prev = p && F.pages[p - 1].lines.flatMap(l => l.items).pop();
+    if (p && pg.lines.length === 1 && pg.lines[0].items.length <= 2) assert.ok(/[.!?]$/.test(items[prev].text), `a widow page: ${text(pg)}`);
+    assert.ok(pg.h <= box.h + 0.5, `page ${p} is ${pg.h} px tall`);
+  });
+  // a sentence end still turns the page, however short what follows is
+  const two = 'The water is gone. Honey.'.split(' ').map(t => ({ text: t, scale: 1 })),
+    tx = pg => load.plain(pg.lines.map(l => l.items.map(i => two[i].text).join(' '))),
+    G = K.fit(two, box, {}, mono);
+  assert.deepEqual(load.plain(G.pages.map(tx)), [['The water', 'is gone.'], ['Honey.']]);
+});
+
 test('fit: a word too wide shrinks the type; an emphasised word is larger; stack lines fill the width', () => {
   const box = { x: 0, y: 0, w: 600, h: 800 },
     long = K.fit([{ text: 'incomprehensibilities', scale: 1 }], box, { size: 150 }, mono);

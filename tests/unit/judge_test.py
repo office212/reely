@@ -143,6 +143,13 @@ def main():
     cost.update(squeeze=0.5, findings=[], sizeMB=8.0)
     check(J.m_cost(cost, starts, cfg["cost"])["pass"] is True, "cost: fits, no warning")
     check(J.m_cost(None, starts, cfg["cost"])["pass"] is None, "cost: n/a without an estimate")
+    # a platform target: the cap, not the 16 MB reference, is what the picture is held to
+    plat = {"sizeMB": 40.0, "squeeze": 2.5, "videoKbps": 4300.0, "findings": [{"level": "note", "kind": "budget", "scene": None, "message": "projected 40.0 MB …"}],
+            "budget": {"budgetMB": 16, "declared": False, "target": "shorts", "capKbps": 12000.0}}
+    m = J.m_cost(plat, starts, cfg["cost"])
+    check(m["pass"] is True and m["threshold"] == 12000.0 and "12,000 kbit/s cap of //@deliver shorts" in m["text"], f"cost: shorts holds the picture to its cap — {m['text']}")
+    plat.update(videoKbps=14000.0)
+    check(J.m_cost(plat, starts, cfg["cost"])["pass"] is False, "cost: …and fails over it")
     cost["worlds"] = [{"world": "flat", "seconds": 3.0, "kbps": 780.0, "sizeMB": 0.3, "scenes": [1]}, {"world": "pixel", "seconds": 5.0, "kbps": 2400.0, "sizeMB": 1.5, "scenes": [2, 3]}]
     m = J.m_cost(cost, starts, cfg["cost"])
     check("per world: flat 0.3 MB, pixel 1.5 MB (dearest: pixel" in m["text"] and m["worlds"] == cost["worlds"], f"cost: a living-styles video names each world's cost — {m['text']}")
