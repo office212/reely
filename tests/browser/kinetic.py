@@ -35,10 +35,14 @@ def run(h):
     # a word not yet said is not there
     t_ice = at("1:@ice")
     h.check(all(w["text"] in ("Ice",) for w in words_at(p, t_ice + 0.02)), f"only 'Ice' at its own start: {[w['text'] for w in words_at(p, t_ice + 0.02)]}")
-    # the type style turns the page at the sentence end: "That" is on a page of its own
-    t3 = at("3:@keeps+0.1")
-    on3 = [w["text"] for w in words_at(p, t3)]
-    h.check("That" in on3 and "It" not in on3, f"scene 3 turned the page at 'air.': {on3}")
+    # a sentence end starts a new line, and the sentence said stays on the page above it, set smaller (the poster's
+    # kicker): the stage never empties at a page turn
+    t3 = at("3:@keeps+0.1") + 0.4
+    w3 = {w["text"]: w for w in words_at(p, t3)}
+    h.check("That" in w3 and "It" in w3, f"scene 3 carries 'It traps air.' above 'That keeps…': {sorted(w3)}")
+    if "That" in w3 and "It" in w3:
+        h.check(w3["It"]["size"] < w3["That"]["size"] * 0.8 and w3["It"]["y"] < w3["That"]["y"],
+                f"the sentence said is smaller and above ({w3['It']['size']} at y {w3['It']['y']} vs {w3['That']['size']} at y {w3['That']['y']})")
     # scene 4 keeps its captions (captions: true)
     t4 = at("4:@coldest+0.1")
     h.check(any(i.get("kind") == "caption" for i in p.layout(t4)["items"]), "captions: true keeps the chip")

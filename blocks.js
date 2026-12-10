@@ -986,7 +986,7 @@
   // The narration's words as moving type. The layout, the timing and the drawing live in modules/kinetic.js (R.kinetic),
   // which also turns the scene key `kinetic: 'slam'` into this block and takes the captions away where it is.
   define('kinetic', {
-    about: "The scene's narration as moving type: every word lands in the stage as it is said, sized and broken into lines that fit, emphasised words bigger and in the accent. The captions step aside (the type is the caption).",
+    about: "The scene's narration as moving type, composed like a poster: every word lands in the stage as it is said, each line set to fill the width, small words smaller, emphasised words bigger on a bar of the accent; the lines said stay on the page while the next lands (a full page slides up). The captions step aside (the type is the caption).",
     params: {
       style: "'pop' (default) | 'slam' | 'type' | 'wave' | 'stack' | 'split' — how a word arrives (see the module catalog)",
       emphasis: "['@word', …] — words set bigger and in the accent (or star them in the say: `*float*`; the stars are not spoken)",
@@ -994,9 +994,9 @@
       beat: "true | 'beat' | 'half' | 'bar' — each word lands on the nearest line of the music's grid (within the word)",
       from: 'only the words said from this time or anchor on',
       to: '…and before this one',
-      size: 'the largest type size in px (default: as large as the stage allows, at most 150)',
+      size: 'the type size in px for every line (default: as large as the stage allows, at most 150, a short line set up to 1.7× to fill the width)',
       color: 'colour of the words (default: the readable ink)',
-      accent: 'colour of the emphasised words (default: the accent)',
+      accent: 'colour of the bar under an emphasised word and the rule under a stressed one (default: the accent)',
       captions: 'true keeps the caption chip under the type (default: no captions in this scene)',
     },
     example: "{ type: 'kinetic', style: 'slam', emphasis: ['@float'] }",
