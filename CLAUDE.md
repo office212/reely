@@ -1198,7 +1198,7 @@ cut's length (not one whose `duration` the scene writes) — and, by default, th
 below it a continuous particle field thins (to 0.3 + 1.4 × tension of its particles), the music bus rides −5…+2.5 dB and
 the effects −8…+3 dB with the curve (bus lanes where `mix.lanes` writes none), a genre score plays its notes as hard as
 the curve stands and marks only the cuts it calls for, and the director's stingers ring with it (the turn's hit on the
-curve's peak). 0.5 changes nothing (`'steady'`); without a curve nothing is installed. The fit is a component of `reely judge`'s headline score (graded by r, weight 15). `reely tension x.scene.js`
+curve's peak); in a calm breath the music stays ducked and at the peak the duck is up to 35 % shallower. 0.5 changes nothing (`'steady'`); without a curve nothing is installed. The fit is a component of `reely judge`'s headline score (graded by r, weight 15). `reely tension x.scene.js`
 is its diagnostic: it reads the judge's report of this build (or runs the judge) and plots the judge's own curves — the
 designed one against the measured motion and loudness, the loudness of the mix less its voice stem, what the curve
 shapes — so it prints the same r, the component's points, the score without it and how far it moved the headline.

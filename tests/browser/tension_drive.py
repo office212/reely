@@ -50,7 +50,7 @@ def run(h):
     # ── the sound: the score rides the curve ──
     lanes = p.eval("() => Reel.audio.describe().tensionLanes")
     h.check(sorted(lanes) == ["fx", "music"], f"the curve's bus lanes: {lanes}")
-    h.check(s.eval("() => Reel.audio.describe().tensionLanes") == ["fx", "music"], "'steady' has its (level) lanes too")
+    h.check(sorted(s.eval("() => Reel.audio.describe().tensionLanes")) == ["fx", "music"], "'steady' has its (level) lanes too")
     sr, ma = p.audio({"stem": "music"})
     _, mb = s.audio({"stem": "music"})
     seg = lambda x, a0, a1: rms_db(x[int(a0 * sr):int(a1 * sr)])  # noqa: E731

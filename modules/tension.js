@@ -33,6 +33,8 @@
  *   the score    a genre score (modules/musicgenres.js) plays every note and hit × (0.62 + 0.76 · tension) and marks a
  *                cut as hard as the curve stands there (none under 0.25, the kick from 0.5); the director's stingers ring
  *                × (0.4 + 1.2 · tension), the turn's hit moved onto the scene where the curve peaks
+ *   the duck     (audio.js) in a breath where the curve is under 0.5 the music stays ducked (fully at 0.25), so a calm
+ *                pause does not swell; at the peak the duck under the voice is up to 35 % shallower
  * Each is a function of the curve at the frame's time, so it is the same in every render.
  * `reely tension x.scene.js` draws the designed curve against the measured one (motion, loudness) and says where they part.
  */

@@ -1740,14 +1740,14 @@
     p.cancelScheduledValues(0);
     const inside = regions.some(r => T0 >= r.t0 - lead && T0 < r.t1 + tail);
     // a tension curve (modules/tension.js): in a breath where the curve is calm the duck holds part of its depth (all of it
-    // at 0.2 and under; as authored from 0.5), so the music only swells between the phrases where the curve asks for it
+    // at 0.25 and under; as authored from 0.5), so the music only swells between the phrases where the curve asks for it
     const TZ = tensionCurve(),
       open = k => {
         if (!TZ || k < 0) return 1;
         const r = regions[k],
           nx = regions[k + 1],
           z = TZ(nx ? (r.t1 + nx.t0) / 2 : r.t1 + 1),
-          h = Math.max(0, Math.min(1, (0.5 - z) / 0.3));
+          h = Math.max(0, Math.min(1, (0.5 - z) / 0.25));
         return h > 0 ? Math.pow(depth, h) : 1;
       };
     // … and where it climbs past 0.5 the music presses on under the voice: the duck is up to a third shallower at the peak
