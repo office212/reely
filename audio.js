@@ -2910,8 +2910,11 @@
         fresh = false;
       }
       peak = peakDb(chs);
+      // the limiter lands its peak on the ceiling itself, where the render's last-bit noise decides whether it is over: so
+      // the trim is continuous — a peak within 0.01 dB under the ceiling is brought to 0.01 under it as one over it is, and
+      // the same build bounces to the same file whichever side of the line the noise falls (0.01 dB was a jump of 30 LSB)
       const over = peak - ceiling;
-      if (over > 0) {
+      if (over > -0.01) {
         const k = dB(-over - 0.01);
         for (const x of chs) for (let i = 0; i < x.length; i++) x[i] *= k;
         fresh = false;
