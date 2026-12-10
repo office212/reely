@@ -301,7 +301,7 @@ test('poster: short lines fill the width, small words are smaller, the page carr
     items = say.split(' ').map(text => {
       const em = text === 'enzymes',
         small = K.SMALLS.has(text.toLowerCase().replace(/[^a-z]/g, ''));
-      return { text, em, scale: em ? K.EM : small ? K.SMALL : 1 };
+      return { text, em, small, scale: em ? K.EM : small ? K.SMALL : 1 };
     }),
     box = { x: 120, y: 540, w: 840, h: 790 },
     F = K.fit(items, box, { fill: K.FILL }, mono),
@@ -311,9 +311,13 @@ test('poster: short lines fill the width, small words are smaller, the page carr
   const lines = F.pages.flatMap(pg => pg.lines);
   for (const ln of lines) {
     assert.ok(ln.w <= box.w + 0.5, `a line ${ln.w} px wide in ${box.w}`);
-    // a line set no larger than FILL ×, and a line that could grow spans at least 90 % of the width
-    assert.ok(ln.size <= F.size * K.FILL + 1e-6, `line size ${ln.size}`);
-    if (ln.size < F.size * K.FILL - 1e-6) assert.ok(ln.w >= box.w * 0.9 || ln.size === undefined, `a line ${ln.w} px could have filled ${box.w}`);
+    // a line set no larger than FILL × (one without the emphasised word no larger than it), a line of small words alone
+    // at its size, and a line that could grow spans at least 90 % of the width
+    const cap = ln.items.every(n => items[n].scale === K.SMALL) ? 1 : ln.items.some(n => items[n].em) ? K.FILL : K.EM;
+    assert.ok(ln.size <= F.size * cap + 1e-6, `line size ${ln.size}`);
+    if (ln.size < F.size * cap - 1e-6) assert.ok(ln.w >= box.w * 0.9, `a line ${ln.w} px could have filled ${box.w}`);
+    const end = items[ln.items[ln.items.length - 1]];
+    assert.ok(!(ln.items.length > 1 && end.small && /\w$/.test(end.text)), `a line ends on a small word: ${ln.items.map(n => items[n].text).join(' ')}`);
   }
   assert.ok(lines.some(ln => ln.size > F.size * 1.15), 'a short line is set larger than the base');
   const the = items.findIndex(i => i.text === 'the'),

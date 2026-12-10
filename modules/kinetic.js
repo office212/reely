@@ -123,7 +123,7 @@
       const r = lay(items, size),
         tooWide = items.some(it => measure(it.text, size * (it.scale || 1)) > box.w),
         lines = r.pages.reduce((a, p) => a + p.lines.length, 0),
-        thin = !stack && n >= 4 && n / lines < 1.6, // one word a line everywhere: smaller type reads better
+        thin = !stack && n >= 4 && n / lines < (+o.fill > 1 ? 2.4 : 1.6), // one word a line everywhere: smaller type reads better (a poster wants fuller lines: its short ones grow back)
         tall = r.pages.some(p => p.h > box.h - 2 * padAt(size) + 0.5); // a single line taller than the box
       if ((!tooWide && !thin && !tall) || size <= (tall ? floor : min)) {
         r.size = size;
@@ -185,7 +185,8 @@
   }
   function breakAt(items, box, size, lh, stack, measure, fill) {
     const space = measure(' ', size),
-      pages = [];
+      pages = [],
+      emTop = items.some(it => it.em) ? Math.min(fill, Math.max(...items.filter(it => it.em).map(it => it.scale || 1))) : fill;
     let page = { lines: [], h: 0 },
       line = null;
     const close = () => {
@@ -197,11 +198,27 @@
         line.w *= k;
         line.h = line.size * line.top * lh;
       } else if (fill > 1) {
-        // a poster's line: a short one is set larger until it spans the width (at most `fill` ×), a full one as it is
-        const k = Math.max(1, Math.min(fill, (box.w * 0.98) / Math.max(1, line.w)));
+        const prev = page.lines[page.lines.length - 1],
+          smallOnly = line.items.every(n => items[n].small);
+        // a line of small words alone ("and", "of the") joins the line before it when it fits there: a poster never
+        // sets a lone function word large
+        if (smallOnly && prev && prev.w0 + space * Math.max(prev.top, line.top) + line.w <= box.w) {
+          page.h -= prev.h;
+          prev.items.push(...line.items);
+          prev.w0 += space * Math.max(prev.top, line.top) + line.w;
+          prev.top = Math.max(prev.top, line.top);
+          line = prev;
+          page.lines.pop();
+        }
+        // a poster's line: a short one is set larger until it spans the width (at most `fill` ×), a full one as it is;
+        // a line of small words alone keeps its size
+        const w0 = line.w0 != null ? line.w0 : line.w,
+          cap = line.items.some(n => items[n].em) ? fill : emTop, // never larger than an emphasised word: it leads the page
+          k = line.items.every(n => items[n].small) ? 1 : Math.max(1, Math.min(cap, (box.w * 0.98) / Math.max(1, w0)));
+        line.w0 = w0;
         line.size = size * k;
-        line.w *= k;
-        line.h *= k;
+        line.w = w0 * k;
+        line.h = size * line.top * lh * k;
       }
       page.lines.push(line);
       page.h += line.h;
@@ -218,11 +235,28 @@
         s = size * (it.scale || 1),
         w = measure(it.text, s);
       const lineW = line ? line.w + space * Math.max(line.top, it.scale || 1) + w : w;
-      if (line && (lineW > (stack ? box.w * 0.62 : box.w) || (stack && line.items.length >= 3))) close();
+      let carry = null;
+      if (line && (lineW > (stack ? box.w * 0.62 : box.w) || (stack && line.items.length >= 3))) {
+        // a poster never ends a line on a small word ("…splitting the" / "sugar."): it goes down with the next word
+        const lastN = line.items[line.items.length - 1];
+        if (fill > 1 && line.items.length >= 2 && items[lastN].small && !CLAUSE.test(items[lastN].text)) {
+          carry = line.items.pop();
+          line.top = line.items.reduce((m, k) => Math.max(m, items[k].scale || 1), 1);
+          line.w = line.items.reduce((a, k, j) => a + measure(items[k].text, size * (items[k].scale || 1)) + (j ? space * line.top : 0), 0);
+          line.h = size * line.top * lh;
+        }
+        close();
+      }
       if (!line) {
         const h = s * lh;
         if (page.lines.length && !fits(stack ? h * 2 : h)) turn();
         line = { items: [], w: 0, h: 0, top: 1 };
+      }
+      if (carry != null) {
+        const sc = items[carry].scale || 1;
+        line.items.push(carry);
+        line.w = measure(items[carry].text, size * sc);
+        line.top = Math.max(1, sc);
       }
       line.w = line.items.length ? line.w + space * Math.max(line.top, it.scale || 1) + w : w;
       line.items.push(n);
