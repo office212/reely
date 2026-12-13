@@ -167,6 +167,12 @@
      * The film: grain, a breathing exposure, tramline scratches and dust on twos, a heavy vignette. The grain holds
      * still — grain that changes every frame cannot be compressed, and would make a recording ten times larger.
      */
+    // The grain and the vignette are what this style IS; the exposure breathing twelve times a second, the scratches and the
+    // dust re-drawn on twos are an accent the encoder pays for on every frame (a sixth of the style's bits on tides, and every
+    // frame's exposure moves the whole picture). By default the film holds still (//@texture static: the film as it is at
+    // t = 0, as any noir video that wrote the line always had it); //@texture live — or a scene's `texture: 'live'` /
+    // `{ accent, from, to }` — runs the projector on purpose, exactly as it always did.
+    textureMode: 'static',
     texture(ctx, t) {
       const step = (cur.step = Math.floor(t * 12)),
         r = rng(7000 + step);

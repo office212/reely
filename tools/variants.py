@@ -570,7 +570,7 @@ def judge_all(report, workers=2, chrome=None, original=True, say=print):
             continue
         say(f"  judging {v['id']} ({v['label']}) …")
         try:
-            rep = J.judge(ROOT / v["file"] if not Path(v["file"]).is_absolute() else v["file"], render=True, workers=workers, chrome=chrome, say=lambda s: None)
+            rep = J.judge(ROOT / v["file"] if not Path(v["file"]).is_absolute() else v["file"], render=True, workers=workers, chrome=chrome, say=lambda s: None, source="proxy")
             v["judge"] = {"score": rep["score"], "pass": rep["pass"], "failed": rep["failed"], "hook": measure(rep, "hook"), "motion": measure(rep, "motion"),
                           "cost": measure(rep, "cost"), "report": rep.get("path")}
         except J.JudgeError as e:

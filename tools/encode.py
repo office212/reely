@@ -30,6 +30,7 @@ written to out/<name>/encode.latest.json; `reely qa <the file>` checks it as the
 fit) / 2 (cannot run). Deterministic for the same master, options and ffmpeg.
 """
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -69,6 +70,15 @@ UPLOAD_RATE = 48000
 class Cannot(Exception):
     pass
 
+
+
+def file_sha1(path):
+    """The sha1 of a file, read in chunks (a master is tens of MB)."""
+    h = hashlib.sha1()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 def ffprobe(path):
     r = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)],
@@ -331,7 +341,8 @@ def run(inp, to=None, mp4=None, out=None, preset="medium", poster="auto", say=pr
     dest.parent.mkdir(parents=True, exist_ok=True)
     rep = {"format": "reely-encode/1", "master": str(master), "file": str(dest), "target": tgt["target"], "budgetMB": tgt["budgetMB"],
            "seconds": round(f["seconds"], 3), "masterMB": round(f["size"] / 1e6, 2), "tries": [], "notes": [note] if note else [],
-           "poster": str(poster) if poster else None, "size": [int(f["video"].get("width") or 0), int(f["video"].get("height") or 0)]}
+           "poster": str(poster) if poster else None, "size": [int(f["video"].get("width") or 0), int(f["video"].get("height") or 0)],
+           "masterSha1": file_sha1(master)}  # `reely judge` judges this delivery only while its master is still the record it came from
     vertical = rep["size"][1] > rep["size"][0]
     if tgt["target"] in ("tiktok", "reels", "shorts") and not vertical:
         rep["notes"].append(f"a {rep['size'][0]}×{rep['size'][1]} picture on {tgt['target']}, a vertical platform: it will be letterboxed — deliver the 9:16 record there")

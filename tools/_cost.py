@@ -62,6 +62,12 @@ if str(ROOT) not in sys.path:
 
 FPS = 24
 GOP_SECONDS = 4.0  # record.py: -g fps*4, and every scene is its own segment (so it starts on a key frame)
+SCENE_GOP_STYLES = frozenset({"woodcut"})  # record.py's: one key frame a scene (its first) — the GOP is the whole scene
+
+
+def gop_seconds(meta=None):
+    """The GOP record.py encodes this video with: the whole scene (inf) for a style in SCENE_GOP_STYLES, else 4 s."""
+    return math.inf if (meta or {}).get("style") in SCENE_GOP_STYLES else GOP_SECONDS
 AUDIO_KBPS = 192.0  # record.py muxes AAC at 192 kbit/s
 REFERENCE_MB = 16.0  # without //@deliver: WhatsApp's limit, the tightest place a short video usually has to fit
 PLATFORM_CAP_KBPS = 12000.0  # //@deliver tiktok | reels | shorts: no size limit a short video reaches, but the picture is capped here
@@ -73,6 +79,7 @@ MAD_CHEAP, MAD_HIGH = 2.0, 6.0  # the bands: under 2 cheap, 2–6 motion that ea
 MAD_HIGH_SECONDS = 1.0  # … and "above 6" is a finding when it lasts this long
 TEXTURE_SHARE = 0.5  # the texture "dominates" a scene when it is more than half of the scene's estimated bits …
 TEXTURE_FLOOR_KBPS = 400.0  # … and those bits are worth talking about
+HELD_SHARE = 0.4  # a texture that holds still and is still more than this share of the dearest scene's bits gets a note (held_share)
 SURFACE_FLOOR, SURFACE_UNIT = 1e4, 1e5  # bytes: the frame's JPEG size enters the frame cost as ((jpeg + floor) / unit) ^ FRAME_J
 MASTER_SQUEEZE = 4.0  # a master more than this many times its delivery budget cannot be encoded down to it and still look like itself
 
@@ -177,7 +184,7 @@ def key_frames(seconds, gop=GOP_SECONDS):
     return max(1, math.ceil(seconds / gop - 1e-9))
 
 
-def scene_kbps(pairs, first_jpeg, typical_jpeg, seconds, weights=None, fps=FPS, model=MODEL):
+def scene_kbps(pairs, first_jpeg, typical_jpeg, seconds, weights=None, fps=FPS, model=MODEL, gop=GOP_SECONDS):
     """
     Estimated video bitrate of one scene in kbit/s. `pairs` are the sampled adjacent-frame differences as (JPEG size of
     the difference, JPEG size of the frame); pair k stands for `weights[k]` of the scene (default: equal shares).
@@ -188,7 +195,7 @@ def scene_kbps(pairs, first_jpeg, typical_jpeg, seconds, weights=None, fps=FPS, 
         return 0.0
     weights = list(weights) if weights is not None else [1.0] * len(pairs)
     per_frame = sum(w * frame_bits(d, j, model) for w, (d, j) in zip(weights, pairs)) / sum(weights) if pairs and sum(weights) > 0 else frame_bits(0, 0, model)
-    keys = key_frames(seconds)
+    keys = key_frames(seconds, gop)
     frames = max(keys, round(seconds * fps))
     bits = per_frame * (frames - keys) + key_bits(first_jpeg, True, model) + key_bits(typical_jpeg, False, model) * (keys - 1)
     return bits / seconds / 1000.0
@@ -346,7 +353,7 @@ def measure(page, runs, forced=None, every=False):
     return page.evaluate(MEASURE_JS, [[list(r) for r in runs], forced, FRAME_QUALITY, DIFF_QUALITY, bool(every)])
 
 
-def scene_estimate(rows, seconds, slices, fps=FPS):
+def scene_estimate(rows, seconds, slices, fps=FPS, gop=GOP_SECONDS):
     """
     One scene's measured rows (run 0 = the scene's first frame alone, run j ≥ 1 = the sampled run that stands for
     slices[j − 1] = (from, to) seconds of the scene) → {"kbps", "mad", "runMads", "pairs"}; the means are weighted by
@@ -369,7 +376,7 @@ def scene_estimate(rows, seconds, slices, fps=FPS):
         ms = [r["mad"] for r in pairs if r["run"] == j]
         run_mads.append(sum(ms) / len(ms) if ms else 0.0)
     total = sum(weights)
-    return {"kbps": scene_kbps([(r["diff"], of_run.get(r["run"], typical)) for r in pairs], first, typical, seconds, weights, fps), "pairs": len(pairs),
+    return {"kbps": scene_kbps([(r["diff"], of_run.get(r["run"], typical)) for r in pairs], first, typical, seconds, weights, fps, gop=gop), "pairs": len(pairs),
             "mad": sum(w * r["mad"] for w, r in zip(weights, pairs)) / total if total > 0 else 0.0, "runMads": run_mads}
 
 
@@ -381,12 +388,13 @@ def estimate(page, starts, meta=None, fps=FPS, groups=GROUPS, attribute=True):
     """
     tex = page.evaluate(TEXTURE_JS)
     plan = sample_groups(starts, fps, groups)
+    gop = gop_seconds(meta)
     scenes = []
     for i, sampled in enumerate(plan):
         seconds = starts[i + 1] - starts[i]
         slices = [(r["from"], r["to"]) for r in sampled]
         runs = [[round(starts[i] * fps) / fps]] + [r["times"] for r in sampled]  # run 0: the frame the scene's segment starts on (its key frame)
-        got = scene_estimate(measure(page, runs), seconds, slices, fps)
+        got = scene_estimate(measure(page, runs), seconds, slices, fps, gop)
         spec = (tex.get("scenes") or [{}] * len(plan))[i] or {}
         mode = spec.get("mode", tex.get("mode"))
         sc = {"scene": i + 1, "seconds": round(seconds, 3), "pairs": got["pairs"], "mad": round(got["mad"], 3), "band": band(got["mad"]),
@@ -394,7 +402,7 @@ def estimate(page, starts, meta=None, fps=FPS, groups=GROUPS, attribute=True):
         spans = high_spans(got["runMads"], slices)
         moving = (tex.get("timed") and mode in ("live", "accent")) or (tex.get("driven") and mode != "off")
         if attribute and moving and got["pairs"]:  # the same frames with the texture held still: what is left is directed motion
-            still = scene_estimate(measure(page, runs, "static"), seconds, slices, fps)
+            still = scene_estimate(measure(page, runs, "static"), seconds, slices, fps, gop)
             fix = records_factor(still["mad"], (meta or {}).get("style"))  # MODEL against records (RECORDS_FIT): the directed motion's MAD
             got["kbps"] /= fix
             still["kbps"] /= fix  # one factor for both: the texture's share of the bits stays what the model measured
@@ -410,7 +418,29 @@ def estimate(page, starts, meta=None, fps=FPS, groups=GROUPS, attribute=True):
         still_runs = still["runMads"] if attribute and moving and got["pairs"] else got["runMads"]  # directed motion per sampled run (tools/density.py)
         sc["runs"] = [{"from": round(a, 3), "to": round(b, 3), "mad": round(m, 3)} for (a, b), m in zip(slices, still_runs)]
         scenes.append(sc)
-    return summarise(scenes, meta, {"mode": tex.get("mode"), "from": tex.get("from"), "split": tex.get("split"), "timed": tex.get("timed")}, groups)
+    texture = {"mode": tex.get("mode"), "from": tex.get("from"), "split": tex.get("split"), "timed": tex.get("timed")}
+    if attribute and scenes and tex.get("mode") != "off":
+        texture["held"] = held_share(page, plan, starts, scenes, meta, fps)
+    return summarise(scenes, meta, texture, groups)
+
+
+def held_share(page, plan, starts, scenes, meta=None, fps=FPS):
+    """
+    What the texture pass costs even when it holds still: the dearest scene's sampled runs drawn again with no texture
+    pass (Reel.texture.force('off')) → {scene, kbps, offKbps, share}. A static grain is no boil, and still the encoder pays
+    for it — at every key frame, and wherever the picture moves under it (nothing predicts the world moving under a
+    still grain): woodcut's paper grain is three fifths of its bits. One scene is drawn, so the check stays cheap.
+    """
+    k = max(range(len(scenes)), key=lambda i: scenes[i]["kbps"] * scenes[i]["seconds"])
+    seconds = starts[k + 1] - starts[k]
+    slices = [(r["from"], r["to"]) for r in plan[k]]
+    runs = [[round(starts[k] * fps) / fps]] + [r["times"] for r in plan[k]]
+    gop = gop_seconds(meta)
+    still = scene_estimate(measure(page, runs, "static"), seconds, slices, fps, gop)
+    off = scene_estimate(measure(page, runs, "off"), seconds, slices, fps, gop)
+    fix = records_factor(still["mad"], (meta or {}).get("style"))  # one factor for both: the share is what the model measured
+    a, b = still["kbps"] / fix, off["kbps"] / fix
+    return {"scene": k + 1, "kbps": round(a, 1), "offKbps": round(b, 1), "share": round(max(0.0, 1 - b / a), 3) if a > 0 else 0.0}
 
 
 def summarise(scenes, meta=None, texture=None, groups=GROUPS):
@@ -442,6 +472,14 @@ def summarise(scenes, meta=None, texture=None, groups=GROUPS):
             findings.append({"level": "warning", "kind": "motion", "scene": s["scene"],
                              "message": f"the picture changes by {h['mad']:.1f} levels a frame for about {h['to'] - h['from']:.1f} s ({h['from']:.1f}–{h['to']:.1f} s into the scene; above {MAD_HIGH:g} is expensive, "
                                         f"{s['kbps']:,.0f} kbit/s here) — hold what does not need to move: the background, the camera, a long transition"})
+    held = (texture or {}).get("held")
+    if held and held.get("share", 0) > HELD_SHARE and held["kbps"] - held["offKbps"] > TEXTURE_FLOOR_KBPS:  # a still texture that is most of the bits
+        sc = held["scene"]
+        findings.append({"level": "note", "kind": "texture", "scene": sc,
+                         "message": f"the texture pass holds still and is still {held['share']:.0%} of the bits ({held['kbps']:,.0f} kbit/s, {held['offKbps']:,.0f} without it): "
+                                    f"a still grain is paid at every key frame and wherever the picture moves under it — it is the look; where the file must shrink, "
+                                    f"hold the camera (or only the background: `camera: {{ move, bgParallax: 0 }}`) where the scene does not need the move, "
+                                    f"or //@texture off"})
     if b["capKbps"] and total["videoKbps"] > b["capKbps"]:
         findings.append({"level": "warning", "kind": "budget", "scene": None,
                          "message": f"the picture averages {total['videoKbps']:,.0f} kbit/s — //@deliver {b['target']} caps it at {b['capKbps']:,.0f}, so the platform's own encode will take "
@@ -463,8 +501,10 @@ def report_lines(rep):
     """The estimate as the lines `reely check` prints: a table per scene, the projection, the findings."""
     out = [f"encoding cost  estimated from {rep['sampled']['runs']} × {rep['sampled']['framesPerRun']} frames per scene ({rep['model']})"]
     tex = rep.get("texture") or {}
+    held = tex.get("held") or {}
     out.append(f"               texture {tex.get('mode', '?')}" + {"meta": " (//@texture)", "style": " (the style's default)", "default": ""}.get(tex.get("from"), "")
-               + (" — this style's texture pass does not move" if tex.get("timed") is False and tex.get("mode") == "live" else ""))
+               + (" — this style's texture pass does not move" if tex.get("timed") is False and tex.get("mode") == "live" else "")
+               + (f" · held still, {held['share']:.0%} of scene {held['scene']}'s bits" if held.get("share", 0) >= 0.005 else ""))
     out.append("               scene   length   diff (MAD)          est. kbit/s   texture")
     for s in rep["scenes"]:
         t = s["texture"]
@@ -684,8 +724,9 @@ def style_table(scene, at=None, styles=None):
     names = styles or [s for s in builder.style_names() if flat2d(s)]
     # Each style twice on the same 25 frames (a second: 24 adjacent pairs): with its texture pass forced live, and forced
     # static. `peak` is the largest single pair — a shape that re-rolls a few times a second (a boil) shows there, not in the mean.
-    print(f"{'':<14}{'':<9}{'texture live':>24}{'texture static':>26}")
-    print(f"{'style':<14}{'default':<9}{'MAD':>8}{'peak':>7}{'kbit/s':>9}{'MAD':>10}{'peak':>7}{'kbit/s':>9}{'texture share':>15}")
+    # And a third time with no texture pass at all: what the texture costs even while it holds still (held share).
+    print(f"{'':<14}{'':<9}{'texture live':>24}{'texture static':>26}{'no texture':>12}")
+    print(f"{'style':<14}{'default':<9}{'MAD':>8}{'peak':>7}{'kbit/s':>9}{'MAD':>10}{'peak':>7}{'kbit/s':>9}{'kbit/s':>12}{'boil share':>12}{'held share':>12}")
     with tempfile.TemporaryDirectory(prefix="reely-cost-") as tmp, sync_playwright() as pw:
         browser = record.launch(pw, None)
         for s in names:
@@ -697,12 +738,14 @@ def style_table(scene, at=None, styles=None):
             runs = [[f / FPS], [(f + k) / FPS for k in range(FPS + 1)]]
             tex = page.evaluate(TEXTURE_JS)
             got = []
-            for mode in ("live", "static"):
+            for mode in ("live", "static", "off"):
                 rows = measure(page, runs, mode)
                 got.append((scene_estimate(rows, 8.0, [(0.0, 8.0)]), max((r["mad"] for r in rows if "mad" in r), default=0.0)))
-            (live, live_peak), (still, still_peak) = got
-            print(f"{s:<14}{tex['mode']:<9}{live['mad']:8.3f}{live_peak:7.2f}{live['kbps']:9,.0f}{still['mad']:10.3f}{still_peak:7.2f}{still['kbps']:9,.0f}"
-                  f"{max(0.0, 1 - still['kbps'] / live['kbps']) if live['kbps'] > 0 else 0.0:14.0%}", flush=True)
+            (live, live_peak), (still, still_peak), (bare, _) = got
+            fix = records_factor(still["mad"], s)  # the records' correction, one factor for the three
+            lk, sk, bk = live["kbps"] / fix, still["kbps"] / fix, bare["kbps"] / fix
+            print(f"{s:<14}{tex['mode']:<9}{live['mad']:8.3f}{live_peak:7.2f}{lk:9,.0f}{still['mad']:10.3f}{still_peak:7.2f}{sk:9,.0f}{bk:12,.0f}"
+                  f"{max(0.0, 1 - sk / lk) if lk > 0 else 0.0:12.0%}{max(0.0, 1 - bk / sk) if sk > 0 else 0.0:12.0%}", flush=True)
             page.close()
         browser.close()
     return 0

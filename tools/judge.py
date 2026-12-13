@@ -370,8 +370,31 @@ def m_hook(val, has, frame0, title, first_word, fps, cfg):
                   [{"check": c[0], "pass": c[1], "text": c[2]} for c in checks])
 
 
-def m_cost(cost, starts, cfg):
-    """`reely check`'s encoding-cost estimate: the projection fits the budget, and no warning (a boil, an expensive stretch, a cap)."""
+def measured_cost(cost, file):
+    """
+    The estimate with the file's real numbers in its place (tools/_cost.measure_file of a full-size record or delivery):
+    its size, bitrate, squeeze and per-scene kbit/s are measured, not projected. What only the page can say stays — a
+    texture that boils (the frames cannot tell it from directed motion) — and the file's own findings join it; an
+    expensive stretch of motion is no warning any more where the file shows what it really cost.
+    """
+    est = cost or {}
+    kept = [f for f in est.get("findings") or [] if f.get("kind") == "texture"]
+    out = {k: file.get(k) for k in ("sizeMB", "videoKbps", "totalKbps", "squeeze", "budget", "deliverable")}
+    out["scenes"] = file.get("scenes") or []
+    out["findings"] = kept + [dict(f, level="warning" if f.get("level") == "error" else f.get("level")) for f in file.get("findings") or []]
+    out["blocking"] = [f for f in file.get("findings") or [] if f.get("level") == "error"]
+    out["measured"] = True
+    if est.get("worlds"):
+        out["worlds"] = est["worlds"]
+    if est.get("videoKbps"):
+        out["estimateKbps"] = est["videoKbps"]
+    return out
+
+
+def m_cost(cost, starts, cfg, file=None):
+    """`reely check`'s encoding-cost estimate (or, with `file`, the judged file's real cost): it fits the budget, and no warning (a boil, an expensive stretch, a cap)."""
+    if file:
+        cost = measured_cost(cost, file)
     if not cost:
         return skipped("cost", cfg, "n/a — no encoding-cost estimate (a 3D style drawn on the CPU is not sampled)")
     warn = [f for f in cost.get("findings") or [] if f.get("level") == "warning"]
@@ -394,10 +417,13 @@ def m_cost(cost, starts, cfg):
     # costs nothing the delivery cannot carry while its scene stays under the cap: it is listed, never a failure. A boil
     # (texture moving for no directed motion) and a scene over the cap still fail.
     blocking = [f for f in warn if not (f.get("kind") == "motion" and (kbps.get(f.get("scene")) or 0) <= cap)] if cap else warn
+    if cost.get("measured"):  # the file says what it cost: a boil still blocks, and the file's own errors; a motion warning is a note
+        blocking = [f for f in warn if f.get("kind") == "texture"] + cost.get("blocking", [])
     ok = fits and not blocking
     name = f"//@deliver {b['target']}" if b.get("declared") else "the 16 MB reference"
-    text = (f"the picture averages {cost.get('videoKbps', 0):,.0f} kbit/s against the {cap:,.0f} kbit/s cap of //@deliver {b.get('target')} (projected {cost.get('sizeMB', 0):.1f} MB)" if cap
-            else f"projected {cost.get('sizeMB', 0):.1f} MB against {b.get('budgetMB', 16):g} MB ({name})") + (f" · {len(warn)} warning(s)" if warn else "") + (f" ({len(warn) - len(blocking)} under the cap)" if len(warn) > len(blocking) else "")
+    src = "measured" if cost.get("measured") else "projected"
+    text = (f"the picture averages {cost.get('videoKbps', 0):,.0f} kbit/s against the {cap:,.0f} kbit/s cap of //@deliver {b.get('target')} ({src} {cost.get('sizeMB', 0):.1f} MB)" if cap
+            else f"{src} {cost.get('sizeMB', 0):.1f} MB against {b.get('budgetMB', 16):g} MB ({name})") + (f" · {len(warn)} warning(s)" if warn else "") + (f" ({len(warn) - len(blocking)} under the cap)" if len(warn) > len(blocking) else "")
     worlds = cost.get("worlds") or []  # living styles (modules/worlds.js): what each world costs, so the dear one is named
     if worlds:
         dear = max(worlds, key=lambda w: w.get("kbps") or 0)
@@ -940,6 +966,58 @@ def record_status(html):
     return mp4, bool(mp4.is_file() and not rep.get("proxy") and rep.get("page") == sha1(html) and Path(rep.get("file", "")).resolve() == mp4.resolve())
 
 
+def file_sha1(path):
+    """sha1 of a (large) file, in chunks."""
+    h = hashlib.sha1()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def delivery_status(html, master):
+    """
+    (path of the delivery file, True when `reely encode` made it from `master` as it is now): encode.latest.json names the
+    master and its sha1; a delivery of an older master — or of another file — is not this build's.
+    """
+    html = Path(html)
+    try:
+        rep = json.loads((html.parent / "encode.latest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None, False
+    dest = Path(rep.get("file") or "")
+    if not rep.get("file") or not dest.is_file() or not master.is_file() or Path(rep.get("master", "")).resolve() != Path(master).resolve():
+        return dest if rep.get("file") else None, False
+    return dest, bool(rep.get("masterSha1")) and rep["masterSha1"] == file_sha1(master)
+
+
+SOURCES = ("auto", "delivery", "record", "proxy")
+KIND = {"delivery": "the delivery file", "record": "the full record", "proxy": "the proxy", "given": "the file given"}
+
+
+def choose_file(html, source="auto"):
+    """
+    Which file of this build to judge → (path, kind, why) or (None, None, why) when the proxy must be rendered. `auto`: the
+    delivery file (`reely encode` of the current full record), else the full record of exactly this build (`reely render`),
+    else a proxy of exactly this build. `delivery` / `record` / `proxy`: only that one.
+    """
+    proxy, proxy_ok = proxy_status(html)
+    full, full_ok = record_status(html)
+    dest, dest_ok = delivery_status(html, full) if full_ok else (None, False)
+    if source in ("auto", "delivery") and dest_ok:
+        return dest, "delivery", f"`reely encode` made it from the full record of this build ({full.name})"
+    if source == "delivery":
+        raise JudgeError("--source delivery: no delivery file of this build — `reely render` it, then `reely encode`" + (
+            f" ({dest.name} was encoded from another master)" if dest else ""))
+    if source in ("auto", "record") and full_ok:
+        return full, "record", "`reely render` recorded it from exactly this build"
+    if source == "record":
+        raise JudgeError(f"--source record: {full.name} is missing or was recorded from another build — `reely render` it")
+    if proxy_ok:
+        return proxy, "proxy", "rendered from exactly this build"
+    return proxy, None, ("it is missing" if not proxy.is_file() else "the build changed since it was rendered")
+
+
 def render_proxy(html, workers=2, chrome=None, say=print):
     """record.py --proxy on the built page (its own cache: only the scenes that changed are drawn again) → the mp4."""
     cmd = [sys.executable, str(ROOT / "record.py"), str(html), "--proxy", "--workers", str(max(1, workers))] + (["--chrome", chrome] if chrome else [])
@@ -1217,7 +1295,7 @@ def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
         m_hook(val, has, frame0, facts["title"], first, FPS, cfg["hook"]),
         m_motion(val, has, FPS, starts, cfg["motion"], facts.get("holds"), calm_spans(times, designed if source == "curve" else None, cfg["motion"].get("calm"))),
         m_dead_air(scenes, starts, cfg["deadAir"], list(facts.get("holds") or []) + list(facts.get("mutes") or [])),
-        m_cost((layout or {}).get("cost"), starts, cfg["cost"]),
+        m_cost((layout or {}).get("cost"), starts, cfg["cost"], facts.get("fileCost")),
         m_loop(looprep, cfg["loop"]),
         m_loudness(curve, target, D, starts, cfg["loudness"], facts.get("mutes")),
         m_layout(layout, starts, cfg["layout"]),
@@ -1270,7 +1348,7 @@ def predict_retention(facts, diffs, n, measures, bar):
 
 
 # ── the run ────────────────────────────────────────────────────────────────
-def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, workers=2, fresh=False, say=print, aspect=None, analytics=True):
+def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, workers=2, fresh=False, say=print, aspect=None, analytics=True, source="auto"):
     """
     Build, make sure there is a proxy of this build (or take `proxy`), measure, score → the report (also written to
     out/<name>/judge.latest.json). Raises JudgeError when the video cannot be judged. `aspect`: the scene file in another
@@ -1304,22 +1382,27 @@ def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, worke
     starts = qa.scene_starts(meta)
     D = starts[-1]
     # the file
+    if source not in SOURCES:
+        raise JudgeError(f"--source must be one of {', '.join(SOURCES)} (got {source!r})")
     if proxy:
-        mp4 = Path(proxy)
+        mp4, kind, why = Path(proxy), "given", "named on the command line"
         if not mp4.is_file():
             raise JudgeError(f"--proxy: no such file {mp4}")
     else:
-        mp4, ok = proxy_status(html)
-        full, full_ok = record_status(html)
-        if not ok and full_ok:  # a full record of exactly this build is there: it is measured as its proxy (nothing is drawn again)
-            say(f"  judging the full record of this build ({full.name}, measured at the proxy's size): no proxy is rendered")
-            mp4, ok = full, True
-        if not ok:
+        # the file the viewer gets, when there is one of exactly this build: nothing is drawn again for it
+        mp4, kind, why = choose_file(html, source)
+        if kind is None:
             if not render:
                 raise JudgeError(f"{mp4} is missing or was rendered from another build — `reely render {scene} --proxy` (or drop --no-render)")
-            say(f"  rendering the proxy ({'it is missing' if not mp4.is_file() else 'the build changed since it was rendered'})")
-            mp4 = render_proxy(html, workers, chrome, say)
+            say(f"  rendering the proxy ({why})")
+            mp4, kind, why = render_proxy(html, workers, chrome, say), "proxy", "rendered now from this build"
     diffs, frame0, n, size, fdur = file_motion(mp4)
+    full_size = max(size or (0, 0)) > max(PROXY_SIZE) + 40
+    judged = {"file": str(mp4), "kind": kind, "why": why, "size": list(size), "measuredAt": list(PROXY_SIZE) if (size and size[1] > size[0]) else [round(size[0] / 2), round(size[1] / 2)] if full_size else list(size),
+              "cost": "the file's packets" if full_size else "the estimate (reely check)"}
+    if kind != "proxy":
+        say(f"  judging {KIND[kind]} {mp4.name} ({size[0]}×{size[1]}; {why}): frames measured at {judged['measuredAt'][0]}×{judged['measuredAt'][1]}, "
+            f"{'the cost from its packets' if full_size else 'the cost estimated'} — no proxy is rendered")
     if abs(fdur - D) > 0.1:
         raise JudgeError(f"{mp4} lasts {fdur:.2f} s but the build is {D:.2f} s long — it is not this build: `reely render {scene} --proxy`")
     curve = qa.loudness_curve(mp4)
@@ -1338,6 +1421,9 @@ def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, worke
         say("  layout QA and cost estimate (sheet.py) …")
         layout = layout_and_cost(html, chrome)
     facts, dd, looprep = page_inputs(html, bar, n, diffs, chrome, meta.get("loop") == "on", outdir, say)
+    if full_size:  # a full-size file says what it really costs: its packets against //@deliver (tools/_cost.measure_file)
+        from tools import _cost
+        facts["fileCost"] = _cost.measure_file(mp4, starts, meta=meta)
     rc = bar["measures"]["realism"]
     if meta.get("style") == "realistic" and record_frame(html) != (1080, 1920):
         facts["realism"] = {"skip": "n/a — the realism grade is calibrated on the 9:16 frame (//@aspect)"}
@@ -1354,7 +1440,7 @@ def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, worke
     if retention:
         from tools import retention as RT
         retention["plot"] = str(RT.plot(outdir / "retention.latest.png", retention, facts["starts"], f"predicted retention · {scene.name}"))
-    report = {"format": "reely-judge/1", "scene": str(scene), "page": page_sha, "proxy": str(mp4), "size": list(size), "duration": D, "bar": bar["path"],
+    report = {"format": "reely-judge/1", "scene": str(scene), "page": page_sha, "proxy": str(mp4), "judged": judged, "size": list(size), "duration": D, "bar": bar["path"],
               "barScore": bar["score"], "score": score, "pass": passes, "failed": failed, "tension": tension_part(measures), "measures": measures,
               "retention": retention,
               "scenes": facts["scenes"], "starts": starts, **({"analytics": moved} if moved else {}),
@@ -1367,7 +1453,9 @@ def judge(scene, bar=None, proxy=None, render=True, out=None, chrome=None, worke
 
 def say_report(rep, say=print):
     """The report as `reely judge` prints it: one line per measure, where the failing ones fail, the verdict."""
-    say(f"judge · {rep['scene']} · {Path(rep['proxy']).name} ({rep['size'][0]}×{rep['size'][1]}, {rep['duration']:.2f} s) · bar {Path(rep['bar']).name}")
+    jd = rep.get("judged") or {}
+    say(f"judge · {rep['scene']} · {Path(rep['proxy']).name} ({rep['size'][0]}×{rep['size'][1]}, {rep['duration']:.2f} s"
+        + (f", {KIND.get(jd.get('kind'), jd.get('kind'))}" if jd.get("kind") else "") + f") · bar {Path(rep['bar']).name}")
     for m in rep["measures"]:
         say(line(m))
         if m["pass"] is False:
@@ -1402,7 +1490,9 @@ def say_report(rep, say=print):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="reely judge", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("scene", help="a scene file")
-    ap.add_argument("--proxy", help="judge this mp4 (a proxy or a full record) instead of out/<name>/<name>.proxy.mp4")
+    ap.add_argument("--proxy", "--file", dest="proxy", help="judge this mp4 (a proxy, a full record or a delivery file) instead of the one --source picks")
+    ap.add_argument("--source", default="auto", choices=SOURCES,
+                    help="which file of this build: auto (default: the delivery file of the current record, else the full record, else the proxy) · delivery · record · proxy")
     ap.add_argument("--bar", help=f"the bar: a JSON file of thresholds (default {BAR.name})")
     ap.add_argument("--no-render", action="store_true", help="do not render a missing or stale proxy: fail instead")
     ap.add_argument("--fresh", action="store_true", help="run the layout QA again even when the build has not changed")
@@ -1422,7 +1512,7 @@ def main(argv=None):
     quiet = (lambda s: None) if a.json else print
     try:
         rep = judge(a.scene, a.bar, a.proxy, not a.no_render, a.out, a.chrome, a.workers, a.fresh, quiet, a.aspect,
-                    False if a.no_analytics else (a.analytics or True))
+                    False if a.no_analytics else (a.analytics or True), a.source)
     except JudgeError as e:
         print(f"reely judge: {e}", file=sys.stderr)
         return 2

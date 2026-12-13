@@ -359,6 +359,12 @@
      * Up:   1/16 is added into 1/8, that into 1/4, and one additive blit puts
      *       the combined glow back on the frame.
      */
+    // The bloom, the scanlines and the vignette are what this style IS. The tubes' flicker — the bloom's strength re-drawn
+    // fourteen times a second over the whole picture — is an accent the encoder pays for on every frame (a tenth of the
+    // style's bits). By default the tubes burn steady (//@texture static: the bloom at its strength at t = 0, which is
+    // still drawn from each frame's own picture); //@texture live — or a scene's `texture: 'live'` / `{ accent, from, to }`
+    // — flickers them on purpose, exactly as they always did.
+    textureMode: 'static',
     texture(ctx, t) {
       const b1 = bloomBuf(0),
         b2 = bloomBuf(1),
