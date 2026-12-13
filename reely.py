@@ -917,12 +917,19 @@ def cmd_new(a):
         fail(str(e).replace("//@deliver must be", "--deliver must be"))
     moods = ["day", "soft", "cool", "day", "warm", "vivid", "cool", "day", "soft", "night"]
     scenes, mid = [], 0
+    # 2D: each scene an arrangement of blocks the delivered videos (videos/.ledger.json) used least, by its beat's role
+    from tools import fingerprint as fpr, relayout
+    try:
+        ledger = fpr.load_ledger()
+    except fpr.LedgerError:
+        ledger = {}
+    arranged = relayout.arrangements(len(beats), ledger, [b["id"] for b in beats])
     for b in beats:
         block = SKELETON.get(b["id"])
         if not block:
             block = MIDDLE[mid % len(MIDDLE)]
             mid += 1
-        show = f"block: {block}"
+        show = arranged[b["i"]][1]
         if style == "realistic":  # a shot per scene; every third scene keeps a diagram on top of a quiet backdrop
             shot = SHOTS[b["i"] % len(SHOTS)]
             show = f"shot: '{shot}'" if b["i"] % 3 != 1 else f"shot: 'snow, overcast, mist, drift',\n        block: {block}"
