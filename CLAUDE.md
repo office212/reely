@@ -1147,8 +1147,10 @@ build there is (`--source auto`): the **delivery** file when `encode.latest.json
 as the proxy's), else the proxy; `--source delivery | record | proxy` keeps to one (a missing one fails with the command
 that makes it), `--file f.mp4` (`--proxy`) judges a file as it is. The report's `judged` says which (`file kind why size
 cost`) and the first line prints it. A full-size file is measured at the bar's calibration size (decoded at 540×960:
-judging tests/judge_file.scene.js full against proxy gives the same verdict on every measure, the motion within 0.5 s and
-its mean within 15 %), and its **cost** is the file's own packets (`_cost.measure_file`: "measured X MB", against
+judging tests/judge_file.scene.js full against proxy gives the same verdict on every measure, the longest still stretch
+within 1 s — the proxy's crf 26 makes a still grain shimmer, so it reads a little more motion near the floor (0.71 s still
+on the record, 0.0 s on the proxy) and the full file is the stricter reading — and the mean motion within 15 %; battery: every
+value equal, score 97.2 on both), and its **cost** is the file's own packets (`_cost.measure_file`: "measured X MB", against
 `//@deliver`), not the estimate — a boil the page finds still fails it. `reely perfect` and `reely variants --judge` judge
 the proxy (`source="proxy"`), so their before / after and their ranking compare like with like — and measures against `judge.bar.json` (`--bar` names another): **hook**
 (first 1.5 s: frame 0 a picture, mean diff ≥ 0.5, no 6 frames under 0.15, a title on screen, the first word by 1.5 s),

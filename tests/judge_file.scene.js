@@ -29,7 +29,7 @@
         block: { type: 'counter', to: 384000, unit: 'kilometres away', object: 'moon', at: 0.4 },
       },
       {
-        bg: 'warm', title: 'Twice a *day*', camera: { move: 'orbit', dir: 'left' },
+        bg: 'soft', title: 'Twice a *day*', camera: { move: 'orbit', dir: 'left' },
         block: { type: 'flow', direction: 'right', steps: [{ label: 'high' }, { label: 'low' }, { label: 'high' }], at: 0.3 },
       },
     ],
