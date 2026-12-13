@@ -156,6 +156,8 @@ def main():
     long = RT.model(40.0, [0, 40], [2.0] * 40, 1.0)
     check(long["hazard"][30] > long["hazard"][5], "retention: a shot that outstays its welcome")
     check(RT.hook_strength(5, 5, 3.0) == 1.0 and RT.hook_strength(0, 5, 0.0) == 0.0, "retention: the hook's strength")
+    check(abs(sum(dead["causes"].values()) - sum(dead["hazard"])) < 0.01 and list(dead["causes"])[0] == "drift" and dead["causes"]["still"] > 0
+          and "lost to: drift" in RT.summary(dead), f"retention: the causes add up to the hazard, largest first: {dead['causes']}")
     check("heuristic" in RT.summary(good) and "not trained on viewer data" in RT.ABOUT, "retention: says it is a heuristic")
     print(f"judge_taste_test: {'all passed' if not FAILS else f'{len(FAILS)} failed'}")
     return 1 if FAILS else 0

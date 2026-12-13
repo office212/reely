@@ -89,7 +89,9 @@ def deliver_for(aspect=None):
 SPELLING = {"sceneduration": "sceneDuration"}  # keys are matched case-insensitively; this is how they are written
 SCENES_RANGE, SCENE_SECONDS_RANGE = (3, 40), (1.5, 60)
 SHORT_BEAT = 2.5  # a scene shorter than this is a "short beat": it builds, with a warning — a decision, not an accident
-LEAD, TAIL = 0.9, 0.7  # narration: seconds of picture before the first / after the last word of a scene (`reely narrate --lead / --tail`)
+LEAD, TAIL = 0.9, 0.45  # narration: seconds of picture before the first / after the last word of a scene (`reely narrate --lead / --tail`);
+# the tail was 0.7 until batch 6: 0.7 s of a settled, silent picture before every cut (with the lead, 1.6 s without a word)
+# is where a Short bleeds viewers — a manifest keeps the tail it was made with
 HOOK_LEAD = 0.3  # scene 1 of a video that is not a loop: its first word by 0.3 s unless it writes `lead` or `pace` (the hook)
 PACES = {"beat": None, "tight": (0.15, 0.1)}  # scene key `pace`: None = the narration's own lead and tail; else (lead, tail) in seconds
 MUSIC_KEYS = {"mood", "key", "scale", "tempo", "arp", "sub", "level", "lock", "progression", "file", "arrange", "fit", "genre", "energy"}

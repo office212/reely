@@ -239,8 +239,8 @@ def test_narrate_external():
         # the pause 1.6–4.1 s: the cut it would have had (3.2 s: the next scene's lead) moves to the nearest line in it, 3.0 s;
         # the pause 5.0–5.3 s holds no line: that cut stays (5.1 s) and says so; the last one waits for the first line after
         # its tail that leaves it 1.5 s (6.5 s would not)
-        check(cuts == [3.0, 5.1, 6.8] and out[0]["grid"] == -0.2 and out[1]["grid"] is None and abs(out[2]["grid"] - 0.5) < 1e-6,
-              f"--grid on a recording: cuts {cuts}, moved by {[o['grid'] for o in out]} — want [3.0, 5.1, 6.8], moved by [-0.2, None, 0.5]")
+        check(cuts == [3.0, 5.1, 6.8] and out[0]["grid"] == -0.2 and out[1]["grid"] is None and abs(out[2]["grid"] - 0.75) < 1e-6,
+              f"--grid on a recording: cuts {cuts}, moved by {[o['grid'] for o in out]} — want [3.0, 5.1, 6.8], moved by [-0.2, None, 0.75]")
         out, _, _ = reely.narrate_external(["One two", "three four", "five"], a, paces, [0.0, 3.0, 5.2, 6.5])
         check(round(out[0]["duration"] + out[1]["duration"], 6) == 5.2, f"a line inside the second pause takes that cut: {[o['duration'] for o in out]}")
     sn = reely.grid_snap([0.0, 2.0, 4.0])

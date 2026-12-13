@@ -113,6 +113,8 @@ def summary(rep):
     """One line: the curve at 3 s, half way, the end, and the average share watched."""
     line = (f"predicted retention (a heuristic): {rep['at3'] * 100:.0f} % at 3 s, {rep['half'] * 100:.0f} % half way, {rep['end'] * 100:.0f} % at the end · "
             f"the average viewer watches {rep['avg'] * 100:.0f} %")
+    if rep.get("causes"):
+        line += " · lost to: " + ", ".join(f"{k} {v:.2f}" for k, v in rep["causes"].items())
     if rep.get("drops"):
         line += " · steepest: " + ", ".join(f"{d['t']} s ({d['why']})" for d in rep["drops"])
     return line

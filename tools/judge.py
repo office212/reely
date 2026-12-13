@@ -700,7 +700,7 @@ def to_change(a, b):
     return list(range(a + 1, b, 3))
 
 
-TIGHT_SAVES = 1.35  # seconds `pace: 'tight'` takes off a scene: the default lead 0.9 + tail 0.7 → 0.15 + 0.1
+TIGHT_SAVES = 1.1  # seconds `pace: 'tight'` takes off a scene: the default lead 0.9 + tail 0.45 → 0.15 + 0.1
 TIGHT_FLOOR = 2.5  # a tightened scene stays at least this long (no short beat made by the fix)
 
 

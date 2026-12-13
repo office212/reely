@@ -72,7 +72,7 @@
         block: { type: 'timeline', events: [{ when: 'dawn', label: 'pores open', object: 'leaf' }, { when: 'noon', label: 'the strongest pull', object: 'sun', land: '@noon' }, { when: 'night', label: 'pores shut, it rests', object: 'moon', land: '@pull' }] } },
       // 10. closer
       { bg: 'day', title: 'Fountains of *sunlight*', transition: { type: 'panels', count: 3, dir: 'left' },
-        say: 'So every forest on the globe is a giant fountain, and sunlight is its pump.',
+        tail: 0.8, say: 'So every forest on the globe is a giant fountain, and sunlight is its pump.',
         camera: 'push-in',
         block: { type: 'figure', object: 'globe', at: 0.4, label: 'forests lift rivers into the sky', badge: '!', badgeAt: '@sunlight' } },
     ],
