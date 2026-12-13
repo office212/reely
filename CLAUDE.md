@@ -216,6 +216,7 @@ Per scene:
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
 | `ambient` | `false`: no ambient life in this scene (the breath of a hero that entered, the rock after its entrance); `true` adds the style's particles; `{ particles, idle, settle }` tunes it (see "Density and ambient life"). |
 | `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
+| `life` | `false` keeps this settled scene still under a video's `life: 'auto'`; `'auto'` or `{ reframe, accent }` asks for it here alone (see "Life"). |
 | `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
 | `setup(S)` | once per scene; its return value is passed to `draw` as the third argument. |
 
@@ -227,7 +228,7 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
 (layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive"), `ambient` (see "Density and ambient life"),
 `worlds` (see "Living styles"), `droste` and `time` (see "Droste and time"), `planes` and `lens` (see "Multiplane"),
-`colorscript` (see "Colour script"), `foley` (see "Foley and spatial sound"), `voicescore` (see "Voicescore"), `voices` (a dialogue's people — see "Narration styles"), `mic` and `voiceColor` (see "Music with a form, and the voice"), `rewind` (the
+`life` (a settled scene keeps moving — see "Life"), `colorscript` (see "Colour script"), `foley` (see "Foley and spatial sound"), `voicescore` (see "Voicescore"), `voices` (a dialogue's people — see "Narration styles"), `mic` and `voiceColor` (see "Music with a form, and the voice"), `rewind` (the
 rewind moment: `'7:@word'` or `{ at, what }`, a global time `reely judge` checks — see "Judging a video").
 Every key of the video, a scene and `mix` must be one the engine or a module reads: an unknown one fails the build with
 a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`) says
@@ -1002,6 +1003,22 @@ with `classic`). Blocks' entrances, the actor's entrance, tracks' default enter 
 it; in a short beat (under 3.5 s) a slow signature plays at the classic tempo. In `draw`: `S.move(at, opts)` →
 `{ k, x, y, scale, rot, alpha }` (offsets from rest), `Reel.motion.anticipate / overshoot / follow / arc / hold(t, 2)`.
 The signatures are in the catalog below.
+
+### Life (modules/life.js)
+
+`life: 'auto'` next to `scenes` keeps a settled 2D block scene moving after its block has landed — directed by the
+narration, never a boil. **Reframe**: on each new phrase of the say (a pause of 0.18 s or a clause's end, from 1.1 s in to
+0.6 s before the end; every 2.4 s without narration) the content sets off to a new framing — 3–6 % closer, ≈ 1.4 % of the
+width to one side, the next phrase the other — and slows into it until the next phrase, on the camera's hand (the
+background and the far planes hold still, so the encoder pays only for the content; the safe guard keeps the text in).
+**Accent**: on the words the voice leans on (*starred*, then stressed, then long content words; 1.2 s apart) the content
+kicks 2 % closer and every settled hero picture (a figure, a comparison's two, a counter's icon, a zoom's source) swells
+≈ 5 % and lifts, with the motion signature's overshoot or as a plain swell. Frame 0 of a scene is its authored picture;
+under `//@loop on` the last step returns to it. `life: false` on a scene (or the video), `{ reframe: 0…2 | false, accent:
+0…2 | false }` scales a part; pixel, dotmatrix and thermal take no swell; a scene with `punch` / `coverage` or a droste
+takes no reframe; realistic, three3d and space none. A video that does not write `life` renders as before; the scaffolds
+(`reely new`, `concepts --scaffold`, series episodes, the studio) write it. Fixture `tests/life.scene.js`
+(`tests/browser/life.py`, `tests/unit/life.test.js`).
 
 ### Loop mode (`//@loop on`, modules/loop.js)
 
@@ -2352,6 +2369,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 |---|---|---|---|---|
 | `series` | 5 | series — //@series <name> lays series/<name>.json (a bible: cast, set, light, look, music, an opening) under the scene file: a scene's `series: 'opening'` is the bible's template, a shot's subject named after a cast member is that member, a shot without a set or a light takes the bible's | scene `series` | validate |
 | `motion` | 10 | motion signatures — //@motion classic \| style \| <style id> and a video-level `motion` give blocks' entrances, the actor, tracks' enter / exit and the camera the style's ease, overshoot, anticipation, settle, twos and stagger; S.move(at, opts), Reel.motion.anticipate / overshoot / follow / arc / hold; the `pulse:` key's checks | video `motion` · meta `motion` | boot, scene, validate |
+| `life` | 14 | secondary motion that keeps a settled 2D block scene alive, directed by the narration — `life: 'auto'` (next to `scenes`, or on a scene; `false` turns it off): the content re-frames a step on each new phrase (the camera's hand: the background holds still) and the scene's hero pictures swell on the words the voice leans on; `life: { reframe, accent }` scales a part (0…2) | scene `life` · video `life` | boot, validate |
 | `tension` | 15 | the tension curve — `tension: 'rise-break-release'` (a named arc), points [[time, value, ease], …] or a scene's `tension: 0.8`; Reel.tension.at(T), S.tension; it drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture's accent and the cuts' length | scene `tension` · video `tension` | boot, scene, transition, validate |
 | `cuts` | 16 | premium cuts and paper folds — transition types fold (a paper fold), curl (a page curl), shape (circle, diamond, blob or a library object grows from a point), liquid (a fluid wipe with a meniscus), zoom (zoom-through with motion blur), flash (a light leak), panels (the picture splits into panels that slide apart), stripes (venetian stripes), each with its own length, ease and sound; a `fold` block (a card that unfolds: gatefold, accordion, corner); a scene's `rack: '@word'` racks the lens's focus onto the figure on the word | scene `rack` | boot, validate |
 | `edit` | 17 | the director's eye — `coverage: ['front', '3/4']` (two angles of a scene and an edit between them on the phrases), `punch: 'auto' \| ['@word']` (jump cuts ~1.2× closer on the stressed words), `insert: { at: '@word', dur, block \| object \| shot }` (a B-roll cutaway while the narration runs on); Reel.edit.plan(i) / at(i, t) / cuts() | scene `punch` `coverage` `insert` | boot, world, validate |
@@ -2423,6 +2441,13 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `stamp` | pressed down onto the page from 1.28 |
 | `step` | scales in with no fade (a sprite has no alpha) |
 | `flicker` | a tube striking: on, off, on, then steady |
+
+#### Life (`life: 'auto'` next to `scenes` or on a scene; `life: { reframe, accent }` scales a part 0…2; `false` turns it off)
+
+| part | when | what it does |
+|---|---|---|
+| `reframe` | each new phrase of the say (a pause of 0.18 s or a clause’s end), from 1.1 s to 0.6 s before the end; every 2.4 s without narration | the content eases to a new framing over 0.9 s — a step of 2–5 % closer and ≈ 1 % of the width to one side, the next phrase the other — on the camera’s hand (the background holds still); the first framing is the authored one, and under //@loop on the last step returns to it |
+| `accent` | the words the voice leans on: *starred*, then stressed, then long content words — 1.2 s apart, from 0.6 s to 0.4 s before the end | every settled hero picture (a figure, a comparison’s two, a counter’s icon, a zoom’s source) swells ≈ 5 % and lifts on the word, then settles — with the motion signature’s overshoot, or as a plain swell |
 
 #### Tension arcs (`tension: '<name>'` next to `scenes`; or points `[[time, value, ease], …]`, or a scene's `tension: 0.8`)
 
