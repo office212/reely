@@ -205,6 +205,8 @@ def taste(m, ctx):
             edits.append((f"camera '{f['to']}' on scene {f['change']}", lambda s, x=f: P.fix_camera_move(s, says, x["change"], x["to"])))
         elif f["kind"] == "rhythm":
             texts.append(f["advice"])
+            if (f.get("fix") or {}).get("type") == "pace":  # even lengths: a short beat among the long scenes, then `reely narrate`
+                edits.append((f"pace: 'tight' on scene {f['scene']}", lambda s, x=f: P.fix_pace(s, says, x["scene"])))
     return " · ".join(dict.fromkeys(texts)), edits
 
 

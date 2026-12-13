@@ -173,11 +173,13 @@
    *   def.parts    the list described at the top of this file — or a function (opts) → parts for parametric objects
    *   def.natural  { a: '#fbbf24', b: … } the real-world colour of each slot (matched to the palette at draw time)
    *   def.about    one line for the catalog
+   *   def.semantic { a: HUES.water, … }: the slots whose colour carries the meaning (the sea is blue, a leaf green, the
+   *                sun yellow) and the hues that read as it — the slot keeps such a hue in every palette (semanticOf below)
    */
   function define(name, def) {
     const compile = parts =>
       parts.map(p => Object.assign({}, p, { subs: p.d ? parsePath(p.d) : p.pts ? [{ pts: p.pts, closed: p.closed !== false && !!p.fill }] : null }));
-    defs.set(name, { name, about: def.about || '', natural: def.natural || {}, make: typeof def.parts === 'function' ? o => compile(def.parts(o)) : null, parts: typeof def.parts === 'function' ? null : compile(def.parts) });
+    defs.set(name, { name, about: def.about || '', natural: def.natural || {}, semantic: def.semantic || {}, make: typeof def.parts === 'function' ? o => compile(def.parts(o)) : null, parts: typeof def.parts === 'function' ? null : compile(def.parts) });
     return name;
   }
   /** Import an SVG document (or fragment) as an object: path, circle, ellipse, rect, line, polyline and polygon elements. */
@@ -242,6 +244,83 @@
     m.set(natural, best);
     return best;
   }
+  // ── semantic colours ─────────────────────────────────────────────────────
+  // An object whose colour IS what it shows (a globe's sea and land, a drop of water, a leaf, the sun, ice) names, per
+  // slot, the hues that read as that thing (`semantic: { a: HUES.water }`: an OKLCh hue range in degrees, from → to going
+  // round the wheel). The palette colour nearest the natural one (as for every object) when its hue is in the range; else
+  // the nearest palette colour whose hue is; else — the palette has none — a hint: the nearest colour turned to the
+  // natural hue, its lightness kept, its chroma no stronger than the palette's own; in a palette of one or two inks
+  // (mono, duotone, luxe: fewer than three hue families) only a tint of the hue (SEM_TINT), so the limited look holds;
+  // a palette of greys alone (noir) is left as it is, and so is an achromatic natural (white, grey).
+  const HUES = {
+      water: [195, 275], // cyan through ultramarine — never violet
+      green: [100, 192], // yellow-green through teal
+      sunny: [40, 110], // orange through yellow
+      icy: [170, 275], // pale mint through blue
+      fire: [350, 115], // red through yellow
+    },
+    SEM_HUED = 0.045, // OKLCh chroma under which a colour has no hue to speak of
+    SEM_TINT = 0.035; // the chroma of a hint in a palette of one or two inks
+  const s2l = v => ((v /= 255) <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  const l2s = v => Math.round(255 * clamp(v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055));
+  const lchCache = new Map();
+  function lchOf(c) {
+    let o = lchCache.get(c);
+    if (o) return o;
+    const p = R.parseColor(c),
+      r = s2l(p[0]),
+      g = s2l(p[1]),
+      b = s2l(p[2]),
+      l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b),
+      m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b),
+      q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b),
+      A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * q,
+      B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * q;
+    o = { L: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * q, C: Math.hypot(A, B), h: ((Math.atan2(B, A) * 180) / PI + 360) % 360 };
+    lchCache.set(c, o);
+    return o;
+  }
+  /** OKLCh → '#rrggbb', the chroma reduced until the colour is inside sRGB. */
+  function fromLch(L, C, h) {
+    for (let c = C; ; c *= 0.92) {
+      const A = c * Math.cos((h * PI) / 180),
+        B = c * Math.sin((h * PI) / 180),
+        l = Math.pow(L + 0.3963377774 * A + 0.2158037573 * B, 3),
+        m = Math.pow(L - 0.1055613458 * A - 0.0638541728 * B, 3),
+        q = Math.pow(L - 0.0894841775 * A - 1.291485548 * B, 3),
+        rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * q, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * q, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * q];
+      if (c < 0.002 || rgb.every(v => v >= -1e-4 && v <= 1 + 1e-4)) return '#' + rgb.map(v => l2s(v).toString(16).padStart(2, '0')).join('');
+    }
+  }
+  const hueGap = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+  const inRange = (h, [from, to]) => ((h - from + 360) % 360) <= ((to - from + 360) % 360);
+  const semCache = new WeakMap();
+  function semanticOf(list, natural, range) {
+    let m = semCache.get(list);
+    if (!m) semCache.set(list, (m = new Map()));
+    const key = natural + '|' + range;
+    if (m.has(key)) return m.get(key);
+    const near = nearest(list, natural),
+      n = lchOf(natural),
+      q = lchOf(near),
+      fits = z => z.C >= SEM_HUED && inRange(z.h, range);
+    let out = near;
+    if (n.C >= SEM_HUED && !fits(q)) {
+      const right = list.filter(c => fits(lchOf(c))),
+        maxC = Math.max(...list.map(c => lchOf(c).C)),
+        families = [];
+      for (const c of list) {
+        const z = lchOf(c);
+        if (z.C >= SEM_HUED && !families.some(h => hueGap(h, z.h) < 35)) families.push(z.h);
+      }
+      if (right.length) out = nearest(right, natural);
+      else if (!families.length) out = near; // a palette of greys (noir): black and white is the look
+      else if (families.length >= 3) out = fromLch(q.L, Math.min(n.C, Math.max(q.C, Math.min(0.08, maxC))), n.h);
+      else out = fromLch(q.L, Math.min(n.C, SEM_TINT), n.h);
+    }
+    m.set(key, out);
+    return out;
+  }
   function colourOf(S, def, role, over) {
     if (over && over[role] != null) role = over[role];
     const pal = S.pal || {},
@@ -250,7 +329,12 @@
     if (role === 'ink') return S.ink;
     if (role === 'white') return pal.white || '#ffffff';
     if (role === 'accent') return pal.accent || list[0];
-    if (role === 'a' || role === 'b' || role === 'c') return def.natural[role] ? nearest(list, def.natural[role]) : list['abc'.indexOf(role) % list.length];
+    if (role === 'a' || role === 'b' || role === 'c')
+      return def.natural[role]
+        ? def.semantic[role]
+          ? semanticOf(list, def.natural[role], def.semantic[role])
+          : nearest(list, def.natural[role])
+        : list['abc'.indexOf(role) % list.length];
     return role; // a literal colour
   }
 
@@ -323,6 +407,7 @@
     PALEBLUE = '#8ecae6';
   define('sun', {
     about: 'a disc with twelve rays',
+    semantic: { a: HUES.sunny },
     natural: { a: YELLOW },
     parts: [{ d: circle(50, 50, 21), fill: 'a' }].concat(
       Array.from({ length: 12 }, (_, i) => {
@@ -346,6 +431,7 @@
   });
   define('tree', {
     about: 'a round-crowned tree on a trunk',
+    semantic: { a: HUES.green },
     natural: { a: GREEN, b: BROWN },
     parts: [
       { d: 'M44 58 H56 V94 H44 Z', fill: 'b' },
@@ -354,6 +440,7 @@
   });
   define('leaf', {
     about: 'a single leaf with a midrib',
+    semantic: { a: HUES.green },
     natural: { a: GREEN },
     parts: [
       { d: 'M50 6 C82 26 86 62 50 94 C14 62 18 26 50 6 Z', fill: 'a' },
@@ -362,6 +449,7 @@
   });
   define('seed', {
     about: 'a seed with a sprout',
+    semantic: { b: HUES.green },
     natural: { a: BROWN, b: GREEN },
     parts: [
       { d: 'M50 44 C74 50 76 84 50 94 C24 84 26 50 50 44 Z', fill: 'a' },
@@ -370,9 +458,10 @@
       { d: 'M50 22 C58 6 76 8 80 10 C76 26 60 30 50 22 Z', fill: 'b' },
     ],
   });
-  define('drop', { about: 'a water drop', natural: { a: BLUE }, parts: [{ d: 'M50 6 C62 30 80 46 80 64 A30 30 0 0 1 20 64 C20 46 38 30 50 6 Z', fill: 'a' }, { d: 'M34 62 A17 17 0 0 0 46 80', stroke: 'white', width: 4 }] });
+  define('drop', { about: 'a water drop', semantic: { a: HUES.water }, natural: { a: BLUE }, parts: [{ d: 'M50 6 C62 30 80 46 80 64 A30 30 0 0 1 20 64 C20 46 38 30 50 6 Z', fill: 'a' }, { d: 'M34 62 A17 17 0 0 0 46 80', stroke: 'white', width: 4 }] });
   define('flame', {
     about: 'a flame',
+    semantic: { a: HUES.fire, b: HUES.fire }, // fire is any hue from red to yellow
     natural: { a: ORANGE, b: YELLOW },
     parts: [
       { d: 'M50 4 C58 28 82 40 80 66 A30 30 0 0 1 20 66 C20 52 28 44 34 34 C38 44 42 46 44 44 C40 28 44 14 50 4 Z', fill: 'a' },
@@ -408,6 +497,7 @@
   });
   define('globe', {
     about: 'the Earth: ocean disc with two land masses',
+    semantic: { a: HUES.water, b: HUES.green },
     natural: { a: BLUE, b: GREEN },
     parts: [
       { d: circle(50, 50, 42), fill: 'a' },
@@ -433,6 +523,7 @@
   });
   define('snowflake', {
     about: 'a six-armed ice crystal',
+    semantic: { a: HUES.icy },
     natural: { a: PALEBLUE },
     parts: Array.from({ length: 6 }, (_, i) => {
       const a = (i / 6) * TAU - PI / 2,
@@ -447,6 +538,7 @@
   });
   define('ice', {
     about: 'an ice cube',
+    semantic: { a: HUES.icy },
     natural: { a: PALEBLUE, b: '#ffffff' },
     parts: [
       { d: 'M18 34 L50 20 L82 34 V72 L50 88 L18 72 Z', fill: 'a' },

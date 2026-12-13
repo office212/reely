@@ -48,6 +48,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from tools import _rhythm  # noqa: E402
+
 HELP = "three competing concepts for a topic (thesis, style or worlds, palette, sound, tension arc, loop, rewind moment), scored for novelty against the ledger, cost against //@deliver and fit"
 
 FORMAT = "reely-concepts/1"
@@ -463,7 +465,9 @@ def scaffold(topic, c, durations=None, loop=False):
         if "//@loop on" not in meta:
             meta.append("//@loop on")
     n = c["scenes"]
-    durs = durations or ([4] * n)
+    # the director's arc as lengths (tools/_rhythm.py): short beats among long ones, never all one length
+    durs = durations or _rhythm.durations(n)
+    budget = _rhythm.words(n)
     blocks = ["{ type: 'figure', object: 'question', label: '<the question>', at: 0 }", "{ type: 'figure', object: 'star', label: '<what changes>' }",
               "{ type: 'flow', steps: [{ label: '<first>' }, { label: '<then>' }] }"]
     scenes = []
@@ -471,7 +475,8 @@ def scaffold(topic, c, durations=None, loop=False):
         mark = "  // the turn: the rewind moment — " + c["rewind"]["moment"] if i + 1 == c["turn"] and not c["loop"] else ""
         title = js(f"<scene {i + 1} title>")
         first = ", transition: { intro: false }" if i == 0 and not loop else ""  # in a loop it would make the wrap a hard cut
-        scenes.append(f"      {{ bg: 'day', title: {{ text: {title}, at: 0 }}{first}, block: {blocks[i % len(blocks)]} }},{mark}")
+        scenes.append(f"      // {i + 1}. {_rhythm.roles(n)[i]} · say ≈ {budget[i]} words\n"
+                      f"      {{ bg: 'day', title: {{ text: {title}, at: 0 }}{first}, block: {blocks[i % len(blocks)]} }},{mark}")
     head = "\n".join(["//@title " + topic[:1].upper() + topic[1:], "//@bg #10131f", "//@ui #ffffff", *c["header"]["meta"], "//@fonts default",
                       "//@durations " + ", ".join(f"{d:g}" for d in durs)])
     body = "\n".join("    " + ln for ln in c["header"]["video"])

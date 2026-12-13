@@ -839,9 +839,10 @@ projected size against `//@deliver` (`shorts` `youtube` `tiktok` `reels` cap the
 `<N>MB`; without the key, 16 MB as a reference — the scaffolds write `//@deliver shorts` instead of moving that default,
 because the judge's cost measure is required and a new default would change every older video's verdict). The predicted
 kbit/s is the frame model corrected against whole records (`_cost.RECORDS_FIT`: ÷ A · (MAD with the texture held still
-+ 0.5)^B, and a residual for neon and watercolor — a moved shape is cheap for a motion vector, a boil is not): fitted on
-eleven records in nine styles (`tests/unit/cost_calibration.json`; `python3 tools/_cost.py records …` fits it again), it
-put the neon test video at 0.99× its recording (1.73× before) and 89 % of scenes within ± 30 % (49 % before). A texture that moves while nothing directed does is a warning:
++ 0.5)^B, and a residual for halftone, neon, noir, origami and watercolor — a moved shape is cheap for a motion vector, a boil is
+not): fitted on seventeen records in ten styles (`tests/unit/cost_calibration.json`; `python3 tools/_cost.py records …`
+fits it again), every video lands within 0.85–1.18× its recording (the neon test video 1.00×, 1.73× before; the halftone
+hiccup 0.92×, 0.79× under the eleven-record fit) and 90 % of scenes within ± 30 % (49 % before any correction). A texture that moves while nothing directed does is a warning:
 `texture boils: 6× the bitrate for no directed motion (…) — use //@texture static`. `//@texture static | live | off`
 sets the video's texture (without it the style decides: `retro` static, every other style live); a scene's `texture`
 key wins, and `texture: { accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` spends moving texture for one beat
@@ -1127,7 +1128,10 @@ picture peaks ≥ 3× the median motion, the sound swings ≥ 8 LU or a freeze /
 lengths' coefficient of variation, nothing at 0.03, all of it from 0.15, halved when the lengths only grow or only shrink;
 the shot sizes: a realistic subject never the same `camera.size` three times in a row; the rigs: a realistic shot's set ·
 light · look, or a 2D scene's named camera move, never three times in a row — each scene past the second of a run costs
-a quarter; its findings name the scene to change and the size, light or move to give it).
+a quarter; its findings name the scene to change and the size, light or move to give it — even narrated lengths, the
+scenes to give `pace: 'tight'`). The scaffolds (`reely new`, `concepts --scaffold`, `series episode`, the studio) give each
+beat its own word budget from director.js's `hold` (`tools/_rhythm.py`: the hook and the turn short, the mechanism and the
+payoff long), so a new video's lengths vary (cv ≥ 0.15) without only growing.
 Declared stillness is on purpose: a `time` freeze or a ≥ 1 s stretch where the tension curve is ≤ `calm` (0.15) is no dead
 stretch, a freeze, a `mix.mute` or a form's silence before its drop no dead air, a mute of all (or the form's) no loudness hole. One line per measure with its value, threshold and where (scene, time);
 the score is ONE headline number — 100 × Σ weight × credit ÷ Σ weight over the measures that apply (credit 1 for a pass,
@@ -1149,7 +1153,7 @@ past 6 s without a cut (at most 2 %), all × (1.2 − 0.4 × the designed tensio
 the end, the average share watched and the steepest seconds with their cause. Never part of the score: use it to
 compare versions of one video.
 `reely perfect` makes six kinds of edit only — `//@texture static` on a boil, `pace: 'tight'` on a scene with dead air
-at its tail, `at:` → `land:` on a late block, `reely narrate` again when the manifest is stale, **mix.lanes.music from
+at its tail (and on the scenes `judge.tighten_plan` picks when the lengths are even: the taste's cut rhythm, at most a third), `at:` → `land:` on a late block, `reely narrate` again when the manifest is stale, **mix.lanes.music from
 the tension curve** when the tension fit fails (r under 0.6): the music at −6 dB in the curve's calmest stretch and +2 dB
 at its peak, a straight map between, simplified to at most 16 eased keys written per scene (`'3:1.5'`), into the video's
 `mix` (a new one above `scenes`); a video that writes its own music lane is left alone (a mix-only edit: no frame is
@@ -2114,7 +2118,10 @@ Entrance (what `land` counts back from): 0.6 s for the container; the level then
 ### Object catalog
 
 Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).
-Every object is drawn with the active style's brushes and takes its colours from the active palette.
+Every object is drawn with the active style's brushes and takes its colours from the active palette — the palette colour
+nearest its natural one. An object whose colour is what it shows (`globe` `drop` `leaf` `tree` `seed` `sun` `ice` `snowflake`
+`flame`: objects.js `semantic`) keeps that hue in every palette: the nearest palette colour of the right hue, else a hint
+(the nearest colour turned to the hue, its lightness kept; a tint in a palette of one or two inks; a palette of greys as it is).
 
 | object | what it is |
 |---|---|

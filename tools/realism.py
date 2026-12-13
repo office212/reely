@@ -1227,7 +1227,7 @@ SHOTS_JS = """() => {
   const PEOPLE = (R && R.grammar && R.grammar.PEOPLE) || ['man', 'woman', 'elder', 'child', 'face'];
   const cam2d = c => c == null ? null : typeof c === 'string' ? c : Array.isArray(c) ? 'keys' : (c && typeof c.move === 'string' ? c.move : (c && c.keys ? 'keys' : null));
   return player.scenes.map(s => {
-    const def = s.def || {}, out = { camera: cam2d(def.camera), shot: false };
+    const def = s.def || {}, out = { camera: cam2d(def.camera), shot: false, paced: def.pace != null || def.lead != null || def.tail != null };
     if (!R) return out;
     const raw = def.shot || null;
     let d = {};

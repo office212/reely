@@ -11,6 +11,8 @@ clears the bar or nothing safe is left. Then it prints what only a human (or an 
 The fixes — each a small edit of the scene file, printed as a diff and logged with the measure that caused it:
   //@texture static      cost: "texture boils … for no directed motion" (the video's or the style's live texture)
   pace: 'tight'          dead air: the voice is silent too long after a scene's last word (its tail); then re-narrate
+                         taste: the scenes are all about one length (the cut rhythm) — a short beat on the scenes
+                         judge.tighten_plan picks (at most a third), so the lengths vary; then re-narrate
   land: '@word'          sync: a block whose `at: '@word'` makes it arrive after its word lands on the word instead
   mix.lanes.music        tension: the measured tension does not follow the designed curve (r under the bar's `r`) —
                          the music's level written as lanes that follow the curve (−6 dB in the calmest stretch, +2 dB
@@ -711,6 +713,8 @@ def cause(p):
         return f"{f['seconds']:.1f} s of silence after the last word of scene {p['fix']['scene']}"
     if p["measure"] == "sync":
         return f"block {f['block']} of scene {f['scene']} arrives {f['late']:.2f} s after “{f['word'].lstrip('@')}”"
+    if p["measure"] == "taste":
+        return f.get("message") or f.get("advice") or "the scene lengths are even"
     if p["measure"] == "tension":
         return f"the measured tension follows the curve at r = {f.get('r', 0):.2f}: the music's level does not move with it"
     msg = f.get("message") or ""
