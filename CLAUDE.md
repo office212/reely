@@ -1595,7 +1595,7 @@ arrangement from `relayout.ARRANGEMENTS` (the compositions among them) by its ro
 first, never twice in a row.
 Tests: `tests/unit/relayout_test.py`, `tests/browser/relayout.py`. Measured on battery, tides, moon and trees (`--fix` on copies, batch 7):
 the scenes ≥ 80 % like a delivered one 32 of 40 → 9, the mean closest likeness 86 % → 73 %, the worst 99 % → 92 %; 23 scenes
-re-laid, 21 by a composition and 2 by the cutaway's mirror, each hero 100–119 % of its size. Left for a person: a liquid,
+re-laid, 21 by a composition and 2 by the cutaway's mirror, each hero 100–119 % of its size; battery and tides re-laid judge 97 as before (proxy). Left for a person: a liquid,
 three zooms whose mirror stays at 82–88 % (a zoom is nearly symmetric), a graph whose rows read like another video's rows,
 two scenes whose blocks have no composition and two with no block.
 
