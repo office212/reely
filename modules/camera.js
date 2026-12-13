@@ -196,7 +196,7 @@
     o.sy = s.sy;
     o.sr = s.sr;
     o.shake = s.shake;
-    if (s.hx !== undefined || o.hx !== undefined) {
+    if (s.hx !== undefined || s.hz !== undefined || o.hx !== undefined) {
       o.hx = s.hx || 0;
       o.hy = s.hy || 0;
       o.hz = s.hz || 1;
@@ -785,6 +785,7 @@
     ready: () => !!(R.state && R.state.ready),
     cut: i => R.internals.transitionFor(i).duration, // the length of the cut INTO scene i
     marks: i => R.marks(i),
+    marksAt: (i, at) => R.marks(i, { at }), // what the safe guard measures: scene i's text at scene-local `at`
     scene: i => R.internals.scene(i),
     styleOf: i => R.internals.styleOf(i),
   };
@@ -1006,6 +1007,187 @@
     return k > 1 ? k * 1.002 : 1;
   }
   const STATE_KEYS = ['x', 'y', 'zoom', 'rot', 'sx', 'sy', 'sr'];
+
+  // ── the safe guard: the camera keeps the text where the apps do not cover it ──
+  /*
+   * A named move, the tension curve's energy and its peak (punch and sway), a punch-in or an angle of the edit may carry a
+   * label (or a kinetic word) into a margin the apps cover or into the button column. The guard measures where the
+   * scene's text is (Reel.marks at a sample every STEP s of the scene, before any camera) and, per frame, how far the
+   * camera's departure from the authored framing may go — λ, a share of it: x, y, rot and the hand linearly, the zooms in
+   * log — before any text box leaves the safe zone (by INSET px) or enters the right column. The camera is then scaled by
+   * a smooth minimum of 1 and that λ (a polynomial smin with a knee of KNEE): exactly the camera as written when no text
+   * comes within the knee of its limit, held just inside the edge when it would go further, and no snap between the two.
+   * Each sample's boxes count around its time: fully within ±STEP (a word that lands between two samples is guarded), fading
+   * out by ±2·STEP. Not guarded: the title and the captions (they stay put), keyframes (what they frame is written — only
+   * what a modifier adds on top of them is guarded), a whip (it carries the world off on purpose), `crop: true` on the
+   * camera or a key, a 3D style, a box the authored framing already puts outside (the layout QA's, not the camera's).
+   * The shake is kept as it is (an event, not a framing). Reel.camera.core.guard(T, i) says what it did.
+   */
+  const GUARD = { step: 0.5, knee: 0.25, inset: 6, tol: 2, iters: 14 };
+  const NOGUARD_STYLES = new Set(['realistic', 'three3d', 'space']);
+  /** Whether scene sc's camera is guarded at all (cached on the rig). */
+  function guarded(sc, i) {
+    if (sc.guard !== undefined) return sc.guard;
+    const rig = sc.rig,
+      st = host.styleOf(i);
+    sc.guard = !(
+      rig.crop ||
+      (rig.kind === 'keys' && rig.keys.some(k => k.crop)) ||
+      rig.move === 'whip' ||
+      (st && NOGUARD_STYLES.has(st.id))
+    );
+    if (sc.guard) sc.samples = new Map();
+    return sc.guard;
+  }
+  /** Scene i's text boxes at sample k (scene-local time t): [[x0, y0, x1, y1, corners]] in the world, before any camera. */
+  function sampleBoxes(sc, i, k, t) {
+    let got = sc.samples.get(k);
+    if (got) return got;
+    let marks;
+    compiling++;
+    try {
+      marks = host.marksAt ? host.marksAt(i, t) : host.marks(i);
+    } finally {
+      compiling--;
+    }
+    got = [];
+    for (const m of marks || []) {
+      if (m.kind !== 'text' || !(m.w > 0 && m.h > 0) || m.layer === 'hud') continue;
+      got.push(m.quad ? m.quad.map(p => [p[0], p[1]]) : [[m.x, m.y], [m.x + m.w, m.y], [m.x + m.w, m.y + m.h], [m.x, m.y + m.h]]);
+    }
+    sc.samples.set(k, got);
+    return got;
+  }
+  const smoothstep = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+  /** The upright bounds of a quad under matrix m → [x0, y0, x1, y1]. */
+  function boundsUnder(q, m, out) {
+    let x0 = Infinity,
+      y0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity;
+    for (const p of q) {
+      const x = m[0] * p[0] + m[2] * p[1] + m[4],
+        y = m[1] * p[0] + m[3] * p[1] + m[5];
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    out[0] = x0;
+    out[1] = y0;
+    out[2] = x1;
+    out[3] = y1;
+    return out;
+  }
+  /** The state a share lam of the way from base to full (shake kept), into o. */
+  function scaled(base, full, lam, o) {
+    o.x = base.x + lam * (full.x - base.x);
+    o.y = base.y + lam * (full.y - base.y);
+    o.zoom = base.zoom * Math.exp(lam * Math.log(full.zoom / base.zoom));
+    o.rot = base.rot + lam * (full.rot - base.rot);
+    o.sx = full.sx;
+    o.sy = full.sy;
+    o.sr = full.sr;
+    o.shake = full.shake;
+    if (full.hx !== undefined || full.hz !== undefined) {
+      o.hx = lam * (full.hx || 0);
+      o.hy = lam * (full.hy || 0);
+      o.hz = Math.exp(lam * Math.log(full.hz || 1));
+    } else o.hx = o.hy = o.hz = undefined;
+    return o;
+  }
+  const GM = [1, 0, 0, 1, 0, 0],
+    GB = [0, 0, 0, 0],
+    GS = identity(),
+    GBASE = identity(),
+    GFULL = identity(),
+    GB1 = identity();
+  /**
+   * Scene sc's state `out` at global T, held back so its text stays safe (see GUARD). Returns the share λ it kept (1: the
+   * camera as written, untouched).
+   * The way back to the authored framing goes in two legs when a modifier put a hand on the content (the tension peak's
+   * punch and sway): the hand gives way first, then the camera's own move — so a punch on the beat never pulls the move
+   * (and with it the background) back on every beat. A position s on the way: 0 the authored framing, 1 the camera
+   * without the hand, 2 all of it (1 without a hand).
+   */
+  function guard(sc, S, T, out) {
+    const i = S.i;
+    if (!(Number.isInteger(i) && i >= 0 && i < R.SCENES) || !guarded(sc, i)) return 1;
+    const base = GBASE;
+    base.x = CX;
+    base.y = CY;
+    base.zoom = 1;
+    base.rot = 0;
+    if (sc.rig.kind === 'keys') pose(sc.rig, env.loop && sc.rig.level === 'video' && T >= R.DURATION - 1e-9 ? T - R.DURATION : T, base);
+    const hand = !!(out.hx || out.hy || (out.hz !== undefined && out.hz !== 1));
+    if (out.x === base.x && out.y === base.y && out.zoom === base.zoom && out.rot === base.rot && !hand) return 1; // the authored framing: nothing to guard
+    const full = copy(GFULL, out),
+      b1 = copy(GB1, out),
+      max = hand ? 2 : 1;
+    if (hand) {
+      b1.hx = b1.hy = 0;
+      b1.hz = 1;
+    }
+    const path = (sv, o) => (!hand ? scaled(base, full, sv, o) : sv <= 1 ? scaled(base, b1, sv, o) : scaled(b1, full, sv - 1, o));
+    const z = R.ZONES,
+      s = z.safe,
+      r = z.right,
+      dur = R.SCENE_DURS ? R.SCENE_DURS[i] : R.SCENE_STARTS[i + 1] - R.SCENE_STARTS[i],
+      local = T - R.SCENE_STARTS[i],
+      step = GUARD.step,
+      K = Math.max(1, Math.ceil(dur / step - 1e-9)),
+      tk = k => Math.min(k * step, dur),
+      top = max + GUARD.knee;
+    let u = Infinity;
+    const M0 = matrix(path(0, GS), 1, [1, 0, 0, 1, 0, 0]),
+      k0 = Math.max(0, Math.floor((local - 2 * step) / step)),
+      k1 = Math.min(K, Math.ceil((local + 2 * step) / step));
+    for (let k = k0; k <= k1; k++) {
+      const t = tk(k),
+        d = (k === K && local > t) || (k === 0 && local < 0) ? 0 : Math.abs(local - t),
+        w = d <= step ? 1 : smoothstep(1 - (d - step) / step);
+      if (!(w > 0)) continue;
+      const boxes = sampleBoxes(sc, i, k, t);
+      for (const q of boxes) {
+        // the limits this box keeps: the safe zone INSET px in, or where the authored framing already has it (never
+        // further out); a box the authored framing puts outside is not the camera's to guard
+        const a = boundsUnder(q, M0, GB),
+          ax0 = a[0],
+          ay0 = a[1],
+          ax1 = a[2],
+          ay1 = a[3],
+          T0 = GUARD.tol;
+        if (ax0 < s.x - T0 || ay0 < s.y - T0 || ax1 > s.x + s.w + T0 || ay1 > s.y + s.h + T0 || (ax1 > r.x + T0 && ay1 > r.y + T0)) continue;
+        const lx0 = Math.min(s.x + GUARD.inset, ax0),
+          ly0 = Math.min(s.y + GUARD.inset, ay0),
+          lx1 = Math.max(s.x + s.w - GUARD.inset, ax1),
+          ly1 = Math.max(s.y + s.h - GUARD.inset, ay1),
+          cx = Math.max(r.x - GUARD.inset, Math.min(ax1, r.x + T0)),
+          cy = Math.max(r.y - GUARD.inset, Math.min(ay1, r.y + T0)),
+          ok = lam => {
+            const b = boundsUnder(q, matrix(path(lam, GS), 1, GM), GB);
+            return b[0] >= lx0 && b[1] >= ly0 && b[2] <= lx1 && b[3] <= ly1 && !(b[2] > cx && b[3] > cy);
+          };
+        const lim = Math.min(top, u * w); // no need to look past what already binds
+        if (ok(lim)) continue;
+        let lo = 0,
+          hi = lim;
+        for (let n = 0; n < GUARD.iters; n++) {
+          const mid = (lo + hi) / 2;
+          if (ok(mid)) lo = mid;
+          else hi = mid;
+        }
+        u = Math.min(u, lo / w);
+      }
+    }
+    if (!(u < top)) return 1; // nothing came within the knee of its limit: the camera exactly as written
+    // the smooth minimum of the whole way and u (never above either): held at the limit when far past it, eased in over the knee
+    const kn = GUARD.knee,
+      h = clamp(0.5 + (0.5 * (u - max)) / kn, 0, 1),
+      sv = Math.max(0, u + (max - u) * h - kn * h * (1 - h));
+    copy(out, path(sv, GS));
+    return sv / max;
+  }
   /** Scene S's camera state at global T, into `out` (base pose + shakes + modifiers). */
   function stateOf(sc, S, T, out) {
     // a loop's video-level camera is periodic: the outgoing picture of the cut into scene 1 (the last scene at D + local)
@@ -1034,6 +1216,7 @@
       }
       out.zoom = clamp(out.zoom, ZMIN, ZMAX);
     }
+    sc.lam = !compiling && !TEST.noGuard && host.ready() ? guard(sc, S, T, out) : 1; // the text kept out of the margins and the button column
     return out;
   }
   /** The clock a scene's camera reads: the unquantised global time (a style on twos still gets a smooth camera). */
@@ -1227,7 +1410,9 @@
     ctx.rect(m, m, W - 2 * m, H - 2 * m);
     ctx.clip();
   }
-  const TEST = { wholeSheet: false }; // Reel.camera.core.test: tests/browser/sheet_speed.py paints the whole sheet to compare
+  // Reel.camera.core.test: tests/browser/sheet_speed.py paints the whole sheet to compare; tests/browser/camera_guard.py
+  // turns the safe guard off (Reel.camera.core.unguarded(true)) to see what the camera would do without it
+  const TEST = { wholeSheet: false, noGuard: false };
   const BAND = 4; // px the framed sheet's own paint reaches inside its border, under the moving picture
   /**
    * Paint a framed sheet's border m px deep (and BAND px more) with paint(), not the whole frame: the moving picture
@@ -1502,6 +1687,7 @@
         env.loop = env.meta.loop === 'on';
         env.sig = null;
         Object.assign(host, answers || {});
+        if (answers && !answers.marksAt) host.marksAt = i => host.marks(i); // a session that gives one layout gives it at every time
         rigs = null;
         videoRig = undefined;
       },
@@ -1511,6 +1697,20 @@
       /** Scene i's compiled camera (rig, shakes, parallax, blur, cover…), or null. */
       rig: i => rigOf(i),
       /** How far (frame px) the frame travels during scene i's shutter at T — the smear's length (0: left sharp). */
+      /** The safe guard at global T in scene i: the share of the camera's departure from the authored framing it kept (1: all of it). */
+      guard(T, i) {
+        const n = i == null ? R.sceneAt(clamp(T, 0, R.DURATION)) : i,
+          sc = rigOf(n);
+        if (!sc) return 1;
+        stateOf(sc, host.scene(n), T, identity());
+        return sc.lam;
+      },
+      GUARD,
+      /** Tests only: the camera without its safe guard (true) or with it (false). */
+      unguarded(on) {
+        TEST.noGuard = !!on;
+        rigs = null;
+      },
       smearAt(T, i) {
         const sc = rigOf(i);
         if (!sc || !sc.blur) return 0;

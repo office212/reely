@@ -207,6 +207,14 @@ def rng(topic, seed):
     return r
 
 
+def draw(topic, seed, *keys):
+    """One deterministic number in [0, 1) for a topic, a seed and what it decides (an angle, a style, 'music' …): each
+    decision has its own draw, so a style or palette added to the catalog never moves the dice of another — a concept
+    changes only when the new one actually scores better."""
+    h = hashlib.sha256("|".join([topic.strip().lower(), str(seed)] + [str(k) for k in keys]).encode()).digest()
+    return int.from_bytes(h[:7], "big") / float(1 << 56)
+
+
 def uses(ledger, key, value):
     """How much the delivered videos used `value` for `key`: Σ RECENCY^k over the k-th newest video that did."""
     vids = list((ledger or {}).get("videos", []))[::-1]
@@ -352,7 +360,7 @@ def concepts(topic, n=3, seed=0, ledger=None, deliver=None, cat=None):
             cst, _ = cost([style] + worlds, seconds, deliver)
             ft, _ = fit(tw, cat["hints"][style], mood, angle)
             look = look_of(style, ledger) if ledger and ledger.get("videos") else None
-            return WEIGHTS["novelty"] * nov + WEIGHTS["cost"] * cst + WEIGHTS["fit"] * ft + LOOK * (look or 0.0) + 0.02 * r()  # the seed breaks near-ties
+            return WEIGHTS["novelty"] * nov + WEIGHTS["cost"] * cst + WEIGHTS["fit"] * ft + LOOK * (look or 0.0) + 0.02 * draw(topic, seed, angle, style, world)  # the seed breaks near-ties
         free = [s for s in cat["styles"] if s not in used["style"]] or cat["styles"]
         style = max(free, key=lambda s: (rate(s), s))
         world = None
@@ -363,10 +371,10 @@ def concepts(topic, n=3, seed=0, ledger=None, deliver=None, cat=None):
             world = max(rest, key=lambda s: (rate(style, s), s))
         pal_words = {p: words_of(cat["palettes"][p].get("about", "")) | {p} for p in cat["palettes"]}
         palette = max((p for p in cat["palettes"] if p not in used["palette"]), default=list(cat["palettes"])[0],
-                      key=lambda p: (len(tw & pal_words[p]) - uses(ledger, "palette", p), -list(cat["palettes"]).index(p) * 1e-3 + 0.01 * r()))
+                      key=lambda p: (len(tw & pal_words[p]) - uses(ledger, "palette", p), -list(cat["palettes"]).index(p) * 1e-3 + 0.01 * draw(topic, seed, angle, "palette", p)))
         lo, hi = TEMPO.get(mood, (90, 110))
-        tempo = int(lo + (hi - lo) * r())
-        key = KEYS[int(r() * len(KEYS)) % len(KEYS)]
+        tempo = int(lo + (hi - lo) * draw(topic, seed, angle, "tempo"))
+        key = KEYS[int(draw(topic, seed, angle, "key") * len(KEYS)) % len(KEYS)]
         scenes = 3 if loop else 10
         turn = 1 if loop else 7  # the director's arc: the turn is scene 7 of ten (the break of the arc)
         slots = {"Topic": "“" + topic[:1].upper() + topic[1:] + "”", "turn": turn, "setup": max(1, turn - 4), "before": f"{max(1, turn - 1)}:0",
