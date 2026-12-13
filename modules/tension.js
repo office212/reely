@@ -15,23 +15,32 @@
  * WHAT IT DRIVES (only in a video that has a curve; 0.5 is "as authored" everywhere)
  *   music        the generative score's intensity — pad level and brightness, sub, the arpeggio's density and drive —
  *                follows the curve continuously instead of stepping per scene (audio.js asks Reel.tension.at)
- *   camera       the named moves' energy: their travel, zoom and roll × (0.4 + 1.2 · tension) — calm moves less, a peak more
+ *   camera       the named moves' energy: their travel, zoom and roll × 0.2 + 1.6 · tension under 0.5, × 1 + 2.4 ·
+ *                (tension − 0.5) over it (2.2 at the peak) — calm moves less, a peak much more
  *   entrances    the blocks' entrances take × min(1, 1.3 − 0.6 · tension) of their time: faster above 0.5, never slower
  *                (a `land` stays on time)
  *   captions     the caption chip's and the highlight's pop × (0.4 + 1.2 · tension)
  *   texture      a moving texture's accent × (0.3 + 1.4 · tension); a still texture (//@texture static) starts to move
  *                above 0.75 (a scene's own `texture` key is final, as always)
- *   cuts         a transition takes × (1.35 − 0.7 · tension) of its length (a scene's own duration is final)
+ *   cuts         a transition takes × (1.35 − 0.7 · tension) of its length (1.35 in the stillest calm, 0.65 at the
+ *                peak; a scene's own duration is final); a cut into a calm stretch is soft
+ *                (`soft` = (0.5 − tension) / 0.15, 0…1): a push or a slide travels (1 − soft) of the way while the
+ *                new picture dissolves in, a fold or a curl fades its sheet as it leaves — a moving cut is the largest
+ *                change of picture in a short, and the calm's cuts should not be the video's busiest moments
  *   the peak     above 0.5 every 2D scene (whatever camera it writes; not a droste scene) punches in on each beat of the
  *                music (zoom × 1 + 0.06 · lift · pulse; not where the scene writes its own camera pulse) and sways in the
  *                hand (± 1.2 % of the width · lift, three slow seeded sines; whole cycles under //@loop on) —
- *                lift = (tension − 0.5) / 0.45, 0…1; Reel.tension.peak(T, i)
+ *                lift = (tension − 0.5) / 0.45, 0…1, the picture's √lift (on sooner than the mix's); punch 0.1, sway
+ *                2.2 % of the width at full lift; Reel.tension.peak(T, i)
  *   particles    below 0.5 a continuous field (a particles layer or block, the ambient layer) keeps 0.3 + 1.4 · tension
  *                of its particles — each by its own seeded rank, fading over the last 8 % (Reel.tension.densityAt)
- *   the mix      the music bus rides 10 dB per unit of tension (−5…+2.5 dB) and the effects 16 dB (−8…+3) around 0.5:
- *                bus lanes (Reel.tension.lanes) where the video's mix writes none of its own (a written lane wins)
+ *   the mix      the music bus rides the curve 16 dB a unit under 0.5 (down to −8 dB) and 10 over it (up to +3), and
+ *                the effects step back from the curve's own peak (Reel.tension.top(), when it reaches 0.7): +3 dB there,
+ *                22 dB a unit under it, down to −14 — a whoosh in the calm is never louder than the climax's music (a
+ *                curve without such a peak: 16 dB a unit around 0.5, −8…+3): bus lanes (Reel.tension.lanes) where the
+ *                video's mix writes none of its own (a written lane wins)
  *   the breath   a NARRATED video's whole mix (the master bus: the voice keeps its place over the rest) rides the curve
- *                too — −3.5 dB in the calm (10 dB a unit under 0.5), +1.5 dB at the peak (5 dB a unit over it):
+ *                too — −5 dB in the calm (14 dB a unit under 0.5), +2.5 dB at the peak (7 dB a unit over it):
  *                Reel.tension.breath — and the music and the beds stop for a beat before the cut into the scene where
  *                the curve peaks (Reel.tension.peakCut; a declared silence, after the last word before it). The voice
  *                holds a mix's short-term loudness still, so without it a narrated short is a loudness wall.
@@ -41,8 +50,10 @@
  *   the score    a genre score (modules/musicgenres.js) plays every note and hit × (0.62 + 0.76 · tension) and marks a
  *                cut as hard as the curve stands there (none under 0.25, the kick from 0.5); the director's stingers ring
  *                × (0.4 + 1.2 · tension), the turn's hit moved onto the scene where the curve peaks
- *   the duck     (audio.js) in a breath where the curve is under 0.5 the music stays ducked (fully at 0.25), so a calm
- *                pause does not swell; the duck up to 35 % shallower at the peak — and in a breathing narrated mix the
+ *   the duck     (audio.js) in a breath between phrases the music swells back only as far as the curve has climbed
+ *                toward its own peak (Reel.tension.holdAt: all of the duck held at 0.25, none at the peak; a curve that
+ *                never reaches 0.7: held under 0.5, fully at 0.25), so the gaps between the sentences grow with the arc
+ *                instead of pumping evenly at every cut; the duck up to 35 % shallower at the peak — and in a breathing narrated mix the
  *                music's voice band is carved under a phrase by the music's lift, that 35 % and 4 dB more, the breaths
  *                come up 1.5 dB and the music brightens and widens (audio.js PEAK)
  * Each is a function of the curve at the frame's time, so it is the same in every render.
@@ -161,26 +172,39 @@
   const active = () => !!points();
 
   // the drivers: each a pure function of the curve at a time (0.5 → exactly 1, as authored)
-  const camEnergy = z => 0.4 + 1.2 * z,
+  // the camera's named moves: × 0.2 in the stillest calm, as written at 0.5, × 2.2 at the peak (it climbs faster than it
+  // sinks: a climax is where the frame travels) · a cut: 1.35× as long in the stillest calm, 0.65× at the
+  // peak (no longer: a mask cut that runs past a second is an encoding-cost warning)
+  const camEnergy = z => (z < 0.5 ? 0.2 + 1.6 * z : 1 + 2.4 * (z - 0.5)),
     pace = z => Math.min(1, 1.3 - 0.6 * z),
     popOf = z => 0.4 + 1.2 * z,
-    cutOf = z => 1.35 - 0.7 * z;
+    cutOf = z => 1.35 - 0.7 * z,
+    // … and under 0.5 a moving cut is soft: its pictures travel (1 − soft) of the way while the new one dissolves in —
+    // 0 at 0.5, 1 from 0.35 down: the calmest cut is a dissolve (a moving cut over a thin-lined picture changes nearly
+    // every pixel it moves, however little it travels)
+    softOf = z => clamp((0.5 - z) / 0.15);
   // above 0.5 the picture gets energy of its own, whatever camera the scene writes (0 at 0.5 and under, 1 from 0.95):
   // a punch-in on every beat of the music and a hand-held sway — the climax breathes with the score
   const lift = z => clamp((z - 0.5) / 0.45),
-    DRIVE = { punch: 0.06, sway: 0.012, hz: [0.12, 0.52], decay: null, sub: 'beat' }, // the zoom on a beat at full lift · the sway × the frame width · its band
+    DRIVE = { punch: 0.1, sway: 0.022, hz: [0.12, 0.52], decay: null, sub: 'beat' }, // the zoom on a beat at full lift · the sway × the frame width · its band
     // below 0.5 the field thins: a continuous particle field (the fx layers, the ambient) keeps this share of its particles
     density = z => clamp(0.3 + 1.4 * z),
     // the music and the effects ride the curve: a bus lane in dB (0 at 0.5) when the video writes none of its own
-    LANE = { music: [10, -5, 2.5], fx: [16, -8, 3] },
+    // (dB a unit under 0.5 · over it · the floor · the ceiling): the calm sinks further than the peak rises
+    LANE = { music: [16, 10, -8, 3], fx: [16, 16, -8, 3] },
     laneDb = (bus, z) => {
-      const [k, lo, hi] = LANE[bus];
-      return Math.max(lo, Math.min(hi, k * (z - 0.5)));
+      const [calm, up, lo, hi] = LANE[bus];
+      return z < 0.5 ? Math.max(lo, calm * (z - 0.5)) : Math.min(hi, up * (z - 0.5));
     },
+    // a curve with a real peak (FXPEAK.min or higher): the effects step back from it — the lane is the ceiling at the
+    // peak and FXPEAK.slope dB lower a unit under it (down to the floor), so a whoosh in the calm is never louder than the
+    // climax's music; a curve without a peak keeps laneDb's lane
+    FXPEAK = { min: 0.7, slope: 22, floor: -14 },
+    fxDb = (z, top) => (top >= FXPEAK.min ? Math.max(FXPEAK.floor, LANE.fx[3] + FXPEAK.slope * (Math.min(z, top) - top)) : laneDb('fx', z)),
     // a narrated video breathes: the whole mix (the master bus — the voice with the rest, so the words keep their place
-    // over the music) 10 dB per unit of tension under 0.5, down to −3.5 dB from 0.15; 5 dB per unit over it, up to +1.5
+    // over the music) 14 dB per unit of tension under 0.5, down to −5 dB from 0.14; 7 dB per unit over it, up to +2.5
     // dB from 0.8 — the voice alone holds the short-term loudness still, a music lane moves a voiced mix by a LU or two
-    BREATH = { calm: 10, peak: 5, low: -3.5, high: 1.5 },
+    BREATH = { calm: 14, peak: 7, low: -5, high: 2.5 },
     breathDb = (z, depth = 1) => depth * (z < 0.5 ? Math.max(BREATH.low, BREATH.calm * (z - 0.5)) : Math.min(BREATH.high, BREATH.peak * (z - 0.5)));
   const named = c => typeof c === 'string' || (c && typeof c === 'object' && !Array.isArray(c) && typeof c.move === 'string');
   const plainObj = c => c && typeof c === 'object' && !Array.isArray(c);
@@ -217,7 +241,7 @@
    */
   const REST = { zoom: 1, dx: 0, dy: 0 };
   function peak(T, i) {
-    const L = lift(at(T)),
+    const L = Math.sqrt(lift(at(T))), // the picture's lift comes on sooner than the mix's: the climb already moves
       v = videoOf(),
       sc = Array.isArray(v.scenes) ? v.scenes[i] : null;
     if (!(L > 0) || !active() || !energised(v, sc)) return REST;
@@ -254,16 +278,40 @@
     }
     return state;
   }
+  /** The curve's height: its largest value over the video, sampled every 0.1 s (0.5 without a curve). Pure. */
+  let TOP = { pts: null, D: NaN, v: 0.5 };
+  function top() {
+    const p = points(),
+      D = R.DURATION;
+    if (!p) return 0.5;
+    if (TOP.pts === p && TOP.D === D) return TOP.v;
+    const n = Math.max(2, Math.ceil(D / 0.1));
+    let hi = 0;
+    for (let k = 0; k <= n; k++) hi = Math.max(hi, at((D * k) / n));
+    TOP = { pts: p, D, v: hi };
+    return hi;
+  }
+  /** The effects' lane at global T (dB): fxDb on the curve's own height. */
+  const fxAt = T => fxDb(at(T), top());
+  /**
+   * How much of the duck a breath between two phrases holds at global T, 0 (the music swells back fully) … 1 (it stays
+   * under): a curve with a real peak lets the music swell in a breath only as far as the curve has climbed toward that
+   * peak — all of it there, none at 0.25 — so the gaps between the sentences grow with the arc instead of pumping evenly;
+   * a curve without a peak holds all of it at 0.25 and under, none from 0.5 (pure).
+   */
+  const holdOf = (z, hi) => (hi >= FXPEAK.min ? clamp((hi - z) / (hi - 0.25)) : clamp((0.5 - z) / 0.25));
+  const holdAt = T => holdOf(at(T), top());
   /** The bus lanes the curve writes: { music, fx } rows [t, dB, ease] every 0.25 s over the video (pure). */
   function lanes(D = R.DURATION) {
     if (!active() || !(D > 0)) return null;
     const out = { music: [], fx: [] },
-      n = Math.max(2, Math.ceil(D / 0.25));
+      n = Math.max(2, Math.ceil(D / 0.25)),
+      hi = top();
     for (let k = 0; k <= n; k++) {
       const t = (D * k) / n,
         z = at(t);
       out.music.push([t, +laneDb('music', z).toFixed(3), 'linear']);
-      out.fx.push([t, +laneDb('fx', z).toFixed(3), 'linear']);
+      out.fx.push([t, +fxDb(z, hi).toFixed(3), 'linear']);
     }
     return out;
   }
@@ -307,7 +355,7 @@
   let undrive = null;
   const entrancePace = (S, t0) => pace(at(R.SCENE_STARTS[S.i] + t0));
 
-  const api = { at, active, points: () => (points() || []).map(p => Object.assign({}, p)), compile, valueOf, ARCS, drivers: { camEnergy, pace, popOf, cutOf, lift, density, laneDb, breathDb }, lanes, breath, peakCut, BREATH, densityAt, peak, DRIVE };
+  const api = { at, active, points: () => (points() || []).map(p => Object.assign({}, p)), compile, valueOf, ARCS, drivers: { camEnergy, pace, popOf, cutOf, softOf, lift, density, laneDb, fxDb, holdOf, breathDb }, lanes, top, fxAt, holdAt, FXPEAK, LANE, breath, peakCut, BREATH, densityAt, peak, DRIVE };
   const def = R.extend({
     id: 'tension',
     order: 15,
@@ -316,6 +364,7 @@
     keys: { video: ['tension'], scene: ['tension'] },
     boot(env) {
       CACHE = { video: null, D: NaN, pts: null };
+      TOP = { pts: null, D: NaN, v: 0.5 };
       SWAYW = null;
       if (undrive) undrive();
       undrive = null;
@@ -345,11 +394,15 @@
     /** The cut into scene i takes longer when calm, shorter at a peak — unless the scene says its own duration. */
     transition(i, tr) {
       if (!active() || !(tr.duration > 0) || tr.type === 'cut') return;
-      const own = videoOf().scenes && videoOf().scenes[i] && videoOf().scenes[i].transition;
-      if (own && own.duration != null) return;
-      const k = cutOf(at(R.SCENE_STARTS[i]));
-      if (Math.abs(k - 1) < 1e-9) return;
-      return { duration: tr.duration * k };
+      const own = videoOf().scenes && videoOf().scenes[i] && videoOf().scenes[i].transition,
+        z = at(R.SCENE_STARTS[i]),
+        k = own && own.duration != null ? 1 : cutOf(z),
+        st = metaOf().style,
+        soft = st === 'realistic' || st === 'three3d' || st === 'space' ? 0 : softOf(z), // a 3D shot's cuts are its own
+        out = {};
+      if (Math.abs(k - 1) > 1e-9) out.duration = tr.duration * k;
+      if (soft > 0) out.soft = soft; // a moving cut in the calm travels less and dissolves (engine.js push / slide, cuts.js fold / curl)
+      return Object.keys(out).length ? out : undefined;
     },
     validate(video) {
       if (!video || typeof video !== 'object' || !wants(video)) return [];

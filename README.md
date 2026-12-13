@@ -961,8 +961,8 @@ music: { form: { sections: [['@start', 'intro'], ['3:0', 'build'], ['5:@now', 'd
 - **Silence as an effect.** Before the drop the music stops for a declared beat (`silence`; `hush: 'all'` mutes the
   whole mix and is refused when it would cut a word). `reely judge` reads it as on purpose: never dead air, never a
   loudness hole.
-- **A mix that breathes.** A narrated video with a tension curve rides it with the whole mix — −3.5 dB in the calm,
-  +1.5 dB at the peak, the voice moving with the rest so the words keep their place — and the music stops for a beat
+- **A mix that breathes.** A narrated video with a tension curve rides it with the whole mix — −5 dB in the calm,
+  +2.5 dB at the peak, the voice moving with the rest so the words keep their place — and the music stops for a beat
   before the cut into the peak's scene. The voice alone holds the loudness still: batch 4's shorts measured a short-term
   range of 2.5–2.9 LU, breathing they measure 4.4–5.6 (`mix: { breathe: false }` keeps the mix as written;
   `breathe: { add: ['master'] }` lays the breath over a master lane you wrote, which `reely perfect` does for you).

@@ -3025,9 +3025,12 @@
   }
   /** push (both pictures travel) and slide (the new one travels over the old). */
   function travel(ctx, B, env, both) {
-    const d = TRAVEL[env.opts.dir || 'left'] || TRAVEL.left,
+    // `soft` (0…1; modules/tension.js sets it on a cut in a calm stretch): the pictures travel only (1 − soft) of the way
+    // and the new one fades in over the move — a short push that dissolves, so a calm cut changes less of the frame
+    const soft = clamp(+env.opts.soft || 0),
+      d = TRAVEL[env.opts.dir || 'left'] || TRAVEL.left,
       m = env.frame,
-      span = d[0] ? W - 2 * m : H - 2 * m,
+      span = (d[0] ? W - 2 * m : H - 2 * m) * (1 - soft),
       dev = B.width / W || 1,
       snap = v => Math.round(v * dev) / dev, // whole device pixels: a fractional blit is resampled (blurred, and ~6× the cost on a CPU)
       k = clamp(env.k),
@@ -3035,7 +3038,8 @@
       oy = both ? snap(d[1] * span * k) : 0,
       ix = snap(-d[0] * span * (1 - k)),
       iy = snap(-d[1] * span * (1 - k));
-    const A = both ? env.outgoing() : null;
+    const A = both ? env.outgoing() : null,
+      fade = soft > 0 ? ease.ioSine(clamp(k / (0.2 + 0.6 * soft))) : 1; // the new picture's opacity: 1 as written
     ctx.save();
     if (m) clipSheet(ctx, m, true);
     if (A) blitInside(ctx, A, ox, oy, m);
@@ -3047,12 +3051,14 @@
         s = d[0] || d[1], // the shadow falls ahead of it, on the sheet it covers
         g = d[0] ? grad.linear(ctx, ex, 0, ex + s * sw, 0, ['rgba(0,0,0,.26)', 'rgba(0,0,0,0)']) : grad.linear(ctx, 0, ey, 0, ey + s * sw, ['rgba(0,0,0,.26)', 'rgba(0,0,0,0)']);
       ctx.fillStyle = g;
-      ctx.globalAlpha = Math.min(1, (1 - k) * 6);
+      ctx.globalAlpha = Math.min(1, (1 - k) * 6) * fade * (1 - soft); // a soft slide barely moves: no edge to shade
       if (d[0]) ctx.fillRect(s > 0 ? ex : ex - sw, 0, sw, H);
       else ctx.fillRect(0, s > 0 ? ey : ey - sw, W, sw);
       ctx.globalAlpha = 1;
     }
+    if (fade < 1) ctx.globalAlpha = fade;
     blitInside(ctx, B, ix, iy, m);
+    ctx.globalAlpha = 1;
     ctx.restore();
     borderFade(ctx, B, env);
     env.carry([1, 0, 0, 1, ix, iy], [1, 0, 0, 1, ox, oy]);

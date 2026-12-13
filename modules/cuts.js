@@ -116,6 +116,21 @@
     ctx.clip();
   };
   const QA = () => !!(R.qa && R.qa.on);
+  /**
+   * A calm cut (env.opts.soft 0…1: modules/tension.js sets it where the curve is calm): the new picture dissolves in over
+   * the moving sheet, up to soft × 1.4 of the way by half the cut, so the move is half seen and the frame changes less.
+   */
+  function softOver(ctx, B, env, s) {
+    const soft = clamp(+env.opts.soft || 0);
+    if (!(soft > 0)) return;
+    const a = Math.min(1, soft * 1.4) * smooth(0, 0.5, env.p);
+    if (!(a > 0)) return;
+    ctx.save();
+    clipTo(ctx, s);
+    ctx.globalAlpha = a;
+    ctx.drawImage(B, 0, 0, env.W, env.H);
+    ctx.restore();
+  }
   /** The layout QA: where the new scene shows — a layer filled where `paint(m)` paints black (inverted: where it does not). */
   function revealBy(env, paint, inverted) {
     if (!QA()) return;
@@ -333,7 +348,7 @@
       A = env.outgoing(),
       dev = A.width / W;
     // where the packet goes: off the sheet on the crease's far side, turning a little as it lifts
-    const travel = (keep + Math.min(len, keep) + 80) * go * -sgn,
+    const travel = (keep + Math.min(len, keep) + 80) * go * -sgn * (1 - clamp(+env.opts.soft || 0)), // a calm cut: a shorter way out
       tilt = -sgn * 0.07 * go,
       lift = Math.sin(PI * clamp(p * 1.2 - 0.1)) * 0.6 + go * 0.4;
     const R2 = (aa, bb, aw, bw) => (hor ? [aa, bb, aw, bw] : [bb, aa, bw, aw]); // (along, cross) → (x, y, w, h)
@@ -514,6 +529,7 @@
     }
     ctx.restore();
     ctx.restore();
+    softOver(ctx, B, env, s);
     env.border();
     // the layout QA: the new scene shows wherever the packet and its flap are not
     revealBy(
@@ -635,6 +651,7 @@
       ctx.restore();
     }
     ctx.restore();
+    softOver(ctx, B, env, s);
     env.border();
     revealBy(env, m => {
       m.beginPath();

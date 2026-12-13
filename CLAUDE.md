@@ -1297,10 +1297,21 @@ in the catalog), points `[[time, 0…1, ease], …]` in global times, or a scene
 intensity, named camera moves' energy, entrance speed (never slower), the captions' pop, the accent texture and each
 cut's length (not one whose `duration` the scene writes) — and, by default, the peak's own energy and the mix: above
 0.5 every 2D scene punches in on the beat and sways in the hand (whatever camera it writes; `Reel.tension.peak(T, i)`),
-below it a continuous particle field thins (to 0.3 + 1.4 × tension of its particles), the music bus rides −5…+2.5 dB and
-the effects −8…+3 dB with the curve (bus lanes where `mix.lanes` writes none), a genre score plays its notes as hard as
-the curve stands and marks only the cuts it calls for, and the director's stingers ring with it (the turn's hit on the
-curve's peak); in a calm breath the music stays ducked. **At the peak** of a narrated, breathing mix the words keep
+below it a continuous particle field thins (to 0.3 + 1.4 × tension of its particles), the music bus rides −8…+3 dB with
+the curve (16 dB a unit under 0.5, 10 over it), the effects step back from the curve's own peak (`Reel.tension.top()` ≥ 0.7:
++3 dB there, 22 dB a unit under it, down to −14 — a whoosh in the calm is never louder than the climax's music; a curve
+without such a peak: −8…+3 around 0.5; `Reel.tension.fxAt(T)`) — bus lanes where `mix.lanes` writes none —, a genre
+score plays its notes as hard as the curve stands and marks only the cuts it calls for, and the director's stingers ring
+with it (the turn's hit on the curve's peak). **The curve, followed** (batch 7: the judge's fit sat at ≈ 0.6 because every
+cut was the loudest and busiest moment of its stretch): a breath between two phrases lets the music swell back only as far
+as the curve has climbed toward its peak (`Reel.tension.holdAt(T)`: the whole duck held at 0.25, none at the peak), so the
+gaps grow with the arc instead of pumping at every cut; named camera moves take × 0.2 + 1.6 · tension under 0.5 and × 1 +
+2.4 · (tension − 0.5) over it (2.2 at the peak); a cut into the calm is
+**soft** (`soft` = (0.5 − tension) / 0.15, 0…1: a push or a slide travels (1 − soft) of the way while the new picture
+dissolves in, a fold or a curl fades its sheet as it goes — from 0.35 down the cut is a dissolve; a 3D style's cuts are
+its own); the peak's punch (0.1) and sway (2.2 % of the width) come on as √lift. Measured on the proxy (r before → after):
+battery 0.61 → 0.78, tides 0.62 → 0.76, moon 0.58 → 0.78, trees 0.67 → 0.80, volcano 0.69 → 0.80; the effects step back in
+the calm (`fxAt`: from −14 dB) and the loudness range grew 0.6–1.7 LU (`docs/quality/batch7-g3/`). **At the peak** of a narrated, breathing mix the words keep
 their margin and the music grows where no one speaks (audio.js `PEAK`): the broadband duck is as it was (a third shallower at
 the peak), but under a phrase the music's voice band — two broad bells at 650 Hz and 2.5 kHz on the music, its reverb and
 the bed — is carved by what the curve's lane lifted the music, that third and 4 dB more × the lift (`Reel.audio.carveDb(T)`;
@@ -1314,7 +1325,7 @@ shapes — so it prints the same r, the component's points, the score without it
 `--with-voice` (the whole mix: the old measure), `--no-audio`, `--step` and `--no-judge` measure on the full-size page
 instead, a diagnostic r of their own beside the judge's component.
 **The breath** (a narrated video with a curve; `tests/breath.scene.js`): the voice holds a mix's short-term loudness
-still, so the whole mix rides the curve on the master bus too — −3.5 dB in the calm, +1.5 dB at the peak
+still, so the whole mix rides the curve on the master bus too — −5 dB in the calm, +2.5 dB at the peak
 (`Reel.tension.breath`; the voice moves with the rest, so it keeps its place over the music) — and the music and the beds
 stop for a beat before the cut into the scene where the curve peaks (after the last word before it; a declared silence the
 judge and `reely qa` read as on purpose; the tension fit reads through it). A short-term range of 2.5–3 LU opens to 4–6.
@@ -2426,7 +2437,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `series` | 5 | series — //@series <name> lays series/<name>.json (a bible: cast, set, light, look, music, an opening) under the scene file: a scene's `series: 'opening'` is the bible's template, a shot's subject named after a cast member is that member, a shot without a set or a light takes the bible's | scene `series` | validate |
 | `motion` | 10 | motion signatures — //@motion classic \| style \| <style id> and a video-level `motion` give blocks' entrances, the actor, tracks' enter / exit and the camera the style's ease, overshoot, anticipation, settle, twos and stagger; S.move(at, opts), Reel.motion.anticipate / overshoot / follow / arc / hold; the `pulse:` key's checks | video `motion` · meta `motion` | boot, scene, validate |
 | `life` | 14 | secondary motion that keeps a settled 2D block scene alive, directed by the narration — `life: 'auto'` (next to `scenes`, or on a scene; `false` turns it off): the content re-frames a step on each new phrase (the camera's hand: the background holds still) and the scene's hero pictures swell on the words the voice leans on; `life: { reframe, accent }` scales a part (0…2) | scene `life` · video `life` | boot, validate |
-| `tension` | 15 | the tension curve — `tension: 'rise-break-release'` (a named arc), points [[time, value, ease], …] or a scene's `tension: 0.8`; Reel.tension.at(T), S.tension; it drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture's accent and the cuts' length | scene `tension` · video `tension` | boot, scene, transition, validate |
+| `tension` | 15 | the tension curve — `tension: 'rise-break-release'` (a named arc), points [[time, value, ease], …] or a scene's `tension: 0.8`; Reel.tension.at(T), S.tension; it drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture's accent and the cuts' length | scene `tension` · video `tension` | boot, scene, transition, top, validate |
 | `cuts` | 16 | premium cuts and paper folds — transition types fold (a paper fold), curl (a page curl), shape (circle, diamond, blob or a library object grows from a point), liquid (a fluid wipe with a meniscus), zoom (zoom-through with motion blur), flash (a light leak), panels (the picture splits into panels that slide apart), stripes (venetian stripes), each with its own length, ease and sound; a `fold` block (a card that unfolds: gatefold, accordion, corner); a scene's `rack: '@word'` racks the lens's focus onto the figure on the word | scene `rack` | boot, validate |
 | `edit` | 17 | the director's eye — `coverage: ['front', '3/4']` (two angles of a scene and an edit between them on the phrases), `punch: 'auto' \| ['@word']` (jump cuts ~1.2× closer on the stressed words), `insert: { at: '@word', dur, block \| object \| shot }` (a B-roll cutaway while the narration runs on); Reel.edit.plan(i) / at(i, t) / cuts() | scene `punch` `coverage` `insert` | boot, world, validate |
 | `multiplane` | 18 | real depth — `planes: [{ depth: 0…3, object \| objects \| draw \| block \| track, at, size, blur }]` on a scene or the video move with the camera by their depth (travel × depth, zoom^depth), sorted far to near; `lens: { focus, aperture, bokeh, haze, vignette, grain }` blurs each plane by \|depth − focus\| × aperture (a rack focus as a track or a camera key's focus), opens its highlights into bokeh and tints far planes; text stays sharp | scene `planes` `lens` · video `planes` `lens` | boot, world, validate |

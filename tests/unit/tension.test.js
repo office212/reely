@@ -121,8 +121,8 @@ test('the peak drives: neutral at 0.5 and under, more toward 1', () => {
   assert.ok(d.density(0) < 0.5 && d.density(0.25) < 1);
   assert.strictEqual(d.laneDb('music', 0.5), 0);
   assert.strictEqual(d.laneDb('fx', 0.5), 0);
-  assert.ok(d.laneDb('music', 0) < 0 && d.laneDb('music', 1) > 0 && d.laneDb('fx', 0) < d.laneDb('music', 0));
-  for (let z = 0; z <= 1; z += 0.05) assert.ok(d.laneDb('music', z) >= -5 && d.laneDb('fx', z) <= 3);
+  assert.ok(d.laneDb('music', 0) < 0 && d.laneDb('music', 1) > 0 && d.fxDb(0, 1) < d.laneDb('music', 0));
+  for (let z = 0; z <= 1; z += 0.05) assert.ok(d.laneDb('music', z) >= -8 && d.laneDb('fx', z) <= 3);
 });
 
 test('the peak: the world sways (and closes over a loop); nothing without a curve or in the calm', () => {
@@ -151,4 +151,70 @@ test('the peak: the world sways (and closes over a loop); nothing without a curv
   const a = Rl.tension.peak(0, 0),
     b = Rl.tension.peak(12, 3);
   assert.ok(Math.abs(a.dx - b.dx) < 1e-6 && Math.abs(a.dy - b.dy) < 1e-6, `${a.dx},${a.dy} ≠ ${b.dx},${b.dy}`);
+});
+
+test('the calm sinks further than the peak rises: the camera and the music lane; the cuts as before', () => {
+  const R = load({ meta: META });
+  const d = R.tension.drivers;
+  near(d.camEnergy(0.5), 1);
+  near(d.camEnergy(1), 2.2);
+  near(d.camEnergy(0), 0.2);
+  near(d.cutOf(0.3), 1.14);
+  near(d.cutOf(0), 1.35);
+  near(d.cutOf(1), 0.65);
+  for (let z = 0.05; z <= 1; z += 0.05) assert.ok(d.camEnergy(z) > d.camEnergy(z - 0.05) && d.cutOf(z) <= d.cutOf(z - 0.05), `monotone at ${z}`);
+  near(d.laneDb('music', 0.3), -3.2);
+  assert.strictEqual(d.laneDb('music', 0), -8);
+  assert.strictEqual(d.laneDb('music', 1), 3);
+});
+
+test("the effects step back from the curve's own peak; a breath swells only as far as the curve has climbed", () => {
+  const R = load({ meta: META });
+  const d = R.tension.drivers;
+  // a curve that peaks: the ceiling at the peak, 22 dB a unit under it, down to −14
+  assert.strictEqual(d.fxDb(1, 1), 3);
+  near(d.fxDb(0.5, 1), -8);
+  assert.strictEqual(d.fxDb(0, 1), -14);
+  near(d.fxDb(0.8, 0.8), 3);
+  // a curve without a peak (its height under 0.7) keeps the old lane: neutral at 0.5
+  assert.strictEqual(d.fxDb(0.5, 0.5), 0);
+  assert.strictEqual(d.fxDb(0.3, 0.6), d.laneDb('fx', 0.3));
+  // the breath's hold: none at the peak, all of it at 0.25 — on a curve without a peak, as before (0.25 … 0.5)
+  assert.strictEqual(d.holdOf(1, 1), 0);
+  assert.strictEqual(d.holdOf(0.25, 1), 1);
+  near(d.holdOf(0.625, 1), 0.5);
+  assert.strictEqual(d.holdOf(0.5, 0.5), 0);
+  assert.strictEqual(d.holdOf(0.25, 0.6), 1);
+  near(d.holdOf(0.375, 0.6), 0.5);
+  // on a video: the height is the curve's, the lanes and the hold read it
+  vid(R, { tension: [[0, 0.2], [6, 0.9, 'linear'], [12, 0.3, 'linear']] });
+  near(R.tension.top(), 0.9, 1e-9);
+  near(R.tension.fxAt(6), 3, 1e-9);
+  near(R.tension.fxAt(0), Math.max(-14, 3 + 22 * (0.2 - 0.9)), 1e-9);
+  assert.strictEqual(R.tension.holdAt(6), 0);
+  const L = R.tension.lanes();
+  assert.ok(L.fx.every(r => r[1] <= 3 && r[1] >= -14) && L.fx[24][1] === 3 && L.fx[0][1] < -10, JSON.stringify(L.fx.slice(0, 3)));
+  vid(R, { tension: 'steady' });
+  assert.strictEqual(R.tension.top(), 0.5);
+  assert.ok(R.tension.lanes().fx.every(r => r[1] === 0) && R.tension.holdAt(3) === 0, 'a level curve at 0.5: the effects and the breaths as authored');
+});
+
+test('a moving cut in the calm is soft: it travels less and dissolves; at 0.5 and over it is as written', () => {
+  const R = load({ meta: META });
+  const d = R.tension.drivers;
+  assert.strictEqual(d.softOf(0.5), 0);
+  assert.strictEqual(d.softOf(0.9), 0);
+  near(d.softOf(0.425), 0.5, 1e-12);
+  near(d.softOf(0.35), 1, 1e-12);
+  assert.strictEqual(d.softOf(0), 1);
+  vid(R, { tension: [[0, 0.3], [12, 0.3]] });
+  const c = R.tension.transition(1, { type: 'push', duration: 0.9 });
+  near(c.soft, 1, 1e-12);
+  near(c.duration, 0.9 * 1.14, 1e-12);
+  const own = vid(R, { tension: [[0, 0.3], [12, 0.3]] });
+  own.scenes[1].transition = { type: 'push', duration: 0.5 };
+  assert.deepStrictEqual(load.plain(R.tension.transition(1, { type: 'push', duration: 0.5 })), { soft: 1 }, 'its own length is final; it is still soft');
+  vid(R, { tension: 'steady' });
+  assert.strictEqual(R.tension.transition(1, { type: 'push', duration: 0.9 }), undefined, 'a level 0.5: the cut as written');
+  assert.strictEqual(R.tension.transition(1, { type: 'cut', duration: 0 }), undefined);
 });
