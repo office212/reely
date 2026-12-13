@@ -42,12 +42,12 @@
       { bg: 'soft', title: 'Straws inside the *trunk*', transition: { type: 'curl', from: 'bottom-right' },
         say: 'From there the water climbs through the xylem, bundles of hollow dead cells that run like thin straws, all the way from the roots to every leaf.',
         camera: { move: 'drift', dir: 'left' },
-        block: { type: 'cutaway', shape: 'rings', layers: [{ label: 'bark', note: 'armour' }, { label: 'xylem', note: 'water straws', at: '@xylem', size: 1.6, color: 4 }, { label: 'heartwood', note: 'old and dry', at: '@straws' }] } },
+        block: { type: 'cutaway', shape: 'rings', layers: [{ label: 'bark', note: 'armour' }, { label: 'xylem', note: 'water straws', at: '@xylem', size: 1.6, color: 4 }, { label: 'heartwood', note: 'old and dry', land: '@dead' }] } },
       // 5. proof
       { bg: 'cool', title: 'Push or *pull?*', transition: { type: 'shape', shape: 'circle', at: [540, 900] },
         say: 'But nothing pushes from below. Cut a flower and stand it in water, and it keeps drinking with no roots.',
         camera: { move: 'orbit', dir: 'right' },
-        block: { type: 'comparison', left: { object: 'seed', label: 'roots push', note: 'far too weak' }, right: { object: 'leaf', label: 'leaves pull', note: 'the real engine', at: '@drinking' }, vs: 'or', highlight: 'right' } },
+        block: { type: 'comparison', left: { object: 'seed', label: 'roots push', note: 'far too weak' }, right: { object: 'leaf', label: 'leaves pull', note: 'the real engine', land: '@flower' }, vs: 'or', highlight: 'right' } },
       // 6. consequence
       { bg: 'day', title: 'The sun does the *work*', transition: { type: 'stripes', count: 7, angle: -12 },
         say: 'The pull starts up in the leaves. Sunlight warms them, and water escapes as vapour through thousands of tiny pores.',
@@ -59,7 +59,7 @@
         say: 'And water clings to water. The whole column is *one rope*.',
         camera: { move: 'static', shake: [['@rope', 0.6, 0.5]] },
         particles: [{ kind: 'bubbles', burst: '@rope', origin: [540, 900], count: 40, layer: 'front' }],
-        blocks: [{ type: 'figure', object: 'drop', slot: 'top', at: 0 }, { type: 'kinetic', style: 'slam', slot: 'bottom', emphasis: ['@rope'] }] },
+        blocks: [{ type: 'figure', object: 'drop', slot: 'top', at: 0 }, { type: 'kinetic', style: 'slam', box: { x: 150, y: 950, w: 780, h: 380 }, emphasis: ['@rope'] }] },
       // 8. reframe
       { bg: 'night', title: 'Beating every *pump*', transition: { type: 'zoom', amount: 3 },
         say: 'Even the best suction pump can only lift water about ten metres. A redwood quietly pulls it up more than a hundred, every single day.',
