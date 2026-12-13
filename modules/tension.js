@@ -30,6 +30,14 @@
  *                of its particles — each by its own seeded rank, fading over the last 8 % (Reel.tension.densityAt)
  *   the mix      the music bus rides 10 dB per unit of tension (−5…+2.5 dB) and the effects 16 dB (−8…+3) around 0.5:
  *                bus lanes (Reel.tension.lanes) where the video's mix writes none of its own (a written lane wins)
+ *   the breath   a NARRATED video's whole mix (the master bus: the voice keeps its place over the rest) rides the curve
+ *                too — −3.5 dB in the calm (10 dB a unit under 0.5), +1.5 dB at the peak (5 dB a unit over it):
+ *                Reel.tension.breath — and the music and the beds stop for a beat before the cut into the scene where
+ *                the curve peaks (Reel.tension.peakCut; a declared silence, after the last word before it). The voice
+ *                holds a mix's short-term loudness still, so without it a narrated short is a loudness wall.
+ *                `mix: { breathe: false }` — the mix as written (no curve lanes); `breathe: { add: ['master'] }` (or
+ *                true: every bus) — the curve's lane added to a written one; `{ depth: 0…2, drop: 'beat' | 'half' |
+ *                seconds | false }`
  *   the score    a genre score (modules/musicgenres.js) plays every note and hit × (0.62 + 0.76 · tension) and marks a
  *                cut as hard as the curve stands there (none under 0.25, the kick from 0.5); the director's stingers ring
  *                × (0.4 + 1.2 · tension), the turn's hit moved onto the scene where the curve peaks
@@ -166,7 +174,12 @@
     laneDb = (bus, z) => {
       const [k, lo, hi] = LANE[bus];
       return Math.max(lo, Math.min(hi, k * (z - 0.5)));
-    };
+    },
+    // a narrated video breathes: the whole mix (the master bus — the voice with the rest, so the words keep their place
+    // over the music) 10 dB per unit of tension under 0.5, down to −3.5 dB from 0.15; 5 dB per unit over it, up to +1.5
+    // dB from 0.8 — the voice alone holds the short-term loudness still, a music lane moves a voiced mix by a LU or two
+    BREATH = { calm: 10, peak: 5, low: -3.5, high: 1.5 },
+    breathDb = (z, depth = 1) => depth * (z < 0.5 ? Math.max(BREATH.low, BREATH.calm * (z - 0.5)) : Math.min(BREATH.high, BREATH.peak * (z - 0.5)));
   const named = c => typeof c === 'string' || (c && typeof c === 'object' && !Array.isArray(c) && typeof c.move === 'string');
   const plainObj = c => c && typeof c === 'object' && !Array.isArray(c);
   /** The sway's waves (3 sines a side, seeded); under //@loop on whole cycles over the video, so the frame closes. */
@@ -252,12 +265,47 @@
     }
     return out;
   }
+  /** The breath of a narrated mix: mix.lanes.master rows [t, dB, 'linear'] every 0.25 s over the video, × depth (pure). */
+  function breath(D = R.DURATION, depth = 1) {
+    if (!active() || !(D > 0) || !(depth > 0)) return null;
+    const out = [],
+      n = Math.max(2, Math.ceil(D / 0.25));
+    for (let k = 0; k <= n; k++) {
+      const t = (D * k) / n;
+      out.push([t, +breathDb(at(t), depth).toFixed(3), 'linear']);
+    }
+    return out;
+  }
+  /**
+   * The breath before the peak: where the curve first reaches its height (at least 0.7, and 0.3 over its calmest), the
+   * cut into that scene → { t: the cut, scene: its index (0-based), value } — null for a level curve, a peak in the
+   * first scene or no curve (pure).
+   */
+  function peakCut() {
+    if (!active()) return null;
+    const D = R.DURATION,
+      n = Math.max(2, Math.ceil(D / 0.1));
+    let hi = -1,
+      lo = 2,
+      tp = 0;
+    for (let k = 0; k <= n; k++) {
+      const t = (D * k) / n,
+        z = at(t);
+      if (z > hi + 1e-9) (hi = z), (tp = t);
+      lo = Math.min(lo, z);
+    }
+    if (hi < 0.7 || hi - lo < 0.3) return null;
+    const S0 = R.SCENE_STARTS || [];
+    let i = 0;
+    while (i + 1 < S0.length - 1 && S0[i + 1] <= tp + 1e-9) i++;
+    return i > 0 ? { t: S0[i], scene: i, value: hi } : null;
+  }
   /** The share of a continuous particle field kept at global T (1 without a curve, and from 0.5 up). */
   const densityAt = T => (active() ? density(at(T)) : 1);
   let undrive = null;
   const entrancePace = (S, t0) => pace(at(R.SCENE_STARTS[S.i] + t0));
 
-  const api = { at, active, points: () => (points() || []).map(p => Object.assign({}, p)), compile, valueOf, ARCS, drivers: { camEnergy, pace, popOf, cutOf, lift, density, laneDb }, lanes, densityAt, peak, DRIVE };
+  const api = { at, active, points: () => (points() || []).map(p => Object.assign({}, p)), compile, valueOf, ARCS, drivers: { camEnergy, pace, popOf, cutOf, lift, density, laneDb, breathDb }, lanes, breath, peakCut, BREATH, densityAt, peak, DRIVE };
   const def = R.extend({
     id: 'tension',
     order: 15,

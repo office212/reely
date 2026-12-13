@@ -14,9 +14,12 @@ The fixes — each a small edit of the scene file, printed as a diff and logged 
   land: '@word'          sync: a block whose `at: '@word'` makes it arrive after its word lands on the word instead
   mix.lanes.music        tension: the measured tension does not follow the designed curve (r under the bar's `r`) —
                          the music's level written as lanes that follow the curve (−6 dB in the calmest stretch, +2 dB
-                         at the peak, a few eased keys per scene); a video that writes its own music lane is left alone
+                         at the peak, a few eased keys per scene)
   mix.lanes.master       loudness: a wall (the short-term range under the bar's) in a video with a tension curve — the
                          whole mix a little with the curve (−3 dB in the calm, +1.5 dB at the peak), beside the music's lane
+  mix.breathe.add        either of those on a bus whose lane the video writes itself (a loop's lift at the wrap, a dip
+                         under a reveal): the authored lane is kept and the engine lays the curve's own lane over it
+                         (`mix: { breathe: { add: ['master'] } }`, added in dB) — once; a `breathe` it cannot extend is left to you
   reely narrate          the build refuses a stale narration manifest: narrate again, the way the manifest was made
                          (--estimate, the espeak voice, a --tts-cmd, --lead / --tail / --grid as it records them)
 It never edits narration text, titles or what a block shows. An edit it cannot place unambiguously (a scene built by a
@@ -503,8 +506,43 @@ def fix_lanes(src, rows, bus="music"):
     if kind != "object":
         return None, "the video's `mix.lanes` is not written in place — add the music lane there"
     if bus in keys_of(src, code, strings, lanes):
-        return None, f"the video writes its own mix.lanes.{bus} — an authored automation; follow the tension curve there yourself"
+        return fix_breathe(src, code, strings, mix, mkeys, bus)
     return src[:lanes[0] + 1] + f" {bus}: {lit}," + src[lanes[0] + 1:], None
+
+
+def fix_breathe(src, code, strings, mix, mkeys, bus):
+    """
+    The video writes its own mix.lanes.<bus> (an authored automation: a loop's lift at the wrap, a dip under a reveal):
+    compose with it instead of replacing it — `mix.breathe: { add: ['<bus>'] }` lays the tension curve's own lane for
+    that bus over the written one (added in dB, audio.js), exact at every written key. Refused when the mix already says
+    how it breathes in a form this cannot extend (`breathe: false`, a breathe that is not an object literal).
+    """
+    if "breathe" not in mkeys:
+        return src[:mix[0] + 1] + f" breathe: {{ add: [{quote(bus)}] }}," + src[mix[0] + 1:], None
+    kind, br = literal_at(src, code, strings, mkeys["breathe"][1])
+    if kind != "object":
+        return None, f"the video writes its own mix.lanes.{bus} and says how it breathes (`mix.breathe` is not an object) — follow the tension curve there yourself"
+    bkeys = keys_of(src, code, strings, br)
+    if "add" not in bkeys:
+        return src[:br[0] + 1] + f" add: [{quote(bus)}]," + src[br[0] + 1:], None
+    v, arr = bkeys["add"][1], None
+    if src[v] == "[" and code[v]:
+        depth = 0
+        for k in range(v, br[1]):
+            if code[k] and src[k] in "[]":
+                depth += 1 if src[k] == "[" else -1
+                if depth == 0:
+                    arr = (v, k + 1)
+                    break
+    if arr is None:
+        text = src[bkeys["add"][1]:bkeys["add"][1] + 4]
+        return None, ("the curve's lanes are already added to the written ones (`breathe: { add: true }`) — follow the tension curve there yourself"
+                      if text == "true" else "mix.breathe.add is not written in place — add the bus there yourself")
+    have = re.findall(r"['\"](\w+)['\"]", src[arr[0]:arr[1]])
+    if bus in have:
+        return None, f"the curve's {bus} lane is already added to the written one (mix.breathe.add) — follow the tension curve there yourself"
+    inner = src[arr[0] + 1:arr[1] - 1].strip()
+    return src[:arr[0]] + "[" + (inner + ", " if inner else "") + quote(bus) + "]" + src[arr[1]:], None
 
 
 def narrate_args(manifest):
