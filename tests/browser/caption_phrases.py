@@ -18,7 +18,11 @@ def run(h):
     n = len(p.starts) - 1
     scenes = p.eval("n => Array.from({ length: n }, (_, i) => Reel.internals.scene(i).words.map(w => [w.w, Reel.internals.scene(i).start + w.t0, Reel.internals.scene(i).start + w.t1]))", n)
     bad, outside, chips = [], [], set()
+    # a scene of kinetic type shows no chip: the type is its caption (scene 7 of trees)
+    kinetic = p.eval("n => Array.from({ length: n }, (_, i) => [].concat(Reel.internals.scene(i).blocks || Reel.internals.scene(i).block || []).some(b => b && b.type === 'kinetic') || !!Reel.internals.scene(i).kinetic)", n)
     for i, ws in enumerate(scenes):
+        if kinetic[i]:
+            continue
         for w, t0, t1 in ws:
             cap = caption_at(p, (t0 + t1) / 2)
             if not cap:
