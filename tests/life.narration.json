@@ -1,0 +1,15 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.45,
+  "duration": 23.96,
+  "scenes": [
+    {"text": "Water never stays put. It *climbs* into the sky, it rides the wind, and it falls again as rain, everywhere.", "start": 0.0, "duration": 8.98, "lead": 0.3, "words": [["Water", 0.3, 0.74], ["never", 0.74, 1.18], ["stays", 1.18, 1.62], ["put.", 1.62, 1.884], ["It", 2.104, 2.279], ["*climbs*", 2.279, 2.807], ["into", 2.807, 3.159], ["the", 3.159, 3.423], ["sky,", 3.423, 3.687], ["it", 3.907, 4.083], ["rides", 4.083, 4.523], ["the", 4.523, 4.787], ["wind,", 4.787, 5.139], ["and", 5.359, 5.623], ["it", 5.623, 5.799], ["falls", 5.799, 6.238], ["again", 6.238, 6.678], ["as", 6.678, 6.854], ["rain,", 6.854, 7.206], ["everywhere.", 7.426, 8.306]]},
+    {"text": "This scene holds still. Its picture lands, and then it waits for the next cut.", "start": 8.98, "duration": 7.38, "words": [["This", 9.88, 10.232], ["scene", 10.232, 10.672], ["holds", 10.672, 11.112], ["still.", 11.112, 11.552], ["Its", 11.771, 12.035], ["picture", 12.035, 12.651], ["lands,", 12.651, 13.091], ["and", 13.311, 13.575], ["then", 13.575, 13.927], ["it", 13.927, 14.103], ["waits", 14.103, 14.543], ["for", 14.543, 14.807], ["the", 14.807, 15.071], ["next", 15.071, 15.423], ["cut.", 15.423, 15.686]]},
+    {"text": "Warm air rises. Cold air sinks. Between them, the weather turns over and over.", "start": 16.36, "duration": 7.6, "words": [["Warm", 17.26, 17.612], ["air", 17.612, 17.876], ["rises.", 17.876, 18.316], ["Cold", 18.536, 18.888], ["air", 18.888, 19.151], ["sinks.", 19.151, 19.591], ["Between", 19.811, 20.427], ["them,", 20.427, 20.779], ["the", 20.999, 21.263], ["weather", 21.263, 21.879], ["turns", 21.879, 22.319], ["over", 22.319, 22.671], ["and", 22.671, 22.934], ["over.", 22.934, 23.286]]}
+  ]
+}

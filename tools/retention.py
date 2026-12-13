@@ -23,6 +23,7 @@ title, the first word) and half its opening motion (ramp(mean change, 0.5, 3.0))
 
     model(D, starts, motion, hook, gaps, tension) → {t, r, hazard, drivers, at3, half, end, avg, causes, ...}
                                                    (causes: each part's hazard summed over the video — what costs the most)
+                                                   (motion: the directed motion measured in each second, None where unknown)
     plot(path, rep, starts, title)                 → out/<name>/retention.latest.png
 """
 
@@ -106,6 +107,7 @@ def model(D, starts, motion, hook, gaps=(), tension=None):
     return {"format": FORMAT, "about": ABOUT, "t": ts, "r": out_r, "hazard": hazard, "hook": round(hook, 3),
             "at3": round(at(3.0), 3), "half": round(at(D / 2), 3), "end": round(out_r[-1], 3), "avg": round(avg, 3),
             "drops": [{"t": d["t"], "why": d["why"], "hazard": d["hazard"]} for d in worst],
+            "motion": [None if m is None else round(m, 3) for m in motion[:n]],
             "causes": {k2: round(v, 4) for k2, v in sorted(causes.items(), key=lambda kv: -kv[1])}}
 
 

@@ -421,6 +421,8 @@ def header(c):
     if c["loop"]:
         meta.append("//@loop on")
     video = [f"tension: {js(c['tension'])},"]
+    if c["style"] not in ("realistic", "three3d", "space"):
+        video.append("life: 'auto',")  # secondary motion: a settled scene re-frames on its phrases (modules/life.js)
     snd = {k: v for k, v in c["sound"].items() if v}
     if snd:
         video.append(f"sound: {js(snd)},")
