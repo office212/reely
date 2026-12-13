@@ -872,13 +872,15 @@
       if (T === PRESENT) reach = 1; // the block was always there: so was its line, and later events land on it
       S.paint.stroke(ctx, [a, b], { color: S.ink, width: 8, progress: reach, seed: 3, as: 'road' });
       fig(S, across ? box.x : lineX - 30, across ? lineY - 30 : box.y, across ? box.w : 60, across ? 60 : box.h, 'timeline');
+      // across: an icon never pushes its `when` (52 px type, ≈ 1.14 × its size tall) above the box
+      const iconMax = across ? Math.min(190, cell * 0.78, ev.some(e => e.when != null) ? 2 * (lineY - box.y - 34 - 30 - 18) : Infinity) : Math.min(150, cell * 0.7);
       ev.forEach((e, i) => {
         const [x, y] = P(i),
           k = pop(S, times[i], 0.45),
           r = 28;
-        if (e.object) S.obj(ctx, e.object, x, y, across ? Math.min(190, cell * 0.78) : Math.min(150, cell * 0.7), { k, params: e.params, colors: e.colors, seed: i });
+        if (e.object) S.obj(ctx, e.object, x, y, iconMax, { k, params: e.params, colors: e.colors, seed: i });
         else S.paint.dot(ctx, x, y, r * (k < 1 ? grow(k) : 1), { color: color(S, e.color == null ? 'accent' : e.color, i), seed: i, as: 'stop' });
-        const off = e.object ? (across ? Math.min(190, cell * 0.78) : Math.min(150, cell * 0.7)) / 2 + 18 : 54;
+        const off = e.object ? iconMax / 2 + 18 : 54;
         if (across) {
           const col = { x: x - cell / 2, y: box.y, w: cell, h: box.h };
           if (e.when != null) text(ctx, S, e.when, x, y - off - 34, { size: 52, maxWidth: cell - 16, maxLines: 1, k: pop(S, times[i] + 0.1), box: col, block: 'timeline', color: S.ink });

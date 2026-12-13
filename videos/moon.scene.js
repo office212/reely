@@ -43,7 +43,7 @@
       { bg: 'soft', title: 'Always *half* lit', transition: { type: 'push', dir: 'left' },
         say: 'And the Sun always lights exactly one half of the Moon. That bright half faces the Sun, wherever the Moon happens to be.',
         camera: { move: 'orbit', dir: 'left' },
-        block: { type: 'flow', steps: [{ label: 'sunlight', object: 'sun' }, { label: 'lit half', object: 'moon', land: '@"half"' }, { label: 'your eye', object: 'eye', land: '@bright' }] } },
+        block: { type: 'figure', object: 'moonphase', params: { phase: 'quarter' }, label: 'one half always lit', note: 'the half that faces the Sun', badge: '½', badgeAt: '@"half"', land: '@"Sun"' } },
       // 5. proof
       { bg: 'night', title: 'Try it at *home*', transition: { type: 'shape', shape: 'circle', at: [540, 900] },
         say: 'Try it tonight. Hold a ball near a lamp and slowly turn around. You will watch the same phases in your own room.',

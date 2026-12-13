@@ -11,7 +11,8 @@ blocks sit: two blocks swap their slots or turn from a stack into a row; one blo
 lower and smaller (`box:`), or a counter's icon becomes a figure of its own above the number (`blocks: [figure, counter]`).
 Every candidate is built and measured in the browser exactly as `reely fingerprint` measures (the same frames, the
 same 90 px cells), its layout QA run on the same frames; the one taken is the candidate with the least likeness to any
-delivered scene that is under the bar (WARN, 80 %) and has no layout error — ties go to the earlier, plainer edit.
+delivered scene that is under the bar (WARN, 80 %) and has no layout error — a centred one before one pushed to a side
+of the stage (`choose`), ties to the earlier, plainer edit.
 
 Arrangements (pure; `reely concepts --scaffold` and `reely new` use them): ARRANGEMENTS is a small library of block
 compositions written as scene-file text; `arrangements(n, ledger, roles)` deals one per scene, the ones the ledger's
@@ -272,7 +273,7 @@ def propose(scene, index, ledger, browser, say=print):
     own = F.name_of(scene)
     sp0, err0 = measure_scene(browser, scene, index)
     before = closest(sp0, ledger, own)
-    tried, best = [], None
+    tried, rows = [], []
     for label, new in candidates(src, index):
         sp, errs = measure_scene(browser, scene, index, new)
         if sp is None:
@@ -282,12 +283,34 @@ def propose(scene, index, ledger, browser, say=print):
         row = {"label": label, "shared": round(shared, 3), "video": video, "scene": other, "errors": errs[:3], "cells": len(F.tagged(sp))}
         tried.append(row)
         say(f"    tried: {label} — {shared:.0%} like {video} s{other}" + (f" · {len(errs)} layout error(s): {errs[0]}" if errs else ""))
-        if not errs and shared < F.WARN and (best is None or shared < best[0]["shared"] - 0.02):
-            best = (row, new)
+        rows.append((row, new))
+    best = choose(rows)
     out = {"scene": index + 1, "before": {"shared": round(before[0], 3), "video": before[1], "scene": before[2], "errors": err0[:3]}, "tried": tried,
            "best": best[0] if best else None, "src": best[1] if best else None,
            "diff": diff(src, best[1], scene.name) if best else None}
     return out
+
+
+OFF_CENTRE = ("to the left of the stage", "to the right of the stage")
+
+
+def choose(rows):
+    """
+    The re-layout to take from the measured candidates [(row, src)] (row: label, shared, errors) → (row, src) or None.
+    Eligible: no layout error and under the bar (WARN). A centred one (lower, higher, a split counter, two blocks' slots)
+    is taken before one pushed to a side of the stage — a block off the frame's axis reads as a mistake at full size —
+    and the side only when nothing centred clears the bar; within each, the least likeness (ties of 2 points or less go
+    to the earlier, plainer edit).
+    """
+    ok = [r for r in rows if r[0].get("shared") is not None and not r[0].get("errors") and r[0]["shared"] < F.WARN]
+    for group in ([r for r in ok if not any(w in r[0]["label"] for w in OFF_CENTRE)], ok):
+        best = None
+        for r in group:
+            if best is None or r[0]["shared"] < best[0]["shared"] - 0.02:
+                best = r
+        if best is not None:
+            return best
+    return None
 
 
 def drift_scenes(findings):
