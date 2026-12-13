@@ -838,9 +838,10 @@ projected size against `//@deliver` (`shorts` `youtube` `tiktok` `reels` cap the
 `<N>MB`; without the key, 16 MB as a reference — the scaffolds write `//@deliver shorts` instead of moving that default,
 because the judge's cost measure is required and a new default would change every older video's verdict). The predicted
 kbit/s is the frame model corrected against whole records (`_cost.RECORDS_FIT`: ÷ A · (MAD with the texture held still
-+ 0.5)^B, and a residual for neon and watercolor — a moved shape is cheap for a motion vector, a boil is not): fitted on
-eleven records in nine styles (`tests/unit/cost_calibration.json`; `python3 tools/_cost.py records …` fits it again), it
-put the neon test video at 0.99× its recording (1.73× before) and 89 % of scenes within ± 30 % (49 % before). A texture that moves while nothing directed does is a warning:
++ 0.5)^B, and a residual for halftone, neon, noir, origami and watercolor — a moved shape is cheap for a motion vector, a boil is
+not): fitted on seventeen records in ten styles (`tests/unit/cost_calibration.json`; `python3 tools/_cost.py records …`
+fits it again), every video lands within 0.85–1.18× its recording (the neon test video 1.00×, 1.73× before; the halftone
+hiccup 0.92×, 0.79× under the eleven-record fit) and 90 % of scenes within ± 30 % (49 % before any correction). A texture that moves while nothing directed does is a warning:
 `texture boils: 6× the bitrate for no directed motion (…) — use //@texture static`. `//@texture static | live | off`
 sets the video's texture (without it the style decides: `retro` static, every other style live); a scene's `texture`
 key wins, and `texture: { accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` spends moving texture for one beat

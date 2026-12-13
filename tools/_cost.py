@@ -112,7 +112,7 @@ ANCHORS = {
 # ── the correction measured on records ─────────────────────────────────────
 # MODEL is fitted frame by frame on the 2026-12-03 clips; held against whole records a week later it over-predicted: the
 # neon test video (videos/neuron.scene.js) at 1.73× its real bitrate. So `reely check`'s scene estimates were set against
-# the segments record.py wrote for eleven videos in nine styles (2026-12-10, the calibration data and its test:
+# the segments record.py wrote for eleven videos in nine styles (2026-12-10; seventeen in ten since 2026-12-13, the calibration data and its test:
 # tests/unit/cost_calibration.json, tests/unit/cost_calibration_test.py) — the over-prediction grows with the motion:
 # a moved shape is a large JPEG difference picture but a cheap motion vector, which the model cannot see, while a texture
 # that boils is noise no vector predicts. So the estimate is divided by A · (mad + OFF)^B, where mad is the scene's mean
@@ -121,7 +121,10 @@ ANCHORS = {
 # fitted by least squares on the log ratio, and by a style's own residual where two or more records of it agree (neon:
 # glows on black, which x264 predicts better than any JPEG measure says). Before → after, per video, predicted ÷ recorded:
 # see RECORDS_FIT["about"]. `python3 tools/_cost.py records tests/unit/cost_calibration.json` fits it again.
-RECORDS_FIT = {"A": 1.0097, "B": 0.338, "OFF": 0.5, "MAD": (0.25, 4.617), "STYLE": {"neon": 1.235, "watercolor": 0.857}, "about": "eleven records, predicted ÷ recorded per video before → after: neuron (neon) 1.73 → 0.99, 02-hit (neon) 1.69 → 1.07, 07-pulse (papercut) 1.50 → 0.96, 01-lighthouse (noir) 1.47 → 1.29, 05-camera (flat) 1.35 → 1.10, 10-director (pixel) 1.33 → 1.14, 04-stop (halftone) 1.21 → 1.02, retro's weave boiling 1.21 → 0.88, seed (watercolor) 1.09 → 1.13, 09-invented (thermal) 0.95 → 0.82, honey (watercolor) 0.90 → 0.90; per scene within ± 30 % 49 % → 89 %, within ± 50 % 74 % → 96 %"}
+# Refitted 2026-12-13 (seventeen records, ten styles): the halftone video videos/hiccup.scene.js projected 65 MB against
+# 82 MB recorded (0.79×) and origami's volcano 0.82× — dense dots and folded paper cost x264 more than their MAD says.
+# Restyled copies of volcano, neuron and honey (halftone, origami, noir) gave those styles the two records a residual needs.
+RECORDS_FIT = {"A": 1.0259, "B": 0.2164, "OFF": 0.5, "MAD": (0.25, 6.781), "STYLE": {"halftone": 0.954, "neon": 1.358, "noir": 1.156, "origami": 0.844, "watercolor": 0.884}, "about": "seventeen records, predicted ÷ recorded per video with the fit of 2026-12-10 → this one: hiccup (halftone) 0.79 → 0.92, volcano (origami) 0.82 → 1.07, neuron in origami 0.72 → 0.97, volcano in halftone 0.87 → 1.01, honey in halftone 0.91 → 1.03, volcano in noir 1.08 → 0.99, 01-lighthouse (noir) 1.29 → 1.15, neuron (neon) 0.99 → 1.00, 02-hit (neon) 1.07 → 1.04, 07-pulse (papercut) 0.96 → 1.10, 05-camera (flat) 1.10 → 1.16, 10-director (pixel) 1.14 → 1.18, 04-stop (halftone) 1.02 → 1.11, retro's weave boiling 0.88 → 0.97, seed (watercolor) 1.13 → 1.12, 09-invented (thermal) 0.82 → 0.85, honey (watercolor) 0.90 → 0.90; per scene within ± 30 % 80 % → 90 %, within ± 50 % 95 % → 98 % (the raw model before any correction: neuron 1.73×, 49 % of scenes within ± 30 %)"}
 
 
 def records_factor(mad, style=None, fit=None):
