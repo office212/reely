@@ -1205,6 +1205,19 @@ contrasty, the release warm and light; it needs `tension`), or keys
 under 3 : 1 gets the grade held back over it and `reely check` warns. `reely colorscript` paints the strip. Fields in the
 catalog ("Colour script").
 
+### The camera's safe guard (modules/camera.js, `GUARD`)
+
+The camera keeps the text safe by itself: a named move, the tension curve's energy and its peak (punch and sway), a
+punch-in or an angle of the edit is held back so that no text mark (the title and captions excepted: they stay put)
+leaves the safe zone or enters the button column. The scene's text is read with `Reel.marks` every 0.5 s (before any
+camera; a box counts fully ±0.5 s around its sample, fading out by ±1 s), and per frame the guard finds how much of the
+camera's departure from the authored framing those boxes allow — the peak's hand on the content gives way first, then
+the move — and takes a smooth minimum (a knee of 0.25), so the camera eases to a stop 6 px inside the limit, no snap. A
+camera that never comes within the knee is exactly as written (same pixels). Not guarded: keyframes as written (only a
+modifier's energy over them), a whip, `crop: true`, a 3D style, a box the authored framing already puts outside.
+`Reel.camera.core.guard(T, i)` → the share kept (1: all). Fixture `tests/camera_guard.scene.js`
+(`tests/browser/camera_guard.py`, `tests/unit/camera_guard.test.js`).
+
 ### Tension (modules/tension.js)
 
 `tension: 'rise-break-release'` (also `slow-burn` `pulse` `hook-hold` `crescendo` `decay` `steady` — see "Tension arcs"
