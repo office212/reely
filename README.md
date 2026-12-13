@@ -700,6 +700,9 @@ world (flat's confetti) or stays on the lens (blueprint's ruled border). A layou
 '@drops' (2.57 s)) has the world 82 px down and zoomed in to 1.16× at this time`. The stage has about 80 px of slack:
 keep the zoom under about 1.15 on a block that fills it. A crop on purpose says so: `crop: true` on a key
 (`[2.4, { zoom: 3.5, look: 'figure', crop: true }]`) or on the camera lets a figure leave the frame — a label never.
+Named moves, the tension curve's energy and peak, and punch-ins hold themselves back so that no label or kinetic word
+leaves the safe zone or enters the button column (the safe guard: a smooth stop just inside the limit; keyframes, whips
+and `crop: true` are left as written).
 In a bordered style (woodcut, halftone, blueprint, stainedglass) a moving camera keeps the world inside the border.
 
 **Tracks** are layers on the video's timeline, next to `scenes`: they do not cut when the scenes do.
