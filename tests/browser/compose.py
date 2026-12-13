@@ -22,7 +22,8 @@ def run(h):
             L = p.layout(t)
             errs = [msg for _k, level, msg, _b in sheet.layout_findings(L, t) if level == "error"]
             h.check(not errs, f"{style} scene {i + 1}: no layout error — {errs[:2]}")
-            heroes = [max((it["w"] * it["h"] for it in X(t)["items"] if it.get("kind") in ("figure", "text") and it.get("block")), default=0) for X in (p.layout, d.layout)]
+            heroes = [max(((it.get("own") or it)["w"] * (it.get("own") or it)["h"] for it in X(t)["items"] if it.get("kind") in ("figure", "text") and it.get("block")), default=0) for X in (p.layout, d.layout)]
+            # in the world, before the camera: the safe guard holds a composed hero's push-in back from the margin
             h.check(heroes[0] >= heroes[1] * 0.97, f"{style} scene {i + 1}: the hero {heroes[0]:.0f} px² against the default layout's {heroes[1]:.0f}")
             px = p.pixels(t)[540:1330, 40:1040, :3]
             h.check(px.std() > 12, f"{style} scene {i + 1}: the stage is a picture (std {px.std():.1f})")

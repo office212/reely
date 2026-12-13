@@ -1591,7 +1591,11 @@ the proposal is, in that order, the least like any delivered scene, under 80 %, 
 `reely perfect` lists it for a person (`--no-layout`). `reely concepts --scaffold` and `reely new` deal each scene an
 arrangement from `relayout.ARRANGEMENTS` (the compositions among them) by its role, the ones the ledger used least
 first, never twice in a row.
-Tests: `tests/unit/relayout_test.py`, `tests/browser/relayout.py`. Measured on battery, tides, moon and trees: MEASURED.
+Tests: `tests/unit/relayout_test.py`, `tests/browser/relayout.py`. Measured on battery, tides, moon and trees (`--fix` on copies, batch 7):
+the scenes ≥ 80 % like a delivered one 32 of 40 → 9, the mean closest likeness 86 % → 73 %, the worst 99 % → 92 %; 23 scenes
+re-laid, 21 by a composition and 2 by the cutaway's mirror, each hero 100–119 % of its size. Left for a person: a liquid,
+three zooms whose mirror stays at 82–88 % (a zoom is nearly symmetric), a graph whose rows read like another video's rows,
+two scenes whose blocks have no composition and two with no block.
 
 ### Variety (tools/stylediff.py)
 

@@ -1156,7 +1156,7 @@
   // Other ways to lay out a block that fills the stage: the same parts (the hero picture, the number, the labels) in
   // another composition — the hero against one margin with its words beside it, a number that dominates, a diagonal
   // comparison, a staircase of steps. The block's own `draw` is its default; `def.compose[name].draw(ctx, S, spec, A,
-  // T, ev)` draws a composition in A: the stage widened to the safe margins beside it (68 px a side at 9:16), so a
+  // T, ev)` draws a composition in A: the stage widened to the safe margins beside it (68 px a side at 9:16; inside a framed style's border), so a
   // hero keeps at least the size it has in the default layout. Text never enters the button column (it keeps left of
   // it below its top); a figure may (the layout QA lets a picture stand there, never a word).
   /** The rectangle a composition lays out in: the block's box, widened to the safe zone's margins when it spans the stage. */
@@ -1165,8 +1165,15 @@
       safe = Z.safe,
       st = S.stage;
     if (!safe || !st || box.w < st.w - 1) return box;
-    const gl = Math.max(0, Math.min(68, box.x - safe.x - 12)),
-      gr = Math.max(0, Math.min(68, safe.x + safe.w - (box.x + box.w) - 12));
+    // a framed style (woodcut's print, blueprint's ruler, halftone's panel): inside its border and 16 px off it
+    const sty = S.style,
+      cam = (sty && sty.camera) || {},
+      row = (sty && R.camera && R.camera.STYLES && R.camera.STYLES[sty.id]) || {},
+      border = +(cam.frame != null ? cam.frame : row.frame) || 0,
+      lo = Math.max(safe.x, border ? border + 16 : 0),
+      hi = Math.min(safe.x + safe.w, border ? S.W - border - 16 : Infinity);
+    const gl = Math.max(0, Math.min(68, box.x - lo - 12)),
+      gr = Math.max(0, Math.min(68, hi - (box.x + box.w) - 12));
     return { x: box.x - gl, y: box.y, w: box.w + gl + gr, h: box.h };
   }
   /** The right edge a label in A may reach when it ends at y1: left of the button column once it reaches the column's top. */
@@ -1220,7 +1227,7 @@
       draw(ctx, S, spec, A, T, ev = d => T + d) {
         const left = side === 'left',
           gap = 40,
-          size = Math.min(spec.size || 640, A.h - 20, A.w * 0.6),
+          size = Math.min(spec.size || 640, A.h - 20, Math.max(A.w * 0.6, 560)), // never under the default's 560
           cx = left ? A.x + size / 2 : A.x + A.w - size / 2,
           cy = A.y + A.h / 2;
         figure(ctx, S, spec, cx, cy, size, pop(S, T, 0.7), 0, 'figure', T + 0.7);
@@ -1241,11 +1248,21 @@
     thirds: {
       about: 'the hero up against the right margin at the top of the stage, the label and the note under it, set from the left margin: the picture and the words on a diagonal',
       draw(ctx, S, spec, A, T, ev = d => T + d) {
-        const rows = figureRows(S, spec, T),
+        // the default layout's hero: this one is never smaller (the words are set tighter first)
+        const base = Math.min(spec.size || 560, S.stage.w * 0.8, A.h - (spec.label ? 100 : 0) - (spec.note ? 70 : 0) - 20),
           // measured where it will sit (low in the stage: a label there keeps left of the button column, so it may wrap)
-          dry = top => column(ctx, S, rows, A.x, top, 'left', A, true) - top,
-          textH = rows.some(r => r.str) ? Math.max(dry(A.y + A.h - 160), dry(A.y + A.h - dry(A.y + A.h - 160) - 8)) : 0,
-          size = Math.min(spec.size || 580, A.w * 0.62, A.h - textH - 24),
+          measure = rows => {
+            const dry = top => column(ctx, S, rows, A.x, top, 'left', A, true) - top;
+            return rows.some(r => r.str) ? Math.max(dry(A.y + A.h - 160), dry(A.y + A.h - dry(A.y + A.h - 160) - 8)) : 0;
+          };
+        let rows = figureRows(S, spec, T),
+          textH = measure(rows);
+        if (Math.min(spec.size || 580, A.w * 0.62, A.h - textH - 24) < base) {
+          // one line each, as the default layout sets them
+          rows = figureRows(S, spec, T).map((r, i) => ({ str: r.str, o: Object.assign({}, r.o, { maxLines: 1, size: i ? 50 : 74 }), gap: 10 }));
+          textH = measure(rows);
+        }
+        const size = Math.max(base, Math.min(spec.size || 580, A.w * 0.62, A.h - textH - 24)),
           cx = A.x + A.w - size / 2,
           cy = A.y + size / 2;
         figure(ctx, S, spec, cx, cy, size, pop(S, T, 0.7), 0, 'figure', T + 0.7);
