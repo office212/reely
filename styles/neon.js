@@ -148,8 +148,14 @@
     ctx.restore();
   }
   function dot(ctx, x, y, r, o = {}) {
-    if (r > 0) glowDot(ctx, x, y, r * 0.72, o.color || PAL.cyan, o.alpha == null ? 1 : clamp(o.alpha));
+    if (r <= 0) return;
+    // a large disc of a picture (a bee's head, a flower's heart) is a pane with a tube round it, as every other shape:
+    // as a light its white-hot core and the bloom turned it into a white blob. Nodes, stops and points (`as`) and
+    // small discs stay lights.
+    if (o.as == null && r > DISC) return fill(ctx, pts.circle(x, y, r, 36), { color: o.color, alpha: o.alpha, line: clamp(r * 0.12, 3, 6) });
+    glowDot(ctx, x, y, r * 0.72, o.color || PAL.cyan, o.alpha == null ? 1 : clamp(o.alpha));
   }
+  const DISC = 26;
 
   // ── Volt ─────────────────────────────────────────────────────────────────
   const POSES = R.POSES,
@@ -257,6 +263,7 @@
   R.style({
     id: 'neon',
     palette: PAL,
+    glass: true, // its shapes are tinted panes of glass with a tube round them (modules/fx.js fills a liquid so too)
     fonts: { display: 'Orbitron', body: 'Space Grotesk' },
     moods: MOODS,
     contrast: () => PAL.ink,

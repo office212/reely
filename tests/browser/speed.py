@@ -4,7 +4,7 @@ Stage 12 of PROGRAM.md (speed), on a small realistic video (a sphere, a block, f
   marks     Reel.marks() renders a scene only for what it reports: the 3D shot reports no box, so it is not lit
             (qa.marking) — the boxes are the ones the real frame reports, and a marks call costs a fraction of a frame
   foley     the soundtrack's bounce (foley samples Reel.marks every 1/48 s) takes seconds, not a 3D render per sample
-  cache     a change to the mix alone keeps every scene's fingerprint (the picture is cached apart from the sound); a
+  cache     a change to the mix, a sound cue or the foley alone keeps every scene's fingerprint (the picture is cached apart from the sound); a
             change to a scene's tension moves them (the curve shapes every frame); the function the tension module
             installs (captionStyle.pop) is engine code, not the scene file's
   grain     with the texture held still (Reel.texture.force('static'), what the judge measures motion on) the film grain
@@ -24,6 +24,7 @@ SCENE = """//@title Speed
   Reel.video({
     foley: 'auto',
     mix: { lanes: { music: [['1:0', -6], ['2:0', LEVEL, 'ioSine']] } },
+    sound: { cues: [{ at: '1:1', fx: 'pop', gain: GAIN }] },
     scenes: [
       { bg: 'cool', title: { text: 'A *sphere*', at: 0 }, tension: TENSION, shot: { subject: 'sphere', set: 'studio', light: 'studio', camera: { move: 'static', size: 'medium' } } },
       { bg: 'cool', title: 'Two *steps*', tension: 0.8, shot: 'studio, studio light, static',
@@ -34,8 +35,8 @@ SCENE = """//@title Speed
 """
 
 
-def src(level=0, tension=0.3):
-    return SCENE.replace("LEVEL", str(level)).replace("TENSION", str(tension))
+def src(level=0, tension=0.3, gain=0.5, foley="'auto'"):
+    return SCENE.replace("LEVEL", str(level)).replace("TENSION", str(tension)).replace("GAIN", str(gain)).replace("foley: 'auto'", f"foley: {foley}")
 
 
 def boxes(items):
@@ -77,6 +78,10 @@ def run(h):
     louder = keys(h.build(h.scene(src(level=-12), "speed_mix")))
     tense = keys(h.build(h.scene(src(tension=0.9), "speed_tension")))
     h.equal(louder, base, "a change to the mix lanes alone keeps every scene's fingerprint (no frame is drawn again)")
+    cue = keys(h.build(h.scene(src(gain=0.9), "speed_cue")))
+    h.equal(cue, base, "a change to a sound cue alone keeps every scene's fingerprint (`sound` is marked audio-only)")
+    quiet = keys(h.build(h.scene(src(foley="{ density: 0.3 }"), "speed_foley")))
+    h.equal(quiet, base, "a change to the foley alone keeps every scene's fingerprint (`foley` is marked audio-only)")
     h.check(all(a != b for a, b in zip(tense, base)), "a change to a scene's tension moves every scene's fingerprint (the curve shapes every frame)")
     fp = p.eval(h.record.FINGERPRINT_JS)
     h.equal(fp["code"], [False, False], "no scene ties to the whole scene file: the tension's caption pop is engine code")

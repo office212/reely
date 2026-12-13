@@ -505,6 +505,11 @@
    * water blue — always at a drink's lightness and saturation, so it reads as water on any ground, in any palette.
    */
   const WATER = new Map();
+  /** Does the style painting now fill its shapes as tinted panes (`glass: true` on the style, neon)? */
+  function glassStyle() {
+    const st = R.internals && R.internals.activeStyle ? R.internals.activeStyle() : null;
+    return !!(st && st.glass);
+  }
   function waterOf(S) {
     const pal = S.pal || {},
       list = pal.list || pal.colors || [],
@@ -1460,7 +1465,11 @@
       ctx.lineTo(geo.minX - 4, geo.bottom + 40);
       ctx.closePath();
       ctx.fillStyle = g;
+      // a style of light on the dark (neon: `glass: true`) fills a shape as a tinted pane: an opaque body is bloomed white
+      const pane = glassStyle();
+      if (pane) ctx.globalAlpha *= 0.4;
       ctx.fill();
+      if (pane) ctx.globalAlpha /= 0.4;
       // a darker wall on the left, light through the right: the liquid is round
       const side = ctx.createLinearGradient(geo.minX, 0, geo.maxX, 0);
       side.addColorStop(0, 'rgba(0,0,0,0.16)');
@@ -1496,7 +1505,8 @@
     R.qa.add({ kind: 'figure', scene: S.i, x: geo.minX - 8, y: geo.top - 8, w: geo.maxX - geo.minX + 16, h: geo.h + 16, block: 'liquid' }, ctx);
     ctx.restore();
     // the readout beside the level, the label and the note under the container
-    if (spec.value) readout(ctx, S, spec, box, geo, lv, T, ev);
+    // the readout never sinks onto the label: its 58 px type keeps above the label's 56 px line at bottomY + 52
+    if (spec.value) readout(ctx, S, spec, box, geo, lv, T, ev, spec.label ? bottomY - 13 : Infinity);
     let y = bottomY + 52;
     if (spec.label) {
       B.text(ctx, S, spec.label, cx, y, { size: 56, maxWidth: box.w, maxLines: 1, k: B.pop(S, T + 0.25), box, block: 'liquid', accent: B.color(S, 'accent') });
@@ -1756,7 +1766,7 @@
     ctx.restore();
   }
   /** A readout beside the level: a tick from the wall and the value it stands for, moving with the level. */
-  function readout(ctx, S, spec, box, geo, lv, T, ev) {
+  function readout(ctx, S, spec, box, geo, lv, T, ev, floor = Infinity) {
     const B = R.blocks,
       o = spec.value === true ? {} : spec.value,
       lo = spec.from == null ? 0 : +spec.from,
@@ -1783,7 +1793,7 @@
     ctx.stroke();
     ctx.restore();
     const room = right ? box.x + box.w - x1 - 10 : x1 - box.x - 10;
-    B.text(ctx, S, str, right ? x1 + 12 : x1 - 12, Math.max(box.y + 40, Math.min(box.y + box.h - 40, y)), { size: 58, maxWidth: Math.max(80, room), maxLines: 1, align: right ? 'left' : 'right', k: kk, box, block: 'liquid', color: o.color != null ? B.color(S, o.color) : S.ink });
+    B.text(ctx, S, str, right ? x1 + 12 : x1 - 12, Math.max(box.y + 40, Math.min(box.y + box.h - 40, floor, y)), { size: 58, maxWidth: Math.max(80, room), maxLines: 1, align: right ? 'left' : 'right', k: kk, box, block: 'liquid', color: o.color != null ? B.color(S, o.color) : S.ink });
   }
   function checkLiquid(spec, fail) {
     for (const k of Object.keys(spec)) if (!LIQUID_KEYS.includes(k)) fail(`unknown liquid key ${quote(k)}${near(k, LIQUID_KEYS)}`);

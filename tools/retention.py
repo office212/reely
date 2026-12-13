@@ -145,6 +145,6 @@ def plot(path, rep, starts, title):
     d.line([(X(t), Y(v)) for t, v in zip(rep["t"], rep["r"])], fill="#ffd84d", width=5)
     d.text((L, 16), title, fill="#f4f4f4", font=font)
     d.text((L, 48), f"{rep['at3'] * 100:.0f} % at 3 s · {rep['half'] * 100:.0f} % half way · {rep['end'] * 100:.0f} % at the end · "
-                    f"average {rep['avg'] * 100:.0f} % — a heuristic model, not viewer data", fill="#c9ccd8", font=font)
+                    f"average {rep['avg'] * 100:.0f} % · a heuristic model, not viewer data", fill="#c9ccd8", font=font)
     im.save(path)
     return path

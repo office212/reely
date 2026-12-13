@@ -124,7 +124,10 @@
       c.beginPath();
       c.rect(44, 44, W - 88, H - 88);
       c.clip();
-      const cx = r.range(300, 780), // sun or moon disc with radiating cuts
+      // the sun or moon disc with radiating cuts stands to one side of the stage: in the middle it sat right behind the
+      // hero, and a moon or a globe drawn there read as an eclipse of the sky's own disc
+      const side = r.range(0, 1) < 0.5,
+        cx = side ? r.range(150, 250) : r.range(830, 930),
         cy = r.range(520, 700);
       c.strokeStyle = M.dark ? rgba(P.paper, 0.5) : rgba(INK, 0.5);
       c.lineCap = 'butt';

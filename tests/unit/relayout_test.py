@@ -2,6 +2,7 @@
 """
 relayout_test.py — tools/relayout.py's pure parts (the measured proposal is tests/browser/relayout.py).
 
+  choose       a centred re-layout under the bar before one pushed to a side; the side only when nothing centred clears it
   candidates   a single full block gets seven boxes (left, right, lower; left and right wider; the whole width low or high); a counter with an icon also its icon as a figure
                above the number; two stacked blocks swap slots and turn into a row; nothing but the layout keys changes
                (title, say, object, label, numbers, times stay); a scene with no block, built by code, or a `blocks`
@@ -89,6 +90,15 @@ for scene, index in (("videos/trees.scene.js", 9), ("videos/moon.scene.js", 8)):
             check(False, f"{scene} s{index + 1} — {lab}: does not build: {e.args[0]}")
         finally:
             tmp.unlink(missing_ok=True)
+
+# ── choose: a centred re-layout before one pushed to a side ──
+row = lambda label, shared, errors=(): ({"label": label, "shared": shared, "errors": list(errors)}, label)  # noqa: E731
+rows = [row("the comparison to the right of the stage (box: …)", 0.62), row("the comparison lower and smaller (box: …)", 0.74),
+        row("the comparison to the left of the stage (box: …)", 0.55, ["a label overflows"]), row("the comparison higher and smaller (box: …)", 0.86)]
+check(R.choose(rows)[1] == "the comparison lower and smaller (box: …)", f"a centred re-layout under the bar wins over a side one: {R.choose(rows)}")
+check(R.choose(rows[:1])[1].startswith("the comparison to the right"), "a side re-layout when nothing centred clears the bar")
+check(R.choose([row("x lower and smaller", 0.70), row("y higher and smaller", 0.69)])[1] == "x lower and smaller", "a tie of 2 points goes to the earlier edit")
+check(R.choose([row("x lower and smaller", 0.9), row("y", None)]) is None, "nothing under the bar: no proposal")
 
 # ── arrangements ──
 led = {"videos": [{"name": "a", "scenes": [{"scene": k + 1, "blocks": ["figure:full"]} for k in range(8)] + [{"scene": 9, "blocks": ["flow:full"]}]}]}

@@ -27,8 +27,63 @@
     const D = R.spline.sample(Q, true, 8);
     let len = 0;
     for (let i = 1; i < D.length; i++) len += Math.hypot(D[i][0] - D[i - 1][0], D[i][1] - D[i - 1][1]);
-    const n = clamp(Math.round(len / 150), 6, 11);
-    return K.along(D.concat([D[0]]), len / n, ((o.seed || 1) * 37) % (len / n)).slice(0, n);
+    const n = clamp(Math.round(len / 150), 6, 11),
+      V = K.along(D.concat([D[0]]), len / n, ((o.seed || 1) * 37) % (len / n)).slice(0, n);
+    // a deep concave outline (a horseshoe's U) loses its hollow to a few even corners: when the creased face strays
+    // more than a tenth of the outline's size from it, the outline's own sharp corners are kept and only the curves
+    // between them are creased (an outline the even corners already hold is folded exactly as before)
+    const b = K.box(D);
+    if (stray(D, V) <= 0.1 * Math.hypot(b.w, b.h)) return V;
+    return keepCorners(Q, len / n);
+  }
+  /** The farthest any point of D lies from the polygon V's edges. */
+  function stray(D, V) {
+    let worst = 0;
+    for (let i = 0; i < D.length; i += 2) {
+      let best = Infinity;
+      for (let j = 0, k = V.length - 1; j < V.length; k = j++) best = Math.min(best, segDist(D[i], V[k], V[j]));
+      worst = Math.max(worst, best);
+    }
+    return worst;
+  }
+  function segDist(p, a, b) {
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1],
+      L = dx * dx + dy * dy,
+      u = L ? clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L, 0, 1) : 0;
+    return Math.hypot(p[0] - a[0] - u * dx, p[1] - a[1] - u * dy);
+  }
+  /** The outline's corners (a turn over 40°) kept, each run between two of them creased into edges about `gap` long. */
+  function keepCorners(Q, gap) {
+    const m = Q.length,
+      turn = i => {
+        const p = Q[(i + m - 1) % m],
+          q = Q[i],
+          r = Q[(i + 1) % m];
+        let d = Math.atan2(r[1] - q[1], r[0] - q[0]) - Math.atan2(q[1] - p[1], q[0] - p[0]);
+        while (d > PI) d -= TAU;
+        while (d < -PI) d += TAU;
+        return Math.abs(d);
+      },
+      C = [];
+    for (let i = 0; i < m; i++) if (turn(i) > 0.7) C.push(i);
+    if (C.length < 2) return Q;
+    const out = [];
+    for (let c = 0; c < C.length; c++) {
+      const i0 = C[c],
+        i1 = C[(c + 1) % C.length],
+        run = [];
+      for (let i = i0; ; i = (i + 1) % m) {
+        run.push(Q[i]);
+        if (i === i1) break;
+      }
+      let rl = 0;
+      for (let i = 1; i < run.length; i++) rl += Math.hypot(run[i][0] - run[i - 1][0], run[i][1] - run[i - 1][1]);
+      const k = Math.max(1, Math.round(rl / gap));
+      out.push(Q[i0]);
+      if (k > 1) for (const p of K.along(run, rl / k).slice(1, k)) out.push([p[0], p[1]]);
+    }
+    return out;
   }
   /** A folded face: lit half, shaded half, a flap turned over, a crease, a paper-white edge. */
   function folded(ctx, V, c, seed, lw) {
