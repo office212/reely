@@ -122,6 +122,13 @@ def main():
     hook = {"id": "hook", "pass": False, "where": [], "findings": [{"check": "frame 0", "pass": False}, {"check": "title", "pass": False}, {"check": "first word", "pass": True}]}
     fx = F.suggest(hook, ctx)
     check(fx["diff"] and "transition: { intro: false }, say: 'One.'" in fx["diff"] and "title: { text: 'Why?', at: 0 }" in fx["diff"], f"fix: the hook → intro: false and the title at 0: {fx}")
+    # a still opening: no camera on scene 1 → the push-in edit; a move it already writes → the ease, never "add a push-in"
+    still = {"id": "hook", "pass": False, "where": [], "findings": [{"check": "change", "pass": False}, {"check": "still", "pass": False}]}
+    two = "//@title X\n//@bg #000000\n//@ui #ffffff\n//@style flat\n//@fonts default\n(function () {\n  Reel.video({\n    scenes: [\n      { bg: 'day', title: 'A', say: 'One.', camera: 'push-in', block: { type: 'figure', object: 'sun' } },\n      { bg: 'day', title: 'B', say: 'Two.', block: { type: 'figure', object: 'sun' } },\n    ],\n  });\n})();\n"
+    fx = F.suggest(still, dict(ctx, src=two, says=["One.", "Two."], style="flat"))
+    check("outCubic" in fx["text"] and not fx["diff"], f"fix: a still hook whose scene 1 already moves → an ease that starts at speed: {fx}")
+    fx = F.suggest(still, dict(ctx, src=two.replace(" camera: 'push-in',", ""), says=["One.", "Two."], style="flat"))
+    check(fx["diff"] and "camera: 'push-in'" in fx["diff"], f"fix: a still hook without a camera → camera: 'push-in': {fx}")
     lay = {"id": "layout", "pass": False, "where": [{"scene": 2, "t": 5, "local": 1, "what": "the label overflows"}], "findings": []}
     fx = F.suggest(lay, ctx)
     check(fx["diff"] is None and "reely check" in fx["text"] and "overflows" in fx["text"], f"fix: layout → an instruction line: {fx}")
