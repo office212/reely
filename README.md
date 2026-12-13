@@ -864,7 +864,8 @@ captionStyle: { mode: 'word', upper: true, mark: 'box' },   // or an object
 
 - **The chip** (default): a few words in the style's chip, the word being said on a highlight pill. Every word on screen
   reads at 4.5 : 1 or better: words not yet said are dimmed toward the chip's own colour, never by transparency; the
-  pill is opaque from its first frame; the chip is gone a quarter of a second after its phrase.
+  pill is opaque from its first frame; the chip is drawn in full or not at all (never an empty plate), it is gone a
+  quarter of a second after its phrase, and from one phrase to the next it stays and eases to the new words' width.
 - **`'word'`**: one big word at a time, with a dark outline instead of a chip.
 - **`'phrase'`**: two or three words at a time (never across a comma, a sentence end or a pause), the word being said in
   the highlight colour and a little larger (`scale`, 1.12).
@@ -2346,6 +2347,7 @@ scene, the time and the text, is outlined in red on the sheet and is listed in `
 | contrast | text has less than 3 : 1 against the pixels behind it, measured on the rendered frame |
 | safe zones | a title, label, figure or caption is in the top or bottom strip, the button column or the side margin |
 | mirrored | text is drawn under a negative scale and reads backwards |
+| ghost | a caption chip is on screen with no words to read on it |
 | frame | a sampled frame is black, one flat colour or blown out |
 
 Two more are warnings: *small text* (under 30 px on screen) and *offscreen* (text drawn into a private canvas, where

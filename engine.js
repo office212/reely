@@ -1577,30 +1577,19 @@
   /**
    * Kinetic captions: the current phrase sits in a rounded chip and the word
    * being spoken gets a highlight pill, driven by an external word-timestamp
-   * list in global time T. Every word keeps 4.5 : 1 (captionColors); the chip leaves quickly once its phrase is over
-   * (0.16 s after the last word, gone in 0.1 s), so no empty-looking chip lingers over the picture — unless the next
-   * chip takes over within 0.3 s of that: then it holds until it does, so the chip never blinks out between phrases.
+   * list in global time T. Every word keeps 4.5 : 1 (captionColors). The chip is never a ghost — a plate whose words
+   * cannot be read: it is drawn at full opacity or not at all, and moves by its scale alone. From nothing it pops in
+   * with its words; once its phrase is over (0.16 s after the last word) it shrinks away in 0.1 s — unless the next
+   * phrase starts within 0.6 s of that: then it holds its words until it does, and the next phrase is a clean swap: the
+   * chip stays, its width and height ease to the new words' in 0.14 s (outCubic), and the new words, whole from the
+   * first frame, are scaled to fit inside it while it grows. → the chip's box, with `plate` (its opacity as drawn), `ink` (the faintest word's contrast
+   * on it, over the worst picture) and `shown` (words whose middle is inside it): the layout QA's caption checks.
    */
-  function drawCaptions(ctx, words, T, o = {}) {
-    if (!words || !words.length) return;
-    if (o.mode === 'word' || o.mode === 'phrase') return drawBigCaption(ctx, words, T, o);
-    const chunks = chunkWords(words, o),
-      tail = o.tail == null ? 0.16 : o.tail;
-    // a chip whose next one takes over within BLINK s holds until it does: no chip leaves for a few frames and comes back
-    const BLINK = 0.3,
-      off = (c, n) => {
-        const nx = chunks[n + 1];
-        return nx && nx.on - (c.t1 + tail) < BLINK ? Math.max(c.t1 + tail, nx.on) : c.t1 + tail;
-      };
-    let ch = null,
-      end = 0;
-    chunks.forEach((c, n) => {
-      if (T >= c.on && T < off(c, n)) (ch = c), (end = off(c, n));
-    });
-    if (!ch) return;
-    const pm = o.place ? o.place(ch) : null, // inside a transition that moves the pictures: the matrix of the picture these words belong to
-      base = o.size || 62;
-    const L = layoutText(ctx, ch.text, {
+  const CAP_HOLD = 0.6, // a gap shorter than this between two phrases holds the chip: no blink out and back
+    CAP_SWAP = 0.14; // the swap of one phrase for the next: the chip's size eases, the new words rise in
+  function capLayout(ctx, ch, o) {
+    const base = o.size || 62;
+    return layoutText(ctx, ch.text, {
       font: o.font || 'body',
       weight: o.weight || 800,
       size: base,
@@ -1610,33 +1599,79 @@
       lineHeight: 1.25,
       minSize: base * 0.7,
     });
+  }
+  /** The plate a chip of `L` needs: [width, height]. */
+  const capPlate = L => [L.width + L.size * 1.2, L.height + L.size * 0.72];
+  /**
+   * How a caption reads as composited at `alpha`: → { plate, ink } — the plate's opacity, and the contrast of the word
+   * colour `word` (laid at alpha over the plate laid at alpha) against the plate, the worse of a white and a black picture.
+   */
+  function capInk(chip, word, alpha) {
+    const p = parseColor(chip),
+      pa = (p[3] == null ? 1 : p[3]) * alpha;
+    let ink = Infinity;
+    for (const g of ['#ffffff', '#000000']) {
+      const plate = laidOver(`rgba(${p[0]},${p[1]},${p[2]},${pa})`, g),
+        w = parseColor(word);
+      ink = Math.min(ink, contrastOf(laidOver(`rgba(${w[0]},${w[1]},${w[2]},${alpha})`, plate), plate));
+    }
+    return { plate: +pa.toFixed(3), ink: +ink.toFixed(2) };
+  }
+  function drawCaptions(ctx, words, T, o = {}) {
+    if (!words || !words.length) return;
+    if (o.mode === 'word' || o.mode === 'phrase') return drawBigCaption(ctx, words, T, o);
+    const chunks = chunkWords(words, o),
+      tail = o.tail == null ? 0.16 : o.tail;
+    // a chip whose next one takes over within CAP_HOLD s holds until it does: no chip leaves for a few frames and comes back
+    const off = (c, n) => {
+      const nx = chunks[n + 1];
+      return nx && nx.on - (c.t1 + tail) < CAP_HOLD ? Math.max(c.t1 + tail, nx.on) : c.t1 + tail;
+    };
+    let n = -1;
+    chunks.forEach((c, k) => {
+      if (T >= c.on && T < off(c, k)) n = k;
+    });
+    if (n < 0) return;
+    const ch = chunks[n],
+      end = off(ch, n),
+      // the chip before was still up when this phrase came: a swap, not an entrance
+      swap = n > 0 && off(chunks[n - 1], n - 1) >= ch.on - 1e-9;
+    const pm = o.place ? o.place(ch) : null; // inside a transition that moves the pictures: the matrix of the picture these words belong to
+    const L = capLayout(ctx, ch, o);
     const s = L.size,
-      kin = spring(T - ch.on, { stiffness: 330, damping: 24 }),
-      kout = end > ch.t1 + tail ? 1 : 1 - prog(T, ch.t1 + tail - 0.1, ch.t1 + tail), // a held chip is replaced, not faded
+      kin = swap ? 1 : spring(T - ch.on, { stiffness: 330, damping: 24 }),
+      kout = end > ch.t1 + tail ? 1 : 1 - prog(T, ch.t1 + tail - 0.1, ch.t1 + tail), // a held chip is replaced, not shrunk
+      ks = swap ? ease.outCubic(prog(T, ch.on, ch.on + CAP_SWAP)) : 1, // the swap: 0 → 1
       C = captionColors(o);
-    const padX = s * 0.6,
-      padY = s * 0.36,
-      bw = L.width + padX * 2,
-      bh = L.height + padY * 2;
+    let [bw, bh] = capPlate(L);
+    if (ks < 1) {
+      const [pw, ph] = capPlate(capLayout(ctx, chunks[n - 1], o));
+      bw = lerp(pw, bw, ks);
+      bh = lerp(ph, bh, ks);
+    }
     ctx.save();
     if (pm) ctx.transform(pm[0], pm[1], pm[2], pm[3], pm[4], pm[5]);
     const cx = o.x == null ? W / 2 : o.x,
       cy = o.bottom != null ? o.bottom - bh / 2 : o.y == null ? aspect.y(1590) : o.y; // o.bottom pins the chip's lower edge (safe layout)
     ctx.translate(cx, cy);
-    ctx.globalAlpha *= clamp(kin * 1.5) * kout;
     // o.pop: how hard the chip and the highlight pop (1: as always) — a number, or a function of T (the tension curve's)
     const pop = o.pop == null ? null : Math.max(0, typeof o.pop === 'function' ? +o.pop(T) || 0 : +o.pop || 0),
-      sc = (pop == null ? lerp(0.88, 1, kin) : lerp(1 - 0.12 * pop, 1, kin)) * lerp(0.94, 1, kout);
+      sc = (pop == null ? lerp(0.88, 1, kin) : lerp(1 - 0.12 * pop, 1, kin)) * lerp(0.7, 1, ease.outQuad(kout));
     ctx.scale(sc, sc);
     shadow(ctx, 'rgba(0,0,0,.28)', 26, 0, 10);
-    shapes.roundRect(ctx, -bw / 2, -bh / 2, bw, bh, o.radius == null ? s * 0.52 : o.radius);
+    const radius = o.radius == null ? s * 0.52 : o.radius;
+    shapes.roundRect(ctx, -bw / 2, -bh / 2, bw, bh, Math.min(radius, bh / 2));
     ctx.fillStyle = o.chip || 'rgba(22,24,36,.86)';
     ctx.fill();
     noShadow(ctx);
+    // the new words of a swap grow with the chip as it takes their size: always whole, always inside it
+    const tsc = ks < 1 ? clamp(Math.min((bw - s * 1.2) / L.width, (bh - s * 0.72) / L.height), 0.4, 1) : 1;
+    if (tsc < 1) ctx.scale(tsc, tsc);
     ctx.font = L.font;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.direction = 'ltr';
+    let shown = 0;
     for (const ln of L.lines)
       for (const w of ln.words) {
         const src = ch.words[w.i],
@@ -1644,6 +1679,7 @@
           end = next ? next.t0 : src.t1 + 0.1;
         const active = T >= src.t0 && T < end,
           past = T >= end;
+        if (Math.abs((w.x + w.w / 2) * tsc) < bw / 2 && Math.abs(w.y * tsc) < bh / 2) shown++;
         if (active) {
           // the pill is opaque from its first frame (it arrives by its scale), so the word on it never passes through
           // a half-blended moment of low contrast
@@ -1662,7 +1698,7 @@
         ctx.fillText(w.text, w.x, w.y + s * 0.03);
       }
     ctx.restore();
-    const out = { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh, text: ch.text, alpha: clamp(kin * 1.5) * kout };
+    const out = Object.assign({ x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh, text: ch.text, alpha: 1, scale: +sc.toFixed(3), shown }, capInk(o.chip || 'rgba(22,24,36,.86)', C.unsaid, 1));
     if (pm) out.m = pm;
     return out;
   }
@@ -1773,33 +1809,43 @@
     const pm = o.place ? o.place({ words: g.words, t0: g.t0, t1: g.t1, text: g.text }) : null,
       base = o.size || (group ? 92 : 118),
       mark = o.mark == null ? 'underline' : o.mark,
-      // a boxed word is laid out with its plate (the stars mark it for the layout), and a group's words stand an
-      // outline and the said word's swell apart
-      str = g.words.map(w => (w.em && mark === 'box' && group ? '*' + w.text + '*' : w.text)).join(' '),
-      Lt = layoutText(ctx, o.upper ? str.toUpperCase() : str, {
-        emPad: group && mark === 'box' ? 0.16 : 0,
-        gap: group ? 0.14 + (o.outline == null ? 0.16 : +o.outline || 0) + (Math.max(1, Math.min(1.4, o.scale == null ? 1.12 : +o.scale || 1)) - 1) * 0.5 : 0,
-        font: o.font || 'display',
-        weight: o.weight || 900,
-        size: base,
-        maxWidth: o.maxWidth || 840,
-        maxLines: 1, // a group stays on the caption line: it shrinks before it would climb into the picture
-        lineHeight: 1.12,
-        minSize: base * 0.5,
-      });
+      lay = gg =>
+        layoutText(
+          ctx,
+          // a boxed word is laid out with its plate (the stars mark it for the layout), and a group's words stand an
+          // outline and the said word's swell apart
+          (s => (o.upper ? s.toUpperCase() : s))(gg.words.map(w => (w.em && mark === 'box' && group ? '*' + w.text + '*' : w.text)).join(' ')),
+          {
+            emPad: group && mark === 'box' ? 0.16 : 0,
+            gap: group ? 0.14 + (o.outline == null ? 0.16 : +o.outline || 0) + (Math.max(1, Math.min(1.4, o.scale == null ? 1.12 : +o.scale || 1)) - 1) * 0.5 : 0,
+            font: o.font || 'display',
+            weight: o.weight || 900,
+            size: base,
+            maxWidth: o.maxWidth || 840,
+            maxLines: 1, // a group stays on the caption line: it shrinks before it would climb into the picture
+            lineHeight: 1.12,
+            minSize: base * 0.5,
+          },
+        ),
+      Lt = lay(g);
     const s = Lt.size,
       pop = o.pop == null ? 1 : Math.max(0, typeof o.pop === 'function' ? +o.pop(T) || 0 : +o.pop || 0),
       kin = spring(T - t0, group ? { stiffness: 420, damping: 24 } : { stiffness: 520, damping: 17 }),
       kout = next && next.on <= end + 1e-9 ? 1 : 1 - prog(T, end - 0.1, end),
-      sc = lerp(1 - (group ? 0.16 : 0.38) * Math.min(1.5, pop), 1, kin),
       grow = group ? Math.max(1, Math.min(1.4, o.scale == null ? 1.12 : +o.scale || 1)) : 1,
-      padX = s * 0.32 + (grow - 1) * s,
-      padY = s * 0.16,
-      bw = Lt.width + padX * 2,
-      bh = Lt.height + padY * 2,
+      // a plate is never a ghost: drawn in full or not at all. From nothing it pops in with its words and it shrinks
+      // away; from the group before (held into this one) it stays, eases to the new words' size and the words pop in it
+      plated = !!o.plate,
+      held = plated && n > 0 && G[n - 1].t1 + hold > g.on,
+      kp = held ? ease.outCubic(prog(T, t0, t0 + CAP_SWAP)) : 1,
+      plateOf = L => [L.width + (L.size * 0.32 + (grow - 1) * L.size) * 2, L.height + L.size * 0.32],
+      [pw, ph] = kp < 1 ? plateOf(lay(G[n - 1])) : [0, 0],
+      [bw, bh] = kp < 1 ? plateOf(Lt).map((v, k) => lerp(k ? ph : pw, v, kp)) : plateOf(Lt),
+      sc0 = lerp(1 - (group ? 0.16 : 0.38) * Math.min(1.5, pop), 1, kin),
+      sc = plated ? (held ? 1 : sc0) * lerp(0.7, 1, ease.outQuad(kout)) : sc0,
       cx = o.x == null ? W / 2 : o.x,
       cy = o.y != null ? o.y : o.bottom != null ? o.bottom - bh / 2 - 10 : 1590,
-      alpha = clamp((T - t0) / 0.05) * kout, // there in full as the word starts, however short it is
+      alpha = plated ? 1 : clamp((T - t0) / 0.05) * kout, // there in full as the word starts, however short it is
       plain = legible(o.wordColor || '#ffffff', [o.plate ? laidOver(o.chip || 'rgba(22,24,36,.86)', '#ffffff') : OUTLINE], CAP_MIN, '#ffffff'),
       hot = legible(o.highlight || '#ffd84d', [o.plate ? laidOver(o.chip || 'rgba(22,24,36,.86)', '#ffffff') : OUTLINE], CAP_MIN, '#ffffff'),
       ow = s * (o.outline == null ? 0.16 : o.outline);
@@ -1814,6 +1860,7 @@
       ctx.fillStyle = o.chip || 'rgba(22,24,36,.86)';
       ctx.fill();
       noShadow(ctx);
+      if (held) ctx.scale(sc0, sc0); // the new words pop inside the plate that stays
     }
     ctx.font = Lt.font;
     ctx.textBaseline = 'middle';
@@ -1872,6 +1919,7 @@
         }
     ctx.restore();
     const out = { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh, text: g.text, alpha, word: true, em: g.words.some(w => w.em) };
+    if (plated) Object.assign(out, { scale: +sc.toFixed(3), shown: g.words.length }, capInk(o.chip || 'rgba(22,24,36,.86)', plain, alpha));
     if (group) out.group = g.words.length;
     if (pm) out.m = pm;
     return out;
@@ -5360,7 +5408,8 @@
             : Object.assign({ highlight: meta.ui }, safeLayout ? { bottom: ZONES.captions.y + ZONES.captions.h - 5 } : null, style.captionStyle, cs, CARRY.on ? CARRY.opt : null),
         );
       ctx.restore();
-      if (box && box.alpha > 0.5) {
+      // a chip faded below half is reported too while its plate shows: the layout QA's ghost check (a plate with no words to read)
+      if (box && (box.alpha > 0.5 || box.plate > 0.08)) {
         const it = Object.assign({ kind: 'caption', scene: i }, box);
         if (it.m) {
           const m = it.m;

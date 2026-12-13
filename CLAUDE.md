@@ -778,6 +778,7 @@ its quad.
 | small text | (warning) a label under 30 px on screen (its size × the transform's scale) |
 | offscreen | (warning) text or a mark is drawn into a private canvas, so the QA cannot see where it lands (what a sprite bake reports is dropped: mark the sprite where it is blitted) |
 | sparse · dead | (warnings) a block scene whose figures and labels cover under 22 % of the blocks' place · one where nothing directed moves for over 2 s (see "Density and ambient life") |
+| ghost | a caption chip is on screen whose words cannot be read: no word inside it, its words faded with it under 3 : 1 (the engine's `plate` `ink` `shown`), or its pixels spanning under 3 : 1 darkest to lightest |
 | frame | a sampled frame is black, one flat colour or blown out, or (a WebGL style) carries the NaN mark (see "The frame guard") |
 
 Every failure is one line — `✗ layout: scene 4 · t=23.24s (3.2s into the scene) · the flow label “…” overflows
@@ -1274,15 +1275,19 @@ captionStyle: { mode: 'word', upper: true, mark: 'box' },      // or an object: 
 **The chip** (the default): a few words in the style's chip, the word being said on a highlight pill. Every word on screen
 reads at 4.5 : 1 or better (`Reel.type.captionColors`, judged against the translucent chip over a white and over a black
 picture): a word not yet said is dimmed toward the chip's own colour — never by alpha —, the pill is opaque from its first
-frame, and a pill too close to its text is moved off it just far enough. The chip leaves 0.16 s after its phrase and is
-gone 0.1 s later (`tail`) — unless the next chip comes within 0.3 s of that: it holds until it is replaced (no blink). **Big captions** (no chip, a dark outline): `'word'` — one word at a time — and `'phrase'` —
+frame, and a pill too close to its text is moved off it just far enough. The chip is never a ghost (a plate whose words
+cannot be read): it is drawn at full opacity or not at all and moves by its scale alone — it pops in with its words,
+leaves 0.16 s after its phrase by shrinking away in 0.1 s (`tail`), and when the next phrase comes within 0.6 s of that it
+holds its words until then; a phrase change is a swap: the chip stays, eases to the new words' size in 0.14 s and the new
+words, whole from the first frame, fit inside it while it grows. A plated big caption (`plate: true`) does the same. **Big captions** (no chip, a dark outline): `'word'` — one word at a time — and `'phrase'` —
 two or three words (at most `maxWords` 3 and `maxChars` 16, never across a comma, a sentence end or a pause of 0.4 s, no
 word left alone that the group before could share), the word being said in the highlight and `scale` (1.12) larger. A
 *starred* word carries a `mark`: `'underline'` (default: a stroke drawn under it as it is said), `'box'` (a plate in the
 highlight, the word in ink) or `'none'`. A style sets its own big captions in `captionStyle.word` (`{ upper, outline,
 weight, font, mark, highlight }`: swiss, pixel, halftone, noir, thermal and dotmatrix in capitals, swiss and isometric a
-box); the video's keys win. Fixtures: `tests/captions.scene.js`, `tests/captions_phrase.scene.js`
-(`tests/browser/captions.py` measures the colours on the frames of every 2D style; `tests/unit/captions.test.js`).
+box); the video's keys win. Fixtures: `tests/captions.scene.js`, `tests/captions_phrase.scene.js`,
+`tests/captions_plate.scene.js` (`tests/browser/captions.py` measures the colours on the frames of every 2D style,
+`tests/browser/captions_ghost.py` sweeps every phrase change and exit for a ghost; `tests/unit/captions.test.js`).
 
 ### Density and ambient life (modules/ambient.js, tools/density.py)
 
