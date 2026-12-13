@@ -443,18 +443,32 @@ def ffmpeg(args, what):
         raise RuntimeError(f"ffmpeg failed while {what}:\n{r.stderr.strip()[-1500:]}")
 
 
-def x264_args(fps, crf, preset):
+# A style whose look is a still grain over the whole frame pays for that grain again at every key frame (woodcut: ≈ 0.85 MB
+# a key frame at 1080×1920 against ≈ 0.1 MB without its grain — 69 % of its bits are the grain), and nothing inside a scene
+# needs a key frame: every scene is its own segment and starts on one. These styles' segments carry one key frame, the
+# scene's first (x264 still adds one on a cut it detects inside a scene). The frames are the same pixels; only the
+# bitstream differs (tides: −20 % on a 9 s scene). Other styles keep the 4 s GOP, so their files are byte for byte as before.
+SCENE_GOP_STYLES = frozenset({"woodcut"})
+GOP_SECONDS, SCENE_GOP_SECONDS = 4, 60  # 60: the longest a scene may last
+
+
+def gop_frames(fps, style=None):
+    """The x264 GOP (-g) for a video in this style: 4 s, or the whole scene for SCENE_GOP_STYLES."""
+    return fps * (SCENE_GOP_SECONDS if style in SCENE_GOP_STYLES else GOP_SECONDS)
+
+
+def x264_args(fps, crf, preset, gop=None):
     """The encode every segment shares, whatever the frames arrive as: full-range RGB in, BT.709 limited-range 4:2:0 out."""
     return ["-vf", "scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p",
             "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-crf", str(crf), "-preset", preset,
-            "-g", str(fps * 4), "-bf", "2", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+            "-g", str(gop or fps * GOP_SECONDS), "-bf", "2", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
             "-video_track_timescale", "24000", "-an"]
 
 
-def encode_files(frames_dir, ext, seg, fps, crf, preset):
+def encode_files(frames_dir, ext, seg, fps, crf, preset, gop=None):
     """PNG or JPEG frames of one scene -> one H.264 segment. Temp name first, rename on success."""
     tmp = seg.with_name(seg.stem + ".tmp.mp4")
-    ffmpeg(["-framerate", str(fps), "-start_number", "0", "-i", str(frames_dir / f"f_%05d.{ext}"), *x264_args(fps, crf, preset), str(tmp)], f"encoding {seg.name}")
+    ffmpeg(["-framerate", str(fps), "-start_number", "0", "-i", str(frames_dir / f"f_%05d.{ext}"), *x264_args(fps, crf, preset, gop), str(tmp)], f"encoding {seg.name}")
     os.replace(tmp, seg)
 
 
@@ -562,12 +576,12 @@ class FrameSink:
         self.pipe, self.next, self.error, self.hashes, self.bytes = pipe, 0, None, [] if hashes else None, 0
 
 
-def capture_raw(page, sink, first, count, seg, fps, crf, preset, size=(W, H), gpu=False, hashes=False):
+def capture_raw(page, sink, first, count, seg, fps, crf, preset, size=(W, H), gpu=False, hashes=False, gop=None):
     """One scene, lossless and file-less: canvas pixels -> loopback -> ffmpeg stdin -> H.264 segment. → the guard's measurements."""
     tmp, log = seg.with_name(seg.stem + ".tmp.mp4"), seg.with_suffix(".log")
     with open(log, "wb") as err:
         enc = subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{size[0]}x{size[1]}", "-framerate", str(fps), "-i", "-",
-                                *x264_args(fps, crf, preset), str(tmp)], stdin=subprocess.PIPE, stderr=err)
+                                *x264_args(fps, crf, preset, gop), str(tmp)], stdin=subprocess.PIPE, stderr=err)
         sink.begin(enc.stdin, hashes)
         problem, seen = None, []
         try:
@@ -589,7 +603,7 @@ def capture_raw(page, sink, first, count, seg, fps, crf, preset, size=(W, H), gp
     return seen
 
 
-def capture_files(page, work, s, first, count, seg, ext, fps, crf, preset, keep, tick, size=(W, H), gpu=False):
+def capture_files(page, work, s, first, count, seg, ext, fps, crf, preset, keep, tick, size=(W, H), gpu=False, gop=None):
     """One scene the classic way: a screenshot per frame on disk, then one encode. → the guard's measurements."""
     fdir = work / f"frames_{s:02d}"
     shutil.rmtree(fdir, ignore_errors=True)
@@ -601,7 +615,7 @@ def capture_files(page, work, s, first, count, seg, ext, fps, crf, preset, keep,
         page.screenshot(path=str(fdir / f"f_{k:05d}.{ext}"), type="png" if ext == "png" else "jpeg",
                         clip={"x": 0, "y": 0, "width": size[0], "height": size[1]}, **({} if ext == "png" else {"quality": 92}))
         tick(k + 1)
-    encode_files(fdir, ext, seg, fps, crf, preset)
+    encode_files(fdir, ext, seg, fps, crf, preset, gop)
     if not keep:
         shutil.rmtree(fdir, ignore_errors=True)
     return seen
@@ -617,6 +631,7 @@ def worker(job):
             browser = launch(p, chrome, gpu)
             page, errors = open_player(browser, html, stage3d, size)
             guard3d = read_meta(html).get("style") in GPU_STYLES  # the NaN marks are counted in the WebGL styles only
+            gop = gop_frames(fps, read_meta(html).get("style"))
             if lead:  # what the style says about itself, before the first frame
                 q.put(("style", page.evaluate("(() => { const s = Reel.styles[(window.__VIDEO_META__ || {}).style] || {}; return { id: s.id, gpu: !!s.gpu, tier: s.tier || null }; })()")))
             if audio:  # the page renders its own soundtrack offline, exactly as scheduled for playback
@@ -657,12 +672,12 @@ def worker(job):
                 current[0] = s
                 seg = work / f"seg_{s:02d}.mp4"
                 if sink:
-                    seen = capture_raw(page, sink, first, count, seg, fps, crf, preset, size, guard3d, hashes)
+                    seen = capture_raw(page, sink, first, count, seg, fps, crf, preset, size, guard3d, hashes, gop)
                     if hashes:
                         q.put(("hashes", s, sink.hashes))
                 else:
                     seen = capture_files(page, work, s, first, count, seg, "jpg" if mode == "jpeg" else "png", fps, crf, preset, keep,
-                                         lambda n, s=s: q.put(("tick", s, n)) if n % TICK_EVERY == 0 else None, size, guard3d)
+                                         lambda n, s=s: q.put(("tick", s, n)) if n % TICK_EVERY == 0 else None, size, guard3d, gop)
                 if errors:
                     raise RuntimeError(f"page error while rendering scene {s + 1}: {errors[0]}")
                 q.put(("guard", s, first, seen))  # before "scene": the parent decides whether the segment may be reused
@@ -891,6 +906,9 @@ def main():
     total = bounds[-1]
     seg_of = lambda s: work / f"seg_{s:02d}.mp4"  # noqa: E731
     settings = {"fps": a.fps, "crf": a.crf, "preset": a.preset, "scenes": n_scenes, "frames": total, "bounds": bounds}
+    gop = gop_frames(a.fps, read_meta(html).get("style"))
+    if gop != a.fps * GOP_SECONDS:  # named only when it is not the default, so every other video's cache stays valid
+        settings["gop"] = gop
     if a.proxy:
         settings["size"] = list(size)
     manifest_path = work / "manifest.json"
@@ -901,7 +919,7 @@ def main():
     page_hash = hashlib.sha1(html.read_bytes()).hexdigest()
     have = [s for s in range(n_scenes) if seg_of(s).is_file()]
     meta = read_meta(html)
-    key_settings = {"fps": a.fps, "crf": a.crf, "preset": a.preset}
+    key_settings = {"fps": a.fps, "crf": a.crf, "preset": a.preset, **({"gop": settings["gop"]} if "gop" in settings else {})}
     keys, reused = None, []
     if not a.no_cache:  # what does each scene look like now? (one quick page load)
         try:
@@ -1171,8 +1189,8 @@ def main():
         print(f"  drawn  on {'the CPU' if soft else 'the GPU'} · {renderer}" + (" · --gpu found no usable GPU" if soft and a.gpu else ""))
     # ── render time per scene ──────────────────────────────────────────────
     report = {"video": name, "fps": a.fps, "workers": n_workers, "quality": a.stage3d, "renderer": renderer, "seconds": round(time.time() - t0, 1), "scenes": []}
-    if a.proxy:
-        report.update(proxy=True, size=list(size), file=str(out), page=page_hash)
+    # what `reely judge` reads to know this file is exactly this build (the proxy's report, and the full record's alike)
+    report.update(proxy=bool(a.proxy), size=list(size), file=str(out), page=page_hash)
     report["script"] = script
     if took or reused:
         print("  scenes " + ("" if n_workers == 1 else f"(wall time inside one of {n_workers} parallel browsers)"))
