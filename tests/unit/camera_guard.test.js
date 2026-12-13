@@ -171,3 +171,30 @@ test("the hand gives way first: the move itself is held back only when the hand 
   }
   assert.ok(at(R, 6.9, 0).hz < 1.3, 'the hand is cut');
 });
+
+test('a push-in a wide label would freeze is reframed: it keeps moving, panned, the label safe, no step', () => {
+  // a figure label as wide as the stage, low beside the button column (the batch-5 video moon, scene 10): the push-in
+  // about the stage's middle carries its right end into the column at once — held, it stopped 1 % in and the scene was dead
+  const WIDE = { kind: 'text', text: 'the light behind every phase', x: 150, y: 1180, w: 800, h: 70, scene: 0 },
+    spec = [{ camera: { move: 'push-in', amount: 0.12 } }, {}, {}],
+    R = session(spec, { marks: () => [FIG, WIDE] }),
+    free = session(spec, { marks: () => [FIG] }),
+    dt = 1 / 30;
+  let prev = null,
+    maxStep = 0,
+    maxFree = 0,
+    panned = 0;
+  for (let T = 0; T < 6.9; T += dt) {
+    const st = at(R, T, 0),
+      b = under(R, st, WIDE);
+    assert.ok(safe(R, b), `T ${T.toFixed(2)}: the label at x ${b.x0.toFixed(0)}–${b.x1.toFixed(0)}`);
+    if (R.camera.core.rig(0) && R.camera.core.rig(0).pan) panned++;
+    const z = Math.log(st.zoom);
+    if (prev != null) maxStep = Math.max(maxStep, Math.abs(z - prev));
+    maxFree = Math.max(maxFree, Math.abs(Math.log(at(free, T + dt, 0).zoom / at(free, T, 0).zoom)));
+    prev = z;
+  }
+  assert.ok(at(R, 6.9, 0).zoom > 1.08, `it still pushes in (zoom ${at(R, 6.9, 0).zoom.toFixed(4)}; ${at(free, 6.9, 0).zoom.toFixed(4)} free)`);
+  assert.ok(at(R, 6.9, 0).x > 540 && panned > 0, `by panning the picture left, away from the column (x ${at(R, 6.9, 0).x.toFixed(1)})`);
+  assert.ok(maxStep <= maxFree * 1.0001, `never faster than the move itself (${maxStep} vs ${maxFree})`);
+});
