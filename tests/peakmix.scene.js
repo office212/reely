@@ -9,9 +9,11 @@
 // expect: ok
 //
 // The mix at the peak (audio.js PEAK, FX_UNDER): a narrated video whose tension curve peaks in scene 4, with the classic
-// effects (no //@sfx palette). Where the curve lifts the music (its lane: up to +2.5 dB) the duck under a phrase deepens by
-// that lift and 3 dB more (Reel.audio.duckDepth), so a word keeps 8 dB over the music at the peak as it does in the calm;
-// the peak is bigger where no one speaks — 1.5 dB fuller in the breaths, a high shelf of 3 dB at 5.2 kHz, the side × 1.45.
+// effects (no //@sfx palette). Where the curve lifts the music (its lane: up to +2.5 dB) the music's voice band (bells at
+// 650 Hz and 2.5 kHz) is carved under a phrase by that lift, the third of the duck the peak used to give back and 4 dB more
+// (Reel.audio.carveDb), so a word keeps 8 dB over the music at the peak as it does in the calm while the climax keeps its
+// weight below the voice; the peak is bigger where no one speaks — 1.5 dB fuller in the breaths, a high shelf of 3 dB at
+// 5.2 kHz, the side × 1.45.
 // The classic accents that sound on a word step 8 dB under it (Reel.audio.describe().fxUnder; `mix: { fxUnder: 0 }` keeps
 // them as written). tests/browser/peakmix.py measures it; the scenes and the narration are tests/breath.scene.js's.
 (function () {

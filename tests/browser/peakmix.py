@@ -1,14 +1,16 @@
 """
 The mix at the peak (audio.js) — measured on real bounces of tests/peakmix.scene.js (a narrated video whose curve peaks in
-scene 4, the classic effects) against the same file with `mix: { breathe: false }` (the old duck: a third shallower at
-the peak) and with `mix: { fxUnder: 0 }`.
+scene 4, the classic effects) against the same file with `mix: { breathe: { peak: false } }` (the same breath, the old
+duck: a third shallower at the peak, no carve) and with `mix: { fxUnder: 0 }`.
 
   margin    in the voice's band, while a word is spoken where the curve stands at 0.75 or more, the voice stands at least
             8 dB over the music and the effects (tools/mixqa.peak_margin) — and further than with the old duck
+  weight    the carve takes the voice's band only: under the phrases at the peak the music below 250 Hz is within 1 dB of
+            the old duck's
   bigger    the peak is still bigger where no one speaks: between the phrases the music is louder at the peak than in the
             calm; the music stem is brighter (more of it over 5 kHz) and wider (side against mid) at the peak than the
             same music with the old duck, and as it is in the calm
-  accents   the classic effects step 8 dB under the words they sound on (Reel.audio.describe().fxUnder) — and outside those
+  accents   the classic effects step 8 dB under the words they sound on (more where the curve lifted the fx bus) (Reel.audio.describe().fxUnder) — and outside those
             spans the fx stem is the one bounced with `fxUnder: 0`, to the bounce's own noise
   stems     `headroom` (record.py --stems): one trim for all four stems, the loudest at the headroom or under, nothing
             clipped, each stem the untrimmed one × the trim; the mix's −16 LUFS / −1 dBTP untouched
@@ -57,10 +59,10 @@ def run(h):
     for f in ("breath.narration.json", "breath.narration.mp3"):
         shutil.copy(h.root / "tests" / f, h.tmp / f)
     p = h.open(FIX)
-    old = h.open(h.scene(src.replace("    scenes: [", "    mix: { breathe: false },\n    scenes: [", 1), "peakmix_old"))
+    old = h.open(h.scene(src.replace("    scenes: [", "    mix: { breathe: { peak: false } },\n    scenes: [", 1), "peakmix_old"))
     rep = {}
     d = p.eval("() => Reel.audio.describe()")
-    h.check(d["peakMix"] and d["peakMix"]["lane"] and old.eval("() => Reel.audio.describe().peakMix") is None, "the peak mix is on, and off with breathe: false")
+    h.check(d["peakMix"] and d["peakMix"]["lane"] and old.eval("() => Reel.audio.describe().peakMix") is None, "the peak mix is on, and off with breathe: { peak: false }")
     S = list(p.starts)
     times = [k * 0.1 for k in range(int(p.duration / 0.1) + 1)]
     curve = p.eval("t => t.map(x => Reel.tension.at(x))", times)
@@ -77,6 +79,21 @@ def run(h):
     h.check(ma["peak"] is not None and ma["peak"] >= mixqa.PEAK_MARGIN_DB, f"at the peak the voice stands {ma['peak']} dB over the rest while a word is spoken (want {mixqa.PEAK_MARGIN_DB:g})")
     h.check(mb["peak"] is not None and ma["peak"] >= mb["peak"] + 3, f"and further than with the old duck: {ma['peak']} against {mb['peak']} dB")
     h.check(ma["calm"] is not None and abs(ma["calm"] - mb["calm"]) < 1.5, f"in the calm the margin is what it was: {ma['calm']} against {mb['calm']} dB")
+
+    # ── the carve leaves the climax its weight: the lows under the phrases at the peak are where the old duck had them ──
+    def lows(x, sel):
+        m_ = x[:n][sel].mean(axis=1)
+        sp = np.abs(np.fft.rfft(m_ * np.hanning(len(m_)))) ** 2
+        f = np.fft.rfftfreq(len(m_), 1 / sr)
+        return 10 * np.log10(sp[(f >= 30) & (f < 250)].sum() + 1e-30)
+    under = np.zeros(n, dtype=bool)
+    for w0, w1 in words:
+        under[int(w0 * sr):int(w1 * sr)] = True
+    zt_ = np.interp(np.arange(n) / sr, times, curve)
+    sel = under & (zt_ >= 0.75)
+    weight = lows(a["music"], sel) - lows(b["music"], sel)
+    rep["weight"] = round(weight, 2)
+    h.check(abs(weight) < 1.0, f"under the phrases at the peak the music below 250 Hz is where the old duck had it ({weight:+.2f} dB)")
 
     # ── the peak is bigger between the phrases, brighter and wider ──
     seg = lambda x, u, v: x[int(u * sr):int(v * sr)]  # noqa: E731
@@ -103,15 +120,19 @@ def run(h):
 
     # ── the classic accents under the words they sound on ──
     spans = d["fxUnder"]
-    h.check(len(spans) >= 2 and all(s["db"] == 8 for s in spans), f"the effects that sound on a word: {spans}")
+    h.check(len(spans) >= 2 and all(s["db"] >= 8 for s in spans) and any(s["db"] == 8 for s in spans) and any(s["db"] > 10 for s in spans),
+            f"the effects that sound on a word: 8 dB, deeper where the curve lifted the fx bus: {spans}")
     q = h.open(h.scene(src.replace("    scenes: [", "    mix: { fxUnder: 0 },\n    scenes: [", 1), "peakmix_fx0"))
     h.check(q.eval("() => Reel.audio.describe().fxUnder") == [], "fxUnder: 0 — no step")
     fa = a["fx"][:n]
-    fb = stems(q, ("fx",))["fx"][:n]
+    _, d_ = q.audio_bytes({"stem": "fx", "gainDb": a["stats"]["gainDb"]})  # at the same gain: only the step differs
+    from tools._harness import read_wav
+    fb = read_wav(d_)[1][:n]
     inside = np.zeros(n, dtype=bool)
     near = np.zeros(n, dtype=bool)
     for s_ in spans:
-        inside[int((s_["t0"] + 0.06) * sr):int((s_["t1"] - 0.02) * sr)] = True
+        if s_["db"] == 8:  # the step measured where it is exactly 8 dB
+            inside[int((s_["t0"] + 0.06) * sr):int((s_["t1"] - 0.02) * sr)] = True
         near[max(0, int((s_["t0"] - 0.05) * sr)):int((s_["t1"] + 0.4) * sr)] = True  # the step's ramps and the reverb's tail
     loud = inside & (np.abs(fb).max(axis=1) > 1e-3)
     step = db(fb[loud]) - db(fa[loud])

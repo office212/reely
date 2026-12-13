@@ -128,7 +128,7 @@ with a cast of people and animals.</p>
 <tr><td><code>out/&lt;name&gt;/&lt;name&gt;.mp4</code></td><td><code>reely render</code></td><td>The master: <code>1080×1920</code>, 24 fps, H.264 crf 18 and AAC, normalised to −16 LUFS. It also carries the "script" (the scene file and the manifest) in a metadata tag, and <code>reely reverse</code> can recover them</td></tr>
 <tr><td><code>out/&lt;name&gt;/&lt;name&gt;.proxy.mp4</code></td><td><code>reely render --proxy</code>, <code>reely judge</code></td><td>A fast 540×960 proxy for viewing and judging</td></tr>
 <tr><td><code>out/&lt;name&gt;/&lt;name&gt;.whatsapp.mp4</code> (or <code>.tiktok</code>, <code>.reels</code>, <code>.shorts</code>, <code>.&lt;N&gt;MB</code>)</td><td><code>reely encode</code></td><td>The delivery file, within the size budget (WhatsApp: 16 MB)</td></tr>
-<tr><td><code>&lt;name&gt;.music.wav</code>, <code>.fx.wav</code>, <code>.voice.wav</code>, <code>.bed.wav</code></td><td><code>reely render --stems</code></td><td>Each sound bus on its own; together they sum to the mix</td></tr>
+<tr><td><code>&lt;name&gt;.music.wav</code>, <code>.fx.wav</code>, <code>.voice.wav</code>, <code>.bed.wav</code></td><td><code>reely render --stems</code></td><td>Each sound bus on its own, one shared trim keeping the loudest at −1 dBFS; together they sum to the mix (× the trim)</td></tr>
 <tr><td><code>poster.png</code>, <code>thumb.png</code></td><td><code>reely poster</code></td><td>Poster and thumbnail</td></tr>
 <tr><td><code>sheet.latest.png</code>, <code>layout.latest.json</code>, <code>qa.latest.json</code>, <code>judge.latest.json</code>, <code>direct.latest.json</code> …</td><td>The QA tools</td><td>Reports. Each tool writes its own <code>&lt;tool&gt;.latest.json</code></td></tr>
 <tr><td><code>videos/&lt;name&gt;.narration.json</code> + the audio</td><td><code>reely narrate</code></td><td>The narration manifest and the file it describes. They are committed together</td></tr>
@@ -783,7 +783,8 @@ frames, and <code>qa.latest.json</code> holds everything as data. Exit code 1 on
 6 LU under the level around it, outside a declared mute, freeze or a form's silence: a warning, more than 10 LU an error), the voice <b>masked</b> (in
 300 Hz – 4 kHz the voice less than 6 dB over the music and the effects on more than 30 % of its spoken frames: a warning, an error when the median is
 under 6 dB), the duck <b>pumping</b> (in a breath of 0.15–1.5 s the music's floor rising 4 dB over its level under the phrases either side, more than
-10 times a minute: a warning) and a loop's <b>seam</b> (a dip of more than 1.5 LU at the wrap: an error for a designed seam, else a warning). <code>qa.latest.json</code> has the numbers under <code>mix</code>.</p>
+10 times a minute: a warning), the <b>margin at the peak</b> (on a spoken word where the tension curve stands at 0.75 or more, the voice under
+8 dB over the music and the effects in its band: a warning) and a loop's <b>seam</b> (a dip of more than 1.5 LU at the wrap: an error for a designed seam, else a warning). <code>qa.latest.json</code> has the numbers under <code>mix</code>.</p>
 
 <table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>input</code></td><td>(required)</td><td>A <code>*.scene.js</code> file, a built <code>index.html</code>, or a recorded mp4</td></tr>
@@ -3320,7 +3321,8 @@ Operations on buffers (each returns a new buffer): <code>cut(b, t0, t1, { zeroCr
 <tr><td><code>bed</code></td><td>the beds (their default)</td></tr>
 </tbody></table>
 <p><code>reely render x.scene.js --stems</code> also writes <code>&lt;name&gt;.music.wav</code> <code>.fx.wav</code> <code>.voice.wav</code> <code>.bed.wav</code> beside the mp4:
-each bus at its gain in the mix, before the limiter — so they sum to the mix (apart from the buses' compressors). <code>reely analyze</code> measures them too.</p>
+each bus at its gain in the mix, before the limiter, less one trim shared by the four that keeps the loudest at −1 dBFS — so none of
+them clips and they sum to the mix times the trim (apart from the buses' compressors; <code>render</code> prints the trim). <code>reely analyze</code> measures them too.</p>
 
 <h3 id="sound-loudness">Loudness mastering</h3>
 <ul>
@@ -3448,8 +3450,19 @@ the rest, so it keeps its place over the music), and the music and the beds stop
 curve peaks — after the last word before it, a mute marked <code>breath: true</code> that the judge and <code>reely qa</code> read as
 declared (a video with a form keeps its own silence). <code>mix: { breathe: false }</code> keeps the mix as written;
 <code>breathe: { add: ['master'] }</code> (or <code>true</code>: every bus) adds the curve's lane to one the video writes itself, which
-is what <code>reely perfect</code> writes when its lane fix lands on such a bus; <code>{ depth: 0…2, drop: 'beat' | 'half' | seconds | false }</code>
+is what <code>reely perfect</code> writes when its lane fix lands on such a bus; <code>{ depth: 0…2, drop: 'beat' | 'half' | seconds | false, peak: false }</code>
 tunes it. <code>Reel.audio.describe().breath</code> says what was laid. A video without a curve sounds as before.</p>
+<p><b>The mix at the peak.</b> Where the curve lifts the music, the words keep their margin and the music grows where no one speaks:
+the broadband duck stays as it was, but under a phrase the music's voice band (bells at 650 Hz and 2.5 kHz, on the music,
+its reverb and the bed) is carved by what the curve's lane lifted the music and up to 7 dB more (<code>Reel.audio.carveDb(T)</code>),
+so the lows that carry the climax are untouched; a pause of a second or more between phrases comes up 1.5 dB, and the music brightens (a 3 dB
+shelf at 5.2 kHz) and widens (its side × 1.45, the sum of its channels unchanged). Before, the duck was a third shallower at the peak
+and the music sat about 4 dB under the voice there (trees; 8.4 dB now); <code>reely qa</code> and <code>reely judge</code> (<code>voice</code>, not
+required) now want 8 dB. <code>describe().peakMix</code> has the numbers; <code>breathe: false</code> keeps the old duck, <code>breathe: { peak: false }</code> keeps the breath without the peak mix.</p>
+<p><b>Effects under a word.</b> Without a designed palette (the classic and the subtle effects) an automatic effect (the style's cut and title sounds, the director's accents — never a written <code>sfx</code> or cue) that sounds on a spoken
+word — from 0.1 s before its moment to 0.8 s after it — has the fx bus 8 dB lower for exactly that word (± 0.12 s, the margin <code>reely qa</code> judges a word with), deeper at a breathing peak by what the curve lifted the fx bus. The events are the
+same, and every moment between the words sounds as it did. <code>mix: { fxUnder: 0 }</code> keeps the effects as written;
+<code>fxUnder: 6</code> takes another step (0–24 dB). <code>describe().fxUnder</code> lists the spans.</p>
 
 <h3 id="sound-arrange">An arranged score (<code>modules/arrange.js</code>)</h3>
 <pre><code>//@music mood=playful key=A tempo=112 arrange=on
@@ -4301,6 +4314,7 @@ each with overrides (<code>mat('skin', { color: '#8d5a3c' })</code>). <code>buil
 <tr><td><code>loudness</code> (the loudness arc)</td><td>EBU R128 on the proxy's mix: integrated loudness within <code>tolerance</code> LU of the target (<code>//@loudness</code>, otherwise −16); a short-term (3 s) range of at least <code>rangeLU</code> after the first <code>settle</code> seconds (no "wall"); and no "hole": the momentary loudness (0.4 s) never drops <code>holeLU</code> below the integrated loudness for <code>holeSeconds</code> or more, outside a silence the mix declares (a <code>mix.mute</code> of all)</td><td><code>tolerance 1.0</code> · <code>rangeLU 4.0</code> · <code>settle 3.0</code> · <code>holeLU 20.0</code> · <code>holeSeconds 1.5</code></td><td>no · 10</td></tr>
 <tr><td><code>layout</code></td><td>The layout check of <code>reely check</code> (<code>sheet.py</code>): at most <code>errors</code> errors, and no sampled frame black, flat or blown out</td><td><code>errors 0</code></td><td>yes · 15</td></tr>
 <tr><td><code>tension</code></td><td>Only in a video with a tension curve (or, with <code>arc 1</code>, the director's arc of per-scene intensities when it is not level): Pearson's correlation r between the designed curve and the measured one (half motion, half the short-term loudness of the mix without the voice stem, every <code>step</code> seconds, smoothed over a second). <strong>Graded</strong>: its credit is 0 at r ≤ <code>zero</code>, 1 at r ≥ <code>full</code>, a straight line between; it counts as passed from <code>r</code></td><td><code>r 0.6</code> · <code>zero 0</code> · <code>full 0.8</code> · <code>arc 0</code> · <code>step 0.5</code></td><td>no · 15</td></tr>
+<tr><td><code>voice</code> (at the peak)</td><td>Only in a narrated video whose tension curve reaches <code>peak</code>: in the voice's band (300 Hz – 4 kHz), on the frames where a word is spoken and the curve stands at <code>peak</code> or higher, the median margin of the voice over the music and the effects (the mix less its voice stem; <code>tools/mixqa.py</code> <code>peak_margin</code>) is at least <code>margin</code> dB</td><td><code>margin 8</code> · <code>peak 0.75</code></td><td>no · 5</td></tr>
 <tr><td><code>sync</code></td><td>A block whose <code>at</code> is a word starts its entrance on the word and so arrives after it. It fails if it arrives (finishes its entrance) more than <code>late</code> seconds after the word. <code>land: '@word'</code> lands it on the word</td><td><code>late 0.35</code></td><td>yes · 5</td></tr>
 <tr><td><code>eyetrace</code> (gaze)</td><td>The saliency model of <code>tools/eyetrace.py</code>, sampled at <code>fps</code>: at most <code>flags</code> findings. A finding is a cut where the predicted gaze has to jump more than <code>jump</code> of the frame's diagonal, from A's last frame to B's attention peak (a match or morph cut, or a whip / continue camera in B, are exempt), or a scene with three or more competing attention peaks for more than 1.5 seconds</td><td><code>jump 0.45</code> · <code>fps 6</code> · <code>flags 0</code></td><td>no · 5</td></tr>
 <tr><td><code>fill</code> (frame fill)</td><td><code>tools/framefill.py</code>: every scene at 55 % and 85 % of its length, its fuller frame — how much of the band's height its content spans, how much of its area it covers, its vertical and horizontal balance, and how much of the band's lower half the picture carries; the video's fill is the mean of its scenes'. Graded: nothing at <code>zero</code>, all of it from <code>full</code>. A realistic video is left out</td><td><code>pass 0.8</code> · <code>zero 0.5</code> · <code>full 0.9</code></td><td>no · 5</td></tr>
@@ -4326,6 +4340,7 @@ each with overrides (<code>mat('skin', { color: '#8d5a3c' })</code>). <code>buil
 <tr><td><code>cost</code></td><td><code>//@texture static</code> on a boil; otherwise one line</td></tr>
 <tr><td><code>loudness</code></td><td>a wall: <code>mix.lanes.music</code> after the tension curve (one line without a curve); a hole: a bed; the integrated level: render again</td></tr>
 <tr><td><code>tension</code></td><td><code>mix.lanes.music</code> after the designed curve (the edit <code>reely perfect</code> makes)</td></tr>
+<tr><td><code>voice</code></td><td>one line: the deeper duck it needs (<code>mix: { duckDb }</code>), or the peak's music lane lower under the words</td></tr>
 <tr><td><code>sync</code></td><td><code>at:</code> → <code>land:</code> on every late block</td></tr>
 <tr><td><code>eyetrace</code></td><td><code>camera: 'continue'</code> on the scene the eye jumps into (2D)</td></tr>
 <tr><td><code>taste</code></td><td>another <code>camera.size</code> or <code>light</code> on the realistic shot in the middle of a run (the shot object's key, or the sentence's word), another camera move on a 2D scene; the rhythm is one line</td></tr>
@@ -4689,7 +4704,7 @@ each with overrides (<code>mat('skin', { color: '#8d5a3c' })</code>). <code>buil
 <p><code>--proxy</code> records the same video for viewing and judging. The engine itself draws the stage at half scale (540×960; nothing is drawn at full size and then scaled down), encodes fast (crf 26, veryfast) to <code>out/&lt;name&gt;/&lt;name&gt;.proxy.mp4</code>, keeps its own scene cache in <code>.proxy/</code>, separate from the full record's <code>.record/</code>, and writes <code>proxy.latest.json</code>. It is about 3× faster per frame than the full record. A realistic video uses draft quality. This is what <code>reely judge</code> measures, and it renders it itself when it is missing or stale.</p>
 
 <h3 id="ch17-stems">Stems (<code>--stems</code>)</h3>
-<p><code>reely render … --stems</code> writes, besides the mp4, <code>&lt;name&gt;.music.wav</code>, <code>.fx.wav</code>, <code>.voice.wav</code> and <code>.bed.wav</code>. Each bus is at its gain in the mix and before the limiter, so they sum to the mix (except for the buses' compressors). It does not work with <code>--no-audio</code> or <code>--scenes</code>. Useful when you mix or analyse the sound elsewhere. The foley sits in <code>.fx.wav</code>.</p>
+<p><code>reely render … --stems</code> writes, besides the mp4, <code>&lt;name&gt;.music.wav</code>, <code>.fx.wav</code>, <code>.voice.wav</code> and <code>.bed.wav</code>. Each bus is at its gain in the mix and before the limiter, less one trim shared by the four that keeps the loudest at −1 dBFS, so none clips and they sum to the mix times the trim (except for the buses' compressors). It does not work with <code>--no-audio</code> or <code>--scenes</code>. Useful when you mix or analyse the sound elsewhere. The foley sits in <code>.fx.wav</code>.</p>
 
 <h3 id="ch17-long">Long recordings</h3>
 <p>The segments are kept between runs, so a long recording is safe to interrupt and cheap to repeat:</p>

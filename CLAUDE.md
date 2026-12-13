@@ -1240,11 +1240,13 @@ below it a continuous particle field thins (to 0.3 + 1.4 × tension of its parti
 the effects −8…+3 dB with the curve (bus lanes where `mix.lanes` writes none), a genre score plays its notes as hard as
 the curve stands and marks only the cuts it calls for, and the director's stingers ring with it (the turn's hit on the
 curve's peak); in a calm breath the music stays ducked. **At the peak** of a narrated, breathing mix the words keep
-their margin and the music grows where no one speaks (audio.js `PEAK`): the duck under a phrase deepens by what the curve's
-lane lifted the music and 3 dB more × the lift (`Reel.audio.duckDepth(T)`), a breath of 1 s or more between phrases comes
-up 1.5 dB, and the music bus brightens (a 3 dB shelf at 5.2 kHz) and widens (its side × 1.45; L + R unchanged) — trees went
-from 3.7 to ≥ 8 dB of voice over the music at its peak (`describe().peakMix`; `breathe: false` keeps the old duck, a third
-shallower at the peak). 0.5 changes nothing (`'steady'`); without a curve nothing is installed. The fit is a component of `reely judge`'s headline score (graded by r, weight 15). `reely tension x.scene.js`
+their margin and the music grows where no one speaks (audio.js `PEAK`): the broadband duck is as it was (a third shallower at
+the peak), but under a phrase the music's voice band — two broad bells at 650 Hz and 2.5 kHz on the music, its reverb and
+the bed — is carved by what the curve's lane lifted the music, that third and 4 dB more × the lift (`Reel.audio.carveDb(T)`;
+`duckDepth(T)` the in-band total), so the climax keeps its weight under the voice; a designed palette's 2 kHz dip deepens by
+the fx lane's lift; a breath of 1 s or more between phrases comes up 1.5 dB, and the music brightens (a 3 dB shelf at
+5.2 kHz) and widens (its side × 1.45; L + R unchanged) — trees went from 3.7 to 8.4 dB of voice over the rest at its peak
+(`describe().peakMix`; `breathe: false`, or `breathe: { peak: false }` with the breath kept, the old duck). 0.5 changes nothing (`'steady'`); without a curve nothing is installed. The fit is a component of `reely judge`'s headline score (graded by r, weight 15). `reely tension x.scene.js`
 is its diagnostic: it reads the judge's report of this build (or runs the judge) and plots the judge's own curves — the
 designed one against the measured motion and loudness, the loudness of the mix less its voice stem, what the curve
 shapes — so it prints the same r, the component's points, the score without it and how far it moved the headline.
@@ -1256,7 +1258,7 @@ still, so the whole mix rides the curve on the master bus too — −3.5 dB in t
 stop for a beat before the cut into the scene where the curve peaks (after the last word before it; a declared silence the
 judge and `reely qa` read as on purpose; the tension fit reads through it). A short-term range of 2.5–3 LU opens to 4–6.
 A written master lane wins; `mix: { breathe: { add: ['master'] } }` (or `true`: every bus) adds the curve's lane to the
-written one, `{ depth: 0…2, drop: 'beat' | 'half' | seconds | false }` tunes it, `breathe: false` keeps the mix as written
+written one, `{ depth: 0…2, drop: 'beat' | 'half' | seconds | false, peak: false }` tunes it, `breathe: false` keeps the mix as written
 (no curve lanes). `reely perfect` writes `breathe: { add: [bus] }` where the judge's lane fix lands on a bus the video
 writes itself. `Reel.audio.describe().breath` says what was laid. A video without a curve sounds as before.
 
@@ -1459,8 +1461,10 @@ within 0.1 s of a sound the file writes itself is left out; a sound whose moment
 0.45 s before one: reely qa hears the voice in 0.4 s windows; a long sound while 60 % of its length, up to 1.2 s, rings) plays 6 dB lower, a loud one (a thud, a boom: over −14 dB) lower again by its excess (a riser when its last 0.8 s run over speech). The style's own cut and title sounds and the director's
 seeded accents are off under a designed palette. Not read: a block's default stagger (only items with their own `at` /
 `land` sound) and the motion signature's tempo.
-**The classic effects under a word** (no palette, or `subtle`): an effect that sounds on a spoken word (from 0.1 s
-before its moment to 0.8 s after) has the fx bus 8 dB lower for exactly that word, ± 40 ms (`FX_UNDER`; the events are
+**The classic effects under a word** (no palette, or `subtle`): an automatic effect (the style's cut and title sounds,
+the director's accents; a written `sfx` or `sound` cue stays as its author placed it) that sounds on a spoken word (from 0.1 s
+before its moment to 0.8 s after) has the fx bus 8 dB lower for exactly that word, ± 0.12 s (the margin `reely qa` judges a word with; spans 0.25 s
+apart are one), deeper at a breathing peak by what the curve's fx lane lifted the bus (`FX_UNDER`; the events are
 untouched, every other moment sounds as before; `mix: { fxUnder: 0 }` keeps them as written, `fxUnder: 6` another step);
 `describe().fxUnder` lists the spans. Fixture `tests/peakmix.scene.js` (`tests/browser/peakmix.py`, `tests/unit/peakmix.test.js`).
 **The mix** under a designed palette: the fx bus dips 4 dB around 2 kHz (Q 0.7) while a word is spoken, on top of the
