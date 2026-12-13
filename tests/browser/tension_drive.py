@@ -9,7 +9,7 @@ against the same file with `tension: 'steady'` (0.5 everywhere: everything as au
   sound     the music and the effects ride the curve (Reel.audio.describe().tensionLanes): the score quieter in the calm, louder
             at the peak than as authored; a written mix.lanes.music wins; the effects step back from the curve's own peak
             (batch 7: +3 dB there, ≥ 10 dB under it in the calm)
-  soft cut  the push into scene 2 sits in the calm: soft (it travels a sixth of the way and dissolves), so the frame changes
+  soft cut  the push into scene 2 sits in the calm (0.1): soft 1 — a dissolve, so the frame changes
             far less a frame over the cut than the same push as authored
 """
 import numpy as np
@@ -67,7 +67,7 @@ def run(h):
     h.check(fx[1] == 3 and fx[0] < -10, f"the effects' lane: {fx[0]:+.1f} dB in the calm, {fx[1]:+.1f} dB at the peak")
     # ── a calm cut is soft: the push into scene 2 travels a little and dissolves ──
     tr = p.eval("() => Reel.internals.transitionFor(1)")
-    h.check(abs(tr.get("soft", 0) - 0.85) < 1e-9 and "soft" not in s.eval("() => Reel.internals.transitionFor(1)"), f"the cut into the calm is soft: {tr.get('soft')}")
+    h.check(abs(tr.get("soft", 0) - 1) < 1e-9 and "soft" not in s.eval("() => Reel.internals.transitionFor(1)"), f"the cut into the calm is soft: {tr.get('soft')}")
     def change(pl, a, b, n=16):  # the mean luma change a step over the whole cut, 16 steps (a moving picture changes far more than a dissolve)
         ts = [a + (b - a) * k / n for k in range(n + 1)]
         fr = [pl.luma(t) for t in ts]

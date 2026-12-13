@@ -1256,10 +1256,20 @@ in the catalog), points `[[time, 0…1, ease], …]` in global times, or a scene
 intensity, named camera moves' energy, entrance speed (never slower), the captions' pop, the accent texture and each
 cut's length (not one whose `duration` the scene writes) — and, by default, the peak's own energy and the mix: above
 0.5 every 2D scene punches in on the beat and sways in the hand (whatever camera it writes; `Reel.tension.peak(T, i)`),
-below it a continuous particle field thins (to 0.3 + 1.4 × tension of its particles), the music bus rides −5…+2.5 dB and
-the effects −8…+3 dB with the curve (bus lanes where `mix.lanes` writes none), a genre score plays its notes as hard as
-the curve stands and marks only the cuts it calls for, and the director's stingers ring with it (the turn's hit on the
-curve's peak); in a calm breath the music stays ducked. **At the peak** of a narrated, breathing mix the words keep
+below it a continuous particle field thins (to 0.3 + 1.4 × tension of its particles), the music bus rides −8…+3 dB with
+the curve (16 dB a unit under 0.5, 10 over it), the effects step back from the curve's own peak (`Reel.tension.top()` ≥ 0.7:
++3 dB there, 22 dB a unit under it, down to −14 — a whoosh in the calm is never louder than the climax's music; a curve
+without such a peak: −8…+3 around 0.5; `Reel.tension.fxAt(T)`) — bus lanes where `mix.lanes` writes none —, a genre
+score plays its notes as hard as the curve stands and marks only the cuts it calls for, and the director's stingers ring
+with it (the turn's hit on the curve's peak). **The curve, followed** (batch 7: the judge's fit sat at ≈ 0.6 because every
+cut was the loudest and busiest moment of its stretch): a breath between two phrases lets the music swell back only as far
+as the curve has climbed toward its peak (`Reel.tension.holdAt(T)`: the whole duck held at 0.25, none at the peak), so the
+gaps grow with the arc instead of pumping at every cut; named camera moves take × 0.2 + 1.6 · tension under 0.5 and × 1 +
+2.4 · (tension − 0.5) over it (2.2 at the peak); a cut in the calm is 1 + 2.5 · (0.5 − tension) as long (1.75 at most)
+and **soft** (`soft` = (0.5 − tension) / 0.15, 0…1: a push or a slide travels (1 − soft) of the way while the new picture
+dissolves in, a fold or a curl fades its sheet as it goes — from 0.35 down the cut is a dissolve; a 3D style's cuts are
+its own); the peak's punch (0.1) and sway (2.2 % of the width) come on as √lift. Measured on the proxy: battery's r
+0.61 → 0.77 (`docs/quality/batch7-g3/`). **At the peak** of a narrated, breathing mix the words keep
 their margin and the music grows where no one speaks (audio.js `PEAK`): the broadband duck is as it was (a third shallower at
 the peak), but under a phrase the music's voice band — two broad bells at 650 Hz and 2.5 kHz on the music, its reverb and
 the bed — is carved by what the curve's lane lifted the music, that third and 4 dB more × the lift (`Reel.audio.carveDb(T)`;
@@ -1273,7 +1283,7 @@ shapes — so it prints the same r, the component's points, the score without it
 `--with-voice` (the whole mix: the old measure), `--no-audio`, `--step` and `--no-judge` measure on the full-size page
 instead, a diagnostic r of their own beside the judge's component.
 **The breath** (a narrated video with a curve; `tests/breath.scene.js`): the voice holds a mix's short-term loudness
-still, so the whole mix rides the curve on the master bus too — −3.5 dB in the calm, +1.5 dB at the peak
+still, so the whole mix rides the curve on the master bus too — −5 dB in the calm, +2.5 dB at the peak
 (`Reel.tension.breath`; the voice moves with the rest, so it keeps its place over the music) — and the music and the beds
 stop for a beat before the cut into the scene where the curve peaks (after the last word before it; a declared silence the
 judge and `reely qa` read as on purpose; the tension fit reads through it). A short-term range of 2.5–3 LU opens to 4–6.

@@ -785,11 +785,12 @@ scene: { tension: 0.8 }                                                // the sc
 <h4>What the curve drives (0.5 = as authored)</h4>
 <table><thead><tr><th>What</th><th>How</th></tr></thead><tbody>
 <tr><td>Music</td><td>the generative score's intensity (the pad's level and brightness, the sub, the arpeggio's density) follows the curve continuously instead of stepping at each scene</td></tr>
-<tr><td>Camera</td><td>the energy of the named moves: travel, zoom and roll × (0.4 + 1.2 · tension)</td></tr>
+<tr><td>Camera</td><td>the energy of the named moves: travel, zoom and roll × (0.2 + 1.6 · tension) under 0.5, × (1 + 2.4 · (tension − 0.5)) over it — 2.2 at the peak</td></tr>
 <tr><td>Entrances</td><td>blocks' entrances take × min(1, 1.3 − 0.6 · tension) of their time: faster above 0.5, never slower (<code>land</code> stays on time)</td></tr>
 <tr><td>Captions</td><td>the chip's pop and the highlight × (0.4 + 1.2 · tension)</td></tr>
 <tr><td>Texture</td><td>a moving texture's accent × (0.3 + 1.4 · tension); a static texture (<code>//@texture static</code>) starts to move above 0.75 (a scene's <code>texture</code> key is final)</td></tr>
-<tr><td>Cuts</td><td>a transition takes × (1.35 − 0.7 · tension) of its length (a <code>duration</code> the scene writes is final)</td></tr>
+<tr><td>Cuts</td><td>a transition takes × (1 + 2.5 · (0.5 − tension)) of its length in the calm (1.75 at most), × (1 − 0.7 · (tension − 0.5)) over 0.5 (a <code>duration</code> the scene writes is final); a cut into the calm is <em>soft</em> — a push or a slide travels only part of the way while the new picture dissolves in, a fold or a curl fades its sheet as it goes</td></tr>
+<tr><td>The mix</td><td>the music bus −8…+3 dB with the curve; the effects step back from the curve's own peak (+3 dB there, 22 dB a unit under it); a breath between two phrases lets the music swell back only as far as the curve has climbed toward its peak — the gaps grow with the arc instead of pumping at every cut; a narrated mix breathes −5…+2.5 dB on the master</td></tr>
 </tbody></table>
 <p>In code: <code>Reel.tension.at(T)</code>, <code>S.tension</code> (0.5 without a curve), <code>Reel.tension.active()</code>. The curve also drives <code>colorscript: 'auto'</code>, and <code>reely judge</code> does not count a stretch of a second or more where the curve is ≤ 0.15 (calm) as dead.</p>
 

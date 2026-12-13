@@ -3051,7 +3051,7 @@
         s = d[0] || d[1], // the shadow falls ahead of it, on the sheet it covers
         g = d[0] ? grad.linear(ctx, ex, 0, ex + s * sw, 0, ['rgba(0,0,0,.26)', 'rgba(0,0,0,0)']) : grad.linear(ctx, 0, ey, 0, ey + s * sw, ['rgba(0,0,0,.26)', 'rgba(0,0,0,0)']);
       ctx.fillStyle = g;
-      ctx.globalAlpha = Math.min(1, (1 - k) * 6) * fade;
+      ctx.globalAlpha = Math.min(1, (1 - k) * 6) * fade * (1 - soft); // a soft slide barely moves: no edge to shade
       if (d[0]) ctx.fillRect(s > 0 ? ex : ex - sw, 0, sw, H);
       else ctx.fillRect(0, s > 0 ? ey : ey - sw, W, sw);
       ctx.globalAlpha = 1;

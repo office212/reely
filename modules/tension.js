@@ -24,7 +24,7 @@
  *                above 0.75 (a scene's own `texture` key is final, as always)
  *   cuts         a transition takes × (1 + 2.5 · (0.5 − tension)) of its length in the calm (1.75 at most), × (1 − 0.7 ·
  *                (tension − 0.5)) over 0.5 (a scene's own duration is final); a cut into a calm stretch is soft
- *                (`soft` = 0.85 · (0.5 − tension) / 0.15, 0…0.85): a push or a slide travels (1 − soft) of the way while the
+ *                (`soft` = (0.5 − tension) / 0.15, 0…1): a push or a slide travels (1 − soft) of the way while the
  *                new picture dissolves in, a fold or a curl fades its sheet as it leaves — a moving cut is the largest
  *                change of picture in a short, and the calm's cuts should not be the video's busiest moments
  *   the peak     above 0.5 every 2D scene (whatever camera it writes; not a droste scene) punches in on each beat of the
@@ -180,8 +180,9 @@
     popOf = z => 0.4 + 1.2 * z,
     cutOf = z => (z < 0.5 ? Math.min(1.75, 1 + 2.5 * (0.5 - z)) : 1 - 0.7 * (z - 0.5)),
     // … and under 0.5 a moving cut is soft: its pictures travel (1 − soft) of the way while the new one dissolves in —
-    // 0 at 0.5, 0.85 from 0.35 down (a calm cut is a dissolve with a nudge of the move written)
-    softOf = z => 0.85 * clamp((0.5 - z) / 0.15);
+    // 0 at 0.5, 1 from 0.35 down: the calmest cut is a dissolve (a moving cut over a thin-lined picture changes nearly
+    // every pixel it moves, however little it travels)
+    softOf = z => clamp((0.5 - z) / 0.15);
   // above 0.5 the picture gets energy of its own, whatever camera the scene writes (0 at 0.5 and under, 1 from 0.95):
   // a punch-in on every beat of the music and a hand-held sway — the climax breathes with the score
   const lift = z => clamp((z - 0.5) / 0.45),
