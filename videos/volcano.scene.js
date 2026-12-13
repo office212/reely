@@ -39,7 +39,7 @@
         block: { type: 'comparison', left: { object: 'drop', label: 'soda', note: 'gas in a bottle' }, right: { object: 'flame', label: 'magma', note: 'gas in rock', at: '@gas' }, vs: '=', highlight: 'right' } },
       { tension: 0.8, bg: 'night', title: 'The pressure *builds*', transition: { type: 'stripes', count: 7, angle: -12 },
         say: 'As magma rises, the weight above it drops, bubbles grow, and the pressure climbs until the rock above starts to crack.',
-        camera: { move: 'push-in', amount: 0.04 },
+        camera: 'push-in',
         block: { type: 'graph', kind: 'line', data: [{ label: 'deep', value: 10 }, { label: 'rising', value: 35, at: '@rises' }, { label: 'bubbles', value: 70, at: '@bubbles' }, { label: 'crack', value: 100, at: '@crack' }], unit: '%', highlight: 3, values: 'ends', axis: 'pressure in the gas →' } },
       { tension: 1.0, bg: 'vivid', title: 'Then it *blows*', transition: { type: 'zoom', amount: 3 },
         say: 'Then the cap gives way. The gas *explodes* out of the magma, and it blasts into the sky.',

@@ -108,7 +108,7 @@ test('captionStyle: the modes and the keys of big captions, each bad one a line'
   assert.match(probs({ captionStyle: 'phrases', scenes: [{}] })[0], /'phrase' \(two or three words at a time\).*did you mean "phrase"/);
 });
 
-test('the chip never blinks out between phrases: it holds until the next takes over within 0.3 s, and leaves after a pause', () => {
+test('the chip never blinks out between phrases: it holds until the next takes over within 0.6 s, and leaves after a pause', () => {
   const R = load({ files: ['styles/_kit.js', 'styles/flat.js'] }),
     fn = () => {},
     ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'measureText' ? s => ({ width: String(s).length * 30, actualBoundingBoxAscent: 40, actualBoundingBoxDescent: 10 }) : fn), set: (o, k, v) => ((o[k] = v), true) }),
@@ -117,9 +117,117 @@ test('the chip never blinks out between phrases: it holds until the next takes o
     at = T => R.type.captions(ctx, words, T, { highlight: '#ffd84d' });
   for (const T of [1.6, 1.68, 1.75, 1.79]) {
     const c = at(T);
-    assert.ok(c && c.text === 'Watch the ball stop,' && c.alpha === 1, `at ${T} s the first chip holds, whole: ${c && c.text} ${c && c.alpha}`);
+    assert.ok(c && c.text === 'Watch the ball stop,' && c.alpha === 1 && c.scale === 1, `at ${T} s the first chip holds, whole: ${c && c.text} ${c && c.alpha}`);
   }
   assert.equal(at(1.8).text, 'then go on.', 'the next chip takes over 0.1 s before its first word');
-  assert.ok(at(2.583 + 0.12).alpha < 1, 'after the sentence, with a pause to follow, the chip fades');
+  const out = at(2.583 + 0.12);
+  assert.ok(out.alpha === 1 && out.scale < 1, `after the sentence, with a pause to follow, the chip shrinks away whole (alpha ${out.alpha}, scale ${out.scale})`);
   assert.equal(at(2.583 + 0.2), undefined, '…and is gone');
+});
+
+/** A canvas stand-in that keeps globalAlpha honest (save / restore / *=), so a test sees what alpha a chip is painted at. */
+function stubCtx() {
+  const fn = () => {},
+    stack = [];
+  const o = { globalAlpha: 1, fills: [] };
+  o.save = () => stack.push(o.globalAlpha);
+  o.restore = () => (o.globalAlpha = stack.pop());
+  o.fill = () => o.fills.push(o.globalAlpha);
+  o.fillText = () => o.fills.push(o.globalAlpha);
+  o.measureText = s => ({ width: String(s).length * 30, actualBoundingBoxAscent: 40, actualBoundingBoxDescent: 10 });
+  return new Proxy(o, { get: (t, k) => (k in t ? t[k] : fn), set: (t, k, v) => ((t[k] = v), true) });
+}
+const speech = () => {
+  // phrases with every kind of gap: none, a short breath (held), a pause (the chip leaves), a sentence end
+  const out = [];
+  let t = 0.5;
+  const say = (text, gap) => {
+    for (const w of text.split(' ')) {
+      out.push({ w, t0: t, t1: t + 0.22 });
+      t += 0.25;
+    }
+    t += gap;
+  };
+  say('A thin cold crust floats on the mantle,', 0.19);
+  say('a slow ocean of hot rock.', 0.9);
+  say('Gas', 0.05);
+  say('stays hidden until the pressure wins,', 0.45);
+  say('all things that tug on that nerve.', 0);
+  return out;
+};
+
+test('no ghost chip: every frame a chip is drawn it is opaque, its words read at 4.5 : 1 on it and are inside it', () => {
+  for (const id of ['flat', 'origami', 'halftone', 'watercolor', 'neon']) {
+    const R = load({ files: ['styles/_kit.js', `styles/${id}.js`] }),
+      o = Object.assign({ highlight: '#ffd84d', bottom: 1505 }, R.styles[id].captionStyle),
+      words = speech();
+    let drawn = 0;
+    for (let T = 0; T < 14; T += 1 / 120) {
+      const ctx = stubCtx(),
+        c = R.type.captions(ctx, words, T, o);
+      if (!c) {
+        assert.equal(ctx.fills.length, 0, `${id} ${T.toFixed(3)}: nothing reported, nothing painted`);
+        continue;
+      }
+      drawn++;
+      assert.ok(ctx.fills.every(a => a === 1), `${id} ${T.toFixed(3)}: “${c.text}” painted at alpha ${Math.min(...ctx.fills)}`);
+      assert.ok(c.alpha === 1 && c.plate >= 0.8 && c.ink >= 4.5 && c.shown === c.text.split(' ').length, `${id} ${T.toFixed(3)}: ${JSON.stringify(load.plain(c))}`);
+    }
+    assert.ok(drawn > 900, `${id}: the chip was on screen (${drawn} of 1680 steps)`);
+  }
+});
+
+test('a phrase change is a clean swap: the chip keeps its place and size on the first frame, then eases to the new words', () => {
+  const R = load({ files: ['styles/_kit.js', 'styles/flat.js'] }),
+    o = Object.assign({ highlight: '#ffd84d', bottom: 1505 }, R.styles.flat.captionStyle),
+    words = speech(),
+    chunks = R.type.chunks(words, o),
+    at = T => R.type.captions(stubCtx(), words, T, o);
+  let swaps = 0,
+    leaves = 0;
+  for (let n = 1; n < chunks.length; n++) {
+    const c = chunks[n],
+      before = at(c.on - 1e-4),
+      first = at(c.on + 1e-4),
+      settled = at(c.on + 0.2);
+    assert.equal(first.text, c.text);
+    if (before) {
+      swaps++;
+      assert.notEqual(before.text, c.text);
+      assert.ok(Math.abs(first.w - before.w) < 3 && Math.abs(first.h - before.h) < 3, `swap into “${c.text}”: the chip starts at its old size (${before.w.toFixed(0)} → ${first.w.toFixed(0)})`);
+      // the width follows the words: never a step of more than 45 % of the change in 1/60 s, and it arrives
+      let prev = first.w;
+      for (let T = c.on; T < c.on + 0.2; T += 1 / 60) {
+        const w = at(T).w;
+        assert.ok(Math.abs(w - prev) <= 0.45 * Math.abs(settled.w - before.w) + 1, `“${c.text}” at ${T.toFixed(3)}: the width jumps ${prev.toFixed(0)} → ${w.toFixed(0)}`);
+        prev = w;
+      }
+      assert.ok(Math.abs(at(c.on + 0.15).w - settled.w) < 0.5, 'the swap is over in 0.14 s');
+    } else {
+      leaves++;
+      assert.ok(first.scale < 0.9 && Math.abs(settled.scale - 1) < 0.02, `from nothing, “${c.text}” pops in by its scale (${first.scale} → ${settled.scale})`);
+    }
+  }
+  assert.ok(swaps >= 3 && leaves >= 1, `swaps ${swaps}, entrances after a pause ${leaves}`);
+});
+
+test('big captions on a plate: drawn in full or not at all, the plate eases from word to word', () => {
+  const R = load({ files: ['styles/_kit.js', 'styles/flat.js'] }),
+    o = { mode: 'word', plate: true, chip: R.styles.flat.captionStyle.chip, highlight: '#ffd84d', bottom: 1505 },
+    words = speech();
+  let prev = null;
+  for (let T = 0; T < 14; T += 1 / 120) {
+    const ctx = stubCtx(),
+      c = R.type.captions(ctx, words, T, o);
+    if (!c) {
+      prev = null;
+      continue;
+    }
+    assert.ok(ctx.fills.every(a => a === 1) && c.alpha === 1 && c.ink >= 4.5 && c.shown === 1, `${T.toFixed(3)}: “${c.text}” ${JSON.stringify(load.plain(c))}`);
+    if (prev && prev.text !== c.text) assert.ok(Math.abs(prev.w - c.w) < 40, `${T.toFixed(3)}: “${prev.text}” → “${c.text}”: the plate keeps its width on the swap (${prev.w.toFixed(0)} → ${c.w.toFixed(0)})`);
+    prev = c;
+  }
+  // without a plate nothing changes: the words fade in over 0.05 s as before
+  const plain = R.type.captions(stubCtx(), words, words[0].t0 - 0.06 + 0.02, { mode: 'word' });
+  assert.ok(plain && plain.alpha > 0 && plain.alpha < 1 && plain.plate === undefined, `outlined words keep their fade: ${JSON.stringify(load.plain(plain))}`);
 });
