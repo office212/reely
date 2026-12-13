@@ -563,7 +563,7 @@ Fixtures: `tests/cast.scene.js`, `tests/castbody.scene.js` (every member close a
 ## Timing: narration first
 
 Scenes are not equal length. Each scene lasts as long as its sentence takes to say, plus a lead (0.9 s, the
-transition) and a tail (0.7 s). The timings live in the narration manifest; nothing in a scene file should be
+transition) and a tail (0.45 s). The timings live in the narration manifest; nothing in a scene file should be
 tuned to a stopwatch.
 
 A scene lasts 1.5–60 s; one under 2.5 s is a short beat, and the build says so in one warning line. A scene sets its
@@ -572,6 +572,18 @@ reads them (narrate again after changing one: the build refuses a manifest timed
 sentence shorter than 1.5 s to 1.5 s. In a scene under 3.5 s the cut into it, the title, the actor and a block's
 default timings shrink with it (× its length / 3.5: `S.timeScale`); times the file writes are kept. A video without
 narration gives every scene its own length with `//@durations 2.75, 4, 1.5, 3.5`.
+
+**The hook and the pace** (batch 6). Scene 1 of a video that is not a loop opens at speed unless it writes otherwise:
+its title is on frame 0 (a title with its own `at`, `times` or `enter` keeps it), `reely narrate` gives it a lead of
+0.3 s (`build.HOOK_LEAD`; its own `lead` or `pace` wins; a manifest made before keeps its lead). The camera is never
+added by itself: a still opening fails the judge's hook and its fix is `camera: 'push-in'` on scene 1 (`reely perfect`
+writes it). A block made of items (flow, timeline, cutaway, graph, comparison) lands its untimed items by 55 % of the
+scene (`Reel.blocks.LAND_BY`) when the stagger would land them later: an item whose label names a word of the say lands
+on that word if it is in time, the rest on a tighter stagger (≥ 0.2 s apart); a block that writes `stagger` or `land`
+keeps its arithmetic, and `Reel.blocks.itemLands(S, spec)` says when each item lands. An item that lands after 70 % of
+its scene (timed late by the file) is a `! pacing:` warning in `reely check` and a `!` line under `reely judge`'s sync
+(`tools/pacing.py`), never an error. Fixture `tests/pacing.scene.js` (`tests/browser/pacing.py`,
+`tests/unit/pacing.test.js`).
 
 **Word anchors.** Wherever a time is expected (`at`, `land`, `zoomAt`, `badgeAt`, `highlightAt`, an item's `at`, a
 title's `at`, an actor pose time, `actor.enter`, `S.seg(a, b)`, `S.at(x)`, `S.keys`, an sfx `at`) you can write a
@@ -1160,7 +1172,8 @@ share of viewers still watching at each second — a HEURISTIC, not trained on v
 plus the opening's swipe-away (6–16 % over the first 3 s by the hook's strength: half its checks, half its opening
 motion), 2.5 % × the stillness (1 − ramp(motion, 0.15, 1.5)), 3 % × the share of a silence in the voice, 0.4 % a second
 past 6 s without a cut (at most 2 %), all × (1.2 − 0.4 × the designed tension); it prints the share at 3 s, half way and
-the end, the average share watched and the steepest seconds with their cause. Never part of the score: use it to
+the end, the average share watched, what the viewers are lost to (`causes`: each hazard summed over the video —
+`still`, `drift`, `silence`, `hook`, `long shot`) and the steepest seconds with their cause. Never part of the score: use it to
 compare versions of one video.
 `reely perfect` makes six kinds of edit only — `//@texture static` on a boil, `pace: 'tight'` on a scene with dead air
 at its tail (and on the scenes `judge.tighten_plan` picks when the lengths are even: the taste's cut rhythm, at most a third), `at:` → `land:` on a late block, `reely narrate` again when the manifest is stale, **mix.lanes.music from
@@ -1816,6 +1829,8 @@ Items (steps, events, sides, layers, data points) take `at` or `land` too: each 
 In a `//@loop on` video nothing enters unless it is told to: a block without `at`, `land` or `enter`, a title without `at` and an actor without `enter` are there from the first frame of their scene. `enter: 'pop'` brings the entrance back (block, title or actor), and so does a time: `at` / `land` on a block, `at` on a title, `enter: 0.3` on an actor.
 
 Frame 0 of a scene is a picture when everything in it is there: the block (`at: 0` or `enter: 'none'`), the title (`title: { text: '…', at: 0 }`) and the actor (`actor: { enter: 0 }`). The very first frame of the video — the poster frame — is also behind the style's opening wipe: `transition: { intro: false }` on scene 1 starts on the composed scene instead (it works with every transition type, and takes the wipe's sound with it).
+
+A block made of items lands its untimed items by 55 % of the scene: when the stagger would land the last one later, an item whose label names a word of the say lands on that word (if it is in time), the rest on a tighter stagger (at least 0.2 s apart). `stagger` or `land` on the block keeps the plain arithmetic. An item the file times after 70 % of its scene is a `! pacing:` warning in `reely check` and `reely judge`.
 
 In a short beat — a scene under 3.5 s — every default above shrinks with the scene (× its length / 3.5): the block starts sooner than 1.0 s (as it also does in a scene paced `tight`), and its badge, lens, count and highlight follow sooner. Times you write are kept as written.
 

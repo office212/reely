@@ -174,6 +174,8 @@ crlf = MULTI.replace("\n", "\r\n")
 check(S.set_field(crlf, 0, "bg", "warm") == crlf.replace('bg: "day"', 'bg: "warm"'), "CRLF line ends are kept")
 n_files = 0
 for f in sorted(list((ROOT / "videos").glob("*.scene.js")) + list((ROOT / "tests").glob("*.scene.js"))):
+    if f.name.startswith("."):
+        continue   # another test's temporary copy (relayout_test's .relayout-test-*), there only while that test runs
     try:
         S.scenes(f.read_text(encoding="utf-8"))
         n_files += 1

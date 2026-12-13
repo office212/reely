@@ -21,7 +21,8 @@ THE MODEL — per second s of the video, a hazard h(s) (the share of the remaini
 The hook's strength (0…1) is half the share of its checks that passed (frame 0 a picture, change, no still run, a
 title, the first word) and half its opening motion (ramp(mean change, 0.5, 3.0)).
 
-    model(D, starts, motion, hook, gaps, tension) → {t, r, hazard, drivers, at3, half, end, avg, ...}
+    model(D, starts, motion, hook, gaps, tension) → {t, r, hazard, drivers, at3, half, end, avg, causes, ...}
+                                                   (causes: each part's hazard summed over the video — what costs the most)
     plot(path, rep, starts, title)                 → out/<name>/retention.latest.png
 """
 
@@ -97,16 +98,23 @@ def model(D, starts, motion, hook, gaps=(), tension=None):
         k = min(n - 1, int(t))
         span = ts[k + 1] - ts[k] or 1.0
         return out_r[k] + (out_r[k + 1] - out_r[k]) * (t - ts[k]) / span
+    causes = {}
+    for d in drivers:
+        for k2, v in d["parts"].items():
+            causes[k2] = causes.get(k2, 0.0) + v
     worst = sorted((d for d in drivers if d["why"] not in ("drift", "hook")), key=lambda d: -d["hazard"])[:3]
     return {"format": FORMAT, "about": ABOUT, "t": ts, "r": out_r, "hazard": hazard, "hook": round(hook, 3),
             "at3": round(at(3.0), 3), "half": round(at(D / 2), 3), "end": round(out_r[-1], 3), "avg": round(avg, 3),
-            "drops": [{"t": d["t"], "why": d["why"], "hazard": d["hazard"]} for d in worst]}
+            "drops": [{"t": d["t"], "why": d["why"], "hazard": d["hazard"]} for d in worst],
+            "causes": {k2: round(v, 4) for k2, v in sorted(causes.items(), key=lambda kv: -kv[1])}}
 
 
 def summary(rep):
     """One line: the curve at 3 s, half way, the end, and the average share watched."""
     line = (f"predicted retention (a heuristic): {rep['at3'] * 100:.0f} % at 3 s, {rep['half'] * 100:.0f} % half way, {rep['end'] * 100:.0f} % at the end · "
             f"the average viewer watches {rep['avg'] * 100:.0f} %")
+    if rep.get("causes"):
+        line += " · lost to: " + ", ".join(f"{k} {v:.2f}" for k, v in rep["causes"].items())
     if rep.get("drops"):
         line += " · steepest: " + ", ".join(f"{d['t']} s ({d['why']})" for d in rep["drops"])
     return line

@@ -598,7 +598,7 @@ What a scene can say about time and about its first frame:
 
 | | |
 |---|---|
-| **Scene length** | 1.5–60 s: the sentence plus a lead (0.9 s, the cut) and a tail (0.7 s); `pace: 'tight'` (0.15 / 0.1 s) or `lead` / `tail` per scene. Under 2.5 s the build calls it a short beat (one warning line); under 3.5 s the cut, the title, the actor and a block's default timings shrink with it (`S.timeScale`). Without narration: `//@durations 2.75, 4, 1.5, 3.5` |
+| **Scene length** | 1.5–60 s: the sentence plus a lead (0.9 s, the cut) and a tail (0.45 s); `pace: 'tight'` (0.15 / 0.1 s) or `lead` / `tail` per scene. Under 2.5 s the build calls it a short beat (one warning line); under 3.5 s the cut, the title, the actor and a block's default timings shrink with it (`S.timeScale`). Without narration: `//@durations 2.75, 4, 1.5, 3.5` |
 | **Word anchors** | `'@phrase[#n][.end][±s]'`, e.g. `'@ice#2.end+0.3'`; `'@"beat"'` is always the spoken word; `'4:@bounce'` is a time on the video's timeline (scene 4, counted from 1). A word the scene does not say fails the build; an anchor written in the wrong order fails with the spelling that works |
 | **Frame 0** | `at: 0` (or `enter: 'none'`) on a block, `title: { text, at: 0 }` and `actor: { enter: 0 }` are there on the scene's first frame; `land: '@word'` ends an entrance on the word instead of starting it there; `transition: { intro: false }` on scene 1 makes the poster frame the composed scene |
 | **Texture and size** | `//@texture static` holds a style's grain still (moving grain multiplies the bitrate); `//@deliver whatsapp` (16 MB) is the budget `reely check` projects and `reely qa` measures |

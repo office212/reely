@@ -627,8 +627,11 @@ def cmd_narrate(a):
         fail(str(e))
     # Every scene's own pace: `lead` / `tail` in seconds or `pace: 'tight'` next to `say`; --lead / --tail are the defaults.
     paces, wrong = [], []
+    looping = builder.parse_meta(scene.read_text(encoding="utf-8")).get("loop") == "on"
     for i, ask in enumerate(script.get("pace") or [None] * len(scenes)):
         lead, tail, bad = builder.scene_pace(ask, a.lead, a.tail, where=f"scene {i + 1}")
+        if builder.hook_lead(i, ask, looping):
+            lead = min(lead, builder.HOOK_LEAD)  # the hook: scene 1's first word by 0.3 s unless it writes its own pace
         wrong += bad
         paces.append({"lead": lead, "tail": tail, "asked": tuple(k for k, v in (("lead", lead), ("tail", tail)) if abs(v - getattr(a, k)) > 1e-9 or (ask or {}).get(k) is not None)})
     if wrong:
@@ -1388,7 +1391,7 @@ def main():
     p.add_argument("--no-breaths", action="store_true", help="kokoro: no breath before a phrase that follows a pause")
     p.add_argument("--rate", type=int, default=155, help="words per minute (default 155)")
     p.add_argument("--lead", type=float, default=builder.LEAD, help="seconds of picture before the first word of a scene (default 0.9: the transition). A scene sets its own:  lead: 0.2")
-    p.add_argument("--tail", type=float, default=builder.TAIL, help="seconds after the last word of a scene (default 0.7). A scene sets its own:  tail: 0.1  — or both with  pace: 'tight'")
+    p.add_argument("--tail", type=float, default=builder.TAIL, help="seconds after the last word of a scene (default 0.45). A scene sets its own:  tail: 0.1  — or both with  pace: 'tight'")
     p.add_argument("--grid", choices=["beat", "bar"], help="pad each scene's tail so every cut lands on the music's next beat / bar line (the score plays its tempo as written: lock off)")
     p.add_argument("--groove", nargs="?", const="beat", choices=["beat", "half"], help="land the stressed syllables on the music's beats (or half-beats): each phrase moves in its silence and is stretched ±6 %% (a recording: --stretch). The scene file's voicescore: { groove } sets it too")
     p.add_argument("--stretch", action="store_true", help="with --audio and --groove: time-stretch the recording's phrases too (±6 %%, pitch kept)")

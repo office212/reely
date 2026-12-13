@@ -1689,7 +1689,7 @@ Reel.video({
 <h2>06. Timing, narration and word anchors</h2>
 
 <h3 id="narration-first">Narration first</h3>
-<p>Scenes are not equal length. Each scene lasts as long as its sentence takes to say, plus a <strong>lead</strong> (0.9 s, the transition, before the first word) and a <strong>tail</strong> (0.7 s after the last word). The timings live in the narration manifest, and nothing in a scene file should be tuned to a stopwatch.</p>
+<p>Scenes are not equal length. Each scene lasts as long as its sentence takes to say, plus a <strong>lead</strong> (0.9 s, the transition, before the first word) and a <strong>tail</strong> (0.45 s after the last word). The timings live in the narration manifest, and nothing in a scene file should be tuned to a stopwatch.</p>
 <ul>
 <li>A scene lasts 1.5–60 s. <code>reely narrate</code> holds a sentence shorter than 1.5 s to 1.5 s.</li>
 <li><strong>A pace of its own</strong>: next to the <code>say</code>, <code>pace: 'tight'</code> (lead 0.15, tail 0.1) or <code>lead</code>/<code>tail</code> in seconds. After a change, run <code>reely narrate</code> again: the build refuses a manifest timed for another pace.</li>

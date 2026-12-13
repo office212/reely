@@ -122,7 +122,7 @@ def main():
         check(any("scene 1 must be a function or an object with draw/actor/stage/shot/blocks (or just a title: a title card)" in g for g in got), f"a scene with nothing to show: {got}")
 
         # ── scene_pace: lead / tail / pace → seconds ──
-        equal(build.scene_pace(None), (0.9, 0.7, []), "a scene that says nothing gets the defaults")
+        equal(build.scene_pace(None), (0.9, 0.45, []), "a scene that says nothing gets the defaults")
         equal(build.scene_pace({"pace": "tight"}), (0.15, 0.1, []), "pace: 'tight'")
         equal(build.scene_pace({"pace": "beat"}, 0.5, 0.4), (0.5, 0.4, []), "pace: 'beat' is the narration's own default")
         equal(build.scene_pace({"pace": "tight", "tail": 0.8}), (0.15, 0.8, []), "seconds win over the pace")
@@ -138,16 +138,16 @@ def main():
         path = scene_file(tmp, "count", "//@narration count.narration.json", count)
         m, said, code = narrate(path)
         if check(m is not None and code == 0, f"narrate failed: {said!r}"):
-            equal([s["duration"] for s in m["scenes"]], [1.5, 1.68, 2.08, 4.81], "durations: held to 1.5 s, own lead/tail, default pace, a normal scene")
+            equal([s["duration"] for s in m["scenes"]], [1.5, 1.68, 1.83, 4.56], "durations: held to 1.5 s, own lead/tail, default pace, a normal scene")
             equal([(s.get("lead"), s.get("tail")) for s in m["scenes"]], [(0.15, 0.1), (0.3, 0.9), (None, None), (None, None)], "per-scene lead / tail only where the scene sets its own")
-            equal((m["format"], m["lead"], m["tail"]), ("reely-narration/1", 0.9, 0.7), "format and the manifest-wide defaults")
+            equal((m["format"], m["lead"], m["tail"]), ("reely-narration/1", 0.9, 0.45), "format and the manifest-wide defaults")
             equal(list(m["scenes"][2]), ["text", "start", "duration", "words"], "a scene at the default pace has exactly the old keys")
             equal(m["scenes"][0]["words"][0][1], 0.15, "tight: the word starts 0.15 s after the cut")
             equal(m["scenes"][1]["words"][0][1], round(1.5 + 0.3, 3), "lead 0.3")
             check("short beat (held 0.59 s to reach the 1.5 s minimum)" in said and said.count("· short beat") == 3, f"the table flags short beats: {said!r}")
-            check(" 0.15  0.10 " in said and " 0.30  0.90 " in said and " 0.90  0.70 " in said, f"the table shows every scene's lead and tail: {said!r}")
+            check(" 0.15  0.10 " in said and " 0.30  0.90 " in said and " 0.90  0.45 " in said, f"the table shows every scene's lead and tail: {said!r}")
             got, printed = problems(path, out)
-            check(got == [] and "! scenes 1, 2, 3 last 1.5, 1.68, 2.08 s — intentional short beats? fine — otherwise merge them" in printed, f"the narrated countdown builds, with the warning: {got} / {printed!r}")
+            check(got == [] and "! scenes 1, 2, 3 last 1.5, 1.68, 1.83 s — intentional short beats? fine — otherwise merge them" in printed, f"the narrated countdown builds, with the warning: {got} / {printed!r}")
             meta = json.JSONDecoder().raw_decode((out / "count" / "index.html").read_text(encoding="utf-8").split("window.__VIDEO_META__=", 1)[1])[0]
             equal([s.get("lead") for s in meta["narration"]["scenes"]], [0.15, 0.3, None, None], "the page carries a scene's own lead, and only that")
             m2, said2, _ = narrate(path)
@@ -222,7 +222,7 @@ def main():
         (tmp / "words.json").write_text(json.dumps([{"word": w, "start": a, "end": b} for w, a, b in words2]), encoding="utf-8")
         m, said, code = narrate(rec, "estimate", False, "audio", str(tmp / "voice.wav"), "words", str(tmp / "words.json"))
         if check(m is not None and code == 0, f"narrate --audio --words failed: {said!r}"):
-            equal([(s["start"], s["duration"]) for s in m["scenes"]], [(0.0, 2.45), (2.45, 1.75), (4.2, 2.8)], "one recording cut on a word: 'Stop.' is a 1.75 s scene that starts on its word")
+            equal([(s["start"], s["duration"]) for s in m["scenes"]], [(0.0, 2.45), (2.45, 1.75), (4.2, 2.55)], "one recording cut on a word: 'Stop.' is a 1.75 s scene that starts on its word")
             equal(m["scenes"][1].get("lead"), 0.0, "the manifest records the lead the scene asked for")
             check("· short beat" in said, f"the table flags the short beat: {said!r}")
 

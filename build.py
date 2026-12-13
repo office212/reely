@@ -89,7 +89,10 @@ def deliver_for(aspect=None):
 SPELLING = {"sceneduration": "sceneDuration"}  # keys are matched case-insensitively; this is how they are written
 SCENES_RANGE, SCENE_SECONDS_RANGE = (3, 40), (1.5, 60)
 SHORT_BEAT = 2.5  # a scene shorter than this is a "short beat": it builds, with a warning — a decision, not an accident
-LEAD, TAIL = 0.9, 0.7  # narration: seconds of picture before the first / after the last word of a scene (`reely narrate --lead / --tail`)
+LEAD, TAIL = 0.9, 0.45  # narration: seconds of picture before the first / after the last word of a scene (`reely narrate --lead / --tail`);
+# the tail was 0.7 until batch 6: 0.7 s of a settled, silent picture before every cut (with the lead, 1.6 s without a word)
+# is where a Short bleeds viewers — a manifest keeps the tail it was made with
+HOOK_LEAD = 0.3  # scene 1 of a video that is not a loop: its first word by 0.3 s unless it writes `lead` or `pace` (the hook)
 PACES = {"beat": None, "tight": (0.15, 0.1)}  # scene key `pace`: None = the narration's own lead and tail; else (lead, tail) in seconds
 MUSIC_KEYS = {"mood", "key", "scale", "tempo", "arp", "sub", "level", "lock", "progression", "file", "arrange", "fit", "genre", "energy"}
 MANIFEST_FORMAT = "reely-narration/1"
@@ -232,6 +235,12 @@ def short_beat_warning(durs):
         return f"scene {short[0][0]} lasts {short[0][1]:g} s — intentional short beat? fine — otherwise merge it"
     return (f"scenes {', '.join(str(i) for i, _ in short)} last {', '.join(f'{d:g}' for _, d in short)} s"
             " — intentional short beats? fine — otherwise merge them")
+
+
+def hook_lead(i, said, loop=False):
+    """True when scene i's lead is the hook's (HOOK_LEAD at most): scene 1 of a video that is not a loop, writing neither `lead` nor `pace`."""
+    said = said or {}
+    return i == 0 and not loop and said.get("lead") is None and said.get("pace") is None
 
 
 def scene_pace(said, lead=LEAD, tail=TAIL, where="scene"):
@@ -1533,6 +1542,8 @@ def build(scene_path, style_override=None, name=None, out_dir=None, validate=Tru
                 lead, tail, bad = scene_pace(ask, *base, where=f"scene {i + 1}")
                 have = (num(sc.get("lead"), base[0]), num(sc.get("tail"), base[1]))
                 problems.extend(bad)
+                if hook_lead(i, ask, meta.get("loop") == "on") and abs(have[0] - min(lead, HOOK_LEAD)) <= 1e-6:
+                    lead = have[0]  # the hook's lead (`reely narrate` gives scene 1 its first word by 0.3 s); a manifest made before it keeps the old one
                 if not bad and (abs(lead - have[0]) > 1e-6 or abs(tail - have[1]) > 1e-6):
                     problems.append(f"scene {i + 1}: its pace changed since the manifest was written (scene file: lead {lead:g} s, tail {tail:g} s · manifest: lead {have[0]:g} s, "
                                     f"tail {have[1]:g} s) — run `reely narrate {scene_path.name}` to time it again")

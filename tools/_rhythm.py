@@ -56,7 +56,7 @@ def words(n, per=15):
 # words a minute: the neural voice (`reely narrate --engine kokoro`, measured on the delivered videos' manifests between
 # each scene's first and last word: 178 story · 204–225 af_heart / am_michael · 253 hype) and the espeak-ng draft voice
 WPM = {"kokoro": 210, "espeak": 155}
-LEAD_TAIL = 1.6  # the default lead (0.9 s) and tail (0.7 s) a narrated scene adds around its sentence
+LEAD_TAIL = 1.35  # the default lead (0.9 s) and tail (0.45 s) a narrated scene adds around its sentence
 
 
 def spoken(n, seconds=80.0, voice="kokoro"):

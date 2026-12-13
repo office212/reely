@@ -33,17 +33,17 @@
       { bg: 'cool', title: 'A month of *shapes*', transition: { type: 'wipe' },
         say: 'Over about a month it grows from a thin sliver to a full circle, then shrinks back to nothing.',
         camera: { move: 'drift', dir: 'right' },
-        block: { type: 'timeline', events: [{ when: 'day 1', label: 'sliver', object: 'moonphase', params: { phase: 0.08 } }, { when: 'day 7', label: 'half', object: 'moonphase', params: { phase: 'quarter' }, at: '@grows' }, { when: 'day 15', label: 'full', object: 'moonphase', params: { phase: 'full' }, at: '@full' }, { when: 'day 29', label: 'gone', object: 'moonphase', params: { phase: 'new' }, at: '@nothing' }] } },
+        block: { type: 'timeline', events: [{ when: 'day 1', label: 'sliver', object: 'moonphase', params: { phase: 0.08 } }, { when: 'day 7', label: 'half', object: 'moonphase', params: { phase: 'quarter' }, at: '@grows' }, { when: 'day 15', label: 'full', object: 'moonphase', params: { phase: 'full' }, land: '@full' }, { when: 'day 29', label: 'gone', object: 'moonphase', params: { phase: 'new' }, land: '@circle' }] } },
       // 3. setup
       { bg: 'warm', title: 'A borrowed *glow*', transition: { type: 'fold', dir: 'left' },
         say: 'The Moon makes no light of its own. Like a mirror, it shines only because the Sun lights it up.',
         camera: 'settle',
-        block: { type: 'comparison', left: { object: 'sun', label: 'the Sun', note: 'makes light' }, right: { object: 'moon', label: 'the Moon', note: 'reflects it', at: '@shines' }, vs: '→', highlight: 'left' } },
+        block: { type: 'comparison', left: { object: 'sun', label: 'the Sun', note: 'makes light' }, right: { object: 'moon', label: 'the Moon', note: 'reflects it', land: '@mirror' }, vs: '→', highlight: 'left' } },
       // 4. mechanism
       { bg: 'soft', title: 'Always *half* lit', transition: { type: 'push', dir: 'left' },
         say: 'And the Sun always lights exactly one half of the Moon. That bright half faces the Sun, wherever the Moon happens to be.',
         camera: { move: 'orbit', dir: 'left' },
-        block: { type: 'flow', steps: [{ label: 'sunlight', object: 'sun' }, { label: 'lit half', object: 'moon', at: '@bright' }, { label: 'your eye', object: 'eye', at: '@wherever' }] } },
+        block: { type: 'flow', steps: [{ label: 'sunlight', object: 'sun' }, { label: 'lit half', object: 'moon', land: '@"half"' }, { label: 'your eye', object: 'eye', land: '@bright' }] } },
       // 5. proof
       { bg: 'night', title: 'Try it at *home*', transition: { type: 'shape', shape: 'circle', at: [540, 900] },
         say: 'Try it tonight. Hold a ball near a lamp and slowly turn around. You will watch the same phases in your own room.',
@@ -53,7 +53,7 @@
       { bg: 'cool', title: 'How much we *see*', transition: { type: 'stripes', count: 7, angle: -12 },
         say: 'As the Moon circles the Earth, we see more or less of its lit half, a little more or less each night.',
         camera: 'push-in',
-        block: { type: 'graph', kind: 'line', data: [{ label: 'new', value: 0 }, { label: 'half', value: 50, at: '@more' }, { label: 'full', value: 100, at: '@less' }, { label: 'half', value: 50 }, { label: 'new', value: 0, at: '@"half"' }], unit: '%', highlight: 2, values: 'ends', axis: 'lit side we see →' } },
+        block: { type: 'graph', kind: 'line', data: [{ label: 'new', value: 0 }, { label: 'half', value: 50, at: '@more' }, { label: 'full', value: 100, at: '@less' }, { label: 'half', value: 50, land: '@lit' }, { label: 'new', value: 0, land: '@"half"' }], unit: '%', highlight: 2, values: 'ends', axis: 'lit side we see →' } },
       // 7. turn — the rewind moment
       { bg: 'vivid', title: 'Always *full*', transition: { type: 'zoom', amount: 3 },
         say: 'So the Moon is always full. We just see *part* of it.',
