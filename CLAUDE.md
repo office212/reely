@@ -56,7 +56,9 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       (--loop: a seamless loop — //@loop on, its seam, fit=on — and a loop's seam measured by
                                       `reely loopqa` after the qa, exit 10 when it fails; see "Loop mode")
 ./reely fingerprint videos/<name>.scene.js   each scene's layout against the delivered ones in videos/.ledger.json (exit 1 on
-                                      an equal layout, a warning from 80 % shared cells; --add records a delivered video)
+                                      an equal layout, a warning from 80 % shared cells; --add records a delivered video;
+                                      --propose: a re-layout of each drifting scene, measured, as a diff — --fix writes it;
+                                      see "Layout variety")
 ./reely reverse out/<name>/<name>.mp4   the scene file + narration manifest back out of a Reely mp4, byte for byte (record.py
                                       embeds them; --no-script leaves them out); any other mp4 → a measured scaffold
 ./reely loopqa videos/<name>.scene.js  a //@loop on video's seam: picture (frame D vs 0, the wrap's step, colour), beat and sound (level, spectrum, the voice's room) → loopqa.latest.json (--fix)
@@ -722,9 +724,14 @@ The frame is 1080×1920 (at another aspect: "Aspect ratios" below). `Reel.ZONES`
 | `title` | y ≈ 215–500 | the headline |
 | `stage` | x 120–960, y 540–1330 | where blocks draw (`S.stage`) |
 | `stageActor` | x 120–960, y 540–1100 | the stage when the scene has an actor (the actor stands below it) |
-| `captions` | chip bottom at y 1510 | word-by-word captions from the manifest |
+| `captions` | chip bottom at y 1510 | word-by-word captions from the manifest, cut into phrases (below) |
 
 Videos with `say` / blocks use this "safe" layout automatically (captions sit above the bottom strip).
+**The caption phraser** (engine.js `phrase`, `breakCost`): a chip (4 words, 22 letters) or a phrase caption (3, 16) never
+breaks inside a number and its unit ("four hundred litres", "twenty nine and a half days"), a name, or an article's or a
+short preposition's phrase ("into the sky"); it breaks at punctuation, at the voice's pauses and before *and* *but* *so*;
+one word alone only when nothing else fits. A chip runs over its limits (at most two words and 60 % more letters, two
+lines) only to keep a number or a name whole. Tests: `tests/unit/captions.test.js`, `tests/browser/caption_phrases.py`.
 
 ### Aspect ratios (`//@aspect`, tools/aspect.py)
 
@@ -1526,6 +1533,17 @@ bad one). Every write and every build checks the contrast bounds: on each of the
 4.5 : 1 against both ends of the background, the accent 3 : 1 on every light mood (invent and breed repair a palette
 deterministically). A missing or invalid genome fails the build with one line (`//@style genome:x: no
 styles/genomes/x.json (have: …)`). Hand-written styles are untouched. Fixtures: `tests/genome*.scene.js`.
+
+### Layout variety (tools/relayout.py)
+
+`reely fingerprint x.scene.js --propose` gives every scene ≥ 80 % like a delivered one (or equal) another composition,
+never another content: two blocks swap slots or turn from a stack into a row; a block alone moves to a side of the stage
+or lower and smaller (`box:`); a counter's icon becomes a figure above it (`blocks: [figure top, counter bottom]`). Each
+candidate is built (beside the file, hidden, then removed) and measured as the fingerprint measures, with the layout QA;
+the proposal is the least like any delivered scene, under 80 %, with no layout error, printed as a diff. `--fix` writes
+it; `reely perfect` lists it for a person (`--no-layout`). `reely concepts --scaffold` and `reely new` deal each scene
+an arrangement from `relayout.ARRANGEMENTS` by its role, the ones the ledger used least first, never twice in a row.
+Tests: `tests/unit/relayout_test.py`, `tests/browser/relayout.py`.
 
 ### Variety (tools/stylediff.py)
 
