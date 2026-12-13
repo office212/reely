@@ -12,11 +12,13 @@ tests/breath.scene.js against the same file with `mix: { breathe: false }` (the 
   voice     the voice keeps its place: in its band it stands as far over the rest (the median) as without the breath
   compose   a written master lane wins (no breath on master), `breathe: { add: ['master'] }` lays the breath over it
             (the lane at a calm time is the written value plus the breath's); a bad `breathe` fails the build
-  guard     no curve: no breath, no lane, no mute; two bounces are the same bytes
+  guard     no curve: no breath, no lane, no mute; the lanes and the drop are the same on another page
 The numbers are kept in out/selftest/breath/report.json.
 """
 import hashlib
 import json
+
+import shutil
 
 import numpy as np
 
@@ -64,6 +66,8 @@ def bounce(p):
 
 def run(h):
     src = (h.root / FIX).read_text(encoding="utf-8")
+    for f in ("breath.narration.json", "breath.narration.mp3"):  # the variants are written beside the narration
+        shutil.copy(h.root / "tests" / f, h.tmp / f)
     p = h.open(FIX)
     off = h.open(h.scene(src.replace("    scenes: [", "    mix: { breathe: false },\n    scenes: [", 1), "breath_off"))
     rep = {}
@@ -119,5 +123,8 @@ def run(h):
     n = h.open(h.scene(flat, "breath_nocurve"))
     nd = n.eval("() => ({ b: Reel.audio.describe().breath, lanes: Object.keys(Reel.audio.session.lanes), mutes: Reel.audio.session.mutes.length })")
     h.check(nd == {"b": None, "lanes": [], "mutes": 0}, f"no curve: nothing laid ({nd})")
-    h.equal(hashlib.sha256(p.audio_bytes()[1]).hexdigest(), hashlib.sha256(p.audio_bytes()[1]).hexdigest(), "two bounces are the same bytes")
+    # the plan is a pure function of the file (Chromium's bounce itself is not bit-stable: golden.py's tolerance)
+    again = h.open(FIX)
+    plan = "() => JSON.stringify([Reel.audio.session.lanes, Reel.audio.session.mutes, Reel.audio.describe().breath])"
+    h.equal(hashlib.sha256(again.eval(plan).encode()).hexdigest(), hashlib.sha256(p.eval(plan).encode()).hexdigest(), "the breath is the same on another page")
     (h.out("report.json")).write_text(json.dumps(rep, indent=1), encoding="utf-8")
