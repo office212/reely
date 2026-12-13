@@ -6,7 +6,7 @@ tests/judge_file.scene.js is woodcut under three moving cameras. Its paper grain
 live-against-static attribution of `reely check` gives it no share at all — and still it is most of the bits: drawn
 without the texture pass the dearest scene costs a fraction. The estimate must say so (a note, never a failure), keep
 the texture pass as it found it, and the woodcut texture must be the same picture at any two times (it holds still).
-The same fixture in noir and in neon: their texture holds still by default, and //@texture live still runs the accent.
+The same fixture in noir: its film runs by default, and //@texture static holds it still.
 """
 
 
@@ -30,18 +30,15 @@ def run(h):
     js = """t => { const c = document.createElement('canvas'); c.width = Reel.W; c.height = Reel.H; const g = c.getContext('2d');
       Reel.styles.woodcut.texture(g, t); const d = g.getImageData(0, 0, 400, 400).data; let s = 0; for (let k = 0; k < d.length; k += 7) s = (s * 31 + d[k]) >>> 0; return s; }"""
     h.equal(p.eval(js, 0.5), p.eval(js, 7.25), "woodcut's texture pass is the same picture at any time")
-    # noir and neon hold still unless a file asks: their film / tube flicker was a sixth and a tenth of their bits for
-    # nothing directed. The default is the classic pass held at t = 0, so a file that writes //@texture static is unchanged
-    # and one that writes //@texture live flickers exactly as before.
-    for style in ("noir", "neon"):
-        q = h.open("tests/judge_file.scene.js", style=style)
-        h.equal(q.eval("Reel.texture.base()"), "static", f"{style}: its texture holds still by default")
-        h.equal(q.eval("Reel.styles[(window.__VIDEO_META__ || {}).style].textureMode"), "static", f"{style}: says so itself")
-        frame = """t => { window.seek(t); const c = document.getElementById('rl-stage'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-          let s = 0; for (let k = 0; k < d.length; k += 13) s = (s * 31 + d[k]) >>> 0; return s; }"""
-        still = q.eval(frame, 8.0)
-        q.eval("Reel.texture.force('live')")
-        live = q.eval(frame, 8.0)
-        q.eval("Reel.texture.force(null)")
-        h.check(live != still, f"{style}: //@texture live still runs its accent (the frame at 8 s differs from the held film)")
-        h.equal(q.eval(frame, 8.0), still, f"{style}: back to the held film after the forced live pass")
+    # noir's film under //@texture static: the classic pass held at t = 0 — the same frame at two times over a held picture
+    # region of the texture pass, and //@texture live still runs the projector
+    q = h.open("tests/judge_file.scene.js", style="noir")
+    h.equal(q.eval("Reel.texture.base()"), "live", "noir: its film runs by default (its look)")
+    js = """t => { const c = document.createElement('canvas'); c.width = Reel.W; c.height = Reel.H; const g = c.getContext('2d');
+      Reel.texture.draw(g, t, 0, t); const d = g.getImageData(0, 0, 400, 1920).data; let s = 0; for (let k = 0; k < d.length; k += 7) s = (s * 31 + d[k]) >>> 0; return s; }"""
+    live = (q.eval(js, 0.5), q.eval(js, 1.25))
+    q.eval("Reel.texture.force('static')")
+    still = (q.eval(js, 0.5), q.eval(js, 1.25))
+    q.eval("Reel.texture.force(null)")
+    h.check(live[0] != live[1], "noir live: the projector moves between two times")
+    h.equal(still[0], still[1], "noir under //@texture static: the film holds still")

@@ -864,9 +864,9 @@ not): fitted on seventeen records in ten styles (`tests/unit/cost_calibration.js
 fits it again), every video lands within 0.85–1.18× its recording (the neon test video 1.00×, 1.73× before; the halftone
 hiccup 0.92×, 0.79× under the eleven-record fit) and 90 % of scenes within ± 30 % (49 % before any correction). A texture that moves while nothing directed does is a warning:
 `texture boils: 6× the bitrate for no directed motion (…) — use //@texture static`. `//@texture static | live | off`
-sets the video's texture (without it the style decides: `retro` `thermal` `noir` `neon` `riso` `lineart` `glass` `isometric`
-`swiss` static, every other style live — noir's breathing exposure and scratches and neon's tube flicker were a sixth and
-a tenth of their bits for nothing directed, so they hold still at t = 0 unless a file says `//@texture live`); a scene's `texture`
+sets the video's texture (without it the style decides: `retro` `thermal` `riso` `lineart` `glass` `isometric` `swiss`
+static, every other style live — noir's breathing exposure and scratches and neon's tube flicker are a sixth and a tenth of
+their bits for nothing directed: `//@texture static` holds them at t = 0 where size matters); a scene's `texture`
 key wins, and `texture: { accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` spends moving texture for one beat
 (`accent` 0…1, default 1). `--cost N` sets the runs of frames measured per scene (default 7), `--no-cost` skips it; the
 numbers are in `layout.latest.json` under `cost`. These findings never fail the check; `reely qa` fails a deliverable
