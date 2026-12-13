@@ -808,7 +808,7 @@ A pass whose edits fail a required measure that passed before is taken back → 
         if probs:
             run.human.append("the video does not build:\n    " + "\n    ".join(probs))
             break
-        rep = J.judge(scene, bar, None, True, a.out, a.chrome, a.workers, False, say)
+        rep = J.judge(scene, bar, None, True, a.out, a.chrome, a.workers, False, say, source="proxy")
         for m in rep["measures"]:
             say(J.line(m))
         say(f"  score {rep['score']:.0f}/100 · " + ("✓ clears the bar" if rep["pass"] else "✗ below the bar")
@@ -859,7 +859,7 @@ A pass whose edits fail a required measure that passed before is taken back → 
     else:
         if not a.dry_run:
             passes += 1  # the judging after the last pass's edits
-            rep = J.judge(scene, bar, None, True, a.out, a.chrome, a.workers, False, say)
+            rep = J.judge(scene, bar, None, True, a.out, a.chrome, a.workers, False, say, source="proxy")
             rep = undo_if_broken(rep) or rep
             passes -= 1
     if getattr(a, "layout", True) and rep is not None:

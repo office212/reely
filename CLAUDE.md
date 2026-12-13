@@ -865,11 +865,23 @@ not): fitted on seventeen records in ten styles (`tests/unit/cost_calibration.js
 fits it again), every video lands within 0.85–1.18× its recording (the neon test video 1.00×, 1.73× before; the halftone
 hiccup 0.92×, 0.79× under the eleven-record fit) and 90 % of scenes within ± 30 % (49 % before any correction). A texture that moves while nothing directed does is a warning:
 `texture boils: 6× the bitrate for no directed motion (…) — use //@texture static`. `//@texture static | live | off`
-sets the video's texture (without it the style decides: `retro` static, every other style live); a scene's `texture`
+sets the video's texture (without it the style decides: `retro` `thermal` `riso` `lineart` `glass` `isometric` `swiss`
+static, every other style live — noir's breathing exposure and scratches and neon's tube flicker are a sixth and a tenth of
+their bits for nothing directed: `//@texture static` holds them at t = 0 where size matters); a scene's `texture`
 key wins, and `texture: { accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` spends moving texture for one beat
 (`accent` 0…1, default 1). `--cost N` sets the runs of frames measured per scene (default 7), `--no-cost` skips it; the
 numbers are in `layout.latest.json` under `cost`. These findings never fail the check; `reely qa` fails a deliverable
 (`<name>.<deliver>.mp4`) over its budget, or any file more than 4× over it.
+**A still grain costs too** (`_cost.held_share`): the dearest scene is measured again with no texture pass, and when the
+texture holds still and is still over 40 % of its bits (`HELD_SHARE`) a note says so (`texture: … held still, 69 % of scene
+4's bits`) — a static grain is paid at every key frame (woodcut's: ≈ 0.85 MB a key frame against ≈ 0.1 MB without it) and
+wherever the picture moves under it (the camera's background parallax). It is the look, not a fault: hold the camera, or
+only its background (`camera: { move, bgParallax: 0 }`), where the scene does not need the move, or `//@texture off`.
+`python3 tools/_cost.py table x.scene.js` prints every 2D style's kbit/s live / static / off, its boil share and its held
+share. **One key frame a scene** (`record.SCENE_GOP_STYLES`: woodcut): every scene is its own segment and starts on a key
+frame, so a style whose grain makes key frames dear encodes each scene as one GOP (`-g` 60 s; x264 still adds one on a cut it
+detects) — the same pixels, a fifth fewer bits in a 9 s scene; `_cost` counts the key frames the same way, and the scene
+cache keys carry the GOP only for those styles (every other video's segments and cache are byte for byte as before).
 
 ## Engine API (for the escape hatch)
 
@@ -1148,8 +1160,18 @@ scene before while the clock is in the next) is a `!` warning in `reely check`, 
 ### Judging a video (tools/judge.py, tools/perfect.py, judge.bar.json)
 
 `reely judge x.scene.js` builds, renders the proxy when it is missing or stale (`record.py --proxy`: the engine draws at
-half scale, crf 26 veryfast, cache in `.proxy/`) — or judges the full record of exactly this build when there is one
-(`render.latest.json`, measured at the proxy's size) — and measures against `judge.bar.json` (`--bar` names another): **hook**
+half scale, crf 26 veryfast, cache in `.proxy/`) — or, by default and at no render's cost, the best file of exactly this
+build there is (`--source auto`): the **delivery** file when `encode.latest.json` was made from the current master
+(its `masterSha1`), else the **full record** (`render.latest.json` names its page's sha1 and its file, the full record's
+as the proxy's), else the proxy; `--source delivery | record | proxy` keeps to one (a missing one fails with the command
+that makes it), `--file f.mp4` (`--proxy`) judges a file as it is. The report's `judged` says which (`file kind why size
+cost`) and the first line prints it. A full-size file is measured at the bar's calibration size (decoded at 540×960:
+judging tests/judge_file.scene.js full against proxy gives the same verdict on every measure, the longest still stretch
+within 1 s — the proxy's crf 26 makes a still grain shimmer, so it reads a little more motion near the floor (0.71 s still
+on the record, 0.0 s on the proxy) and the full file is the stricter reading — and the mean motion within 15 %; battery: every
+value equal, score 97.2 on both), and its **cost** is the file's own packets (`_cost.measure_file`: "measured X MB", against
+`//@deliver`), not the estimate — a boil the page finds still fails it. `reely perfect` and `reely variants --judge` judge
+the proxy (`source="proxy"`), so their before / after and their ranking compare like with like — and measures against `judge.bar.json` (`--bar` names another): **hook**
 (first 1.5 s: frame 0 a picture, mean diff ≥ 0.5, no 6 frames under 0.15, a title on screen, the first word by 1.5 s),
 **motion** (no 2 s run of 1 s windows under 0.15, measured with the texture held still), **dead air** (no voice gap over
 1 s outside a cut), **cost** (`reely check`'s estimate against `//@deliver` — a platform target, `tiktok` `reels` `shorts`, against its 12 Mbit/s cap; per world in a living-styles video),
