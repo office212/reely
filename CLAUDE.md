@@ -2090,7 +2090,10 @@ Entrance (what `land` counts back from): 0.6 s for the container; the level then
 ### Object catalog
 
 Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).
-Every object is drawn with the active style's brushes and takes its colours from the active palette.
+Every object is drawn with the active style's brushes and takes its colours from the active palette — the palette colour
+nearest its natural one. An object whose colour is what it shows (`globe` `drop` `leaf` `tree` `seed` `sun` `ice` `snowflake`
+`flame`: objects.js `semantic`) keeps that hue in every palette: the nearest palette colour of the right hue, else a hint
+(the nearest colour turned to the hue, its lightness kept; a tint in a palette of one or two inks; a palette of greys as it is).
 
 | object | what it is |
 |---|---|
