@@ -222,6 +222,28 @@ LAYOUT_JS = """t => {
       for (let i = 0; i < d.length; i += 4) if (!(skip && skip[i >> 2])) ls.push(lum(d[i], d[i + 1], d[i + 2]));
       ls.sort((a, b) => a - b);
       it.contrast = +ratio(ls[Math.floor(ls.length * 0.03)], ls[Math.floor(ls.length * 0.97)]).toFixed(2);
+      if (it.plate && /^#[0-9a-f]{6}$/i.test(it.color || '') && it.contrast < 4.5) {
+        // a thin glyph on its plate ("!", "1") inks under 3 % of the box, so the lightest tenth is the plate itself: read
+        // the known ink against the plate around it instead (a glyph that is really there, at least 0.4 % of the box)
+        // the ink as painted: the pixel nearest the label's colour (a fade or a grade moves it a little)
+        const c0 = [1, 3, 5].map(j => parseInt(it.color.slice(j, j + 2), 16)), bg = [];
+        let best = 1e9, r0 = c0[0], g0 = c0[1], b0 = c0[2];
+        for (let i = 0; i < d.length; i += 4) {
+          if (skip && skip[i >> 2]) continue;
+          const dist = Math.abs(d[i] - c0[0]) + Math.abs(d[i + 1] - c0[1]) + Math.abs(d[i + 2] - c0[2]);
+          if (dist < best) (best = dist), (r0 = d[i]), (g0 = d[i + 1]), (b0 = d[i + 2]);
+        }
+        let ink = 0;
+        for (let i = 0; i < d.length && best < 320; i += 4) {
+          if (skip && skip[i >> 2]) continue;
+          const dist = Math.abs(d[i] - r0) + Math.abs(d[i + 1] - g0) + Math.abs(d[i + 2] - b0);
+          if (dist < 60) ink++; else if (dist > 150) bg.push(lum(d[i], d[i + 1], d[i + 2]));
+        }
+        if (ink >= 0.004 * n && bg.length >= 40) {
+          bg.sort((a, b) => a - b);
+          it.contrast = Math.max(it.contrast, +ratio(lum(r0, g0, b0), bg[bg.length >> 1]).toFixed(2));
+        }
+      }
     }
   }
   // how far the camera carries the frame in one shutter, here or on the next frame (0 without a camera): a whip in flight

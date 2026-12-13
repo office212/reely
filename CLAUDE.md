@@ -1217,8 +1217,11 @@ punch-in or an angle of the edit is held back so that no text mark (the title an
 leaves the safe zone or enters the button column. The scene's text is read with `Reel.marks` every 0.5 s (before any
 camera; a box counts fully ±0.5 s around its sample, fading out by ±1 s), and per frame the guard finds how much of the
 camera's departure from the authored framing those boxes allow — the peak's hand on the content gives way first, then
-the move — and takes a smooth minimum (a knee of 0.25), so the camera eases to a stop 6 px inside the limit, no snap. A
-camera that never comes within the knee is exactly as written (same pixels). Not guarded: keyframes as written (only a
+the move — and takes a smooth minimum (a knee of 0.25), so the camera eases to a stop 6 px inside the limit, no snap.
+Before it stops a move it reframes: the same move with the picture panned (at most 12 % of the frame) just enough that
+the text stays in — a push-in about another point, so a wide label low beside the button column no longer freezes a
+push-in 1 % in and leaves the scene dead (`Reel.camera.core.rig(i).pan`: the pan in px). A hand on the content gives way
+before any pan. A camera that never comes within the knee is exactly as written (same pixels). Not guarded: keyframes as written (only a
 modifier's energy over them), a whip, `crop: true`, a 3D style, a box the authored framing already puts outside.
 `Reel.camera.core.guard(T, i)` → the share kept (1: all). Fixture `tests/camera_guard.scene.js`
 (`tests/browser/camera_guard.py`, `tests/unit/camera_guard.test.js`).

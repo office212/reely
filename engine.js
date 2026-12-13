@@ -3894,8 +3894,10 @@
    *                            ctx = { i, DURS, STARTS, DURATION, nth, n, end, off, words, near, spec }. Return scene-local
    *                            seconds (ctx.i is a scene) or global seconds (ctx.i === null: a video-level key); undefined
    *                            when there is no such event.
-   *   transition(i, tr)        the cut INTO scene i: return a replacement spec, or nothing to keep tr. What the
-   *                            replacement leaves out (type, duration, ease, intro) is kept from tr; its duration is
+   *   transition(i, tr)        the cut INTO scene i: return a replacement spec, or nothing to keep tr. A spec
+   *                            without a `type` is a tweak: every key of tr it leaves out is kept (a push's dir, a
+   *                            morph's from and to …). A spec with a type is a new cut: what it leaves out of type,
+   *                            duration, ease and intro is kept from tr, nothing else; its duration is
    *                            clamped to the scene (type 'cut': 0 s); an unknown type is an error. Pure: it is asked on
    *                            every frame of the cut, by warm() and by Reel.internals.transitionFor.
    *   frame(ctx, F, next)      wraps the whole frame — the scene or transition composite, post, texture, captions, top,
@@ -4983,7 +4985,8 @@
       if (r == null || r === false || r === o) continue;
       const where = `extension '${h.id}' (transition into scene ${i + 1})`;
       if (typeof r !== 'object' || Array.isArray(r)) throw new Error(`${where}: return a transition spec such as { type: 'wipe', duration: 0.6 }, or nothing to keep the cut — got ${quote(r)}`);
-      const n = Object.assign({ type: o.type, duration: o.duration, ease: o.ease, intro: o.intro }, r);
+      // a tweak (no type: tension's length) keeps every key of the cut it tweaks; a new type is a new cut
+      const n = r.type == null ? Object.assign({}, o, r) : Object.assign({ type: o.type, duration: o.duration, ease: o.ease, intro: o.intro }, r);
       if (!n.render && !transitions[n.type]) throw new Error(`${where}: unknown transition type ${quote(n.type)} (have: ${Object.keys(transitions).join(', ')}) — or give the spec its own render(ctx, incoming, env)`);
       if (n.type === 'cut') n.duration = 0;
       else if (!(typeof n.duration === 'number' && n.duration >= 0)) throw new Error(`${where}: duration must be seconds, 0 or more — got ${quote(r.duration)}`);

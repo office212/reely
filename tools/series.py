@@ -228,7 +228,7 @@ def scaffold_episode(b, topic, n, stem, concept=None, asked=None):
     if first:
         own = topic[:1].upper() + topic[1:]
         scenes.append(f"      {{ series: 'opening', title: {{ text: {js(own)}, at: 0 }} }},   // the series' opening (series/{b['name']}.json → templates.opening), this episode's title over it")
-    budget = _rhythm.words(count)  # the director's arc as word budgets (tools/_rhythm.py): short beats among long ones
+    budget = _rhythm.spoken(count, 80.0)  # the director's arc as word budgets that fill ~80 s in the neural voice (tools/_rhythm.py)
     for i in range(first, last):
         mark = f"   // the turn — {concept['rewind']['moment']}" if concept and i + 1 == min(turn, last) else ""
         if real:

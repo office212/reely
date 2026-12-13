@@ -702,7 +702,7 @@ world (flat's confetti) or stays on the lens (blueprint's ruled border). A layou
 keep the zoom under about 1.15 on a block that fills it. A crop on purpose says so: `crop: true` on a key
 (`[2.4, { zoom: 3.5, look: 'figure', crop: true }]`) or on the camera lets a figure leave the frame — a label never.
 Named moves, the tension curve's energy and peak, and punch-ins hold themselves back so that no label or kinetic word
-leaves the safe zone or enters the button column (the safe guard: a smooth stop just inside the limit; keyframes, whips
+leaves the safe zone or enters the button column (the safe guard: the move panned away from the edge, or a smooth stop just inside the limit; keyframes, whips
 and `crop: true` are left as written).
 In a bordered style (woodcut, halftone, blueprint, stainedglass) a moving camera keeps the world inside the border.
 

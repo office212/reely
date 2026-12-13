@@ -1139,6 +1139,7 @@
       tk = k => Math.min(k * step, dur),
       top = max + GUARD.knee;
     let u = Infinity;
+    const held = [];
     const M0 = matrix(path(0, GS), 1, [1, 0, 0, 1, 0, 0]),
       k0 = Math.max(0, Math.floor((local - 2 * step) / step)),
       k1 = Math.min(K, Math.ceil((local + 2 * step) / step));
@@ -1168,6 +1169,7 @@
             const b = boundsUnder(q, matrix(path(lam, GS), 1, GM), GB);
             return b[0] >= lx0 && b[1] >= ly0 && b[2] <= lx1 && b[3] <= ly1 && !(b[2] > cx && b[3] > cy);
           };
+        held.push({ q, w, lx0, ly0, lx1, ly1, cx, cy });
         const lim = Math.min(top, u * w); // no need to look past what already binds
         if (ok(lim)) continue;
         let lo = 0,
@@ -1181,12 +1183,89 @@
       }
     }
     if (!(u < top)) return 1; // nothing came within the knee of its limit: the camera exactly as written
-    // the smooth minimum of the whole way and u (never above either): held at the limit when far past it, eased in over the knee
+    // A move held at its limit stops dead (a push-in frozen 1 % in reads as a dead scene). Before holding it back, the
+    // guard reframes: the same move, the world panned just enough (at most REFRAME of the frame) that the text it would
+    // carry out stays in — a push-in about another point. `v` is how far the move may go with that pan; the pan grows
+    // from 0 with the overflow, so it is continuous, and the knee below eases into its limit as before.
+    // only the camera's own move is reframed: a hand on top of it (the tension peak's punch and sway) still gives way first
+    const v = !hand || u < 1 ? Math.max(u, reach(held, path, max, hand ? 1 : top, u)) : u;
+    // the smooth minimum of the whole way and v (never above either): held at the limit when far past it, eased in over the knee
     const kn = GUARD.knee,
-      h = clamp(0.5 + (0.5 * (u - max)) / kn, 0, 1),
-      sv = Math.max(0, u + (max - u) * h - kn * h * (1 - h));
-    copy(out, path(sv, GS));
-    return sv / max;
+      h = clamp(0.5 + (0.5 * (v - max)) / kn, 0, 1),
+      sv = Math.max(0, v + (max - v) * h - kn * h * (1 - h));
+    const st = path(sv, GS),
+      sh = v > u ? panFor(held, st) : null;
+    if (sh) pan(st, sh);
+    copy(out, st);
+    sc.pan = sh && (sh[0] || sh[1]) ? [sh[0], sh[1]] : null;
+    return Math.min(1, u / max);
+  }
+  const REFRAME = 0.12;
+  /** The screen shift [dx, dy] that brings every held box at state st back inside its limits, or null (none can). */
+  function panFor(held, st) {
+    const m = matrix(st, 1, [1, 0, 0, 1, 0, 0]);
+    let r = 0,
+      l = 0,
+      d = 0,
+      up = 0;
+    const b = [0, 0, 0, 0];
+    for (const e of held) {
+      boundsUnder(e.q, m, b);
+      up = Math.max(up, e.w * (b[3] - e.ly1));
+      d = Math.max(d, e.w * (e.ly0 - b[1]));
+    }
+    if (up > 0 && d > 0) return null;
+    const dy = d - up;
+    for (const e of held) {
+      boundsUnder(e.q, m, b);
+      const low = b[3] + dy > e.cy, // still down beside the button column after the vertical pan: keep it left of it
+        right = low ? Math.min(e.lx1, e.cx) : e.lx1;
+      l = Math.max(l, e.w * (b[2] - right));
+      r = Math.max(r, e.w * (e.lx0 - b[0]));
+    }
+    if (l > 0 && r > 0) return null;
+    const dx = r - l;
+    if (Math.abs(dx) > REFRAME * W || Math.abs(dy) > REFRAME * H) return null;
+    return [dx, dy];
+  }
+  /** Shift state st's picture by [dx, dy] screen px (the world point at the frame centre moves the other way). */
+  function pan(st, sh) {
+    const z = st.zoom * (st.hz || 1);
+    st.x -= sh[0] / z;
+    st.y -= sh[1] / z;
+    return st;
+  }
+  /** Is every fully weighted held box inside its limits at state st? */
+  function heldInside(held, st) {
+    const m = matrix(st, 1, [1, 0, 0, 1, 0, 0]),
+      b = [0, 0, 0, 0],
+      T0 = 0.5;
+    for (const e of held) {
+      if (e.w < 1) continue;
+      boundsUnder(e.q, m, b);
+      if (b[0] < e.lx0 - T0 || b[1] < e.ly0 - T0 || b[2] > e.lx1 + T0 || b[3] > e.ly1 + T0 || (b[2] > e.cx + T0 && b[3] > e.cy + T0)) return false;
+    }
+    return true;
+  }
+  const RS = identity();
+  /** How far along the path (u…top) the move may go when the guard may pan: the largest s whose panned state is inside. */
+  function reach(held, path, max, top, u) {
+    if (!held.length) return u;
+    const fits = sv => {
+      const st = copy(RS, path(sv, GS));
+      const sh = panFor(held, st);
+      return !!sh && heldInside(held, pan(st, sh));
+    };
+    if (fits(top)) return top;
+    if (!fits(u)) return u;
+    let lo = u,
+      hi = top;
+    for (let n = 0; n < GUARD.iters; n++) {
+      const mid = (lo + hi) / 2;
+      if (fits(mid)) lo = mid;
+      else hi = mid;
+    }
+    return lo;
   }
   /** Scene S's camera state at global T, into `out` (base pose + shakes + modifiers). */
   function stateOf(sc, S, T, out) {

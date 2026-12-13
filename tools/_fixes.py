@@ -59,6 +59,17 @@ def _scenes(m):
     return list(dict.fromkeys(w["scene"] for w in m.get("where") or [] if w.get("scene")))
 
 
+def _writes(src, says, scene, key):
+    """Does scene `scene` of the file write `key`?"""
+    if not src:
+        return False
+    obj = P.scene_obj(src, says, scene)
+    if not obj:
+        return False
+    code, strings = P.scan(src)
+    return key in P.keys_of(src, code, strings, obj)
+
+
 def hook(m, ctx):
     checks = {f["check"]: f["pass"] for f in m.get("findings") or []}
     src, says = ctx["src"], ctx["says"]
@@ -70,9 +81,14 @@ def hook(m, ctx):
         texts.append("scene 1's headline on screen by 1.5 s: `title: { text: '…', at: 0 }`")
         edits.append(("the title at: 0 on scene 1", lambda s: P.fix_title_at0(s, says, 1)))
     if checks.get("change") is False or checks.get("still") is False:
-        texts.append("make the opening move from the first frame: a camera move on scene 1 (`camera: 'push-in'`) or a block that enters at once")
-        if ctx.get("style") != "realistic":
-            edits.append(("camera: 'push-in' on scene 1", lambda s: P.fix_scene_key(s, says, 1, "camera", "'push-in'")))
+        if _writes(src, says, 1, "camera"):
+            # a named move eases in from rest (ioSine): its first half-second barely moves, and the hook is still
+            texts.append("scene 1's camera eases in from rest, so the opening barely moves: give its move an ease that starts at speed "
+                         "(`camera: { move: 'push-in', ease: 'outCubic' }`) or a block that enters at once")
+        else:
+            texts.append("make the opening move from the first frame: a camera move on scene 1 (`camera: 'push-in'`) or a block that enters at once")
+            if ctx.get("style") != "realistic":
+                edits.append(("camera: 'push-in' on scene 1", lambda s: P.fix_scene_key(s, says, 1, "camera", "'push-in'")))
     if checks.get("first word") is False:
         texts.append("the voice inside the hook: `pace: 'tight'` on scene 1, then `reely narrate`")
         edits.append(("pace: 'tight' on scene 1", lambda s: P.fix_pace(s, says, 1)))

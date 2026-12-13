@@ -467,7 +467,7 @@ def scaffold(topic, c, durations=None, loop=False):
     n = c["scenes"]
     # the director's arc as lengths (tools/_rhythm.py): short beats among long ones, never all one length
     durs = durations or _rhythm.durations(n)
-    budget = _rhythm.words(n)
+    budget = _rhythm.spoken(n, c["seconds"])  # words that fill the concept's length in the neural voice
     blocks = ["{ type: 'figure', object: 'question', label: '<the question>', at: 0 }", "{ type: 'figure', object: 'star', label: '<what changes>' }",
               "{ type: 'flow', steps: [{ label: '<first>' }, { label: '<then>' }] }"]
     scenes = []
@@ -487,7 +487,8 @@ def scaffold(topic, c, durations=None, loop=False):
 // rewind   {c['rewind']['moment']} — at {c['rewind']['at']}
 //          {c['rewind']['feature']}
 // Fill every <…>, write each scene's `say`, replace //@durations with //@narration <name>.narration.json and run
-// `reely narrate`, then `reely direct` (.claude/commands/direct.md).
+// `reely narrate`, then `reely direct` (.claude/commands/direct.md). The word budgets fill ~{c['seconds']:g} s in the neural
+// voice (`--engine kokoro`, ~{_rhythm.WPM['kokoro']} words a minute); the espeak-ng draft voice says three quarters of that in the time.
 (function () {{
   'use strict';
   Reel.video({{

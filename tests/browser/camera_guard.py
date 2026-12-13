@@ -4,7 +4,7 @@ The camera's safe guard (modules/camera.js, GUARD) on a real page: tests/camera_
   bites      with the guard off (Reel.camera.core.unguarded(true)) scene 1's push-in at the tension peak carries its label
              into the button column — the fixture fails without the guard
   safe       with it, at every sampled frame of scene 1 the QA's text boxes keep to the safe zone and out of the column,
-             and the camera still pushes in (it is held, not dropped)
+             and the camera still pushes in (held at its limit, or reframed: the whole move, the picture panned)
   smooth     frame by frame (30 fps) the held zoom never steps faster than the free one, and never turns on a frame
   untouched  scene 2 (calm, its text in the middle) is the camera as written: the guard keeps all of it, the same pixels
              with the guard on and off
@@ -57,7 +57,9 @@ def run(h):
             held += 1
     h.check(held > 0, "the guard held the camera back somewhere in scene 1")
     z_end = p.eval("T => Reel.camera.at(T, 0).zoom", s2)
-    h.check(1.05 < z_end < free_end, f"the push-in is held, not dropped: zoom {z_end:.3f} (free {free_end:.3f})")
+    x_end = p.eval("T => Reel.camera.at(T, 0).x", s2)
+    # held at the limit, or (since the guard reframes) the whole push-in with the picture panned away from the column
+    h.check(1.05 < z_end < free_end - 1e-6 or (abs(z_end - free_end) < 1e-6 and x_end > 541), f"the push-in is held or reframed, not dropped: zoom {z_end:.3f} (free {free_end:.3f}), x {x_end:.1f}")
     # ── smooth ──
     held_z = [p.eval("T => Reel.camera.at(T, 0).zoom", s1 + k / 30) for k in range(int((end1 - s1) * 30))]
     import math

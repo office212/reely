@@ -81,12 +81,16 @@ def main():
         check(len(durs) == c["scenes"] and R.cv(durs) >= 0.15 and not mono(durs), f"concepts --scaffold: //@durations vary ({c['angle']}): {durs}")
         budgets = [int(x) for x in re.findall(r"say ≈ (\d+) words", text)]
         check(len(budgets) == c["scenes"] and R.cv(budgets) >= 0.15, f"concepts --scaffold: a word budget per scene: {budgets}")
+        # the budgets fill the concept's length in the neural voice (a scaffold said ~150 words: 65 s with Kokoro)
+        talk = sum(budgets) / R.WPM["kokoro"] * 60 + c["scenes"] * R.LEAD_TAIL
+        check(abs(talk - c["seconds"]) <= 0.08 * c["seconds"], f"concepts --scaffold: {sum(budgets)} words fill {talk:.1f} s of a {c['seconds']:g} s concept")
         loop = C.scaffold("Why do volcanoes make islands?", c, loop=True)
         check("//@durations" in loop, "a loop scaffold keeps //@durations")
     b = S.new_bible("demo", "Demo Show", "flat", "citrus", None, None, None, None, None, None, 8)
     ep = S.scaffold_episode(b, "Why does bread rise?", 1, "demo-01")
     budgets = [int(x) for x in re.findall(r"say ≈ (\d+) words", ep)]
     check(budgets and R.cv(budgets) >= 0.15, f"series episode: a word budget per scene that varies: {budgets}")
+    check(sum(budgets) >= 150, f"series episode: the budgets fill a Short in the neural voice ({sum(budgets)} words)")
     # ── the judge: even lengths get a short beat ──
     volcano = [8.54, 8.59, 8.73, 7.93, 7.89, 8.89, 8.03, 7.34, 8.12, 8.69]
     before, cv0, _ = J.rhythm_score(volcano, cfg)
