@@ -39,7 +39,7 @@ def file_with(scenes):
 
 def changed(old, new):
     """The text that differs between two versions of a file, without the layout keys and their values."""
-    strip = lambda t: re.sub(r"(slot: '\w+'|compose: '[\w-]+'|box: \{[^}]*\}|blocks: \[|block: |\]|,\s*|\s+)", "", t)  # noqa: E731
+    strip = lambda t: re.sub(r"(slot: '\w+'|side: '\w+'|compose: '[\w-]+'|box: \{[^}]*\}|blocks: \[|block: |\]|,\s*|\s+)", "", t)  # noqa: E731
     return strip(old) != strip(new)
 
 
@@ -58,6 +58,8 @@ split = [new for lab, new in cc if "figure above the counter" in lab]
 check(len(cc) == 10 and split and "compose: 'number'" in cc[0][0] and "compose: 'hero-left'" in cc[1][0], f"a counter with an icon: two compositions, the split and seven boxes — {[lab for lab, _ in cc]}")
 noicon = R.candidates(file_with(["{ bg: 'day', title: 'n', block: { type: 'counter', to: 3 } }"]), 0)
 check([lab for lab, _ in noicon if "compose" in lab] == ["the counter composed 'number' (compose: 'number')"], f"a counter without an icon has no icon-led composition: {[lab for lab, _ in noicon]}")
+cut = R.candidates(file_with(["{ bg: 'day', title: 'n', block: { type: 'cutaway', layers: [{ label: 'a' }, { label: 'b' }] } }"]), 0)
+check(cut[0][0].startswith("the cutaway mirrored") and "side: 'left'" in cut[0][1] and R.rank(cut[0][0]) == 0, f"a cutaway is first offered its mirror: {cut[0][0]}")
 across = R.candidates(file_with(["{ bg: 'day', title: 'n', block: { type: 'flow', direction: 'right', steps: [{ label: 'a' }, { label: 'b' }] } }"]), 0)
 check(not any("compose" in lab for lab, _ in across), "a flow across the stage is no staircase")
 had = R.candidates(file_with(["{ bg: 'day', title: 'n', block: { type: 'figure', object: 'sun', compose: 'thirds' } }"]), 0)

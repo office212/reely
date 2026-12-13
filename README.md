@@ -382,7 +382,7 @@ A no-code, accessible, installable app over all of it: a question in, three idea
 - The edit inside a scene: `punch`, `coverage`, `insert` → [the director's eye](#the-directors-eye-an-edit-inside-a-scene-and-the-storyboard)
 - `reely storyboard`: the board before any render → [the director's eye](#the-directors-eye-an-edit-inside-a-scene-and-the-storyboard)
 - `reely variants`: N variants (style, palette, hook, pace, music, tension, time of day), judged and ranked → [from a topic to a file](#from-a-topic-to-a-delivered-file)
-- `reely fingerprint`: no layout delivered twice (`--propose`: another composition for a scene that drifts toward one); `reely reverse`: the scene file back out of the mp4 → [from a topic to a file](#from-a-topic-to-a-delivered-file)
+- `reely fingerprint`: no layout delivered twice (`--propose`: another composition for a scene that drifts toward one — a block's `compose:` first, `hero-left` `thirds` `number` `diagonal` `stairs` `zigzag` `rows` `mirror`, the hero kept at its size); `reely reverse`: the scene file back out of the mp4 → [from a topic to a file](#from-a-topic-to-a-delivered-file)
 - `reely tension`, `reely colorscript`, `reely eyetrace`: what the director's curves did → [the director](#the-director)
 
 </details>

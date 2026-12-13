@@ -152,6 +152,11 @@ def _single(src, obj, key, blk, index):
         new_blk = _with(plain, "compose", S.js_string(name, "'"))
         value = new_blk if key == "block" else f"[{new_blk}]"
         out.append((f"the {typ} composed '{name}' (compose: '{name}')", _replace_prop(src, obj, key, key, value)))
+    if typ == "cutaway":  # its own mirror: the section on the other side, the labels on this one (the same sizes)
+        side = "right" if (_str(blk.prop("side").value) if blk.prop("side") else "right") == "left" else "left"
+        new_blk = _with(plain, "side", S.js_string(side, "'"))
+        value = new_blk if key == "block" else f"[{new_blk}]"
+        out.append((f"the cutaway mirrored, its labels on the {side} (compose: side '{side}')", _replace_prop(src, obj, key, key, value)))
     obj_name = _str(blk.prop("object").value) if blk.prop("object") else None
     if typ == "counter" and obj_name:
         # the counter's icon as a figure of its own above the number: the hero gets the upper half, the count the lower
@@ -271,7 +276,7 @@ def measure_scene(browser, scene_path, index, src=None):
             tmp_scene.unlink()
     frames, errors = [], []
     for L, t in zip(got["looks"], times):
-        frames.append([{"kind": it["kind"], "text": it.get("text"), "x": it["x"], "y": it["y"], "w": it["w"], "h": it["h"]}
+        frames.append([{"kind": it["kind"], "text": it.get("text"), "x": it["x"], "y": it["y"], "w": it["w"], "h": it["h"], "own": it.get("own")}
                        for it in L.get("items") or [] if it.get("scene") is None or it.get("scene") == L["scene"]])
         for _key, level, msg, _box in sheet.layout_findings(L, t):
             if level == "error":
@@ -282,9 +287,12 @@ def measure_scene(browser, scene_path, index, src=None):
 
 
 def hero_area(frames):
-    """The scene's hero: the largest figure or label it shows once settled (frame px², the largest over the frames) — a
-    re-layout must not make it smaller."""
-    return round(max((it["w"] * it["h"] for items in frames for it in items if it.get("kind") in F.MARKS), default=0.0))
+    """The scene's hero: the largest figure or label it lays out once settled (px², the largest over the frames) — a
+    re-layout must not make it smaller. Measured in the world, before the camera (a mark's `own` box when the camera moved
+    it): the size the layout gives it, not how far the scene's push-in has come — the safe guard holds a push-in back for a
+    hero set against the margin, and that is the camera's choice, not the layout's."""
+    size = lambda it: (it.get("own") or it)["w"] * (it.get("own") or it)["h"]  # noqa: E731
+    return round(max((size(it) for items in frames for it in items if it.get("kind") in F.MARKS), default=0.0))
 
 
 def closest(sp, ledger, own):

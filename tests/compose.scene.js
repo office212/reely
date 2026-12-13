@@ -12,12 +12,13 @@
 // labels as long as a delivered video writes them: figure hero-left (badge, note), hero-right, thirds; counter number,
 // hero-left; comparison diagonal (values, notes, a highlight); flow stairs (four steps); timeline zigzag (icons); graph
 // rows (a highlight, an axis); zoom mirror. tests/unit/compose.test.js checks the geometry (the hero at least as large as
-// the default layout's); tests/browser/compose.py renders frames of it in neon, woodcut and glossy.
+// the default layout's); scenes 1 and 6 move the camera (a push-in, a drift): the safe guard keeps the heroes set against
+// the margin inside the safe zone. tests/browser/compose.py renders frames of it in neon, woodcut and glossy.
 (function () {
   'use strict';
   Reel.video({
     scenes: [
-      { bg: 'day', title: { text: 'Hero on the *left*', at: 0 }, transition: { intro: false },
+      { bg: 'day', title: { text: 'Hero on the *left*', at: 0 }, transition: { intro: false }, camera: { move: 'push-in', amount: 0.14 },
         block: { type: 'figure', object: 'tree', label: 'a hundred metres tall', note: 'and still it drinks', badge: '?', at: 0, compose: 'hero-left' } },
       { bg: 'cool', title: { text: 'Hero on the *right*', at: 0 }, transition: { type: 'cut' },
         block: { type: 'figure', object: 'globe', label: 'forests lift rivers into the sky', badge: '!', at: 0, compose: 'hero-right' } },
@@ -27,7 +28,7 @@
         block: { type: 'counter', to: 384000, unit: 'kilometres away', label: 'and still it pulls', object: 'moon', at: 0, compose: 'number' } },
       { bg: 'soft', title: { text: 'Icon *first*', at: 0 }, transition: { type: 'cut' },
         block: { type: 'counter', to: 400, suffix: ' L', unit: 'of water a day', label: 'one big oak tree', object: 'drop', at: 0, compose: 'hero-left' } },
-      { bg: 'cool', title: { text: 'A *diagonal* choice', at: 0 }, transition: { type: 'cut' },
+      { bg: 'cool', title: { text: 'A *diagonal* choice', at: 0 }, transition: { type: 'cut' }, camera: { move: 'drift', dir: 'right', amount: 0.08 },
         block: { type: 'comparison', left: { object: 'bolt', label: 'a tank of sparks', note: 'what we picture', at: 0 }, right: { object: 'snowflake', label: 'a chemical spring', note: 'what it is', at: 0 }, vs: 'or', highlight: 'right', highlightAt: 0, at: 0, compose: 'diagonal' } },
       { bg: 'day', title: { text: 'Step by *step*', at: 0 }, transition: { type: 'cut' },
         block: { type: 'flow', steps: [{ label: 'sun warms', object: 'sun' }, { label: 'leaf sweats', object: 'leaf' }, { label: 'vapour flies', object: 'cloud' }, { label: 'water climbs', object: 'drop' }], at: 0, compose: 'stairs' } },

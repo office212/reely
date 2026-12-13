@@ -1052,8 +1052,13 @@
     }
     got = [];
     for (const m of marks || []) {
-      if (m.kind !== 'text' || !(m.w > 0 && m.h > 0) || m.layer === 'hud') continue;
-      got.push(m.quad ? m.quad.map(p => [p[0], p[1]]) : [[m.x, m.y], [m.x + m.w, m.y], [m.x + m.w, m.y + m.h], [m.x, m.y + m.h]]);
+      // a figure a block's composition (`compose:`) sets against the safe zone's margin is guarded too — the safe zone
+      // only: a picture may stand in the button column
+      const fig = m.kind === 'figure' && m.compose === true;
+      if ((m.kind !== 'text' && !fig) || !(m.w > 0 && m.h > 0) || m.layer === 'hud') continue;
+      const q = m.quad ? m.quad.map(p => [p[0], p[1]]) : [[m.x, m.y], [m.x + m.w, m.y], [m.x + m.w, m.y + m.h], [m.x, m.y + m.h]];
+      if (fig) q.fig = true;
+      got.push(q);
     }
     sc.samples.set(k, got);
     return got;
@@ -1158,12 +1163,12 @@
           ax1 = a[2],
           ay1 = a[3],
           T0 = GUARD.tol;
-        if (ax0 < s.x - T0 || ay0 < s.y - T0 || ax1 > s.x + s.w + T0 || ay1 > s.y + s.h + T0 || (ax1 > r.x + T0 && ay1 > r.y + T0)) continue;
+        if (ax0 < s.x - T0 || ay0 < s.y - T0 || ax1 > s.x + s.w + T0 || ay1 > s.y + s.h + T0 || (!q.fig && ax1 > r.x + T0 && ay1 > r.y + T0)) continue;
         const lx0 = Math.min(s.x + GUARD.inset, ax0),
           ly0 = Math.min(s.y + GUARD.inset, ay0),
           lx1 = Math.max(s.x + s.w - GUARD.inset, ax1),
           ly1 = Math.max(s.y + s.h - GUARD.inset, ay1),
-          cx = Math.max(r.x - GUARD.inset, Math.min(ax1, r.x + T0)),
+          cx = q.fig ? Infinity : Math.max(r.x - GUARD.inset, Math.min(ax1, r.x + T0)),
           cy = Math.max(r.y - GUARD.inset, Math.min(ay1, r.y + T0)),
           ok = lam => {
             const b = boundsUnder(q, matrix(path(lam, GS), 1, GM), GB);

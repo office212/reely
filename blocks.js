@@ -376,7 +376,8 @@
     return bx;
   }
   /** Tell the layout QA that something important is drawn in this rectangle (in the coordinates the scene's context is drawing with). */
-  const fig = (S, x, y, w, h, block) => R.qa.add({ kind: 'figure', scene: S.i, x, y, w, h, block: block || null }, S.ctx);
+  // a figure laid out by a composition says so (`compose: true`): the camera's safe guard keeps it in the safe zone
+  const fig = (S, x, y, w, h, block) => R.qa.add(Object.assign({ kind: 'figure', scene: S.i, x, y, w, h, block: block || null }, S._composing ? { compose: true } : null), S.ctx);
   /** Draw-on arrow from a to b through the style's stroke brush. */
   function arrow(ctx, S, x0, y0, x1, y1, k, o = {}) {
     if (k <= 0) return;
@@ -496,7 +497,14 @@
       }
       const C = spec.compose != null && COMPOSE[spec.type] && COMPOSE[spec.type][spec.compose],
         inside = heading(ctx, S, spec, box, T);
-      if (C) C.draw(ctx, S, spec, area(S, inside), T, ev);
+      if (C) {
+        S._composing = true;
+        try {
+          C.draw(ctx, S, spec, area(S, inside), T, ev);
+        } finally {
+          S._composing = false;
+        }
+      }
       else def.draw(ctx, S, spec, inside, T, ev);
       ctx.restore();
     }
@@ -1234,7 +1242,9 @@
       about: 'the hero up against the right margin at the top of the stage, the label and the note under it, set from the left margin: the picture and the words on a diagonal',
       draw(ctx, S, spec, A, T, ev = d => T + d) {
         const rows = figureRows(S, spec, T),
-          textH = rows.some(r => r.str) ? column(ctx, S, rows, A.x, 0, 'left', A, true) : 0,
+          // measured where it will sit (low in the stage: a label there keeps left of the button column, so it may wrap)
+          dry = top => column(ctx, S, rows, A.x, top, 'left', A, true) - top,
+          textH = rows.some(r => r.str) ? Math.max(dry(A.y + A.h - 160), dry(A.y + A.h - dry(A.y + A.h - 160) - 8)) : 0,
           size = Math.min(spec.size || 580, A.w * 0.62, A.h - textH - 24),
           cx = A.x + A.w - size / 2,
           cy = A.y + size / 2;
