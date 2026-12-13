@@ -2139,8 +2139,10 @@ Entrance (what `land` counts back from): 0.6 s for the container; the level then
 Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).
 Every object is drawn with the active style's brushes and takes its colours from the active palette — the palette colour
 nearest its natural one. An object whose colour is what it shows (`globe` `drop` `leaf` `tree` `seed` `sun` `ice` `snowflake`
-`flame`: objects.js `semantic`) keeps that hue in every palette: the nearest palette colour of the right hue, else a hint
-(the nearest colour turned to the hue, its lightness kept; a tint in a palette of one or two inks; a palette of greys as it is).
+`flame` `moonphase` `bee` `flower` `volcano` `bottle` `tap` `battery`: objects.js `semantic`) keeps that hue in every palette:
+the nearest palette colour of the right hue, else a hint (the nearest colour turned to the hue, its lightness kept; a tint in
+a palette of one or two inks; a palette of greys as it is). The brush is told (`semantic: true`), so a style of one accent
+colour shows it its own way: lineart gives such a shape its own hue where every other shape has the accent.
 
 | object | what it is |
 |---|---|
@@ -2177,6 +2179,19 @@ nearest its natural one. An object whose colour is what it shows (`globe` `drop`
 | `question` | a question mark |
 | `check` | a tick |
 | `cross` | an X |
+| `moonphase` | the Moon in a phase — params: { phase: 0…1 } (0 new → 0.25 first quarter → 0.5 full → 0.75 last quarter → 1 new; waxing lit on the right) or a name: 'new' 'crescent' 'quarter' 'gibbous' 'full' 'waning gibbous' 'last quarter' 'waning crescent' *(parametric)* |
+| `bee` | a honeybee facing right: a striped body, two wings, antennae |
+| `flower` | a flower: five petals round a yellow heart on a green stem with a leaf |
+| `bacteria` | a rod-shaped bacterium with a whip of a flagellum (bacteria, germs, microbes) |
+| `brain` | a human brain from the side: the folded cerebrum, the cerebellum and the stem |
+| `volcano` | an erupting volcano: a cone, lava pouring from the crater, a plume of ash |
+| `bottle` | a glass bottle with a cap and a label, half full (soda, water, a drink) |
+| `tap` | a water tap (a faucet) with a drop falling from it |
+| `magnet` | a horseshoe magnet: a red U with silver poles |
+| `battery` | a battery standing up, its charge in bars — params: { charge: 0…1 } (default 0.75; a quarter or less shows red) *(parametric)* |
+| `cup` | a mug of hot coffee, steam rising (coffee, tea, a hot drink) |
+| `atom` | an atom: a nucleus and three electrons on crossed orbits |
+| `clock` | a clock face — params: { h: 10, m: 10 } (the time it shows) *(parametric)* |
 
 ### Realistic catalog (`//@style realistic`)
 

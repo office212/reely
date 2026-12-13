@@ -338,6 +338,11 @@
     return role; // a literal colour
   }
 
+  /** Is this role of the object one whose colour carries the meaning (not overridden by the call)? A style may show it its own way (lineart). */
+  const semanticRole = (def, role, over) => !(over && over[role] != null) && (role === 'a' || role === 'b' || role === 'c') && !!def.natural[role] && !!def.semantic[role];
+  /** A brush's options, with `semantic: true` only when the role is semantic (every other style sees the same options as before). */
+  const withSem = (o, def, role, over) => (semanticRole(def, role, over) ? Object.assign(o, { semantic: true }) : o);
+
   // ── drawing ──────────────────────────────────────────────────────────────
   /** A dot's radius factor at progress k: outBack, or the active motion signature's curve (modules/motion.js). */
   function grow(k) {
@@ -375,20 +380,29 @@
     P.forEach((q, n) => {
       const p = q.p;
       if (q.dot) {
-        S.paint.dot(ctx, q.dot[0], q.dot[1], q.dot[2] * (k < 1 ? grow(k) : 1), { color: colourOf(S, def, p.fill || 'a', o.colors), seed: seed + n, shadow: p.shadow });
+        S.paint.dot(ctx, q.dot[0], q.dot[1], q.dot[2] * (k < 1 ? grow(k) : 1), withSem({ color: colourOf(S, def, p.fill || 'a', o.colors), seed: seed + n, alpha: p.alpha, shadow: p.shadow }, def, p.fill || 'a', o.colors));
         return;
       }
       for (const sub of q.subs) {
-        if (p.fill != null) S.paint.fill(ctx, sub.pts, { color: colourOf(S, def, p.fill, o.colors), grow: k, cx: x, cy: y, seed: seed + n, alpha: p.alpha, shadow: p.shadow });
+        if (p.fill != null) S.paint.fill(ctx, sub.pts, withSem({ color: colourOf(S, def, p.fill, o.colors), grow: k, cx: x, cy: y, seed: seed + n, alpha: p.alpha, shadow: p.shadow }, def, p.fill, o.colors));
         if (p.stroke != null)
-          S.paint.stroke(ctx, sub.closed && p.fill == null ? sub.pts.concat([sub.pts[0]]) : sub.pts, {
-            color: colourOf(S, def, p.stroke, o.colors),
-            width: Math.max(3, (p.width || 5) * q.sc),
-            progress: clamp(k * 1.4 - 0.4 * (n / P.length)),
-            seed: seed + n,
-            alpha: p.alpha,
-            shadow: p.shadow,
-          });
+          S.paint.stroke(
+            ctx,
+            sub.closed && p.fill == null ? sub.pts.concat([sub.pts[0]]) : sub.pts,
+            withSem(
+              {
+                color: colourOf(S, def, p.stroke, o.colors),
+                width: Math.max(3, (p.width || 5) * q.sc),
+                progress: clamp(k * 1.4 - 0.4 * (n / P.length)),
+                seed: seed + n,
+                alpha: p.alpha,
+                shadow: p.shadow,
+              },
+              def,
+              p.stroke,
+              o.colors,
+            ),
+          );
       }
     });
     ctx.restore();
@@ -627,6 +641,280 @@
   });
   define('check', { about: 'a tick', natural: { a: GREEN }, parts: [{ d: 'M14 54 L40 78 L88 22', stroke: 'a', width: 12 }] });
   define('cross', { about: 'an X', natural: { a: RED }, parts: [{ d: 'M20 20 L80 80', stroke: 'a', width: 12 }, { d: 'M80 20 L20 80', stroke: 'a', width: 12 }] });
+
+  // ── the library, grown: what the topics ask for ──────────────────────────
+  // Chosen from the evidence: the topic library (bees, magnets, batteries, coffee, planets, the tides), the productions'
+  // stand-ins (a drop for a bee, a mountain for a volcano, a house for a water tower, a bolt for a neuron, a molecule for
+  // soil bacteria, a crescent for every phase of the Moon) and the director's concepts.
+  /** An ellipse as path data, turned `deg` degrees about its centre. */
+  const ellipse = (cx, cy, rx, ry, deg = 0) => {
+    const a = (deg * PI) / 180,
+      dx = Math.cos(a) * rx,
+      dy = Math.sin(a) * rx,
+      f = v => +v.toFixed(2);
+    return `M${f(cx - dx)} ${f(cy - dy)} A${rx} ${ry} ${deg} 1 0 ${f(cx + dx)} ${f(cy + dy)} A${rx} ${ry} ${deg} 1 0 ${f(cx - dx)} ${f(cy - dy)} Z`;
+  };
+  /** Points of path data turned `deg` degrees about (cx, cy). */
+  const turned = (d, deg, cx = 50, cy = 50) => {
+    const a = (deg * PI) / 180,
+      c = Math.cos(a),
+      s = Math.sin(a);
+    return parsePath(d)[0].pts.map(([x, y]) => [+(cx + (x - cx) * c - (y - cy) * s).toFixed(2), +(cy + (x - cx) * s + (y - cy) * c).toFixed(2)]);
+  };
+  /** The part of an ellipse (cx, cy, rx, ry) between x0 and x1, as a closed band of points (a bee's stripe). */
+  const band = (cx, cy, rx, ry, x0, x1) => {
+    const n = 8,
+      top = [],
+      bot = [];
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + ((x1 - x0) * i) / n,
+        h = ry * Math.sqrt(Math.max(0, 1 - ((x - cx) / rx) ** 2));
+      top.push([+x.toFixed(2), +(cy - h).toFixed(2)]);
+      bot.unshift([+x.toFixed(2), +(cy + h).toFixed(2)]);
+    }
+    return top.concat(bot);
+  };
+
+  const STRIPE = '#231f20'; // a bee's black and a clock's hands: dark on every page
+  /** The Moon's phases by name: share of the month from new (0) through full (0.5) back to new (1). */
+  const PHASES = {
+    new: 0,
+    crescent: 0.14,
+    'waxing crescent': 0.14,
+    quarter: 0.25,
+    half: 0.25,
+    'first quarter': 0.25,
+    gibbous: 0.37,
+    'waxing gibbous': 0.37,
+    full: 0.5,
+    'waning gibbous': 0.63,
+    'last quarter': 0.75,
+    'third quarter': 0.75,
+    'waning crescent': 0.86,
+  };
+  /** A phase (a number 0…1 or a name) → 0…1. */
+  function phaseOf(p) {
+    if (p == null) return PHASES.crescent;
+    if (typeof p === 'number' && isFinite(p)) return ((p % 1) + 1) % 1;
+    const k = String(p).trim().toLowerCase();
+    if (k in PHASES) return PHASES[k];
+    throw new Error(`moonphase: unknown phase "${p}" — a number 0…1 (new → full → new) or one of ${Object.keys(PHASES).join(', ')}`);
+  }
+  define('moonphase', {
+    about:
+      "the Moon in a phase — params: { phase: 0…1 } (0 new → 0.25 first quarter → 0.5 full → 0.75 last quarter → 1 new; waxing lit on the right) or a name: 'new' 'crescent' 'quarter' 'gibbous' 'full' 'waning gibbous' 'last quarter' 'waning crescent'",
+    semantic: { a: HUES.sunny },
+    natural: { a: '#f3e6b4' },
+    parts: o => {
+      const p = phaseOf(o.phase),
+        r = 41,
+        side = p <= 0.5 ? 1 : -1, // waxing: lit on the right (as seen from the north)
+        T = Math.cos(TAU * p), // the terminator: side × T × the limb's half-width from the middle — on the lit limb at new, the far one at full
+        lit = (1 - Math.cos(TAU * p)) / 2,
+        n = 28,
+        parts = [{ d: circle(50, 50, r), fill: 'a', alpha: 0.2 }]; // the dark side: earthshine, a ghost of the lit colour on any page
+      if (lit > 0.004) {
+        const pts = [];
+        for (let i = 0; i <= n; i++) {
+          const th = -PI / 2 + (PI * i) / n;
+          pts.push([+(50 + side * r * Math.cos(th)).toFixed(2), +(50 + r * Math.sin(th)).toFixed(2)]);
+        }
+        for (let i = 1; i < n; i++) {
+          const th = PI / 2 - (PI * i) / n;
+          pts.push([+(50 + side * T * r * Math.cos(th)).toFixed(2), +(50 + r * Math.sin(th)).toFixed(2)]);
+        }
+        parts.push({ pts, closed: true, fill: 'a' });
+        // maria on the lit side only: a crater shows once the light has reached all of it
+        for (const [cx, cy, cr] of [[38, 38, 7], [60, 32, 5], [62, 60, 8], [40, 64, 4.5]]) {
+          const w = r * Math.sqrt(Math.max(0, 1 - ((cy - 50) / r) ** 2)),
+            lo = side > 0 ? 50 + T * w : 50 - w,
+            hi = side > 0 ? 50 + w : 50 - T * w;
+          if (cx - cr >= lo + 2 && cx + cr <= hi - 2) parts.push({ dot: [cx, cy, cr], fill: '#000000', alpha: 0.12 });
+        }
+      }
+      if (lit < 0.996) parts.push({ d: circle(50, 50, r), stroke: 'a', width: 2.5, alpha: 0.6 }); // the dark limb still reads
+      return parts;
+    },
+  });
+  define('bee', {
+    about: 'a honeybee facing right: a striped body, two wings, antennae',
+    // the stripes and the head are black on any page (the readable ink turns white on a dark one)
+    semantic: { a: HUES.sunny },
+    natural: { a: YELLOW },
+    parts: [
+      { d: ellipse(36, 34, 16, 10, -30), fill: 'white', alpha: 0.6 },
+      { d: ellipse(36, 34, 16, 10, -30), stroke: 'ink', width: 2.5 },
+      { d: ellipse(54, 32, 13, 8.5, 26), fill: 'white', alpha: 0.6 },
+      { d: ellipse(54, 32, 13, 8.5, 26), stroke: 'ink', width: 2.5 },
+      { d: 'M14 58 L4 61 L14 65 Z', fill: STRIPE },
+      { d: ellipse(42, 60, 30, 21), fill: 'a' },
+      { pts: band(42, 60, 30, 21, 26, 35), fill: STRIPE },
+      { pts: band(42, 60, 30, 21, 44, 53), fill: STRIPE },
+      { pts: band(42, 60, 30, 21, 61, 68), fill: STRIPE },
+      { dot: [78, 56, 12], fill: STRIPE },
+      { dot: [83, 52, 3], fill: 'white' },
+      { d: 'M82 46 C84 36 88 32 94 30', stroke: 'ink', width: 3 },
+      { d: 'M76 45 C75 34 78 28 84 24', stroke: 'ink', width: 3 },
+    ],
+  });
+  define('flower', {
+    about: 'a flower: five petals round a yellow heart on a green stem with a leaf',
+    semantic: { b: HUES.sunny, c: HUES.green },
+    natural: { a: '#f472b6', b: YELLOW, c: GREEN },
+    parts: [
+      { d: 'M50 52 C50 66 50 80 50 96', stroke: 'c', width: 5 },
+      { d: 'M50 80 C56 66 70 62 80 64 C76 76 62 82 50 80 Z', fill: 'c' },
+      ...Array.from({ length: 5 }, (_, i) => {
+        const a = -PI / 2 + (i / 5) * TAU;
+        return { d: ellipse(+(50 + Math.cos(a) * 17).toFixed(2), +(34 + Math.sin(a) * 17).toFixed(2), 13, 10, (a * 180) / PI), fill: 'a' };
+      }),
+      { dot: [50, 34, 10], fill: 'b' },
+    ],
+  });
+  define('bacteria', {
+    about: 'a rod-shaped bacterium with a whip of a flagellum (bacteria, germs, microbes)',
+    natural: { a: GREEN },
+    parts: [
+      { pts: turned('M13 72 C7 66 15 60 9 54 C4 48 11 42 7 36', -24), closed: false, stroke: 'a', width: 3 },
+      { pts: turned('M16 50 C10 46 16 38 11 32', -24), closed: false, stroke: 'a', width: 3 },
+      { pts: turned('M30 36 H70 A14 14 0 0 1 70 64 H30 A14 14 0 0 1 30 36 Z', -24), fill: 'a' },
+      { pts: turned('M32 50 C38 44 44 56 50 50 C56 44 62 56 68 50', -24), closed: false, stroke: 'ink', width: 3, alpha: 0.55 },
+      ...[[36, 43], [44, 58], [58, 42], [66, 57]].map(([x, y]) => ({ dot: turned(`M${x} ${y} L${x} ${y}`, -24)[0].concat([2.6]), fill: 'ink', alpha: 0.45 })),
+    ],
+  });
+  define('brain', {
+    about: 'a human brain from the side: the folded cerebrum, the cerebellum and the stem',
+    natural: { a: '#f4a6b8', b: '#d97a96' },
+    parts: [
+      { d: 'M44 70 C46 80 44 88 40 95 H52 C52 88 54 80 56 70 Z', fill: 'b' },
+      { d: ellipse(30, 70, 15, 9, 8), fill: 'b' },
+      { d: 'M16 56 C8 44 14 26 30 22 C36 12 54 8 64 16 C78 14 92 26 90 42 C96 54 88 68 74 68 C70 76 56 78 50 72 C42 78 28 74 24 66 C18 66 14 62 16 56 Z', fill: 'a' },
+      { d: 'M56 14 C50 26 60 34 52 46 C48 52 54 58 50 64', stroke: 'ink', width: 3, alpha: 0.42 },
+      { d: 'M26 34 C32 28 40 36 46 30', stroke: 'ink', width: 3, alpha: 0.42 },
+      { d: 'M64 26 C70 32 76 26 82 34', stroke: 'ink', width: 3, alpha: 0.42 },
+      { d: 'M20 48 C28 42 34 52 42 46', stroke: 'ink', width: 3, alpha: 0.42 },
+      { d: 'M60 46 C66 40 74 50 80 44 C84 48 86 52 86 56', stroke: 'ink', width: 3, alpha: 0.42 },
+      { d: 'M30 60 C36 56 42 64 48 58', stroke: 'ink', width: 3, alpha: 0.42 },
+      { d: 'M62 58 C66 62 72 58 76 62', stroke: 'ink', width: 3, alpha: 0.42 },
+    ],
+  });
+  define('volcano', {
+    about: 'an erupting volcano: a cone, lava pouring from the crater, a plume of ash',
+    semantic: { b: HUES.fire },
+    natural: { a: '#7a5a48', b: ORANGE, c: '#a8a8b2' },
+    parts: [
+      { dot: [42, 20, 9], fill: 'c' },
+      { dot: [55, 14, 12], fill: 'c' },
+      { dot: [68, 22, 8], fill: 'c' },
+      { dot: [50, 26, 7], fill: 'c' },
+      { d: 'M4 94 L36 36 H64 L96 94 Z', fill: 'a' },
+      { d: 'M36 36 H64 L68 44 C62 44 61 52 63 60 C58 62 56 52 54 48 C52 56 50 68 46 72 C43 64 46 52 42 46 C40 50 36 54 32 56 C32 48 35 42 33 41 Z', fill: 'b' },
+      { dot: [30, 22, 3], fill: 'b' },
+      { dot: [76, 12, 3], fill: 'b' },
+    ],
+  });
+  define('bottle', {
+    about: 'a glass bottle with a cap and a label, half full (soda, water, a drink)',
+    semantic: { b: HUES.water },
+    natural: { a: PALEBLUE, b: BLUE, c: RED },
+    parts: [
+      { d: 'M39 4 H61 A2 2 0 0 1 63 6 V13 H37 V6 A2 2 0 0 1 39 4 Z', fill: 'c' },
+      { d: 'M41 13 H59 V22 C59 28 72 32 72 44 V88 A6 6 0 0 1 66 94 H34 A6 6 0 0 1 28 88 V44 C28 32 41 28 41 22 Z', fill: 'a', alpha: 0.6 },
+      { d: 'M31 52 H69 V87 A4 4 0 0 1 65 91 H35 A4 4 0 0 1 31 87 Z', fill: 'b' },
+      { d: 'M28 60 H72 V76 H28 Z', fill: 'c' },
+      { dot: [40, 84, 2.4], fill: 'white', alpha: 0.8 },
+      { dot: [58, 82, 2], fill: 'white', alpha: 0.8 },
+      { dot: [50, 56, 1.8], fill: 'white', alpha: 0.8 },
+      { d: 'M35 40 V48', stroke: 'white', width: 3, alpha: 0.8 },
+    ],
+  });
+  define('tap', {
+    about: 'a water tap (a faucet) with a drop falling from it',
+    semantic: { b: HUES.water },
+    natural: { a: GREY, b: BLUE },
+    parts: [
+      { d: 'M4 22 H12 V56 H4 Z', fill: 'a' },
+      { d: 'M12 32 H60 A22 22 0 0 1 82 54 V62 H68 V54 A8 8 0 0 0 60 46 H12 Z', fill: 'a' },
+      { d: 'M36 32 V20', stroke: 'a', width: 6 },
+      { d: 'M23 14 H49 A3 3 0 0 1 49 20 H23 A3 3 0 0 1 23 14 Z', fill: 'a' },
+      { d: 'M75 66 C78 72 82 76 82 80 A7 7 0 0 1 68 80 C68 76 72 72 75 66 Z', fill: 'b' },
+      { dot: [75, 94, 3.4], fill: 'b' },
+    ],
+  });
+  define('magnet', {
+    about: 'a horseshoe magnet: a red U with silver poles',
+    natural: { a: RED, b: '#cfd4dc' },
+    parts: [
+      { d: 'M12 46 A38 38 0 0 1 88 46 V76 H66 V46 A16 16 0 0 0 34 46 V76 H12 Z', fill: 'a' },
+      { d: 'M12 76 H34 V92 H12 Z', fill: 'b' },
+      { d: 'M66 76 H88 V92 H66 Z', fill: 'b' },
+    ],
+  });
+  define('battery', {
+    about: 'a battery standing up, its charge in bars — params: { charge: 0…1 } (default 0.75; a quarter or less shows red)',
+    semantic: { a: HUES.green },
+    natural: { a: GREEN, b: '#2b3050', c: RED },
+    parts: o => {
+      const charge = clamp(o.charge == null ? 0.75 : +o.charge || 0),
+        bars = Math.ceil(charge * 4 - 1e-9),
+        fill = charge <= 0.25 ? 'c' : 'a';
+      return [
+        { d: 'M40 5 H60 A3 3 0 0 1 63 8 V15 H37 V8 A3 3 0 0 1 40 5 Z', fill: 'b' },
+        { d: 'M30 15 H70 A7 7 0 0 1 77 22 V87 A7 7 0 0 1 70 94 H30 A7 7 0 0 1 23 87 V22 A7 7 0 0 1 30 15 Z', stroke: 'b', width: 6 },
+        ...Array.from({ length: bars }, (_, i) => ({ d: `M32 ${72 - i * 16} H68 V${85 - i * 16} H32 Z`, fill })),
+      ];
+    },
+  });
+  define('cup', {
+    about: 'a mug of hot coffee, steam rising (coffee, tea, a hot drink)',
+    natural: { a: '#e76f51', b: BROWN },
+    parts: [
+      { d: 'M36 26 C30 20 40 16 34 8', stroke: 'ink', width: 3.5, alpha: 0.45 },
+      { d: 'M48 24 C42 18 52 14 46 4', stroke: 'ink', width: 3.5, alpha: 0.45 },
+      { d: 'M60 26 C54 20 64 16 58 8', stroke: 'ink', width: 3.5, alpha: 0.45 },
+      { d: 'M70 44 C88 42 88 74 68 72', stroke: 'a', width: 8 },
+      { d: 'M20 34 H74 V76 A14 14 0 0 1 60 90 H34 A14 14 0 0 1 20 76 Z', fill: 'a' },
+      { d: ellipse(47, 35, 25, 5), fill: 'b' },
+    ],
+  });
+  define('atom', {
+    about: 'an atom: a nucleus and three electrons on crossed orbits',
+    natural: { a: BLUE, b: RED },
+    parts: [0, 60, 120]
+      .map(deg => ({ d: ellipse(50, 50, 44, 15, deg), stroke: 'a', width: 3.5 }))
+      .concat([0, 60, 120].map((deg, i) => {
+        const a = (deg * PI) / 180,
+          t = [0.6, 2.4, 4.3][i],
+          ex = 44 * Math.cos(t),
+          ey = 15 * Math.sin(t);
+        return { dot: [+(50 + ex * Math.cos(a) - ey * Math.sin(a)).toFixed(2), +(50 + ex * Math.sin(a) + ey * Math.cos(a)).toFixed(2), 5], fill: 'a' };
+      }))
+      .concat([{ dot: [50, 50, 10], fill: 'b' }]),
+  });
+  define('clock', {
+    about: 'a clock face — params: { h: 10, m: 10 } (the time it shows)',
+    natural: { a: '#2b3050' },
+    parts: o => {
+      const h = o.h == null ? 10 : +o.h || 0,
+        m = o.m == null ? 10 : +o.m || 0,
+        hand = (turn, len) => {
+          const a = turn * TAU - PI / 2;
+          return `M50 50 L${(50 + Math.cos(a) * len).toFixed(2)} ${(50 + Math.sin(a) * len).toFixed(2)}`;
+        };
+      return [
+        { d: circle(50, 50, 43), fill: 'white' },
+        { d: circle(50, 50, 43), stroke: 'a', width: 6 },
+        ...Array.from({ length: 12 }, (_, i) => {
+          const a = (i / 12) * TAU,
+            r0 = i % 3 ? 34 : 30;
+          return { d: `M${(50 + Math.cos(a) * r0).toFixed(2)} ${(50 + Math.sin(a) * r0).toFixed(2)} L${(50 + Math.cos(a) * 37).toFixed(2)} ${(50 + Math.sin(a) * 37).toFixed(2)}`, stroke: STRIPE, width: i % 3 ? 2.5 : 4 };
+        }),
+        { d: hand(((h % 12) + m / 60) / 12, 20), stroke: STRIPE, width: 6 },
+        { d: hand((m % 60) / 60, 29), stroke: STRIPE, width: 4 },
+        { dot: [50, 50, 4.5], fill: 'a' },
+      ];
+    },
+  });
 
   R.objects = {
     define,

@@ -33,7 +33,7 @@
       { bg: 'cool', title: 'A month of *shapes*', transition: { type: 'wipe' },
         say: 'Over about a month it grows from a thin sliver to a full circle, then shrinks back to nothing.',
         camera: { move: 'drift', dir: 'right' },
-        block: { type: 'timeline', events: [{ when: 'day 1', label: 'sliver', object: 'moon' }, { when: 'day 7', label: 'half', object: 'moon', at: '@grows' }, { when: 'day 15', label: 'full', object: 'moon', land: '@full' }, { when: 'day 29', label: 'gone', object: 'cross', land: '@circle' }] } },
+        block: { type: 'timeline', events: [{ when: 'day 1', label: 'sliver', object: 'moonphase', params: { phase: 0.08 } }, { when: 'day 7', label: 'half', object: 'moonphase', params: { phase: 'quarter' }, at: '@grows' }, { when: 'day 15', label: 'full', object: 'moonphase', params: { phase: 'full' }, land: '@full' }, { when: 'day 29', label: 'gone', object: 'moonphase', params: { phase: 'new' }, land: '@circle' }] } },
       // 3. setup
       { bg: 'warm', title: 'A borrowed *glow*', transition: { type: 'fold', dir: 'left' },
         say: 'The Moon makes no light of its own. Like a mirror, it shines only because the Sun lights it up.',
