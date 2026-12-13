@@ -198,3 +198,22 @@ test('a push-in a wide label would freeze is reframed: it keeps moving, panned, 
   assert.ok(at(R, 6.9, 0).x > 540 && panned > 0, `by panning the picture left, away from the column (x ${at(R, 6.9, 0).x.toFixed(1)})`);
   assert.ok(maxStep <= maxFree * 1.0001, `never faster than the move itself (${maxStep} vs ${maxFree})`);
 });
+
+test("a composition's parts stay inside a framed style's border (woodcut: 48 px + 16) through a push-in; plain text keeps the safe zone", () => {
+  // a label a composition sets against the left margin (blocks.js area(): 76 px in woodcut), and one a plain block wrote there
+  const COMPOSED = { kind: 'text', text: 'in, out, in, out', x: 76, y: 1000, w: 420, h: 80, scene: 0, compose: true },
+    PLAIN = Object.assign({}, COMPOSED, { compose: undefined }),
+    run = (mark, style) => session([{ camera: { move: 'push-in', amount: 0.3 } }, {}, {}], { marks: () => [mark], style });
+  const R = run(COMPOSED, 'woodcut');
+  for (const T of times(0.5, 6, 30)) {
+    const b = under(R, at(R, T), COMPOSED);
+    assert.ok(b.x0 >= 48 + 16 - 2, `T ${T}: the composed label at x ${b.x0.toFixed(1)}, inside the border`);
+  }
+  // in an unframed style, and for text no composition set, the limit is the safe zone as before
+  for (const [mark, style] of [[COMPOSED, 'flat'], [PLAIN, 'woodcut']]) {
+    const Q = run(mark, style);
+    let low = Infinity;
+    for (const T of times(0.5, 6, 30)) low = Math.min(low, under(Q, at(Q, T), mark).x0);
+    assert.ok(low < 48 + 16 - 2 && low >= Q.ZONES.safe.x - 2, `${style}: the safe zone's limit (${low.toFixed(1)})`);
+  }
+});

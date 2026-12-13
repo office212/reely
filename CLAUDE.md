@@ -1576,7 +1576,9 @@ compose: 'diagonal' (comparison) · 'stairs' (flow, down) · 'zigzag' (timeline,
 ```
 
 A label never enters the button column (it is set narrower once it reaches the column's top); a figure may stand there,
-as anywhere in the safe zone. The ledger records a composed block by its name (`figure:hero-left`). What each does is in
+as anywhere in the safe zone. In a framed style (woodcut's print, blueprint's ruler, halftone's panel, the stained glass's
+lead) a composition keeps 16 px inside the border, and the camera's safe guard holds its parts there through a move.
+The ledger records a composed block by its name (`figure:hero-left`). What each does is in
 the catalog (each block's `compose`); `Reel.blocks.compositions()`, `Reel.blocks.compose(type, { name: { about, check,
 draw } })` adds one. Fixture `tests/compose.scene.js` (every composition, long labels); `tests/unit/compose.test.js`,
 `tests/browser/compose.py` (neon, woodcut, glossy: no layout error, the hero kept).
@@ -1949,7 +1951,7 @@ A big number that counts up or down to its value, with a unit and a label under 
 | `label` | what the number means, under the unit |
 | `object` | a library object above the number |
 | `color` | colour of the number (default: the readable ink) |
-| `compose` | 'number': the number dominates the stage (up to 440 px tall, set from the left margin); the unit above it and a small icon up in the right corner, the label under it · 'hero-left': the icon as the hero, large against the left margin (up to 520 px); the number, the unit and the label stacked beside it |
+| `compose` | 'number': the number dominates the stage (up to 440 px tall, set from the left margin); a small icon up in the right corner above it, the unit and the label under it · 'hero-left': the icon as the hero, large against the left margin (up to 520 px); the number, the unit and the label stacked beside it |
 
 Entrance (what `land` counts back from): `dur` (1.6 s) — the number has reached its value. With `enter: 'none'` the number waits at `from` and counts on `at`; present without an `at`, it shows its value.
 

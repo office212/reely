@@ -340,6 +340,7 @@
       overflow: L.width > maxWidth + 1 || L.lines.length > lines,
       box: o.box || null,
       block: o.block || null,
+      ...(S._composing ? { compose: true } : null),
     }, ctx); // with the context: the QA stores where the label lands under the transform that is active right now
     ctx.save();
     ctx.translate(x, y);
@@ -1283,18 +1284,28 @@
   }
   compose('counter', {
     number: {
-      about: 'the number dominates the stage (up to 440 px tall, set from the left margin); the unit above it and a small icon up in the right corner, the label under it',
+      about: 'the number dominates the stage (up to 440 px tall, set from the left margin); a small icon up in the right corner above it, the unit and the label under it',
       draw(ctx, S, spec, A, T, ev = d => T + d) {
+        // the unit sits under the number, never in the band beside the icon (a style's sky — woodcut's moon — is up there)
         const icon = spec.object ? Math.min(210, A.h * 0.27) : 0,
-          numH = Math.min(440, A.h * 0.52),
-          head = Math.max(icon, spec.unit ? 96 : 0),
-          lab = spec.label ? 150 : 0,
-          top = A.y + Math.max(0, (A.h - head - numH - lab) / 2);
+          below = (spec.unit ? 100 : 0) + (spec.label ? 90 : 0),
+          numH = Math.max(260, Math.min(440, A.h * 0.52, A.h - icon - below - 20)),
+          top = A.y + Math.max(0, (A.h - icon - numH - below) / 2);
         if (spec.object) figure(ctx, S, spec, A.x + A.w - icon / 2, top + icon / 2, icon, pop(S, T - 0.3, 0.6), 0, 'counter', T + 0.3);
-        if (spec.unit) text(ctx, S, spec.unit, A.x + 8, top + head - 48, { size: 76, align: 'left', maxWidth: A.w - icon - 40, maxLines: 1, k: pop(S, T + 0.3), box: A, block: 'counter', accent: color(S, 'accent') });
-        const ny = top + head + numH / 2;
+        const ny = top + icon + numH / 2;
         counterNumber(ctx, S, spec, T, ev, A.x, ny, numH, textRight(A, ny + numH / 2) - A.x, 'left', A);
-        if (spec.label) column(ctx, S, [{ str: spec.label, o: { size: 54, font: 'body', k: pop(S, T + 0.6), block: 'counter' } }], A.x + 8, ny + numH / 2 + 10, 'left', A);
+        column(
+          ctx,
+          S,
+          [
+            { str: spec.unit, o: { size: 76, maxLines: 1, k: pop(S, T + 0.3), block: 'counter', accent: color(S, 'accent') }, gap: 8 },
+            { str: spec.label, o: { size: 54, font: 'body', k: pop(S, T + 0.6), block: 'counter' } },
+          ],
+          A.x + 8,
+          ny + numH / 2 + 4,
+          'left',
+          A,
+        );
       },
     },
     'hero-left': {

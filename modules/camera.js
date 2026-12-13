@@ -1058,6 +1058,7 @@
       if ((m.kind !== 'text' && !fig) || !(m.w > 0 && m.h > 0) || m.layer === 'hud') continue;
       const q = m.quad ? m.quad.map(p => [p[0], p[1]]) : [[m.x, m.y], [m.x + m.w, m.y], [m.x + m.w, m.y + m.h], [m.x, m.y + m.h]];
       if (fig) q.fig = true;
+      if (m.compose === true) q.compose = true; // a composition's part: inside a framed style's border too
       got.push(q);
     }
     sc.samples.set(k, got);
@@ -1115,6 +1116,11 @@
    * (and with it the background) back on every beat. A position s on the way: 0 the authored framing, 1 the camera
    * without the hand, 2 all of it (1 without a hand).
    */
+  /** A framed style's border on scene i plus 16 px (where a composition keeps its parts), or 0. */
+  function frameEdge(i) {
+    const f = traits(host.styleOf(i)).frame;
+    return f > 0 ? f + 16 : 0;
+  }
   function guard(sc, S, T, out) {
     const i = S.i;
     if (!(Number.isInteger(i) && i >= 0 && i < R.SCENES) || !guarded(sc, i)) return 1;
@@ -1164,9 +1170,12 @@
           ay1 = a[3],
           T0 = GUARD.tol;
         if (ax0 < s.x - T0 || ay0 < s.y - T0 || ax1 > s.x + s.w + T0 || ay1 > s.y + s.h + T0 || (!q.fig && ax1 > r.x + T0 && ay1 > r.y + T0)) continue;
-        const lx0 = Math.min(s.x + GUARD.inset, ax0),
+        // a composition sets its parts against the margin: in a framed style (woodcut's print, blueprint's ruler) the
+        // camera keeps them inside the border as well, 16 px off it (the composition's own margin there)
+        const bx = q.compose ? frameEdge(i) : 0,
+          lx0 = Math.min(Math.max(s.x + GUARD.inset, bx), ax0),
           ly0 = Math.min(s.y + GUARD.inset, ay0),
-          lx1 = Math.max(s.x + s.w - GUARD.inset, ax1),
+          lx1 = Math.max(Math.min(s.x + s.w - GUARD.inset, bx ? R.W - bx : Infinity), ax1),
           ly1 = Math.max(s.y + s.h - GUARD.inset, ay1),
           cx = q.fig ? Infinity : Math.max(r.x - GUARD.inset, Math.min(ax1, r.x + T0)),
           cy = Math.max(r.y - GUARD.inset, Math.min(ay1, r.y + T0)),
