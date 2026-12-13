@@ -1590,7 +1590,9 @@
       stop = w => /[.!?…:;,—]$/.test(w.w);
     c = phrase(words, { maxWords, maxChars, hard: i => stop(words[i]) || words[i + 1].t0 - words[i].t1 > 0.5 }).map(ix => {
       const ws = ix.map(i => words[i]);
-      return { words: ws, chars: ws.reduce((s, w) => s + w.w.length + 1, 0), t0: ws[0].t0, t1: ws[ws.length - 1].t1, stop: stop(ws[ws.length - 1]) };
+      const chars = ws.reduce((s, w) => s + w.w.length + 1, 0);
+      // over: kept whole past the limits (a number with its unit, a name) — it shrinks onto one line, never climbs into the picture
+      return { words: ws, chars, over: chars - 1 > maxChars || ws.length > maxWords, t0: ws[0].t0, t1: ws[ws.length - 1].t1, stop: stop(ws[ws.length - 1]) };
     });
     c.forEach((k, n) => {
       k.text = k.words.map(w => w.w.replace(/\*/g, '')).join(' ');
@@ -1688,9 +1690,9 @@
       size: base,
       // in the safe layout the CHIP (text + its padding) must stay left of the button column (x 960): 840 px wide at most
       maxWidth: o.maxWidth || (o.bottom != null ? ZONES.captions.w - 60 - base * 1.2 : ZONES.captions.w - 60),
-      maxLines: 2,
+      maxLines: ch.over ? 1 : 2,
       lineHeight: 1.25,
-      minSize: base * 0.7,
+      minSize: base * (ch.over ? 0.62 : 0.7),
     });
   }
   /** The plate a chip of `L` needs: [width, height]. */
