@@ -99,7 +99,7 @@ they are); glossy in pastel reads pale; lip-sync and kinetic type do not wrap a 
 | D2 tension | s52 | the curve drives the peak's camera (a punch and a sway), the particles, the mix (music −5…+2.5 dB, fx −8…+3 dB), the duck, the stingers and the genre score. Tension r: honey 0.35 → 0.60, neuron 0.39 → 0.58, showreel 02-hit 0.45 → 0.65, 10-director 0.44 → 0.62 | ✓ #91 |
 | D3 kinetic poster | s53 | kinetic type set as a poster: lines sized to the stage, no lone word on a page (frames with one word alone 26 % → 0 %), `stack` overflow 59–82 % → 0 | ✓ #88 |
 | D4 YouTube delivery | s54 | scaffolds target `shorts`; `reely encode --to shorts | youtube` (crf 18 under a 24 Mbit/s cap, AAC 384 kbit/s, the cover art); minor keys; the cost model calibrated on records: projected / recorded neuron 1.73 → 0.99, scenes within ±30 % 49 % → 89 % | ✓ #90 |
-| test videos + fixes | s55 | `videos/volcano.scene.js` (origami + sunset, story voice, cinematic score, 82.75 s: judge 87, tension r 0.66, fill 0.94, rendered in 69 s, `volcano.shorts.mp4` 58 MB) and `videos/hiccup.scene.js` (halftone + candy, a loop on the beat, funk, 71.5 s: 84, r 0.56, fill 0.92, 64 s, 84 MB); fixed: long titles above the safe zone, the peak's sway moved the background (13.7 → 5.0 Mbit/s), loud effects over words, a loop's seam at half scale in framed styles, the cost wording and judge for shorts, grid narration into dead air; honey 87 → 92, neuron 89 → 93 (`docs/quality/batch4-videos/`) | this branch |
+| test videos + fixes | s55 | `videos/volcano.scene.js` (origami + sunset, story voice, cinematic score, 82.75 s: judge 87, tension r 0.66, fill 0.94, rendered in 69 s, `volcano.shorts.mp4` 58 MB) and `videos/hiccup.scene.js` (halftone + candy, a loop on the beat, funk, 71.5 s: 84, r 0.56, fill 0.92, 64 s, 84 MB); fixed: long titles above the safe zone, the peak's sway moved the background (13.7 → 5.0 Mbit/s), loud effects over words, a loop's seam at half scale in framed styles, the cost wording and judge for shorts, grid narration into dead air; honey 87 → 92, neuron 89 → 93 (`docs/quality/batch4-videos/`) | ✓ #92 |
 
 Weak after batch 4: both test videos are a loudness wall (short-term range 2.5–2.8 LU, 4 wanted); hiccup's tension r
 0.56 — the judge proposes a music lane that `reely perfect` will not write beside a master lane; tension amplifies push-ins
@@ -108,6 +108,27 @@ loop is not a whole number of frames and keeps 1.7 s without a word at the wrap,
 in pauses (the wrap dips without a master lane); the caption chip fades through an empty plate between phrases; even
 scene lengths cost taste; the cost model under-projects halftone (65 vs 82 MB); origami's globe in sunset is a purple
 ball; `reely check` calls a slow lava-lamp scene dead while the judge's motion passes.
+
+### Batch 5 (2026-12-11 – 12-13, done; the batch-4 weak list)
+
+| task | branch | what it delivered | PR |
+|---|---|---|---|
+| F0 nightly | s56 | the nightly CI green again: the counter label keeps its place under a grown icon; concepts draw one number per decision (no reshuffle on a new style) | ✓ #93 |
+| E3 safe guard | s59 | the camera's safe guard: named moves, tension energy, the peak and punch-ins hold back so text stays in the safe zone and out of the button column; volcano and neuron without their workarounds | ✓ #94 |
+| E2 captions | s58 | no ghost plate: the chip is drawn in full or not at all, swaps cleanly between phrases, eases its width; the layout QA's ghost check | ✓ #95 |
+| E4 variety | s60 | the director varies scene lengths (beats carry a hold, scaffolds budget by it, taste proposes `pace: 'tight'`); the cost model refit on seventeen records (halftone, origami no longer under-projected); semantic object colours (sea and land, water, leaves, sun, ice, fire keep their hue in every palette) | ✓ #96 |
+| E1 mix breathes | s57 | the tension curve shapes the loudness (a master lane), a beat's declared drop before the peak, `reely perfect` composes with written lanes (`mix.breathe.add`); hiccup 84 → 93 | ✓ #97 |
+| test videos + fixes | s61 | `videos/trees.scene.js` (glossy + ocean, Kokoro af_heart, 73.0 s: judge **94**, tension r 0.72, range 6.4 LU, fill 0.90, rendered in 72 s, `trees.shorts.mp4` 22.8 MB) and `videos/moon.scene.js` (lineart + luxe, am_michael, 72.1 s: **97**, r 0.64, 5.8 LU, fill 0.95, 60 s, 31.8 MB); both qa clean. Batch 4 re-judged on the new main: volcano 87 → **97**, hiccup 84 → **92**. Fixed: tension dropped every typed cut's keys (a push's `dir`, a morph's objects); the safe guard froze push-ins (now it reframes first: moon s10 zoom 1.013 → 1.107); thin-glyph contrast false positives; scaffold word budgets timed for espeak (an 80 s concept spoke 64 s with Kokoro); the judge's hook advice on a camera already written (`docs/quality/batch5-videos/`) | this branch |
+
+Weak after batch 5: the classic director's accents are not ducked under words (qa: +3.2 / +3.6 LU fx over the voice at
+the peak; the videos took a designed `//@sfx` — the classic path is a byte-for-byte contract); at the peak the music sits
+only ~5 dB under the voice (≈ 10 in the calm) and a bus stem clips before the limiter (music +1.8 dBFS); a scene-1
+push-in eases in from rest, so the hook reads still until `ease: 'outCubic'` is written; lineart draws objects as paper
+cut-outs, so semantic colours barely show; no moon-phase / disc object — moon's timeline shows the same crescent for
+"sliver", "half" and "full"; the caption chip splits a number across phrases ("four" | "hundred litres"); a flow and a
+timeline still enter their last item after 65 % of the scene (trees s6, s9) and the eyetrace says trees' flow never
+settles; template drift in the ledger (trees s10 91 % like yawn s5, moon s9 89 % like sky s8); hiccup's tension r 0.60
+and volcano's cut-rhythm taste 61 %; the predicted retention sits at 38–39 % watched on average.
 
 ---
 
@@ -294,12 +315,13 @@ Each stage that adds a capability adds the realism part that measures it (tools/
 
 ## Next step
 
-**Where things stand (2026-12-10).** Batches 1–4 are merged (batch 4: #87–#91); its test videos and fixes are on s55
-(`docs/quality/batch4-videos/`). The user's target is YouTube (Shorts first: `//@deliver shorts`, `reely encode --to
-shorts`), and the user approved up to four agents in parallel.
+**Where things stand (2026-12-13).** Batches 1–5 are merged (batch 5: #93–#97); its test videos and fixes are on s61
+(`docs/quality/batch5-videos/`), pushed without a PR. The user's target is YouTube (Shorts first), up to four agents in
+parallel.
 
-**Next:** land s55 (PR, CI, merge). Then plan batch 5 with the user — candidates from "Weak after batch 4": a loudness
-range that breathes (the mix follows the tension curve without a written lane; `reely perfect` beside a master lane),
-text kept out of the margins under the tension punch, whole-frame loops on the beat grid, captions without an empty
-plate, a cut rhythm the director varies by itself, and YouTube's long form (16:9, chapters). An agent cut off by a usage
-limit leaves a WIP commit and a note on its branch: start a fresh agent on the same worktree from that note.
+**Next:** plan batch 6 with the user — candidates from "Weak after batch 5": accents ducked under words on the classic
+path (opt-in, so old videos keep their bytes), a wider music margin at the peak and stems that never clip, a hook that
+moves from frame 0 by default, moon-phase and disc objects, captions that keep a number in one phrase, blocks that finish
+entering by mid-scene, layouts that drift from the ledger by themselves, and YouTube's long form (16:9, chapters). An
+agent cut off by a usage limit leaves a WIP commit and a note on its branch: start a fresh agent on the same worktree
+from that note.
