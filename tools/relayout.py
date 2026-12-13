@@ -46,6 +46,18 @@ BOXES = [  # one block alone, placed off the template's centre: lower and smalle
     ("low", "{ x: 120, y: 820, w: 840, h: 510 }"),  # the whole width, low: the label keeps one line
     ("high", "{ x: 120, y: 540, w: 840, h: 560 }"),  # the whole width, high: air between it and the captions
 ]
+# The compositions of blocks.js (`compose:`, Reel.blocks.compositions() — tests/unit/compose.test.js keeps the two equal):
+# the same parts in another arrangement across the whole stage, the hero at least as large as in the default layout.
+# Each: (name, what it needs of the block: a key that must be there, or a key: value it must not have).
+COMPOSITIONS = {
+    "figure": [("hero-left", None), ("hero-right", None), ("thirds", None)],
+    "counter": [("number", None), ("hero-left", "object")],
+    "comparison": [("diagonal", None)],
+    "flow": [("stairs", "!direction=right")],
+    "timeline": [("zigzag", "!direction=right")],
+    "graph": [("rows", "!kind=line")],
+    "zoom": [("mirror", None)],
+}
 SWAP = {"top": "bottom", "bottom": "top", "left": "right", "right": "left"}
 TURN = {"top": "left", "bottom": "right", "left": "top", "right": "bottom"}
 
@@ -131,8 +143,15 @@ def _single(src, obj, key, blk, index):
     typ = _str(blk.prop("type").value) if blk.prop("type") else None
     if not typ:
         raise RelayoutError(f"scene {index + 1}: its block has no literal `type`")
-    plain = _without(src, blk, ["slot", "box"])
+    plain = _without(src, blk, ["slot", "box", "compose"])
     out = []
+    have = _str(blk.prop("compose").value) if blk.prop("compose") else None
+    for name, need in COMPOSITIONS.get(typ, []):
+        if name == have or not _fits(blk, need):
+            continue
+        new_blk = _with(plain, "compose", S.js_string(name, "'"))
+        value = new_blk if key == "block" else f"[{new_blk}]"
+        out.append((f"the {typ} composed '{name}' (compose: '{name}')", _replace_prop(src, obj, key, key, value)))
     obj_name = _str(blk.prop("object").value) if blk.prop("object") else None
     if typ == "counter" and obj_name:
         # the counter's icon as a figure of its own above the number: the hero gets the upper half, the count the lower
@@ -148,6 +167,17 @@ def _single(src, obj, key, blk, index):
         out.append((f"the {typ} {where} (box: {box})",
                     _replace_prop(src, obj, key, key, value)))
     return out
+
+
+def _fits(blk, need):
+    """Whether a block written in the file can take a composition that needs `need` ('object': the key is there;
+    '!direction=right': not that value)."""
+    if not need:
+        return True
+    if need.startswith("!"):
+        k, v = need[1:].split("=")
+        return _str(blk.prop(k).value) != v if blk.prop(k) else True
+    return blk.prop(need) is not None
 
 
 def diff(old, new, name):
@@ -209,7 +239,7 @@ def arrangements(n, ledger=None, roles=None):
 # ── measuring (the browser) ────────────────────────────────────────────────
 SCENE_JS = """(arg) => { const [i, times] = arg, out = [];
   for (const t of times) { const L = player.layout(t); if (L.scene !== i) continue; out.push(L); }
-  const blocks = (player.scenes[i].blocks || []).filter(b => b && b.type).map(b => ({ type: String(b.type), slot: b.box ? 'box' : String(b.slot || 'full') }));
+  const blocks = (player.scenes[i].blocks || []).filter(b => b && b.type).map(b => ({ type: String(b.type), slot: b.box ? 'box' : b.compose ? String(b.compose) : String(b.slot || 'full') }));
   return { blocks, looks: out }; }"""
 
 
@@ -246,7 +276,15 @@ def measure_scene(browser, scene_path, index, src=None):
         for _key, level, msg, _box in sheet.layout_findings(L, t):
             if level == "error":
                 errors.append(f"t={t:.2f}s {msg}")
-    return F.scene_print(index, got["blocks"], frames), errors
+    sp = F.scene_print(index, got["blocks"], frames)
+    sp["hero"] = hero_area(frames)
+    return sp, errors
+
+
+def hero_area(frames):
+    """The scene's hero: the largest figure or label it shows once settled (frame px², the largest over the frames) — a
+    re-layout must not make it smaller."""
+    return round(max((it["w"] * it["h"] for items in frames for it in items if it.get("kind") in F.MARKS), default=0.0))
 
 
 def closest(sp, ledger, own):
@@ -265,8 +303,9 @@ def closest(sp, ledger, own):
 
 def propose(scene, index, ledger, browser, say=print):
     """
-    The re-layouts of scene `index` (0-based), each measured → {before, tried: [{label, shared, video, scene, errors}], best,
-    diff, src}. best is None when no candidate clears the bar without a layout error.
+    The re-layouts of scene `index` (0-based), each measured → {before, tried: [{label, shared, video, scene, errors, hero}],
+    best, diff, src}. best is None when no candidate clears the bar without a layout error and keeps the hero. The candidates
+    are measured rank by rank (`rank`): once a rank has an eligible one, the lower ranks are not measured.
     """
     scene = Path(scene)
     src = scene.read_text(encoding="utf-8")
@@ -274,38 +313,56 @@ def propose(scene, index, ledger, browser, say=print):
     sp0, err0 = measure_scene(browser, scene, index)
     before = closest(sp0, ledger, own)
     tried, rows = [], []
-    for label, new in candidates(src, index):
+    cands = sorted(candidates(src, index), key=lambda c: rank(c[0]))  # stable: the plainer edit first within a rank
+    for n, (label, new) in enumerate(cands):
+        if n and rank(cands[n - 1][0]) != rank(label) and choose(rows, sp0.get("hero", 0)):
+            break  # a better rank already has an eligible re-layout: the rest would never be taken
         sp, errs = measure_scene(browser, scene, index, new)
         if sp is None:
             tried.append({"label": label, "shared": None, "errors": errs})
             continue
         shared, video, other = closest(sp, ledger, own)
-        row = {"label": label, "shared": round(shared, 3), "video": video, "scene": other, "errors": errs[:3], "cells": len(F.tagged(sp))}
+        row = {"label": label, "shared": round(shared, 3), "video": video, "scene": other, "errors": errs[:3], "cells": len(F.tagged(sp)), "hero": sp.get("hero", 0)}
         tried.append(row)
-        say(f"    tried: {label} — {shared:.0%} like {video} s{other}" + (f" · {len(errs)} layout error(s): {errs[0]}" if errs else ""))
+        hero = row["hero"] / sp0["hero"] if sp0.get("hero") else 1.0
+        say(f"    tried: {label} — {shared:.0%} like {video} s{other} · hero {hero:.0%}" + (f" · {len(errs)} layout error(s): {errs[0]}" if errs else ""))
         rows.append((row, new))
-    best = choose(rows)
-    out = {"scene": index + 1, "before": {"shared": round(before[0], 3), "video": before[1], "scene": before[2], "errors": err0[:3]}, "tried": tried,
+    best = choose(rows, sp0.get("hero", 0))
+    out = {"scene": index + 1, "before": {"shared": round(before[0], 3), "video": before[1], "scene": before[2], "errors": err0[:3], "hero": sp0.get("hero", 0)}, "tried": tried,
            "best": best[0] if best else None, "src": best[1] if best else None,
            "diff": diff(src, best[1], scene.name) if best else None}
     return out
 
 
 OFF_CENTRE = ("to the left of the stage", "to the right of the stage")
+HERO_KEEP = 0.97  # a re-layout keeps the scene's hero (its largest figure or label) at least this share of its size
 
 
-def choose(rows):
+def rank(label):
+    """The order re-layouts are preferred in: 0 a composition (compose: — the parts rearranged, the hero as large),
+    1 the slots of two blocks or a split counter, 2 a box lower / higher, 3 a box pushed to a side of the stage."""
+    if "(compose: " in label:
+        return 0
+    if any(w in label for w in OFF_CENTRE):
+        return 3
+    return 2 if "(box: " in label else 1
+
+
+def choose(rows, hero=0):
     """
-    The re-layout to take from the measured candidates [(row, src)] (row: label, shared, errors) → (row, src) or None.
-    Eligible: no layout error and under the bar (WARN). A centred one (lower, higher, a split counter, two blocks' slots)
-    is taken before one pushed to a side of the stage — a block off the frame's axis reads as a mistake at full size —
-    and the side only when nothing centred clears the bar; within each, the least likeness (ties of 2 points or less go
-    to the earlier, plainer edit).
+    The re-layout to take from the measured candidates [(row, src)] (row: label, shared, errors, hero) → (row, src) or None.
+    Eligible: no layout error, under the bar (WARN), and a hero at least HERO_KEEP of the scene's own (`hero`, px²; 0:
+    not measured). By `rank` — a composition before slots, slots before a box, a box pushed to a side of the stage
+    (a block off the frame's axis reads as a mistake at full size) last; within a rank the least likeness (ties of 2
+    points or less go to the earlier, plainer edit).
     """
-    ok = [r for r in rows if r[0].get("shared") is not None and not r[0].get("errors") and r[0]["shared"] < F.WARN]
-    for group in ([r for r in ok if not any(w in r[0]["label"] for w in OFF_CENTRE)], ok):
+    ok = [r for r in rows if r[0].get("shared") is not None and not r[0].get("errors") and r[0]["shared"] < F.WARN
+          and not (hero and r[0].get("hero") is not None and r[0]["hero"] < hero * HERO_KEEP)]
+    for level in range(4):
         best = None
-        for r in group:
+        for r in ok:
+            if rank(r[0]["label"]) != level:
+                continue
             if best is None or r[0]["shared"] < best[0]["shared"] - 0.02:
                 best = r
         if best is not None:

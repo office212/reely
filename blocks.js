@@ -452,7 +452,8 @@
       y1 = -Infinity;
     for (const spec of S.blocks || []) {
       if (!spec || ['particles', 'pin', 'kinetic'].includes(spec.type)) continue;
-      const b = spec.box ? R.aspect.box(spec.box) : slotBox(S.stage, spec.slot);
+      const b0 = spec.box ? R.aspect.box(spec.box) : slotBox(S.stage, spec.slot),
+        b = spec.compose != null ? area(S, b0) : b0;
       x0 = Math.min(x0, b.x);
       y0 = Math.min(y0, b.y);
       x1 = Math.max(x1, b.x + b.w);
@@ -493,7 +494,10 @@
           ctx.translate(-cx, -cy);
         }
       }
-      def.draw(ctx, S, spec, heading(ctx, S, spec, box, T), T, ev);
+      const C = spec.compose != null && COMPOSE[spec.type] && COMPOSE[spec.type][spec.compose],
+        inside = heading(ctx, S, spec, box, T);
+      if (C) C.draw(ctx, S, spec, area(S, inside), T, ev);
+      else def.draw(ctx, S, spec, inside, T, ev);
       ctx.restore();
     }
   }
@@ -539,6 +543,15 @@
           if (e) problems.push(`${path}.pulse: ${e}`);
         }
         if (def.check) def.check(spec, m => problems.push(`${path}: ${m}`));
+        if (spec.compose != null) {
+          const table = COMPOSE[spec.type] || {},
+            names = Object.keys(table);
+          if (!table[spec.compose]) problems.push(`${path}.compose: ${names.length ? `must be one of ${names.map(x => `'${x}'`).join(' ')} (got ${show(spec.compose)})` : `the ${spec.type} block has no other composition (got ${show(spec.compose)}) — blocks with compositions: ${Object.keys(COMPOSE).join(', ')}`}`);
+          else {
+            if (spec.box || (spec.slot && spec.slot !== 'full')) problems.push(`${path}.compose: a composition lays the block out across the whole stage — not with ${spec.box ? '`box`' : `slot: '${spec.slot}'`} (take one or the other)`);
+            if (table[spec.compose].check) table[spec.compose].check(spec, m => problems.push(`${path}: ${m}`));
+          }
+        }
         anchors(spec, path, true);
       });
       // `intro` is about the video's opening wipe from blank: only scene 1 has one. Elsewhere it would be ignored, silently.
@@ -944,9 +957,10 @@
         labelH = spec.label ? 100 : 0,
         src = Math.min(box.w * 0.42, box.h * 0.36),
         r = Math.min(box.w * 0.4, spec.lensSize ? spec.lensSize / 2 : Infinity, (box.h - src * 0.55 - labelH - 30) / 2), // the lens tucks under the source's corner: ≈ 60 % of the stage's width
-        sx = box.x + box.w * 0.27,
+        mirror = !!spec._mirror, // compose: 'mirror' — the source on the right, the lens opening to the left of it
+        sx = box.x + box.w * (mirror ? 0.73 : 0.27),
         sy = box.y + src / 2,
-        lx = box.x + box.w * 0.57,
+        lx = box.x + box.w * (mirror ? 0.43 : 0.57),
         ly = box.y + src * 0.55 + r,
         tg = spec.target || [0.5, 0.5],
         tx = sx + (tg[0] - 0.5) * src,
@@ -954,7 +968,8 @@
         kz = pop(S, Tz, 0.7),
         ez = ease.outCubic(kz);
       figure(ctx, S, spec, sx, sy, src, pop(S, T, 0.6), 0, 'zoom');
-      if (spec.sourceLabel) text(ctx, S, spec.sourceLabel, sx + src / 2 + 30, sy, { size: 50, align: 'left', maxWidth: box.x + box.w - (sx + src / 2 + 30), maxLines: 2, k: pop(S, T + 0.3), box, block: 'zoom' });
+      if (spec.sourceLabel && mirror) text(ctx, S, spec.sourceLabel, sx - src / 2 - 30, sy - src * 0.22, { size: 50, align: 'right', maxWidth: sx - src / 2 - 30 - box.x, maxLines: 2, k: pop(S, T + 0.3), box, block: 'zoom' });
+      else if (spec.sourceLabel) text(ctx, S, spec.sourceLabel, sx + src / 2 + 30, sy, { size: 50, align: 'left', maxWidth: box.x + box.w - (sx + src / 2 + 30), maxLines: 2, k: pop(S, T + 0.3), box, block: 'zoom' });
       // marker on the source, then the two guide lines that open into the lens
       const mr = Math.max(18, src * 0.14);
       S.paint.stroke(ctx, pts.circle(tx, ty, mr, 24).concat([pts.circle(tx, ty, mr, 24)[0]]), { color: color(S, 'accent'), width: 8, progress: pop(S, Tz - 0.5, 0.4), seed: 7 });
@@ -1129,6 +1144,322 @@
     },
   });
 
+  // ── compositions (`compose:`) ──────────────────────────────────────────────
+  // Other ways to lay out a block that fills the stage: the same parts (the hero picture, the number, the labels) in
+  // another composition — the hero against one margin with its words beside it, a number that dominates, a diagonal
+  // comparison, a staircase of steps. The block's own `draw` is its default; `def.compose[name].draw(ctx, S, spec, A,
+  // T, ev)` draws a composition in A: the stage widened to the safe margins beside it (68 px a side at 9:16), so a
+  // hero keeps at least the size it has in the default layout. Text never enters the button column (it keeps left of
+  // it below its top); a figure may (the layout QA lets a picture stand there, never a word).
+  /** The rectangle a composition lays out in: the block's box, widened to the safe zone's margins when it spans the stage. */
+  function area(S, box) {
+    const Z = R.ZONES || {},
+      safe = Z.safe,
+      st = S.stage;
+    if (!safe || !st || box.w < st.w - 1) return box;
+    const gl = Math.max(0, Math.min(68, box.x - safe.x - 12)),
+      gr = Math.max(0, Math.min(68, safe.x + safe.w - (box.x + box.w) - 12));
+    return { x: box.x - gl, y: box.y, w: box.w + gl + gr, h: box.h };
+  }
+  /** The right edge a label in A may reach when it ends at y1: left of the button column once it reaches the column's top. */
+  function textRight(A, y1) {
+    const r = R.ZONES && R.ZONES.right;
+    return r && r.w > 0 && y1 > r.y - 8 ? Math.min(A.x + A.w, r.x - 8) : A.x + A.w;
+  }
+  /**
+   * A column of labels set one under another from `top` (align 'left': starting at x; 'right': ending at x) → the y
+   * under the last row. rows: [{ str, o (text options; o.k its pop), gap }]. dry: measure only. A left-aligned row
+   * that would reach the button column's top is set narrower.
+   */
+  function column(ctx, S, rows, x, top, align, A, dry) {
+    let y = top;
+    for (const r of rows) {
+      if (r.str == null || r.str === '') continue;
+      const width = y1 => (align === 'left' ? textRight(A, y1) - x : x - A.x),
+        o = Object.assign({ maxLines: 2 }, r.o, { align, box: A });
+      o.maxWidth = width(y + 1);
+      let b = text(ctx, S, r.str, x, 0, Object.assign({}, o, { k: 0, box: null }));
+      const w2 = width(y + b.h);
+      if (w2 < o.maxWidth - 0.5) {
+        o.maxWidth = w2;
+        b = text(ctx, S, r.str, x, 0, Object.assign({}, o, { k: 0, box: null }));
+      }
+      if (!dry) r.got = text(ctx, S, r.str, x, y + b.h / 2, o);
+      y += b.h + (r.gap == null ? 16 : r.gap);
+    }
+    return y;
+  }
+  /** The badge of a figure (`badge`, `badgeAt`) on the hero's upper corner toward `side` ('right' | 'left'). */
+  function badgeOf(ctx, S, spec, cx, cy, size, side, A, ev) {
+    if (spec.badge == null) return;
+    const bs = Math.max(56, size * 0.22);
+    text(ctx, S, spec.badge, cx + (side === 'left' ? -1 : 1) * size * 0.4, Math.max(A.y + bs * 0.8, cy - size * 0.36), { size: bs, maxWidth: size, maxLines: 1, plate: true, k: pop(S, spec.badgeAt != null ? startOf(S, spec.badgeAt) : ev(0.8)), box: A, block: 'figure' });
+  }
+  const COMPOSE = {};
+  /** Register the compositions of a block type: { name: { about, check(spec, fail), draw(ctx, S, spec, A, T, ev) } }. */
+  function compose(type, table) {
+    COMPOSE[type] = Object.assign(COMPOSE[type] || {}, table);
+  }
+  const figureRows = (S, spec, T) => [
+    { str: spec.label, o: { size: 70, maxLines: 3, k: pop(S, T + 0.35), block: 'figure', accent: color(S, 'accent') }, gap: 18 },
+    { str: spec.note, o: { size: 48, font: 'body', maxLines: 3, k: pop(S, T + 0.6), block: 'figure' } },
+  ];
+  function heroSide(side) {
+    return {
+      about: side === 'left'
+        ? 'the hero large against the left margin (≈ 585 px at 9:16, the default’s 560), the label and the note beside it, set from its upper third'
+        : 'the hero large against the right margin, the label and the note beside it on the left, set right-aligned down to its foot',
+      draw(ctx, S, spec, A, T, ev = d => T + d) {
+        const left = side === 'left',
+          gap = 40,
+          size = Math.min(spec.size || 640, A.h - 20, A.w * 0.6),
+          cx = left ? A.x + size / 2 : A.x + A.w - size / 2,
+          cy = A.y + A.h / 2;
+        figure(ctx, S, spec, cx, cy, size, pop(S, T, 0.7), 0, 'figure', T + 0.7);
+        const rows = figureRows(S, spec, T);
+        if (left) column(ctx, S, rows, A.x + size + gap, cy - size * 0.3, 'left', A);
+        else {
+          const x = A.x + A.w - size - gap,
+            h = column(ctx, S, rows, x, 0, 'right', A, true);
+          column(ctx, S, rows, x, cy + size * 0.42 - h, 'right', A);
+        }
+        badgeOf(ctx, S, spec, cx, cy, size, left ? 'right' : 'left', A, ev);
+      },
+    };
+  }
+  compose('figure', {
+    'hero-left': heroSide('left'),
+    'hero-right': heroSide('right'),
+    thirds: {
+      about: 'the hero up against the right margin at the top of the stage, the label and the note under it, set from the left margin: the picture and the words on a diagonal',
+      draw(ctx, S, spec, A, T, ev = d => T + d) {
+        const rows = figureRows(S, spec, T),
+          textH = rows.some(r => r.str) ? column(ctx, S, rows, A.x, 0, 'left', A, true) : 0,
+          size = Math.min(spec.size || 580, A.w * 0.62, A.h - textH - 24),
+          cx = A.x + A.w - size / 2,
+          cy = A.y + size / 2;
+        figure(ctx, S, spec, cx, cy, size, pop(S, T, 0.7), 0, 'figure', T + 0.7);
+        column(ctx, S, rows, A.x, A.y + A.h - textH + 8, 'left', A);
+        badgeOf(ctx, S, spec, cx, cy, size, 'left', A, ev);
+      },
+    },
+  });
+
+  /** A counter's number as text (sized from the final value, so it never changes size while it counts). */
+  function counterNumber(ctx, S, spec, T, ev, x, y, numH, maxW, align, A) {
+    const d = spec.decimals || 0,
+      str = v => (spec.prefix || '') + fmt(v, d) + (spec.suffix || ''),
+      k = pop(S, ev(0), spec.dur || 1.6 * inner(S)),
+      v = lerp(+spec.from || 0, +spec.to, ease.outCubic(k)),
+      fin = R.type.layout(ctx, str(+spec.to), { font: 'display', weight: 700, size: numH * 0.8, maxWidth: maxW, maxLines: 1, minSize: 60 });
+    return text(ctx, S, k >= 1 ? str(+spec.to) : str(v), x, y, { size: fin.size, minSize: fin.size * 0.8, maxWidth: maxW * 1.25, maxLines: 1, align, k: pop(S, T - 0.1, 0.4), color: spec.color != null ? color(S, spec.color) : S.ink, box: A, block: 'counter' });
+  }
+  compose('counter', {
+    number: {
+      about: 'the number dominates the stage (up to 440 px tall, set from the left margin); the unit above it and a small icon up in the right corner, the label under it',
+      draw(ctx, S, spec, A, T, ev = d => T + d) {
+        const icon = spec.object ? Math.min(210, A.h * 0.27) : 0,
+          numH = Math.min(440, A.h * 0.52),
+          head = Math.max(icon, spec.unit ? 96 : 0),
+          lab = spec.label ? 150 : 0,
+          top = A.y + Math.max(0, (A.h - head - numH - lab) / 2);
+        if (spec.object) figure(ctx, S, spec, A.x + A.w - icon / 2, top + icon / 2, icon, pop(S, T - 0.3, 0.6), 0, 'counter', T + 0.3);
+        if (spec.unit) text(ctx, S, spec.unit, A.x + 8, top + head - 48, { size: 76, align: 'left', maxWidth: A.w - icon - 40, maxLines: 1, k: pop(S, T + 0.3), box: A, block: 'counter', accent: color(S, 'accent') });
+        const ny = top + head + numH / 2;
+        counterNumber(ctx, S, spec, T, ev, A.x, ny, numH, textRight(A, ny + numH / 2) - A.x, 'left', A);
+        if (spec.label) column(ctx, S, [{ str: spec.label, o: { size: 54, font: 'body', k: pop(S, T + 0.6), block: 'counter' } }], A.x + 8, ny + numH / 2 + 10, 'left', A);
+      },
+    },
+    'hero-left': {
+      about: 'the icon as the hero, large against the left margin (up to 520 px); the number, the unit and the label stacked beside it',
+      check: (spec, fail) => !spec.object && fail("compose: 'hero-left' needs an `object` (the hero) — without one write compose: 'number'"),
+      draw(ctx, S, spec, A, T, ev = d => T + d) {
+        const size = Math.min(520, A.h * 0.66, A.w * 0.52),
+          cy = A.y + A.h / 2,
+          gap = 40,
+          x = A.x + size + gap;
+        figure(ctx, S, spec, A.x + size / 2, cy, size, pop(S, T - 0.3, 0.6), 0, 'counter', T + 0.3);
+        const numH = Math.min(230, A.h * 0.3),
+          rows = [
+            { str: spec.unit, o: { size: 66, maxLines: 2, k: pop(S, T + 0.3), block: 'counter', accent: color(S, 'accent') }, gap: 14 },
+            { str: spec.label, o: { size: 48, font: 'body', maxLines: 3, k: pop(S, T + 0.6), block: 'counter' } },
+          ],
+          h = numH + 18 + column(ctx, S, rows, x, 0, 'left', A, true),
+          top = cy - h / 2;
+        counterNumber(ctx, S, spec, T, ev, x, top + numH / 2, numH, textRight(A, top + numH) - x, 'left', A);
+        column(ctx, S, rows, x, top + numH + 18, 'left', A);
+      },
+    },
+  });
+
+  compose('comparison', {
+    diagonal: {
+      about: 'the two sides on a diagonal: the left side’s picture in the upper left with its words beside it, the right side’s in the lower right with its words to its left, a slanted rule and the vs chip between them',
+      draw(ctx, S, spec, A, T, ev = d => T + d) {
+        const sides = [spec.left, spec.right],
+          times = itemTimes(S, spec, sides, ev(0)),
+          gap = 30,
+          P = Math.min(400, (A.h - gap) / 2, A.w * 0.42),
+          cy = A.y + A.h / 2;
+        sides.forEach((s, i) => {
+          const t0 = times[i],
+            px = i ? A.x + A.w - P / 2 : A.x + P / 2,
+            py = i ? A.y + A.h - P / 2 : A.y + P / 2,
+            x = i ? A.x + A.w - P - 36 : A.x + P + 36,
+            align = i ? 'right' : 'left';
+          figure(ctx, S, s, px, py, P, pop(S, t0, 0.6), i, 'comparison', t0 + 0.6);
+          const rows = [
+            { str: s.value != null && !s.big ? s.value : null, o: { size: 84, maxLines: 1, k: pop(S, t0 + 0.2), color: S.ink, block: 'comparison' }, gap: 8 },
+            { str: s.label, o: { size: 66, maxLines: 2, k: pop(S, t0 + 0.3), block: 'comparison' }, gap: 22 },
+            { str: s.note, o: { size: 48, font: 'body', maxLines: 2, k: pop(S, t0 + 0.5), block: 'comparison' } },
+          ];
+          const h = column(ctx, S, rows, x, 0, align, A, true);
+          column(ctx, S, rows, x, py - h / 2, align, A);
+          if (spec.highlight === (i ? 'right' : 'left') && rows[1].got) {
+            const lb = rows[1].got,
+              th = spec.highlightAt != null ? startOf(S, spec.highlightAt) : Math.max(...times) + 1.2 * inner(S);
+            S.paint.stroke(ctx, [[lb.x - 6, lb.y + lb.h + 8], [lb.x + lb.w + 6, lb.y + lb.h + 8]], { color: color(S, 'accent'), width: 10, progress: pop(S, th, 0.45), seed: 31 });
+          }
+        });
+        const kd = pop(S, T - 0.2, 0.6),
+          sl = Math.min(40, gap + 10);
+        S.paint.stroke(ctx, [[A.x + 40, cy + sl], [A.x + A.w - 40, cy - sl]], { color: S.ink, width: 5, alpha: 0.35, progress: kd, seed: 5 });
+        if (spec.vs !== '') text(ctx, S, spec.vs || 'vs', A.x + A.w / 2, cy, { size: 46, maxLines: 1, plate: true, k: pop(S, times[1] - 0.1), block: 'comparison' });
+      },
+    },
+  });
+
+  compose('flow', {
+    stairs: {
+      about: 'the steps as a staircase down and across the stage: each node a step to the right of the one above it, its label beside it, the arrows running down the diagonal',
+      check: (spec, fail) => spec.direction === 'right' && fail("compose: 'stairs' is a column of steps: not with direction: 'right'"),
+      draw(ctx, S, spec, A, T, ev = d => T + d) {
+        const st = spec.steps,
+          n = st.length,
+          times = itemTimes(S, spec, st, ev(0)),
+          cell = A.h / n,
+          node = Math.min(190, cell * 0.72),
+          step = n > 1 ? Math.min(150, (A.w * 0.36) / (n - 1)) : 0;
+        st.forEach((s, i) => {
+          const k = pop(S, times[i], 0.5),
+            cx = A.x + node / 2 + 30 + i * step,
+            cy = A.y + cell * (i + 0.5);
+          if (i > 0) {
+            const px = cx - step,
+              py = cy - cell,
+              a = Math.atan2(cell, step),
+              g = node / 2 + 14;
+            arrow(ctx, S, px + Math.cos(a) * g, py + Math.sin(a) * g, cx - Math.cos(a) * g, cy - Math.sin(a) * g, pop(S, times[i] - 0.35, 0.4), { seed: i, as: 'path' });
+          }
+          if (s.object || typeof s.draw === 'function') figure(ctx, S, s, cx, cy, node, k, i, 'flow');
+          else {
+            S.paint.dot(ctx, cx, cy, (node / 2) * (k < 1 ? grow(k) : 1), { color: color(S, s.color, i), seed: i, as: 'node' });
+            fig(S, cx - node / 2, cy - node / 2, node, node, 'flow');
+          }
+          if (spec.numbered !== false) {
+            const big = !(s.object || s.draw);
+            text(ctx, S, String(i + 1), big ? cx : cx - node * 0.42, big ? cy : cy - node * 0.42, { size: big ? node * 0.42 : 44, maxLines: 1, plate: true, k: pop(S, times[i] + 0.1), block: 'flow' });
+          }
+          const tx = cx + node / 2 + 36,
+            probe = text(ctx, S, s.label, tx, cy, { size: 60, align: 'left', maxWidth: textRight(A, cy + 60) - tx, maxLines: 2, k: 0 });
+          text(ctx, S, s.label, tx, cy, { size: 60, align: 'left', maxWidth: textRight(A, cy + probe.h / 2) - tx, maxLines: 2, k: pop(S, times[i] + 0.25), box: A, block: 'flow', accent: color(S, 'accent') });
+        });
+      },
+    },
+  });
+
+  compose('timeline', {
+    zigzag: {
+      about: 'the line down the middle of the stage, the events alternating either side of it: the first one’s time on the left and what happened on the right, the next the other way round',
+      check: (spec, fail) => spec.direction === 'right' && fail("compose: 'zigzag' runs down the stage: not with direction: 'right'"),
+      draw(ctx, S, spec, A, T, at = d => T + d) {
+        const ev = spec.events,
+          n = ev.length,
+          times = itemTimes(S, spec, ev, at(0)),
+          cell = A.h / n,
+          lineX = A.x + A.w / 2;
+        let reach = 0;
+        const span = A.h - 12;
+        ev.forEach((e, i) => {
+          const to = (cell * (i + 0.5) + (i === n - 1 ? cell * 0.5 : 0)) / span,
+            from = i ? (cell * (i - 0.5)) / span : 0;
+          reach = Math.max(reach, lerp(from, Math.min(1, to), pop(S, times[i] - 0.4, 0.5)));
+        });
+        if (T === PRESENT) reach = 1;
+        S.paint.stroke(ctx, [[lineX, A.y + 6], [lineX, A.y + A.h - 6]], { color: S.ink, width: 8, progress: reach, seed: 3, as: 'road' });
+        fig(S, lineX - 30, A.y, 60, A.h, 'timeline');
+        const iconMax = Math.min(150, cell * 0.7);
+        ev.forEach((e, i) => {
+          const y = A.y + cell * (i + 0.5),
+            k = pop(S, times[i], 0.45),
+            flip = i % 2 === 1;
+          if (e.object) S.obj(ctx, e.object, lineX, y, iconMax, { k, params: e.params, colors: e.colors, seed: i });
+          else S.paint.dot(ctx, lineX, y, 28 * (k < 1 ? grow(k) : 1), { color: color(S, e.color == null ? 'accent' : e.color, i), seed: i, as: 'stop' });
+          const off = e.object ? iconMax / 2 + 22 : 56,
+            lx = lineX - off,
+            rx = lineX + off,
+            rw = textRight(A, y + 60) - rx;
+          if (e.when != null) text(ctx, S, e.when, flip ? rx : lx, y, { size: 58, align: flip ? 'left' : 'right', maxWidth: flip ? rw : lx - A.x, maxLines: 2, k: pop(S, times[i] + 0.1), box: A, block: 'timeline', color: S.ink });
+          if (e.label != null) text(ctx, S, e.label, flip ? lx : rx, y, { size: 52, font: 'body', align: flip ? 'right' : 'left', maxWidth: flip ? lx - A.x : rw, maxLines: 2, k: pop(S, times[i] + 0.25), box: A, block: 'timeline' });
+        });
+      },
+    },
+  });
+
+  compose('graph', {
+    rows: {
+      about: 'bars laid on their side: one row a value, its label over the bar, the bar growing from the left margin across the stage and its value at the bar’s end (2–6 bars)',
+      check(spec, fail) {
+        if (spec.kind === 'line') fail("compose: 'rows' lays bars on their side: not with kind: 'line'");
+        if (Array.isArray(spec.data) && spec.data.length > 6) fail(`compose: 'rows' takes 2–6 bars (got ${spec.data.length})`);
+      },
+      draw(ctx, S, spec, A, T, ev = d => T + d) {
+        const D = spec.data,
+          n = D.length,
+          times = itemTimes(S, spec, D, ev(0)),
+          vals = D.map(d => +d.value),
+          dec = spec.decimals != null ? spec.decimals : vals.some(v => v % 1) ? 1 : 0,
+          vmax = spec.max != null ? +spec.max : Math.max(...vals),
+          vmin = spec.min != null ? +spec.min : Math.min(0, ...vals),
+          axisH = spec.axis ? 70 : 0,
+          ph = A.h - axisH,
+          row = ph / n,
+          labH = D.some(d => d.label != null) ? 62 : 0,
+          bh = Math.max(28, Math.min(130, row - labH - 34)),
+          x0 = A.x + 14,
+          lab = v => fmt(v, dec) + (spec.unit || ''),
+          colOf = (d, i) => (spec.highlight === i ? color(S, 'accent') : color(S, d.color, spec.highlight != null ? 3 : i)),
+          top = A.y + Math.max(0, (row - labH - bh - 34) / 2);
+        S.paint.stroke(ctx, [[x0, A.y - 6], [x0, A.y + ph + 6]], { color: S.ink, width: 7, progress: pop(S, T - 0.25, 0.5), seed: 1 });
+        fig(S, x0, A.y, textRight(A, A.y + ph) - x0, ph, 'graph');
+        D.forEach((d, i) => {
+          const k = pop(S, times[i], 0.6),
+            y0 = top + row * i,
+            y = y0 + labH + bh / 2,
+            hi = spec.highlight === i,
+            vs = { size: hi ? 62 : 50, maxLines: 1, align: 'left' },
+            vw = text(ctx, S, lab(vmax), 0, 0, Object.assign({}, vs, { size: 62, k: 0, maxWidth: 400 })).w,
+            maxLen = textRight(A, y + bh / 2) - x0 - vw - 34,
+            len = Math.max(8, ((vals[i] - vmin) / (vmax - vmin || 1)) * maxLen);
+          if (d.label != null) text(ctx, S, d.label, x0 + 14, y0 + labH / 2 - 4, { size: 50, font: 'body', align: 'left', maxWidth: textRight(A, y0 + labH) - x0 - 14, maxLines: 1, k: pop(S, times[i] + 0.1), box: A, block: 'graph' });
+          S.paint.fill(ctx, pts.roundRect(x0, y - bh / 2, len, bh, Math.min(14, bh / 2)), { color: colOf(d, i), grow: k, cx: x0, cy: y, seed: i, as: 'bar', bar: [x0 + len / 2, y + bh / 2, bh, len] });
+          text(ctx, S, lab(vals[i]), x0 + len + 22, y, Object.assign(vs, { maxWidth: vw + 20, k: pop(S, times[i] + 0.35), box: A, block: 'graph' }));
+        });
+        if (spec.axis) text(ctx, S, spec.axis, x0 + (textRight(A, A.y + A.h) - x0) / 2, A.y + ph + 40, { size: 42, font: 'body', maxWidth: A.w - 40, maxLines: 1, k: pop(S, T + 0.2), box: A, block: 'graph', alpha: 0.8 });
+      },
+    },
+  });
+
+  compose('zoom', {
+    mirror: {
+      about: 'the zoom the other way round: the source up on the right with its label to its left, the lens opening down to the left of it',
+      draw(ctx, S, spec, A, T, ev = d => T + d) {
+        const mirrored = Object.assign({}, spec, { _mirror: true });
+        types.zoom.draw(ctx, S, mirrored, A, T, ev);
+      },
+    },
+  });
+
   /** The parameters every block takes, and what goes with them — the head of the catalog (`reely catalog`). */
   const SHARED = {
     at: "when its entrance STARTS: seconds into the scene, or a word anchor like `'@word'` (default 1.0). An `at` of 0 or less (`0`, `'@start'`) means the block is fully there on the scene's first frame — nothing pops, a counter shows its value, a graph its grown bars",
@@ -1138,6 +1469,7 @@
     title: 'a small heading above the block',
     slot: '`full` (default) `top` `bottom` `left` `right` — which part of the stage it takes',
     box: '`{ x, y, w, h }` — an explicit rectangle instead of a slot',
+    compose: "another composition of the block across the whole stage and the safe margins beside it (not with `slot` or `box`): figure `'hero-left'` `'hero-right'` `'thirds'` · counter `'number'` `'hero-left'` · comparison `'diagonal'` · flow `'stairs'` · timeline `'zigzag'` · graph `'rows'` · zoom `'mirror'` — the hero at least as large as in the default layout (each block below says what its compositions do)",
     pulse: "`0.06` or `{ amount, sub: 'beat' | 'bar' | 'half' | 'onset', decay, attack }` — the block scales with the music's pulse about the centre of its box (`Reel.beats.drive`); needs a beat grid",
   };
   const NOTES = [
@@ -1170,7 +1502,10 @@
     life,
     keepout,
     names: () => Object.keys(types),
-    catalog: () => Object.values(types).map(t => ({ name: t.name, about: t.about, params: t.params || {}, example: t.example || '', entrance: t.entrance || '' })),
+    catalog: () => Object.values(types).map(t => ({ name: t.name, about: t.about, params: Object.assign({}, t.params || {}, COMPOSE[t.name] ? { compose: Object.entries(COMPOSE[t.name]).map(([k, c]) => `'${k}': ${c.about}`).join(' · ') } : {}), example: t.example || '', entrance: t.entrance || '' })),
+    compose,
+    compositions: () => Object.fromEntries(Object.entries(COMPOSE).map(([k, v]) => [k, Object.keys(v)])),
+    area,
     shared: () => ({ params: Object.assign({}, SHARED), notes: NOTES.slice() }),
   };
 })(typeof window !== 'undefined' ? window : globalThis);
