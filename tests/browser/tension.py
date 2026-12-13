@@ -54,6 +54,14 @@ def run(h):
     cut = lambda pl, i: pl.eval("i => Reel.internals.transitionFor(i).duration", i)  # noqa: E731
     h.check(cut(p, 2) < cut(s, 2), f"the cut into the peak is {cut(p, 2):.3f} s, as authored {cut(s, 2):.3f} s")
     h.check(cut(p, 3) > cut(s, 3) or p.eval("() => Reel.tension.at(9)") >= 0.5, f"the cut into the release is {cut(p, 3):.3f} s, as authored {cut(s, 3):.3f} s")
+    # the curve only times the cut: a typed cut keeps every key the scene wrote (a push's dir, a morph's from / to)
+    typed = h.open(h.scene(src.replace("block: fig('bolt', 'now') }", "block: fig('bolt', 'now'), transition: { type: 'push', dir: 'up' } }")
+                           .replace("block: fig('moon', 'quiet') }", "block: Object.assign(fig('moon', 'quiet'), { at: 0 }), transition: { type: 'morph', from: 'bolt', to: 'moon' } }"), "typed"))
+    tp = typed.eval("i => Reel.internals.transitionFor(i)", 2)
+    h.check(tp.get("type") == "push" and tp.get("dir") == "up" and tp["duration"] < 0.9, f"the push into the peak keeps its dir under the curve: {tp}")
+    tm = typed.eval("i => Reel.internals.transitionFor(i)", 3)
+    h.check(tm.get("from") == "bolt" and tm.get("to") == "moon", f"the morph into the release keeps from / to under the curve: {tm}")
+    typed.pixels(9.05)  # the morph's geometry resolves (it threw 'shows no undefined' when the curve dropped `to`)
     # ── entrance: when scene 3's label has settled ──
     def landed(pl):
         for k in range(0, 30):
