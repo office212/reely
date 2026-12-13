@@ -45,7 +45,7 @@ test('the framings: the first is the authored one, a step a phrase, small, eased
   assert.equal(steps.length, 3);
   assert.deepEqual(steps[0], { t: 0, len: 0, z: 0, x: 0, y: 0 });
   for (const s of steps.slice(1)) {
-    assert.ok(s.z > 0 && s.z <= 0.06, `a step closer, at most 6 %: ${s.z}`);
+    assert.ok(Math.abs(s.z) > 0 && Math.abs(s.z) <= 0.06, `a step in or out, at most 6 %: ${s.z}`);
     assert.ok(Math.abs(s.x) <= 1080 * L.REFRAME.x + 1e-9 && Math.abs(s.y) <= 1920 * L.REFRAME.y + 1e-9);
     assert.ok(s.len >= L.REFRAME.minLen && s.len <= L.REFRAME.len);
   }

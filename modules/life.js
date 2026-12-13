@@ -5,14 +5,17 @@
  * settled scene moving, every move DIRECTED by the narration — never a boil:
  *
  *   reframe   on each new phrase of the say the content re-frames: the camera's hand on the content (the background
- *             and the far planes hold still, so the encoder pays only for the picture that moves) eases to a new framing
- *             — a step closer and a little to one side, the next phrase another — over 0.9 s (shorter in a tight pause).
+ *             follows at 40 % of it, at its parallax, so the encoder pays little for the ground) sets off to a new framing
+ *             — a step 1–5 % in or out (in, then out: a zoom-out keeps wide text inside the safe
+ *             zone) and ≈ 1.6 % of the width to one side, the next phrase the other side — and slows
+ *             into it until the next phrase (at most 2.2 s).
  *             The first framing is the authored one: frame 0 of a scene is its composed picture. A step needs 1.1 s of
  *             the scene behind it (the cut into it first) and 0.6 s before its end. Under //@loop on the last step
  *             returns to the authored framing by the scene's end, so the wrap closes. The camera's safe guard holds the
  *             text in the safe zone as for any move.
  *   accent    on the words the voice leans on (*starred* words first, then the words the voice stresses, then long
- *             content words; at least 1.2 s apart, none in the first 0.6 s or the last 0.4 s) every settled hero picture
+ *             content words; at least 1.2 s apart, none in the first 0.6 s or the last 0.4 s) the content kicks 3 % closer
+ *             and dies back, and every settled hero picture
  *             of the scene (a figure's object, a comparison's two, a counter's icon, a zoom's source) kicks: it swells
  *             ≈ 5 % and lifts, on the word, then settles — with the motion signature's overshoot, or as a plain swell
  *             in a style that has none (noir, woodcut, watercolor …). A picture still entering is left alone.
@@ -34,9 +37,9 @@
     clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
   const KEYS = ['reframe', 'accent'];
   /** The re-frame between phrases: zoom steps (× amount), a sideways and a vertical shift (share of the frame), timing. */
-  const REFRAME = { zoom: [0.03, 0.052, 0.022, 0.045, 0.036, 0.058], x: 0.014, y: 0.005, len: 2.2, first: 1.1, tail: 0.6, pause: 0.18, every: 2.4, minLen: 0.35 };
+  const REFRAME = { zoom: [0.04, -0.02, 0.052, -0.012, 0.03, -0.024], x: 0.016, y: 0.005, world: 0.4, len: 2.2, first: 1.1, tail: 0.6, pause: 0.18, every: 2.4, minLen: 0.35 };
   /** The accent on a stressed word: the swell, the lift (share of the picture's size), its rise and how it dies away. */
-  const ACCENT = { swell: 0.05, lift: 0.014, kick: 0.02, rise: 0.08, decay: 0.26, hz: 1.6, lead: 0.05, gap: 1.2, start: 0.6, tail: 0.4, per: 1.8, minSize: 120 };
+  const ACCENT = { swell: 0.05, lift: 0.014, kick: 0.03, rise: 0.08, decay: 0.26, hz: 1.6, lead: 0.05, gap: 1.2, start: 0.6, tail: 0.4, per: 1.8, minSize: 120 };
   /** The styles' idioms: a factor on each part (false: none). Pixel styles move in whole art pixels — no swell there. */
   const STYLES = {
     pixel: { accent: false },
@@ -248,6 +251,13 @@
       kick = kickAt(p, t);
     if (!f.z && !f.x && !f.y && !kick) return state;
     state.hz = (state.hz || 1) * (1 + f.z) * (1 + kick);
+    if (REFRAME.world) {
+      // a share of the framing on the whole camera too: the background follows a little, at its parallax — depth, not a
+      // flat card sliding over a painted ground
+      state.zoom *= 1 + f.z * REFRAME.world;
+      state.x -= f.x * REFRAME.world;
+      state.y -= f.y * REFRAME.world;
+    }
     state.hx = (state.hx || 0) + f.x;
     state.hy = (state.hy || 0) + f.y;
     return state;
@@ -328,8 +338,8 @@
         title: "Life (`life: 'auto'` next to `scenes` or on a scene; `life: { reframe, accent }` scales a part 0…2; `false` turns it off)",
         columns: ['part', 'when', 'what it does'],
         rows: [
-          ['reframe', 'each new phrase of the say (a pause of 0.18 s or a clause’s end), from 1.1 s to 0.6 s before the end; every 2.4 s without narration', 'the content eases to a new framing over 0.9 s — a step of 2–5 % closer and ≈ 1 % of the width to one side, the next phrase the other — on the camera’s hand (the background holds still); the first framing is the authored one, and under //@loop on the last step returns to it'],
-          ['accent', 'the words the voice leans on: *starred*, then stressed, then long content words — 1.2 s apart, from 0.6 s to 0.4 s before the end', 'every settled hero picture (a figure, a comparison’s two, a counter’s icon, a zoom’s source) swells ≈ 5 % and lifts on the word, then settles — with the motion signature’s overshoot, or as a plain swell'],
+          ['reframe', 'each new phrase of the say (a pause of 0.18 s or a clause’s end), from 1.1 s to 0.6 s before the end; every 2.4 s without narration', 'the content sets off to a new framing and slows into it until the next phrase (at most 2.2 s) — 1–5 % in or out by turns and ≈ 1.6 % of the width to one side, the next phrase the other — on the camera’s hand, the background following at 40 %; the first framing is the authored one, and under //@loop on the last step returns to it'],
+          ['accent', 'the words the voice leans on: *starred*, then stressed, then long content words — 1.2 s apart, from 0.6 s to 0.4 s before the end', 'the content kicks 3 % closer and dies back; every settled hero picture (a figure, a comparison’s two, a counter’s icon, a zoom’s source) swells ≈ 5 % and lifts on the word, then settles — with the motion signature’s overshoot, or as a plain swell'],
         ],
       },
     ],

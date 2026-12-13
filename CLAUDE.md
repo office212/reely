@@ -1008,11 +1008,12 @@ The signatures are in the catalog below.
 
 `life: 'auto'` next to `scenes` keeps a settled 2D block scene moving after its block has landed — directed by the
 narration, never a boil. **Reframe**: on each new phrase of the say (a pause of 0.18 s or a clause's end, from 1.1 s in to
-0.6 s before the end; every 2.4 s without narration) the content sets off to a new framing — 3–6 % closer, ≈ 1.4 % of the
-width to one side, the next phrase the other — and slows into it until the next phrase, on the camera's hand (the
-background and the far planes hold still, so the encoder pays only for the content; the safe guard keeps the text in).
+0.6 s before the end; every 2.4 s without narration) the content sets off to a new framing — 1–5 % in or out, ≈ 1.6 % of the
+width to one side, the next phrase the other — and slows into it until the next phrase, mostly on the camera's hand (the
+content moves; the background follows at 40 % and its parallax, so the encoder pays little for it; the safe guard keeps
+the text in).
 **Accent**: on the words the voice leans on (*starred*, then stressed, then long content words; 1.2 s apart) the content
-kicks 2 % closer and every settled hero picture (a figure, a comparison's two, a counter's icon, a zoom's source) swells
+kicks 3 % closer and every settled hero picture (a figure, a comparison's two, a counter's icon, a zoom's source) swells
 ≈ 5 % and lifts, with the motion signature's overshoot or as a plain swell. Frame 0 of a scene is its authored picture;
 under `//@loop on` the last step returns to it. `life: false` on a scene (or the video), `{ reframe: 0…2 | false, accent:
 0…2 | false }` scales a part; pixel, dotmatrix and thermal take no swell; a scene with `punch` / `coverage` or a droste
@@ -2446,8 +2447,8 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 
 | part | when | what it does |
 |---|---|---|
-| `reframe` | each new phrase of the say (a pause of 0.18 s or a clause’s end), from 1.1 s to 0.6 s before the end; every 2.4 s without narration | the content eases to a new framing over 0.9 s — a step of 2–5 % closer and ≈ 1 % of the width to one side, the next phrase the other — on the camera’s hand (the background holds still); the first framing is the authored one, and under //@loop on the last step returns to it |
-| `accent` | the words the voice leans on: *starred*, then stressed, then long content words — 1.2 s apart, from 0.6 s to 0.4 s before the end | every settled hero picture (a figure, a comparison’s two, a counter’s icon, a zoom’s source) swells ≈ 5 % and lifts on the word, then settles — with the motion signature’s overshoot, or as a plain swell |
+| `reframe` | each new phrase of the say (a pause of 0.18 s or a clause’s end), from 1.1 s to 0.6 s before the end; every 2.4 s without narration | the content sets off to a new framing and slows into it until the next phrase (at most 2.2 s) — 1–5 % in or out by turns and ≈ 1.6 % of the width to one side, the next phrase the other — on the camera’s hand, the background following at 40 %; the first framing is the authored one, and under //@loop on the last step returns to it |
+| `accent` | the words the voice leans on: *starred*, then stressed, then long content words — 1.2 s apart, from 0.6 s to 0.4 s before the end | the content kicks 3 % closer and dies back; every settled hero picture (a figure, a comparison’s two, a counter’s icon, a zoom’s source) swells ≈ 5 % and lifts on the word, then settles — with the motion signature’s overshoot, or as a plain swell |
 
 #### Tension arcs (`tension: '<name>'` next to `scenes`; or points `[[time, value, ease], …]`, or a scene's `tension: 0.8`)
 

@@ -17,6 +17,7 @@
 (function () {
   'use strict';
   Reel.video({
+    life: 'auto', // batch 7 · G1: the settled scenes re-frame on their phrases and kick on their stressed words
     rewind: '7:@phone',
     tension: [['1:0', 0.5], ['2:0', 0.3], ['4:0', 0.4], ['6:0', 0.6], ['7:@phone', 1, 'inQuad'], ['8:0', 0.5], ['9:0', 0.3], ['@end', 0.55]],
     sound: { cues: [{ at: '7:@phone.end+0.2', synth: { type: 'sub', f: 48, dur: 0.9 }, gain: 0.8 }, { at: '7:@phone.end+0.2', fx: 'whoosh' }] },
