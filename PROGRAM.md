@@ -130,6 +130,24 @@ timeline still enter their last item after 65 % of the scene (trees s6, s9) and 
 settles; template drift in the ledger (trees s10 91 % like yawn s5, moon s9 89 % like sky s8); hiccup's tension r 0.60
 and volcano's cut-rhythm taste 61 %; the predicted retention sits at 38–39 % watched on average.
 
+### Batch 6 (2026-12-13, done; the batch-5 weak list)
+
+| task | branch | what it delivered | PR |
+|---|---|---|---|
+| F1 peak mix | s62 | the voice band carved out of the music at the peak, the classic accents step under words (opt-in), stems share one trim and never clip; mixqa's `peak_margin` and the judge's voice-at-peak line | ✓ #102 |
+| F2 objects | s63 | `moonphase` (new … full) and twelve more library objects; lineart shows semantic colour | ✓ #99 |
+| F3 pacing | s64 | a block's items land by 55 % of the scene, a hook that moves from frame 0, a 0.45 s tail; the retention curve names its causes | ✓ #101 |
+| F4 captions + layout | s65 | the phraser keeps numbers and names in one phrase; `tools/relayout.py` proposes layouts away from the ledger | ✓ #100 |
+| test videos + fixes | s66 | `videos/battery.scene.js` (neon + berry, Kokoro am_fenrir, 76.0 s: judge **97**, tension r 0.61, range 5.0 LU, fill 0.94, voice 14.5 dB over the music at the peak, rendered in 95 s, `battery.shorts.mp4` 31.3 MB) and `videos/tides.scene.js` (woodcut + vintage, bf_emma, arranged score, 83.6 s: **97**, r 0.62, 4.2 LU, fill 0.98, 15.3 dB, 97 s, 82.6 MB); both qa clean, no stem clips, no equal layout. Moon re-judged 93 → **97** (scene 4: a moonphase figure, eyetrace ✓). Fixed: neon's large discs were white blobs; origami creased curves into angular polygons; a liquid's readout over its label; an across timeline's icons over its row; relayout proposed off-centre heroes; a sound cue edit re-rendered every scene (audio-only keys); woodcut's sky disc behind the title (`docs/quality/batch6-videos/`) | this branch |
+
+Weak after batch 6: stillness is the biggest retention loss — a settled scene under a slow camera measures 0.6–1.2 of
+motion against the 1.5 the model wants (tides: 62 of 83 s under it, 40 % watched on average); template drift against the
+ledger is everywhere (80–98 % shared cells on most scenes) and relayout's proposals shrink the hero, so the test videos
+broke only the equal layouts by hand; the tension fit sits at ≈ 0.6 on every video (moon 0.64 → 0.58 after F1's carve);
+tides' loudness range 4.2 LU is marginal; woodcut costs ≈ 8 Mbit/s (82.6 MB for 84 s, far over a WhatsApp budget); the
+judge measures the proxy, not the full record; neon still blooms large light fills; origami flattens inner arcs; the
+liquid readout fix moves pixels in older liquid videos where the readout lay over the label at a low level.
+
 ---
 
 # Parts one and two — the realism program (done; frozen)
@@ -315,13 +333,12 @@ Each stage that adds a capability adds the realism part that measures it (tools/
 
 ## Next step
 
-**Where things stand (2026-12-13).** Batches 1–5 are merged (batch 5: #93–#97); its test videos and fixes are on s61
-(`docs/quality/batch5-videos/`), pushed without a PR. The user's target is YouTube (Shorts first), up to four agents in
+**Where things stand (2026-12-13).** Batches 1–6 are merged (batch 6: #99–#102); its test videos and fixes are on s66
+(`docs/quality/batch6-videos/`), pushed without a PR. The user's target is YouTube (Shorts first), up to four agents in
 parallel.
 
-**Next:** plan batch 6 with the user — candidates from "Weak after batch 5": accents ducked under words on the classic
-path (opt-in, so old videos keep their bytes), a wider music margin at the peak and stems that never clip, a hook that
-moves from frame 0 by default, moon-phase and disc objects, captions that keep a number in one phrase, blocks that finish
-entering by mid-scene, layouts that drift from the ledger by themselves, and YouTube's long form (16:9, chapters). An
-agent cut off by a usage limit leaves a WIP commit and a note on its branch: start a fresh agent on the same worktree
-from that note.
+**Next:** plan batch 7 with the user — candidates from "Weak after batch 6": motion that keeps a settled scene alive
+(secondary motion, the stillness term of retention), layouts that drift from the ledger without shrinking the hero, a
+tension fit above 0.7, a cheaper woodcut (static grain), judging the full record, and YouTube's long form (16:9,
+chapters). An agent cut off by a usage limit leaves a WIP commit and a note on its branch: start a fresh agent on the
+same worktree from that note.
