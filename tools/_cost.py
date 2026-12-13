@@ -79,6 +79,7 @@ MAD_CHEAP, MAD_HIGH = 2.0, 6.0  # the bands: under 2 cheap, 2–6 motion that ea
 MAD_HIGH_SECONDS = 1.0  # … and "above 6" is a finding when it lasts this long
 TEXTURE_SHARE = 0.5  # the texture "dominates" a scene when it is more than half of the scene's estimated bits …
 TEXTURE_FLOOR_KBPS = 400.0  # … and those bits are worth talking about
+HELD_STILL = 0.05  # the held note speaks only of a texture pass that holds still: its live-against-static share is at most this
 HELD_SHARE = 0.4  # a texture that holds still and is still more than this share of the dearest scene's bits gets a note (held_share)
 SURFACE_FLOOR, SURFACE_UNIT = 1e4, 1e5  # bytes: the frame's JPEG size enters the frame cost as ((jpeg + floor) / unit) ^ FRAME_J
 MASTER_SQUEEZE = 4.0  # a master more than this many times its delivery budget cannot be encoded down to it and still look like itself
@@ -473,8 +474,12 @@ def summarise(scenes, meta=None, texture=None, groups=GROUPS):
                              "message": f"the picture changes by {h['mad']:.1f} levels a frame for about {h['to'] - h['from']:.1f} s ({h['from']:.1f}–{h['to']:.1f} s into the scene; above {MAD_HIGH:g} is expensive, "
                                         f"{s['kbps']:,.0f} kbit/s here) — hold what does not need to move: the background, the camera, a long transition"})
     held = (texture or {}).get("held")
-    if held and held.get("share", 0) > HELD_SHARE and held["kbps"] - held["offKbps"] > TEXTURE_FLOOR_KBPS:  # a still texture that is most of the bits
-        sc = held["scene"]
+    sc = held and held["scene"]
+    still_there = held and next((s for s in scenes if s["scene"] == sc), {}).get("texture", {}).get("share", 0) <= HELD_STILL  # measured: live = static there
+    if held:
+        held["still"] = bool(still_there)  # report_lines speaks of a held texture only then
+    told = held and any(f["kind"] == "texture" and f["scene"] == sc for f in findings)  # a boil (or an accent's price) is that scene's finding
+    if held and still_there and not told and held.get("share", 0) > HELD_SHARE and held["kbps"] - held["offKbps"] > TEXTURE_FLOOR_KBPS:  # a still texture that is most of the bits
         findings.append({"level": "note", "kind": "texture", "scene": sc,
                          "message": f"the texture pass holds still and is still {held['share']:.0%} of the bits ({held['kbps']:,.0f} kbit/s, {held['offKbps']:,.0f} without it): "
                                     f"a still grain is paid at every key frame and wherever the picture moves under it — it is the look; where the file must shrink, "
@@ -504,7 +509,7 @@ def report_lines(rep):
     held = tex.get("held") or {}
     out.append(f"               texture {tex.get('mode', '?')}" + {"meta": " (//@texture)", "style": " (the style's default)", "default": ""}.get(tex.get("from"), "")
                + (" — this style's texture pass does not move" if tex.get("timed") is False and tex.get("mode") == "live" else "")
-               + (f" · held still, {held['share']:.0%} of scene {held['scene']}'s bits" if held.get("share", 0) >= 0.005 else ""))
+               + (f" · held still, {held['share']:.0%} of scene {held['scene']}'s bits" if held.get("still", True) and held.get("share", 0) >= 0.005 else ""))
     out.append("               scene   length   diff (MAD)          est. kbit/s   texture")
     for s in rep["scenes"]:
         t = s["texture"]

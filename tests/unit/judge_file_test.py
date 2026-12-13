@@ -113,6 +113,21 @@ def main():
     check(J.m_cost(dict(est, budget=wa, squeeze=2.0, findings=[]), starts, cfg)["pass"] is False and J.m_cost(dict(est, budget=wa), starts, cfg, master)["pass"] is False,
           "cost: a master over a size budget fails measured as it fails projected")
 
+    # ── the still-grain note speaks only of a texture that holds still, and never displaces a boil ──
+    from tools import _cost as C
+
+    def scene(share):
+        return {"scene": 1, "seconds": 8.0, "pairs": 10, "mad": 1.0, "band": "cheap", "kbps": 8000.0, "high": [], "runs": [],
+                "texture": {"mode": "live", "own": False, "stillKbps": 8000 * (1 - share), "kbps": 8000 * share, "share": share, "stillMad": 0.5,
+                            "motionShare": 0.9 if share else 0.0}}
+    for share, want in ((0.0, ("note", "holds still")), (0.9, ("warning", "texture boils"))):
+        rep = C.summarise([scene(share)], {}, {"mode": "live", "from": "meta", "timed": True, "held": {"scene": 1, "kbps": 8000.0, "offKbps": 1000.0, "share": 0.8}})
+        tex = [f for f in rep["findings"] if f["kind"] == "texture"]
+        check(len(tex) == 1 and tex[0]["level"] == want[0] and want[1] in tex[0]["message"],
+              f"texture share {share}: one {want[0]} ({want[1]}), not the held note over a boil — {[(f['level'], f['message'][:60]) for f in tex]}")
+        lines = " ".join(C.report_lines(rep))
+        check(("· held still," in lines) == (share == 0.0), f"texture share {share}: the report says 'held still' only of a still texture")
+
     # ── the scale: a full-size master reads like its proxy ──
     # what a video is made of: flat shapes that glide and a bar that drifts over a still ground with a little texture,
     # then a held second; recorded as record.py records (its x264 arguments): the master at 1080×1920, crf 18, medium, and
