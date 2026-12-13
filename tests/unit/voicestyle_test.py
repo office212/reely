@@ -270,7 +270,9 @@ if exe and shutil.which("ffmpeg"):
         if r.returncode == 0:
             m = json.loads((tmp / "e.narration.json").read_text(encoding="utf-8"))
             a0, b0 = m["scenes"][0], m["scenes"][1]
-            check(len(a0["words"]) == 6 and abs((a0["duration"] - b0["duration"]) - 1.0) < 0.05, f"--estimate: a [pause 1] is one second, never a word ({a0['duration']} s against {b0['duration']} s)")
+            # from the first word to the cut (scene 1's lead is the hook's 0.3 s, scene 2's the default)
+            sa, sb = (sc["start"] + sc["duration"] - sc["words"][0][1] for sc in (a0, b0))
+            check(len(a0["words"]) == 6 and abs((sa - sb) - 1.0) < 0.05, f"--estimate: a [pause 1] is one second, never a word ({sa:.2f} s against {sb:.2f} s from the first word)")
         r = subprocess.run([sys.executable, str(ROOT / "reely.py"), "narrate", str(tmp / "e.scene.js"), "--estimate", "--preset", "hipe"], capture_output=True, text=True)
         check(r.returncode != 0 and "did you mean 'hype'" in r.stderr, "--preset with a wrong name is refused with the nearest")
 else:
