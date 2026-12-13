@@ -958,7 +958,7 @@ sound: {
          { at: '1:@start', sample: 'count', bus: 'bed', gain: 0.25 }],
   samples: { count: { from: 'narration', cut: ['2:@three', '2:@one.end'], zeroCross: true, loop: 2 } },
 },
-mix: { music: 0.42, fx: 1.5, voice: 1, bed: 1, master: 1, duckDb: 9, duck: { attack: 0.045, release: 0.2, lead: 0.14, hold: 0.16 },
+mix: { music: 0.42, fx: 1.5, voice: 1, bed: 1, master: 1, duckDb: 9, breathe: { depth: 1 }, duck: { attack: 0.045, release: 0.2, lead: 0.14, hold: 0.16 },
        lanes: { music: [['2:0', 0], ['2:0.5', -9]], master: [['@end-2', 0], ['@end', -3]] },   // [time, dB, ease]
        mute: [['2:1.9', '2:2.5', 'all']], stingers: [{ at: '3:0.1', name: 'bloom' }] },
 ```
@@ -1235,6 +1235,15 @@ designed one against the measured motion and loudness, the loudness of the mix l
 shapes — so it prints the same r, the component's points, the score without it and how far it moved the headline.
 `--with-voice` (the whole mix: the old measure), `--no-audio`, `--step` and `--no-judge` measure on the full-size page
 instead, a diagnostic r of their own beside the judge's component.
+**The breath** (a narrated video with a curve; `tests/breath.scene.js`): the voice holds a mix's short-term loudness
+still, so the whole mix rides the curve on the master bus too — −3.5 dB in the calm, +1.5 dB at the peak
+(`Reel.tension.breath`; the voice moves with the rest, so it keeps its place over the music) — and the music and the beds
+stop for a beat before the cut into the scene where the curve peaks (after the last word before it; a declared silence the
+judge and `reely qa` read as on purpose; the tension fit reads through it). A short-term range of 2.5–3 LU opens to 4–6.
+A written master lane wins; `mix: { breathe: { add: ['master'] } }` (or `true`: every bus) adds the curve's lane to the
+written one, `{ depth: 0…2, drop: 'beat' | 'half' | seconds | false }` tunes it, `breathe: false` keeps the mix as written
+(no curve lanes). `reely perfect` writes `breathe: { add: [bus] }` where the judge's lane fix lands on a bus the video
+writes itself. `Reel.audio.describe().breath` says what was laid. A video without a curve sounds as before.
 
 ### Reactive (modules/reactive.js, tools/analyze.py)
 
