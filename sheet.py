@@ -184,7 +184,7 @@ LAYOUT_JS = """t => {
     return +(s / (255 * (a.length / 4))).toFixed(3);
   };
   for (const it of L.items) {
-    if (it.kind !== 'text' && it.kind !== 'title') continue;
+    if (it.kind !== 'text' && it.kind !== 'title' && it.kind !== 'caption') continue;
     if (RB) it.revealed = shown(it);
     const x = Math.max(0, Math.floor(it.x * k)), y = Math.max(0, Math.floor(it.y * k)),
       w = Math.min(c.width - x, Math.ceil(it.w * k)), h = Math.min(c.height - y, Math.ceil(it.h * k));
@@ -325,7 +325,8 @@ def layout_findings(L, t, title_at=1.6, camera=None):
     texts = [it for it in items if it["kind"] == "text"]
     content = [it for it in items if it["kind"] in ("text", "figure")]
     titles = [it for it in items if it["kind"] == "title"]
-    caps = [it for it in items if it["kind"] == "caption"]
+    chips = [it for it in items if it["kind"] == "caption"]
+    caps = [it for it in chips if it.get("alpha", 1) > 0.5]  # a chip faded below half: only the ghost check's, below
 
     def add(key, msg, box, level="error"):
         out.append((key, level, msg, box))
@@ -386,6 +387,23 @@ def layout_findings(L, t, title_at=1.6, camera=None):
             o = overlap(cp, it)
             if o:
                 add(("caption", it["kind"], it.get("text"), it.get("block")), f"the captions cover {name(it)} ({o[0]:.0f}×{o[1]:.0f} px overlap)", it)
+    # A ghost chip: a caption plate on screen whose words cannot be read — no word inside it, its words faded with it below
+    # 3 : 1 on the plate (the engine's own account: `plate`, `ink`, `shown`), or the chip's pixels barely spanning 3 : 1
+    # from its darkest to its lightest (measured on the frame). A chip that travels with a moving cut is the cut's.
+    for cp in chips:
+        if cp.get("carried"):
+            continue
+        why = None
+        if cp.get("plate", 1) >= 0.08:
+            if cp.get("shown") == 0:
+                why = "no word is inside it"
+            elif cp.get("ink") is not None and cp["ink"] < MIN_CONTRAST:
+                why = f"its words read at {cp['ink']:.1f} : 1 on it (faded with the plate, at {cp.get('alpha', 1):.2f})"
+            elif cp.get("contrast") is not None and cp["contrast"] < MIN_CONTRAST:
+                why = f"its pixels span only {cp['contrast']:.1f} : 1 from darkest to lightest"
+        if why:
+            add(("ghost", cp.get("text")), f"the caption chip “{(cp.get('text') or '')[:40]}” is a ghost: a plate on screen whose words cannot be read — {why}; "
+                "a chip is drawn in full or not at all (engine.js drawCaptions)", cp)
     for ac in [it for it in items if it["kind"] == "actor"]:
         for it in texts:
             o = overlap(ac, it, 20)
