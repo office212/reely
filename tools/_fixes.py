@@ -190,6 +190,12 @@ def eyetrace(m, ctx):
     return text, edits
 
 
+def voice(m, ctx):
+    short = max(1.0, round((m.get("threshold") or 8.0) - (m.get("value") or 0.0), 1))
+    return (f"the words need {short:g} dB more over the music at the peak: `mix: {{ duckDb: {9 + short:g} }}` (the duck under every phrase), "
+            f"or the peak's music lane lower under the words — the breathing mix (a tension curve, narrated) already deepens the duck at the peak"), []
+
+
 def rewind(m, ctx):
     return "build the moment where it is named: a freeze (`time`), a mute of all (`mix.mute`), a whip or a stinger there — or move `rewind` to the beat that carries one", []
 
@@ -232,7 +238,7 @@ def fill(m, ctx):
 
 
 SUGGEST = {"hook": hook, "motion": motion, "deadAir": dead_air, "cost": cost, "loop": loop, "loudness": loudness, "layout": layout,
-           "tension": tension, "sync": sync, "eyetrace": eyetrace, "rewind": rewind, "realism": realism, "taste": taste, "fill": fill}
+           "tension": tension, "voice": voice, "sync": sync, "eyetrace": eyetrace, "rewind": rewind, "realism": realism, "taste": taste, "fill": fill}
 
 
 def suggest(m, ctx):

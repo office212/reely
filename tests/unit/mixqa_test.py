@@ -126,6 +126,29 @@ fw = mixqa.fx_over_voice(speech, burst(1.4, 0.07 * 2.5), sr, words=[(1.0, 2.5), 
 check(len(fw["events"]) == 1, f"fx_over_voice: with the words, an effect over a word is still found, got {fw}")
 check(mixqa.fx_over_voice(np.zeros(sr), burst(0.2, 0.2)[:sr], sr) == {"events": [], "worst": None, "frames": 0}, "fx_over_voice: no speech, nothing to judge")
 
+# the voice's margin at the peak: a voice in its band all the way through, the music well under it while the curve is calm and
+# 10 dB nearer where the curve stands at 0.9 (6–9 s) — peak_margin splits the spoken frames by the curve and finds both
+tp = np.arange(sr * 12) / sr
+spk = 0.1 * np.sin(2 * np.pi * 800 * tp)
+lift = (tp >= 6) & (tp < 9)
+mus = rng.standard_normal(len(tp)) * 0.1 * np.where(lift, 10 ** (0 / 20), 10 ** (-10 / 20))
+mus = np.convolve(mus, np.ones(4) / 4, mode="same")  # most of it in the voice's band at 16 kHz
+curve = ([0.0, 5.9, 6.0, 9.0, 9.1, 12.0], [0.2, 0.2, 0.9, 0.9, 0.3, 0.3])
+pmr = mixqa.peak_margin(spk, mus, sr, curve)
+check(pmr["peak"] is not None and pmr["calm"] is not None and pmr["calm"] - pmr["peak"] > 7, f"peak_margin: 10 dB less margin at the peak than in the calm, got {pmr}")
+check(pmr["peak"] < mixqa.PEAK_MARGIN_DB <= pmr["calm"], f"peak_margin: the peak under the bound, the calm over it, got {pmr}")
+check(pmr["frames"]["peak"] > 50 and pmr["frames"]["mid"] < 10, f"peak_margin: the frames per band, got {pmr['frames']}")
+pw = mixqa.peak_margin(spk, mus, sr, curve, words=[(0.5, 5.5)])
+check(pw["peak"] is None and pw["calm"] is not None, f"peak_margin: no word at the peak, no peak margin, got {pw}")
+pf = mixqa.peak_margin(spk, mus, sr, ([0, 12], [0.5, 0.5]))
+check(pf["peak"] is None and pf["calm"] is None and pf["mid"] is not None, f"peak_margin: a level curve is all middle, got {pf}")
+got = {"sr": sr, "mix": np.stack([spk + mus] * 2, 1), "voice": np.stack([spk] * 2, 1), "fx": None, "declared": [], "loop": False, "designed": False,
+       "duration": 12.0, "words": [], "tension": curve}
+fnd, fct = mixqa.analyse(got)
+check(any(f["kind"] == "peak margin" for f in fnd) and fct["peak_margin"]["peak"] < mixqa.PEAK_MARGIN_DB, f"analyse: a warning for the margin at the peak, got {[f['kind'] for f in fnd]}")
+got["tension"] = None
+check(not any(f["kind"] == "peak margin" for f in mixqa.analyse(got)[0]), "analyse: no curve, no peak margin")
+
 if FAILS:
     sys.exit(1)
-print("✓ mixqa: loudness, dips, seam_level, spectrum_seam, masking, pumping, fx over voice")
+print("✓ mixqa: loudness, dips, seam_level, spectrum_seam, masking, pumping, fx over voice, the margin at the peak")

@@ -62,14 +62,14 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-HELP = "score a video against the bar (judge.bar.json): hook, motion, dead air, cost, loop seam, loudness arc, layout, tension, sync, eyetrace, taste, realism; a fix for every failure, a predicted-retention curve → out/<name>/judge.latest.json"
+HELP = "score a video against the bar (judge.bar.json): hook, motion, dead air, cost, loop seam, loudness arc, layout, tension, the voice at the peak, sync, eyetrace, taste, realism; a fix for every failure, a predicted-retention curve → out/<name>/judge.latest.json"
 
 FPS = 24
 BAR = ROOT / "judge.bar.json"
 BAR_FORMAT = "reely-bar/1"
-MEASURES = ("hook", "motion", "deadAir", "cost", "loop", "loudness", "layout", "tension", "sync", "eyetrace", "rewind", "taste", "fill", "realism")
+MEASURES = ("hook", "motion", "deadAir", "cost", "loop", "loudness", "layout", "tension", "voice", "sync", "eyetrace", "rewind", "taste", "fill", "realism")
 LABEL = {"hook": "hook", "motion": "motion", "deadAir": "dead air", "cost": "cost", "loop": "loop seam", "loudness": "loudness",
-         "layout": "layout", "tension": "tension", "sync": "sync", "eyetrace": "eyetrace", "rewind": "rewind",
+         "layout": "layout", "tension": "tension", "voice": "voice at the peak", "sync": "sync", "eyetrace": "eyetrace", "rewind": "rewind",
          "taste": "taste", "fill": "frame fill", "realism": "realism"}
 SAMPLE_STEP = 3  # where the texture moves, the page measures every third frame pair (odd: both phases of anything on twos)
 EDGE = 0.6  # seconds at both ends where the loudness may be anything (the fade-in of the bounce, the closing fade)
@@ -135,6 +135,7 @@ DEFAULTS = {
     "loudness": {"required": False, "weight": 10, "tolerance": 1.0, "rangeLU": 4.0, "settle": 3.0, "holeLU": 20.0, "holeSeconds": 1.5},
     "layout": {"required": True, "weight": 15, "errors": 0},
     "tension": {"required": False, "weight": 15, "r": 0.6, "step": 0.5, "zero": 0.0, "full": 0.8, "arc": 0},
+    "voice": {"required": False, "weight": 5, "margin": 8.0, "peak": 0.75},
     "sync": {"required": True, "weight": 5, "late": 0.35},
     "eyetrace": {"required": False, "weight": 5, "jump": 0.45, "fps": 6, "flags": 0},
     "rewind": {"required": False, "weight": 5, "before": 0.3, "after": 0.8, "picture": 3.0, "sound": 8.0},
@@ -583,6 +584,23 @@ def m_rewind(moment, val, has, curve, holds, mutes, starts, fps, cfg):
     advice = None if ok else ("build the moment where it is named: a freeze (`time`), a mute of all (`mix.mute`), a morph or match cut, a whip, "
                               "a stinger — or move `rewind` to the beat that already carries one")
     return result("rewind", cfg, round(max(pic, 0.0), 2), cfg["picture"], ok, text, where, advice, unit="×")
+
+
+def m_voice(rep, cfg):
+    """The voice's margin at the tension peak (tools/mixqa.peak_margin on the mix less its voice stem): in the voice's band,
+    while a word is spoken where the designed curve stands at `peak` or higher, the voice over the music and the effects."""
+    if rep is None:
+        return skipped("voice", cfg, "n/a — a narrated video whose tension curve peaks only")
+    v = rep.get("peak")
+    if v is None:
+        return skipped("voice", cfg, f"n/a — no word is spoken where the tension curve stands at {cfg['peak']:g} or higher")
+    ok = v >= cfg["margin"]
+    calm = rep.get("calm")
+    text = (f"at the peak the voice stands {v:.1f} dB over the music and the effects while a word is spoken"
+            + (f" ({calm:.1f} dB in the calm)" if calm is not None else "") + f"; want {cfg['margin']:g}")
+    where = [{"scene": None, "t": None, "what": f"{rep['frames']['peak']} spoken frames at the peak, the quietest tenth {rep.get('peak_p10')} dB"}]
+    advice = None if ok else "the music swells into the words at the peak: deepen the duck (mix.duckDb) or lower the music's lane at the peak"
+    return result("voice", cfg, round(v, 2), cfg["margin"], ok, text, where, advice, unit=" dB")
 
 
 def m_eyetrace(rep, cfg):
@@ -1055,8 +1073,16 @@ def collect(p, bar, n_frames, file_diffs=None, loop=False, out=None, say=print):
         from tools import loopqa
         looprep = loopqa.measure(p, {"scene": str(p.html), "fps": FPS, "errors": [], "warnings": []}, out=out)
     if designed_curve(facts, bar["measures"]["tension"])[0] is not None and not bar["measures"]["tension"].get("off"):  # the level of what the curve shapes: the mix less its voice
-        from tools import tension as tn
-        facts["scoreDb"] = tn.score_db(p, times)
+        from tools import mixqa, tension as tn
+        sr, mix = p.audio()
+        _, voice = p.audio({"stem": "voice"})
+        n = min(len(mix), len(voice))
+        facts["scoreDb"] = tn.loudness(mix[:n] - voice[:n], sr, times)
+        tz = facts.get("tension") or {}
+        vc = bar["measures"].get("voice") or {}
+        if tz.get("active") and p.eval("() => !!((window.__VIDEO_META__ || {}).narration)") and not vc.get("off") and max(tz["curve"]) >= vc.get("peak", 0.75):
+            words = [(float(w[1]), float(w[2])) for ws in facts["words"] for w in ws]
+            facts["voiceMargin"] = mixqa.peak_margin(voice[:n], mix[:n] - voice[:n], sr, (list(times), list(tz["curve"])), words=words or None, peak=vc.get("peak", 0.75))
     et = bar["measures"].get("eyetrace") or {}
     if et and not et.get("off") and record_frame(p.html) == (1080, 1920):  # the gaze model is calibrated on the 9:16 frame
         from tools import eyetrace
@@ -1184,6 +1210,7 @@ def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
         m_loudness(curve, target, D, starts, cfg["loudness"], facts.get("mutes")),
         m_layout(layout, starts, cfg["layout"]),
         tension_measure(times, designed, source, val, has, curve, facts.get("scoreDb"), starts, cfg["tension"], facts.get("mutes") or ()),
+        m_voice(facts.get("voiceMargin"), cfg["voice"]),
         m_sync(facts["sync"], starts, cfg["sync"]),
         m_eyetrace(facts.get("eyetrace"), cfg["eyetrace"]),
         m_rewind(facts.get("moment"), val, has, curve, facts.get("holds"), facts.get("mutes"), starts, FPS, cfg["rewind"]),

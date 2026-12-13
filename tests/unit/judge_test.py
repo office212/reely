@@ -210,6 +210,16 @@ def main():
     check(J.m_tension(times, up, up, starts, cfg["tension"])["pass"] is True, "tension: the same curve")
     check(J.m_tension(times, up, up[::-1], starts, cfg["tension"])["pass"] is False, "tension: the opposite curve")
     check(J.m_tension(times, None, None, starts, cfg["tension"])["pass"] is None, "tension: n/a without a curve")
+    # the voice at the peak (tools/mixqa.peak_margin's report): passes from `margin` dB, n/a without a peak or a word there
+    vm = {"peak": 9.2, "calm": 12.5, "mid": 10.0, "peak_p10": 4.0, "frames": {"peak": 200, "calm": 900, "mid": 400}}
+    good = J.m_voice(vm, cfg["voice"])
+    check(good["pass"] is True and good["value"] == 9.2 and good["threshold"] == 8.0 and not good["required"] and good["weight"] == 5, f"voice: 9.2 dB at the peak passes: {good}")
+    low = J.m_voice(dict(vm, peak=3.7), cfg["voice"])
+    check(low["pass"] is False and "3.7 dB" in low["text"] and low["advice"], f"voice: 3.7 dB fails: {low['text']}")
+    from tools import _fixes
+    fx = _fixes.suggest(low, {"src": None, "says": [], "scenes": [], "starts": [0, 1]})
+    check("duckDb: 13.3" in fx["text"], f"voice: the fix names the deeper duck: {fx['text']}")
+    check(J.m_voice(None, cfg["voice"])["pass"] is None and J.m_voice(dict(vm, peak=None), cfg["voice"])["pass"] is None, "voice: n/a without a peak or a word at it")
     # ── tension graded into the score: nothing at r `zero`, everything at r `full`, a line between ──
     tc = dict(cfg["tension"], zero=0.0, full=0.8, r=0.6, arc=1)
     got = [round(J.tension_credit(r, tc), 3) for r in (-0.5, 0.0, 0.4, 0.6, 0.8, 0.95)]

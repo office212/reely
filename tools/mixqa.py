@@ -15,6 +15,8 @@ music, and a loop's seam. Pure numpy (no scipy); `reely qa` (qa.py) and `reely l
                                            the frames where the voice speaks → { median, p10, low_share, frames }
     fx_over_voice(voice, fx, sr)           the effects against the voice while a word is spoken (momentary loudness) → the
                                            stretches where an effect is more than FX_OVER_LU louder than the voice
+    peak_margin(voice, rest, sr, tension)  the voice over the rest in its band while a WORD is spoken, by the tension curve's
+                                           level (calm < 0.4, peak ≥ PEAK_TENSION) → { peak, calm, … } (median dB per band)
     pumping(voice, rest, sr)               the music's floor rising in a short breath of the voice over its level under the
                                            phrases either side (a duck that lets go and grabs again) → { events, per_minute, times }
     plot_seam(path, …)                     the loudness across a loop's wrap as a picture (PIL)
@@ -35,6 +37,8 @@ MASK_SHARE = 0.3  # …and a mix where more than this share of the spoken frames
 FX_OVER_LU = 3.0  # reely qa: an effect louder than the voice by more than this while a word is spoken (a warning)…
 FX_BURY_LU = 6.0  # …and by more than this an error: the word is buried
 PUMP_PER_MIN = 10.0  # reely qa: more swells-and-ducks a minute than this is pumping
+PEAK_TENSION = 0.75  # reely qa: where the tension curve stands this high or higher is the peak…
+PEAK_MARGIN_DB = 8.0  # …and there the voice should stand this far over the music and the effects in its band (a warning)
 
 
 def _mono2(x):
@@ -324,6 +328,38 @@ def _runs(mask):
     return out
 
 
+def peak_margin(voice, rest, sr, tension, words=None, band=VOICE_BAND, peak=PEAK_TENSION, calm=0.4):
+    """
+    The voice over everything else in its band (300 Hz – 4 kHz) on the frames where a word is spoken (the voice's band
+    level within 25 dB of its loud frames, above −60 dB; with `words` [(t0, t1)] only inside a word), split by the tension
+    curve where the frame is — `tension`: (times, values), the designed curve sampled → { peak, calm, mid: the median
+    margin in dB (None where no word is spoken there), peak_p10, frames: { peak, calm, mid } }. At the peak the music is at
+    its loudest: a margin under PEAK_MARGIN_DB there buries words a calm scene keeps.
+    """
+    n = min(len(voice), len(rest))
+    tv, v = _stft_band(np.asarray(voice)[:n], sr, band)
+    _, r = _stft_band(np.asarray(rest)[:n], sr, band)
+    out = {"peak": None, "calm": None, "mid": None, "peak_p10": None, "frames": {"peak": 0, "calm": 0, "mid": 0}}
+    if not len(v):
+        return out
+    spoken = (v > np.percentile(v, 95) - 25) & (v > -60)
+    if words:
+        inside = np.zeros(len(tv), dtype=bool)
+        for a, b in words:
+            inside |= (tv >= a) & (tv <= b)
+        spoken &= inside
+    z = np.interp(tv, np.asarray(tension[0], dtype=float), np.asarray(tension[1], dtype=float))
+    d = v - r
+    for name, sel in (("peak", z >= peak), ("calm", z < calm), ("mid", (z >= calm) & (z < peak))):
+        s = spoken & sel
+        out["frames"][name] = int(s.sum())
+        if s.sum() >= 8:
+            out[name] = round(float(np.median(d[s])), 2)
+            if name == "peak":
+                out["peak_p10"] = round(float(np.percentile(d[s], 10)), 2)
+    return out
+
+
 def pumping(voice, rest, sr, rise=4.0, gap=(0.15, 1.5), side=0.5):
     """
     The duck pumping: in a short gap of the voice (`gap` s), everything but the voice rising `rise` dB over its level
@@ -403,7 +439,9 @@ def page_mix(html, chrome=None):
               return { narration: !!S.narration, loop: !!S.loop, designed: !!(Reel._video && Reel._video.loop), D: Reel.DURATION,
                        mutes: (S.mutes || []).map(m => [m.t0, m.t1]),
                        words: ((window.__VIDEO_META__ || {}).narration || { scenes: [] }).scenes.flatMap(s => (s.words || []).map(w => [+w[1], +w[2]])),
-                       holds: Reel.timewarp && Reel.timewarp.holds ? Reel.timewarp.holds() : [] }; }""")
+                       holds: Reel.timewarp && Reel.timewarp.holds ? Reel.timewarp.holds() : [],
+                       tension: Reel.tension && Reel.tension.active && Reel.tension.active()
+                         ? Array.from({ length: Math.ceil(Reel.DURATION / 0.1) + 1 }, (_, k) => [k * 0.1, Reel.tension.at(k * 0.1)]) : null }; }""")
             voice = fx = None
             if info["narration"]:
                 _, vd = p.audio_bytes({"stem": "voice", "gainDb": stats.get("gainDb", 0)})
@@ -413,7 +451,8 @@ def page_mix(html, chrome=None):
         finally:
             p.close()
             br.close()
-    return {"sr": sr, "mix": mix, "voice": voice, "fx": fx, "declared": [tuple(x) for x in info["mutes"]] + [tuple(x) for x in info["holds"]], "loop": info["loop"], "designed": info["designed"], "duration": info["D"], "words": [tuple(w) for w in info.get("words") or []]}
+    return {"sr": sr, "mix": mix, "voice": voice, "fx": fx, "declared": [tuple(x) for x in info["mutes"]] + [tuple(x) for x in info["holds"]], "loop": info["loop"], "designed": info["designed"], "duration": info["D"], "words": [tuple(w) for w in info.get("words") or []],
+            "tension": ([x[0] for x in info["tension"]], [x[1] for x in info["tension"]]) if info.get("tension") else None}
 
 
 def analyse(got, dip_lu=DIP_LU):
@@ -444,6 +483,15 @@ def analyse(got, dip_lu=DIP_LU):
         if pm["per_minute"] > PUMP_PER_MIN:
             out.append({"level": "warning", "kind": "pumping", "t": pm["times"][0] if pm["times"] else None,
                         "message": f"the music swells and ducks again {pm['events']} times ({pm['per_minute']:.1f} a minute) in the voice's short pauses — the duck pumps: hold it through them (mix: {{ duck: {{ hold: 0.35 }} }})"})
+        tz = got.get("tension")
+        if tz is not None and max(tz[1]) >= PEAK_TENSION:
+            pm = peak_margin(voice, rest, sr, tz, words=got.get("words") or None)
+            facts["peak_margin"] = pm
+            if pm["peak"] is not None and pm["peak"] < PEAK_MARGIN_DB:
+                out.append({"level": "warning", "kind": "peak margin", "t": None,
+                            "message": f"at the tension peak the voice stands only {pm['peak']:.1f} dB over the music and the effects while a word is spoken "
+                                       f"(300 Hz – 4 kHz; {pm['calm'] if pm['calm'] is not None else '—'} dB in the calm; want {PEAK_MARGIN_DB:g}) — "
+                                       f"the music swells into the words: a deeper mix.duckDb, or the peak's lift in the breaths (mix.lanes.music)"})
     if voice is not None and got.get("fx") is not None:
         fo = fx_over_voice(voice, got["fx"][:n], sr, words=got.get("words") or None)
         facts["fx_over_voice"] = fo

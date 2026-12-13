@@ -970,8 +970,9 @@ at `at`; `samples` (video level only) are cuts of the narration's recorded audio
 global (`'3:@word'`), a scene's own `sound.cues` scene-local. `Reel.synth` types: `additive noise sub swell shepard step rustle roomtone tone fm pluck modal granular sweep`; `Reel.synth.room(buffer, { rt60, damp, wet, slap })` a short reverb (the designer's blocks: "Designed effects").
 A cue or stinger at `'@end'` fails the build (it would never sound). A bed from a file (`file:`) is not built yet.
 A video that uses none of these keys sounds exactly as before. `reely render … --stems` also writes
-`<name>.music.wav .fx.wav .voice.wav .bed.wav` beside the mp4 (each bus at the mix's gain, before the limiter: they sum to
-the mix). `Reel.audio.grid()` → `{ tempo, beat, bar, meter, offset, lock, authored, mood, bars, track }` of the score.
+`<name>.music.wav .fx.wav .voice.wav .bed.wav` beside the mp4 (each bus at the mix's gain, before the limiter, less one
+trim shared by the four that keeps the loudest at −1 dBFS: they never clip and sum to the mix × the trim; record prints it,
+`trimDb`). `Reel.audio.grid()` → `{ tempo, beat, bar, meter, offset, lock, authored, mood, bars, track }` of the score.
 
 ### Motion (modules/motion.js)
 
@@ -1040,7 +1041,7 @@ the render is checked with `reely qa <file.mp4> --lufs -14`.
 loudness more than 6 LU under the level around it, outside a declared mute or freeze: a warning; more than 10 LU an
 error), the voice masked (in 300 Hz – 4 kHz the voice under 6 dB above everything else on more than 30 % of its spoken
 frames: a warning, an error when the median is under), the duck pumping (in a breath of 0.15–1.5 s the music's floor
-rising 4 dB over its level under the phrases either side, over 10 a minute: a warning), an effect over the voice (the fx stem's momentary loudness more than 3 LU above the voice's while a word is spoken — inside a word of the narration manifest, ± 0.1 s, so a breath before a phrase is not a word: a warning with its time, over 6 LU an error) and a loop's seam (the 1.5 LU dip: an error with `loop: { seam }`, else a warning);
+rising 4 dB over its level under the phrases either side, over 10 a minute: a warning), an effect over the voice (the fx stem's momentary loudness more than 3 LU above the voice's while a word is spoken — inside a word of the narration manifest, ± 0.1 s, so a breath before a phrase is not a word: a warning with its time, over 6 LU an error), the margin at the peak (`peak_margin`: in the voice's band, on a spoken word where the tension curve stands at 0.75 or more, the voice under 8 dB over the rest: a warning; `reely judge` scores it as `voice`, not required, weight 5) and a loop's seam (the 1.5 LU dip: an error with `loop: { seam }`, else a warning);
 `--no-mix` skips it.
 
 ### Cuts that move (engine.js push / slide, modules/morph.js match / morph, modules/cuts.js fold / curl / zoom / split …)
@@ -1120,7 +1121,9 @@ half scale, crf 26 veryfast, cache in `.proxy/`) — or judges the full record o
 without drawing, a scene without a person is never drawn for it — ≥ 95, reported per scene (`scenes`: grade, size,
 subject, weakest parts); graded — it earns weight × grade / 100; never the stylized cast), **tension** (the designed curve's Pearson r against the measured one, graded: no credit at r ≤ 0,
 the whole weight from r 0.8, a line between; passes from 0.6; with a curve only — the bar's `arc: 1` holds a video
-without one to the director's arc; not required, weight 15), **sync** (a block
+without one to the director's arc; not required, weight 15), **voice** (a narrated video whose curve reaches 0.75: on a spoken word there the voice stands
+≥ 8 dB over the music and the effects in its band — `mixqa.peak_margin` on the mix less its voice stem; not required,
+weight 5), **sync** (a block
 with `at: '@word'` arrives ≤ 0.35 s after it), **eyetrace** (no cut that makes the gaze jump over 45 % of the diagonal,
 no scene that never settles; not required, weight 5), **rewind** (the video's `rewind` moment is marked: in [at − 0.3, at + 0.8] s the
 picture peaks ≥ 3× the median motion, the sound swings ≥ 8 LU or a freeze / `mix.mute` starts; not required, weight 5),
@@ -1236,7 +1239,12 @@ cut's length (not one whose `duration` the scene writes) — and, by default, th
 below it a continuous particle field thins (to 0.3 + 1.4 × tension of its particles), the music bus rides −5…+2.5 dB and
 the effects −8…+3 dB with the curve (bus lanes where `mix.lanes` writes none), a genre score plays its notes as hard as
 the curve stands and marks only the cuts it calls for, and the director's stingers ring with it (the turn's hit on the
-curve's peak); in a calm breath the music stays ducked and at the peak the duck is up to 35 % shallower. 0.5 changes nothing (`'steady'`); without a curve nothing is installed. The fit is a component of `reely judge`'s headline score (graded by r, weight 15). `reely tension x.scene.js`
+curve's peak); in a calm breath the music stays ducked. **At the peak** of a narrated, breathing mix the words keep
+their margin and the music grows where no one speaks (audio.js `PEAK`): the duck under a phrase deepens by what the curve's
+lane lifted the music and 3 dB more × the lift (`Reel.audio.duckDepth(T)`), a breath of 1 s or more between phrases comes
+up 1.5 dB, and the music bus brightens (a 3 dB shelf at 5.2 kHz) and widens (its side × 1.45; L + R unchanged) — trees went
+from 3.7 to ≥ 8 dB of voice over the music at its peak (`describe().peakMix`; `breathe: false` keeps the old duck, a third
+shallower at the peak). 0.5 changes nothing (`'steady'`); without a curve nothing is installed. The fit is a component of `reely judge`'s headline score (graded by r, weight 15). `reely tension x.scene.js`
 is its diagnostic: it reads the judge's report of this build (or runs the judge) and plots the judge's own curves — the
 designed one against the measured motion and loudness, the loudness of the mix less its voice stem, what the curve
 shapes — so it prints the same r, the component's points, the score without it and how far it moved the headline.
@@ -1451,6 +1459,10 @@ within 0.1 s of a sound the file writes itself is left out; a sound whose moment
 0.45 s before one: reely qa hears the voice in 0.4 s windows; a long sound while 60 % of its length, up to 1.2 s, rings) plays 6 dB lower, a loud one (a thud, a boom: over −14 dB) lower again by its excess (a riser when its last 0.8 s run over speech). The style's own cut and title sounds and the director's
 seeded accents are off under a designed palette. Not read: a block's default stagger (only items with their own `at` /
 `land` sound) and the motion signature's tempo.
+**The classic effects under a word** (no palette, or `subtle`): an effect that sounds on a spoken word (from 0.1 s
+before its moment to 0.8 s after) has the fx bus 8 dB lower for exactly that word, ± 40 ms (`FX_UNDER`; the events are
+untouched, every other moment sounds as before; `mix: { fxUnder: 0 }` keeps them as written, `fxUnder: 6` another step);
+`describe().fxUnder` lists the spans. Fixture `tests/peakmix.scene.js` (`tests/browser/peakmix.py`, `tests/unit/peakmix.test.js`).
 **The mix** under a designed palette: the fx bus dips 4 dB around 2 kHz (Q 0.7) while a word is spoken, on top of the
 duck, and runs through a glue compressor (−22 dB, 2.5 : 1). `Reel.audio.describe().sfx` → `{ palette, events: [{ t, hit,
 fx, slot, gain, pitch }] }`. `Reel.synth`'s blocks: `tone` (sine triangle square saw pulse, a pitch contour), `fm`,

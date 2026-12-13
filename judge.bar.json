@@ -41,6 +41,11 @@
       "required": false, "weight": 15,
       "r": 0.6, "zero": 0.0, "full": 0.8, "arc": 0, "step": 0.5
     },
+    "voice": {
+      "about": "a narrated video whose tension curve reaches `peak` only: in the voice's band (300 Hz - 4 kHz), on the frames where a word is spoken and the designed curve stands at `peak` or higher, the median margin of the voice over the music and the effects (the mix less its voice stem; tools/mixqa.py peak_margin) is at least `margin` dB - the peak may be bigger between the phrases, never over the words",
+      "required": false, "weight": 5,
+      "margin": 8.0, "peak": 0.75
+    },
     "sync": {
       "about": "a block whose `at` names a word starts its entrance on the word and arrives later: it arrives more than `late` seconds after the word (land: '@word' lands it on the word)",
       "required": true, "weight": 5,
