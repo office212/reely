@@ -107,6 +107,18 @@ check(cap == 1.0 and "cap" in why[0], f"a platform target: the bitrate cap ({cap
 two_w, _ = C.cost(["pixel", "watercolor"], 80, "whatsapp")
 check(C.cost(["pixel"], 80, "whatsapp")[0] >= two_w >= dear, "a plan of two worlds costs between its styles")
 
+# ── a style added to the catalog moves no other concept's dice ──
+# (each decision draws its own number: the tie-break per style, the palette's, the tempo, the key — before, one stream ran
+# through every style's rating, so a new style anywhere in the list changed every concept's key and tempo)
+full = C.concepts("Why do cats purr", 3, 0, LED, None, CAT)
+picked = {s for c in full for s in [c["style"]] + [w["style"] for w in c["worlds"]]}
+spare = [s for s in CAT["styles"] if s not in picked]
+fewer = dict(CAT, styles=[s for s in CAT["styles"] if s != spare[-1]])
+less = C.concepts("Why do cats purr", 3, 0, LED, None, fewer)
+strip = lambda cs: [{k: c[k] for k in ("angle", "style", "palette", "music", "tension", "score")} for c in cs]
+check(strip(full) == strip(less), f"a style no concept takes changes none of them (without {spare[-1]}): {strip(full)} vs {strip(less)}")
+check(C.draw("x", 0, "a", "flat") == C.draw("x", 0, "a", "flat") != C.draw("x", 0, "a", "neon") and 0 <= C.draw("x", 1, "k") < 1, "draw: deterministic, one per decision, in [0, 1)")
+
 # ── fit ──
 hint = CAT["hints"]["blueprint"]
 word = next(iter(hint.get("topics", ["machine"])))

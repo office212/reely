@@ -52,7 +52,7 @@ def run(h):
     if concepts:
         first = json.dumps(concepts[0])
         text = src.decode("utf-8")
-        for want in ("pixel", "sunset", "crescendo", "mood=playful key=F tempo=108"):
+        for want in ("blueprint", "candy", "crescendo", "mood=playful key=Eb tempo=117", "shorts"):
             h.check(want in first and want in text, f"the file follows concept 1: {want}")
 
     # ── direct: every step green ──
