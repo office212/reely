@@ -10,7 +10,8 @@ judge_test.py — tools/judge.py's measures on synthetic inputs (the browser sid
   hook           a flat frame 0, a still opening, no title, a late first word each fail their check; a good opening is 5/5
   cost           a texture boil carries the //@texture fix; a projection over budget fails; no estimate is n/a
   loudness       a constant level is a wall; a 2 s drop of 40 LU is a hole, with its time; a lively arc passes
-  layout · loop · tension · sync   their verdicts and where; a block 0.85 s late carries the land fix
+  layout · loop · tension · sync   their verdicts and where; a block 0.85 s late carries the land fix; an item landing
+                 after 70 % of its scene is a warning under sync (tools/pacing.py), never a failure
   tension        graded: its credit rises with r from `zero` to `full`; designed is the curve, else the director's arc
                  (not a level one); the component of the score (points, the score without it, how far it moved it)
   verdict        a failed required measure fails the bar whatever the score; n/a measures are left out of the score;
@@ -231,6 +232,13 @@ def main():
     m = J.m_sync(blocks, starts, cfg["sync"])
     check(m["pass"] is False and m["value"] == 1 and m["findings"][0]["fix"] == {"type": "land", "scene": 2, "block": 1, "at": "@ice", "blockType": "figure"}
           and abs(m["where"][0]["t"] - 4.0) < 1e-9, f"sync: {m['findings']}")
+    # a block item that lands after 70 % of its scene: a warning under sync, never a failure (tools/pacing.py)
+    items = [{"scene": 2, "block": 1, "type": "flow", "item": 3, "label": "vapour flies", "lands": 5.9, "share": 0.756, "dur": 7.8, "own": True},
+             {"scene": 2, "block": 1, "type": "flow", "item": 2, "label": "leaf sweats", "lands": 3.0, "share": 0.38, "dur": 7.8, "own": False}]
+    m = J.m_sync([], starts, cfg["sync"], items)
+    check(m["pass"] is True and m["credit"] == 1 and len(m.get("warnings") or []) == 1 and m["warnings"][0]["item"] == 3
+          and "76 %" in m["warnings"][0]["what"] and "land: '@word'" in m["warnings"][0]["what"] and "after 70 %" in m["text"], f"sync: a late item warns: {m}")
+    check(not J.m_sync([], starts, cfg["sync"], items[1:]).get("warnings"), "sync: an item in time does not warn")
 
     # ── the verdict ──
     ms = [J.result("hook", cfg["hook"], 1, 1, True, ""), J.result("loudness", cfg["loudness"], 0, 4, False, ""), J.skipped("loop", cfg["loop"], "n/a")]

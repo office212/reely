@@ -627,8 +627,11 @@ def cmd_narrate(a):
         fail(str(e))
     # Every scene's own pace: `lead` / `tail` in seconds or `pace: 'tight'` next to `say`; --lead / --tail are the defaults.
     paces, wrong = [], []
+    looping = builder.parse_meta(scene.read_text(encoding="utf-8")).get("loop") == "on"
     for i, ask in enumerate(script.get("pace") or [None] * len(scenes)):
         lead, tail, bad = builder.scene_pace(ask, a.lead, a.tail, where=f"scene {i + 1}")
+        if builder.hook_lead(i, ask, looping):
+            lead = min(lead, builder.HOOK_LEAD)  # the hook: scene 1's first word by 0.3 s unless it writes its own pace
         wrong += bad
         paces.append({"lead": lead, "tail": tail, "asked": tuple(k for k, v in (("lead", lead), ("tail", tail)) if abs(v - getattr(a, k)) > 1e-9 or (ask or {}).get(k) is not None)})
     if wrong:

@@ -107,13 +107,92 @@
     return t > 0 ? t - len - 1e-6 : PRESENT;
   };
   const timed = it => !!it && (it.at != null || it.land != null);
-  /** Start time of every item: its own `at` / `land`, else the block's start plus a stagger that fits the scene. */
+  /**
+   * The share of its scene by which a block's untimed items have all landed (the viewer then holds the whole picture for
+   * the rest of the scene), and the share after which an item lands too late (`reely check` and `reely judge` warn).
+   */
+  const LAND_BY = 0.55,
+    LATE_AFTER = 0.7,
+    MIN_STEP = 0.2;
+  /** Words a label shares with any sentence: never a reason to land an item on them. */
+  const STOP = new Set(
+    'the a an and or of to in on at by for from with into onto over under up down out off is are was were be it its this that these those than then as so not no all every each one two'.split(' '),
+  );
+  const keyOf = w =>
+    String(w)
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]/gu, '');
+  /**
+   * The items' times when the stagger would land the last untimed item after LAND_BY of the scene: an untimed item whose
+   * label (or `when`) names a word of the say lands on that word, if it keeps the items in order and lands in time; the
+   * others follow on a stagger compressed so the last has landed by LAND_BY (never closer than MIN_STEP apart).
+   */
+  function paced(S, items, T, times, len) {
+    const limit = LAND_BY * S.dur,
+      free = items.map((it, i) => (timed(it) ? -1 : i)).filter(i => i >= 0),
+      m = free.length,
+      step = m > 1 ? Math.max(MIN_STEP, Math.min(times[free[1]] - times[free[0]], (limit - len - T) / (m - 1))) : 0,
+      words = S.words || [],
+      out = times.slice();
+    let prev = -Infinity,
+      k = 0;
+    items.forEach((it, i) => {
+      if (timed(it)) {
+        if (out[i] > -Infinity) prev = out[i];
+        return;
+      }
+      const slot = Math.max(T + step * k, prev + MIN_STEP),
+        left = m - 1 - k++,
+        keys = String((it && (it.label != null ? it.label : it.when)) || '')
+          .split(/\s+/)
+          .map(keyOf)
+          .filter(w => w.length > 2 && !STOP.has(w));
+      let best = null;
+      for (const w of words) {
+        const at = w.t0 - len - 1e-6;
+        if (keys.includes(w.key) && at >= T && at >= prev + MIN_STEP && w.t0 + left * MIN_STEP <= limit + 1e-9) {
+          best = at;
+          break;
+        }
+      }
+      out[i] = best != null ? best : slot;
+      prev = out[i];
+    });
+    return out;
+  }
+  /**
+   * Start time of every item: its own `at` / `land`, else the block's start plus a stagger that fits the scene — and when
+   * that would land the last untimed item after LAND_BY of the scene, `paced` times them (the word that names them, or a
+   * tighter stagger). A block that writes `stagger` or `land` keeps its arithmetic.
+   */
   function itemTimes(S, spec, items, T) {
     const n = items.length,
       f = staggerF(S),
       step = spec.stagger != null ? +spec.stagger : f === 1 ? clamp((S.dur - T - 1.6) / Math.max(1, n), 0.25, 0.8) : f * clamp((S.dur - T - 1.6) / Math.max(1, n), 0.25, 0.8);
     let auto = 0;
-    return items.map(it => (it && it.at != null ? startOf(S, it.at) : it && it.land != null ? landOf(S, it.land, lengthOf(spec, false, S)) : T + step * auto++));
+    const times = items.map(it => (it && it.at != null ? startOf(S, it.at) : it && it.land != null ? landOf(S, it.land, lengthOf(spec, false, S)) : T + step * auto++));
+    if (spec.stagger != null || spec.land != null || !(T > -Infinity) || !auto || !(S.dur > 0)) return times;
+    const len = lengthOf(spec, false, S);
+    let last = -Infinity;
+    items.forEach((it, i) => timed(it) || (last = Math.max(last, times[i])));
+    return last + len > LAND_BY * S.dur + 1e-9 ? paced(S, items, T, times, len) : times;
+  }
+  /**
+   * When each item of a block made of items lands (scene-local seconds): [{ item, label, start, lands, share }] — what
+   * `reely check` and `reely judge` read to warn of an item that lands after LATE_AFTER of the scene. [] for a block
+   * without items or one that is there from the first frame.
+   */
+  function itemLands(S, spec) {
+    const def = types[spec && spec.type];
+    if (!def || !def.items) return [];
+    const items = def.items(spec) || [],
+      { T, ev } = timing(S, spec);
+    if (!(T > -Infinity)) return [];
+    const len = lengthOf(spec, false, S);
+    return itemTimes(S, spec, items, ev(0)).map((t, i) => {
+      const it = items[i] || {};
+      return { item: i + 1, label: String(it.label != null ? it.label : it.when != null ? it.when : ''), start: t, lands: t + len, share: S.dur > 0 ? (t + len) / S.dur : 0 };
+    });
   }
   /**
    * The factor a block's own default delays shrink by in a short beat — the badge after the block, the lens, the count,
@@ -1079,6 +1158,9 @@
     types,
     timing,
     entrance,
+    itemLands,
+    LAND_BY,
+    LATE_AFTER,
     PRESENT,
     paces,
     scalers,

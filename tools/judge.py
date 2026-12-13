@@ -531,8 +531,12 @@ def m_tension(times, designed, measured, starts, cfg, source="curve"):
     return out
 
 
-def m_sync(blocks, starts, cfg):
-    """Blocks timed to a word with `at` (their entrance starts on it) that arrive more than `late` seconds after the word."""
+def m_sync(blocks, starts, cfg, items=None):
+    """
+    Blocks timed to a word with `at` (their entrance starts on it) that arrive more than `late` seconds after the word.
+    `items` (tools/pacing.LATE_JS): when every item of a block lands — one that lands after 70 % of its scene is a warning
+    under the measure (`warnings`), never a failure: the whole picture is on screen only briefly before the cut.
+    """
     late = [b for b in blocks or [] if b["late"] > cfg["late"] + 1e-9]
     where, findings = [], []
     for b in late:
@@ -543,7 +547,13 @@ def m_sync(blocks, starts, cfg):
     worst = max((b["late"] for b in late), default=0.0)
     text = f"{len(late)} block(s) arrive after their word" + (f" (the latest {worst:.2f} s after it)" if late else "") if late else f"every block timed to a word is there by it (within {cfg['late']:g} s)"
     advice = None if ok else "land: '@word' instead of at: '@word' — the entrance then ENDS on the word"
-    return result("sync", cfg, len(late), 0, ok, text, where, advice, findings)
+    out = result("sync", cfg, len(late), 0, ok, text, where, advice, findings)
+    from tools import pacing
+    slow = pacing.findings(items)
+    if slow:
+        out["text"] += f" · ! {len(slow)} item(s) land after {pacing.LATE_AFTER * 100:.0f} % of their scene"
+        out["warnings"] = [dict(place(starts[w["scene"] - 1] + w["lands"], starts, None, w["message"]), item=w["item"], block=w["block"], share=w["share"]) for w in slow]
+    return out
 
 
 def m_rewind(moment, val, has, curve, holds, mutes, starts, fps, cfg):
@@ -1034,6 +1044,8 @@ def collect(p, bar, n_frames, file_diffs=None, loop=False, out=None, say=print):
     times = [round(k * step, 6) for k in range(int((D - 1 / FPS) / step) + 1)]
     facts = p.eval(PAGE_JS, [times, hook])
     facts["times"] = times
+    from tools import pacing
+    facts["items"] = p.eval(pacing.LATE_JS)  # when every block item lands: the sync measure's warnings
     from tools import realism
     facts["shots"] = p.eval(realism.SHOTS_JS)  # every scene's shot (realistic) and 2D camera move: the taste measure
     diffs = dict(file_diffs or {})
@@ -1184,7 +1196,7 @@ def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
         m_loudness(curve, target, D, starts, cfg["loudness"], facts.get("mutes")),
         m_layout(layout, starts, cfg["layout"]),
         tension_measure(times, designed, source, val, has, curve, facts.get("scoreDb"), starts, cfg["tension"], facts.get("mutes") or ()),
-        m_sync(facts["sync"], starts, cfg["sync"]),
+        m_sync(facts["sync"], starts, cfg["sync"], facts.get("items")),
         m_eyetrace(facts.get("eyetrace"), cfg["eyetrace"]),
         m_rewind(facts.get("moment"), val, has, curve, facts.get("holds"), facts.get("mutes"), starts, FPS, cfg["rewind"]),
         m_taste(starts, facts.get("shots"), meta.get("style"), cfg["taste"], narrated=bool(meta.get("narration"))),
@@ -1343,6 +1355,8 @@ def say_report(rep, say=print):
                     say(f"        {ln}")
             elif m.get("advice"):
                 say(f"      → {m['advice']}")
+        for w in m.get("warnings") or []:
+            say(f"      ! {w.get('what', '')}")
     tp = rep.get("tension")
     if tp:
         say(f"  tension component: {tp['points']:.1f} of {tp['of']:.1f} points ({SOURCE[tp['source']]}, r {tp['r']:.2f}) · "

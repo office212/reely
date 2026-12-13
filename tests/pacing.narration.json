@@ -1,0 +1,15 @@
+{
+  "format": "reely-narration/1",
+  "revision": 1,
+  "voice": "estimate 155 wpm (no audio)",
+  "audio": null,
+  "audioSha256": null,
+  "lead": 0.9,
+  "tail": 0.7,
+  "duration": 17.01,
+  "scenes": [
+    {"text": "Water never stays in one place for long.", "start": 0.0, "duration": 4.04, "lead": 0.3, "words": [["Water", 0.3, 0.74], ["never", 0.74, 1.18], ["stays", 1.18, 1.62], ["in", 1.62, 1.796], ["one", 1.796, 2.06], ["place", 2.06, 2.499], ["for", 2.499, 2.763], ["long.", 2.763, 3.115]]},
+    {"text": "Heat lifts it, wind carries it, rain drops it.", "start": 4.04, "duration": 5.34, "words": [["Heat", 4.94, 5.292], ["lifts", 5.292, 5.732], ["it,", 5.732, 5.908], ["wind", 6.128, 6.48], ["carries", 6.48, 7.095], ["it,", 7.095, 7.271], ["rain", 7.491, 7.843], ["drops", 7.843, 8.283], ["it.", 8.283, 8.459]]},
+    {"text": "In the morning it is cold, at noon it warms up, and late at night it cools again.", "start": 9.38, "duration": 7.63, "words": [["In", 10.28, 10.456], ["the", 10.456, 10.72], ["morning", 10.72, 11.336], ["it", 11.336, 11.512], ["is", 11.512, 11.688], ["cold,", 11.688, 12.04], ["at", 12.259, 12.435], ["noon", 12.435, 12.787], ["it", 12.787, 12.963], ["warms", 12.963, 13.403], ["up,", 13.403, 13.579], ["and", 13.799, 14.063], ["late", 14.063, 14.415], ["at", 14.415, 14.591], ["night", 14.591, 15.031], ["it", 15.031, 15.207], ["cools", 15.207, 15.647], ["again.", 15.647, 16.086]]}
+  ]
+}

@@ -21,7 +21,8 @@ THE MODEL — per second s of the video, a hazard h(s) (the share of the remaini
 The hook's strength (0…1) is half the share of its checks that passed (frame 0 a picture, change, no still run, a
 title, the first word) and half its opening motion (ramp(mean change, 0.5, 3.0)).
 
-    model(D, starts, motion, hook, gaps, tension) → {t, r, hazard, drivers, at3, half, end, avg, ...}
+    model(D, starts, motion, hook, gaps, tension) → {t, r, hazard, drivers, at3, half, end, avg, causes, ...}
+                                                   (causes: each part's hazard summed over the video — what costs the most)
     plot(path, rep, starts, title)                 → out/<name>/retention.latest.png
 """
 
@@ -97,10 +98,15 @@ def model(D, starts, motion, hook, gaps=(), tension=None):
         k = min(n - 1, int(t))
         span = ts[k + 1] - ts[k] or 1.0
         return out_r[k] + (out_r[k + 1] - out_r[k]) * (t - ts[k]) / span
+    causes = {}
+    for d in drivers:
+        for k2, v in d["parts"].items():
+            causes[k2] = causes.get(k2, 0.0) + v
     worst = sorted((d for d in drivers if d["why"] not in ("drift", "hook")), key=lambda d: -d["hazard"])[:3]
     return {"format": FORMAT, "about": ABOUT, "t": ts, "r": out_r, "hazard": hazard, "hook": round(hook, 3),
             "at3": round(at(3.0), 3), "half": round(at(D / 2), 3), "end": round(out_r[-1], 3), "avg": round(avg, 3),
-            "drops": [{"t": d["t"], "why": d["why"], "hazard": d["hazard"]} for d in worst]}
+            "drops": [{"t": d["t"], "why": d["why"], "hazard": d["hazard"]} for d in worst],
+            "causes": {k2: round(v, 4) for k2, v in sorted(causes.items(), key=lambda kv: -kv[1])}}
 
 
 def summary(rep):

@@ -4651,7 +4651,9 @@
     if (typeof o.at === 'string') o.at = S.at(o.at);
     if (!o.rot && ![S.def.title, t].some(x => x && x.y != null)) o.fitTop = true;
     const own = [S.def.title || t, t].some(x => x.at != null || x.times != null || x.enter != null);
-    if (o.at <= 0 || o.enter === 'none' || (meta.loop === 'on' && !own)) {
+    // The hook: scene 1's title is on its first frame unless the scene file times it (`at`, `times`, `enter`) — a viewer
+    // decides in the first second whether to stay, and an empty title band is a second spent on nothing.
+    if (o.at <= 0 || o.enter === 'none' || (meta.loop === 'on' && !own) || (S.i === 0 && !own)) {
       o.at = 0;
       o.enter = 'none';
     }

@@ -53,7 +53,7 @@
         say: 'The pull starts up in the leaves. Sunlight warms them, and water escapes as vapour through thousands of tiny pores.',
         camera: 'push-in',
         particles: [{ kind: 'steam', layer: 'back', origin: [540, 760], count: 14, from: '@vapour' }],
-        block: { type: 'flow', steps: [{ label: 'sun warms', object: 'sun' }, { label: 'leaf sweats', object: 'leaf', at: '@water' }, { label: 'vapour flies', object: 'cloud', at: '@vapour' }] } },
+        block: { type: 'flow', steps: [{ label: 'sun warms', object: 'sun' }, { label: 'leaf sweats', object: 'leaf', land: '@warms' }, { label: 'vapour flies', object: 'cloud', land: '@water' }] } },
       // 7. turn — the rewind moment
       { bg: 'vivid', title: 'One long *rope*', transition: { type: 'morph', from: 'leaf', to: 'drop' },
         say: 'And water clings to water. The whole column is *one rope*.',
@@ -69,7 +69,7 @@
       { bg: 'warm', title: 'The sun is *drinking*', transition: { type: 'slide', dir: 'up' },
         say: 'So the tree is not really drinking at all. The sun is. At noon the pull is strongest, and at night, with the pores shut, it rests.',
         camera: { move: 'drift', dir: 'right' },
-        block: { type: 'timeline', events: [{ when: 'dawn', label: 'pores open', object: 'leaf' }, { when: 'noon', label: 'the strongest pull', object: 'sun', at: '@noon' }, { when: 'night', label: 'pores shut, it rests', object: 'moon', at: '@night' }] } },
+        block: { type: 'timeline', events: [{ when: 'dawn', label: 'pores open', object: 'leaf' }, { when: 'noon', label: 'the strongest pull', object: 'sun', land: '@noon' }, { when: 'night', label: 'pores shut, it rests', object: 'moon', land: '@pull' }] } },
       // 10. closer
       { bg: 'day', title: 'Fountains of *sunlight*', transition: { type: 'panels', count: 3, dir: 'left' },
         say: 'So every forest on the globe is a giant fountain, and sunlight is its pump.',

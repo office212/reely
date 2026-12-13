@@ -756,6 +756,11 @@ def main():
         camera_at = (lambda t: lambda: page.evaluate(CAMERA_JS, t)) if has_camera else (lambda t: None)  # noqa: E731
         info = page.evaluate(STYLE_JS)
         worlds = page.evaluate(WORLDS_JS)  # living styles: None for a video of one style
+        from tools import pacing as _pacing
+        try:
+            late_items = _pacing.findings(page.evaluate(_pacing.LATE_JS))  # block items that land after 70 % of their scene
+        except Exception:  # noqa: BLE001 — a page without blocks.js (a hand-drawn video) has none
+            late_items = []
         soft3d = info["gpu"] and not a.gpu  # a WebGL style on the CPU rasteriser: a frame costs seconds, so every one counts
         hashes = {}
         if soft3d:
@@ -922,11 +927,13 @@ def main():
         thin = _density.findings(dense, cost)  # sparse and dead scenes: warnings with a fix, never an error
         for f in thin:
             print(f"  ! {f['kind']}: {f['message']}")
+        for f in late_items:  # a warning with a fix, never an error
+            print(f"  ! pacing: {f['message']}")
         if dense and not thin:
             print("  ✓ density: no block scene is sparse or dead")
         report = out.parent / "layout.latest.json"
         report.write_text(json.dumps({"video": str(html), "errors": len([f for f in found if f["level"] == "error"]), "findings": found,
-                                      "brokenFrames": [{"t": t, "scene": scene_of(t), "message": m} for t, m in broken], "cost": cost, "density": thin}, indent=1, ensure_ascii=False), encoding="utf-8")
+                                      "brokenFrames": [{"t": t, "scene": scene_of(t), "message": m} for t, m in broken], "cost": cost, "density": thin, "pacing": late_items}, indent=1, ensure_ascii=False), encoding="utf-8")
         print(f"layout report  {report}  ({len([f for f in found if f['level'] == 'error'])} errors, {len([f for f in found if f['level'] != 'error'])} warnings)")
     sys.exit(1 if errors or mismatches or (a.strict and over) or layout_errors or broken else 0)
 
