@@ -248,7 +248,7 @@
     order: 64,
     about:
       "the score listens to the narrator — `voicescore: { follow: true }`: the generative score thins its pad and drops the arpeggio under every phrase, plays a pickup into each breath, and resolves a sentence that rises (a question) to a suspended chord and one that falls home (the voice's pitch: window.__VOICE__.pitch); `groove: 'beat' | 'half'` is `reely narrate --groove`: the stressed syllables on the beat grid",
-    keys: { video: ['voicescore'], meta: ['narration', 'music'] },
+    keys: { video: ['voicescore'], audio: ['voicescore'], meta: ['narration', 'music'] },
     catalog: [
       {
         title: "Voicescore (`voicescore: { … }` next to `scenes`; `reely narrate … --groove` reads `groove`)",

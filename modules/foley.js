@@ -731,7 +731,7 @@
     order: 62,
     about:
       "automatic foley and spatial sound — `foley: 'auto' | { density, palette, gain }` listens to the picture (Reel.marks, the camera, the tracks, the cuts, the world changes) and places Reel.synth taps, knocks, ticks, swishes, thumps and air at their exact times on the fx bus, never doubling a sound the video makes; every foley sound (and an sfx, cue or bed with a `source`) is panned where its cause is on screen and placed at its depth; `mix: { spatial: false }` turns that off",
-    keys: { video: ['foley'], mix: ['spatial'] },
+    keys: { video: ['foley'], audio: ['foley'], mix: ['spatial'] },
     validate,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

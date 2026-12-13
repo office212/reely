@@ -19,7 +19,7 @@
   Reel.video({
     rewind: '7:@phone',
     tension: [['1:0', 0.5], ['2:0', 0.3], ['4:0', 0.4], ['6:0', 0.6], ['7:@phone', 1, 'inQuad'], ['8:0', 0.5], ['9:0', 0.3], ['@end', 0.55]],
-    sound: { cues: [{ at: '7:@phone', synth: { type: 'sub', f: 48, dur: 0.9 }, gain: 0.8 }, { at: '7:@phone-0.15', fx: 'whoosh' }] },
+    sound: { cues: [{ at: '7:@phone.end+0.2', synth: { type: 'sub', f: 48, dur: 0.9 }, gain: 0.8 }, { at: '7:@phone.end+0.2', fx: 'whoosh' }] },
     mix: { lanes: { music: [['1:0', -3.6], ['2:0.06', -6, 'ioSine'], ['4:2.56', -4.7, 'ioSine'], ['6:3.32', -2, 'ioSine'], ['7:4.13', 2, 'ioSine'], ['7:4.63', -2.5, 'ioSine'], ['8:0.25', -3.6, 'ioSine'], ['8:7.25', -5.9, 'ioSine'], ['10:5.53', -3, 'ioSine']] } },
     scenes: [
       // 1. hook
