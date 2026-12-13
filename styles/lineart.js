@@ -36,19 +36,26 @@
     return M.key === 'day' || M.key === 'soft' ? P.accent : K.sink(M.hue, 0.62);
   }
   const isAccent = c => c === P.accent || c === cur.spot;
+  /**
+   * The one colour of a library object whose colour IS its meaning (objects.js `semantic`: the sea, a leaf, the sun, the
+   * lit Moon): its own hue takes the accent's place — the same lightness the accent has on this page, so the picture
+   * keeps one weight of colour; a palette of few inks has already made it a tint (objects.js semanticOf), and it stays one.
+   */
+  const semSpot = c => (cur.dark ? K.lift(c, 0.74) : K.sink(c, 0.62));
 
-  /** A shape: the accent block behind, the page inside, the pen line around. */
+  /** A shape: the accent block behind (a semantic object's own hue), the page inside, the pen line around. */
   function form(ctx, path, c, o, lw) {
+    const sem = o.semantic && !o.char ? semSpot(c) : null;
     if (!o.char || o.block) {
       ctx.save();
       ctx.translate(OFF[0], OFF[1]);
       path();
-      ctx.fillStyle = isAccent(c) ? cur.spot : cur.tint;
+      ctx.fillStyle = sem ? K.mx(cur.page, sem, cur.dark ? 0.8 : 0.85) : isAccent(c) ? cur.spot : cur.tint;
       ctx.fill();
       ctx.restore();
     }
     path();
-    ctx.fillStyle = isAccent(c) && !o.char ? K.mx(cur.inside, cur.spot, 0.3) : cur.inside;
+    ctx.fillStyle = sem ? K.mx(cur.inside, sem, cur.dark ? 0.85 : 0.34) : isAccent(c) && !o.char ? K.mx(cur.inside, cur.spot, 0.3) : cur.inside;
     ctx.fill();
     path();
     ctx.strokeStyle = cur.line;
@@ -64,14 +71,14 @@
       },
       stroke(ctx, D, o, c, w) {
         K.line(ctx, D);
-        ctx.strokeStyle = isAccent(c) ? cur.spot : cur.line;
+        ctx.strokeStyle = o.semantic ? semSpot(c) : isAccent(c) ? cur.spot : cur.line;
         ctx.lineWidth = o.pencil ? 3 : w > 20 ? PEN * 1.6 : PEN;
         ctx.stroke();
       },
       dot(ctx, x, y, r, o, c) {
         if (r < 12) {
           shapes.circle(ctx, x, y, r);
-          ctx.fillStyle = isAccent(c) ? cur.spot : cur.line;
+          ctx.fillStyle = o.semantic ? semSpot(c) : isAccent(c) ? cur.spot : cur.line;
           return ctx.fill();
         }
         form(ctx, () => shapes.circle(ctx, x, y, r), c, o, PEN);

@@ -56,7 +56,9 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       (--loop: a seamless loop — //@loop on, its seam, fit=on — and a loop's seam measured by
                                       `reely loopqa` after the qa, exit 10 when it fails; see "Loop mode")
 ./reely fingerprint videos/<name>.scene.js   each scene's layout against the delivered ones in videos/.ledger.json (exit 1 on
-                                      an equal layout, a warning from 80 % shared cells; --add records a delivered video)
+                                      an equal layout, a warning from 80 % shared cells; --add records a delivered video;
+                                      --propose: a re-layout of each drifting scene, measured, as a diff — --fix writes it;
+                                      see "Layout variety")
 ./reely reverse out/<name>/<name>.mp4   the scene file + narration manifest back out of a Reely mp4, byte for byte (record.py
                                       embeds them; --no-script leaves them out); any other mp4 → a measured scaffold
 ./reely loopqa videos/<name>.scene.js  a //@loop on video's seam: picture (frame D vs 0, the wrap's step, colour), beat and sound (level, spectrum, the voice's room) → loopqa.latest.json (--fix)
@@ -722,9 +724,14 @@ The frame is 1080×1920 (at another aspect: "Aspect ratios" below). `Reel.ZONES`
 | `title` | y ≈ 215–500 | the headline |
 | `stage` | x 120–960, y 540–1330 | where blocks draw (`S.stage`) |
 | `stageActor` | x 120–960, y 540–1100 | the stage when the scene has an actor (the actor stands below it) |
-| `captions` | chip bottom at y 1510 | word-by-word captions from the manifest |
+| `captions` | chip bottom at y 1510 | word-by-word captions from the manifest, cut into phrases (below) |
 
 Videos with `say` / blocks use this "safe" layout automatically (captions sit above the bottom strip).
+**The caption phraser** (engine.js `phrase`, `breakCost`): a chip (4 words, 22 letters) or a phrase caption (3, 16) never
+breaks inside a number and its unit ("four hundred litres", "twenty nine and a half days"), a name, or an article's or a
+short preposition's phrase ("into the sky"); it breaks at punctuation, at the voice's pauses and before *and* *but* *so*;
+one word alone only when nothing else fits. A chip runs over its limits (at most two words and 60 % more letters, two
+lines) only to keep a number or a name whole. Tests: `tests/unit/captions.test.js`, `tests/browser/caption_phrases.py`.
 
 ### Aspect ratios (`//@aspect`, tools/aspect.py)
 
@@ -1543,6 +1550,17 @@ bad one). Every write and every build checks the contrast bounds: on each of the
 deterministically). A missing or invalid genome fails the build with one line (`//@style genome:x: no
 styles/genomes/x.json (have: …)`). Hand-written styles are untouched. Fixtures: `tests/genome*.scene.js`.
 
+### Layout variety (tools/relayout.py)
+
+`reely fingerprint x.scene.js --propose` gives every scene ≥ 80 % like a delivered one (or equal) another composition,
+never another content: two blocks swap slots or turn from a stack into a row; a block alone moves to a side of the stage
+or lower and smaller (`box:`); a counter's icon becomes a figure above it (`blocks: [figure top, counter bottom]`). Each
+candidate is built (beside the file, hidden, then removed) and measured as the fingerprint measures, with the layout QA;
+the proposal is the least like any delivered scene, under 80 %, with no layout error, printed as a diff. `--fix` writes
+it; `reely perfect` lists it for a person (`--no-layout`). `reely concepts --scaffold` and `reely new` deal each scene
+an arrangement from `relayout.ARRANGEMENTS` by its role, the ones the ledger used least first, never twice in a row.
+Tests: `tests/unit/relayout_test.py`, `tests/browser/relayout.py`.
+
 ### Variety (tools/stylediff.py)
 
 `reely style distance` draws the same reference scene, `tests/variety.scene.js` (four scenes: a title, a figure, a chart,
@@ -2139,8 +2157,10 @@ Entrance (what `land` counts back from): 0.6 s for the container; the level then
 Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).
 Every object is drawn with the active style's brushes and takes its colours from the active palette — the palette colour
 nearest its natural one. An object whose colour is what it shows (`globe` `drop` `leaf` `tree` `seed` `sun` `ice` `snowflake`
-`flame`: objects.js `semantic`) keeps that hue in every palette: the nearest palette colour of the right hue, else a hint
-(the nearest colour turned to the hue, its lightness kept; a tint in a palette of one or two inks; a palette of greys as it is).
+`flame` `moonphase` `bee` `flower` `volcano` `bottle` `tap` `battery`: objects.js `semantic`) keeps that hue in every palette:
+the nearest palette colour of the right hue, else a hint (the nearest colour turned to the hue, its lightness kept; a tint in
+a palette of one or two inks; a palette of greys as it is). The brush is told (`semantic: true`), so a style of one accent
+colour shows it its own way: lineart gives such a shape its own hue where every other shape has the accent.
 
 | object | what it is |
 |---|---|
@@ -2177,6 +2197,19 @@ nearest its natural one. An object whose colour is what it shows (`globe` `drop`
 | `question` | a question mark |
 | `check` | a tick |
 | `cross` | an X |
+| `moonphase` | the Moon in a phase — params: { phase: 0…1 } (0 new → 0.25 first quarter → 0.5 full → 0.75 last quarter → 1 new; waxing lit on the right) or a name: 'new' 'crescent' 'quarter' 'gibbous' 'full' 'waning gibbous' 'last quarter' 'waning crescent' *(parametric)* |
+| `bee` | a honeybee facing right: a striped body, two wings, antennae |
+| `flower` | a flower: five petals round a yellow heart on a green stem with a leaf |
+| `bacteria` | a rod-shaped bacterium with a whip of a flagellum (bacteria, germs, microbes) |
+| `brain` | a human brain from the side: the folded cerebrum, the cerebellum and the stem |
+| `volcano` | an erupting volcano: a cone, lava pouring from the crater, a plume of ash |
+| `bottle` | a glass bottle with a cap and a label, half full (soda, water, a drink) |
+| `tap` | a water tap (a faucet) with a drop falling from it |
+| `magnet` | a horseshoe magnet: a red U with silver poles |
+| `battery` | a battery standing up, its charge in bars — params: { charge: 0…1 } (default 0.75; a quarter or less shows red) *(parametric)* |
+| `cup` | a mug of hot coffee, steam rising (coffee, tea, a hot drink) |
+| `atom` | an atom: a nucleus and three electrons on crossed orbits |
+| `clock` | a clock face — params: { h: 10, m: 10 } (the time it shows) *(parametric)* |
 
 ### Realistic catalog (`//@style realistic`)
 

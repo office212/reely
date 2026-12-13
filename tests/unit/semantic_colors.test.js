@@ -33,6 +33,9 @@ const WATER = [195, 275], GREEN = [100, 192], SUNNY = [40, 110], ICY = [170, 275
 const WANT = {
   'globe.a': [WATER, 'the sea'], 'globe.b': [GREEN, 'the land'], 'drop.a': [WATER, 'water'], 'leaf.a': [GREEN, 'a leaf'], 'tree.a': [GREEN, 'the crown'],
   'seed.b': [GREEN, 'the sprout'], 'sun.a': [SUNNY, 'the sun'], 'snowflake.a': [ICY, 'ice'], 'ice.a': [ICY, 'ice'], 'flame.a': [FIRE, 'fire'], 'flame.b': [FIRE, 'fire'],
+  // the library, grown (tests/unit/objects_grown.test.js)
+  'moonphase.a': [SUNNY, 'moonlight'], 'bee.a': [SUNNY, 'a bee'], 'flower.b': [SUNNY, "the flower's heart"], 'flower.c': [GREEN, 'the stem'],
+  'volcano.b': [FIRE, 'lava'], 'bottle.b': [WATER, 'the water'], 'tap.b': [WATER, 'the water'], 'battery.a': [GREEN, 'the charge'],
 };
 const inRange = (h, [a, b]) => (h - a + 362) % 360 <= ((b - a + 360) % 360) + 2;
 const families = list => {

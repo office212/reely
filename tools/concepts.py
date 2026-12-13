@@ -49,6 +49,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from tools import _rhythm  # noqa: E402
+from tools import fingerprint, relayout  # noqa: E402
 
 HELP = "three competing concepts for a topic (thesis, style or worlds, palette, sound, tension arc, loop, rewind moment), scored for novelty against the ledger, cost against //@deliver and fit"
 
@@ -453,9 +454,11 @@ def check_concept(c, cat):
 
 
 # ── the scaffold ───────────────────────────────────────────────────────────
-def scaffold(topic, c, durations=None, loop=False):
+def scaffold(topic, c, durations=None, loop=False, ledger=None):
     """
     A scene file that builds, from a concept: its //@ keys, its video-level keys and one placeholder scene per scene.
+    Each scene's blocks are an arrangement the delivered scenes of the ledger (default videos/.ledger.json) used least
+    (tools/relayout.arrangements), so a new video does not start from the template the last ones were built on.
     loop (--loop): a seamless loop whatever the concept — //@loop on, the score fit to whole bars, `loop: { seam: 'auto' }`.
     """
     if loop:
@@ -468,15 +471,19 @@ def scaffold(topic, c, durations=None, loop=False):
     # the director's arc as lengths (tools/_rhythm.py): short beats among long ones, never all one length
     durs = durations or _rhythm.durations(n)
     budget = _rhythm.spoken(n, c["seconds"])  # words that fill the concept's length in the neural voice
-    blocks = ["{ type: 'figure', object: 'question', label: '<the question>', at: 0 }", "{ type: 'figure', object: 'star', label: '<what changes>' }",
-              "{ type: 'flow', steps: [{ label: '<first>' }, { label: '<then>' }] }"]
+    if ledger is None:
+        try:
+            ledger = fingerprint.load_ledger()
+        except fingerprint.LedgerError:
+            ledger = {}
+    arranged = relayout.arrangements(n, ledger, _rhythm.roles(n))
     scenes = []
     for i in range(n):
         mark = "  // the turn: the rewind moment — " + c["rewind"]["moment"] if i + 1 == c["turn"] and not c["loop"] else ""
         title = js(f"<scene {i + 1} title>")
         first = ", transition: { intro: false }" if i == 0 and not loop else ""  # in a loop it would make the wrap a hard cut
         scenes.append(f"      // {i + 1}. {_rhythm.roles(n)[i]} · say ≈ {budget[i]} words\n"
-                      f"      {{ bg: 'day', title: {{ text: {title}, at: 0 }}{first}, block: {blocks[i % len(blocks)]} }},{mark}")
+                      f"      {{ bg: 'day', title: {{ text: {title}, at: 0 }}{first}, {arranged[i][1]} }},{mark}")
     head = "\n".join(["//@title " + topic[:1].upper() + topic[1:], "//@bg #10131f", "//@ui #ffffff", *c["header"]["meta"], "//@fonts default",
                       "//@durations " + ", ".join(f"{d:g}" for d in durs)])
     body = "\n".join("    " + ln for ln in c["header"]["video"])
@@ -585,7 +592,7 @@ def main(argv=None):
         if path.exists() and not a.force:
             print(f"reely concepts: {path.relative_to(ROOT)} already exists (--force overwrites it)", file=sys.stderr)
             return 2
-        path.write_text(scaffold(" ".join(a.topic.split()), cs[a.pick - 1], loop=a.loop), encoding="utf-8")
+        path.write_text(scaffold(" ".join(a.topic.split()), cs[a.pick - 1], loop=a.loop, ledger=ledger), encoding="utf-8")
         print(f"✓ {path.relative_to(ROOT)} — concept {a.pick} ({cs[a.pick - 1]['angle']}); next: fill every <…>, then `reely narrate` and `reely direct`",
               file=sys.stderr if a.json else sys.stdout)
     return 0

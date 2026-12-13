@@ -7,6 +7,10 @@ fingerprint.py — `reely fingerprint`: a video's layout, scene by scene, agains
     reely fingerprint videos/x.scene.js --add      measure, compare, and record the video as delivered
     reely fingerprint videos/*.scene.js --add --baseline    seed the ledger with videos delivered before it existed
     reely fingerprint videos/x.scene.js --json     the fingerprint and the findings as JSON
+    reely fingerprint videos/x.scene.js --propose  …and for every scene ≥ 80 % like a delivered one, another composition,
+                                                   measured, as a diff (tools/relayout.py: slots swapped, a block moved to a
+                                                   side or lower, a counter's icon as a figure above it)
+    reely fingerprint videos/x.scene.js --fix      …and write the proposals (only those under the bar with no layout error)
 
 A scene's layout is
   blocks   its block types and slots ('figure:full', 'flow:bottom'; a block placed with `box:` is 'flow:box')
@@ -312,13 +316,49 @@ def report(fp, findings, say=print):
     return errs
 
 
-def run(scenes, ledger_path=None, add=False, baseline=False, force=False, chrome=None, say=print):
+def propose_all(fp, findings, led, chrome=None, write=False, say=print):
+    """
+    tools/relayout.py on every scene the findings flag → [proposal]: each measured, its diff printed; with `write` the
+    best of each is written into the scene file (one scene after another, each measured on the file as it then is).
+    """
+    import sheet
+    from playwright.sync_api import sync_playwright
+    from tools import relayout
+    path = ROOT / fp["file"] if not Path(fp["file"]).is_absolute() else Path(fp["file"])
+    out = []
+    with sync_playwright() as pw:
+        browser = sheet.launch(pw, chrome or None)
+        for k in relayout.drift_scenes(findings):
+            say(f"  re-layout of scene {k + 1}:")
+            try:
+                p = relayout.propose(path, k, led, browser, say)
+            except relayout.RelayoutError as e:
+                say(f"    ✗ {e}")
+                out.append({"scene": k + 1, "refused": str(e)})
+                continue
+            b = p["before"]
+            if p["best"]:
+                say(f"    → {p['best']['label']}: {b['shared']:.0%} like {b['video']} s{b['scene']} → {p['best']['shared']:.0%} (closest now {p['best']['video']} s{p['best']['scene']}), no layout error")
+                say("    " + p["diff"].replace("\n", "\n    ").rstrip())
+                if write:
+                    path.write_text(p["src"], encoding="utf-8")
+                    say(f"    ✓ written into {path.name}")
+            else:
+                say(f"    ✗ no candidate goes under {WARN:.0%} without a layout error — give the scene its own composition by hand")
+            out.append({k2: v for k2, v in p.items() if k2 != "src"})
+        browser.close()
+    return out
+
+
+def run(scenes, ledger_path=None, add=False, baseline=False, force=False, chrome=None, say=print, propose=False, fix=False):
     """Measure, compare, and (with add) record → (exit code, [{fingerprint, findings, recorded}])."""
     led = load_ledger(ledger_path)
     results, code = [], 0
     for fp in measure(scenes, chrome, say):
         findings = compare(fp, led, baseline=add and baseline)
         errs = report(fp, findings, say)
+        if (propose or fix) and findings:
+            fp["proposals"] = propose_all(fp, findings, led, chrome, fix, say)
         recorded = None
         if errs:
             code = 1
@@ -342,8 +382,13 @@ def main(argv=None):
     ap.add_argument("--force", action="store_true", help="with --add: record it even when a layout is equal to a delivered one")
     ap.add_argument("--ledger", help=f"the ledger file (default {LEDGER.relative_to(ROOT)})")
     ap.add_argument("--json", action="store_true", help="print the fingerprints and findings as JSON")
+    ap.add_argument("--propose", action="store_true", help="for every scene ≥ 80 %% like a delivered one: another composition, measured, as a diff")
+    ap.add_argument("--fix", action="store_true", help="write the proposals that go under the bar with no layout error into the scene file")
     ap.add_argument("--chrome", help="the Chromium to use (default: $REELY_CHROME, then sheet.py's search)")
     a = ap.parse_args(argv)
+    if a.fix and a.add:
+        print("reely fingerprint: --fix and --add go one after the other (fix, look at the frames, then --add)", file=sys.stderr)
+        return 2
     if (a.baseline or a.force) and not a.add:
         print("reely fingerprint: --baseline and --force go with --add", file=sys.stderr)
         return 2
@@ -356,7 +401,7 @@ def main(argv=None):
     chrome = a.chrome or os.environ.get("REELY_CHROME")
     quiet = (lambda s: None) if a.json else print
     try:
-        code, results = run(a.scene, a.ledger, a.add, a.baseline, a.force, chrome, quiet)
+        code, results = run(a.scene, a.ledger, a.add, a.baseline, a.force, chrome, quiet, a.propose, a.fix)
     except LedgerError as e:
         print(f"reely fingerprint: {e}", file=sys.stderr)
         return 2

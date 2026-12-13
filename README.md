@@ -382,7 +382,7 @@ A no-code, accessible, installable app over all of it: a question in, three idea
 - The edit inside a scene: `punch`, `coverage`, `insert` → [the director's eye](#the-directors-eye-an-edit-inside-a-scene-and-the-storyboard)
 - `reely storyboard`: the board before any render → [the director's eye](#the-directors-eye-an-edit-inside-a-scene-and-the-storyboard)
 - `reely variants`: N variants (style, palette, hook, pace, music, tension, time of day), judged and ranked → [from a topic to a file](#from-a-topic-to-a-delivered-file)
-- `reely fingerprint`: no layout delivered twice; `reely reverse`: the scene file back out of the mp4 → [from a topic to a file](#from-a-topic-to-a-delivered-file)
+- `reely fingerprint`: no layout delivered twice (`--propose`: another composition for a scene that drifts toward one); `reely reverse`: the scene file back out of the mp4 → [from a topic to a file](#from-a-topic-to-a-delivered-file)
 - `reely tension`, `reely colorscript`, `reely eyetrace`: what the director's curves did → [the director](#the-director)
 
 </details>
@@ -870,8 +870,12 @@ captionStyle: { mode: 'word', upper: true, mark: 'box' },   // or an object
   reads at 4.5 : 1 or better: words not yet said are dimmed toward the chip's own colour, never by transparency; the
   pill is opaque from its first frame; the chip is drawn in full or not at all (never an empty plate), it is gone a
   quarter of a second after its phrase, and from one phrase to the next it stays and eases to the new words' width.
+  The phrases are cut where a reader would cut them: never inside a number and its unit ("four hundred litres" is one
+  chip, never "four" | "hundred litres"), a name ("New York City") or a preposition's or an article's phrase ("into
+  the sky"); at punctuation, at the voice's pauses and before *and*, *but*, *so*. A chip runs past its four words and
+  22 letters only to keep a number or a name whole (at most two lines).
 - **`'word'`**: one big word at a time, with a dark outline instead of a chip.
-- **`'phrase'`**: two or three words at a time (never across a comma, a sentence end or a pause), the word being said in
+- **`'phrase'`**: two or three words at a time (never across a comma, a sentence end or a pause, cut by the same phraser), the word being said in
   the highlight colour and a little larger (`scale`, 1.12).
 - A *starred* word of the `say` carries an emphasis `mark`: `'underline'` (a stroke drawn under it as it is said — the
   default), `'box'` (a plate in the highlight colour, the word in ink) or `'none'`.
@@ -1912,7 +1916,7 @@ never pixels or a name (stage 24).
 | `tension <file>` | the judge's tension component, designed against measured | `--step` `--no-audio` `--with-voice` `--no-judge` `--out` |
 | `colorscript <file>` | the colour script as one strip | `--frames` `--out` |
 | `eyetrace <file>` | the predicted gaze across every cut | `--jump` `--fps` `--peaks` `--seconds` `--out` |
-| `fingerprint <file>` | each scene's layout against the delivered ones | `--check` `--add` `--baseline` `--force` `--ledger` `--json` |
+| `fingerprint <file>` | each scene's layout against the delivered ones; `--propose`: a measured re-layout of each drifting scene as a diff, `--fix` writes it | `--check` `--add` `--baseline` `--force` `--propose` `--fix` `--ledger` `--json` |
 | `fairness [set]` | twenty faces across the skin tones graded, and the spread | `--only` `--quality` `--max-spread` `--json` `--out` |
 | `frames [against <ref>]` | the quality gate's three frames, graded for character realism | `--publish DIR` `--quality` `--list` `--out` |
 | `render <file>` | record the mp4 (`record.py`): only changed scenes | `--proxy` `--scenes` `--resume` `--no-cache` `--shard K/N` `--costs` `--merge SRC…` `--cache-dir` `--stems` `--aspect` `--quality` `--gpu` `--workers` `--no-guard` `--frame-hashes F` `--no-script` `--poster` |

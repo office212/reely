@@ -149,7 +149,7 @@
 <tr><td><code>mix</code></td><td>The bus levels and more: <code>music fx voice bed master duckDb duck lanes mute stingers spatial</code>.</td></tr>
 <tr><td><code>sound</code></td><td>Sound design as data: <code>beds</code>, <code>cues</code>, <code>samples</code>.</td></tr>
 <tr><td><code>captions</code></td><td><code>false</code> hides the captions; or a word list of your own (<code>[{ w, t0, t1 }, …]</code> or <code>Reel.cues([[t0, t1, 'phrase'], …])</code>).</td></tr>
-<tr><td><code>captionStyle</code></td><td><code>'chip'</code> (the default: a few words in a chip, the word being said on a pill, every word at 4.5 : 1 or better), <code>'word'</code> (one big word at a time) or <code>'phrase'</code> (two or three words, the one being said in the highlight and a little larger); a <i>*starred*</i> word of big captions carries a <code>mark</code> (<code>'underline'</code>, <code>'box'</code>, <code>'none'</code>). As an object, with <code>mode</code>, the look of the caption chip: <code>size</code> (62), <code>font</code>, <code>weight</code>, <code>maxWidth</code>, <code>x</code>, <code>y</code>, <code>bottom</code>, <code>chip</code>, <code>radius</code>, <code>highlight</code>, <code>color</code>, <code>activeColor</code>, <code>tail</code>, <code>maxWords</code> (4), <code>maxChars</code> (22).</td></tr>
+<tr><td><code>captionStyle</code></td><td><code>'chip'</code> (the default: a few words in a chip, the word being said on a pill, every word at 4.5 : 1 or better), <code>'word'</code> (one big word at a time) or <code>'phrase'</code> (two or three words, the one being said in the highlight and a little larger); a <i>*starred*</i> word of big captions carries a <code>mark</code> (<code>'underline'</code>, <code>'box'</code>, <code>'none'</code>). As an object, with <code>mode</code>, the look of the caption chip: <code>size</code> (62), <code>font</code>, <code>weight</code>, <code>maxWidth</code>, <code>x</code>, <code>y</code>, <code>bottom</code>, <code>chip</code>, <code>radius</code>, <code>highlight</code>, <code>color</code>, <code>activeColor</code>, <code>tail</code>, <code>maxWords</code> (4), <code>maxChars</code> (22). A chip never breaks inside a number with its unit (<i>four hundred litres</i>), a name, or a preposition or an article and its noun; it breaks at punctuation, at the voice's pauses and before <i>and</i>, <i>but</i>, <i>so</i> — and runs over its limits only to keep a number or a name whole.</td></tr>
 <tr><td><code>layout</code></td><td><code>'safe'</code> | <code>'legacy'</code>. Default: safe when a scene has a <code>say</code> or blocks.</td></tr>
 <tr><td><code>narrationAt</code></td><td>(older shape) The second at which the narration file starts on the timeline.</td></tr>
 <tr><td><code>motion</code></td><td>Overrides fields of the motion signature: <code>ease enter exit overshoot anticipation settle follow twos stagger entrance camera</code>.</td></tr>
@@ -585,8 +585,22 @@ Reel.video({
 <tr><td><code>question</code></td><td>a question mark</td></tr>
 <tr><td><code>check</code></td><td>a tick</td></tr>
 <tr><td><code>cross</code></td><td>an X</td></tr>
+<tr><td><code>moonphase</code></td><td>the Moon in a phase: <code>params: { phase: 0…1 }</code> (0 new → 0.25 first quarter → 0.5 full → 0.75 last quarter → 1 new; waxing lit on the right) or a name: <code>'new'</code> <code>'crescent'</code> <code>'quarter'</code> <code>'gibbous'</code> <code>'full'</code> <code>'waning gibbous'</code> <code>'last quarter'</code> <code>'waning crescent'</code> <em>(parametric)</em></td></tr>
+<tr><td><code>bee</code></td><td>a honeybee facing right: a striped body, two wings, antennae</td></tr>
+<tr><td><code>flower</code></td><td>a flower: five petals round a yellow heart on a green stem with a leaf</td></tr>
+<tr><td><code>bacteria</code></td><td>a rod-shaped bacterium with a whip of a flagellum (bacteria, germs, microbes)</td></tr>
+<tr><td><code>brain</code></td><td>a human brain from the side: the folded cerebrum, the cerebellum and the stem</td></tr>
+<tr><td><code>volcano</code></td><td>an erupting volcano: a cone, lava pouring from the crater, a plume of ash</td></tr>
+<tr><td><code>bottle</code></td><td>a glass bottle with a cap and a label, half full (soda, water, a drink)</td></tr>
+<tr><td><code>tap</code></td><td>a water tap (a faucet) with a drop falling from it</td></tr>
+<tr><td><code>magnet</code></td><td>a horseshoe magnet: a red U with silver poles</td></tr>
+<tr><td><code>battery</code></td><td>a battery standing up, its charge in bars: <code>params: { charge: 0…1 }</code> (default 0.75; a quarter or less shows red) <em>(parametric)</em></td></tr>
+<tr><td><code>cup</code></td><td>a mug of hot coffee, steam rising (coffee, tea, a hot drink)</td></tr>
+<tr><td><code>atom</code></td><td>an atom: a nucleus and three electrons on crossed orbits</td></tr>
+<tr><td><code>clock</code></td><td>a clock face: <code>params: { h: 10, m: 10 }</code> (the time it shows) <em>(parametric)</em></td></tr>
 </tbody></table>
-<p>33 objects in all. The catalog in <code>CLAUDE.md</code> is generated from the code (<code>reely catalog --write</code>, and <code>--check</code> in CI).</p>
+<p>An object whose colour is what it shows (the globe's sea and land, a drop, a leaf, the sun, ice, a flame, the lit Moon, a bee, lava, the water in a bottle or from a tap, a battery's charge) keeps that hue in every palette, and a style of one accent colour shows it its own way: lineart gives such a shape its own hue where every other shape has the accent.</p>
+<p>46 objects in all. The catalog in <code>CLAUDE.md</code> is generated from the code (<code>reely catalog --write</code>, and <code>--check</code> in CI).</p>
 </section>
 
 <section class="chapter" id="ch-09">
