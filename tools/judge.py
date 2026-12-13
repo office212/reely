@@ -270,7 +270,7 @@ def m_motion(val, has, fps, starts, cfg, holds=(), calm=()):
     text = (f"longest still stretch {longest:.1f} s (a dead stretch lasts {cfg['seconds']:g} s or more with every {cfg['window']:g} s window under "
             f"{cfg['floor']:g}) · mean motion {mean:.2f} a frame" + (f" · {declared / fps:.1f} s held on purpose (a `time` freeze or a calm in the tension curve)" if declared else ""))
     advice = None if ok else ("give the still stretch a directed move: a camera move ('push-in', 'drift'), a block or an item that enters on a word, "
-                              "a pulse on the beat — or cut the scene shorter")
+                              "a pulse on the beat, `life: 'auto'` (the settled scene re-frames on its phrases) — or cut the scene shorter")
     return result("motion", cfg, round(longest, 2), cfg["seconds"], ok, text, where, advice, unit="s")
 
 

@@ -556,6 +556,8 @@ def scene_file(topic, c, name, choices=None, lines=None, styles3d=("realistic", 
     ch.setdefault("loop", loop)
     meta, video = apply_choices(meta, video, {k: v for k, v in ch.items() if k != "length" and not (k in ("style", "mood") and not v) and not (k == "palette" and v in (None, "auto"))})
     flat3d = meta.get("style") in styles3d
+    if not flat3d:
+        video.setdefault("life", "auto")  # secondary motion: a settled scene re-frames on its phrases (modules/life.js)
     sents, placeholder = script(topic, plan["scenes"], plan["words"], lines)
     scenes = scenes_for(topic, sents, loop, flat3d, plan.get("pace"), anchors=not placeholder)
     q = question(topic)

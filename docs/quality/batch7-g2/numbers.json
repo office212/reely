@@ -1,0 +1,21 @@
+{
+  "what": "reely fingerprint --fix on copies of battery, tides, moon and trees (videos/ untouched): each scene's closest delivered likeness (shared 90-px cells, %), before -> after",
+  "before": {
+    "battery": [76, 82, 90, 81, 79, 99, 92, 87, 79, 90],
+    "tides":   [98, 80, 79, 86, 62, 99, 90, 91, 92, 90],
+    "moon":    [94, 70, 97, 86, 83, 83, 88, 87, 89, 85],
+    "trees":   [85, 76, 86, 96, 87, 76, 82, 92, 89, 91]
+  },
+  "after": {
+    "battery": [76, 72, 76, 81, 79, 75, 79, 87, 79, 58],
+    "tides":   [64, 76, 79, 86, 62, 73, 90, 65, 77, 64],
+    "moon":    [66, 70, 63, 62, 60, 83, 88, 72, 58, 66],
+    "trees":   [53, 76, 86, 74, 63, 76, 82, 92, 67, 64]
+  },
+  "scenes_at_or_over_80": [32, 9],
+  "mean_closest": [86.1, 72.5],
+  "worst": [99, 92],
+  "relaid": { "scenes": 23, "by_composition": 21, "cutaway_mirror": 2, "hero_kept_percent": "100-119" },
+  "judge_proxy": { "battery": [97, 97], "tides": [97, 97] },
+  "frames": "compositions-neon/woodcut/glossy.webp: tests/compose.scene.js at 2.6 s into each scene, full size, scaled 0.3; fix-before-after.webp: battery 2, 6, 10 and tides 1, 8 at the scene's end - 1 s, top row before, bottom after"
+}

@@ -57,7 +57,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       `reely loopqa` after the qa, exit 10 when it fails; see "Loop mode")
 ./reely fingerprint videos/<name>.scene.js   each scene's layout against the delivered ones in videos/.ledger.json (exit 1 on
                                       an equal layout, a warning from 80 % shared cells; --add records a delivered video;
-                                      --propose: a re-layout of each drifting scene, measured, as a diff — --fix writes it;
+                                      --propose: a re-layout of each drifting scene — a composition first, the hero kept —,
+                                      measured, as a diff — --fix writes it;
                                       see "Layout variety")
 ./reely reverse out/<name>/<name>.mp4   the scene file + narration manifest back out of a Reely mp4, byte for byte (record.py
                                       embeds them; --no-script leaves them out); any other mp4 → a measured scaffold
@@ -216,6 +217,7 @@ Per scene:
 | `pace` · `lead` · `tail` | how `reely narrate` times the scene: `pace: 'tight'` (lead 0.15 s, tail 0.1 s) or `lead` / `tail` in seconds (see "Timing"). |
 | `ambient` | `false`: no ambient life in this scene (the breath of a hero that entered, the rock after its entrance); `true` adds the style's particles; `{ particles, idle, settle }` tunes it (see "Density and ambient life"). |
 | `texture` | `'static'` · `'live'` · `'off'` for this scene, or an accent of moving texture: `{ accent: 0.6, from: '@word', to: '@word.end', fade: 0.25 }` (see "Encoding cost"). |
+| `life` | `false` keeps this settled scene still under a video's `life: 'auto'`; `'auto'` or `{ reframe, accent }` asks for it here alone (see "Life"). |
 | `draw(ctx, S)` | escape hatch: raw canvas code, runs after the blocks. Use only for a moment no block can express. |
 | `setup(S)` | once per scene; its return value is passed to `draw` as the third argument. |
 
@@ -227,7 +229,7 @@ Video-level keys next to `scenes`: `sfx` (omit it and the director scores the vi
 `camera` (one move or keyframes in global times across scenes; a scene's own camera wins, its shakes add), `tracks`
 (layers on the video's timeline that live across cuts — see "Track keys" in the catalog), `tension` (see "Tension"), `react` (see "Reactive"), `ambient` (see "Density and ambient life"),
 `worlds` (see "Living styles"), `droste` and `time` (see "Droste and time"), `planes` and `lens` (see "Multiplane"),
-`colorscript` (see "Colour script"), `foley` (see "Foley and spatial sound"), `voicescore` (see "Voicescore"), `voices` (a dialogue's people — see "Narration styles"), `mic` and `voiceColor` (see "Music with a form, and the voice"), `rewind` (the
+`life` (a settled scene keeps moving — see "Life"), `colorscript` (see "Colour script"), `foley` (see "Foley and spatial sound"), `voicescore` (see "Voicescore"), `voices` (a dialogue's people — see "Narration styles"), `mic` and `voiceColor` (see "Music with a form, and the voice"), `rewind` (the
 rewind moment: `'7:@word'` or `{ at, what }`, a global time `reely judge` checks — see "Judging a video").
 Every key of the video, a scene and `mix` must be one the engine or a module reads: an unknown one fails the build with
 a did-you-mean (`scene 3: unknown key 'camra' — did you mean 'camera'?`), and a planned one (`thesis`) says
@@ -1003,6 +1005,23 @@ it; in a short beat (under 3.5 s) a slow signature plays at the classic tempo. I
 `{ k, x, y, scale, rot, alpha }` (offsets from rest), `Reel.motion.anticipate / overshoot / follow / arc / hold(t, 2)`.
 The signatures are in the catalog below.
 
+### Life (modules/life.js)
+
+`life: 'auto'` next to `scenes` keeps a settled 2D block scene moving after its block has landed — directed by the
+narration, never a boil. **Reframe**: on each new phrase of the say (a pause of 0.18 s or a clause's end, from 1.1 s in to
+0.6 s before the end; every 2.4 s without narration) the content sets off to a new framing — 1–5 % in or out, ≈ 1.6 % of the
+width to one side, the next phrase the other — and slows into it until the next phrase, mostly on the camera's hand (the
+content moves; the background follows at 40 % and its parallax, so the encoder pays little for it; the safe guard keeps
+the text in).
+**Accent**: on the words the voice leans on (*starred*, then stressed, then long content words; 1.2 s apart) the content
+kicks 3 % closer and every settled hero picture (a figure, a comparison's two, a counter's icon, a zoom's source) swells
+≈ 5 % and lifts, with the motion signature's overshoot or as a plain swell. Frame 0 of a scene is its authored picture;
+under `//@loop on` the last step returns to it. `life: false` on a scene (or the video), `{ reframe: 0…2 | false, accent:
+0…2 | false }` scales a part; pixel, dotmatrix and thermal take no swell; a scene with `punch` / `coverage` or a droste
+takes no reframe; realistic, three3d and space none. A video that does not write `life` renders as before; the scaffolds
+(`reely new`, `concepts --scaffold`, series episodes, the studio) write it. Fixture `tests/life.scene.js`
+(`tests/browser/life.py`, `tests/unit/life.test.js`).
+
 ### Loop mode (`//@loop on`, modules/loop.js)
 
 No opening wipe from blank and no closing fade, in picture or sound; scene 1 is cut into from the LAST scene; the bounce
@@ -1576,14 +1595,38 @@ styles/genomes/x.json (have: …)`). Hand-written styles are untouched. Fixtures
 
 ### Layout variety (tools/relayout.py)
 
+**Compositions** (`compose:` on a block that has the whole stage — not with `slot` or `box`): the same parts on another
+grid, laid out across the stage and the safe margins beside it, the hero at least as large as the default layout gives it:
+
+```js
+block: { type: 'figure', object: 'tree', label: 'a hundred metres tall', compose: 'hero-left' }   // 'hero-right' · 'thirds'
+block: { type: 'counter', to: 384000, unit: 'kilometres away', object: 'moon', compose: 'number' } // 'hero-left' (needs object)
+compose: 'diagonal' (comparison) · 'stairs' (flow, down) · 'zigzag' (timeline, down) · 'rows' (graph, bars, 2–6) · 'mirror' (zoom)
+```
+
+A label never enters the button column (it is set narrower once it reaches the column's top); a figure may stand there,
+as anywhere in the safe zone. In a framed style (woodcut's print, blueprint's ruler, halftone's panel, the stained glass's
+lead) a composition keeps 16 px inside the border, and the camera's safe guard holds its parts there through a move.
+The ledger records a composed block by its name (`figure:hero-left`). What each does is in
+the catalog (each block's `compose`); `Reel.blocks.compositions()`, `Reel.blocks.compose(type, { name: { about, check,
+draw } })` adds one. Fixture `tests/compose.scene.js` (every composition, long labels); `tests/unit/compose.test.js`,
+`tests/browser/compose.py` (neon, woodcut, glossy: no layout error, the hero kept).
+
 `reely fingerprint x.scene.js --propose` gives every scene ≥ 80 % like a delivered one (or equal) another composition,
-never another content: two blocks swap slots or turn from a stack into a row; a block alone moves to a side of the stage
-or lower and smaller (`box:`); a counter's icon becomes a figure above it (`blocks: [figure top, counter bottom]`). Each
-candidate is built (beside the file, hidden, then removed) and measured as the fingerprint measures, with the layout QA;
-the proposal is the least like any delivered scene, under 80 %, with no layout error, printed as a diff. `--fix` writes
-it; `reely perfect` lists it for a person (`--no-layout`). `reely concepts --scaffold` and `reely new` deal each scene
-an arrangement from `relayout.ARRANGEMENTS` by its role, the ones the ledger used least first, never twice in a row.
-Tests: `tests/unit/relayout_test.py`, `tests/browser/relayout.py`.
+never another content: first the block's compositions (`compose:` — those its keys allow), then two blocks swapping slots
+or turning from a stack into a row, or a counter's icon as a figure above it (`blocks: [figure top, counter bottom]`), then
+a box lower or higher, a box pushed to a side last. Each candidate is built (beside the file, hidden, then removed) and
+measured as the fingerprint measures, with the layout QA and the scene's hero (its largest figure or label once settled);
+the proposal is, in that order, the least like any delivered scene, under 80 %, with no layout error and the hero at
+97 % of its size or more (a rank is measured only when no better rank has one), printed as a diff. `--fix` writes it;
+`reely perfect` lists it for a person (`--no-layout`). `reely concepts --scaffold` and `reely new` deal each scene an
+arrangement from `relayout.ARRANGEMENTS` (the compositions among them) by its role, the ones the ledger used least
+first, never twice in a row.
+Tests: `tests/unit/relayout_test.py`, `tests/browser/relayout.py`. Measured on battery, tides, moon and trees (`--fix` on copies, batch 7):
+the scenes ≥ 80 % like a delivered one 32 of 40 → 9, the mean closest likeness 86 % → 73 %, the worst 99 % → 92 %; 23 scenes
+re-laid, 21 by a composition and 2 by the cutaway's mirror, each hero 100–119 % of its size; battery and tides re-laid judge 97 as before (proxy). Left for a person: a liquid,
+three zooms whose mirror stays at 82–88 % (a zoom is nearly symmetric), a graph whose rows read like another video's rows,
+two scenes whose blocks have no composition and two with no block.
 
 ### Variety (tools/stylediff.py)
 
@@ -1833,6 +1876,7 @@ Every block takes these — where it is, and when it is there:
 | `title` | a small heading above the block |
 | `slot` | `full` (default) `top` `bottom` `left` `right` — which part of the stage it takes |
 | `box` | `{ x, y, w, h }` — an explicit rectangle instead of a slot |
+| `compose` | another composition of the block across the whole stage and the safe margins beside it (not with `slot` or `box`): figure `'hero-left'` `'hero-right'` `'thirds'` · counter `'number'` `'hero-left'` · comparison `'diagonal'` · flow `'stairs'` · timeline `'zigzag'` · graph `'rows'` · zoom `'mirror'` — the hero at least as large as in the default layout (each block below says what its compositions do) |
 | `pulse` | `0.06` or `{ amount, sub: 'beat' \| 'bar' \| 'half' \| 'onset', decay, attack }` — the block scales with the music's pulse about the centre of its box (`Reel.beats.drive`); needs a beat grid |
 
 Items (steps, events, sides, layers, data points) take `at` or `land` too: each can land on its own word, and one with `at: 0` is there from the first frame.
@@ -1860,6 +1904,7 @@ One hero object in the middle of the stage, with an optional label, note and bad
 | `params` | parameters of a parametric object |
 | `colors` | slot overrides, e.g. { a: 2 } |
 | `color` | colour of the plain disc when no object is given |
+| `compose` | 'hero-left': the hero large against the left margin (≈ 585 px at 9:16, the default’s 560), the label and the note beside it, set from its upper third · 'hero-right': the hero large against the right margin, the label and the note beside it on the left, set right-aligned down to its foot · 'thirds': the hero up against the right margin at the top of the stage, the label and the note under it, set from the left margin: the picture and the words on a diagonal |
 
 Entrance (what `land` counts back from): 0.85 s — the object and its label have settled (0.7 s without a label); the note and the badge follow.
 
@@ -1878,6 +1923,7 @@ Side-by-side A vs B: two columns, each with a picture, a label, an optional valu
 | `vs` | text of the chip on the divider (default "vs"; "" hides it) |
 | `highlight` | 'left' \| 'right' — underline the winner |
 | `highlightAt` | when the underline is drawn (default: 1.2 s after the second side) |
+| `compose` | 'diagonal': the two sides on a diagonal: the left side’s picture in the upper left with its words beside it, the right side’s in the lower right with its words to its left, a slanted rule and the vs chip between them |
 
 Entrance (what `land` counts back from): 0.8 s per side — its picture, value and label have settled; the second side follows by the stagger, and `land` waits for it.
 
@@ -1910,6 +1956,7 @@ Numbered steps joined by arrows — top to bottom (default) or left to right for
 | `steps` | 2–5 of { label, object (an icon instead of the numbered disc), color, at, params, colors } |
 | `direction` | 'down' (default) \| 'right' (max 3 steps, labels under the nodes) |
 | `numbered` | false hides the numbers |
+| `compose` | 'stairs': the steps as a staircase down and across the stage: each node a step to the right of the one above it, its label beside it, the arrows running down the diagonal |
 
 Entrance (what `land` counts back from): 0.75 s per step — its node, number and label have settled; `land` waits for the last step.
 
@@ -1933,6 +1980,7 @@ A big number that counts up or down to its value, with a unit and a label under 
 | `label` | what the number means, under the unit |
 | `object` | a library object above the number |
 | `color` | colour of the number (default: the readable ink) |
+| `compose` | 'number': the number dominates the stage (up to 440 px tall, set from the left margin); a small icon up in the right corner above it, the unit and the label under it · 'hero-left': the icon as the hero, large against the left margin (up to 520 px); the number, the unit and the label stacked beside it |
 
 Entrance (what `land` counts back from): `dur` (1.6 s) — the number has reached its value. With `enter: 'none'` the number waits at `from` and counts on `at`; present without an `at`, it shows its value.
 
@@ -1948,6 +1996,7 @@ Events along a line that draws itself: a date or time on one side, what happened
 |---|---|
 | `events` | 2–5 of { when (short: "1969", "noon"), label, object (an icon instead of the dot), color, at } |
 | `direction` | 'down' (default) \| 'right' (max 4 events, `when` above the line, label below) |
+| `compose` | 'zigzag': the line down the middle of the stage, the events alternating either side of it: the first one’s time on the left and what happened on the right, the next the other way round |
 
 Entrance (what `land` counts back from): 0.75 s per event — its dot, `when` and label have settled; `land` waits for the last event. A block that is present has its whole line drawn.
 
@@ -1968,6 +2017,7 @@ Zoom into a detail: a source picture with a marked spot, and a large lens that o
 | `sourceLabel` | text beside the source |
 | `zoomAt` | when the lens opens (default: 0.9 s after the block; with `enter: 'none'`, on the block's `at`) |
 | `lens` | colour of the lens disc (default 'white') |
+| `compose` | 'mirror': the zoom the other way round: the source up on the right with its label to its left, the lens opening down to the left of it |
 
 Entrance (what `land` counts back from): 2.0 s — the source is in, the lens is open, its detail and label have settled (0.06 s more for every detail piece after the fifth). With `zoomAt` the lens has its own time and the entrance is the source alone: 0.6 s.
 
@@ -1990,6 +2040,7 @@ An animated chart: bars that grow one after another, or a line that draws itself
 | `highlight` | index of the bar / point to emphasise in the accent colour |
 | `values` | line charts: 'all' \| 'ends' (default) \| 'none' — which points get a value label (the highlight always does) |
 | `axis` | a caption under the chart ("temperature →") |
+| `compose` | 'rows': bars laid on their side: one row a value, its label over the bar, the bar growing from the left margin across the stage and its value at the bar’s end (2–6 bars) |
 
 Entrance (what `land` counts back from): 0.85 s per bar — it has grown and its value is in (0.65 s per point of a line chart); `land` waits for the last one.
 
@@ -2363,6 +2414,7 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 |---|---|---|---|---|
 | `series` | 5 | series — //@series <name> lays series/<name>.json (a bible: cast, set, light, look, music, an opening) under the scene file: a scene's `series: 'opening'` is the bible's template, a shot's subject named after a cast member is that member, a shot without a set or a light takes the bible's | scene `series` | validate |
 | `motion` | 10 | motion signatures — //@motion classic \| style \| <style id> and a video-level `motion` give blocks' entrances, the actor, tracks' enter / exit and the camera the style's ease, overshoot, anticipation, settle, twos and stagger; S.move(at, opts), Reel.motion.anticipate / overshoot / follow / arc / hold; the `pulse:` key's checks | video `motion` · meta `motion` | boot, scene, validate |
+| `life` | 14 | secondary motion that keeps a settled 2D block scene alive, directed by the narration — `life: 'auto'` (next to `scenes`, or on a scene; `false` turns it off): the content re-frames a step on each new phrase (the camera's hand: the background holds still) and the scene's hero pictures swell on the words the voice leans on; `life: { reframe, accent }` scales a part (0…2) | scene `life` · video `life` | boot, validate |
 | `tension` | 15 | the tension curve — `tension: 'rise-break-release'` (a named arc), points [[time, value, ease], …] or a scene's `tension: 0.8`; Reel.tension.at(T), S.tension; it drives the score's intensity, the camera's energy, the entrances, the captions' pop, the texture's accent and the cuts' length | scene `tension` · video `tension` | boot, scene, transition, top, validate |
 | `cuts` | 16 | premium cuts and paper folds — transition types fold (a paper fold), curl (a page curl), shape (circle, diamond, blob or a library object grows from a point), liquid (a fluid wipe with a meniscus), zoom (zoom-through with motion blur), flash (a light leak), panels (the picture splits into panels that slide apart), stripes (venetian stripes), each with its own length, ease and sound; a `fold` block (a card that unfolds: gatefold, accordion, corner); a scene's `rack: '@word'` racks the lens's focus onto the figure on the word | scene `rack` | boot, validate |
 | `edit` | 17 | the director's eye — `coverage: ['front', '3/4']` (two angles of a scene and an edit between them on the phrases), `punch: 'auto' \| ['@word']` (jump cuts ~1.2× closer on the stressed words), `insert: { at: '@word', dur, block \| object \| shot }` (a B-roll cutaway while the narration runs on); Reel.edit.plan(i) / at(i, t) / cuts() | scene `punch` `coverage` `insert` | boot, world, validate |
@@ -2434,6 +2486,13 @@ engine.js. A lower `order` runs first and wraps the rest. A scene file may regis
 | `stamp` | pressed down onto the page from 1.28 |
 | `step` | scales in with no fade (a sprite has no alpha) |
 | `flicker` | a tube striking: on, off, on, then steady |
+
+#### Life (`life: 'auto'` next to `scenes` or on a scene; `life: { reframe, accent }` scales a part 0…2; `false` turns it off)
+
+| part | when | what it does |
+|---|---|---|
+| `reframe` | each new phrase of the say (a pause of 0.18 s or a clause’s end), from 1.1 s to 0.6 s before the end; every 2.4 s without narration | the content sets off to a new framing and slows into it until the next phrase (at most 2.2 s) — 1–5 % in or out by turns and ≈ 1.6 % of the width to one side, the next phrase the other — on the camera’s hand, the background following at 40 %; the first framing is the authored one, and under //@loop on the last step returns to it |
+| `accent` | the words the voice leans on: *starred*, then stressed, then long content words — 1.2 s apart, from 0.6 s to 0.4 s before the end | the content kicks 3 % closer and dies back; every settled hero picture (a figure, a comparison’s two, a counter’s icon, a zoom’s source) swells ≈ 5 % and lifts on the word, then settles — with the motion signature’s overshoot, or as a plain swell |
 
 #### Tension arcs (`tension: '<name>'` next to `scenes`; or points `[[time, value, ease], …]`, or a scene's `tension: 0.8`)
 
