@@ -2,7 +2,7 @@
 """
 relayout_test.py — tools/relayout.py's pure parts (the measured proposal is tests/browser/relayout.py).
 
-  candidates   a single full block gets three boxes (left, right, lower); a counter with an icon also its icon as a figure
+  candidates   a single full block gets seven boxes (left, right, lower; left and right wider; the whole width low or high); a counter with an icon also its icon as a figure
                above the number; two stacked blocks swap slots and turn into a row; nothing but the layout keys changes
                (title, say, object, label, numbers, times stay); a scene with no block, built by code, or a `blocks`
                expression is refused with a line; every candidate of trees s10 and moon s9 is a scene file that builds
@@ -47,11 +47,11 @@ cnt = "{ bg: 'day', title: 'Days', block: { type: 'counter', to: 29.5, decimals:
 two = "{ bg: 'day', title: 'Two', blocks: [{ type: 'figure', object: 'sun', slot: 'top' }, { type: 'flow', steps: [{ label: 'a' }, { label: 'b' }], slot: 'bottom' }] }"
 src = file_with([fig, cnt, two, "{ bg: 'day', title: 'Card' }"])
 cf = R.candidates(src, 0)
-check(len(cf) == 3 and all("box: {" in new for _, new in cf), f"a figure: three boxes — {[lab for lab, _ in cf]}")
+check(len(cf) == 7 and all("box: {" in new for _, new in cf), f"a figure: seven boxes — {[lab for lab, _ in cf]}")
 check(all("'the pump'" in new and "at: 0.4" in new and "'A *globe*'" in new for _, new in cf), "the figure keeps its label, its time and the title")
 cc = R.candidates(src, 1)
 split = [new for lab, new in cc if "figure above the counter" in lab]
-check(len(cc) == 4 and split, f"a counter with an icon: the split and three boxes — {[lab for lab, _ in cc]}")
+check(len(cc) == 8 and split, f"a counter with an icon: the split and seven boxes — {[lab for lab, _ in cc]}")
 check(split and "blocks: [{ type: 'figure', object: 'moon', slot: 'top', land: 2 }, { type: 'counter', to: 29.5, decimals: 1, unit: 'days', land: 2, slot: 'bottom' }]" in split[0],
       f"the split: {split and split[0].splitlines()[10]}")
 ct = R.candidates(src, 2)

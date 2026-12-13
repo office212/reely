@@ -40,6 +40,10 @@ BOXES = [  # one block alone, placed off the template's centre: lower and smalle
     ("left", "{ x: 120, y: 640, w: 560, h: 690 }"),
     ("right", "{ x: 400, y: 640, w: 560, h: 690 }"),
     ("low", "{ x: 210, y: 760, w: 660, h: 570 }"),
+    ("left", "{ x: 120, y: 600, w: 680, h: 730 }"),  # wider: a long label keeps its size
+    ("right", "{ x: 280, y: 600, w: 680, h: 730 }"),
+    ("low", "{ x: 120, y: 820, w: 840, h: 510 }"),  # the whole width, low: the label keeps one line
+    ("high", "{ x: 120, y: 540, w: 840, h: 560 }"),  # the whole width, high: air between it and the captions
 ]
 SWAP = {"top": "bottom", "bottom": "top", "left": "right", "right": "left"}
 TURN = {"top": "left", "bottom": "right", "left": "top", "right": "bottom"}
@@ -139,7 +143,8 @@ def _single(src, obj, key, blk, index):
     for name, box in BOXES:
         new_blk = _with(plain, "box", box)
         value = new_blk if key == "block" else f"[{new_blk}]"
-        out.append((f"the {typ} {'to the ' + name + ' of the stage' if name in ('left', 'right') else 'lower and smaller'} (box: {box})",
+        where = {"left": "to the left of the stage", "right": "to the right of the stage", "low": "lower and smaller", "high": "higher and smaller"}[name]
+        out.append((f"the {typ} {where} (box: {box})",
                     _replace_prop(src, obj, key, key, value)))
     return out
 
