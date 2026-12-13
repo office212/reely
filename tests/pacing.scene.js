@@ -7,9 +7,9 @@
 //@narration pacing.narration.json
 //
 // expect: ok
-// When a block's items land, and the hook's defaults (blocks.js `paced`, modules/camera.js HOOK_EASE, engine.js titleOf,
-// build.HOOK_LEAD). Scene 1 writes no title time, no camera and no pace: its title is on frame 0, a push-in is moving on
-// frame 0 and its first word comes by 0.3 s. Scene 2 is short and its flow writes no times: the stagger would land the
+// When a block's items land, and the hook's defaults (blocks.js `paced`, engine.js titleOf,
+// build.HOOK_LEAD). Scene 1 writes no title time, no camera and no pace: its title is on frame 0, no camera is added
+// to it, and its first word comes by 0.3 s. Scene 2 is short and its flow writes no times: the stagger would land the
 // last step at 63 %; a step lands on the word that names it when that is in time (“wind”), the rest on a tighter
 // stagger, all by 55 %. Scene 3's timeline times its last event on a
 // late word itself: `reely check` and `reely judge` warn that it lands after 70 % of the scene. tests/browser/pacing.py.

@@ -19,7 +19,7 @@
     scenes: [
       { tension: 0.45, bg: 'warm', title: { text: 'The ground is *melting*', at: 0 }, transition: { intro: false },
         say: 'Deep under your feet, the rock is so hot that it melts. Every few days, somewhere on Earth, it breaks out.',
-        camera: { move: 'push-in', amount: 0.14 },
+        camera: { move: 'push-in', amount: 0.14, ease: 'outCubic' },
         particles: [{ kind: 'smoke', layer: 'back', origin: [540, 760], count: 14 }],
         block: { type: 'figure', object: 'mountain', at: 0, label: 'a sleeping volcano', badge: '?', badgeAt: '@breaks' } },
       { tension: 0.2, bg: 'cool', title: 'An Earth in *layers*', transition: { type: 'fold', dir: 'left' },

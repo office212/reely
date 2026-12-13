@@ -796,42 +796,6 @@
       sc = Array.isArray(v.scenes) ? v.scenes[i] : null;
     return sc && typeof sc === 'object' ? sc : {};
   };
-  /**
-   * The hook (scene 1 of a video that is not a loop): a named move that writes no `ease` is already moving on frame 0
-   * (HOOK_EASE: at speed from the first frame, settling as it goes) instead of easing in from rest; and a scene 1 with no
-   * camera of its own — no video camera, no droste, no react camera, no punch or coverage, a 2D style — takes HOOK_MOVE.
-   * Whatever scene 1 writes (an ease, a move, keys, `static`) is kept as written.
-   */
-  const HOOK_EASE = 'outSine',
-    HOOK_MOVE = 'push-in',
-    HOOK_MOVES = new Set(['push-in', 'pull-out', 'drift', 'orbit', 'rise', 'descend']);
-  const hookDefault = () => {
-    const v = env.video || R._video || {},
-      sc = defOf(0),
-      st = (() => {
-        try {
-          const own = host.styleOf(0);
-          return (own && own.id) || (env.style && env.style.id);
-        } catch (e) {
-          return env.style && env.style.id; // before the player is up (a fingerprint): the style boot saw
-        }
-      })(),
-      off = x => x == null || x === false;
-    if (v.camera != null || sc.punch != null || sc.coverage != null || !Array.isArray(v.scenes) || !v.scenes.length) return false;
-    if (!off(sc.droste) || (sc.droste == null && !off(v.droste))) return false;
-    const react = sc.react && typeof sc.react === 'object' && 'camera' in sc.react ? sc.react.camera : v.react && typeof v.react === 'object' ? v.react.camera : null;
-    if (react != null) return false;
-    return !(st && (st === 'realistic' || st === 'three3d' || st === 'space'));
-  };
-  /** Scene i's camera as the rigs read it: what the scene file wrote, with the hook's defaults on scene 1 (see HOOK_EASE). */
-  const cameraOf = i => {
-    const c = defOf(i).camera;
-    if (i !== 0 || env.loop) return c;
-    if (c == null) return hookDefault() ? { move: HOOK_MOVE, ease: HOOK_EASE } : c;
-    if (typeof c === 'string') return HOOK_MOVES.has(c.trim()) ? { move: c.trim(), ease: HOOK_EASE } : c;
-    if (typeof c === 'object' && !Array.isArray(c) && HOOK_MOVES.has(c.move) && c.ease == null) return Object.assign({}, c, { ease: HOOK_EASE });
-    return c;
-  };
   /** The style's camera traits: style.camera / decorateInWorld over this module's table. */
   function traits(st) {
     const id = st && st.id,
@@ -930,7 +894,7 @@
     return (rigs[i] = rigFor(i, now));
   }
   function rigFor(i, now) {
-    const own = cameraOf(i),
+    const own = defOf(i).camera,
       vr = videoLevel();
     let rig = null,
       parsed = null;
@@ -971,13 +935,13 @@
     if (ps.kind === 'continue') {
       while (h > 0) {
         h--;
-        const p = parse(cameraOf(h), `scene ${h + 1}: camera`, 'scene').spec;
+        const p = parse(defOf(h).camera, `scene ${h + 1}: camera`, 'scene').spec;
         if (p.kind !== 'continue') break;
       }
     }
     if (!rigs.chain) rigs.chain = new Map();
     if (rigs.chain.has(h)) return rigs.chain.get(h);
-    const head = parse(cameraOf(h), `scene ${h + 1}: camera`, 'scene'),
+    const head = parse(defOf(h).camera, `scene ${h + 1}: camera`, 'scene'),
       hp = head.spec;
     if (ps.kind === 'continue' && (h === i || hp.kind === 'none' || hp.kind === 'continue'))
       throw new Error(
@@ -1879,7 +1843,7 @@
     },
     fingerprint(i) {
       const v = env.video || R._video || {},
-        cams = (v.scenes || []).map((s, k) => (s && typeof s === 'object' ? (k ? s.camera : cameraOf(0)) : undefined));
+        cams = (v.scenes || []).map(s => (s && typeof s === 'object' ? s.camera : undefined));
       if (v.camera == null && cams.every(c => c == null)) return '';
       const looks = /"(look|frame|origin)"/.test(JSON.stringify(v.camera || null))
         ? JSON.stringify(v.scenes, (k, x) => (typeof x === 'function' ? String(x) : x))

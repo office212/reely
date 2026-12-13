@@ -573,10 +573,9 @@ narration gives every scene its own length with `//@durations 2.75, 4, 1.5, 3.5`
 
 **The hook and the pace** (batch 6). Scene 1 of a video that is not a loop opens at speed unless it writes otherwise:
 its title is on frame 0 (a title with its own `at`, `times` or `enter` keeps it), `reely narrate` gives it a lead of
-0.3 s (`build.HOOK_LEAD`; its own `lead` or `pace` wins; a manifest made before keeps its lead), and its named move
-(`push-in pull-out drift orbit rise descend`) without an `ease` runs `outSine` — moving on frame 0, settling as it
-goes; a scene 1 with no camera at all (no video camera, droste, react camera, punch or coverage; a 2D style) takes a
-push-in. A block made of items (flow, timeline, cutaway, graph, comparison) lands its untimed items by 55 % of the
+0.3 s (`build.HOOK_LEAD`; its own `lead` or `pace` wins; a manifest made before keeps its lead). The camera is never
+added by itself: a still opening fails the judge's hook and its fix is `camera: 'push-in'` on scene 1 (`reely perfect`
+writes it). A block made of items (flow, timeline, cutaway, graph, comparison) lands its untimed items by 55 % of the
 scene (`Reel.blocks.LAND_BY`) when the stagger would land them later: an item whose label names a word of the say lands
 on that word if it is in time, the rest on a tighter stagger (≥ 0.2 s apart); a block that writes `stagger` or `land`
 keeps its arithmetic, and `Reel.blocks.itemLands(S, spec)` says when each item lands. An item that lands after 70 % of
