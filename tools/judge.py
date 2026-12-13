@@ -690,21 +690,58 @@ def to_change(a, b):
     return list(range(a + 1, b, 3))
 
 
-def rhythm_part(durs, cfg):
-    """
-    The cut rhythm → (score 0…1 | None, text, findings): the scene lengths' variety (their coefficient of variation: none at
-    `cvLow`, all of it at `cv`), × `monotone` when they only grow or only shrink across 4 scenes or more. None under 3 scenes.
-    """
+TIGHT_SAVES = 1.35  # seconds `pace: 'tight'` takes off a scene: the default lead 0.9 + tail 0.7 → 0.15 + 0.1
+TIGHT_FLOOR = 2.5  # a tightened scene stays at least this long (no short beat made by the fix)
+
+
+def rhythm_score(durs, cfg):
+    """(score 0…1, cv, monotone) of the scene lengths — rhythm_part's grade alone."""
     n = len(durs)
-    if n < 3:
-        return None, "", []
     mean = sum(durs) / n
     cv = (sum((d - mean) ** 2 for d in durs) / n) ** 0.5 / mean if mean > 0 else 0.0
     score = min(1.0, max(0.0, (cv - cfg["cvLow"]) / max(1e-9, cfg["cv"] - cfg["cvLow"])))
     steps = [b - a for a, b in zip(durs, durs[1:])]
     mono = n >= 4 and (all(x > 0.05 for x in steps) or all(x < -0.05 for x in steps))
-    if mono:
-        score *= cfg["monotone"]
+    return (score * cfg["monotone"] if mono else score), cv, mono
+
+
+def tighten_plan(durs, cfg, paced=None):
+    """
+    Even lengths, the mechanical fix: the scenes to give `pace: 'tight'` (each TIGHT_SAVES shorter) → ([0-based scene],
+    the lengths after). Greedy, at most a third of the scenes, each the one that raises the rhythm's grade most (so a slope
+    that only grows is broken too); never a scene that sets its own pace (`paced`) or one that would fall under TIGHT_FLOOR.
+    """
+    cur, chosen = list(durs), []
+    for _ in range(max(1, len(durs) // 3)):
+        now = rhythm_score(cur, cfg)[0]
+        if now >= 1.0 - 1e-9:
+            break
+        best = None
+        for i, d in enumerate(cur):
+            if i in chosen or (paced and i < len(paced) and paced[i]) or d - TIGHT_SAVES < TIGHT_FLOOR:
+                continue
+            got = rhythm_score(cur[:i] + [d - TIGHT_SAVES] + cur[i + 1:], cfg)[0]
+            if best is None or got > best[0] + 1e-9:
+                best = (got, i)
+        if best is None or best[0] <= now + 1e-9:
+            break
+        chosen.append(best[1])
+        cur[best[1]] -= TIGHT_SAVES
+    return chosen, cur
+
+
+def rhythm_part(durs, cfg, paced=None, narrated=False):
+    """
+    The cut rhythm → (score 0…1 | None, text, findings): the scene lengths' variety (their coefficient of variation: none at
+    `cvLow`, all of it at `cv`), × `monotone` when they only grow or only shrink across 4 scenes or more. None under 3 scenes.
+    A narrated video (`narrated`) whose rhythm is short of full credit also gets one finding per scene to tighten
+    (tighten_plan) carrying the fix `pace: 'tight'` — `reely perfect` writes it and narrates again.
+    """
+    n = len(durs)
+    if n < 3:
+        return None, "", []
+    score, cv, mono = rhythm_score(durs, cfg)
+    steps = [b - a for a, b in zip(durs, durs[1:])]
     found = []
     if cv < cfg["cv"] - 1e-9:
         found.append({"kind": "rhythm", "cv": round(cv, 3), "advice": "let the cuts breathe: a short beat (`pace: 'tight'`, or a shorter say) among the long scenes, a longer hold where the story lands"
@@ -712,6 +749,14 @@ def rhythm_part(durs, cfg):
     if mono:
         found.append({"kind": "rhythm", "monotone": "up" if steps[0] > 0 else "down", "advice": "the scenes only " + ("grow" if steps[0] > 0 else "shrink")
                       + " — break the slope: one short scene in the middle"})
+    if narrated and found:
+        chosen, after = tighten_plan(durs, cfg, paced)
+        got, cv2, _ = rhythm_score(after, cfg)
+        for i in chosen:
+            found.append({"kind": "rhythm", "scene": i + 1, "message": f"a short beat among the long scenes: pace: 'tight' on scene {i + 1} ({durs[i]:.1f} → ≈ {durs[i] - TIGHT_SAVES:.1f} s)",
+                          "advice": f"scene {i + 1}: `pace: 'tight'` — a short beat ({durs[i]:.1f} → ≈ {durs[i] - TIGHT_SAVES:.1f} s; with "
+                          + ", ".join(str(j + 1) for j in chosen) + f" tightened the variation goes {cv:.2f} → {cv2:.2f}, the rhythm {score * 100:.0f} → {got * 100:.0f} %)",
+                          "fix": {"type": "pace", "scene": i + 1}})
     text = f"cut rhythm {score * 100:.0f} % (lengths {min(durs):.1f}–{max(durs):.1f} s, variation {cv:.2f}" + (", monotone" if mono else "") + ")"
     return score, text, found
 
@@ -739,7 +784,7 @@ def other(alts, avoid):
     return next((x for x in alts if x not in avoid), None)
 
 
-def m_taste(starts, shots, style, cfg):
+def m_taste(starts, shots, style, cfg, narrated=False):
     """
     Taste, graded: the cut rhythm (the scene lengths vary and do not only grow or shrink), the shot sizes of a realistic
     video's subjects (not the same `camera.size` `run` times in a row), the rigs (a realistic shot's set + light + look,
@@ -749,7 +794,7 @@ def m_taste(starts, shots, style, cfg):
     durs = [b - a for a, b in zip(starts, starts[1:])]
     shots = shots or [None] * len(durs)
     parts, texts, findings = {}, [], []
-    sc, tx, fd = rhythm_part(durs, cfg)
+    sc, tx, fd = rhythm_part(durs, cfg, [bool(s and s.get("paced")) for s in shots], narrated)
     if sc is not None:
         parts["rhythm"], texts, findings = sc, texts + [tx], findings + fd
     if style == "realistic":
@@ -783,7 +828,9 @@ def m_taste(starts, shots, style, cfg):
     ok = credit >= cfg["pass"] - 1e-9
     where = []
     for f in findings:
-        if f["kind"] == "rhythm":
+        if f["kind"] == "rhythm" and f.get("scene"):
+            where.append(place(starts[f["scene"] - 1], starts, starts[f["scene"]], f["advice"]))
+        elif f["kind"] == "rhythm":
             where.append({"scene": None, "t": 0.0, "local": 0.0, "what": f["advice"]})
         else:
             a = f["scenes"][0]
@@ -1139,7 +1186,7 @@ def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
         m_sync(facts["sync"], starts, cfg["sync"]),
         m_eyetrace(facts.get("eyetrace"), cfg["eyetrace"]),
         m_rewind(facts.get("moment"), val, has, curve, facts.get("holds"), facts.get("mutes"), starts, FPS, cfg["rewind"]),
-        m_taste(starts, facts.get("shots"), meta.get("style"), cfg["taste"]),
+        m_taste(starts, facts.get("shots"), meta.get("style"), cfg["taste"], narrated=bool(meta.get("narration"))),
         m_fill(facts.get("fill"), cfg["fill"], starts),
         m_realism(facts.get("realism"), cfg["realism"], starts),
     ]

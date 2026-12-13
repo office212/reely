@@ -158,6 +158,7 @@ def script(topic, n, words=13, lines=None):
     beats = reely.director(topic, n)
     q = question(topic)
     out = []
+    mean = sum(b["words"] for b in beats[:n]) / max(1, len(beats[:n]))
     for b in beats[:n]:
         i = b["i"]
         if own and i < len(own):
@@ -165,7 +166,8 @@ def script(topic, n, words=13, lines=None):
         else:
             bank = LINES.get(b["id"]) or LINES["explain-mechanism" if b["id"].startswith("explain") else "payoff"]
             t, short, long = bank[seed_of(topic, i) % len(bank)]
-            say = (long if words >= 12 else short).replace("{Q}", q)
+            # the beat's own budget (director.js `hold`): a short beat says the short line, so the lengths vary
+            say = (long if words >= 12 and b["words"] >= 0.85 * mean else short).replace("{Q}", q)
             title = title_of(q, 0) if "{q5}" in t else t
             if "{q5}" in t and len(tokens(q)) > 7:
                 kw = keywords(q)

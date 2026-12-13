@@ -37,6 +37,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from tools import _rhythm  # noqa: E402
+
 HELP = "series: a bible (cast, set, light, look, music, an opening) in series/<name>.json under //@series <name> — new | show | list | episode <name> --topic"
 
 FORMAT = "reely-series/1"
@@ -226,13 +228,15 @@ def scaffold_episode(b, topic, n, stem, concept=None, asked=None):
     if first:
         own = topic[:1].upper() + topic[1:]
         scenes.append(f"      {{ series: 'opening', title: {{ text: {js(own)}, at: 0 }} }},   // the series' opening (series/{b['name']}.json → templates.opening), this episode's title over it")
+    budget = _rhythm.words(count)  # the director's arc as word budgets (tools/_rhythm.py): short beats among long ones
     for i in range(first, last):
         mark = f"   // the turn — {concept['rewind']['moment']}" if concept and i + 1 == min(turn, last) else ""
         if real:
             show = f"shot: {{ subject: {js(host)}, camera: {{ move: 'push-in', size: 'medium' }} }}" if host else "shot: 'orb, void, studio, drift'"
         else:
             show = f"block: {blocks[(i - first) % len(blocks)]}"
-        scenes.append(f"      {{ bg: 'day', title: {js(f'<scene {i + 1} title>')}, say: {js(f'Write the narration for scene {i + 1} here.')}, {show} }},{mark}")
+        scenes.append(f"      // {i + 1}. say ≈ {budget[i]} words\n"
+                      f"      {{ bg: 'day', title: {js(f'<scene {i + 1} title>')}, say: {js(f'Write the narration for scene {i + 1} here.')}, {show} }},{mark}")
     if "closing" in tpl:
         scenes.append("      { series: 'closing' },")
     video = [f"tension: {js(concept['tension'])},"] if concept and not (b.get("video") or {}).get("tension") else []

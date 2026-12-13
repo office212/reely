@@ -56,12 +56,16 @@
 
   /**
    * The default arc. intensity 0..1 is the emotional energy of the beat;
-   * sfx is the suggested number of sound accents in the scene; mood (when set)
+   * sfx is the suggested number of sound accents in the scene; `hold` is the
+   * beat's share of the talking (1 = an average scene: the hook and the turn
+   * are short beats, the mechanism and the payoff hold longest — so a scaffold's
+   * scene lengths vary, never all one length, never only growing); mood (when set)
    * shifts the music for that scene; `fx` are the accent roles that suit it.
    */
   const ARC = [
     {
       id: 'hook',
+      hold: 0.6,
       label: 'Hook',
       intensity: 0.74,
       sfx: 5,
@@ -72,6 +76,7 @@
     },
     {
       id: 'curiosity',
+      hold: 1.0,
       label: 'Curiosity build',
       intensity: 0.5,
       sfx: 4,
@@ -80,6 +85,7 @@
     },
     {
       id: 'explain-setup',
+      hold: 0.9,
       label: 'Explanation · set-up',
       intensity: 0.42,
       sfx: 3,
@@ -88,6 +94,7 @@
     },
     {
       id: 'explain-mechanism',
+      hold: 1.35,
       label: 'Explanation · mechanism',
       intensity: 0.5,
       sfx: 4,
@@ -96,6 +103,7 @@
     },
     {
       id: 'explain-proof',
+      hold: 1.1,
       label: 'Explanation · proof',
       intensity: 0.57,
       sfx: 4,
@@ -104,6 +112,7 @@
     },
     {
       id: 'explain-consequence',
+      hold: 0.85,
       label: 'Explanation · consequence',
       intensity: 0.66,
       sfx: 4,
@@ -112,6 +121,7 @@
     },
     {
       id: 'turn',
+      hold: 0.55,
       label: 'Surprise turn',
       intensity: 0.96,
       sfx: 6,
@@ -124,6 +134,7 @@
     },
     {
       id: 'reframe',
+      hold: 1.05,
       label: 'Reframe',
       intensity: 0.6,
       sfx: 3,
@@ -132,6 +143,7 @@
     },
     {
       id: 'payoff',
+      hold: 1.4,
       label: 'Emotional payoff',
       intensity: 0.86,
       sfx: 4,
@@ -142,6 +154,7 @@
     },
     {
       id: 'closer',
+      hold: 0.65,
       label: 'Memorable closer',
       intensity: 0.44,
       sfx: 2,
@@ -158,6 +171,7 @@
   const MORE = {
     example: {
       id: 'explain-example',
+      hold: 1.15,
       label: 'Explanation · example',
       sfx: 4,
       fx: ['pop', 'click', 'plop'],
@@ -165,6 +179,7 @@
     },
     detail: {
       id: 'explain-detail',
+      hold: 0.8,
       label: 'Explanation · detail',
       sfx: 3,
       fx: ['click', 'pop', 'chime'],
@@ -237,7 +252,12 @@
       t = String(topic || 'this idea').replace(/[?!.]+$/, ''),
       ov = overrides || {};
     if (Array.isArray(ov) && ov.length !== SCENES) throw new Error(`beats override must list exactly ${SCENES} beats (got ${ov.length})`);
-    const beats = arc(SCENES).map((a, i) => {
+    const roles = arc(SCENES),
+      // the word budgets follow each beat's `hold` (normalised: the video says as much as before) — on the uniform grid only:
+      // a narrated video's lengths are already its own
+      holdOf = a => (a.hold > 0 ? a.hold : 1),
+      meanHold = roles.reduce((s, a) => s + holdOf(a), 0) / roles.length;
+    const beats = roles.map((a, i) => {
       const o = (Array.isArray(ov) ? ov[i] : ov[i] || ov[a.id]) || {};
       const b = Object.assign({}, a, o),
         mood = b.mood || (b.music && b.music.mood) || null,
@@ -256,7 +276,7 @@
         title: b.title || null,
         transition: b.transition || null,
         // busier beats get fewer words; 1.6 s of a full-length scene is lead and tail — a short beat keeps its share, and always a word
-        words: Math.max(1, Math.round((len - 1.6 * shortScale(len)) * WORDS_PER_SECOND * (1.08 - b.intensity * 0.28))),
+        words: Math.max(1, Math.round((len - 1.6 * shortScale(len)) * WORDS_PER_SECOND * (1.08 - b.intensity * 0.28) * (DURS ? 1 : holdOf(b) / meanHold))),
         brief: String(b.brief).replace(/\{topic\}/g, t),
       };
     });
