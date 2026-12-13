@@ -43,13 +43,20 @@ def run(h):
     z = lambda pl, T: pl.eval("T => Reel.camera.at(T).zoom", T)  # noqa: E731
     x = lambda pl, T: pl.eval("T => Reel.camera.at(T).x", T)  # noqa: E731
     h.check(z(p, 2.9) - 1 < (z(s, 2.9) - 1) * 0.9, f"the calm push-in is not gentler: zoom {z(p, 2.9):.4f} against {z(s, 2.9):.4f}")
-    tz = p.eval("() => [Reel.tension.at(2.9), Reel.tension.at(6.4)]")
+    tz = p.eval("() => [Reel.tension.at(2.4), Reel.tension.at(6.4)]")
+    # the energy: 0.2 + 1.6 · tension under 0.5, 1 + 2.4 · (tension − 0.5) over it (2.4 s: clear of the cut into scene 2,
+    # which the calm makes longer)
+    energy = lambda v: 0.2 + 1.6 * v if v < 0.5 else 1 + 2.4 * (v - 0.5)  # noqa: E731
     sway = p.eval("T => Reel.tension.peak(T, 2).dx", 6.4)  # above 0.5 the peak sways too (Reel.tension.peak)
     # the sway is the hand on the content alone (hx; the ground holds still), never the camera's x
     h.near(p.eval("T => Reel.camera.at(T).hx || 0", 6.4), sway, 0.01, "the peak's sway is the content's hand (hx) at 6.4 s")
     h.check(abs(x(p, 6.4) - 540) > abs(x(s, 6.4) - 540) * 1.2, f"the drift into the peak is not wider: x {x(p, 6.4):.1f} against {x(s, 6.4):.1f}")
-    h.near((x(p, 6.4) - 540) / (x(s, 6.4) - 540), 0.4 + 1.2 * tz[1], 0.02, "the drift's energy factor at 6.4 s")
-    h.near((z(p, 2.9) - 1) / (z(s, 2.9) - 1), 0.4 + 1.2 * tz[0], 0.02, "the push-in's energy factor at 2.9 s")
+    h.near((x(p, 6.4) - 540) / (x(s, 6.4) - 540), energy(tz[1]), 0.02, "the drift's energy factor at 6.4 s")
+    # the push-in runs over scene 1's time on screen, which ends with the cut into scene 2 — longer in the calm — so the
+    # move has run less of its (ioSine) way at 2.4 s: the factor is the energy × that
+    io = lambda k: (1 - np.cos(np.pi * k)) / 2  # noqa: E731
+    on = lambda pl: 3 + pl.eval("() => Reel.internals.transitionFor(1).duration")  # noqa: E731
+    h.near((z(p, 2.4) - 1) / (z(s, 2.4) - 1), energy(tz[0]) * io(2.4 / on(p)) / io(2.4 / on(s)), 0.02, "the push-in's energy factor at 2.4 s")
     # ── cuts ──
     cut = lambda pl, i: pl.eval("i => Reel.internals.transitionFor(i).duration", i)  # noqa: E731
     h.check(cut(p, 2) < cut(s, 2), f"the cut into the peak is {cut(p, 2):.3f} s, as authored {cut(s, 2):.3f} s")
