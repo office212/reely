@@ -1466,39 +1466,132 @@
     }
     return out;
   }
+  // ── the caption phraser: where a run of spoken words may break into chips ──
+  // A chip never splits a number ("four | hundred litres"), a name ("Saint | Peter"), a word from the noun its article,
+  // possessive or short preposition leads into ("the | globe", "of | water") — and it prefers to break where the voice
+  // pauses and before a function word ("… | and it rests"). Every chip keeps to its limits (words, letters: its width);
+  // only a number phrase or a name that cannot be said inside them may run over, and as little as it must.
+  const PH_NUM = new Set('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand million billion trillion dozen half quarter'.split(' ')),
+    PH_SCALE = new Set('hundred thousand million billion trillion dozen'.split(' ')),
+    PH_DET = new Set('a an the this these those my your his her its our their every each no some any another such several many few next last'.split(' ')),
+    PH_PREP = new Set('of in on at to by for from with into onto over under near through around about than like as per via across along inside past'.split(' ')),
+    PH_PRON = new Set('i we you they he she it there'.split(' ')),
+    PH_LEAD = new Set('and but or so nor yet because when where while which who whom whose that if then than as though although until unless since after before'.split(' ')),
+    // what follows a number and still belongs to it: a unit, or the noun counted (a content word)
+    PH_UNIT = /^(%|percent|per|degrees?|°\w*|[a-z]*metres?|[a-z]*meters?|[a-z]*litres?|[a-z]*liters?|[a-z]*grams?|kilos?|tons?|tonnes?|miles?|feet|foot|inches?|years?|days?|hours?|minutes?|seconds?|times|x|km|cm|mm|kg|mph|kmh)$/;
+  const phKey = w =>
+    String(w)
+      .replace(/\*/g, '')
+      .replace(/^[\s"'“‘(]+/, '')
+      .replace(/[\s"'”’),.;:!?…—–]+$/, '');
+  // a number word's part in a compound: u (one … nine), t (ten … nineteen), x (twenty … ninety), s (hundred, thousand …),
+  // f (half, quarter), d (digits, 3.5, 12,000, 40%), or '' for a word that is not a number
+  const phKind = k => {
+    const l = k.toLowerCase();
+    if (/^[$€£]?\d[\d,.]*(%|[a-z]{0,3})?$/i.test(k)) return 'd';
+    if (/^(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)-\w+$/.test(l)) return 'x';
+    if (!PH_NUM.has(l)) return '';
+    return PH_SCALE.has(l) ? 's' : l === 'half' || l === 'quarter' ? 'f' : /teen$|^(ten|eleven|twelve)$/.test(l) ? 't' : /ty$/.test(l) ? 'x' : l === 'zero' ? 'u' : 'u';
+  };
+  const phNum = k => !!phKind(k);
+  // two number words that are one number: twenty nine · four hundred · hundred twenty · 3 million — never "one two"
+  const phJoin = (a, b) => {
+    const p = phKind(a),
+      q = phKind(b);
+    return (p === 'x' && q === 'u') || (q === 's' && 'utxds'.includes(p)) || (p === 's' && 'utxs'.includes(q)) || (q === 'f' && p === 'u');
+  };
+  const phCap = k => /^[A-Z][\p{L}’'-]*$/u.test(k) && k !== 'I';
+  /**
+   * The cost of a break between word i and word i + 1 of `keys` (the words without stars or edge punctuation; `first`
+   * marks a word that opens a sentence): 100 inside a number ("four | hundred", "a | half"), 60–80 at its "and" ("nine |
+   * and a half": where a number too long for one caption may break), 50 between a
+   * number and its unit or the noun it counts, or inside a name; 30 after a preposition or an article that leads into a
+   * number or a name, 12 after an article or a possessive, 9 after a short preposition or a conjunction, 6 / 3 one / two content
+   * words into a phrase an article or a preposition opened, 4 before an object pronoun, 3 after a subject pronoun, 2
+   * between two content words, 0 before a word that leads a phrase (and, but, so, which, a preposition, an article…).
+   * The pause between the two words takes up to 4 off.
+   */
+  function breakCost(keys, first, i, gap) {
+    const a = keys[i],
+      b = keys[i + 1],
+      al = a.toLowerCase(),
+      bl = b.toLowerCase(),
+      c = keys[i + 2] != null ? keys[i + 2].toLowerCase() : '';
+    let cost;
+    if (phJoin(a, b)) cost = 100; // four | hundred · twenty | nine · a hundred | thousand
+    else if (phNum(a) && bl === 'and' && (phNum(c) || c === 'a')) cost = 60; // nine | and a half · hundred | and twenty
+    else if (al === 'and' && i > 0 && phNum(keys[i - 1]) && (phNum(b) || (bl === 'a' && keys[i + 2] && phNum(keys[i + 2])))) cost = 80; // nine and | a half
+    else if ((al === 'a' || al === 'an' || al === 'minus' || al === 'plus' || al === 'negative') && phNum(b)) cost = 100; // a | hundred · and a | half · minus | forty
+    else if (phNum(a) && !phNum(b) && !phCap(b) && !PH_LEAD.has(bl) && !PH_PREP.has(bl) && !PH_DET.has(bl) && !PH_PRON.has(bl) && (PH_UNIT.test(bl) || PH_SCALE.has(al) || /^\d/.test(a) || bl.length > 2)) cost = 50; // four hundred | litres · ten | metres
+    else if (phCap(a) && phCap(b) && !first[i + 1]) cost = 50; // a name: Saint | Peter · New | York
+    else if ((PH_PREP.has(al) || PH_DET.has(al)) && (phNum(b) || phCap(b))) cost = 30; // in | New York · to | four hundred · the | Pacific
+    else if (/[’']s$/i.test(a) || PH_DET.has(al)) cost = 12; // the | globe · Sun’s | glare
+    else if (PH_PREP.has(al) || PH_LEAD.has(al)) cost = 9; // of | water · and | stand
+    else if (PH_PRON.has(al)) cost = 3; // it | shines
+    else if (PH_PRON.has(bl) && !first[i + 1]) cost = 4; // an object pronoun stays with its verb: stand | it
+    else if (PH_LEAD.has(bl) || PH_PREP.has(bl) || PH_DET.has(bl)) cost = 0; // … | and it rests
+    else {
+      // two content words: still inside the phrase an article or a preposition opened a word or two before
+      const opens = k => k >= 0 && !first[k + 1] && (PH_DET.has(keys[k].toLowerCase()) || PH_PREP.has(keys[k].toLowerCase()));
+      cost = opens(i - 1) ? 6 : opens(i - 2) ? 3 : 2; // in ancient | tombs · of hollow dead | cells
+    }
+    return cost - Math.min(4, Math.max(0, gap - 0.08) * 12);
+  }
+  /**
+   * Split `items` (each { w, t0, t1 }; `hard(i)` true where a phrase must end after item i) into chips: → arrays of
+   * indices. Each run between hard breaks is cut by dynamic programming: a chip costs 3 (fewer chips read calmer), a
+   * one-word chip in a longer run 5 more, a break its breakCost, and a chip over the limits (`maxWords` words or
+   * `maxChars` letters) is allowed only up to `overWords` (2) more words and `over` (1.6) × the letters, at 15 + 1 a
+   * letter over (+ 3 a word) — so it is taken only to keep a number or a name whole.
+   */
+  function phrase(items, o) {
+    const maxWords = o.maxWords,
+      maxChars = o.maxChars,
+      keys = items.map(it => phKey(it.w)),
+      first = items.map((it, i) => i === 0 || /[.!?…]["'”’)*]*$/.test(String(items[i - 1].w))),
+      out = [];
+    let s = 0;
+    for (let i = 0; i < items.length; i++) {
+      if (i < items.length - 1 && !o.hard(i)) continue;
+      const n = i - s + 1,
+        len = Array.from({ length: n }, (_, k) => (o.len ? o.len(s + k) : String(items[s + k].w).length)),
+        best = new Array(n + 1).fill(Infinity),
+        from = new Array(n + 1).fill(-1);
+      best[0] = 0;
+      for (let e = 1; e <= n; e++)
+        for (let b = e - 1; b >= 0; b--) {
+          const words = e - b;
+          let chars = words - 1;
+          for (let k = b; k < e; k++) chars += len[k];
+          if (words > maxWords + (o.overWords == null ? 2 : o.overWords) || chars > maxChars * (o.over || 1.6)) break;
+          if (best[b] === Infinity) continue;
+          let c = best[b] + 3;
+          if (words > maxWords || chars > maxChars) c += 15 + Math.max(0, chars - maxChars) + 3 * Math.max(0, words - maxWords);
+          if (words === 1 && n > 2) c += 5;
+          if (b > 0) c += breakCost(keys, first, s + b - 1, items[s + b].t0 - items[s + b - 1].t1);
+          if (c < best[e] - 1e-9) {
+            best[e] = c;
+            from[e] = b;
+          }
+        }
+      const cuts = [];
+      for (let e = n; e > 0; e = from[e]) cuts.unshift([from[e], e]);
+      for (const [b, e] of cuts) out.push(Array.from({ length: e - b }, (_, k) => s + b + k));
+      s = i + 1;
+    }
+    return out;
+  }
   const chunkCache = new WeakMap();
   function chunkWords(words, o) {
     let c = chunkCache.get(words);
     if (c) return c;
-    c = [];
-    let cur = null;
     const maxWords = o.maxWords || 4,
-      maxChars = o.maxChars || 22;
-    for (const w of words) {
-      const gap = cur ? w.t0 - cur.words[cur.words.length - 1].t1 : 0;
-      if (!cur || cur.stop || cur.words.length >= maxWords || cur.chars + w.w.length > maxChars || gap > 0.5) {
-        cur = { words: [], chars: 0, t0: w.t0, t1: w.t1, stop: false };
-        c.push(cur);
-      }
-      cur.words.push(w);
-      cur.chars += w.w.length + 1;
-      cur.t1 = w.t1;
-      cur.stop = /[.!?…:;,—]$/.test(w.w);
-    }
-    // no orphan: a phrase the limits broke with one word left over ("honey hardly ever | spoils.") gives that word the
-    // word before it ("honey hardly | ever spoils.") when the chip before keeps two or more and the pair fits
-    for (let n = 1; n < c.length; n++) {
-      const a = c[n - 1],
-        b = c[n],
-        w = a.words[a.words.length - 1];
-      if (b.words.length !== 1 || a.stop || a.words.length < 3 || b.words[0].t0 - a.t1 > 0.5 || b.chars + w.w.length + 1 > maxChars) continue;
-      a.words.pop();
-      a.chars -= w.w.length + 1;
-      a.t1 = a.words[a.words.length - 1].t1;
-      b.words.unshift(w);
-      b.chars += w.w.length + 1;
-      b.t0 = w.t0;
-    }
+      maxChars = o.maxChars || 22,
+      stop = w => /[.!?…:;,—]$/.test(w.w);
+    c = phrase(words, { maxWords, maxChars, hard: i => stop(words[i]) || words[i + 1].t0 - words[i].t1 > 0.5 }).map(ix => {
+      const ws = ix.map(i => words[i]);
+      return { words: ws, chars: ws.reduce((s, w) => s + w.w.length + 1, 0), t0: ws[0].t0, t1: ws[ws.length - 1].t1, stop: stop(ws[ws.length - 1]) };
+    });
     c.forEach((k, n) => {
       k.text = k.words.map(w => w.w.replace(/\*/g, '')).join(' ');
       // a chip shows a moment (0.1 s) before its first word — but never while the last word of the chip before it is still being said
@@ -1745,8 +1838,8 @@
   }
   /**
    * The groups big captions show: one word each ('word'), or two or three ('phrase': at most `maxWords` (3) words and
-   * `maxChars` (16) letters, never across a comma, a sentence end or a pause of 0.4 s — and never a last word left alone
-   * when the group before it can spare one).
+   * `maxChars` (16) letters, never across a comma, a sentence end or a pause of 0.4 s, never inside a number, a name or
+   * a preposition's phrase — and a word left alone only when the limits leave no other way: the chip's phraser).
    */
   const groupCache = new WeakMap();
   function wordGroups(words, o) {
@@ -1758,25 +1851,12 @@
     let by = groupCache.get(words);
     if (!by) groupCache.set(words, (by = {}));
     if (by[key]) return by[key];
-    const G = [];
-    let cur = null;
-    for (const w of L) {
-      if (!w.text) continue;
-      const gap = cur ? w.t0 - cur.words[cur.words.length - 1].t1 : 0;
-      if (!cur || cur.stop || cur.words.length >= maxWords || cur.chars + w.text.length > maxChars || gap > 0.4) {
-        cur = { words: [], chars: 0, stop: false, joined: !!cur && !cur.stop && gap <= 0.4 };
-        G.push(cur);
-      }
-      cur.words.push(w);
-      cur.chars += w.text.length + 1;
-      cur.stop = w.stop;
-    }
-    // no orphan: a group of one word that ends its phrase takes a word from a group of three before it
-    for (let n = 1; n < G.length; n++) {
-      const g = G[n],
-        b = G[n - 1];
-      if (g.words.length === 1 && g.joined && b.words.length >= 3) g.words.unshift(b.words.pop());
-    }
+    // the phraser of the chip (phrase): never inside a number, a name or a preposition's phrase, never across a comma, a
+    // sentence end or a pause of 0.4 s, a word left alone only when the limits leave no other way
+    const ix = [];
+    L.forEach((w, i) => w.text && ix.push(i));
+    const items = ix.map(i => ({ w: words[i].w, t0: L[i].t0, t1: L[i].t1 })),
+      G = phrase(items, { maxWords, maxChars, over: 1.25, overWords: 1, len: k => L[ix[k]].text.length, hard: k => L[ix[k]].stop || L[ix[k + 1]].t0 - L[ix[k]].t1 > 0.4 }).map(g => ({ words: g.map(k => L[ix[k]]) }));
     for (const g of G) {
       g.on = g.words[0].on;
       g.t0 = g.words[0].t0;
@@ -1924,7 +2004,7 @@
     if (pm) out.m = pm;
     return out;
   }
-  const type = { layout: layoutText, title: drawTitle, captions: drawCaptions, chunks: chunkWords, paintWord, measure, fonts, cues, words: normWords, wordList, wordGroups, captionColors, contrast: contrastOf, legible, laidOver };
+  const type = { layout: layoutText, title: drawTitle, captions: drawCaptions, chunks: chunkWords, paintWord, measure, fonts, cues, words: normWords, wordList, wordGroups, phrase, breakCost, captionColors, contrast: contrastOf, legible, laidOver };
 
   // ══════════════════════════ 7. choreography ═══════════════════════════════
   /**
