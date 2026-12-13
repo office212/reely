@@ -62,14 +62,44 @@ test('the module registers as the camera, order 20, and is Reel.camera', () => {
 });
 
 test('a scene without a camera has none: the authored framing, and no rig at all', () => {
-  const R = session([{}, {}, {}]);
+  // scene 1 here is a loop's (no hook): the hook gives a camera-less first scene of any other video a push-in (below)
+  const R = session([{}, {}, {}], { pageMeta: { loop: 'on' } });
   assert.deepEqual(load.plain(at(R, 3)), { x: 540, y: 960, zoom: 1, rot: 0, sx: 0, sy: 0, sr: 0, shake: 0 });
   assert.equal(R.camera.core.background(3, 0), null, 'no rig: the world hook declines and the engine paints as before');
-  assert.equal(R.camera.fingerprint(1), '', "a video without a camera adds nothing to record.py's fingerprints");
+  assert.deepEqual(load.plain(at(session([{}, {}, {}]), 9)), { x: 540, y: 960, zoom: 1, rot: 0, sx: 0, sy: 0, sr: 0, shake: 0 }, 'scene 2 of any video');
+});
+
+test("the hook: scene 1's named move without an ease is moving on frame 0, a camera-less scene 1 takes a push-in, what is written is kept", () => {
+  const speed = (R, T) => (at(R, T + 0.01, 0).zoom - at(R, T, 0).zoom) / 0.01;
+  const R = session([{ camera: 'push-in' }, {}, {}]);
+  assert.ok(speed(R, 0) > 0.01, `push-in on scene 1 is at speed on frame 0 (dzoom/dt ${speed(R, 0).toFixed(4)})`);
+  assert.ok(speed(R, 0) > 3 * speed(R, 6.5), 'and settles as it goes (outSine)');
+  close(at(R, 6 + CUT, 0).zoom, 1.08, 1e-9, 'it still lands on its amount');
+  const io = session([{ camera: { move: 'push-in', ease: 'ioSine' } }, {}, {}]);
+  assert.ok(speed(io, 0) < 1e-3, 'a written ease is kept: ioSine starts from rest');
+  const none = session([{}, {}, {}]);
+  assert.ok(speed(none, 0) > 0.01, 'a scene 1 with no camera takes the hook push-in');
+  assert.ok(R.camera.fingerprint(1) !== '' && none.camera.fingerprint(1) !== '', "the hook's camera is in record.py's fingerprints");
+  for (const [scenes, o, what] of [
+    [[{}, {}, {}], { pageMeta: { loop: 'on' } }, 'a loop (its frame 0 is the wrap)'],
+    [[{}, {}, {}], { camera: { move: 'drift' } }, 'a video-level camera'],
+    [[{ droste: { frame: 'figure' } }, {}, {}], {}, 'a droste scene'],
+    [[{ coverage: ['wide', 'close'] }, {}, {}], {}, 'coverage'],
+    [[{}, {}, {}], { style: 'realistic' }, 'a 3D style'],
+    [[{ camera: 'static' }, {}, {}], {}, 'static, as written'],
+  ]) {
+    const S = session(scenes, o);
+    const v = Math.abs(at(S, 0.01, 0).zoom - at(S, 0, 0).zoom) / 0.01;
+    if (o.camera) assert.ok(at(S, 0, 0).zoom >= 0, what);
+    else assert.ok(v < 1e-6, `no hook camera with ${what} (dzoom/dt ${v})`);
+  }
+  const loop = session([{ camera: 'push-in' }, {}, {}], { pageMeta: { loop: 'on' } });
+  assert.ok(speed(loop, 0) < 1e-3, "a loop's scene 1 keeps the move's own ease");
 });
 
 test('push-in: zoom 1 at the start, 1 + amount when the scene leaves the screen, about a fixed origin', () => {
-  const R = session([{ camera: 'push-in' }, {}, {}]),
+  // the move's own ease written out: scene 1's hook would run an unwritten one outSine (the hook's test below)
+  const R = session([{ camera: { move: 'push-in', ease: 'ioSine' } }, {}, {}]),
     leave = 6 + CUT,
     O = [540, 540 + 790 / 2]; // the middle of the stage
   close(at(R, 0, 0).zoom, 1, 1e-12, 'zoom at @start');
@@ -83,7 +113,7 @@ test('push-in: zoom 1 at the start, 1 + amount when the scene leaves the screen,
     close(y, O[1], 1e-6, `origin y on screen at ${T}`);
   }
   // origin: a target — the figure's centre stays put while the rest grows away from it
-  const R2 = session([{ camera: { move: 'push-in', origin: 'figure', amount: 0.12 } }, {}, {}]);
+  const R2 = session([{ camera: { move: 'push-in', origin: 'figure', amount: 0.12, ease: 'ioSine' } }, {}, {}]);
   const [fx, fy] = screen(R2, at(R2, 5, 0), 540, 800);
   close(fx, 540, 1e-6, 'figure x');
   close(fy, 800, 1e-6, 'figure y');
@@ -189,7 +219,7 @@ test('keyframes: values at the keys, holds between, log-space zoom, the ease sha
 });
 
 test("'continue': one curve over the cut — the same state in both scenes, velocity continuous, the speed kept", () => {
-  const R = session([{ camera: 'push-in' }, { camera: 'continue' }, {}]),
+  const R = session([{ camera: { move: 'push-in', ease: 'ioSine' } }, { camera: 'continue' }, {}]),
     cut = 6,
     eps = 1e-3;
   for (const T of [5.5, 6, 6.4, 6.9])
@@ -199,7 +229,7 @@ test("'continue': one curve over the cut — the same state in both scenes, velo
     v = (at(R, cut + 0.01, 1).zoom - at(R, cut - 0.01, 0).zoom) / 0.02; // the velocity at the cut
   assert.ok(v > 0.005, `the camera is still moving at the cut (dzoom/dt ${v.toFixed(4)})`);
   assert.ok(Math.abs(b.zoom - a.zoom) <= v * 2 * eps * 1.01, `zoom at cut−ε and cut+ε: ${a.zoom} → ${b.zoom} (≤ ${v * 2 * eps})`);
-  const R0 = session([{ camera: 'push-in' }, {}, {}]);
+  const R0 = session([{ camera: { move: 'push-in', ease: 'ioSine' } }, {}, {}]);
   assert.ok(at(R, cut, 0).zoom < at(R0, cut, 0).zoom, 'the head scene no longer lands at its own end: it is half way through the gesture');
   const stretch = (12 + CUT) / (6 + CUT);
   close(at(R, 12 + CUT, 1).zoom, 1 + 0.08 * stretch, 1e-9, 'the amount grows with the span: the move keeps its speed');
@@ -504,7 +534,7 @@ test('describe: the camera in words for a layout finding — empty at the author
   // the other shapes: a 'continue' chain, keyframes with an anchor, a video-level shake, the video's own camera
   R = session(
     [
-      { camera: 'push-in' },
+      { camera: { move: 'push-in', ease: 'ioSine' } }, // the ease written: scene 1's hook default (outSine) is not this test's subject
       { camera: 'continue' },
       {
         camera: [

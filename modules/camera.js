@@ -808,7 +808,14 @@
   const hookDefault = () => {
     const v = env.video || R._video || {},
       sc = defOf(0),
-      st = env.style && env.style.id,
+      st = (() => {
+        try {
+          const own = host.styleOf(0);
+          return (own && own.id) || (env.style && env.style.id);
+        } catch (e) {
+          return env.style && env.style.id; // before the player is up (a fingerprint): the style boot saw
+        }
+      })(),
       off = x => x == null || x === false;
     if (v.camera != null || sc.punch != null || sc.coverage != null || !Array.isArray(v.scenes) || !v.scenes.length) return false;
     if (!off(sc.droste) || (sc.droste == null && !off(v.droste))) return false;
