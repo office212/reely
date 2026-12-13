@@ -1226,8 +1226,11 @@ def catalog_md():
     out += ["### Object catalog", "", "Draw one with `S.obj(ctx, name, x, y, size, { k, colors, rot, flip, params })`, or name it in a block (`object: 'sun'`).",
             "Every object is drawn with the active style's brushes and takes its colours from the active palette — the palette colour",
             "nearest its natural one. An object whose colour is what it shows (`globe` `drop` `leaf` `tree` `seed` `sun` `ice` `snowflake`",
-            "`flame`: objects.js `semantic`) keeps that hue in every palette: the nearest palette colour of the right hue, else a hint",
-            "(the nearest colour turned to the hue, its lightness kept; a tint in a palette of one or two inks; a palette of greys as it is).", "", "| object | what it is |", "|---|---|"]
+            "`flame` `moonphase` `bee` `flower` `volcano` `bottle` `tap` `battery`: objects.js `semantic`) keeps that hue in every palette:",
+            "the nearest palette colour of the right hue, else a hint (the nearest colour turned to the hue, its lightness kept; a tint in",
+            "a palette of one or two inks; a palette of greys as it is). The brush is told (`semantic: true`), so a style of one accent",
+            "colour shows it its own way: lineart gives such a shape its own hue where every other shape has the accent.", "",
+            "| object | what it is |", "|---|---|"]
     out += [f"| `{cell(o['name'])}` | {cell(o['about'])}{' *(parametric)*' if o['parametric'] else ''} |" for o in c["objects"]]
     out += [""] + real_md(c["real"]) + modules_md(c["modules"])
     return "\n".join(out).rstrip("\n") + "\n"
