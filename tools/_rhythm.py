@@ -7,6 +7,7 @@ taste measure: the lengths' coefficient of variation, all of its credit from 0.1
     roles(n)            the beat ids of director.js `arc(n)`, in order (tests/unit/rhythm_test.py checks them against node)
     holds(n)            each beat's hold
     words(n, per=15)    a word budget per scene, `per` words for an average one
+    spoken(n, seconds)  the budgets that fill `seconds` when the neural voice speaks them (WPM: Kokoro's measured pace)
     durations(n, mean)  //@durations for a scaffold without narration: seconds per scene, `mean` on average (0.25 s steps)
     cv(lengths)         the coefficient of variation (the judge's rhythm_part)
 Pure.
@@ -50,6 +51,19 @@ def words(n, per=15):
     h = holds(n)
     m = sum(h) / len(h)
     return [max(4, round(per * x / m)) for x in h]
+
+
+# words a minute: the neural voice (`reely narrate --engine kokoro`, measured on the delivered videos' manifests between
+# each scene's first and last word: 178 story · 204–225 af_heart / am_michael · 253 hype) and the espeak-ng draft voice
+WPM = {"kokoro": 210, "espeak": 155}
+LEAD_TAIL = 1.6  # the default lead (0.9 s) and tail (0.7 s) a narrated scene adds around its sentence
+
+
+def spoken(n, seconds=80.0, voice="kokoro"):
+    """Word budgets (the arc's holds) that fill `seconds` with `voice` speaking: 15 words a scene filled only ~65 s with
+    the neural voice — a scaffolded Short came in under its 70 s."""
+    talk = max(1.0 * n, seconds - n * LEAD_TAIL)
+    return words(n, per=talk * WPM[voice] / 60.0 / max(1, n))
 
 
 def durations(n, mean=4.0, floor=2.5):
