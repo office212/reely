@@ -7,7 +7,10 @@ against the same file with `tension: 'steady'` (0.5 everywhere: everything as au
   calm      the snow of scene 1 thins: fewer snow pixels than as authored; the frames at the peak differ, any frame alone is
             the same after seeking away
   sound     the music and the effects ride the curve (Reel.audio.describe().tensionLanes): the score quieter in the calm, louder
-            at the peak than as authored; a written mix.lanes.music wins
+            at the peak than as authored; a written mix.lanes.music wins; the effects step back from the curve's own peak
+            (batch 7: +3 dB there, ≥ 10 dB under it in the calm)
+  soft cut  the push into scene 2 sits in the calm: soft (it travels a sixth of the way and dissolves), so the frame changes
+            far less a frame over the cut than the same push as authored
 """
 import numpy as np
 
@@ -60,4 +63,15 @@ def run(h):
     h.check(calm_d < -2.5 and peak_d > 1.0, f"the score against the authored one: {calm_d:+.1f} dB in the calm, {peak_d:+.1f} dB at the peak")
     w = h.open(h.scene(src.replace("    scenes: [", "    mix: { lanes: { music: [['@start', 0]] } },\n    scenes: ["), "written"))
     h.check(w.eval("() => Reel.audio.describe().tensionLanes") == ["fx"], "a written music lane wins")
-    p.strip([1.0, S[2] + 1.0, S[2] + 2.0, S[3] + 2.0], h.out("tension_drive.png"))
+    fx = p.eval("ts => ts.map(T => Reel.tension.fxAt(T))", [1.0, S[2] + 2.0])
+    h.check(fx[1] == 3 and fx[0] < -10, f"the effects' lane: {fx[0]:+.1f} dB in the calm, {fx[1]:+.1f} dB at the peak")
+    # ── a calm cut is soft: the push into scene 2 travels a little and dissolves ──
+    tr = p.eval("() => Reel.internals.transitionFor(1)")
+    h.check(abs(tr.get("soft", 0) - 0.85) < 1e-9 and "soft" not in s.eval("() => Reel.internals.transitionFor(1)"), f"the cut into the calm is soft: {tr.get('soft')}")
+    def change(pl, a, b, n=16):  # the mean luma change a step over the whole cut, 16 steps (a moving picture changes far more than a dissolve)
+        ts = [a + (b - a) * k / n for k in range(n + 1)]
+        fr = [pl.luma(t) for t in ts]
+        return float(np.mean([np.abs(fr[k + 1] - fr[k]).mean() for k in range(n)]))
+    ca, cb = change(p, S[1], S[1] + tr["duration"]), change(s, S[1], S[1] + s.eval("() => Reel.internals.transitionFor(1).duration"))
+    h.check(ca < 0.6 * cb, f"over the cut (16 steps) the calm push changes the frame {ca:.2f} a step, as authored {cb:.2f}")
+    p.strip([1.0, S[1] + 0.3, S[1] + 0.6, S[1] + 0.9, S[2] + 1.0, S[2] + 2.0, S[3] + 2.0], h.out("tension_drive.png"))

@@ -1836,8 +1836,8 @@
         if (!TZ || k < 0) return 1;
         const r = regions[k],
           nx = regions[k + 1],
-          z = TZ(nx ? (r.t1 + nx.t0) / 2 : r.t1 + 1),
-          h = Math.max(0, Math.min(1, (0.5 - z) / 0.25));
+          T = nx ? (r.t1 + nx.t0) / 2 : r.t1 + 1,
+          h = Reel.tension.holdAt ? Reel.tension.holdAt(T) : Math.max(0, Math.min(1, (0.5 - TZ(T)) / 0.25));
         return h > 0 ? Math.pow(depth, h) : 1;
       };
     // … and where it climbs past 0.5: a breathing narrated mix (PEAK) deepens the duck under a phrase by what the curve
@@ -1854,10 +1854,10 @@
       const o0 = open;
       open = k => {
         const v = o0(k);
-        if (k < 0 || v !== 1) return v;
+        if (k < 0) return v;
         const r = regions[k],
           nx = regions[k + 1];
-        return dB(PEAK.open * PK.depth * liftAt(nx ? (r.t1 + nx.t0) / 2 : r.t1 + 1));
+        return v * dB(PEAK.open * PK.depth * liftAt(nx ? (r.t1 + nx.t0) / 2 : r.t1 + 1));
       };
     }
     let before = -1,
@@ -1926,7 +1926,7 @@
       // a designed palette's effects leave the voice its band: FX_DIP dB down around 2 kHz while a word is spoken — at a
       // breathing peak (S.peakMix) deeper by what the curve's fx lane lifted the bus there, so the stingers keep the margin
       const q = g.fxDip.gain,
-        dip = T => -FX_DIP - (PK && PK.fxLane ? Math.max(0, Reel.tension.drivers.laneDb('fx', TZ(T))) * PK.depth : 0);
+        dip = T => -FX_DIP - (PK && PK.fxLane ? Math.max(0, Reel.tension.fxAt ? Reel.tension.fxAt(T) : Reel.tension.drivers.laneDb('fx', TZ(T))) * PK.depth : 0);
       q.cancelScheduledValues(0);
       q.setValueAtTime(inside ? dip(T0) : 0, now);
       for (const r of regions) {
@@ -2336,7 +2336,7 @@
     // climax keeps the word's margin like any other
     const TZu = tensionCurve();
     if (S.peakMix && S.peakMix.fxLane && TZu)
-      for (const r of S.fxUnder) r.db = +(r.db + Math.max(0, Reel.tension.drivers.laneDb('fx', TZu((r.t0 + r.t1) / 2))) * S.peakMix.depth).toFixed(3);
+      for (const r of S.fxUnder) r.db = +(r.db + Math.max(0, Reel.tension.fxAt ? Reel.tension.fxAt((r.t0 + r.t1) / 2) : Reel.tension.drivers.laneDb('fx', TZu((r.t0 + r.t1) / 2))) * S.peakMix.depth).toFixed(3);
   }
   /**
    * Foley and spatial sound (modules/foley.js), once the picture can be read — the first bounce, or the first time the live
@@ -2466,7 +2466,7 @@
       else if (!B || typeof B !== 'object' || Array.isArray(B)) bad(say);
       else {
         for (const k of Object.keys(B)) if (!['depth', 'drop', 'add', 'peak'].includes(k)) bad(`mix.breathe: no key '${k}' — it takes depth (1: how far the mix breathes with the curve), drop (the breath before the peak: 'beat'), add (true: over the written lanes), peak (false: the old duck at the peak, no carve)`);
-        if (B.depth != null && !(isNum(B.depth) && B.depth >= 0 && B.depth <= 2)) bad(`mix.breathe.depth: 0…2 (1: −3.5 dB in the calm, +1.5 dB at the peak) — got ${JSON.stringify(B.depth)}`);
+        if (B.depth != null && !(isNum(B.depth) && B.depth >= 0 && B.depth <= 2)) bad(`mix.breathe.depth: 0…2 (1: −5 dB in the calm, +2.5 dB at the peak) — got ${JSON.stringify(B.depth)}`);
         if (B.drop != null && !(B.drop === false || B.drop === 'beat' || B.drop === 'half' || (isNum(B.drop) && B.drop >= 0.1 && B.drop <= 1))) bad(`mix.breathe.drop: 'beat', 'half', seconds 0.1–1 or false — got ${JSON.stringify(B.drop)}`);
         if (B.add != null && typeof B.add !== 'boolean' && !(Array.isArray(B.add) && B.add.every(b => ['music', 'fx', 'master'].includes(b))))
           bad(`mix.breathe.add: true (every bus), false, or the buses whose written lane the curve's is added to: ['master'], ['music', 'fx', 'master'] — got ${JSON.stringify(B.add)}`);

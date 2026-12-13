@@ -66,7 +66,7 @@ test('breathe: false, no curve or no narration: the duck as written, no peak mix
 
 test('the classic effects step under the words they sound on, and only those', () => {
   const { R, S, D } = session();
-  const fxLift = r => Math.max(0, R.tension.drivers.laneDb('fx', R.tension.at((r.t0 + r.t1) / 2)));
+  const fxLift = r => Math.max(0, R.tension.fxAt((r.t0 + r.t1) / 2)); // the effects' lane as laid (it steps back from the curve's own peak)
   assert.equal(S.designed, null, 'the classic palette');
   const fx = S.events.filter(e => e.type === 'fx').map(e => e.t);
   assert.ok(fx.length > 0 && D.fxUnder.length > 0, `effects ${fx.length}, spans ${D.fxUnder.length}`);
