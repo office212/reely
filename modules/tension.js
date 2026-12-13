@@ -22,8 +22,8 @@
  *   captions     the caption chip's and the highlight's pop × (0.4 + 1.2 · tension)
  *   texture      a moving texture's accent × (0.3 + 1.4 · tension); a still texture (//@texture static) starts to move
  *                above 0.75 (a scene's own `texture` key is final, as always)
- *   cuts         a transition takes × (1 + 2.5 · (0.5 − tension)) of its length in the calm (1.75 at most), × (1 − 0.7 ·
- *                (tension − 0.5)) over 0.5 (a scene's own duration is final); a cut into a calm stretch is soft
+ *   cuts         a transition takes × (1.35 − 0.7 · tension) of its length (1.35 in the stillest calm, 0.65 at the
+ *                peak; a scene's own duration is final); a cut into a calm stretch is soft
  *                (`soft` = (0.5 − tension) / 0.15, 0…1): a push or a slide travels (1 − soft) of the way while the
  *                new picture dissolves in, a fold or a curl fades its sheet as it leaves — a moving cut is the largest
  *                change of picture in a short, and the calm's cuts should not be the video's busiest moments
@@ -173,12 +173,12 @@
 
   // the drivers: each a pure function of the curve at a time (0.5 → exactly 1, as authored)
   // the camera's named moves: × 0.2 in the stillest calm, as written at 0.5, × 2.2 at the peak (it climbs faster than it
-  // sinks: a climax is where the frame travels) · a cut: 1.75× as long in the calm (a slow cut changes the picture less a
-  // second), 0.65× at the peak
+  // sinks: a climax is where the frame travels) · a cut: 1.35× as long in the stillest calm, 0.65× at the
+  // peak (no longer: a mask cut that runs past a second is an encoding-cost warning)
   const camEnergy = z => (z < 0.5 ? 0.2 + 1.6 * z : 1 + 2.4 * (z - 0.5)),
     pace = z => Math.min(1, 1.3 - 0.6 * z),
     popOf = z => 0.4 + 1.2 * z,
-    cutOf = z => (z < 0.5 ? Math.min(1.75, 1 + 2.5 * (0.5 - z)) : 1 - 0.7 * (z - 0.5)),
+    cutOf = z => 1.35 - 0.7 * z,
     // … and under 0.5 a moving cut is soft: its pictures travel (1 − soft) of the way while the new one dissolves in —
     // 0 at 0.5, 1 from 0.35 down: the calmest cut is a dissolve (a moving cut over a thin-lined picture changes nearly
     // every pixel it moves, however little it travels)

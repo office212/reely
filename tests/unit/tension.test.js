@@ -153,14 +153,14 @@ test('the peak: the world sways (and closes over a loop); nothing without a curv
   assert.ok(Math.abs(a.dx - b.dx) < 1e-6 && Math.abs(a.dy - b.dy) < 1e-6, `${a.dx},${a.dy} ≠ ${b.dx},${b.dy}`);
 });
 
-test('the calm sinks further than the peak rises: camera, cuts and the music lane', () => {
+test('the calm sinks further than the peak rises: the camera and the music lane; the cuts as before', () => {
   const R = load({ meta: META });
   const d = R.tension.drivers;
   near(d.camEnergy(0.5), 1);
   near(d.camEnergy(1), 2.2);
   near(d.camEnergy(0), 0.2);
-  near(d.cutOf(0.3), 1.5);
-  assert.strictEqual(d.cutOf(0), 1.75);
+  near(d.cutOf(0.3), 1.14);
+  near(d.cutOf(0), 1.35);
   near(d.cutOf(1), 0.65);
   for (let z = 0.05; z <= 1; z += 0.05) assert.ok(d.camEnergy(z) > d.camEnergy(z - 0.05) && d.cutOf(z) <= d.cutOf(z - 0.05), `monotone at ${z}`);
   near(d.laneDb('music', 0.3), -3.2);
@@ -210,7 +210,7 @@ test('a moving cut in the calm is soft: it travels less and dissolves; at 0.5 an
   vid(R, { tension: [[0, 0.3], [12, 0.3]] });
   const c = R.tension.transition(1, { type: 'push', duration: 0.9 });
   near(c.soft, 1, 1e-12);
-  near(c.duration, 0.9 * 1.5, 1e-12);
+  near(c.duration, 0.9 * 1.14, 1e-12);
   const own = vid(R, { tension: [[0, 0.3], [12, 0.3]] });
   own.scenes[1].transition = { type: 'push', duration: 0.5 };
   assert.deepStrictEqual(load.plain(R.tension.transition(1, { type: 'push', duration: 0.5 })), { soft: 1 }, 'its own length is final; it is still soft');

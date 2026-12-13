@@ -1284,11 +1284,11 @@ with it (the turn's hit on the curve's peak). **The curve, followed** (batch 7: 
 cut was the loudest and busiest moment of its stretch): a breath between two phrases lets the music swell back only as far
 as the curve has climbed toward its peak (`Reel.tension.holdAt(T)`: the whole duck held at 0.25, none at the peak), so the
 gaps grow with the arc instead of pumping at every cut; named camera moves take × 0.2 + 1.6 · tension under 0.5 and × 1 +
-2.4 · (tension − 0.5) over it (2.2 at the peak); a cut in the calm is 1 + 2.5 · (0.5 − tension) as long (1.75 at most)
-and **soft** (`soft` = (0.5 − tension) / 0.15, 0…1: a push or a slide travels (1 − soft) of the way while the new picture
+2.4 · (tension − 0.5) over it (2.2 at the peak); a cut into the calm is
+**soft** (`soft` = (0.5 − tension) / 0.15, 0…1: a push or a slide travels (1 − soft) of the way while the new picture
 dissolves in, a fold or a curl fades its sheet as it goes — from 0.35 down the cut is a dissolve; a 3D style's cuts are
 its own); the peak's punch (0.1) and sway (2.2 % of the width) come on as √lift. Measured on the proxy (r before → after):
-battery 0.61 → 0.78, tides 0.62 → 0.74, moon 0.58 → 0.78, trees 0.67 → 0.79, volcano 0.69 → 0.80; the effects step back in
+battery 0.61 → 0.78, tides 0.62 → 0.76, moon 0.58 → 0.78, trees 0.67 → 0.80, volcano 0.69 → 0.80; the effects step back in
 the calm (`fxAt`: from −14 dB) and the loudness range grew 0.6–1.7 LU (`docs/quality/batch7-g3/`). **At the peak** of a narrated, breathing mix the words keep
 their margin and the music grows where no one speaks (audio.js `PEAK`): the broadband duck is as it was (a third shallower at
 the peak), but under a phrase the music's voice band — two broad bells at 650 Hz and 2.5 kHz on the music, its reverb and
