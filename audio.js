@@ -2130,10 +2130,28 @@
     const mx = resolveMix(o.video.mix || {}, { timeAt: Reel.timeAt, DURATION: S.duration });
     if (mx.problems.length) throw new Error(mx.problems[0]);
     // a tension curve (modules/tension.js) rides the music and the effects: a bus lane from the curve where the mix writes none
-    const TL = tensionCurve() && Reel.tension.lanes ? Reel.tension.lanes(S.duration) : null;
-    if (TL) for (const b of ['music', 'fx']) if (!mx.lanes[b]) mx.lanes[b] = TL[b];
-    S.tensionLanes = TL ? Object.keys(TL).filter(b => mx.lanes[b] === TL[b]) : [];
-    Object.assign(S, { lanes: mx.lanes, mutes: S.form && S.form.silences.length ? mx.mutes.concat(S.form.silences) : mx.mutes, duckP: mx.duck, auto: {}, recipes: {}, uses: {} }); // a form's silences before its drops are mutes
+    // (mix.breathe: false — none; true — added to a written lane instead of giving way to it)
+    const BR = mx.breathe,
+      TL = tensionCurve() && Reel.tension.lanes && !BR.off ? Reel.tension.lanes(S.duration) : null,
+      laid = [];
+    // a narrated video breathes with its curve: the whole mix (master) down in the calm, up at the peak — the voice holds
+    // the short-term loudness still, so the music's lane alone leaves a loudness wall
+    if (TL && S.narration && Reel.tension.breath) {
+      const M = Reel.tension.breath(S.duration, BR.depth);
+      if (M) TL.master = M;
+    }
+    if (TL)
+      for (const b of ['music', 'fx', 'master']) {
+        if (!TL[b]) continue;
+        if (!mx.lanes[b]) mx.lanes[b] = TL[b];
+        else if (BR.add === true || (Array.isArray(BR.add) && BR.add.includes(b))) mx.lanes[b] = addLanes(mx.lanes[b], TL[b], S.duration);
+        else continue;
+        laid.push(b);
+      }
+    S.tensionLanes = laid;
+    const breathDrop = TL && S.narration && BR.drop !== false && !(S.form && S.form.silences.length) ? peakBreath(BR.drop) : [];
+    S.breath = TL && S.narration ? { master: laid.includes('master'), depth: BR.depth, add: BR.add, drop: breathDrop.length ? [+breathDrop[0].t0.toFixed(3), +breathDrop[0].t1.toFixed(3)] : null } : null;
+    Object.assign(S, { lanes: mx.lanes, mutes: (S.form && S.form.silences.length ? mx.mutes.concat(S.form.silences) : mx.mutes).concat(breathDrop), duckP: mx.duck, auto: {}, recipes: {}, uses: {} }); // a form's silences before its drops are mutes
     const more = mx.stingers.map(st => ({ type: 'sting', name: st.name, t: st.t, notes: chordAt(st.t), gain: 0.8 }));
     const snd = Reel.sound && Reel.ext && Reel.ext('sound') ? Reel.sound.plan(o.video, { voice: !!S.narration, loop: S.loop, DURATION: S.duration, meta }) : null;
     if (snd) {
@@ -2243,7 +2261,7 @@
    * ctx = { timeAt, DURATION }. Problems are one line each, named by their path (mix.lanes.music[2][0]: …).
    */
   function resolveMix(mix, ctx) {
-    const out = { lanes: {}, mutes: [], stingers: [], duck: DUCK, problems: [] },
+    const out = { lanes: {}, mutes: [], stingers: [], duck: DUCK, breathe: { depth: 1, drop: 'beat', add: false }, problems: [] },
       bad = p => out.problems.push(p),
       time = (v, path) => {
         try {
@@ -2283,6 +2301,23 @@
           if (r.rows.length) out.lanes[bus] = r.rows;
         }
     }
+    if (mix.breathe != null) {
+      // a narrated video with a tension curve breathes (modules/tension.js): true lays the curve's lanes over the ones the
+      // mix writes (added in dB) instead of giving way to them; false: the mix as written, no breath before the peak
+      const B = mix.breathe,
+        say = `mix.breathe: true (the curve's lanes added to the written ones), false (none), or { depth: 0…2, drop: 'beat' | 'half' | seconds 0.1–1 | false, add: true | ['master', …] } — got ${JSON.stringify(B)}`;
+      if (B === false) out.breathe = { off: true };
+      else if (B === true) out.breathe = Object.assign({}, out.breathe, { add: true });
+      else if (!B || typeof B !== 'object' || Array.isArray(B)) bad(say);
+      else {
+        for (const k of Object.keys(B)) if (!['depth', 'drop', 'add'].includes(k)) bad(`mix.breathe: no key '${k}' — it takes depth (1: how far the mix breathes with the curve), drop (the breath before the peak: 'beat'), add (true: over the written lanes)`);
+        if (B.depth != null && !(isNum(B.depth) && B.depth >= 0 && B.depth <= 2)) bad(`mix.breathe.depth: 0…2 (1: −3.5 dB in the calm, +1.5 dB at the peak) — got ${JSON.stringify(B.depth)}`);
+        if (B.drop != null && !(B.drop === false || B.drop === 'beat' || B.drop === 'half' || (isNum(B.drop) && B.drop >= 0.1 && B.drop <= 1))) bad(`mix.breathe.drop: 'beat', 'half', seconds 0.1–1 or false — got ${JSON.stringify(B.drop)}`);
+        if (B.add != null && typeof B.add !== 'boolean' && !(Array.isArray(B.add) && B.add.every(b => ['music', 'fx', 'master'].includes(b))))
+          bad(`mix.breathe.add: true (every bus), false, or the buses whose written lane the curve's is added to: ['master'], ['music', 'fx', 'master'] — got ${JSON.stringify(B.add)}`);
+        out.breathe = Object.assign({}, out.breathe, B.depth != null ? { depth: B.depth } : null, B.drop != null ? { drop: B.drop } : null, B.add != null ? { add: B.add } : null);
+      }
+    }
     if (mix.mute != null) {
       if (!Array.isArray(mix.mute)) bad(`mix.mute: a list of spans [[from, to, bus | 'all'], …] — got ${JSON.stringify(mix.mute)}`);
       else
@@ -2314,6 +2349,29 @@
         });
     }
     return out;
+  }
+  /** Two lanes as one: their sum in dB, sampled every 0.1 s and on every row of `a` (pure). */
+  function addLanes(a, b, D) {
+    const ts = new Set(a.map(r => r[0]).concat(b.map(r => r[0])));
+    for (let t = 0; t <= D + 1e-9; t += 0.1) ts.add(+t.toFixed(4));
+    return [...ts].sort((x, y) => x - y).map(t => [t, +(laneDb(a, t) + laneDb(b, t)).toFixed(3), 'linear']);
+  }
+  /**
+   * The breath before the peak (modules/tension.js peakCut): the music and the beds stop for a beat (`drop`: 'beat',
+   * 'half' or seconds) that ends on the cut into the scene where the curve peaks — after the last word before it, so no
+   * word loses its bed — and come back with the cut's hit. A declared silence (`breath: true` on the mutes), never a hole.
+   */
+  function peakBreath(drop) {
+    const pk = Reel.tension.peakCut ? Reel.tension.peakCut() : null;
+    if (!pk) return [];
+    const beat = S.track ? 0.45 : S.beat,
+      len = drop === 'half' ? beat / 2 : isNum(drop) ? drop : Math.max(0.3, Math.min(0.6, beat));
+    let said = -Infinity;
+    for (const w of S.words || []) if (w.t1 <= pk.t + 1e-6) said = Math.max(said, w.t1);
+    const t1 = pk.t,
+      t0 = Math.max(t1 - len, said + 0.08);
+    if (!(t1 - t0 >= 0.15)) return [];
+    return ['music', 'bed'].map(bus => ({ t0, t1, bus, breath: true }));
   }
   /** A lane's level in dB at T: the rows' value, eased into each row, held before the first and after the last. */
   function laneDb(rows, T) {
@@ -3023,6 +3081,7 @@
       genre: S.genre && S.arrangement ? S.arrangement : null,
       subtle: !!S.subtle,
       tensionLanes: S.tensionLanes || [],
+      breath: S.breath || null,
       sfx: S.designed ? { palette: S.designed, events: S.scored || [] } : null,
     }),
     session: S,

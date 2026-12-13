@@ -145,10 +145,19 @@ def main():
     check(new and "lanes: { music: [['1:0', -6]" in new and "master: [['@end-2', 0]" in new, f"lanes: beside another lane ({why})")
     authored = SRC.replace("  Reel.video({\n", "  Reel.video({\n    mix: { lanes: { music: [['1:0', -3]] } },\n")
     new, why = P.fix_lanes(authored, rows)
-    check(new is None and "its own mix.lanes.music" in why, f"lanes: an authored music lane is the author's ({why})")
+    check(new and "mix: { breathe: { add: ['music'] }, lanes: { music: [['1:0', -3]] } }" in new, f"lanes: an authored music lane is kept, the curve's laid over it ({why})")
+    again, why = P.fix_lanes(new, rows)
+    check(again is None and "already added" in why, f"lanes: composed once, never twice ({why})")
+    both, why = P.fix_lanes(new.replace("lanes: { music:", "lanes: { master: [['1:0', 8]], music:"), rows, "master")
+    check(both and "breathe: { add: ['music', 'master'] }" in both and "master: [['1:0', 8]]" in both, f"lanes: a second bus joins the list ({why})")
+    for written, word in (("breathe: false, ", "not an object"), ("breathe: { add: true }, ", "already added")):
+        new, why = P.fix_lanes(authored.replace("mix: { lanes:", "mix: { " + written + "lanes:"), rows)
+        check(new is None and word in why, f"lanes: mix.breathe written as {written.strip()} is the author's ({why})")
+    new, why = P.fix_lanes(authored.replace("mix: { lanes:", "mix: { breathe: { depth: 0.5 }, lanes:"), rows)
+    check(new and "breathe: { add: ['music'], depth: 0.5 }" in new, f"lanes: an add beside the author's depth ({why})")
     commented = SRC.replace("  Reel.video({\n", "  Reel.video({\n    tension: 'pulse',\n    // the score swells once a cycle\n    mix: { lanes: { music: [['1:0', -3]] } },\n")
     new, why = P.fix_lanes(commented, rows)
-    check(new is None and "its own mix.lanes.music" in why, f"lanes: a mix after a comment line is still the video's mix, never a second one ({why})")
+    check(new and new.count("mix: {") == 1 and "breathe: { add: ['music'] }" in new, f"lanes: a mix after a comment line is still the video's mix, never a second one ({why})")
     rep = {"measures": [{"id": "tension", "pass": False, "findings": [{"kind": "lanes", "r": 0.3, "fix": {"type": "lanes", "bus": "music", "keys": rows}}]}]}
     got = P.plan(rep)
     new, why = P.apply_fix(SRC, got[0]["fix"], SAYS, [{}, {}, {}]) if got else (None, "no plan")
@@ -182,6 +191,14 @@ def main():
         run.edit(SRC, new, {"fix_text": "mix.lanes.music", "measure": "tension", "because": "r 0.3", "fix": {"type": "lanes", "keys": rows}}, 1)
         check("mix: { lanes: { music:" in sc.read_text(encoding="utf-8") and run.log[0]["diff"].count("+    mix:") == 1, "lanes: written, its diff logged")
         check(P.restore(run.undo, lambda s: None) == 1 and sc.read_text(encoding="utf-8") == SRC, "lanes: --undo puts the file back")
+    both = {"measures": [{"id": "loudness", "pass": False, "findings": [{"fix": {"type": "lanes", "bus": "master", "keys": rows}}]},
+                         {"id": "tension", "pass": False, "findings": [{"fix": {"type": "lanes", "bus": "music", "keys": rows}}]}]}
+    check([p["fix"]["bus"] for p in P.plan(both)] == ["master"], "plan: the master lane first, the music's waits a pass")
+    # an edit that costs the video a required measure it passed is taken back (the loop seam under a music lane)
+    m = lambda i, ok, req=True: {"id": i, "name": i, "pass": ok, "required": req}  # noqa: E731
+    before = {"measures": [m("loop", True), m("loudness", False, False), m("tension", False, False)]}
+    after = {"measures": [m("loop", False), m("loudness", True, False), m("tension", True, False)]}
+    check(P.broken(before, after) == ["loop"] and P.broken(after, before) == [] and P.broken(None, after) == [], "broken: a required measure lost, never one gained")
     # ── a scene without a say: its place in the array ──
     nosay = SRC.replace("say: \"Water sinks.\", ", "")
     objs = P.scene_objects(nosay, [SAYS[0], None, SAYS[2]])

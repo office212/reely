@@ -977,7 +977,7 @@ PAGE_JS = """([times, hook]) => {
   out.texture = Object.assign(info, { timed: info.split || info.driven || (st.texture ? st.texture.length > 1 : false) });
   out.holds = Reel.timewarp && Reel.timewarp.holds ? Reel.timewarp.holds() : [];   // declared holds: the `time` freezes
   out.moment = Reel.timewarp && Reel.timewarp.moment ? Reel.timewarp.moment() : null;   // the video's rewind moment
-  out.mutes = ((Reel.audio && Reel.audio.session && Reel.audio.session.mutes) || []).filter(m => m.bus === 'master' || m.form).map(m => [m.t0, m.t1]);   // declared silences: a mute of all, a form's silence before its drop
+  out.mutes = ((Reel.audio && Reel.audio.session && Reel.audio.session.mutes) || []).filter(m => m.bus === 'master' || m.form || m.breath).map(m => [m.t0, m.t1]);   // declared silences: a mute of all, a form's silence before its drop, the breath before the peak
   out.tension = { active: !!(Reel.tension && Reel.tension.active && Reel.tension.active()), curve: times.map(t => (Reel.tension ? Reel.tension.at(t) : 0.5)) };
   const lvl = i => { const b = Reel.beats && Reel.beats[i]; return b && b.intensity != null ? +b.intensity : 0.5; };   // the director's arc: each scene's intensity, as the score plays it
   out.tension.arc = times.map(t => { let i = 0; while (i < n - 1 && t >= starts[i + 1]) i++; return lvl(i); });
@@ -1111,11 +1111,12 @@ def designed_curve(facts, cfg):
     return None, None
 
 
-def measured_curve(times, val, has, curve, fps=FPS, score_db=None, parts=False):
+def measured_curve(times, val, has, curve, fps=FPS, score_db=None, parts=False, mutes=()):
     """
     tools/tension.py's measured tension on judge's inputs: motion (window means at each time) and loudness, each spread and
     smoothed, averaged. The loudness is `score_db` (the mix less its voice stem, at each time) when the page measured it,
-    else the file's momentary loudness. `parts`: → (measured, motion, loudness | None).
+    else the file's momentary loudness — read through the declared silences (`mutes`: tension.bridge). `parts`: →
+    (measured, motion, loudness | None).
     """
     import numpy as np
     from tools import tension as tn
@@ -1127,19 +1128,19 @@ def measured_curve(times, val, has, curve, fps=FPS, score_db=None, parts=False):
     motion = tn.smooth(tn.spread(mot), step)
     loud = None
     if score_db is not None and len(score_db) == len(times):
-        loud = tn.smooth(tn.spread(list(score_db)), step)
+        loud = tn.smooth(tn.spread(list(tn.bridge(times, score_db, mutes))), step)
     elif curve and curve.get("t"):
         ct, M = np.array(curve["t"]), np.array(curve["M"])
-        loud = tn.smooth(tn.spread([float(M[np.argmin(np.abs(ct - t))]) for t in times]), step)
+        loud = tn.smooth(tn.spread(list(tn.bridge(times, [float(M[np.argmin(np.abs(ct - t))]) for t in times], mutes))), step)
     measured = (motion + loud) / 2 if loud is not None else motion
     return (measured, motion, loud) if parts else measured
 
 
-def tension_measure(times, designed, source, val, has, curve, score_db, starts, cfg):
+def tension_measure(times, designed, source, val, has, curve, score_db, starts, cfg, mutes=()):
     """m_tension on the measured curve, with the curve's two halves (motion, loudness) kept for `reely tension`'s plot."""
     if designed is None:
         return m_tension(times, None, None, starts, cfg)
-    measured, motion, loud = measured_curve(times, val, has, curve, score_db=score_db, parts=True)
+    measured, motion, loud = measured_curve(times, val, has, curve, score_db=score_db, parts=True, mutes=mutes)
     m = m_tension(times, designed, measured, starts, cfg, source)
     m["curves"]["motion"] = [round(float(x), 3) for x in motion]
     m["curves"]["loudness"] = None if loud is None else [round(float(x), 3) for x in loud]
@@ -1182,7 +1183,7 @@ def measure_all(facts, diffs, n, frame0, curve, layout, looprep, meta, bar):
         m_loop(looprep, cfg["loop"]),
         m_loudness(curve, target, D, starts, cfg["loudness"], facts.get("mutes")),
         m_layout(layout, starts, cfg["layout"]),
-        tension_measure(times, designed, source, val, has, curve, facts.get("scoreDb"), starts, cfg["tension"]),
+        tension_measure(times, designed, source, val, has, curve, facts.get("scoreDb"), starts, cfg["tension"], facts.get("mutes") or ()),
         m_sync(facts["sync"], starts, cfg["sync"]),
         m_eyetrace(facts.get("eyetrace"), cfg["eyetrace"]),
         m_rewind(facts.get("moment"), val, has, curve, facts.get("holds"), facts.get("mutes"), starts, FPS, cfg["rewind"]),

@@ -341,6 +341,7 @@ A no-code, accessible, installable app over all of it: a question in, three idea
 - Words and phonemes aligned on the real voice; lips on the phonemes → [the voice](#the-voice)
 - A generative score (`//@music mood key tempo arp sub lock`) or a music file, ducked under the voice → [meta keys](#meta-keys)
 - Music with a form: intro, build, a drop on the tension peak, the landing; silence as an effect → [music form](#music-with-a-form-silence-and-the-voice-in-the-room)
+- A narrated mix that breathes with the tension curve: quieter in the calm, fuller at the peak, a beat of silence before it (no loudness wall; `mix.breathe`) → [music form](#music-with-a-form-silence-and-the-voice-in-the-room)
 - The voice placed in the room: a close mic's proximity, a pan to where the speaker stands, `voiceColor: 'inside' | 'tape'` → [music form](#music-with-a-form-silence-and-the-voice-in-the-room)
 - Voicescore: the score thins under phrases, fills the breaths, answers a question; `narrate --groove` → [voicescore](#type-foley-and-a-score-that-listens)
 - Foley and spatial sound from the picture (`foley: 'auto'`) → [foley](#type-foley-and-a-score-that-listens)
@@ -956,6 +957,11 @@ music: { form: { sections: [['@start', 'intro'], ['3:0', 'build'], ['5:@now', 'd
 - **Silence as an effect.** Before the drop the music stops for a declared beat (`silence`; `hush: 'all'` mutes the
   whole mix and is refused when it would cut a word). `reely judge` reads it as on purpose: never dead air, never a
   loudness hole.
+- **A mix that breathes.** A narrated video with a tension curve rides it with the whole mix — −3.5 dB in the calm,
+  +1.5 dB at the peak, the voice moving with the rest so the words keep their place — and the music stops for a beat
+  before the cut into the peak's scene. The voice alone holds the loudness still: batch 4's shorts measured a short-term
+  range of 2.5–2.9 LU, breathing they measure 4.4–5.6 (`mix: { breathe: false }` keeps the mix as written;
+  `breathe: { add: ['master'] }` lays the breath over a master lane you wrote, which `reely perfect` does for you).
 - **The voice in the room.** `mic: 'auto'` gives a realistic close-up of a face (`close` `macro` `portrait` `headshot`)
   +5 dB of low shelf at 200 Hz and pans the speaker of a two-shot to where they stand (at most ±0.45, equal power,
   mono-safe; the voice is never louder than the take's peak). `voiceColor: 'inside'` is your voice as you hear it in your

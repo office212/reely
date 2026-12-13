@@ -64,6 +64,26 @@ def spread(values, lo_pct=10, hi_pct=95):
     return np.clip((v - lo) / (hi - lo), 0, 1) if hi - lo > 1e-9 else np.zeros_like(v)
 
 
+def bridge(times, values, spans, pad=WINDOW / 2):
+    """
+    The values with every reading inside a declared silence (`spans`: [(t0, t1)] — a mute, a form's silence before its
+    drop, the breath before the peak), widened by `pad`, replaced by a straight line between the readings either side: a
+    silence the mix declares is on purpose, so the tension fit reads through it, as the dead-air and loudness checks do.
+    """
+    import numpy as np
+    v = np.asarray(values, dtype=np.float64).copy()
+    t = np.asarray(times, dtype=np.float64)
+    if not len(v) or not spans:
+        return v
+    inside = np.zeros(len(v), dtype=bool)
+    for a, b in spans:
+        inside |= (t >= a - pad) & (t <= b + pad)
+    if inside.all() or not inside.any():
+        return v
+    v[inside] = np.interp(t[inside], t[~inside], v[~inside])
+    return v
+
+
 def smooth(values, step, seconds=1.0):
     """A centred moving mean over `seconds` of samples taken every `step` seconds."""
     import numpy as np

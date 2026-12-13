@@ -132,7 +132,8 @@ def loudness(m, ctx):
             texts.append("a mix that moves: mix.lanes.music after the tension curve (louder at the peak, down in the calm)")
             edits.append(("mix.lanes.music from the tension curve", lambda s: P.fix_lanes(s, rows)))
         if master:
-            texts.append("and the whole mix a little with it: mix.lanes.master (−3 dB in the calm, +1.5 dB at the peak) — the voice holds a music lane's level still")
+            texts.append("and the whole mix a little with it: mix.lanes.master (−3 dB in the calm, +1.5 dB at the peak) — the voice holds a music lane's level still"
+                         " (beside a master lane the video writes itself: `mix: { breathe: { add: ['master'] } }` lays the curve's breath over it)")
             edits.append(("mix.lanes.master from the tension curve", lambda s: P.fix_lanes(s, master, "master")))
         else:
             texts.append("a mix that moves: `mix: { lanes: { music: [['1:0', -6], ['5:0', 2, 'ioSine'], ['7:0', -3, 'ioSine']] } }` — or a `tension` curve the score follows")
