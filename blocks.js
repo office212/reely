@@ -743,7 +743,10 @@
       const fin = R.type.layout(ctx, str(+spec.to), { font: 'display', weight: 700, size: numH * 0.8, maxWidth: box.w, maxLines: 1, minSize: 60 }),
         ny = top + iconH + numH / 2;
       text(ctx, S, k >= 1 ? str(+spec.to) : str(v), cx, ny, { size: fin.size, minSize: fin.size * 0.8, maxWidth: box.w * 1.25, maxLines: 1, k: pop(S, T - 0.1, 0.4), color: spec.color != null ? color(S, spec.color) : S.ink, box, block: 'counter' });
-      let y = ny + numH / 2 + 44;
+      // with an icon the unit and the label keep the place they had before the icon grew: the 23 px the shared stack
+      // gained come out of the gap under the number (whose glyphs leave room in their band), so a label at the stage's
+      // foot does not slide onto a darker ground (papercut's vivid hills)
+      let y = ny + numH / 2 + (spec.object ? 32 : 44);
       if (spec.unit) {
         text(ctx, S, spec.unit, cx, y, { size: 76, maxWidth: box.w, maxLines: 1, k: pop(S, T + 0.3), box, block: 'counter', accent: color(S, 'accent') });
         y += 96;
