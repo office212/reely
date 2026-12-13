@@ -24,6 +24,9 @@ The fixes — each a small edit of the scene file, printed as a diff and logged 
                          (`mix: { breathe: { add: ['master'] } }`, added in dB) — once; a `breathe` it cannot extend is left to you
   reely narrate          the build refuses a stale narration manifest: narrate again, the way the manifest was made
                          (--estimate, the espeak voice, a --tts-cmd, --lead / --tail / --grid as it records them)
+Template drift (a scene ≥ 80 % like a delivered one in videos/.ledger.json, `reely fingerprint`) is listed for a person
+with the re-layout tools/relayout.py measured under the bar, as a diff (--no-layout skips it; `reely fingerprint … --fix`
+writes it after you have looked at its frame).
 A pass whose edits fail a required measure the video passed before (a music lane that thins a loop's wrap) is taken
 back. It never edits narration text, titles or what a block shows. An edit it cannot place unambiguously (a scene built by a
 helper function, two blocks with the same anchor), an authored value it would override (a scene that writes `tail:`, a
@@ -781,7 +784,10 @@ def perfect(a, say=print):
     last = None  # (the report before the last pass's edits, the files then)
 
     def undo_if_broken(rep):
-        """A pass whose edits fail a required measure that passed before is taken back → the report to keep."""
+        """Template drift (a scene ≥ 80 % like a delivered one in videos/.ledger.json, `reely fingerprint`) is listed for a person
+with the re-layout tools/relayout.py measured under the bar, as a diff (--no-layout skips it; `reely fingerprint … --fix`
+writes it after you have looked at its frame).
+A pass whose edits fail a required measure that passed before is taken back → the report to keep."""
         lost = broken(last and last[0], rep)
         if not lost:
             return None
@@ -856,7 +862,38 @@ def perfect(a, say=print):
             rep = J.judge(scene, bar, None, True, a.out, a.chrome, a.workers, False, say)
             rep = undo_if_broken(rep) or rep
             passes -= 1
+    if getattr(a, "layout", True) and rep is not None:
+        run.human += layout_left(scene, a.chrome, say)
     return finish(run, rep, passes, out, say, getattr(a, "score", None))
+
+
+def layout_left(scene, chrome=None, say=print):
+    """
+    Template drift (`reely fingerprint`): every scene ≥ 80 % like a delivered one, with the re-layout tools/relayout.py
+    measured under the bar, as a diff → lines for the human list. Never written here: another composition changes the
+    picture, so a person looks at its frame first (`reely fingerprint … --fix` writes it).
+    """
+    from tools import fingerprint as F
+    try:
+        led = F.load_ledger()
+        if not any(v.get("name") != F.name_of(scene) for v in led.get("videos", [])):
+            return []
+        fp = F.measure([scene], chrome, lambda s: None)[0]
+        findings = F.compare(fp, led)
+        if not findings:
+            return []
+        say("── layout ──")
+        props = F.propose_all(fp, findings, led, chrome, False, say)
+    except Exception as e:  # noqa: BLE001 - the layout check is advice: a failure of it is one line, never the run's end
+        return [f"layout: the fingerprint could not be measured ({str(e).splitlines()[0][:160]})"]
+    out = []
+    for f, p in zip(sorted(findings, key=lambda f: f["scene"]), props):
+        if p.get("best"):
+            out.append(f"layout: {f['message']}\n      → {p['best']['label']} ({p['best']['shared']:.0%} like any delivered scene; "
+                       f"`reely fingerprint {scene} --fix` writes it):\n      " + p["diff"].rstrip().replace("\n", "\n      "))
+        else:
+            out.append(f"layout: {f['message']}" + (f" ({p['refused']})" if p.get("refused") else " — no measured re-layout goes under the bar"))
+    return out
 
 
 def finish(run, rep, passes, out, say, aim=None):
@@ -917,6 +954,7 @@ def main(argv=None):
     ap.add_argument("--workers", type=int, default=2, help="browsers for the proxy render (default 2)")
     ap.add_argument("--out", help="where the reports go (default: out/<name>/)")
     ap.add_argument("--chrome", help="the Chromium to use (default: $REELY_CHROME, then record.py's search)")
+    ap.add_argument("--no-layout", dest="layout", action="store_false", help="skip the template-drift check against videos/.ledger.json and its re-layout diffs")
     a = ap.parse_args(argv)
     try:
         import build as builder

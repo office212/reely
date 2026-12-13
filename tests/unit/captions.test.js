@@ -61,7 +61,8 @@ test('phrase captions: groups of two or three, never across a comma or a sentenc
   const T = load().type,
     W = words('A bubble is lighter than the water around it, so the water pushes it up. Small bubbles climb slowly. Big ones race to the *top!*'),
     G = load.plain(T.wordGroups(W, { mode: 'phrase' })).map(g => g.text);
-  assert.deepEqual(G, ['A bubble is', 'lighter than the', 'water around it', 'so the water', 'pushes it up', 'Small bubbles', 'climb slowly', 'Big ones race', 'to the top!']);
+  // the phraser never leaves an article or a preposition at a group's end ("lighter than the | water")
+  assert.deepEqual(G, ['A bubble', 'is lighter', 'than the water', 'around it', 'so the water', 'pushes it up', 'Small bubbles', 'climb slowly', 'Big ones race', 'to the top!']);
   for (const say of ['One two three four.', 'Tiny words go a b c d e f g, then stop now.', 'Extraordinarily complicated vocabulary.']) {
     const gs = T.wordGroups(words(say), { mode: 'phrase' });
     assert.equal(gs.map(g => g.words.length).reduce((a, b) => a + b, 0), say.split(' ').length, say);
@@ -80,9 +81,9 @@ test('phrase captions: groups of two or three, never across a comma or a sentenc
 test('the chip leaves no word alone that the chip before it could share', () => {
   const T = load().type,
     chips = say => load.plain(T.chunks(words(say), {})).map(c => c.text);
-  // greedy, the limits broke "honey hardly ever spoils." after "ever": the last word takes the one before it
+  // the limits break "honey hardly ever spoils.": never with the last word alone; "in ancient tombs" stays one phrase
   assert.deepEqual(chips('Sealed like that, honey hardly ever spoils. Jars found in ancient tombs were still good to eat.'),
-    ['Sealed like that,', 'honey hardly', 'ever spoils.', 'Jars found in ancient', 'tombs were still good', 'to eat.']);
+    ['Sealed like that,', 'honey hardly', 'ever spoils.', 'Jars found', 'in ancient tombs were', 'still good to eat.']);
   // a word alone after a comma, a sentence end or a pause stays alone: it is a phrase of its own
   assert.deepEqual(chips('Wait. Then it goes.'), ['Wait.', 'Then it goes.']);
   // a chip of two keeps both: nothing is left to share
@@ -92,6 +93,87 @@ test('the chip leaves no word alone that the chip before it could share', () => 
     assert.equal(cs.map(c => c.words.length).reduce((a, b) => a + b, 0), say.split(' ').length, say);
     cs.forEach((c, n) => n && assert.ok(c.on >= cs[n - 1].t1 - 1e-9 || c.on >= c.t0 - 0.1 - 1e-9, `${say}: chip ${n} shows before the one before has ended`));
   }
+});
+
+// the phraser (engine.js phrase / breakCost): what must never be split, in chips of four words and 22 letters and in
+// phrase captions of three words and 16 letters
+const SAYS = [
+  ['On a hot summer day a big oak drinks up to four hundred litres from the soil.', ['four hundred litres', 'a big oak', 'from the soil']],
+  ['A redwood lifts water a hundred metres up into the sky, and it has no pump at all.', ['a hundred metres', 'into the sky', 'no pump']],
+  ['One trip around us takes twenty nine and a half days.', ['twenty nine and a half']],
+  ['It weighs 3.5 kg and costs about 250 dollars in New York City today.', ['3.5 kg', '250 dollars', 'New York City']],
+  ['In 1969 Neil Armstrong walked on the Moon for two and a half hours.', ['Neil Armstrong', 'the Moon', 'two and a half hours']],
+  ['The temperature drops to minus forty degrees at the top of the mountain.', ['minus forty degrees', 'the top', 'the mountain']],
+  ['So every forest on the globe is a giant fountain, and sunlight is its pump.', ['the globe', 'a giant fountain', 'its pump']],
+  ['At new moon it is still up there all day, hiding in the Sun’s glare.', ['the Sun’s glare']],
+  ['Over 12,000 people saw the 3 percent rise in the Pacific Ocean last year.', ['12,000 people', '3 percent', 'the Pacific Ocean']],
+];
+const chipsOf = (T, say, o) => (o.mode ? T.wordGroups(words(say), o) : T.chunks(words(say), o)).map(c => c.words.map(w => (w.text != null ? w.text : String(w.w).replace(/\*/g, '').replace(/[,.]$/, ''))));
+
+test('the phraser never breaks a number with its unit, a name, or an article or a preposition from its noun', () => {
+  const T = load().type;
+  for (const [say, keep] of SAYS)
+    for (const o of [{}, { mode: 'phrase' }]) {
+      const cs = chipsOf(T, say, o),
+        flat = cs.flat(),
+        // the word index where each chip starts
+        starts = new Set(cs.map((c, n) => cs.slice(0, n).reduce((s, x) => s + x.length, 0)));
+      assert.equal(flat.length, say.split(' ').length, say);
+      for (const unit of keep) {
+        const u = unit.split(' ');
+        if (o.mode && (unit.length > 20 || u.length > 4)) continue; // longer than a phrase caption may run: it breaks at its "and"
+        const at = flat.findIndex((w, i) => u.every((x, k) => (flat[i + k] || '').replace(/[^\p{L}\p{N}’.,]/gu, '') === x.replace(/[^\p{L}\p{N}’.,]/gu, '')));
+        assert.ok(at >= 0, `${say}: “${unit}” in ${JSON.stringify(cs)}`);
+        for (let k = at + 1; k < at + u.length; k++) assert.ok(!starts.has(k), `${o.mode || 'chip'}: “${unit}” is split — ${cs.map(c => c.join(' ')).join(' | ')}`);
+      }
+    }
+  // a number longer than a phrase caption's line breaks at its "and", never inside "twenty nine" or "a half"
+  assert.deepEqual(load.plain(chipsOf(T, 'One trip around us takes twenty nine and a half days.', { mode: 'phrase' }).map(c => c.join(' ')).slice(-2)), ['twenty nine', 'and a half days']);
+  // counting is not one number: "one two three four" breaks like any words
+  assert.ok(chipsOf(T, 'One two three four.', { mode: 'phrase' }).every(c => c.length <= 3));
+  // "and" between numbers is part of them; between two clauses it is where the chip breaks
+  assert.deepEqual(load.plain(chipsOf(T, 'The ball rolls and the dog runs after it very fast.', {}).map(c => c.join(' '))), ['The ball rolls', 'and the dog runs', 'after it very fast']);
+});
+
+test('the phraser keeps every chip inside its limits, and prefers a pause to a break mid-phrase', () => {
+  const T = load().type;
+  for (const [say] of SAYS) {
+    for (const c of T.chunks(words(say), {})) {
+      const big = /twenty nine and a half days|two and a half hours/.test(c.text);
+      assert.ok(big || (c.words.length <= 4 && c.text.length <= 22), `a chip over its limits: “${c.text}”`);
+      assert.ok(c.words.length <= 6 && c.text.length <= 35, `a chip far over its limits: “${c.text}”`);
+    }
+    // a phrase caption runs over (at most one word, 25 % of the letters) only to keep a number or a name whole
+    for (const g of T.wordGroups(words(say), { mode: 'phrase' })) {
+      const whole = g.words.length <= 3 && g.text.length <= 16;
+      assert.ok(whole || (/\d|hundred|forty|half|York|Armstrong|Pacific/.test(g.text) && g.words.length <= 4 && g.text.length <= 20), `a phrase caption over its limits: “${g.text}”`);
+    }
+  }
+  // the same five words: without a pause the break goes before "and"; a pause of 0.3 s after "bright" moves it there
+  const W = say => words(say, 0.3);
+  const plain = W('The light is very bright and warm today here.'),
+    paused = plain.map((w, i) => (i >= 5 ? Object.assign({}, w, { t0: w.t0 + 0.3, t1: w.t1 + 0.3 }) : w));
+  assert.deepEqual(load.plain(T.chunks(plain, {})).map(c => c.text), ['The light is', 'very bright', 'and warm today here.']);
+  const p = load.plain(T.chunks(paused, {})).map(c => c.text);
+  assert.ok(p.some(t => /bright$/.test(t)), JSON.stringify(p));
+  // the chip's text lays out on at most two lines inside the caption zone, the longest number phrase too
+  const R = load({ files: ['styles/_kit.js', 'styles/flat.js'] }),
+    ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'measureText' ? s => ({ width: String(s).length * 34, actualBoundingBoxAscent: 44, actualBoundingBoxDescent: 12 }) : () => {}), set: (o, k, v) => ((o[k] = v), true) });
+  for (const [say] of SAYS)
+    for (const c of R.type.chunks(words(say), {})) {
+      const L = R.type.layout(ctx, c.text, { font: 'body', weight: 800, size: 62, maxWidth: R.ZONES.captions.w - 60 - 62 * 1.2, maxLines: 2, lineHeight: 1.25, minSize: 62 * 0.7 });
+      assert.ok(L.lines.length <= 2 && L.width <= R.ZONES.captions.w - 60 - 62 * 1.2 + 1, `“${c.text}”: ${L.lines.length} lines, ${L.width} px`);
+    }
+});
+
+test('one word at a time: every word of a number phrase is its own caption, in order, nothing lost', () => {
+  const T = load().type;
+  for (const [say] of SAYS) {
+    const G = T.wordGroups(words(say), { mode: 'word' });
+    assert.equal(G.length, say.split(' ').length, say);
+    G.forEach((g, n) => n && assert.ok(g.t0 >= G[n - 1].t0 && g.words.length === 1, say));
+  }
+  assert.deepEqual(load.plain(T.wordGroups(words('It drinks four hundred litres.'), { mode: 'word' }).map(g => g.text)), ['It', 'drinks', 'four', 'hundred', 'litres']);
 });
 
 test('captionStyle: the modes and the keys of big captions, each bad one a line', () => {
