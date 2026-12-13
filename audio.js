@@ -205,9 +205,11 @@
     g.norm = G(S.normGain || 1);
     g.master = G(mix.master);
     g.out = G(offline ? 1 : 0);
+    // the classic effects step under a word they sound on (FX_UNDER): a gain before the duck, at 1 everywhere else
+    const fxEnd = S.fxUnder && S.fxUnder.length ? g.link((g.fxUnder = G(1)), g.duck) && g.fxUnder : g.duck;
     if (S.subtle)
       // //@sfx subtle: the effects soften and step out of the voice's band (a dip at 2.5 kHz, the air above 9 kHz rolled off)
-      g.link(g.fx, g.filter('highshelf', 3500, 0.7, Math.min(0, pal.tone || 0) - 2), g.filter('peaking', 2500, 0.8, -4), g.filter('lowpass', 9000, 0.6), g.duck);
+      g.link(g.fx, g.filter('highshelf', 3500, 0.7, Math.min(0, pal.tone || 0) - 2), g.filter('peaking', 2500, 0.8, -4), g.filter('lowpass', 9000, 0.6), fxEnd);
     else if (S.designed) {
       // a designed palette (modules/sfx.js): the effects step out of the voice's band while a word is spoken (a dip around
       // 2 kHz that scheduleDuck opens and closes with the duck) and are glued by a compressor of their own
@@ -219,13 +221,38 @@
       fc.attack.value = 0.008;
       fc.release.value = 0.14;
       g.link(g.fx, g.filter('highshelf', 3500, 0.7, pal.tone || 0), g.fxDip, fc, g.duck);
-    } else g.link(g.fx, g.filter('highshelf', 3500, 0.7, pal.tone || 0), g.duck);
+    } else g.link(g.fx, g.filter('highshelf', 3500, 0.7, pal.tone || 0), fxEnd);
+    // the peak of a narrated, breathing mix (PEAK): the music brightens (a high shelf above the voice's band) and widens
+    // (mid / side: the side × width, the sum of the channels untouched) as the curve lifts — automated in scheduleDuck
+    let musicEnd = g.duck;
+    if (S.peakMix) {
+      const sp = ctx.createChannelSplitter(2),
+        mg = ctx.createChannelMerger(2);
+      g.peakTone = g.filter('highshelf', PEAK.shelf, 0.7, 0);
+      g.width = { same: [G(1), G(1)], cross: [G(0), G(0)] };
+      g.peakTone.channelCount = 2;
+      g.peakTone.channelCountMode = 'explicit'; // a mono moment of the bus is up-mixed: the splitter always sees both sides
+      g.peakTone.connect(sp);
+      // the carve: the voice's band of the music (two broad bells) goes under a phrase by what the peak would have taken
+      // off the whole bus — the lows that carry the climax's weight stay where they were
+      g.carveLo = g.filter('peaking', PEAK.lo, PEAK.q, 0);
+      g.carveHi = g.filter('peaking', PEAK.hi, PEAK.q, 0);
+      g.link(g.carveLo, g.carveHi, g.peakTone);
+      for (let c = 0; c < 2; c++) {
+        sp.connect(g.width.same[c], c);
+        g.width.same[c].connect(mg, 0, c);
+        sp.connect(g.width.cross[c], c);
+        g.width.cross[c].connect(mg, 0, 1 - c);
+      }
+      mg.connect(g.duck);
+      musicEnd = g.carveLo;
+    }
     if (S.genre) {
       // a genre score is carved, not only turned down: a dip at the voice's presence that opens only while the voice speaks
       g.carve = g.filter('peaking', 2200, 0.8, 0);
-      g.link(g.music, g.carve, g.duck);
-    } else if (S.arrange) g.link(g.music, g.filter('peaking', 2400, 0.7, -3.5), g.filter('highpass', 32, 0.7), g.duck); // an arranged score leaves the voice its pocket
-    else g.music.connect(g.duck);
+      g.link(g.music, g.carve, musicEnd);
+    } else if (S.arrange) g.link(g.music, g.filter('peaking', 2400, 0.7, -3.5), g.filter('highpass', 32, 0.7), musicEnd); // an arranged score leaves the voice its pocket
+    else g.music.connect(musicEnd);
     g.revIn = G(1);
     g.send = { music: g.revIn, fx: g.revIn }; // where a voice's reverb send joins: the reverb itself, unless its bus is automated
     const conv = ctx.createConvolver();
@@ -243,7 +270,7 @@
     // ── the opt-in parts: a video that uses none of them gets the graph above, node for node ──
     if (S.uses.bed) {
       g.bed = G(mix.bed == null ? 1 : mix.bed); // the bed bus: sustained sound design, ducked like the music
-      g.bed.connect(g.duck);
+      g.bed.connect(g.carveLo || g.duck); // at a breathing peak the bed leaves the voice its band with the music
       g.buses.add(g.bed);
     }
     for (const b of ['music', 'fx']) {
@@ -1737,6 +1764,61 @@
   const CARVE_DB = -5, // the genre score's dip at the voice's presence, under a phrase
     GENRE_LUFS = -16; // the genre score's own loudness (the music bus's level, mix.music, then places it under the voice)
   const FX_DIP = 4; // dB: how far a designed palette's fx bus dips around 2 kHz under a spoken word
+  /**
+   * The peak of a narrated, breathing mix (S.peakMix), at full lift (tension 0.95; Reel.tension.drivers.lift):
+   *   carve   under a phrase the music's voice band (bells at `lo` and `hi` Hz, Q `q`) goes down by what the curve's music
+   *           lane lifted the bus + the third of the duck the peak used to give back + `under` dB — so a word keeps its
+   *           margin where the music is loudest, while the broadband duck (and the climax's weight below the voice) is as
+   *           it was; flat in every breath
+   *   open    in a breath between phrases (a pause of 1 s or more) the music comes up `open` dB over the bus level
+   *   bright  a high shelf of `bright` dB at `shelf` Hz on the music, above the voice's band
+   *   wide    the music's side × (1 + `wide`): wider, the sum of its channels unchanged
+   *   step    seconds between the carve's targets inside a long phrase (the curve moves under it)
+   */
+  const PEAK = { under: 4, lo: 650, hi: 2500, q: 0.9, open: 1.5, bright: 3, shelf: 5200, wide: 0.45, step: 0.5 };
+  /**
+   * The classic (and the subtle) effects under a word: an effect that sounds on a spoken word — from 0.1 s before its
+   * moment to `reach` s after it — has the fx bus set `db` lower for exactly that word (± `pad`, eased in `attack`, out in
+   * `release`; `pad` is the margin `reely qa` judges a word with, two spans under `join` s apart are one). At a breathing
+   * peak the step deepens by what the curve's fx lane lifted the bus. The designed palettes place their sounds under the
+   * voice themselves (modules/sfx.js UNDER); a word no effect touches, and every moment between the words, sound as they
+   * always did. `mix: { fxUnder: 0 }` turns it off.
+   */
+  const FX_UNDER = { db: 8, reach: 0.8, before: 0.1, pad: 0.12, join: 0.25, attack: 0.012, release: 0.05 };
+  /** The spans [{ t0, t1, db }] (merged, timeline seconds) of the words an automatic effect (its time in `fx`) sounds on → where the fx bus steps under. */
+  function underSpans(fx, words, db) {
+    const out = [];
+    if (!(db > 0) || !words || !words.length || !fx.length) return out;
+    for (const w of words) {
+      if (!fx.some(t => w.t1 > t - FX_UNDER.before && w.t0 < t + FX_UNDER.reach)) continue;
+      const a = w.t0 - FX_UNDER.pad,
+        b = w.t1 + FX_UNDER.pad,
+        last = out[out.length - 1];
+      if (last && a <= last.t1 + FX_UNDER.join) last.t1 = Math.max(last.t1, b);
+      else out.push({ t0: a, t1: b, db });
+    }
+    return out;
+  }
+  /** dB the peak's carve takes off the music's voice band under a phrase at timeline time T (positive: down; 0 off the peak). */
+  function carveDb(T) {
+    const TZ = tensionCurve(),
+      PK = S.peakMix;
+    if (!TZ || !PK) return 0;
+    const z = TZ(T),
+      L = Reel.tension.drivers.lift(z) * PK.depth,
+      up = PK.lane ? Math.max(0, Reel.tension.drivers.laneDb('music', z)) : 0;
+    return L > 0 ? 0.35 * S.mix.duckDb * Math.min(1, L) + up + PEAK.under * L : 0;
+  }
+  /**
+   * How deep the music sits under a phrase at timeline time T, in the voice's band, in dB (positive: down): the written
+   * duckDb — a third shallower where a curve has lifted — and, in a breathing narrated mix (S.peakMix), the peak's carve.
+   */
+  function duckDepth(T) {
+    const TZ = tensionCurve();
+    if (!TZ) return S.mix.duckDb;
+    const L = Reel.tension.drivers.lift(TZ(T));
+    return S.mix.duckDb * (1 - 0.35 * L) + carveDb(T);
+  }
   function scheduleDuck(g, T0, toCtx, regions) {
     regions = regions || S.regions;
     const P = S.duckP || DUCK,
@@ -1749,8 +1831,8 @@
     const inside = regions.some(r => T0 >= r.t0 - lead && T0 < r.t1 + tail);
     // a tension curve (modules/tension.js): in a breath where the curve is calm the duck holds part of its depth (all of it
     // at 0.25 and under; as authored from 0.5), so the music only swells between the phrases where the curve asks for it
-    const TZ = tensionCurve(),
-      open = k => {
+    const TZ = tensionCurve();
+    let open = k => {
         if (!TZ || k < 0) return 1;
         const r = regions[k],
           nx = regions[k + 1],
@@ -1758,13 +1840,26 @@
           h = Math.max(0, Math.min(1, (0.5 - z) / 0.25));
         return h > 0 ? Math.pow(depth, h) : 1;
       };
-    // … and where it climbs past 0.5 the music presses on under the voice: the duck is up to a third shallower at the peak
+    // … and where it climbs past 0.5: a breathing narrated mix (PEAK) deepens the duck under a phrase by what the curve
+    // lifted the music and opens the breaths wider; any other mix presses on under the voice, up to a third shallower
+    const PK = TZ && S.peakMix ? S.peakMix : null,
+      liftAt = T => Reel.tension.drivers.lift(TZ(T));
     const under = k => {
       if (!TZ || k < 0) return depth;
-      const r = regions[k],
-        L = Reel.tension.drivers.lift(TZ((r.t0 + r.t1) / 2));
+      const r = regions[k];
+      const L = liftAt((r.t0 + r.t1) / 2);
       return L > 0 ? dB(-S.mix.duckDb * (1 - 0.35 * L)) : depth;
     };
+    if (PK) {
+      const o0 = open;
+      open = k => {
+        const v = o0(k);
+        if (k < 0 || v !== 1) return v;
+        const r = regions[k],
+          nx = regions[k + 1];
+        return dB(PEAK.open * PK.depth * liftAt(nx ? (r.t1 + nx.t0) / 2 : r.t1 + 1));
+      };
+    }
     let before = -1,
       now_ = -1;
     for (let k = 0; k < regions.length; k++) {
@@ -1777,6 +1872,45 @@
       if (r.t0 - lead > T0) p.setTargetAtTime(under(k), toCtx(r.t0 - lead), P.attack);
       p.setTargetAtTime(open(k), toCtx(r.t1 + tail), P.release);
     });
+    if (g.carveLo) {
+      // the peak's carve follows the duck's regions: the voice's band down by carveDb under a phrase (stepping with the
+      // curve inside a long one), flat in the breaths
+      const bands = [g.carveLo.gain, g.carveHi.gain];
+      for (const c of bands) {
+        c.cancelScheduledValues(0);
+        c.setValueAtTime(inside ? -carveDb(T0) : 0, now);
+      }
+      regions.forEach(r => {
+        if (r.t1 + tail <= T0) return;
+        for (const c of bands) {
+          if (r.t0 - lead > T0) c.setTargetAtTime(-carveDb(r.t0), toCtx(r.t0 - lead), P.attack);
+          for (let t = r.t0 + PEAK.step; t < r.t1 + tail - 1e-6; t += PEAK.step) if (t > T0) c.setTargetAtTime(-carveDb(t), toCtx(t), PEAK.step / 2);
+          c.setTargetAtTime(0, toCtx(r.t1 + tail), P.release);
+        }
+      });
+    }
+    if (g.peakTone) {
+      // the peak's colour on the music: brighter and wider as the curve lifts (a pure function of T: the same at a seek)
+      const L = T => (TZ ? liftAt(T) * PK.depth : 0),
+        end = S.duration + loopTail();
+      automate(g.peakTone.gain, T => PEAK.bright * L(T), T0, end, toCtx);
+      for (let c = 0; c < 2; c++) {
+        automate(g.width.same[c].gain, T => 1 + (PEAK.wide * L(T)) / 2, T0, end, toCtx);
+        automate(g.width.cross[c].gain, T => (-PEAK.wide * L(T)) / 2, T0, end, toCtx);
+      }
+    }
+    if (g.fxUnder) {
+      // the classic effects step under the words they sound on (FX_UNDER); 1 everywhere else
+      const q = g.fxUnder.gain;
+      q.cancelScheduledValues(0);
+      const on = S.fxUnder.find(r => T0 >= r.t0 && T0 < r.t1);
+      q.setValueAtTime(on ? dB(-on.db) : 1, now);
+      for (const r of S.fxUnder) {
+        if (r.t1 <= T0) continue;
+        if (r.t0 > T0) q.setTargetAtTime(dB(-r.db), toCtx(r.t0), FX_UNDER.attack);
+        q.setTargetAtTime(1, toCtx(r.t1), FX_UNDER.release);
+      }
+    }
     if (g.carve) {
       // the genre score's carve follows the same regions: CARVE_DB at 2.2 kHz under a phrase, flat in the breaths
       const c = g.carve.gain;
@@ -1789,13 +1923,16 @@
       }
     }
     if (g.fxDip) {
-      // a designed palette's effects leave the voice its band: FX_DIP dB down around 2 kHz while a word is spoken
-      const q = g.fxDip.gain;
+      // a designed palette's effects leave the voice its band: FX_DIP dB down around 2 kHz while a word is spoken — at a
+      // breathing peak (S.peakMix) deeper by what the curve's fx lane lifted the bus there, so the stingers keep the margin
+      const q = g.fxDip.gain,
+        dip = T => -FX_DIP - (PK && PK.fxLane ? Math.max(0, Reel.tension.drivers.laneDb('fx', TZ(T))) * PK.depth : 0);
       q.cancelScheduledValues(0);
-      q.setValueAtTime(inside ? -FX_DIP : 0, now);
+      q.setValueAtTime(inside ? dip(T0) : 0, now);
       for (const r of regions) {
         if (r.t1 + tail <= T0) continue;
-        if (r.t0 - lead > T0) q.setTargetAtTime(-FX_DIP, toCtx(r.t0 - lead), P.attack);
+        if (r.t0 - lead > T0) q.setTargetAtTime(dip(r.t0), toCtx(r.t0 - lead), P.attack);
+        if (PK) for (let t = r.t0 + PEAK.step; t < r.t1 + tail - 1e-6; t += PEAK.step) if (t > T0) q.setTargetAtTime(dip(t), toCtx(t), PEAK.step / 2);
         q.setTargetAtTime(0, toCtx(r.t1 + tail), P.release);
       }
     }
@@ -2056,6 +2193,7 @@
     S.foley = fcfg.cfg ? { cfg: fcfg.cfg, done: false } : null;
     S.spatial = !!FL && FL.spatialOn(o.video, fcfg.cfg);
     if (S.spatial && !S.foley) S.foley = { cfg: null, done: false }; // spatial alone: the picture is still read, for the pans
+    const autoFx = []; // the times of the automatic effects (the style's cut and title sounds, the director's accents): FX_UNDER
     for (const e of o.video.sfx || []) {
       const x = { type: 'fx', fx: e.fx, t: e.scene != null ? S.starts[e.scene] + e.t : e.t, pitch: e.pitch, gain: e.gain, pan: e.pan };
       if (e.variation != null) x.variation = e.variation; // a library sound's variation (modules/sfx.js), when the file pins it
@@ -2112,14 +2250,14 @@
         const sc = (o.video.scenes || [])[i],
           hard = !!(sc && sc.transition && sc.transition.type === 'cut') || cutOf(i).type === 'cut',
           k = Reel.timeScale ? Reel.timeScale(i) : 1;
-        if (pal.transition && !hard && (i > 0 || intro)) ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.02, pan: i % 2 ? 0.2 : -0.2 }, pal.transition));
-        if (pal.title && o.video.titles[i] && !here(i)) ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.58 * k, pitch: 1 + (i % 3) * 0.08 }, pal.title));
+        if (pal.transition && !hard && (i > 0 || intro)) autoFx.push(ev[ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.02, pan: i % 2 ? 0.2 : -0.2 }, pal.transition)) - 1].t);
+        if (pal.title && o.video.titles[i] && !here(i)) autoFx.push(ev[ev.push(Object.assign({ type: 'fx', t: S.starts[i] + 0.58 * k, pitch: 1 + (i % 3) * 0.08 }, pal.title)) - 1].t);
       }
       // with foley the director's seeded accents give way to the picture's own sounds: only the cuts' own (a moving cut's
       // whoosh) stay — the same call with no accents asked of any beat
       const plan = S.foley && S.foley.cfg ? o.beats.map(b => Object.assign({}, b, { sfxDensity: 0, id: b.id === 'turn' ? 'turn:foley' : b.id })) : o.beats;
       if (!o.video.sfx && Reel.director && Reel.director.suggestSfx)
-        for (const e of Reel.director.suggestSfx(plan, pal, { seed: o.seed, beat: S.beat })) ev.push(Object.assign({ type: 'fx' }, e, S.subtle && SUBTLE_FX[e.fx] ? { fx: SUBTLE_FX[e.fx], gain: (e.gain == null ? 1 : e.gain) * 0.8 } : null));
+        for (const e of Reel.director.suggestSfx(plan, pal, { seed: o.seed, beat: S.beat })) autoFx.push(ev[ev.push(Object.assign({ type: 'fx' }, e, S.subtle && SUBTLE_FX[e.fx] ? { fx: SUBTLE_FX[e.fx], gain: (e.gain == null ? 1 : e.gain) * 0.8 } : null)) - 1].t);
     }
     S.events = ev.filter(e => e.t >= 0 && e.t < S.duration && (e.type !== 'fx' || FX[e.fx])).sort((a, b) => a.t - b.t);
     S.events.forEach((e, i) => {
@@ -2151,6 +2289,11 @@
     S.tensionLanes = laid;
     const breathDrop = TL && S.narration && BR.drop !== false && !(S.form && S.form.silences.length) ? peakBreath(BR.drop) : [];
     S.breath = TL && S.narration ? { master: laid.includes('master'), depth: BR.depth, add: BR.add, drop: breathDrop.length ? [+breathDrop[0].t0.toFixed(3), +breathDrop[0].t1.toFixed(3)] : null } : null;
+    // the peak of a narrated, breathing mix (PEAK): the words keep their margin — the music's voice band carved under a
+    // phrase by what the curve lifted the music, and a little more — while the music grows where no one speaks: fuller in
+    // the breaths, brighter and wider. Without a curve, without narration, `breathe: false` or `breathe: { peak: false }`:
+    // the old duck.
+    S.peakMix = TL && S.narration && BR.peak !== false ? { lane: laid.includes('music'), fxLane: laid.includes('fx'), depth: BR.depth } : null;
     Object.assign(S, { lanes: mx.lanes, mutes: (S.form && S.form.silences.length ? mx.mutes.concat(S.form.silences) : mx.mutes).concat(breathDrop), duckP: mx.duck, auto: {}, recipes: {}, uses: {} }); // a form's silences before its drops are mutes
     const more = mx.stingers.map(st => ({ type: 'sting', name: st.name, t: st.t, notes: chordAt(st.t), gain: 0.8 }));
     const snd = Reel.sound && Reel.ext && Reel.ext('sound') ? Reel.sound.plan(o.video, { voice: !!S.narration, loop: S.loop, DURATION: S.duration, meta }) : null;
@@ -2188,6 +2331,12 @@
     }
     S.data = new Map(); // synth buffers, made the first time a graph needs them
     S.regions = loopRegions(speechRegions(S.words));
+    S.fxUnder = S.designed || mx.fxUnder === 0 ? [] : underSpans(autoFx.filter(t => t >= 0 && t < S.duration), S.words, mx.fxUnder == null ? FX_UNDER.db : mx.fxUnder);
+    // at a breathing peak the step is deeper by what the curve's fx lane lifted the bus there: an accent lifted for the
+    // climax keeps the word's margin like any other
+    const TZu = tensionCurve();
+    if (S.peakMix && S.peakMix.fxLane && TZu)
+      for (const r of S.fxUnder) r.db = +(r.db + Math.max(0, Reel.tension.drivers.laneDb('fx', TZu((r.t0 + r.t1) / 2))) * S.peakMix.depth).toFixed(3);
   }
   /**
    * Foley and spatial sound (modules/foley.js), once the picture can be read — the first bounce, or the first time the live
@@ -2301,21 +2450,28 @@
           if (r.rows.length) out.lanes[bus] = r.rows;
         }
     }
+    if (mix.fxUnder != null) {
+      // the classic effects under a word they sound on (FX_UNDER): how many dB down; 0 — as they were
+      if (!(isNum(mix.fxUnder) && mix.fxUnder >= 0 && mix.fxUnder <= 24))
+        bad(`mix.fxUnder: dB the effects step down under a word they sound on, 0…24 (${FX_UNDER.db}; 0: as written, no step) — got ${JSON.stringify(mix.fxUnder)}`);
+      else out.fxUnder = mix.fxUnder;
+    }
     if (mix.breathe != null) {
       // a narrated video with a tension curve breathes (modules/tension.js): true lays the curve's lanes over the ones the
       // mix writes (added in dB) instead of giving way to them; false: the mix as written, no breath before the peak
       const B = mix.breathe,
-        say = `mix.breathe: true (the curve's lanes added to the written ones), false (none), or { depth: 0…2, drop: 'beat' | 'half' | seconds 0.1–1 | false, add: true | ['master', …] } — got ${JSON.stringify(B)}`;
+        say = `mix.breathe: true (the curve's lanes added to the written ones), false (none), or { depth: 0…2, drop: 'beat' | 'half' | seconds 0.1–1 | false, add: true | ['master', …], peak: false } — got ${JSON.stringify(B)}`;
       if (B === false) out.breathe = { off: true };
       else if (B === true) out.breathe = Object.assign({}, out.breathe, { add: true });
       else if (!B || typeof B !== 'object' || Array.isArray(B)) bad(say);
       else {
-        for (const k of Object.keys(B)) if (!['depth', 'drop', 'add'].includes(k)) bad(`mix.breathe: no key '${k}' — it takes depth (1: how far the mix breathes with the curve), drop (the breath before the peak: 'beat'), add (true: over the written lanes)`);
+        for (const k of Object.keys(B)) if (!['depth', 'drop', 'add', 'peak'].includes(k)) bad(`mix.breathe: no key '${k}' — it takes depth (1: how far the mix breathes with the curve), drop (the breath before the peak: 'beat'), add (true: over the written lanes), peak (false: the old duck at the peak, no carve)`);
         if (B.depth != null && !(isNum(B.depth) && B.depth >= 0 && B.depth <= 2)) bad(`mix.breathe.depth: 0…2 (1: −3.5 dB in the calm, +1.5 dB at the peak) — got ${JSON.stringify(B.depth)}`);
         if (B.drop != null && !(B.drop === false || B.drop === 'beat' || B.drop === 'half' || (isNum(B.drop) && B.drop >= 0.1 && B.drop <= 1))) bad(`mix.breathe.drop: 'beat', 'half', seconds 0.1–1 or false — got ${JSON.stringify(B.drop)}`);
         if (B.add != null && typeof B.add !== 'boolean' && !(Array.isArray(B.add) && B.add.every(b => ['music', 'fx', 'master'].includes(b))))
           bad(`mix.breathe.add: true (every bus), false, or the buses whose written lane the curve's is added to: ['master'], ['music', 'fx', 'master'] — got ${JSON.stringify(B.add)}`);
-        out.breathe = Object.assign({}, out.breathe, B.depth != null ? { depth: B.depth } : null, B.drop != null ? { drop: B.drop } : null, B.add != null ? { add: B.add } : null);
+        if (B.peak != null && B.peak !== false && B.peak !== true) bad(`mix.breathe.peak: true (the default: the voice's band carved at the peak, the music fuller, brighter and wider) or false (the duck as before) — got ${JSON.stringify(B.peak)}`);
+        out.breathe = Object.assign({}, out.breathe, B.depth != null ? { depth: B.depth } : null, B.drop != null ? { drop: B.drop } : null, B.add != null ? { add: B.add } : null, B.peak != null ? { peak: B.peak } : null);
       }
     }
     if (mix.mute != null) {
@@ -3018,9 +3174,33 @@
     const sr = o.sampleRate || 48000;
     let gdb = o.gainDb != null ? o.gainDb : S.mixGainDb;
     if (gdb == null) gdb = (await bounce({ sampleRate: sr })).gainDb; // the mix first: its gain is the stems' gain
-    const buf = await renderOffline(o),
-      chs = [buf.getChannelData(0).slice(), buf.getChannelData(1).slice()],
-      k = dB(gdb);
+    let trim = 0,
+      buf = null;
+    if (o.headroom != null && o.gainDb == null) {
+      // delivery stems (record.py --stems): one trim for all four, so the loudest stem peaks at `headroom` dBFS at most and
+      // they still sum to the mix (× the trim) — the mix's own peaks are the limiter's, a stem has none. Each bus is
+      // rendered once: the first stem asked renders them all, and each is handed out (and forgotten) when it is asked.
+      const key = sr + '|' + gdb + '|' + o.headroom;
+      if (!S.stemSet || S.stemSet.key !== key) {
+        const bufs = {};
+        let top = 0;
+        for (const b of BUSES) {
+          bufs[b] = await renderOffline(Object.assign({}, o, { stem: b }));
+          for (let c = 0; c < bufs[b].numberOfChannels; c++) {
+            const x = bufs[b].getChannelData(c);
+            for (let i = 0; i < x.length; i++) if (Math.abs(x[i]) > top) top = Math.abs(x[i]);
+          }
+        }
+        S.stemSet = { key, bufs, trim: Math.min(0, o.headroom - (toDb(top * dB(gdb)) || -200)) };
+      }
+      trim = S.stemSet.trim;
+      buf = S.stemSet.bufs[o.stem];
+      delete S.stemSet.bufs[o.stem];
+      if (!Object.keys(S.stemSet.bufs).length) S.stemSet.bufs = {}; // all handed out: a later call renders again
+      if (!buf) buf = await renderOffline(o);
+    } else buf = await renderOffline(o);
+    const chs = [buf.getChannelData(0).slice(), buf.getChannelData(1).slice()],
+      k = dB(gdb + trim);
     let peak = 0,
       clipped = 0;
     for (const x of chs)
@@ -3031,7 +3211,7 @@
         if (a > 1) clipped++;
       }
     S.wav = wav16(chs, sr, S.seed);
-    return { stem: o.stem, sampleRate: sr, duration: buf.duration, gainDb: +gdb.toFixed(2), peakDb: +toDb(peak).toFixed(2), clipped, silent: peak < 1e-5, bytes: S.wav.length };
+    return { stem: o.stem, sampleRate: sr, duration: buf.duration, gainDb: +(gdb + trim).toFixed(2), trimDb: +trim.toFixed(2), peakDb: +toDb(peak).toFixed(2), clipped, silent: peak < 1e-5, bytes: S.wav.length };
   }
   function wavChunk(i, size) {
     const a = S.wav.subarray(i * size, (i + 1) * size);
@@ -3051,6 +3231,8 @@
     bounce,
     wavChunk,
     renderOffline,
+    duckDepth,
+    carveDb,
     loudness,
     compose,
     grid,
@@ -3082,6 +3264,8 @@
       subtle: !!S.subtle,
       tensionLanes: S.tensionLanes || [],
       breath: S.breath || null,
+      peakMix: S.peakMix ? Object.assign({}, S.peakMix, PEAK) : null,
+      fxUnder: (S.fxUnder || []).map(r => ({ t0: +r.t0.toFixed(3), t1: +r.t1.toFixed(3), db: r.db })),
       sfx: S.designed ? { palette: S.designed, events: S.scored || [] } : null,
     }),
     session: S,

@@ -222,7 +222,8 @@ Operations on buffers (each returns a new buffer): <code>cut(b, t0, t1, { zeroCr
 <tr><td><code>bed</code></td><td>the beds (their default)</td></tr>
 </tbody></table>
 <p><code>reely render x.scene.js --stems</code> also writes <code>&lt;name&gt;.music.wav</code> <code>.fx.wav</code> <code>.voice.wav</code> <code>.bed.wav</code> beside the mp4:
-each bus at its gain in the mix, before the limiter — so they sum to the mix (apart from the buses' compressors). <code>reely analyze</code> measures them too.</p>
+each bus at its gain in the mix, before the limiter, less one trim shared by the four that keeps the loudest at −1 dBFS — so none of
+them clips and they sum to the mix times the trim (apart from the buses' compressors; <code>render</code> prints the trim). <code>reely analyze</code> measures them too.</p>
 
 <h3 id="sound-loudness">Loudness mastering</h3>
 <ul>
@@ -350,8 +351,19 @@ the rest, so it keeps its place over the music), and the music and the beds stop
 curve peaks — after the last word before it, a mute marked <code>breath: true</code> that the judge and <code>reely qa</code> read as
 declared (a video with a form keeps its own silence). <code>mix: { breathe: false }</code> keeps the mix as written;
 <code>breathe: { add: ['master'] }</code> (or <code>true</code>: every bus) adds the curve's lane to one the video writes itself, which
-is what <code>reely perfect</code> writes when its lane fix lands on such a bus; <code>{ depth: 0…2, drop: 'beat' | 'half' | seconds | false }</code>
+is what <code>reely perfect</code> writes when its lane fix lands on such a bus; <code>{ depth: 0…2, drop: 'beat' | 'half' | seconds | false, peak: false }</code>
 tunes it. <code>Reel.audio.describe().breath</code> says what was laid. A video without a curve sounds as before.</p>
+<p><b>The mix at the peak.</b> Where the curve lifts the music, the words keep their margin and the music grows where no one speaks:
+the broadband duck stays as it was, but under a phrase the music's voice band (bells at 650 Hz and 2.5 kHz, on the music,
+its reverb and the bed) is carved by what the curve's lane lifted the music and up to 7 dB more (<code>Reel.audio.carveDb(T)</code>),
+so the lows that carry the climax are untouched; a pause of a second or more between phrases comes up 1.5 dB, and the music brightens (a 3 dB
+shelf at 5.2 kHz) and widens (its side × 1.45, the sum of its channels unchanged). Before, the duck was a third shallower at the peak
+and the music sat about 4 dB under the voice there (trees; 8.4 dB now); <code>reely qa</code> and <code>reely judge</code> (<code>voice</code>, not
+required) now want 8 dB. <code>describe().peakMix</code> has the numbers; <code>breathe: false</code> keeps the old duck, <code>breathe: { peak: false }</code> keeps the breath without the peak mix.</p>
+<p><b>Effects under a word.</b> Without a designed palette (the classic and the subtle effects) an automatic effect (the style's cut and title sounds, the director's accents — never a written <code>sfx</code> or cue) that sounds on a spoken
+word — from 0.1 s before its moment to 0.8 s after it — has the fx bus 8 dB lower for exactly that word (± 0.12 s, the margin <code>reely qa</code> judges a word with), deeper at a breathing peak by what the curve lifted the fx bus. The events are the
+same, and every moment between the words sounds as it did. <code>mix: { fxUnder: 0 }</code> keeps the effects as written;
+<code>fxUnder: 6</code> takes another step (0–24 dB). <code>describe().fxUnder</code> lists the spans.</p>
 
 <h3 id="sound-arrange">An arranged score (<code>modules/arrange.js</code>)</h3>
 <pre><code>//@music mood=playful key=A tempo=112 arrange=on
