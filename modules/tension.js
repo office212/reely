@@ -42,7 +42,9 @@
  *                cut as hard as the curve stands there (none under 0.25, the kick from 0.5); the director's stingers ring
  *                × (0.4 + 1.2 · tension), the turn's hit moved onto the scene where the curve peaks
  *   the duck     (audio.js) in a breath where the curve is under 0.5 the music stays ducked (fully at 0.25), so a calm
- *                pause does not swell; at the peak the duck under the voice is up to 35 % shallower
+ *                pause does not swell; the duck up to 35 % shallower at the peak — and in a breathing narrated mix the
+ *                music's voice band is carved under a phrase by the music's lift, that 35 % and 4 dB more, the breaths
+ *                come up 1.5 dB and the music brightens and widens (audio.js PEAK)
  * Each is a function of the curve at the frame's time, so it is the same in every render.
  * `reely tension x.scene.js` draws the designed curve against the measured one (motion, loudness) and says where they part.
  */

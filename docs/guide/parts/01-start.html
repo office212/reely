@@ -36,7 +36,7 @@ with a cast of people and animals.</p>
 <tr><td><code>out/&lt;name&gt;/&lt;name&gt;.mp4</code></td><td><code>reely render</code></td><td>The master: <code>1080×1920</code>, 24 fps, H.264 crf 18 and AAC, normalised to −16 LUFS. It also carries the "script" (the scene file and the manifest) in a metadata tag, and <code>reely reverse</code> can recover them</td></tr>
 <tr><td><code>out/&lt;name&gt;/&lt;name&gt;.proxy.mp4</code></td><td><code>reely render --proxy</code>, <code>reely judge</code></td><td>A fast 540×960 proxy for viewing and judging</td></tr>
 <tr><td><code>out/&lt;name&gt;/&lt;name&gt;.whatsapp.mp4</code> (or <code>.tiktok</code>, <code>.reels</code>, <code>.shorts</code>, <code>.&lt;N&gt;MB</code>)</td><td><code>reely encode</code></td><td>The delivery file, within the size budget (WhatsApp: 16 MB)</td></tr>
-<tr><td><code>&lt;name&gt;.music.wav</code>, <code>.fx.wav</code>, <code>.voice.wav</code>, <code>.bed.wav</code></td><td><code>reely render --stems</code></td><td>Each sound bus on its own; together they sum to the mix</td></tr>
+<tr><td><code>&lt;name&gt;.music.wav</code>, <code>.fx.wav</code>, <code>.voice.wav</code>, <code>.bed.wav</code></td><td><code>reely render --stems</code></td><td>Each sound bus on its own, one shared trim keeping the loudest at −1 dBFS; together they sum to the mix (× the trim)</td></tr>
 <tr><td><code>poster.png</code>, <code>thumb.png</code></td><td><code>reely poster</code></td><td>Poster and thumbnail</td></tr>
 <tr><td><code>sheet.latest.png</code>, <code>layout.latest.json</code>, <code>qa.latest.json</code>, <code>judge.latest.json</code>, <code>direct.latest.json</code> …</td><td>The QA tools</td><td>Reports. Each tool writes its own <code>&lt;tool&gt;.latest.json</code></td></tr>
 <tr><td><code>videos/&lt;name&gt;.narration.json</code> + the audio</td><td><code>reely narrate</code></td><td>The narration manifest and the file it describes. They are committed together</td></tr>
@@ -691,7 +691,8 @@ frames, and <code>qa.latest.json</code> holds everything as data. Exit code 1 on
 6 LU under the level around it, outside a declared mute, freeze or a form's silence: a warning, more than 10 LU an error), the voice <b>masked</b> (in
 300 Hz – 4 kHz the voice less than 6 dB over the music and the effects on more than 30 % of its spoken frames: a warning, an error when the median is
 under 6 dB), the duck <b>pumping</b> (in a breath of 0.15–1.5 s the music's floor rising 4 dB over its level under the phrases either side, more than
-10 times a minute: a warning) and a loop's <b>seam</b> (a dip of more than 1.5 LU at the wrap: an error for a designed seam, else a warning). <code>qa.latest.json</code> has the numbers under <code>mix</code>.</p>
+10 times a minute: a warning), the <b>margin at the peak</b> (on a spoken word where the tension curve stands at 0.75 or more, the voice under
+8 dB over the music and the effects in its band: a warning) and a loop's <b>seam</b> (a dip of more than 1.5 LU at the wrap: an error for a designed seam, else a warning). <code>qa.latest.json</code> has the numbers under <code>mix</code>.</p>
 
 <table><thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>input</code></td><td>(required)</td><td>A <code>*.scene.js</code> file, a built <code>index.html</code>, or a recorded mp4</td></tr>

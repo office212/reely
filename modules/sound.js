@@ -262,7 +262,7 @@
     id: 'sound',
     order: 60,
     about: 'sound design as data: `sound: { beds, cues, samples }` (Reel.synth buffers, effects, cuts of the narration) on the video\'s timeline, and the `mix` keys bed duck lanes mute stingers that audio.js reads',
-    keys: { video: ['sound'], scene: ['sound'], mix: ['bed', 'breathe', 'duck', 'lanes', 'mute', 'stingers'], meta: ['loop'] },
+    keys: { video: ['sound'], scene: ['sound'], mix: ['bed', 'breathe', 'duck', 'fxUnder', 'lanes', 'mute', 'stingers'], meta: ['loop'] },
     validate(video, env) {
       const out = plan(video, contextOf(env)).problems;
       if (R.audio && R.audio.resolveMix && video && video.mix && typeof video.mix === 'object' && !Array.isArray(video.mix))

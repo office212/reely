@@ -966,6 +966,12 @@ music: { form: { sections: [['@start', 'intro'], ['3:0', 'build'], ['5:@now', 'd
   before the cut into the peak's scene. The voice alone holds the loudness still: batch 4's shorts measured a short-term
   range of 2.5–2.9 LU, breathing they measure 4.4–5.6 (`mix: { breathe: false }` keeps the mix as written;
   `breathe: { add: ['master'] }` lays the breath over a master lane you wrote, which `reely perfect` does for you).
+- **The words over the peak.** Where a breathing mix lifts the music, the music's voice band (650 Hz and 2.5 kHz) is
+  carved under every phrase by as much as the curve lifted it and 4 dB more, while its lows, its breaths (1.5 dB fuller),
+  a 3 dB shelf at 5.2 kHz and a wider stereo picture keep the climax big: trees went from 3.7 to 8.4 dB of voice over the
+  music at its peak (moon 5.5 → 11.4, volcano 8.3 → 12.5, hiccup 9.4 → 15.9; the calm unchanged). `reely qa` warns under 8 dB and `reely judge` scores it (`voice`). The classic
+  effects step 8 dB under a word they sound on (`mix: { fxUnder: 0 }` keeps them as written), and `--stems` share one
+  trim so no stem reaches 0 dBFS.
 - **The voice in the room.** `mic: 'auto'` gives a realistic close-up of a face (`close` `macro` `portrait` `headshot`)
   +5 dB of low shelf at 200 Hz and pans the speaker of a two-shot to where they stand (at most ±0.45, equal power,
   mono-safe; the voice is never louder than the take's peak). `voiceColor: 'inside'` is your voice as you hear it in your

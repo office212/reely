@@ -64,6 +64,7 @@ LONG_RECORD_MIN = 20  # above this estimate the run prints how to keep it alive
 SOFT3D_WORKERS = 2  # browsers for a WebGL style on a software renderer at most: its rasteriser is multi-threaded already (measured, see README)
 SOFT3D_BROWSER_GB = 1.5  # memory one realistic browser takes (measured: about 1.1 GB at its peak), with room to spare
 TICK_EVERY = 1  # a worker reports every frame, so slow 3D frames still show steady progress
+STEM_HEADROOM_DB = -1.0  # --stems: the loudest stem peaks here at most (one trim for all four: they still sum to the mix)
 PROGRESS_EVERY = 30  # seconds between progress lines
 GPU_STYLES = ("realistic", "three3d", "space")  # drawn by WebGL: the frame guard also counts NaN marks
 STALL_AFTER = 300  # seconds without a single new frame before the run says so
@@ -632,10 +633,11 @@ def worker(job):
                 stats = bounce({"sampleRate": 48000}, work / "audio.wav")
                 stats["seconds"] = round(time.time() - t0, 1)
                 q.put(("audio", stats))
-                if audio == "stems":  # each bus alone, at the gain the mix was normalised by and without its limiter: they sum to the mix
+                if audio == "stems":  # each bus alone, without the mix's limiter, at the gain the mix was normalised by less one
+                    # shared trim (trimDb) that keeps the loudest stem at −1 dBFS: they sum to the mix × the trim and never clip
                     for bus in page.evaluate("Reel.audio.BUSES"):
                         t0 = time.time()
-                        st = bounce({"sampleRate": 48000, "stem": bus}, work / f"stem.{bus}.wav")
+                        st = bounce({"sampleRate": 48000, "stem": bus, "headroom": STEM_HEADROOM_DB}, work / f"stem.{bus}.wav")
                         st["seconds"] = round(time.time() - t0, 1)
                         q.put(("stem", st))
             current = [0]
@@ -809,8 +811,8 @@ def main():
                     help="leave the director's script out of the file (by default the scene file, its narration manifest and the hashes of what they name "
                          "go into one mp4 metadata tag, `reely reverse` restores them; the picture and sound are the same either way)")
     ap.add_argument("--stems", action="store_true",
-                    help="also write each audio bus alone beside the mp4 - <name>.music.wav .fx.wav .voice.wav .bed.wav, at the mix's gain and before "
-                         "its limiter, so they sum to the mix (the bus compressors aside)")
+                    help="also write each audio bus alone beside the mp4 - <name>.music.wav .fx.wav .voice.wav .bed.wav, before the mix's limiter, at its gain "
+                         "less one trim shared by all four that keeps the loudest at -1 dBFS (trimDb), so they never clip and sum to the mix x the trim")
     ap.add_argument("--poster", nargs="?", const="auto", metavar="PNG",
                     help="set the mp4's cover art (an attached picture) from out/<name>/poster.png (`reely poster` writes it) or this image")
     ap.add_argument("--style", help="(scene file input) override //@style")
@@ -1049,7 +1051,7 @@ def main():
                 elif msg[0] == "stem":
                     st = msg[1]
                     level = "silent" if st["silent"] else f"peak {st['peakDb']:.1f} dBFS"
-                    print(f"  ♪ stem    {st['stem']:5s}  {level}" + (f" · {st['clipped']} samples clipped" if st["clipped"] else "") + f" · {st['seconds']}s")
+                    print(f"  ♪ stem    {st['stem']:5s}  {level}" + (f" · trimmed {st['trimDb']:.1f} dB with the others" if st.get("trimDb") else "") + (f" · {st['clipped']} samples clipped" if st["clipped"] else "") + f" · {st['seconds']}s")
                 elif msg[0] == "hashes":
                     frame_hashes[msg[1] + 1] = msg[2]
                 elif msg[0] == "renderer":
