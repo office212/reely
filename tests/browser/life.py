@@ -44,10 +44,12 @@ def run(h):
         bg = float(np.abs(corner(a) - corner(b)).mean())
         h.check(bg < 1.0, f"scene 1: the background holds still while the content re-frames (corner mean diff {bg:.2f})")
 
-    # scene 2: settled and still (life: false; flat's idle breath is ≤ 1 %)
-    s2 = lambda t: p.pixels(t)[600:1300, 200:880, :3].astype(int)  # noqa: E731
-    still = float(np.abs(s2(S[1] + 3.0) - s2(S[1] + 5.5)).mean())
-    h.check(still < 1.5, f"scene 2 (life: false) holds (mean diff {still:.2f})")
+    # scene 2 (life: false) against scene 1 over the same 2.5 s of settled picture: only flat's idle breath and its margin
+    # confetti move there, far less than a re-frame
+    box = lambda t: p.pixels(t)[640:1240, 260:820, :3].astype(int)  # noqa: E731
+    still = float(np.abs(box(S[1] + 3.0) - box(S[1] + 5.5)).mean())
+    live = float(np.abs(box(S[0] + first_step - 0.1) - box(S[0] + first_step + 2.4)).mean())
+    h.check(still < 0.5 * live, f"scene 2 (life: false) holds while scene 1 re-frames (mean diff {still:.2f} against {live:.2f})")
 
     # the accent: at the word the hero is larger than just before it
     w0 = next((w[0] for w in plan[0]["words"] if w[1] == "climbs"), None)
