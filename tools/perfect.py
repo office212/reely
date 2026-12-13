@@ -22,7 +22,8 @@ The fixes — each a small edit of the scene file, printed as a diff and logged 
                          (`mix: { breathe: { add: ['master'] } }`, added in dB) — once; a `breathe` it cannot extend is left to you
   reely narrate          the build refuses a stale narration manifest: narrate again, the way the manifest was made
                          (--estimate, the espeak voice, a --tts-cmd, --lead / --tail / --grid as it records them)
-It never edits narration text, titles or what a block shows. An edit it cannot place unambiguously (a scene built by a
+A pass whose edits fail a required measure the video passed before (a music lane that thins a loop's wrap) is taken
+back. It never edits narration text, titles or what a block shows. An edit it cannot place unambiguously (a scene built by a
 helper function, two blocks with the same anchor), an authored value it would override (a scene that writes `tail:`, a
 scene's own `texture:`) or a fix that did not help the first time is left to you, with the reason. Every edit is
 logged in out/<name>/perfect.latest.json; the files as they were before the first edit are kept in out/<name>/perfect.undo/.
@@ -584,6 +585,10 @@ def plan(report):
         for f in m.get("findings") or []:
             if f.get("fix"):
                 out.append({"measure": m["id"], "fix": f["fix"], "finding": f})
+    if any(p["fix"]["type"] == "lanes" and p["fix"].get("bus") == "master" for p in out):
+        # the whole mix's breath first: it moves what the curve shapes too, so the music's own lane waits for the next
+        # judgement (written beside it in one pass, it can thin the music where no one speaks — a loop's wrap)
+        out = [p for p in out if not (p["fix"]["type"] == "lanes" and p["fix"].get("bus", "music") == "music")]
     seen, uniq = set(), []
     for p in out:  # one //@texture static serves every scene the boil was found in
         key = json.dumps({"type": "texture"} if p["fix"]["type"] == "texture" else p["fix"], sort_keys=True)
@@ -736,6 +741,14 @@ def put_back(kept, say=print):
         say(f"  ↺ {f}")
 
 
+def broken(prev, rep):
+    """The required measures that passed in `prev` and fail in `rep` (an edit that cost the video what it had) → [label]."""
+    if not prev or not rep:
+        return []
+    was = {m["id"]: m.get("pass") for m in prev["measures"]}
+    return [m["name"] for m in rep["measures"] if m.get("required") and m.get("pass") is False and was.get(m["id"]) is True]
+
+
 def build_problems(scene):
     import build as builder
     try:
@@ -761,6 +774,20 @@ def perfect(a, say=print):
     run = Run(scene, out, a.dry_run, say)
     bar = J.load_bar(a.bar)
     applied, rep, passes = set(), None, 0
+    last = None  # (the report before the last pass's edits, the files then)
+
+    def undo_if_broken(rep):
+        """A pass whose edits fail a required measure that passed before is taken back → the report to keep."""
+        lost = broken(last and last[0], rep)
+        if not lost:
+            return None
+        put_back(last[1], say)
+        for e in run.log:
+            if e["pass"] == passes - 1:
+                e["reverted"] = True
+        run.human.append(f"the last pass's edits cost the video a required measure it passed ({', '.join(lost)}) and were taken back — they need a decision")
+        return last[0]
+
     for passes in range(1, a.passes + 1):
         say(f"── pass {passes} ──")
         probs = build_problems(scene)
@@ -776,12 +803,17 @@ def perfect(a, say=print):
             say(J.line(m))
         say(f"  score {rep['score']:.0f}/100 · " + ("✓ clears the bar" if rep["pass"] else "✗ below the bar")
             + (f" · under the aim of {a.score:g}" if rep["pass"] and not reached(rep, a) else ""))
+        back = undo_if_broken(rep)
+        if back is not None:
+            rep = back
+            break
         if reached(rep, a):
             break
         says = [s.get("say") for s in rep["scenes"]]
         wrote, narrate_after = False, False
         src = scene.read_text(encoding="utf-8")
         kept = keep(scene)  # this pass's starting point: what an edit that breaks the build goes back to
+        last = (rep, kept)
         renarrate = can_renarrate(scene)
         for p in plan(rep):
             key, label, because = json.dumps(p["fix"], sort_keys=True), describe(p["fix"]), cause(p)
@@ -815,7 +847,11 @@ def perfect(a, say=print):
                     e["reverted"] = True
             break
     else:
-        rep = J.judge(scene, bar, None, True, a.out, a.chrome, a.workers, False, say) if not a.dry_run else rep
+        if not a.dry_run:
+            passes += 1  # the judging after the last pass's edits
+            rep = J.judge(scene, bar, None, True, a.out, a.chrome, a.workers, False, say)
+            rep = undo_if_broken(rep) or rep
+            passes -= 1
     return finish(run, rep, passes, out, say, getattr(a, "score", None))
 
 
@@ -838,7 +874,7 @@ def finish(run, rep, passes, out, say, aim=None):
     out.mkdir(parents=True, exist_ok=True)
     (out / "perfect.latest.json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
     say("── result ──")
-    wrote = [e for e in run.log if e["written"]]
+    wrote = [e for e in run.log if e["written"] and not e.get("reverted")]
     say(f"  {len(wrote)} edit(s) written" + (f", {len(run.log)} proposed (--dry-run)" if run.dry else "") + f" in {passes} pass(es)"
         + (f" · score {rep['score']:.0f}/100 · " + ("✓ clears the bar" if rep["pass"] else "✗ below the bar")
            + (f" · {'✓' if ok else '✗'} the aim of {aim:g}" if aim and rep["pass"] else "") if rep else ""))

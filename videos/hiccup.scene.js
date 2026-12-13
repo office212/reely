@@ -19,7 +19,7 @@
   Reel.video({
     loop: { seam: 'auto' },
     // the breath across the wrap: the whole mix comes up while no one speaks, so the seam does not dip
-    mix: { lanes: { master: [['1:0', 8], ['1:0.35', 0, 'ioSine'], ['10:6.45', 0], ['10:6.9', 8, 'ioSine']] } },
+    mix: { breathe: { add: ['master'] }, lanes: { master: [['1:0', 8], ['1:0.35', 0, 'ioSine'], ['10:6.45', 0], ['10:6.9', 8, 'ioSine']] } },
     scenes: [
       { tension: 0.55, bg: 'vivid', title: { text: '*Hic!*', at: 0 },
         lead: 0.3, say: 'Hic! Your body just did something it learned long before you were even born. So what is a hiccup, really, and why can you not stop it?',

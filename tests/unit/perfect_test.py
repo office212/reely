@@ -191,6 +191,14 @@ def main():
         run.edit(SRC, new, {"fix_text": "mix.lanes.music", "measure": "tension", "because": "r 0.3", "fix": {"type": "lanes", "keys": rows}}, 1)
         check("mix: { lanes: { music:" in sc.read_text(encoding="utf-8") and run.log[0]["diff"].count("+    mix:") == 1, "lanes: written, its diff logged")
         check(P.restore(run.undo, lambda s: None) == 1 and sc.read_text(encoding="utf-8") == SRC, "lanes: --undo puts the file back")
+    both = {"measures": [{"id": "loudness", "pass": False, "findings": [{"fix": {"type": "lanes", "bus": "master", "keys": rows}}]},
+                         {"id": "tension", "pass": False, "findings": [{"fix": {"type": "lanes", "bus": "music", "keys": rows}}]}]}
+    check([p["fix"]["bus"] for p in P.plan(both)] == ["master"], "plan: the master lane first, the music's waits a pass")
+    # an edit that costs the video a required measure it passed is taken back (the loop seam under a music lane)
+    m = lambda i, ok, req=True: {"id": i, "name": i, "pass": ok, "required": req}  # noqa: E731
+    before = {"measures": [m("loop", True), m("loudness", False, False), m("tension", False, False)]}
+    after = {"measures": [m("loop", False), m("loudness", True, False), m("tension", True, False)]}
+    check(P.broken(before, after) == ["loop"] and P.broken(after, before) == [] and P.broken(None, after) == [], "broken: a required measure lost, never one gained")
     # ── a scene without a say: its place in the array ──
     nosay = SRC.replace("say: \"Water sinks.\", ", "")
     objs = P.scene_objects(nosay, [SAYS[0], None, SAYS[2]])
