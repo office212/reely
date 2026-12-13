@@ -240,6 +240,8 @@ def scaffold_episode(b, topic, n, stem, concept=None, asked=None):
     if "closing" in tpl:
         scenes.append("      { series: 'closing' },")
     video = [f"tension: {js(concept['tension'])},"] if concept and not (b.get("video") or {}).get("tension") else []
+    if (bm_style := ((b.get("meta") or {}).get("style") or "")) not in ("realistic", "three3d", "space"):
+        video.append("life: 'auto',")  # secondary motion: a settled scene re-frames on its phrases (modules/life.js)
     import build as builder
     bm = b.get("meta") or {}
     # YouTube (build.DEFAULT_DELIVER) unless the bible names a target: a //@deliver in the file would win over the bible's

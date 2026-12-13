@@ -16,6 +16,7 @@
 (function () {
   'use strict';
   Reel.video({
+    life: 'auto', // batch 7 · G1: the settled scenes re-frame on their phrases and kick on their stressed words
     rewind: '7:@nothing',
     tension: [['1:0', 0.45], ['2:0', 0.3], ['4:0', 0.4], ['6:0', 0.6], ['7:@nothing', 1, 'inQuad'], ['8:0', 0.45], ['9:0', 0.35], ['@end', 0.5]],
     sound: { beds: [{ id: 'swell', synth: { type: 'swell', dur: 6 }, gain: 0.35, from: '6:0', to: '7:0.5' }] },
