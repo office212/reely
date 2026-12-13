@@ -958,7 +958,7 @@ def cmd_new(a):
 (function () {{
   'use strict';
   Reel.video({{
-{"    loop: { seam: 'auto' },   // the wrap from the last scene into the first (`reely loopqa` measures it)" + chr(10) if getattr(a, "loop", False) else ""}    scenes: [
+{"    loop: { seam: 'auto' },   // the wrap from the last scene into the first (`reely loopqa` measures it)" + chr(10) if getattr(a, "loop", False) else ""}{"    life: 'auto',   // a settled scene re-frames on its phrases and its hero swells on the stressed words (modules/life.js)" + chr(10) if style not in ("realistic", "three3d", "space") else ""}    scenes: [
 {chr(10).join(scenes)}
     ],
   }});
