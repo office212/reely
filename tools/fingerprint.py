@@ -13,7 +13,8 @@ fingerprint.py — `reely fingerprint`: a video's layout, scene by scene, agains
     reely fingerprint videos/x.scene.js --fix      …and write the proposals (only those under the bar with no layout error)
 
 A scene's layout is
-  blocks   its block types and slots ('figure:full', 'flow:bottom'; a block placed with `box:` is 'flow:box')
+  blocks   its block types and slots ('figure:full', 'flow:bottom'; a block placed with `box:` is 'flow:box', one laid out
+           by a composition its name: 'figure:hero-left')
   marks    the layout-QA marks of its blocks, tracks and draw() code (figures and labels; not the captions) quantised to
            90 px cells: the cells a mark covers, on the frames the layout QA samples once the scene has settled (60 % of
            the scene, 82.5 % and its last moment — sheet.py's layout looks); a mark that only grazes a cell (under 15 px)
@@ -228,7 +229,7 @@ def name_of(scene):
 # the layout items of the sampled frames of every scene.
 FP_JS = """(times) => {
   const meta = window.__VIDEO_META__ || {}, V = Reel._video || {}, n = Reel.SCENES;
-  const blocks = player.scenes.map(sc => (sc.blocks || []).filter(b => b && b.type).map(b => ({ type: String(b.type), slot: b.box ? 'box' : String(b.slot || 'full') })));
+  const blocks = player.scenes.map(sc => (sc.blocks || []).filter(b => b && b.type).map(b => ({ type: String(b.type), slot: b.box ? 'box' : b.compose ? String(b.compose) : String(b.slot || 'full') })));
   const frames = Array.from({ length: n }, () => []);
   for (const t of times) {
     const L = player.layout(t);

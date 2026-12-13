@@ -57,7 +57,8 @@ need to write canvas code. The README has the long-form guide to the engine, the
                                       `reely loopqa` after the qa, exit 10 when it fails; see "Loop mode")
 ./reely fingerprint videos/<name>.scene.js   each scene's layout against the delivered ones in videos/.ledger.json (exit 1 on
                                       an equal layout, a warning from 80 % shared cells; --add records a delivered video;
-                                      --propose: a re-layout of each drifting scene, measured, as a diff — --fix writes it;
+                                      --propose: a re-layout of each drifting scene — a composition first, the hero kept —,
+                                      measured, as a diff — --fix writes it;
                                       see "Layout variety")
 ./reely reverse out/<name>/<name>.mp4   the scene file + narration manifest back out of a Reely mp4, byte for byte (record.py
                                       embeds them; --no-script leaves them out); any other mp4 → a measured scaffold
@@ -1605,14 +1606,38 @@ styles/genomes/x.json (have: …)`). Hand-written styles are untouched. Fixtures
 
 ### Layout variety (tools/relayout.py)
 
+**Compositions** (`compose:` on a block that has the whole stage — not with `slot` or `box`): the same parts on another
+grid, laid out across the stage and the safe margins beside it, the hero at least as large as the default layout gives it:
+
+```js
+block: { type: 'figure', object: 'tree', label: 'a hundred metres tall', compose: 'hero-left' }   // 'hero-right' · 'thirds'
+block: { type: 'counter', to: 384000, unit: 'kilometres away', object: 'moon', compose: 'number' } // 'hero-left' (needs object)
+compose: 'diagonal' (comparison) · 'stairs' (flow, down) · 'zigzag' (timeline, down) · 'rows' (graph, bars, 2–6) · 'mirror' (zoom)
+```
+
+A label never enters the button column (it is set narrower once it reaches the column's top); a figure may stand there,
+as anywhere in the safe zone. In a framed style (woodcut's print, blueprint's ruler, halftone's panel, the stained glass's
+lead) a composition keeps 16 px inside the border, and the camera's safe guard holds its parts there through a move.
+The ledger records a composed block by its name (`figure:hero-left`). What each does is in
+the catalog (each block's `compose`); `Reel.blocks.compositions()`, `Reel.blocks.compose(type, { name: { about, check,
+draw } })` adds one. Fixture `tests/compose.scene.js` (every composition, long labels); `tests/unit/compose.test.js`,
+`tests/browser/compose.py` (neon, woodcut, glossy: no layout error, the hero kept).
+
 `reely fingerprint x.scene.js --propose` gives every scene ≥ 80 % like a delivered one (or equal) another composition,
-never another content: two blocks swap slots or turn from a stack into a row; a block alone moves to a side of the stage
-or lower and smaller (`box:`); a counter's icon becomes a figure above it (`blocks: [figure top, counter bottom]`). Each
-candidate is built (beside the file, hidden, then removed) and measured as the fingerprint measures, with the layout QA;
-the proposal is the least like any delivered scene, under 80 %, with no layout error, printed as a diff. `--fix` writes
-it; `reely perfect` lists it for a person (`--no-layout`). `reely concepts --scaffold` and `reely new` deal each scene
-an arrangement from `relayout.ARRANGEMENTS` by its role, the ones the ledger used least first, never twice in a row.
-Tests: `tests/unit/relayout_test.py`, `tests/browser/relayout.py`.
+never another content: first the block's compositions (`compose:` — those its keys allow), then two blocks swapping slots
+or turning from a stack into a row, or a counter's icon as a figure above it (`blocks: [figure top, counter bottom]`), then
+a box lower or higher, a box pushed to a side last. Each candidate is built (beside the file, hidden, then removed) and
+measured as the fingerprint measures, with the layout QA and the scene's hero (its largest figure or label once settled);
+the proposal is, in that order, the least like any delivered scene, under 80 %, with no layout error and the hero at
+97 % of its size or more (a rank is measured only when no better rank has one), printed as a diff. `--fix` writes it;
+`reely perfect` lists it for a person (`--no-layout`). `reely concepts --scaffold` and `reely new` deal each scene an
+arrangement from `relayout.ARRANGEMENTS` (the compositions among them) by its role, the ones the ledger used least
+first, never twice in a row.
+Tests: `tests/unit/relayout_test.py`, `tests/browser/relayout.py`. Measured on battery, tides, moon and trees (`--fix` on copies, batch 7):
+the scenes ≥ 80 % like a delivered one 32 of 40 → 9, the mean closest likeness 86 % → 73 %, the worst 99 % → 92 %; 23 scenes
+re-laid, 21 by a composition and 2 by the cutaway's mirror, each hero 100–119 % of its size; battery and tides re-laid judge 97 as before (proxy). Left for a person: a liquid,
+three zooms whose mirror stays at 82–88 % (a zoom is nearly symmetric), a graph whose rows read like another video's rows,
+two scenes whose blocks have no composition and two with no block.
 
 ### Variety (tools/stylediff.py)
 
@@ -1862,6 +1887,7 @@ Every block takes these — where it is, and when it is there:
 | `title` | a small heading above the block |
 | `slot` | `full` (default) `top` `bottom` `left` `right` — which part of the stage it takes |
 | `box` | `{ x, y, w, h }` — an explicit rectangle instead of a slot |
+| `compose` | another composition of the block across the whole stage and the safe margins beside it (not with `slot` or `box`): figure `'hero-left'` `'hero-right'` `'thirds'` · counter `'number'` `'hero-left'` · comparison `'diagonal'` · flow `'stairs'` · timeline `'zigzag'` · graph `'rows'` · zoom `'mirror'` — the hero at least as large as in the default layout (each block below says what its compositions do) |
 | `pulse` | `0.06` or `{ amount, sub: 'beat' \| 'bar' \| 'half' \| 'onset', decay, attack }` — the block scales with the music's pulse about the centre of its box (`Reel.beats.drive`); needs a beat grid |
 
 Items (steps, events, sides, layers, data points) take `at` or `land` too: each can land on its own word, and one with `at: 0` is there from the first frame.
@@ -1889,6 +1915,7 @@ One hero object in the middle of the stage, with an optional label, note and bad
 | `params` | parameters of a parametric object |
 | `colors` | slot overrides, e.g. { a: 2 } |
 | `color` | colour of the plain disc when no object is given |
+| `compose` | 'hero-left': the hero large against the left margin (≈ 585 px at 9:16, the default’s 560), the label and the note beside it, set from its upper third · 'hero-right': the hero large against the right margin, the label and the note beside it on the left, set right-aligned down to its foot · 'thirds': the hero up against the right margin at the top of the stage, the label and the note under it, set from the left margin: the picture and the words on a diagonal |
 
 Entrance (what `land` counts back from): 0.85 s — the object and its label have settled (0.7 s without a label); the note and the badge follow.
 
@@ -1907,6 +1934,7 @@ Side-by-side A vs B: two columns, each with a picture, a label, an optional valu
 | `vs` | text of the chip on the divider (default "vs"; "" hides it) |
 | `highlight` | 'left' \| 'right' — underline the winner |
 | `highlightAt` | when the underline is drawn (default: 1.2 s after the second side) |
+| `compose` | 'diagonal': the two sides on a diagonal: the left side’s picture in the upper left with its words beside it, the right side’s in the lower right with its words to its left, a slanted rule and the vs chip between them |
 
 Entrance (what `land` counts back from): 0.8 s per side — its picture, value and label have settled; the second side follows by the stagger, and `land` waits for it.
 
@@ -1939,6 +1967,7 @@ Numbered steps joined by arrows — top to bottom (default) or left to right for
 | `steps` | 2–5 of { label, object (an icon instead of the numbered disc), color, at, params, colors } |
 | `direction` | 'down' (default) \| 'right' (max 3 steps, labels under the nodes) |
 | `numbered` | false hides the numbers |
+| `compose` | 'stairs': the steps as a staircase down and across the stage: each node a step to the right of the one above it, its label beside it, the arrows running down the diagonal |
 
 Entrance (what `land` counts back from): 0.75 s per step — its node, number and label have settled; `land` waits for the last step.
 
@@ -1962,6 +1991,7 @@ A big number that counts up or down to its value, with a unit and a label under 
 | `label` | what the number means, under the unit |
 | `object` | a library object above the number |
 | `color` | colour of the number (default: the readable ink) |
+| `compose` | 'number': the number dominates the stage (up to 440 px tall, set from the left margin); a small icon up in the right corner above it, the unit and the label under it · 'hero-left': the icon as the hero, large against the left margin (up to 520 px); the number, the unit and the label stacked beside it |
 
 Entrance (what `land` counts back from): `dur` (1.6 s) — the number has reached its value. With `enter: 'none'` the number waits at `from` and counts on `at`; present without an `at`, it shows its value.
 
@@ -1977,6 +2007,7 @@ Events along a line that draws itself: a date or time on one side, what happened
 |---|---|
 | `events` | 2–5 of { when (short: "1969", "noon"), label, object (an icon instead of the dot), color, at } |
 | `direction` | 'down' (default) \| 'right' (max 4 events, `when` above the line, label below) |
+| `compose` | 'zigzag': the line down the middle of the stage, the events alternating either side of it: the first one’s time on the left and what happened on the right, the next the other way round |
 
 Entrance (what `land` counts back from): 0.75 s per event — its dot, `when` and label have settled; `land` waits for the last event. A block that is present has its whole line drawn.
 
@@ -1997,6 +2028,7 @@ Zoom into a detail: a source picture with a marked spot, and a large lens that o
 | `sourceLabel` | text beside the source |
 | `zoomAt` | when the lens opens (default: 0.9 s after the block; with `enter: 'none'`, on the block's `at`) |
 | `lens` | colour of the lens disc (default 'white') |
+| `compose` | 'mirror': the zoom the other way round: the source up on the right with its label to its left, the lens opening down to the left of it |
 
 Entrance (what `land` counts back from): 2.0 s — the source is in, the lens is open, its detail and label have settled (0.06 s more for every detail piece after the fifth). With `zoomAt` the lens has its own time and the entrance is the source alone: 0.6 s.
 
@@ -2019,6 +2051,7 @@ An animated chart: bars that grow one after another, or a line that draws itself
 | `highlight` | index of the bar / point to emphasise in the accent colour |
 | `values` | line charts: 'all' \| 'ends' (default) \| 'none' — which points get a value label (the highlight always does) |
 | `axis` | a caption under the chart ("temperature →") |
+| `compose` | 'rows': bars laid on their side: one row a value, its label over the bar, the bar growing from the left margin across the stage and its value at the bar’s end (2–6 bars) |
 
 Entrance (what `land` counts back from): 0.85 s per bar — it has grown and its value is in (0.65 s per point of a line chart); `land` waits for the last one.
 
